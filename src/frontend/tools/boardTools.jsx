@@ -1,4 +1,4 @@
-import { ArrowUpRight, LayoutTemplate, Pen, PenSquare, Type } from 'lucide-react';
+import { ArrowUpRight, Folder, Gamepad2, LayoutTemplate, Pen, PenSquare, Type } from 'lucide-react';
 import { AutoResizingTextarea } from '../components/AutoResizingTextarea.jsx';
 import { GRID_SIZE } from '../lib/grid.js';
 import { getBoxIntersection } from '../lib/geometry.js';
@@ -24,11 +24,23 @@ class BoardNodeTool extends BoardTool {
   }
   
   getInitialData() {
-    return { color: '#dc9393', label: 'Test Board', cards: 0, width: 120, height: 120 };
+    return { color: '#dc9393', label: 'Test Board', icon: 'pen', width: 120, height: 120 };
+  }
+
+  onDoubleClick(item, ctx) {
+    ctx.openBoard(item.id);
   }
   
   render(item, ctx) {
     const { isSelected, onLinkStart } = ctx;
+    const childCount = ctx.childCount ?? item.data.cards ?? 0;
+    const Icon = {
+      folder: Folder,
+      gamepad: Gamepad2,
+      layout: LayoutTemplate,
+      pen: PenSquare
+    }[item.data.icon || 'pen'] || PenSquare;
+
     return (
       <div 
         className={`flex flex-col items-center justify-center transition-all duration-200 select-none ${isSelected ? 'scale-105' : ''}`}
@@ -39,11 +51,11 @@ class BoardNodeTool extends BoardTool {
           style={{ backgroundColor: item.data.color }}
         >
           <div className="w-9 h-9 bg-black/20 rounded-lg flex items-center justify-center text-black/70">
-            <PenSquare size={20} fill="currentColor" className="text-black/70" />
+            <Icon size={20} fill="currentColor" className="text-black/70" />
           </div>
         </div>
         <h3 className="font-semibold text-gray-800 text-sm whitespace-nowrap">{item.data.label}</h3>
-        <p className="text-xs text-gray-400">{item.data.cards} cards</p>
+        <p className="text-xs text-gray-400">{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
 
         {/* Link Node Button */}
         <div 

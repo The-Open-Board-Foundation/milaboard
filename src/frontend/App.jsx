@@ -1,16 +1,25 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { 
   Menu, Pen, Eraser,
-  Trash2, Copy, BringToFront, SendToBack, ChevronLeft, ChevronRight, Layers
+  Trash2, Copy, BringToFront, SendToBack, ChevronLeft, ChevronRight, Layers,
+  Home, Palette, Folder, Gamepad2, LayoutTemplate, PenSquare
 } from 'lucide-react';
 import { GRID_SIZE, snapToGrid } from './lib/grid.js';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { tools, toolRegistry } from './tools/registry.jsx';
 
 export default function App() {
+  const getBoardIdFromPath = () => {
+    const match = window.location.pathname.match(/^\/boards\/([^/]+)/);
+    return match ? decodeURIComponent(match[1]) : 'home';
+  };
+
   const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 });
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   
+  const [currentBoardId, setCurrentBoardId] = useState(getBoardIdFromPath);
+  const [breadcrumbs, setBreadcrumbs] = useState([{ id: 'home', title: 'Home', color: null, icon: 'home' }]);
+  const [childCounts, setChildCounts] = useState({});
   const [items, setItems] = useState([]);
   
   // Selection & Interaction States
@@ -33,6 +42,8 @@ export default function App() {
   const liveLinkRef = useRef(null);
   const livePointsRef = useRef([]);
   const stateRef = useRef({ items, selectedItemIds, drawingMode });
+  const hasLoadedBoardRef = useRef(false);
+  const saveTimerRef = useRef(null);
 
   // Keep refs updated for global hotkeys
   useEffect(() => { stateRef.current = { items, selectedItemIds, drawingMode }; }, [items, selectedItemIds, drawingMode]);
@@ -82,11 +93,61 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  const loadBoard = useCallback(async (boardId) => {
+    hasLoadedBoardRef.current = false;
+    setSelectedItemIds([]);
+    setEditingItemId(null);
+    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+    setTransform({ x: 0, y: 0, scale: 1 });
+
+    const response = await fetch(`/api/boards/${encodeURIComponent(boardId)}`);
+    if (!response.ok) throw new Error(`Failed to load board ${boardId}`);
+    const payload = await response.json();
+    setItems(payload.items || []);
+    setBreadcrumbs(payload.breadcrumbs || [{ id: 'home', title: 'Home', color: null, icon: 'home' }]);
+    setChildCounts(payload.childCounts || {});
+    window.requestAnimationFrame(() => {
+      hasLoadedBoardRef.current = true;
+    });
+  }, []);
+
   useEffect(() => {
-    setItems([
-      { id: '1', type: 'board', x: 240, y: 168, data: toolRegistry['board'].getInitialData() },
-      { id: '2', type: 'note', x: 480, y: 168, data: toolRegistry['note'].getInitialData() }
-    ]);
+    loadBoard(currentBoardId).catch((error) => console.error(error));
+  }, [currentBoardId, loadBoard]);
+
+  useEffect(() => {
+    const handlePopState = () => setCurrentBoardId(getBoardIdFromPath());
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (!hasLoadedBoardRef.current) return;
+    window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/boards/${encodeURIComponent(currentBoardId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items })
+        });
+        if (response.ok) {
+          const payload = await response.json();
+          setBreadcrumbs(payload.breadcrumbs || breadcrumbs);
+          setChildCounts(payload.childCounts || {});
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }, 350);
+
+    return () => window.clearTimeout(saveTimerRef.current);
+  }, [items, currentBoardId]);
+
+  const openBoard = useCallback((boardId) => {
+    const nextPath = boardId === 'home' ? '/' : `/boards/${encodeURIComponent(boardId)}`;
+    window.history.pushState({}, '', nextPath);
+    setCurrentBoardId(boardId);
   }, []);
 
 
@@ -508,6 +569,14 @@ export default function App() {
   };
 
   const updateItemData = (id, newData) => setItems(prev => prev.map(item => item.id === id ? { ...item, data: newData } : item));
+  const contextItem = contextMenu.itemId ? items.find(item => item.id === contextMenu.itemId) : null;
+  const boardIconOptions = [
+    { value: 'pen', label: 'Sketch', icon: PenSquare },
+    { value: 'folder', label: 'Folder', icon: Folder },
+    { value: 'layout', label: 'Board', icon: LayoutTemplate },
+    { value: 'gamepad', label: 'Game', icon: Gamepad2 }
+  ];
+  const boardColorOptions = ['#dc9393', '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
 
   return (
     <div className="flex h-screen w-full bg-gray-50 overflow-hidden font-sans text-gray-800 relative selection:bg-blue-200">
@@ -597,11 +666,40 @@ export default function App() {
       {/* SIDEBAR TOGGLE */}
       <button 
         onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-        className="absolute top-4 z-30 bg-white border border-gray-200 shadow-sm p-1.5 rounded-full hover:bg-gray-50 transition-all text-gray-500"
+        className="absolute top-14 z-30 bg-white border border-gray-200 shadow-sm p-1.5 rounded-full hover:bg-gray-50 transition-all text-gray-500"
         style={{ left: isSidebarOpen ? '15rem' : '1rem' }}
       >
         {isSidebarOpen ? <ChevronLeft size={20} /> : <Menu size={20} />}
       </button>
+
+      <div className="flex-1 min-w-0 flex flex-col bg-gray-50">
+        <div className="h-11 bg-[#303030] text-white flex items-center justify-center px-12 shadow-sm z-10 select-none">
+          <div className="flex items-center justify-center gap-2 min-w-0 max-w-full overflow-hidden">
+            {breadcrumbs.map((crumb, index) => {
+              const Icon = crumb.id === 'home'
+                ? Home
+                : (boardIconOptions.find(option => option.value === crumb.icon)?.icon || PenSquare);
+              return (
+                <React.Fragment key={crumb.id}>
+                  {index > 0 && <span className="text-white/35 text-sm shrink-0">/</span>}
+                  <button
+                    className="flex items-center gap-2 h-8 px-1.5 rounded hover:bg-white/10 text-sm font-semibold min-w-0"
+                    onClick={() => openBoard(crumb.id)}
+                    title={crumb.title}
+                  >
+                    <span
+                      className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${crumb.id === 'home' ? 'bg-white text-[#303030]' : 'text-black/70'}`}
+                      style={crumb.id === 'home' ? undefined : { backgroundColor: crumb.color || '#dc9393' }}
+                    >
+                      <Icon size={13} fill="currentColor" />
+                    </span>
+                    <span className="truncate max-w-[11rem]">{crumb.title}</span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
 
       {/* BOARD CANVAS */}
       <div 
@@ -646,7 +744,7 @@ export default function App() {
                 onPointerDown={(e) => handleItemPointerDown(e, item)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
-                  tool.onDoubleClick(item, { isSelected, isEditing, setEditing: (state) => setEditingItemId(state ? item.id : null), setDrawingMode, updateItemData });
+                  tool.onDoubleClick(item, { isSelected, isEditing, setEditing: (state) => setEditingItemId(state ? item.id : null), setDrawingMode, updateItemData, openBoard });
                 }}
                 onContextMenu={(e) => {
                   e.preventDefault(); e.stopPropagation();
@@ -659,7 +757,9 @@ export default function App() {
                   isEditing,
                   drawingMode,
                   allItems: items,
+                  childCount: childCounts[item.id] || 0,
                   setEditing: (state) => setEditingItemId(state ? item.id : null),
+                  openBoard,
                   updateItemData,
                   onResizeStart: handleResizePointerDown,
                   onLinkStart: handleLinkPointerDown,
@@ -725,6 +825,7 @@ export default function App() {
         </div>
 
       </div>
+      </div>
 
       {/* CUSTOM CONTEXT MENU */}
       {contextMenu.visible && (
@@ -737,6 +838,55 @@ export default function App() {
           >
             {contextMenu.itemId ? (
               <>
+                {contextItem?.type === 'board' && (
+                  <>
+                    <div className="px-3 py-2 space-y-3 min-w-[220px]">
+                      <label className="block">
+                        <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Title</span>
+                        <input
+                          className="mt-1 w-full rounded border border-gray-200 px-2 py-1.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                          value={contextItem.data.label || ''}
+                          onChange={(e) => updateItemData(contextItem.id, { ...contextItem.data, label: e.target.value })}
+                        />
+                      </label>
+                      <div>
+                        <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                          <Palette size={13} /> Color
+                        </div>
+                        <div className="grid grid-cols-8 gap-1.5">
+                          {boardColorOptions.map(color => (
+                            <button
+                              key={color}
+                              className={`w-6 h-6 rounded-full border shadow-sm hover:scale-110 transition-transform ${contextItem.data.color === color ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-gray-300'}`}
+                              style={{ backgroundColor: color }}
+                              onClick={() => updateItemData(contextItem.id, { ...contextItem.data, color })}
+                              title={color}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Icon</div>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {boardIconOptions.map(option => {
+                            const Icon = option.icon;
+                            return (
+                              <button
+                                key={option.value}
+                                className={`h-8 rounded border flex items-center justify-center hover:bg-gray-50 ${contextItem.data.icon === option.value ? 'border-blue-400 bg-blue-50 text-blue-600' : 'border-gray-200 text-gray-500'}`}
+                                onClick={() => updateItemData(contextItem.id, { ...contextItem.data, icon: option.value })}
+                                title={option.label}
+                              >
+                                <Icon size={16} />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="h-px bg-gray-200 my-1" />
+                  </>
+                )}
                 <div className="relative group">
                   <button className="w-full text-left px-4 py-2 hover:bg-gray-100 flex items-center justify-between">
                     <div className="flex items-center space-x-2"><Layers size={16} className="text-gray-400" /> <span>Send to</span></div>
