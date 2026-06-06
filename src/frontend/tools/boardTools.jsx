@@ -54,12 +54,12 @@ class BoardNodeTool extends BoardTool {
             <Icon size={20} fill="currentColor" className="text-black/70" />
           </div>
         </div>
-        <h3 className="font-semibold text-gray-800 text-sm whitespace-nowrap">{item.data.label}</h3>
-        <p className="text-xs text-gray-400">{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
+        <h3 className="font-semibold text-gray-800 dark:text-zinc-200 text-sm whitespace-nowrap">{item.data.label}</h3>
+        <p className="text-xs text-gray-400 dark:text-zinc-500">{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
 
         {/* Link Node Button */}
         <div 
-          className="absolute -top-3 -right-3 w-7 h-7 bg-white border border-gray-200 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 transition-opacity pointer-events-auto"
+          className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
           onPointerDown={(e) => onLinkStart(e, item)}
         >
           <ArrowUpRight size={14} />
@@ -88,8 +88,8 @@ class NoteTool extends BoardTool {
     
     return (
       <div 
-        className={`relative bg-white transition-shadow h-full ${
-          isSelected ? 'ring-2 ring-blue-400 shadow-lg' : 'shadow-sm border border-gray-200'
+        className={`relative bg-white dark:bg-zinc-900 transition-shadow h-full ${
+          isSelected ? 'ring-2 ring-blue-400 shadow-lg' : 'shadow-sm border border-gray-200 dark:border-zinc-800'
         }`}
         style={{ width: item.data.width, minHeight: item.data.height }}
       >
@@ -100,15 +100,15 @@ class NoteTool extends BoardTool {
             onBlur={() => setEditing(false)}
           />
         ) : (
-          <div className="w-full h-full text-gray-800 text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-4 select-none">
-            {item.data.text || <span className="text-gray-300">Double click to type...</span>}
+          <div className="w-full h-full text-gray-800 dark:text-zinc-200 text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-4 select-none">
+            {item.data.text || <span className="text-gray-300 dark:text-zinc-650">Double click to type...</span>}
           </div>
         )}
 
         {/* Link Node Button */}
         {!isEditing && (
           <div 
-            className="absolute -top-3 -right-3 w-7 h-7 bg-white border border-gray-200 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 transition-opacity pointer-events-auto"
+            className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
             onPointerDown={(e) => onLinkStart(e, item)}
           >
             <ArrowUpRight size={14} />
@@ -118,7 +118,7 @@ class NoteTool extends BoardTool {
         {/* Custom Resize Grabber */}
         {isSelected && !isEditing && (
           <div 
-            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 pointer-events-auto"
+            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
             onPointerDown={(e) => onResizeStart(e, item)}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
@@ -163,16 +163,21 @@ class DrawTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { isSelected, onResizeStart, drawingMode, onLinkStart } = ctx;
+    const { isSelected, onResizeStart, drawingMode, onLinkStart, theme } = ctx;
 
     if (drawingMode && drawingMode.itemId === item.id) return null;
 
     const scaleX = item.data.width / item.data.originalWidth;
     const scaleY = item.data.height / item.data.originalHeight;
 
+    const getAdaptiveColor = (c) => {
+      if (c === '#334155' || !c) return theme === 'dark' ? '#d4d4d8' : '#334155';
+      return c;
+    };
+
     return (
       <div 
-        className={`relative transition-shadow pointer-events-none ${isSelected ? 'ring-2 ring-blue-400 shadow-lg bg-blue-50/30' : ''}`}
+        className={`relative transition-shadow pointer-events-none ${isSelected ? 'ring-2 ring-blue-400 dark:ring-blue-500 shadow-lg bg-blue-50/30 dark:bg-blue-950/20' : ''}`}
         style={{ width: item.data.width, height: item.data.height }}
       >
         <svg className="w-full h-full overflow-visible pointer-events-none" viewBox={`0 0 ${item.data.originalWidth} ${item.data.originalHeight}`} preserveAspectRatio="none">
@@ -181,7 +186,7 @@ class DrawTool extends BoardTool {
               key={s.id}
               points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
               fill="none"
-              stroke={s.color || '#334155'}
+              stroke={getAdaptiveColor(s.color)}
               strokeWidth={(s.size || 4) / Math.max(scaleX, scaleY)}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -192,7 +197,7 @@ class DrawTool extends BoardTool {
 
         {/* Link Node Button */}
         <div 
-          className="absolute -top-3 -right-3 w-7 h-7 bg-white border border-gray-200 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 transition-opacity pointer-events-auto"
+          className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
           onPointerDown={(e) => onLinkStart(e, item)}
         >
           <ArrowUpRight size={14} />
@@ -200,7 +205,7 @@ class DrawTool extends BoardTool {
 
         {isSelected && (
           <div 
-            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 pointer-events-auto"
+            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
             onPointerDown={(e) => onResizeStart(e, item)}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
@@ -227,7 +232,7 @@ class ArrowTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { allItems, isSelected, onArrowCurveStart } = ctx;
+    const { allItems, isSelected, onArrowCurveStart, theme } = ctx;
     const startItem = allItems.find(i => i.id === item.data.startId);
     const endItem = allItems.find(i => i.id === item.data.endId);
 
@@ -263,7 +268,7 @@ class ArrowTool extends BoardTool {
         <svg className="overflow-visible pointer-events-none" style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 1 }}>
           <defs>
             <marker id={`arrowhead-${item.id}`} markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-              <polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8" />
+              <polygon points="0 0, 10 3.5, 0 7" fill={theme === 'dark' ? "#71717a" : "#94a3b8"} />
             </marker>
             <marker id={`arrowhead-sel-${item.id}`} markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
               <polygon points="0 0, 10 3.5, 0 7" fill="#3b82f6" />
@@ -274,7 +279,7 @@ class ArrowTool extends BoardTool {
           <path
             d={pathD}
             fill="none"
-            stroke={isSelected ? "#3b82f6" : "#94a3b8"}
+            stroke={isSelected ? "#3b82f6" : (theme === 'dark' ? "#71717a" : "#94a3b8")}
             strokeWidth="2"
             markerEnd={`url(#arrowhead-${isSelected ? 'sel-' : ''}${item.id})`}
             className="pointer-events-none"
