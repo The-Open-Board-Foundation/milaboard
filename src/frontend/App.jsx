@@ -614,6 +614,37 @@ export default function App() {
     });
   };
 
+  const handleDoubleClick = (e) => {
+    if (drawingMode) return;
+    if (e.button !== 0) return;
+
+    const rect = boardRef.current.getBoundingClientRect();
+    const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
+    const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+
+    const noteTool = toolRegistry['note'];
+    if (!noteTool) return;
+    const initialData = noteTool.getInitialData();
+    const itemWidth = initialData.width || 288;
+    const itemHeight = initialData.height || 96;
+
+    const targetX = snapToGrid(worldX - itemWidth / 2);
+    const targetY = snapToGrid(worldY - itemHeight / 2);
+
+    const newNoteId = crypto.randomUUID();
+    const newNote = {
+      id: newNoteId,
+      type: 'note',
+      x: targetX,
+      y: targetY,
+      data: initialData
+    };
+
+    setItems(prev => [...prev, newNote]);
+    setSelectedItemIds([newNoteId]);
+    setEditingItemId(newNoteId);
+  };
+
   const updateItemData = (id, newData) => setItems(prev => prev.map(item => item.id === id ? { ...item, data: newData } : item));
   const contextItem = contextMenu.itemId ? items.find(item => item.id === contextMenu.itemId) : null;
   const boardIconOptions = [
@@ -770,6 +801,7 @@ export default function App() {
         onPointerLeave={handlePointerUp}
         onDragOver={(e) => e.preventDefault()}
         onDrop={handleDrop}
+        onDoubleClick={handleDoubleClick}
         onContextMenu={(e) => { e.preventDefault(); !drawingMode && setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null }); }}
       >
         {/* Infinite Grid Background */}
