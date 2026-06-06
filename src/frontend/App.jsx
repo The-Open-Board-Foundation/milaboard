@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { 
-  Menu, Pen, Eraser,
-  Trash2, Copy, BringToFront, SendToBack, ChevronLeft, ChevronRight, Layers,
+  Pen, Eraser,
+  Trash2, Copy, BringToFront, SendToBack, ChevronRight, Layers,
   Home, Palette, Folder, Gamepad2, LayoutTemplate, PenSquare,
   Sun, Moon
 } from 'lucide-react';
@@ -42,7 +42,7 @@ export default function App() {
   };
 
   const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 });
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isDraggingOverTrash, setIsDraggingOverTrash] = useState(false);
   
   const [currentBoardId, setCurrentBoardId] = useState(getBoardIdFromPath);
   const [breadcrumbs, setBreadcrumbs] = useState([{ id: 'home', title: 'Home', color: null, icon: 'home' }]);
@@ -475,6 +475,14 @@ export default function App() {
       dragState.current.startY = e.clientY;
       
     } else if (activeDrag.type === 'drag') {
+      const trashEl = document.getElementById('sidebar-trash');
+      if (trashEl) {
+        const rect = trashEl.getBoundingClientRect();
+        const isOver = e.clientX >= rect.left && e.clientX <= rect.right &&
+                       e.clientY >= rect.top && e.clientY <= rect.bottom;
+        setIsDraggingOverTrash(isOver);
+      }
+
       setItems(prev => {
         let newItems = [...prev];
         let newDragItems = [];
@@ -538,6 +546,20 @@ export default function App() {
   const handlePointerUp = (e) => {
     const activeDrag = dragState.current;
 
+    if (activeDrag?.type === 'drag' && isDraggingOverTrash) {
+      setItems(prev => {
+        const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
+        const remainingIds = new Set(remaining.map(i => i.id));
+        return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
+      });
+      setSelectedItemIds([]);
+      setIsDraggingOverTrash(false);
+      dragState.current = null;
+      setSelectionBox(null);
+      setCursorMode('auto');
+      return;
+    }
+
     if (activeDrag?.type === 'linking') {
       const rect = boardRef.current.getBoundingClientRect();
       const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
@@ -577,6 +599,7 @@ export default function App() {
     dragState.current = null;
     setSelectionBox(null);
     setCursorMode('auto');
+    setIsDraggingOverTrash(false);
   };
 
   // --- DRAG & DROP FROM SIDEBAR ---
@@ -710,44 +733,103 @@ export default function App() {
 
       {/* SIDEBAR */}
       <div 
-        className={`bg-white dark:bg-zinc-900 shadow-sm transition-all duration-300 ease-in-out z-20 select-none overflow-hidden flex flex-col ${
-          isSidebarOpen ? 'w-64 border-r border-gray-200 dark:border-zinc-800 translate-x-0' : 'w-0 border-r-0 -translate-x-full'
-        }`}
+        className="bg-[#f5f5f7] dark:bg-zinc-950 shadow-sm z-20 select-none overflow-hidden flex flex-col w-[76px] border-r border-gray-200 dark:border-zinc-900"
         onPointerDown={() => { if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false }); }}
       >
-        <div className="w-64 flex flex-col h-full">
-          <div className="p-4 border-b border-gray-100 dark:border-zinc-800/60 flex items-center space-x-2">
-            <div className="w-8 h-8 bg-[#dc9393] rounded-lg flex items-center justify-center text-white font-bold">M</div>
-            <h1 className="font-semibold text-lg whitespace-nowrap text-gray-800 dark:text-zinc-100">Milaboard</h1>
+        <div className="w-[76px] flex flex-col h-full justify-between items-center py-4">
+          <div className="flex flex-col items-center space-y-6 w-full">
+            {/* M logo / Home button */}
+            <div 
+              onClick={() => openBoard('home')}
+              className="group/tool flex flex-col items-center w-full cursor-pointer shrink-0 transition-all duration-200 hover:translate-x-[3px]"
+              title="Go to Home Board"
+            >
+              <div className="w-[46px] h-[46px] flex items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900/40 shadow-[0_1px_2px_rgba(0,0,0,0.04)] text-rose-500 dark:text-rose-400 transition-all duration-200 group-hover/tool:shadow-md group-hover/tool:border-rose-200 dark:group-hover/tool:border-rose-900/60">
+                <span className="font-bold text-lg leading-none transition-transform duration-200 group-hover/tool:scale-110">M</span>
+              </div>
+              <span className="text-[10px] font-semibold tracking-wide uppercase text-rose-400 dark:text-rose-500/80 mt-1 select-none">
+                Home
+              </span>
+            </div>
+            
+            {/* Decorative divider */}
+            <div className="w-8 h-px bg-gray-200 dark:bg-zinc-800 shrink-0" />
+            
+            {/* Tools stack */}
+            <div className="flex flex-col items-center space-y-3 w-full">
+              {tools.map(tool => {
+                let iconColorClass = "text-gray-500 dark:text-zinc-400";
+                if (tool.type === 'note') iconColorClass = "text-amber-500 dark:text-amber-400";
+                if (tool.type === 'board') iconColorClass = "text-rose-500 dark:text-rose-400";
+                if (tool.type === 'draw') iconColorClass = "text-cyan-500 dark:text-cyan-400";
+
+                return (
+                  <div 
+                    key={tool.type}
+                    draggable={tool.isDraggable ?? true}
+                    onDragStart={(e) => (tool.isDraggable ?? true) && handleDragStart(e, tool.type)}
+                    onClick={() => tool.onClick({ setDrawingMode })}
+                    className={`group/tool flex flex-col items-center w-full transition-all duration-200 hover:translate-x-[3px] shrink-0 ${(tool.isDraggable ?? true) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+                    title={`Drag or click to add a ${tool.name}`}
+                  >
+                    <div className="w-[46px] h-[46px] flex items-center justify-center rounded-lg bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-all duration-200 group-hover/tool:shadow-md group-hover/tool:border-gray-300 dark:group-hover/tool:border-zinc-700">
+                      <div className={`transition-transform duration-200 group-hover/tool:scale-110 ${iconColorClass}`}>
+                        {tool.icon}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-semibold tracking-wide uppercase text-gray-400 dark:text-zinc-500 mt-1 select-none">
+                      {tool.name}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-1">
-            <div className="text-xs font-semibold text-gray-400 dark:text-zinc-500 uppercase tracking-wider mb-3 px-2 mt-2">Additions</div>
+          {/* Bottom section: Trash Bin */}
+          <div className="flex flex-col items-center space-y-4 w-full shrink-0">
+            <div className="w-8 h-px bg-gray-200 dark:bg-zinc-800" />
             
-            {tools.map(tool => (
-              <div 
-                key={tool.type}
-                draggable={tool.isDraggable ?? true}
-                onDragStart={(e) => (tool.isDraggable ?? true) && handleDragStart(e, tool.type)}
-                onClick={() => tool.onClick({ setDrawingMode })}
-                className={`flex items-center space-x-3 p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-700 dark:text-zinc-300 transition-colors ${(tool.isDraggable ?? true) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-              >
-                <div className="text-gray-500 dark:text-zinc-400">{tool.icon}</div>
-                <span className="text-sm font-medium">{tool.name}</span>
+            <div 
+              id="sidebar-trash"
+              className="group/tool flex flex-col items-center w-full transition-all duration-200 hover:translate-x-[3px] shrink-0"
+              onClick={() => {
+                if (selectedItemIds.length > 0) {
+                  setItems(prev => {
+                    const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
+                    const remainingIds = new Set(remaining.map(i => i.id));
+                    return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
+                  });
+                  setSelectedItemIds([]);
+                }
+              }}
+              title={selectedItemIds.length > 0 ? "Delete selected items" : "Drag items here to delete"}
+            >
+              <div className={`w-[46px] h-[46px] rounded-lg border flex items-center justify-center transition-all duration-300 ${
+                isDraggingOverTrash 
+                  ? 'bg-red-50 dark:bg-red-950/20 border-red-400 dark:border-red-800/80 shadow-md text-red-600 dark:text-red-400 scale-105'
+                  : selectedItemIds.length > 0
+                    ? 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-800 group-hover/tool:border-red-300 dark:group-hover/tool:border-red-900/60 text-gray-400 group-hover/tool:text-red-500 dark:text-zinc-500 dark:group-hover/tool:text-red-400 shadow-[0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer'
+                    : 'bg-white/50 dark:bg-zinc-900/40 border-gray-100 dark:border-zinc-800/60 text-gray-300 dark:text-zinc-600 cursor-default shadow-inner'
+              }`}>
+                <Trash2 
+                  size={20} 
+                  className={`transition-all duration-300 ${
+                    isDraggingOverTrash ? 'animate-bounce text-red-500 dark:text-red-400' : ''
+                  }`} 
+                />
               </div>
-            ))}
+              <span className={`text-[9px] font-bold tracking-tight mt-1 select-none uppercase ${
+                isDraggingOverTrash 
+                  ? 'text-red-500 dark:text-red-400' 
+                  : selectedItemIds.length > 0 ? 'text-red-400 dark:text-red-500/80' : 'text-gray-400 dark:text-zinc-500'
+              }`}>
+                {isDraggingOverTrash ? 'Delete' : 'Trash'}
+              </span>
+            </div>
           </div>
         </div>
       </div>
-
-      {/* SIDEBAR TOGGLE */}
-      <button 
-        onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-        className="absolute top-14 z-30 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-sm p-1.5 rounded-full hover:bg-gray-50 dark:hover:bg-zinc-800/80 transition-all text-gray-500 dark:text-zinc-400"
-        style={{ left: isSidebarOpen ? '15rem' : '1rem' }}
-      >
-        {isSidebarOpen ? <ChevronLeft size={20} /> : <Menu size={20} />}
-      </button>
 
       <div className="flex-1 min-w-0 flex flex-col bg-gray-50 dark:bg-zinc-950">
         <div className="h-11 bg-[#303030] text-white flex items-center justify-between px-4 shadow-sm z-10 select-none">
