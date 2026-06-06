@@ -213,8 +213,17 @@ export default function App() {
   useEffect(() => {
     const boardEl = boardRef.current;
     if (boardEl) {
+      const preventMiddleScroll = (e) => {
+        if (e.button === 1) {
+          e.preventDefault();
+        }
+      };
+      boardEl.addEventListener('mousedown', preventMiddleScroll);
       boardEl.addEventListener('wheel', handleWheel, { passive: false });
-      return () => boardEl.removeEventListener('wheel', handleWheel);
+      return () => {
+        boardEl.removeEventListener('mousedown', preventMiddleScroll);
+        boardEl.removeEventListener('wheel', handleWheel);
+      };
     }
   }, [handleWheel]);
 
@@ -296,13 +305,14 @@ export default function App() {
 
   // --- POINTER INTERACTIONS ---
   const handlePointerDown = (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 && e.button !== 1) return;
     
     const rect = boardRef.current.getBoundingClientRect();
     const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
     const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
 
     if (drawingMode) {
+      if (e.button !== 0) return;
       e.stopPropagation();
       if (drawingMode.tool === 'pen') {
         livePointsRef.current = [{x: worldX, y: worldY}];
@@ -315,18 +325,19 @@ export default function App() {
       return;
     }
 
+    if (e.button === 1) {
+      e.preventDefault();
+      dragState.current = { type: 'pan', startX: e.clientX, startY: e.clientY };
+      setCursorMode('grabbing');
+      return;
+    }
+
     setSelectedItemIds([]);
     setEditingItemId(null);
     if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false });
 
-    if (e.shiftKey) {
-      setSelectionBox({ startX: worldX, startY: worldY, endX: worldX, endY: worldY });
-      dragState.current = { type: 'marquee', startX: worldX, startY: worldY };
-      return;
-    }
-
-    dragState.current = { type: 'pan', startX: e.clientX, startY: e.clientY };
-    setCursorMode('grabbing');
+    setSelectionBox({ startX: worldX, startY: worldY, endX: worldX, endY: worldY });
+    dragState.current = { type: 'marquee', startX: worldX, startY: worldY };
   };
 
   const handleItemPointerDown = (e, item) => {
@@ -363,6 +374,7 @@ export default function App() {
   };
 
   const handleResizePointerDown = (e, item) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     dragState.current = {
       type: 'resize',
@@ -376,6 +388,7 @@ export default function App() {
   };
 
   const handleLinkPointerDown = (e, item) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     dragState.current = { type: 'linking', startItemId: item.id };
     
@@ -389,6 +402,7 @@ export default function App() {
   };
 
   const handleArrowCurvePointerDown = (e, item) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     dragState.current = { type: 'curve_arrow', itemId: item.id, startX: e.clientX, startY: e.clientY };
   };
