@@ -803,22 +803,7 @@ export default function App() {
       >
         <div className="w-[76px] flex flex-col h-full justify-between items-center py-4">
           <div className="flex flex-col items-center space-y-6 w-full">
-            {/* M logo / Home button */}
-            <div 
-              onClick={() => openBoard('home')}
-              className="group/tool flex flex-col items-center w-full cursor-pointer shrink-0 transition-all duration-200 hover:translate-x-[3px]"
-              title="Go to Home Board"
-            >
-              <div className="w-[46px] h-[46px] flex items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-900/40 shadow-[0_1px_2px_rgba(0,0,0,0.04)] text-rose-500 dark:text-rose-400 transition-all duration-200 group-hover/tool:shadow-md group-hover/tool:border-rose-200 dark:group-hover/tool:border-rose-900/60">
-                <span className="font-bold text-lg leading-none transition-transform duration-200 group-hover/tool:scale-110">M</span>
-              </div>
-              <span className="text-[10px] font-semibold tracking-wide uppercase text-rose-400 dark:text-rose-500/80 mt-1 select-none">
-                Home
-              </span>
-            </div>
-            
-            {/* Decorative divider */}
-            <div className="w-8 h-px bg-gray-200 dark:bg-zinc-800 shrink-0" />
+
             
             {/* Tools stack */}
             <div className="flex flex-col items-center space-y-3 w-full">
