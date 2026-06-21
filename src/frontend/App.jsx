@@ -3,9 +3,9 @@ import {
   Pen, Eraser,
   Trash2, Copy, BringToFront, SendToBack, ChevronRight, Layers,
   Home, Palette, Folder, Gamepad2, LayoutTemplate, PenSquare,
-  Sun, Moon
+  Sun, Moon, Settings
 } from 'lucide-react';
-import { GRID_SIZE, snapToGrid } from './lib/grid.js';
+import SettingsModal from './components/SettingsModal.jsx';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { tools, toolRegistry } from './tools/registry.jsx';
 
@@ -15,11 +15,29 @@ export default function App() {
     return match ? decodeURIComponent(match[1]) : 'home';
   };
 
-  const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('theme');
-    if (saved) return saved;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const [themeMode, setThemeMode] = useState(() => {
+    const saved = localStorage.getItem('theme_mode');
+    return saved || 'system';
   });
+
+  const [theme, setTheme] = useState(() => {
+    if (themeMode === 'system') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    return themeMode;
+  });
+
+  useEffect(() => {
+    if (themeMode === 'system') {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      setTheme(mq.matches ? 'dark' : 'light');
+      const handler = (e) => setTheme(e.matches ? 'dark' : 'light');
+      mq.addEventListener('change', handler);
+      return () => mq.removeEventListener('change', handler);
+    } else {
+      setTheme(themeMode);
+    }
+  }, [themeMode]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -29,12 +47,8 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
-    localStorage.setItem('theme', theme);
-  }, [theme]);
-
-  const toggleTheme = () => {
-    setTheme(prev => prev === 'dark' ? 'light' : 'dark');
-  };
+    localStorage.setItem('theme_mode', themeMode);
+  }, [theme, themeMode]);
 
   const getAdaptiveColor = (c) => {
     if (c === '#334155' || !c) return theme === 'dark' ? '#d4d4d8' : '#334155';
@@ -61,6 +75,45 @@ export default function App() {
   const [cursorMode, setCursorMode] = useState('auto'); // auto, grabbing, nwse-resize, crosshair
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, itemId: null });
   
+  // Settings States
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [userSettings, setUserSettings] = useState(() => {
+    const saved = localStorage.getItem('user_settings');
+    return saved ? JSON.parse(saved) : {
+      name: 'Milaboard User',
+      email: 'user@milaboard.com',
+      avatarEmoji: '✨',
+      avatarColor: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+      initials: 'MU'
+    };
+  });
+
+  const [canvasSettings, setCanvasSettings] = useState(() => {
+    const saved = localStorage.getItem('canvas_settings');
+    return saved ? JSON.parse(saved) : {
+      snapToGrid: true,
+      gridSize: 24,
+      gridStyle: 'dots'
+    };
+  });
+
+  const saveUserSettings = (updated) => {
+    setUserSettings(updated);
+    localStorage.setItem('user_settings', JSON.stringify(updated));
+  };
+
+  const saveCanvasSettings = (updated) => {
+    setCanvasSettings(updated);
+    localStorage.setItem('canvas_settings', JSON.stringify(updated));
+  };
+
+  const gridSize = canvasSettings.gridSize;
+
+  const snapToGrid = useCallback((value) => {
+    if (!canvasSettings.snapToGrid) return value;
+    return Math.round(value / gridSize) * gridSize;
+  }, [canvasSettings.snapToGrid, gridSize]);
+
   // Refs
   const boardRef = useRef(null);
   const dragState = useRef(null); 
@@ -68,19 +121,19 @@ export default function App() {
   const liveStrokeRef = useRef(null);
   const liveLinkRef = useRef(null);
   const livePointsRef = useRef([]);
-  const stateRef = useRef({ items, selectedItemIds, drawingMode });
+  const stateRef = useRef({ items, selectedItemIds, drawingMode, gridSize });
   const hasLoadedBoardRef = useRef(false);
   const saveTimerRef = useRef(null);
 
   // Keep refs updated for global hotkeys
-  useEffect(() => { stateRef.current = { items, selectedItemIds, drawingMode }; }, [items, selectedItemIds, drawingMode]);
+  useEffect(() => { stateRef.current = { items, selectedItemIds, drawingMode, gridSize }; }, [items, selectedItemIds, drawingMode, gridSize]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return;
       if (stateRef.current.drawingMode) return; 
       
-      const { items: currentItems, selectedItemIds: currentSelected } = stateRef.current;
+      const { items: currentItems, selectedItemIds: currentSelected, gridSize: currentGridSize } = stateRef.current;
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         setItems(prev => {
@@ -100,13 +153,14 @@ export default function App() {
         }
         if (e.key === 'v' || e.key === 'V') {
           if (!clipboardRef.current || clipboardRef.current.length === 0) return;
+          const currentSize = currentGridSize || 24;
           setItems(prev => {
             let newItems = [...prev];
             let newIds = [];
             clipboardRef.current.forEach(itemToPaste => {
               const newItem = { ...itemToPaste, id: crypto.randomUUID() };
-              newItem.x = itemToPaste.x + GRID_SIZE;
-              newItem.y = itemToPaste.y + GRID_SIZE;
+              newItem.x = itemToPaste.x + currentSize;
+              newItem.y = itemToPaste.y + currentSize;
               newItems.push(newItem);
               newIds.push(newItem.id);
             });
@@ -179,7 +233,7 @@ export default function App() {
 
 
   // --- BACKGROUND GRID RENDER LOGIC ---
-  const backgroundSize = GRID_SIZE * transform.scale;
+  const backgroundSize = gridSize * transform.scale;
   const dotOpacity = Math.max(0.08, Math.min(0.3, transform.scale * 0.3));
   const dotSize = Math.max(1, 1.5 * transform.scale);
   const bgOffsetX = transform.x - backgroundSize / 2;
@@ -189,6 +243,17 @@ export default function App() {
   const gridDotColor = theme === 'dark' 
     ? `rgba(226, 232, 240, ${dotOpacity})` 
     : `rgba(148, 163, 184, ${dotOpacity})`;
+
+  // Dynamic background style based on preferences
+  let gridBackgroundImage = 'none';
+  if (canvasSettings.gridStyle === 'dots') {
+    gridBackgroundImage = `radial-gradient(circle, ${gridDotColor} ${dotSize}px, transparent ${dotSize}px)`;
+  } else if (canvasSettings.gridStyle === 'lines') {
+    gridBackgroundImage = `
+      linear-gradient(to right, ${gridDotColor} 1px, transparent 1px),
+      linear-gradient(to bottom, ${gridDotColor} 1px, transparent 1px)
+    `;
+  }
 
   // --- INFINITE CANVAS ZOOM ---
   const handleWheel = useCallback((e) => {
@@ -268,8 +333,8 @@ export default function App() {
       }));
 
       minX -= 12; minY -= 12; maxX += 12; maxY += 12; // Add bounding box padding
-      const w = Math.max(GRID_SIZE * 2, snapToGrid(maxX - minX));
-      const h = Math.max(GRID_SIZE * 2, snapToGrid(maxY - minY));
+      const w = Math.max(gridSize * 2, snapToGrid(maxX - minX));
+      const h = Math.max(gridSize * 2, snapToGrid(maxY - minY));
 
       const normalizedStrokes = drawingMode.strokes.map(s => ({
         ...s,
@@ -362,7 +427,7 @@ export default function App() {
 
     const draggedItemsData = items
       .filter(i => dragIds.includes(i.id))
-      .map(i => ({ id: i.id, startX: i.x, startY: i.y, width: i.data.width || GRID_SIZE * 5, height: i.data.height || GRID_SIZE * 5 }));
+      .map(i => ({ id: i.id, startX: i.x, startY: i.y, width: i.data.width || gridSize * 5, height: i.data.height || gridSize * 5 }));
 
     dragState.current = {
       type: 'drag',
@@ -392,8 +457,8 @@ export default function App() {
     e.stopPropagation();
     dragState.current = { type: 'linking', startItemId: item.id };
     
-    const cx = item.x + (item.data.width || GRID_SIZE * 5) / 2;
-    const cy = item.y + (item.data.height || GRID_SIZE * 5) / 2;
+    const cx = item.x + (item.data.width || gridSize * 5) / 2;
+    const cy = item.y + (item.data.height || gridSize * 5) / 2;
     const rect = boardRef.current.getBoundingClientRect();
     const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
     const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
@@ -434,8 +499,8 @@ export default function App() {
       const maxY = Math.max(activeDrag.startY, worldY);
 
       const newSelectedIds = items.filter(item => {
-        const w = item.data.width || GRID_SIZE;
-        const h = item.data.height || GRID_SIZE;
+        const w = item.data.width || gridSize;
+        const h = item.data.height || gridSize;
         return !(item.x > maxX || item.x + w < minX || item.y > maxY || item.y + h < minY);
       }).map(i => i.id);
       
@@ -447,8 +512,8 @@ export default function App() {
       if (liveLinkRef.current) {
         const startItem = items.find(i => i.id === activeDrag.startItemId);
         if (startItem) {
-          const cx = startItem.x + (startItem.data.width || GRID_SIZE * 5) / 2;
-          const cy = startItem.y + (startItem.data.height || GRID_SIZE * 5) / 2;
+          const cx = startItem.x + (startItem.data.width || gridSize * 5) / 2;
+          const cy = startItem.y + (startItem.data.height || gridSize * 5) / 2;
           liveLinkRef.current.setAttribute('d', `M ${cx},${cy} L ${worldX},${worldY}`);
         }
       }
@@ -519,18 +584,18 @@ export default function App() {
         const currentItem = prev.find(i => i.id === activeDrag.itemId);
         if (!currentItem) return prev;
         
-        let newWidth = Math.max(GRID_SIZE * 3, snapToGrid(activeDrag.startWidth + dxWorld));
-        let newHeight = Math.max(GRID_SIZE * 2, snapToGrid(activeDrag.startHeight + dyWorld));
+        let newWidth = Math.max(gridSize * 3, snapToGrid(activeDrag.startWidth + dxWorld));
+        let newHeight = Math.max(gridSize * 2, snapToGrid(activeDrag.startHeight + dyWorld));
 
         if (currentItem.type === 'draw') {
           const ratio = activeDrag.startWidth / activeDrag.startHeight;
           const mouseWidth = activeDrag.startWidth + dxWorld;
           const mouseHeight = activeDrag.startHeight + dyWorld;
           if (mouseWidth / ratio > mouseHeight) {
-            newWidth = Math.max(GRID_SIZE * 2, snapToGrid(mouseWidth));
+            newWidth = Math.max(gridSize * 2, snapToGrid(mouseWidth));
             newHeight = newWidth / ratio;
           } else {
-            newHeight = Math.max(GRID_SIZE * 2, snapToGrid(mouseHeight));
+            newHeight = Math.max(gridSize * 2, snapToGrid(mouseHeight));
             newWidth = newHeight * ratio;
           }
         }
@@ -568,8 +633,8 @@ export default function App() {
       const targetItem = items.slice().reverse().find(i => {
         if (i.id === activeDrag.startItemId) return false;
         if (i.type === 'arrow') return false; 
-        const w = i.data.width || GRID_SIZE * 5;
-        const h = i.data.height || GRID_SIZE * 5;
+        const w = i.data.width || gridSize * 5;
+        const h = i.data.height || gridSize * 5;
         return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
       });
 
@@ -609,8 +674,8 @@ export default function App() {
     const ghost = document.getElementById(`ghost-${type}`);
     if (ghost) {
       const toolData = toolRegistry[type].getInitialData();
-      const w = toolData.width || GRID_SIZE * 5;
-      const h = toolData.height || GRID_SIZE * 5;
+      const w = toolData.width || gridSize * 5;
+      const h = toolData.height || gridSize * 5;
       e.dataTransfer.setDragImage(ghost, w / 2, h / 2);
     }
   };
@@ -624,8 +689,8 @@ export default function App() {
     const tool = toolRegistry[type];
     const initialData = tool.getInitialData();
     
-    const itemWidth = initialData.width || GRID_SIZE * 5;
-    const itemHeight = initialData.height || GRID_SIZE * 5;
+    const itemWidth = initialData.width || gridSize * 5;
+    const itemHeight = initialData.height || gridSize * 5;
 
     let rawX = snapToGrid((e.clientX - rect.left - transform.x) / transform.scale - itemWidth / 2);
     let rawY = snapToGrid((e.clientY - rect.top - transform.y) / transform.scale - itemHeight / 2);
@@ -827,13 +892,14 @@ export default function App() {
                 {isDraggingOverTrash ? 'Delete' : 'Trash'}
               </span>
             </div>
+
           </div>
         </div>
       </div>
 
       <div className="flex-1 min-w-0 flex flex-col bg-gray-50 dark:bg-zinc-950">
         <div className="h-11 bg-[#303030] text-white flex items-center justify-between px-4 shadow-sm z-10 select-none">
-          {/* Left spacer to visually balance theme toggle button */}
+          {/* Left spacer to visually balance settings gear button */}
           <div className="w-8 h-8 shrink-0" />
           
           <div className="flex items-center justify-center gap-2 min-w-0 max-w-full overflow-hidden">
@@ -862,14 +928,16 @@ export default function App() {
             })}
           </div>
 
-          {/* Theme Toggle Button */}
-          <button
-            onClick={toggleTheme}
-            className="w-8 h-8 rounded flex items-center justify-center hover:bg-white/10 text-white/80 hover:text-white transition-all duration-200 active:scale-95 shrink-0"
-            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          >
-            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
+          {/* Right section: Settings Gear */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={() => setIsSettingsOpen(true)}
+              className="w-8 h-8 rounded flex items-center justify-center hover:bg-white/10 text-white/80 hover:text-white transition-all duration-200 active:scale-95"
+              title="Settings & Profile"
+            >
+              <Settings size={18} />
+            </button>
+          </div>
         </div>
 
       {/* BOARD CANVAS */}
@@ -890,7 +958,7 @@ export default function App() {
         <div 
           className="absolute inset-0 pointer-events-none"
           style={{
-            backgroundImage: `radial-gradient(circle, ${gridDotColor} ${dotSize}px, transparent ${dotSize}px)`,
+            backgroundImage: gridBackgroundImage,
             backgroundSize: `${backgroundSize}px ${backgroundSize}px`,
             backgroundPosition: `${bgOffsetX}px ${bgOffsetY}px`,
           }}
@@ -1076,7 +1144,7 @@ export default function App() {
                   </div>
                 </div>
                 <div className="h-px bg-gray-200 dark:bg-zinc-800 my-1" />
-                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center space-x-2 text-gray-750 dark:text-zinc-300" onClick={() => { setItems(prev => { let newItems = [...prev]; let newIds = []; const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id)); itemsToDuplicate.forEach(item => { const duplicatedItem = { ...item, id: crypto.randomUUID() }; duplicatedItem.x = item.x + GRID_SIZE; duplicatedItem.y = item.y + GRID_SIZE; newItems.push(duplicatedItem); newIds.push(duplicatedItem.id); }); setSelectedItemIds(newIds); return newItems; }); setContextMenu({ ...contextMenu, visible: false }); }}>
+                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center space-x-2 text-gray-750 dark:text-zinc-300" onClick={() => { setItems(prev => { let newItems = [...prev]; let newIds = []; const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id)); itemsToDuplicate.forEach(item => { const duplicatedItem = { ...item, id: crypto.randomUUID() }; duplicatedItem.x = item.x + gridSize; duplicatedItem.y = item.y + gridSize; newItems.push(duplicatedItem); newIds.push(duplicatedItem.id); }); setSelectedItemIds(newIds); return newItems; }); setContextMenu({ ...contextMenu, visible: false }); }}>
                   <Copy size={16} className="text-gray-400 dark:text-zinc-500" /> <span>Duplicate</span>
                 </button>
                 <div className="h-px bg-gray-200 dark:bg-zinc-800 my-1" />
@@ -1103,6 +1171,23 @@ export default function App() {
           </div>
         </>
       )}
+
+      {/* Settings Modal Overlay */}
+      <SettingsModal 
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        userSettings={userSettings}
+        onSaveUserSettings={saveUserSettings}
+        canvasSettings={canvasSettings}
+        onSaveCanvasSettings={saveCanvasSettings}
+        items={items}
+        setItems={setItems}
+        boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title}
+        theme={theme}
+        onChangeTheme={setTheme}
+        themeMode={themeMode}
+        onChangeThemeMode={setThemeMode}
+      />
 
     </div>
   );
