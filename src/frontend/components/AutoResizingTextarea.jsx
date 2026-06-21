@@ -23,7 +23,7 @@ export const AutoResizingTextarea = ({ value, onChange, onBlur }) => {
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
       onPointerDown={(event) => event.stopPropagation()}
-      placeholder="Double click to type..."
+      placeholder="Start typing..."
     />
   );
 };
