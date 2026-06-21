@@ -9,12 +9,12 @@ export class BoardTool {
     this.name = name;
     this.icon = icon;
   }
-  
+
   isDraggable = true;
-  onClick(ctx) {}
+  onClick(ctx) { }
   getInitialData() { return {}; }
   render(item, context) { return <div>Abstract</div>; }
-  onDoubleClick(item, context) {}
+  onDoubleClick(item, context) { }
 }
 
 // Concrete Implementation: A Nested Board Node
@@ -22,7 +22,7 @@ class BoardNodeTool extends BoardTool {
   constructor() {
     super('board', 'Board', <LayoutTemplate size={20} />);
   }
-  
+
   getInitialData() {
     return { color: '#dc9393', label: 'Test Board', icon: 'pen', width: 120, height: 120 };
   }
@@ -30,7 +30,7 @@ class BoardNodeTool extends BoardTool {
   onDoubleClick(item, ctx) {
     ctx.openBoard(item.id);
   }
-  
+
   render(item, ctx) {
     const { isSelected, onLinkStart } = ctx;
     const childCount = ctx.childCount ?? item.data.cards ?? 0;
@@ -42,11 +42,11 @@ class BoardNodeTool extends BoardTool {
     }[item.data.icon || 'pen'] || PenSquare;
 
     return (
-      <div 
+      <div
         className={`flex flex-col items-center justify-center transition-all duration-200 select-none ${isSelected ? 'scale-105' : ''}`}
         style={{ width: item.data.width, height: item.data.height }}
       >
-        <div 
+        <div
           className={`w-20 h-20 rounded-[1.25rem] flex items-center justify-center mb-2 transition-shadow ${isSelected ? 'ring-4 ring-blue-400 shadow-xl' : 'shadow-sm'}`}
           style={{ backgroundColor: item.data.color }}
         >
@@ -58,7 +58,7 @@ class BoardNodeTool extends BoardTool {
         <p className="text-xs text-gray-400 dark:text-zinc-500">{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
 
         {/* Link Node Button */}
-        <div 
+        <div
           className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
           onPointerDown={(e) => onLinkStart(e, item)}
         >
@@ -74,23 +74,22 @@ class NoteTool extends BoardTool {
   constructor() {
     super('note', 'Note', <Type size={20} />);
   }
-  
+
   getInitialData() {
-    return { text: '', width: 288, height: 96 }; 
+    return { text: '', width: 288, height: 96 };
   }
-  
+
   onDoubleClick(item, ctx) {
     ctx.setEditing(true);
   }
-  
+
   render(item, ctx) {
     const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, onLinkStart } = ctx;
-    
+
     return (
-      <div 
-        className={`relative bg-white dark:bg-zinc-900 transition-shadow h-full ${
-          isSelected ? 'ring-2 ring-blue-400 shadow-lg' : 'shadow-sm border border-gray-200 dark:border-zinc-800'
-        }`}
+      <div
+        className={`relative bg-white dark:bg-zinc-900 transition-shadow h-full ${isSelected ? 'ring-2 ring-blue-400 shadow-lg' : 'shadow-sm border border-gray-200 dark:border-zinc-800'
+          }`}
         style={{ width: item.data.width, minHeight: item.data.height }}
       >
         {isEditing ? (
@@ -101,13 +100,13 @@ class NoteTool extends BoardTool {
           />
         ) : (
           <div className="w-full h-full text-gray-800 dark:text-zinc-200 text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-4 select-none">
-            {item.data.text || <span className="text-gray-300 dark:text-zinc-650">Double click to type...</span>}
+            {item.data.text || <span className="text-gray-300 dark:text-zinc-650">Start typing...</span>}
           </div>
         )}
 
         {/* Link Node Button */}
         {!isEditing && (
-          <div 
+          <div
             className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
             onPointerDown={(e) => onLinkStart(e, item)}
           >
@@ -117,7 +116,7 @@ class NoteTool extends BoardTool {
 
         {/* Custom Resize Grabber */}
         {isSelected && !isEditing && (
-          <div 
+          <div
             className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
             onPointerDown={(e) => onResizeStart(e, item)}
           >
@@ -138,7 +137,7 @@ class DrawTool extends BoardTool {
   constructor() {
     super('draw', 'Draw', <Pen size={20} />);
   }
-  
+
   isDraggable = false;
 
   onClick(ctx) {
@@ -146,7 +145,7 @@ class DrawTool extends BoardTool {
   }
 
   getInitialData() {
-    return { strokes: [], width: 100, height: 100, originalWidth: 100, originalHeight: 100 }; 
+    return { strokes: [], width: 100, height: 100, originalWidth: 100, originalHeight: 100 };
   }
 
   onDoubleClick(item, ctx) {
@@ -176,7 +175,7 @@ class DrawTool extends BoardTool {
     };
 
     return (
-      <div 
+      <div
         className={`relative transition-shadow pointer-events-none ${isSelected ? 'ring-2 ring-blue-400 dark:ring-blue-500 shadow-lg bg-blue-50/30 dark:bg-blue-950/20' : ''}`}
         style={{ width: item.data.width, height: item.data.height }}
       >
@@ -196,7 +195,7 @@ class DrawTool extends BoardTool {
         </svg>
 
         {/* Link Node Button */}
-        <div 
+        <div
           className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
           onPointerDown={(e) => onLinkStart(e, item)}
         >
@@ -204,7 +203,7 @@ class DrawTool extends BoardTool {
         </div>
 
         {isSelected && (
-          <div 
+          <div
             className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
             onPointerDown={(e) => onResizeStart(e, item)}
           >
@@ -285,7 +284,7 @@ class ArrowTool extends BoardTool {
             className="pointer-events-none"
           />
         </svg>
-        
+
         {/* Curve Control Point */}
         {isSelected && (
           <div
