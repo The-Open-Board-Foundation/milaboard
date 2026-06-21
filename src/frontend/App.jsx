@@ -744,7 +744,7 @@ export default function App() {
   const boardColorOptions = ['#dc9393', '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
 
   return (
-    <div className="flex h-screen w-full bg-gray-50 dark:bg-zinc-950 overflow-hidden font-sans text-gray-800 dark:text-zinc-100 relative selection:bg-blue-200 dark:selection:bg-blue-900/40">
+    <div className="flex flex-col h-screen w-full bg-gray-50 dark:bg-zinc-950 overflow-hidden font-sans text-gray-800 dark:text-zinc-100 relative selection:bg-blue-200 dark:selection:bg-blue-900/40">
       
       {/* DRAWING OVERLAY TOOLBAR */}
       {drawingMode && (
@@ -796,261 +796,263 @@ export default function App() {
         })}
       </div>
 
-      {/* SIDEBAR */}
-      <div 
-        className="bg-[#f5f5f7] dark:bg-zinc-950 shadow-sm z-20 select-none overflow-hidden flex flex-col w-[76px] border-r border-gray-200 dark:border-zinc-900"
-        onPointerDown={() => { if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false }); }}
-      >
-        <div className="w-[76px] flex flex-col h-full justify-between items-center py-4">
-          <div className="flex flex-col items-center space-y-6 w-full">
-
-            
-            {/* Tools stack */}
-            <div className="flex flex-col items-center space-y-3 w-full">
-              {tools.map(tool => {
-                let iconColorClass = "text-gray-500 dark:text-zinc-400";
-                if (tool.type === 'note') iconColorClass = "text-amber-500 dark:text-amber-400";
-                if (tool.type === 'board') iconColorClass = "text-rose-500 dark:text-rose-400";
-                if (tool.type === 'draw') iconColorClass = "text-cyan-500 dark:text-cyan-400";
-
-                return (
-                  <div 
-                    key={tool.type}
-                    draggable={tool.isDraggable ?? true}
-                    onDragStart={(e) => (tool.isDraggable ?? true) && handleDragStart(e, tool.type)}
-                    onClick={() => tool.onClick({ setDrawingMode })}
-                    className={`group/tool flex flex-col items-center w-full transition-all duration-200 hover:translate-x-[3px] shrink-0 ${(tool.isDraggable ?? true) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-                    title={`Drag or click to add a ${tool.name}`}
-                  >
-                    <div className="w-[46px] h-[46px] flex items-center justify-center rounded-lg bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-all duration-200 group-hover/tool:shadow-md group-hover/tool:border-gray-300 dark:group-hover/tool:border-zinc-700">
-                      <div className={`transition-transform duration-200 group-hover/tool:scale-110 ${iconColorClass}`}>
-                        {tool.icon}
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-semibold tracking-wide uppercase text-gray-400 dark:text-zinc-500 mt-1 select-none">
-                      {tool.name}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Bottom section: Trash Bin */}
-          <div className="flex flex-col items-center space-y-4 w-full shrink-0">
-            <div className="w-8 h-px bg-gray-200 dark:bg-zinc-800" />
-            
-            <div 
-              id="sidebar-trash"
-              className="group/tool flex flex-col items-center w-full transition-all duration-200 hover:translate-x-[3px] shrink-0"
-              onClick={() => {
-                if (selectedItemIds.length > 0) {
-                  setItems(prev => {
-                    const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
-                    const remainingIds = new Set(remaining.map(i => i.id));
-                    return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
-                  });
-                  setSelectedItemIds([]);
-                }
-              }}
-              title={selectedItemIds.length > 0 ? "Delete selected items" : "Drag items here to delete"}
-            >
-              <div className={`w-[46px] h-[46px] rounded-lg border flex items-center justify-center transition-all duration-300 ${
-                isDraggingOverTrash 
-                  ? 'bg-red-50 dark:bg-red-950/20 border-red-400 dark:border-red-800/80 shadow-md text-red-600 dark:text-red-400 scale-105'
-                  : selectedItemIds.length > 0
-                    ? 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-800 group-hover/tool:border-red-300 dark:group-hover/tool:border-red-900/60 text-gray-400 group-hover/tool:text-red-500 dark:text-zinc-500 dark:group-hover/tool:text-red-400 shadow-[0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer'
-                    : 'bg-white/50 dark:bg-zinc-900/40 border-gray-100 dark:border-zinc-800/60 text-gray-300 dark:text-zinc-600 cursor-default shadow-inner'
-              }`}>
-                <Trash2 
-                  size={20} 
-                  className={`transition-all duration-300 ${
-                    isDraggingOverTrash ? 'animate-bounce text-red-500 dark:text-red-400' : ''
-                  }`} 
-                />
-              </div>
-              <span className={`text-[9px] font-bold tracking-tight mt-1 select-none uppercase ${
-                isDraggingOverTrash 
-                  ? 'text-red-500 dark:text-red-400' 
-                  : selectedItemIds.length > 0 ? 'text-red-400 dark:text-red-500/80' : 'text-gray-400 dark:text-zinc-500'
-              }`}>
-                {isDraggingOverTrash ? 'Delete' : 'Trash'}
-              </span>
-            </div>
-
-          </div>
-        </div>
-      </div>
-
-      <div className="flex-1 min-w-0 flex flex-col bg-gray-50 dark:bg-zinc-950">
-        <div className="h-11 bg-[#303030] text-white flex items-center justify-between px-4 shadow-sm z-10 select-none">
-          {/* Left spacer to visually balance settings gear button */}
-          <div className="w-8 h-8 shrink-0" />
-          
-          <div className="flex items-center justify-center gap-2 min-w-0 max-w-full overflow-hidden">
-            {breadcrumbs.map((crumb, index) => {
-              const Icon = crumb.id === 'home'
-                ? Home
-                : (boardIconOptions.find(option => option.value === crumb.icon)?.icon || PenSquare);
-              return (
-                <React.Fragment key={crumb.id}>
-                  {index > 0 && <span className="text-white/35 text-sm shrink-0">/</span>}
-                  <button
-                    className="flex items-center gap-2 h-8 px-1.5 rounded hover:bg-white/10 text-sm font-semibold min-w-0"
-                    onClick={() => openBoard(crumb.id)}
-                    title={crumb.title}
-                  >
-                    <span
-                      className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${crumb.id === 'home' ? 'bg-white text-[#303030]' : 'text-black/70'}`}
-                      style={crumb.id === 'home' ? undefined : { backgroundColor: crumb.color || '#dc9393' }}
-                    >
-                      <Icon size={13} fill="currentColor" />
-                    </span>
-                    <span className="truncate max-w-[11rem]">{crumb.title}</span>
-                  </button>
-                </React.Fragment>
-              );
-            })}
-          </div>
-
-          {/* Right section: Settings Gear */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              className="w-8 h-8 rounded flex items-center justify-center hover:bg-white/10 text-white/80 hover:text-white transition-all duration-200 active:scale-95"
-              title="Settings & Profile"
-            >
-              <Settings size={18} />
-            </button>
-          </div>
-        </div>
-
-      {/* BOARD CANVAS */}
-      <div 
-        ref={boardRef}
-        className="flex-1 relative overflow-hidden"
-        style={{ cursor: drawingMode ? (drawingMode.tool === 'eraser' ? 'crosshair' : 'crosshair') : cursorMode }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerUp}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={handleDrop}
-        onDoubleClick={handleDoubleClick}
-        onContextMenu={(e) => { e.preventDefault(); !drawingMode && setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null }); }}
-      >
-        {/* Infinite Grid Background */}
-        <div 
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            backgroundImage: gridBackgroundImage,
-            backgroundSize: `${backgroundSize}px ${backgroundSize}px`,
-            backgroundPosition: `${bgOffsetX}px ${bgOffsetY}px`,
-          }}
-        />
-
-        {/* Transform Container - Base Board Items Layer */}
-        <div 
-          className="absolute top-0 left-0 transform-origin-top-left"
-          style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
-        >
-          {items.map(item => {
-            const tool = toolRegistry[item.type];
-            if (!tool) return null;
-
-            const isSelected = selectedItemIds.includes(item.id);
-            const isEditing = editingItemId === item.id;
-
+      {/* TOP BAR */}
+      <div className="h-11 bg-[#303030] text-white flex items-center justify-between px-4 shadow-sm z-10 select-none w-full">
+        {/* Left spacer to visually balance settings gear button */}
+        <div className="w-8 h-8 shrink-0" />
+        
+        <div className="flex items-center justify-center gap-2 min-w-0 max-w-full overflow-hidden">
+          {breadcrumbs.map((crumb, index) => {
+            const Icon = crumb.id === 'home'
+              ? Home
+              : (boardIconOptions.find(option => option.value === crumb.icon)?.icon || PenSquare);
             return (
-              <div 
-                key={item.id}
-                className={`absolute group ${drawingMode || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
-                style={{ transform: `translate(${item.x}px, ${item.y}px)` }}
-                onPointerDown={(e) => handleItemPointerDown(e, item)}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  tool.onDoubleClick(item, { isSelected, isEditing, setEditing: (state) => setEditingItemId(state ? item.id : null), setDrawingMode, updateItemData, openBoard });
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault(); e.stopPropagation();
-                  if (!selectedItemIds.includes(item.id)) setSelectedItemIds([item.id]);
-                  setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: item.id });
-                }}
-              >                
-                {tool.render(item, {
-                  isSelected,
-                  isEditing,
-                  drawingMode,
-                  theme,
-                  allItems: items,
-                  childCount: childCounts[item.id] || 0,
-                  setEditing: (state) => setEditingItemId(state ? item.id : null),
-                  openBoard,
-                  updateItemData,
-                  onResizeStart: handleResizePointerDown,
-                  onLinkStart: handleLinkPointerDown,
-                  onArrowCurveStart: handleArrowCurvePointerDown
-                })}
-              </div>
+              <React.Fragment key={crumb.id}>
+                {index > 0 && <span className="text-white/35 text-sm shrink-0">/</span>}
+                <button
+                  className="flex items-center gap-2 h-8 px-1.5 rounded hover:bg-white/10 text-sm font-semibold min-w-0"
+                  onClick={() => openBoard(crumb.id)}
+                  title={crumb.title}
+                >
+                  <span
+                    className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${crumb.id === 'home' ? 'bg-white text-[#303030]' : 'text-black/70'}`}
+                    style={crumb.id === 'home' ? undefined : { backgroundColor: crumb.color || '#dc9393' }}
+                  >
+                    <Icon size={13} fill="currentColor" />
+                  </span>
+                  <span className="truncate max-w-[11rem]">{crumb.title}</span>
+                </button>
+              </React.Fragment>
             );
           })}
         </div>
 
-        {/* Focus Mode Washout Overlay - Sits directly over the board items */}
-        {drawingMode && (
-          <div className="absolute inset-0 bg-gray-400/20 pointer-events-none z-[45] backdrop-blur-[1.5px] transition-all duration-300" />
-        )}
+        {/* Right section: Settings Gear */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={() => setIsSettingsOpen(true)}
+            className="w-8 h-8 rounded flex items-center justify-center hover:bg-white/10 text-white/80 hover:text-white transition-all duration-200 active:scale-95"
+            title="Settings & Profile"
+          >
+            <Settings size={18} />
+          </button>
+        </div>
+      </div>
 
-        {/* Transform Container - UI Elements & Active Drawing Strokes Layer */}
+      {/* MAIN CONTAINER */}
+      <div className="flex-1 min-h-0 flex flex-row bg-gray-50 dark:bg-zinc-950 overflow-hidden relative">
+        {/* SIDEBAR */}
         <div 
-          className="absolute top-0 left-0 transform-origin-top-left pointer-events-none z-50"
-          style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
+          className="bg-[#f5f5f7] dark:bg-zinc-950 shadow-sm z-20 select-none overflow-hidden flex flex-col w-[76px] border-r border-gray-200 dark:border-zinc-900"
+          onPointerDown={() => { if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false }); }}
         >
-          {/* Marquee Selection Box */}
-          {selectionBox && (
-            <div
-              className="absolute border border-blue-500 bg-blue-500/10 pointer-events-none z-50"
-              style={{
-                left: Math.min(selectionBox.startX, selectionBox.endX),
-                top: Math.min(selectionBox.startY, selectionBox.endY),
-                width: Math.abs(selectionBox.endX - selectionBox.startX),
-                height: Math.abs(selectionBox.endY - selectionBox.startY),
-              }}
-            />
+          <div className="w-[76px] flex flex-col h-full justify-between items-center py-4">
+            <div className="flex flex-col items-center space-y-6 w-full">
+
+              
+              {/* Tools stack */}
+              <div className="flex flex-col items-center space-y-3 w-full">
+                {tools.map(tool => {
+                  let iconColorClass = "text-gray-500 dark:text-zinc-400";
+                  if (tool.type === 'note') iconColorClass = "text-amber-500 dark:text-amber-400";
+                  if (tool.type === 'board') iconColorClass = "text-rose-500 dark:text-rose-400";
+                  if (tool.type === 'draw') iconColorClass = "text-cyan-500 dark:text-cyan-400";
+
+                  return (
+                    <div 
+                      key={tool.type}
+                      draggable={tool.isDraggable ?? true}
+                      onDragStart={(e) => (tool.isDraggable ?? true) && handleDragStart(e, tool.type)}
+                      onClick={() => tool.onClick({ setDrawingMode })}
+                      className={`group/tool flex flex-col items-center w-full transition-all duration-200 hover:translate-x-[3px] shrink-0 ${(tool.isDraggable ?? true) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+                      title={`Drag or click to add a ${tool.name}`}
+                    >
+                      <div className="w-[46px] h-[46px] flex items-center justify-center rounded-lg bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-all duration-200 group-hover/tool:shadow-md group-hover/tool:border-gray-300 dark:group-hover/tool:border-zinc-700">
+                        <div className={`transition-transform duration-200 group-hover/tool:scale-110 ${iconColorClass}`}>
+                          {tool.icon}
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-semibold tracking-wide uppercase text-gray-400 dark:text-zinc-500 mt-1 select-none">
+                        {tool.name}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Bottom section: Trash Bin */}
+            <div className="flex flex-col items-center space-y-4 w-full shrink-0">
+              <div className="w-8 h-px bg-gray-200 dark:bg-zinc-800" />
+              
+              <div 
+                id="sidebar-trash"
+                className="group/tool flex flex-col items-center w-full transition-all duration-200 hover:translate-x-[3px] shrink-0"
+                onClick={() => {
+                  if (selectedItemIds.length > 0) {
+                    setItems(prev => {
+                      const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
+                      const remainingIds = new Set(remaining.map(i => i.id));
+                      return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
+                    });
+                    setSelectedItemIds([]);
+                  }
+                }}
+                title={selectedItemIds.length > 0 ? "Delete selected items" : "Drag items here to delete"}
+              >
+                <div className={`w-[46px] h-[46px] rounded-lg border flex items-center justify-center transition-all duration-300 ${
+                  isDraggingOverTrash 
+                    ? 'bg-red-50 dark:bg-red-950/20 border-red-400 dark:border-red-800/80 shadow-md text-red-600 dark:text-red-400 scale-105'
+                    : selectedItemIds.length > 0
+                      ? 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-800 group-hover/tool:border-red-300 dark:group-hover/tool:border-red-900/60 text-gray-400 group-hover/tool:text-red-500 dark:text-zinc-500 dark:group-hover/tool:text-red-400 shadow-[0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer'
+                      : 'bg-white/50 dark:bg-zinc-900/40 border-gray-100 dark:border-zinc-800/60 text-gray-300 dark:text-zinc-600 cursor-default shadow-inner'
+                }`}>
+                  <Trash2 
+                    size={20} 
+                    className={`transition-all duration-300 ${
+                      isDraggingOverTrash ? 'animate-bounce text-red-500 dark:text-red-400' : ''
+                    }`} 
+                  />
+                </div>
+                <span className={`text-[9px] font-bold tracking-tight mt-1 select-none uppercase ${
+                  isDraggingOverTrash 
+                    ? 'text-red-500 dark:text-red-400' 
+                    : selectedItemIds.length > 0 ? 'text-red-400 dark:text-red-500/80' : 'text-gray-400 dark:text-zinc-500'
+                }`}>
+                  {isDraggingOverTrash ? 'Delete' : 'Trash'}
+                </span>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        {/* BOARD CANVAS */}
+        <div 
+          ref={boardRef}
+          className="flex-1 relative overflow-hidden"
+          style={{ cursor: drawingMode ? (drawingMode.tool === 'eraser' ? 'crosshair' : 'crosshair') : cursorMode }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerUp}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={handleDrop}
+          onDoubleClick={handleDoubleClick}
+          onContextMenu={(e) => { e.preventDefault(); !drawingMode && setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null }); }}
+        >
+          {/* Infinite Grid Background */}
+          <div 
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              backgroundImage: gridBackgroundImage,
+              backgroundSize: `${backgroundSize}px ${backgroundSize}px`,
+              backgroundPosition: `${bgOffsetX}px ${bgOffsetY}px`,
+            }}
+          />
+
+          {/* Transform Container - Base Board Items Layer */}
+          <div 
+            className="absolute top-0 left-0 transform-origin-top-left"
+            style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
+          >
+            {items.map(item => {
+              const tool = toolRegistry[item.type];
+              if (!tool) return null;
+
+              const isSelected = selectedItemIds.includes(item.id);
+              const isEditing = editingItemId === item.id;
+
+              return (
+                <div 
+                  key={item.id}
+                  className={`absolute group ${drawingMode || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
+                  style={{ transform: `translate(${item.x}px, ${item.y}px)` }}
+                  onPointerDown={(e) => handleItemPointerDown(e, item)}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    tool.onDoubleClick(item, { isSelected, isEditing, setEditing: (state) => setEditingItemId(state ? item.id : null), setDrawingMode, updateItemData, openBoard });
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault(); e.stopPropagation();
+                    if (!selectedItemIds.includes(item.id)) setSelectedItemIds([item.id]);
+                    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: item.id });
+                  }}
+                >                
+                  {tool.render(item, {
+                    isSelected,
+                    isEditing,
+                    drawingMode,
+                    theme,
+                    allItems: items,
+                    childCount: childCounts[item.id] || 0,
+                    setEditing: (state) => setEditingItemId(state ? item.id : null),
+                    openBoard,
+                    updateItemData,
+                    onResizeStart: handleResizePointerDown,
+                    onLinkStart: handleLinkPointerDown,
+                    onArrowCurveStart: handleArrowCurvePointerDown
+                  })}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Focus Mode Washout Overlay - Sits directly over the board items */}
+          {drawingMode && (
+            <div className="absolute inset-0 bg-gray-400/20 pointer-events-none z-[45] backdrop-blur-[1.5px] transition-all duration-300" />
           )}
 
-          {/* Live Hover Link Line */}
-          <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
-            <path ref={liveLinkRef} d="" fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="4 4" className="pointer-events-none" />
-          </svg>
+          {/* Transform Container - UI Elements & Active Drawing Strokes Layer */}
+          <div 
+            className="absolute top-0 left-0 transform-origin-top-left pointer-events-none z-50"
+            style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
+          >
+            {/* Marquee Selection Box */}
+            {selectionBox && (
+              <div
+                className="absolute border border-blue-500 bg-blue-500/10 pointer-events-none z-50"
+                style={{
+                  left: Math.min(selectionBox.startX, selectionBox.endX),
+                  top: Math.min(selectionBox.startY, selectionBox.endY),
+                  width: Math.abs(selectionBox.endX - selectionBox.startX),
+                  height: Math.abs(selectionBox.endY - selectionBox.startY),
+                }}
+              />
+            )}
 
-          {/* Drawing Mode Stroke Renderer */}
-          {drawingMode && (
+            {/* Live Hover Link Line */}
             <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
-              {drawingMode.strokes.map(s => (
+              <path ref={liveLinkRef} d="" fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="4 4" className="pointer-events-none" />
+            </svg>
+
+            {/* Drawing Mode Stroke Renderer */}
+            {drawingMode && (
+              <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
+                {drawingMode.strokes.map(s => (
+                  <polyline
+                    key={s.id}
+                    points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
+                    fill="none"
+                    stroke={getAdaptiveColor(s.color || '#334155')}
+                    strokeWidth={s.size || 4}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ))}
                 <polyline
-                  key={s.id}
-                  points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
+                  ref={liveStrokeRef}
                   fill="none"
-                  stroke={getAdaptiveColor(s.color || '#334155')}
-                  strokeWidth={s.size || 4}
+                  stroke={getAdaptiveColor(brushSettings.color)}
+                  strokeWidth={brushSettings.size}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-              ))}
-              <polyline
-                ref={liveStrokeRef}
-                fill="none"
-                stroke={getAdaptiveColor(brushSettings.color)}
-                strokeWidth={brushSettings.size}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          )}
-        </div>
+              </svg>
+            )}
+          </div>
 
-      </div>
+        </div>
       </div>
 
       {/* CUSTOM CONTEXT MENU */}
