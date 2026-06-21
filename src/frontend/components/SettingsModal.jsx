@@ -151,7 +151,7 @@ export default function SettingsModal({
       <div className="bg-white dark:bg-zinc-900 w-full max-w-3xl h-[520px] rounded-2xl shadow-2xl border border-gray-200 dark:border-zinc-800 flex overflow-hidden transform transition-all duration-300 scale-100">
         
         {/* Sidebar Nav */}
-        <div className="w-[200px] border-r border-gray-100 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950/40 p-4 flex flex-col justify-between select-none">
+        <div className="w-[230px] border-r border-gray-100 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950/40 p-4 flex flex-col justify-between select-none">
           <div className="space-y-1">
             <div className="px-3 py-2 text-xs font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider">
               Settings
@@ -165,7 +165,7 @@ export default function SettingsModal({
               }`}
             >
               <User size={16} />
-              <span>Profile & Account</span>
+              <span>Account Settings</span>
             </button>
             <button 
               onClick={() => setActiveTab('appearance')}
@@ -213,7 +213,7 @@ export default function SettingsModal({
           {/* Header */}
           <div className="h-14 border-b border-gray-150 dark:border-zinc-800/80 px-6 flex items-center justify-between">
             <h2 className="text-base font-bold text-gray-800 dark:text-zinc-200">
-              {activeTab === 'profile' && 'Profile & Account'}
+              {activeTab === 'profile' && 'Account Settings'}
               {activeTab === 'appearance' && 'Appearance & Canvas'}
               {activeTab === 'actions' && 'Backup, Export & Import'}
               {activeTab === 'shortcuts' && 'Keyboard Shortcuts'}
@@ -229,7 +229,7 @@ export default function SettingsModal({
           {/* Body */}
           <div className="flex-1 overflow-y-auto p-6 text-gray-700 dark:text-zinc-300">
             
-            {/* PROFILE & ACCOUNT TAB */}
+            {/* ACCOUNT SETTINGS TAB */}
             {activeTab === 'profile' && (
               <div className="space-y-6">
                 {/* Live Preview Avatar */}
