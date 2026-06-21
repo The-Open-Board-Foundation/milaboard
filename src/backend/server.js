@@ -8,7 +8,26 @@ const publicRoot = join(import.meta.dir, '../../dist');
 const dbPath = join(import.meta.dir, '../../milaboard.sqlite');
 const db = new Database(dbPath);
 
+// ---------------------------------------------------------------------------
+// Schema
+// ---------------------------------------------------------------------------
+
+// Create tables that are safe for both fresh and existing databases
 db.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT UNIQUE NOT NULL COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS board_items (
     id TEXT PRIMARY KEY,
     parent_board_id TEXT NOT NULL,
@@ -19,15 +38,46 @@ db.exec(`
     position INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
+`);
 
+// Migrate: add user_id column if it doesn't exist yet (safe to run on every startup)
+try {
+  db.exec(`ALTER TABLE board_items ADD COLUMN user_id TEXT`);
+} catch {
+  // Column already exists — that's fine
+}
+
+// Indexes (safe with IF NOT EXISTS)
+db.exec(`
   CREATE INDEX IF NOT EXISTS idx_board_items_parent
     ON board_items(parent_board_id, position);
+
+  CREATE INDEX IF NOT EXISTS idx_board_items_user
+    ON board_items(user_id, parent_board_id, position);
+
+  CREATE INDEX IF NOT EXISTS idx_sessions_user
+    ON sessions(user_id);
 `);
+
+
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' }
+  });
+
+const jsonWithCookie = (body, cookie, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Set-Cookie': cookie
+    }
   });
 
 const serveStatic = async (pathname) => {
@@ -58,16 +108,68 @@ const readJson = async (request) => {
   }
 };
 
+const parseCookies = (cookieHeader) => {
+  const cookies = {};
+  if (!cookieHeader) return cookies;
+  for (const part of cookieHeader.split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k) cookies[k.trim()] = rest.join('=').trim();
+  }
+  return cookies;
+};
+
+const SESSION_DAYS = 30;
+
+const makeSessionCookie = (token) => {
+  const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toUTCString();
+  return `session=${token}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires}`;
+};
+
+const clearSessionCookie = () =>
+  `session=; HttpOnly; SameSite=Lax; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+
+// ---------------------------------------------------------------------------
+// Auth helpers
+// ---------------------------------------------------------------------------
+
+const getSessionUser = (request) => {
+  const cookies = parseCookies(request.headers.get('cookie'));
+  const token = cookies['session'];
+  if (!token) return null;
+
+  const row = db
+    .query(`
+      SELECT s.user_id, u.username
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.id = ? AND datetime(s.expires_at) > datetime('now')
+      LIMIT 1
+    `)
+    .get(token);
+
+  return row || null;
+};
+
+const requireAuth = (request) => {
+  const user = getSessionUser(request);
+  if (!user) return null;
+  return user;
+};
+
+// ---------------------------------------------------------------------------
+// Board helpers
+// ---------------------------------------------------------------------------
+
 const normalizeBoardId = (value) => {
   const id = String(value || 'home').trim();
   return id.length > 0 ? id : 'home';
 };
 
-const getBoardTitle = (boardId) => {
+const getBoardTitle = (boardId, userId) => {
   if (boardId === 'home') return 'Home';
   const row = db
-    .query('SELECT data FROM board_items WHERE id = ? AND type = ? LIMIT 1')
-    .get(boardId, 'board');
+    .query('SELECT data FROM board_items WHERE id = ? AND type = ? AND user_id = ? LIMIT 1')
+    .get(boardId, 'board', userId);
   if (!row) return 'Board';
   try {
     return JSON.parse(row.data).label || 'Board';
@@ -76,7 +178,7 @@ const getBoardTitle = (boardId) => {
   }
 };
 
-const getBreadcrumbs = (boardId) => {
+const getBreadcrumbs = (boardId, userId) => {
   const crumbs = [{ id: 'home', title: 'Home', color: null, icon: 'home' }];
   let currentId = boardId;
   const seen = new Set(['home']);
@@ -84,8 +186,8 @@ const getBreadcrumbs = (boardId) => {
   while (currentId && currentId !== 'home' && !seen.has(currentId)) {
     seen.add(currentId);
     const row = db
-      .query('SELECT id, parent_board_id, data FROM board_items WHERE id = ? AND type = ? LIMIT 1')
-      .get(currentId, 'board');
+      .query('SELECT id, parent_board_id, data FROM board_items WHERE id = ? AND type = ? AND user_id = ? LIMIT 1')
+      .get(currentId, 'board', userId);
     if (!row) break;
 
     let data = {};
@@ -103,25 +205,25 @@ const getBreadcrumbs = (boardId) => {
   }
 
   if (boardId !== 'home' && crumbs[crumbs.length - 1]?.id !== boardId) {
-    crumbs.push({ id: boardId, title: getBoardTitle(boardId), color: '#dc9393', icon: 'pen' });
+    crumbs.push({ id: boardId, title: getBoardTitle(boardId, userId), color: '#dc9393', icon: 'pen' });
   }
 
   return crumbs;
 };
 
-const getChildCounts = (boardIds) => {
+const getChildCounts = (boardIds, userId) => {
   if (!boardIds.length) return {};
   const placeholders = boardIds.map(() => '?').join(',');
   const rows = db
-    .query(`SELECT parent_board_id, COUNT(*) AS count FROM board_items WHERE type != 'arrow' AND parent_board_id IN (${placeholders}) GROUP BY parent_board_id`)
-    .all(...boardIds);
+    .query(`SELECT parent_board_id, COUNT(*) AS count FROM board_items WHERE type != 'arrow' AND user_id = ? AND parent_board_id IN (${placeholders}) GROUP BY parent_board_id`)
+    .all(userId, ...boardIds);
   return Object.fromEntries(rows.map((row) => [row.parent_board_id, row.count]));
 };
 
-const getBoardPayload = (boardId) => {
+const getBoardPayload = (boardId, userId) => {
   const items = db
-    .query('SELECT id, type, x, y, data FROM board_items WHERE parent_board_id = ? ORDER BY position ASC')
-    .all(boardId)
+    .query('SELECT id, type, x, y, data FROM board_items WHERE parent_board_id = ? AND user_id = ? ORDER BY position ASC')
+    .all(boardId, userId)
     .map((row) => ({
       id: row.id,
       type: row.type,
@@ -131,26 +233,27 @@ const getBoardPayload = (boardId) => {
     }));
 
   const boardIds = items.filter((item) => item.type === 'board').map((item) => item.id);
-  const childCounts = getChildCounts(boardIds);
+  const childCounts = getChildCounts(boardIds, userId);
 
   return {
     boardId,
-    breadcrumbs: getBreadcrumbs(boardId),
+    breadcrumbs: getBreadcrumbs(boardId, userId),
     childCounts,
     items
   };
 };
 
-const saveBoardItems = db.transaction((boardId, items) => {
-  db.query('DELETE FROM board_items WHERE parent_board_id = ?').run(boardId);
+const saveBoardItems = db.transaction((boardId, userId, items) => {
+  db.query('DELETE FROM board_items WHERE parent_board_id = ? AND user_id = ?').run(boardId, userId);
   const insert = db.query(`
-    INSERT INTO board_items (id, parent_board_id, type, x, y, data, position, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+    INSERT INTO board_items (id, user_id, parent_board_id, type, x, y, data, position, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
   `);
 
   items.forEach((item, index) => {
     insert.run(
       item.id,
+      userId,
       boardId,
       item.type,
       Number(item.x || 0),
@@ -161,11 +264,16 @@ const saveBoardItems = db.transaction((boardId, items) => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Server
+// ---------------------------------------------------------------------------
+
 Bun.serve({
   port,
   async fetch(request) {
     const url = new URL(request.url);
 
+    // ── Health ──────────────────────────────────────────────────────────────
     if (url.pathname === '/api/health') {
       return json({
         ok: true,
@@ -181,19 +289,112 @@ Bun.serve({
       });
     }
 
-    const boardMatch = url.pathname.match(/^\/api\/boards\/([^/]+)$/);
-    if (boardMatch && request.method === 'GET') {
-      return json(getBoardPayload(normalizeBoardId(decodeURIComponent(boardMatch[1]))));
+    // ── Auth routes ─────────────────────────────────────────────────────────
+
+    // GET /api/auth/me
+    if (url.pathname === '/api/auth/me' && request.method === 'GET') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      return json({ username: user.username });
     }
 
-    if (boardMatch && request.method === 'PUT') {
-      const boardId = normalizeBoardId(decodeURIComponent(boardMatch[1]));
+    // POST /api/auth/register
+    if (url.pathname === '/api/auth/register' && request.method === 'POST') {
       const body = await readJson(request);
-      if (!body || !Array.isArray(body.items)) {
-        return json({ error: 'Expected { items: [...] }' }, 400);
+      const username = (body?.username || '').trim();
+      const password = body?.password || '';
+
+      if (!username || !password) {
+        return json({ error: 'Username and password are required.' }, 400);
       }
-      saveBoardItems(boardId, body.items);
-      return json(getBoardPayload(boardId));
+      if (username.length < 2 || username.length > 32) {
+        return json({ error: 'Username must be 2–32 characters.' }, 400);
+      }
+      if (password.length < 6) {
+        return json({ error: 'Password must be at least 6 characters.' }, 400);
+      }
+
+      const existing = db.query('SELECT id FROM users WHERE username = ? COLLATE NOCASE LIMIT 1').get(username);
+      if (existing) {
+        return json({ error: 'Username already taken.' }, 409);
+      }
+
+      const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 });
+      const userId = crypto.randomUUID();
+      db.query('INSERT INTO users (id, username, password_hash) VALUES (?, ?, ?)').run(userId, username, hash);
+
+      // Claim any un-owned board items (migration for existing data)
+      db.query(`UPDATE board_items SET user_id = ? WHERE user_id IS NULL`).run(userId);
+
+      const token = crypto.randomUUID();
+      const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
+      db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires);
+
+      return jsonWithCookie({ ok: true, username }, makeSessionCookie(token), 201);
+    }
+
+    // POST /api/auth/login
+    if (url.pathname === '/api/auth/login' && request.method === 'POST') {
+      const body = await readJson(request);
+      const username = (body?.username || '').trim();
+      const password = body?.password || '';
+
+      if (!username || !password) {
+        return json({ error: 'Username and password are required.' }, 400);
+      }
+
+      const user = db
+        .query('SELECT id, username, password_hash FROM users WHERE username = ? COLLATE NOCASE LIMIT 1')
+        .get(username);
+
+      if (!user) {
+        return json({ error: 'Invalid username or password.' }, 401);
+      }
+
+      const valid = await Bun.password.verify(password, user.password_hash);
+      if (!valid) {
+        return json({ error: 'Invalid username or password.' }, 401);
+      }
+
+      const token = crypto.randomUUID();
+      const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
+      db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(token, user.id, expires);
+
+      return jsonWithCookie({ ok: true, username: user.username }, makeSessionCookie(token));
+    }
+
+    // POST /api/auth/logout
+    if (url.pathname === '/api/auth/logout' && request.method === 'POST') {
+      const cookies = parseCookies(request.headers.get('cookie'));
+      const token = cookies['session'];
+      if (token) {
+        db.query('DELETE FROM sessions WHERE id = ?').run(token);
+      }
+      return jsonWithCookie({ ok: true }, clearSessionCookie());
+    }
+
+    // ── Board routes (auth-protected) ────────────────────────────────────────
+
+    const boardMatch = url.pathname.match(/^\/api\/boards\/([^/]+)$/);
+
+    if (boardMatch) {
+      const user = requireAuth(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const { user_id: userId } = user;
+
+      if (request.method === 'GET') {
+        return json(getBoardPayload(normalizeBoardId(decodeURIComponent(boardMatch[1])), userId));
+      }
+
+      if (request.method === 'PUT') {
+        const boardId = normalizeBoardId(decodeURIComponent(boardMatch[1]));
+        const body = await readJson(request);
+        if (!body || !Array.isArray(body.items)) {
+          return json({ error: 'Expected { items: [...] }' }, 400);
+        }
+        saveBoardItems(boardId, userId, body.items);
+        return json(getBoardPayload(boardId, userId));
+      }
     }
 
     return serveStatic(url.pathname);

@@ -3,9 +3,10 @@ import {
   Pen, Eraser,
   Trash2, Copy, BringToFront, SendToBack, ChevronRight, Layers,
   Home, Palette, Folder, Gamepad2, LayoutTemplate, PenSquare,
-  Sun, Moon, Settings
+  Sun, Moon, Settings, LogOut, Loader2
 } from 'lucide-react';
 import SettingsModal from './components/SettingsModal.jsx';
+import LoginPage from './components/LoginPage.jsx';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { tools, toolRegistry } from './tools/registry.jsx';
 
@@ -13,6 +14,23 @@ export default function App() {
   const getBoardIdFromPath = () => {
     const match = window.location.pathname.match(/^\/boards\/([^/]+)/);
     return match ? decodeURIComponent(match[1]) : 'home';
+  };
+
+  // authState: null = checking, false = not logged in, { username } = logged in
+  const [authState, setAuthState] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setAuthState(data ? { username: data.username } : false))
+      .catch(() => setAuthState(false));
+  }, []);
+
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    // Full page reload clears all React state, preventing stale board data
+    // from one account bleeding into the next session.
+    window.location.href = '/';
   };
 
   const [themeMode, setThemeMode] = useState(() => {
@@ -181,7 +199,8 @@ export default function App() {
     setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
     setTransform({ x: 0, y: 0, scale: 1 });
 
-    const response = await fetch(`/api/boards/${encodeURIComponent(boardId)}`);
+    const response = await fetch(`/api/boards/${encodeURIComponent(boardId)}`, { credentials: 'same-origin' });
+    if (response.status === 401) { setAuthState(false); return; }
     if (!response.ok) throw new Error(`Failed to load board ${boardId}`);
     const payload = await response.json();
     setItems(payload.items || []);
@@ -193,8 +212,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!authState) return; // don't fetch before session is confirmed
     loadBoard(currentBoardId).catch((error) => console.error(error));
-  }, [currentBoardId, loadBoard]);
+  }, [currentBoardId, loadBoard, authState]);
 
   useEffect(() => {
     const handlePopState = () => setCurrentBoardId(getBoardIdFromPath());
@@ -210,8 +230,10 @@ export default function App() {
         const response = await fetch(`/api/boards/${encodeURIComponent(currentBoardId)}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items })
+          body: JSON.stringify({ items }),
+          credentials: 'same-origin'
         });
+        if (response.status === 401) { setAuthState(false); return; }
         if (response.ok) {
           const payload = await response.json();
           setBreadcrumbs(payload.breadcrumbs || breadcrumbs);
@@ -743,8 +765,24 @@ export default function App() {
   ];
   const boardColorOptions = ['#dc9393', '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
 
+  // ── Auth gates ─────────────────────────────────────────────────────────
+  if (authState === null) {
+    // Still checking session — show a minimal centered spinner
+    return (
+      <div className="flex items-center justify-center min-h-screen w-full bg-zinc-950">
+        <Loader2 size={28} className="text-violet-400 animate-spin" />
+      </div>
+    );
+  }
+
+  if (authState === false) {
+    return <LoginPage onLogin={(user) => setAuthState(user)} />;
+  }
+
   return (
-    <div className="flex flex-col h-screen w-full bg-gray-50 dark:bg-zinc-950 overflow-hidden font-sans text-gray-800 dark:text-zinc-100 relative selection:bg-blue-200 dark:selection:bg-blue-900/40">
+    // Key on username: if the logged-in user ever changes, React fully re-mounts
+    // this tree, clearing all stale board state from the previous account.
+    <div key={authState.username} className="flex flex-col h-screen w-full bg-gray-50 dark:bg-zinc-950 overflow-hidden font-sans text-gray-800 dark:text-zinc-100 relative selection:bg-blue-200 dark:selection:bg-blue-900/40">
       
       {/* DRAWING OVERLAY TOOLBAR */}
       {drawingMode && (
@@ -827,14 +865,26 @@ export default function App() {
           })}
         </div>
 
-        {/* Right section: Settings Gear */}
+        {/* Right section: Settings gear + Logout */}
         <div className="flex items-center gap-1.5 shrink-0">
+          {authState?.username && (
+            <span className="text-xs text-white/40 font-medium select-none hidden sm:block pr-1">
+              {authState.username}
+            </span>
+          )}
           <button
             onClick={() => setIsSettingsOpen(true)}
             className="w-8 h-8 rounded flex items-center justify-center hover:bg-white/10 text-white/80 hover:text-white transition-all duration-200 active:scale-95"
             title="Settings & Profile"
           >
             <Settings size={18} />
+          </button>
+          <button
+            onClick={handleLogout}
+            className="w-8 h-8 rounded flex items-center justify-center hover:bg-white/10 text-white/60 hover:text-white transition-all duration-200 active:scale-95"
+            title="Log out"
+          >
+            <LogOut size={16} />
           </button>
         </div>
       </div>
