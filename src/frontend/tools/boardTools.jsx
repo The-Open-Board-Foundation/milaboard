@@ -1,4 +1,5 @@
-import { ArrowUpRight, Folder, Gamepad2, LayoutTemplate, Pen, PenSquare, Type } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Folder, Gamepad2, LayoutTemplate, Pen, PenSquare, Rows3, Type } from 'lucide-react';
 import { AutoResizingTextarea } from '../components/AutoResizingTextarea.jsx';
 import { GRID_SIZE } from '../lib/grid.js';
 import { getBoxIntersection } from '../lib/geometry.js';
@@ -47,7 +48,7 @@ class BoardNodeTool extends BoardTool {
         style={{ width: item.data.width, height: item.data.height }}
       >
         <div
-          className={`w-20 h-20 rounded-[1.25rem] flex items-center justify-center mb-2 transition-shadow ${isSelected ? 'ring-4 ring-blue-400 shadow-xl' : 'shadow-sm'}`}
+          className={`w-20 h-20 rounded-[1.25rem] flex items-center justify-center mb-2 transition-shadow ${isSelected ? 'shadow-xl' : 'shadow-sm'}`}
           style={{ backgroundColor: item.data.color }}
         >
           <div className="w-9 h-9 bg-black/20 rounded-lg flex items-center justify-center text-black/70">
@@ -88,8 +89,7 @@ class NoteTool extends BoardTool {
 
     return (
       <div
-        className={`relative bg-white dark:bg-zinc-900 transition-shadow h-full ${isSelected ? 'ring-2 ring-blue-400 shadow-lg' : 'shadow-sm border border-gray-200 dark:border-zinc-800'
-          }`}
+        className={`relative bg-white dark:bg-zinc-900 transition-shadow shadow-sm border border-gray-200 dark:border-zinc-800 h-full ${isSelected ? 'shadow-lg' : ''}`}
         style={{ width: item.data.width, minHeight: item.data.height }}
       >
         {isEditing ? (
@@ -129,6 +129,209 @@ class NoteTool extends BoardTool {
         )}
       </div>
     );
+  }
+}
+
+// Compact auto-growing textarea for cards nested inside a column
+const CardTextarea = ({ value, onChange, onBlur }) => {
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!ref.current) return;
+    ref.current.style.height = 'auto';
+    ref.current.style.height = `${ref.current.scrollHeight}px`;
+  }, [value]);
+
+  return (
+    <textarea
+      ref={ref}
+      autoFocus
+      rows={1}
+      className="w-full resize-none outline-none text-gray-800 dark:text-zinc-200 text-sm overflow-hidden bg-transparent block p-3 select-text"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={onBlur}
+      onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      placeholder="Start typing..."
+    />
+  );
+};
+
+const boardCardIcons = { folder: Folder, gamepad: Gamepad2, layout: LayoutTemplate, pen: PenSquare };
+
+const ColumnCard = ({ item, ctx }) => {
+  const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, openBoard, childCounts, theme } = ctx;
+  const rootRef = useRef(null);
+  const [editingCardId, setEditingCardId] = useState(null);
+  const cards = item.data.cards || [];
+
+  // Column height is content-driven; keep item.data.height in sync with the
+  // rendered size so marquee selection, arrows and drop hit-tests stay accurate.
+  useEffect(() => {
+    if (!rootRef.current || !updateItemData) return;
+    const measured = rootRef.current.offsetHeight;
+    if (Math.abs((item.data.height || 0) - measured) > 1) {
+      updateItemData(item.id, { ...item.data, height: measured });
+    }
+  });
+
+  const updateCards = (nextCards) => updateItemData(item.id, { ...item.data, cards: nextCards });
+
+  const renderCardContent = (card) => {
+    const type = card.type || 'note';
+    // Legacy cards stored plain text; normalize to the item-shaped format
+    const data = card.data || { text: card.text || '' };
+
+    if (type === 'board') {
+      const count = childCounts?.[card.id] ?? 0;
+      return (
+        <div
+          className="flex items-center gap-3 p-3 cursor-pointer select-none"
+          onDoubleClick={(e) => { e.stopPropagation(); openBoard && openBoard(card.id); }}
+        >
+          <span
+            className="w-14 h-14 rounded-xl shrink-0 shadow-sm"
+            style={{ backgroundColor: data.color || '#dc9393' }}
+          />
+          <span className="min-w-0">
+            <span className="block text-base font-semibold text-gray-800 dark:text-white truncate">{data.label || 'Board'}</span>
+            <span className="block text-sm text-gray-400 dark:text-zinc-400">{count} {count === 1 ? 'card' : 'cards'}</span>
+          </span>
+        </div>
+      );
+    }
+
+    if (type === 'draw') {
+      const w = data.originalWidth || data.width || 100;
+      const h = data.originalHeight || data.height || 100;
+      const adaptive = (c) => (c === '#334155' || !c) ? (theme === 'dark' ? '#d4d4d8' : '#334155') : c;
+      return (
+        <div className="p-2 select-none">
+          <svg className="w-full pointer-events-none" viewBox={`0 0 ${w} ${h}`} style={{ aspectRatio: `${w} / ${h}` }} preserveAspectRatio="xMidYMid meet">
+            {(data.strokes || []).map(s => (
+              <polyline
+                key={s.id}
+                points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
+                fill="none"
+                stroke={adaptive(s.color)}
+                strokeWidth={s.size || 4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+          </svg>
+        </div>
+      );
+    }
+
+    // Notes (and anything unrecognized) render as editable text
+    if (editingCardId === card.id) {
+      return (
+        <CardTextarea
+          value={data.text || ''}
+          onChange={(val) => updateCards(cards.map(c => c.id === card.id ? { id: c.id, type: 'note', data: { ...data, text: val } } : c))}
+          onBlur={() => setEditingCardId(null)}
+        />
+      );
+    }
+    return (
+      <div
+        className="text-gray-900 dark:text-white font-medium text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-3 select-none"
+        onDoubleClick={(e) => { e.stopPropagation(); setEditingCardId(card.id); }}
+      >
+        {data.text || <span className="text-gray-300 dark:text-zinc-650 font-normal">Start typing...</span>}
+      </div>
+    );
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      className={`relative flex flex-col bg-gray-200 dark:bg-zinc-800 transition-shadow shadow-sm border border-gray-300 dark:border-zinc-700 ${isSelected ? 'shadow-lg' : ''}`}
+      style={{ width: item.data.width }}
+    >
+      {/* Column Title */}
+      <div className="px-3 pt-6 pb-4">
+        {isEditing ? (
+          <input
+            autoFocus
+            className="w-full bg-transparent outline-none text-base font-semibold text-gray-700 dark:text-zinc-200 select-text text-center"
+            value={item.data.title || ''}
+            placeholder="Column title"
+            onChange={(e) => updateItemData(item.id, { ...item.data, title: e.target.value })}
+            onBlur={() => setEditing(false)}
+            onKeyDown={(e) => { if (e.key === 'Enter') setEditing(false); }}
+            onPointerDown={(e) => e.stopPropagation()}
+          />
+        ) : (
+          <h3 className="text-base font-semibold text-gray-600 dark:text-zinc-300 truncate cursor-pointer select-none text-center">
+            {item.data.title || <span className="text-gray-400 dark:text-zinc-500">New Column</span>}
+          </h3>
+        )}
+        <p className="text-xs text-gray-400 dark:text-zinc-500 text-center select-none mt-0.5">
+          {cards.length} {cards.length === 1 ? 'card' : 'cards'}
+        </p>
+      </div>
+
+      {/* Stacked Cards — inner drop zone is only visible while the column is empty */}
+      <div className={`flex flex-col gap-1.5 p-1.5 mx-1.5 mb-1.5 transition-shadow ${cards.length === 0 ? 'bg-black' : ''} ${isDropTarget ? 'ring-2 ring-white' : ''}`}>
+        {cards.length === 0 && <div className="h-16 select-none" />}
+        {cards.map(card => (
+          <div
+            key={card.id}
+            className="group/card relative bg-white dark:bg-zinc-900 shadow-sm border border-gray-200 dark:border-zinc-800 cursor-grab active:cursor-grabbing"
+            style={{ minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }}
+            onPointerDown={(e) => onCardDragStart && onCardDragStart(e, item, card)}
+          >
+            {renderCardContent(card)}
+          </div>
+        ))}
+      </div>
+
+      {/* Link Node Button */}
+      {!isEditing && (
+        <div
+          className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
+          onPointerDown={(e) => onLinkStart(e, item)}
+        >
+          <ArrowUpRight size={14} />
+        </div>
+      )}
+
+      {/* Width Resize Grabber (height is content-driven) */}
+      {isSelected && !isEditing && (
+        <div
+          className="absolute bottom-0 right-0 w-6 h-6 cursor-ew-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
+          onPointerDown={(e) => onResizeStart(e, item)}
+        >
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <line x1="11" y1="1" x2="1" y2="11" />
+            <line x1="11" y1="5" x2="5" y2="11" />
+            <line x1="11" y1="9" x2="9" y2="11" />
+          </svg>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Concrete Implementation: A Column (stacks cards vertically)
+class ColumnTool extends BoardTool {
+  constructor() {
+    super('column', 'Column', <Rows3 size={20} />);
+  }
+
+  getInitialData() {
+    return { title: 'New Column', cards: [], width: 288, height: 96 };
+  }
+
+  onDoubleClick(item, ctx) {
+    ctx.setEditing(true);
+  }
+
+  render(item, ctx) {
+    return <ColumnCard item={item} ctx={ctx} />;
   }
 }
 
@@ -176,7 +379,7 @@ class DrawTool extends BoardTool {
 
     return (
       <div
-        className={`relative transition-shadow pointer-events-none ${isSelected ? 'ring-2 ring-blue-400 dark:ring-blue-500 shadow-lg bg-blue-50/30 dark:bg-blue-950/20' : ''}`}
+        className={`relative transition-shadow pointer-events-none ${isSelected ? 'shadow-lg bg-blue-50/30 dark:bg-blue-950/20' : ''}`}
         style={{ width: item.data.width, height: item.data.height }}
       >
         <svg className="w-full h-full overflow-visible pointer-events-none" viewBox={`0 0 ${item.data.originalWidth} ${item.data.originalHeight}`} preserveAspectRatio="none">
@@ -299,4 +502,4 @@ class ArrowTool extends BoardTool {
 }
 
 
-export { BoardNodeTool, NoteTool, DrawTool, ArrowTool };
+export { BoardNodeTool, NoteTool, ColumnTool, DrawTool, ArrowTool };

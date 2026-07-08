@@ -1,8 +1,9 @@
-import { ArrowTool, BoardNodeTool, DrawTool, NoteTool } from './boardTools.jsx';
+import { ArrowTool, BoardNodeTool, ColumnTool, DrawTool, NoteTool } from './boardTools.jsx';
 
 export const tools = [
   new BoardNodeTool(),
   new NoteTool(),
+  new ColumnTool(),
   new DrawTool()
 ];
 

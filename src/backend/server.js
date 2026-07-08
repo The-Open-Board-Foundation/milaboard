@@ -233,6 +233,12 @@ const getBoardPayload = (boardId, userId) => {
     }));
 
   const boardIds = items.filter((item) => item.type === 'board').map((item) => item.id);
+  // Boards nested inside column cards need child counts too
+  items.filter((item) => item.type === 'column').forEach((item) => {
+    (item.data.cards || []).forEach((card) => {
+      if (card.type === 'board') boardIds.push(card.id);
+    });
+  });
   const childCounts = getChildCounts(boardIds, userId);
 
   return {

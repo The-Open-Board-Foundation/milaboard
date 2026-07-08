@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useReducer } from 'react';
 import { 
   Pen, Eraser,
   Trash2, Copy, BringToFront, SendToBack, ChevronRight, Layers,
@@ -75,6 +75,9 @@ export default function App() {
 
   const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 });
   const [isDraggingOverTrash, setIsDraggingOverTrash] = useState(false);
+  const [dropTargetColumnId, setDropTargetColumnId] = useState(null);
+  // dragState is a ref, so renders that read it (isBeingDragged) need a kick when a drag ends
+  const [, bumpDragRender] = useReducer(c => c + 1, 0);
   
   const [currentBoardId, setCurrentBoardId] = useState(getBoardIdFromPath);
   const [breadcrumbs, setBreadcrumbs] = useState([{ id: 'home', title: 'Home', color: null, icon: 'home' }]);
@@ -460,6 +463,14 @@ export default function App() {
     };
   };
 
+  // Picking up a card inside a column: becomes a real drag once the pointer moves
+  const handleCardPointerDown = (e, columnItem, card) => {
+    if (e.button !== 0 || drawingMode) return;
+    e.stopPropagation();
+    if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false });
+    dragState.current = { type: 'card_pickup', columnId: columnItem.id, card, startX: e.clientX, startY: e.clientY };
+  };
+
   const handleResizePointerDown = (e, item) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -510,6 +521,30 @@ export default function App() {
       return;
     } else if (activeDrag.type === 'erasing') {
       eraseStrokesAt(worldX, worldY);
+      return;
+    }
+
+    if (activeDrag.type === 'card_pickup') {
+      // Small threshold so a click (to edit) doesn't yank the card out
+      if (Math.abs(e.clientX - activeDrag.startX) + Math.abs(e.clientY - activeDrag.startY) < 6) return;
+      const card = activeDrag.card;
+      const type = card.type || 'note';
+      const data = card.data || { text: card.text || '', width: 288, height: 96 };
+      const w = data.width || gridSize * 5;
+      const h = data.height || gridSize * 5;
+      const x = worldX - w / 2;
+      const y = worldY - h / 2;
+      setItems(prev => prev
+        .map(i => i.id === activeDrag.columnId ? { ...i, data: { ...i.data, cards: (i.data.cards || []).filter(c => c.id !== card.id) } } : i)
+        .concat([{ id: card.id, type, x, y, data }]));
+      setSelectedItemIds([card.id]);
+      dragState.current = {
+        type: 'drag',
+        startX: e.clientX,
+        startY: e.clientY,
+        items: [{ id: card.id, startX: x, startY: y, width: w, height: h }],
+        hasDuplicated: false
+      };
       return;
     }
 
@@ -570,6 +605,17 @@ export default function App() {
         setIsDraggingOverTrash(isOver);
       }
 
+      // Highlight the column under the pointer that would absorb the dragged cards
+      const draggedIds = new Set(activeDrag.items.map(d => d.id));
+      const hasAbsorbable = items.some(i => draggedIds.has(i.id) && i.type !== 'column' && i.type !== 'arrow');
+      const hoverColumn = hasAbsorbable && items.slice().reverse().find(i => {
+        if (i.type !== 'column' || draggedIds.has(i.id)) return false;
+        const w = i.data.width || gridSize * 5;
+        const h = i.data.height || gridSize * 5;
+        return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
+      });
+      setDropTargetColumnId(hoverColumn ? hoverColumn.id : null);
+
       setItems(prev => {
         let newItems = [...prev];
         let newDragItems = [];
@@ -609,6 +655,11 @@ export default function App() {
         let newWidth = Math.max(gridSize * 3, snapToGrid(activeDrag.startWidth + dxWorld));
         let newHeight = Math.max(gridSize * 2, snapToGrid(activeDrag.startHeight + dyWorld));
 
+        // Columns grow with their content; only the width is resizable
+        if (currentItem.type === 'column') {
+          newHeight = currentItem.data.height;
+        }
+
         if (currentItem.type === 'draw') {
           const ratio = activeDrag.startWidth / activeDrag.startHeight;
           const mouseWidth = activeDrag.startWidth + dxWorld;
@@ -641,10 +692,43 @@ export default function App() {
       });
       setSelectedItemIds([]);
       setIsDraggingOverTrash(false);
+      setDropTargetColumnId(null);
       dragState.current = null;
       setSelectionBox(null);
       setCursorMode('auto');
       return;
+    }
+
+    // Dropping cards onto a column absorbs them
+    if (activeDrag?.type === 'drag') {
+      const rect = boardRef.current.getBoundingClientRect();
+      const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
+      const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+
+      const draggedIds = new Set(activeDrag.items.map(i => i.id));
+      // Any card type can live in a column except columns themselves and arrows
+      const absorbable = items.filter(i => draggedIds.has(i.id) && i.type !== 'column' && i.type !== 'arrow');
+
+      const targetColumn = absorbable.length > 0 && items.slice().reverse().find(i => {
+        if (i.type !== 'column' || draggedIds.has(i.id)) return false;
+        const w = i.data.width || gridSize * 5;
+        const h = i.data.height || gridSize * 5;
+        return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
+      });
+
+      if (targetColumn) {
+        const absorbedIds = new Set(absorbable.map(n => n.id));
+        // Keep the original ids so nested boards retain their children
+        const newCards = absorbable.map(n => ({ id: n.id, type: n.type, data: n.data }));
+        setItems(prev => {
+          const remaining = prev
+            .filter(i => !absorbedIds.has(i.id))
+            .map(i => i.id === targetColumn.id ? { ...i, data: { ...i.data, cards: [...(i.data.cards || []), ...newCards] } } : i);
+          const remainingIds = new Set(remaining.map(i => i.id));
+          return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
+        });
+        setSelectedItemIds([targetColumn.id]);
+      }
     }
 
     if (activeDrag?.type === 'linking') {
@@ -684,9 +768,11 @@ export default function App() {
     }
     
     dragState.current = null;
+    bumpDragRender();
     setSelectionBox(null);
     setCursorMode('auto');
     setIsDraggingOverTrash(false);
+    setDropTargetColumnId(null);
   };
 
   // --- DRAG & DROP FROM SIDEBAR ---
@@ -704,6 +790,7 @@ export default function App() {
 
   const handleDrop = (e) => {
     e.preventDefault();
+    setDropTargetColumnId(null);
     const type = e.dataTransfer.getData('application/board-item');
     if (!type || !toolRegistry[type]) return;
 
@@ -714,8 +801,27 @@ export default function App() {
     const itemWidth = initialData.width || gridSize * 5;
     const itemHeight = initialData.height || gridSize * 5;
 
-    let rawX = snapToGrid((e.clientX - rect.left - transform.x) / transform.scale - itemWidth / 2);
-    let rawY = snapToGrid((e.clientY - rect.top - transform.y) / transform.scale - itemHeight / 2);
+    const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
+    const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+
+    // Dropping a sidebar tool onto a column adds it as a card instead
+    if (type !== 'column') {
+      const targetColumn = items.slice().reverse().find(i => {
+        if (i.type !== 'column') return false;
+        const w = i.data.width || gridSize * 5;
+        const h = i.data.height || gridSize * 5;
+        return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
+      });
+      if (targetColumn) {
+        const newCard = { id: crypto.randomUUID(), type, data: initialData };
+        setItems(prev => prev.map(i => i.id === targetColumn.id ? { ...i, data: { ...i.data, cards: [...(i.data.cards || []), newCard] } } : i));
+        setSelectedItemIds([targetColumn.id]);
+        return;
+      }
+    }
+
+    let rawX = snapToGrid(worldX - itemWidth / 2);
+    let rawY = snapToGrid(worldY - itemHeight / 2);
 
     setItems(prev => {
       const newItem = { id: crypto.randomUUID(), type: type, x: rawX, y: rawY, data: initialData };
@@ -907,6 +1013,7 @@ export default function App() {
                   if (tool.type === 'note') iconColorClass = "text-amber-500 dark:text-amber-400";
                   if (tool.type === 'board') iconColorClass = "text-rose-500 dark:text-rose-400";
                   if (tool.type === 'draw') iconColorClass = "text-cyan-500 dark:text-cyan-400";
+                  if (tool.type === 'column') iconColorClass = "text-violet-500 dark:text-violet-400";
 
                   return (
                     <div 
@@ -986,7 +1093,21 @@ export default function App() {
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
-          onDragOver={(e) => e.preventDefault()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            // Highlight the column under a sidebar-tool drag too
+            const rect = boardRef.current.getBoundingClientRect();
+            const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
+            const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+            const hoverColumn = items.slice().reverse().find(i => {
+              if (i.type !== 'column') return false;
+              const w = i.data.width || gridSize * 5;
+              const h = i.data.height || gridSize * 5;
+              return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
+            });
+            setDropTargetColumnId(hoverColumn ? hoverColumn.id : null);
+          }}
+          onDragLeave={() => setDropTargetColumnId(null)}
           onDrop={handleDrop}
           onDoubleClick={handleDoubleClick}
           onContextMenu={(e) => { e.preventDefault(); !drawingMode && setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null }); }}
@@ -1012,12 +1133,14 @@ export default function App() {
 
               const isSelected = selectedItemIds.includes(item.id);
               const isEditing = editingItemId === item.id;
+              // Anything being click-dragged floats above column cards so the drop target stays visible
+              const isBeingDragged = dragState.current?.type === 'drag' && dragState.current.items?.some(d => d.id === item.id);
 
               return (
-                <div 
+                <div
                   key={item.id}
                   className={`absolute group ${drawingMode || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
-                  style={{ transform: `translate(${item.x}px, ${item.y}px)` }}
+                  style={{ transform: `translate(${item.x}px, ${item.y}px)`, zIndex: isBeingDragged ? 30 : undefined }}
                   onPointerDown={(e) => handleItemPointerDown(e, item)}
                   onDoubleClick={(e) => {
                     e.stopPropagation();
@@ -1032,15 +1155,18 @@ export default function App() {
                   {tool.render(item, {
                     isSelected,
                     isEditing,
+                    isDropTarget: dropTargetColumnId === item.id,
                     drawingMode,
                     theme,
                     allItems: items,
                     childCount: childCounts[item.id] || 0,
+                    childCounts,
                     setEditing: (state) => setEditingItemId(state ? item.id : null),
                     openBoard,
                     updateItemData,
                     onResizeStart: handleResizePointerDown,
                     onLinkStart: handleLinkPointerDown,
+                    onCardDragStart: handleCardPointerDown,
                     onArrowCurveStart: handleArrowCurvePointerDown
                   })}
                 </div>
