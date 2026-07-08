@@ -1,19 +1,89 @@
 import React, { useState, useRef, useEffect, useCallback, useReducer } from 'react';
 import { 
   Pen, Eraser,
-  Trash2, Copy, BringToFront, SendToBack, ChevronRight, Layers,
+  Trash2, Copy, BringToFront, SendToBack, ChevronRight, Layers, ArrowUpRight,
   Home, Palette, Folder, Gamepad2, LayoutTemplate, PenSquare,
-  Sun, Moon, Settings, LogOut, Loader2
+  Sun, Moon, Settings, Loader2, Menu, Link2, ListChecks, MessageSquare,
+  Table2, Image as ImageIcon, FileUp, Pencil, Grid2X2, PanelTop,
+  RotateCcw, RotateCw, Smartphone, HelpCircle, Search, Bell, Check,
+  MoreHorizontal, FileText, Music, MapPinned, Video, Heading1, Brush
 } from 'lucide-react';
 import SettingsModal from './components/SettingsModal.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { tools, toolRegistry } from './tools/registry.jsx';
 
+const keepRenderableArrows = (items) => {
+  const itemIds = new Set(items.map((item) => item.id));
+  return items.filter((item) => {
+    if (item.type !== 'arrow') return true;
+    const hasStart = item.data.startId ? itemIds.has(item.data.startId) : Boolean(item.data.startPoint);
+    const hasEnd = item.data.endId ? itemIds.has(item.data.endId) : Boolean(item.data.endPoint);
+    return hasStart && hasEnd;
+  });
+};
+
+const MILABOARD_ID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+const createMilaboardId = (length = 14) => {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => MILABOARD_ID_ALPHABET[byte % MILABOARD_ID_ALPHABET.length]).join('');
+};
+
+const settingsTabToPath = {
+  account: '/account/settings',
+  emails: '/account/notifications',
+  appearance: '/account/interface',
+  preferences: '/account/preferences',
+  localization: '/account/localization',
+  toolbar: '/account/toolbar',
+  privacy: '/account/privacy'
+};
+
+const settingsPathToTab = {
+  '/account/settings': 'account',
+  '/account/notifications': 'emails',
+  '/account/appearance': 'appearance',
+  '/account/interface': 'appearance',
+  '/account/preferences': 'preferences',
+  '/account/localization': 'localization',
+  '/account/toolbar': 'toolbar',
+  '/account/privacy': 'privacy'
+};
+
+const getSettingsTabFromPath = () => settingsPathToTab[window.location.pathname] || null;
+
+const WORKSPACE_PATH_PREFIX = '/1OUO5O1C3485ek';
+
+const slugifyBoardTitle = (title) => {
+  const slug = String(title || 'board')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug || 'board';
+};
+
+const getBoardPathForId = (boardId, title) => (
+  boardId === 'home'
+    ? `${WORKSPACE_PATH_PREFIX}/home`
+    : `/${encodeURIComponent(boardId)}/${slugifyBoardTitle(title)}`
+);
+
 export default function App() {
   const getBoardIdFromPath = () => {
-    const match = window.location.pathname.match(/^\/boards\/([^/]+)/);
-    return match ? decodeURIComponent(match[1]) : 'home';
+    const workspaceBoardMatch = window.location.pathname.match(/^\/1OUO5O1C3485ek\/boards\/([^/]+)/);
+    if (workspaceBoardMatch) return decodeURIComponent(workspaceBoardMatch[1]);
+    if (window.location.pathname === `${WORKSPACE_PATH_PREFIX}/home`) return 'home';
+
+    const legacyBoardMatch = window.location.pathname.match(/^\/boards\/([^/]+)/);
+    if (legacyBoardMatch) return decodeURIComponent(legacyBoardMatch[1]);
+
+    const boardSlugMatch = window.location.pathname.match(/^\/([^/]+)\/([^/]+)/);
+    if (boardSlugMatch && boardSlugMatch[1] !== 'account') return decodeURIComponent(boardSlugMatch[1]);
+
+    return 'home';
   };
 
   // authState: null = checking, false = not logged in, { username } = logged in
@@ -95,9 +165,12 @@ export default function App() {
   
   const [cursorMode, setCursorMode] = useState('auto'); // auto, grabbing, nwse-resize, crosshair
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, itemId: null });
+  const [isMoreToolbarOpen, setIsMoreToolbarOpen] = useState(false);
+  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   
   // Settings States
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(() => Boolean(getSettingsTabFromPath()));
+  const [settingsTab, setSettingsTab] = useState(() => getSettingsTabFromPath() || 'account');
   const [userSettings, setUserSettings] = useState(() => {
     const saved = localStorage.getItem('user_settings');
     return saved ? JSON.parse(saved) : {
@@ -114,7 +187,8 @@ export default function App() {
     return saved ? JSON.parse(saved) : {
       snapToGrid: true,
       gridSize: 24,
-      gridStyle: 'dots'
+      gridStyle: 'dots',
+      boardBackgroundColor: '#292929'
     };
   });
 
@@ -145,6 +219,23 @@ export default function App() {
   const stateRef = useRef({ items, selectedItemIds, drawingMode, gridSize });
   const hasLoadedBoardRef = useRef(false);
   const saveTimerRef = useRef(null);
+  const lastBoardPathRef = useRef(getSettingsTabFromPath() ? getBoardPathForId('home') : window.location.pathname);
+
+  useEffect(() => {
+    if (getSettingsTabFromPath()) return;
+    const currentPath = window.location.pathname;
+    const isWorkspacePath = currentPath === `${WORKSPACE_PATH_PREFIX}/home` || currentPath.startsWith(`${WORKSPACE_PATH_PREFIX}/boards/`);
+    const isBoardSlugPath = /^\/[^/]+\/[^/]+/.test(currentPath) && !currentPath.startsWith('/account/');
+    if (isWorkspacePath) return;
+    if (isBoardSlugPath) {
+      lastBoardPathRef.current = currentPath;
+      return;
+    }
+
+    const normalizedPath = getBoardPathForId(getBoardIdFromPath());
+    lastBoardPathRef.current = normalizedPath;
+    window.history.replaceState({}, '', normalizedPath);
+  }, []);
 
   // Keep refs updated for global hotkeys
   useEffect(() => { stateRef.current = { items, selectedItemIds, drawingMode, gridSize }; }, [items, selectedItemIds, drawingMode, gridSize]);
@@ -159,9 +250,7 @@ export default function App() {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         setItems(prev => {
           const remaining = prev.filter(i => !currentSelected.includes(i.id));
-          const remainingIds = new Set(remaining.map(i => i.id));
-          // Clean up orphaned arrows automatically
-          return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
+          return keepRenderableArrows(remaining);
         });
         setSelectedItemIds([]);
         setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
@@ -179,7 +268,7 @@ export default function App() {
             let newItems = [...prev];
             let newIds = [];
             clipboardRef.current.forEach(itemToPaste => {
-              const newItem = { ...itemToPaste, id: crypto.randomUUID() };
+              const newItem = { ...itemToPaste, id: createMilaboardId() };
               newItem.x = itemToPaste.x + currentSize;
               newItem.y = itemToPaste.y + currentSize;
               newItems.push(newItem);
@@ -220,7 +309,19 @@ export default function App() {
   }, [currentBoardId, loadBoard, authState]);
 
   useEffect(() => {
-    const handlePopState = () => setCurrentBoardId(getBoardIdFromPath());
+    const handlePopState = () => {
+      const nextSettingsTab = getSettingsTabFromPath();
+      if (nextSettingsTab) {
+        setSettingsTab(nextSettingsTab);
+        setIsSettingsOpen(true);
+        return;
+      }
+
+      const nextBoardId = getBoardIdFromPath();
+      lastBoardPathRef.current = window.location.pathname === '/' ? getBoardPathForId('home') : window.location.pathname;
+      setIsSettingsOpen(false);
+      setCurrentBoardId(nextBoardId);
+    };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
@@ -251,23 +352,55 @@ export default function App() {
   }, [items, currentBoardId]);
 
   const openBoard = useCallback((boardId) => {
-    const nextPath = boardId === 'home' ? '/' : `/boards/${encodeURIComponent(boardId)}`;
+    const boardTitle = boardId === 'home'
+      ? 'Home'
+      : items.find((item) => item.id === boardId && item.type === 'board')?.data?.label
+        || breadcrumbs.find((crumb) => crumb.id === boardId)?.title
+        || 'Board';
+    const nextPath = getBoardPathForId(boardId, boardTitle);
+    lastBoardPathRef.current = nextPath;
     window.history.pushState({}, '', nextPath);
+    setIsSettingsOpen(false);
     setCurrentBoardId(boardId);
+  }, [items, breadcrumbs]);
+
+  const openSettings = useCallback((tab = 'account') => {
+    const currentSettingsTab = getSettingsTabFromPath();
+    if (!currentSettingsTab) {
+      lastBoardPathRef.current = window.location.pathname === '/'
+        ? getBoardPathForId('home')
+        : window.location.pathname;
+    }
+
+    const nextPath = settingsTabToPath[tab] || settingsTabToPath.account;
+    window.history.pushState({}, '', nextPath);
+    setSettingsTab(tab);
+    setIsSettingsOpen(true);
+    setIsAccountMenuOpen(false);
+  }, [currentBoardId]);
+
+  const changeSettingsTab = useCallback((tab) => {
+    const nextPath = settingsTabToPath[tab] || settingsTabToPath.account;
+    window.history.pushState({}, '', nextPath);
+    setSettingsTab(tab);
   }, []);
+
+  const closeSettings = useCallback(() => {
+    window.history.pushState({}, '', lastBoardPathRef.current || getBoardPathForId(currentBoardId));
+    setIsSettingsOpen(false);
+  }, [currentBoardId]);
 
 
   // --- BACKGROUND GRID RENDER LOGIC ---
   const backgroundSize = gridSize * transform.scale;
-  const dotOpacity = Math.max(0.08, Math.min(0.3, transform.scale * 0.3));
-  const dotSize = Math.max(1, 1.5 * transform.scale);
+  const dotOpacity = Math.max(0.045, Math.min(0.09, transform.scale * 0.07));
+  const dotSize = Math.max(1, 1.15 * transform.scale);
   const bgOffsetX = transform.x - backgroundSize / 2;
   const bgOffsetY = transform.y - backgroundSize / 2;
+  const boardBackgroundColor = canvasSettings.boardBackgroundColor || '#292929';
 
   // Adaptive grid dot color
-  const gridDotColor = theme === 'dark' 
-    ? `rgba(226, 232, 240, ${dotOpacity})` 
-    : `rgba(148, 163, 184, ${dotOpacity})`;
+  const gridDotColor = `rgba(255, 255, 255, ${dotOpacity})`;
 
   // Dynamic background style based on preferences
   let gridBackgroundImage = 'none';
@@ -372,7 +505,7 @@ export default function App() {
         } : i));
       } else {
         const newItem = {
-          id: crypto.randomUUID(), type: 'draw', x: minX, y: minY,
+          id: createMilaboardId(), type: 'draw', x: minX, y: minY,
           data: { strokes: normalizedStrokes, width: w, height: h, originalWidth: w, originalHeight: h }
         };
         setItems(prev => [...prev, newItem]);
@@ -488,7 +621,12 @@ export default function App() {
   const handleLinkPointerDown = (e, item) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    dragState.current = { type: 'linking', startItemId: item.id };
+    dragState.current = { type: 'linking', startItemId: item.id, pointerId: e.pointerId };
+    try {
+      boardRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      // The link drag still works through normal bubbling if pointer capture is unavailable.
+    }
     
     const cx = item.x + (item.data.width || gridSize * 5) / 2;
     const cy = item.y + (item.data.height || gridSize * 5) / 2;
@@ -503,6 +641,39 @@ export default function App() {
     if (e.button !== 0) return;
     e.stopPropagation();
     dragState.current = { type: 'curve_arrow', itemId: item.id, startX: e.clientX, startY: e.clientY };
+  };
+
+  const handleArrowAnchorPointerDown = (e, item, anchor) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    setSelectedItemIds([item.id]);
+    dragState.current = { type: 'anchor_arrow', itemId: item.id, anchor, pointerId: e.pointerId };
+    try {
+      boardRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      // Endpoint dragging continues through the board/window handlers without capture.
+    }
+  };
+
+  const handleArrowMovePointerDown = (e, item) => {
+    if (e.button !== 0) return;
+    if (item.data.startId || item.data.endId || !item.data.startPoint || !item.data.endPoint) return;
+    e.stopPropagation();
+    setSelectedItemIds([item.id]);
+    dragState.current = {
+      type: 'move_arrow',
+      itemId: item.id,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startPoint: item.data.startPoint,
+      endPoint: item.data.endPoint
+    };
+    try {
+      boardRef.current?.setPointerCapture(e.pointerId);
+    } catch {
+      // Whole-line dragging continues through the board/window handlers without capture.
+    }
   };
 
   const handlePointerMove = (e) => {
@@ -580,12 +751,41 @@ export default function App() {
     if (activeDrag.type === 'curve_arrow') {
       setItems(prev => prev.map(item => {
         if (item.id === activeDrag.itemId) {
-          return { ...item, data: { ...item.data, cpOffset: { x: item.data.cpOffset.x + dxWorld, y: item.data.cpOffset.y + dyWorld } } };
+          return { ...item, data: { ...item.data, cpOffset: { x: item.data.cpOffset.x + dxWorld * 2, y: item.data.cpOffset.y + dyWorld * 2 } } };
         }
         return item;
       }));
       dragState.current.startX = e.clientX;
       dragState.current.startY = e.clientY;
+      return;
+    }
+
+    if (activeDrag.type === 'anchor_arrow') {
+      setItems(prev => prev.map(item => {
+        if (item.id !== activeDrag.itemId) return item;
+        const point = { x: worldX, y: worldY };
+        return {
+          ...item,
+          data: activeDrag.anchor === 'start'
+            ? { ...item.data, startId: null, startPoint: point }
+            : { ...item.data, endId: null, endPoint: point }
+        };
+      }));
+      return;
+    }
+
+    if (activeDrag.type === 'move_arrow') {
+      setItems(prev => prev.map(item => {
+        if (item.id !== activeDrag.itemId) return item;
+        return {
+          ...item,
+          data: {
+            ...item.data,
+            startPoint: { x: activeDrag.startPoint.x + dxWorld, y: activeDrag.startPoint.y + dyWorld },
+            endPoint: { x: activeDrag.endPoint.x + dxWorld, y: activeDrag.endPoint.y + dyWorld }
+          }
+        };
+      }));
       return;
     }
 
@@ -626,7 +826,7 @@ export default function App() {
           activeDrag.items.forEach(dragItemInfo => {
              const originalItem = newItems.find(i => i.id === dragItemInfo.id);
              if (!originalItem) return;
-             const duplicateId = crypto.randomUUID();
+             const duplicateId = createMilaboardId();
              const duplicateItem = { ...originalItem, id: duplicateId };
              newItems.push(duplicateItem);
              newSelectedIds.push(duplicateId);
@@ -687,8 +887,7 @@ export default function App() {
     if (activeDrag?.type === 'drag' && isDraggingOverTrash) {
       setItems(prev => {
         const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
-        const remainingIds = new Set(remaining.map(i => i.id));
-        return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
+        return keepRenderableArrows(remaining);
       });
       setSelectedItemIds([]);
       setIsDraggingOverTrash(false);
@@ -724,8 +923,7 @@ export default function App() {
           const remaining = prev
             .filter(i => !absorbedIds.has(i.id))
             .map(i => i.id === targetColumn.id ? { ...i, data: { ...i.data, cards: [...(i.data.cards || []), ...newCards] } } : i);
-          const remainingIds = new Set(remaining.map(i => i.id));
-          return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
+          return keepRenderableArrows(remaining);
         });
         setSelectedItemIds([targetColumn.id]);
       }
@@ -744,13 +942,68 @@ export default function App() {
         return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
       });
 
-      if (targetItem) {
-        setItems(prev => [...prev, {
-          id: crypto.randomUUID(), type: 'arrow', x: 0, y: 0, 
-          data: { startId: activeDrag.startItemId, endId: targetItem.id, cpOffset: {x: 0, y: 0} }
-        }]);
-      }
+      const arrowId = createMilaboardId();
+      setItems(prev => [...prev, {
+        id: arrowId, type: 'arrow', x: 0, y: 0,
+        data: {
+          startId: activeDrag.startItemId,
+          endId: targetItem ? targetItem.id : null,
+          endPoint: targetItem ? null : { x: worldX, y: worldY },
+          cpOffset: { x: 0, y: 0 }
+        }
+      }]);
+      setSelectedItemIds([arrowId]);
       if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', '');
+      try {
+        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
+          boardRef.current.releasePointerCapture(activeDrag.pointerId);
+        }
+      } catch {
+        // Ignore stale pointer ids after the browser has already released capture.
+      }
+    }
+
+    if (activeDrag?.type === 'anchor_arrow') {
+      const rect = boardRef.current.getBoundingClientRect();
+      const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
+      const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+
+      const targetItem = items.slice().reverse().find(i => {
+        if (i.type === 'arrow') return false;
+        const w = i.data.width || gridSize * 5;
+        const h = i.data.height || gridSize * 5;
+        return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
+      });
+
+      if (targetItem) {
+        setItems(prev => prev.map(item => {
+          if (item.id !== activeDrag.itemId) return item;
+          return {
+            ...item,
+            data: activeDrag.anchor === 'start'
+              ? { ...item.data, startId: targetItem.id, startPoint: null }
+              : { ...item.data, endId: targetItem.id, endPoint: null }
+          };
+        }));
+      }
+
+      try {
+        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
+          boardRef.current.releasePointerCapture(activeDrag.pointerId);
+        }
+      } catch {
+        // Ignore stale pointer ids after the browser has already released capture.
+      }
+    }
+
+    if (activeDrag?.type === 'move_arrow') {
+      try {
+        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
+          boardRef.current.releasePointerCapture(activeDrag.pointerId);
+        }
+      } catch {
+        // Ignore stale pointer ids after the browser has already released capture.
+      }
     }
 
     if (activeDrag?.type === 'drawing') {
@@ -759,7 +1012,7 @@ export default function App() {
         setDrawingMode(prev => ({ 
           ...prev, 
           strokes: [...prev.strokes, { 
-            id: crypto.randomUUID(), points: finalPoints, color: brushSettings.color, size: brushSettings.size
+            id: createMilaboardId(), points: finalPoints, color: brushSettings.color, size: brushSettings.size
           }] 
         }));
       }
@@ -775,6 +1028,25 @@ export default function App() {
     setDropTargetColumnId(null);
   };
 
+  useEffect(() => {
+    const handleWindowPointerMove = (e) => {
+      if (dragState.current?.type === 'linking' || dragState.current?.type === 'anchor_arrow' || dragState.current?.type === 'move_arrow') handlePointerMove(e);
+    };
+    const handleWindowPointerUp = (e) => {
+      if (dragState.current?.type === 'linking' || dragState.current?.type === 'anchor_arrow' || dragState.current?.type === 'move_arrow') handlePointerUp(e);
+    };
+
+    window.addEventListener('pointermove', handleWindowPointerMove);
+    window.addEventListener('pointerup', handleWindowPointerUp);
+    window.addEventListener('pointercancel', handleWindowPointerUp);
+
+    return () => {
+      window.removeEventListener('pointermove', handleWindowPointerMove);
+      window.removeEventListener('pointerup', handleWindowPointerUp);
+      window.removeEventListener('pointercancel', handleWindowPointerUp);
+    };
+  });
+
   // --- DRAG & DROP FROM SIDEBAR ---
   const handleDragStart = (e, type) => {
     e.dataTransfer.setData('application/board-item', type);
@@ -788,21 +1060,62 @@ export default function App() {
     }
   };
 
+  const getSidebarDropSpec = (type) => {
+    const placeholderNotes = {
+      link: { text: 'New Link' },
+      todo: { text: '[ ] New To-do' },
+      comment: { text: 'New Comment' },
+      table: { text: 'New Table' },
+      image: { text: 'Image Placeholder' },
+      upload: { text: 'Upload Placeholder' }
+    };
+
+    if (placeholderNotes[type]) {
+      return { type: 'note', dataOverrides: placeholderNotes[type] };
+    }
+
+    return { type, dataOverrides: {} };
+  };
+
   const handleDrop = (e) => {
     e.preventDefault();
     setDropTargetColumnId(null);
-    const type = e.dataTransfer.getData('application/board-item');
-    if (!type || !toolRegistry[type]) return;
+    const dragType = e.dataTransfer.getData('application/board-item');
+    if (!dragType) return;
+    const dropSpec = getSidebarDropSpec(dragType);
+    const type = dropSpec.type;
+    if (!toolRegistry[type]) return;
 
     const rect = boardRef.current.getBoundingClientRect();
     const tool = toolRegistry[type];
-    const initialData = tool.getInitialData();
+    const initialData = { ...tool.getInitialData(), ...dropSpec.dataOverrides };
     
     const itemWidth = initialData.width || gridSize * 5;
     const itemHeight = initialData.height || gridSize * 5;
 
     const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
     const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+
+    if (type === 'arrow') {
+      const halfLength = gridSize * 2.5;
+      const arrowId = createMilaboardId();
+      setDrawingMode(null);
+      setItems(prev => [...prev, {
+        id: arrowId,
+        type: 'arrow',
+        x: 0,
+        y: 0,
+        data: {
+          startId: null,
+          startPoint: { x: worldX - halfLength, y: worldY },
+          endId: null,
+          endPoint: { x: worldX + halfLength, y: worldY },
+          cpOffset: { x: 0, y: 0 }
+        }
+      }]);
+      setSelectedItemIds([arrowId]);
+      return;
+    }
 
     // Dropping a sidebar tool onto a column adds it as a card instead
     if (type !== 'column') {
@@ -813,7 +1126,7 @@ export default function App() {
         return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
       });
       if (targetColumn) {
-        const newCard = { id: crypto.randomUUID(), type, data: initialData };
+        const newCard = { id: createMilaboardId(), type, data: initialData };
         setItems(prev => prev.map(i => i.id === targetColumn.id ? { ...i, data: { ...i.data, cards: [...(i.data.cards || []), newCard] } } : i));
         setSelectedItemIds([targetColumn.id]);
         return;
@@ -824,7 +1137,7 @@ export default function App() {
     let rawY = snapToGrid(worldY - itemHeight / 2);
 
     setItems(prev => {
-      const newItem = { id: crypto.randomUUID(), type: type, x: rawX, y: rawY, data: initialData };
+      const newItem = { id: createMilaboardId(), type: type, x: rawX, y: rawY, data: initialData };
       setSelectedItemIds([newItem.id]);
       return [...prev, newItem];
     });
@@ -847,7 +1160,7 @@ export default function App() {
     const targetX = snapToGrid(worldX - itemWidth / 2);
     const targetY = snapToGrid(worldY - itemHeight / 2);
 
-    const newNoteId = crypto.randomUUID();
+    const newNoteId = createMilaboardId();
     const newNote = {
       id: newNoteId,
       type: 'note',
@@ -861,6 +1174,78 @@ export default function App() {
     setEditingItemId(newNoteId);
   };
 
+  const getContextMenuWorldPoint = () => {
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+
+    return {
+      x: (contextMenu.x - rect.left - transform.x) / transform.scale,
+      y: (contextMenu.y - rect.top - transform.y) / transform.scale
+    };
+  };
+
+  const createItemFromContextMenu = (type, dataOverrides = {}) => {
+    const tool = toolRegistry[type];
+    if (!tool) return;
+
+    const point = getContextMenuWorldPoint();
+    const initialData = { ...tool.getInitialData(), ...dataOverrides };
+    const itemWidth = initialData.width || gridSize * 5;
+    const itemHeight = initialData.height || gridSize * 4;
+    const newItemId = createMilaboardId();
+    const newItem = {
+      id: newItemId,
+      type,
+      x: snapToGrid(point.x - itemWidth / 2),
+      y: snapToGrid(point.y - itemHeight / 2),
+      data: initialData
+    };
+
+    setItems(prev => [...prev, newItem]);
+    setSelectedItemIds([newItemId]);
+    setEditingItemId(type === 'note' || type === 'column' ? newItemId : null);
+    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+  };
+
+  const createLineFromContextMenu = () => {
+    const point = getContextMenuWorldPoint();
+    const startPoint = { x: snapToGrid(point.x - gridSize * 2), y: snapToGrid(point.y) };
+    const endPoint = { x: snapToGrid(point.x + gridSize * 2), y: snapToGrid(point.y) };
+    const newItemId = createMilaboardId();
+
+    setItems(prev => [...prev, {
+      id: newItemId,
+      type: 'arrow',
+      x: Math.min(startPoint.x, endPoint.x),
+      y: Math.min(startPoint.y, endPoint.y),
+      data: { ...toolRegistry.arrow.getInitialData(), startPoint, endPoint }
+    }]);
+    setSelectedItemIds([newItemId]);
+    setEditingItemId(null);
+    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+  };
+
+  const selectAllItemsFromContextMenu = () => {
+    setSelectedItemIds(items.map(item => item.id));
+    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+  };
+
+  const openBoardBackgroundSettings = () => {
+    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+    openSettings('appearance');
+  };
+
+  const setBoardBackgroundColor = (color) => {
+    saveCanvasSettings({ ...canvasSettings, boardBackgroundColor: color });
+  };
+
+  const toggleDotGrid = () => {
+    saveCanvasSettings({
+      ...canvasSettings,
+      gridStyle: canvasSettings.gridStyle === 'dots' ? 'none' : 'dots'
+    });
+  };
+
   const updateItemData = (id, newData) => setItems(prev => prev.map(item => item.id === id ? { ...item, data: newData } : item));
   const contextItem = contextMenu.itemId ? items.find(item => item.id === contextMenu.itemId) : null;
   const boardIconOptions = [
@@ -870,6 +1255,30 @@ export default function App() {
     { value: 'gamepad', label: 'Game', icon: Gamepad2 }
   ];
   const boardColorOptions = ['#dc9393', '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
+  const sidebarToolbarItems = [
+    { type: 'note', label: 'Note', icon: Menu, draggable: true },
+    { type: 'link', label: 'Link', icon: Link2, draggable: true },
+    { type: 'todo', label: 'To-do', icon: ListChecks, draggable: true },
+    { type: 'arrow', label: 'Line', icon: ArrowUpRight, draggable: true, bareIcon: true },
+    { type: 'board', label: 'Board', icon: Grid2X2, draggable: true, accent: 'bg-[#5d78ff] text-white' },
+    { type: 'column', label: 'Column', icon: PanelTop, draggable: true },
+    { type: 'comment', label: 'Comment', icon: MessageSquare, draggable: true, accent: 'text-[#7fa1ff]' },
+    { type: 'table', label: 'Table', icon: Table2, draggable: true },
+    { type: 'more', label: '', icon: MoreHorizontal, draggable: false, accent: 'bg-[#6b6b6b] text-white', onClick: () => setIsMoreToolbarOpen(prev => !prev) },
+    { type: 'divider' },
+    { type: 'image', label: 'Add image', icon: ImageIcon, draggable: true },
+    { type: 'upload', label: 'Upload', icon: FileUp, draggable: true },
+    { type: 'draw', label: 'Draw', icon: Pencil, draggable: false, onClick: () => setDrawingMode({ tool: 'pen', itemId: null, strokes: [] }) }
+  ];
+  const moreToolbarItems = [
+    { type: 'sketch', label: 'Sketch', icon: Brush, iconClass: 'text-[#d8d8d8]' },
+    { type: 'color', label: 'Color', icon: Palette, iconClass: 'text-[#e55772]', tileClass: 'bg-[#4a4a4a]' },
+    { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-[#d8d8d8]' },
+    { type: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-[#35bd74]' },
+    { type: 'map', label: 'Map', icon: MapPinned, iconClass: 'text-[#ef5350]', tileClass: 'bg-[#f3d46b]' },
+    { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-[#779ddc]' },
+    { type: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-[#8b8b8b]' }
+  ];
 
   // ── Auth gates ─────────────────────────────────────────────────────────
   if (authState === null) {
@@ -888,7 +1297,7 @@ export default function App() {
   return (
     // Key on username: if the logged-in user ever changes, React fully re-mounts
     // this tree, clearing all stale board state from the previous account.
-    <div key={authState.username} className="flex flex-col h-screen w-full bg-gray-50 dark:bg-zinc-950 overflow-hidden font-sans text-gray-800 dark:text-zinc-100 relative selection:bg-blue-200 dark:selection:bg-blue-900/40">
+    <div key={authState.username} className="flex flex-col h-screen w-full bg-[#292929] overflow-hidden font-sans text-[#d7d7d7] relative selection:bg-blue-500/30">
       
       {/* DRAWING OVERLAY TOOLBAR */}
       {drawingMode && (
@@ -938,28 +1347,46 @@ export default function App() {
           const mockItem = { data: tool.getInitialData() };
           return <div id={`ghost-${tool.type}`} key={tool.type} className="opacity-70 scale-100">{tool.render(mockItem, { isSelected: false, isEditing: false })}</div>;
         })}
+        <div id="ghost-arrow" className="opacity-70">
+          <svg width="160" height="32" viewBox="0 0 160 32">
+            <defs>
+              <marker id="ghost-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8" />
+              </marker>
+            </defs>
+            <path d="M 16 16 L 144 16" fill="none" stroke="#94a3b8" strokeWidth="2" markerEnd="url(#ghost-arrowhead)" />
+          </svg>
+        </div>
       </div>
 
       {/* TOP BAR */}
-      <div className="h-11 bg-[#303030] text-white flex items-center justify-between px-4 shadow-sm z-10 select-none w-full">
-        {/* Left spacer to visually balance settings gear button */}
-        <div className="w-8 h-8 shrink-0" />
+      <div className="relative h-[35px] bg-[#333333] text-[#a7a7a7] flex items-center justify-between px-[14px] shadow-[0_1px_0_#242424] z-10 select-none w-full">
+        <button
+          className="flex h-8 items-center gap-2 rounded px-1.5 text-[13px] font-semibold text-[#8f8f8f] hover:text-white"
+          onClick={() => openBoard('home')}
+          title="Home"
+        >
+          <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#e5e5e5] text-[#333]">
+            <Home size={11} fill="currentColor" />
+          </span>
+          <span>Home</span>
+        </button>
         
-        <div className="flex items-center justify-center gap-2 min-w-0 max-w-full overflow-hidden">
+        <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 min-w-0 max-w-[45vw] overflow-hidden">
           {breadcrumbs.map((crumb, index) => {
             const Icon = crumb.id === 'home'
               ? Home
               : (boardIconOptions.find(option => option.value === crumb.icon)?.icon || PenSquare);
             return (
               <React.Fragment key={crumb.id}>
-                {index > 0 && <span className="text-white/35 text-sm shrink-0">/</span>}
+                {index > 0 && <span className="text-white/25 text-sm shrink-0">/</span>}
                 <button
-                  className="flex items-center gap-2 h-8 px-1.5 rounded hover:bg-white/10 text-sm font-semibold min-w-0"
+                  className="flex items-center gap-2 h-8 px-1.5 rounded hover:bg-white/10 text-sm font-semibold min-w-0 text-[#d9d9d9]"
                   onClick={() => openBoard(crumb.id)}
                   title={crumb.title}
                 >
                   <span
-                    className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${crumb.id === 'home' ? 'bg-white text-[#303030]' : 'text-black/70'}`}
+                    className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${crumb.id === 'home' ? 'bg-[#e5e5e5] text-[#303030]' : 'text-black/70'}`}
                     style={crumb.id === 'home' ? undefined : { backgroundColor: crumb.color || '#dc9393' }}
                   >
                     <Icon size={13} fill="currentColor" />
@@ -971,115 +1398,186 @@ export default function App() {
           })}
         </div>
 
-        {/* Right section: Settings gear + Logout */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {authState?.username && (
-            <span className="text-xs text-white/40 font-medium select-none hidden sm:block pr-1">
-              {authState.username}
-            </span>
-          )}
+        <div className="flex items-center gap-2 shrink-0 text-[#777]">
+          <RotateCcw size={17} className="opacity-70" />
+          <RotateCw size={17} className="opacity-35" />
+          <span className="h-5 w-px bg-[#4a4a4a]" />
+          <Smartphone size={17} className="opacity-70" />
+          <HelpCircle size={17} className="opacity-70" />
+          <Search size={18} className="opacity-70" />
+          <Bell size={17} className="opacity-70" />
           <button
-            onClick={() => setIsSettingsOpen(true)}
-            className="w-8 h-8 rounded flex items-center justify-center hover:bg-white/10 text-white/80 hover:text-white transition-all duration-200 active:scale-95"
+            onClick={() => setIsAccountMenuOpen(prev => !prev)}
+            className={`w-7 h-7 rounded flex items-center justify-center hover:bg-white/10 transition-all duration-200 active:scale-95 ${isAccountMenuOpen ? 'text-white bg-white/10' : 'text-[#858585] hover:text-white'}`}
             title="Settings & Profile"
           >
             <Settings size={18} />
           </button>
-          <button
-            onClick={handleLogout}
-            className="w-8 h-8 rounded flex items-center justify-center hover:bg-white/10 text-white/60 hover:text-white transition-all duration-200 active:scale-95"
-            title="Log out"
-          >
-            <LogOut size={16} />
-          </button>
         </div>
       </div>
 
-      {/* MAIN CONTAINER */}
-      <div className="flex-1 min-h-0 flex flex-row bg-gray-50 dark:bg-zinc-950 overflow-hidden relative">
-        {/* SIDEBAR */}
-        <div 
-          className="bg-[#f5f5f7] dark:bg-zinc-950 shadow-sm z-20 select-none overflow-hidden flex flex-col w-[76px] border-r border-gray-200 dark:border-zinc-900"
-          onPointerDown={() => { if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false }); }}
-        >
-          <div className="w-[76px] flex flex-col h-full justify-between items-center py-4">
-            <div className="flex flex-col items-center space-y-6 w-full">
-
-              
-              {/* Tools stack */}
-              <div className="flex flex-col items-center space-y-3 w-full">
-                {tools.map(tool => {
-                  let iconColorClass = "text-gray-500 dark:text-zinc-400";
-                  if (tool.type === 'note') iconColorClass = "text-amber-500 dark:text-amber-400";
-                  if (tool.type === 'board') iconColorClass = "text-rose-500 dark:text-rose-400";
-                  if (tool.type === 'draw') iconColorClass = "text-cyan-500 dark:text-cyan-400";
-                  if (tool.type === 'column') iconColorClass = "text-violet-500 dark:text-violet-400";
-
-                  return (
-                    <div 
-                      key={tool.type}
-                      draggable={tool.isDraggable ?? true}
-                      onDragStart={(e) => (tool.isDraggable ?? true) && handleDragStart(e, tool.type)}
-                      onClick={() => tool.onClick({ setDrawingMode })}
-                      className={`group/tool flex flex-col items-center w-full transition-all duration-200 hover:translate-x-[3px] shrink-0 ${(tool.isDraggable ?? true) ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-                      title={`Drag or click to add a ${tool.name}`}
-                    >
-                      <div className="w-[46px] h-[46px] flex items-center justify-center rounded-lg bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-all duration-200 group-hover/tool:shadow-md group-hover/tool:border-gray-300 dark:group-hover/tool:border-zinc-700">
-                        <div className={`transition-transform duration-200 group-hover/tool:scale-110 ${iconColorClass}`}>
-                          {tool.icon}
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-semibold tracking-wide uppercase text-gray-400 dark:text-zinc-500 mt-1 select-none">
-                        {tool.name}
-                      </span>
-                    </div>
-                  );
-                })}
+      {isAccountMenuOpen && (
+        <>
+          <div className="fixed inset-0 z-[30]" onPointerDown={() => setIsAccountMenuOpen(false)} />
+          <div className="fixed right-[10px] top-[35px] z-[31] w-[360px] rounded-tl-[4px] rounded-tr-[4px] bg-[#3a3a3a] px-[28px] py-[25px] text-[#d8d8d8] shadow-[0_12px_32px_rgba(0,0,0,0.42)]">
+            <div className="flex items-start justify-between gap-5">
+              <div className="min-w-0 pt-[5px]">
+                <div className="truncate text-[18px] font-bold text-white">
+                  {userSettings.name || authState?.username || 'Milaboard User'}
+                </div>
+                <div className="mt-[7px] truncate text-[13px] text-[#a3a3a3]">
+                  {userSettings.email || `${authState?.username || 'user'}@milaboard.local`}
+                </div>
+                <div className="mt-[20px] flex items-center gap-[28px]">
+                  <button
+                    className="text-[13px] font-semibold text-[#ff6a32] hover:text-[#ff855c]"
+                    onClick={() => openSettings('account')}
+                  >
+                    Settings
+                  </button>
+                  <button
+                    className="text-[13px] font-semibold text-[#ff6a32] hover:text-[#ff855c]"
+                    onClick={handleLogout}
+                  >
+                    Log out
+                  </button>
+                </div>
+              </div>
+              <div className="flex w-[78px] shrink-0 flex-col items-center gap-[8px]">
+                <div
+                  className="flex h-[62px] w-[62px] items-center justify-center rounded-full text-[26px] shadow-sm"
+                  style={{ background: userSettings.avatarColor || 'linear-gradient(135deg, #9ee7f2 0%, #d8fbff 100%)' }}
+                >
+                  {userSettings.avatarEmoji || userSettings.initials || 'MU'}
+                </div>
+                <button
+                  className="text-[13px] text-[#aaa] hover:text-white"
+                  onClick={() => openSettings('account')}
+                >
+                  Change
+                </button>
               </div>
             </div>
+          </div>
+        </>
+      )}
 
-            {/* Bottom section: Trash Bin */}
-            <div className="flex flex-col items-center space-y-4 w-full shrink-0">
-              <div className="w-8 h-px bg-gray-200 dark:bg-zinc-800" />
-              
+      {/* MAIN CONTAINER */}
+      <div className="flex-1 min-h-0 flex flex-row overflow-hidden relative" style={{ backgroundColor: boardBackgroundColor }}>
+        {isMoreToolbarOpen && (
+          <div className="fixed inset-0 z-[19]" onPointerDown={() => setIsMoreToolbarOpen(false)} />
+        )}
+        {/* SIDEBAR */}
+        <div 
+          className="bg-[#282828] shadow-[inset_-1px_0_0_#3b3b3b] z-20 select-none overflow-visible flex flex-col w-[64px] shrink-0"
+          onPointerDown={() => { if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false }); }}
+        >
+          <div className="flex h-full w-[64px] flex-col items-center justify-between overflow-visible pt-[19px] pb-[12px]">
+            <div className="flex w-full flex-col items-center gap-[11px]">
+              {sidebarToolbarItems.map((item, index) => {
+                if (item.type === 'divider') {
+                  return <div key={`divider-${index}`} className="my-[2px] h-px w-[32px] bg-[#3c3c3c]" />;
+                }
+
+                const Icon = item.icon;
+                const isDraggable = item.draggable;
+                const accentClass = item.accent || 'bg-[#3f3f3f] text-[#d8d8d8]';
+                const iconTileClass = item.bareIcon
+                  ? 'bg-transparent text-[#aaa] group-hover/tool:text-white'
+                  : `${accentClass} group-hover/tool:bg-[#505050]`;
+
+                return (
+                  <div
+                    key={item.type}
+                    draggable={isDraggable}
+                    onDragStart={(e) => isDraggable && handleDragStart(e, item.type)}
+                    onClick={item.onClick}
+                    className={`group/tool relative flex w-full flex-col items-center gap-[4px] text-center ${isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+                    title={isDraggable ? `Drag to add ${item.label}` : item.label}
+                  >
+                    <div className={`flex h-[32px] w-[32px] items-center justify-center rounded-[3px] transition-colors ${item.type === 'more' && isMoreToolbarOpen ? 'bg-[#6b6b6b] text-white' : iconTileClass}`}>
+                      <Icon size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
+                    </div>
+                    {item.label && (
+                      <span className="block max-w-[58px] truncate text-[11px] leading-[12px] text-[#a9a9a9]">
+                        {item.label}
+                      </span>
+                    )}
+                    {item.type === 'more' && isMoreToolbarOpen && (
+                      <>
+                        <span className="absolute left-full top-1/2 z-30 h-0 w-0 -translate-y-1/2 border-y-[8px] border-l-[8px] border-y-transparent border-l-[#282828]" />
+                        <div className="absolute left-[calc(100%+8px)] top-[-88px] z-30 w-[218px] rounded-[4px] bg-[#282828] p-[22px] shadow-[0_14px_32px_rgba(0,0,0,0.42)]">
+                          <div className="grid grid-cols-3 gap-x-[23px] gap-y-[20px]">
+                            {moreToolbarItems.map((moreItem) => {
+                              const MoreIcon = moreItem.icon;
+                              return (
+                                <button
+                                  key={moreItem.type}
+                                  className="flex w-[42px] flex-col items-center gap-[7px] text-center"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    if (moreItem.type === 'sketch') setDrawingMode({ tool: 'pen', itemId: null, strokes: [] });
+                                    setIsMoreToolbarOpen(false);
+                                  }}
+                                  title={moreItem.label}
+                                >
+                                  <span className={`flex h-[35px] w-[35px] items-center justify-center rounded-[2px] bg-[#3f3f3f] ${moreItem.tileClass || ''}`}>
+                                    <MoreIcon size={23} strokeWidth={moreItem.type === 'heading' ? 2.6 : 2} className={moreItem.iconClass} />
+                                  </span>
+                                  <span className="text-[12px] leading-[13px] text-[#9b9b9b]">
+                                    {moreItem.label}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex w-full flex-col items-center">
               <div 
                 id="sidebar-trash"
-                className="group/tool flex flex-col items-center w-full transition-all duration-200 hover:translate-x-[3px] shrink-0"
+                className="group/tool flex w-full shrink-0 flex-col items-center gap-[4px]"
                 onClick={() => {
                   if (selectedItemIds.length > 0) {
                     setItems(prev => {
                       const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
-                      const remainingIds = new Set(remaining.map(i => i.id));
-                      return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
+                      return keepRenderableArrows(remaining);
                     });
                     setSelectedItemIds([]);
                   }
                 }}
                 title={selectedItemIds.length > 0 ? "Delete selected items" : "Drag items here to delete"}
               >
-                <div className={`w-[46px] h-[46px] rounded-lg border flex items-center justify-center transition-all duration-300 ${
+                <div className={`flex h-[34px] w-[34px] items-center justify-center transition-all duration-300 ${
                   isDraggingOverTrash 
-                    ? 'bg-red-50 dark:bg-red-950/20 border-red-400 dark:border-red-800/80 shadow-md text-red-600 dark:text-red-400 scale-105'
+                    ? 'text-red-400 scale-105'
                     : selectedItemIds.length > 0
-                      ? 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-800 group-hover/tool:border-red-300 dark:group-hover/tool:border-red-900/60 text-gray-400 group-hover/tool:text-red-500 dark:text-zinc-500 dark:group-hover/tool:text-red-400 shadow-[0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer'
-                      : 'bg-white/50 dark:bg-zinc-900/40 border-gray-100 dark:border-zinc-800/60 text-gray-300 dark:text-zinc-600 cursor-default shadow-inner'
+                      ? 'text-[#8c8c8c] group-hover/tool:text-red-400 cursor-pointer'
+                      : 'text-[#696969] cursor-default'
                 }`}>
                   <Trash2 
-                    size={20} 
+                    size={30}
+                    fill="currentColor"
+                    strokeWidth={1.2}
                     className={`transition-all duration-300 ${
                       isDraggingOverTrash ? 'animate-bounce text-red-500 dark:text-red-400' : ''
                     }`} 
                   />
                 </div>
-                <span className={`text-[9px] font-bold tracking-tight mt-1 select-none uppercase ${
+                <span className={`text-[11px] leading-[12px] select-none ${
                   isDraggingOverTrash 
                     ? 'text-red-500 dark:text-red-400' 
-                    : selectedItemIds.length > 0 ? 'text-red-400 dark:text-red-500/80' : 'text-gray-400 dark:text-zinc-500'
+                    : selectedItemIds.length > 0 ? 'text-red-400 dark:text-red-500/80' : 'text-[#a9a9a9]'
                 }`}>
                   {isDraggingOverTrash ? 'Delete' : 'Trash'}
                 </span>
               </div>
-
             </div>
           </div>
         </div>
@@ -1088,7 +1586,7 @@ export default function App() {
         <div 
           ref={boardRef}
           className="flex-1 relative overflow-hidden"
-          style={{ cursor: drawingMode ? (drawingMode.tool === 'eraser' ? 'crosshair' : 'crosshair') : cursorMode }}
+          style={{ cursor: drawingMode ? (drawingMode.tool === 'eraser' ? 'crosshair' : 'crosshair') : cursorMode, backgroundColor: boardBackgroundColor }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -1121,6 +1619,9 @@ export default function App() {
               backgroundPosition: `${bgOffsetX}px ${bgOffsetY}px`,
             }}
           />
+          <div className="absolute right-4 top-4 rounded-[3px] border border-[#3f3f3f] bg-[#2d2d2d] px-3 py-1.5 text-[12px] font-semibold text-[#7f7f7f] shadow-sm pointer-events-none">
+            0 Unsorted
+          </div>
 
           {/* Transform Container - Base Board Items Layer */}
           <div 
@@ -1167,7 +1668,9 @@ export default function App() {
                     onResizeStart: handleResizePointerDown,
                     onLinkStart: handleLinkPointerDown,
                     onCardDragStart: handleCardPointerDown,
-                    onArrowCurveStart: handleArrowCurvePointerDown
+                    onArrowCurveStart: handleArrowCurvePointerDown,
+                    onArrowAnchorStart: handleArrowAnchorPointerDown,
+                    onArrowMoveStart: handleArrowMovePointerDown
                   })}
                 </div>
               );
@@ -1199,7 +1702,20 @@ export default function App() {
 
             {/* Live Hover Link Line */}
             <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
-              <path ref={liveLinkRef} d="" fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="4 4" className="pointer-events-none" />
+              <defs>
+                <marker id="live-link-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                  <polygon points="0 0, 10 3.5, 0 7" fill="#a8a8a8" />
+                </marker>
+              </defs>
+              <path
+                ref={liveLinkRef}
+                d=""
+                fill="none"
+                stroke="#a8a8a8"
+                strokeWidth="2"
+                markerEnd="url(#live-link-arrowhead)"
+                className="pointer-events-none"
+              />
             </svg>
 
             {/* Drawing Mode Stroke Renderer */}
@@ -1236,8 +1752,11 @@ export default function App() {
         <>
           <div className="fixed inset-0 z-40" onPointerDown={() => setContextMenu({ ...contextMenu, visible: false })} onContextMenu={(e) => { e.preventDefault(); setContextMenu({ ...contextMenu, visible: false }); }} />
           <div 
-            className="fixed z-50 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-lg shadow-xl py-1 min-w-[160px] text-sm text-gray-700 dark:text-zinc-200"
-            style={{ left: Math.min(contextMenu.x, window.innerWidth - 160), top: Math.min(contextMenu.y, window.innerHeight - 200) }}
+            className={contextMenu.itemId ? "fixed z-50 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-lg shadow-xl py-1 min-w-[160px] text-sm text-gray-700 dark:text-zinc-200" : "fixed z-50 text-white"}
+            style={{
+              left: Math.min(contextMenu.x, window.innerWidth - (contextMenu.itemId ? 260 : 239) - 8),
+              top: Math.min(contextMenu.y, window.innerHeight - (contextMenu.itemId ? 260 : 330) - 8)
+            }}
             onPointerDown={(e) => e.stopPropagation()}
           >
             {contextMenu.itemId ? (
@@ -1307,15 +1826,14 @@ export default function App() {
                   </div>
                 </div>
                 <div className="h-px bg-gray-200 dark:bg-zinc-800 my-1" />
-                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center space-x-2 text-gray-750 dark:text-zinc-300" onClick={() => { setItems(prev => { let newItems = [...prev]; let newIds = []; const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id)); itemsToDuplicate.forEach(item => { const duplicatedItem = { ...item, id: crypto.randomUUID() }; duplicatedItem.x = item.x + gridSize; duplicatedItem.y = item.y + gridSize; newItems.push(duplicatedItem); newIds.push(duplicatedItem.id); }); setSelectedItemIds(newIds); return newItems; }); setContextMenu({ ...contextMenu, visible: false }); }}>
+                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center space-x-2 text-gray-750 dark:text-zinc-300" onClick={() => { setItems(prev => { let newItems = [...prev]; let newIds = []; const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id)); itemsToDuplicate.forEach(item => { const duplicatedItem = { ...item, id: createMilaboardId() }; duplicatedItem.x = item.x + gridSize; duplicatedItem.y = item.y + gridSize; newItems.push(duplicatedItem); newIds.push(duplicatedItem.id); }); setSelectedItemIds(newIds); return newItems; }); setContextMenu({ ...contextMenu, visible: false }); }}>
                   <Copy size={16} className="text-gray-400 dark:text-zinc-500" /> <span>Duplicate</span>
                 </button>
                 <div className="h-px bg-gray-200 dark:bg-zinc-800 my-1" />
                 <button className="w-full text-left px-4 py-2 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center space-x-2" onClick={() => { 
                   setItems(prev => {
                     const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
-                    const remainingIds = new Set(remaining.map(i => i.id));
-                    return remaining.filter(i => i.type !== 'arrow' || (remainingIds.has(i.data.startId) && remainingIds.has(i.data.endId)));
+                    return keepRenderableArrows(remaining);
                   }); 
                   setSelectedItemIds([]); 
                   setContextMenu({ ...contextMenu, visible: false }); 
@@ -1325,10 +1843,86 @@ export default function App() {
               </>
             ) : (
               <>
-                <div className="px-4 py-2 text-xs font-semibold text-gray-400 dark:text-zinc-500 uppercase tracking-wider border-b border-gray-100 dark:border-zinc-800 mb-1">Board Actions</div>
-                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center space-x-2 text-gray-750 dark:text-zinc-350" onClick={() => { setTransform({ x: 0, y: 0, scale: 1 }); setContextMenu({ ...contextMenu, visible: false }); }}>
-                  <BringToFront size={16} className="text-gray-400 dark:text-zinc-500" /> <span>Reset View</span>
-                </button>
+                <div className="w-[239px] overflow-visible rounded-[2px] border border-[#383838] bg-[#545454] py-[5px] text-[14px] leading-none text-white shadow-[0_12px_28px_rgba(0,0,0,0.45)]">
+                  <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left hover:bg-[#686868]" onClick={() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null })}>
+                    <span>Undo</span>
+                    <span className="flex items-center gap-[4px] text-[12px] leading-none text-white/95">
+                      <span className="rounded-[2px] bg-[#777777] px-[6px] py-[2px] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">Ctrl</span>
+                      <span className="rounded-[2px] bg-[#777777] px-[6px] py-[2px] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">Z</span>
+                    </span>
+                  </button>
+                  <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left hover:bg-[#686868]" onClick={selectAllItemsFromContextMenu}>
+                    <span>Select All</span>
+                    <span className="flex items-center gap-[4px] text-[12px] leading-none text-white/95">
+                      <span className="rounded-[2px] bg-[#777777] px-[6px] py-[2px] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">Ctrl</span>
+                      <span className="rounded-[2px] bg-[#777777] px-[6px] py-[2px] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">A</span>
+                    </span>
+                  </button>
+                  <div className="my-[4px] h-px bg-[#777777]" />
+                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note')}>
+                    New Note
+                  </button>
+                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: 'New Link' })}>
+                    New Link
+                  </button>
+                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: '[ ] New To-do' })}>
+                    New To-do
+                  </button>
+                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={createLineFromContextMenu}>
+                    New Line
+                  </button>
+                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('board', { label: 'New Board' })}>
+                    New Board
+                  </button>
+                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('column')}>
+                    New Column
+                  </button>
+                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: 'New Comment' })}>
+                    New Comment
+                  </button>
+                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: 'New Table' })}>
+                    New Table
+                  </button>
+                  <div className="my-[5px] h-px bg-[#777777]" />
+                  <div className="group/background relative">
+                    <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left hover:bg-[#686868]">
+                      <span>Change Board Background...</span>
+                      <ChevronRight size={14} fill="currentColor" strokeWidth={3} />
+                    </button>
+                    <div className="absolute left-full top-0 hidden h-full w-[8px] group-hover/background:block" />
+                    <div className="absolute left-[calc(100%+6px)] top-[-6px] hidden w-[220px] border border-[#383838] bg-[#545454] py-[6px] text-[14px] text-white shadow-[0_12px_28px_rgba(0,0,0,0.45)] group-hover/background:block">
+                      <div className="flex h-[25px] items-center gap-[5px] px-[12px]">
+                        {['#292929', '#f4f4f0', '#313f4a', '#353535', '#4f4f4f'].map((color) => (
+                          <button
+                            key={color}
+                            className={`h-[17px] w-[17px] border border-[#2f2f2f] ${boardBackgroundColor === color ? 'ring-2 ring-white ring-offset-1 ring-offset-[#545454]' : ''}`}
+                            style={{ backgroundColor: color }}
+                            onClick={() => setBoardBackgroundColor(color)}
+                            title={color}
+                          />
+                        ))}
+                      </div>
+                      <label className="relative flex h-[27px] w-full cursor-pointer items-center px-[14px] text-left hover:bg-[#686868]">
+                        Choose Custom Color...
+                        <input
+                          type="color"
+                          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                          value={boardBackgroundColor}
+                          onChange={(event) => setBoardBackgroundColor(event.target.value)}
+                        />
+                      </label>
+                      <div className="my-[5px] h-px bg-[#777777]" />
+                      <button className="flex h-[28px] w-full items-center justify-between px-[14px] text-left hover:bg-[#686868]" onClick={toggleDotGrid}>
+                        <span>Show Dot Grid</span>
+                        {canvasSettings.gridStyle === 'dots' && <Check size={15} strokeWidth={3} />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="my-[5px] h-px bg-[#777777]" />
+                  <button className="flex h-[26px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: 'Image/File Placeholder' })}>
+                    New Image/File Placeholder
+                  </button>
+                </div>
               </>
             )}
           </div>
@@ -1338,7 +1932,9 @@ export default function App() {
       {/* Settings Modal Overlay */}
       <SettingsModal 
         isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
+        onClose={closeSettings}
+        activeTab={settingsTab}
+        onChangeActiveTab={changeSettingsTab}
         userSettings={userSettings}
         onSaveUserSettings={saveUserSettings}
         canvasSettings={canvasSettings}

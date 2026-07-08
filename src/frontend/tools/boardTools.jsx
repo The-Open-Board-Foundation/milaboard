@@ -4,6 +4,32 @@ import { AutoResizingTextarea } from '../components/AutoResizingTextarea.jsx';
 import { GRID_SIZE } from '../lib/grid.js';
 import { getBoxIntersection } from '../lib/geometry.js';
 
+const LinkButton = ({ onPointerDown, item }) => {
+  const [isHovered, setIsHovered] = useState(false);
+
+  return (
+    <div
+      className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/2 w-6 h-6 flex items-center justify-center z-30 cursor-crosshair pointer-events-auto"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        onPointerDown(e, item);
+      }}
+    >
+      <div
+        className={`rounded-full bg-white flex items-center justify-center shadow-md transition-all duration-150 ease-out select-none ${
+          isHovered ? 'w-5 h-5 text-zinc-950' : 'w-2 h-2'
+        }`}
+      >
+        {isHovered && (
+          <ArrowUpRight size={13} strokeWidth={2.5} />
+        )}
+      </div>
+    </div>
+  );
+};
+
 export class BoardTool {
   constructor(type, name, icon) {
     this.type = type;
@@ -48,23 +74,19 @@ class BoardNodeTool extends BoardTool {
         style={{ width: item.data.width, height: item.data.height }}
       >
         <div
-          className={`w-20 h-20 rounded-[1.25rem] flex items-center justify-center mb-2 transition-shadow ${isSelected ? 'shadow-xl' : 'shadow-sm'}`}
+          className={`w-[58px] h-[58px] rounded-[12px] flex items-center justify-center mb-2 transition-all relative ${isSelected ? 'border-2 border-white shadow-xl' : 'border-2 border-transparent shadow-sm'}`}
           style={{ backgroundColor: item.data.color }}
         >
-          <div className="w-9 h-9 bg-black/20 rounded-lg flex items-center justify-center text-black/70">
-            <Icon size={20} fill="currentColor" className="text-black/70" />
+          <div className="w-8 h-8 bg-white/18 rounded-[6px] flex items-center justify-center text-white/90">
+            <Icon size={19} fill="currentColor" className="text-white/90" />
           </div>
-        </div>
-        <h3 className="font-semibold text-gray-800 dark:text-zinc-200 text-sm whitespace-nowrap">{item.data.label}</h3>
-        <p className="text-xs text-gray-400 dark:text-zinc-500">{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
 
-        {/* Link Node Button */}
-        <div
-          className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
-          onPointerDown={(e) => onLinkStart(e, item)}
-        >
-          <ArrowUpRight size={14} />
+          {isSelected && (
+            <LinkButton onPointerDown={onLinkStart} item={item} />
+          )}
         </div>
+        <h3 className="font-semibold text-[#d8d8d8] text-sm whitespace-nowrap">{item.data.label}</h3>
+        <p className="text-xs text-[#777]">{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
       </div>
     );
   }
@@ -89,7 +111,7 @@ class NoteTool extends BoardTool {
 
     return (
       <div
-        className={`relative bg-white dark:bg-zinc-900 transition-shadow shadow-sm border border-gray-200 dark:border-zinc-800 h-full ${isSelected ? 'shadow-lg' : ''}`}
+        className={`relative bg-[#373737] transition-all shadow-sm h-full ${isSelected ? 'border-2 border-white shadow-lg' : 'border border-[#464646]'}`}
         style={{ width: item.data.width, minHeight: item.data.height }}
       >
         {isEditing ? (
@@ -99,19 +121,13 @@ class NoteTool extends BoardTool {
             onBlur={() => setEditing(false)}
           />
         ) : (
-          <div className="w-full h-full text-gray-800 dark:text-zinc-200 text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-4 select-none">
-            {item.data.text || <span className="text-gray-300 dark:text-zinc-650">Start typing...</span>}
+          <div className="w-full h-full text-[#d4d4d4] text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-4 select-none">
+            {item.data.text || <span className="text-[#858585]">Start typing...</span>}
           </div>
         )}
 
-        {/* Link Node Button */}
-        {!isEditing && (
-          <div
-            className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
-            onPointerDown={(e) => onLinkStart(e, item)}
-          >
-            <ArrowUpRight size={14} />
-          </div>
+        {isSelected && !isEditing && (
+          <LinkButton onPointerDown={onLinkStart} item={item} />
         )}
 
         {/* Custom Resize Grabber */}
@@ -147,7 +163,7 @@ const CardTextarea = ({ value, onChange, onBlur }) => {
       ref={ref}
       autoFocus
       rows={1}
-      className="w-full resize-none outline-none text-gray-800 dark:text-zinc-200 text-sm overflow-hidden bg-transparent block p-3 select-text"
+      className="w-full resize-none outline-none text-[#d6d6d6] text-sm overflow-hidden bg-transparent block p-3 select-text placeholder:text-[#777]"
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
@@ -195,8 +211,8 @@ const ColumnCard = ({ item, ctx }) => {
             style={{ backgroundColor: data.color || '#dc9393' }}
           />
           <span className="min-w-0">
-            <span className="block text-base font-semibold text-gray-800 dark:text-white truncate">{data.label || 'Board'}</span>
-            <span className="block text-sm text-gray-400 dark:text-zinc-400">{count} {count === 1 ? 'card' : 'cards'}</span>
+            <span className="block text-base font-semibold text-[#e0e0e0] truncate">{data.label || 'Board'}</span>
+            <span className="block text-sm text-[#777]">{count} {count === 1 ? 'card' : 'cards'}</span>
           </span>
         </div>
       );
@@ -237,10 +253,10 @@ const ColumnCard = ({ item, ctx }) => {
     }
     return (
       <div
-        className="text-gray-900 dark:text-white font-medium text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-3 select-none"
+        className="text-[#d7d7d7] font-medium text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-3 select-none"
         onDoubleClick={(e) => { e.stopPropagation(); setEditingCardId(card.id); }}
       >
-        {data.text || <span className="text-gray-300 dark:text-zinc-650 font-normal">Start typing...</span>}
+        {data.text || <span className="text-[#858585] font-normal">Start typing...</span>}
       </div>
     );
   };
@@ -248,7 +264,7 @@ const ColumnCard = ({ item, ctx }) => {
   return (
     <div
       ref={rootRef}
-      className={`relative flex flex-col bg-gray-200 dark:bg-zinc-800 transition-shadow shadow-sm border border-gray-300 dark:border-zinc-700 ${isSelected ? 'shadow-lg' : ''}`}
+      className={`relative flex flex-col bg-[#383838] transition-all shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${isSelected ? 'border-2 border-white shadow-lg' : 'border border-[#444]'}`}
       style={{ width: item.data.width }}
     >
       {/* Column Title */}
@@ -256,7 +272,7 @@ const ColumnCard = ({ item, ctx }) => {
         {isEditing ? (
           <input
             autoFocus
-            className="w-full bg-transparent outline-none text-xl font-bold text-gray-950 dark:text-white select-text text-center"
+            className="w-full bg-transparent outline-none text-[19px] font-bold text-[#e8e8e8] select-text text-center"
             value={item.data.title || ''}
             placeholder="Column title"
             onChange={(e) => updateItemData(item.id, { ...item.data, title: e.target.value })}
@@ -265,11 +281,11 @@ const ColumnCard = ({ item, ctx }) => {
             onPointerDown={(e) => e.stopPropagation()}
           />
         ) : (
-          <h3 className="text-xl font-bold text-gray-900 dark:text-white truncate cursor-pointer select-none text-center">
-            {item.data.title || <span className="text-gray-400 dark:text-zinc-500">New Column</span>}
+          <h3 className="text-[19px] font-bold text-[#e8e8e8] truncate cursor-pointer select-none text-center" style={{ fontFamily: 'Georgia, serif' }}>
+            {item.data.title || <span className="text-[#d8d8d8]">New Column</span>}
           </h3>
         )}
-        <p className="text-sm text-gray-500 dark:text-zinc-400 text-center select-none mt-1">
+        <p className="text-xs font-semibold text-[#8c8c8c] text-center select-none mt-1">
           {(() => {
             if (cards.length === 0) return '0 cards';
             const types = new Set(cards.map(c => c.type || 'note'));
@@ -285,7 +301,7 @@ const ColumnCard = ({ item, ctx }) => {
       </div>
 
       {/* Stacked Cards — inner drop zone is always visible with a dark inset background */}
-      <div className={`flex flex-col gap-1.5 p-1.5 mx-1.5 mb-1.5 transition-all bg-black/10 dark:bg-black/35 ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}>
+      <div className={`flex flex-col gap-[7px] p-[7px] mx-[7px] mb-[7px] transition-all bg-[#303030] ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}>
         {cards.length === 0 && <div className="h-16 select-none" />}
         {cards.map(card => {
           const isBoard = card.type === 'board';
@@ -294,8 +310,8 @@ const ColumnCard = ({ item, ctx }) => {
               key={card.id}
               className={`group/card relative cursor-grab active:cursor-grabbing transition-all ${
                 isBoard
-                  ? 'bg-transparent dark:bg-transparent border-0 shadow-none'
-                  : 'bg-white dark:bg-zinc-900 shadow-sm border border-gray-200 dark:border-zinc-800 rounded-lg'
+                  ? 'bg-transparent border-0 shadow-none'
+                  : 'bg-[#373737] shadow-sm border border-[#4a4a4a] rounded-[2px]'
               }`}
               style={{ minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }}
               onPointerDown={(e) => onCardDragStart && onCardDragStart(e, item, card)}
@@ -306,14 +322,8 @@ const ColumnCard = ({ item, ctx }) => {
         })}
       </div>
 
-      {/* Link Node Button */}
-      {!isEditing && (
-        <div
-          className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
-          onPointerDown={(e) => onLinkStart(e, item)}
-        >
-          <ArrowUpRight size={14} />
-        </div>
+      {isSelected && !isEditing && (
+        <LinkButton onPointerDown={onLinkStart} item={item} />
       )}
 
       {/* Width Resize Grabber (height is content-driven) */}
@@ -396,7 +406,7 @@ class DrawTool extends BoardTool {
 
     return (
       <div
-        className={`relative transition-shadow pointer-events-none ${isSelected ? 'shadow-lg bg-blue-50/30 dark:bg-blue-950/20' : ''}`}
+        className={`relative transition-all pointer-events-none ${isSelected ? 'border-2 border-white shadow-lg bg-blue-50/30 dark:bg-blue-950/20' : 'border-2 border-transparent'}`}
         style={{ width: item.data.width, height: item.data.height }}
       >
         <svg className="w-full h-full overflow-visible pointer-events-none" viewBox={`0 0 ${item.data.originalWidth} ${item.data.originalHeight}`} preserveAspectRatio="none">
@@ -414,15 +424,11 @@ class DrawTool extends BoardTool {
           ))}
         </svg>
 
-        {/* Link Node Button */}
-        <div
-          className="absolute -top-3 -right-3 w-7 h-7 bg-white dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shadow-sm rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-gray-50 dark:hover:bg-zinc-700 cursor-crosshair z-30 text-gray-400 hover:text-gray-800 dark:hover:text-zinc-200 transition-opacity pointer-events-auto"
-          onPointerDown={(e) => onLinkStart(e, item)}
-        >
-          <ArrowUpRight size={14} />
-        </div>
+        {isSelected && (
+          <LinkButton onPointerDown={onLinkStart} item={item} />
+        )}
 
-        (
+        {!drawingMode && (
           <div
             className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-200 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
             onPointerDown={(e) => onResizeStart(e, item)}
@@ -433,7 +439,7 @@ class DrawTool extends BoardTool {
               <line x1="12" y1="8" x2="8" y2="12" />
             </svg>
           </div>
-        )
+        )}
       </div>
     );
   }
@@ -447,34 +453,42 @@ class ArrowTool extends BoardTool {
   isDraggable = false;
 
   getInitialData() {
-    return { startId: null, endId: null, cpOffset: { x: 0, y: 0 } };
+    return { startId: null, startPoint: null, endId: null, endPoint: null, cpOffset: { x: 0, y: 0 } };
   }
 
   render(item, ctx) {
-    const { allItems, isSelected, onArrowCurveStart, theme } = ctx;
+    const { allItems, isSelected, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, theme } = ctx;
     const startItem = allItems.find(i => i.id === item.data.startId);
     const endItem = allItems.find(i => i.id === item.data.endId);
+    const startPoint = item.data.startPoint;
+    const endPoint = item.data.endPoint;
 
-    if (!startItem || !endItem) return null;
+    if ((!startItem && !startPoint) || (!endItem && !endPoint)) return null;
 
-    const w1 = startItem.data.width || GRID_SIZE * 5;
-    const h1 = startItem.data.height || GRID_SIZE * 5;
-    const cx1 = startItem.x + w1 / 2;
-    const cy1 = startItem.y + h1 / 2;
+    const w1 = startItem?.data.width || GRID_SIZE * 5;
+    const h1 = startItem?.data.height || GRID_SIZE * 5;
+    const cx1 = startItem ? startItem.x + w1 / 2 : startPoint.x;
+    const cy1 = startItem ? startItem.y + h1 / 2 : startPoint.y;
 
-    const w2 = endItem.data.width || GRID_SIZE * 5;
-    const h2 = endItem.data.height || GRID_SIZE * 5;
-    const cx2 = endItem.x + w2 / 2;
-    const cy2 = endItem.y + h2 / 2;
+    const w2 = endItem?.data.width || GRID_SIZE * 5;
+    const h2 = endItem?.data.height || GRID_SIZE * 5;
+    const cx2 = endItem ? endItem.x + w2 / 2 : endPoint.x;
+    const cy2 = endItem ? endItem.y + h2 / 2 : endPoint.y;
 
     const mx = (cx1 + cx2) / 2;
     const my = (cy1 + cy2) / 2;
-    const cpx = mx + item.data.cpOffset.x;
-    const cpy = my + item.data.cpOffset.y;
+    const cpx = mx + (item.data.cpOffset?.x || 0);
+    const cpy = my + (item.data.cpOffset?.y || 0);
 
-    // Use ray-box intersection to prevent the arrow from drawing over top of the cards
-    const p1 = getBoxIntersection(cx1, cy1, cpx, cpy, startItem.x, startItem.y, w1, h1, 6);
-    const p2 = getBoxIntersection(cx2, cy2, cpx, cpy, endItem.x, endItem.y, w2, h2, 6);
+    const p1 = startItem ? getBoxIntersection(cx1, cy1, cpx, cpy, startItem.x, startItem.y, w1, h1, 6) : { x: cx1, y: cy1 };
+    const p2 = endItem ? getBoxIntersection(cx2, cy2, cpx, cpy, endItem.x, endItem.y, w2, h2, 6) : { x: cx2, y: cy2 };
+    const startHandle = { x: cx1, y: cy1 };
+    const endHandle = { x: cx2, y: cy2 };
+    const curveHandle = {
+      x: (p1.x + 2 * cpx + p2.x) / 4,
+      y: (p1.y + 2 * cpy + p2.y) / 4
+    };
+    const canMoveLine = !startItem && !endItem;
 
     // Offset relative to our wrapper bounds to prevent container clipping
     const ox = item.x;
@@ -487,29 +501,69 @@ class ArrowTool extends BoardTool {
         <svg className="overflow-visible pointer-events-none" style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 1 }}>
           <defs>
             <marker id={`arrowhead-${item.id}`} markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-              <polygon points="0 0, 10 3.5, 0 7" fill={theme === 'dark' ? "#71717a" : "#94a3b8"} />
+              <polygon points="0 0, 10 3.5, 0 7" fill="#a8a8a8" />
             </marker>
             <marker id={`arrowhead-sel-${item.id}`} markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
               <polygon points="0 0, 10 3.5, 0 7" fill="#3b82f6" />
             </marker>
           </defs>
           {/* Thicker invisible path for easy clicking */}
-          <path d={pathD} fill="none" stroke="transparent" strokeWidth="20" className="pointer-events-auto cursor-pointer" />
           <path
             d={pathD}
             fill="none"
-            stroke={isSelected ? "#3b82f6" : (theme === 'dark' ? "#71717a" : "#94a3b8")}
+            stroke="transparent"
+            strokeWidth="20"
+            className={`pointer-events-auto ${canMoveLine ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+            onPointerDown={canMoveLine ? (e) => onArrowMoveStart(e, item) : undefined}
+          />
+          <path
+            d={pathD}
+            fill="none"
+            stroke={isSelected ? "#7aa2ff" : "#a8a8a8"}
             strokeWidth="2"
             markerEnd={`url(#arrowhead-${isSelected ? 'sel-' : ''}${item.id})`}
             className="pointer-events-none"
           />
+          {!startItem && (
+            <circle
+              cx={p1.x - ox}
+              cy={p1.y - oy}
+              r="4"
+              fill={isSelected ? "#7aa2ff" : "#a8a8a8"}
+              className="pointer-events-none"
+            />
+          )}
+          {!endItem && (
+            <circle
+              cx={p2.x - ox}
+              cy={p2.y - oy}
+              r="4"
+              fill={isSelected ? "#7aa2ff" : "#a8a8a8"}
+              className="pointer-events-none"
+            />
+          )}
         </svg>
+
+        {isSelected && (
+          <>
+            <div
+              className="absolute w-4 h-4 -translate-x-1/2 -translate-y-1/2 bg-white border-2 border-blue-500 rounded-full cursor-grab active:cursor-grabbing pointer-events-auto z-50 shadow-sm"
+              style={{ left: startHandle.x - ox, top: startHandle.y - oy }}
+              onPointerDown={(e) => onArrowAnchorStart(e, item, 'start')}
+            />
+            <div
+              className="absolute w-4 h-4 -translate-x-1/2 -translate-y-1/2 bg-white border-2 border-blue-500 rounded-full cursor-grab active:cursor-grabbing pointer-events-auto z-50 shadow-sm"
+              style={{ left: endHandle.x - ox, top: endHandle.y - oy }}
+              onPointerDown={(e) => onArrowAnchorStart(e, item, 'end')}
+            />
+          </>
+        )}
 
         {/* Curve Control Point */}
         {isSelected && (
           <div
             className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-grab active:cursor-grabbing pointer-events-auto z-50 shadow-sm"
-            style={{ left: cpx - ox - 6, top: cpy - oy - 6 }}
+            style={{ left: curveHandle.x - ox - 6, top: curveHandle.y - oy - 6 }}
             onPointerDown={(e) => onArrowCurveStart(e, item)}
           />
         )}
