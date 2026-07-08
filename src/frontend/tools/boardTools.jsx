@@ -115,15 +115,15 @@ class NoteTool extends BoardTool {
         )}
 
         {/* Custom Resize Grabber */}
-        {isSelected && !isEditing && (
+        {!isEditing && (
           <div
-            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
+            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-200 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
             onPointerDown={(e) => onResizeStart(e, item)}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <line x1="11" y1="1" x2="1" y2="11" />
-              <line x1="11" y1="5" x2="5" y2="11" />
-              <line x1="11" y1="9" x2="9" y2="11" />
+              <line x1="12" y1="0" x2="0" y2="12" />
+              <line x1="12" y1="4" x2="4" y2="12" />
+              <line x1="12" y1="8" x2="8" y2="12" />
             </svg>
           </div>
         )}
@@ -256,7 +256,7 @@ const ColumnCard = ({ item, ctx }) => {
         {isEditing ? (
           <input
             autoFocus
-            className="w-full bg-transparent outline-none text-base font-semibold text-gray-700 dark:text-zinc-200 select-text text-center"
+            className="w-full bg-transparent outline-none text-xl font-bold text-gray-950 dark:text-white select-text text-center"
             value={item.data.title || ''}
             placeholder="Column title"
             onChange={(e) => updateItemData(item.id, { ...item.data, title: e.target.value })}
@@ -265,28 +265,45 @@ const ColumnCard = ({ item, ctx }) => {
             onPointerDown={(e) => e.stopPropagation()}
           />
         ) : (
-          <h3 className="text-base font-semibold text-gray-600 dark:text-zinc-300 truncate cursor-pointer select-none text-center">
+          <h3 className="text-xl font-bold text-gray-900 dark:text-white truncate cursor-pointer select-none text-center">
             {item.data.title || <span className="text-gray-400 dark:text-zinc-500">New Column</span>}
           </h3>
         )}
-        <p className="text-xs text-gray-400 dark:text-zinc-500 text-center select-none mt-0.5">
-          {cards.length} {cards.length === 1 ? 'card' : 'cards'}
+        <p className="text-sm text-gray-500 dark:text-zinc-400 text-center select-none mt-1">
+          {(() => {
+            if (cards.length === 0) return '0 cards';
+            const types = new Set(cards.map(c => c.type || 'note'));
+            if (types.size === 1 && types.has('board')) {
+              return `${cards.length} ${cards.length === 1 ? 'board' : 'boards'}`;
+            }
+            if (types.size === 1 && types.has('note')) {
+              return `${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`;
+            }
+            return `${cards.length} ${cards.length === 1 ? 'item' : 'items'}`;
+          })()}
         </p>
       </div>
 
-      {/* Stacked Cards — inner drop zone is only visible while the column is empty */}
-      <div className={`flex flex-col gap-1.5 p-1.5 mx-1.5 mb-1.5 transition-shadow ${cards.length === 0 ? 'bg-black' : ''} ${isDropTarget ? 'ring-2 ring-white' : ''}`}>
+      {/* Stacked Cards — inner drop zone is always visible with a dark inset background */}
+      <div className={`flex flex-col gap-1.5 p-1.5 mx-1.5 mb-1.5 transition-all bg-black/10 dark:bg-black/35 ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}>
         {cards.length === 0 && <div className="h-16 select-none" />}
-        {cards.map(card => (
-          <div
-            key={card.id}
-            className="group/card relative bg-white dark:bg-zinc-900 shadow-sm border border-gray-200 dark:border-zinc-800 cursor-grab active:cursor-grabbing"
-            style={{ minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }}
-            onPointerDown={(e) => onCardDragStart && onCardDragStart(e, item, card)}
-          >
-            {renderCardContent(card)}
-          </div>
-        ))}
+        {cards.map(card => {
+          const isBoard = card.type === 'board';
+          return (
+            <div
+              key={card.id}
+              className={`group/card relative cursor-grab active:cursor-grabbing transition-all ${
+                isBoard
+                  ? 'bg-transparent dark:bg-transparent border-0 shadow-none'
+                  : 'bg-white dark:bg-zinc-900 shadow-sm border border-gray-200 dark:border-zinc-800 rounded-lg'
+              }`}
+              style={{ minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }}
+              onPointerDown={(e) => onCardDragStart && onCardDragStart(e, item, card)}
+            >
+              {renderCardContent(card)}
+            </div>
+          );
+        })}
       </div>
 
       {/* Link Node Button */}
@@ -300,15 +317,15 @@ const ColumnCard = ({ item, ctx }) => {
       )}
 
       {/* Width Resize Grabber (height is content-driven) */}
-      {isSelected && !isEditing && (
+      {!isEditing && (
         <div
-          className="absolute bottom-0 right-0 w-6 h-6 cursor-ew-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
+          className="absolute bottom-0 right-0 w-6 h-6 cursor-ew-resize flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-200 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
           onPointerDown={(e) => onResizeStart(e, item)}
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-            <line x1="11" y1="1" x2="1" y2="11" />
-            <line x1="11" y1="5" x2="5" y2="11" />
-            <line x1="11" y1="9" x2="9" y2="11" />
+            <line x1="12" y1="0" x2="0" y2="12" />
+            <line x1="12" y1="4" x2="4" y2="12" />
+            <line x1="12" y1="8" x2="8" y2="12" />
           </svg>
         </div>
       )}
@@ -405,18 +422,18 @@ class DrawTool extends BoardTool {
           <ArrowUpRight size={14} />
         </div>
 
-        {isSelected && (
+        (
           <div
-            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-1.5 opacity-40 hover:opacity-100 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
+            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-200 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
             onPointerDown={(e) => onResizeStart(e, item)}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <line x1="11" y1="1" x2="1" y2="11" />
-              <line x1="11" y1="5" x2="5" y2="11" />
-              <line x1="11" y1="9" x2="9" y2="11" />
+              <line x1="12" y1="0" x2="0" y2="12" />
+              <line x1="12" y1="4" x2="4" y2="12" />
+              <line x1="12" y1="8" x2="8" y2="12" />
             </svg>
           </div>
-        )}
+        )
       </div>
     );
   }
