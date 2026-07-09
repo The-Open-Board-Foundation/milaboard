@@ -304,6 +304,30 @@ Bun.serve({
       return json({ username: user.username });
     }
 
+    // POST /api/auth/verify-password
+    if (url.pathname === '/api/auth/verify-password' && request.method === 'POST') {
+      const sessionUser = requireAuth(request);
+      if (!sessionUser) return json({ error: 'Unauthorized' }, 401);
+
+      const body = await readJson(request);
+      const password = body?.password || '';
+      if (!password) {
+        return json({ error: 'Password is required.' }, 400);
+      }
+
+      const user = db
+        .query('SELECT password_hash FROM users WHERE id = ? LIMIT 1')
+        .get(sessionUser.user_id);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+
+      const valid = await Bun.password.verify(password, user.password_hash);
+      if (!valid) {
+        return json({ error: 'Incorrect password.' }, 401);
+      }
+
+      return json({ ok: true });
+    }
+
     // POST /api/auth/register
     if (url.pathname === '/api/auth/register' && request.method === 'POST') {
       const body = await readJson(request);

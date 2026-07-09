@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AudioLines,
   Check,
@@ -21,6 +21,25 @@ import {
   X
 } from 'lucide-react';
 
+const getInitials = (name) => (
+  name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || '?'
+);
+
+const splitName = (name) => {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) {
+    return { firstName: parts[0] || '', lastName: '' };
+  }
+  return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
+};
+
 export default function SettingsModal({
   isOpen,
   onClose,
@@ -35,9 +54,19 @@ export default function SettingsModal({
   items,
   setItems,
   boardTitle,
+  theme,
   ..._unusedProps
 }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const savedName = userSettings?.name || 'Milaboard User';
+  const savedNameParts = splitName(savedName);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState(savedNameParts);
+  const [emailFlowStep, setEmailFlowStep] = useState('account');
+  const [passwordDraft, setPasswordDraft] = useState('');
+  const [emailDraft, setEmailDraft] = useState('');
+  const [emailFlowError, setEmailFlowError] = useState('');
+  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
   const [emailSettings, setEmailSettings] = useState({
     inviteDesktop: false,
     inviteEmail: true,
@@ -100,6 +129,12 @@ export default function SettingsModal({
   const [importError, setImportError] = useState('');
   const fileInputRef = useRef(null);
 
+  useEffect(() => {
+    if (!isEditingName) {
+      setNameDraft(savedNameParts);
+    }
+  }, [isEditingName, savedNameParts.firstName, savedNameParts.lastName]);
+
   if (!isOpen) return null;
 
   const navItems = [
@@ -118,39 +153,112 @@ export default function SettingsModal({
   const sectionStyle = { display: 'grid', gap: 18 };
   const selectClass = 'h-[28px] w-[210px] rounded-[2px] border border-[#5a5a5a] bg-[#353535] px-2 text-[13px] text-[#f0f0f0] outline-none';
   const inputClass = 'h-[28px] w-[210px] rounded-[2px] border border-[#5a5a5a] bg-[#353535] px-2 text-[13px] text-[#f0f0f0] outline-none';
-  const displayName = userSettings?.name || 'Milaboard User';
+  const displayName = savedName;
   const displayEmail = userSettings?.email || 'user@milaboard.com';
+  const isLightMode = theme === 'light';
+  const useLightModal = isLightMode && activeTab === 'appearance';
 
   const updateName = () => {
-    const nextName = window.prompt('Name', displayName);
-    if (!nextName) return;
-    const initials = nextName
-      .trim()
-      .split(/\s+/)
-      .map((part) => part[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase();
-    onSaveUserSettings({ ...userSettings, name: nextName, initials: initials || '?' });
+    setNameDraft(splitName(displayName));
+    setIsEditingName(true);
+  };
+
+  const saveName = () => {
+    const nextName = [nameDraft.firstName, nameDraft.lastName]
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(' ');
+    if (!nextName) {
+      setNameDraft(splitName(displayName));
+      setIsEditingName(false);
+      return;
+    }
+    onSaveUserSettings({ ...userSettings, name: nextName, initials: getInitials(nextName) });
+    setIsEditingName(false);
+  };
+
+  const cancelNameEdit = () => {
+    setNameDraft(splitName(displayName));
+    setIsEditingName(false);
+  };
+
+  const handleNameKeyDown = (event) => {
+    if (event.key === 'Enter') saveName();
+    if (event.key === 'Escape') cancelNameEdit();
   };
 
   const updateEmail = () => {
-    const nextEmail = window.prompt('Email', displayEmail);
-    if (!nextEmail) return;
+    setPasswordDraft('');
+    setEmailDraft('');
+    setEmailFlowError('');
+    setEmailFlowStep('password');
+  };
+
+  const cancelEmailFlow = () => {
+    setPasswordDraft('');
+    setEmailDraft('');
+    setEmailFlowError('');
+    setIsVerifyingPassword(false);
+    setEmailFlowStep('account');
+  };
+
+  const verifyPasswordForEmail = async () => {
+    if (!passwordDraft.trim()) {
+      setEmailFlowError('Please enter your password.');
+      return;
+    }
+
+    setIsVerifyingPassword(true);
+    setEmailFlowError('');
+
+    try {
+      const response = await fetch('/api/auth/verify-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ password: passwordDraft })
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setEmailFlowError(data?.error || 'Could not verify your password.');
+        return;
+      }
+
+      setPasswordDraft('');
+      setEmailDraft('');
+      setEmailFlowStep('email');
+    } catch {
+      setEmailFlowError('Could not verify your password.');
+    } finally {
+      setIsVerifyingPassword(false);
+    }
+  };
+
+  const saveEmail = () => {
+    const nextEmail = emailDraft.trim();
+    if (!nextEmail) {
+      setEmailFlowError('Please enter an email address.');
+      return;
+    }
     onSaveUserSettings({ ...userSettings, email: nextEmail });
+    cancelEmailFlow();
+  };
+
+  const handlePasswordKeyDown = (event) => {
+    if (event.key === 'Enter') verifyPasswordForEmail();
+    if (event.key === 'Escape') cancelEmailFlow();
+  };
+
+  const handleEmailKeyDown = (event) => {
+    if (event.key === 'Enter') saveEmail();
+    if (event.key === 'Escape') cancelEmailFlow();
   };
 
   const updateUserSetting = (key, value) => {
     const updated = { ...userSettings, [key]: value };
     if (key === 'name') {
-      const initials = value
-        .trim()
-        .split(/\s+/)
-        .map((part) => part[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase();
-      updated.initials = initials || '?';
+      updated.initials = getInitials(value);
     }
     onSaveUserSettings(updated);
   };
@@ -214,11 +322,11 @@ export default function SettingsModal({
       className={`relative h-[20px] w-[38px] rounded-full transition-colors ${
         checked
           ? variant === 'green' ? 'bg-[#57c96a]' : 'bg-[#ff5a2a]'
-          : 'bg-[#393939]'
+          : useLightModal ? 'bg-[#cfd4da]' : 'bg-[#393939]'
       }`}
     >
       <span
-        className={`absolute top-[2px] h-[16px] w-[16px] rounded-full transition-transform ${checked ? 'bg-white' : 'bg-[#9a9a9a]'}`}
+        className={`absolute top-[2px] h-[16px] w-[16px] rounded-full transition-transform ${checked || useLightModal ? 'bg-white' : 'bg-[#9a9a9a]'}`}
         style={{ left: 2, transform: checked ? 'translateX(18px)' : 'translateX(0)' }}
       />
     </button>
@@ -228,11 +336,15 @@ export default function SettingsModal({
     <div className="flex items-center gap-[4px]" aria-hidden="true">
       {keys.map((key, index) => (
         key === 'or'
-          ? <span key={`${key}-${index}`} className="px-[1px] text-[11px] text-[#bdbdbd]">or</span>
+          ? <span key={`${key}-${index}`} className={`px-[1px] text-[11px] ${useLightModal ? 'text-[#9aa1aa]' : 'text-[#bdbdbd]'}`}>or</span>
           : (
             <span
               key={`${key}-${index}`}
-              className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[2px] border border-[#6e6e6e] bg-[#464646] px-[6px] text-[11px] leading-none text-[#bdbdbd]"
+              className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[2px] border px-[6px] text-[11px] leading-none ${
+                useLightModal
+                  ? 'border-[#cfd4da] bg-white text-[#8b949e]'
+                  : 'border-[#6e6e6e] bg-[#464646] text-[#bdbdbd]'
+              }`}
             >
               {key}
             </span>
@@ -340,22 +452,26 @@ export default function SettingsModal({
     <button
       type="button"
       onClick={onClick}
-      className={`relative h-[112px] rounded-[7px] border bg-[#4a4a4a] text-left transition-colors ${
-        selected
-          ? 'border-[2px] border-[#e7e7e7] shadow-[0_0_0_1px_rgba(255,255,255,0.1)]'
-          : 'border-[#747474] hover:border-[#969696]'
+      className={`relative h-[112px] rounded-[7px] border text-left transition-colors ${
+        useLightModal
+          ? selected
+            ? 'border-[2px] border-[#2d343b] bg-white'
+            : 'border-[#d5dbe1] bg-white hover:border-[#9ba5af]'
+          : selected
+            ? 'border-[2px] border-[#e7e7e7] bg-[#4a4a4a] shadow-[0_0_0_1px_rgba(255,255,255,0.1)]'
+            : 'border-[#747474] bg-[#4a4a4a] hover:border-[#969696]'
       }`}
       style={{ padding: '16px 18px', width: 160 }}
       aria-pressed={selected}
     >
       <div
-        className="font-bold text-[#f1f1f1]"
+        className={`font-bold ${useLightModal ? 'text-[#343a40]' : 'text-[#f1f1f1]'}`}
         style={{ fontFamily: 'Georgia, Times, serif', fontSize: 16 * scale, lineHeight: 1.05 }}
       >
         Dieter Rams
       </div>
       <div
-        className="mt-[8px] overflow-hidden text-[#d9d9d9]"
+        className={`mt-[8px] overflow-hidden ${useLightModal ? 'text-[#6d7680]' : 'text-[#d9d9d9]'}`}
         style={{ fontSize: 13 * scale, lineHeight: 1.28, maxHeight: 48 }}
       >
         Good design emphasizes the usefulness of a product while disregarding anything that could possibly detract.
@@ -375,20 +491,23 @@ export default function SettingsModal({
         type="button"
         onClick={() => onChangeThemeMode?.(mode)}
         className={`relative h-[112px] rounded-[7px] border transition-colors ${
-          selected ? 'border-[2px] border-[#e8e8e8]' : 'border-transparent hover:border-[#777777]'
+          selected
+            ? `border-[2px] ${useLightModal ? 'border-[#22272c]' : 'border-[#e8e8e8]'}`
+            : `${useLightModal ? 'border-transparent hover:border-[#aeb6bf]' : 'border-transparent hover:border-[#777777]'}`
         }`}
-        style={{ width: 160, background: isLight ? '#a8a8a8' : '#303030' }}
+        style={{ width: 160, background: isLight ? '#e9ecef' : '#303030' }}
         aria-pressed={selected}
+        aria-label={label}
       >
         <div className="absolute left-1/2 top-[12px] h-[3px] w-[48px] -translate-x-1/2 rounded-full" style={{ background: isLight ? '#626262' : '#8b8b8b' }} />
         <div className="absolute left-[7px] top-[30px] grid gap-[8px]">
           {[0, 1, 2].map((dot) => (
-            <span key={dot} className="h-[7px] w-[7px] rounded-[2px]" style={{ background: isLight ? '#8b8b8b' : '#595959' }} />
+            <span key={dot} className="h-[7px] w-[7px] rounded-[2px]" style={{ background: isLight ? (dot === 1 ? '#8fa4ff' : '#ffffff') : (dot === 1 ? '#516aa4' : '#595959') }} />
           ))}
         </div>
         <div
           className="absolute left-[33px] top-[37px] h-[42px] w-[52px]"
-          style={{ background: isLight ? '#bbbbbb' : '#3a3a3a' }}
+          style={{ background: isLight ? '#ffffff' : '#3a3a3a' }}
         >
           <span className="absolute left-[8px] top-[9px] h-[2px] w-[28px]" style={{ background: isLight ? '#666666' : '#909090' }} />
           <span className="absolute left-[8px] top-[16px] h-[2px] w-[38px]" style={{ background: isLight ? '#888888' : '#6c6c6c' }} />
@@ -396,7 +515,7 @@ export default function SettingsModal({
         </div>
         <div
           className="absolute right-[18px] top-[37px] h-[48px] w-[54px] overflow-hidden"
-          style={{ background: isLight ? '#bdbdbd' : '#3b3b3b' }}
+          style={{ background: isLight ? '#ffffff' : '#3b3b3b' }}
         >
           <div className="absolute bottom-[8px] left-[8px] h-[18px] w-[28px] border-t-[2px] border-[#585858]" />
           <div
@@ -407,6 +526,11 @@ export default function SettingsModal({
             }}
           />
         </div>
+        {selected && (
+          <span className="absolute right-[5px] top-[5px] flex h-[16px] w-[16px] items-center justify-center rounded-full bg-[#58c96a] text-white">
+            <Check size={13} strokeWidth={3} />
+          </span>
+        )}
       </button>
     );
   };
@@ -440,6 +564,88 @@ export default function SettingsModal({
 
   const SectionDivider = () => <div className="h-px bg-[#5f5f5f]" style={{ margin: '34px 0 28px' }} />;
 
+  const EmailFlowInput = (props) => (
+    <input
+      {...props}
+      className="h-[39px] w-full rounded-[2px] border border-[#6c6c6c] bg-[#3f3f3f] px-[15px] text-[14px] text-[#f0f0f0] outline-none placeholder:text-[#9d9d9d] focus:border-[#9a9a9a]"
+    />
+  );
+
+  const renderEmailPasswordScreen = () => (
+    <div style={{ maxWidth: 532 }}>
+      <h2 className="font-bold leading-none text-white" style={{ marginBottom: 32, fontSize: 21 }}>
+        Enter your password
+      </h2>
+      <div className="mb-[14px] text-[15px] text-[#f0f0f0]">To continue, please enter your password:</div>
+      <EmailFlowInput
+        type="password"
+        value={passwordDraft}
+        onChange={(event) => {
+          setPasswordDraft(event.target.value);
+          setEmailFlowError('');
+        }}
+        onKeyDown={handlePasswordKeyDown}
+        autoFocus
+        aria-label="Password"
+      />
+      {emailFlowError && <div className="mt-[10px] text-[13px] text-[#ff795a]">{emailFlowError}</div>}
+      <div className="mt-[32px] flex items-center gap-[24px]">
+        <button
+          type="button"
+          className="h-[37px] w-[120px] rounded-[4px] bg-[#ff512a] text-[14px] font-bold text-white hover:bg-[#ff6845] disabled:cursor-not-allowed disabled:opacity-70"
+          onClick={verifyPasswordForEmail}
+          disabled={isVerifyingPassword}
+        >
+          {isVerifyingPassword ? 'Checking...' : 'Continue'}
+        </button>
+        <button
+          type="button"
+          className="text-[14px] font-bold text-[#e7e7e7] hover:text-white"
+          onClick={cancelEmailFlow}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderEmailChangeScreen = () => (
+    <div style={{ maxWidth: 532 }}>
+      <h2 className="font-bold leading-none text-white" style={{ marginBottom: 32, fontSize: 21 }}>
+        Enter your new email address
+      </h2>
+      <EmailFlowInput
+        type="email"
+        value={emailDraft}
+        onChange={(event) => {
+          setEmailDraft(event.target.value);
+          setEmailFlowError('');
+        }}
+        onKeyDown={handleEmailKeyDown}
+        placeholder="Your email"
+        autoFocus
+        aria-label="New email address"
+      />
+      {emailFlowError && <div className="mt-[10px] text-[13px] text-[#ff795a]">{emailFlowError}</div>}
+      <div className="mt-[42px] flex items-center gap-[24px]">
+        <button
+          type="button"
+          className="h-[37px] w-[120px] rounded-[4px] bg-[#ff512a] text-[14px] font-bold text-white hover:bg-[#ff6845]"
+          onClick={saveEmail}
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          className={accentLink}
+          onClick={cancelEmailFlow}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+
   const renderAccountSettings = () => (
     <div style={{ maxWidth: 532 }}>
       <h2 className="font-bold leading-none text-white" style={{ marginBottom: 28, fontSize: 21 }}>
@@ -447,20 +653,45 @@ export default function SettingsModal({
       </h2>
 
       <div className="text-[14px]" style={{ display: 'grid', gap: 18 }}>
-        <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '78px 1fr 78px' }}>
+        <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr) 58px' }}>
           <div className="font-bold text-[#e7e7e7]">Name:</div>
-          <div className="truncate text-[#f0f0f0]">{displayName}</div>
-          <button className={accentLink} onClick={updateName}>Change</button>
+          {isEditingName ? (
+            <>
+              <div className="flex min-w-0 gap-[10px]">
+                <input
+                  className="h-[35px] min-w-0 flex-1 rounded-[3px] border border-[#787878] bg-[#3f3f3f] px-[10px] text-[14px] text-[#f0f0f0] outline-none focus:border-[#a2a2a2]"
+                  value={nameDraft.firstName}
+                  onChange={(event) => setNameDraft({ ...nameDraft, firstName: event.target.value })}
+                  onKeyDown={handleNameKeyDown}
+                  autoFocus
+                  aria-label="First name"
+                />
+                <input
+                  className="h-[35px] min-w-0 flex-1 rounded-[3px] border border-[#787878] bg-[#3f3f3f] px-[10px] text-[14px] text-[#f0f0f0] outline-none focus:border-[#a2a2a2]"
+                  value={nameDraft.lastName}
+                  onChange={(event) => setNameDraft({ ...nameDraft, lastName: event.target.value })}
+                  onKeyDown={handleNameKeyDown}
+                  aria-label="Last name"
+                />
+              </div>
+              <button type="button" className={accentLink} onClick={saveName}>Done</button>
+            </>
+          ) : (
+            <>
+              <div className="truncate text-[#f0f0f0]">{displayName}</div>
+              <button type="button" className={accentLink} onClick={updateName}>Change</button>
+            </>
+          )}
         </div>
-        <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '78px 1fr 78px' }}>
+        <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr) 58px' }}>
           <div className="font-bold text-[#e7e7e7]">Email:</div>
           <div className="truncate text-[#f0f0f0]">{displayEmail}</div>
-          <button className={accentLink} onClick={updateEmail}>Change</button>
+          <button type="button" className={accentLink} onClick={updateEmail}>Change</button>
         </div>
-        <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '78px 1fr 78px' }}>
+        <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr) 58px' }}>
           <div className="font-bold text-[#e7e7e7]">Password:</div>
           <div className="tracking-[3px] text-[#f0f0f0]">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
-          <button className={accentLink}>Reset</button>
+          <button type="button" className={accentLink}>Reset</button>
         </div>
       </div>
 
@@ -543,11 +774,11 @@ export default function SettingsModal({
 
     return (
       <div style={{ maxWidth: 532 }}>
-        <h2 className="font-bold leading-none text-[#f0f0f0]" style={{ marginBottom: 30, fontSize: 22 }}>Appearance</h2>
+        <h2 className={`font-bold leading-none ${useLightModal ? 'text-[#3f4650]' : 'text-[#f0f0f0]'}`} style={{ marginBottom: 30, fontSize: 22 }}>Appearance</h2>
 
         <section>
           <div className="mb-[21px] flex items-center justify-between">
-            <div className="text-[15px] font-bold text-[#eeeeee]">Interface</div>
+            <div className={`text-[15px] font-bold ${useLightModal ? 'text-[#48515c]' : 'text-[#eeeeee]'}`}>Interface</div>
             <ShortcutHint keys={['Ctrl', 'Shift', '<', 'or', '>']} />
           </div>
           <div className="grid grid-cols-3 gap-[26px]">
@@ -558,15 +789,15 @@ export default function SettingsModal({
                   selected={appearanceSettings.interfaceSize === option.id}
                   onClick={() => updateAppearanceSetting('interfaceSize', option.id)}
                 />
-                <div className="mt-[8px] text-[13px] text-[#9d9d9d]">{option.label}</div>
+                <div className={`mt-[8px] text-[13px] ${useLightModal ? 'text-[#8b949e]' : 'text-[#9d9d9d]'}`}>{option.label}</div>
               </div>
             ))}
           </div>
 
           <div className="mt-[29px] flex items-center justify-between">
             <div>
-              <div className="text-[15px] font-bold text-[#eeeeee]">Display headings in the Milaboard font</div>
-              <div className="mt-[8px] text-[13px] text-[#b8b8b8]">Disabling this will make Milaboard work better in some languages</div>
+              <div className={`text-[15px] font-bold ${useLightModal ? 'text-[#48515c]' : 'text-[#eeeeee]'}`}>Display headings in the Milaboard font</div>
+              <div className={`mt-[8px] text-[13px] ${useLightModal ? 'text-[#7a838d]' : 'text-[#b8b8b8]'}`}>Disabling this will make Milaboard work better in some languages</div>
             </div>
             <Toggle
               checked={appearanceSettings.milaboardHeadings}
@@ -576,11 +807,11 @@ export default function SettingsModal({
           </div>
         </section>
 
-        <div className="h-px bg-[#555555]" style={{ margin: '34px 0 31px' }} />
+        <div className={`h-px ${useLightModal ? 'bg-[#dfe3e7]' : 'bg-[#555555]'}`} style={{ margin: '34px 0 31px' }} />
 
         <section>
           <div className="mb-[21px] flex items-center justify-between">
-            <div className="text-[15px] font-bold text-[#eeeeee]">Color scheme</div>
+            <div className={`text-[15px] font-bold ${useLightModal ? 'text-[#48515c]' : 'text-[#eeeeee]'}`}>Color scheme</div>
             <ShortcutHint keys={['Ctrl', 'Shift', 'D']} />
           </div>
           <div className="flex gap-[26px]">
@@ -594,15 +825,15 @@ export default function SettingsModal({
                   label={option.label}
                   selected={!systemTheme && selectedThemeMode === option.mode}
                 />
-                <div className="mt-[8px] text-[13px] text-[#9d9d9d]">{option.label}</div>
+                <div className={`mt-[8px] text-[13px] ${useLightModal ? 'text-[#8b949e]' : 'text-[#9d9d9d]'}`}>{option.label}</div>
               </div>
             ))}
           </div>
 
           <div className="mt-[30px] flex items-center justify-between">
             <div>
-              <div className="text-[15px] font-bold text-[#eeeeee]">Match system theme</div>
-              <div className="mt-[8px] text-[13px] text-[#b8b8b8]">Milaboard will choose the theme that matches your operating system</div>
+              <div className={`text-[15px] font-bold ${useLightModal ? 'text-[#48515c]' : 'text-[#eeeeee]'}`}>Match system theme</div>
+              <div className={`mt-[8px] text-[13px] ${useLightModal ? 'text-[#7a838d]' : 'text-[#b8b8b8]'}`}>Milaboard will choose the theme that matches your operating system</div>
             </div>
             <Toggle
               checked={systemTheme}
@@ -889,6 +1120,12 @@ export default function SettingsModal({
     </div>
   );
 
+  const renderAccountPane = () => {
+    if (emailFlowStep === 'password') return renderEmailPasswordScreen();
+    if (emailFlowStep === 'email') return renderEmailChangeScreen();
+    return renderAccountSettings();
+  };
+
   const activeLabel = navItems.find((item) => item.id === activeTab)?.label || '';
 
   return (
@@ -897,7 +1134,7 @@ export default function SettingsModal({
       style={{ zIndex: 100, padding: 24 }}
     >
       <div
-        className="relative flex overflow-hidden bg-[#3f3f3f] text-[#e8e8e8]"
+        className={`relative flex overflow-hidden ${useLightModal ? 'bg-white text-[#4a5560]' : 'bg-[#3f3f3f] text-[#e8e8e8]'}`}
         style={{
           width: 820,
           maxWidth: 'calc(100vw - 48px)',
@@ -909,7 +1146,7 @@ export default function SettingsModal({
       >
         <button
           onClick={onClose}
-          className="absolute z-10 flex items-center justify-center text-[#cfcfcf] hover:text-white"
+          className={`absolute z-10 flex items-center justify-center ${useLightModal ? 'text-[#9aa3ad] hover:text-[#4f5964]' : 'text-[#cfcfcf] hover:text-white'}`}
           style={{ right: 28, top: 27, width: 24, height: 24 }}
           title="Close"
         >
@@ -921,11 +1158,18 @@ export default function SettingsModal({
             {navItems.map((item) => (
               <button
                 key={item.id}
-                onClick={() => onChangeActiveTab?.(item.id)}
+                onClick={() => {
+                  if (item.id !== 'account') cancelEmailFlow();
+                  onChangeActiveTab?.(item.id);
+                }}
                 className={`flex w-full items-center text-left ${
                   activeTab === item.id
-                    ? 'bg-[#383838] text-white'
-                    : 'text-[#f0f0f0] hover:bg-[#464646]'
+                    ? useLightModal
+                      ? 'bg-[#f0f2f4] text-[#303842]'
+                      : 'bg-[#383838] text-white'
+                    : useLightModal
+                      ? 'text-[#5d6670] hover:bg-[#f5f6f7]'
+                      : 'text-[#f0f0f0] hover:bg-[#464646]'
                 }`}
                 style={{ height: 42, borderRadius: 3, padding: '0 16px', fontSize: 15 }}
               >
@@ -935,8 +1179,14 @@ export default function SettingsModal({
           </div>
         </nav>
 
-        <main className="min-w-0 flex-1 overflow-y-auto" style={{ padding: '33px 24px 42px 28px', scrollbarColor: '#9b9b9b #333333' }}>
-          {activeTab === 'account' && renderAccountSettings()}
+        <main
+          className="min-w-0 flex-1 overflow-y-auto"
+          style={{
+            padding: '33px 24px 42px 28px',
+            scrollbarColor: useLightModal ? '#c5cbd2 #f2f4f6' : '#9b9b9b #333333'
+          }}
+        >
+          {activeTab === 'account' && renderAccountPane()}
           {activeTab === 'emails' && renderEmails()}
           {activeTab === 'appearance' && renderAppearance()}
           {activeTab === 'preferences' && renderPreferences()}

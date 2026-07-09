@@ -85,8 +85,8 @@ class BoardNodeTool extends BoardTool {
             <LinkButton onPointerDown={onLinkStart} item={item} />
           )}
         </div>
-        <h3 className="font-semibold text-[#d8d8d8] text-sm whitespace-nowrap">{item.data.label}</h3>
-        <p className="text-xs text-[#777]">{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
+        <h3 className="font-semibold text-sm whitespace-nowrap" style={{ color: 'var(--mila-board-node-label)' }}>{item.data.label}</h3>
+        <p className="text-xs" style={{ color: 'var(--mila-board-node-count)' }}>{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
       </div>
     );
   }
@@ -111,8 +111,8 @@ class NoteTool extends BoardTool {
 
     return (
       <div
-        className={`relative bg-[#373737] transition-all shadow-sm h-full ${isSelected ? 'border-2 border-white shadow-lg' : 'border border-[#464646]'}`}
-        style={{ width: item.data.width, minHeight: item.data.height }}
+        className={`relative transition-all shadow-sm h-full ${isSelected ? 'border-2 border-white shadow-lg' : ''}`}
+        style={{ width: item.data.width, minHeight: item.data.height, backgroundColor: 'var(--mila-card-bg)', borderColor: isSelected ? undefined : 'var(--mila-card-border)', borderWidth: isSelected ? undefined : 1, borderStyle: isSelected ? undefined : 'solid' }}
       >
         {isEditing ? (
           <AutoResizingTextarea
@@ -121,8 +121,8 @@ class NoteTool extends BoardTool {
             onBlur={() => setEditing(false)}
           />
         ) : (
-          <div className="w-full h-full text-[#d4d4d4] text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-4 select-none">
-            {item.data.text || <span className="text-[#858585]">Start typing...</span>}
+          <div className="w-full h-full text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-4 select-none" style={{ color: 'var(--mila-card-text)' }}>
+            {item.data.text || <span style={{ color: 'var(--mila-card-placeholder)' }}>Start typing...</span>}
           </div>
         )}
 
@@ -163,7 +163,8 @@ const CardTextarea = ({ value, onChange, onBlur }) => {
       ref={ref}
       autoFocus
       rows={1}
-      className="w-full resize-none outline-none text-[#d6d6d6] text-sm overflow-hidden bg-transparent block p-3 select-text placeholder:text-[#777]"
+      className="w-full resize-none outline-none text-sm overflow-hidden bg-transparent block p-3 select-text placeholder:opacity-60"
+      style={{ color: 'var(--mila-column-card-text)' }}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
@@ -211,8 +212,8 @@ const ColumnCard = ({ item, ctx }) => {
             style={{ backgroundColor: data.color || '#dc9393' }}
           />
           <span className="min-w-0">
-            <span className="block text-base font-semibold text-[#e0e0e0] truncate">{data.label || 'Board'}</span>
-            <span className="block text-sm text-[#777]">{count} {count === 1 ? 'card' : 'cards'}</span>
+            <span className="block text-base font-semibold truncate" style={{ color: 'var(--mila-column-title)' }}>{data.label || 'Board'}</span>
+            <span className="block text-sm" style={{ color: 'var(--mila-board-node-count)' }}>{count} {count === 1 ? 'card' : 'cards'}</span>
           </span>
         </div>
       );
@@ -253,10 +254,11 @@ const ColumnCard = ({ item, ctx }) => {
     }
     return (
       <div
-        className="text-[#d7d7d7] font-medium text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-3 select-none"
+        className="font-medium text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-3 select-none"
+        style={{ color: 'var(--mila-column-card-text)' }}
         onDoubleClick={(e) => { e.stopPropagation(); setEditingCardId(card.id); }}
       >
-        {data.text || <span className="text-[#858585] font-normal">Start typing...</span>}
+        {data.text || <span className="font-normal" style={{ color: 'var(--mila-card-placeholder)' }}>Start typing...</span>}
       </div>
     );
   };
@@ -264,15 +266,16 @@ const ColumnCard = ({ item, ctx }) => {
   return (
     <div
       ref={rootRef}
-      className={`relative flex flex-col bg-[#383838] transition-all shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${isSelected ? 'border-2 border-white shadow-lg' : 'border border-[#444]'}`}
-      style={{ width: item.data.width }}
+      className={`relative flex flex-col transition-all ${isSelected ? 'border-2 border-white shadow-lg' : ''}`}
+      style={{ width: item.data.width, backgroundColor: 'var(--mila-column-bg)', boxShadow: `0 1px 2px var(--mila-column-shadow)`, borderColor: isSelected ? undefined : 'var(--mila-column-card-border)', borderWidth: isSelected ? undefined : 1, borderStyle: isSelected ? undefined : 'solid' }}
     >
       {/* Column Title */}
       <div className="px-3 pt-6 pb-4">
         {isEditing ? (
           <input
             autoFocus
-            className="w-full bg-transparent outline-none text-[19px] font-bold text-[#e8e8e8] select-text text-center"
+            className="w-full bg-transparent outline-none text-[19px] font-bold select-text text-center"
+            style={{ color: 'var(--mila-column-title)' }}
             value={item.data.title || ''}
             placeholder="Column title"
             onChange={(e) => updateItemData(item.id, { ...item.data, title: e.target.value })}
@@ -281,11 +284,11 @@ const ColumnCard = ({ item, ctx }) => {
             onPointerDown={(e) => e.stopPropagation()}
           />
         ) : (
-          <h3 className="text-[19px] font-bold text-[#e8e8e8] truncate cursor-pointer select-none text-center" style={{ fontFamily: 'Georgia, serif' }}>
-            {item.data.title || <span className="text-[#d8d8d8]">New Column</span>}
+          <h3 className="text-[19px] font-bold truncate cursor-pointer select-none text-center" style={{ fontFamily: 'Georgia, serif', color: 'var(--mila-column-title)' }}>
+            {item.data.title || <span style={{ color: 'var(--mila-column-title)' }}>New Column</span>}
           </h3>
         )}
-        <p className="text-xs font-semibold text-[#8c8c8c] text-center select-none mt-1">
+        <p className="text-xs font-semibold text-center select-none mt-1" style={{ color: 'var(--mila-column-subtitle)' }}>
           {(() => {
             if (cards.length === 0) return '0 cards';
             const types = new Set(cards.map(c => c.type || 'note'));
@@ -301,7 +304,7 @@ const ColumnCard = ({ item, ctx }) => {
       </div>
 
       {/* Stacked Cards — inner drop zone is always visible with a dark inset background */}
-      <div className={`flex flex-col gap-[7px] p-[7px] mx-[7px] mb-[7px] transition-all bg-[#303030] ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}>
+      <div className={`flex flex-col gap-[7px] p-[7px] mx-[7px] mb-[7px] transition-all ${isDropTarget ? 'ring-2 ring-white/50' : ''}`} style={{ backgroundColor: 'var(--mila-column-inner-bg)' }}>
         {cards.length === 0 && <div className="h-16 select-none" />}
         {cards.map(card => {
           const isBoard = card.type === 'board';
@@ -311,9 +314,12 @@ const ColumnCard = ({ item, ctx }) => {
               className={`group/card relative cursor-grab active:cursor-grabbing transition-all ${
                 isBoard
                   ? 'bg-transparent border-0 shadow-none'
-                  : 'bg-[#373737] shadow-sm border border-[#4a4a4a] rounded-[2px]'
+                  : 'shadow-sm rounded-[2px]'
               }`}
-              style={{ minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }}
+              style={isBoard
+                ? { minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }
+                : { backgroundColor: 'var(--mila-column-card-bg)', borderColor: 'var(--mila-column-card-border)', borderWidth: 1, borderStyle: 'solid', minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }
+              }
               onPointerDown={(e) => onCardDragStart && onCardDragStart(e, item, card)}
             >
               {renderCardContent(card)}

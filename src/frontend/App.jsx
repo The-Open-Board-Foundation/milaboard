@@ -393,14 +393,15 @@ export default function App() {
 
   // --- BACKGROUND GRID RENDER LOGIC ---
   const backgroundSize = gridSize * transform.scale;
-  const dotOpacity = Math.max(0.045, Math.min(0.09, transform.scale * 0.07));
   const dotSize = Math.max(1, 1.15 * transform.scale);
   const bgOffsetX = transform.x - backgroundSize / 2;
   const bgOffsetY = transform.y - backgroundSize / 2;
-  const boardBackgroundColor = canvasSettings.boardBackgroundColor || '#292929';
+  const boardBackgroundColor = canvasSettings.boardBackgroundColor
+    ? canvasSettings.boardBackgroundColor
+    : (theme === 'light' ? '#e8e8e4' : '#292929');
 
-  // Adaptive grid dot color
-  const gridDotColor = `rgba(255, 255, 255, ${dotOpacity})`;
+  // Adaptive grid dot color — uses the CSS variable so it flips with the theme
+  const gridDotColor = 'var(--mila-grid-dot-color)';
 
   // Dynamic background style based on preferences
   let gridBackgroundImage = 'none';
@@ -1297,7 +1298,7 @@ export default function App() {
   return (
     // Key on username: if the logged-in user ever changes, React fully re-mounts
     // this tree, clearing all stale board state from the previous account.
-    <div key={authState.username} className="flex flex-col h-screen w-full bg-[#292929] overflow-hidden font-sans text-[#d7d7d7] relative selection:bg-blue-500/30">
+    <div key={authState.username} className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-blue-500/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
       
       {/* DRAWING OVERLAY TOOLBAR */}
       {drawingMode && (
@@ -1360,13 +1361,14 @@ export default function App() {
       </div>
 
       {/* TOP BAR */}
-      <div className="relative h-[35px] bg-[#333333] text-[#a7a7a7] flex items-center justify-between px-[14px] shadow-[0_1px_0_#242424] z-10 select-none w-full">
+      <div className="relative h-[35px] flex items-center justify-between px-[14px] z-10 select-none w-full" style={{ backgroundColor: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}>
         <button
-          className="flex h-8 items-center gap-2 rounded px-1.5 text-[13px] font-semibold text-[#8f8f8f] hover:text-white"
+          className="flex h-8 items-center gap-2 rounded px-1.5 text-[13px] font-semibold hover:opacity-100 opacity-70"
+          style={{ color: 'var(--mila-topbar-text)' }}
           onClick={() => openBoard('home')}
           title="Home"
         >
-          <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[#e5e5e5] text-[#333]">
+          <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full" style={{ backgroundColor: 'var(--mila-topbar-home-bg)', color: 'var(--mila-topbar-home-text)' }}>
             <Home size={11} fill="currentColor" />
           </span>
           <span>Home</span>
@@ -1379,9 +1381,10 @@ export default function App() {
               : (boardIconOptions.find(option => option.value === crumb.icon)?.icon || PenSquare);
             return (
               <React.Fragment key={crumb.id}>
-                {index > 0 && <span className="text-white/25 text-sm shrink-0">/</span>}
+                {index > 0 && <span className="text-sm shrink-0" style={{ opacity: 0.25, color: 'var(--mila-topbar-crumb)' }}>/</span>}
                 <button
-                  className="flex items-center gap-2 h-8 px-1.5 rounded hover:bg-white/10 text-sm font-semibold min-w-0 text-[#d9d9d9]"
+                  className="flex items-center gap-2 h-8 px-1.5 rounded hover:opacity-80 text-sm font-semibold min-w-0"
+                  style={{ color: 'var(--mila-topbar-crumb)' }}
                   onClick={() => openBoard(crumb.id)}
                   title={crumb.title}
                 >
@@ -1398,10 +1401,10 @@ export default function App() {
           })}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 text-[#777]">
+        <div className="flex items-center gap-2 shrink-0" style={{ color: 'var(--mila-topbar-icon)' }}>
           <RotateCcw size={17} className="opacity-70" />
           <RotateCw size={17} className="opacity-35" />
-          <span className="h-5 w-px bg-[#4a4a4a]" />
+          <span className="h-5 w-px" style={{ backgroundColor: 'var(--mila-topbar-divider)' }} />
           <Smartphone size={17} className="opacity-70" />
           <HelpCircle size={17} className="opacity-70" />
           <Search size={18} className="opacity-70" />
@@ -1419,13 +1422,13 @@ export default function App() {
       {isAccountMenuOpen && (
         <>
           <div className="fixed inset-0 z-[30]" onPointerDown={() => setIsAccountMenuOpen(false)} />
-          <div className="fixed right-[10px] top-[35px] z-[31] w-[360px] rounded-tl-[4px] rounded-tr-[4px] bg-[#3a3a3a] px-[28px] py-[25px] text-[#d8d8d8] shadow-[0_12px_32px_rgba(0,0,0,0.42)]">
+          <div className="fixed right-[10px] top-[35px] z-[31] w-[360px] rounded-tl-[4px] rounded-tr-[4px] px-[28px] py-[25px]" style={{ backgroundColor: 'var(--mila-account-bg)', color: 'var(--mila-text-primary)', boxShadow: `0 12px 32px var(--mila-account-shadow)` }}>
             <div className="flex items-start justify-between gap-5">
               <div className="min-w-0 pt-[5px]">
-                <div className="truncate text-[18px] font-bold text-white">
+                <div className="truncate text-[18px] font-bold" style={{ color: 'var(--mila-account-name)' }}>
                   {userSettings.name || authState?.username || 'Milaboard User'}
                 </div>
-                <div className="mt-[7px] truncate text-[13px] text-[#a3a3a3]">
+                <div className="mt-[7px] truncate text-[13px]" style={{ color: 'var(--mila-account-email)' }}>
                   {userSettings.email || `${authState?.username || 'user'}@milaboard.local`}
                 </div>
                 <div className="mt-[20px] flex items-center gap-[28px]">
@@ -1469,22 +1472,28 @@ export default function App() {
         )}
         {/* SIDEBAR */}
         <div 
-          className="bg-[#282828] shadow-[inset_-1px_0_0_#3b3b3b] z-20 select-none overflow-visible flex flex-col w-[64px] shrink-0"
+          className="z-20 select-none overflow-visible flex flex-col w-[64px] shrink-0"
+          style={{ backgroundColor: 'var(--mila-sidebar-bg)', boxShadow: 'inset -1px 0 0 var(--mila-sidebar-border)' }}
           onPointerDown={() => { if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false }); }}
         >
           <div className="flex h-full w-[64px] flex-col items-center justify-between overflow-visible pt-[19px] pb-[12px]">
             <div className="flex w-full flex-col items-center gap-[11px]">
               {sidebarToolbarItems.map((item, index) => {
                 if (item.type === 'divider') {
-                  return <div key={`divider-${index}`} className="my-[2px] h-px w-[32px] bg-[#3c3c3c]" />;
+                  return <div key={`divider-${index}`} className="my-[2px] h-px w-[32px]" style={{ backgroundColor: 'var(--mila-sidebar-divider)' }} />;
                 }
 
                 const Icon = item.icon;
                 const isDraggable = item.draggable;
-                const accentClass = item.accent || 'bg-[#3f3f3f] text-[#d8d8d8]';
+                const hasAccent = Boolean(item.accent);
                 const iconTileClass = item.bareIcon
-                  ? 'bg-transparent text-[#aaa] group-hover/tool:text-white'
-                  : `${accentClass} group-hover/tool:bg-[#505050]`;
+                  ? 'bg-transparent group-hover/tool:opacity-100 opacity-60'
+                  : hasAccent
+                    ? `${item.accent}`
+                    : '';
+                const iconTileStyle = (!item.bareIcon && !hasAccent)
+                  ? { backgroundColor: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }
+                  : {};
 
                 return (
                   <div
@@ -1495,18 +1504,18 @@ export default function App() {
                     className={`group/tool relative flex w-full flex-col items-center gap-[4px] text-center ${isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                     title={isDraggable ? `Drag to add ${item.label}` : item.label}
                   >
-                    <div className={`flex h-[32px] w-[32px] items-center justify-center rounded-[3px] transition-colors ${item.type === 'more' && isMoreToolbarOpen ? 'bg-[#6b6b6b] text-white' : iconTileClass}`}>
+                    <div className={`flex h-[32px] w-[32px] items-center justify-center rounded-[3px] transition-colors ${item.type === 'more' && isMoreToolbarOpen ? 'bg-[#6b6b6b] text-white' : iconTileClass}`} style={item.type === 'more' && isMoreToolbarOpen ? {} : iconTileStyle}>
                       <Icon size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
                     </div>
                     {item.label && (
-                      <span className="block max-w-[58px] truncate text-[11px] leading-[12px] text-[#a9a9a9]">
+                      <span className="block max-w-[58px] truncate text-[11px] leading-[12px]" style={{ color: 'var(--mila-sidebar-label)' }}>
                         {item.label}
                       </span>
                     )}
                     {item.type === 'more' && isMoreToolbarOpen && (
                       <>
-                        <span className="absolute left-full top-1/2 z-30 h-0 w-0 -translate-y-1/2 border-y-[8px] border-l-[8px] border-y-transparent border-l-[#282828]" />
-                        <div className="absolute left-[calc(100%+8px)] top-[-88px] z-30 w-[218px] rounded-[4px] bg-[#282828] p-[22px] shadow-[0_14px_32px_rgba(0,0,0,0.42)]">
+                        <span className="absolute left-full top-1/2 z-30 h-0 w-0 -translate-y-1/2 border-y-[8px] border-l-[8px] border-y-transparent" style={{ borderLeftColor: 'var(--mila-more-bg)' }} />
+                        <div className="absolute left-[calc(100%+8px)] top-[-88px] z-30 w-[218px] rounded-[4px] p-[22px]" style={{ backgroundColor: 'var(--mila-more-bg)', boxShadow: `0 14px 32px var(--mila-more-shadow)` }}>
                           <div className="grid grid-cols-3 gap-x-[23px] gap-y-[20px]">
                             {moreToolbarItems.map((moreItem) => {
                               const MoreIcon = moreItem.icon;
@@ -1521,10 +1530,10 @@ export default function App() {
                                   }}
                                   title={moreItem.label}
                                 >
-                                  <span className={`flex h-[35px] w-[35px] items-center justify-center rounded-[2px] bg-[#3f3f3f] ${moreItem.tileClass || ''}`}>
+                                  <span className={`flex h-[35px] w-[35px] items-center justify-center rounded-[2px] ${moreItem.tileClass || ''}`} style={moreItem.tileClass ? {} : { backgroundColor: 'var(--mila-more-tile-bg)' }}>
                                     <MoreIcon size={23} strokeWidth={moreItem.type === 'heading' ? 2.6 : 2} className={moreItem.iconClass} />
                                   </span>
-                                  <span className="text-[12px] leading-[13px] text-[#9b9b9b]">
+                                  <span className="text-[12px] leading-[13px]" style={{ color: 'var(--mila-more-tile-label)' }}>
                                     {moreItem.label}
                                   </span>
                                 </button>
@@ -1558,23 +1567,23 @@ export default function App() {
                   isDraggingOverTrash 
                     ? 'text-red-400 scale-105'
                     : selectedItemIds.length > 0
-                      ? 'text-[#8c8c8c] group-hover/tool:text-red-400 cursor-pointer'
-                      : 'text-[#696969] cursor-default'
-                }`}>
+                      ? 'group-hover/tool:text-red-400 cursor-pointer'
+                      : 'cursor-default'
+                }`} style={isDraggingOverTrash ? {} : selectedItemIds.length > 0 ? { color: 'var(--mila-sidebar-trash)' } : { color: 'var(--mila-sidebar-trash-disabled)' }}>
                   <Trash2 
                     size={30}
                     fill="currentColor"
                     strokeWidth={1.2}
                     className={`transition-all duration-300 ${
-                      isDraggingOverTrash ? 'animate-bounce text-red-500 dark:text-red-400' : ''
+                      isDraggingOverTrash ? 'animate-bounce text-red-500' : ''
                     }`} 
                   />
                 </div>
                 <span className={`text-[11px] leading-[12px] select-none ${
                   isDraggingOverTrash 
-                    ? 'text-red-500 dark:text-red-400' 
-                    : selectedItemIds.length > 0 ? 'text-red-400 dark:text-red-500/80' : 'text-[#a9a9a9]'
-                }`}>
+                    ? 'text-red-500' 
+                    : selectedItemIds.length > 0 ? 'text-red-400' : ''
+                }`} style={isDraggingOverTrash || selectedItemIds.length > 0 ? {} : { color: 'var(--mila-sidebar-label)' }}>
                   {isDraggingOverTrash ? 'Delete' : 'Trash'}
                 </span>
               </div>
@@ -1619,7 +1628,7 @@ export default function App() {
               backgroundPosition: `${bgOffsetX}px ${bgOffsetY}px`,
             }}
           />
-          <div className="absolute right-4 top-4 rounded-[3px] border border-[#3f3f3f] bg-[#2d2d2d] px-3 py-1.5 text-[12px] font-semibold text-[#7f7f7f] shadow-sm pointer-events-none">
+          <div className="absolute right-4 top-4 rounded-[3px] px-3 py-1.5 text-[12px] font-semibold shadow-sm pointer-events-none" style={{ backgroundColor: 'var(--mila-board-unsorted-bg)', borderColor: 'var(--mila-board-unsorted-border)', color: 'var(--mila-board-unsorted-text)', borderWidth: 1, borderStyle: 'solid' }}>
             0 Unsorted
           </div>
 
@@ -1843,54 +1852,44 @@ export default function App() {
               </>
             ) : (
               <>
-                <div className="w-[239px] overflow-visible rounded-[2px] border border-[#383838] bg-[#545454] py-[5px] text-[14px] leading-none text-white shadow-[0_12px_28px_rgba(0,0,0,0.45)]">
-                  <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left hover:bg-[#686868]" onClick={() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null })}>
+                <div className="w-[239px] overflow-visible rounded-[2px] py-[5px] text-[14px] leading-none" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', borderWidth: 1, borderStyle: 'solid', color: 'var(--mila-ctx-text)', boxShadow: '0 12px 28px rgba(0,0,0,0.45)' }}>
+                  <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null })}>
                     <span>Undo</span>
-                    <span className="flex items-center gap-[4px] text-[12px] leading-none text-white/95">
-                      <span className="rounded-[2px] bg-[#777777] px-[6px] py-[2px] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">Ctrl</span>
-                      <span className="rounded-[2px] bg-[#777777] px-[6px] py-[2px] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">Z</span>
+                    <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
+                      <span className="rounded-[2px] px-[6px] py-[2px]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>Ctrl</span>
+                      <span className="rounded-[2px] px-[6px] py-[2px]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>Z</span>
                     </span>
                   </button>
-                  <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left hover:bg-[#686868]" onClick={selectAllItemsFromContextMenu}>
+                  <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={selectAllItemsFromContextMenu}>
                     <span>Select All</span>
-                    <span className="flex items-center gap-[4px] text-[12px] leading-none text-white/95">
-                      <span className="rounded-[2px] bg-[#777777] px-[6px] py-[2px] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">Ctrl</span>
-                      <span className="rounded-[2px] bg-[#777777] px-[6px] py-[2px] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">A</span>
+                    <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
+                      <span className="rounded-[2px] px-[6px] py-[2px]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>Ctrl</span>
+                      <span className="rounded-[2px] px-[6px] py-[2px]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>A</span>
                     </span>
                   </button>
-                  <div className="my-[4px] h-px bg-[#777777]" />
-                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note')}>
-                    New Note
-                  </button>
-                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: 'New Link' })}>
-                    New Link
-                  </button>
-                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: '[ ] New To-do' })}>
-                    New To-do
-                  </button>
-                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={createLineFromContextMenu}>
-                    New Line
-                  </button>
-                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('board', { label: 'New Board' })}>
-                    New Board
-                  </button>
-                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('column')}>
-                    New Column
-                  </button>
-                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: 'New Comment' })}>
-                    New Comment
-                  </button>
-                  <button className="flex h-[24px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: 'New Table' })}>
-                    New Table
-                  </button>
-                  <div className="my-[5px] h-px bg-[#777777]" />
+                  <div className="my-[4px] h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
+                  {[
+                    { label: 'New Note', handler: () => createItemFromContextMenu('note') },
+                    { label: 'New Link', handler: () => createItemFromContextMenu('note', { text: 'New Link' }) },
+                    { label: 'New To-do', handler: () => createItemFromContextMenu('note', { text: '[ ] New To-do' }) },
+                    { label: 'New Line', handler: createLineFromContextMenu },
+                    { label: 'New Board', handler: () => createItemFromContextMenu('board', { label: 'New Board' }) },
+                    { label: 'New Column', handler: () => createItemFromContextMenu('column') },
+                    { label: 'New Comment', handler: () => createItemFromContextMenu('note', { text: 'New Comment' }) },
+                    { label: 'New Table', handler: () => createItemFromContextMenu('note', { text: 'New Table' }) },
+                  ].map(entry => (
+                    <button key={entry.label} className="flex h-[24px] w-full items-center px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={entry.handler}>
+                      {entry.label}
+                    </button>
+                  ))}
+                  <div className="my-[5px] h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
                   <div className="group/background relative">
-                    <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left hover:bg-[#686868]">
+                    <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
                       <span>Change Board Background...</span>
                       <ChevronRight size={14} fill="currentColor" strokeWidth={3} />
                     </button>
                     <div className="absolute left-full top-0 hidden h-full w-[8px] group-hover/background:block" />
-                    <div className="absolute left-[calc(100%+6px)] top-[-6px] hidden w-[220px] border border-[#383838] bg-[#545454] py-[6px] text-[14px] text-white shadow-[0_12px_28px_rgba(0,0,0,0.45)] group-hover/background:block">
+                    <div className="absolute left-[calc(100%+6px)] top-[-6px] hidden w-[220px] py-[6px] text-[14px] group-hover/background:block" style={{ backgroundColor: 'var(--mila-ctx-submenu-bg)', borderColor: 'var(--mila-ctx-border)', borderWidth: 1, borderStyle: 'solid', color: 'var(--mila-ctx-text)', boxShadow: '0 12px 28px rgba(0,0,0,0.45)' }}>
                       <div className="flex h-[25px] items-center gap-[5px] px-[12px]">
                         {['#292929', '#f4f4f0', '#313f4a', '#353535', '#4f4f4f'].map((color) => (
                           <button
@@ -1902,7 +1901,7 @@ export default function App() {
                           />
                         ))}
                       </div>
-                      <label className="relative flex h-[27px] w-full cursor-pointer items-center px-[14px] text-left hover:bg-[#686868]">
+                      <label className="relative flex h-[27px] w-full cursor-pointer items-center px-[14px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
                         Choose Custom Color...
                         <input
                           type="color"
@@ -1911,15 +1910,15 @@ export default function App() {
                           onChange={(event) => setBoardBackgroundColor(event.target.value)}
                         />
                       </label>
-                      <div className="my-[5px] h-px bg-[#777777]" />
-                      <button className="flex h-[28px] w-full items-center justify-between px-[14px] text-left hover:bg-[#686868]" onClick={toggleDotGrid}>
+                      <div className="my-[5px] h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
+                      <button className="flex h-[28px] w-full items-center justify-between px-[14px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={toggleDotGrid}>
                         <span>Show Dot Grid</span>
                         {canvasSettings.gridStyle === 'dots' && <Check size={15} strokeWidth={3} />}
                       </button>
                     </div>
                   </div>
-                  <div className="my-[5px] h-px bg-[#777777]" />
-                  <button className="flex h-[26px] w-full items-center px-[16px] text-left hover:bg-[#686868]" onClick={() => createItemFromContextMenu('note', { text: 'Image/File Placeholder' })}>
+                  <div className="my-[5px] h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
+                  <button className="flex h-[26px] w-full items-center px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={() => createItemFromContextMenu('note', { text: 'Image/File Placeholder' })}>
                     New Image/File Placeholder
                   </button>
                 </div>
