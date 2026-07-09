@@ -87,6 +87,46 @@
   /* --- Selection & drawing text --- */
   --mila-text-primary: #333;
   --mila-text-secondary: #777;
+
+  /* --- Semantic tier ─ generic roles for panels, modals & new UI.
+     Exposed as Tailwind colors (see tailwind.config.js), so components
+     write e.g. `bg-surface text-label border-edge` and never hardcode
+     a theme color. --- */
+  --mila-surface: #ffffff;          /* modal / panel background */
+  --mila-surface-raised: #f0f2f4;   /* tiles, banners, active nav rows */
+  --mila-chip: #e2e5e9;             /* small icon chips */
+  --mila-divider: #e4e7ea;
+  --mila-text-heading: #3f4650;
+  --mila-text-label: #48515c;       /* bold row labels */
+  --mila-text-body: #7a838d;        /* descriptions */
+  --mila-text-muted: #8b949e;       /* captions, hints */
+  --mila-text-icon: #5d6670;        /* icons & icon-adjacent text */
+  --mila-edge: #cfd4da;             /* input / tile borders */
+  --mila-edge-hover: #aeb6bf;
+  --mila-edge-focus: #9aa3ad;
+  --mila-outline-strong: #2d343b;   /* selected-state borders */
+  --mila-input-bg: #ffffff;
+  --mila-kbd-bg: #ffffff;
+  --mila-toggle-off: #cfd4da;
+  --mila-knob-off: #ffffff;
+  --mila-hover-soft: #f5f6f7;
+  --mila-preview-bg: #ffffff;
+  --mila-scrollbar-thumb: #c5cbd2;
+  --mila-scrollbar-track: #f2f4f6;
+
+  /* --- Item context menu / drawing toolbar --- */
+  --mila-menu-bg: #ffffff;
+  --mila-menu-border: #e5e7eb;
+  --mila-menu-hover: #f3f4f6;
+  --mila-menu-text: #374151;
+  --mila-menu-muted: #9ca3af;
+  --mila-menu-input: #ffffff;
+
+  /* --- Theme-independent accents --- */
+  --mila-accent: #ff5a2a;
+  --mila-accent-hover: #ff7a50;
+  --mila-success: #57c96a;
+  --mila-danger: #ff795a;
 }
 
 .dark {
@@ -163,6 +203,37 @@
   /* --- Selection & drawing text --- */
   --mila-text-primary: #d7d7d7;
   --mila-text-secondary: #a9a9a9;
+
+  /* --- Semantic tier --- */
+  --mila-surface: #3f3f3f;
+  --mila-surface-raised: #373737;
+  --mila-chip: #4d4d4d;
+  --mila-divider: #555555;
+  --mila-text-heading: #f0f0f0;
+  --mila-text-label: #eeeeee;
+  --mila-text-body: #b8b8b8;
+  --mila-text-muted: #9d9d9d;
+  --mila-text-icon: #dcdcdc;
+  --mila-edge: #6c6c6c;
+  --mila-edge-hover: #777777;
+  --mila-edge-focus: #9a9a9a;
+  --mila-outline-strong: #e2e2e2;
+  --mila-input-bg: #3f3f3f;
+  --mila-kbd-bg: #464646;
+  --mila-toggle-off: #393939;
+  --mila-knob-off: #9a9a9a;
+  --mila-hover-soft: #464646;
+  --mila-preview-bg: #4a4a4a;
+  --mila-scrollbar-thumb: #9b9b9b;
+  --mila-scrollbar-track: #333333;
+
+  /* --- Item context menu / drawing toolbar --- */
+  --mila-menu-bg: #18181b;
+  --mila-menu-border: #27272a;
+  --mila-menu-hover: #27272a;
+  --mila-menu-text: #d4d4d8;
+  --mila-menu-muted: #71717a;
+  --mila-menu-input: #27272a;
 }
 
 body {

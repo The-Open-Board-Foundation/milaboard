@@ -8,7 +8,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': 'http://localhost:4000'
-    }
+    },
+    allowedHosts: ['milaboard.bysalad.studio']
   },
   build: {
     outDir: 'dist',

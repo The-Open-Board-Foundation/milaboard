@@ -184,11 +184,18 @@ export default function App() {
 
   const [canvasSettings, setCanvasSettings] = useState(() => {
     const saved = localStorage.getItem('canvas_settings');
-    return saved ? JSON.parse(saved) : {
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      // '#292929' was the old hardcoded default that got persisted for everyone;
+      // treat it as "follow the theme" so light mode gets a light board
+      if (parsed.boardBackgroundColor === '#292929') parsed.boardBackgroundColor = null;
+      return parsed;
+    }
+    return {
       snapToGrid: true,
       gridSize: 24,
       gridStyle: 'dots',
-      boardBackgroundColor: '#292929'
+      boardBackgroundColor: null
     };
   });
 
@@ -1302,28 +1309,28 @@ export default function App() {
       
       {/* DRAWING OVERLAY TOOLBAR */}
       {drawingMode && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-white dark:bg-zinc-900 rounded-lg shadow-xl border border-gray-200 dark:border-zinc-800 p-2 flex items-center space-x-2 z-50 pointer-events-auto select-none">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-menu rounded-lg shadow-xl border border-menu-border p-2 flex items-center space-x-2 z-50 pointer-events-auto select-none">
           <button 
-            className={`p-2 rounded transition-colors ${drawingMode.tool === 'pen' ? 'bg-orange-100 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400' : 'hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-600 dark:text-zinc-300'}`}
+            className={`p-2 rounded transition-colors ${drawingMode.tool === 'pen' ? 'bg-orange-100 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400' : 'hover:bg-menu-hover text-menu-text'}`}
             onClick={() => setDrawingMode({ ...drawingMode, tool: 'pen' })}
           >
             <Pen size={20} />
           </button>
 
-          <div className={`relative group flex items-center justify-center p-2 rounded hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer ${drawingMode.tool !== 'pen' ? 'opacity-50 pointer-events-none' : ''}`}>
-            <div className="w-5 h-5 rounded-full border border-gray-300 dark:border-zinc-700 shadow-inner" style={{backgroundColor: getAdaptiveColor(brushSettings.color)}} />
+          <div className={`relative group flex items-center justify-center p-2 rounded hover:bg-menu-hover cursor-pointer ${drawingMode.tool !== 'pen' ? 'opacity-50 pointer-events-none' : ''}`}>
+            <div className="w-5 h-5 rounded-full border border-menu-border shadow-inner" style={{backgroundColor: getAdaptiveColor(brushSettings.color)}} />
             <div className="absolute bottom-full left-0 w-full h-4 bg-transparent" />
-            <div className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-xl rounded-lg p-2 space-y-2 mb-1">
+            <div className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col bg-menu border border-menu-border shadow-xl rounded-lg p-2 space-y-2 mb-1">
               {['#334155', '#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7'].map(c => (
-                 <button key={c} onClick={(e) => { e.stopPropagation(); setBrushSettings(s => ({...s, color: c})); }} className={`w-6 h-6 rounded-full border shadow-sm transition-transform hover:scale-110 ${brushSettings.color === c ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-gray-300 dark:border-zinc-700'}`} style={{backgroundColor: getAdaptiveColor(c)}} />
+                 <button key={c} onClick={(e) => { e.stopPropagation(); setBrushSettings(s => ({...s, color: c})); }} className={`w-6 h-6 rounded-full border shadow-sm transition-transform hover:scale-110 ${brushSettings.color === c ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-menu-border'}`} style={{backgroundColor: getAdaptiveColor(c)}} />
               ))}
             </div>
           </div>
 
-          <div className={`relative group flex items-center justify-center p-2 rounded hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer w-10 ${drawingMode.tool !== 'pen' ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className={`relative group flex items-center justify-center p-2 rounded hover:bg-menu-hover cursor-pointer w-10 ${drawingMode.tool !== 'pen' ? 'opacity-50 pointer-events-none' : ''}`}>
             <div className="rounded-full" style={{width: Math.min(brushSettings.size, 16), height: Math.min(brushSettings.size, 16), backgroundColor: getAdaptiveColor(brushSettings.color)}} />
             <div className="absolute bottom-full left-0 w-full h-4 bg-transparent" />
-            <div className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col items-center bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 shadow-xl rounded-lg p-3 space-y-3 mb-1">
+            <div className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col items-center bg-menu border border-menu-border shadow-xl rounded-lg p-3 space-y-3 mb-1">
               {[2, 4, 8, 12, 16].map(s => (
                  <button key={s} onClick={(e) => { e.stopPropagation(); setBrushSettings(prev => ({...prev, size: s})); }} className={`rounded-full shadow-sm hover:scale-110 transition-transform ${brushSettings.size === s ? 'ring-2 ring-blue-400 ring-offset-1' : ''}`} style={{width: s, height: s, backgroundColor: getAdaptiveColor(brushSettings.color)}} />
               ))}
@@ -1331,13 +1338,13 @@ export default function App() {
           </div>
 
           <button 
-            className={`p-2 rounded transition-colors ${drawingMode.tool === 'eraser' ? 'bg-orange-100 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400' : 'hover:bg-gray-100 dark:hover:bg-zinc-800 text-gray-600 dark:text-zinc-300'}`}
+            className={`p-2 rounded transition-colors ${drawingMode.tool === 'eraser' ? 'bg-orange-100 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400' : 'hover:bg-menu-hover text-menu-text'}`}
             onClick={() => setDrawingMode({ ...drawingMode, tool: 'eraser' })}
           >
             <Eraser size={20} />
           </button>
-          <div className="w-px h-6 bg-gray-200 dark:bg-zinc-800 mx-1" />
-          <button className="px-4 py-2 text-sm font-medium hover:bg-gray-100 dark:hover:bg-zinc-800 rounded text-gray-600 dark:text-zinc-300" onClick={discardDrawing}>Discard</button>
+          <div className="w-px h-6 bg-menu-border mx-1" />
+          <button className="px-4 py-2 text-sm font-medium hover:bg-menu-hover rounded text-menu-text" onClick={discardDrawing}>Discard</button>
           <button className="px-5 py-2 text-sm font-medium bg-[#ec5f32] text-white hover:bg-orange-600 rounded shadow-sm" onClick={saveDrawing}>Save</button>
         </div>
       )}
@@ -1761,7 +1768,7 @@ export default function App() {
         <>
           <div className="fixed inset-0 z-40" onPointerDown={() => setContextMenu({ ...contextMenu, visible: false })} onContextMenu={(e) => { e.preventDefault(); setContextMenu({ ...contextMenu, visible: false }); }} />
           <div 
-            className={contextMenu.itemId ? "fixed z-50 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-lg shadow-xl py-1 min-w-[160px] text-sm text-gray-700 dark:text-zinc-200" : "fixed z-50 text-white"}
+            className={contextMenu.itemId ? "fixed z-50 bg-menu border border-menu-border rounded-lg shadow-xl py-1 min-w-[160px] text-sm text-menu-text" : "fixed z-50 text-white"}
             style={{
               left: Math.min(contextMenu.x, window.innerWidth - (contextMenu.itemId ? 260 : 239) - 8),
               top: Math.min(contextMenu.y, window.innerHeight - (contextMenu.itemId ? 260 : 330) - 8)
@@ -1774,22 +1781,22 @@ export default function App() {
                   <>
                     <div className="px-3 py-2 space-y-3 min-w-[220px]">
                       <label className="block">
-                        <span className="text-xs font-semibold text-gray-400 dark:text-zinc-500 uppercase tracking-wider">Title</span>
+                        <span className="text-xs font-semibold text-menu-muted uppercase tracking-wider">Title</span>
                         <input
-                          className="mt-1 w-full rounded border border-gray-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-2 py-1.5 text-sm text-gray-800 dark:text-zinc-100 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
+                          className="mt-1 w-full rounded border border-menu-border bg-menu-input px-2 py-1.5 text-sm text-menu-text outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
                           value={contextItem.data.label || ''}
                           onChange={(e) => updateItemData(contextItem.id, { ...contextItem.data, label: e.target.value })}
                         />
                       </label>
                       <div>
-                        <div className="text-xs font-semibold text-gray-400 dark:text-zinc-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                        <div className="text-xs font-semibold text-menu-muted uppercase tracking-wider mb-2 flex items-center gap-1.5">
                           <Palette size={13} /> Color
                         </div>
                         <div className="grid grid-cols-8 gap-1.5">
                           {boardColorOptions.map(color => (
                             <button
                               key={color}
-                              className={`w-6 h-6 rounded-full border shadow-sm hover:scale-110 transition-transform ${contextItem.data.color === color ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-gray-300 dark:border-zinc-700'}`}
+                              className={`w-6 h-6 rounded-full border shadow-sm hover:scale-110 transition-transform ${contextItem.data.color === color ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-menu-border'}`}
                               style={{ backgroundColor: color }}
                               onClick={() => updateItemData(contextItem.id, { ...contextItem.data, color })}
                               title={color}
@@ -1798,14 +1805,14 @@ export default function App() {
                         </div>
                       </div>
                       <div>
-                        <div className="text-xs font-semibold text-gray-400 dark:text-zinc-500 uppercase tracking-wider mb-2">Icon</div>
+                        <div className="text-xs font-semibold text-menu-muted uppercase tracking-wider mb-2">Icon</div>
                         <div className="grid grid-cols-4 gap-1.5">
                           {boardIconOptions.map(option => {
                             const Icon = option.icon;
                             return (
                               <button
                                 key={option.value}
-                                className={`h-8 rounded border flex items-center justify-center hover:bg-gray-50 dark:hover:bg-zinc-800 ${contextItem.data.icon === option.value ? 'border-blue-400 bg-blue-50 text-blue-600 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-400' : 'border-gray-200 dark:border-zinc-700 text-gray-500 dark:text-zinc-400'}`}
+                                className={`h-8 rounded border flex items-center justify-center hover:bg-menu-hover ${contextItem.data.icon === option.value ? 'border-blue-400 bg-blue-50 text-blue-600 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-400' : 'border-menu-border text-menu-muted'}`}
                                 onClick={() => updateItemData(contextItem.id, { ...contextItem.data, icon: option.value })}
                                 title={option.label}
                               >
@@ -1816,29 +1823,29 @@ export default function App() {
                         </div>
                       </div>
                     </div>
-                    <div className="h-px bg-gray-200 dark:bg-zinc-800 my-1" />
+                    <div className="h-px bg-menu-border my-1" />
                   </>
                 )}
                 <div className="relative group">
-                  <button className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center justify-between">
-                    <div className="flex items-center space-x-2"><Layers size={16} className="text-gray-400 dark:text-zinc-500" /> <span className="text-gray-700 dark:text-zinc-300">Send to</span></div>
-                    <ChevronRight size={14} className="text-gray-400 dark:text-zinc-500" />
+                  <button className="w-full text-left px-4 py-2 hover:bg-menu-hover flex items-center justify-between">
+                    <div className="flex items-center space-x-2"><Layers size={16} className="text-menu-muted" /> <span className="text-menu-text">Send to</span></div>
+                    <ChevronRight size={14} className="text-menu-muted" />
                   </button>
                   <div className="absolute left-full top-0 w-2 h-full bg-transparent" />
-                  <div className="absolute left-[calc(100%+4px)] top-0 hidden group-hover:block bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-lg shadow-xl py-1 min-w-[140px]">
-                    <button className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center space-x-2 text-gray-750 dark:text-zinc-300" onClick={() => { setItems(prev => { const selectedSet = new Set(selectedItemIds); return [...prev.filter(i => !selectedSet.has(i.id)), ...prev.filter(i => selectedSet.has(i.id))]; }); setContextMenu({ ...contextMenu, visible: false }); }}>
-                      <BringToFront size={16} className="text-gray-400 dark:text-zinc-500" /> <span>Front</span>
+                  <div className="absolute left-[calc(100%+4px)] top-0 hidden group-hover:block bg-menu border border-menu-border rounded-lg shadow-xl py-1 min-w-[140px]">
+                    <button className="w-full text-left px-4 py-2 hover:bg-menu-hover flex items-center space-x-2 text-menu-text" onClick={() => { setItems(prev => { const selectedSet = new Set(selectedItemIds); return [...prev.filter(i => !selectedSet.has(i.id)), ...prev.filter(i => selectedSet.has(i.id))]; }); setContextMenu({ ...contextMenu, visible: false }); }}>
+                      <BringToFront size={16} className="text-menu-muted" /> <span>Front</span>
                     </button>
-                    <button className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center space-x-2 text-gray-750 dark:text-zinc-300" onClick={() => { setItems(prev => { const selectedSet = new Set(selectedItemIds); return [...prev.filter(i => selectedSet.has(i.id)), ...prev.filter(i => !selectedSet.has(i.id))]; }); setContextMenu({ ...contextMenu, visible: false }); }}>
-                      <SendToBack size={16} className="text-gray-400 dark:text-zinc-500" /> <span>Back</span>
+                    <button className="w-full text-left px-4 py-2 hover:bg-menu-hover flex items-center space-x-2 text-menu-text" onClick={() => { setItems(prev => { const selectedSet = new Set(selectedItemIds); return [...prev.filter(i => selectedSet.has(i.id)), ...prev.filter(i => !selectedSet.has(i.id))]; }); setContextMenu({ ...contextMenu, visible: false }); }}>
+                      <SendToBack size={16} className="text-menu-muted" /> <span>Back</span>
                     </button>
                   </div>
                 </div>
-                <div className="h-px bg-gray-200 dark:bg-zinc-800 my-1" />
-                <button className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-zinc-800 flex items-center space-x-2 text-gray-750 dark:text-zinc-300" onClick={() => { setItems(prev => { let newItems = [...prev]; let newIds = []; const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id)); itemsToDuplicate.forEach(item => { const duplicatedItem = { ...item, id: createMilaboardId() }; duplicatedItem.x = item.x + gridSize; duplicatedItem.y = item.y + gridSize; newItems.push(duplicatedItem); newIds.push(duplicatedItem.id); }); setSelectedItemIds(newIds); return newItems; }); setContextMenu({ ...contextMenu, visible: false }); }}>
-                  <Copy size={16} className="text-gray-400 dark:text-zinc-500" /> <span>Duplicate</span>
+                <div className="h-px bg-menu-border my-1" />
+                <button className="w-full text-left px-4 py-2 hover:bg-menu-hover flex items-center space-x-2 text-menu-text" onClick={() => { setItems(prev => { let newItems = [...prev]; let newIds = []; const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id)); itemsToDuplicate.forEach(item => { const duplicatedItem = { ...item, id: createMilaboardId() }; duplicatedItem.x = item.x + gridSize; duplicatedItem.y = item.y + gridSize; newItems.push(duplicatedItem); newIds.push(duplicatedItem.id); }); setSelectedItemIds(newIds); return newItems; }); setContextMenu({ ...contextMenu, visible: false }); }}>
+                  <Copy size={16} className="text-menu-muted" /> <span>Duplicate</span>
                 </button>
-                <div className="h-px bg-gray-200 dark:bg-zinc-800 my-1" />
+                <div className="h-px bg-menu-border my-1" />
                 <button className="w-full text-left px-4 py-2 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center space-x-2" onClick={() => { 
                   setItems(prev => {
                     const remaining = prev.filter(i => !selectedItemIds.includes(i.id));

@@ -54,7 +54,6 @@ export default function SettingsModal({
   items,
   setItems,
   boardTitle,
-  theme,
   ..._unusedProps
 }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -147,16 +146,11 @@ export default function SettingsModal({
     { id: 'privacy', label: 'Privacy' }
   ];
 
-  const accentLink = 'text-[13px] font-bold text-[#ff5a2a] hover:text-[#ff7a50]';
-  const mutedText = 'text-[#bdbdbd]';
+  const accentLink = 'text-[13px] font-bold text-accent hover:text-accent-hover';
   const rowStyle = { display: 'grid', gridTemplateColumns: '156px 1fr', alignItems: 'center', gap: 14 };
   const sectionStyle = { display: 'grid', gap: 18 };
-  const selectClass = 'h-[28px] w-[210px] rounded-[2px] border border-[#5a5a5a] bg-[#353535] px-2 text-[13px] text-[#f0f0f0] outline-none';
-  const inputClass = 'h-[28px] w-[210px] rounded-[2px] border border-[#5a5a5a] bg-[#353535] px-2 text-[13px] text-[#f0f0f0] outline-none';
   const displayName = savedName;
   const displayEmail = userSettings?.email || 'user@milaboard.com';
-  const isLightMode = theme === 'light';
-  const useLightModal = isLightMode && activeTab === 'appearance';
 
   const updateName = () => {
     setNameDraft(splitName(displayName));
@@ -321,12 +315,12 @@ export default function SettingsModal({
       aria-pressed={checked}
       className={`relative h-[20px] w-[38px] rounded-full transition-colors ${
         checked
-          ? variant === 'green' ? 'bg-[#57c96a]' : 'bg-[#ff5a2a]'
-          : useLightModal ? 'bg-[#cfd4da]' : 'bg-[#393939]'
+          ? variant === 'green' ? 'bg-success' : 'bg-accent'
+          : 'bg-toggle-off'
       }`}
     >
       <span
-        className={`absolute top-[2px] h-[16px] w-[16px] rounded-full transition-transform ${checked || useLightModal ? 'bg-white' : 'bg-[#9a9a9a]'}`}
+        className={`absolute top-[2px] h-[16px] w-[16px] rounded-full transition-transform ${checked ? 'bg-white' : 'bg-knob-off'}`}
         style={{ left: 2, transform: checked ? 'translateX(18px)' : 'translateX(0)' }}
       />
     </button>
@@ -336,15 +330,11 @@ export default function SettingsModal({
     <div className="flex items-center gap-[4px]" aria-hidden="true">
       {keys.map((key, index) => (
         key === 'or'
-          ? <span key={`${key}-${index}`} className={`px-[1px] text-[11px] ${useLightModal ? 'text-[#9aa1aa]' : 'text-[#bdbdbd]'}`}>or</span>
+          ? <span key={`${key}-${index}`} className="px-[1px] text-[11px] text-muted">or</span>
           : (
             <span
               key={`${key}-${index}`}
-              className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[2px] border px-[6px] text-[11px] leading-none ${
-                useLightModal
-                  ? 'border-[#cfd4da] bg-white text-[#8b949e]'
-                  : 'border-[#6e6e6e] bg-[#464646] text-[#bdbdbd]'
-              }`}
+              className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[2px] border border-edge bg-kbd px-[6px] text-[11px] leading-none text-muted"
             >
               {key}
             </span>
@@ -376,8 +366,8 @@ export default function SettingsModal({
   const PreferenceRow = ({ title = '', description, checked, onChange, compact = false }) => (
     <div className={`flex items-start justify-between gap-8 ${compact ? 'min-h-[28px]' : 'min-h-[53px]'}`}>
       <div className="min-w-0">
-        {title && <div className="text-[15px] font-bold leading-[18px] text-[#eeeeee]">{title}</div>}
-        <div className={`${title ? 'mt-[8px]' : ''} text-[13px] leading-[18px] text-[#b8b8b8]`}>{description}</div>
+        {title && <div className="text-[15px] font-bold leading-[18px] text-label">{title}</div>}
+        <div className={`${title ? 'mt-[8px]' : ''} text-[13px] leading-[18px] text-body`}>{description}</div>
       </div>
       <div className="shrink-0 pt-[2px]">
         <Toggle checked={checked} onChange={onChange} variant="green" />
@@ -387,17 +377,17 @@ export default function SettingsModal({
 
   const LocalizationSelect = ({ label, value, onChange, options, icon = null }) => (
     <div className="grid items-center" style={{ gridTemplateColumns: '210px 249px', minHeight: 52 }}>
-      <label className="text-[15px] font-bold text-[#eeeeee]">{label}</label>
+      <label className="text-[15px] font-bold text-label">{label}</label>
       <div className="relative">
         {icon && (
-          <span className="pointer-events-none absolute left-[12px] top-1/2 flex -translate-y-1/2 text-[#777777]">
+          <span className="pointer-events-none absolute left-[12px] top-1/2 flex -translate-y-1/2 text-muted">
             {icon}
           </span>
         )}
         <select
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className={`h-[31px] w-full appearance-none rounded-[3px] border border-[#555555] bg-[#303030] text-[13px] text-[#f1f1f1] outline-none transition-colors hover:border-[#666666] focus:border-[#7a7a7a] ${icon ? 'pl-[38px]' : 'pl-[11px]'} pr-[34px]`}
+          className={`h-[31px] w-full appearance-none rounded-[3px] border border-edge bg-input text-[13px] text-heading outline-none transition-colors hover:border-edge-hover focus:border-edge-focus ${icon ? 'pl-[38px]' : 'pl-[11px]'} pr-[34px]`}
         >
           {options.map((option) => (
             <option key={option} value={option}>{option}</option>
@@ -406,7 +396,7 @@ export default function SettingsModal({
         <ChevronDown
           size={15}
           strokeWidth={2}
-          className="pointer-events-none absolute right-[11px] top-1/2 -translate-y-1/2 text-[#666666]"
+          className="pointer-events-none absolute right-[11px] top-1/2 -translate-y-1/2 text-muted"
         />
       </div>
     </div>
@@ -433,17 +423,17 @@ export default function SettingsModal({
         }}
         className={`flex h-[72px] w-[72px] flex-col items-center justify-center rounded-[7px] border text-center transition-colors ${
           selected
-            ? 'border-[2px] border-[#e2e2e2] bg-[#3b3b3b] text-white'
-            : 'border-transparent bg-[#373737] text-[#e2e2e2] hover:border-[#777777]'
+            ? 'border-[2px] border-outline-strong bg-surface text-heading'
+            : 'border-transparent bg-raised text-icon hover:border-edge-hover'
         }`}
         aria-pressed={selected}
       >
         <span
-          className={`mb-[6px] flex h-[31px] w-[31px] items-center justify-center rounded-[2px] ${item.iconBg || 'bg-[#4b4b4b]'} ${item.iconColor || 'text-[#dcdcdc]'}`}
+          className={`mb-[6px] flex h-[31px] w-[31px] items-center justify-center rounded-[2px] ${item.iconBg || 'bg-chip'} ${item.iconColor || 'text-icon'}`}
         >
           {item.customIcon || <Icon size={20} strokeWidth={1.8} />}
         </span>
-        <span className="max-w-full truncate px-[4px] text-[11px] leading-none text-[#f0f0f0]">{item.label}</span>
+        <span className="max-w-full truncate px-[4px] text-[11px] leading-none text-heading">{item.label}</span>
       </button>
     );
   };
@@ -452,32 +442,28 @@ export default function SettingsModal({
     <button
       type="button"
       onClick={onClick}
-      className={`relative h-[112px] rounded-[7px] border text-left transition-colors ${
-        useLightModal
-          ? selected
-            ? 'border-[2px] border-[#2d343b] bg-white'
-            : 'border-[#d5dbe1] bg-white hover:border-[#9ba5af]'
-          : selected
-            ? 'border-[2px] border-[#e7e7e7] bg-[#4a4a4a] shadow-[0_0_0_1px_rgba(255,255,255,0.1)]'
-            : 'border-[#747474] bg-[#4a4a4a] hover:border-[#969696]'
+      className={`relative h-[112px] rounded-[7px] border bg-preview text-left transition-colors ${
+        selected
+          ? 'border-[2px] border-outline-strong'
+          : 'border-edge hover:border-edge-hover'
       }`}
       style={{ padding: '16px 18px', width: 160 }}
       aria-pressed={selected}
     >
       <div
-        className={`font-bold ${useLightModal ? 'text-[#343a40]' : 'text-[#f1f1f1]'}`}
+        className="font-bold text-heading"
         style={{ fontFamily: 'Georgia, Times, serif', fontSize: 16 * scale, lineHeight: 1.05 }}
       >
         Dieter Rams
       </div>
       <div
-        className={`mt-[8px] overflow-hidden ${useLightModal ? 'text-[#6d7680]' : 'text-[#d9d9d9]'}`}
+        className="mt-[8px] overflow-hidden text-icon"
         style={{ fontSize: 13 * scale, lineHeight: 1.28, maxHeight: 48 }}
       >
         Good design emphasizes the usefulness of a product while disregarding anything that could possibly detract.
       </div>
       {selected && (
-        <span className="absolute right-[5px] top-[5px] flex h-[16px] w-[16px] items-center justify-center rounded-full bg-[#58c96a] text-white">
+        <span className="absolute right-[5px] top-[5px] flex h-[16px] w-[16px] items-center justify-center rounded-full bg-success text-white">
           <Check size={13} strokeWidth={3} />
         </span>
       )}
@@ -492,8 +478,8 @@ export default function SettingsModal({
         onClick={() => onChangeThemeMode?.(mode)}
         className={`relative h-[112px] rounded-[7px] border transition-colors ${
           selected
-            ? `border-[2px] ${useLightModal ? 'border-[#22272c]' : 'border-[#e8e8e8]'}`
-            : `${useLightModal ? 'border-transparent hover:border-[#aeb6bf]' : 'border-transparent hover:border-[#777777]'}`
+            ? 'border-[2px] border-outline-strong'
+            : 'border-transparent hover:border-edge-hover'
         }`}
         style={{ width: 160, background: isLight ? '#e9ecef' : '#303030' }}
         aria-pressed={selected}
@@ -527,7 +513,7 @@ export default function SettingsModal({
           />
         </div>
         {selected && (
-          <span className="absolute right-[5px] top-[5px] flex h-[16px] w-[16px] items-center justify-center rounded-full bg-[#58c96a] text-white">
+          <span className="absolute right-[5px] top-[5px] flex h-[16px] w-[16px] items-center justify-center rounded-full bg-success text-white">
             <Check size={13} strokeWidth={3} />
           </span>
         )}
@@ -537,7 +523,7 @@ export default function SettingsModal({
 
   const NotificationRow = ({ label, desktopKey, emailKey }) => (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px 74px', alignItems: 'center', minHeight: 30 }}>
-      <div className="text-[15px] text-[#eeeeee]">{label}</div>
+      <div className="text-[15px] text-label">{label}</div>
       <div className="flex justify-center">
         <Toggle
           checked={Boolean(emailSettings[desktopKey])}
@@ -557,26 +543,26 @@ export default function SettingsModal({
 
   const SettingsRow = ({ label, children }) => (
     <div className="text-[14px]" style={rowStyle}>
-      <div className="font-bold text-[#e7e7e7]">{label}</div>
+      <div className="font-bold text-label">{label}</div>
       <div>{children}</div>
     </div>
   );
 
-  const SectionDivider = () => <div className="h-px bg-[#5f5f5f]" style={{ margin: '34px 0 28px' }} />;
+  const SectionDivider = () => <div className="h-px bg-divider" style={{ margin: '34px 0 28px' }} />;
 
   const EmailFlowInput = (props) => (
     <input
       {...props}
-      className="h-[39px] w-full rounded-[2px] border border-[#6c6c6c] bg-[#3f3f3f] px-[15px] text-[14px] text-[#f0f0f0] outline-none placeholder:text-[#9d9d9d] focus:border-[#9a9a9a]"
+      className="h-[39px] w-full rounded-[2px] border border-edge bg-input px-[15px] text-[14px] text-heading outline-none placeholder:text-muted focus:border-edge-focus"
     />
   );
 
   const renderEmailPasswordScreen = () => (
     <div style={{ maxWidth: 532 }}>
-      <h2 className="font-bold leading-none text-white" style={{ marginBottom: 32, fontSize: 21 }}>
+      <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 32, fontSize: 21 }}>
         Enter your password
       </h2>
-      <div className="mb-[14px] text-[15px] text-[#f0f0f0]">To continue, please enter your password:</div>
+      <div className="mb-[14px] text-[15px] text-heading">To continue, please enter your password:</div>
       <EmailFlowInput
         type="password"
         value={passwordDraft}
@@ -588,11 +574,11 @@ export default function SettingsModal({
         autoFocus
         aria-label="Password"
       />
-      {emailFlowError && <div className="mt-[10px] text-[13px] text-[#ff795a]">{emailFlowError}</div>}
+      {emailFlowError && <div className="mt-[10px] text-[13px] text-danger">{emailFlowError}</div>}
       <div className="mt-[32px] flex items-center gap-[24px]">
         <button
           type="button"
-          className="h-[37px] w-[120px] rounded-[4px] bg-[#ff512a] text-[14px] font-bold text-white hover:bg-[#ff6845] disabled:cursor-not-allowed disabled:opacity-70"
+          className="h-[37px] w-[120px] rounded-[4px] bg-accent text-[14px] font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-70"
           onClick={verifyPasswordForEmail}
           disabled={isVerifyingPassword}
         >
@@ -600,7 +586,7 @@ export default function SettingsModal({
         </button>
         <button
           type="button"
-          className="text-[14px] font-bold text-[#e7e7e7] hover:text-white"
+          className="text-[14px] font-bold text-label hover:text-heading"
           onClick={cancelEmailFlow}
         >
           Cancel
@@ -611,7 +597,7 @@ export default function SettingsModal({
 
   const renderEmailChangeScreen = () => (
     <div style={{ maxWidth: 532 }}>
-      <h2 className="font-bold leading-none text-white" style={{ marginBottom: 32, fontSize: 21 }}>
+      <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 32, fontSize: 21 }}>
         Enter your new email address
       </h2>
       <EmailFlowInput
@@ -626,11 +612,11 @@ export default function SettingsModal({
         autoFocus
         aria-label="New email address"
       />
-      {emailFlowError && <div className="mt-[10px] text-[13px] text-[#ff795a]">{emailFlowError}</div>}
+      {emailFlowError && <div className="mt-[10px] text-[13px] text-danger">{emailFlowError}</div>}
       <div className="mt-[42px] flex items-center gap-[24px]">
         <button
           type="button"
-          className="h-[37px] w-[120px] rounded-[4px] bg-[#ff512a] text-[14px] font-bold text-white hover:bg-[#ff6845]"
+          className="h-[37px] w-[120px] rounded-[4px] bg-accent text-[14px] font-bold text-white hover:bg-accent-hover"
           onClick={saveEmail}
         >
           Save
@@ -648,18 +634,18 @@ export default function SettingsModal({
 
   const renderAccountSettings = () => (
     <div style={{ maxWidth: 532 }}>
-      <h2 className="font-bold leading-none text-white" style={{ marginBottom: 28, fontSize: 21 }}>
+      <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 28, fontSize: 21 }}>
         Account settings
       </h2>
 
       <div className="text-[14px]" style={{ display: 'grid', gap: 18 }}>
         <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr) 58px' }}>
-          <div className="font-bold text-[#e7e7e7]">Name:</div>
+          <div className="font-bold text-label">Name:</div>
           {isEditingName ? (
             <>
               <div className="flex min-w-0 gap-[10px]">
                 <input
-                  className="h-[35px] min-w-0 flex-1 rounded-[3px] border border-[#787878] bg-[#3f3f3f] px-[10px] text-[14px] text-[#f0f0f0] outline-none focus:border-[#a2a2a2]"
+                  className="h-[35px] min-w-0 flex-1 rounded-[3px] border border-edge bg-input px-[10px] text-[14px] text-heading outline-none focus:border-edge-focus"
                   value={nameDraft.firstName}
                   onChange={(event) => setNameDraft({ ...nameDraft, firstName: event.target.value })}
                   onKeyDown={handleNameKeyDown}
@@ -667,7 +653,7 @@ export default function SettingsModal({
                   aria-label="First name"
                 />
                 <input
-                  className="h-[35px] min-w-0 flex-1 rounded-[3px] border border-[#787878] bg-[#3f3f3f] px-[10px] text-[14px] text-[#f0f0f0] outline-none focus:border-[#a2a2a2]"
+                  className="h-[35px] min-w-0 flex-1 rounded-[3px] border border-edge bg-input px-[10px] text-[14px] text-heading outline-none focus:border-edge-focus"
                   value={nameDraft.lastName}
                   onChange={(event) => setNameDraft({ ...nameDraft, lastName: event.target.value })}
                   onKeyDown={handleNameKeyDown}
@@ -678,35 +664,35 @@ export default function SettingsModal({
             </>
           ) : (
             <>
-              <div className="truncate text-[#f0f0f0]">{displayName}</div>
+              <div className="truncate text-heading">{displayName}</div>
               <button type="button" className={accentLink} onClick={updateName}>Change</button>
             </>
           )}
         </div>
         <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr) 58px' }}>
-          <div className="font-bold text-[#e7e7e7]">Email:</div>
-          <div className="truncate text-[#f0f0f0]">{displayEmail}</div>
+          <div className="font-bold text-label">Email:</div>
+          <div className="truncate text-heading">{displayEmail}</div>
           <button type="button" className={accentLink} onClick={updateEmail}>Change</button>
         </div>
         <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr) 58px' }}>
-          <div className="font-bold text-[#e7e7e7]">Password:</div>
-          <div className="tracking-[3px] text-[#f0f0f0]">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+          <div className="font-bold text-label">Password:</div>
+          <div className="tracking-[3px] text-heading">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
           <button type="button" className={accentLink}>Reset</button>
         </div>
       </div>
 
-      <div className="h-px bg-[#5f5f5f]" style={{ margin: '42px 0' }} />
+      <div className="h-px bg-divider" style={{ margin: '42px 0' }} />
 
-      <div className="text-[15px] font-bold text-[#e6e6e6]">Danger zone!</div>
+      <div className="text-[15px] font-bold text-label">Danger zone!</div>
       <button
-        className="mt-[24px] text-[14px] font-bold text-[#ff5a2a] hover:text-[#ff7a50]"
+        className="mt-[24px] text-[14px] font-bold text-accent hover:text-accent-hover"
         onClick={() => setShowDeleteConfirm(true)}
       >
         Delete your account
       </button>
 
       {showDeleteConfirm && (
-        <div className="mt-4 flex items-center gap-3 text-[13px] text-[#cfcfcf]">
+        <div className="mt-4 flex items-center gap-3 text-[13px] text-body">
           <span>This is only a placeholder action.</span>
           <button className={accentLink} onClick={() => setShowDeleteConfirm(false)}>
             Cancel
@@ -718,14 +704,14 @@ export default function SettingsModal({
 
   const renderEmails = () => (
     <div style={{ maxWidth: 532 }}>
-      <h2 className="font-bold leading-none text-white" style={{ marginBottom: 29, fontSize: 22 }}>
+      <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 29, fontSize: 22 }}>
         Emails & notifications
       </h2>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px 74px', alignItems: 'center', marginBottom: 14 }}>
-        <div className="text-[15px] font-bold text-[#f1f1f1]">We'll notify you when someone...</div>
-        <div className="text-center text-[12px] font-bold text-[#929292]">Desktop</div>
-        <div className="text-center text-[12px] font-bold text-[#f1f1f1]">Email</div>
+        <div className="text-[15px] font-bold text-label">We'll notify you when someone...</div>
+        <div className="text-center text-[12px] font-bold text-muted">Desktop</div>
+        <div className="text-center text-[12px] font-bold text-label">Email</div>
       </div>
 
       <div style={{ display: 'grid', gap: 0 }}>
@@ -735,12 +721,12 @@ export default function SettingsModal({
         <NotificationRow label="Adds a comment to a board you share" desktopKey="commentDesktop" emailKey="commentEmail" />
       </div>
 
-      <div className="h-px bg-[#5f5f5f]" style={{ margin: '38px 0 31px' }} />
+      <div className="h-px bg-divider" style={{ margin: '38px 0 31px' }} />
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px 74px', alignItems: 'center', marginBottom: 14 }}>
-        <div className="text-[15px] font-bold text-[#f1f1f1]">We'll send you...</div>
-        <div className="text-center text-[12px] font-bold text-[#929292]">Desktop</div>
-        <div className="text-center text-[12px] font-bold text-[#f1f1f1]">Email</div>
+        <div className="text-[15px] font-bold text-label">We'll send you...</div>
+        <div className="text-center text-[12px] font-bold text-muted">Desktop</div>
+        <div className="text-center text-[12px] font-bold text-label">Email</div>
       </div>
 
       <div style={{ display: 'grid', gap: 0 }}>
@@ -749,11 +735,11 @@ export default function SettingsModal({
         <NotificationRow label="Feature announcements, tips & product news" desktopKey="productDesktop" emailKey="productEmail" />
       </div>
 
-      <div className="mt-[31px] flex items-center rounded-[7px] bg-[#373737]" style={{ height: 91, padding: '0 28px' }}>
+      <div className="mt-[31px] flex items-center rounded-[7px] bg-raised" style={{ height: 91, padding: '0 28px' }}>
         <div className="mr-[24px] flex h-[46px] w-[46px] items-center justify-center text-[42px] opacity-90">🔕</div>
         <div>
-          <div className="text-[15px] font-bold text-[#f2f2f2]">Desktop notifications are disabled</div>
-          <button className="mt-[8px] text-[13px] font-bold text-[#ff5a2a] hover:text-[#ff7a50]">
+          <div className="text-[15px] font-bold text-label">Desktop notifications are disabled</div>
+          <button className="mt-[8px] text-[13px] font-bold text-accent hover:text-accent-hover">
             Enable desktop notifications
           </button>
         </div>
@@ -774,11 +760,11 @@ export default function SettingsModal({
 
     return (
       <div style={{ maxWidth: 532 }}>
-        <h2 className={`font-bold leading-none ${useLightModal ? 'text-[#3f4650]' : 'text-[#f0f0f0]'}`} style={{ marginBottom: 30, fontSize: 22 }}>Appearance</h2>
+        <h2 className={`font-bold leading-none text-heading`} style={{ marginBottom: 30, fontSize: 22 }}>Appearance</h2>
 
         <section>
           <div className="mb-[21px] flex items-center justify-between">
-            <div className={`text-[15px] font-bold ${useLightModal ? 'text-[#48515c]' : 'text-[#eeeeee]'}`}>Interface</div>
+            <div className={`text-[15px] font-bold text-label`}>Interface</div>
             <ShortcutHint keys={['Ctrl', 'Shift', '<', 'or', '>']} />
           </div>
           <div className="grid grid-cols-3 gap-[26px]">
@@ -789,15 +775,15 @@ export default function SettingsModal({
                   selected={appearanceSettings.interfaceSize === option.id}
                   onClick={() => updateAppearanceSetting('interfaceSize', option.id)}
                 />
-                <div className={`mt-[8px] text-[13px] ${useLightModal ? 'text-[#8b949e]' : 'text-[#9d9d9d]'}`}>{option.label}</div>
+                <div className={`mt-[8px] text-[13px] text-muted`}>{option.label}</div>
               </div>
             ))}
           </div>
 
           <div className="mt-[29px] flex items-center justify-between">
             <div>
-              <div className={`text-[15px] font-bold ${useLightModal ? 'text-[#48515c]' : 'text-[#eeeeee]'}`}>Display headings in the Milaboard font</div>
-              <div className={`mt-[8px] text-[13px] ${useLightModal ? 'text-[#7a838d]' : 'text-[#b8b8b8]'}`}>Disabling this will make Milaboard work better in some languages</div>
+              <div className={`text-[15px] font-bold text-label`}>Display headings in the Milaboard font</div>
+              <div className={`mt-[8px] text-[13px] text-body`}>Disabling this will make Milaboard work better in some languages</div>
             </div>
             <Toggle
               checked={appearanceSettings.milaboardHeadings}
@@ -807,11 +793,11 @@ export default function SettingsModal({
           </div>
         </section>
 
-        <div className={`h-px ${useLightModal ? 'bg-[#dfe3e7]' : 'bg-[#555555]'}`} style={{ margin: '34px 0 31px' }} />
+        <div className={`h-px bg-divider`} style={{ margin: '34px 0 31px' }} />
 
         <section>
           <div className="mb-[21px] flex items-center justify-between">
-            <div className={`text-[15px] font-bold ${useLightModal ? 'text-[#48515c]' : 'text-[#eeeeee]'}`}>Color scheme</div>
+            <div className={`text-[15px] font-bold text-label`}>Color scheme</div>
             <ShortcutHint keys={['Ctrl', 'Shift', 'D']} />
           </div>
           <div className="flex gap-[26px]">
@@ -825,15 +811,15 @@ export default function SettingsModal({
                   label={option.label}
                   selected={!systemTheme && selectedThemeMode === option.mode}
                 />
-                <div className={`mt-[8px] text-[13px] ${useLightModal ? 'text-[#8b949e]' : 'text-[#9d9d9d]'}`}>{option.label}</div>
+                <div className={`mt-[8px] text-[13px] text-muted`}>{option.label}</div>
               </div>
             ))}
           </div>
 
           <div className="mt-[30px] flex items-center justify-between">
             <div>
-              <div className={`text-[15px] font-bold ${useLightModal ? 'text-[#48515c]' : 'text-[#eeeeee]'}`}>Match system theme</div>
-              <div className={`mt-[8px] text-[13px] ${useLightModal ? 'text-[#7a838d]' : 'text-[#b8b8b8]'}`}>Milaboard will choose the theme that matches your operating system</div>
+              <div className={`text-[15px] font-bold text-label`}>Match system theme</div>
+              <div className={`mt-[8px] text-[13px] text-body`}>Milaboard will choose the theme that matches your operating system</div>
             </div>
             <Toggle
               checked={systemTheme}
@@ -848,7 +834,7 @@ export default function SettingsModal({
 
   const renderPreferences = () => (
     <div style={{ maxWidth: 532, paddingBottom: 12 }}>
-      <h2 className="font-bold leading-none text-[#f0f0f0]" style={{ marginBottom: 30, fontSize: 22 }}>
+      <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 30, fontSize: 22 }}>
         Preferences
       </h2>
 
@@ -879,7 +865,7 @@ export default function SettingsModal({
         />
 
         <div className="pt-[2px]">
-          <div className="mb-[8px] text-[15px] font-bold leading-[18px] text-[#eeeeee]">Show "helpers" on cards</div>
+          <div className="mb-[8px] text-[15px] font-bold leading-[18px] text-label">Show "helpers" on cards</div>
           <div className="grid gap-[5px]">
             <PreferenceRow
               description='When a note is duplicated, ask "Keep this copy in sync?"'
@@ -932,7 +918,7 @@ export default function SettingsModal({
 
   const renderLocalization = () => (
     <div style={{ maxWidth: 532 }}>
-      <h2 className="font-bold leading-none text-[#f0f0f0]" style={{ marginBottom: 27, fontSize: 22 }}>
+      <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 27, fontSize: 22 }}>
         Localization
       </h2>
       <div className="grid" style={{ gap: 0 }}>
@@ -967,20 +953,20 @@ export default function SettingsModal({
 
   const renderToolbarOptions = () => {
     const mainItems = [
-      { id: 'note', label: 'Note', icon: FileText, iconBg: 'bg-[#4d4d4d]' },
-      { id: 'link', label: 'Link', icon: Link2, iconBg: 'bg-[#4d4d4d]' },
-      { id: 'todo', label: 'To-do', icon: ListTodo, iconBg: 'bg-[#4d4d4d]' },
-      { id: 'line', label: 'Line', icon: MousePointer2, iconBg: 'bg-[#4d4d4d]' },
+      { id: 'note', label: 'Note', icon: FileText, iconBg: 'bg-chip' },
+      { id: 'link', label: 'Link', icon: Link2, iconBg: 'bg-chip' },
+      { id: 'todo', label: 'To-do', icon: ListTodo, iconBg: 'bg-chip' },
+      { id: 'line', label: 'Line', icon: MousePointer2, iconBg: 'bg-chip' },
       { id: 'board', label: 'Board', icon: Columns3, iconBg: 'bg-[#5f7cf8]', iconColor: 'text-white' },
-      { id: 'column', label: 'Column', icon: Columns3, iconBg: 'bg-[#4d4d4d]' },
+      { id: 'column', label: 'Column', icon: Columns3, iconBg: 'bg-chip' },
       { id: 'comment', label: 'Comment', icon: MessageSquare, iconBg: 'bg-[#315fa8]', iconColor: 'text-[#9fc0ff]' },
-      { id: 'table', label: 'Table', icon: Table2, iconBg: 'bg-[#4b4b4b]' },
-      { id: 'sketch', label: 'Sketch', icon: PenLine, iconBg: 'bg-[#343434]' },
+      { id: 'table', label: 'Table', icon: Table2, iconBg: 'bg-chip' },
+      { id: 'sketch', label: 'Sketch', icon: PenLine, iconBg: 'bg-chip' },
       {
         id: 'color',
         label: 'Color',
         icon: Palette,
-        iconBg: 'bg-[#404040]',
+        iconBg: 'bg-chip',
         customIcon: (
           <span className="relative h-[25px] w-[25px]">
             <span className="absolute left-[2px] top-[1px] h-[20px] w-[13px] -rotate-3 rounded-[1px] bg-[#4aa5ad]" />
@@ -988,13 +974,13 @@ export default function SettingsModal({
           </span>
         )
       },
-      { id: 'document', label: 'Document', icon: FileText, iconBg: 'bg-[#4d4d4d]' },
+      { id: 'document', label: 'Document', icon: FileText, iconBg: 'bg-chip' },
       { id: 'audio', label: 'Audio', icon: AudioLines, iconBg: 'bg-[#49ad5c]', iconColor: 'text-white' },
       {
         id: 'map',
         label: 'Map',
         icon: Map,
-        iconBg: 'bg-[#4d4d4d]',
+        iconBg: 'bg-chip',
         customIcon: (
           <span className="relative h-[26px] w-[26px] overflow-hidden rounded-[1px] bg-[#d8d8d8]">
             <span className="absolute bottom-[-2px] left-[8px] h-[30px] w-[5px] rotate-[20deg] bg-[#efc84a]" />
@@ -1018,20 +1004,20 @@ export default function SettingsModal({
           </span>
         )
       },
-      { id: 'heading', label: 'Heading', icon: Heading1, iconBg: 'bg-[#424242]' }
+      { id: 'heading', label: 'Heading', icon: Heading1, iconBg: 'bg-chip' }
     ];
     const actionItems = [
-      { id: 'addImage', label: 'Add image', icon: Image, iconBg: 'bg-[#555555]' },
-      { id: 'upload', label: 'Upload', icon: Upload, iconBg: 'bg-[#555555]' },
-      { id: 'draw', label: 'Draw', icon: PenLine, iconBg: 'bg-[#555555]' }
+      { id: 'addImage', label: 'Add image', icon: Image, iconBg: 'bg-divider' },
+      { id: 'upload', label: 'Upload', icon: Upload, iconBg: 'bg-divider' },
+      { id: 'draw', label: 'Draw', icon: PenLine, iconBg: 'bg-divider' }
     ];
 
     return (
       <div style={{ maxWidth: 532 }}>
-        <h2 className="font-bold leading-none text-[#f0f0f0]" style={{ marginBottom: 31, fontSize: 22 }}>
+        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 31, fontSize: 22 }}>
           Toolbar options
         </h2>
-        <div className="text-[15px] font-bold text-[#eeeeee]" style={{ marginBottom: 29 }}>
+        <div className="text-[15px] font-bold text-label" style={{ marginBottom: 29 }}>
           Show these items in the main toolbar (if there's enough room)
         </div>
 
@@ -1039,7 +1025,7 @@ export default function SettingsModal({
           {mainItems.map((item) => renderToolbarTile(item))}
         </div>
 
-        <div className="h-px bg-[#555555]" style={{ margin: '31px 0 32px' }} />
+        <div className="h-px bg-divider" style={{ margin: '31px 0 32px' }} />
 
         <div className="flex gap-[16px]">
           {actionItems.map((item) => renderToolbarTile(item))}
@@ -1048,7 +1034,7 @@ export default function SettingsModal({
         <button
           type="button"
           onClick={() => updateToolbarItems(defaultToolbarItems)}
-          className="mt-[28px] text-[13px] font-bold text-[#ff5a2a] hover:text-[#ff7a50]"
+          className="mt-[28px] text-[13px] font-bold text-accent hover:text-accent-hover"
         >
           Reset to default toolbar
         </button>
@@ -1058,14 +1044,14 @@ export default function SettingsModal({
 
   const renderPrivacy = () => (
     <div style={{ maxWidth: 532 }}>
-      <h2 className="font-bold leading-none text-[#f0f0f0]" style={{ marginBottom: 30, fontSize: 22 }}>
+      <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 30, fontSize: 22 }}>
         Privacy
       </h2>
 
       <div className="flex items-start justify-between gap-8">
         <div>
-          <div className="text-[15px] font-bold leading-[18px] text-[#eeeeee]">Save viewing history</div>
-          <div className="mt-[8px] text-[13px] leading-[18px] text-[#b8b8b8]">
+          <div className="text-[15px] font-bold leading-[18px] text-label">Save viewing history</div>
+          <div className="mt-[8px] text-[13px] leading-[18px] text-body">
             Let the owners of published boards see when you've viewed them
           </div>
         </div>
@@ -1078,11 +1064,11 @@ export default function SettingsModal({
         </div>
       </div>
 
-      <div className="h-px bg-[#555555]" style={{ margin: '33px 0 31px' }} />
+      <div className="h-px bg-divider" style={{ margin: '33px 0 31px' }} />
 
       <button
         type="button"
-        className="mb-[31px] text-[14px] font-bold text-[#ff5a2a] hover:text-[#ff7a50]"
+        className="mb-[31px] text-[14px] font-bold text-accent hover:text-accent-hover"
       >
         Modify cookie settings...
       </button>
@@ -1101,20 +1087,20 @@ export default function SettingsModal({
           <div className="flex items-center gap-3">
             <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleImportJSON} />
             <button className={accentLink} onClick={() => fileInputRef.current?.click()}>Import JSON</button>
-            {importError && <span className="text-[12px] text-[#ff795a]">{importError}</span>}
+            {importError && <span className="text-[12px] text-danger">{importError}</span>}
           </div>
         </SettingsRow>
       </div>
       <SectionDivider />
-      <div className="text-[15px] font-bold text-[#e6e6e6]">Danger zone!</div>
+      <div className="text-[15px] font-bold text-label">Danger zone!</div>
       {!showDeleteConfirm ? (
-        <button className="mt-[24px] text-[14px] font-bold text-[#ff5a2a] hover:text-[#ff7a50]" onClick={() => setShowDeleteConfirm(true)}>
+        <button className="mt-[24px] text-[14px] font-bold text-accent hover:text-accent-hover" onClick={() => setShowDeleteConfirm(true)}>
           Clear this board
         </button>
       ) : (
         <div className="mt-[20px] flex items-center gap-4 text-[13px]">
           <button className={accentLink} onClick={clearBoard}>Confirm clear</button>
-          <button className="font-bold text-[#e8e8e8] hover:text-white" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
+          <button className="font-bold text-label hover:text-heading" onClick={() => setShowDeleteConfirm(false)}>Cancel</button>
         </div>
       )}
     </div>
@@ -1134,7 +1120,7 @@ export default function SettingsModal({
       style={{ zIndex: 100, padding: 24 }}
     >
       <div
-        className={`relative flex overflow-hidden ${useLightModal ? 'bg-white text-[#4a5560]' : 'bg-[#3f3f3f] text-[#e8e8e8]'}`}
+        className="relative flex overflow-hidden bg-surface text-label"
         style={{
           width: 820,
           maxWidth: 'calc(100vw - 48px)',
@@ -1146,7 +1132,7 @@ export default function SettingsModal({
       >
         <button
           onClick={onClose}
-          className={`absolute z-10 flex items-center justify-center ${useLightModal ? 'text-[#9aa3ad] hover:text-[#4f5964]' : 'text-[#cfcfcf] hover:text-white'}`}
+          className="absolute z-10 flex items-center justify-center text-muted hover:text-heading"
           style={{ right: 28, top: 27, width: 24, height: 24 }}
           title="Close"
         >
@@ -1164,12 +1150,8 @@ export default function SettingsModal({
                 }}
                 className={`flex w-full items-center text-left ${
                   activeTab === item.id
-                    ? useLightModal
-                      ? 'bg-[#f0f2f4] text-[#303842]'
-                      : 'bg-[#383838] text-white'
-                    : useLightModal
-                      ? 'text-[#5d6670] hover:bg-[#f5f6f7]'
-                      : 'text-[#f0f0f0] hover:bg-[#464646]'
+                    ? 'bg-raised text-heading'
+                    : 'text-label hover:bg-hover-soft'
                 }`}
                 style={{ height: 42, borderRadius: 3, padding: '0 16px', fontSize: 15 }}
               >
@@ -1183,7 +1165,7 @@ export default function SettingsModal({
           className="min-w-0 flex-1 overflow-y-auto"
           style={{
             padding: '33px 24px 42px 28px',
-            scrollbarColor: useLightModal ? '#c5cbd2 #f2f4f6' : '#9b9b9b #333333'
+            scrollbarColor: 'var(--mila-scrollbar-thumb) var(--mila-scrollbar-track)'
           }}
         >
           {activeTab === 'account' && renderAccountPane()}
