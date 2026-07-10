@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback, useReducer } from 'rea
 import { Folder, Gamepad2, LayoutTemplate, Loader2, PenSquare } from 'lucide-react';
 import SettingsModal from './components/SettingsModal.jsx';
 import LoginPage from './components/LoginPage.jsx';
+import LandingPage from './components/LandingPage.jsx';
 import TopBar from './components/TopBar.jsx';
 import AccountMenu from './components/AccountMenu.jsx';
 import Sidebar from './components/Sidebar.jsx';
@@ -43,6 +44,7 @@ const boardColorOptions = [DEFAULT_BOARD_COLOR, '#d15ce7', '#91bfd9', '#f0a08e',
 
 export default function App() {
   const { authState, setAuthState, logout } = useAuth();
+  const [unauthPath, setUnauthPath] = useState(window.location.pathname);
   const { theme, themeMode, setThemeMode } = useTheme();
   // Each account has its own public home board id (used in URLs); the server
   // resolves it back to that account's root board.
@@ -219,6 +221,14 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Tracks the current path while logged out so LandingPage/LoginPage can be
+  // swapped in on browser back/forward without a full reload.
+  useEffect(() => {
+    const onUnauthPopState = () => setUnauthPath(window.location.pathname);
+    window.addEventListener('popstate', onUnauthPopState);
+    return () => window.removeEventListener('popstate', onUnauthPopState);
   }, []);
 
   useEffect(() => {
@@ -1120,6 +1130,16 @@ export default function App() {
   }
 
   if (authState === false) {
+    if (unauthPath === '/') {
+      return (
+        <LandingPage
+          onNavigate={(path) => {
+            window.history.pushState({}, '', path);
+            setUnauthPath(path);
+          }}
+        />
+      );
+    }
     return <LoginPage onLogin={(user) => setAuthState(user)} />;
   }
 

@@ -1,0 +1,442 @@
+import React from 'react';
+import {
+  CheckSquare, PenLine, LayoutTemplate, Folder, Columns,
+  Gamepad2, BookOpen, Palette, Search, Lightbulb, CalendarDays,
+  Server, Lock, Heart, Github, Image as ImageIcon
+} from 'lucide-react';
+
+const Logo = ({ size = 36 }) => (
+  <div
+    className="rounded-full bg-[#2f3a45] flex items-center justify-center shrink-0"
+    style={{ width: size, height: size }}
+  >
+    <svg viewBox="0 0 24 24" className="w-[45%] h-[45%] text-white fill-current">
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" opacity="0.5" />
+    </svg>
+  </div>
+);
+
+const serif = { fontFamily: 'Georgia, "Times New Roman", serif' };
+
+const MockTextLines = ({ lines = 3, className = '' }) => (
+  <div className={`space-y-1.5 ${className}`}>
+    {Array.from({ length: lines }).map((_, i) => (
+      <div
+        key={i}
+        className="h-2 rounded-full bg-[#e3e3df]"
+        style={{ width: i === lines - 1 ? '55%' : `${85 - i * 8}%` }}
+      />
+    ))}
+  </div>
+);
+
+const MockNote = ({ className = '', color = '#fff', lines = 3 }) => (
+  <div
+    className={`bg-white rounded-[3px] border border-[#e0e0e0] shadow-sm p-3 ${className}`}
+    style={{ backgroundColor: color }}
+  >
+    <MockTextLines lines={lines} />
+  </div>
+);
+
+const MockColumn = ({ className = '', title = 'To do', items = 2 }) => (
+  <div className={`bg-white/90 rounded-[3px] border border-[#e0e0e0] shadow-sm p-2.5 w-40 ${className}`}>
+    <div className="text-[11px] font-semibold text-[#4a545e] mb-2 px-0.5">{title}</div>
+    <div className="space-y-1.5">
+      {Array.from({ length: items }).map((_, i) => (
+        <div key={i} className="bg-[#faf9f7] rounded-[3px] border border-[#e8e8e4] p-1.5">
+          <MockTextLines lines={i === 0 ? 2 : 1} />
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+const MockChecklist = ({ className = '' }) => (
+  <div className={`bg-white rounded-[3px] border border-[#e0e0e0] shadow-sm p-3 ${className}`}>
+    <div className="space-y-2">
+      {[true, true, false, false].map((checked, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <div
+            className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
+              checked ? 'bg-[#f4581c] border-[#f4581c]' : 'border-[#c8ccd0]'
+            }`}
+          >
+            {checked && <CheckSquare size={9} className="text-white" strokeWidth={3} />}
+          </div>
+          <div className={`h-1.5 rounded-full bg-[#e3e3df] ${checked ? 'w-16 opacity-50' : 'w-20'}`} />
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+const MockImageCard = ({ className = '' }) => (
+  <div className={`rounded-[3px] border border-[#e0e0e0] shadow-sm overflow-hidden bg-white ${className}`}>
+    <div
+      className="h-16 flex items-center justify-center"
+      style={{ background: 'linear-gradient(135deg, #cbd5e1 0%, #94a3b8 100%)' }}
+    >
+      <ImageIcon size={20} className="text-white/80" />
+    </div>
+    <div className="p-2">
+      <MockTextLines lines={1} />
+    </div>
+  </div>
+);
+
+const MockBoardTile = ({ className = '', color = '#d15ce7', label = 'Project' }) => (
+  <div
+    className={`rounded-[3px] shadow-sm p-3 flex flex-col justify-between ${className}`}
+    style={{ backgroundColor: color }}
+  >
+    <Folder size={16} className="text-white/90" />
+    <span className="text-[11px] font-semibold text-white/95 mt-2">{label}</span>
+  </div>
+);
+
+const PenStroke = ({ className = '', d, color = '#2f3a45' }) => (
+  <svg viewBox="0 0 120 60" className={className} fill="none">
+    <path
+      d={d || 'M4 40 C 20 10, 40 55, 60 25 S 100 5, 116 30'}
+      stroke={color}
+      strokeWidth="3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      opacity="0.85"
+    />
+  </svg>
+);
+
+const ConnectorArrow = ({ className = '', width = 160, height = 60, d, markerId }) => (
+  <svg viewBox={`0 0 ${width} ${height}`} className={className} fill="none">
+    <defs>
+      <marker id={markerId} markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto">
+        <polygon points="0 0, 8 3.5, 0 7" fill="#94a3b8" />
+      </marker>
+    </defs>
+    <path
+      d={d}
+      stroke="#94a3b8"
+      strokeWidth="2"
+      markerEnd={`url(#${markerId})`}
+    />
+  </svg>
+);
+
+const HeroBoardMockup = () => (
+  <div
+    className="relative w-full max-w-5xl mx-auto rounded-xl border border-[#e0e0e0] shadow-2xl shadow-black/10 overflow-hidden"
+    style={{
+      backgroundColor: '#e8e8e4',
+      backgroundImage: 'radial-gradient(circle, #d3d3ce 1.4px, transparent 1.4px)',
+      backgroundSize: '22px 22px',
+      height: 460
+    }}
+  >
+    {/* connector arrows layer */}
+    <ConnectorArrow
+      className="absolute top-[120px] left-[220px] pointer-events-none"
+      width={140} height={60}
+      d="M 4 50 C 40 10, 90 40, 136 8"
+      markerId="hero-arrow-1"
+    />
+    <ConnectorArrow
+      className="absolute top-[210px] left-[520px] pointer-events-none"
+      width={160} height={70}
+      d="M 4 6 C 50 10, 90 60, 156 55"
+      markerId="hero-arrow-2"
+    />
+
+    <MockNote className="absolute top-8 left-8 w-48 -rotate-2" lines={3} />
+    <MockNote className="absolute top-12 left-[300px] w-44 rotate-1" color="#fff7e6" lines={2} />
+    <MockChecklist className="absolute top-[190px] left-[40px] w-48 rotate-1" />
+
+    <MockColumn className="absolute top-6 right-10 rotate-1" title="In progress" items={2} />
+
+    <MockBoardTile
+      className="absolute bottom-10 left-[60px] w-28 h-20 -rotate-2"
+      color="#91bfd9"
+      label="Research"
+    />
+    <MockImageCard className="absolute bottom-10 left-[230px] w-40 rotate-1" />
+
+    <div className="absolute bottom-12 right-14 w-36 -rotate-1">
+      <PenStroke className="w-full h-auto" />
+    </div>
+
+    <MockNote
+      className="absolute bottom-24 right-[260px] w-40 rotate-2"
+      color="#eaf6ea"
+      lines={2}
+    />
+  </div>
+);
+
+const NavLink = ({ href, children }) => (
+  <a
+    href={href}
+    className="text-sm font-medium text-[#4a545e] hover:text-[#2f3a45] transition-colors"
+  >
+    {children}
+  </a>
+);
+
+const FeatureRow = ({ overline, title, body, reverse, visual }) => (
+  <div
+    className={`flex flex-col md:flex-row items-center gap-10 md:gap-16 ${
+      reverse ? 'md:flex-row-reverse' : ''
+    }`}
+  >
+    <div className="flex-1 max-w-md">
+      <div className="text-xs font-bold uppercase tracking-wide text-[#f4581c] mb-3">
+        {overline}
+      </div>
+      <h3 className="text-3xl font-semibold text-[#2f3a45] mb-4" style={serif}>
+        {title}
+      </h3>
+      <p className="text-[#4a545e] leading-relaxed">{body}</p>
+    </div>
+    <div className="flex-1 w-full flex items-center justify-center">
+      <div
+        className="w-full max-w-sm rounded-xl border border-[#e0e0e0] shadow-lg shadow-black/5 p-8 flex items-center justify-center"
+        style={{
+          backgroundColor: '#e8e8e4',
+          backgroundImage: 'radial-gradient(circle, #d3d3ce 1.3px, transparent 1.3px)',
+          backgroundSize: '20px 20px',
+          minHeight: 220
+        }}
+      >
+        {visual}
+      </div>
+    </div>
+  </div>
+);
+
+const useCases = [
+  { icon: PenLine, label: 'Writing', blurb: 'Outline stories and drafts' },
+  { icon: Gamepad2, label: 'Game development', blurb: 'Track mechanics and assets' },
+  { icon: Palette, label: 'Design', blurb: 'Collect inspiration & mockups' },
+  { icon: Search, label: 'Research', blurb: 'Gather sources and notes' },
+  { icon: ImageIcon, label: 'Moodboards', blurb: 'Arrange visual references' },
+  { icon: CalendarDays, label: 'Planning', blurb: 'Map out timelines and tasks' },
+  { icon: Lightbulb, label: 'Brainstorming', blurb: 'Capture ideas as they come' },
+  { icon: BookOpen, label: 'Personal wiki', blurb: 'Keep notes all in one place' }
+];
+
+export default function LandingPage({ onNavigate }) {
+  const go = (path) => (e) => {
+    e.preventDefault();
+    onNavigate(path);
+  };
+
+  return (
+    <div className="min-h-screen w-full overflow-y-auto bg-white text-[#2f3a45] scroll-smooth">
+      {/* Sticky nav */}
+      <header className="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-[#eceae5]">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Logo size={32} />
+            <span className="text-lg font-semibold" style={serif}>Milaboard</span>
+          </div>
+          <nav className="hidden md:flex items-center gap-8">
+            <NavLink href="#features">Features</NavLink>
+            <NavLink href="#why">Why Milaboard</NavLink>
+          </nav>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={go('/login')}
+              className="text-sm font-medium text-[#4a545e] hover:text-[#2f3a45] px-3 py-2 transition-colors"
+            >
+              Log in
+            </button>
+            <button
+              onClick={go('/register')}
+              className="text-sm font-bold text-white bg-[#f4581c] hover:bg-[#e04e15] px-4 py-2 rounded transition-colors"
+            >
+              Sign up free
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <section className="px-6 pt-20 pb-14 text-center bg-white">
+        <h1
+          className="text-[40px] md:text-[56px] leading-[1.1] font-semibold text-[#2f3a45] max-w-3xl mx-auto"
+          style={serif}
+        >
+          Get organized. Stay creative.
+        </h1>
+        <p className="mt-6 text-lg text-[#4a545e] max-w-xl mx-auto leading-relaxed">
+          Milaboard is the easy, self-hosted tool for organizing your ideas and projects into visual boards.
+        </p>
+        <button
+          onClick={go('/register')}
+          className="mt-8 inline-block text-base font-bold text-white bg-[#f4581c] hover:bg-[#e04e15] px-7 py-3.5 rounded transition-colors"
+        >
+          Sign up free
+        </button>
+        <p className="mt-3 text-xs text-[#8a9199]">
+          Free forever · Self-hosted · Your data stays yours
+        </p>
+      </section>
+
+      {/* Hero board mockup */}
+      <section className="px-6 pb-24">
+        <HeroBoardMockup />
+      </section>
+
+      {/* Feature blocks */}
+      <section id="features" className="px-6 py-24 bg-[#faf9f7]">
+        <div className="max-w-5xl mx-auto space-y-24">
+          <FeatureRow
+            overline="Notes & to-dos"
+            title="Write things down"
+            body="Quick notes, checklists and to-dos live right on the board, wherever you put them. Capture a thought the second it happens, without breaking your flow."
+            visual={<MockChecklist className="w-56 rotate-1" />}
+          />
+          <FeatureRow
+            overline="Visual boards"
+            title="Organize everything spatially"
+            body="Drag notes, images, links and columns anywhere on an infinite canvas. Boards nest inside boards, so projects stay tidy at any scale."
+            reverse
+            visual={
+              <div className="grid grid-cols-2 gap-3 w-56">
+                <MockBoardTile color="#d15ce7" label="Design" className="h-24 -rotate-2" />
+                <MockBoardTile color="#91bfd9" label="Research" className="h-24 rotate-2" />
+                <MockNote className="col-span-2 rotate-1" lines={2} />
+              </div>
+            }
+          />
+          <FeatureRow
+            overline="Draw & connect"
+            title="Sketch your thinking"
+            body="Draw directly on the board with the pen tool and connect ideas with arrows. Sometimes the fastest way to explain something is to just draw it."
+            visual={
+              <div className="relative w-56 h-32">
+                <PenStroke className="absolute inset-0 w-full h-full" />
+                <ConnectorArrow
+                  className="absolute -bottom-2 left-4 w-32 h-16"
+                  width={128} height={64}
+                  d="M 4 50 C 40 10, 80 40, 120 10"
+                  markerId="feature-arrow"
+                />
+              </div>
+            }
+          />
+          <FeatureRow
+            overline="Columns & structure"
+            title="Add structure when you need it"
+            body="Group cards into columns for lists, pipelines or moodboards; drag cards in and out freely. Structure when you want it, freedom when you don't."
+            reverse
+            visual={<MockColumn className="rotate-1" title="Backlog" items={3} />}
+          />
+        </div>
+      </section>
+
+      {/* Use cases */}
+      <section className="px-6 py-24 bg-white">
+        <div className="max-w-5xl mx-auto text-center">
+          <h2 className="text-3xl md:text-4xl font-semibold text-[#2f3a45]" style={serif}>
+            Made for every kind of project
+          </h2>
+          <div className="mt-14 grid grid-cols-2 md:grid-cols-4 gap-6 text-left">
+            {useCases.map(({ icon: Icon, label, blurb }) => (
+              <div
+                key={label}
+                className="p-5 rounded-lg border border-[#eceae5] hover:border-[#d4d8dc] transition-colors"
+              >
+                <div className="w-10 h-10 rounded-full bg-[#fbe9e1] flex items-center justify-center mb-3">
+                  <Icon size={18} className="text-[#f4581c]" />
+                </div>
+                <div className="font-semibold text-[#2f3a45] text-sm">{label}</div>
+                <div className="text-xs text-[#8a9199] mt-1 leading-relaxed">{blurb}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Why Milaboard / trust */}
+      <section id="why" className="px-6 py-24 bg-[#2f3a45] text-white">
+        <div className="max-w-5xl mx-auto text-center">
+          <h2 className="text-3xl md:text-4xl font-semibold" style={serif}>
+            Your ideas, your server.
+          </h2>
+          <div className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-10">
+            <div>
+              <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mx-auto mb-4">
+                <Server size={20} className="text-white" />
+              </div>
+              <h3 className="font-semibold text-lg mb-2">Self-hosted</h3>
+              <p className="text-sm text-white/70 leading-relaxed">
+                Runs on your own machine, with no cloud required.
+              </p>
+            </div>
+            <div>
+              <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mx-auto mb-4">
+                <Heart size={20} className="text-white" />
+              </div>
+              <h3 className="font-semibold text-lg mb-2">Free forever</h3>
+              <p className="text-sm text-white/70 leading-relaxed">
+                No plans, no card limits, no upsells.
+              </p>
+            </div>
+            <div>
+              <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mx-auto mb-4">
+                <Lock size={20} className="text-white" />
+              </div>
+              <h3 className="font-semibold text-lg mb-2">Private by design</h3>
+              <p className="text-sm text-white/70 leading-relaxed">
+                Your boards never leave your server.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="px-6 py-24 bg-[#f4f2ee] text-center">
+        <h2 className="text-3xl md:text-4xl font-semibold text-[#2f3a45]" style={serif}>
+          Start organizing today
+        </h2>
+        <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <button
+            onClick={go('/register')}
+            className="text-base font-bold text-white bg-[#f4581c] hover:bg-[#e04e15] px-7 py-3.5 rounded transition-colors"
+          >
+            Sign up free
+          </button>
+          <button
+            onClick={go('/login')}
+            className="text-sm font-semibold text-[#4a545e] hover:text-[#2f3a45] transition-colors"
+          >
+            Log in
+          </button>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="px-6 py-12 bg-white border-t border-[#eceae5]">
+        <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-2.5">
+            <Logo size={26} />
+            <span className="font-semibold" style={serif}>Milaboard</span>
+          </div>
+          <p className="text-xs text-[#8a9199]">Self-hosted · Open ideas board</p>
+          <div className="flex items-center gap-6 text-xs text-[#8a9199]">
+            <button onClick={go('/login')} className="hover:text-[#4a545e] transition-colors">Log in</button>
+            <button onClick={go('/register')} className="hover:text-[#4a545e] transition-colors">Sign up</button>
+            <a href="#" className="hover:text-[#4a545e] transition-colors inline-flex items-center gap-1">
+              <Github size={13} /> GitHub
+            </a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
