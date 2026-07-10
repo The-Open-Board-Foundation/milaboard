@@ -26,7 +26,6 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
 
   const loadBoard = useCallback(async (boardId) => {
     hasLoadedBoardRef.current = false;
-    onBoardWillLoad?.();
 
     const pending = pendingSaveRef.current;
     if (pending && pending.items !== lastSavedItemsRef.current) {
@@ -41,6 +40,10 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
     try {
       const payload = await api.get(`/api/boards/${encodeURIComponent(boardId)}`);
       const loadedItems = payload.items || [];
+      // Reset selection/editing/context-menu/canvas transform now, right before
+      // swapping in the new board's items, so the old board never visibly jumps
+      // to the origin while the GET is in flight.
+      onBoardWillLoad?.();
       setItems(loadedItems);
       lastSavedItemsRef.current = loadedItems;
       setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
