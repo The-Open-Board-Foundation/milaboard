@@ -3,6 +3,7 @@ import {
   Bell, HelpCircle, Home, PenSquare, RotateCcw, RotateCw,
   Search, Settings, Smartphone
 } from 'lucide-react';
+import { DEFAULT_BOARD_COLOR } from '../lib/colors.js';
 
 export default function TopBar({
   breadcrumbs,
@@ -41,7 +42,7 @@ export default function TopBar({
               >
                 <span
                   className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${crumb.id === 'home' ? 'bg-[#e5e5e5] text-[#303030]' : 'text-black/70'}`}
-                  style={crumb.id === 'home' ? undefined : { backgroundColor: crumb.color || '#dc9393' }}
+                  style={crumb.id === 'home' ? undefined : { backgroundColor: crumb.color || DEFAULT_BOARD_COLOR }}
                 >
                   <Icon size={13} fill="currentColor" />
                 </span>

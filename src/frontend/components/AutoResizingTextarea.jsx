@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 
-export const AutoResizingTextarea = ({ value, onChange, onBlur }) => {
+// Auto-growing textarea used for editing note text. Pass `compact` for the
+// smaller padding/rows used by cards nested inside a column.
+export const AutoResizingTextarea = ({ value, onChange, onBlur, compact = false }) => {
   const ref = useRef(null);
 
   const resize = () => {
@@ -17,12 +19,14 @@ export const AutoResizingTextarea = ({ value, onChange, onBlur }) => {
     <textarea
       ref={ref}
       autoFocus
-      className="w-full resize-none outline-none text-[#d6d6d6] text-sm overflow-hidden bg-transparent block p-4 select-text placeholder:text-[#777]"
-      style={{ minHeight: '100%' }}
+      rows={compact ? 1 : undefined}
+      className={`w-full resize-none outline-none text-sm overflow-hidden bg-transparent block select-text ${compact ? 'p-3 placeholder:opacity-60' : 'p-4 placeholder:text-[var(--mila-card-placeholder)]'}`}
+      style={compact ? { color: 'var(--mila-column-card-text)' } : { minHeight: '100%', color: 'var(--mila-card-text)' }}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
       onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={compact ? (event) => event.stopPropagation() : undefined}
       placeholder="Start typing..."
     />
   );

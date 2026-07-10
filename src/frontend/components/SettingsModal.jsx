@@ -72,7 +72,7 @@ const DEFAULT_PRIVACY = {
 
 const DEFAULT_APPEARANCE = {
   interfaceSize: 'large',
-  milaboardHeadings: true
+  stylizedHeadings: true
 };
 
 const withDefaults = (defaults, source = {}) => (
@@ -827,12 +827,12 @@ export default function SettingsModal({
 
           <div className="mt-[29px] flex items-center justify-between">
             <div>
-              <div className="text-[15px] font-bold text-label">Display headings in the Milaboard font</div>
-              <div className="mt-[8px] text-[13px] text-body">Disabling this will make Milaboard work better in some languages</div>
+              <div className="text-[15px] font-bold text-label">Display headings in the stylized font</div>
+              <div className="mt-[8px] text-[13px] text-body">Disabling this will make the app work better in some languages</div>
             </div>
             <Toggle
-              checked={appearance.milaboardHeadings}
-              onChange={(value) => updateUserSetting('milaboardHeadings', value)}
+              checked={appearance.stylizedHeadings}
+              onChange={(value) => updateUserSetting('stylizedHeadings', value)}
               variant="green"
             />
           </div>
@@ -865,7 +865,7 @@ export default function SettingsModal({
           <div className="mt-[30px] flex items-center justify-between">
             <div>
               <div className="text-[15px] font-bold text-label">Match system theme</div>
-              <div className="mt-[8px] text-[13px] text-body">Milaboard will choose the theme that matches your operating system</div>
+              <div className="mt-[8px] text-[13px] text-body">This will choose the theme that matches your operating system</div>
             </div>
             <Toggle
               checked={systemTheme}

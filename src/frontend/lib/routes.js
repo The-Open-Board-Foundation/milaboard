@@ -15,14 +15,8 @@ export const settingsTabToPath = {
 };
 
 const settingsPathToTab = {
-  '/account/settings': 'account',
-  '/account/notifications': 'emails',
-  '/account/appearance': 'appearance',
-  '/account/interface': 'appearance',
-  '/account/preferences': 'preferences',
-  '/account/localization': 'localization',
-  '/account/toolbar': 'toolbar',
-  '/account/privacy': 'privacy'
+  ...Object.fromEntries(Object.entries(settingsTabToPath).map(([tab, path]) => [path, tab])),
+  '/account/appearance': 'appearance'
 };
 
 export const getSettingsTabFromPath = () => settingsPathToTab[window.location.pathname] || null;
@@ -42,8 +36,10 @@ export const getBoardPathForId = (boardId, title, homeBoardId) => (
     : `/${encodeURIComponent(boardId)}/${slugifyBoardTitle(title)}`
 );
 
+const LEGACY_WORKSPACE_BOARD_PATTERN = new RegExp(`^${LEGACY_WORKSPACE_PREFIX}/boards/([^/]+)`);
+
 export const getBoardIdFromPath = () => {
-  const workspaceBoardMatch = window.location.pathname.match(/^\/1OUO5O1C3485ek\/boards\/([^/]+)/);
+  const workspaceBoardMatch = window.location.pathname.match(LEGACY_WORKSPACE_BOARD_PATTERN);
   if (workspaceBoardMatch) return decodeURIComponent(workspaceBoardMatch[1]);
   if (window.location.pathname === `${LEGACY_WORKSPACE_PREFIX}/home`) return 'home';
 

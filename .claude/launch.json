@@ -5,7 +5,8 @@
       "name": "backend",
       "runtimeExecutable": "bun",
       "runtimeArgs": ["run", "dev:backend"],
-      "port": 4000
+      "port": 4000,
+      "autoPort": true
     },
     {
       "name": "frontend",

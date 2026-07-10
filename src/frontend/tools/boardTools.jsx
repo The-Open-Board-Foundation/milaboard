@@ -3,6 +3,25 @@ import { ArrowUpRight, Folder, Gamepad2, LayoutTemplate, Pen, PenSquare, Rows3, 
 import { AutoResizingTextarea } from '../components/AutoResizingTextarea.jsx';
 import { GRID_SIZE } from '../lib/grid.js';
 import { getBoxIntersection } from '../lib/geometry.js';
+import { getAdaptiveColor, DEFAULT_BOARD_COLOR } from '../lib/colors.js';
+
+// Icons for the built-in board accent choices, shared by BoardNodeTool and any
+// other renderer that needs to map a board's `icon` field to a lucide icon.
+const boardCardIcons = { folder: Folder, gamepad: Gamepad2, layout: LayoutTemplate, pen: PenSquare };
+
+// Small drag handle rendered in the bottom-right corner of resizable cards.
+const ResizeGrabber = ({ cursorClass, onPointerDown }) => (
+  <div
+    className={`absolute bottom-0 right-0 w-6 h-6 ${cursorClass} flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-200 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto`}
+    onPointerDown={onPointerDown}
+  >
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <line x1="12" y1="0" x2="0" y2="12" />
+      <line x1="12" y1="4" x2="4" y2="12" />
+      <line x1="12" y1="8" x2="8" y2="12" />
+    </svg>
+  </div>
+);
 
 const LinkButton = ({ onPointerDown, item }) => {
   const [isHovered, setIsHovered] = useState(false);
@@ -51,7 +70,7 @@ class BoardNodeTool extends BoardTool {
   }
 
   getInitialData() {
-    return { color: '#dc9393', label: 'Test Board', icon: 'pen', width: 120, height: 120 };
+    return { color: DEFAULT_BOARD_COLOR, label: 'Test Board', icon: 'pen', width: 120, height: 120 };
   }
 
   onDoubleClick(item, ctx) {
@@ -61,12 +80,7 @@ class BoardNodeTool extends BoardTool {
   render(item, ctx) {
     const { isSelected, onLinkStart } = ctx;
     const childCount = ctx.childCount ?? item.data.cards ?? 0;
-    const Icon = {
-      folder: Folder,
-      gamepad: Gamepad2,
-      layout: LayoutTemplate,
-      pen: PenSquare
-    }[item.data.icon || 'pen'] || PenSquare;
+    const Icon = boardCardIcons[item.data.icon || 'pen'] || PenSquare;
 
     return (
       <div
@@ -132,50 +146,12 @@ class NoteTool extends BoardTool {
 
         {/* Custom Resize Grabber */}
         {!isEditing && (
-          <div
-            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-200 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
-            onPointerDown={(e) => onResizeStart(e, item)}
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <line x1="12" y1="0" x2="0" y2="12" />
-              <line x1="12" y1="4" x2="4" y2="12" />
-              <line x1="12" y1="8" x2="8" y2="12" />
-            </svg>
-          </div>
+          <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />
         )}
       </div>
     );
   }
 }
-
-// Compact auto-growing textarea for cards nested inside a column
-const CardTextarea = ({ value, onChange, onBlur }) => {
-  const ref = useRef(null);
-
-  useEffect(() => {
-    if (!ref.current) return;
-    ref.current.style.height = 'auto';
-    ref.current.style.height = `${ref.current.scrollHeight}px`;
-  }, [value]);
-
-  return (
-    <textarea
-      ref={ref}
-      autoFocus
-      rows={1}
-      className="w-full resize-none outline-none text-sm overflow-hidden bg-transparent block p-3 select-text placeholder:opacity-60"
-      style={{ color: 'var(--mila-column-card-text)' }}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={onBlur}
-      onPointerDown={(event) => event.stopPropagation()}
-      onDoubleClick={(event) => event.stopPropagation()}
-      placeholder="Start typing..."
-    />
-  );
-};
-
-const boardCardIcons = { folder: Folder, gamepad: Gamepad2, layout: LayoutTemplate, pen: PenSquare };
 
 const ColumnCard = ({ item, ctx }) => {
   const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, openBoard, childCounts, theme } = ctx;
@@ -209,7 +185,7 @@ const ColumnCard = ({ item, ctx }) => {
         >
           <span
             className="w-14 h-14 rounded-xl shrink-0 shadow-sm"
-            style={{ backgroundColor: data.color || '#dc9393' }}
+            style={{ backgroundColor: data.color || DEFAULT_BOARD_COLOR }}
           />
           <span className="min-w-0">
             <span className="block text-base font-semibold truncate" style={{ color: 'var(--mila-column-title)' }}>{data.label || 'Board'}</span>
@@ -222,7 +198,6 @@ const ColumnCard = ({ item, ctx }) => {
     if (type === 'draw') {
       const w = data.originalWidth || data.width || 100;
       const h = data.originalHeight || data.height || 100;
-      const adaptive = (c) => (c === '#334155' || !c) ? (theme === 'dark' ? '#d4d4d8' : '#334155') : c;
       return (
         <div className="p-2 select-none">
           <svg className="w-full pointer-events-none" viewBox={`0 0 ${w} ${h}`} style={{ aspectRatio: `${w} / ${h}` }} preserveAspectRatio="xMidYMid meet">
@@ -231,7 +206,7 @@ const ColumnCard = ({ item, ctx }) => {
                 key={s.id}
                 points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
                 fill="none"
-                stroke={adaptive(s.color)}
+                stroke={getAdaptiveColor(s.color, theme)}
                 strokeWidth={s.size || 4}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -245,7 +220,8 @@ const ColumnCard = ({ item, ctx }) => {
     // Notes (and anything unrecognized) render as editable text
     if (editingCardId === card.id) {
       return (
-        <CardTextarea
+        <AutoResizingTextarea
+          compact
           value={data.text || ''}
           onChange={(val) => updateCards(cards.map(c => c.id === card.id ? { id: c.id, type: 'note', data: { ...data, text: val } } : c))}
           onBlur={() => setEditingCardId(null)}
@@ -317,7 +293,7 @@ const ColumnCard = ({ item, ctx }) => {
                   : 'shadow-sm rounded-[2px]'
               }`}
               style={isBoard
-                ? { minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }
+                ? undefined
                 : { backgroundColor: 'var(--mila-column-card-bg)', borderColor: 'var(--mila-column-card-border)', borderWidth: 1, borderStyle: 'solid', minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }
               }
               onPointerDown={(e) => onCardDragStart && onCardDragStart(e, item, card)}
@@ -334,16 +310,7 @@ const ColumnCard = ({ item, ctx }) => {
 
       {/* Width Resize Grabber (height is content-driven) */}
       {!isEditing && (
-        <div
-          className="absolute bottom-0 right-0 w-6 h-6 cursor-ew-resize flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-200 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
-          onPointerDown={(e) => onResizeStart(e, item)}
-        >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-            <line x1="12" y1="0" x2="0" y2="12" />
-            <line x1="12" y1="4" x2="4" y2="12" />
-            <line x1="12" y1="8" x2="8" y2="12" />
-          </svg>
-        </div>
+        <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e) => onResizeStart(e, item)} />
       )}
     </div>
   );
@@ -405,11 +372,6 @@ class DrawTool extends BoardTool {
     const scaleX = item.data.width / item.data.originalWidth;
     const scaleY = item.data.height / item.data.originalHeight;
 
-    const getAdaptiveColor = (c) => {
-      if (c === '#334155' || !c) return theme === 'dark' ? '#d4d4d8' : '#334155';
-      return c;
-    };
-
     return (
       <div
         className={`relative transition-all pointer-events-none ${isSelected ? 'border-2 border-white shadow-lg bg-blue-50/30 dark:bg-blue-950/20' : 'border-2 border-transparent'}`}
@@ -421,7 +383,7 @@ class DrawTool extends BoardTool {
               key={s.id}
               points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
               fill="none"
-              stroke={getAdaptiveColor(s.color)}
+              stroke={getAdaptiveColor(s.color, theme)}
               strokeWidth={(s.size || 4) / Math.max(scaleX, scaleY)}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -435,16 +397,7 @@ class DrawTool extends BoardTool {
         )}
 
         {!drawingMode && (
-          <div
-            className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-200 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto"
-            onPointerDown={(e) => onResizeStart(e, item)}
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <line x1="12" y1="0" x2="0" y2="12" />
-              <line x1="12" y1="4" x2="4" y2="12" />
-              <line x1="12" y1="8" x2="8" y2="12" />
-            </svg>
-          </div>
+          <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />
         )}
       </div>
     );

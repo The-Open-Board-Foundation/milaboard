@@ -1,6 +1,10 @@
 import { existsSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { Database } from 'bun:sqlite';
+import { createId } from '../shared/id.js';
+
+// Default board node accent color used whenever a board has no explicit color set.
+const DEFAULT_BOARD_COLOR = '#dc9393';
 
 const port = Number(Bun.env.PORT || 4000);
 const isProduction = Bun.env.NODE_ENV === 'production';
@@ -127,32 +131,34 @@ const parseCookies = (cookieHeader) => {
 
 const SESSION_DAYS = 30;
 
-const MILABOARD_ID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-
-const createBoardId = (length = 14) => {
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => MILABOARD_ID_ALPHABET[byte % MILABOARD_ID_ALPHABET.length]).join('');
-};
-
 // Every account gets its own home board id (backfilled here for accounts that
 // predate the column). Internally the root board is still stored as 'home'
 // per user — this id is the public alias used in URLs.
 const ensureHomeBoardId = (userId) => {
   const row = db.query('SELECT home_board_id FROM users WHERE id = ? LIMIT 1').get(userId);
   if (row?.home_board_id) return row.home_board_id;
-  const homeBoardId = createBoardId();
+  const homeBoardId = createId();
   db.query('UPDATE users SET home_board_id = ? WHERE id = ?').run(homeBoardId, userId);
   return homeBoardId;
 };
 
-const makeSessionCookie = (token) => {
-  const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toUTCString();
-  return `session=${token}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires}`;
-};
+// Single source of truth for how long a session lives, in both the DB row
+// and the cookie's Expires attribute.
+const sessionExpiryDate = () => new Date(Date.now() + SESSION_DAYS * 86_400_000);
+
+const makeSessionCookie = (token, expires) =>
+  `session=${token}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires.toUTCString()}`;
 
 const clearSessionCookie = () =>
   `session=; HttpOnly; SameSite=Lax; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+
+// Creates a session row for `userId` and returns the token + Set-Cookie value.
+const createSession = (userId) => {
+  const token = crypto.randomUUID();
+  const expires = sessionExpiryDate();
+  db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires.toISOString());
+  return { token, cookie: makeSessionCookie(token, expires) };
+};
 
 // ---------------------------------------------------------------------------
 // Auth helpers
@@ -174,12 +180,6 @@ const getSessionUser = (request) => {
     .get(token);
 
   return row || null;
-};
-
-const requireAuth = (request) => {
-  const user = getSessionUser(request);
-  if (!user) return null;
-  return user;
 };
 
 // ---------------------------------------------------------------------------
@@ -227,14 +227,14 @@ const getBreadcrumbs = (boardId, userId) => {
     crumbs.splice(1, 0, {
       id: row.id,
       title: data.label || 'Board',
-      color: data.color || '#dc9393',
+      color: data.color || DEFAULT_BOARD_COLOR,
       icon: data.icon || 'pen'
     });
     currentId = row.parent_board_id;
   }
 
   if (boardId !== 'home' && crumbs[crumbs.length - 1]?.id !== boardId) {
-    crumbs.push({ id: boardId, title: getBoardTitle(boardId, userId), color: '#dc9393', icon: 'pen' });
+    crumbs.push({ id: boardId, title: getBoardTitle(boardId, userId), color: DEFAULT_BOARD_COLOR, icon: 'pen' });
   }
 
   return crumbs;
@@ -338,7 +338,7 @@ Bun.serve({
 
     // POST /api/auth/verify-password
     if (url.pathname === '/api/auth/verify-password' && request.method === 'POST') {
-      const sessionUser = requireAuth(request);
+      const sessionUser = getSessionUser(request);
       if (!sessionUser) return json({ error: 'Unauthorized' }, 401);
 
       const body = await readJson(request);
@@ -383,17 +383,15 @@ Bun.serve({
 
       const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 });
       const userId = crypto.randomUUID();
-      const homeBoardId = createBoardId();
+      const homeBoardId = createId();
       db.query('INSERT INTO users (id, username, password_hash, home_board_id) VALUES (?, ?, ?, ?)').run(userId, username, hash, homeBoardId);
 
       // Claim any un-owned board items (migration for existing data)
       db.query(`UPDATE board_items SET user_id = ? WHERE user_id IS NULL`).run(userId);
 
-      const token = crypto.randomUUID();
-      const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
-      db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires);
+      const { cookie } = createSession(userId);
 
-      return jsonWithCookie({ ok: true, username, homeBoardId }, makeSessionCookie(token), 201);
+      return jsonWithCookie({ ok: true, username, homeBoardId }, cookie, 201);
     }
 
     // POST /api/auth/login
@@ -419,15 +417,13 @@ Bun.serve({
         return json({ error: 'Invalid username or password.' }, 401);
       }
 
-      const token = crypto.randomUUID();
-      const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
-      db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(token, user.id, expires);
+      const { cookie } = createSession(user.id);
 
       return jsonWithCookie({
         ok: true,
         username: user.username,
         homeBoardId: user.home_board_id || ensureHomeBoardId(user.id)
-      }, makeSessionCookie(token));
+      }, cookie);
     }
 
     // POST /api/auth/logout
@@ -445,7 +441,7 @@ Bun.serve({
     const boardMatch = url.pathname.match(/^\/api\/boards\/([^/]+)$/);
 
     if (boardMatch) {
-      const user = requireAuth(request);
+      const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
       const { user_id: userId } = user;
       const homeBoardId = user.home_board_id || ensureHomeBoardId(userId);

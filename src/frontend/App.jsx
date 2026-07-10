@@ -12,6 +12,7 @@ import { useTheme } from './hooks/useTheme.js';
 import { useBoardData } from './hooks/useBoardData.js';
 import { useLocalStorageState } from './hooks/useLocalStorageState.js';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
+import { getAdaptiveColor, DEFAULT_BOARD_COLOR } from './lib/colors.js';
 import {
   LEGACY_WORKSPACE_PREFIX,
   getBoardIdFromPath,
@@ -20,6 +21,7 @@ import {
   settingsTabToPath
 } from './lib/routes.js';
 import { tools, toolRegistry, resolveDropSpec } from './tools/registry.jsx';
+import { createId } from '../shared/id.js';
 
 const keepRenderableArrows = (items) => {
   const itemIds = new Set(items.map((item) => item.id));
@@ -31,21 +33,13 @@ const keepRenderableArrows = (items) => {
   });
 };
 
-const MILABOARD_ID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-
-const createMilaboardId = (length = 14) => {
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => MILABOARD_ID_ALPHABET[byte % MILABOARD_ID_ALPHABET.length]).join('');
-};
-
 const boardIconOptions = [
   { value: 'pen', label: 'Sketch', icon: PenSquare },
   { value: 'folder', label: 'Folder', icon: Folder },
   { value: 'layout', label: 'Board', icon: LayoutTemplate },
   { value: 'gamepad', label: 'Game', icon: Gamepad2 }
 ];
-const boardColorOptions = ['#dc9393', '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
+const boardColorOptions = [DEFAULT_BOARD_COLOR, '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
 
 export default function App() {
   const { authState, setAuthState, logout } = useAuth();
@@ -54,10 +48,7 @@ export default function App() {
   // resolves it back to that account's root board.
   const homeBoardId = authState?.homeBoardId;
 
-  const getAdaptiveColor = (c) => {
-    if (c === '#334155' || !c) return theme === 'dark' ? '#d4d4d8' : '#334155';
-    return c;
-  };
+  const adapt = (c) => getAdaptiveColor(c, theme);
 
   const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 });
   const [isDraggingOverTrash, setIsDraggingOverTrash] = useState(false);
@@ -138,6 +129,36 @@ export default function App() {
   const stateRef = useRef({ items, selectedItemIds, drawingMode, gridSize });
   const lastBoardPathRef = useRef(getSettingsTabFromPath() ? null : window.location.pathname);
 
+  // Converts a pointer/client-space coordinate into board world space, undoing
+  // the current pan/zoom transform.
+  const toWorld = (e) => {
+    const rect = boardRef.current.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left - transform.x) / transform.scale,
+      y: (e.clientY - rect.top - transform.y) / transform.scale
+    };
+  };
+
+  // An item's effective on-board size, falling back to the standard 5-grid-cell default.
+  const getItemSize = (item) => ({
+    w: item.data.width || gridSize * 5,
+    h: item.data.height || gridSize * 5
+  });
+
+  // Topmost item whose bounding box contains (worldX, worldY) and passes `predicate`.
+  const findItemAt = (worldX, worldY, predicate) => items.slice().reverse().find(i => {
+    if (!predicate(i)) return false;
+    const { w, h } = getItemSize(i);
+    return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
+  });
+
+  // Removes the given items (and any arrows left dangling by their removal), clearing selection.
+  const deleteItems = (ids) => {
+    const idSet = new Set(ids);
+    setItems(prev => keepRenderableArrows(prev.filter(i => !idSet.has(i.id))));
+    setSelectedItemIds([]);
+  };
+
   // Normalize the URL once the session (and its home board id) is known.
   // Legacy shared-prefix URLs are rewritten to the account's own home path.
   useEffect(() => {
@@ -169,11 +190,7 @@ export default function App() {
       const { items: currentItems, selectedItemIds: currentSelected, gridSize: currentGridSize } = stateRef.current;
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        setItems(prev => {
-          const remaining = prev.filter(i => !currentSelected.includes(i.id));
-          return keepRenderableArrows(remaining);
-        });
-        setSelectedItemIds([]);
+        deleteItems(currentSelected);
         setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
       }
 
@@ -184,14 +201,13 @@ export default function App() {
         }
         if (e.key === 'v' || e.key === 'V') {
           if (!clipboardRef.current || clipboardRef.current.length === 0) return;
-          const currentSize = currentGridSize || 24;
           setItems(prev => {
             let newItems = [...prev];
             let newIds = [];
             clipboardRef.current.forEach(itemToPaste => {
-              const newItem = { ...itemToPaste, id: createMilaboardId() };
-              newItem.x = itemToPaste.x + currentSize;
-              newItem.y = itemToPaste.y + currentSize;
+              const newItem = { ...itemToPaste, id: createId() };
+              newItem.x = itemToPaste.x + currentGridSize;
+              newItem.y = itemToPaste.y + currentGridSize;
               newItems.push(newItem);
               newIds.push(newItem.id);
             });
@@ -379,7 +395,7 @@ export default function App() {
         } : i));
       } else {
         const newItem = {
-          id: createMilaboardId(), type: 'draw', x: minX, y: minY,
+          id: createId(), type: 'draw', x: minX, y: minY,
           data: { strokes: normalizedStrokes, width: w, height: h, originalWidth: w, originalHeight: h }
         };
         setItems(prev => [...prev, newItem]);
@@ -397,16 +413,14 @@ export default function App() {
     };
     window.addEventListener('keydown', handleDrawKeys);
     return () => window.removeEventListener('keydown', handleDrawKeys);
-  }, [drawingMode, items]);
+  }, [drawingMode]);
 
 
   // --- POINTER INTERACTIONS ---
   const handlePointerDown = (e) => {
     if (e.button !== 0 && e.button !== 1) return;
 
-    const rect = boardRef.current.getBoundingClientRect();
-    const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
-    const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+    const { x: worldX, y: worldY } = toWorld(e);
 
     if (drawingMode) {
       if (e.button !== 0) return;
@@ -459,7 +473,10 @@ export default function App() {
 
     const draggedItemsData = items
       .filter(i => dragIds.includes(i.id))
-      .map(i => ({ id: i.id, startX: i.x, startY: i.y, width: i.data.width || gridSize * 5, height: i.data.height || gridSize * 5 }));
+      .map(i => {
+        const { w, h } = getItemSize(i);
+        return { id: i.id, startX: i.x, startY: i.y, width: w, height: h };
+      });
 
     dragState.current = {
       type: 'drag',
@@ -481,13 +498,14 @@ export default function App() {
   const handleResizePointerDown = (e, item) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    const { w, h } = getItemSize(item);
     dragState.current = {
       type: 'resize',
       itemId: item.id,
       startX: e.clientX,
       startY: e.clientY,
-      startWidth: item.data.width || 288,
-      startHeight: item.data.height || 96
+      startWidth: w,
+      startHeight: h
     };
     setCursorMode('nwse-resize');
   };
@@ -502,11 +520,10 @@ export default function App() {
       // The link drag still works through normal bubbling if pointer capture is unavailable.
     }
 
-    const cx = item.x + (item.data.width || gridSize * 5) / 2;
-    const cy = item.y + (item.data.height || gridSize * 5) / 2;
-    const rect = boardRef.current.getBoundingClientRect();
-    const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
-    const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+    const { w, h } = getItemSize(item);
+    const cx = item.x + w / 2;
+    const cy = item.y + h / 2;
+    const { x: worldX, y: worldY } = toWorld(e);
 
     if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', `M ${cx},${cy} L ${worldX},${worldY}`);
   };
@@ -556,9 +573,7 @@ export default function App() {
 
     const dxWorld = (e.clientX - activeDrag.startX) / transform.scale;
     const dyWorld = (e.clientY - activeDrag.startY) / transform.scale;
-    const rect = boardRef.current.getBoundingClientRect();
-    const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
-    const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+    const { x: worldX, y: worldY } = toWorld(e);
 
     if (activeDrag.type === 'drawing') {
       livePointsRef.current.push({ x: worldX, y: worldY });
@@ -574,9 +589,8 @@ export default function App() {
       if (Math.abs(e.clientX - activeDrag.startX) + Math.abs(e.clientY - activeDrag.startY) < 6) return;
       const card = activeDrag.card;
       const type = card.type || 'note';
-      const data = card.data || { text: card.text || '', width: 288, height: 96 };
-      const w = data.width || gridSize * 5;
-      const h = data.height || gridSize * 5;
+      const data = card.data || { ...toolRegistry.note.getInitialData(), text: card.text || '' };
+      const { w, h } = getItemSize({ data });
       const x = worldX - w / 2;
       const y = worldY - h / 2;
       setItems(prev => prev
@@ -614,8 +628,9 @@ export default function App() {
       if (liveLinkRef.current) {
         const startItem = items.find(i => i.id === activeDrag.startItemId);
         if (startItem) {
-          const cx = startItem.x + (startItem.data.width || gridSize * 5) / 2;
-          const cy = startItem.y + (startItem.data.height || gridSize * 5) / 2;
+          const { w, h } = getItemSize(startItem);
+          const cx = startItem.x + w / 2;
+          const cy = startItem.y + h / 2;
           liveLinkRef.current.setAttribute('d', `M ${cx},${cy} L ${worldX},${worldY}`);
         }
       }
@@ -682,12 +697,7 @@ export default function App() {
       // Highlight the column under the pointer that would absorb the dragged cards
       const draggedIds = new Set(activeDrag.items.map(d => d.id));
       const hasAbsorbable = items.some(i => draggedIds.has(i.id) && i.type !== 'column' && i.type !== 'arrow');
-      const hoverColumn = hasAbsorbable && items.slice().reverse().find(i => {
-        if (i.type !== 'column' || draggedIds.has(i.id)) return false;
-        const w = i.data.width || gridSize * 5;
-        const h = i.data.height || gridSize * 5;
-        return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
-      });
+      const hoverColumn = hasAbsorbable && findItemAt(worldX, worldY, i => i.type === 'column' && !draggedIds.has(i.id));
       setDropTargetColumnId(hoverColumn ? hoverColumn.id : null);
 
       setItems(prev => {
@@ -700,7 +710,7 @@ export default function App() {
           activeDrag.items.forEach(dragItemInfo => {
              const originalItem = newItems.find(i => i.id === dragItemInfo.id);
              if (!originalItem) return;
-             const duplicateId = createMilaboardId();
+             const duplicateId = createId();
              const duplicateItem = { ...originalItem, id: duplicateId };
              newItems.push(duplicateItem);
              newSelectedIds.push(duplicateId);
@@ -759,11 +769,7 @@ export default function App() {
     const activeDrag = dragState.current;
 
     if (activeDrag?.type === 'drag' && isDraggingOverTrash) {
-      setItems(prev => {
-        const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
-        return keepRenderableArrows(remaining);
-      });
-      setSelectedItemIds([]);
+      deleteItems(selectedItemIds);
       setIsDraggingOverTrash(false);
       setDropTargetColumnId(null);
       dragState.current = null;
@@ -774,20 +780,13 @@ export default function App() {
 
     // Dropping cards onto a column absorbs them
     if (activeDrag?.type === 'drag') {
-      const rect = boardRef.current.getBoundingClientRect();
-      const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
-      const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+      const { x: worldX, y: worldY } = toWorld(e);
 
       const draggedIds = new Set(activeDrag.items.map(i => i.id));
       // Any card type can live in a column except columns themselves and arrows
       const absorbable = items.filter(i => draggedIds.has(i.id) && i.type !== 'column' && i.type !== 'arrow');
 
-      const targetColumn = absorbable.length > 0 && items.slice().reverse().find(i => {
-        if (i.type !== 'column' || draggedIds.has(i.id)) return false;
-        const w = i.data.width || gridSize * 5;
-        const h = i.data.height || gridSize * 5;
-        return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
-      });
+      const targetColumn = absorbable.length > 0 && findItemAt(worldX, worldY, i => i.type === 'column' && !draggedIds.has(i.id));
 
       if (targetColumn) {
         const absorbedIds = new Set(absorbable.map(n => n.id));
@@ -804,19 +803,11 @@ export default function App() {
     }
 
     if (activeDrag?.type === 'linking') {
-      const rect = boardRef.current.getBoundingClientRect();
-      const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
-      const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+      const { x: worldX, y: worldY } = toWorld(e);
 
-      const targetItem = items.slice().reverse().find(i => {
-        if (i.id === activeDrag.startItemId) return false;
-        if (i.type === 'arrow') return false;
-        const w = i.data.width || gridSize * 5;
-        const h = i.data.height || gridSize * 5;
-        return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
-      });
+      const targetItem = findItemAt(worldX, worldY, i => i.id !== activeDrag.startItemId && i.type !== 'arrow');
 
-      const arrowId = createMilaboardId();
+      const arrowId = createId();
       setItems(prev => [...prev, {
         id: arrowId, type: 'arrow', x: 0, y: 0,
         data: {
@@ -838,16 +829,9 @@ export default function App() {
     }
 
     if (activeDrag?.type === 'anchor_arrow') {
-      const rect = boardRef.current.getBoundingClientRect();
-      const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
-      const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+      const { x: worldX, y: worldY } = toWorld(e);
 
-      const targetItem = items.slice().reverse().find(i => {
-        if (i.type === 'arrow') return false;
-        const w = i.data.width || gridSize * 5;
-        const h = i.data.height || gridSize * 5;
-        return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
-      });
+      const targetItem = findItemAt(worldX, worldY, i => i.type !== 'arrow');
 
       if (targetItem) {
         setItems(prev => prev.map(item => {
@@ -886,7 +870,7 @@ export default function App() {
         setDrawingMode(prev => ({
           ...prev,
           strokes: [...prev.strokes, {
-            id: createMilaboardId(), points: finalPoints, color: brushSettings.color, size: brushSettings.size
+            id: createId(), points: finalPoints, color: brushSettings.color, size: brushSettings.size
           }]
         }));
       }
@@ -928,9 +912,7 @@ export default function App() {
     const spec = resolveDropSpec(type);
     const ghost = document.getElementById(`ghost-${type}`) || document.getElementById(`ghost-${spec.type}`);
     if (ghost && toolRegistry[spec.type]) {
-      const toolData = toolRegistry[spec.type].getInitialData();
-      const w = toolData.width || gridSize * 5;
-      const h = toolData.height || gridSize * 5;
+      const { w, h } = getItemSize({ data: toolRegistry[spec.type].getInitialData() });
       e.dataTransfer.setDragImage(ghost, w / 2, h / 2);
     }
   };
@@ -944,19 +926,16 @@ export default function App() {
     const type = dropSpec.type;
     if (!toolRegistry[type]) return;
 
-    const rect = boardRef.current.getBoundingClientRect();
     const tool = toolRegistry[type];
     const initialData = { ...tool.getInitialData(), ...dropSpec.dataOverrides };
 
-    const itemWidth = initialData.width || gridSize * 5;
-    const itemHeight = initialData.height || gridSize * 5;
+    const { w: itemWidth, h: itemHeight } = getItemSize({ data: initialData });
 
-    const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
-    const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+    const { x: worldX, y: worldY } = toWorld(e);
 
     if (type === 'arrow') {
       const halfLength = gridSize * 2.5;
-      const arrowId = createMilaboardId();
+      const arrowId = createId();
       setDrawingMode(null);
       setItems(prev => [...prev, {
         id: arrowId,
@@ -977,14 +956,9 @@ export default function App() {
 
     // Dropping a sidebar tool onto a column adds it as a card instead
     if (type !== 'column') {
-      const targetColumn = items.slice().reverse().find(i => {
-        if (i.type !== 'column') return false;
-        const w = i.data.width || gridSize * 5;
-        const h = i.data.height || gridSize * 5;
-        return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
-      });
+      const targetColumn = findItemAt(worldX, worldY, i => i.type === 'column');
       if (targetColumn) {
-        const newCard = { id: createMilaboardId(), type, data: initialData };
+        const newCard = { id: createId(), type, data: initialData };
         setItems(prev => prev.map(i => i.id === targetColumn.id ? { ...i, data: { ...i.data, cards: [...(i.data.cards || []), newCard] } } : i));
         setSelectedItemIds([targetColumn.id]);
         return;
@@ -995,7 +969,7 @@ export default function App() {
     let rawY = snapToGrid(worldY - itemHeight / 2);
 
     setItems(prev => {
-      const newItem = { id: createMilaboardId(), type: type, x: rawX, y: rawY, data: initialData };
+      const newItem = { id: createId(), type: type, x: rawX, y: rawY, data: initialData };
       setSelectedItemIds([newItem.id]);
       return [...prev, newItem];
     });
@@ -1005,20 +979,17 @@ export default function App() {
     if (drawingMode) return;
     if (e.button !== 0) return;
 
-    const rect = boardRef.current.getBoundingClientRect();
-    const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
-    const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
+    const { x: worldX, y: worldY } = toWorld(e);
 
     const noteTool = toolRegistry['note'];
     if (!noteTool) return;
     const initialData = noteTool.getInitialData();
-    const itemWidth = initialData.width || 288;
-    const itemHeight = initialData.height || 96;
+    const { w: itemWidth, h: itemHeight } = getItemSize({ data: initialData });
 
     const targetX = snapToGrid(worldX - itemWidth / 2);
     const targetY = snapToGrid(worldY - itemHeight / 2);
 
-    const newNoteId = createMilaboardId();
+    const newNoteId = createId();
     const newNote = {
       id: newNoteId,
       type: 'note',
@@ -1034,13 +1005,8 @@ export default function App() {
 
   // --- CONTEXT MENU ACTIONS ---
   const getContextMenuWorldPoint = () => {
-    const rect = boardRef.current?.getBoundingClientRect();
-    if (!rect) return { x: 0, y: 0 };
-
-    return {
-      x: (contextMenu.x - rect.left - transform.x) / transform.scale,
-      y: (contextMenu.y - rect.top - transform.y) / transform.scale
-    };
+    if (!boardRef.current) return { x: 0, y: 0 };
+    return toWorld({ clientX: contextMenu.x, clientY: contextMenu.y });
   };
 
   const createItemFromContextMenu = (rawType, dataOverrides = {}) => {
@@ -1052,7 +1018,7 @@ export default function App() {
     const initialData = { ...tool.getInitialData(), ...spec.dataOverrides, ...dataOverrides };
     const itemWidth = initialData.width || gridSize * 5;
     const itemHeight = initialData.height || gridSize * 4;
-    const newItemId = createMilaboardId();
+    const newItemId = createId();
     const newItem = {
       id: newItemId,
       type: spec.type,
@@ -1071,7 +1037,7 @@ export default function App() {
     const point = getContextMenuWorldPoint();
     const startPoint = { x: snapToGrid(point.x - gridSize * 2), y: snapToGrid(point.y) };
     const endPoint = { x: snapToGrid(point.x + gridSize * 2), y: snapToGrid(point.y) };
-    const newItemId = createMilaboardId();
+    const newItemId = createId();
 
     setItems(prev => [...prev, {
       id: newItemId,
@@ -1112,7 +1078,7 @@ export default function App() {
       let newIds = [];
       const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id));
       itemsToDuplicate.forEach(item => {
-        const duplicatedItem = { ...item, id: createMilaboardId() };
+        const duplicatedItem = { ...item, id: createId() };
         duplicatedItem.x = item.x + gridSize;
         duplicatedItem.y = item.y + gridSize;
         newItems.push(duplicatedItem);
@@ -1125,8 +1091,7 @@ export default function App() {
   };
 
   const deleteSelection = () => {
-    setItems(prev => keepRenderableArrows(prev.filter(i => !selectedItemIds.includes(i.id))));
-    setSelectedItemIds([]);
+    deleteItems(selectedItemIds);
     closeContextMenu();
   };
 
@@ -1169,7 +1134,7 @@ export default function App() {
           setDrawingMode={setDrawingMode}
           brushSettings={brushSettings}
           setBrushSettings={setBrushSettings}
-          getAdaptiveColor={getAdaptiveColor}
+          getAdaptiveColor={adapt}
           onDiscard={discardDrawing}
           onSave={saveDrawing}
         />
@@ -1226,10 +1191,7 @@ export default function App() {
           selectedCount={selectedItemIds.length}
           isDraggingOverTrash={isDraggingOverTrash}
           onTrashClick={() => {
-            if (selectedItemIds.length > 0) {
-              setItems(prev => keepRenderableArrows(prev.filter(i => !selectedItemIds.includes(i.id))));
-              setSelectedItemIds([]);
-            }
+            if (selectedItemIds.length > 0) deleteItems(selectedItemIds);
           }}
           onPointerDown={() => { if (contextMenu.visible) closeContextMenu(); }}
         />
@@ -1246,15 +1208,8 @@ export default function App() {
           onDragOver={(e) => {
             e.preventDefault();
             // Highlight the column under a sidebar-tool drag too
-            const rect = boardRef.current.getBoundingClientRect();
-            const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
-            const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
-            const hoverColumn = items.slice().reverse().find(i => {
-              if (i.type !== 'column') return false;
-              const w = i.data.width || gridSize * 5;
-              const h = i.data.height || gridSize * 5;
-              return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
-            });
+            const { x: worldX, y: worldY } = toWorld(e);
+            const hoverColumn = findItemAt(worldX, worldY, i => i.type === 'column');
             setDropTargetColumnId(hoverColumn ? hoverColumn.id : null);
           }}
           onDragLeave={() => setDropTargetColumnId(null)}
@@ -1378,7 +1333,7 @@ export default function App() {
                     key={s.id}
                     points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
                     fill="none"
-                    stroke={getAdaptiveColor(s.color || '#334155')}
+                    stroke={adapt(s.color || '#334155')}
                     strokeWidth={s.size || 4}
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -1387,7 +1342,7 @@ export default function App() {
                 <polyline
                   ref={liveStrokeRef}
                   fill="none"
-                  stroke={getAdaptiveColor(brushSettings.color)}
+                  stroke={adapt(brushSettings.color)}
                   strokeWidth={brushSettings.size}
                   strokeLinecap="round"
                   strokeLinejoin="round"
