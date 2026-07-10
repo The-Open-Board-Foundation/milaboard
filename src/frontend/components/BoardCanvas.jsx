@@ -209,7 +209,7 @@ export default function BoardCanvas({
         {/* Marquee Selection Box */}
         {selectionBox && (
           <div
-            className="absolute border border-blue-500 bg-blue-500/10 pointer-events-none z-50"
+            className="absolute border border-neutral-400/60 bg-neutral-400/10 pointer-events-none z-50"
             style={{
               left: Math.min(selectionBox.startX, selectionBox.endX),
               top: Math.min(selectionBox.startY, selectionBox.endY),
