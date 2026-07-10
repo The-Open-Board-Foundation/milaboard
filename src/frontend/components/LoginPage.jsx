@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Lock, User, Eye, EyeOff, Loader2, ArrowRight, LogIn, UserPlus } from 'lucide-react';
+import { api } from '../lib/api.js';
 
 // Animated floating orbs for the background
 const FloatingOrb = ({ className }) => (
@@ -28,22 +29,10 @@ export default function LoginPage({ onLogin }) {
     const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
 
     try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password }),
-        credentials: 'same-origin',
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.error || 'Something went wrong. Please try again.');
-      } else {
-        onLogin({ username: data.username });
-      }
-    } catch {
-      setError('Cannot reach the server. Please check your connection.');
+      const data = await api.post(endpoint, { username: username.trim(), password });
+      onLogin({ username: data.username, homeBoardId: data.homeBoardId });
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }

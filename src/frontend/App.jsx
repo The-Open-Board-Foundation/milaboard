@@ -1,17 +1,25 @@
 import React, { useState, useRef, useEffect, useCallback, useReducer } from 'react';
-import { 
-  Pen, Eraser,
-  Trash2, Copy, BringToFront, SendToBack, ChevronRight, Layers, ArrowUpRight,
-  Home, Palette, Folder, Gamepad2, LayoutTemplate, PenSquare,
-  Sun, Moon, Settings, Loader2, Menu, Link2, ListChecks, MessageSquare,
-  Table2, Image as ImageIcon, FileUp, Pencil, Grid2X2, PanelTop,
-  RotateCcw, RotateCw, Smartphone, HelpCircle, Search, Bell, Check,
-  MoreHorizontal, FileText, Music, MapPinned, Video, Heading1, Brush
-} from 'lucide-react';
+import { Folder, Gamepad2, LayoutTemplate, Loader2, PenSquare } from 'lucide-react';
 import SettingsModal from './components/SettingsModal.jsx';
 import LoginPage from './components/LoginPage.jsx';
+import TopBar from './components/TopBar.jsx';
+import AccountMenu from './components/AccountMenu.jsx';
+import Sidebar from './components/Sidebar.jsx';
+import DrawingToolbar from './components/DrawingToolbar.jsx';
+import BoardContextMenu from './components/BoardContextMenu.jsx';
+import { useAuth } from './hooks/useAuth.js';
+import { useTheme } from './hooks/useTheme.js';
+import { useBoardData } from './hooks/useBoardData.js';
+import { useLocalStorageState } from './hooks/useLocalStorageState.js';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
-import { tools, toolRegistry } from './tools/registry.jsx';
+import {
+  LEGACY_WORKSPACE_PREFIX,
+  getBoardIdFromPath,
+  getBoardPathForId,
+  getSettingsTabFromPath,
+  settingsTabToPath
+} from './lib/routes.js';
+import { tools, toolRegistry, resolveDropSpec } from './tools/registry.jsx';
 
 const keepRenderableArrows = (items) => {
   const itemIds = new Set(items.map((item) => item.id));
@@ -31,112 +39,20 @@ const createMilaboardId = (length = 14) => {
   return Array.from(bytes, (byte) => MILABOARD_ID_ALPHABET[byte % MILABOARD_ID_ALPHABET.length]).join('');
 };
 
-const settingsTabToPath = {
-  account: '/account/settings',
-  emails: '/account/notifications',
-  appearance: '/account/interface',
-  preferences: '/account/preferences',
-  localization: '/account/localization',
-  toolbar: '/account/toolbar',
-  privacy: '/account/privacy'
-};
-
-const settingsPathToTab = {
-  '/account/settings': 'account',
-  '/account/notifications': 'emails',
-  '/account/appearance': 'appearance',
-  '/account/interface': 'appearance',
-  '/account/preferences': 'preferences',
-  '/account/localization': 'localization',
-  '/account/toolbar': 'toolbar',
-  '/account/privacy': 'privacy'
-};
-
-const getSettingsTabFromPath = () => settingsPathToTab[window.location.pathname] || null;
-
-const WORKSPACE_PATH_PREFIX = '/1OUO5O1C3485ek';
-
-const slugifyBoardTitle = (title) => {
-  const slug = String(title || 'board')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return slug || 'board';
-};
-
-const getBoardPathForId = (boardId, title) => (
-  boardId === 'home'
-    ? `${WORKSPACE_PATH_PREFIX}/home`
-    : `/${encodeURIComponent(boardId)}/${slugifyBoardTitle(title)}`
-);
+const boardIconOptions = [
+  { value: 'pen', label: 'Sketch', icon: PenSquare },
+  { value: 'folder', label: 'Folder', icon: Folder },
+  { value: 'layout', label: 'Board', icon: LayoutTemplate },
+  { value: 'gamepad', label: 'Game', icon: Gamepad2 }
+];
+const boardColorOptions = ['#dc9393', '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
 
 export default function App() {
-  const getBoardIdFromPath = () => {
-    const workspaceBoardMatch = window.location.pathname.match(/^\/1OUO5O1C3485ek\/boards\/([^/]+)/);
-    if (workspaceBoardMatch) return decodeURIComponent(workspaceBoardMatch[1]);
-    if (window.location.pathname === `${WORKSPACE_PATH_PREFIX}/home`) return 'home';
-
-    const legacyBoardMatch = window.location.pathname.match(/^\/boards\/([^/]+)/);
-    if (legacyBoardMatch) return decodeURIComponent(legacyBoardMatch[1]);
-
-    const boardSlugMatch = window.location.pathname.match(/^\/([^/]+)\/([^/]+)/);
-    if (boardSlugMatch && boardSlugMatch[1] !== 'account') return decodeURIComponent(boardSlugMatch[1]);
-
-    return 'home';
-  };
-
-  // authState: null = checking, false = not logged in, { username } = logged in
-  const [authState, setAuthState] = useState(null);
-
-  useEffect(() => {
-    fetch('/api/auth/me', { credentials: 'same-origin' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setAuthState(data ? { username: data.username } : false))
-      .catch(() => setAuthState(false));
-  }, []);
-
-  const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-    // Full page reload clears all React state, preventing stale board data
-    // from one account bleeding into the next session.
-    window.location.href = '/';
-  };
-
-  const [themeMode, setThemeMode] = useState(() => {
-    const saved = localStorage.getItem('theme_mode');
-    return saved || 'system';
-  });
-
-  const [theme, setTheme] = useState(() => {
-    if (themeMode === 'system') {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    return themeMode;
-  });
-
-  useEffect(() => {
-    if (themeMode === 'system') {
-      const mq = window.matchMedia('(prefers-color-scheme: dark)');
-      setTheme(mq.matches ? 'dark' : 'light');
-      const handler = (e) => setTheme(e.matches ? 'dark' : 'light');
-      mq.addEventListener('change', handler);
-      return () => mq.removeEventListener('change', handler);
-    } else {
-      setTheme(themeMode);
-    }
-  }, [themeMode]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.add('theme-transition');
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
-    localStorage.setItem('theme_mode', themeMode);
-  }, [theme, themeMode]);
+  const { authState, setAuthState, logout } = useAuth();
+  const { theme, themeMode, setThemeMode } = useTheme();
+  // Each account has its own public home board id (used in URLs); the server
+  // resolves it back to that account's root board.
+  const homeBoardId = authState?.homeBoardId;
 
   const getAdaptiveColor = (c) => {
     if (c === '#334155' || !c) return theme === 'dark' ? '#d4d4d8' : '#334155';
@@ -148,66 +64,62 @@ export default function App() {
   const [dropTargetColumnId, setDropTargetColumnId] = useState(null);
   // dragState is a ref, so renders that read it (isBeingDragged) need a kick when a drag ends
   const [, bumpDragRender] = useReducer(c => c + 1, 0);
-  
-  const [currentBoardId, setCurrentBoardId] = useState(getBoardIdFromPath);
-  const [breadcrumbs, setBreadcrumbs] = useState([{ id: 'home', title: 'Home', color: null, icon: 'home' }]);
-  const [childCounts, setChildCounts] = useState({});
-  const [items, setItems] = useState([]);
-  
+
   // Selection & Interaction States
   const [selectedItemIds, setSelectedItemIds] = useState([]);
   const [selectionBox, setSelectionBox] = useState(null); // Marquee Box
   const [editingItemId, setEditingItemId] = useState(null);
-  
+
   // Drawing Tool State
   const [drawingMode, setDrawingMode] = useState(null); // null OR { tool: 'pen'|'eraser', itemId, strokes }
   const [brushSettings, setBrushSettings] = useState({ color: '#334155', size: 4 });
-  
+
   const [cursorMode, setCursorMode] = useState('auto'); // auto, grabbing, nwse-resize, crosshair
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, itemId: null });
   const [isMoreToolbarOpen, setIsMoreToolbarOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
-  
+
   // Settings States
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => Boolean(getSettingsTabFromPath()));
   const [settingsTab, setSettingsTab] = useState(() => getSettingsTabFromPath() || 'account');
-  const [userSettings, setUserSettings] = useState(() => {
-    const saved = localStorage.getItem('user_settings');
-    return saved ? JSON.parse(saved) : {
-      name: 'Milaboard User',
-      email: 'user@milaboard.com',
-      avatarEmoji: '✨',
-      avatarColor: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
-      initials: 'MU'
-    };
+  const [userSettings, saveUserSettings] = useLocalStorageState('user_settings', {
+    name: 'Milaboard User',
+    email: 'user@milaboard.com',
+    avatarEmoji: '✨',
+    avatarColor: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+    initials: 'MU'
   });
-
-  const [canvasSettings, setCanvasSettings] = useState(() => {
-    const saved = localStorage.getItem('canvas_settings');
-    if (saved) {
-      const parsed = JSON.parse(saved);
+  const [canvasSettings, saveCanvasSettings] = useLocalStorageState(
+    'canvas_settings',
+    { snapToGrid: true, gridSize: 24, gridStyle: 'dots', boardBackgroundColor: null },
+    (parsed) => {
       // '#292929' was the old hardcoded default that got persisted for everyone;
       // treat it as "follow the theme" so light mode gets a light board
       if (parsed.boardBackgroundColor === '#292929') parsed.boardBackgroundColor = null;
       return parsed;
     }
-    return {
-      snapToGrid: true,
-      gridSize: 24,
-      gridStyle: 'dots',
-      boardBackgroundColor: null
-    };
+  );
+
+  const closeContextMenu = () => setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+
+  const {
+    currentBoardId,
+    setCurrentBoardId,
+    items,
+    setItems,
+    breadcrumbs,
+    childCounts
+  } = useBoardData({
+    initialBoardId: getBoardIdFromPath(),
+    authState,
+    onUnauthorized: useCallback(() => setAuthState(false), [setAuthState]),
+    onBoardWillLoad: useCallback(() => {
+      setSelectedItemIds([]);
+      setEditingItemId(null);
+      setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+      setTransform({ x: 0, y: 0, scale: 1 });
+    }, [])
   });
-
-  const saveUserSettings = (updated) => {
-    setUserSettings(updated);
-    localStorage.setItem('user_settings', JSON.stringify(updated));
-  };
-
-  const saveCanvasSettings = (updated) => {
-    setCanvasSettings(updated);
-    localStorage.setItem('canvas_settings', JSON.stringify(updated));
-  };
 
   const gridSize = canvasSettings.gridSize;
 
@@ -218,31 +130,33 @@ export default function App() {
 
   // Refs
   const boardRef = useRef(null);
-  const dragState = useRef(null); 
+  const dragState = useRef(null);
   const clipboardRef = useRef([]);
   const liveStrokeRef = useRef(null);
   const liveLinkRef = useRef(null);
   const livePointsRef = useRef([]);
   const stateRef = useRef({ items, selectedItemIds, drawingMode, gridSize });
-  const hasLoadedBoardRef = useRef(false);
-  const saveTimerRef = useRef(null);
-  const lastBoardPathRef = useRef(getSettingsTabFromPath() ? getBoardPathForId('home') : window.location.pathname);
+  const lastBoardPathRef = useRef(getSettingsTabFromPath() ? null : window.location.pathname);
 
+  // Normalize the URL once the session (and its home board id) is known.
+  // Legacy shared-prefix URLs are rewritten to the account's own home path.
   useEffect(() => {
+    if (!homeBoardId) return;
     if (getSettingsTabFromPath()) return;
     const currentPath = window.location.pathname;
-    const isWorkspacePath = currentPath === `${WORKSPACE_PATH_PREFIX}/home` || currentPath.startsWith(`${WORKSPACE_PATH_PREFIX}/boards/`);
+    const isLegacyPath = currentPath === `${LEGACY_WORKSPACE_PREFIX}/home`
+      || currentPath.startsWith(`${LEGACY_WORKSPACE_PREFIX}/boards/`)
+      || currentPath.startsWith('/boards/');
     const isBoardSlugPath = /^\/[^/]+\/[^/]+/.test(currentPath) && !currentPath.startsWith('/account/');
-    if (isWorkspacePath) return;
-    if (isBoardSlugPath) {
+    if (!isLegacyPath && isBoardSlugPath) {
       lastBoardPathRef.current = currentPath;
       return;
     }
 
-    const normalizedPath = getBoardPathForId(getBoardIdFromPath());
+    const normalizedPath = getBoardPathForId(getBoardIdFromPath(), undefined, homeBoardId);
     lastBoardPathRef.current = normalizedPath;
     window.history.replaceState({}, '', normalizedPath);
-  }, []);
+  }, [homeBoardId]);
 
   // Keep refs updated for global hotkeys
   useEffect(() => { stateRef.current = { items, selectedItemIds, drawingMode, gridSize }; }, [items, selectedItemIds, drawingMode, gridSize]);
@@ -250,8 +164,8 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return;
-      if (stateRef.current.drawingMode) return; 
-      
+      if (stateRef.current.drawingMode) return;
+
       const { items: currentItems, selectedItemIds: currentSelected, gridSize: currentGridSize } = stateRef.current;
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -291,30 +205,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const loadBoard = useCallback(async (boardId) => {
-    hasLoadedBoardRef.current = false;
-    setSelectedItemIds([]);
-    setEditingItemId(null);
-    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
-    setTransform({ x: 0, y: 0, scale: 1 });
-
-    const response = await fetch(`/api/boards/${encodeURIComponent(boardId)}`, { credentials: 'same-origin' });
-    if (response.status === 401) { setAuthState(false); return; }
-    if (!response.ok) throw new Error(`Failed to load board ${boardId}`);
-    const payload = await response.json();
-    setItems(payload.items || []);
-    setBreadcrumbs(payload.breadcrumbs || [{ id: 'home', title: 'Home', color: null, icon: 'home' }]);
-    setChildCounts(payload.childCounts || {});
-    window.requestAnimationFrame(() => {
-      hasLoadedBoardRef.current = true;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!authState) return; // don't fetch before session is confirmed
-    loadBoard(currentBoardId).catch((error) => console.error(error));
-  }, [currentBoardId, loadBoard, authState]);
-
   useEffect(() => {
     const handlePopState = () => {
       const nextSettingsTab = getSettingsTabFromPath();
@@ -325,38 +215,13 @@ export default function App() {
       }
 
       const nextBoardId = getBoardIdFromPath();
-      lastBoardPathRef.current = window.location.pathname === '/' ? getBoardPathForId('home') : window.location.pathname;
+      lastBoardPathRef.current = window.location.pathname === '/' ? getBoardPathForId('home', undefined, homeBoardId) : window.location.pathname;
       setIsSettingsOpen(false);
       setCurrentBoardId(nextBoardId);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
-  useEffect(() => {
-    if (!hasLoadedBoardRef.current) return;
-    window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(async () => {
-      try {
-        const response = await fetch(`/api/boards/${encodeURIComponent(currentBoardId)}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items }),
-          credentials: 'same-origin'
-        });
-        if (response.status === 401) { setAuthState(false); return; }
-        if (response.ok) {
-          const payload = await response.json();
-          setBreadcrumbs(payload.breadcrumbs || breadcrumbs);
-          setChildCounts(payload.childCounts || {});
-        }
-      } catch (error) {
-        console.error(error);
-      }
-    }, 350);
-
-    return () => window.clearTimeout(saveTimerRef.current);
-  }, [items, currentBoardId]);
+  }, [setCurrentBoardId, homeBoardId]);
 
   const openBoard = useCallback((boardId) => {
     const boardTitle = boardId === 'home'
@@ -364,18 +229,18 @@ export default function App() {
       : items.find((item) => item.id === boardId && item.type === 'board')?.data?.label
         || breadcrumbs.find((crumb) => crumb.id === boardId)?.title
         || 'Board';
-    const nextPath = getBoardPathForId(boardId, boardTitle);
+    const nextPath = getBoardPathForId(boardId, boardTitle, homeBoardId);
     lastBoardPathRef.current = nextPath;
     window.history.pushState({}, '', nextPath);
     setIsSettingsOpen(false);
     setCurrentBoardId(boardId);
-  }, [items, breadcrumbs]);
+  }, [items, breadcrumbs, setCurrentBoardId, homeBoardId]);
 
   const openSettings = useCallback((tab = 'account') => {
     const currentSettingsTab = getSettingsTabFromPath();
     if (!currentSettingsTab) {
       lastBoardPathRef.current = window.location.pathname === '/'
-        ? getBoardPathForId('home')
+        ? getBoardPathForId('home', undefined, homeBoardId)
         : window.location.pathname;
     }
 
@@ -384,7 +249,7 @@ export default function App() {
     setSettingsTab(tab);
     setIsSettingsOpen(true);
     setIsAccountMenuOpen(false);
-  }, [currentBoardId]);
+  }, []);
 
   const changeSettingsTab = useCallback((tab) => {
     const nextPath = settingsTabToPath[tab] || settingsTabToPath.account;
@@ -393,9 +258,9 @@ export default function App() {
   }, []);
 
   const closeSettings = useCallback(() => {
-    window.history.pushState({}, '', lastBoardPathRef.current || getBoardPathForId(currentBoardId));
+    window.history.pushState({}, '', lastBoardPathRef.current || getBoardPathForId(currentBoardId, undefined, homeBoardId));
     setIsSettingsOpen(false);
-  }, [currentBoardId]);
+  }, [currentBoardId, homeBoardId]);
 
 
   // --- BACKGROUND GRID RENDER LOGIC ---
@@ -423,12 +288,12 @@ export default function App() {
 
   // --- INFINITE CANVAS ZOOM ---
   const handleWheel = useCallback((e) => {
-    if (e.ctrlKey || e.metaKey) return; 
+    if (e.ctrlKey || e.metaKey) return;
     e.preventDefault();
 
     const zoomSensitivity = 0.003;
     const delta = e.deltaY * -zoomSensitivity;
-    
+
     setTransform(prev => {
       const newScale = Math.min(Math.max(0.1, prev.scale + delta), 4);
       if (!boardRef.current) return prev;
@@ -463,15 +328,15 @@ export default function App() {
   const eraseStrokesAt = (worldX, worldY) => {
     setDrawingMode(prev => {
       if (!prev) return prev;
-      const ERASER_RADIUS_SQ = 150; 
-      
+      const ERASER_RADIUS_SQ = 150;
+
       const newStrokes = prev.strokes.filter(stroke => {
         if (stroke.points.length === 1) {
           return dist2({x: worldX, y: worldY}, stroke.points[0]) >= ERASER_RADIUS_SQ;
         }
         for (let i = 0; i < stroke.points.length - 1; i++) {
           if (distToSegmentSquared({x: worldX, y: worldY}, stroke.points[i], stroke.points[i+1]) < ERASER_RADIUS_SQ) {
-            return false; 
+            return false;
           }
         }
         return true;
@@ -480,11 +345,12 @@ export default function App() {
     });
   };
 
+  const startDrawing = () => setDrawingMode({ tool: 'pen', itemId: null, strokes: [] });
   const discardDrawing = () => { setDrawingMode(null); };
 
   const saveDrawing = () => {
     if (!drawingMode) return;
-    
+
     if (drawingMode.strokes.length === 0) {
       if (drawingMode.itemId) {
         setItems(prev => prev.filter(i => i.id !== drawingMode.itemId));
@@ -531,13 +397,13 @@ export default function App() {
     };
     window.addEventListener('keydown', handleDrawKeys);
     return () => window.removeEventListener('keydown', handleDrawKeys);
-  }, [drawingMode, items]); 
+  }, [drawingMode, items]);
 
 
   // --- POINTER INTERACTIONS ---
   const handlePointerDown = (e) => {
     if (e.button !== 0 && e.button !== 1) return;
-    
+
     const rect = boardRef.current.getBoundingClientRect();
     const worldX = (e.clientX - rect.left - transform.x) / transform.scale;
     const worldY = (e.clientY - rect.top - transform.y) / transform.scale;
@@ -573,7 +439,7 @@ export default function App() {
 
   const handleItemPointerDown = (e, item) => {
     if (e.button !== 0 || drawingMode) return;
-    e.stopPropagation(); 
+    e.stopPropagation();
     if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false });
 
     let dragIds = selectedItemIds;
@@ -581,7 +447,7 @@ export default function App() {
       if (dragIds.includes(item.id)) {
         dragIds = dragIds.filter(i => i !== item.id);
         setSelectedItemIds(dragIds);
-        return; 
+        return;
       } else {
         dragIds = [...dragIds, item.id];
         setSelectedItemIds(dragIds);
@@ -600,7 +466,7 @@ export default function App() {
       startX: e.clientX,
       startY: e.clientY,
       items: draggedItemsData,
-      hasDuplicated: false 
+      hasDuplicated: false
     };
   };
 
@@ -635,7 +501,7 @@ export default function App() {
     } catch {
       // The link drag still works through normal bubbling if pointer capture is unavailable.
     }
-    
+
     const cx = item.x + (item.data.width || gridSize * 5) / 2;
     const cy = item.y + (item.data.height || gridSize * 5) / 2;
     const rect = boardRef.current.getBoundingClientRect();
@@ -739,7 +605,7 @@ export default function App() {
         const h = item.data.height || gridSize;
         return !(item.x > maxX || item.x + w < minX || item.y > maxY || item.y + h < minY);
       }).map(i => i.id);
-      
+
       setSelectedItemIds(newSelectedIds);
       return;
     }
@@ -803,7 +669,7 @@ export default function App() {
       setTransform(prev => ({ ...prev, x: prev.x + dx, y: prev.y + dy }));
       dragState.current.startX = e.clientX;
       dragState.current.startY = e.clientY;
-      
+
     } else if (activeDrag.type === 'drag') {
       const trashEl = document.getElementById('sidebar-trash');
       if (trashEl) {
@@ -840,7 +706,7 @@ export default function App() {
              newSelectedIds.push(duplicateId);
              newDragItems.push({ ...dragItemInfo, id: duplicateId });
           });
-          activeDrag.items = newDragItems; 
+          activeDrag.items = newDragItems;
           setSelectedItemIds(newSelectedIds);
         }
 
@@ -851,15 +717,15 @@ export default function App() {
           if (currentItemIndex === -1) return;
           newItems[currentItemIndex] = { ...newItems[currentItemIndex], x: targetX, y: targetY };
         });
-        
+
         return newItems;
       });
-      
+
     } else if (activeDrag.type === 'resize') {
       setItems(prev => {
         const currentItem = prev.find(i => i.id === activeDrag.itemId);
         if (!currentItem) return prev;
-        
+
         let newWidth = Math.max(gridSize * 3, snapToGrid(activeDrag.startWidth + dxWorld));
         let newHeight = Math.max(gridSize * 2, snapToGrid(activeDrag.startHeight + dyWorld));
 
@@ -944,7 +810,7 @@ export default function App() {
 
       const targetItem = items.slice().reverse().find(i => {
         if (i.id === activeDrag.startItemId) return false;
-        if (i.type === 'arrow') return false; 
+        if (i.type === 'arrow') return false;
         const w = i.data.width || gridSize * 5;
         const h = i.data.height || gridSize * 5;
         return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
@@ -1017,17 +883,17 @@ export default function App() {
     if (activeDrag?.type === 'drawing') {
       const finalPoints = [...livePointsRef.current];
       if (finalPoints.length > 0) {
-        setDrawingMode(prev => ({ 
-          ...prev, 
-          strokes: [...prev.strokes, { 
+        setDrawingMode(prev => ({
+          ...prev,
+          strokes: [...prev.strokes, {
             id: createMilaboardId(), points: finalPoints, color: brushSettings.color, size: brushSettings.size
-          }] 
+          }]
         }));
       }
       livePointsRef.current = [];
       if (liveStrokeRef.current) liveStrokeRef.current.setAttribute('points', '');
     }
-    
+
     dragState.current = null;
     bumpDragRender();
     setSelectionBox(null);
@@ -1059,30 +925,14 @@ export default function App() {
   const handleDragStart = (e, type) => {
     e.dataTransfer.setData('application/board-item', type);
     e.dataTransfer.effectAllowed = 'copy';
-    const ghost = document.getElementById(`ghost-${type}`);
-    if (ghost) {
-      const toolData = toolRegistry[type].getInitialData();
+    const spec = resolveDropSpec(type);
+    const ghost = document.getElementById(`ghost-${type}`) || document.getElementById(`ghost-${spec.type}`);
+    if (ghost && toolRegistry[spec.type]) {
+      const toolData = toolRegistry[spec.type].getInitialData();
       const w = toolData.width || gridSize * 5;
       const h = toolData.height || gridSize * 5;
       e.dataTransfer.setDragImage(ghost, w / 2, h / 2);
     }
-  };
-
-  const getSidebarDropSpec = (type) => {
-    const placeholderNotes = {
-      link: { text: 'New Link' },
-      todo: { text: '[ ] New To-do' },
-      comment: { text: 'New Comment' },
-      table: { text: 'New Table' },
-      image: { text: 'Image Placeholder' },
-      upload: { text: 'Upload Placeholder' }
-    };
-
-    if (placeholderNotes[type]) {
-      return { type: 'note', dataOverrides: placeholderNotes[type] };
-    }
-
-    return { type, dataOverrides: {} };
   };
 
   const handleDrop = (e) => {
@@ -1090,14 +940,14 @@ export default function App() {
     setDropTargetColumnId(null);
     const dragType = e.dataTransfer.getData('application/board-item');
     if (!dragType) return;
-    const dropSpec = getSidebarDropSpec(dragType);
+    const dropSpec = resolveDropSpec(dragType);
     const type = dropSpec.type;
     if (!toolRegistry[type]) return;
 
     const rect = boardRef.current.getBoundingClientRect();
     const tool = toolRegistry[type];
     const initialData = { ...tool.getInitialData(), ...dropSpec.dataOverrides };
-    
+
     const itemWidth = initialData.width || gridSize * 5;
     const itemHeight = initialData.height || gridSize * 5;
 
@@ -1182,6 +1032,7 @@ export default function App() {
     setEditingItemId(newNoteId);
   };
 
+  // --- CONTEXT MENU ACTIONS ---
   const getContextMenuWorldPoint = () => {
     const rect = boardRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
@@ -1192,18 +1043,19 @@ export default function App() {
     };
   };
 
-  const createItemFromContextMenu = (type, dataOverrides = {}) => {
-    const tool = toolRegistry[type];
+  const createItemFromContextMenu = (rawType, dataOverrides = {}) => {
+    const spec = resolveDropSpec(rawType);
+    const tool = toolRegistry[spec.type];
     if (!tool) return;
 
     const point = getContextMenuWorldPoint();
-    const initialData = { ...tool.getInitialData(), ...dataOverrides };
+    const initialData = { ...tool.getInitialData(), ...spec.dataOverrides, ...dataOverrides };
     const itemWidth = initialData.width || gridSize * 5;
     const itemHeight = initialData.height || gridSize * 4;
     const newItemId = createMilaboardId();
     const newItem = {
       id: newItemId,
-      type,
+      type: spec.type,
       x: snapToGrid(point.x - itemWidth / 2),
       y: snapToGrid(point.y - itemHeight / 2),
       data: initialData
@@ -1211,8 +1063,8 @@ export default function App() {
 
     setItems(prev => [...prev, newItem]);
     setSelectedItemIds([newItemId]);
-    setEditingItemId(type === 'note' || type === 'column' ? newItemId : null);
-    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+    setEditingItemId(spec.type === 'note' || spec.type === 'column' ? newItemId : null);
+    closeContextMenu();
   };
 
   const createLineFromContextMenu = () => {
@@ -1230,17 +1082,52 @@ export default function App() {
     }]);
     setSelectedItemIds([newItemId]);
     setEditingItemId(null);
-    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+    closeContextMenu();
   };
 
   const selectAllItemsFromContextMenu = () => {
     setSelectedItemIds(items.map(item => item.id));
-    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+    closeContextMenu();
   };
 
-  const openBoardBackgroundSettings = () => {
-    setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
-    openSettings('appearance');
+  const sendSelectionToFront = () => {
+    setItems(prev => {
+      const selectedSet = new Set(selectedItemIds);
+      return [...prev.filter(i => !selectedSet.has(i.id)), ...prev.filter(i => selectedSet.has(i.id))];
+    });
+    closeContextMenu();
+  };
+
+  const sendSelectionToBack = () => {
+    setItems(prev => {
+      const selectedSet = new Set(selectedItemIds);
+      return [...prev.filter(i => selectedSet.has(i.id)), ...prev.filter(i => !selectedSet.has(i.id))];
+    });
+    closeContextMenu();
+  };
+
+  const duplicateSelection = () => {
+    setItems(prev => {
+      let newItems = [...prev];
+      let newIds = [];
+      const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id));
+      itemsToDuplicate.forEach(item => {
+        const duplicatedItem = { ...item, id: createMilaboardId() };
+        duplicatedItem.x = item.x + gridSize;
+        duplicatedItem.y = item.y + gridSize;
+        newItems.push(duplicatedItem);
+        newIds.push(duplicatedItem.id);
+      });
+      setSelectedItemIds(newIds);
+      return newItems;
+    });
+    closeContextMenu();
+  };
+
+  const deleteSelection = () => {
+    setItems(prev => keepRenderableArrows(prev.filter(i => !selectedItemIds.includes(i.id))));
+    setSelectedItemIds([]);
+    closeContextMenu();
   };
 
   const setBoardBackgroundColor = (color) => {
@@ -1256,37 +1143,6 @@ export default function App() {
 
   const updateItemData = (id, newData) => setItems(prev => prev.map(item => item.id === id ? { ...item, data: newData } : item));
   const contextItem = contextMenu.itemId ? items.find(item => item.id === contextMenu.itemId) : null;
-  const boardIconOptions = [
-    { value: 'pen', label: 'Sketch', icon: PenSquare },
-    { value: 'folder', label: 'Folder', icon: Folder },
-    { value: 'layout', label: 'Board', icon: LayoutTemplate },
-    { value: 'gamepad', label: 'Game', icon: Gamepad2 }
-  ];
-  const boardColorOptions = ['#dc9393', '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
-  const sidebarToolbarItems = [
-    { type: 'note', label: 'Note', icon: Menu, draggable: true },
-    { type: 'link', label: 'Link', icon: Link2, draggable: true },
-    { type: 'todo', label: 'To-do', icon: ListChecks, draggable: true },
-    { type: 'arrow', label: 'Line', icon: ArrowUpRight, draggable: true, bareIcon: true },
-    { type: 'board', label: 'Board', icon: Grid2X2, draggable: true, accent: 'bg-[#5d78ff] text-white' },
-    { type: 'column', label: 'Column', icon: PanelTop, draggable: true },
-    { type: 'comment', label: 'Comment', icon: MessageSquare, draggable: true, accent: 'text-[#7fa1ff]' },
-    { type: 'table', label: 'Table', icon: Table2, draggable: true },
-    { type: 'more', label: '', icon: MoreHorizontal, draggable: false, accent: 'bg-[#6b6b6b] text-white', onClick: () => setIsMoreToolbarOpen(prev => !prev) },
-    { type: 'divider' },
-    { type: 'image', label: 'Add image', icon: ImageIcon, draggable: true },
-    { type: 'upload', label: 'Upload', icon: FileUp, draggable: true },
-    { type: 'draw', label: 'Draw', icon: Pencil, draggable: false, onClick: () => setDrawingMode({ tool: 'pen', itemId: null, strokes: [] }) }
-  ];
-  const moreToolbarItems = [
-    { type: 'sketch', label: 'Sketch', icon: Brush, iconClass: 'text-[#d8d8d8]' },
-    { type: 'color', label: 'Color', icon: Palette, iconClass: 'text-[#e55772]', tileClass: 'bg-[#4a4a4a]' },
-    { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-[#d8d8d8]' },
-    { type: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-[#35bd74]' },
-    { type: 'map', label: 'Map', icon: MapPinned, iconClass: 'text-[#ef5350]', tileClass: 'bg-[#f3d46b]' },
-    { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-[#779ddc]' },
-    { type: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-[#8b8b8b]' }
-  ];
 
   // ── Auth gates ─────────────────────────────────────────────────────────
   if (authState === null) {
@@ -1306,47 +1162,17 @@ export default function App() {
     // Key on username: if the logged-in user ever changes, React fully re-mounts
     // this tree, clearing all stale board state from the previous account.
     <div key={authState.username} className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-blue-500/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
-      
-      {/* DRAWING OVERLAY TOOLBAR */}
+
       {drawingMode && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-menu rounded-lg shadow-xl border border-menu-border p-2 flex items-center space-x-2 z-50 pointer-events-auto select-none">
-          <button 
-            className={`p-2 rounded transition-colors ${drawingMode.tool === 'pen' ? 'bg-orange-100 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400' : 'hover:bg-menu-hover text-menu-text'}`}
-            onClick={() => setDrawingMode({ ...drawingMode, tool: 'pen' })}
-          >
-            <Pen size={20} />
-          </button>
-
-          <div className={`relative group flex items-center justify-center p-2 rounded hover:bg-menu-hover cursor-pointer ${drawingMode.tool !== 'pen' ? 'opacity-50 pointer-events-none' : ''}`}>
-            <div className="w-5 h-5 rounded-full border border-menu-border shadow-inner" style={{backgroundColor: getAdaptiveColor(brushSettings.color)}} />
-            <div className="absolute bottom-full left-0 w-full h-4 bg-transparent" />
-            <div className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col bg-menu border border-menu-border shadow-xl rounded-lg p-2 space-y-2 mb-1">
-              {['#334155', '#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7'].map(c => (
-                 <button key={c} onClick={(e) => { e.stopPropagation(); setBrushSettings(s => ({...s, color: c})); }} className={`w-6 h-6 rounded-full border shadow-sm transition-transform hover:scale-110 ${brushSettings.color === c ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-menu-border'}`} style={{backgroundColor: getAdaptiveColor(c)}} />
-              ))}
-            </div>
-          </div>
-
-          <div className={`relative group flex items-center justify-center p-2 rounded hover:bg-menu-hover cursor-pointer w-10 ${drawingMode.tool !== 'pen' ? 'opacity-50 pointer-events-none' : ''}`}>
-            <div className="rounded-full" style={{width: Math.min(brushSettings.size, 16), height: Math.min(brushSettings.size, 16), backgroundColor: getAdaptiveColor(brushSettings.color)}} />
-            <div className="absolute bottom-full left-0 w-full h-4 bg-transparent" />
-            <div className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col items-center bg-menu border border-menu-border shadow-xl rounded-lg p-3 space-y-3 mb-1">
-              {[2, 4, 8, 12, 16].map(s => (
-                 <button key={s} onClick={(e) => { e.stopPropagation(); setBrushSettings(prev => ({...prev, size: s})); }} className={`rounded-full shadow-sm hover:scale-110 transition-transform ${brushSettings.size === s ? 'ring-2 ring-blue-400 ring-offset-1' : ''}`} style={{width: s, height: s, backgroundColor: getAdaptiveColor(brushSettings.color)}} />
-              ))}
-            </div>
-          </div>
-
-          <button 
-            className={`p-2 rounded transition-colors ${drawingMode.tool === 'eraser' ? 'bg-orange-100 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400' : 'hover:bg-menu-hover text-menu-text'}`}
-            onClick={() => setDrawingMode({ ...drawingMode, tool: 'eraser' })}
-          >
-            <Eraser size={20} />
-          </button>
-          <div className="w-px h-6 bg-menu-border mx-1" />
-          <button className="px-4 py-2 text-sm font-medium hover:bg-menu-hover rounded text-menu-text" onClick={discardDrawing}>Discard</button>
-          <button className="px-5 py-2 text-sm font-medium bg-[#ec5f32] text-white hover:bg-orange-600 rounded shadow-sm" onClick={saveDrawing}>Save</button>
-        </div>
+        <DrawingToolbar
+          drawingMode={drawingMode}
+          setDrawingMode={setDrawingMode}
+          brushSettings={brushSettings}
+          setBrushSettings={setBrushSettings}
+          getAdaptiveColor={getAdaptiveColor}
+          onDiscard={discardDrawing}
+          onSave={saveDrawing}
+        />
       )}
 
       {/* OFF-SCREEN GHOST RENDERER FOR DRAG PREVIEWS */}
@@ -1367,109 +1193,22 @@ export default function App() {
         </div>
       </div>
 
-      {/* TOP BAR */}
-      <div className="relative h-[35px] flex items-center justify-between px-[14px] z-10 select-none w-full" style={{ backgroundColor: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}>
-        <button
-          className="flex h-8 items-center gap-2 rounded px-1.5 text-[13px] font-semibold hover:opacity-100 opacity-70"
-          style={{ color: 'var(--mila-topbar-text)' }}
-          onClick={() => openBoard('home')}
-          title="Home"
-        >
-          <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full" style={{ backgroundColor: 'var(--mila-topbar-home-bg)', color: 'var(--mila-topbar-home-text)' }}>
-            <Home size={11} fill="currentColor" />
-          </span>
-          <span>Home</span>
-        </button>
-        
-        <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 min-w-0 max-w-[45vw] overflow-hidden">
-          {breadcrumbs.map((crumb, index) => {
-            const Icon = crumb.id === 'home'
-              ? Home
-              : (boardIconOptions.find(option => option.value === crumb.icon)?.icon || PenSquare);
-            return (
-              <React.Fragment key={crumb.id}>
-                {index > 0 && <span className="text-sm shrink-0" style={{ opacity: 0.25, color: 'var(--mila-topbar-crumb)' }}>/</span>}
-                <button
-                  className="flex items-center gap-2 h-8 px-1.5 rounded hover:opacity-80 text-sm font-semibold min-w-0"
-                  style={{ color: 'var(--mila-topbar-crumb)' }}
-                  onClick={() => openBoard(crumb.id)}
-                  title={crumb.title}
-                >
-                  <span
-                    className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${crumb.id === 'home' ? 'bg-[#e5e5e5] text-[#303030]' : 'text-black/70'}`}
-                    style={crumb.id === 'home' ? undefined : { backgroundColor: crumb.color || '#dc9393' }}
-                  >
-                    <Icon size={13} fill="currentColor" />
-                  </span>
-                  <span className="truncate max-w-[11rem]">{crumb.title}</span>
-                </button>
-              </React.Fragment>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0" style={{ color: 'var(--mila-topbar-icon)' }}>
-          <RotateCcw size={17} className="opacity-70" />
-          <RotateCw size={17} className="opacity-35" />
-          <span className="h-5 w-px" style={{ backgroundColor: 'var(--mila-topbar-divider)' }} />
-          <Smartphone size={17} className="opacity-70" />
-          <HelpCircle size={17} className="opacity-70" />
-          <Search size={18} className="opacity-70" />
-          <Bell size={17} className="opacity-70" />
-          <button
-            onClick={() => setIsAccountMenuOpen(prev => !prev)}
-            className={`w-7 h-7 rounded flex items-center justify-center hover:bg-white/10 transition-all duration-200 active:scale-95 ${isAccountMenuOpen ? 'text-white bg-white/10' : 'text-[#858585] hover:text-white'}`}
-            title="Settings & Profile"
-          >
-            <Settings size={18} />
-          </button>
-        </div>
-      </div>
+      <TopBar
+        breadcrumbs={breadcrumbs}
+        boardIconOptions={boardIconOptions}
+        onOpenBoard={openBoard}
+        isAccountMenuOpen={isAccountMenuOpen}
+        onToggleAccountMenu={() => setIsAccountMenuOpen(prev => !prev)}
+      />
 
       {isAccountMenuOpen && (
-        <>
-          <div className="fixed inset-0 z-[30]" onPointerDown={() => setIsAccountMenuOpen(false)} />
-          <div className="fixed right-[10px] top-[35px] z-[31] w-[360px] rounded-tl-[4px] rounded-tr-[4px] px-[28px] py-[25px]" style={{ backgroundColor: 'var(--mila-account-bg)', color: 'var(--mila-text-primary)', boxShadow: `0 12px 32px var(--mila-account-shadow)` }}>
-            <div className="flex items-start justify-between gap-5">
-              <div className="min-w-0 pt-[5px]">
-                <div className="truncate text-[18px] font-bold" style={{ color: 'var(--mila-account-name)' }}>
-                  {userSettings.name || authState?.username || 'Milaboard User'}
-                </div>
-                <div className="mt-[7px] truncate text-[13px]" style={{ color: 'var(--mila-account-email)' }}>
-                  {userSettings.email || `${authState?.username || 'user'}@milaboard.local`}
-                </div>
-                <div className="mt-[20px] flex items-center gap-[28px]">
-                  <button
-                    className="text-[13px] font-semibold text-[#ff6a32] hover:text-[#ff855c]"
-                    onClick={() => openSettings('account')}
-                  >
-                    Settings
-                  </button>
-                  <button
-                    className="text-[13px] font-semibold text-[#ff6a32] hover:text-[#ff855c]"
-                    onClick={handleLogout}
-                  >
-                    Log out
-                  </button>
-                </div>
-              </div>
-              <div className="flex w-[78px] shrink-0 flex-col items-center gap-[8px]">
-                <div
-                  className="flex h-[62px] w-[62px] items-center justify-center rounded-full text-[26px] shadow-sm"
-                  style={{ background: userSettings.avatarColor || 'linear-gradient(135deg, #9ee7f2 0%, #d8fbff 100%)' }}
-                >
-                  {userSettings.avatarEmoji || userSettings.initials || 'MU'}
-                </div>
-                <button
-                  className="text-[13px] text-[#aaa] hover:text-white"
-                  onClick={() => openSettings('account')}
-                >
-                  Change
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
+        <AccountMenu
+          userSettings={userSettings}
+          username={authState?.username}
+          onOpenSettings={openSettings}
+          onLogout={logout}
+          onClose={() => setIsAccountMenuOpen(false)}
+        />
       )}
 
       {/* MAIN CONTAINER */}
@@ -1477,132 +1216,29 @@ export default function App() {
         {isMoreToolbarOpen && (
           <div className="fixed inset-0 z-[19]" onPointerDown={() => setIsMoreToolbarOpen(false)} />
         )}
-        {/* SIDEBAR */}
-        <div 
-          className="z-20 select-none overflow-visible flex flex-col w-[64px] shrink-0"
-          style={{ backgroundColor: 'var(--mila-sidebar-bg)', boxShadow: 'inset -1px 0 0 var(--mila-sidebar-border)' }}
-          onPointerDown={() => { if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false }); }}
-        >
-          <div className="flex h-full w-[64px] flex-col items-center justify-between overflow-visible pt-[19px] pb-[12px]">
-            <div className="flex w-full flex-col items-center gap-[11px]">
-              {sidebarToolbarItems.map((item, index) => {
-                if (item.type === 'divider') {
-                  return <div key={`divider-${index}`} className="my-[2px] h-px w-[32px]" style={{ backgroundColor: 'var(--mila-sidebar-divider)' }} />;
-                }
 
-                const Icon = item.icon;
-                const isDraggable = item.draggable;
-                const hasAccent = Boolean(item.accent);
-                const iconTileClass = item.bareIcon
-                  ? 'bg-transparent group-hover/tool:opacity-100 opacity-60'
-                  : hasAccent
-                    ? `${item.accent}`
-                    : '';
-                const iconTileStyle = (!item.bareIcon && !hasAccent)
-                  ? { backgroundColor: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }
-                  : {};
-
-                return (
-                  <div
-                    key={item.type}
-                    draggable={isDraggable}
-                    onDragStart={(e) => isDraggable && handleDragStart(e, item.type)}
-                    onClick={item.onClick}
-                    className={`group/tool relative flex w-full flex-col items-center gap-[4px] text-center ${isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-                    title={isDraggable ? `Drag to add ${item.label}` : item.label}
-                  >
-                    <div className={`flex h-[32px] w-[32px] items-center justify-center rounded-[3px] transition-colors ${item.type === 'more' && isMoreToolbarOpen ? 'bg-[#6b6b6b] text-white' : iconTileClass}`} style={item.type === 'more' && isMoreToolbarOpen ? {} : iconTileStyle}>
-                      <Icon size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
-                    </div>
-                    {item.label && (
-                      <span className="block max-w-[58px] truncate text-[11px] leading-[12px]" style={{ color: 'var(--mila-sidebar-label)' }}>
-                        {item.label}
-                      </span>
-                    )}
-                    {item.type === 'more' && isMoreToolbarOpen && (
-                      <>
-                        <span className="absolute left-full top-1/2 z-30 h-0 w-0 -translate-y-1/2 border-y-[8px] border-l-[8px] border-y-transparent" style={{ borderLeftColor: 'var(--mila-more-bg)' }} />
-                        <div className="absolute left-[calc(100%+8px)] top-[-88px] z-30 w-[218px] rounded-[4px] p-[22px]" style={{ backgroundColor: 'var(--mila-more-bg)', boxShadow: `0 14px 32px var(--mila-more-shadow)` }}>
-                          <div className="grid grid-cols-3 gap-x-[23px] gap-y-[20px]">
-                            {moreToolbarItems.map((moreItem) => {
-                              const MoreIcon = moreItem.icon;
-                              return (
-                                <button
-                                  key={moreItem.type}
-                                  className="flex w-[42px] flex-col items-center gap-[7px] text-center"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    if (moreItem.type === 'sketch') setDrawingMode({ tool: 'pen', itemId: null, strokes: [] });
-                                    setIsMoreToolbarOpen(false);
-                                  }}
-                                  title={moreItem.label}
-                                >
-                                  <span className={`flex h-[35px] w-[35px] items-center justify-center rounded-[2px] ${moreItem.tileClass || ''}`} style={moreItem.tileClass ? {} : { backgroundColor: 'var(--mila-more-tile-bg)' }}>
-                                    <MoreIcon size={23} strokeWidth={moreItem.type === 'heading' ? 2.6 : 2} className={moreItem.iconClass} />
-                                  </span>
-                                  <span className="text-[12px] leading-[13px]" style={{ color: 'var(--mila-more-tile-label)' }}>
-                                    {moreItem.label}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex w-full flex-col items-center">
-              <div 
-                id="sidebar-trash"
-                className="group/tool flex w-full shrink-0 flex-col items-center gap-[4px]"
-                onClick={() => {
-                  if (selectedItemIds.length > 0) {
-                    setItems(prev => {
-                      const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
-                      return keepRenderableArrows(remaining);
-                    });
-                    setSelectedItemIds([]);
-                  }
-                }}
-                title={selectedItemIds.length > 0 ? "Delete selected items" : "Drag items here to delete"}
-              >
-                <div className={`flex h-[34px] w-[34px] items-center justify-center transition-all duration-300 ${
-                  isDraggingOverTrash 
-                    ? 'text-red-400 scale-105'
-                    : selectedItemIds.length > 0
-                      ? 'group-hover/tool:text-red-400 cursor-pointer'
-                      : 'cursor-default'
-                }`} style={isDraggingOverTrash ? {} : selectedItemIds.length > 0 ? { color: 'var(--mila-sidebar-trash)' } : { color: 'var(--mila-sidebar-trash-disabled)' }}>
-                  <Trash2 
-                    size={30}
-                    fill="currentColor"
-                    strokeWidth={1.2}
-                    className={`transition-all duration-300 ${
-                      isDraggingOverTrash ? 'animate-bounce text-red-500' : ''
-                    }`} 
-                  />
-                </div>
-                <span className={`text-[11px] leading-[12px] select-none ${
-                  isDraggingOverTrash 
-                    ? 'text-red-500' 
-                    : selectedItemIds.length > 0 ? 'text-red-400' : ''
-                }`} style={isDraggingOverTrash || selectedItemIds.length > 0 ? {} : { color: 'var(--mila-sidebar-label)' }}>
-                  {isDraggingOverTrash ? 'Delete' : 'Trash'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <Sidebar
+          onToolDragStart={handleDragStart}
+          onStartDrawing={startDrawing}
+          isMoreToolbarOpen={isMoreToolbarOpen}
+          onToggleMoreToolbar={() => setIsMoreToolbarOpen(prev => !prev)}
+          onCloseMoreToolbar={() => setIsMoreToolbarOpen(false)}
+          selectedCount={selectedItemIds.length}
+          isDraggingOverTrash={isDraggingOverTrash}
+          onTrashClick={() => {
+            if (selectedItemIds.length > 0) {
+              setItems(prev => keepRenderableArrows(prev.filter(i => !selectedItemIds.includes(i.id))));
+              setSelectedItemIds([]);
+            }
+          }}
+          onPointerDown={() => { if (contextMenu.visible) closeContextMenu(); }}
+        />
 
         {/* BOARD CANVAS */}
-        <div 
+        <div
           ref={boardRef}
           className="flex-1 relative overflow-hidden"
-          style={{ cursor: drawingMode ? (drawingMode.tool === 'eraser' ? 'crosshair' : 'crosshair') : cursorMode, backgroundColor: boardBackgroundColor }}
+          style={{ cursor: drawingMode ? 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -1627,7 +1263,7 @@ export default function App() {
           onContextMenu={(e) => { e.preventDefault(); !drawingMode && setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null }); }}
         >
           {/* Infinite Grid Background */}
-          <div 
+          <div
             className="absolute inset-0 pointer-events-none"
             style={{
               backgroundImage: gridBackgroundImage,
@@ -1640,7 +1276,7 @@ export default function App() {
           </div>
 
           {/* Transform Container - Base Board Items Layer */}
-          <div 
+          <div
             className="absolute top-0 left-0 transform-origin-top-left"
             style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
           >
@@ -1668,7 +1304,7 @@ export default function App() {
                     if (!selectedItemIds.includes(item.id)) setSelectedItemIds([item.id]);
                     setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: item.id });
                   }}
-                >                
+                >
                   {tool.render(item, {
                     isSelected,
                     isEditing,
@@ -1699,7 +1335,7 @@ export default function App() {
           )}
 
           {/* Transform Container - UI Elements & Active Drawing Strokes Layer */}
-          <div 
+          <div
             className="absolute top-0 left-0 transform-origin-top-left pointer-events-none z-50"
             style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
           >
@@ -1763,180 +1399,30 @@ export default function App() {
         </div>
       </div>
 
-      {/* CUSTOM CONTEXT MENU */}
       {contextMenu.visible && (
-        <>
-          <div className="fixed inset-0 z-40" onPointerDown={() => setContextMenu({ ...contextMenu, visible: false })} onContextMenu={(e) => { e.preventDefault(); setContextMenu({ ...contextMenu, visible: false }); }} />
-          <div 
-            className={contextMenu.itemId ? "fixed z-50 bg-menu border border-menu-border rounded-lg shadow-xl py-1 min-w-[160px] text-sm text-menu-text" : "fixed z-50 text-white"}
-            style={{
-              left: Math.min(contextMenu.x, window.innerWidth - (contextMenu.itemId ? 260 : 239) - 8),
-              top: Math.min(contextMenu.y, window.innerHeight - (contextMenu.itemId ? 260 : 330) - 8)
-            }}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            {contextMenu.itemId ? (
-              <>
-                {contextItem?.type === 'board' && (
-                  <>
-                    <div className="px-3 py-2 space-y-3 min-w-[220px]">
-                      <label className="block">
-                        <span className="text-xs font-semibold text-menu-muted uppercase tracking-wider">Title</span>
-                        <input
-                          className="mt-1 w-full rounded border border-menu-border bg-menu-input px-2 py-1.5 text-sm text-menu-text outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
-                          value={contextItem.data.label || ''}
-                          onChange={(e) => updateItemData(contextItem.id, { ...contextItem.data, label: e.target.value })}
-                        />
-                      </label>
-                      <div>
-                        <div className="text-xs font-semibold text-menu-muted uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                          <Palette size={13} /> Color
-                        </div>
-                        <div className="grid grid-cols-8 gap-1.5">
-                          {boardColorOptions.map(color => (
-                            <button
-                              key={color}
-                              className={`w-6 h-6 rounded-full border shadow-sm hover:scale-110 transition-transform ${contextItem.data.color === color ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-menu-border'}`}
-                              style={{ backgroundColor: color }}
-                              onClick={() => updateItemData(contextItem.id, { ...contextItem.data, color })}
-                              title={color}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-xs font-semibold text-menu-muted uppercase tracking-wider mb-2">Icon</div>
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {boardIconOptions.map(option => {
-                            const Icon = option.icon;
-                            return (
-                              <button
-                                key={option.value}
-                                className={`h-8 rounded border flex items-center justify-center hover:bg-menu-hover ${contextItem.data.icon === option.value ? 'border-blue-400 bg-blue-50 text-blue-600 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-400' : 'border-menu-border text-menu-muted'}`}
-                                onClick={() => updateItemData(contextItem.id, { ...contextItem.data, icon: option.value })}
-                                title={option.label}
-                              >
-                                <Icon size={16} />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="h-px bg-menu-border my-1" />
-                  </>
-                )}
-                <div className="relative group">
-                  <button className="w-full text-left px-4 py-2 hover:bg-menu-hover flex items-center justify-between">
-                    <div className="flex items-center space-x-2"><Layers size={16} className="text-menu-muted" /> <span className="text-menu-text">Send to</span></div>
-                    <ChevronRight size={14} className="text-menu-muted" />
-                  </button>
-                  <div className="absolute left-full top-0 w-2 h-full bg-transparent" />
-                  <div className="absolute left-[calc(100%+4px)] top-0 hidden group-hover:block bg-menu border border-menu-border rounded-lg shadow-xl py-1 min-w-[140px]">
-                    <button className="w-full text-left px-4 py-2 hover:bg-menu-hover flex items-center space-x-2 text-menu-text" onClick={() => { setItems(prev => { const selectedSet = new Set(selectedItemIds); return [...prev.filter(i => !selectedSet.has(i.id)), ...prev.filter(i => selectedSet.has(i.id))]; }); setContextMenu({ ...contextMenu, visible: false }); }}>
-                      <BringToFront size={16} className="text-menu-muted" /> <span>Front</span>
-                    </button>
-                    <button className="w-full text-left px-4 py-2 hover:bg-menu-hover flex items-center space-x-2 text-menu-text" onClick={() => { setItems(prev => { const selectedSet = new Set(selectedItemIds); return [...prev.filter(i => selectedSet.has(i.id)), ...prev.filter(i => !selectedSet.has(i.id))]; }); setContextMenu({ ...contextMenu, visible: false }); }}>
-                      <SendToBack size={16} className="text-menu-muted" /> <span>Back</span>
-                    </button>
-                  </div>
-                </div>
-                <div className="h-px bg-menu-border my-1" />
-                <button className="w-full text-left px-4 py-2 hover:bg-menu-hover flex items-center space-x-2 text-menu-text" onClick={() => { setItems(prev => { let newItems = [...prev]; let newIds = []; const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id)); itemsToDuplicate.forEach(item => { const duplicatedItem = { ...item, id: createMilaboardId() }; duplicatedItem.x = item.x + gridSize; duplicatedItem.y = item.y + gridSize; newItems.push(duplicatedItem); newIds.push(duplicatedItem.id); }); setSelectedItemIds(newIds); return newItems; }); setContextMenu({ ...contextMenu, visible: false }); }}>
-                  <Copy size={16} className="text-menu-muted" /> <span>Duplicate</span>
-                </button>
-                <div className="h-px bg-menu-border my-1" />
-                <button className="w-full text-left px-4 py-2 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center space-x-2" onClick={() => { 
-                  setItems(prev => {
-                    const remaining = prev.filter(i => !selectedItemIds.includes(i.id));
-                    return keepRenderableArrows(remaining);
-                  }); 
-                  setSelectedItemIds([]); 
-                  setContextMenu({ ...contextMenu, visible: false }); 
-                }}>
-                  <Trash2 size={16} /> <span>Delete</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="w-[239px] overflow-visible rounded-[2px] py-[5px] text-[14px] leading-none" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', borderWidth: 1, borderStyle: 'solid', color: 'var(--mila-ctx-text)', boxShadow: '0 12px 28px rgba(0,0,0,0.45)' }}>
-                  <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null })}>
-                    <span>Undo</span>
-                    <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
-                      <span className="rounded-[2px] px-[6px] py-[2px]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>Ctrl</span>
-                      <span className="rounded-[2px] px-[6px] py-[2px]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>Z</span>
-                    </span>
-                  </button>
-                  <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={selectAllItemsFromContextMenu}>
-                    <span>Select All</span>
-                    <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
-                      <span className="rounded-[2px] px-[6px] py-[2px]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>Ctrl</span>
-                      <span className="rounded-[2px] px-[6px] py-[2px]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>A</span>
-                    </span>
-                  </button>
-                  <div className="my-[4px] h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
-                  {[
-                    { label: 'New Note', handler: () => createItemFromContextMenu('note') },
-                    { label: 'New Link', handler: () => createItemFromContextMenu('note', { text: 'New Link' }) },
-                    { label: 'New To-do', handler: () => createItemFromContextMenu('note', { text: '[ ] New To-do' }) },
-                    { label: 'New Line', handler: createLineFromContextMenu },
-                    { label: 'New Board', handler: () => createItemFromContextMenu('board', { label: 'New Board' }) },
-                    { label: 'New Column', handler: () => createItemFromContextMenu('column') },
-                    { label: 'New Comment', handler: () => createItemFromContextMenu('note', { text: 'New Comment' }) },
-                    { label: 'New Table', handler: () => createItemFromContextMenu('note', { text: 'New Table' }) },
-                  ].map(entry => (
-                    <button key={entry.label} className="flex h-[24px] w-full items-center px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={entry.handler}>
-                      {entry.label}
-                    </button>
-                  ))}
-                  <div className="my-[5px] h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
-                  <div className="group/background relative">
-                    <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
-                      <span>Change Board Background...</span>
-                      <ChevronRight size={14} fill="currentColor" strokeWidth={3} />
-                    </button>
-                    <div className="absolute left-full top-0 hidden h-full w-[8px] group-hover/background:block" />
-                    <div className="absolute left-[calc(100%+6px)] top-[-6px] hidden w-[220px] py-[6px] text-[14px] group-hover/background:block" style={{ backgroundColor: 'var(--mila-ctx-submenu-bg)', borderColor: 'var(--mila-ctx-border)', borderWidth: 1, borderStyle: 'solid', color: 'var(--mila-ctx-text)', boxShadow: '0 12px 28px rgba(0,0,0,0.45)' }}>
-                      <div className="flex h-[25px] items-center gap-[5px] px-[12px]">
-                        {['#292929', '#f4f4f0', '#313f4a', '#353535', '#4f4f4f'].map((color) => (
-                          <button
-                            key={color}
-                            className={`h-[17px] w-[17px] border border-[#2f2f2f] ${boardBackgroundColor === color ? 'ring-2 ring-white ring-offset-1 ring-offset-[#545454]' : ''}`}
-                            style={{ backgroundColor: color }}
-                            onClick={() => setBoardBackgroundColor(color)}
-                            title={color}
-                          />
-                        ))}
-                      </div>
-                      <label className="relative flex h-[27px] w-full cursor-pointer items-center px-[14px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
-                        Choose Custom Color...
-                        <input
-                          type="color"
-                          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                          value={boardBackgroundColor}
-                          onChange={(event) => setBoardBackgroundColor(event.target.value)}
-                        />
-                      </label>
-                      <div className="my-[5px] h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
-                      <button className="flex h-[28px] w-full items-center justify-between px-[14px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={toggleDotGrid}>
-                        <span>Show Dot Grid</span>
-                        {canvasSettings.gridStyle === 'dots' && <Check size={15} strokeWidth={3} />}
-                      </button>
-                    </div>
-                  </div>
-                  <div className="my-[5px] h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
-                  <button className="flex h-[26px] w-full items-center px-[16px] text-left transition-colors" style={{ backgroundColor: 'transparent' }} onMouseEnter={e => e.currentTarget.style.backgroundColor = 'var(--mila-ctx-hover)'} onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'} onClick={() => createItemFromContextMenu('note', { text: 'Image/File Placeholder' })}>
-                    New Image/File Placeholder
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </>
+        <BoardContextMenu
+          contextMenu={contextMenu}
+          contextItem={contextItem}
+          boardIconOptions={boardIconOptions}
+          boardColorOptions={boardColorOptions}
+          boardBackgroundColor={boardBackgroundColor}
+          gridStyle={canvasSettings.gridStyle}
+          onClose={closeContextMenu}
+          onUpdateItemData={updateItemData}
+          onSendToFront={sendSelectionToFront}
+          onSendToBack={sendSelectionToBack}
+          onDuplicate={duplicateSelection}
+          onDelete={deleteSelection}
+          onSelectAll={selectAllItemsFromContextMenu}
+          onCreateItem={createItemFromContextMenu}
+          onCreateLine={createLineFromContextMenu}
+          onSetBoardBackground={setBoardBackgroundColor}
+          onToggleDotGrid={toggleDotGrid}
+        />
       )}
 
       {/* Settings Modal Overlay */}
-      <SettingsModal 
+      <SettingsModal
         isOpen={isSettingsOpen}
         onClose={closeSettings}
         activeTab={settingsTab}
@@ -1948,8 +1434,6 @@ export default function App() {
         items={items}
         setItems={setItems}
         boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title}
-        theme={theme}
-        onChangeTheme={setTheme}
         themeMode={themeMode}
         onChangeThemeMode={setThemeMode}
       />

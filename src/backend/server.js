@@ -47,6 +47,13 @@ try {
   // Column already exists — that's fine
 }
 
+// Migrate: per-account home board id (used in URLs instead of a shared constant)
+try {
+  db.exec(`ALTER TABLE users ADD COLUMN home_board_id TEXT`);
+} catch {
+  // Column already exists — that's fine
+}
+
 // Indexes (safe with IF NOT EXISTS)
 db.exec(`
   CREATE INDEX IF NOT EXISTS idx_board_items_parent
@@ -120,6 +127,25 @@ const parseCookies = (cookieHeader) => {
 
 const SESSION_DAYS = 30;
 
+const MILABOARD_ID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+
+const createBoardId = (length = 14) => {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => MILABOARD_ID_ALPHABET[byte % MILABOARD_ID_ALPHABET.length]).join('');
+};
+
+// Every account gets its own home board id (backfilled here for accounts that
+// predate the column). Internally the root board is still stored as 'home'
+// per user — this id is the public alias used in URLs.
+const ensureHomeBoardId = (userId) => {
+  const row = db.query('SELECT home_board_id FROM users WHERE id = ? LIMIT 1').get(userId);
+  if (row?.home_board_id) return row.home_board_id;
+  const homeBoardId = createBoardId();
+  db.query('UPDATE users SET home_board_id = ? WHERE id = ?').run(homeBoardId, userId);
+  return homeBoardId;
+};
+
 const makeSessionCookie = (token) => {
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toUTCString();
   return `session=${token}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires}`;
@@ -139,7 +165,7 @@ const getSessionUser = (request) => {
 
   const row = db
     .query(`
-      SELECT s.user_id, u.username
+      SELECT s.user_id, u.username, u.home_board_id
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.id = ? AND datetime(s.expires_at) > datetime('now')
@@ -160,9 +186,12 @@ const requireAuth = (request) => {
 // Board helpers
 // ---------------------------------------------------------------------------
 
-const normalizeBoardId = (value) => {
+const normalizeBoardId = (value, homeBoardId) => {
   const id = String(value || 'home').trim();
-  return id.length > 0 ? id : 'home';
+  if (!id) return 'home';
+  // The user's public home board id is an alias for the internal 'home' root
+  if (homeBoardId && id === homeBoardId) return 'home';
+  return id;
 };
 
 const getBoardTitle = (boardId, userId) => {
@@ -301,7 +330,10 @@ Bun.serve({
     if (url.pathname === '/api/auth/me' && request.method === 'GET') {
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
-      return json({ username: user.username });
+      return json({
+        username: user.username,
+        homeBoardId: user.home_board_id || ensureHomeBoardId(user.user_id)
+      });
     }
 
     // POST /api/auth/verify-password
@@ -351,7 +383,8 @@ Bun.serve({
 
       const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 });
       const userId = crypto.randomUUID();
-      db.query('INSERT INTO users (id, username, password_hash) VALUES (?, ?, ?)').run(userId, username, hash);
+      const homeBoardId = createBoardId();
+      db.query('INSERT INTO users (id, username, password_hash, home_board_id) VALUES (?, ?, ?, ?)').run(userId, username, hash, homeBoardId);
 
       // Claim any un-owned board items (migration for existing data)
       db.query(`UPDATE board_items SET user_id = ? WHERE user_id IS NULL`).run(userId);
@@ -360,7 +393,7 @@ Bun.serve({
       const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
       db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires);
 
-      return jsonWithCookie({ ok: true, username }, makeSessionCookie(token), 201);
+      return jsonWithCookie({ ok: true, username, homeBoardId }, makeSessionCookie(token), 201);
     }
 
     // POST /api/auth/login
@@ -374,7 +407,7 @@ Bun.serve({
       }
 
       const user = db
-        .query('SELECT id, username, password_hash FROM users WHERE username = ? COLLATE NOCASE LIMIT 1')
+        .query('SELECT id, username, password_hash, home_board_id FROM users WHERE username = ? COLLATE NOCASE LIMIT 1')
         .get(username);
 
       if (!user) {
@@ -390,7 +423,11 @@ Bun.serve({
       const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000).toISOString();
       db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(token, user.id, expires);
 
-      return jsonWithCookie({ ok: true, username: user.username }, makeSessionCookie(token));
+      return jsonWithCookie({
+        ok: true,
+        username: user.username,
+        homeBoardId: user.home_board_id || ensureHomeBoardId(user.id)
+      }, makeSessionCookie(token));
     }
 
     // POST /api/auth/logout
@@ -411,13 +448,14 @@ Bun.serve({
       const user = requireAuth(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
       const { user_id: userId } = user;
+      const homeBoardId = user.home_board_id || ensureHomeBoardId(userId);
 
       if (request.method === 'GET') {
-        return json(getBoardPayload(normalizeBoardId(decodeURIComponent(boardMatch[1])), userId));
+        return json(getBoardPayload(normalizeBoardId(decodeURIComponent(boardMatch[1]), homeBoardId), userId));
       }
 
       if (request.method === 'PUT') {
-        const boardId = normalizeBoardId(decodeURIComponent(boardMatch[1]));
+        const boardId = normalizeBoardId(decodeURIComponent(boardMatch[1]), homeBoardId);
         const body = await readJson(request);
         if (!body || !Array.isArray(body.items)) {
           return json({ error: 'Expected { items: [...] }' }, 400);

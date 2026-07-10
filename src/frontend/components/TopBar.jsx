@@ -1,0 +1,73 @@
+import React from 'react';
+import {
+  Bell, HelpCircle, Home, PenSquare, RotateCcw, RotateCw,
+  Search, Settings, Smartphone
+} from 'lucide-react';
+
+export default function TopBar({
+  breadcrumbs,
+  boardIconOptions,
+  onOpenBoard,
+  isAccountMenuOpen,
+  onToggleAccountMenu
+}) {
+  return (
+    <div className="relative h-[35px] flex items-center justify-between px-[14px] z-10 select-none w-full" style={{ backgroundColor: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}>
+      <button
+        className="flex h-8 items-center gap-2 rounded px-1.5 text-[13px] font-semibold hover:opacity-100 opacity-70"
+        style={{ color: 'var(--mila-topbar-text)' }}
+        onClick={() => onOpenBoard('home')}
+        title="Home"
+      >
+        <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full" style={{ backgroundColor: 'var(--mila-topbar-home-bg)', color: 'var(--mila-topbar-home-text)' }}>
+          <Home size={11} fill="currentColor" />
+        </span>
+        <span>Home</span>
+      </button>
+
+      <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 min-w-0 max-w-[45vw] overflow-hidden">
+        {breadcrumbs.map((crumb, index) => {
+          const Icon = crumb.id === 'home'
+            ? Home
+            : (boardIconOptions.find(option => option.value === crumb.icon)?.icon || PenSquare);
+          return (
+            <React.Fragment key={crumb.id}>
+              {index > 0 && <span className="text-sm shrink-0" style={{ opacity: 0.25, color: 'var(--mila-topbar-crumb)' }}>/</span>}
+              <button
+                className="flex items-center gap-2 h-8 px-1.5 rounded hover:opacity-80 text-sm font-semibold min-w-0"
+                style={{ color: 'var(--mila-topbar-crumb)' }}
+                onClick={() => onOpenBoard(crumb.id)}
+                title={crumb.title}
+              >
+                <span
+                  className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${crumb.id === 'home' ? 'bg-[#e5e5e5] text-[#303030]' : 'text-black/70'}`}
+                  style={crumb.id === 'home' ? undefined : { backgroundColor: crumb.color || '#dc9393' }}
+                >
+                  <Icon size={13} fill="currentColor" />
+                </span>
+                <span className="truncate max-w-[11rem]">{crumb.title}</span>
+              </button>
+            </React.Fragment>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-2 shrink-0" style={{ color: 'var(--mila-topbar-icon)' }}>
+        <RotateCcw size={17} className="opacity-70" />
+        <RotateCw size={17} className="opacity-35" />
+        <span className="h-5 w-px" style={{ backgroundColor: 'var(--mila-topbar-divider)' }} />
+        <Smartphone size={17} className="opacity-70" />
+        <HelpCircle size={17} className="opacity-70" />
+        <Search size={18} className="opacity-70" />
+        <Bell size={17} className="opacity-70" />
+        <button
+          onClick={onToggleAccountMenu}
+          className={`w-7 h-7 rounded flex items-center justify-center hover:bg-white/10 transition-all duration-200 active:scale-95 ${isAccountMenuOpen ? 'text-white bg-white/10' : 'text-[#858585] hover:text-white'}`}
+          title="Settings & Profile"
+        >
+          <Settings size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}
