@@ -98,7 +98,7 @@ const MockBoardTile = ({ className = '', color = '#d15ce7', label = 'Project' })
   </div>
 );
 
-const PenStroke = ({ className = '', d, color = '#2f3a45' }) => (
+const PenStroke = ({ className = '', d = '', color = '#2f3a45' }) => (
   <svg viewBox="0 0 120 60" className={className} fill="none">
     <path
       d={d || 'M4 40 C 20 10, 40 55, 60 25 S 100 5, 116 30'}
@@ -185,7 +185,7 @@ const NavLink = ({ href, children }) => (
   </a>
 );
 
-const FeatureRow = ({ overline, title, body, reverse, visual }) => (
+const FeatureRow = ({ overline, title, body, reverse = false, visual }) => (
   <div
     className={`flex flex-col md:flex-row items-center gap-10 md:gap-16 ${
       reverse ? 'md:flex-row-reverse' : ''

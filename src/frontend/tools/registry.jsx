@@ -22,7 +22,7 @@ export const tools = [
 
 // Combine standard sidebar tools with hidden system tools like arrows
 export const toolRegistry = {
-  ...tools.reduce((acc, tool) => { acc[tool.type] = tool; return acc; }, {}),
+  ...Object.fromEntries(tools.map((tool) => [tool.type, tool])),
   'arrow': new ArrowTool()
 };
 

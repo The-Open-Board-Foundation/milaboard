@@ -12,6 +12,10 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * @param {string} path
+ * @param {{ method?: string, body?: unknown }} [options]
+ */
 const request = async (path, { method = 'GET', body } = {}) => {
   let response;
   try {

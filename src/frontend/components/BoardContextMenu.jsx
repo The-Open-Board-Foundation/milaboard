@@ -2,6 +2,7 @@ import {
   BringToFront, Check, ChevronRight, Copy, Layers, Palette, SendToBack, Trash2
 } from 'lucide-react';
 import { contextMenuCreatables } from '../tools/registry.jsx';
+import { boardIconOptions, boardColorOptions } from '../lib/boardOptions.js';
 
 const BOARD_BG_SWATCHES = ['#292929', '#f4f4f0', '#313f4a', '#353535', '#4f4f4f'];
 
@@ -25,8 +26,6 @@ const CtxDivider = ({ margin = 5 }) => (
 export default function BoardContextMenu({
   contextMenu,
   contextItem,
-  boardIconOptions,
-  boardColorOptions,
   boardBackgroundColor,
   gridStyle,
   onClose,
@@ -37,7 +36,6 @@ export default function BoardContextMenu({
   onDelete,
   onSelectAll,
   onCreateItem,
-  onCreateLine,
   onSetBoardBackground,
   onToggleDotGrid
 }) {
@@ -147,7 +145,7 @@ export default function BoardContextMenu({
                 key={entry.label}
                 className="flex h-[24px] w-full items-center px-[16px] text-left transition-colors"
                 {...ctxRowHover}
-                onClick={() => (entry.type === 'line' ? onCreateLine() : onCreateItem(entry.type, entry.dataOverrides))}
+                onClick={() => onCreateItem(entry.type, entry.dataOverrides)}
               >
                 {entry.label}
               </button>

@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Folder, Gamepad2, LayoutTemplate, Pen, PenSquare, Rows3, Type } from 'lucide-react';
+import { ArrowUpRight, LayoutTemplate, Pen, Rows3, Type } from 'lucide-react';
 import { AutoResizingTextarea } from '../components/AutoResizingTextarea.jsx';
 import { GRID_SIZE } from '../lib/grid.js';
 import { getBoxIntersection } from '../lib/geometry.js';
 import { getAdaptiveColor, DEFAULT_BOARD_COLOR } from '../lib/colors.js';
-
-// Icons for the built-in board accent choices, shared by BoardNodeTool and any
-// other renderer that needs to map a board's `icon` field to a lucide icon.
-const boardCardIcons = { folder: Folder, gamepad: Gamepad2, layout: LayoutTemplate, pen: PenSquare };
+import { getBoardIcon } from '../lib/boardOptions.js';
+import { strokePointsString } from '../lib/strokes.js';
 
 // Small drag handle rendered in the bottom-right corner of resizable cards.
 const ResizeGrabber = ({ cursorClass, onPointerDown }) => (
@@ -80,7 +78,7 @@ class BoardNodeTool extends BoardTool {
   render(item, ctx) {
     const { isSelected, onLinkStart } = ctx;
     const childCount = ctx.childCount ?? item.data.cards ?? 0;
-    const Icon = boardCardIcons[item.data.icon || 'pen'] || PenSquare;
+    const Icon = getBoardIcon(item.data.icon || 'pen');
 
     return (
       <div
@@ -204,7 +202,7 @@ const ColumnCard = ({ item, ctx }) => {
             {(data.strokes || []).map(s => (
               <polyline
                 key={s.id}
-                points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
+                points={strokePointsString(s)}
                 fill="none"
                 stroke={getAdaptiveColor(s.color, theme)}
                 strokeWidth={s.size || 4}
@@ -381,7 +379,7 @@ class DrawTool extends BoardTool {
           {item.data.strokes.map(s => (
             <polyline
               key={s.id}
-              points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
+              points={strokePointsString(s)}
               fill="none"
               stroke={getAdaptiveColor(s.color, theme)}
               strokeWidth={(s.size || 4) / Math.max(scaleX, scaleY)}

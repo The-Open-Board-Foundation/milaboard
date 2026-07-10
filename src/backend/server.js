@@ -70,6 +70,12 @@ db.exec(`
     ON sessions(user_id);
 `);
 
+// Expired sessions are only filtered at read time, so purge them here (and on
+// every new session) to keep rows from accumulating forever.
+const purgeExpiredSessions = () =>
+  db.query(`DELETE FROM sessions WHERE datetime(expires_at) <= datetime('now')`).run();
+purgeExpiredSessions();
+
 
 
 // ---------------------------------------------------------------------------
@@ -154,6 +160,7 @@ const clearSessionCookie = () =>
 
 // Creates a session row for `userId` and returns the token + Set-Cookie value.
 const createSession = (userId) => {
+  purgeExpiredSessions();
   const token = crypto.randomUUID();
   const expires = sessionExpiryDate();
   db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires.toISOString());
@@ -180,6 +187,29 @@ const getSessionUser = (request) => {
     .get(token);
 
   return row || null;
+};
+
+// Per-IP sliding window for the credential endpoints, enough to blunt brute
+// force on a self-hosted instance without adding a dependency.
+const RATE_LIMIT_WINDOW_MS = 5 * 60_000;
+const RATE_LIMIT_MAX_ATTEMPTS = 10;
+const authAttempts = new Map();
+
+const isRateLimited = (ip) => {
+  const now = Date.now();
+  if (authAttempts.size > 1000) {
+    for (const [key, hits] of authAttempts) {
+      if (!hits.some((t) => now - t < RATE_LIMIT_WINDOW_MS)) authAttempts.delete(key);
+    }
+  }
+  const hits = (authAttempts.get(ip) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  if (hits.length >= RATE_LIMIT_MAX_ATTEMPTS) {
+    authAttempts.set(ip, hits);
+    return true;
+  }
+  hits.push(now);
+  authAttempts.set(ip, hits);
+  return false;
 };
 
 // ---------------------------------------------------------------------------
@@ -209,31 +239,40 @@ const getBoardTitle = (boardId, userId) => {
 
 const getBreadcrumbs = (boardId, userId) => {
   const crumbs = [{ id: 'home', title: 'Home', color: null, icon: 'home' }];
-  let currentId = boardId;
-  const seen = new Set(['home']);
+  if (boardId === 'home') return crumbs;
 
-  while (currentId && currentId !== 'home' && !seen.has(currentId)) {
-    seen.add(currentId);
-    const row = db
-      .query('SELECT id, parent_board_id, data FROM board_items WHERE id = ? AND type = ? AND user_id = ? LIMIT 1')
-      .get(currentId, 'board', userId);
-    if (!row) break;
+  // One recursive query instead of one lookup per ancestor. The depth cap
+  // doubles as the cycle guard.
+  const rows = db
+    .query(`
+      WITH RECURSIVE chain(id, parent_board_id, data, depth) AS (
+        SELECT id, parent_board_id, data, 0
+        FROM board_items WHERE id = ? AND type = 'board' AND user_id = ?
+        UNION ALL
+        SELECT b.id, b.parent_board_id, b.data, c.depth + 1
+        FROM board_items b
+        JOIN chain c ON b.id = c.parent_board_id
+        WHERE b.type = 'board' AND b.user_id = ? AND c.depth < 32
+      )
+      SELECT id, data FROM chain ORDER BY depth DESC
+    `)
+    .all(boardId, userId, userId);
 
+  for (const row of rows) {
     let data = {};
     try {
       data = JSON.parse(row.data);
     } catch {}
 
-    crumbs.splice(1, 0, {
+    crumbs.push({
       id: row.id,
       title: data.label || 'Board',
       color: data.color || DEFAULT_BOARD_COLOR,
       icon: data.icon || 'pen'
     });
-    currentId = row.parent_board_id;
   }
 
-  if (boardId !== 'home' && crumbs[crumbs.length - 1]?.id !== boardId) {
+  if (crumbs[crumbs.length - 1]?.id !== boardId) {
     crumbs.push({ id: boardId, title: getBoardTitle(boardId, userId), color: DEFAULT_BOARD_COLOR, icon: 'pen' });
   }
 
@@ -305,7 +344,7 @@ const saveBoardItems = db.transaction((boardId, userId, items) => {
 
 Bun.serve({
   port,
-  async fetch(request) {
+  async fetch(request, server) {
     const url = new URL(request.url);
 
     // ── Health ──────────────────────────────────────────────────────────────
@@ -362,6 +401,9 @@ Bun.serve({
 
     // POST /api/auth/register
     if (url.pathname === '/api/auth/register' && request.method === 'POST') {
+      if (isRateLimited(server.requestIP(request)?.address || 'unknown')) {
+        return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+      }
       const body = await readJson(request);
       const username = (body?.username || '').trim();
       const password = body?.password || '';
@@ -396,6 +438,9 @@ Bun.serve({
 
     // POST /api/auth/login
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
+      if (isRateLimited(server.requestIP(request)?.address || 'unknown')) {
+        return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+      }
       const body = await readJson(request);
       const username = (body?.username || '').trim();
       const password = body?.password || '';
@@ -446,12 +491,13 @@ Bun.serve({
       const { user_id: userId } = user;
       const homeBoardId = user.home_board_id || ensureHomeBoardId(userId);
 
+      const boardId = normalizeBoardId(decodeURIComponent(boardMatch[1]), homeBoardId);
+
       if (request.method === 'GET') {
-        return json(getBoardPayload(normalizeBoardId(decodeURIComponent(boardMatch[1]), homeBoardId), userId));
+        return json(getBoardPayload(boardId, userId));
       }
 
       if (request.method === 'PUT') {
-        const boardId = normalizeBoardId(decodeURIComponent(boardMatch[1]), homeBoardId);
         const body = await readJson(request);
         if (!body || !Array.isArray(body.items)) {
           return json({ error: 'Expected { items: [...] }' }, 400);

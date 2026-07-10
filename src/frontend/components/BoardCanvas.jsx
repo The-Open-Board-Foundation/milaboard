@@ -1,0 +1,267 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import BoardItem from './BoardItem.jsx';
+import { strokePointsString } from '../lib/strokes.js';
+
+// Stable empty array so non-arrow items get an unchanging `allItems` prop and
+// their React.memo comparison holds during drags.
+const EMPTY_ITEMS = [];
+
+// The pannable/zoomable board surface: grid background, the item layer (with
+// off-screen items culled), and the overlay layer (marquee box, live link
+// line, in-progress drawing strokes).
+export default function BoardCanvas({
+  boardRef,
+  transform,
+  items,
+  gridSize,
+  gridStyle,
+  boardBackgroundColor,
+  cursorMode,
+  selectedIdSet,
+  editingItemId,
+  dropTargetColumnId,
+  draggedIds,
+  drawingMode,
+  brushSettings,
+  adapt,
+  theme,
+  childCounts,
+  selectionBox,
+  liveLinkRef,
+  liveStrokeRef,
+  onWheel,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDoubleClick,
+  onContextMenu,
+  onItemPointerDown,
+  onShowContextMenu,
+  setEditingItem,
+  setDrawingMode,
+  updateItemData,
+  openBoard,
+  onResizeStart,
+  onLinkStart,
+  onCardDragStart,
+  onArrowCurveStart,
+  onArrowAnchorStart,
+  onArrowMoveStart
+}) {
+  // --- BACKGROUND GRID ---
+  const backgroundSize = gridSize * transform.scale;
+  const bgOffsetX = transform.x - backgroundSize / 2;
+  const bgOffsetY = transform.y - backgroundSize / 2;
+
+  const gridBackgroundImage = useMemo(() => {
+    // Adaptive grid dot color — uses the CSS variable so it flips with the theme
+    const gridDotColor = 'var(--mila-grid-dot-color)';
+    if (gridStyle === 'dots') {
+      const dotSize = Math.max(1, 1.15 * transform.scale);
+      return `radial-gradient(circle, ${gridDotColor} ${dotSize}px, transparent ${dotSize}px)`;
+    }
+    if (gridStyle === 'lines') {
+      return `
+        linear-gradient(to right, ${gridDotColor} 1px, transparent 1px),
+        linear-gradient(to bottom, ${gridDotColor} 1px, transparent 1px)
+      `;
+    }
+    return 'none';
+  }, [gridStyle, transform.scale]);
+
+  // Zoom needs a non-passive wheel listener (preventDefault), so it's attached
+  // manually here, where the board element is guaranteed to be mounted,
+  // instead of through React's onWheel.
+  useEffect(() => {
+    const boardEl = boardRef.current;
+    if (!boardEl) return;
+    const preventMiddleScroll = (e) => {
+      if (e.button === 1) e.preventDefault();
+    };
+    boardEl.addEventListener('mousedown', preventMiddleScroll);
+    boardEl.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      boardEl.removeEventListener('mousedown', preventMiddleScroll);
+      boardEl.removeEventListener('wheel', onWheel);
+    };
+  }, [boardRef, onWheel]);
+
+  // --- VIEWPORT CULLING ---
+  const [viewport, setViewport] = useState(null);
+
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    const update = () => setViewport({ w: el.clientWidth, h: el.clientHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [boardRef]);
+
+  // Visible world rect padded by half a viewport on each side, so items pop in
+  // before they scroll into view.
+  const cullRect = useMemo(() => {
+    if (!viewport) return null;
+    const worldW = viewport.w / transform.scale;
+    const worldH = viewport.h / transform.scale;
+    const left = -transform.x / transform.scale;
+    const top = -transform.y / transform.scale;
+    const marginX = worldW / 2;
+    const marginY = worldH / 2;
+    return {
+      minX: left - marginX,
+      minY: top - marginY,
+      maxX: left + worldW + marginX,
+      maxY: top + worldH + marginY
+    };
+  }, [viewport, transform]);
+
+  return (
+    <div
+      ref={boardRef}
+      className="flex-1 relative overflow-hidden"
+      style={{ cursor: drawingMode ? 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerLeave={onPointerUp}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
+    >
+      {/* Infinite Grid Background */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage: gridBackgroundImage,
+          backgroundSize: `${backgroundSize}px ${backgroundSize}px`,
+          backgroundPosition: `${bgOffsetX}px ${bgOffsetY}px`,
+        }}
+      />
+      <div className="absolute right-4 top-4 rounded-[3px] px-3 py-1.5 text-[12px] font-semibold shadow-sm pointer-events-none" style={{ backgroundColor: 'var(--mila-board-unsorted-bg)', borderColor: 'var(--mila-board-unsorted-border)', color: 'var(--mila-board-unsorted-text)', borderWidth: 1, borderStyle: 'solid' }}>
+        0 Unsorted
+      </div>
+
+      {/* Transform Container - Base Board Items Layer */}
+      <div
+        className="absolute top-0 left-0 transform-origin-top-left"
+        style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
+      >
+        {items.map(item => {
+          // Cull items fully outside the padded viewport. Arrows stay: their
+          // extent depends on their endpoints, not their own x/y. The item
+          // being edited stays so its focused input never unmounts.
+          if (cullRect && item.type !== 'arrow' && item.id !== editingItemId) {
+            const w = item.data.width || gridSize * 5;
+            const h = item.data.height || gridSize * 5;
+            if (item.x > cullRect.maxX || item.x + w < cullRect.minX || item.y > cullRect.maxY || item.y + h < cullRect.minY) {
+              return null;
+            }
+          }
+
+          return (
+            <BoardItem
+              key={item.id}
+              item={item}
+              isSelected={selectedIdSet.has(item.id)}
+              isEditing={editingItemId === item.id}
+              isDropTarget={dropTargetColumnId === item.id}
+              isBeingDragged={draggedIds ? draggedIds.has(item.id) : false}
+              isDrawingActive={Boolean(drawingMode)}
+              drawingItemId={drawingMode?.itemId ?? null}
+              theme={theme}
+              childCount={childCounts[item.id] || 0}
+              childCounts={childCounts}
+              allItems={item.type === 'arrow' ? items : EMPTY_ITEMS}
+              onItemPointerDown={onItemPointerDown}
+              onShowContextMenu={onShowContextMenu}
+              setEditingItem={setEditingItem}
+              setDrawingMode={setDrawingMode}
+              updateItemData={updateItemData}
+              openBoard={openBoard}
+              onResizeStart={onResizeStart}
+              onLinkStart={onLinkStart}
+              onCardDragStart={onCardDragStart}
+              onArrowCurveStart={onArrowCurveStart}
+              onArrowAnchorStart={onArrowAnchorStart}
+              onArrowMoveStart={onArrowMoveStart}
+            />
+          );
+        })}
+      </div>
+
+      {/* Focus Mode Washout Overlay - Sits directly over the board items */}
+      {drawingMode && (
+        <div className="absolute inset-0 bg-gray-400/20 pointer-events-none z-[45] backdrop-blur-[1.5px] transition-all duration-300" />
+      )}
+
+      {/* Transform Container - UI Elements & Active Drawing Strokes Layer */}
+      <div
+        className="absolute top-0 left-0 transform-origin-top-left pointer-events-none z-50"
+        style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
+      >
+        {/* Marquee Selection Box */}
+        {selectionBox && (
+          <div
+            className="absolute border border-blue-500 bg-blue-500/10 pointer-events-none z-50"
+            style={{
+              left: Math.min(selectionBox.startX, selectionBox.endX),
+              top: Math.min(selectionBox.startY, selectionBox.endY),
+              width: Math.abs(selectionBox.endX - selectionBox.startX),
+              height: Math.abs(selectionBox.endY - selectionBox.startY),
+            }}
+          />
+        )}
+
+        {/* Live Hover Link Line */}
+        <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
+          <defs>
+            <marker id="live-link-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+              <polygon points="0 0, 10 3.5, 0 7" fill="#a8a8a8" />
+            </marker>
+          </defs>
+          <path
+            ref={liveLinkRef}
+            d=""
+            fill="none"
+            stroke="#a8a8a8"
+            strokeWidth="2"
+            markerEnd="url(#live-link-arrowhead)"
+            className="pointer-events-none"
+          />
+        </svg>
+
+        {/* Drawing Mode Stroke Renderer */}
+        {drawingMode && (
+          <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
+            {drawingMode.strokes.map(s => (
+              <polyline
+                key={s.id}
+                points={strokePointsString(s)}
+                fill="none"
+                stroke={adapt(s.color || '#334155')}
+                strokeWidth={s.size || 4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+            <polyline
+              ref={liveStrokeRef}
+              fill="none"
+              stroke={adapt(brushSettings.color)}
+              strokeWidth={brushSettings.size}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}

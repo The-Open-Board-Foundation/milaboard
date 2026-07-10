@@ -1,19 +1,20 @@
-import React, { useState, useRef, useEffect, useCallback, useReducer } from 'react';
-import { Folder, Gamepad2, LayoutTemplate, Loader2, PenSquare } from 'lucide-react';
-import SettingsModal from './components/SettingsModal.jsx';
-import LoginPage from './components/LoginPage.jsx';
-import LandingPage from './components/LandingPage.jsx';
+import React, { lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo, useReducer } from 'react';
+import { Loader2 } from 'lucide-react';
 import TopBar from './components/TopBar.jsx';
 import AccountMenu from './components/AccountMenu.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import DrawingToolbar from './components/DrawingToolbar.jsx';
 import BoardContextMenu from './components/BoardContextMenu.jsx';
+import BoardCanvas from './components/BoardCanvas.jsx';
 import { useAuth } from './hooks/useAuth.js';
 import { useTheme } from './hooks/useTheme.js';
 import { useBoardData } from './hooks/useBoardData.js';
 import { useLocalStorageState } from './hooks/useLocalStorageState.js';
+import { usePointerInteractions } from './hooks/usePointerInteractions.js';
+import { useItemActions } from './hooks/useItemActions.js';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
-import { getAdaptiveColor, DEFAULT_BOARD_COLOR } from './lib/colors.js';
+import { getAdaptiveColor } from './lib/colors.js';
+import { keepRenderableArrows } from './lib/items.js';
 import {
   LEGACY_WORKSPACE_PREFIX,
   getBoardIdFromPath,
@@ -24,23 +25,16 @@ import {
 import { tools, toolRegistry, resolveDropSpec } from './tools/registry.jsx';
 import { createId } from '../shared/id.js';
 
-const keepRenderableArrows = (items) => {
-  const itemIds = new Set(items.map((item) => item.id));
-  return items.filter((item) => {
-    if (item.type !== 'arrow') return true;
-    const hasStart = item.data.startId ? itemIds.has(item.data.startId) : Boolean(item.data.startPoint);
-    const hasEnd = item.data.endId ? itemIds.has(item.data.endId) : Boolean(item.data.endPoint);
-    return hasStart && hasEnd;
-  });
-};
+// Modal/gate views are code-split: they're not needed for the initial board render.
+const SettingsModal = lazy(() => import('./components/SettingsModal.jsx'));
+const LoginPage = lazy(() => import('./components/LoginPage.jsx'));
+const LandingPage = lazy(() => import('./components/LandingPage.jsx'));
 
-const boardIconOptions = [
-  { value: 'pen', label: 'Sketch', icon: PenSquare },
-  { value: 'folder', label: 'Folder', icon: Folder },
-  { value: 'layout', label: 'Board', icon: LayoutTemplate },
-  { value: 'gamepad', label: 'Game', icon: Gamepad2 }
-];
-const boardColorOptions = [DEFAULT_BOARD_COLOR, '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
+const authSpinner = (
+  <div className="flex items-center justify-center min-h-screen w-full bg-zinc-950">
+    <Loader2 size={28} className="text-violet-400 animate-spin" />
+  </div>
+);
 
 export default function App() {
   const { authState, setAuthState, logout } = useAuth();
@@ -50,7 +44,7 @@ export default function App() {
   // resolves it back to that account's root board.
   const homeBoardId = authState?.homeBoardId;
 
-  const adapt = (c) => getAdaptiveColor(c, theme);
+  const adapt = useCallback((c) => getAdaptiveColor(c, theme), [theme]);
 
   const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 });
   const [isDraggingOverTrash, setIsDraggingOverTrash] = useState(false);
@@ -93,7 +87,17 @@ export default function App() {
     }
   );
 
-  const closeContextMenu = () => setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+  const closeContextMenu = useCallback(() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null }), []);
+
+  // Refs
+  const boardRef = useRef(null);
+  const dragState = useRef(null); // active pointer interaction (also read by autosave)
+  const clipboardRef = useRef([]);
+  const liveStrokeRef = useRef(null);
+  const liveLinkRef = useRef(null);
+  const livePointsRef = useRef([]);
+  const stateRef = useRef(null);
+  const lastBoardPathRef = useRef(getSettingsTabFromPath() ? null : window.location.pathname);
 
   const {
     currentBoardId,
@@ -105,6 +109,7 @@ export default function App() {
   } = useBoardData({
     initialBoardId: getBoardIdFromPath(),
     authState,
+    interactionRef: dragState,
     onUnauthorized: useCallback(() => setAuthState(false), [setAuthState]),
     onBoardWillLoad: useCallback(() => {
       setSelectedItemIds([]);
@@ -121,45 +126,22 @@ export default function App() {
     return Math.round(value / gridSize) * gridSize;
   }, [canvasSettings.snapToGrid, gridSize]);
 
-  // Refs
-  const boardRef = useRef(null);
-  const dragState = useRef(null);
-  const clipboardRef = useRef([]);
-  const liveStrokeRef = useRef(null);
-  const liveLinkRef = useRef(null);
-  const livePointsRef = useRef([]);
-  const stateRef = useRef({ items, selectedItemIds, drawingMode, gridSize });
-  const lastBoardPathRef = useRef(getSettingsTabFromPath() ? null : window.location.pathname);
+  // Live mirror for identity-stable callbacks (global hotkeys, openBoard)
+  stateRef.current = { items, selectedItemIds, drawingMode, gridSize, breadcrumbs, homeBoardId };
 
-  // Converts a pointer/client-space coordinate into board world space, undoing
-  // the current pan/zoom transform.
-  const toWorld = (e) => {
-    const rect = boardRef.current.getBoundingClientRect();
-    return {
-      x: (e.clientX - rect.left - transform.x) / transform.scale,
-      y: (e.clientY - rect.top - transform.y) / transform.scale
-    };
-  };
-
-  // An item's effective on-board size, falling back to the standard 5-grid-cell default.
-  const getItemSize = (item) => ({
-    w: item.data.width || gridSize * 5,
-    h: item.data.height || gridSize * 5
-  });
-
-  // Topmost item whose bounding box contains (worldX, worldY) and passes `predicate`.
-  const findItemAt = (worldX, worldY, predicate) => items.slice().reverse().find(i => {
-    if (!predicate(i)) return false;
-    const { w, h } = getItemSize(i);
-    return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
-  });
+  // O(1) selection lookups for the render path
+  const selectedIdSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
 
   // Removes the given items (and any arrows left dangling by their removal), clearing selection.
-  const deleteItems = (ids) => {
+  const deleteItems = useCallback((ids) => {
     const idSet = new Set(ids);
     setItems(prev => keepRenderableArrows(prev.filter(i => !idSet.has(i.id))));
     setSelectedItemIds([]);
-  };
+  }, [setItems]);
+
+  const updateItemData = useCallback((id, newData) => (
+    setItems(prev => prev.map(item => item.id === id ? { ...item, data: newData } : item))
+  ), [setItems]);
 
   // Normalize the URL once the session (and its home board id) is known.
   // Legacy shared-prefix URLs are rewritten to the account's own home path.
@@ -181,9 +163,6 @@ export default function App() {
     window.history.replaceState({}, '', normalizedPath);
   }, [homeBoardId]);
 
-  // Keep refs updated for global hotkeys
-  useEffect(() => { stateRef.current = { items, selectedItemIds, drawingMode, gridSize }; }, [items, selectedItemIds, drawingMode, gridSize]);
-
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return;
@@ -203,25 +182,20 @@ export default function App() {
         }
         if (e.key === 'v' || e.key === 'V') {
           if (!clipboardRef.current || clipboardRef.current.length === 0) return;
-          setItems(prev => {
-            let newItems = [...prev];
-            let newIds = [];
-            clipboardRef.current.forEach(itemToPaste => {
-              const newItem = { ...itemToPaste, id: createId() };
-              newItem.x = itemToPaste.x + currentGridSize;
-              newItem.y = itemToPaste.y + currentGridSize;
-              newItems.push(newItem);
-              newIds.push(newItem.id);
-            });
-            setSelectedItemIds(newIds);
-            return newItems;
-          });
+          const clones = clipboardRef.current.map(itemToPaste => ({
+            ...itemToPaste,
+            id: createId(),
+            x: itemToPaste.x + currentGridSize,
+            y: itemToPaste.y + currentGridSize
+          }));
+          setItems(prev => [...prev, ...clones]);
+          setSelectedItemIds(clones.map(c => c.id));
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [deleteItems, setItems]);
 
   // Tracks the current path while logged out so LandingPage/LoginPage can be
   // swapped in on browser back/forward without a full reload.
@@ -250,6 +224,7 @@ export default function App() {
   }, [setCurrentBoardId, homeBoardId]);
 
   const openBoard = useCallback((boardId) => {
+    const { items, breadcrumbs, homeBoardId } = stateRef.current;
     const boardTitle = boardId === 'home'
       ? 'Home'
       : items.find((item) => item.id === boardId && item.type === 'board')?.data?.label
@@ -260,7 +235,7 @@ export default function App() {
     window.history.pushState({}, '', nextPath);
     setIsSettingsOpen(false);
     setCurrentBoardId(boardId);
-  }, [items, breadcrumbs, setCurrentBoardId, homeBoardId]);
+  }, [setCurrentBoardId]);
 
   const openSettings = useCallback((tab = 'account') => {
     const currentSettingsTab = getSettingsTabFromPath();
@@ -288,29 +263,9 @@ export default function App() {
     setIsSettingsOpen(false);
   }, [currentBoardId, homeBoardId]);
 
-
-  // --- BACKGROUND GRID RENDER LOGIC ---
-  const backgroundSize = gridSize * transform.scale;
-  const dotSize = Math.max(1, 1.15 * transform.scale);
-  const bgOffsetX = transform.x - backgroundSize / 2;
-  const bgOffsetY = transform.y - backgroundSize / 2;
   const boardBackgroundColor = canvasSettings.boardBackgroundColor
     ? canvasSettings.boardBackgroundColor
     : (theme === 'light' ? '#e8e8e4' : '#292929');
-
-  // Adaptive grid dot color — uses the CSS variable so it flips with the theme
-  const gridDotColor = 'var(--mila-grid-dot-color)';
-
-  // Dynamic background style based on preferences
-  let gridBackgroundImage = 'none';
-  if (canvasSettings.gridStyle === 'dots') {
-    gridBackgroundImage = `radial-gradient(circle, ${gridDotColor} ${dotSize}px, transparent ${dotSize}px)`;
-  } else if (canvasSettings.gridStyle === 'lines') {
-    gridBackgroundImage = `
-      linear-gradient(to right, ${gridDotColor} 1px, transparent 1px),
-      linear-gradient(to bottom, ${gridDotColor} 1px, transparent 1px)
-    `;
-  }
 
   // --- INFINITE CANVAS ZOOM ---
   const handleWheel = useCallback((e) => {
@@ -332,36 +287,18 @@ export default function App() {
     });
   }, []);
 
-  useEffect(() => {
-    const boardEl = boardRef.current;
-    if (boardEl) {
-      const preventMiddleScroll = (e) => {
-        if (e.button === 1) {
-          e.preventDefault();
-        }
-      };
-      boardEl.addEventListener('mousedown', preventMiddleScroll);
-      boardEl.addEventListener('wheel', handleWheel, { passive: false });
-      return () => {
-        boardEl.removeEventListener('mousedown', preventMiddleScroll);
-        boardEl.removeEventListener('wheel', handleWheel);
-      };
-    }
-  }, [handleWheel]);
-
-
   // --- DRAWING TOOL UTILS ---
-  const eraseStrokesAt = (worldX, worldY) => {
+  const eraseStrokesAt = useCallback((worldX, worldY) => {
     setDrawingMode(prev => {
       if (!prev) return prev;
       const ERASER_RADIUS_SQ = 150;
 
       const newStrokes = prev.strokes.filter(stroke => {
         if (stroke.points.length === 1) {
-          return dist2({x: worldX, y: worldY}, stroke.points[0]) >= ERASER_RADIUS_SQ;
+          return dist2({ x: worldX, y: worldY }, stroke.points[0]) >= ERASER_RADIUS_SQ;
         }
         for (let i = 0; i < stroke.points.length - 1; i++) {
-          if (distToSegmentSquared({x: worldX, y: worldY}, stroke.points[i], stroke.points[i+1]) < ERASER_RADIUS_SQ) {
+          if (distToSegmentSquared({ x: worldX, y: worldY }, stroke.points[i], stroke.points[i + 1]) < ERASER_RADIUS_SQ) {
             return false;
           }
         }
@@ -369,7 +306,7 @@ export default function App() {
       });
       return { ...prev, strokes: newStrokes };
     });
-  };
+  }, []);
 
   const startDrawing = () => setDrawingMode({ tool: 'pen', itemId: null, strokes: [] });
   const discardDrawing = () => { setDrawingMode(null); };
@@ -425,494 +362,79 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleDrawKeys);
   }, [drawingMode]);
 
+  // --- POINTER INTERACTIONS (drag state machine lives in the hook) ---
+  const {
+    toWorld,
+    getItemSize,
+    findItemAt,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    handleItemPointerDown,
+    handleCardPointerDown,
+    handleResizePointerDown,
+    handleLinkPointerDown,
+    handleArrowCurvePointerDown,
+    handleArrowAnchorPointerDown,
+    handleArrowMovePointerDown
+  } = usePointerInteractions({
+    dragState,
+    boardRef,
+    liveStrokeRef,
+    liveLinkRef,
+    livePointsRef,
+    items,
+    setItems,
+    selectedItemIds,
+    setSelectedItemIds,
+    setSelectionBox,
+    transform,
+    setTransform,
+    drawingMode,
+    setDrawingMode,
+    brushSettings,
+    contextMenu,
+    closeContextMenu,
+    setEditingItemId,
+    setCursorMode,
+    isDraggingOverTrash,
+    setIsDraggingOverTrash,
+    setDropTargetColumnId,
+    gridSize,
+    snapToGrid,
+    eraseStrokesAt,
+    deleteItems,
+    onDragEnd: bumpDragRender
+  });
 
-  // --- POINTER INTERACTIONS ---
-  const handlePointerDown = (e) => {
-    if (e.button !== 0 && e.button !== 1) return;
-
-    const { x: worldX, y: worldY } = toWorld(e);
-
-    if (drawingMode) {
-      if (e.button !== 0) return;
-      e.stopPropagation();
-      if (drawingMode.tool === 'pen') {
-        livePointsRef.current = [{x: worldX, y: worldY}];
-        if (liveStrokeRef.current) liveStrokeRef.current.setAttribute('points', `${worldX},${worldY}`);
-        dragState.current = { type: 'drawing' };
-      } else if (drawingMode.tool === 'eraser') {
-        dragState.current = { type: 'erasing' };
-        eraseStrokesAt(worldX, worldY);
-      }
-      return;
-    }
-
-    if (e.button === 1) {
-      e.preventDefault();
-      dragState.current = { type: 'pan', startX: e.clientX, startY: e.clientY };
-      setCursorMode('grabbing');
-      return;
-    }
-
-    setSelectedItemIds([]);
-    setEditingItemId(null);
-    if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false });
-
-    setSelectionBox({ startX: worldX, startY: worldY, endX: worldX, endY: worldY });
-    dragState.current = { type: 'marquee', startX: worldX, startY: worldY };
-  };
-
-  const handleItemPointerDown = (e, item) => {
-    if (e.button !== 0 || drawingMode) return;
+  // Selecting just-clicked items before opening the item context menu
+  const showItemContextMenu = useCallback((e, item, isSelected) => {
+    e.preventDefault();
     e.stopPropagation();
-    if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false });
+    if (!isSelected) setSelectedItemIds([item.id]);
+    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: item.id });
+  }, []);
 
-    let dragIds = selectedItemIds;
-    if (e.shiftKey) {
-      if (dragIds.includes(item.id)) {
-        dragIds = dragIds.filter(i => i !== item.id);
-        setSelectedItemIds(dragIds);
-        return;
-      } else {
-        dragIds = [...dragIds, item.id];
-        setSelectedItemIds(dragIds);
-      }
-    } else if (!dragIds.includes(item.id)) {
-      dragIds = [item.id];
-      setSelectedItemIds(dragIds);
-    }
-
-    const draggedItemsData = items
-      .filter(i => dragIds.includes(i.id))
-      .map(i => {
-        const { w, h } = getItemSize(i);
-        return { id: i.id, startX: i.x, startY: i.y, width: w, height: h };
-      });
-
-    dragState.current = {
-      type: 'drag',
-      startX: e.clientX,
-      startY: e.clientY,
-      items: draggedItemsData,
-      hasDuplicated: false
-    };
-  };
-
-  // Picking up a card inside a column: becomes a real drag once the pointer moves
-  const handleCardPointerDown = (e, columnItem, card) => {
-    if (e.button !== 0 || drawingMode) return;
-    e.stopPropagation();
-    if (contextMenu.visible) setContextMenu({ ...contextMenu, visible: false });
-    dragState.current = { type: 'card_pickup', columnId: columnItem.id, card, startX: e.clientX, startY: e.clientY };
-  };
-
-  const handleResizePointerDown = (e, item) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    const { w, h } = getItemSize(item);
-    dragState.current = {
-      type: 'resize',
-      itemId: item.id,
-      startX: e.clientX,
-      startY: e.clientY,
-      startWidth: w,
-      startHeight: h
-    };
-    setCursorMode('nwse-resize');
-  };
-
-  const handleLinkPointerDown = (e, item) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    dragState.current = { type: 'linking', startItemId: item.id, pointerId: e.pointerId };
-    try {
-      boardRef.current?.setPointerCapture(e.pointerId);
-    } catch {
-      // The link drag still works through normal bubbling if pointer capture is unavailable.
-    }
-
-    const { w, h } = getItemSize(item);
-    const cx = item.x + w / 2;
-    const cy = item.y + h / 2;
-    const { x: worldX, y: worldY } = toWorld(e);
-
-    if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', `M ${cx},${cy} L ${worldX},${worldY}`);
-  };
-
-  const handleArrowCurvePointerDown = (e, item) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    dragState.current = { type: 'curve_arrow', itemId: item.id, startX: e.clientX, startY: e.clientY };
-  };
-
-  const handleArrowAnchorPointerDown = (e, item, anchor) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    setSelectedItemIds([item.id]);
-    dragState.current = { type: 'anchor_arrow', itemId: item.id, anchor, pointerId: e.pointerId };
-    try {
-      boardRef.current?.setPointerCapture(e.pointerId);
-    } catch {
-      // Endpoint dragging continues through the board/window handlers without capture.
-    }
-  };
-
-  const handleArrowMovePointerDown = (e, item) => {
-    if (e.button !== 0) return;
-    if (item.data.startId || item.data.endId || !item.data.startPoint || !item.data.endPoint) return;
-    e.stopPropagation();
-    setSelectedItemIds([item.id]);
-    dragState.current = {
-      type: 'move_arrow',
-      itemId: item.id,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      startPoint: item.data.startPoint,
-      endPoint: item.data.endPoint
-    };
-    try {
-      boardRef.current?.setPointerCapture(e.pointerId);
-    } catch {
-      // Whole-line dragging continues through the board/window handlers without capture.
-    }
-  };
-
-  const handlePointerMove = (e) => {
-    const activeDrag = dragState.current;
-    if (!activeDrag) return;
-
-    const dxWorld = (e.clientX - activeDrag.startX) / transform.scale;
-    const dyWorld = (e.clientY - activeDrag.startY) / transform.scale;
-    const { x: worldX, y: worldY } = toWorld(e);
-
-    if (activeDrag.type === 'drawing') {
-      livePointsRef.current.push({ x: worldX, y: worldY });
-      if (liveStrokeRef.current) liveStrokeRef.current.setAttribute('points', livePointsRef.current.map(p => `${p.x},${p.y}`).join(' '));
-      return;
-    } else if (activeDrag.type === 'erasing') {
-      eraseStrokesAt(worldX, worldY);
-      return;
-    }
-
-    if (activeDrag.type === 'card_pickup') {
-      // Small threshold so a click (to edit) doesn't yank the card out
-      if (Math.abs(e.clientX - activeDrag.startX) + Math.abs(e.clientY - activeDrag.startY) < 6) return;
-      const card = activeDrag.card;
-      const type = card.type || 'note';
-      const data = card.data || { ...toolRegistry.note.getInitialData(), text: card.text || '' };
-      const { w, h } = getItemSize({ data });
-      const x = worldX - w / 2;
-      const y = worldY - h / 2;
-      setItems(prev => prev
-        .map(i => i.id === activeDrag.columnId ? { ...i, data: { ...i.data, cards: (i.data.cards || []).filter(c => c.id !== card.id) } } : i)
-        .concat([{ id: card.id, type, x, y, data }]));
-      setSelectedItemIds([card.id]);
-      dragState.current = {
-        type: 'drag',
-        startX: e.clientX,
-        startY: e.clientY,
-        items: [{ id: card.id, startX: x, startY: y, width: w, height: h }],
-        hasDuplicated: false
-      };
-      return;
-    }
-
-    if (activeDrag.type === 'marquee') {
-      setSelectionBox(prev => ({ ...prev, endX: worldX, endY: worldY }));
-      const minX = Math.min(activeDrag.startX, worldX);
-      const maxX = Math.max(activeDrag.startX, worldX);
-      const minY = Math.min(activeDrag.startY, worldY);
-      const maxY = Math.max(activeDrag.startY, worldY);
-
-      const newSelectedIds = items.filter(item => {
-        const w = item.data.width || gridSize;
-        const h = item.data.height || gridSize;
-        return !(item.x > maxX || item.x + w < minX || item.y > maxY || item.y + h < minY);
-      }).map(i => i.id);
-
-      setSelectedItemIds(newSelectedIds);
-      return;
-    }
-
-    if (activeDrag.type === 'linking') {
-      if (liveLinkRef.current) {
-        const startItem = items.find(i => i.id === activeDrag.startItemId);
-        if (startItem) {
-          const { w, h } = getItemSize(startItem);
-          const cx = startItem.x + w / 2;
-          const cy = startItem.y + h / 2;
-          liveLinkRef.current.setAttribute('d', `M ${cx},${cy} L ${worldX},${worldY}`);
-        }
-      }
-      return;
-    }
-
-    if (activeDrag.type === 'curve_arrow') {
-      setItems(prev => prev.map(item => {
-        if (item.id === activeDrag.itemId) {
-          return { ...item, data: { ...item.data, cpOffset: { x: item.data.cpOffset.x + dxWorld * 2, y: item.data.cpOffset.y + dyWorld * 2 } } };
-        }
-        return item;
-      }));
-      dragState.current.startX = e.clientX;
-      dragState.current.startY = e.clientY;
-      return;
-    }
-
-    if (activeDrag.type === 'anchor_arrow') {
-      setItems(prev => prev.map(item => {
-        if (item.id !== activeDrag.itemId) return item;
-        const point = { x: worldX, y: worldY };
-        return {
-          ...item,
-          data: activeDrag.anchor === 'start'
-            ? { ...item.data, startId: null, startPoint: point }
-            : { ...item.data, endId: null, endPoint: point }
-        };
-      }));
-      return;
-    }
-
-    if (activeDrag.type === 'move_arrow') {
-      setItems(prev => prev.map(item => {
-        if (item.id !== activeDrag.itemId) return item;
-        return {
-          ...item,
-          data: {
-            ...item.data,
-            startPoint: { x: activeDrag.startPoint.x + dxWorld, y: activeDrag.startPoint.y + dyWorld },
-            endPoint: { x: activeDrag.endPoint.x + dxWorld, y: activeDrag.endPoint.y + dyWorld }
-          }
-        };
-      }));
-      return;
-    }
-
-    if (activeDrag.type === 'pan') {
-      const dx = e.clientX - activeDrag.startX;
-      const dy = e.clientY - activeDrag.startY;
-      setTransform(prev => ({ ...prev, x: prev.x + dx, y: prev.y + dy }));
-      dragState.current.startX = e.clientX;
-      dragState.current.startY = e.clientY;
-
-    } else if (activeDrag.type === 'drag') {
-      const trashEl = document.getElementById('sidebar-trash');
-      if (trashEl) {
-        const rect = trashEl.getBoundingClientRect();
-        const isOver = e.clientX >= rect.left && e.clientX <= rect.right &&
-                       e.clientY >= rect.top && e.clientY <= rect.bottom;
-        setIsDraggingOverTrash(isOver);
-      }
-
-      // Highlight the column under the pointer that would absorb the dragged cards
-      const draggedIds = new Set(activeDrag.items.map(d => d.id));
-      const hasAbsorbable = items.some(i => draggedIds.has(i.id) && i.type !== 'column' && i.type !== 'arrow');
-      const hoverColumn = hasAbsorbable && findItemAt(worldX, worldY, i => i.type === 'column' && !draggedIds.has(i.id));
-      setDropTargetColumnId(hoverColumn ? hoverColumn.id : null);
-
-      setItems(prev => {
-        let newItems = [...prev];
-        let newDragItems = [];
-
-        if (e.altKey && !activeDrag.hasDuplicated) {
-          activeDrag.hasDuplicated = true;
-          let newSelectedIds = [];
-          activeDrag.items.forEach(dragItemInfo => {
-             const originalItem = newItems.find(i => i.id === dragItemInfo.id);
-             if (!originalItem) return;
-             const duplicateId = createId();
-             const duplicateItem = { ...originalItem, id: duplicateId };
-             newItems.push(duplicateItem);
-             newSelectedIds.push(duplicateId);
-             newDragItems.push({ ...dragItemInfo, id: duplicateId });
-          });
-          activeDrag.items = newDragItems;
-          setSelectedItemIds(newSelectedIds);
-        }
-
-        activeDrag.items.forEach(dragItemInfo => {
-          const targetX = snapToGrid(dragItemInfo.startX + dxWorld);
-          const targetY = snapToGrid(dragItemInfo.startY + dyWorld);
-          const currentItemIndex = newItems.findIndex(i => i.id === dragItemInfo.id);
-          if (currentItemIndex === -1) return;
-          newItems[currentItemIndex] = { ...newItems[currentItemIndex], x: targetX, y: targetY };
-        });
-
-        return newItems;
-      });
-
-    } else if (activeDrag.type === 'resize') {
-      setItems(prev => {
-        const currentItem = prev.find(i => i.id === activeDrag.itemId);
-        if (!currentItem) return prev;
-
-        let newWidth = Math.max(gridSize * 3, snapToGrid(activeDrag.startWidth + dxWorld));
-        let newHeight = Math.max(gridSize * 2, snapToGrid(activeDrag.startHeight + dyWorld));
-
-        // Columns grow with their content; only the width is resizable
-        if (currentItem.type === 'column') {
-          newHeight = currentItem.data.height;
-        }
-
-        if (currentItem.type === 'draw') {
-          const ratio = activeDrag.startWidth / activeDrag.startHeight;
-          const mouseWidth = activeDrag.startWidth + dxWorld;
-          const mouseHeight = activeDrag.startHeight + dyWorld;
-          if (mouseWidth / ratio > mouseHeight) {
-            newWidth = Math.max(gridSize * 2, snapToGrid(mouseWidth));
-            newHeight = newWidth / ratio;
-          } else {
-            newHeight = Math.max(gridSize * 2, snapToGrid(mouseHeight));
-            newWidth = newHeight * ratio;
-          }
-        }
-
-        if (currentItem.data.width !== newWidth || currentItem.data.height !== newHeight) {
-          return prev.map(item => item.id === activeDrag.itemId ? { ...item, data: { ...item.data, width: newWidth, height: newHeight } } : item);
-        }
-        return prev;
-      });
-    }
-  };
-
-  const handlePointerUp = (e) => {
-    const activeDrag = dragState.current;
-
-    if (activeDrag?.type === 'drag' && isDraggingOverTrash) {
-      deleteItems(selectedItemIds);
-      setIsDraggingOverTrash(false);
-      setDropTargetColumnId(null);
-      dragState.current = null;
-      setSelectionBox(null);
-      setCursorMode('auto');
-      return;
-    }
-
-    // Dropping cards onto a column absorbs them
-    if (activeDrag?.type === 'drag') {
-      const { x: worldX, y: worldY } = toWorld(e);
-
-      const draggedIds = new Set(activeDrag.items.map(i => i.id));
-      // Any card type can live in a column except columns themselves and arrows
-      const absorbable = items.filter(i => draggedIds.has(i.id) && i.type !== 'column' && i.type !== 'arrow');
-
-      const targetColumn = absorbable.length > 0 && findItemAt(worldX, worldY, i => i.type === 'column' && !draggedIds.has(i.id));
-
-      if (targetColumn) {
-        const absorbedIds = new Set(absorbable.map(n => n.id));
-        // Keep the original ids so nested boards retain their children
-        const newCards = absorbable.map(n => ({ id: n.id, type: n.type, data: n.data }));
-        setItems(prev => {
-          const remaining = prev
-            .filter(i => !absorbedIds.has(i.id))
-            .map(i => i.id === targetColumn.id ? { ...i, data: { ...i.data, cards: [...(i.data.cards || []), ...newCards] } } : i);
-          return keepRenderableArrows(remaining);
-        });
-        setSelectedItemIds([targetColumn.id]);
-      }
-    }
-
-    if (activeDrag?.type === 'linking') {
-      const { x: worldX, y: worldY } = toWorld(e);
-
-      const targetItem = findItemAt(worldX, worldY, i => i.id !== activeDrag.startItemId && i.type !== 'arrow');
-
-      const arrowId = createId();
-      setItems(prev => [...prev, {
-        id: arrowId, type: 'arrow', x: 0, y: 0,
-        data: {
-          startId: activeDrag.startItemId,
-          endId: targetItem ? targetItem.id : null,
-          endPoint: targetItem ? null : { x: worldX, y: worldY },
-          cpOffset: { x: 0, y: 0 }
-        }
-      }]);
-      setSelectedItemIds([arrowId]);
-      if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', '');
-      try {
-        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
-          boardRef.current.releasePointerCapture(activeDrag.pointerId);
-        }
-      } catch {
-        // Ignore stale pointer ids after the browser has already released capture.
-      }
-    }
-
-    if (activeDrag?.type === 'anchor_arrow') {
-      const { x: worldX, y: worldY } = toWorld(e);
-
-      const targetItem = findItemAt(worldX, worldY, i => i.type !== 'arrow');
-
-      if (targetItem) {
-        setItems(prev => prev.map(item => {
-          if (item.id !== activeDrag.itemId) return item;
-          return {
-            ...item,
-            data: activeDrag.anchor === 'start'
-              ? { ...item.data, startId: targetItem.id, startPoint: null }
-              : { ...item.data, endId: targetItem.id, endPoint: null }
-          };
-        }));
-      }
-
-      try {
-        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
-          boardRef.current.releasePointerCapture(activeDrag.pointerId);
-        }
-      } catch {
-        // Ignore stale pointer ids after the browser has already released capture.
-      }
-    }
-
-    if (activeDrag?.type === 'move_arrow') {
-      try {
-        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
-          boardRef.current.releasePointerCapture(activeDrag.pointerId);
-        }
-      } catch {
-        // Ignore stale pointer ids after the browser has already released capture.
-      }
-    }
-
-    if (activeDrag?.type === 'drawing') {
-      const finalPoints = [...livePointsRef.current];
-      if (finalPoints.length > 0) {
-        setDrawingMode(prev => ({
-          ...prev,
-          strokes: [...prev.strokes, {
-            id: createId(), points: finalPoints, color: brushSettings.color, size: brushSettings.size
-          }]
-        }));
-      }
-      livePointsRef.current = [];
-      if (liveStrokeRef.current) liveStrokeRef.current.setAttribute('points', '');
-    }
-
-    dragState.current = null;
-    bumpDragRender();
-    setSelectionBox(null);
-    setCursorMode('auto');
-    setIsDraggingOverTrash(false);
-    setDropTargetColumnId(null);
-  };
-
-  useEffect(() => {
-    const handleWindowPointerMove = (e) => {
-      if (dragState.current?.type === 'linking' || dragState.current?.type === 'anchor_arrow' || dragState.current?.type === 'move_arrow') handlePointerMove(e);
-    };
-    const handleWindowPointerUp = (e) => {
-      if (dragState.current?.type === 'linking' || dragState.current?.type === 'anchor_arrow' || dragState.current?.type === 'move_arrow') handlePointerUp(e);
-    };
-
-    window.addEventListener('pointermove', handleWindowPointerMove);
-    window.addEventListener('pointerup', handleWindowPointerUp);
-    window.addEventListener('pointercancel', handleWindowPointerUp);
-
-    return () => {
-      window.removeEventListener('pointermove', handleWindowPointerMove);
-      window.removeEventListener('pointerup', handleWindowPointerUp);
-      window.removeEventListener('pointercancel', handleWindowPointerUp);
-    };
+  // --- CONTEXT MENU ACTIONS ---
+  const {
+    createFromContextMenu,
+    selectAllItems,
+    sendSelectionToFront,
+    sendSelectionToBack,
+    duplicateSelection,
+    deleteSelection
+  } = useItemActions({
+    items,
+    setItems,
+    selectedItemIds,
+    setSelectedItemIds,
+    setEditingItemId,
+    contextMenu,
+    closeContextMenu,
+    gridSize,
+    snapToGrid,
+    toWorld,
+    deleteItems
   });
 
   // --- DRAG & DROP FROM SIDEBAR ---
@@ -978,11 +500,9 @@ export default function App() {
     let rawX = snapToGrid(worldX - itemWidth / 2);
     let rawY = snapToGrid(worldY - itemHeight / 2);
 
-    setItems(prev => {
-      const newItem = { id: createId(), type: type, x: rawX, y: rawY, data: initialData };
-      setSelectedItemIds([newItem.id]);
-      return [...prev, newItem];
-    });
+    const newItem = { id: createId(), type: type, x: rawX, y: rawY, data: initialData };
+    setItems(prev => [...prev, newItem]);
+    setSelectedItemIds([newItem.id]);
   };
 
   const handleDoubleClick = (e) => {
@@ -1013,98 +533,6 @@ export default function App() {
     setEditingItemId(newNoteId);
   };
 
-  // --- CONTEXT MENU ACTIONS ---
-  const getContextMenuWorldPoint = () => {
-    if (!boardRef.current) return { x: 0, y: 0 };
-    return toWorld({ clientX: contextMenu.x, clientY: contextMenu.y });
-  };
-
-  const createItemFromContextMenu = (rawType, dataOverrides = {}) => {
-    const spec = resolveDropSpec(rawType);
-    const tool = toolRegistry[spec.type];
-    if (!tool) return;
-
-    const point = getContextMenuWorldPoint();
-    const initialData = { ...tool.getInitialData(), ...spec.dataOverrides, ...dataOverrides };
-    const itemWidth = initialData.width || gridSize * 5;
-    const itemHeight = initialData.height || gridSize * 4;
-    const newItemId = createId();
-    const newItem = {
-      id: newItemId,
-      type: spec.type,
-      x: snapToGrid(point.x - itemWidth / 2),
-      y: snapToGrid(point.y - itemHeight / 2),
-      data: initialData
-    };
-
-    setItems(prev => [...prev, newItem]);
-    setSelectedItemIds([newItemId]);
-    setEditingItemId(spec.type === 'note' || spec.type === 'column' ? newItemId : null);
-    closeContextMenu();
-  };
-
-  const createLineFromContextMenu = () => {
-    const point = getContextMenuWorldPoint();
-    const startPoint = { x: snapToGrid(point.x - gridSize * 2), y: snapToGrid(point.y) };
-    const endPoint = { x: snapToGrid(point.x + gridSize * 2), y: snapToGrid(point.y) };
-    const newItemId = createId();
-
-    setItems(prev => [...prev, {
-      id: newItemId,
-      type: 'arrow',
-      x: Math.min(startPoint.x, endPoint.x),
-      y: Math.min(startPoint.y, endPoint.y),
-      data: { ...toolRegistry.arrow.getInitialData(), startPoint, endPoint }
-    }]);
-    setSelectedItemIds([newItemId]);
-    setEditingItemId(null);
-    closeContextMenu();
-  };
-
-  const selectAllItemsFromContextMenu = () => {
-    setSelectedItemIds(items.map(item => item.id));
-    closeContextMenu();
-  };
-
-  const sendSelectionToFront = () => {
-    setItems(prev => {
-      const selectedSet = new Set(selectedItemIds);
-      return [...prev.filter(i => !selectedSet.has(i.id)), ...prev.filter(i => selectedSet.has(i.id))];
-    });
-    closeContextMenu();
-  };
-
-  const sendSelectionToBack = () => {
-    setItems(prev => {
-      const selectedSet = new Set(selectedItemIds);
-      return [...prev.filter(i => selectedSet.has(i.id)), ...prev.filter(i => !selectedSet.has(i.id))];
-    });
-    closeContextMenu();
-  };
-
-  const duplicateSelection = () => {
-    setItems(prev => {
-      let newItems = [...prev];
-      let newIds = [];
-      const itemsToDuplicate = prev.filter(i => selectedItemIds.includes(i.id));
-      itemsToDuplicate.forEach(item => {
-        const duplicatedItem = { ...item, id: createId() };
-        duplicatedItem.x = item.x + gridSize;
-        duplicatedItem.y = item.y + gridSize;
-        newItems.push(duplicatedItem);
-        newIds.push(duplicatedItem.id);
-      });
-      setSelectedItemIds(newIds);
-      return newItems;
-    });
-    closeContextMenu();
-  };
-
-  const deleteSelection = () => {
-    deleteItems(selectedItemIds);
-    closeContextMenu();
-  };
-
   const setBoardBackgroundColor = (color) => {
     saveCanvasSettings({ ...canvasSettings, boardBackgroundColor: color });
   };
@@ -1116,31 +544,34 @@ export default function App() {
     });
   };
 
-  const updateItemData = (id, newData) => setItems(prev => prev.map(item => item.id === id ? { ...item, data: newData } : item));
   const contextItem = contextMenu.itemId ? items.find(item => item.id === contextMenu.itemId) : null;
+
+  // Items being click-dragged float above column cards so the drop target stays visible
+  const draggedIds = dragState.current?.type === 'drag'
+    ? new Set(dragState.current.items.map(d => d.id))
+    : null;
 
   // ── Auth gates ─────────────────────────────────────────────────────────
   if (authState === null) {
     // Still checking session — show a minimal centered spinner
-    return (
-      <div className="flex items-center justify-center min-h-screen w-full bg-zinc-950">
-        <Loader2 size={28} className="text-violet-400 animate-spin" />
-      </div>
-    );
+    return authSpinner;
   }
 
   if (authState === false) {
-    if (unauthPath === '/') {
-      return (
-        <LandingPage
-          onNavigate={(path) => {
-            window.history.pushState({}, '', path);
-            setUnauthPath(path);
-          }}
-        />
-      );
-    }
-    return <LoginPage onLogin={(user) => setAuthState(user)} />;
+    return (
+      <Suspense fallback={authSpinner}>
+        {unauthPath === '/' ? (
+          <LandingPage
+            onNavigate={(path) => {
+              window.history.pushState({}, '', path);
+              setUnauthPath(path);
+            }}
+          />
+        ) : (
+          <LoginPage onLogin={(user) => setAuthState(user)} />
+        )}
+      </Suspense>
+    );
   }
 
   return (
@@ -1180,7 +611,6 @@ export default function App() {
 
       <TopBar
         breadcrumbs={breadcrumbs}
-        boardIconOptions={boardIconOptions}
         onOpenBoard={openBoard}
         isAccountMenuOpen={isAccountMenuOpen}
         onToggleAccountMenu={() => setIsAccountMenuOpen(prev => !prev)}
@@ -1216,15 +646,30 @@ export default function App() {
           onPointerDown={() => { if (contextMenu.visible) closeContextMenu(); }}
         />
 
-        {/* BOARD CANVAS */}
-        <div
-          ref={boardRef}
-          className="flex-1 relative overflow-hidden"
-          style={{ cursor: drawingMode ? 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
+        <BoardCanvas
+          boardRef={boardRef}
+          transform={transform}
+          items={items}
+          gridSize={gridSize}
+          gridStyle={canvasSettings.gridStyle}
+          boardBackgroundColor={boardBackgroundColor}
+          cursorMode={cursorMode}
+          selectedIdSet={selectedIdSet}
+          editingItemId={editingItemId}
+          dropTargetColumnId={dropTargetColumnId}
+          draggedIds={draggedIds}
+          drawingMode={drawingMode}
+          brushSettings={brushSettings}
+          adapt={adapt}
+          theme={theme}
+          childCounts={childCounts}
+          selectionBox={selectionBox}
+          liveLinkRef={liveLinkRef}
+          liveStrokeRef={liveStrokeRef}
+          onWheel={handleWheel}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerUp}
           onDragOver={(e) => {
             e.preventDefault();
             // Highlight the column under a sidebar-tool drag too
@@ -1236,150 +681,25 @@ export default function App() {
           onDrop={handleDrop}
           onDoubleClick={handleDoubleClick}
           onContextMenu={(e) => { e.preventDefault(); !drawingMode && setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null }); }}
-        >
-          {/* Infinite Grid Background */}
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              backgroundImage: gridBackgroundImage,
-              backgroundSize: `${backgroundSize}px ${backgroundSize}px`,
-              backgroundPosition: `${bgOffsetX}px ${bgOffsetY}px`,
-            }}
-          />
-          <div className="absolute right-4 top-4 rounded-[3px] px-3 py-1.5 text-[12px] font-semibold shadow-sm pointer-events-none" style={{ backgroundColor: 'var(--mila-board-unsorted-bg)', borderColor: 'var(--mila-board-unsorted-border)', color: 'var(--mila-board-unsorted-text)', borderWidth: 1, borderStyle: 'solid' }}>
-            0 Unsorted
-          </div>
-
-          {/* Transform Container - Base Board Items Layer */}
-          <div
-            className="absolute top-0 left-0 transform-origin-top-left"
-            style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
-          >
-            {items.map(item => {
-              const tool = toolRegistry[item.type];
-              if (!tool) return null;
-
-              const isSelected = selectedItemIds.includes(item.id);
-              const isEditing = editingItemId === item.id;
-              // Anything being click-dragged floats above column cards so the drop target stays visible
-              const isBeingDragged = dragState.current?.type === 'drag' && dragState.current.items?.some(d => d.id === item.id);
-
-              return (
-                <div
-                  key={item.id}
-                  className={`absolute group ${drawingMode || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
-                  style={{ transform: `translate(${item.x}px, ${item.y}px)`, zIndex: isBeingDragged ? 30 : undefined }}
-                  onPointerDown={(e) => handleItemPointerDown(e, item)}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    tool.onDoubleClick(item, { isSelected, isEditing, setEditing: (state) => setEditingItemId(state ? item.id : null), setDrawingMode, updateItemData, openBoard });
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault(); e.stopPropagation();
-                    if (!selectedItemIds.includes(item.id)) setSelectedItemIds([item.id]);
-                    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: item.id });
-                  }}
-                >
-                  {tool.render(item, {
-                    isSelected,
-                    isEditing,
-                    isDropTarget: dropTargetColumnId === item.id,
-                    drawingMode,
-                    theme,
-                    allItems: items,
-                    childCount: childCounts[item.id] || 0,
-                    childCounts,
-                    setEditing: (state) => setEditingItemId(state ? item.id : null),
-                    openBoard,
-                    updateItemData,
-                    onResizeStart: handleResizePointerDown,
-                    onLinkStart: handleLinkPointerDown,
-                    onCardDragStart: handleCardPointerDown,
-                    onArrowCurveStart: handleArrowCurvePointerDown,
-                    onArrowAnchorStart: handleArrowAnchorPointerDown,
-                    onArrowMoveStart: handleArrowMovePointerDown
-                  })}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Focus Mode Washout Overlay - Sits directly over the board items */}
-          {drawingMode && (
-            <div className="absolute inset-0 bg-gray-400/20 pointer-events-none z-[45] backdrop-blur-[1.5px] transition-all duration-300" />
-          )}
-
-          {/* Transform Container - UI Elements & Active Drawing Strokes Layer */}
-          <div
-            className="absolute top-0 left-0 transform-origin-top-left pointer-events-none z-50"
-            style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
-          >
-            {/* Marquee Selection Box */}
-            {selectionBox && (
-              <div
-                className="absolute border border-blue-500 bg-blue-500/10 pointer-events-none z-50"
-                style={{
-                  left: Math.min(selectionBox.startX, selectionBox.endX),
-                  top: Math.min(selectionBox.startY, selectionBox.endY),
-                  width: Math.abs(selectionBox.endX - selectionBox.startX),
-                  height: Math.abs(selectionBox.endY - selectionBox.startY),
-                }}
-              />
-            )}
-
-            {/* Live Hover Link Line */}
-            <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
-              <defs>
-                <marker id="live-link-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                  <polygon points="0 0, 10 3.5, 0 7" fill="#a8a8a8" />
-                </marker>
-              </defs>
-              <path
-                ref={liveLinkRef}
-                d=""
-                fill="none"
-                stroke="#a8a8a8"
-                strokeWidth="2"
-                markerEnd="url(#live-link-arrowhead)"
-                className="pointer-events-none"
-              />
-            </svg>
-
-            {/* Drawing Mode Stroke Renderer */}
-            {drawingMode && (
-              <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
-                {drawingMode.strokes.map(s => (
-                  <polyline
-                    key={s.id}
-                    points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
-                    fill="none"
-                    stroke={adapt(s.color || '#334155')}
-                    strokeWidth={s.size || 4}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                ))}
-                <polyline
-                  ref={liveStrokeRef}
-                  fill="none"
-                  stroke={adapt(brushSettings.color)}
-                  strokeWidth={brushSettings.size}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            )}
-          </div>
-
-        </div>
+          onItemPointerDown={handleItemPointerDown}
+          onShowContextMenu={showItemContextMenu}
+          setEditingItem={setEditingItemId}
+          setDrawingMode={setDrawingMode}
+          updateItemData={updateItemData}
+          openBoard={openBoard}
+          onResizeStart={handleResizePointerDown}
+          onLinkStart={handleLinkPointerDown}
+          onCardDragStart={handleCardPointerDown}
+          onArrowCurveStart={handleArrowCurvePointerDown}
+          onArrowAnchorStart={handleArrowAnchorPointerDown}
+          onArrowMoveStart={handleArrowMovePointerDown}
+        />
       </div>
 
       {contextMenu.visible && (
         <BoardContextMenu
           contextMenu={contextMenu}
           contextItem={contextItem}
-          boardIconOptions={boardIconOptions}
-          boardColorOptions={boardColorOptions}
           boardBackgroundColor={boardBackgroundColor}
           gridStyle={canvasSettings.gridStyle}
           onClose={closeContextMenu}
@@ -1388,30 +708,33 @@ export default function App() {
           onSendToBack={sendSelectionToBack}
           onDuplicate={duplicateSelection}
           onDelete={deleteSelection}
-          onSelectAll={selectAllItemsFromContextMenu}
-          onCreateItem={createItemFromContextMenu}
-          onCreateLine={createLineFromContextMenu}
+          onSelectAll={selectAllItems}
+          onCreateItem={createFromContextMenu}
           onSetBoardBackground={setBoardBackgroundColor}
           onToggleDotGrid={toggleDotGrid}
         />
       )}
 
       {/* Settings Modal Overlay */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={closeSettings}
-        activeTab={settingsTab}
-        onChangeActiveTab={changeSettingsTab}
-        userSettings={userSettings}
-        onSaveUserSettings={saveUserSettings}
-        canvasSettings={canvasSettings}
-        onSaveCanvasSettings={saveCanvasSettings}
-        items={items}
-        setItems={setItems}
-        boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title}
-        themeMode={themeMode}
-        onChangeThemeMode={setThemeMode}
-      />
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            isOpen={isSettingsOpen}
+            onClose={closeSettings}
+            activeTab={settingsTab}
+            onChangeActiveTab={changeSettingsTab}
+            userSettings={userSettings}
+            onSaveUserSettings={saveUserSettings}
+            canvasSettings={canvasSettings}
+            onSaveCanvasSettings={saveCanvasSettings}
+            items={items}
+            setItems={setItems}
+            boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title}
+            themeMode={themeMode}
+            onChangeThemeMode={setThemeMode}
+          />
+        </Suspense>
+      )}
 
     </div>
   );

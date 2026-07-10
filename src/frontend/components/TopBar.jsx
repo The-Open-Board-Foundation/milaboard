@@ -1,13 +1,13 @@
 import React from 'react';
 import {
-  Bell, HelpCircle, Home, PenSquare, RotateCcw, RotateCw,
+  Bell, HelpCircle, Home, RotateCcw, RotateCw,
   Search, Settings, Smartphone
 } from 'lucide-react';
 import { DEFAULT_BOARD_COLOR } from '../lib/colors.js';
+import { getBoardIcon } from '../lib/boardOptions.js';
 
 export default function TopBar({
   breadcrumbs,
-  boardIconOptions,
   onOpenBoard,
   isAccountMenuOpen,
   onToggleAccountMenu
@@ -28,9 +28,7 @@ export default function TopBar({
 
       <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-2 min-w-0 max-w-[45vw] overflow-hidden">
         {breadcrumbs.map((crumb, index) => {
-          const Icon = crumb.id === 'home'
-            ? Home
-            : (boardIconOptions.find(option => option.value === crumb.icon)?.icon || PenSquare);
+          const Icon = getBoardIcon(crumb.id === 'home' ? 'home' : crumb.icon);
           return (
             <React.Fragment key={crumb.id}>
               {index > 0 && <span className="text-sm shrink-0" style={{ opacity: 0.25, color: 'var(--mila-topbar-crumb)' }}>/</span>}
