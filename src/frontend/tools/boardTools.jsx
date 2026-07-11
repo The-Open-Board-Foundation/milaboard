@@ -59,6 +59,8 @@ export class BoardTool {
   getInitialData() { return {}; }
   render(item, context) { return <div>Abstract</div>; }
   onDoubleClick(item, context) { }
+  // Optional extra badge overlaid on a BoardNodeTool-style tile (see ShortcutTool).
+  renderBadge(item, context) { return null; }
 }
 
 // Concrete Implementation: A Nested Board Node
@@ -93,6 +95,8 @@ class BoardNodeTool extends BoardTool {
             <Icon size={19} fill="currentColor" className="text-white/90" />
           </div>
 
+          {this.renderBadge(item, ctx)}
+
           {isSelected && (
             <LinkButton onPointerDown={onLinkStart} item={item} />
           )}
@@ -125,6 +129,47 @@ class BoardNodeTool extends BoardTool {
           <h3 className="font-semibold text-sm whitespace-nowrap" style={{ color: 'var(--mila-board-node-label)' }}>{item.data.label}</h3>
         )}
         <p className="text-xs" style={{ color: 'var(--mila-board-node-count)' }}>{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
+      </div>
+    );
+  }
+}
+
+// Concrete Implementation: A Shortcut (alias pointing at another board)
+// Reuses BoardNodeTool's render almost verbatim (same tile/label/count
+// layout), but the child count is resolved from the *target* board and a
+// small arrow badge marks the tile as a shortcut.
+class ShortcutTool extends BoardNodeTool {
+  constructor() {
+    // Skip BoardNodeTool's constructor's own super() chain by calling BoardTool directly.
+    super();
+    this.type = 'shortcut';
+    this.name = 'Shortcut';
+  }
+
+  getInitialData() {
+    return { targetBoardId: null, label: 'Board', color: DEFAULT_BOARD_COLOR, icon: 'pen', width: 120, height: 120 };
+  }
+
+  onDoubleClick(item, ctx) {
+    ctx.openBoard(item.data.targetBoardId);
+  }
+
+  // Overrides the childCount source (target board's count, not our own id)
+  // before delegating to BoardNodeTool's render for the shared markup.
+  render(item, ctx) {
+    const childCount = ctx.childCounts?.[item.data.targetBoardId] ?? 0;
+    return super.render(item, { ...ctx, childCount });
+  }
+
+  // Small circular arrow badge, bottom-left of the 58px tile (like an OS
+  // shortcut overlay), marking this node as an alias rather than the board.
+  renderBadge() {
+    return (
+      <div
+        className="absolute -bottom-1 -left-1 w-5 h-5 rounded-full flex items-center justify-center shadow-sm"
+        style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}
+      >
+        <ArrowUpRight size={12} strokeWidth={2.5} className="text-white/90" />
       </div>
     );
   }
@@ -556,4 +601,4 @@ class ArrowTool extends BoardTool {
 }
 
 
-export { BoardNodeTool, NoteTool, ColumnTool, DrawTool, ArrowTool };
+export { BoardNodeTool, NoteTool, ColumnTool, DrawTool, ArrowTool, ShortcutTool };

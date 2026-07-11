@@ -301,10 +301,15 @@ const getBoardPayload = (boardId, userId) => {
     }));
 
   const boardIds = items.filter((item) => item.type === 'board').map((item) => item.id);
-  // Boards nested inside column cards need child counts too
+  // Shortcuts show the TARGET board's card count, not their own (they have none)
+  items.filter((item) => item.type === 'shortcut' && item.data?.targetBoardId).forEach((item) => {
+    boardIds.push(item.data.targetBoardId);
+  });
+  // Boards (and board shortcuts) nested inside column cards need child counts too
   items.filter((item) => item.type === 'column').forEach((item) => {
     (item.data.cards || []).forEach((card) => {
       if (card.type === 'board') boardIds.push(card.id);
+      if (card.type === 'shortcut' && card.data?.targetBoardId) boardIds.push(card.data.targetBoardId);
     });
   });
   const childCounts = getChildCounts(boardIds, userId);

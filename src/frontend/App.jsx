@@ -178,7 +178,7 @@ export default function App() {
       if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (currentSelected.length === 1 && !currentEditingItemId) {
           const soleItem = currentItems.find(i => i.id === currentSelected[0]);
-          if (soleItem?.type === 'board') {
+          if (soleItem?.type === 'board' || soleItem?.type === 'shortcut') {
             e.preventDefault();
             setEditingItemId(soleItem.id);
           }
@@ -253,6 +253,7 @@ export default function App() {
     const boardTitle = boardId === 'home'
       ? 'Home'
       : items.find((item) => item.id === boardId && item.type === 'board')?.data?.label
+        || items.find((item) => item.type === 'shortcut' && item.data.targetBoardId === boardId)?.data?.label
         || breadcrumbs.find((crumb) => crumb.id === boardId)?.title
         || 'Board';
     const nextPath = getBoardPathForId(boardId, boardTitle, homeBoardId);
@@ -453,7 +454,8 @@ export default function App() {
     openBoardInNewTab,
     renameItem,
     toggleLockSelection,
-    groupSelectionIntoColumn
+    groupSelectionIntoColumn,
+    createShortcut
   } = useItemActions({
     items,
     setItems,
@@ -752,6 +754,7 @@ export default function App() {
           onRename={renameItem}
           onToggleLock={toggleLockSelection}
           onGroupIntoColumn={groupSelectionIntoColumn}
+          onCreateShortcut={createShortcut}
         />
       )}
 

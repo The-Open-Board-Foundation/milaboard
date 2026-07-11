@@ -3,14 +3,16 @@ import {
   Image as ImageIcon, Link2, ListChecks, MapPinned, Menu, MessageSquare,
   MoreHorizontal, Music, Palette, PanelTop, Pencil, Table2, Video
 } from 'lucide-react';
-import { ArrowTool, BoardNodeTool, ColumnTool, DrawTool, NoteTool } from './boardTools.jsx';
+import { ArrowTool, BoardNodeTool, ColumnTool, DrawTool, NoteTool, ShortcutTool } from './boardTools.jsx';
 
 // ────────────────────────────────────────────────────────────────────────────
-// This module is the single source of truth for board item types.
-// The sidebar toolbar, the canvas context menu, drag-and-drop, and the
+// This module is the single source of truth for sidebar-creatable board item
+// types. The sidebar toolbar, the canvas context menu, drag-and-drop, and the
 // settings "toolbar options" tab all derive from the definitions here —
 // adding a new card type should only require touching this file (and a
-// BoardTool implementation in boardTools.jsx).
+// BoardTool implementation in boardTools.jsx). Hidden system types that
+// aren't user-creatable from the sidebar (arrows, shortcuts) are registered
+// separately below.
 // ────────────────────────────────────────────────────────────────────────────
 
 export const tools = [
@@ -20,10 +22,13 @@ export const tools = [
   new DrawTool()
 ];
 
-// Combine standard sidebar tools with hidden system tools like arrows
+// Combine standard sidebar tools with hidden system tools: arrows (created
+// via canvas drag) and shortcuts (created via the board node context menu).
+// Neither gets a sidebar tile, a drag ghost, or a "New X" context-menu entry.
 export const toolRegistry = {
   ...Object.fromEntries(tools.map((tool) => [tool.type, tool])),
-  'arrow': new ArrowTool()
+  'arrow': new ArrowTool(),
+  'shortcut': new ShortcutTool()
 };
 
 // Item types that don't have a dedicated BoardTool yet. They create a note

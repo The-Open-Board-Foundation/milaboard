@@ -114,8 +114,36 @@ export function useItemActions({
   };
 
   const openBoardInNewTab = (item) => {
-    const path = getBoardPathForId(item.id, item.data.label, homeBoardId);
+    // Shortcuts open their TARGET board, not the alias item itself.
+    const targetId = item.type === 'shortcut' ? item.data.targetBoardId : item.id;
+    const path = getBoardPathForId(targetId, item.data.label, homeBoardId);
     window.open(path, '_blank', 'noopener');
+    closeContextMenu();
+  };
+
+  // Creates an alias item on the CURRENT board pointing at `item`'s board
+  // (or, if `item` is itself a shortcut, at its existing target; shortcuts
+  // never chain). Offset one grid cell down-right, same pattern as
+  // duplicateSelection, so the new item lands next to its source.
+  const createShortcut = (item) => {
+    const targetBoardId = item.type === 'shortcut' ? item.data.targetBoardId : item.id;
+    const newItem = {
+      id: createId(),
+      type: 'shortcut',
+      x: item.x + gridSize,
+      y: item.y + gridSize,
+      data: {
+        targetBoardId,
+        label: item.data.label,
+        color: item.data.color,
+        icon: item.data.icon,
+        width: 120,
+        height: 120,
+        createdAt: Date.now()
+      }
+    };
+    setItems(prev => [...prev, newItem]);
+    setSelectedItemIds([newItem.id]);
     closeContextMenu();
   };
 
@@ -178,6 +206,7 @@ export function useItemActions({
     openBoardInNewTab,
     renameItem,
     toggleLockSelection,
-    groupSelectionIntoColumn
+    groupSelectionIntoColumn,
+    createShortcut
   };
 }

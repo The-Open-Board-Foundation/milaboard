@@ -38,7 +38,8 @@ function BoardNodeMenu({
   onGroupIntoColumn,
   onToggleLock,
   onSendToFront,
-  onSendToBack
+  onSendToBack,
+  onCreateShortcut
 }) {
   const data = contextItem.data;
   const createdLabel = data.createdAt ? `Created by you ${formatRelativeTime(data.createdAt)}` : 'Created by you';
@@ -82,7 +83,7 @@ function BoardNodeMenu({
           <Kbd>Return</Kbd>
         </span>
       </button>
-      <button className="flex h-[26px] w-full items-center px-[16px] text-left cursor-default" style={{ opacity: 0.5 }} disabled>
+      <button className="flex h-[26px] w-full items-center px-[16px] text-left transition-colors" {...ctxRowHover} onClick={() => onCreateShortcut(contextItem)}>
         Create a shortcut to this board
       </button>
       <CtxDivider margin={4} />
@@ -191,9 +192,10 @@ export default function BoardContextMenu({
   onCut,
   onRename,
   onToggleLock,
-  onGroupIntoColumn
+  onGroupIntoColumn,
+  onCreateShortcut
 }) {
-  const isBoardItemMenu = contextMenu.itemId && contextItem?.type === 'board';
+  const isBoardItemMenu = contextMenu.itemId && (contextItem?.type === 'board' || contextItem?.type === 'shortcut');
   const menuWidth = isBoardItemMenu ? 256 : (contextMenu.itemId ? 260 : 239);
   const menuHeight = isBoardItemMenu ? 480 : (contextMenu.itemId ? 260 : 330);
 
@@ -224,6 +226,7 @@ export default function BoardContextMenu({
             onToggleLock={onToggleLock}
             onSendToFront={onSendToFront}
             onSendToBack={onSendToBack}
+            onCreateShortcut={onCreateShortcut}
           />
         ) : contextMenu.itemId ? (
           <>
