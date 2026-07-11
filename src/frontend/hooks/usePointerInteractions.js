@@ -36,6 +36,9 @@ export function usePointerInteractions({
   setCursorMode,
   isDraggingOverTrash,
   setIsDraggingOverTrash,
+  isDraggingOverUnsorted,
+  setIsDraggingOverUnsorted,
+  moveItemsToUnsorted,
   setDropTargetColumnId,
   gridSize,
   snapToGrid,
@@ -58,6 +61,8 @@ export function usePointerInteractions({
     gridSize,
     snapToGrid,
     isDraggingOverTrash,
+    isDraggingOverUnsorted,
+    moveItemsToUnsorted,
     eraseStrokesAt,
     deleteItems
   };
@@ -368,6 +373,15 @@ export function usePointerInteractions({
         setIsDraggingOverTrash(isOver);
       }
 
+      // The unsorted pill (closed) or panel (open), whichever is rendered
+      const unsortedEl = document.getElementById('unsorted-dropzone');
+      if (unsortedEl) {
+        const rect = unsortedEl.getBoundingClientRect();
+        const isOver = move.clientX >= rect.left && move.clientX <= rect.right &&
+                       move.clientY >= rect.top && move.clientY <= rect.bottom;
+        setIsDraggingOverUnsorted(isOver);
+      }
+
       // Highlight the column under the pointer that would absorb the dragged cards
       const draggedIds = new Set(activeDrag.items.map(d => d.id));
       const hasAbsorbable = latest.current.items.some(i => draggedIds.has(i.id) && i.type !== 'column' && i.type !== 'arrow');
@@ -436,7 +450,7 @@ export function usePointerInteractions({
         return prev;
       });
     }
-  }, [toWorld, getItemSize, findItemAt, setItems, setSelectedItemIds, setSelectionBox, setTransform, setIsDraggingOverTrash, setDropTargetColumnId]);
+  }, [toWorld, getItemSize, findItemAt, setItems, setSelectedItemIds, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId]);
 
   const handlePointerMove = useCallback((e) => {
     const activeDrag = dragState.current;
@@ -482,13 +496,26 @@ export function usePointerInteractions({
   const handlePointerUp = useCallback((e) => {
     flushPendingMove();
     const activeDrag = dragState.current;
-    const { items, selectedItemIds, isDraggingOverTrash, brushSettings, deleteItems } = latest.current;
+    const { items, selectedItemIds, isDraggingOverTrash, isDraggingOverUnsorted, moveItemsToUnsorted, brushSettings, deleteItems } = latest.current;
 
     if (activeDrag?.type === 'drag' && isDraggingOverTrash) {
       deleteItems(selectedItemIds);
       setIsDraggingOverTrash(false);
+      setIsDraggingOverUnsorted(false);
       setDropTargetColumnId(null);
       dragState.current = null;
+      setSelectionBox(null);
+      setCursorMode('auto');
+      return;
+    }
+
+    // Dropping onto the Unsorted pill/panel moves the dragged items there
+    if (activeDrag?.type === 'drag' && isDraggingOverUnsorted) {
+      dragState.current = null;
+      moveItemsToUnsorted?.(activeDrag.items.map((d) => d.id));
+      onDragEnd?.();
+      setIsDraggingOverUnsorted(false);
+      setDropTargetColumnId(null);
       setSelectionBox(null);
       setCursorMode('auto');
       return;
@@ -599,16 +626,27 @@ export function usePointerInteractions({
     setSelectionBox(null);
     setCursorMode('auto');
     setIsDraggingOverTrash(false);
+    setIsDraggingOverUnsorted(false);
     setDropTargetColumnId(null);
-  }, [flushPendingMove, toWorld, findItemAt, setItems, setSelectedItemIds, setSelectionBox, setCursorMode, setIsDraggingOverTrash, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, livePointsRef]);
+  }, [flushPendingMove, toWorld, findItemAt, setItems, setSelectedItemIds, setSelectionBox, setCursorMode, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, livePointsRef]);
 
-  // Link/arrow drags capture the pointer on the board, but fast drags can still
-  // leave the element — window listeners keep them tracking.
+  // Drags that must keep tracking outside the canvas element: link/arrow drags
+  // (pointer capture can miss fast drags) and item drags, which need to reach
+  // overlays that paint above the canvas (sidebar trash, unsorted panel);
+  // their events bubble to window, not through the canvas.
+  const isWindowTracked = useCallback(() => {
+    const type = dragState.current?.type;
+    return type === 'linking' || type === 'anchor_arrow' || type === 'move_arrow'
+      || type === 'drag' || type === 'card_pickup';
+  }, [dragState]);
+
+  // The canvas ends most interactions when the pointer leaves it, but
+  // window-tracked drags survive the crossing (that's the whole point).
+  const handlePointerLeave = useCallback((e) => {
+    if (!isWindowTracked()) handlePointerUp(e);
+  }, [isWindowTracked, handlePointerUp]);
+
   useEffect(() => {
-    const isWindowTracked = () => {
-      const type = dragState.current?.type;
-      return type === 'linking' || type === 'anchor_arrow' || type === 'move_arrow';
-    };
     const handleWindowPointerMove = (e) => { if (isWindowTracked()) handlePointerMove(e); };
     const handleWindowPointerUp = (e) => { if (isWindowTracked()) handlePointerUp(e); };
 
@@ -621,7 +659,7 @@ export function usePointerInteractions({
       window.removeEventListener('pointerup', handleWindowPointerUp);
       window.removeEventListener('pointercancel', handleWindowPointerUp);
     };
-  }, [handlePointerMove, handlePointerUp]);
+  }, [isWindowTracked, handlePointerMove, handlePointerUp]);
 
   useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
@@ -632,6 +670,7 @@ export function usePointerInteractions({
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
+    handlePointerLeave,
     handleItemPointerDown,
     handleCardPointerDown,
     handleResizePointerDown,

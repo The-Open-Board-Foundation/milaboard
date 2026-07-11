@@ -6,9 +6,11 @@ import Sidebar from './components/Sidebar.jsx';
 import DrawingToolbar from './components/DrawingToolbar.jsx';
 import BoardContextMenu from './components/BoardContextMenu.jsx';
 import BoardCanvas from './components/BoardCanvas.jsx';
+import UnsortedPanel from './components/UnsortedPanel.jsx';
 import { useAuth } from './hooks/useAuth.js';
 import { useTheme } from './hooks/useTheme.js';
 import { useBoardData } from './hooks/useBoardData.js';
+import { useUnsortedData } from './hooks/useUnsortedData.js';
 import { useLocalStorageState } from './hooks/useLocalStorageState.js';
 import { usePointerInteractions } from './hooks/usePointerInteractions.js';
 import { useItemActions } from './hooks/useItemActions.js';
@@ -48,6 +50,8 @@ export default function App() {
 
   const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 });
   const [isDraggingOverTrash, setIsDraggingOverTrash] = useState(false);
+  const [isDraggingOverUnsorted, setIsDraggingOverUnsorted] = useState(false);
+  const [isUnsortedOpen, setIsUnsortedOpen] = useState(false);
   const [dropTargetColumnId, setDropTargetColumnId] = useState(null);
   // dragState is a ref, so renders that read it (isBeingDragged) need a kick when a drag ends
   const [, bumpDragRender] = useReducer(c => c + 1, 0);
@@ -99,6 +103,8 @@ export default function App() {
   const stateRef = useRef(null);
   const lastBoardPathRef = useRef(getSettingsTabFromPath() ? null : window.location.pathname);
 
+  const handleUnauthorized = useCallback(() => setAuthState(false), [setAuthState]);
+
   const {
     currentBoardId,
     setCurrentBoardId,
@@ -110,13 +116,21 @@ export default function App() {
     initialBoardId: getBoardIdFromPath(),
     authState,
     interactionRef: dragState,
-    onUnauthorized: useCallback(() => setAuthState(false), [setAuthState]),
+    onUnauthorized: handleUnauthorized,
     onBoardWillLoad: useCallback(() => {
       setSelectedItemIds([]);
       setEditingItemId(null);
       setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
       setTransform({ x: 0, y: 0, scale: 1 });
     }, [])
+  });
+
+  // The "unsorted" area — items not placed on any board. Loaded eagerly so
+  // the pill shows its count without opening the panel.
+  const { unsortedItems, setUnsortedItems, unsortedChildCounts } = useUnsortedData({
+    authState,
+    interactionRef: dragState,
+    onUnauthorized: handleUnauthorized
   });
 
   const gridSize = canvasSettings.gridSize;
@@ -138,6 +152,18 @@ export default function App() {
     setItems(prev => keepRenderableArrows(prev.filter(i => !idSet.has(i.id))));
     setSelectedItemIds([]);
   }, [setItems]);
+
+  // Moves the given board items into the unsorted area (arrows are positional
+  // links, so they stay behind and get cleaned up if left dangling).
+  const moveItemsToUnsorted = useCallback((ids) => {
+    const idSet = new Set(ids);
+    const moved = stateRef.current.items.filter(i => idSet.has(i.id) && i.type !== 'arrow');
+    if (moved.length === 0) return;
+    const movedIds = new Set(moved.map(i => i.id));
+    setItems(prev => keepRenderableArrows(prev.filter(i => !movedIds.has(i.id))));
+    setUnsortedItems(prev => [...prev, ...moved]);
+    setSelectedItemIds([]);
+  }, [setItems, setUnsortedItems]);
 
   const updateItemData = useCallback((id, newData) => (
     setItems(prev => prev.map(item => item.id === id ? { ...item, data: { ...newData, modifiedAt: Date.now() } } : item))
@@ -396,6 +422,7 @@ export default function App() {
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
+    handlePointerLeave,
     handleItemPointerDown,
     handleCardPointerDown,
     handleResizePointerDown,
@@ -425,6 +452,9 @@ export default function App() {
     setCursorMode,
     isDraggingOverTrash,
     setIsDraggingOverTrash,
+    isDraggingOverUnsorted,
+    setIsDraggingOverUnsorted,
+    moveItemsToUnsorted,
     setDropTargetColumnId,
     gridSize,
     snapToGrid,
@@ -487,6 +517,32 @@ export default function App() {
   const handleDrop = (e) => {
     e.preventDefault();
     setDropTargetColumnId(null);
+
+    // An item dragged out of the Unsorted panel lands on this board
+    const unsortedItemId = e.dataTransfer.getData('application/unsorted-item');
+    if (unsortedItemId) {
+      const item = unsortedItems.find(i => i.id === unsortedItemId);
+      if (!item) return;
+      const { x: worldX, y: worldY } = toWorld(e);
+      setUnsortedItems(prev => prev.filter(i => i.id !== unsortedItemId));
+
+      // Dropping onto a column absorbs it as a card, like the sidebar tools
+      if (item.type !== 'column') {
+        const targetColumn = findItemAt(worldX, worldY, i => i.type === 'column');
+        if (targetColumn) {
+          const newCard = { id: item.id, type: item.type, data: item.data };
+          setItems(prev => prev.map(i => i.id === targetColumn.id ? { ...i, data: { ...i.data, cards: [...(i.data.cards || []), newCard] } } : i));
+          setSelectedItemIds([targetColumn.id]);
+          return;
+        }
+      }
+
+      const { w, h } = getItemSize(item);
+      setItems(prev => [...prev, { ...item, x: snapToGrid(worldX - w / 2), y: snapToGrid(worldY - h / 2) }]);
+      setSelectedItemIds([item.id]);
+      return;
+    }
+
     const dragType = e.dataTransfer.getData('application/board-item');
     if (!dragType) return;
     const dropSpec = resolveDropSpec(dragType);
@@ -705,6 +761,7 @@ export default function App() {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerLeave}
           onDragOver={(e) => {
             e.preventDefault();
             // Highlight the column under a sidebar-tool drag too
@@ -729,6 +786,21 @@ export default function App() {
           onArrowAnchorStart={handleArrowAnchorPointerDown}
           onArrowMoveStart={handleArrowMovePointerDown}
         />
+
+        {/* Hidden if someone hand-navigates to /unsorted — the canvas and the
+            panel would otherwise be two diverging copies of the same board */}
+        {currentBoardId !== 'unsorted' && (
+          <UnsortedPanel
+            isOpen={isUnsortedOpen}
+            onOpen={() => setIsUnsortedOpen(true)}
+            onClose={() => setIsUnsortedOpen(false)}
+            items={unsortedItems}
+            childCounts={unsortedChildCounts}
+            isDraggingOver={isDraggingOverUnsorted}
+            openBoard={openBoard}
+            theme={theme}
+          />
+        )}
       </div>
 
       {contextMenu.visible && (

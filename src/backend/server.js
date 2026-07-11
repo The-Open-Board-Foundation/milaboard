@@ -324,8 +324,11 @@ const getBoardPayload = (boardId, userId) => {
 
 const saveBoardItems = db.transaction((boardId, userId, items) => {
   db.query('DELETE FROM board_items WHERE parent_board_id = ? AND user_id = ?').run(boardId, userId);
+  // OR REPLACE: an item moved to another board (e.g. Unsorted) may still have
+  // its row under the old parent until that board's own save lands — the two
+  // debounced saves can arrive in either order.
   const insert = db.query(`
-    INSERT INTO board_items (id, user_id, parent_board_id, type, x, y, data, position, updated_at)
+    INSERT OR REPLACE INTO board_items (id, user_id, parent_board_id, type, x, y, data, position, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
   `);
 

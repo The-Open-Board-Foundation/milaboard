@@ -33,6 +33,7 @@ export default function BoardCanvas({
   onPointerDown,
   onPointerMove,
   onPointerUp,
+  onPointerLeave,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -120,6 +121,35 @@ export default function BoardCanvas({
     };
   }, [viewport, transform]);
 
+  const renderItem = (item) => (
+    <BoardItem
+      key={item.id}
+      item={item}
+      isSelected={selectedIdSet.has(item.id)}
+      isEditing={editingItemId === item.id}
+      isDropTarget={dropTargetColumnId === item.id}
+      isBeingDragged={draggedIds ? draggedIds.has(item.id) : false}
+      isDrawingActive={Boolean(drawingMode)}
+      drawingItemId={drawingMode?.itemId ?? null}
+      theme={theme}
+      childCount={childCounts[item.id] || 0}
+      childCounts={childCounts}
+      allItems={item.type === 'arrow' ? items : EMPTY_ITEMS}
+      onItemPointerDown={onItemPointerDown}
+      onShowContextMenu={onShowContextMenu}
+      setEditingItem={setEditingItem}
+      setDrawingMode={setDrawingMode}
+      updateItemData={updateItemData}
+      openBoard={openBoard}
+      onResizeStart={onResizeStart}
+      onLinkStart={onLinkStart}
+      onCardDragStart={onCardDragStart}
+      onArrowCurveStart={onArrowCurveStart}
+      onArrowAnchorStart={onArrowAnchorStart}
+      onArrowMoveStart={onArrowMoveStart}
+    />
+  );
+
   return (
     <div
       ref={boardRef}
@@ -128,7 +158,7 @@ export default function BoardCanvas({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerLeave={onPointerUp}
+      onPointerLeave={onPointerLeave || onPointerUp}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
@@ -144,16 +174,15 @@ export default function BoardCanvas({
           backgroundPosition: `${bgOffsetX}px ${bgOffsetY}px`,
         }}
       />
-      <div className="absolute right-4 top-4 rounded-[3px] px-3 py-1.5 text-[12px] font-semibold shadow-sm pointer-events-none" style={{ backgroundColor: 'var(--mila-board-unsorted-bg)', borderColor: 'var(--mila-board-unsorted-border)', color: 'var(--mila-board-unsorted-text)', borderWidth: 1, borderStyle: 'solid' }}>
-        0 Unsorted
-      </div>
-
       {/* Transform Container - Base Board Items Layer */}
       <div
         className="absolute top-0 left-0 transform-origin-top-left"
         style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
       >
         {items.map(item => {
+          // Actively dragged items render in the elevated drag layer below
+          if (draggedIds?.has(item.id)) return null;
+
           // Cull items fully outside the padded viewport. Arrows stay: their
           // extent depends on their endpoints, not their own x/y. The item
           // being edited stays so its focused input never unmounts.
@@ -165,36 +194,22 @@ export default function BoardCanvas({
             }
           }
 
-          return (
-            <BoardItem
-              key={item.id}
-              item={item}
-              isSelected={selectedIdSet.has(item.id)}
-              isEditing={editingItemId === item.id}
-              isDropTarget={dropTargetColumnId === item.id}
-              isBeingDragged={draggedIds ? draggedIds.has(item.id) : false}
-              isDrawingActive={Boolean(drawingMode)}
-              drawingItemId={drawingMode?.itemId ?? null}
-              theme={theme}
-              childCount={childCounts[item.id] || 0}
-              childCounts={childCounts}
-              allItems={item.type === 'arrow' ? items : EMPTY_ITEMS}
-              onItemPointerDown={onItemPointerDown}
-              onShowContextMenu={onShowContextMenu}
-              setEditingItem={setEditingItem}
-              setDrawingMode={setDrawingMode}
-              updateItemData={updateItemData}
-              openBoard={openBoard}
-              onResizeStart={onResizeStart}
-              onLinkStart={onLinkStart}
-              onCardDragStart={onCardDragStart}
-              onArrowCurveStart={onArrowCurveStart}
-              onArrowAnchorStart={onArrowAnchorStart}
-              onArrowMoveStart={onArrowMoveStart}
-            />
-          );
+          return renderItem(item);
         })}
       </div>
+
+      {/* Transform Container - Drag Layer. Dragged items float above the
+          overlays that sit on top of the canvas (unsorted panel at z-30) so
+          they visibly hover over their drop target; the transform container
+          is a stacking context, so items can't escape it from within. */}
+      {draggedIds && (
+        <div
+          className="absolute top-0 left-0 transform-origin-top-left z-40"
+          style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
+        >
+          {items.filter(item => draggedIds.has(item.id)).map(renderItem)}
+        </div>
+      )}
 
       {/* Focus Mode Washout Overlay - Sits directly over the board items */}
       {drawingMode && (
