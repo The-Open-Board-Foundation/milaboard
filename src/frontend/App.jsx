@@ -73,22 +73,24 @@ export default function App() {
   // Settings States
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => Boolean(getSettingsTabFromPath()));
   const [settingsTab, setSettingsTab] = useState(() => getSettingsTabFromPath() || 'account');
-  const [userSettings, saveUserSettings] = useLocalStorageState('user_settings', {
+  const settingsOwnerKey = homeBoardId || 'signed-out';
+  const [userSettings, saveUserSettings] = useLocalStorageState(`user_settings:${settingsOwnerKey}`, {
     name: 'Milaboard User',
     email: 'user@milaboard.com',
     avatarEmoji: '✨',
     avatarColor: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
     initials: 'MU'
-  });
+  }, undefined, homeBoardId ? 'user_settings' : undefined);
   const [canvasSettings, saveCanvasSettings] = useLocalStorageState(
-    'canvas_settings',
+    `canvas_settings:${settingsOwnerKey}`,
     { snapToGrid: true, gridSize: 24, gridStyle: 'dots', boardBackgroundColor: null },
     (parsed) => {
       // '#292929' was the old hardcoded default that got persisted for everyone;
       // treat it as "follow the theme" so light mode gets a light board
       if (parsed.boardBackgroundColor === '#292929') parsed.boardBackgroundColor = null;
       return parsed;
-    }
+    },
+    homeBoardId ? 'canvas_settings' : undefined
   );
 
   const closeContextMenu = useCallback(() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null }), []);
