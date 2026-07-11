@@ -14,16 +14,18 @@ export class ApiError extends Error {
 
 /**
  * @param {string} path
- * @param {{ method?: string, body?: unknown }} [options]
+ * @param {{ method?: string, body?: unknown, signal?: AbortSignal, keepalive?: boolean }} [options]
  */
-const request = async (path, { method = 'GET', body } = {}) => {
+const request = async (path, { method = 'GET', body, signal, keepalive = false } = {}) => {
   let response;
   try {
     response = await fetch(path, {
       method,
       credentials: 'same-origin',
       headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
+      keepalive
     });
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Please check your connection.');
@@ -37,7 +39,7 @@ const request = async (path, { method = 'GET', body } = {}) => {
 };
 
 export const api = {
-  get: (path) => request(path),
-  post: (path, body) => request(path, { method: 'POST', body }),
-  put: (path, body) => request(path, { method: 'PUT', body })
+  get: (path, options) => request(path, options),
+  post: (path, body, options) => request(path, { ...options, method: 'POST', body }),
+  put: (path, body, options) => request(path, { ...options, method: 'PUT', body })
 };

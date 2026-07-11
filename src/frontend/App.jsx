@@ -111,7 +111,8 @@ export default function App() {
     items,
     setItems,
     breadcrumbs,
-    childCounts
+    childCounts,
+    saveStatus: boardSaveStatus
   } = useBoardData({
     initialBoardId: getBoardIdFromPath(),
     authState,
@@ -127,7 +128,7 @@ export default function App() {
 
   // The "unsorted" area — items not placed on any board. Loaded eagerly so
   // the pill shows its count without opening the panel.
-  const { unsortedItems, setUnsortedItems, unsortedChildCounts } = useUnsortedData({
+  const { unsortedItems, setUnsortedItems, unsortedChildCounts, saveStatus: unsortedSaveStatus } = useUnsortedData({
     authState,
     interactionRef: dragState,
     onUnauthorized: handleUnauthorized
@@ -702,6 +703,9 @@ export default function App() {
 
       <TopBar
         breadcrumbs={breadcrumbs}
+        saveStatus={boardSaveStatus === 'error' || unsortedSaveStatus === 'error'
+          ? 'error'
+          : boardSaveStatus === 'saving' || unsortedSaveStatus === 'saving' ? 'saving' : 'saved'}
         onOpenBoard={openBoard}
         isAccountMenuOpen={isAccountMenuOpen}
         onToggleAccountMenu={() => setIsAccountMenuOpen(prev => !prev)}

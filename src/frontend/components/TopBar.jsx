@@ -8,6 +8,7 @@ import { getBoardIcon } from '../lib/boardOptions.js';
 
 export default function TopBar({
   breadcrumbs,
+  saveStatus,
   onOpenBoard,
   isAccountMenuOpen,
   onToggleAccountMenu
@@ -52,6 +53,15 @@ export default function TopBar({
       </div>
 
       <div className="flex items-center gap-2 shrink-0" style={{ color: 'var(--mila-topbar-icon)' }}>
+        {saveStatus !== 'saved' && (
+          <span
+            className={`text-[11px] font-medium ${saveStatus === 'error' ? 'text-red-400' : 'opacity-60'}`}
+            role="status"
+            title={saveStatus === 'error' ? 'Changes could not be saved. Milaboard will retry automatically.' : 'Saving changes'}
+          >
+            {saveStatus === 'error' ? 'Save failed — retrying' : 'Saving…'}
+          </span>
+        )}
         <RotateCcw size={17} className="opacity-70" />
         <RotateCw size={17} className="opacity-35" />
         <span className="h-5 w-px" style={{ backgroundColor: 'var(--mila-topbar-divider)' }} />

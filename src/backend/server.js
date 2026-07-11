@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { isAbsolute, join, normalize, relative } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { createId } from '../shared/id.js';
+import { validateBoardId, validateBoardItems } from './validation.js';
 
 // Default board node accent color used whenever a board has no explicit color set.
 const DEFAULT_BOARD_COLOR = '#dc9393';
@@ -11,6 +12,8 @@ const isProduction = Bun.env.NODE_ENV === 'production';
 const publicRoot = join(import.meta.dir, '../../dist');
 const dbPath = join(import.meta.dir, '../../milaboard.sqlite');
 const db = new Database(dbPath);
+db.exec('PRAGMA foreign_keys = ON;');
+const MAX_REQUEST_BYTES = 10 * 1024 * 1024;
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -47,15 +50,15 @@ db.exec(`
 // Migrate: add user_id column if it doesn't exist yet (safe to run on every startup)
 try {
   db.exec(`ALTER TABLE board_items ADD COLUMN user_id TEXT`);
-} catch {
-  // Column already exists — that's fine
+} catch (error) {
+  if (!String(error?.message).includes('duplicate column name')) throw error;
 }
 
 // Migrate: per-account home board id (used in URLs instead of a shared constant)
 try {
   db.exec(`ALTER TABLE users ADD COLUMN home_board_id TEXT`);
-} catch {
-  // Column already exists — that's fine
+} catch (error) {
+  if (!String(error?.message).includes('duplicate column name')) throw error;
 }
 
 // Indexes (safe with IF NOT EXISTS)
@@ -101,7 +104,8 @@ const serveStatic = async (pathname) => {
   const requestedPath = pathname === '/' ? '/index.html' : pathname;
   const filePath = normalize(join(publicRoot, requestedPath));
 
-  if (!filePath.startsWith(normalize(publicRoot))) {
+  const relativePath = relative(publicRoot, filePath);
+  if (relativePath.startsWith('..') || isAbsolute(relativePath)) {
     return new Response('Forbidden', { status: 403 });
   }
 
@@ -153,10 +157,10 @@ const ensureHomeBoardId = (userId) => {
 const sessionExpiryDate = () => new Date(Date.now() + SESSION_DAYS * 86_400_000);
 
 const makeSessionCookie = (token, expires) =>
-  `session=${token}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires.toUTCString()}`;
+  `session=${token}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires.toUTCString()}${isProduction ? '; Secure' : ''}`;
 
 const clearSessionCookie = () =>
-  `session=; HttpOnly; SameSite=Lax; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+  `session=; HttpOnly; SameSite=Lax; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT${isProduction ? '; Secure' : ''}`;
 
 // Creates a session row for `userId` and returns the token + Set-Cookie value.
 const createSession = (userId) => {
@@ -195,22 +199,24 @@ const RATE_LIMIT_WINDOW_MS = 5 * 60_000;
 const RATE_LIMIT_MAX_ATTEMPTS = 10;
 const authAttempts = new Map();
 
-const isRateLimited = (ip) => {
+const isRateLimited = (key) => {
   const now = Date.now();
   if (authAttempts.size > 1000) {
     for (const [key, hits] of authAttempts) {
       if (!hits.some((t) => now - t < RATE_LIMIT_WINDOW_MS)) authAttempts.delete(key);
     }
   }
-  const hits = (authAttempts.get(ip) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  const hits = (authAttempts.get(key) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
   if (hits.length >= RATE_LIMIT_MAX_ATTEMPTS) {
-    authAttempts.set(ip, hits);
+    authAttempts.set(key, hits);
     return true;
   }
   hits.push(now);
-  authAttempts.set(ip, hits);
+  authAttempts.set(key, hits);
   return false;
 };
+
+const clearRateLimit = (key) => authAttempts.delete(key);
 
 // ---------------------------------------------------------------------------
 // Board helpers
@@ -323,6 +329,16 @@ const getBoardPayload = (boardId, userId) => {
 };
 
 const saveBoardItems = db.transaction((boardId, userId, items) => {
+  // Item ids are global primary keys in databases created by older versions.
+  // Never let OR REPLACE transfer an item between accounts.
+  const findOwner = db.query('SELECT user_id FROM board_items WHERE id = ? LIMIT 1');
+  for (const item of items) {
+    const existing = findOwner.get(item.id);
+    if (existing && existing.user_id !== userId) {
+      const error = Object.assign(new Error('An item id conflicts with another account.'), { status: 409 });
+      throw error;
+    }
+  }
   db.query('DELETE FROM board_items WHERE parent_board_id = ? AND user_id = ?').run(boardId, userId);
   // OR REPLACE: an item moved to another board (e.g. Unsorted) may still have
   // its row under the old parent until that board's own save lands — the two
@@ -393,6 +409,10 @@ Bun.serve({
       if (!password) {
         return json({ error: 'Password is required.' }, 400);
       }
+      const rateLimitKey = `verify:${sessionUser.user_id}`;
+      if (isRateLimited(rateLimitKey)) {
+        return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+      }
 
       const user = db
         .query('SELECT password_hash FROM users WHERE id = ? LIMIT 1')
@@ -404,12 +424,15 @@ Bun.serve({
         return json({ error: 'Incorrect password.' }, 401);
       }
 
+      clearRateLimit(rateLimitKey);
+
       return json({ ok: true });
     }
 
     // POST /api/auth/register
     if (url.pathname === '/api/auth/register' && request.method === 'POST') {
-      if (isRateLimited(server.requestIP(request)?.address || 'unknown')) {
+      const rateLimitKey = `register:${server.requestIP(request)?.address || 'unknown'}`;
+      if (isRateLimited(rateLimitKey)) {
         return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
       }
       const body = await readJson(request);
@@ -440,13 +463,15 @@ Bun.serve({
       db.query(`UPDATE board_items SET user_id = ? WHERE user_id IS NULL`).run(userId);
 
       const { cookie } = createSession(userId);
+      clearRateLimit(rateLimitKey);
 
       return jsonWithCookie({ ok: true, username, homeBoardId }, cookie, 201);
     }
 
     // POST /api/auth/login
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
-      if (isRateLimited(server.requestIP(request)?.address || 'unknown')) {
+      const rateLimitKey = `login:${server.requestIP(request)?.address || 'unknown'}`;
+      if (isRateLimited(rateLimitKey)) {
         return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
       }
       const body = await readJson(request);
@@ -471,6 +496,7 @@ Bun.serve({
       }
 
       const { cookie } = createSession(user.id);
+      clearRateLimit(rateLimitKey);
 
       return jsonWithCookie({
         ok: true,
@@ -500,17 +526,27 @@ Bun.serve({
       const homeBoardId = user.home_board_id || ensureHomeBoardId(userId);
 
       const boardId = normalizeBoardId(decodeURIComponent(boardMatch[1]), homeBoardId);
+      const boardIdError = validateBoardId(boardId);
+      if (boardIdError) return json({ error: boardIdError }, 400);
 
       if (request.method === 'GET') {
         return json(getBoardPayload(boardId, userId));
       }
 
       if (request.method === 'PUT') {
-        const body = await readJson(request);
-        if (!body || !Array.isArray(body.items)) {
-          return json({ error: 'Expected { items: [...] }' }, 400);
+        const contentLength = Number(request.headers.get('content-length') || 0);
+        if (contentLength > MAX_REQUEST_BYTES) {
+          return json({ error: 'Board payload is too large.' }, 413);
         }
-        saveBoardItems(boardId, userId, body.items);
+        const body = await readJson(request);
+        const validationError = validateBoardItems(body?.items);
+        if (validationError) return json({ error: validationError }, 400);
+        try {
+          saveBoardItems(boardId, userId, body.items);
+        } catch (error) {
+          if (error?.status) return json({ error: error.message }, error.status);
+          throw error;
+        }
         return json(getBoardPayload(boardId, userId));
       }
     }

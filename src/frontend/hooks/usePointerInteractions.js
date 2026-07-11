@@ -493,12 +493,25 @@ export function usePointerInteractions({
     if (move && dragState.current) processPointerMove(move);
   }, [processPointerMove]);
 
+  // React's hover state may not have committed yet when pointerup follows the
+  // final pointermove in the same frame. Hit-test the actual drop target at
+  // release time so dropping does not depend on render timing.
+  const isPointerOverElement = useCallback((elementId, e) => {
+    const element = document.getElementById(elementId);
+    if (!element) return false;
+    const rect = element.getBoundingClientRect();
+    return e.clientX >= rect.left && e.clientX <= rect.right &&
+      e.clientY >= rect.top && e.clientY <= rect.bottom;
+  }, []);
+
   const handlePointerUp = useCallback((e) => {
     flushPendingMove();
     const activeDrag = dragState.current;
-    const { items, selectedItemIds, isDraggingOverTrash, isDraggingOverUnsorted, moveItemsToUnsorted, brushSettings, deleteItems } = latest.current;
+    const { items, selectedItemIds, moveItemsToUnsorted, brushSettings, deleteItems } = latest.current;
+    const droppedOnTrash = activeDrag?.type === 'drag' && isPointerOverElement('sidebar-trash', e);
+    const droppedOnUnsorted = activeDrag?.type === 'drag' && isPointerOverElement('unsorted-dropzone', e);
 
-    if (activeDrag?.type === 'drag' && isDraggingOverTrash) {
+    if (droppedOnTrash) {
       deleteItems(selectedItemIds);
       setIsDraggingOverTrash(false);
       setIsDraggingOverUnsorted(false);
@@ -510,7 +523,7 @@ export function usePointerInteractions({
     }
 
     // Dropping onto the Unsorted pill/panel moves the dragged items there
-    if (activeDrag?.type === 'drag' && isDraggingOverUnsorted) {
+    if (droppedOnUnsorted) {
       dragState.current = null;
       moveItemsToUnsorted?.(activeDrag.items.map((d) => d.id));
       onDragEnd?.();
@@ -628,7 +641,7 @@ export function usePointerInteractions({
     setIsDraggingOverTrash(false);
     setIsDraggingOverUnsorted(false);
     setDropTargetColumnId(null);
-  }, [flushPendingMove, toWorld, findItemAt, setItems, setSelectedItemIds, setSelectionBox, setCursorMode, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, livePointsRef]);
+  }, [flushPendingMove, isPointerOverElement, toWorld, findItemAt, setItems, setSelectedItemIds, setSelectionBox, setCursorMode, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, livePointsRef]);
 
   // Drags that must keep tracking outside the canvas element: link/arrow drags
   // (pointer capture can miss fast drags) and item drags, which need to reach

@@ -2,107 +2,133 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api.js';
 
 const HOME_CRUMB = { id: 'home', title: 'Home', color: null, icon: 'home' };
-
 const SAVE_DEBOUNCE_MS = 400;
+const SAVE_RETRY_MS = 2_000;
 
-// Owns the current board's server-backed state: items, breadcrumbs, child
-// counts, loading, and the debounced autosave. Navigation/URL handling stays
-// with the caller — this hook only reacts to `currentBoardId` changing.
+// Owns the current board's server-backed state. Saves are serialized across
+// boards, so a slow, older snapshot can never overwrite a newer one.
 export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoardWillLoad, interactionRef }) {
   const [currentBoardId, setCurrentBoardId] = useState(initialBoardId || 'home');
   const [items, setItems] = useState([]);
   const [breadcrumbs, setBreadcrumbs] = useState([HOME_CRUMB]);
   const [childCounts, setChildCounts] = useState({});
+  const [saveStatus, setSaveStatus] = useState('saved');
 
   const hasLoadedBoardRef = useRef(false);
   const saveTimerRef = useRef(null);
-  // The exact array last loaded from / saved to the server — if `items` still
-  // points at it, there's nothing new to persist.
+  const retryTimerRef = useRef(null);
   const lastSavedItemsRef = useRef(null);
-  // Most recent unsaved change, so a board switch can flush it instead of the
-  // debounce cleanup silently dropping it (e.g. opening a board right after
-  // creating it).
-  const pendingSaveRef = useRef(null);
+  const pendingSavesRef = useRef(new Map());
+  const drainPromiseRef = useRef(null);
+  const currentBoardIdRef = useRef(currentBoardId);
+  const loadGenerationRef = useRef(0);
+  const loadAbortRef = useRef(null);
+  currentBoardIdRef.current = currentBoardId;
+
+  const drainSaveQueue = useCallback(() => {
+    if (drainPromiseRef.current) return drainPromiseRef.current;
+
+    drainPromiseRef.current = (async () => {
+      while (pendingSavesRef.current.size > 0) {
+        if (interactionRef?.current) {
+          await new Promise((resolve) => window.setTimeout(resolve, SAVE_DEBOUNCE_MS));
+          continue;
+        }
+
+        const [boardId, snapshot] = pendingSavesRef.current.entries().next().value;
+        pendingSavesRef.current.delete(boardId);
+        setSaveStatus('saving');
+        try {
+          const payload = await api.put(`/api/boards/${encodeURIComponent(boardId)}`, { items: snapshot });
+          if (currentBoardIdRef.current === boardId) {
+            lastSavedItemsRef.current = snapshot;
+            setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
+            setChildCounts(payload.childCounts || {});
+          }
+          setSaveStatus(pendingSavesRef.current.size ? 'saving' : 'saved');
+        } catch (error) {
+          // Do not replace a newer queued snapshot with this older one.
+          if (!pendingSavesRef.current.has(boardId)) pendingSavesRef.current.set(boardId, snapshot);
+          if (error instanceof ApiError && error.status === 401) onUnauthorized?.();
+          setSaveStatus('error');
+          console.error(error);
+          window.clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = window.setTimeout(() => drainSaveQueue(), SAVE_RETRY_MS);
+          break;
+        }
+      }
+    })().finally(() => {
+      drainPromiseRef.current = null;
+    });
+
+    return drainPromiseRef.current;
+  }, [interactionRef, onUnauthorized]);
 
   const loadBoard = useCallback(async (boardId) => {
     hasLoadedBoardRef.current = false;
+    window.clearTimeout(saveTimerRef.current);
+    await drainSaveQueue();
 
-    const pending = pendingSaveRef.current;
-    if (pending && pending.items !== lastSavedItemsRef.current) {
-      pendingSaveRef.current = null;
-      try {
-        await api.put(`/api/boards/${encodeURIComponent(pending.boardId)}`, { items: pending.items });
-      } catch (error) {
-        console.error(error);
-      }
-    }
+    const generation = ++loadGenerationRef.current;
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
 
     try {
-      const payload = await api.get(`/api/boards/${encodeURIComponent(boardId)}`);
+      const payload = await api.get(`/api/boards/${encodeURIComponent(boardId)}`, { signal: controller.signal });
+      if (generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current) return;
       const loadedItems = payload.items || [];
-      // Reset selection/editing/context-menu/canvas transform now, right before
-      // swapping in the new board's items, so the old board never visibly jumps
-      // to the origin while the GET is in flight.
       onBoardWillLoad?.();
       setItems(loadedItems);
       lastSavedItemsRef.current = loadedItems;
       setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
       setChildCounts(payload.childCounts || {});
-      window.requestAnimationFrame(() => {
-        hasLoadedBoardRef.current = true;
-      });
+      // The effect caused by setItems sees the exact last-saved array and is a
+      // no-op; enabling autosave immediately avoids losing an edit made before
+      // the next animation frame.
+      hasLoadedBoardRef.current = true;
     } catch (error) {
+      if (controller.signal.aborted) return;
       if (error instanceof ApiError && error.status === 401) {
         onUnauthorized?.();
         return;
       }
-      throw error;
+      console.error(error);
     }
-  }, [onBoardWillLoad, onUnauthorized]);
+  }, [drainSaveQueue, onBoardWillLoad, onUnauthorized]);
 
   useEffect(() => {
-    if (!authState) return; // don't fetch before session is confirmed
-    loadBoard(currentBoardId).catch((error) => console.error(error));
+    if (!authState) return;
+    loadBoard(currentBoardId);
+    return () => loadAbortRef.current?.abort();
   }, [currentBoardId, loadBoard, authState]);
 
-  // Debounced autosave whenever items change after the initial load
   useEffect(() => {
-    if (!hasLoadedBoardRef.current) return;
-    if (items === lastSavedItemsRef.current) return; // nothing changed since the last save/load
+    if (!hasLoadedBoardRef.current || items === lastSavedItemsRef.current) return;
+    pendingSavesRef.current.set(currentBoardId, items);
+    setSaveStatus('saving');
     window.clearTimeout(saveTimerRef.current);
-    pendingSaveRef.current = { boardId: currentBoardId, items };
+    saveTimerRef.current = window.setTimeout(() => drainSaveQueue(), SAVE_DEBOUNCE_MS);
+    return () => window.clearTimeout(saveTimerRef.current);
+  }, [items, currentBoardId, drainSaveQueue]);
 
-    const attemptSave = async () => {
-      // Mid-drag positions are transient; hold the save until pointer-up
-      if (interactionRef?.current) {
-        saveTimerRef.current = window.setTimeout(attemptSave, SAVE_DEBOUNCE_MS);
-        return;
-      }
-      try {
-        const payload = await api.put(`/api/boards/${encodeURIComponent(currentBoardId)}`, { items });
-        lastSavedItemsRef.current = items;
-        if (pendingSaveRef.current?.items === items) pendingSaveRef.current = null;
-        setBreadcrumbs(payload.breadcrumbs || []);
-        setChildCounts(payload.childCounts || {});
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 401) {
-          onUnauthorized?.();
-          return;
-        }
-        console.error(error);
+  // keepalive allows the browser to finish a final small snapshot during reload.
+  useEffect(() => {
+    const flushBeforeUnload = () => {
+      for (const [boardId, snapshot] of pendingSavesRef.current) {
+        fetch(`/api/boards/${encodeURIComponent(boardId)}`, {
+          method: 'PUT', credentials: 'same-origin', keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: snapshot })
+        }).catch(() => {});
       }
     };
+    window.addEventListener('pagehide', flushBeforeUnload);
+    return () => {
+      window.removeEventListener('pagehide', flushBeforeUnload);
+      window.clearTimeout(retryTimerRef.current);
+    };
+  }, []);
 
-    saveTimerRef.current = window.setTimeout(attemptSave, SAVE_DEBOUNCE_MS);
-    return () => window.clearTimeout(saveTimerRef.current);
-  }, [items, currentBoardId]);
-
-  return {
-    currentBoardId,
-    setCurrentBoardId,
-    items,
-    setItems,
-    breadcrumbs,
-    childCounts
-  };
+  return { currentBoardId, setCurrentBoardId, items, setItems, breadcrumbs, childCounts, saveStatus };
 }

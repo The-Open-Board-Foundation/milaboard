@@ -9,7 +9,9 @@
     "dev:backend": "bun --hot src/backend/server.js",
     "build": "vite build",
     "start": "NODE_ENV=production bun src/backend/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "check": "bun run typecheck && bun test && bun run build"
   },
   "dependencies": {
     "react": "^19.1.0",

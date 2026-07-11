@@ -1,0 +1,49 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  MAX_BOARD_ID_LENGTH,
+  MAX_BOARD_ITEMS,
+  validateBoardId,
+  validateBoardItems
+} from './validation.js';
+
+const validItem = (overrides = {}) => ({
+  id: 'valid_Item-1',
+  type: 'note',
+  x: 10,
+  y: -20,
+  data: { text: 'hello' },
+  ...overrides
+});
+
+describe('validateBoardId', () => {
+  test('accepts normal and reserved ids', () => {
+    expect(validateBoardId('home')).toBeNull();
+    expect(validateBoardId('unsorted')).toBeNull();
+  });
+
+  test('rejects empty, control-character, and oversized ids', () => {
+    expect(validateBoardId('')).toBeTruthy();
+    expect(validateBoardId('bad\nid')).toBeTruthy();
+    expect(validateBoardId('x'.repeat(MAX_BOARD_ID_LENGTH + 1))).toBeTruthy();
+  });
+});
+
+describe('validateBoardItems', () => {
+  test('accepts a valid board snapshot', () => {
+    expect(validateBoardItems([validItem()])).toBeNull();
+  });
+
+  test('rejects duplicate ids and unsupported types', () => {
+    expect(validateBoardItems([validItem(), validItem()])).toContain('Duplicate');
+    expect(validateBoardItems([validItem({ type: 'script' })])).toContain('Unsupported');
+  });
+
+  test('rejects non-finite coordinates and non-object data', () => {
+    expect(validateBoardItems([validItem({ x: Infinity })])).toContain('coordinates');
+    expect(validateBoardItems([validItem({ data: [] })])).toContain('data field');
+  });
+
+  test('limits the number of items', () => {
+    expect(validateBoardItems(new Array(MAX_BOARD_ITEMS + 1))).toContain('at most');
+  });
+});
