@@ -538,6 +538,39 @@ Bun.serve({
       return json({ ok: true, username: firstName, firstName, lastName, email });
     }
 
+    // PUT /api/account/password: change the password after verifying the
+    // current one. Hashing happens only after all inexpensive validation.
+    if (url.pathname === '/api/account/password' && request.method === 'PUT') {
+      const sessionUser = getSessionUser(request);
+      if (!sessionUser) return json({ error: 'Unauthorized' }, 401);
+
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const currentPassword = String(parsed.body?.currentPassword || '');
+      const newPassword = String(parsed.body?.newPassword || '');
+      if (!currentPassword) return json({ error: 'Current password is required.' }, 400);
+      if (currentPassword.length > 128) return json({ error: 'Current password is invalid.' }, 400);
+      if (newPassword.length < 6) return json({ error: 'New password must be at least 6 characters.' }, 400);
+      if (newPassword.length > 128) return json({ error: 'New password must be 128 characters or fewer.' }, 400);
+      if (currentPassword === newPassword) return json({ error: 'New password must be different from your current password.' }, 400);
+
+      const rateLimitKey = `change-password:${sessionUser.user_id}`;
+      if (isRateLimited(rateLimitKey)) {
+        return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+      }
+      const account = db.query('SELECT password_hash FROM users WHERE id = ? LIMIT 1').get(sessionUser.user_id);
+      if (!account) return json({ error: 'Unauthorized' }, 401);
+      const valid = await Bun.password.verify(currentPassword, account.password_hash);
+      if (!valid) return json({ error: 'Current password is incorrect.' }, 401);
+
+      const passwordHash = await Bun.password.hash(newPassword, { algorithm: 'bcrypt', cost: 10 });
+      db.query('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, sessionUser.user_id);
+      const currentSessionId = parseCookies(request.headers.get('cookie')).session;
+      db.query('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(sessionUser.user_id, currentSessionId);
+      clearRateLimit(rateLimitKey);
+      return json({ ok: true });
+    }
+
     // POST /api/auth/verify-password
     if (url.pathname === '/api/auth/verify-password' && request.method === 'POST') {
       const sessionUser = getSessionUser(request);

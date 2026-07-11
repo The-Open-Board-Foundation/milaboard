@@ -421,6 +421,10 @@ export default function SettingsModal({
   const [emailDraft, setEmailDraft] = useState('');
   const [emailFlowError, setEmailFlowError] = useState('');
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
+  const [passwordResetDraft, setPasswordResetDraft] = useState({ current: '', next: '', confirm: '' });
+  const [passwordResetError, setPasswordResetError] = useState('');
+  const [passwordResetSuccess, setPasswordResetSuccess] = useState('');
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [deleteEmail, setDeleteEmail] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
@@ -572,6 +576,49 @@ export default function SettingsModal({
     if (event.key === 'Escape') cancelEmailFlow();
   };
 
+  const openPasswordReset = () => {
+    setPasswordResetDraft({ current: '', next: '', confirm: '' });
+    setPasswordResetError('');
+    setPasswordResetSuccess('');
+    setEmailFlowStep('reset-password');
+  };
+
+  const cancelPasswordReset = () => {
+    setPasswordResetDraft({ current: '', next: '', confirm: '' });
+    setPasswordResetError('');
+    setEmailFlowStep('account');
+  };
+
+  const resetPassword = async () => {
+    if (!passwordResetDraft.current) {
+      setPasswordResetError('Please enter your current password.');
+      return;
+    }
+    if (passwordResetDraft.next.length < 6) {
+      setPasswordResetError('New password must be at least 6 characters.');
+      return;
+    }
+    if (passwordResetDraft.next !== passwordResetDraft.confirm) {
+      setPasswordResetError('New passwords do not match.');
+      return;
+    }
+    setIsResettingPassword(true);
+    setPasswordResetError('');
+    try {
+      await api.put('/api/account/password', {
+        currentPassword: passwordResetDraft.current,
+        newPassword: passwordResetDraft.next
+      });
+      setPasswordResetDraft({ current: '', next: '', confirm: '' });
+      setPasswordResetSuccess('Your password has been changed.');
+      setEmailFlowStep('account');
+    } catch (error) {
+      setPasswordResetError(error.message || 'Could not change your password.');
+    } finally {
+      setIsResettingPassword(false);
+    }
+  };
+
   // ── Board backup / restore ────────────────────────────────────────────────
   const handleExportJSON = () => {
     const payload = {
@@ -713,11 +760,62 @@ export default function SettingsModal({
     </div>
   );
 
+  const renderPasswordResetScreen = () => (
+    <div style={{ maxWidth: 532 }}>
+      <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 32, fontSize: 21 }}>Reset your password</h2>
+      <div className="grid gap-[18px]">
+        {[
+          { key: 'current', label: 'Current password', autoComplete: 'current-password', autoFocus: true },
+          { key: 'next', label: 'New password', autoComplete: 'new-password' },
+          { key: 'confirm', label: 'Confirm new password', autoComplete: 'new-password' }
+        ].map((field) => (
+          <label key={field.key} className="block text-[14px] font-bold text-label">
+            {field.label}
+            <input
+              type="password"
+              autoComplete={field.autoComplete}
+              autoFocus={field.autoFocus}
+              value={passwordResetDraft[field.key]}
+              onChange={(event) => {
+                setPasswordResetDraft((current) => ({ ...current, [field.key]: event.target.value }));
+                setPasswordResetError('');
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') resetPassword();
+                if (event.key === 'Escape') cancelPasswordReset();
+              }}
+              className="mt-[8px] h-[39px] w-full rounded-[2px] border border-edge bg-input px-[15px] text-[14px] font-normal text-heading outline-none focus:border-edge-focus"
+            />
+          </label>
+        ))}
+      </div>
+      <div className="mt-[9px] text-[12px] text-body">Use at least 6 characters.</div>
+      {passwordResetError && <div role="alert" className="mt-[10px] text-[13px] text-danger">{passwordResetError}</div>}
+      <div className="mt-[30px] flex items-center gap-[24px]">
+        <button
+          type="button"
+          onClick={resetPassword}
+          disabled={isResettingPassword}
+          className="h-[38px] rounded-[4px] bg-accent px-[20px] text-[14px] font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {isResettingPassword ? 'Changing...' : 'Change password'}
+        </button>
+        <button type="button" className="text-[14px] font-bold text-label hover:text-heading" onClick={cancelPasswordReset} disabled={isResettingPassword}>Cancel</button>
+      </div>
+    </div>
+  );
+
   const renderAccountSettings = () => (
     <div style={{ maxWidth: 532 }}>
       <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 28, fontSize: 21 }}>
         Account settings
       </h2>
+
+      {passwordResetSuccess && (
+        <div role="status" className="mb-[22px] rounded-[4px] bg-success/15 px-4 py-3 text-[13px] font-bold text-success">
+          {passwordResetSuccess}
+        </div>
+      )}
 
       <div className="text-[14px]" style={{ display: 'grid', gap: 18 }}>
         <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr) 58px' }}>
@@ -755,10 +853,10 @@ export default function SettingsModal({
           <div className="truncate text-heading">{displayEmail}</div>
           <button type="button" className={accentLink} onClick={updateEmail}>Change</button>
         </div>
-        <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '54px minmax(0, 1fr) 58px' }}>
+        <div className="items-center" style={{ display: 'grid', gridTemplateColumns: '82px minmax(0, 1fr) 58px' }}>
           <div className="font-bold text-label">Password:</div>
           <div className="tracking-[3px] text-heading">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
-          <button type="button" className={accentLink}>Reset</button>
+          <button type="button" className={accentLink} onClick={openPasswordReset}>Reset</button>
         </div>
       </div>
 
@@ -1184,6 +1282,7 @@ export default function SettingsModal({
   const renderAccountPane = () => {
     if (emailFlowStep === 'password') return renderEmailPasswordScreen();
     if (emailFlowStep === 'email') return renderEmailChangeScreen();
+    if (emailFlowStep === 'reset-password') return renderPasswordResetScreen();
     return renderAccountSettings();
   };
 
