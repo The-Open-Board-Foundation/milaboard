@@ -15,6 +15,7 @@ import { useServerSettings } from './hooks/useServerSettings.js';
 import { usePointerInteractions } from './hooks/usePointerInteractions.js';
 import { useItemActions } from './hooks/useItemActions.js';
 import { useBoardKeyboardShortcuts } from './hooks/useBoardKeyboardShortcuts.js';
+import { useUndoRedoHistory } from './hooks/useUndoRedoHistory.js';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { getAdaptiveColor } from './lib/colors.js';
 import { keepRenderableArrows } from './lib/items.js';
@@ -112,7 +113,7 @@ export default function App() {
     currentBoardId,
     setCurrentBoardId,
     items,
-    setItems,
+    setItems: rawSetItems,
     breadcrumbs,
     childCounts,
     saveStatus: boardSaveStatus
@@ -128,6 +129,18 @@ export default function App() {
       setTransform({ x: 0, y: 0, scale: 1 });
     }, [])
   });
+
+  const { setItems, undo, redo, canUndo, canRedo } = useUndoRedoHistory(items, rawSetItems, currentBoardId);
+  const handleUndo = useCallback(() => {
+    if (!undo()) return;
+    setSelectedItemIds([]);
+    setEditingItemId(null);
+  }, [undo]);
+  const handleRedo = useCallback(() => {
+    if (!redo()) return;
+    setSelectedItemIds([]);
+    setEditingItemId(null);
+  }, [redo]);
 
   // The "unsorted" area — items not placed on any board. Loaded eagerly so
   // the pill shows its count without opening the panel.
@@ -196,7 +209,9 @@ export default function App() {
     setItems,
     setSelectedItemIds,
     setEditingItemId,
-    closeContextMenu
+    closeContextMenu,
+    undo: handleUndo,
+    redo: handleRedo
   });
 
   // Tracks the current path while logged out so LandingPage/LoginPage can be
@@ -659,6 +674,11 @@ export default function App() {
         onOpenBoard={openBoard}
         isAccountMenuOpen={isAccountMenuOpen}
         onToggleAccountMenu={() => setIsAccountMenuOpen(prev => !prev)}
+        showUndoRedo={userSettings.undoRedoArrows !== false}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
       />
 
       {isAccountMenuOpen && (
@@ -767,6 +787,8 @@ export default function App() {
           gridStyle={canvasSettings.gridStyle}
           userSettings={userSettings}
           onClose={closeContextMenu}
+          onUndo={() => { handleUndo(); closeContextMenu(); }}
+          canUndo={canUndo}
           onUpdateItemData={updateItemData}
           onSendToFront={sendSelectionToFront}
           onSendToBack={sendSelectionToBack}

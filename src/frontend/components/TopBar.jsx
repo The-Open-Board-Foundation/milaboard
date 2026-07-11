@@ -11,7 +11,12 @@ export default function TopBar({
   saveStatus,
   onOpenBoard,
   isAccountMenuOpen,
-  onToggleAccountMenu
+  onToggleAccountMenu,
+  showUndoRedo,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo
 }) {
   return (
     <div className="relative h-[35px] flex items-center justify-between px-[14px] z-10 select-none w-full" style={{ backgroundColor: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}>
@@ -62,9 +67,17 @@ export default function TopBar({
             {saveStatus === 'error' ? 'Save failed — retrying' : 'Saving…'}
           </span>
         )}
-        <RotateCcw size={17} className="opacity-70" />
-        <RotateCw size={17} className="opacity-35" />
-        <span className="h-5 w-px" style={{ backgroundColor: 'var(--mila-topbar-divider)' }} />
+        {showUndoRedo && (
+          <>
+            <button onClick={onUndo} disabled={!canUndo} className="rounded p-0.5 enabled:hover:bg-white/10 disabled:opacity-30" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">
+              <RotateCcw size={17} />
+            </button>
+            <button onClick={onRedo} disabled={!canRedo} className="rounded p-0.5 enabled:hover:bg-white/10 disabled:opacity-30" title="Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)" aria-label="Redo">
+              <RotateCw size={17} />
+            </button>
+            <span className="h-5 w-px" style={{ backgroundColor: 'var(--mila-topbar-divider)' }} />
+          </>
+        )}
         <Smartphone size={17} className="opacity-70" />
         <HelpCircle size={17} className="opacity-70" />
         <Search size={18} className="opacity-70" />

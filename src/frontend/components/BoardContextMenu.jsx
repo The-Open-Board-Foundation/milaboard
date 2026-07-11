@@ -178,6 +178,8 @@ export default function BoardContextMenu({
   gridStyle,
   userSettings,
   onClose,
+  onUndo,
+  canUndo,
   onUpdateItemData,
   onSendToFront,
   onSendToBack,
@@ -256,7 +258,7 @@ export default function BoardContextMenu({
           </>
         ) : (
           <div className="w-[239px] overflow-visible rounded-[2px] py-[5px] text-[14px] leading-none" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', borderWidth: 1, borderStyle: 'solid', color: 'var(--mila-ctx-text)', boxShadow: '0 12px 28px rgba(0,0,0,0.45)' }}>
-            <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" {...ctxRowHover} onClick={onClose}>
+            <button disabled={!canUndo} className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors disabled:opacity-40" {...ctxRowHover} onClick={onUndo}>
               <span>Undo</span>
               <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
                 <Kbd>Ctrl</Kbd><Kbd>Z</Kbd>

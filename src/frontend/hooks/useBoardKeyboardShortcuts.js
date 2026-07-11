@@ -10,7 +10,9 @@ export function useBoardKeyboardShortcuts({
   setItems,
   setSelectedItemIds,
   setEditingItemId,
-  closeContextMenu
+  closeContextMenu,
+  undo,
+  redo
 }) {
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -43,6 +45,21 @@ export function useBoardKeyboardShortcuts({
       if (!event.ctrlKey && !event.metaKey) return;
 
       const key = event.key.toLowerCase();
+      if (key === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        closeContextMenu();
+        return;
+      }
+
+      if (key === 'y') {
+        event.preventDefault();
+        redo();
+        closeContextMenu();
+        return;
+      }
+
       if (key === 'c' || key === 'x') {
         clipboardRef.current = items.filter((item) => selectedSet.has(item.id) && item.type !== 'arrow');
         if (key === 'x') deleteItems(selectedItemIds);
@@ -68,7 +85,7 @@ export function useBoardKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [clipboardRef, closeContextMenu, deleteItems, setEditingItemId, setItems, setSelectedItemIds, stateRef]);
+  }, [clipboardRef, closeContextMenu, deleteItems, redo, setEditingItemId, setItems, setSelectedItemIds, stateRef, undo]);
 }
 
 const cloneOffsetItem = (item, offset) => ({
