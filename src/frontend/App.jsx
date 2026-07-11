@@ -7,6 +7,7 @@ import DrawingToolbar from './components/DrawingToolbar.jsx';
 import BoardContextMenu from './components/BoardContextMenu.jsx';
 import BoardCanvas from './components/BoardCanvas.jsx';
 import UnsortedPanel from './components/UnsortedPanel.jsx';
+import SearchPalette from './components/SearchPalette.jsx';
 import { useAuth } from './hooks/useAuth.js';
 import { useTheme } from './hooks/useTheme.js';
 import { useBoardData } from './hooks/useBoardData.js';
@@ -93,6 +94,7 @@ export default function App() {
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, itemId: null });
   const [isMoreToolbarOpen, setIsMoreToolbarOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   // Settings States
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => Boolean(getSettingsTabFromPath()));
@@ -162,6 +164,32 @@ export default function App() {
 
   // O(1) selection lookups for the render path
   const selectedIdSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
+
+  const chooseSearchResult = useCallback((item) => {
+    const rect = boardRef.current?.getBoundingClientRect();
+    if (rect) {
+      const width = item.data?.width || gridSize * 5;
+      const height = item.data?.height || gridSize * 5;
+      setTransform((current) => ({
+        ...current,
+        x: rect.width / 2 - (item.x + width / 2) * current.scale,
+        y: rect.height / 2 - (item.y + height / 2) * current.scale
+      }));
+    }
+    setSelectedItemIds([item.id]);
+    setEditingItemId(null);
+    setIsSearchOpen(false);
+  }, [gridSize]);
+
+  useEffect(() => {
+    const openSearch = (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLocaleLowerCase() !== 'k') return;
+      event.preventDefault();
+      setIsSearchOpen(true);
+    };
+    window.addEventListener('keydown', openSearch);
+    return () => window.removeEventListener('keydown', openSearch);
+  }, []);
 
   // Removes the given items (and any arrows left dangling by their removal), clearing selection.
   const deleteItems = useCallback((ids) => {
@@ -679,7 +707,12 @@ export default function App() {
         canRedo={canRedo}
         onUndo={handleUndo}
         onRedo={handleRedo}
+        onOpenSearch={() => setIsSearchOpen(true)}
       />
+
+      {isSearchOpen && (
+        <SearchPalette items={items} onClose={() => setIsSearchOpen(false)} onChoose={chooseSearchResult} />
+      )}
 
       {isAccountMenuOpen && (
         <AccountMenu

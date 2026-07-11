@@ -16,7 +16,8 @@ export default function TopBar({
   canUndo,
   canRedo,
   onUndo,
-  onRedo
+  onRedo,
+  onOpenSearch
 }) {
   return (
     <div className="relative h-[35px] flex items-center justify-between px-[14px] z-10 select-none w-full" style={{ backgroundColor: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}>
@@ -80,7 +81,9 @@ export default function TopBar({
         )}
         <Smartphone size={17} className="opacity-70" />
         <HelpCircle size={17} className="opacity-70" />
-        <Search size={18} className="opacity-70" />
+        <button onClick={onOpenSearch} className="rounded p-0.5 opacity-70 hover:bg-white/10 hover:opacity-100" title="Search this board (Ctrl/Cmd+K)" aria-label="Search this board">
+          <Search size={18} />
+        </button>
         <Bell size={17} className="opacity-70" />
         <button
           onClick={onToggleAccountMenu}
