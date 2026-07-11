@@ -19,7 +19,6 @@ import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { getAdaptiveColor } from './lib/colors.js';
 import { keepRenderableArrows } from './lib/items.js';
 import {
-  LEGACY_WORKSPACE_PREFIX,
   getBoardIdFromPath,
   getBoardPathForId,
   getSettingsTabFromPath,
@@ -171,17 +170,13 @@ export default function App() {
     setItems(prev => prev.map(item => item.id === id ? { ...item, data: { ...newData, modifiedAt: Date.now() } } : item))
   ), [setItems]);
 
-  // Normalize the URL once the session (and its home board id) is known.
-  // Legacy shared-prefix URLs are rewritten to the account's own home path.
+  // Once the session is known, give the root route its account-specific home URL.
   useEffect(() => {
     if (!homeBoardId) return;
     if (getSettingsTabFromPath()) return;
     const currentPath = window.location.pathname;
-    const isLegacyPath = currentPath === `${LEGACY_WORKSPACE_PREFIX}/home`
-      || currentPath.startsWith(`${LEGACY_WORKSPACE_PREFIX}/boards/`)
-      || currentPath.startsWith('/boards/');
     const isBoardSlugPath = /^\/[^/]+\/[^/]+/.test(currentPath) && !currentPath.startsWith('/account/');
-    if (!isLegacyPath && isBoardSlugPath) {
+    if (isBoardSlugPath) {
       lastBoardPathRef.current = currentPath;
       return;
     }
