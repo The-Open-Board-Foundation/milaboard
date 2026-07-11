@@ -70,7 +70,7 @@ class BoardNodeTool extends BoardTool {
   }
 
   getInitialData() {
-    return { color: DEFAULT_BOARD_COLOR, label: 'Test Board', icon: 'pen', width: 120, height: 120 };
+    return { color: DEFAULT_BOARD_COLOR, label: 'New Board', icon: 'pen', width: 120, height: 120 };
   }
 
   onDoubleClick(item, ctx) {
