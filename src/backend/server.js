@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { isAbsolute, join, normalize, relative } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { createId } from '../shared/id.js';
-import { validateBoardId, validateBoardItems } from './validation.js';
+import { validateBoardId, validateBoardItems, validateEmail, validateFirstName } from './validation.js';
 
 // Default board node accent color used whenever a board has no explicit color set.
 const DEFAULT_BOARD_COLOR = '#dc9393';
@@ -63,6 +63,36 @@ try {
 } catch (error) {
   if (!String(error?.message).includes('duplicate column name')) throw error;
 }
+
+// Migrate username-based accounts to email + first-name identities. The old
+// username column remains for backwards-compatible databases.
+try {
+  db.exec(`ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE`);
+} catch (error) {
+  if (!String(error?.message).includes('duplicate column name')) throw error;
+}
+try {
+  db.exec(`ALTER TABLE users ADD COLUMN first_name TEXT`);
+} catch (error) {
+  if (!String(error?.message).includes('duplicate column name')) throw error;
+}
+try {
+  db.exec(`ALTER TABLE users ADD COLUMN last_name TEXT`);
+} catch (error) {
+  if (!String(error?.message).includes('duplicate column name')) throw error;
+}
+try {
+  db.exec(`ALTER TABLE users ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}'`);
+} catch (error) {
+  if (!String(error?.message).includes('duplicate column name')) throw error;
+}
+db.exec(`
+  UPDATE users
+  SET email = CASE WHEN instr(username, '@') > 0 THEN username ELSE username || '@milaboard.local' END
+  WHERE email IS NULL OR trim(email) = '';
+  UPDATE users SET first_name = username WHERE first_name IS NULL OR trim(first_name) = '';
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE);
+`);
 
 // Indexes (safe with IF NOT EXISTS)
 db.exec(`
@@ -174,6 +204,29 @@ const parseCookies = (cookieHeader) => {
 };
 
 const SESSION_DAYS = 30;
+const DEFAULT_SETTINGS = {
+  user: {
+    avatarEmoji: '✨',
+    avatarColor: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+    initials: 'MU'
+  },
+  canvas: { snapToGrid: true, gridSize: 24, gridStyle: 'dots', boardBackgroundColor: null },
+  themeMode: 'system'
+};
+
+const parseSettings = (value) => {
+  try {
+    const parsed = JSON.parse(value || '{}');
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      user: { ...DEFAULT_SETTINGS.user, ...(parsed.user || {}) },
+      canvas: { ...DEFAULT_SETTINGS.canvas, ...(parsed.canvas || {}) }
+    };
+  } catch {
+    return structuredClone(DEFAULT_SETTINGS);
+  }
+};
 
 // Every account gets its own home board id (backfilled here for accounts that
 // predate the column). Internally the root board is still stored as 'home'
@@ -216,7 +269,7 @@ const getSessionUser = (request) => {
 
   const row = db
     .query(`
-      SELECT s.user_id, u.username, u.home_board_id
+      SELECT s.user_id, u.username, u.email, u.first_name, u.last_name, u.home_board_id, u.settings_json
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.id = ? AND datetime(s.expires_at) > datetime('now')
@@ -428,9 +481,53 @@ Bun.serve({
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
       return json({
-        username: user.username,
+        username: user.first_name,
+        firstName: user.first_name,
+        lastName: user.last_name || '',
+        email: user.email,
+        settings: parseSettings(user.settings_json),
         homeBoardId: user.home_board_id || ensureHomeBoardId(user.user_id)
       });
+    }
+
+    // PUT /api/account/settings: the sole persistence endpoint for all UI preferences.
+    if (url.pathname === '/api/account/settings' && request.method === 'PUT') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const settings = parsed.body?.settings;
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+        return json({ error: 'Settings must be an object.' }, 400);
+      }
+      const encoded = JSON.stringify(settings);
+      if (Buffer.byteLength(encoded, 'utf8') > 32_000) {
+        return json({ error: 'Settings are too large.' }, 413);
+      }
+      const normalized = parseSettings(encoded);
+      db.query('UPDATE users SET settings_json = ? WHERE id = ?').run(JSON.stringify(normalized), user.user_id);
+      return json({ ok: true, settings: normalized });
+    }
+
+    // PUT /api/account/profile: canonical storage for identity fields.
+    if (url.pathname === '/api/account/profile' && request.method === 'PUT') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const firstName = String(parsed.body?.firstName ?? user.first_name).trim();
+      const lastName = String(parsed.body?.lastName ?? user.last_name ?? '').trim();
+      const email = String(parsed.body?.email ?? user.email).trim().toLowerCase();
+      const firstNameError = validateFirstName(firstName);
+      if (firstNameError) return json({ error: firstNameError }, 400);
+      if (lastName.length > 50) return json({ error: 'Last name must be 50 characters or fewer.' }, 400);
+      const emailError = validateEmail(email);
+      if (emailError) return json({ error: emailError }, 400);
+      const existing = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ? LIMIT 1').get(email, user.user_id);
+      if (existing) return json({ error: 'An account with this email already exists.' }, 409);
+      db.query('UPDATE users SET first_name = ?, last_name = ?, email = ?, username = ? WHERE id = ?')
+        .run(firstName, lastName || null, email, email, user.user_id);
+      return json({ ok: true, username: firstName, firstName, lastName, email });
     }
 
     // POST /api/auth/verify-password
@@ -474,28 +571,30 @@ Bun.serve({
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const body = parsed.body;
-      const username = (body?.username || '').trim();
+      const email = (body?.email || '').trim().toLowerCase();
+      const firstName = (body?.firstName || '').trim();
+      const lastName = (body?.lastName || '').trim();
       const password = body?.password || '';
 
-      if (!username || !password) {
-        return json({ error: 'Username and password are required.' }, 400);
-      }
-      if (username.length < 2 || username.length > 32) {
-        return json({ error: 'Username must be 2–32 characters.' }, 400);
-      }
+      const emailError = validateEmail(email);
+      if (emailError) return json({ error: emailError }, 400);
+      const firstNameError = validateFirstName(firstName);
+      if (firstNameError) return json({ error: firstNameError }, 400);
+      if (lastName.length > 50) return json({ error: 'Last name must be 50 characters or fewer.' }, 400);
+      if (!password) return json({ error: 'Password is required.' }, 400);
       if (password.length < 6) {
         return json({ error: 'Password must be at least 6 characters.' }, 400);
       }
 
-      const existing = db.query('SELECT id FROM users WHERE username = ? COLLATE NOCASE LIMIT 1').get(username);
+      const existing = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
       if (existing) {
-        return json({ error: 'Username already taken.' }, 409);
+        return json({ error: 'An account with this email already exists.' }, 409);
       }
 
       const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 });
       const userId = crypto.randomUUID();
       const homeBoardId = createId();
-      db.query('INSERT INTO users (id, username, password_hash, home_board_id) VALUES (?, ?, ?, ?)').run(userId, username, hash, homeBoardId);
+      db.query('INSERT INTO users (id, username, email, first_name, last_name, password_hash, home_board_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(userId, email, email, firstName, lastName || null, hash, homeBoardId);
 
       // Claim any un-owned board items (migration for existing data)
       db.query(`UPDATE board_items SET user_id = ? WHERE user_id IS NULL`).run(userId);
@@ -503,7 +602,7 @@ Bun.serve({
       const { cookie } = createSession(userId);
       clearRateLimit(rateLimitKey);
 
-      return jsonWithCookie({ ok: true, username, homeBoardId }, cookie, 201);
+      return jsonWithCookie({ ok: true, username: firstName, firstName, lastName, email, settings: structuredClone(DEFAULT_SETTINGS), homeBoardId }, cookie, 201);
     }
 
     // POST /api/auth/login
@@ -515,24 +614,24 @@ Bun.serve({
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const body = parsed.body;
-      const username = (body?.username || '').trim();
+      const email = (body?.email || '').trim().toLowerCase();
       const password = body?.password || '';
 
-      if (!username || !password) {
-        return json({ error: 'Username and password are required.' }, 400);
-      }
+      const emailError = validateEmail(email);
+      if (emailError) return json({ error: emailError }, 400);
+      if (!password) return json({ error: 'Password is required.' }, 400);
 
       const user = db
-        .query('SELECT id, username, password_hash, home_board_id FROM users WHERE username = ? COLLATE NOCASE LIMIT 1')
-        .get(username);
+        .query('SELECT id, email, first_name, last_name, password_hash, home_board_id, settings_json FROM users WHERE email = ? COLLATE NOCASE LIMIT 1')
+        .get(email);
 
       if (!user) {
-        return json({ error: 'Invalid username or password.' }, 401);
+        return json({ error: 'Invalid email or password.' }, 401);
       }
 
       const valid = await Bun.password.verify(password, user.password_hash);
       if (!valid) {
-        return json({ error: 'Invalid username or password.' }, 401);
+        return json({ error: 'Invalid email or password.' }, 401);
       }
 
       const { cookie } = createSession(user.id);
@@ -540,7 +639,11 @@ Bun.serve({
 
       return jsonWithCookie({
         ok: true,
-        username: user.username,
+        username: user.first_name,
+        firstName: user.first_name,
+        lastName: user.last_name || '',
+        email: user.email,
+        settings: parseSettings(user.settings_json),
         homeBoardId: user.home_board_id || ensureHomeBoardId(user.id)
       }, cookie);
     }

@@ -1,4 +1,13 @@
-export default function AccountMenu({ userSettings, username, onOpenSettings, onLogout, onClose }) {
+export default function AccountMenu({ userSettings, username, accountName, accountEmail, onOpenSettings, onLogout, onClose }) {
+  const displayName = accountName || username || userSettings.name || 'Milaboard User';
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
     <>
       <div className="fixed inset-0 z-[30]" onPointerDown={onClose} />
@@ -6,10 +15,10 @@ export default function AccountMenu({ userSettings, username, onOpenSettings, on
         <div className="flex items-start justify-between gap-5">
           <div className="min-w-0 pt-[5px]">
             <div className="truncate text-[18px] font-bold" style={{ color: 'var(--mila-account-name)' }}>
-              {userSettings.name || username || 'Milaboard User'}
+              {displayName}
             </div>
             <div className="mt-[7px] truncate text-[13px]" style={{ color: 'var(--mila-account-email)' }}>
-              {userSettings.email || `${username || 'user'}@milaboard.local`}
+              {accountEmail || userSettings.email || `${username || 'user'}@milaboard.local`}
             </div>
             <div className="mt-[20px] flex items-center gap-[28px]">
               <button
@@ -31,7 +40,7 @@ export default function AccountMenu({ userSettings, username, onOpenSettings, on
               className="flex h-[62px] w-[62px] items-center justify-center rounded-full text-[26px] shadow-sm"
               style={{ background: userSettings.avatarColor || 'linear-gradient(135deg, #9ee7f2 0%, #d8fbff 100%)' }}
             >
-              {userSettings.avatarEmoji || userSettings.initials || 'MU'}
+              {userSettings.avatarEmoji || initials || 'MU'}
             </div>
             <button
               className="text-[13px] text-[#aaa] hover:text-white"

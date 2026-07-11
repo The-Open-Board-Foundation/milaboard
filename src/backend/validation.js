@@ -5,6 +5,21 @@ export const MAX_ITEM_DATA_BYTES = 256_000;
 export const MAX_BOARD_DATA_BYTES = 9 * 1024 * 1024;
 export const MAX_BOARD_ID_LENGTH = 128;
 
+export const validateEmail = (value) => {
+  const email = String(value || '').trim();
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return 'Enter a valid email address.';
+  }
+  return null;
+};
+
+export const validateFirstName = (value) => {
+  const firstName = String(value || '').trim();
+  if (!firstName) return 'First name is required.';
+  if (firstName.length > 50) return 'First name must be 50 characters or fewer.';
+  return null;
+};
+
 const isPlainObject = (value) => (
   value !== null && typeof value === 'object' && !Array.isArray(value)
 );

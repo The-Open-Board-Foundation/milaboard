@@ -4,9 +4,7 @@ import { useEffect, useState } from 'react';
 // `theme` is the resolved value actually applied ('light' | 'dark').
 // The resolved theme toggles the `dark` class on <html>, which drives both
 // the --mila-* CSS variables and Tailwind's dark: variants.
-export function useTheme() {
-  const [themeMode, setThemeMode] = useState(() => localStorage.getItem('theme_mode') || 'system');
-
+export function useTheme(themeMode = 'system') {
   const [theme, setTheme] = useState(() => {
     if (themeMode === 'system') {
       return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -30,8 +28,7 @@ export function useTheme() {
     const root = document.documentElement;
     root.classList.add('theme-transition');
     root.classList.toggle('dark', theme === 'dark');
-    localStorage.setItem('theme_mode', themeMode);
   }, [theme, themeMode]);
 
-  return { theme, setTheme, themeMode, setThemeMode };
+  return { theme, setTheme };
 }

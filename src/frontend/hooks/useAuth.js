@@ -7,7 +7,7 @@ export function useAuth() {
 
   useEffect(() => {
     api.get('/api/auth/me')
-      .then((data) => setAuthState({ username: data.username, homeBoardId: data.homeBoardId }))
+      .then((data) => setAuthState({ username: data.username, firstName: data.firstName, lastName: data.lastName, email: data.email, settings: data.settings, homeBoardId: data.homeBoardId }))
       .catch(() => setAuthState(false));
   }, []);
 

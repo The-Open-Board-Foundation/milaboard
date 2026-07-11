@@ -396,6 +396,9 @@ export default function SettingsModal({
   isOpen,
   onClose,
   userSettings,
+  accountName,
+  accountEmail,
+  onUpdateAccount,
   onSaveUserSettings,
   canvasSettings,
   onSaveCanvasSettings,
@@ -408,7 +411,7 @@ export default function SettingsModal({
   boardTitle
 }) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const savedName = userSettings?.name || 'Milaboard User';
+  const savedName = accountName || userSettings?.name || 'Milaboard User';
   const savedNameParts = splitName(savedName);
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(savedNameParts);
@@ -437,7 +440,7 @@ export default function SettingsModal({
   const visibleToolbarItems = userSettings?.toolbarVisibleItems || defaultToolbarVisibleItems;
 
   const displayName = savedName;
-  const displayEmail = userSettings?.email || 'user@milaboard.com';
+  const displayEmail = accountEmail || userSettings?.email || 'user@milaboard.com';
 
   const updateUserSetting = (key, value) => {
     const updated = { ...userSettings, [key]: value };
@@ -477,7 +480,7 @@ export default function SettingsModal({
     setIsEditingName(true);
   };
 
-  const saveName = () => {
+  const saveName = async () => {
     const nextName = [nameDraft.firstName, nameDraft.lastName]
       .map((part) => part.trim())
       .filter(Boolean)
@@ -487,8 +490,12 @@ export default function SettingsModal({
       setIsEditingName(false);
       return;
     }
-    updateUserSetting('name', nextName);
-    setIsEditingName(false);
+    try {
+      await onUpdateAccount?.({ firstName: nameDraft.firstName.trim(), lastName: nameDraft.lastName.trim() });
+      setIsEditingName(false);
+    } catch (error) {
+      setEmailFlowError(error.message || 'Could not update your name.');
+    }
   };
 
   const cancelNameEdit = () => {
@@ -537,14 +544,18 @@ export default function SettingsModal({
     }
   };
 
-  const saveEmail = () => {
+  const saveEmail = async () => {
     const nextEmail = emailDraft.trim();
     if (!nextEmail) {
       setEmailFlowError('Please enter an email address.');
       return;
     }
-    updateUserSetting('email', nextEmail);
-    cancelEmailFlow();
+    try {
+      await onUpdateAccount?.({ email: nextEmail });
+      cancelEmailFlow();
+    } catch (error) {
+      setEmailFlowError(error.message || 'Could not update your email.');
+    }
   };
 
   const handlePasswordKeyDown = (event) => {

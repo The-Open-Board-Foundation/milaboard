@@ -11,13 +11,14 @@ import { useAuth } from './hooks/useAuth.js';
 import { useTheme } from './hooks/useTheme.js';
 import { useBoardData } from './hooks/useBoardData.js';
 import { useUnsortedData } from './hooks/useUnsortedData.js';
-import { useLocalStorageState } from './hooks/useLocalStorageState.js';
+import { useServerSettings } from './hooks/useServerSettings.js';
 import { usePointerInteractions } from './hooks/usePointerInteractions.js';
 import { useItemActions } from './hooks/useItemActions.js';
 import { useBoardKeyboardShortcuts } from './hooks/useBoardKeyboardShortcuts.js';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { getAdaptiveColor } from './lib/colors.js';
 import { keepRenderableArrows } from './lib/items.js';
+import { api } from './lib/api.js';
 import {
   getBoardIdFromPath,
   getBoardPathForId,
@@ -41,10 +42,26 @@ const authSpinner = (
 export default function App() {
   const { authState, setAuthState, logout } = useAuth();
   const [unauthPath, setUnauthPath] = useState(window.location.pathname);
-  const { theme, themeMode, setThemeMode } = useTheme();
+  const handleUnauthorized = useCallback(() => setAuthState(false), [setAuthState]);
+  const { settings, saveSettings } = useServerSettings(authState, handleUnauthorized);
+  const userSettings = settings.user;
+  const canvasSettings = settings.canvas;
+  const themeMode = settings.themeMode;
+  const saveUserSettings = useCallback((user) => saveSettings({ ...settings, user }), [saveSettings, settings]);
+  const saveCanvasSettings = useCallback((canvas) => saveSettings({ ...settings, canvas }), [saveSettings, settings]);
+  const setThemeMode = useCallback((nextThemeMode) => saveSettings({ ...settings, themeMode: nextThemeMode }), [saveSettings, settings]);
+  const { theme } = useTheme(themeMode);
   // Each account has its own public home board id (used in URLs); the server
   // resolves it back to that account's root board.
   const homeBoardId = authState?.homeBoardId;
+  const accountName = authState && [authState.firstName, authState.lastName]
+    .filter(Boolean)
+    .join(' ');
+  const updateAccount = useCallback(async (changes) => {
+    const profile = await api.put('/api/account/profile', changes);
+    setAuthState((current) => ({ ...current, ...profile }));
+    return profile;
+  }, [setAuthState]);
 
   const adapt = useCallback((c) => getAdaptiveColor(c, theme), [theme]);
 
@@ -73,26 +90,6 @@ export default function App() {
   // Settings States
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => Boolean(getSettingsTabFromPath()));
   const [settingsTab, setSettingsTab] = useState(() => getSettingsTabFromPath() || 'account');
-  const settingsOwnerKey = homeBoardId || 'signed-out';
-  const [userSettings, saveUserSettings] = useLocalStorageState(`user_settings:${settingsOwnerKey}`, {
-    name: 'Milaboard User',
-    email: 'user@milaboard.com',
-    avatarEmoji: '✨',
-    avatarColor: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
-    initials: 'MU'
-  }, undefined, homeBoardId ? 'user_settings' : undefined);
-  const [canvasSettings, saveCanvasSettings] = useLocalStorageState(
-    `canvas_settings:${settingsOwnerKey}`,
-    { snapToGrid: true, gridSize: 24, gridStyle: 'dots', boardBackgroundColor: null },
-    (parsed) => {
-      // '#292929' was the old hardcoded default that got persisted for everyone;
-      // treat it as "follow the theme" so light mode gets a light board
-      if (parsed.boardBackgroundColor === '#292929') parsed.boardBackgroundColor = null;
-      return parsed;
-    },
-    homeBoardId ? 'canvas_settings' : undefined
-  );
-
   const closeContextMenu = useCallback(() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null }), []);
 
   // Refs
@@ -104,8 +101,6 @@ export default function App() {
   const livePointsRef = useRef([]);
   const stateRef = useRef(null);
   const lastBoardPathRef = useRef(getSettingsTabFromPath() ? null : window.location.pathname);
-
-  const handleUnauthorized = useCallback(() => setAuthState(false), [setAuthState]);
 
   const {
     currentBoardId,
@@ -664,6 +659,8 @@ export default function App() {
         <AccountMenu
           userSettings={userSettings}
           username={authState?.username}
+          accountName={accountName}
+          accountEmail={authState?.email}
           onOpenSettings={openSettings}
           onLogout={logout}
           onClose={() => setIsAccountMenuOpen(false)}
@@ -792,6 +789,9 @@ export default function App() {
             activeTab={settingsTab}
             onChangeActiveTab={changeSettingsTab}
             userSettings={userSettings}
+            accountName={accountName}
+            accountEmail={authState?.email}
+            onUpdateAccount={updateAccount}
             onSaveUserSettings={saveUserSettings}
             canvasSettings={canvasSettings}
             onSaveCanvasSettings={saveCanvasSettings}

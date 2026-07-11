@@ -4,7 +4,9 @@ import {
   MAX_BOARD_DATA_BYTES,
   MAX_BOARD_ITEMS,
   validateBoardId,
-  validateBoardItems
+  validateBoardItems,
+  validateEmail,
+  validateFirstName
 } from './validation.js';
 
 const validItem = (overrides = {}) => ({
@@ -14,6 +16,18 @@ const validItem = (overrides = {}) => ({
   y: -20,
   data: { text: 'hello' },
   ...overrides
+});
+
+describe('auth validation', () => {
+  test('requires a valid email address', () => {
+    expect(validateEmail('person@example.com')).toBeNull();
+    expect(validateEmail('not-an-email')).toContain('valid email');
+  });
+
+  test('requires only a first name', () => {
+    expect(validateFirstName('Mila')).toBeNull();
+    expect(validateFirstName('')).toContain('required');
+  });
 });
 
 describe('validateBoardId', () => {
