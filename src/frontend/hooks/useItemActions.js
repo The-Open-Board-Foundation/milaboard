@@ -1,5 +1,7 @@
 import { toolRegistry, resolveDropSpec } from '../tools/registry.jsx';
 import { createId } from '../../shared/id.js';
+import { keepRenderableArrows } from '../lib/items.js';
+import { getBoardPathForId } from '../lib/routes.js';
 
 // Actions triggered from the board context menu. These only run on explicit
 // user clicks, so they intentionally stay simple closures over current state.
@@ -14,7 +16,9 @@ export function useItemActions({
   gridSize,
   snapToGrid,
   toWorld,
-  deleteItems
+  deleteItems,
+  clipboardRef,
+  homeBoardId
 }) {
   const getContextMenuWorldPoint = () => toWorld({ clientX: contextMenu.x, clientY: contextMenu.y });
 
@@ -40,7 +44,7 @@ export function useItemActions({
       const tool = toolRegistry[spec.type];
       if (!tool) return;
 
-      const initialData = { ...tool.getInitialData(), ...spec.dataOverrides, ...dataOverrides };
+      const initialData = { ...tool.getInitialData(), ...spec.dataOverrides, ...dataOverrides, createdAt: Date.now() };
       const itemWidth = initialData.width || gridSize * 5;
       const itemHeight = initialData.height || gridSize * 4;
       newItem = {
@@ -84,7 +88,7 @@ export function useItemActions({
     const selectedSet = new Set(selectedItemIds);
     const duplicates = items
       .filter(i => selectedSet.has(i.id))
-      .map(item => ({ ...item, id: createId(), x: item.x + gridSize, y: item.y + gridSize }));
+      .map(item => ({ ...item, id: createId(), x: item.x + gridSize, y: item.y + gridSize, data: { ...item.data, createdAt: Date.now() } }));
     setItems(prev => [...prev, ...duplicates]);
     setSelectedItemIds(duplicates.map(d => d.id));
     closeContextMenu();
@@ -95,12 +99,85 @@ export function useItemActions({
     closeContextMenu();
   };
 
+  // Same filter as the Ctrl+C keydown handler: nodes only, no arrow links.
+  const copySelection = () => {
+    const selectedSet = new Set(selectedItemIds);
+    clipboardRef.current = items.filter(i => selectedSet.has(i.id) && i.type !== 'arrow');
+    closeContextMenu();
+  };
+
+  const cutSelection = () => {
+    const selectedSet = new Set(selectedItemIds);
+    clipboardRef.current = items.filter(i => selectedSet.has(i.id) && i.type !== 'arrow');
+    deleteItems(selectedItemIds);
+    closeContextMenu();
+  };
+
+  const openBoardInNewTab = (item) => {
+    const path = getBoardPathForId(item.id, item.data.label, homeBoardId);
+    window.open(path, '_blank', 'noopener');
+    closeContextMenu();
+  };
+
+  const renameItem = (item) => {
+    setEditingItemId(item.id);
+    closeContextMenu();
+  };
+
+  // Toggles data.locked on every selected item: if all are currently locked,
+  // unlock them all; otherwise lock everything in the selection.
+  const toggleLockSelection = () => {
+    const selectedSet = new Set(selectedItemIds);
+    const selected = items.filter(i => selectedSet.has(i.id));
+    const allLocked = selected.length > 0 && selected.every(i => i.data.locked);
+    const nextLocked = !allLocked;
+    setItems(prev => prev.map(i => selectedSet.has(i.id) ? { ...i, data: { ...i.data, locked: nextLocked } } : i));
+    closeContextMenu();
+  };
+
+  // Replaces the selected non-arrow, non-column items with one new column
+  // positioned at the top-left of their bounding box, holding them as cards.
+  const groupSelectionIntoColumn = () => {
+    const selectedSet = new Set(selectedItemIds);
+    const groupable = items.filter(i => selectedSet.has(i.id) && i.type !== 'arrow' && i.type !== 'column');
+    if (groupable.length === 0) {
+      closeContextMenu();
+      return;
+    }
+
+    const sorted = [...groupable].sort((a, b) => (a.y - b.y) || (a.x - b.x));
+    const minX = Math.min(...groupable.map(i => i.x));
+    const minY = Math.min(...groupable.map(i => i.y));
+
+    const cards = sorted.map(({ x, y, ...rest }) => rest);
+    const columnTool = toolRegistry.column;
+    const columnId = createId();
+    const newColumn = {
+      id: columnId,
+      type: 'column',
+      x: minX,
+      y: minY,
+      data: { ...columnTool.getInitialData(), cards, createdAt: Date.now() }
+    };
+
+    const groupedIds = new Set(groupable.map(i => i.id));
+    setItems(prev => keepRenderableArrows([...prev.filter(i => !groupedIds.has(i.id)), newColumn]));
+    setSelectedItemIds([columnId]);
+    closeContextMenu();
+  };
+
   return {
     createFromContextMenu,
     selectAllItems,
     sendSelectionToFront,
     sendSelectionToBack,
     duplicateSelection,
-    deleteSelection
+    deleteSelection,
+    copySelection,
+    cutSelection,
+    openBoardInNewTab,
+    renameItem,
+    toggleLockSelection,
+    groupSelectionIntoColumn
   };
 }

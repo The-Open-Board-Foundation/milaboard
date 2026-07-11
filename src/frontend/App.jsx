@@ -127,7 +127,7 @@ export default function App() {
   }, [canvasSettings.snapToGrid, gridSize]);
 
   // Live mirror for identity-stable callbacks (global hotkeys, openBoard)
-  stateRef.current = { items, selectedItemIds, drawingMode, gridSize, breadcrumbs, homeBoardId };
+  stateRef.current = { items, selectedItemIds, drawingMode, gridSize, breadcrumbs, homeBoardId, editingItemId };
 
   // O(1) selection lookups for the render path
   const selectedIdSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
@@ -140,7 +140,7 @@ export default function App() {
   }, [setItems]);
 
   const updateItemData = useCallback((id, newData) => (
-    setItems(prev => prev.map(item => item.id === id ? { ...item, data: newData } : item))
+    setItems(prev => prev.map(item => item.id === id ? { ...item, data: { ...newData, modifiedAt: Date.now() } } : item))
   ), [setItems]);
 
   // Normalize the URL once the session (and its home board id) is known.
@@ -168,11 +168,21 @@ export default function App() {
       if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return;
       if (stateRef.current.drawingMode) return;
 
-      const { items: currentItems, selectedItemIds: currentSelected, gridSize: currentGridSize } = stateRef.current;
+      const { items: currentItems, selectedItemIds: currentSelected, gridSize: currentGridSize, editingItemId: currentEditingItemId } = stateRef.current;
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         deleteItems(currentSelected);
         setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+      }
+
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (currentSelected.length === 1 && !currentEditingItemId) {
+          const soleItem = currentItems.find(i => i.id === currentSelected[0]);
+          if (soleItem?.type === 'board') {
+            e.preventDefault();
+            setEditingItemId(soleItem.id);
+          }
+        }
       }
 
       if (e.ctrlKey || e.metaKey) {
@@ -180,13 +190,28 @@ export default function App() {
           // Do not natively copy arrow links, just the nodes
           clipboardRef.current = currentItems.filter(i => currentSelected.includes(i.id) && i.type !== 'arrow');
         }
+        if (e.key === 'x' || e.key === 'X') {
+          clipboardRef.current = currentItems.filter(i => currentSelected.includes(i.id) && i.type !== 'arrow');
+          deleteItems(currentSelected);
+        }
+        if (e.key === 'd' || e.key === 'D') {
+          e.preventDefault();
+          const duplicates = currentItems
+            .filter(i => currentSelected.includes(i.id))
+            .map(item => ({ ...item, id: createId(), x: item.x + currentGridSize, y: item.y + currentGridSize, data: { ...item.data, createdAt: Date.now() } }));
+          if (duplicates.length > 0) {
+            setItems(prev => [...prev, ...duplicates]);
+            setSelectedItemIds(duplicates.map(d => d.id));
+          }
+        }
         if (e.key === 'v' || e.key === 'V') {
           if (!clipboardRef.current || clipboardRef.current.length === 0) return;
           const clones = clipboardRef.current.map(itemToPaste => ({
             ...itemToPaste,
             id: createId(),
             x: itemToPaste.x + currentGridSize,
-            y: itemToPaste.y + currentGridSize
+            y: itemToPaste.y + currentGridSize,
+            data: { ...itemToPaste.data, createdAt: Date.now() }
           }));
           setItems(prev => [...prev, ...clones]);
           setSelectedItemIds(clones.map(c => c.id));
@@ -343,7 +368,7 @@ export default function App() {
       } else {
         const newItem = {
           id: createId(), type: 'draw', x: minX, y: minY,
-          data: { strokes: normalizedStrokes, width: w, height: h, originalWidth: w, originalHeight: h }
+          data: { strokes: normalizedStrokes, width: w, height: h, originalWidth: w, originalHeight: h, createdAt: Date.now() }
         };
         setItems(prev => [...prev, newItem]);
         setSelectedItemIds([newItem.id]);
@@ -422,7 +447,13 @@ export default function App() {
     sendSelectionToFront,
     sendSelectionToBack,
     duplicateSelection,
-    deleteSelection
+    deleteSelection,
+    copySelection,
+    cutSelection,
+    openBoardInNewTab,
+    renameItem,
+    toggleLockSelection,
+    groupSelectionIntoColumn
   } = useItemActions({
     items,
     setItems,
@@ -434,7 +465,9 @@ export default function App() {
     gridSize,
     snapToGrid,
     toWorld,
-    deleteItems
+    deleteItems,
+    clipboardRef,
+    homeBoardId
   });
 
   // --- DRAG & DROP FROM SIDEBAR ---
@@ -490,7 +523,7 @@ export default function App() {
     if (type !== 'column') {
       const targetColumn = findItemAt(worldX, worldY, i => i.type === 'column');
       if (targetColumn) {
-        const newCard = { id: createId(), type, data: initialData };
+        const newCard = { id: createId(), type, data: { ...initialData, createdAt: Date.now() } };
         setItems(prev => prev.map(i => i.id === targetColumn.id ? { ...i, data: { ...i.data, cards: [...(i.data.cards || []), newCard] } } : i));
         setSelectedItemIds([targetColumn.id]);
         return;
@@ -500,7 +533,7 @@ export default function App() {
     let rawX = snapToGrid(worldX - itemWidth / 2);
     let rawY = snapToGrid(worldY - itemHeight / 2);
 
-    const newItem = { id: createId(), type: type, x: rawX, y: rawY, data: initialData };
+    const newItem = { id: createId(), type: type, x: rawX, y: rawY, data: { ...initialData, createdAt: Date.now() } };
     setItems(prev => [...prev, newItem]);
     setSelectedItemIds([newItem.id]);
   };
@@ -525,7 +558,7 @@ export default function App() {
       type: 'note',
       x: targetX,
       y: targetY,
-      data: initialData
+      data: { ...initialData, createdAt: Date.now() }
     };
 
     setItems(prev => [...prev, newNote]);
@@ -702,6 +735,7 @@ export default function App() {
           contextItem={contextItem}
           boardBackgroundColor={boardBackgroundColor}
           gridStyle={canvasSettings.gridStyle}
+          userSettings={userSettings}
           onClose={closeContextMenu}
           onUpdateItemData={updateItemData}
           onSendToFront={sendSelectionToFront}
@@ -712,6 +746,12 @@ export default function App() {
           onCreateItem={createFromContextMenu}
           onSetBoardBackground={setBoardBackgroundColor}
           onToggleDotGrid={toggleDotGrid}
+          onOpenInNewTab={openBoardInNewTab}
+          onCopy={copySelection}
+          onCut={cutSelection}
+          onRename={renameItem}
+          onToggleLock={toggleLockSelection}
+          onGroupIntoColumn={groupSelectionIntoColumn}
         />
       )}
 

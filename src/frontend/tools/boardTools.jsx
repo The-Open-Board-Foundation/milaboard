@@ -76,7 +76,7 @@ class BoardNodeTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { isSelected, onLinkStart } = ctx;
+    const { isSelected, isEditing, setEditing, updateItemData, onLinkStart } = ctx;
     const childCount = ctx.childCount ?? item.data.cards ?? 0;
     const Icon = getBoardIcon(item.data.icon || 'pen');
 
@@ -97,7 +97,33 @@ class BoardNodeTool extends BoardTool {
             <LinkButton onPointerDown={onLinkStart} item={item} />
           )}
         </div>
-        <h3 className="font-semibold text-sm whitespace-nowrap" style={{ color: 'var(--mila-board-node-label)' }}>{item.data.label}</h3>
+        {isEditing ? (
+          <input
+            autoFocus
+            className="font-semibold text-sm text-center bg-transparent outline-none border-b border-white/40 w-[110px] select-text"
+            style={{ color: 'var(--mila-board-node-label)' }}
+            defaultValue={item.data.label || ''}
+            onFocus={(e) => e.target.select()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            onBlur={(e) => {
+              updateItemData(item.id, { ...item.data, label: e.target.value });
+              setEditing(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                updateItemData(item.id, { ...item.data, label: e.currentTarget.value });
+                setEditing(false);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setEditing(false);
+              }
+            }}
+          />
+        ) : (
+          <h3 className="font-semibold text-sm whitespace-nowrap" style={{ color: 'var(--mila-board-node-label)' }}>{item.data.label}</h3>
+        )}
         <p className="text-xs" style={{ color: 'var(--mila-board-node-count)' }}>{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
       </div>
     );

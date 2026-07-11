@@ -144,12 +144,16 @@ export function usePointerInteractions({
       setSelectedItemIds(dragIds);
     }
 
+    // Locked items can still be selected, just not dragged. Other selected
+    // (unlocked) items in a multi-select still move.
     const draggedItemsData = items
-      .filter(i => dragIds.includes(i.id))
+      .filter(i => dragIds.includes(i.id) && !i.data.locked)
       .map(i => {
         const { w, h } = getItemSize(i);
         return { id: i.id, startX: i.x, startY: i.y, width: w, height: h };
       });
+
+    if (draggedItemsData.length === 0) return;
 
     dragState.current = {
       type: 'drag',

@@ -3,6 +3,7 @@ import {
 } from 'lucide-react';
 import { contextMenuCreatables } from '../tools/registry.jsx';
 import { boardIconOptions, boardColorOptions } from '../lib/boardOptions.js';
+import { formatRelativeTime } from '../lib/time.js';
 
 const BOARD_BG_SWATCHES = ['#292929', '#f4f4f0', '#313f4a', '#353535', '#4f4f4f'];
 
@@ -20,6 +21,152 @@ const CtxDivider = ({ margin = 5 }) => (
   <div className="h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)', margin: `${margin}px 0` }} />
 );
 
+// Context menu for a right-clicked board node — cut/copy/duplicate,
+// rename, grouping, lock, z-order, the existing color/icon editor tucked
+// into a submenu, and a "Created/Modified" footer.
+function BoardNodeMenu({
+  contextItem,
+  userSettings,
+  onClose,
+  onUpdateItemData,
+  onOpenInNewTab,
+  onCut,
+  onCopy,
+  onDuplicate,
+  onDelete,
+  onRename,
+  onGroupIntoColumn,
+  onToggleLock,
+  onSendToFront,
+  onSendToBack
+}) {
+  const data = contextItem.data;
+  const createdLabel = data.createdAt ? `Created by you ${formatRelativeTime(data.createdAt)}` : 'Created by you';
+  const modifiedMs = data.modifiedAt ?? data.createdAt;
+  const modifiedLabel = modifiedMs ? `Last modified ${formatRelativeTime(modifiedMs)}` : null;
+
+  return (
+    <div className="w-[256px] overflow-visible rounded-[2px] py-[5px] text-[14px] leading-none" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', borderWidth: 1, borderStyle: 'solid', color: 'var(--mila-ctx-text)', boxShadow: '0 12px 28px rgba(0,0,0,0.45)' }}>
+      <button className="flex h-[26px] w-full items-center px-[16px] text-left transition-colors" {...ctxRowHover} onClick={() => onOpenInNewTab(contextItem)}>
+        Open in new tab
+      </button>
+      <CtxDivider margin={4} />
+      <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" {...ctxRowHover} onClick={onCut}>
+        <span>Cut</span>
+        <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
+          <Kbd>Ctrl</Kbd><Kbd>X</Kbd>
+        </span>
+      </button>
+      <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" {...ctxRowHover} onClick={onCopy}>
+        <span>Copy</span>
+        <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
+          <Kbd>Ctrl</Kbd><Kbd>C</Kbd>
+        </span>
+      </button>
+      <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" {...ctxRowHover} onClick={onDuplicate}>
+        <span>Duplicate</span>
+        <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
+          <Kbd>Ctrl</Kbd><Kbd>D</Kbd>
+        </span>
+      </button>
+      <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" {...ctxRowHover} onClick={onDelete}>
+        <span>Move to Trash</span>
+        <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
+          <Kbd>Backspace</Kbd>
+        </span>
+      </button>
+      <CtxDivider margin={4} />
+      <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" {...ctxRowHover} onClick={() => onRename(contextItem)}>
+        <span>Rename</span>
+        <span className="flex items-center gap-[4px] text-[12px] leading-none" style={{ opacity: 0.95 }}>
+          <Kbd>Return</Kbd>
+        </span>
+      </button>
+      <button className="flex h-[26px] w-full items-center px-[16px] text-left cursor-default" style={{ opacity: 0.5 }} disabled>
+        Create a shortcut to this board
+      </button>
+      <CtxDivider margin={4} />
+      <button className="flex h-[26px] w-full items-center px-[16px] text-left transition-colors" {...ctxRowHover} onClick={onGroupIntoColumn}>
+        Group into Column
+      </button>
+      <CtxDivider margin={4} />
+      <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" {...ctxRowHover} onClick={onToggleLock}>
+        <span>Lock Position</span>
+        {data.locked && <Check size={15} strokeWidth={3} />}
+      </button>
+      <CtxDivider margin={4} />
+      <button className="flex h-[26px] w-full items-center px-[16px] text-left transition-colors" {...ctxRowHover} onClick={onSendToFront}>
+        Bring to Front
+      </button>
+      <button className="flex h-[26px] w-full items-center px-[16px] text-left transition-colors" {...ctxRowHover} onClick={onSendToBack}>
+        Send to Back
+      </button>
+      <CtxDivider margin={4} />
+      <div className="group/editicon relative">
+        <button className="flex h-[26px] w-full items-center justify-between px-[16px] text-left transition-colors" {...ctxRowHover}>
+          <span>Edit Icon &amp; Color</span>
+          <ChevronRight size={14} fill="currentColor" strokeWidth={3} />
+        </button>
+        <div className="absolute left-full top-0 hidden h-full w-[8px] group-hover/editicon:block" />
+        <div className="absolute left-[calc(100%+6px)] top-[-6px] hidden w-[220px] py-[10px] px-[12px] text-[14px] space-y-3 group-hover/editicon:block" style={{ backgroundColor: 'var(--mila-ctx-submenu-bg)', borderColor: 'var(--mila-ctx-border)', borderWidth: 1, borderStyle: 'solid', color: 'var(--mila-ctx-text)', boxShadow: '0 12px 28px rgba(0,0,0,0.45)' }}>
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider mb-2 flex items-center gap-1.5" style={{ opacity: 0.7 }}>
+              <Palette size={13} /> Color
+            </div>
+            <div className="grid grid-cols-8 gap-1.5">
+              {boardColorOptions.map(color => (
+                <button
+                  key={color}
+                  className={`w-6 h-6 rounded-full border shadow-sm hover:scale-110 transition-transform ${data.color === color ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-transparent'}`}
+                  style={{ backgroundColor: color }}
+                  onClick={() => onUpdateItemData(contextItem.id, { ...data, color })}
+                  title={color}
+                />
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ opacity: 0.7 }}>Icon</div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {boardIconOptions.map(option => {
+                const Icon = option.icon;
+                return (
+                  <button
+                    key={option.value}
+                    className={`h-8 rounded border flex items-center justify-center ${data.icon === option.value ? 'border-blue-400 bg-blue-500/10 text-blue-400' : 'border-transparent'}`}
+                    style={{ backgroundColor: 'transparent' }}
+                    onClick={() => onUpdateItemData(contextItem.id, { ...data, icon: option.value })}
+                    title={option.label}
+                  >
+                    <Icon size={16} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+      <CtxDivider margin={4} />
+      <button className="flex h-[26px] w-full items-center px-[16px] text-left cursor-default" style={{ opacity: 0.5 }} disabled>
+        Convert to template
+      </button>
+      <CtxDivider margin={4} />
+      <div className="flex items-start gap-[10px] px-[16px] py-[8px]">
+        <div
+          className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[13px]"
+          style={{ background: userSettings?.avatarColor || 'linear-gradient(135deg, #9ee7f2 0%, #d8fbff 100%)' }}
+        >
+          {userSettings?.avatarEmoji || userSettings?.initials || 'MU'}
+        </div>
+        <div className="min-w-0 text-[12px] leading-[16px]" style={{ opacity: 0.7 }}>
+          <div className="truncate">{createdLabel}</div>
+          {modifiedLabel && <div className="truncate">{modifiedLabel}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Right-click menu for the board. Renders the item menu when an item was
 // clicked, otherwise the canvas menu (whose "New X" entries come from the
 // tool registry).
@@ -28,6 +175,7 @@ export default function BoardContextMenu({
   contextItem,
   boardBackgroundColor,
   gridStyle,
+  userSettings,
   onClose,
   onUpdateItemData,
   onSendToFront,
@@ -37,70 +185,48 @@ export default function BoardContextMenu({
   onSelectAll,
   onCreateItem,
   onSetBoardBackground,
-  onToggleDotGrid
+  onToggleDotGrid,
+  onOpenInNewTab,
+  onCopy,
+  onCut,
+  onRename,
+  onToggleLock,
+  onGroupIntoColumn
 }) {
+  const isBoardItemMenu = contextMenu.itemId && contextItem?.type === 'board';
+  const menuWidth = isBoardItemMenu ? 256 : (contextMenu.itemId ? 260 : 239);
+  const menuHeight = isBoardItemMenu ? 480 : (contextMenu.itemId ? 260 : 330);
+
   return (
     <>
       <div className="fixed inset-0 z-40" onPointerDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
       <div
-        className={contextMenu.itemId ? 'fixed z-50 bg-menu border border-menu-border rounded-lg shadow-xl py-1 min-w-[160px] text-sm text-menu-text' : 'fixed z-50 text-white'}
+        className={contextMenu.itemId && !isBoardItemMenu ? 'fixed z-50 bg-menu border border-menu-border rounded-lg shadow-xl py-1 min-w-[160px] text-sm text-menu-text' : 'fixed z-50 text-white'}
         style={{
-          left: Math.min(contextMenu.x, window.innerWidth - (contextMenu.itemId ? 260 : 239) - 8),
-          top: Math.min(contextMenu.y, window.innerHeight - (contextMenu.itemId ? 260 : 330) - 8)
+          left: Math.min(contextMenu.x, window.innerWidth - menuWidth - 8),
+          top: Math.min(contextMenu.y, window.innerHeight - menuHeight - 8)
         }}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        {contextMenu.itemId ? (
+        {isBoardItemMenu ? (
+          <BoardNodeMenu
+            contextItem={contextItem}
+            userSettings={userSettings}
+            onClose={onClose}
+            onUpdateItemData={onUpdateItemData}
+            onOpenInNewTab={onOpenInNewTab}
+            onCut={onCut}
+            onCopy={onCopy}
+            onDuplicate={onDuplicate}
+            onDelete={onDelete}
+            onRename={onRename}
+            onGroupIntoColumn={onGroupIntoColumn}
+            onToggleLock={onToggleLock}
+            onSendToFront={onSendToFront}
+            onSendToBack={onSendToBack}
+          />
+        ) : contextMenu.itemId ? (
           <>
-            {contextItem?.type === 'board' && (
-              <>
-                <div className="px-3 py-2 space-y-3 min-w-[220px]">
-                  <label className="block">
-                    <span className="text-xs font-semibold text-menu-muted uppercase tracking-wider">Title</span>
-                    <input
-                      className="mt-1 w-full rounded border border-menu-border bg-menu-input px-2 py-1.5 text-sm text-menu-text outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
-                      value={contextItem.data.label || ''}
-                      onChange={(e) => onUpdateItemData(contextItem.id, { ...contextItem.data, label: e.target.value })}
-                    />
-                  </label>
-                  <div>
-                    <div className="text-xs font-semibold text-menu-muted uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <Palette size={13} /> Color
-                    </div>
-                    <div className="grid grid-cols-8 gap-1.5">
-                      {boardColorOptions.map(color => (
-                        <button
-                          key={color}
-                          className={`w-6 h-6 rounded-full border shadow-sm hover:scale-110 transition-transform ${contextItem.data.color === color ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-menu-border'}`}
-                          style={{ backgroundColor: color }}
-                          onClick={() => onUpdateItemData(contextItem.id, { ...contextItem.data, color })}
-                          title={color}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-menu-muted uppercase tracking-wider mb-2">Icon</div>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {boardIconOptions.map(option => {
-                        const Icon = option.icon;
-                        return (
-                          <button
-                            key={option.value}
-                            className={`h-8 rounded border flex items-center justify-center hover:bg-menu-hover ${contextItem.data.icon === option.value ? 'border-blue-400 bg-blue-50 text-blue-600 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-400' : 'border-menu-border text-menu-muted'}`}
-                            onClick={() => onUpdateItemData(contextItem.id, { ...contextItem.data, icon: option.value })}
-                            title={option.label}
-                          >
-                            <Icon size={16} />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-                <div className="h-px bg-menu-border my-1" />
-              </>
-            )}
             <div className="relative group">
               <button className="w-full text-left px-4 py-2 hover:bg-menu-hover flex items-center justify-between">
                 <div className="flex items-center space-x-2"><Layers size={16} className="text-menu-muted" /> <span className="text-menu-text">Send to</span></div>
