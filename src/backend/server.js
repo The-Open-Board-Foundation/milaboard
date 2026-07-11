@@ -13,7 +13,10 @@ const publicRoot = join(import.meta.dir, '../../dist');
 const dbPath = join(import.meta.dir, '../../milaboard.sqlite');
 const db = new Database(dbPath);
 db.exec('PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA busy_timeout = 5000;');
 const MAX_REQUEST_BYTES = 10 * 1024 * 1024;
+const MAX_AUTH_REQUEST_BYTES = 64 * 1024;
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -121,9 +124,40 @@ const serveStatic = async (pathname) => {
   return new Response('Frontend build not found. Run `bun run build` first.', { status: 404 });
 };
 
-const readJson = async (request) => {
+const readJson = async (request, maxBytes = MAX_AUTH_REQUEST_BYTES) => {
+  const contentLength = Number(request.headers.get('content-length') || 0);
+  if (contentLength > maxBytes) return { error: 'Request payload is too large.', status: 413 };
+
   try {
-    return await request.json();
+    if (!request.body) return { body: null };
+    const reader = request.body.getReader();
+    const chunks = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        return { error: 'Request payload is too large.', status: 413 };
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { body: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return { error: 'Malformed JSON body.', status: 400 };
+  }
+};
+
+const safeDecodeURIComponent = (value) => {
+  try {
+    return decodeURIComponent(value);
   } catch {
     return null;
   }
@@ -404,7 +438,9 @@ Bun.serve({
       const sessionUser = getSessionUser(request);
       if (!sessionUser) return json({ error: 'Unauthorized' }, 401);
 
-      const body = await readJson(request);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const body = parsed.body;
       const password = body?.password || '';
       if (!password) {
         return json({ error: 'Password is required.' }, 400);
@@ -435,7 +471,9 @@ Bun.serve({
       if (isRateLimited(rateLimitKey)) {
         return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
       }
-      const body = await readJson(request);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const body = parsed.body;
       const username = (body?.username || '').trim();
       const password = body?.password || '';
 
@@ -474,7 +512,9 @@ Bun.serve({
       if (isRateLimited(rateLimitKey)) {
         return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
       }
-      const body = await readJson(request);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const body = parsed.body;
       const username = (body?.username || '').trim();
       const password = body?.password || '';
 
@@ -525,7 +565,9 @@ Bun.serve({
       const { user_id: userId } = user;
       const homeBoardId = user.home_board_id || ensureHomeBoardId(userId);
 
-      const boardId = normalizeBoardId(decodeURIComponent(boardMatch[1]), homeBoardId);
+      const decodedBoardId = safeDecodeURIComponent(boardMatch[1]);
+      if (decodedBoardId === null) return json({ error: 'Invalid board id encoding.' }, 400);
+      const boardId = normalizeBoardId(decodedBoardId, homeBoardId);
       const boardIdError = validateBoardId(boardId);
       if (boardIdError) return json({ error: boardIdError }, 400);
 
@@ -534,11 +576,9 @@ Bun.serve({
       }
 
       if (request.method === 'PUT') {
-        const contentLength = Number(request.headers.get('content-length') || 0);
-        if (contentLength > MAX_REQUEST_BYTES) {
-          return json({ error: 'Board payload is too large.' }, 413);
-        }
-        const body = await readJson(request);
+        const parsed = await readJson(request, MAX_REQUEST_BYTES);
+        if (parsed.error) return json({ error: parsed.error }, parsed.status);
+        const body = parsed.body;
         const validationError = validateBoardItems(body?.items);
         if (validationError) return json({ error: validationError }, 400);
         try {
@@ -549,7 +589,11 @@ Bun.serve({
         }
         return json(getBoardPayload(boardId, userId));
       }
+
+      return json({ error: 'Method not allowed.' }, 405);
     }
+
+    if (url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
 
     return serveStatic(url.pathname);
   }

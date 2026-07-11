@@ -38,18 +38,26 @@ export const getBoardPathForId = (boardId, title, homeBoardId) => (
 
 const LEGACY_WORKSPACE_BOARD_PATTERN = new RegExp(`^${LEGACY_WORKSPACE_PREFIX}/boards/([^/]+)`);
 
+const safeDecode = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+};
+
 export const getBoardIdFromPath = () => {
   const workspaceBoardMatch = window.location.pathname.match(LEGACY_WORKSPACE_BOARD_PATTERN);
-  if (workspaceBoardMatch) return decodeURIComponent(workspaceBoardMatch[1]);
+  if (workspaceBoardMatch) return safeDecode(workspaceBoardMatch[1]) || 'home';
   if (window.location.pathname === `${LEGACY_WORKSPACE_PREFIX}/home`) return 'home';
 
   const legacyBoardMatch = window.location.pathname.match(/^\/boards\/([^/]+)/);
-  if (legacyBoardMatch) return decodeURIComponent(legacyBoardMatch[1]);
+  if (legacyBoardMatch) return safeDecode(legacyBoardMatch[1]) || 'home';
 
   // /{boardId}/{slug}: for /{homeBoardId}/home the server resolves the id
   // back to the account's root board.
   const boardSlugMatch = window.location.pathname.match(/^\/([^/]+)\/([^/]+)/);
-  if (boardSlugMatch && boardSlugMatch[1] !== 'account') return decodeURIComponent(boardSlugMatch[1]);
+  if (boardSlugMatch && boardSlugMatch[1] !== 'account') return safeDecode(boardSlugMatch[1]) || 'home';
 
   return 'home';
 };

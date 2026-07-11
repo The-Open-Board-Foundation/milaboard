@@ -2,6 +2,7 @@ const ALLOWED_ITEM_TYPES = new Set(['arrow', 'board', 'column', 'draw', 'note', 
 
 export const MAX_BOARD_ITEMS = 5_000;
 export const MAX_ITEM_DATA_BYTES = 256_000;
+export const MAX_BOARD_DATA_BYTES = 9 * 1024 * 1024;
 export const MAX_BOARD_ID_LENGTH = 128;
 
 const isPlainObject = (value) => (
@@ -20,6 +21,7 @@ export const validateBoardItems = (items) => {
   if (items.length > MAX_BOARD_ITEMS) return `A board may contain at most ${MAX_BOARD_ITEMS} items.`;
 
   const ids = new Set();
+  let totalDataBytes = 0;
   for (const item of items) {
     if (!isPlainObject(item)) return 'Every item must be an object.';
     if (typeof item.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(item.id)) {
@@ -30,9 +32,12 @@ export const validateBoardItems = (items) => {
     if (!ALLOWED_ITEM_TYPES.has(item.type)) return `Unsupported item type: ${String(item.type)}`;
     if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) return `Item ${item.id} has invalid coordinates.`;
     if (!isPlainObject(item.data)) return `Item ${item.id} must have an object data field.`;
-    if (Buffer.byteLength(JSON.stringify(item.data), 'utf8') > MAX_ITEM_DATA_BYTES) {
+    const dataBytes = Buffer.byteLength(JSON.stringify(item.data), 'utf8');
+    if (dataBytes > MAX_ITEM_DATA_BYTES) {
       return `Item ${item.id} contains too much data.`;
     }
+    totalDataBytes += dataBytes;
+    if (totalDataBytes > MAX_BOARD_DATA_BYTES) return 'Board item data is too large.';
   }
   return null;
 };

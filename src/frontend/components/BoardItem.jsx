@@ -3,7 +3,7 @@ import { toolRegistry } from '../tools/registry.jsx';
 
 // One positioned item on the board. Memoized so that drag/selection frames only
 // re-render the items whose props actually changed. All callbacks passed in
-// must be identity-stable, and `allItems` must be a stable empty array for
+// must be identity-stable, and `itemById` must be a stable empty map for
 // everything except arrows (the only tool that reads it).
 const BoardItem = React.memo(
   /** @param {Record<string, any>} props */
@@ -18,7 +18,7 @@ const BoardItem = React.memo(
   theme,
   childCount,
   childCounts,
-  allItems,
+  itemById,
   onItemPointerDown,
   onShowContextMenu,
   setEditingItem,
@@ -56,7 +56,7 @@ const BoardItem = React.memo(
         isDropTarget,
         drawingMode,
         theme,
-        allItems,
+        itemById,
         childCount,
         childCounts,
         setEditing,

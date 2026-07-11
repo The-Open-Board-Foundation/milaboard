@@ -485,9 +485,9 @@ class ArrowTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { allItems, isSelected, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, theme } = ctx;
-    const startItem = allItems.find(i => i.id === item.data.startId);
-    const endItem = allItems.find(i => i.id === item.data.endId);
+    const { itemById, isSelected, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, theme } = ctx;
+    const startItem = itemById.get(item.data.startId);
+    const endItem = itemById.get(item.data.endId);
     const startPoint = item.data.startPoint;
     const endPoint = item.data.endPoint;
 

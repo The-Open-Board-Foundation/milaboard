@@ -14,6 +14,7 @@ import { useUnsortedData } from './hooks/useUnsortedData.js';
 import { useLocalStorageState } from './hooks/useLocalStorageState.js';
 import { usePointerInteractions } from './hooks/usePointerInteractions.js';
 import { useItemActions } from './hooks/useItemActions.js';
+import { useBoardKeyboardShortcuts } from './hooks/useBoardKeyboardShortcuts.js';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { getAdaptiveColor } from './lib/colors.js';
 import { keepRenderableArrows } from './lib/items.js';
@@ -190,64 +191,15 @@ export default function App() {
     window.history.replaceState({}, '', normalizedPath);
   }, [homeBoardId]);
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') return;
-      if (stateRef.current.drawingMode) return;
-
-      const { items: currentItems, selectedItemIds: currentSelected, gridSize: currentGridSize, editingItemId: currentEditingItemId } = stateRef.current;
-
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        deleteItems(currentSelected);
-        setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
-      }
-
-      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (currentSelected.length === 1 && !currentEditingItemId) {
-          const soleItem = currentItems.find(i => i.id === currentSelected[0]);
-          if (soleItem?.type === 'board' || soleItem?.type === 'shortcut') {
-            e.preventDefault();
-            setEditingItemId(soleItem.id);
-          }
-        }
-      }
-
-      if (e.ctrlKey || e.metaKey) {
-        if (e.key === 'c' || e.key === 'C') {
-          // Do not natively copy arrow links, just the nodes
-          clipboardRef.current = currentItems.filter(i => currentSelected.includes(i.id) && i.type !== 'arrow');
-        }
-        if (e.key === 'x' || e.key === 'X') {
-          clipboardRef.current = currentItems.filter(i => currentSelected.includes(i.id) && i.type !== 'arrow');
-          deleteItems(currentSelected);
-        }
-        if (e.key === 'd' || e.key === 'D') {
-          e.preventDefault();
-          const duplicates = currentItems
-            .filter(i => currentSelected.includes(i.id))
-            .map(item => ({ ...item, id: createId(), x: item.x + currentGridSize, y: item.y + currentGridSize, data: { ...item.data, createdAt: Date.now() } }));
-          if (duplicates.length > 0) {
-            setItems(prev => [...prev, ...duplicates]);
-            setSelectedItemIds(duplicates.map(d => d.id));
-          }
-        }
-        if (e.key === 'v' || e.key === 'V') {
-          if (!clipboardRef.current || clipboardRef.current.length === 0) return;
-          const clones = clipboardRef.current.map(itemToPaste => ({
-            ...itemToPaste,
-            id: createId(),
-            x: itemToPaste.x + currentGridSize,
-            y: itemToPaste.y + currentGridSize,
-            data: { ...itemToPaste.data, createdAt: Date.now() }
-          }));
-          setItems(prev => [...prev, ...clones]);
-          setSelectedItemIds(clones.map(c => c.id));
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [deleteItems, setItems]);
+  useBoardKeyboardShortcuts({
+    stateRef,
+    clipboardRef,
+    deleteItems,
+    setItems,
+    setSelectedItemIds,
+    setEditingItemId,
+    closeContextMenu
+  });
 
   // Tracks the current path while logged out so LandingPage/LoginPage can be
   // swapped in on browser back/forward without a full reload.

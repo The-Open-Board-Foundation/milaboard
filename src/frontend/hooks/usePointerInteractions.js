@@ -53,6 +53,7 @@ export function usePointerInteractions({
   const latest = useRef(null);
   latest.current = {
     items,
+    itemById: new Map(items.map((item) => [item.id, item])),
     selectedItemIds,
     transform,
     drawingMode,
@@ -305,7 +306,7 @@ export function usePointerInteractions({
 
     if (activeDrag.type === 'linking') {
       if (liveLinkRef.current) {
-        const startItem = latest.current.items.find(i => i.id === activeDrag.startItemId);
+        const startItem = latest.current.itemById.get(activeDrag.startItemId);
         if (startItem) {
           const { w, h } = getItemSize(startItem);
           const cx = startItem.x + w / 2;

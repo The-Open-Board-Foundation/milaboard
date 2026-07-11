@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   MAX_BOARD_ID_LENGTH,
+  MAX_BOARD_DATA_BYTES,
   MAX_BOARD_ITEMS,
   validateBoardId,
   validateBoardItems
@@ -45,5 +46,15 @@ describe('validateBoardItems', () => {
 
   test('limits the number of items', () => {
     expect(validateBoardItems(new Array(MAX_BOARD_ITEMS + 1))).toContain('at most');
+  });
+
+  test('limits aggregate board data even when individual items are valid', () => {
+    const chunk = 'x'.repeat(250_000);
+    const count = Math.ceil(MAX_BOARD_DATA_BYTES / chunk.length) + 1;
+    const items = Array.from({ length: count }, (_, index) => validItem({
+      id: `item-${index}`,
+      data: { text: chunk }
+    }));
+    expect(validateBoardItems(items)).toContain('too large');
   });
 });

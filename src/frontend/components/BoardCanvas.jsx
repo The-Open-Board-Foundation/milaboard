@@ -2,9 +2,30 @@ import React, { useEffect, useMemo, useState } from 'react';
 import BoardItem from './BoardItem.jsx';
 import { strokePointsString } from '../lib/strokes.js';
 
-// Stable empty array so non-arrow items get an unchanging `allItems` prop and
+// Stable empty map so non-arrow items get an unchanging lookup prop and
 // their React.memo comparison holds during drags.
-const EMPTY_ITEMS = [];
+const EMPTY_ITEM_MAP = new Map();
+
+const arrowIntersectsRect = (arrow, itemById, rect, gridSize) => {
+  const startItem = itemById.get(arrow.data.startId);
+  const endItem = itemById.get(arrow.data.endId);
+  const start = startItem
+    ? { x: startItem.x + (startItem.data.width || gridSize * 5) / 2, y: startItem.y + (startItem.data.height || gridSize * 5) / 2 }
+    : arrow.data.startPoint;
+  const end = endItem
+    ? { x: endItem.x + (endItem.data.width || gridSize * 5) / 2, y: endItem.y + (endItem.data.height || gridSize * 5) / 2 }
+    : arrow.data.endPoint;
+  if (!start || !end) return false;
+  const control = {
+    x: (start.x + end.x) / 2 + (arrow.data.cpOffset?.x || 0),
+    y: (start.y + end.y) / 2 + (arrow.data.cpOffset?.y || 0)
+  };
+  const minX = Math.min(start.x, end.x, control.x);
+  const maxX = Math.max(start.x, end.x, control.x);
+  const minY = Math.min(start.y, end.y, control.y);
+  const maxY = Math.max(start.y, end.y, control.y);
+  return !(minX > rect.maxX || maxX < rect.minX || minY > rect.maxY || maxY < rect.minY);
+};
 
 // The pannable/zoomable board surface: grid background, the item layer (with
 // off-screen items culled), and the overlay layer (marquee box, live link
@@ -121,6 +142,10 @@ export default function BoardCanvas({
     };
   }, [viewport, transform]);
 
+  // Arrows resolve both endpoints on every render. Index once so that work is
+  // O(items + arrows), rather than scanning every item for every arrow.
+  const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+
   const renderItem = (item) => (
     <BoardItem
       key={item.id}
@@ -134,7 +159,7 @@ export default function BoardCanvas({
       theme={theme}
       childCount={childCounts[item.id] || 0}
       childCounts={childCounts}
-      allItems={item.type === 'arrow' ? items : EMPTY_ITEMS}
+      itemById={item.type === 'arrow' ? itemById : EMPTY_ITEM_MAP}
       onItemPointerDown={onItemPointerDown}
       onShowContextMenu={onShowContextMenu}
       setEditingItem={setEditingItem}
@@ -193,6 +218,7 @@ export default function BoardCanvas({
               return null;
             }
           }
+          if (cullRect && item.type === 'arrow' && !arrowIntersectsRect(item, itemById, cullRect, gridSize)) return null;
 
           return renderItem(item);
         })}
