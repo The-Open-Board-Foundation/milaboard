@@ -7,7 +7,8 @@ export const settingsTabToPath = {
   preferences: '/account/preferences',
   localization: '/account/localization',
   toolbar: '/account/toolbar',
-  privacy: '/account/privacy'
+  privacy: '/account/privacy',
+  delete: '/account/settings/delete'
 };
 
 const settingsPathToTab = {

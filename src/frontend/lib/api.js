@@ -41,5 +41,6 @@ const request = async (path, { method = 'GET', body, signal, keepalive = false }
 export const api = {
   get: (path, options) => request(path, options),
   post: (path, body, options) => request(path, { ...options, method: 'POST', body }),
-  put: (path, body, options) => request(path, { ...options, method: 'PUT', body })
+  put: (path, body, options) => request(path, { ...options, method: 'PUT', body }),
+  delete: (path, body, options) => request(path, { ...options, method: 'DELETE', body })
 };

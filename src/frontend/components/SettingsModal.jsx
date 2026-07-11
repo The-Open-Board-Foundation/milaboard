@@ -399,6 +399,7 @@ export default function SettingsModal({
   accountName,
   accountEmail,
   onUpdateAccount,
+  onDeleteAccount,
   onSaveUserSettings,
   canvasSettings,
   onSaveCanvasSettings,
@@ -420,6 +421,9 @@ export default function SettingsModal({
   const [emailDraft, setEmailDraft] = useState('');
   const [emailFlowError, setEmailFlowError] = useState('');
   const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
+  const [deleteEmail, setDeleteEmail] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [importError, setImportError] = useState('');
   const fileInputRef = useRef(null);
 
@@ -612,6 +616,27 @@ export default function SettingsModal({
     setShowDeleteConfirm(false);
   };
 
+  const cancelDeleteAccount = () => {
+    setDeleteEmail('');
+    setDeleteError('');
+    onChangeActiveTab?.('account');
+  };
+
+  const deleteAccount = async () => {
+    if (deleteEmail.trim().toLowerCase() !== displayEmail.trim().toLowerCase()) {
+      setDeleteError('Email does not match this account.');
+      return;
+    }
+    setIsDeletingAccount(true);
+    setDeleteError('');
+    try {
+      await onDeleteAccount?.(deleteEmail.trim());
+    } catch (error) {
+      setDeleteError(error.message || 'Could not delete your account.');
+      setIsDeletingAccount(false);
+    }
+  };
+
   // ── Tab panes ─────────────────────────────────────────────────────────────
   const renderEmailPasswordScreen = () => (
     <div style={{ maxWidth: 532 }}>
@@ -742,21 +767,62 @@ export default function SettingsModal({
       <div className="text-[15px] font-bold text-label">Danger zone!</div>
       <button
         className="mt-[24px] text-[14px] font-bold text-accent hover:text-accent-hover"
-        onClick={() => setShowDeleteConfirm(true)}
+        onClick={() => onChangeActiveTab?.('delete')}
       >
         Delete your account
       </button>
-
-      {showDeleteConfirm && (
-        <div className="mt-4 flex items-center gap-3 text-[13px] text-body">
-          <span>This is only a placeholder action.</span>
-          <button className={accentLink} onClick={() => setShowDeleteConfirm(false)}>
-            Cancel
-          </button>
-        </div>
-      )}
     </div>
   );
+
+  const renderDeleteAccount = () => {
+    const emailMatches = deleteEmail.trim().toLowerCase() === displayEmail.trim().toLowerCase();
+    return (
+      <div style={{ maxWidth: 532 }}>
+        <h2 className="font-bold leading-none text-heading" style={{ marginBottom: 34, fontSize: 22 }}>
+          Really delete this account?
+        </h2>
+        <p className="max-w-[470px] text-[14px] leading-[20px] text-body">
+          This will delete all of the boards, cards and content for the account<br />
+          <span className="text-heading">{displayEmail}</span>.
+        </p>
+        <label className="mt-[20px] block text-[14px] text-heading" htmlFor="delete-account-email">
+          Please confirm your email:
+        </label>
+        <input
+          id="delete-account-email"
+          type="email"
+          autoComplete="email"
+          autoFocus
+          value={deleteEmail}
+          placeholder="you@domain.com"
+          onChange={(event) => { setDeleteEmail(event.target.value); setDeleteError(''); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && emailMatches) deleteAccount();
+            if (event.key === 'Escape') cancelDeleteAccount();
+          }}
+          className="mt-[9px] h-[39px] w-full rounded-[2px] border border-edge bg-input px-[15px] text-[14px] text-heading outline-none placeholder:text-muted focus:border-edge-focus"
+        />
+        {deleteError && <div role="alert" className="mt-[9px] text-[13px] text-danger">{deleteError}</div>}
+        <div className="mt-[26px] flex items-center gap-[24px]">
+          <button
+            type="button"
+            onClick={deleteAccount}
+            disabled={!emailMatches || isDeletingAccount}
+            className={`h-[38px] rounded-[3px] px-[20px] text-[14px] font-bold text-white transition-colors ${
+              emailMatches && !isDeletingAccount
+                ? 'bg-danger hover:brightness-110'
+                : 'cursor-not-allowed border border-white/5 bg-white/[0.035] text-white/25 opacity-70 shadow-none'
+            }`}
+          >
+            {isDeletingAccount ? 'Deleting...' : 'Yes, delete my account'}
+          </button>
+          <button type="button" className="text-[14px] font-bold text-label hover:text-heading" onClick={cancelDeleteAccount} disabled={isDeletingAccount}>
+            No, I&apos;ve changed my mind
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const renderEmails = () => (
     <div style={{ maxWidth: 532 }}>
@@ -1156,7 +1222,7 @@ export default function SettingsModal({
                   onChangeActiveTab?.(item.id);
                 }}
                 className={`flex w-full items-center text-left ${
-                  activeTab === item.id
+                  (activeTab === item.id || (activeTab === 'delete' && item.id === 'account'))
                     ? 'bg-raised text-heading'
                     : 'text-label hover:bg-hover-soft'
                 }`}
@@ -1176,6 +1242,7 @@ export default function SettingsModal({
           }}
         >
           {activeTab === 'account' && renderAccountPane()}
+          {activeTab === 'delete' && renderDeleteAccount()}
           {activeTab === 'emails' && renderEmails()}
           {activeTab === 'appearance' && renderAppearance()}
           {activeTab === 'preferences' && renderPreferences()}

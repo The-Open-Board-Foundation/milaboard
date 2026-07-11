@@ -449,6 +449,14 @@ const saveBoardItems = db.transaction((boardId, userId, items) => {
   });
 });
 
+// board_items predates the users table relationship and therefore has no
+// foreign-key cascade. Keep all account cleanup in one atomic transaction.
+const deleteAccountData = db.transaction((userId) => {
+  db.query('DELETE FROM board_items WHERE user_id = ?').run(userId);
+  db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  db.query('DELETE FROM users WHERE id = ?').run(userId);
+});
+
 // ---------------------------------------------------------------------------
 // Server
 // ---------------------------------------------------------------------------
@@ -560,6 +568,31 @@ Bun.serve({
       clearRateLimit(rateLimitKey);
 
       return json({ ok: true });
+    }
+
+    // DELETE /api/account: permanently remove the authenticated account and
+    // all data it owns. The user must repeat the account's exact email address.
+    if (url.pathname === '/api/account' && request.method === 'DELETE') {
+      const sessionUser = getSessionUser(request);
+      if (!sessionUser) return json({ error: 'Unauthorized' }, 401);
+
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const email = String(parsed.body?.email || '').trim().toLowerCase();
+      if (!email) return json({ error: 'Email is required.' }, 400);
+
+      const rateLimitKey = `delete-account:${sessionUser.user_id}`;
+      if (isRateLimited(rateLimitKey)) {
+        return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+      }
+
+      if (email !== String(sessionUser.email).trim().toLowerCase()) {
+        return json({ error: 'Email does not match this account.' }, 400);
+      }
+
+      clearRateLimit(rateLimitKey);
+      deleteAccountData(sessionUser.user_id);
+      return jsonWithCookie({ ok: true }, clearSessionCookie());
     }
 
     // POST /api/auth/register

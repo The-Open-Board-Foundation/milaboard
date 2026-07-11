@@ -62,6 +62,12 @@ export default function App() {
     setAuthState((current) => ({ ...current, ...profile }));
     return profile;
   }, [setAuthState]);
+  const deleteAccount = useCallback(async (email) => {
+    await api.delete('/api/account', { email });
+    // Reloading discards all in-memory board/settings state after the server
+    // has removed the account and cleared its session cookie.
+    window.location.href = '/';
+  }, []);
 
   const adapt = useCallback((c) => getAdaptiveColor(c, theme), [theme]);
 
@@ -792,6 +798,7 @@ export default function App() {
             accountName={accountName}
             accountEmail={authState?.email}
             onUpdateAccount={updateAccount}
+            onDeleteAccount={deleteAccount}
             onSaveUserSettings={saveUserSettings}
             canvasSettings={canvasSettings}
             onSaveCanvasSettings={saveCanvasSettings}
