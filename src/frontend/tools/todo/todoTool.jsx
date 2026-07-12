@@ -28,7 +28,7 @@ const TaskCheckbox = ({ checked, onChange }) => (
 );
 
 const TodoCard = ({ item, ctx }) => {
-  const { isSelected, isBeingDragged, isOverValidDropTarget, updateItemData, onLinkStart, onCardDragStart } = ctx;
+  const { isSelected, isEditing, setEditing, isBeingDragged, isOverValidDropTarget, updateItemData, onLinkStart, onCardDragStart } = ctx;
   const rootRef = useRef(null);
   const inputRefs = useRef(new Map());
   const [focusTaskId, setFocusTaskId] = useState(null);
@@ -41,7 +41,9 @@ const TodoCard = ({ item, ctx }) => {
   const saveTasks = (nextTasks, patch = {}) => save({ tasks: nextTasks, ...patch });
 
   useEffect(() => {
-    if (!rootRef.current) return;
+    // Drag-image previews render tools without board persistence callbacks.
+    // Measuring those previews must not try to save into a real item.
+    if (!rootRef.current || !updateItemData) return;
     const height = rootRef.current.offsetHeight;
     if (Math.abs((item.data.height || 0) - height) > 1) save({ height });
   });
@@ -55,6 +57,18 @@ const TodoCard = ({ item, ctx }) => {
     }
     setFocusTaskId(null);
   }, [focusTaskId, tasks.length]);
+
+  // Newly placed cards enter writing mode immediately, just like the other
+  // text-based tools. Existing lists keep their normal click/drag behavior.
+  useEffect(() => {
+    if (!isEditing) return;
+    const firstTask = tasks[0];
+    const input = firstTask && inputRefs.current.get(firstTask.id);
+    if (input) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }, [isEditing]);
 
   const updateTask = (taskId, patch) => {
     saveTasks(tasks.map((task) => task.id === taskId ? { ...task, ...patch } : task));
@@ -121,6 +135,7 @@ const TodoCard = ({ item, ctx }) => {
               placeholder="Add a task..."
               onChange={(e) => updateTask(task.id, { text: e.target.value })}
               onPointerDown={(e) => e.stopPropagation()}
+              onBlur={() => { if (isEditing) setEditing(false); }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
@@ -200,8 +215,8 @@ export class TodoTool extends BoardTool {
       title: '',
       showTitle: false,
       titlePromptDismissed: false,
-      width: 340,
-      height: 70
+      width: 288,
+      height: 72
     };
   }
 
@@ -209,5 +224,3 @@ export class TodoTool extends BoardTool {
     return <TodoCard item={item} ctx={ctx} />;
   }
 }
-
-

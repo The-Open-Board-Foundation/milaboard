@@ -17,7 +17,9 @@ export class NoteTool extends BoardTool {
   }
 
   getInitialData() {
-    return { text: '', width: 288, height: 96 };
+    // Loose cards start as a compact three-grid-row surface. The
+    // textarea can still grow the card naturally once the user starts typing.
+    return { text: '', width: 288, height: 72 };
   }
 
   onDoubleClick(item, ctx) {
@@ -56,5 +58,4 @@ export class NoteTool extends BoardTool {
     );
   }
 }
-
 

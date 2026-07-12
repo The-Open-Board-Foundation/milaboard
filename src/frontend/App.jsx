@@ -559,6 +559,10 @@ export default function App() {
     const newItem = { id: createId(), type: type, x: rawX, y: rawY, data: { ...initialData, createdAt: Date.now() } };
     setItems(prev => [...prev, newItem]);
     setSelectedItemIds([newItem.id]);
+    // A freshly pulled-out card is ready for typing as soon as it lands.
+    // Arrow/drawing tools have no text editor; every concrete sidebar card
+    // does (note, link, to-do, board and column).
+    setEditingItemId(newItem.id);
   };
 
   const handleDoubleClick = (e) => {

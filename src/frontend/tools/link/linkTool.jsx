@@ -134,12 +134,11 @@ export class LinkTool extends BoardTool {
   constructor() { super('link', 'Link', <Link2 size={20} />); }
 
   getInitialData() {
-    return { url: '', title: '', description: '', image: '', icon: '', siteName: '', width: 272, height: 96 };
+    return { url: '', title: '', description: '', image: '', icon: '', siteName: '', width: 288, height: 72 };
   }
 
   onDoubleClick(item, ctx) { ctx.setEditing(true); }
 
   render(item, ctx) { return <LinkPreview item={item} ctx={ctx} />; }
 }
-
 
