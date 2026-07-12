@@ -482,6 +482,43 @@ Bun.serve({
       });
     }
 
+    // Fetch link metadata on the server so the browser can preview pages that
+    // do not expose CORS headers. This is intentionally limited to public web
+    // URLs and a small response body to avoid turning the endpoint into a proxy.
+    if (url.pathname === '/api/link-preview' && request.method === 'POST') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      let target;
+      try {
+        target = new URL(String(parsed.body?.url || '').trim());
+        if (!['http:', 'https:'].includes(target.protocol)) throw new Error();
+        if (['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(target.hostname) || target.hostname.endsWith('.local')) throw new Error();
+      } catch {
+        return json({ error: 'Only public HTTP and HTTPS links can be previewed.' }, 400);
+      }
+
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 7_000);
+        const response = await fetch(target, { signal: controller.signal, headers: { 'User-Agent': 'Milaboard Link Preview/1.0', Accept: 'text/html,application/xhtml+xml' }, redirect: 'follow' });
+        clearTimeout(timeout);
+        const body = (await response.text()).slice(0, 1_000_000);
+        const readMeta = (property) => {
+          const match = body.match(new RegExp(`<meta[^>]+(?:property|name)=["']${property}["'][^>]+content=["']([^"']*)["']`, 'i')) || body.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${property}["']`, 'i'));
+          return match?.[1]?.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() || '';
+        };
+        const title = readMeta('og:title') || body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, ' ').trim() || target.hostname;
+        const description = readMeta('og:description') || readMeta('description');
+        const image = readMeta('og:image');
+        const icon = readMeta('og:logo') || new URL('/favicon.ico', target).href;
+        return json({ title, description, image, icon, siteName: readMeta('og:site_name') || target.hostname.replace(/^www\./, '') });
+      } catch {
+        return json({ error: 'The link could not be previewed.' }, 502);
+      }
+    }
+
     // ── Auth routes ─────────────────────────────────────────────────────────
 
     // GET /api/auth/me

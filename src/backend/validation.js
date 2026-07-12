@@ -1,4 +1,4 @@
-const ALLOWED_ITEM_TYPES = new Set(['arrow', 'board', 'column', 'draw', 'note', 'shortcut', 'todo']);
+const ALLOWED_ITEM_TYPES = new Set(['arrow', 'board', 'column', 'draw', 'link', 'note', 'shortcut', 'todo']);
 
 export const MAX_BOARD_ITEMS = 5_000;
 export const MAX_ITEM_DATA_BYTES = 256_000;
