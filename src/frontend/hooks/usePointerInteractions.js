@@ -645,9 +645,17 @@ export function usePointerInteractions({
 
       // Items followed the pointer freely during the drag; settle them onto the grid now.
       const { snapToGrid } = latest.current;
-      setItems(prev => prev.map(i =>
-        draggedIds.has(i.id) ? { ...i, x: snapToGrid(i.x), y: snapToGrid(i.y) } : i
-      ));
+      setItems(prev => {
+        const snapped = prev.map(i =>
+          draggedIds.has(i.id) ? { ...i, x: snapToGrid(i.x), y: snapToGrid(i.y) } : i
+        );
+        // Array order is stacking order: bump dragged items to the end so they
+        // render on top. Arrows are left in place so connector lines don't jump
+        // above cards.
+        const stay = snapped.filter(i => !draggedIds.has(i.id) || i.type === 'arrow');
+        const raised = snapped.filter(i => draggedIds.has(i.id) && i.type !== 'arrow');
+        return [...stay, ...raised];
+      });
     }
 
     if (activeDrag?.type === 'linking') {
