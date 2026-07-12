@@ -21,8 +21,10 @@ const ColumnCard = ({ item, ctx }) => {
   useEffect(() => {
     if (!rootRef.current || !updateItemData) return;
     const measured = rootRef.current.offsetHeight;
-    if (Math.abs((item.data.height || 0) - measured) > 1) {
-      updateItemData(item.id, { ...item.data, height: measured });
+    const shouldUndoWidthMigration = item.data.milaboardSizingVersion === 1 && item.data.width === 338;
+    if (shouldUndoWidthMigration || Math.abs((item.data.height || 0) - measured) > 1) {
+      const { milaboardSizingVersion: _discardedSizingVersion, ...data } = item.data;
+      updateItemData(item.id, { ...data, width: shouldUndoWidthMigration ? 288 : item.data.width, height: measured });
     }
   });
 
@@ -106,7 +108,7 @@ const ColumnCard = ({ item, ctx }) => {
       style={{ width: item.data.width, backgroundColor: 'var(--mila-column-bg)', boxShadow: `0 1px 2px var(--mila-column-shadow)`, borderColor: isSelected ? undefined : 'var(--mila-column-card-border)', borderWidth: isSelected ? undefined : 1, borderStyle: isSelected ? undefined : 'solid' }}
     >
       {/* Column Title */}
-      <div className="px-3 pt-6 pb-4">
+      <div className="h-[78px] px-3 flex flex-col items-center justify-center">
         {isEditing ? (
           <input
             autoFocus
@@ -139,9 +141,23 @@ const ColumnCard = ({ item, ctx }) => {
         </p>
       </div>
 
-      {/* Stacked Cards — inner drop zone is always visible with a dark inset background */}
-      <div className={`flex flex-col gap-[7px] p-[7px] mx-[7px] mb-[7px] transition-all ${isDropTarget ? 'ring-2 ring-white/50' : ''}`} style={{ backgroundColor: 'var(--mila-column-inner-bg)' }}>
-        {cards.length === 0 && <div className="h-16 select-none" />}
+      {/* Stacked cards: empty state uses an 8px inset and 72px well. */}
+      <div
+        className={`ListContainer flex flex-col mx-[7px] mb-[7px] transition-all ${cards.length === 0 ? 'is-empty relative h-[72px]' : 'gap-[7px] p-[7px]'} ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}
+        style={{ backgroundColor: 'var(--mila-column-inner-bg)' }}
+        data-long-press-delay="500"
+        data-allow-double-click-creates="true"
+      >
+        {cards.length === 0 && (
+          <>
+            <div className="AttachedCommentsDropTarget pointer-events-none" />
+            <div className="EmptyListPlaceholder absolute inset-0 pointer-events-none select-none" data-allow-double-click-creates="true">
+              <div className="default-placeholder h-full">
+                <div className="background h-full" />
+              </div>
+            </div>
+          </>
+        )}
         {cards.map(card => {
           const isBoard = card.type === 'board';
           return (
@@ -183,7 +199,7 @@ export class ColumnTool extends BoardTool {
   }
 
   getInitialData() {
-    return { title: 'New Column', cards: [], width: 288, height: 96 };
+    return { title: 'New Column', cards: [], width: 338, height: 158 };
   }
 
   onDoubleClick(item, ctx) {
@@ -194,5 +210,3 @@ export class ColumnTool extends BoardTool {
     return <ColumnCard item={item} ctx={ctx} />;
   }
 }
-
-
