@@ -3,7 +3,7 @@ import {
   Image as ImageIcon, Link2, ListChecks, MapPinned, Menu, MessageSquare,
   MoreHorizontal, Music, Palette, PanelTop, Pencil, Table2, Video
 } from 'lucide-react';
-import { ArrowTool, BoardNodeTool, ColumnTool, DrawTool, NoteTool, ShortcutTool } from './boardTools.jsx';
+import { ArrowTool, BoardNodeTool, ColumnTool, DrawTool, NoteTool, ShortcutTool, TodoTool } from './boardTools.jsx';
 
 // ────────────────────────────────────────────────────────────────────────────
 // This module is the single source of truth for sidebar-creatable board item
@@ -18,6 +18,7 @@ import { ArrowTool, BoardNodeTool, ColumnTool, DrawTool, NoteTool, ShortcutTool 
 export const tools = [
   new BoardNodeTool(),
   new NoteTool(),
+  new TodoTool(),
   new ColumnTool(),
   new DrawTool()
 ];
@@ -36,7 +37,6 @@ export const toolRegistry = {
 // adding a BoardTool class and deleting its entry here.
 export const placeholderSpecs = {
   link: { text: 'New Link' },
-  todo: { text: '[ ] New To-do' },
   comment: { text: 'New Comment' },
   table: { text: 'New Table' },
   image: { text: 'Image Placeholder' },

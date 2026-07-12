@@ -94,6 +94,36 @@ export function usePointerInteractions({
     })
   ), [getItemSize]);
 
+  const clearTodoDropIndicator = useCallback(() => {
+    document.querySelectorAll('[data-todo-drop-position]').forEach(element => {
+      element.removeAttribute('data-todo-drop-position');
+    });
+  }, []);
+
+  const showTodoDropIndicator = useCallback((todoId, clientY) => {
+    clearTodoDropIndicator();
+    if (!todoId) return;
+    const rows = [...document.querySelectorAll('[data-todo-owner-id]')]
+      .filter(row => row.getAttribute('data-todo-owner-id') === todoId);
+    if (rows.length === 0) return;
+    let targetRow = rows[0];
+    let targetRect = targetRow.getBoundingClientRect();
+    let targetDistance = Math.abs(clientY - (targetRect.top + targetRect.height / 2));
+    rows.slice(1).forEach(row => {
+      const rect = row.getBoundingClientRect();
+      const distance = Math.abs(clientY - (rect.top + rect.height / 2));
+      if (distance < targetDistance) {
+        targetRow = row;
+        targetRect = rect;
+        targetDistance = distance;
+      }
+    });
+    targetRow.setAttribute(
+      'data-todo-drop-position',
+      clientY < targetRect.top + targetRect.height / 2 ? 'before' : 'after'
+    );
+  }, [clearTodoDropIndicator]);
+
   const handlePointerDown = useCallback((e) => {
     if (e.button !== 0 && e.button !== 1) return;
 
@@ -171,11 +201,18 @@ export function usePointerInteractions({
   }, [closeContextMenu, setSelectedItemIds, getItemSize]);
 
   // Picking up a card inside a column: becomes a real drag once the pointer moves
-  const handleCardPointerDown = useCallback((e, columnItem, card) => {
+  const handleCardPointerDown = useCallback((e, containerItem, card) => {
     if (e.button !== 0 || latest.current.drawingMode) return;
     e.stopPropagation();
     if (latest.current.contextMenuVisible) closeContextMenu();
-    dragState.current = { type: 'card_pickup', columnId: columnItem.id, card, startX: e.clientX, startY: e.clientY };
+    dragState.current = {
+      type: 'card_pickup',
+      containerId: containerItem.id,
+      containerType: containerItem.type,
+      card,
+      startX: e.clientX,
+      startY: e.clientY
+    };
   }, [closeContextMenu]);
 
   const handleResizePointerDown = useCallback((e, item) => {
@@ -264,20 +301,42 @@ export function usePointerInteractions({
       // Small threshold so a click (to edit) doesn't yank the card out
       if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < 6) return;
       const card = activeDrag.card;
-      const type = card.type || 'note';
-      const data = card.data || { ...toolRegistry.note.getInitialData(), text: card.text || '' };
+      const isTodoTask = activeDrag.containerType === 'todo';
+      const type = isTodoTask ? 'todo' : (card.type || 'note');
+      const sourceContainer = latest.current.itemById.get(activeDrag.containerId);
+      const data = isTodoTask
+        ? {
+            ...toolRegistry.todo.getInitialData(),
+            tasks: [{ ...card }],
+            width: sourceContainer?.data.width || toolRegistry.todo.getInitialData().width
+          }
+        : (card.data || { ...toolRegistry.note.getInitialData(), text: card.text || '' });
       const { w, h } = getItemSize({ data });
       const x = worldX - w / 2;
       const y = worldY - h / 2;
+      const draggedItemId = isTodoTask ? createId() : card.id;
       setItems(prev => prev
-        .map(i => i.id === activeDrag.columnId ? { ...i, data: { ...i.data, cards: (i.data.cards || []).filter(c => c.id !== card.id) } } : i)
-        .concat([{ id: card.id, type, x, y, data }]));
-      setSelectedItemIds([card.id]);
+        .map(i => {
+          if (i.id !== activeDrag.containerId) return i;
+          if (!isTodoTask) return { ...i, data: { ...i.data, cards: (i.data.cards || []).filter(c => c.id !== card.id) } };
+          const remainingTasks = (i.data.tasks || []).filter(task => task.id !== card.id);
+          return {
+            ...i,
+            data: {
+              ...i.data,
+              tasks: remainingTasks.length
+                ? remainingTasks
+                : [{ id: createId(), text: '', completed: false }]
+            }
+          };
+        })
+        .concat([{ id: draggedItemId, type, x, y, data }]));
+      setSelectedItemIds([draggedItemId]);
       dragState.current = {
         type: 'drag',
         startX: move.clientX,
         startY: move.clientY,
-        items: [{ id: card.id, startX: x, startY: y, width: w, height: h }],
+        items: [{ id: draggedItemId, startX: x, startY: y, width: w, height: h }],
         hasDuplicated: false
       };
       return;
@@ -387,7 +446,10 @@ export function usePointerInteractions({
       const draggedIds = new Set(activeDrag.items.map(d => d.id));
       const hasAbsorbable = latest.current.items.some(i => draggedIds.has(i.id) && i.type !== 'column' && i.type !== 'arrow');
       const hoverColumn = hasAbsorbable && findItemAt(worldX, worldY, i => i.type === 'column' && !draggedIds.has(i.id));
-      setDropTargetColumnId(hoverColumn ? hoverColumn.id : null);
+      const isDraggingTodo = latest.current.items.some(i => draggedIds.has(i.id) && i.type === 'todo');
+      const hoverTodo = !hoverColumn && isDraggingTodo && findItemAt(worldX, worldY, i => i.type === 'todo' && !draggedIds.has(i.id));
+      setDropTargetColumnId(hoverColumn?.id || hoverTodo?.id || null);
+      showTodoDropIndicator(hoverTodo?.id || null, move.clientY);
 
       // Alt-drag duplicates the selection once, then keeps dragging the copies.
       // All dragState mutation and follow-up setState happens OUTSIDE the items
@@ -451,7 +513,7 @@ export function usePointerInteractions({
         return prev;
       });
     }
-  }, [toWorld, getItemSize, findItemAt, setItems, setSelectedItemIds, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId]);
+  }, [toWorld, getItemSize, findItemAt, showTodoDropIndicator, setItems, setSelectedItemIds, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId]);
 
   const handlePointerMove = useCallback((e) => {
     const activeDrag = dragState.current;
@@ -513,6 +575,7 @@ export function usePointerInteractions({
     const droppedOnUnsorted = activeDrag?.type === 'drag' && isPointerOverElement('unsorted-dropzone', e);
 
     if (droppedOnTrash) {
+      clearTodoDropIndicator();
       deleteItems(selectedItemIds);
       setIsDraggingOverTrash(false);
       setIsDraggingOverUnsorted(false);
@@ -525,6 +588,7 @@ export function usePointerInteractions({
 
     // Dropping onto the Unsorted pill/panel moves the dragged items there
     if (droppedOnUnsorted) {
+      clearTodoDropIndicator();
       dragState.current = null;
       moveItemsToUnsorted?.(activeDrag.items.map((d) => d.id));
       onDragEnd?.();
@@ -556,6 +620,41 @@ export function usePointerInteractions({
           return keepRenderableArrows(remaining);
         });
         setSelectedItemIds([targetColumn.id]);
+      } else {
+        // To-do cards absorb tasks from another to-do card. This is also how
+        // a task pulled out of a list is returned to that list or moved into a
+        // different one.
+        const draggedTodos = absorbable.filter(item => item.type === 'todo');
+        const targetTodo = draggedTodos.length > 0 && findItemAt(
+          worldX,
+          worldY,
+          item => item.type === 'todo' && !draggedIds.has(item.id)
+        );
+
+        if (targetTodo) {
+          const absorbedIds = new Set(draggedTodos.map(item => item.id));
+          const incomingTasks = draggedTodos.flatMap(item => item.data.tasks || []);
+
+          // Place the task at the row nearest the pointer, matching the visual
+          // insertion point in the source app. Empty "Add a task..." rows are
+          // placeholders and are replaced when a real task is dropped.
+          const rowElements = [...document.querySelectorAll(`[data-todo-owner-id="${targetTodo.id}"]`)]
+            .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+          let insertionIndex = rowElements.findIndex(row => e.clientY < row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2);
+
+          setItems(prev => keepRenderableArrows(prev
+            .filter(item => !absorbedIds.has(item.id))
+            .map(item => {
+              if (item.id !== targetTodo.id) return item;
+              const existingTasks = item.data.tasks || [];
+              if (insertionIndex < 0) insertionIndex = existingTasks.length;
+              insertionIndex = Math.min(insertionIndex, existingTasks.length);
+              const nextTasks = [...existingTasks];
+              nextTasks.splice(insertionIndex, 0, ...incomingTasks);
+              return { ...item, data: { ...item.data, tasks: nextTasks } };
+            })));
+          setSelectedItemIds([targetTodo.id]);
+        }
       }
     }
 
@@ -642,7 +741,8 @@ export function usePointerInteractions({
     setIsDraggingOverTrash(false);
     setIsDraggingOverUnsorted(false);
     setDropTargetColumnId(null);
-  }, [flushPendingMove, isPointerOverElement, toWorld, findItemAt, setItems, setSelectedItemIds, setSelectionBox, setCursorMode, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, livePointsRef]);
+    clearTodoDropIndicator();
+  }, [flushPendingMove, isPointerOverElement, toWorld, findItemAt, clearTodoDropIndicator, setItems, setSelectedItemIds, setSelectionBox, setCursorMode, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, livePointsRef]);
 
   // Drags that must keep tracking outside the canvas element: link/arrow drags
   // (pointer capture can miss fast drags) and item drags, which need to reach

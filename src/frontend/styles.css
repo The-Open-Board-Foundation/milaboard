@@ -8,6 +8,26 @@
   box-sizing: border-box;
 }
 
+.todo-task-row[data-todo-drop-position]::after {
+  content: '';
+  position: absolute;
+  left: -22px;
+  right: -22px;
+  height: 2px;
+  z-index: 40;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.45);
+}
+
+.todo-task-row[data-todo-drop-position='before']::after {
+  top: -5px;
+}
+
+.todo-task-row[data-todo-drop-position='after']::after {
+  bottom: -5px;
+}
+
 /* ─── Global Theme Variables ─────────────────────────────────────────────────
    Light-mode values live on :root; dark-mode overrides under .dark.
    Components reference these via var(--mila-*) so the entire UI responds

@@ -13,6 +13,7 @@ const BoardItem = React.memo(
   isEditing,
   isDropTarget,
   isBeingDragged,
+  isOverValidDropTarget,
   isDrawingActive,
   drawingItemId,
   theme,
@@ -41,7 +42,7 @@ const BoardItem = React.memo(
 
   return (
     <div
-      className={`absolute group ${isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
+      className={`absolute group transition-opacity duration-150 ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
       style={{ transform: `translate(${item.x}px, ${item.y}px)`, zIndex: isBeingDragged ? 30 : undefined }}
       onPointerDown={(e) => onItemPointerDown(e, item)}
       onDoubleClick={(e) => {
@@ -54,6 +55,8 @@ const BoardItem = React.memo(
         isSelected,
         isEditing,
         isDropTarget,
+        isBeingDragged,
+        isOverValidDropTarget,
         drawingMode,
         theme,
         itemById,

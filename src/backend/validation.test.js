@@ -46,6 +46,7 @@ describe('validateBoardId', () => {
 describe('validateBoardItems', () => {
   test('accepts a valid board snapshot', () => {
     expect(validateBoardItems([validItem()])).toBeNull();
+    expect(validateBoardItems([validItem({ type: 'todo', data: { tasks: [] } })])).toBeNull();
   });
 
   test('rejects duplicate ids and unsupported types', () => {

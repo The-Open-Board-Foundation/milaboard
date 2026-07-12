@@ -1,4 +1,4 @@
-const SEARCHABLE_TYPES = new Set(['note', 'board', 'shortcut', 'column']);
+const SEARCHABLE_TYPES = new Set(['note', 'board', 'shortcut', 'column', 'todo']);
 
 const textFor = (item) => {
   const data = item.data || {};
@@ -8,6 +8,9 @@ const textFor = (item) => {
       const cardData = card.data || card;
       parts.push(cardData.label, cardData.title, cardData.text);
     }
+  }
+  if (item.type === 'todo') {
+    for (const task of data.tasks || []) parts.push(task.text);
   }
   return parts.filter(Boolean).join(' ');
 };
@@ -27,5 +30,6 @@ export function searchBoardItems(items, query) {
 
 export function getSearchResultLabel(item) {
   const data = item.data || {};
-  return data.label || data.title || data.text?.trim().split('\n')[0] || (item.type === 'note' ? 'Empty note' : 'Untitled');
+  const firstTask = item.type === 'todo' && data.tasks?.find((task) => task.text?.trim())?.text.trim();
+  return data.label || data.title || data.text?.trim().split('\n')[0] || firstTask || (item.type === 'note' ? 'Empty note' : 'Untitled');
 }

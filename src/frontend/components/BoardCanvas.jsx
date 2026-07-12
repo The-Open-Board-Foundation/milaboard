@@ -154,6 +154,7 @@ export default function BoardCanvas({
       isEditing={editingItemId === item.id}
       isDropTarget={dropTargetColumnId === item.id}
       isBeingDragged={draggedIds ? draggedIds.has(item.id) : false}
+      isOverValidDropTarget={Boolean(dropTargetColumnId)}
       isDrawingActive={Boolean(drawingMode)}
       drawingItemId={drawingMode?.itemId ?? null}
       theme={theme}
