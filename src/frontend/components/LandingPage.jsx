@@ -1,6 +1,5 @@
-import React from 'react';
 import {
-  CheckSquare, PenLine, LayoutTemplate, Folder, Columns,
+  CheckSquare, PenLine, Folder,
   Gamepad2, BookOpen, Palette, Search, Lightbulb, CalendarDays,
   Server, Lock, Heart, Github, Image as ImageIcon
 } from 'lucide-react';

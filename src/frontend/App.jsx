@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo, useReducer } from 'react';
+import  { lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo, useReducer } from 'react';
 import { Loader2 } from 'lucide-react';
 import TopBar from './components/TopBar.jsx';
 import AccountMenu from './components/AccountMenu.jsx';

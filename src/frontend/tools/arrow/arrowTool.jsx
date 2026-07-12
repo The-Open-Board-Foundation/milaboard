@@ -1,14 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Link2, LayoutTemplate, Menu, Pen, Rows3, Trash2, Type } from 'lucide-react';
-import { AutoResizingTextarea } from '../../components/AutoResizingTextarea.jsx';
-import { api } from '../../lib/api.js';
-import { createId } from '../../../shared/id.js';
+import { ArrowUpRight } from 'lucide-react';
+
 import { GRID_SIZE } from '../../lib/grid.js';
 import { getBoxIntersection } from '../../lib/geometry.js';
-import { getAdaptiveColor, DEFAULT_BOARD_COLOR } from '../../lib/colors.js';
-import { getBoardIcon } from '../../lib/boardOptions.js';
-import { strokePointsString } from '../../lib/strokes.js';
-import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
+
+import { BoardTool } from '../shared.jsx';
 
 // Concrete Implementation: Connection Arrow
 export class ArrowTool extends BoardTool {
