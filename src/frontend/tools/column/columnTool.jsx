@@ -113,7 +113,7 @@ const ColumnCard = ({ item, ctx }) => {
           <input
             autoFocus
             className="w-full bg-transparent outline-none text-[19px] font-bold select-text text-center"
-            style={{ color: 'var(--mila-column-title)' }}
+            style={{ fontFamily: 'Georgia, serif', color: 'var(--mila-column-title)' }}
             value={item.data.title || ''}
             placeholder="Column title"
             onChange={(e) => updateItemData(item.id, { ...item.data, title: e.target.value })}
