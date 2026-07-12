@@ -6,7 +6,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   }),
   canvas: Object.freeze({
     snapToGrid: true,
-    gridSize: 24,
+    gridSize: 8,
     gridStyle: 'dots',
     boardBackgroundColor: null
   }),
