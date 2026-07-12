@@ -886,24 +886,6 @@ class ArrowTool extends BoardTool {
             markerEnd={`url(#arrowhead-${isSelected ? 'sel-' : ''}${item.id})`}
             className="pointer-events-none"
           />
-          {!startItem && (
-            <circle
-              cx={p1.x - ox}
-              cy={p1.y - oy}
-              r="4"
-              fill={isSelected ? "#7aa2ff" : "#a8a8a8"}
-              className="pointer-events-none"
-            />
-          )}
-          {!endItem && (
-            <circle
-              cx={p2.x - ox}
-              cy={p2.y - oy}
-              r="4"
-              fill={isSelected ? "#7aa2ff" : "#a8a8a8"}
-              className="pointer-events-none"
-            />
-          )}
         </svg>
 
         {isSelected && (
