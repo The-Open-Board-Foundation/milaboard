@@ -462,8 +462,8 @@ export function usePointerInteractions({
       setItems(prev => {
         const newItems = [...prev];
         activeDrag.items.forEach(dragItemInfo => {
-          const targetX = snapToGrid(dragItemInfo.startX + dxWorld);
-          const targetY = snapToGrid(dragItemInfo.startY + dyWorld);
+          const targetX = dragItemInfo.startX + dxWorld;
+          const targetY = dragItemInfo.startY + dyWorld;
           const currentItemIndex = newItems.findIndex(i => i.id === dragItemInfo.id);
           if (currentItemIndex === -1) return;
           newItems[currentItemIndex] = { ...newItems[currentItemIndex], x: targetX, y: targetY };
@@ -642,6 +642,12 @@ export function usePointerInteractions({
           setSelectedItemIds([targetTodo.id]);
         }
       }
+
+      // Items followed the pointer freely during the drag; settle them onto the grid now.
+      const { snapToGrid } = latest.current;
+      setItems(prev => prev.map(i =>
+        draggedIds.has(i.id) ? { ...i, x: snapToGrid(i.x), y: snapToGrid(i.y) } : i
+      ));
     }
 
     if (activeDrag?.type === 'linking') {
