@@ -16,8 +16,14 @@ export function useBoardKeyboardShortcuts({
 }) {
   useEffect(() => {
     const handleKeyDown = (event) => {
-      const activeTag = document.activeElement?.tagName;
-      if (activeTag === 'TEXTAREA' || activeTag === 'INPUT' || stateRef.current.drawingMode) return;
+      const activeElement = document.activeElement;
+      const activeTag = activeElement?.tagName;
+      const contentEditable = activeElement?.getAttribute('contenteditable');
+      const isEditingText = activeTag === 'TEXTAREA'
+        || activeTag === 'INPUT'
+        || contentEditable === 'true'
+        || contentEditable === 'plaintext-only';
+      if (isEditingText || stateRef.current.drawingMode) return;
 
       const {
         items,

@@ -1,27 +1,38 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 // Auto-growing textarea used for editing note text. Pass `compact` for the
 // smaller padding/rows used by cards nested inside a column.
-export const AutoResizingTextarea = ({ value, onChange, onBlur, compact = false }) => {
+export const AutoResizingTextarea = ({ value, onChange, onBlur, compact = false, autoGrow = true, centerSingleLine = false, onContentHeightChange = null }) => {
   const ref = useRef(null);
+  const heightChangeRef = useRef(onContentHeightChange);
+  heightChangeRef.current = onContentHeightChange;
 
   const resize = () => {
-    if (!ref.current) return;
+    if (!ref.current || !autoGrow) return;
     ref.current.style.height = 'auto';
     ref.current.style.height = `${ref.current.scrollHeight}px`;
+    heightChangeRef.current?.(ref.current.scrollHeight);
   };
 
-  useEffect(() => {
+  // Textarea height affects the card's geometry. Measure before the browser
+  // paints so neither the default two-row height nor an old line count flashes.
+  useLayoutEffect(() => {
     resize();
-  }, [value]);
+  }, [value, autoGrow, centerSingleLine]);
 
   return (
     <textarea
       ref={ref}
       autoFocus
-      rows={compact ? 1 : undefined}
-      className={`w-full resize-none outline-none text-sm overflow-hidden bg-transparent block select-text ${compact ? 'p-3 placeholder:opacity-60' : 'p-4 placeholder:text-[var(--mila-card-placeholder)]'}`}
-      style={compact ? { color: 'var(--mila-column-card-text)' } : { minHeight: '100%', color: 'var(--mila-card-text)' }}
+      rows={1}
+      className={`w-full resize-none outline-none text-sm bg-transparent block select-text overflow-hidden ${autoGrow ? '' : 'h-full'} ${compact ? 'p-3 placeholder:opacity-60' : centerSingleLine ? 'px-6 py-0 placeholder:text-[var(--mila-card-placeholder)]' : 'p-4 placeholder:text-[var(--mila-card-placeholder)]'}`}
+      style={compact
+        ? { color: 'var(--mila-column-card-text)' }
+        : {
+            minHeight: centerSingleLine ? 0 : '100%',
+            color: 'var(--mila-card-text)',
+            ...(centerSingleLine ? { lineHeight: '20px' } : {})
+          }}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}

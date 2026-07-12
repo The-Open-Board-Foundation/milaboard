@@ -1,14 +1,102 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Link2, LayoutTemplate, Menu, Pen, Rows3, Trash2, Type } from 'lucide-react';
-import { AutoResizingTextarea } from '../../components/AutoResizingTextarea.jsx';
-import { api } from '../../lib/api.js';
-import { createId } from '../../../shared/id.js';
-import { GRID_SIZE } from '../../lib/grid.js';
-import { getBoxIntersection } from '../../lib/geometry.js';
-import { getAdaptiveColor, DEFAULT_BOARD_COLOR } from '../../lib/colors.js';
-import { getBoardIcon } from '../../lib/boardOptions.js';
-import { strokePointsString } from '../../lib/strokes.js';
+import { useLayoutEffect, useRef } from 'react';
+import { Type } from 'lucide-react';
 import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
+
+const NoteEditor = ({ text, onChange, onBlur }) => {
+  const ref = useRef(null);
+
+  useLayoutEffect(() => {
+    const editor = ref.current;
+    if (!editor) return;
+    editor.textContent = text;
+    editor.focus();
+
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    onChange(text, editor.scrollHeight);
+    // Initialization is intentionally mount-only. React must not rewrite the
+    // contenteditable DOM while the browser owns its caret and line breaks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      contentEditable="plaintext-only"
+      suppressContentEditableWarning
+      data-placeholder="Start typing..."
+      className="note-card-editor w-full min-h-[24px] outline-none text-sm whitespace-pre-wrap break-words select-text"
+      style={{ color: 'var(--mila-card-text)', lineHeight: '24px' }}
+      onInput={(event) => onChange(event.currentTarget.innerText.replace(/\n$/, ''), event.currentTarget.scrollHeight)}
+      onKeyDown={(event) => {
+        if (event.key === 'Backspace' && !event.currentTarget.textContent) {
+          // Move focus out of the editor before this bubbles to the board's
+          // shortcut listener. Backspace then deletes the selected empty note.
+          event.currentTarget.blur();
+        }
+      }}
+      onBlur={onBlur}
+      onPointerDown={(event) => event.stopPropagation()}
+    />
+  );
+};
+
+const NoteCard = ({ item, ctx }) => {
+  const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, onLinkStart } = ctx;
+  const text = item.data.text || '';
+
+  const updateTextAndHeight = (nextText, contentHeight) => {
+    // The first 24px line is centered in the 68px default card, leaving 22px
+    // above and below it. Preserve those insets as lines are added so the first
+    // line stays fixed and the card grows only downward instead of recentering
+    // the whole text block upward.
+    const nextHeight = Math.max(68, contentHeight + 44);
+    if (nextText !== text || nextHeight !== item.data.height) {
+      updateItemData(item.id, { ...item.data, text: nextText, height: nextHeight });
+    }
+  };
+
+  useLayoutEffect(() => {
+    const hasOldDefaultSize = (item.data.width === 288 || item.data.width === 336) && item.data.height === 72;
+    if (hasOldDefaultSize) {
+      updateItemData(item.id, { ...item.data, width: 338, height: 68 });
+    }
+  }, [item.id, item.data, updateItemData]);
+
+  return (
+    <div
+      className={`relative box-border overflow-hidden border shadow-sm ${isSelected ? 'ring-2 ring-white shadow-lg' : ''}`}
+      style={{ width: item.data.width, height: item.data.height, backgroundColor: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)' }}
+    >
+      {isEditing ? (
+        <div className="h-full flex items-center px-6">
+          <NoteEditor
+            text={text}
+            onChange={updateTextAndHeight}
+            onBlur={() => setEditing(false)}
+          />
+        </div>
+      ) : (
+        <div className="h-full flex items-center px-6 cursor-pointer overflow-hidden select-none">
+          <div
+            className="w-full min-h-[24px] text-sm whitespace-pre-wrap break-words"
+            style={{ color: 'var(--mila-card-text)', lineHeight: '24px' }}
+          >
+            {text || <span style={{ color: 'var(--mila-card-placeholder)' }}>Start typing...</span>}
+          </div>
+        </div>
+      )}
+
+      {isSelected && !isEditing && <LinkButton onPointerDown={onLinkStart} item={item} />}
+      <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />
+    </div>
+  );
+};
 
 // Concrete Implementation: A Sticky Note
 export class NoteTool extends BoardTool {
@@ -17,9 +105,7 @@ export class NoteTool extends BoardTool {
   }
 
   getInitialData() {
-    // Loose cards start as a compact three-grid-row surface. The
-    // textarea can still grow the card naturally once the user starts typing.
-    return { text: '', width: 288, height: 72 };
+    return { text: '', width: 338, height: 68 };
   }
 
   onDoubleClick(item, ctx) {
@@ -27,35 +113,6 @@ export class NoteTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, onLinkStart } = ctx;
-
-    return (
-      <div
-        className={`relative transition-all shadow-sm h-full ${isSelected ? 'border-2 border-white shadow-lg' : ''}`}
-        style={{ width: item.data.width, minHeight: item.data.height, backgroundColor: 'var(--mila-card-bg)', borderColor: isSelected ? undefined : 'var(--mila-card-border)', borderWidth: isSelected ? undefined : 1, borderStyle: isSelected ? undefined : 'solid' }}
-      >
-        {isEditing ? (
-          <AutoResizingTextarea
-            value={item.data.text}
-            onChange={(val) => updateItemData(item.id, { ...item.data, text: val })}
-            onBlur={() => setEditing(false)}
-          />
-        ) : (
-          <div className="w-full h-full text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-4 select-none" style={{ color: 'var(--mila-card-text)' }}>
-            {item.data.text || <span style={{ color: 'var(--mila-card-placeholder)' }}>Start typing...</span>}
-          </div>
-        )}
-
-        {isSelected && !isEditing && (
-          <LinkButton onPointerDown={onLinkStart} item={item} />
-        )}
-
-        {/* Custom Resize Grabber */}
-        {!isEditing && (
-          <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />
-        )}
-      </div>
-    );
+    return <NoteCard item={item} ctx={ctx} />;
   }
 }
-
