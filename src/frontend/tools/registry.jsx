@@ -3,14 +3,20 @@ import {
   Image as ImageIcon, Link2, ListChecks, MapPinned, Menu, MessageSquare,
   MoreHorizontal, Music, Palette, PanelTop, Pencil, Table2, Video
 } from 'lucide-react';
-import { ArrowTool, BoardNodeTool, ColumnTool, DrawTool, LinkTool, NoteTool, ShortcutTool, TodoTool } from './boardTools.jsx';
+import { ArrowTool } from './arrow/arrowTool.jsx';
+import { BoardNodeTool, ShortcutTool } from './board/boardTool.jsx';
+import { ColumnTool } from './column/columnTool.jsx';
+import { DrawTool } from './draw/drawTool.jsx';
+import { LinkTool } from './link/linkTool.jsx';
+import { NoteTool } from './note/noteTool.jsx';
+import { TodoTool } from './todo/todoTool.jsx';
 
 // ────────────────────────────────────────────────────────────────────────────
 // This module is the single source of truth for sidebar-creatable board item
 // types. The sidebar toolbar, the canvas context menu, drag-and-drop, and the
 // settings "toolbar options" tab all derive from the definitions here —
-// adding a new card type should only require touching this file (and a
-// BoardTool implementation in boardTools.jsx). Hidden system types that
+// adding a new card type should only require touching this file (and adding
+// its type-specific tool module). Hidden system types that
 // aren't user-creatable from the sidebar (arrows, shortcuts) are registered
 // separately below.
 // ────────────────────────────────────────────────────────────────────────────
