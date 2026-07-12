@@ -1,5 +1,5 @@
 # Milaboard
-An open-source Milaboard alternative with a Bun backend and React frontend.
+An open-source self-hosted board app with a Bun backend and React frontend.
 
 A glorious demonstration of Milaboards abilities:
 ![pic2](assets/pic2.png)
