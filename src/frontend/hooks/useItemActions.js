@@ -137,8 +137,8 @@ export function useItemActions({
         label: item.data.label,
         color: item.data.color,
         icon: item.data.icon,
-        width: 120,
-        height: 120,
+        width: 98,
+        height: 139,
         createdAt: Date.now()
       }
     };

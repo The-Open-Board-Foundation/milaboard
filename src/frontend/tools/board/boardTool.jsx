@@ -17,7 +17,7 @@ export class BoardNodeTool extends BoardTool {
   }
 
   getInitialData() {
-    return { color: DEFAULT_BOARD_COLOR, label: 'New Board', icon: 'pen', width: 120, height: 120 };
+    return { color: DEFAULT_BOARD_COLOR, label: 'New Board', icon: 'pen', width: 98, height: 139 };
   }
 
   onDoubleClick(item, ctx) {
@@ -31,15 +31,15 @@ export class BoardNodeTool extends BoardTool {
 
     return (
       <div
-        className={`flex flex-col items-center justify-center transition-all duration-200 select-none ${isSelected ? 'scale-105' : ''}`}
-        style={{ width: item.data.width, height: item.data.height }}
+        className="flex flex-col items-center select-none"
+        style={{ width: item.data.width || 98, minHeight: item.data.height || 139 }}
       >
         <div
-          className={`w-[58px] h-[58px] rounded-[12px] flex items-center justify-center mb-2 transition-all relative ${isSelected ? 'border-2 border-white shadow-xl' : 'border-2 border-transparent shadow-sm'}`}
-          style={{ backgroundColor: item.data.color }}
+          className={`relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-[4px] transition-[box-shadow,transform] duration-150 ${isSelected ? 'shadow-[0_0_0_2px_#fff,0_3px_10px_rgba(0,0,0,0.22)]' : 'shadow-sm'}`}
+          style={{ backgroundColor: item.data.color || DEFAULT_BOARD_COLOR }}
         >
-          <div className="w-8 h-8 bg-white/18 rounded-[6px] flex items-center justify-center text-white/90">
-            <Icon size={19} fill="currentColor" className="text-white/90" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-[5px] bg-white/15 text-white/90">
+            <Icon size={22} fill="currentColor" className="text-white/90" />
           </div>
 
           {this.renderBadge(item, ctx)}
@@ -48,34 +48,36 @@ export class BoardNodeTool extends BoardTool {
             <LinkButton onPointerDown={onLinkStart} item={item} />
           )}
         </div>
-        {isEditing ? (
-          <input
-            autoFocus
-            className="font-semibold text-sm text-center bg-transparent outline-none border-b border-white/40 w-[110px] select-text"
-            style={{ color: 'var(--mila-board-node-label)' }}
-            defaultValue={item.data.label || ''}
-            onFocus={(e) => e.target.select()}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            onBlur={(e) => {
-              updateItemData(item.id, { ...item.data, label: e.target.value });
-              setEditing(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                updateItemData(item.id, { ...item.data, label: e.currentTarget.value });
+        <div className="mt-[10px] flex w-full min-w-0 flex-col items-center px-1">
+          {isEditing ? (
+            <input
+              autoFocus
+              className="w-full select-text border-b border-white/40 bg-transparent text-center text-sm font-semibold leading-[18px] outline-none"
+              style={{ color: 'var(--mila-board-node-label)' }}
+              defaultValue={item.data.label || ''}
+              onFocus={(e) => e.target.select()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onBlur={(e) => {
+                updateItemData(item.id, { ...item.data, label: e.target.value });
                 setEditing(false);
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setEditing(false);
-              }
-            }}
-          />
-        ) : (
-          <h3 className="font-semibold text-sm whitespace-nowrap" style={{ color: 'var(--mila-board-node-label)' }}>{item.data.label}</h3>
-        )}
-        <p className="text-xs" style={{ color: 'var(--mila-board-node-count)' }}>{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  updateItemData(item.id, { ...item.data, label: e.currentTarget.value });
+                  setEditing(false);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setEditing(false);
+                }
+              }}
+            />
+          ) : (
+            <h3 className="w-full truncate text-center text-sm font-semibold leading-[18px]" style={{ color: 'var(--mila-board-node-label)' }}>{item.data.label || 'New Board'}</h3>
+          )}
+          <p className="mt-[2px] text-center text-xs leading-4" style={{ color: 'var(--mila-board-node-count)' }}>{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
+        </div>
       </div>
     );
   }
@@ -94,7 +96,7 @@ export class ShortcutTool extends BoardNodeTool {
   }
 
   getInitialData() {
-    return { targetBoardId: null, label: 'Board', color: DEFAULT_BOARD_COLOR, icon: 'pen', width: 120, height: 120 };
+    return { targetBoardId: null, label: 'Board', color: DEFAULT_BOARD_COLOR, icon: 'pen', width: 98, height: 139 };
   }
 
   onDoubleClick(item, ctx) {
@@ -121,5 +123,3 @@ export class ShortcutTool extends BoardNodeTool {
     );
   }
 }
-
-
