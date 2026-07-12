@@ -2,7 +2,7 @@
 An open-source Milaboard alternative with a Bun backend and React frontend.
 
 A glorious demonstration of Milaboards abilities:
-![pic1](assets/pic1.png)
+![pic2](assets/pic2.png)
 
 ## Local Development
 
