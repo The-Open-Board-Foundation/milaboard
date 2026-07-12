@@ -1,110 +1,16 @@
-import { existsSync } from 'node:fs';
-import { isAbsolute, join, normalize, relative } from 'node:path';
-import { Database } from 'bun:sqlite';
 import { createId } from '../shared/id.js';
+import { DEFAULT_SETTINGS, normalizeSettings } from '../shared/domain/settings.js';
 import { validateBoardId, validateBoardItems, validateEmail, validateFirstName } from './validation.js';
+import { config } from './config.js';
+import { db } from './database/connection.js';
+import { parseCookies } from './http/cookies.js';
+import { readJson, safeDecodeURIComponent } from './http/request.js';
+import { json, jsonWithCookie } from './http/responses.js';
+import { serveStatic } from './http/staticFiles.js';
+import { getBoardPayload, saveBoard } from './boards/board.service.js';
 
-// Default board node accent color used whenever a board has no explicit color set.
-const DEFAULT_BOARD_COLOR = '#dc9393';
-
-const port = Number(Bun.env.PORT || 4000);
-const isProduction = Bun.env.NODE_ENV === 'production';
-const publicRoot = join(import.meta.dir, '../../dist');
-const dbPath = join(import.meta.dir, '../../milaboard.sqlite');
-const db = new Database(dbPath);
-db.exec('PRAGMA foreign_keys = ON;');
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA busy_timeout = 5000;');
-const MAX_REQUEST_BYTES = 10 * 1024 * 1024;
-const MAX_AUTH_REQUEST_BYTES = 64 * 1024;
-
-// ---------------------------------------------------------------------------
-// Schema
-// ---------------------------------------------------------------------------
-
-// Create tables that are safe for both fresh and existing databases
-db.exec(`
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    username TEXT UNIQUE NOT NULL COLLATE NOCASE,
-    password_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-
-  CREATE TABLE IF NOT EXISTS sessions (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    expires_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS board_items (
-    id TEXT PRIMARY KEY,
-    parent_board_id TEXT NOT NULL,
-    type TEXT NOT NULL,
-    x REAL NOT NULL,
-    y REAL NOT NULL,
-    data TEXT NOT NULL,
-    position INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-`);
-
-// Migrate: add user_id column if it doesn't exist yet (safe to run on every startup)
-try {
-  db.exec(`ALTER TABLE board_items ADD COLUMN user_id TEXT`);
-} catch (error) {
-  if (!String(error?.message).includes('duplicate column name')) throw error;
-}
-
-// Migrate: per-account home board id (used in URLs instead of a shared constant)
-try {
-  db.exec(`ALTER TABLE users ADD COLUMN home_board_id TEXT`);
-} catch (error) {
-  if (!String(error?.message).includes('duplicate column name')) throw error;
-}
-
-// Migrate username-based accounts to email + first-name identities. The old
-// username column remains for backwards-compatible databases.
-try {
-  db.exec(`ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE`);
-} catch (error) {
-  if (!String(error?.message).includes('duplicate column name')) throw error;
-}
-try {
-  db.exec(`ALTER TABLE users ADD COLUMN first_name TEXT`);
-} catch (error) {
-  if (!String(error?.message).includes('duplicate column name')) throw error;
-}
-try {
-  db.exec(`ALTER TABLE users ADD COLUMN last_name TEXT`);
-} catch (error) {
-  if (!String(error?.message).includes('duplicate column name')) throw error;
-}
-try {
-  db.exec(`ALTER TABLE users ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}'`);
-} catch (error) {
-  if (!String(error?.message).includes('duplicate column name')) throw error;
-}
-db.exec(`
-  UPDATE users
-  SET email = CASE WHEN instr(username, '@') > 0 THEN username ELSE username || '@milaboard.local' END
-  WHERE email IS NULL OR trim(email) = '';
-  UPDATE users SET first_name = username WHERE first_name IS NULL OR trim(first_name) = '';
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE);
-`);
-
-// Indexes (safe with IF NOT EXISTS)
-db.exec(`
-  CREATE INDEX IF NOT EXISTS idx_board_items_parent
-    ON board_items(parent_board_id, position);
-
-  CREATE INDEX IF NOT EXISTS idx_board_items_user
-    ON board_items(user_id, parent_board_id, position);
-
-  CREATE INDEX IF NOT EXISTS idx_sessions_user
-    ON sessions(user_id);
-`);
+const { port, isProduction } = config;
+const MAX_REQUEST_BYTES = config.maxBoardRequestBytes;
 
 // Expired sessions are only filtered at read time, so purge them here (and on
 // every new session) to keep rows from accumulating forever.
@@ -114,117 +20,12 @@ purgeExpiredSessions();
 
 
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-const json = (body, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' }
-  });
-
-const jsonWithCookie = (body, cookie, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json',
-      'Set-Cookie': cookie
-    }
-  });
-
-const serveStatic = async (pathname) => {
-  const requestedPath = pathname === '/' ? '/index.html' : pathname;
-  const filePath = normalize(join(publicRoot, requestedPath));
-
-  const relativePath = relative(publicRoot, filePath);
-  if (relativePath.startsWith('..') || isAbsolute(relativePath)) {
-    return new Response('Forbidden', { status: 403 });
-  }
-
-  if (existsSync(filePath)) {
-    return new Response(Bun.file(filePath));
-  }
-
-  const appShell = join(publicRoot, 'index.html');
-  if (existsSync(appShell)) {
-    return new Response(Bun.file(appShell));
-  }
-
-  return new Response('Frontend build not found. Run `bun run build` first.', { status: 404 });
-};
-
-const readJson = async (request, maxBytes = MAX_AUTH_REQUEST_BYTES) => {
-  const contentLength = Number(request.headers.get('content-length') || 0);
-  if (contentLength > maxBytes) return { error: 'Request payload is too large.', status: 413 };
-
-  try {
-    if (!request.body) return { body: null };
-    const reader = request.body.getReader();
-    const chunks = [];
-    let size = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxBytes) {
-        await reader.cancel();
-        return { error: 'Request payload is too large.', status: 413 };
-      }
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return { body: JSON.parse(new TextDecoder().decode(bytes)) };
-  } catch {
-    return { error: 'Malformed JSON body.', status: 400 };
-  }
-};
-
-const safeDecodeURIComponent = (value) => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return null;
-  }
-};
-
-const parseCookies = (cookieHeader) => {
-  const cookies = {};
-  if (!cookieHeader) return cookies;
-  for (const part of cookieHeader.split(';')) {
-    const [k, ...rest] = part.trim().split('=');
-    if (k) cookies[k.trim()] = rest.join('=').trim();
-  }
-  return cookies;
-};
-
 const SESSION_DAYS = 30;
-const DEFAULT_SETTINGS = {
-  user: {
-    avatarEmoji: '✨',
-    avatarColor: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
-    initials: 'MU'
-  },
-  canvas: { snapToGrid: true, gridSize: 24, gridStyle: 'dots', boardBackgroundColor: null },
-  themeMode: 'system'
-};
-
 const parseSettings = (value) => {
   try {
-    const parsed = JSON.parse(value || '{}');
-    return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-      user: { ...DEFAULT_SETTINGS.user, ...(parsed.user || {}) },
-      canvas: { ...DEFAULT_SETTINGS.canvas, ...(parsed.canvas || {}) }
-    };
+    return normalizeSettings(JSON.parse(value || '{}'));
   } catch {
-    return structuredClone(DEFAULT_SETTINGS);
+    return normalizeSettings();
   }
 };
 
@@ -269,7 +70,7 @@ const getSessionUser = (request) => {
 
   const row = db
     .query(`
-      SELECT s.user_id, u.username, u.email, u.first_name, u.last_name, u.home_board_id, u.settings_json
+      SELECT s.user_id, u.email, u.first_name, u.last_name, u.home_board_id, u.settings_json
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.id = ? AND datetime(s.expires_at) > datetime('now')
@@ -316,138 +117,6 @@ const normalizeBoardId = (value, homeBoardId) => {
   if (homeBoardId && id === homeBoardId) return 'home';
   return id;
 };
-
-const getBoardTitle = (boardId, userId) => {
-  if (boardId === 'home') return 'Home';
-  const row = db
-    .query('SELECT data FROM board_items WHERE id = ? AND type = ? AND user_id = ? LIMIT 1')
-    .get(boardId, 'board', userId);
-  if (!row) return 'Board';
-  try {
-    return JSON.parse(row.data).label || 'Board';
-  } catch {
-    return 'Board';
-  }
-};
-
-const getBreadcrumbs = (boardId, userId) => {
-  const crumbs = [{ id: 'home', title: 'Home', color: null, icon: 'home' }];
-  if (boardId === 'home') return crumbs;
-
-  // One recursive query instead of one lookup per ancestor. The depth cap
-  // doubles as the cycle guard.
-  const rows = db
-    .query(`
-      WITH RECURSIVE chain(id, parent_board_id, data, depth) AS (
-        SELECT id, parent_board_id, data, 0
-        FROM board_items WHERE id = ? AND type = 'board' AND user_id = ?
-        UNION ALL
-        SELECT b.id, b.parent_board_id, b.data, c.depth + 1
-        FROM board_items b
-        JOIN chain c ON b.id = c.parent_board_id
-        WHERE b.type = 'board' AND b.user_id = ? AND c.depth < 32
-      )
-      SELECT id, data FROM chain ORDER BY depth DESC
-    `)
-    .all(boardId, userId, userId);
-
-  for (const row of rows) {
-    let data = {};
-    try {
-      data = JSON.parse(row.data);
-    } catch {}
-
-    crumbs.push({
-      id: row.id,
-      title: data.label || 'Board',
-      color: data.color || DEFAULT_BOARD_COLOR,
-      icon: data.icon || 'pen'
-    });
-  }
-
-  if (crumbs[crumbs.length - 1]?.id !== boardId) {
-    crumbs.push({ id: boardId, title: getBoardTitle(boardId, userId), color: DEFAULT_BOARD_COLOR, icon: 'pen' });
-  }
-
-  return crumbs;
-};
-
-const getChildCounts = (boardIds, userId) => {
-  if (!boardIds.length) return {};
-  const placeholders = boardIds.map(() => '?').join(',');
-  const rows = db
-    .query(`SELECT parent_board_id, COUNT(*) AS count FROM board_items WHERE type != 'arrow' AND user_id = ? AND parent_board_id IN (${placeholders}) GROUP BY parent_board_id`)
-    .all(userId, ...boardIds);
-  return Object.fromEntries(rows.map((row) => [row.parent_board_id, row.count]));
-};
-
-const getBoardPayload = (boardId, userId) => {
-  const items = db
-    .query('SELECT id, type, x, y, data FROM board_items WHERE parent_board_id = ? AND user_id = ? ORDER BY position ASC')
-    .all(boardId, userId)
-    .map((row) => ({
-      id: row.id,
-      type: row.type,
-      x: row.x,
-      y: row.y,
-      data: JSON.parse(row.data)
-    }));
-
-  const boardIds = items.filter((item) => item.type === 'board').map((item) => item.id);
-  // Shortcuts show the TARGET board's card count, not their own (they have none)
-  items.filter((item) => item.type === 'shortcut' && item.data?.targetBoardId).forEach((item) => {
-    boardIds.push(item.data.targetBoardId);
-  });
-  // Boards (and board shortcuts) nested inside column cards need child counts too
-  items.filter((item) => item.type === 'column').forEach((item) => {
-    (item.data.cards || []).forEach((card) => {
-      if (card.type === 'board') boardIds.push(card.id);
-      if (card.type === 'shortcut' && card.data?.targetBoardId) boardIds.push(card.data.targetBoardId);
-    });
-  });
-  const childCounts = getChildCounts(boardIds, userId);
-
-  return {
-    boardId,
-    breadcrumbs: getBreadcrumbs(boardId, userId),
-    childCounts,
-    items
-  };
-};
-
-const saveBoardItems = db.transaction((boardId, userId, items) => {
-  // Item ids are global primary keys in databases created by older versions.
-  // Never let OR REPLACE transfer an item between accounts.
-  const findOwner = db.query('SELECT user_id FROM board_items WHERE id = ? LIMIT 1');
-  for (const item of items) {
-    const existing = findOwner.get(item.id);
-    if (existing && existing.user_id !== userId) {
-      const error = Object.assign(new Error('An item id conflicts with another account.'), { status: 409 });
-      throw error;
-    }
-  }
-  db.query('DELETE FROM board_items WHERE parent_board_id = ? AND user_id = ?').run(boardId, userId);
-  // OR REPLACE: an item moved to another board (e.g. Unsorted) may still have
-  // its row under the old parent until that board's own save lands — the two
-  // debounced saves can arrive in either order.
-  const insert = db.query(`
-    INSERT OR REPLACE INTO board_items (id, user_id, parent_board_id, type, x, y, data, position, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-  `);
-
-  items.forEach((item, index) => {
-    insert.run(
-      item.id,
-      userId,
-      boardId,
-      item.type,
-      Number(item.x || 0),
-      Number(item.y || 0),
-      JSON.stringify(item.data || {}),
-      index
-    );
-  });
-});
 
 // board_items predates the users table relationship and therefore has no
 // foreign-key cascade. Keep all account cleanup in one atomic transaction.
@@ -570,8 +239,8 @@ Bun.serve({
       if (emailError) return json({ error: emailError }, 400);
       const existing = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ? LIMIT 1').get(email, user.user_id);
       if (existing) return json({ error: 'An account with this email already exists.' }, 409);
-      db.query('UPDATE users SET first_name = ?, last_name = ?, email = ?, username = ? WHERE id = ?')
-        .run(firstName, lastName || null, email, email, user.user_id);
+      db.query('UPDATE users SET first_name = ?, last_name = ?, email = ? WHERE id = ?')
+        .run(firstName, lastName || null, email, user.user_id);
       return json({ ok: true, username: firstName, firstName, lastName, email });
     }
 
@@ -697,7 +366,12 @@ Bun.serve({
       const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 });
       const userId = crypto.randomUUID();
       const homeBoardId = createId();
-      db.query('INSERT INTO users (id, username, email, first_name, last_name, password_hash, home_board_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(userId, email, email, firstName, lastName || null, hash, homeBoardId);
+      db.transaction(() => {
+        db.query('INSERT INTO users (id, email, first_name, last_name, password_hash, home_board_id) VALUES (?, ?, ?, ?, ?, ?)').run(userId, email, firstName, lastName || null, hash, homeBoardId);
+        const insertBoard = db.query('INSERT INTO boards (id, user_id, kind, title) VALUES (?, ?, ?, ?)');
+        insertBoard.run('home', userId, 'home', 'Home');
+        insertBoard.run('unsorted', userId, 'unsorted', 'Unsorted');
+      })();
 
       // Claim any un-owned board items (migration for existing data)
       db.query(`UPDATE board_items SET user_id = ? WHERE user_id IS NULL`).run(userId);
@@ -788,7 +462,7 @@ Bun.serve({
         const validationError = validateBoardItems(body?.items);
         if (validationError) return json({ error: validationError }, 400);
         try {
-          saveBoardItems(boardId, userId, body.items);
+          return json(saveBoard(boardId, userId, body.items));
         } catch (error) {
           if (error?.status) return json({ error: error.message }, error.status);
           throw error;

@@ -581,15 +581,18 @@ const ColumnCard = ({ item, ctx }) => {
 
     if (type === 'board') {
       const count = childCounts?.[card.id] ?? 0;
+      const Icon = getBoardIcon(data.icon || 'pen');
       return (
         <div
           className="flex items-center gap-3 p-3 cursor-pointer select-none"
           onDoubleClick={(e) => { e.stopPropagation(); openBoard && openBoard(card.id); }}
         >
           <span
-            className="w-14 h-14 rounded-xl shrink-0 shadow-sm"
+            className="w-14 h-14 rounded-xl shrink-0 shadow-sm flex items-center justify-center text-white/90"
             style={{ backgroundColor: data.color || DEFAULT_BOARD_COLOR }}
-          />
+          >
+            <Icon size={24} fill="currentColor" />
+          </span>
           <span className="min-w-0">
             <span className="block text-base font-semibold truncate" style={{ color: 'var(--mila-column-title)' }}>{data.label || 'Board'}</span>
             <span className="block text-sm" style={{ color: 'var(--mila-board-node-count)' }}>{count} {count === 1 ? 'card' : 'cards'}</span>

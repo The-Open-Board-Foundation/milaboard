@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 import { toolRegistry } from '../tools/registry.jsx';
 import { keepRenderableArrows } from '../lib/items.js';
 import { createId } from '../../shared/id.js';
+import { clientToWorld, findTopItemAt, getItemSize as measureItem } from '../features/canvas/interactions/geometry.js';
+import { isPointerOverElement as pointerOverElement } from '../features/canvas/interactions/dropZones.js';
 
 // Owns the drag state machine and every pointer handler for the board canvas.
 //
@@ -71,28 +73,16 @@ export function usePointerInteractions({
   // Converts a pointer/client-space coordinate into board world space, undoing
   // the current pan/zoom transform.
   const toWorld = useCallback((e) => {
-    const rect = boardRef.current.getBoundingClientRect();
-    const { transform } = latest.current;
-    return {
-      x: (e.clientX - rect.left - transform.x) / transform.scale,
-      y: (e.clientY - rect.top - transform.y) / transform.scale
-    };
+    return clientToWorld(e, boardRef.current.getBoundingClientRect(), latest.current.transform);
   }, [boardRef]);
 
   // An item's effective on-board size, falling back to the standard 5-grid-cell default.
-  const getItemSize = useCallback((item) => ({
-    w: item.data.width || latest.current.gridSize * 5,
-    h: item.data.height || latest.current.gridSize * 5
-  }), []);
+  const getItemSize = useCallback((item) => measureItem(item, latest.current.gridSize), []);
 
   // Topmost item whose bounding box contains (worldX, worldY) and passes `predicate`.
   const findItemAt = useCallback((worldX, worldY, predicate) => (
-    latest.current.items.slice().reverse().find(i => {
-      if (!predicate(i)) return false;
-      const { w, h } = getItemSize(i);
-      return worldX >= i.x && worldX <= i.x + w && worldY >= i.y && worldY <= i.y + h;
-    })
-  ), [getItemSize]);
+    findTopItemAt(latest.current.items, worldX, worldY, latest.current.gridSize, predicate)
+  ), []);
 
   const clearTodoDropIndicator = useCallback(() => {
     document.querySelectorAll('[data-todo-drop-position]').forEach(element => {
@@ -560,11 +550,7 @@ export function usePointerInteractions({
   // final pointermove in the same frame. Hit-test the actual drop target at
   // release time so dropping does not depend on render timing.
   const isPointerOverElement = useCallback((elementId, e) => {
-    const element = document.getElementById(elementId);
-    if (!element) return false;
-    const rect = element.getBoundingClientRect();
-    return e.clientX >= rect.left && e.clientX <= rect.right &&
-      e.clientY >= rect.top && e.clientY <= rect.bottom;
+    return pointerOverElement(document.getElementById(elementId), e);
   }, []);
 
   const handlePointerUp = useCallback((e) => {

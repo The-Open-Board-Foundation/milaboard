@@ -1,4 +1,4 @@
-const ALLOWED_ITEM_TYPES = new Set(['arrow', 'board', 'column', 'draw', 'link', 'note', 'shortcut', 'todo']);
+import { BOARD_ITEM_TYPE_SET } from '../shared/domain/itemTypes.js';
 
 export const MAX_BOARD_ITEMS = 5_000;
 export const MAX_ITEM_DATA_BYTES = 256_000;
@@ -44,7 +44,7 @@ export const validateBoardItems = (items) => {
     }
     if (ids.has(item.id)) return `Duplicate item id: ${item.id}`;
     ids.add(item.id);
-    if (!ALLOWED_ITEM_TYPES.has(item.type)) return `Unsupported item type: ${String(item.type)}`;
+    if (!BOARD_ITEM_TYPE_SET.has(item.type)) return `Unsupported item type: ${String(item.type)}`;
     if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) return `Item ${item.id} has invalid coordinates.`;
     if (!isPlainObject(item.data)) return `Item ${item.id} must have an object data field.`;
     const dataBytes = Buffer.byteLength(JSON.stringify(item.data), 'utf8');

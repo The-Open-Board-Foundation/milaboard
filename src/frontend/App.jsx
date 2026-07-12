@@ -29,6 +29,7 @@ import {
 } from './lib/routes.js';
 import { tools, toolRegistry, resolveDropSpec } from './tools/registry.jsx';
 import { createId } from '../shared/id.js';
+import { useCanvasViewport } from './features/canvas/useCanvasViewport.js';
 
 // Modal/gate views are code-split: they're not needed for the initial board render.
 const SettingsModal = lazy(() => import('./components/SettingsModal.jsx'));
@@ -73,7 +74,7 @@ export default function App() {
 
   const adapt = useCallback((c) => getAdaptiveColor(c, theme), [theme]);
 
-  const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 });
+  const { boardRef, transform, setTransform, resetViewport, centerOnItem, handleWheel } = useCanvasViewport();
   const [isDraggingOverTrash, setIsDraggingOverTrash] = useState(false);
   const [isDraggingOverUnsorted, setIsDraggingOverUnsorted] = useState(false);
   const [isUnsortedOpen, setIsUnsortedOpen] = useState(false);
@@ -102,7 +103,6 @@ export default function App() {
   const closeContextMenu = useCallback(() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null }), []);
 
   // Refs
-  const boardRef = useRef(null);
   const dragState = useRef(null); // active pointer interaction (also read by autosave)
   const clipboardRef = useRef([]);
   const liveStrokeRef = useRef(null);
@@ -128,8 +128,8 @@ export default function App() {
       setSelectedItemIds([]);
       setEditingItemId(null);
       setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
-      setTransform({ x: 0, y: 0, scale: 1 });
-    }, [])
+      resetViewport();
+    }, [resetViewport])
   });
 
   const { setItems, undo, redo, canUndo, canRedo } = useUndoRedoHistory(items, rawSetItems, currentBoardId);
@@ -166,20 +166,11 @@ export default function App() {
   const selectedIdSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
 
   const chooseSearchResult = useCallback((item) => {
-    const rect = boardRef.current?.getBoundingClientRect();
-    if (rect) {
-      const width = item.data?.width || gridSize * 5;
-      const height = item.data?.height || gridSize * 5;
-      setTransform((current) => ({
-        ...current,
-        x: rect.width / 2 - (item.x + width / 2) * current.scale,
-        y: rect.height / 2 - (item.y + height / 2) * current.scale
-      }));
-    }
+    centerOnItem(item, gridSize);
     setSelectedItemIds([item.id]);
     setEditingItemId(null);
     setIsSearchOpen(false);
-  }, [gridSize]);
+  }, [centerOnItem, gridSize]);
 
   useEffect(() => {
     const openSearch = (event) => {
@@ -312,26 +303,6 @@ export default function App() {
   const boardBackgroundColor = canvasSettings.boardBackgroundColor
     ? canvasSettings.boardBackgroundColor
     : (theme === 'light' ? '#e8e8e4' : '#292929');
-
-  // --- INFINITE CANVAS ZOOM ---
-  const handleWheel = useCallback((e) => {
-    if (e.ctrlKey || e.metaKey) return;
-    e.preventDefault();
-
-    const zoomSensitivity = 0.003;
-    const delta = e.deltaY * -zoomSensitivity;
-
-    setTransform(prev => {
-      const newScale = Math.min(Math.max(0.1, prev.scale + delta), 4);
-      if (!boardRef.current) return prev;
-      const rect = boardRef.current.getBoundingClientRect();
-      const mouseX = e.clientX - rect.left;
-      const mouseY = e.clientY - rect.top;
-
-      const scaleRatio = newScale / prev.scale;
-      return { scale: newScale, x: mouseX - (mouseX - prev.x) * scaleRatio, y: mouseY - (mouseY - prev.y) * scaleRatio };
-    });
-  }, []);
 
   // --- DRAWING TOOL UTILS ---
   const eraseStrokesAt = useCallback((worldX, worldY) => {
