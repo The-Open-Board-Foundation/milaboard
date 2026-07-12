@@ -133,6 +133,13 @@ export default function App() {
   });
 
   const { setItems, undo, redo, canUndo, canRedo } = useUndoRedoHistory(items, rawSetItems, currentBoardId);
+
+  useEffect(() => {
+    const isHomeBoard = currentBoardId === 'home' || currentBoardId === homeBoardId;
+    const boardTitle = breadcrumbs[breadcrumbs.length - 1]?.title || 'Board';
+    document.title = isHomeBoard ? 'Milaboard' : `${boardTitle} - Milaboard`;
+  }, [breadcrumbs, currentBoardId, homeBoardId]);
+
   const handleUndo = useCallback(() => {
     if (!undo()) return;
     setSelectedItemIds([]);
