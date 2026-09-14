@@ -45,6 +45,14 @@ const BoardItem = React.memo(
       className={`absolute group transition-opacity duration-150 ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
       style={{ transform: `translate(${item.x}px, ${item.y}px)`, zIndex: isBeingDragged ? 30 : undefined }}
       onPointerDown={(e) => onItemPointerDown(e, item)}
+      // Board items use pointer interactions for dragging. Prevent the
+      // browser's native text/image drag if a drag reaches this wrapper.
+      onDragStart={(e) => {
+        // Text editors own their native selection and drag behavior. Their
+        // pointer-down handlers stop before the board can start an item drag.
+        if (e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
+        e.preventDefault();
+      }}
       onDoubleClick={(e) => {
         e.stopPropagation();
         tool.onDoubleClick(item, { isSelected, isEditing, setEditing, setDrawingMode, updateItemData, openBoard });

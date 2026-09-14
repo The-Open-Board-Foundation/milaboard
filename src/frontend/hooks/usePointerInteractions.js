@@ -152,6 +152,10 @@ export function usePointerInteractions({
   const handleItemPointerDown = useCallback((e, item) => {
     const { drawingMode, contextMenuVisible, items } = latest.current;
     if (e.button !== 0 || drawingMode) return;
+    // The item is draggable, so prevent the browser from selecting or
+    // starting a native drag of text beneath the pointer. Editing controls
+    // stop propagation before this handler and keep their normal behavior.
+    e.preventDefault();
     e.stopPropagation();
     if (contextMenuVisible) closeContextMenu();
 
@@ -193,6 +197,9 @@ export function usePointerInteractions({
   // Picking up a card inside a column: becomes a real drag once the pointer moves
   const handleCardPointerDown = useCallback((e, containerItem, card) => {
     if (e.button !== 0 || latest.current.drawingMode) return;
+    // A card pickup becomes a board drag after the movement threshold. Do not
+    // let the browser select the card's text during that pending drag.
+    e.preventDefault();
     e.stopPropagation();
     if (latest.current.contextMenuVisible) closeContextMenu();
     dragState.current = {
@@ -207,6 +214,8 @@ export function usePointerInteractions({
 
   const handleResizePointerDown = useCallback((e, item) => {
     if (e.button !== 0) return;
+    // Resizing must never create a native text selection from nearby content.
+    e.preventDefault();
     e.stopPropagation();
     const { w, h } = getItemSize(item);
     dragState.current = {
