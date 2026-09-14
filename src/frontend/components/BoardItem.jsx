@@ -16,9 +16,12 @@ const BoardItem = React.memo(
   isOverValidDropTarget,
   isDrawingActive,
   drawingItemId,
+  drawingMode: activeDrawingMode,
   theme,
   childCount,
   childCounts,
+  boardRef,
+  transform,
   itemById,
   onItemPointerDown,
   onShowContextMenu,
@@ -37,7 +40,7 @@ const BoardItem = React.memo(
   if (!tool) return null;
 
   // Minimal stand-in for the drawing state; tools only read truthiness + itemId
-  const drawingMode = isDrawingActive ? { itemId: drawingItemId } : null;
+  const drawingMode = activeDrawingMode || (isDrawingActive ? { itemId: drawingItemId } : null);
   const setEditing = (state) => setEditingItem(state ? item.id : null);
 
   return (
@@ -50,7 +53,7 @@ const BoardItem = React.memo(
       onDragStart={(e) => {
         // Text editors own their native selection and drag behavior. Their
         // pointer-down handlers stop before the board can start an item drag.
-        if (e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
+        if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
         e.preventDefault();
       }}
       onDoubleClick={(e) => {
@@ -68,9 +71,13 @@ const BoardItem = React.memo(
         drawingMode,
         theme,
         itemById,
+        toolRegistry,
+        boardRef,
+        transform,
         childCount,
         childCounts,
         setEditing,
+        setDrawingMode,
         openBoard,
         updateItemData,
         onResizeStart,

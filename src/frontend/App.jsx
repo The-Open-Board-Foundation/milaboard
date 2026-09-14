@@ -209,7 +209,11 @@ export default function App() {
   }, [setItems, setUnsortedItems]);
 
   const updateItemData = useCallback((id, newData) => (
-    setItems(prev => prev.map(item => item.id === id ? { ...item, data: { ...newData, modifiedAt: Date.now() } } : item))
+    setItems(prev => prev.map(item => {
+      if (item.id !== id) return item;
+      const nextData = typeof newData === 'function' ? newData(item.data) : newData;
+      return { ...item, data: { ...nextData, modifiedAt: Date.now() } };
+    }))
   ), [setItems]);
 
   // Once the session is known, give the root route its account-specific home URL.
@@ -339,7 +343,11 @@ export default function App() {
     if (!drawingMode) return;
 
     if (drawingMode.strokes.length === 0) {
-      if (drawingMode.itemId) {
+      if (drawingMode.columnId && drawingMode.itemId) {
+        setItems(prev => prev.map(item => item.id === drawingMode.columnId
+          ? { ...item, data: { ...item.data, cards: (item.data.cards || []).filter(card => card.id !== drawingMode.itemId) } }
+          : item));
+      } else if (drawingMode.itemId) {
         setItems(prev => prev.filter(i => i.id !== drawingMode.itemId));
       }
     } else {
@@ -360,7 +368,21 @@ export default function App() {
         points: s.points.map(p => ({ x: p.x - minX, y: p.y - minY }))
       }));
 
-      if (drawingMode.itemId) {
+      if (drawingMode.columnId && drawingMode.itemId) {
+        // Nested drawings live in a column card. Update that card in place so
+        // its id and the other cards in the column remain unchanged.
+        setItems(prev => prev.map(item => item.id === drawingMode.columnId
+          ? {
+              ...item,
+              data: {
+                ...item.data,
+                cards: (item.data.cards || []).map(card => card.id === drawingMode.itemId
+                  ? { ...card, type: 'draw', data: { ...card.data, strokes: normalizedStrokes, width: w, height: h, originalWidth: w, originalHeight: h } }
+                  : card)
+              }
+            }
+          : item));
+      } else if (drawingMode.itemId) {
         setItems(prev => prev.map(i => i.id === drawingMode.itemId ? {
           ...i, x: minX, y: minY, data: { ...i.data, strokes: normalizedStrokes, width: w, height: h, originalWidth: w, originalHeight: h }
         } : i));

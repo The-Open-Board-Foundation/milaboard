@@ -195,7 +195,7 @@ export function usePointerInteractions({
   }, [closeContextMenu, setSelectedItemIds, getItemSize]);
 
   // Picking up a card inside a column: becomes a real drag once the pointer moves
-  const handleCardPointerDown = useCallback((e, containerItem, card) => {
+  const handleCardPointerDown = useCallback((e, containerItem, card, draggedPart) => {
     if (e.button !== 0 || latest.current.drawingMode) return;
     // A card pickup becomes a board drag after the movement threshold. Do not
     // let the browser select the card's text during that pending drag.
@@ -206,7 +206,9 @@ export function usePointerInteractions({
       type: 'card_pickup',
       containerId: containerItem.id,
       containerType: containerItem.type,
-      card,
+      sourceCardId: draggedPart && containerItem.type === 'column' && card.type === 'todo' ? card.id : null,
+      card: draggedPart || card,
+      cardItem: draggedPart ? card : null,
       startX: e.clientX,
       startY: e.clientY
     };
@@ -300,14 +302,17 @@ export function usePointerInteractions({
       // Small threshold so a click (to edit) doesn't yank the card out
       if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < 6) return;
       const card = activeDrag.card;
-      const isTodoTask = activeDrag.containerType === 'todo';
+      const isTodoTask = activeDrag.containerType === 'todo' || activeDrag.cardItem?.type === 'todo';
       const type = isTodoTask ? 'todo' : (card.type || 'note');
       const sourceContainer = latest.current.itemById.get(activeDrag.containerId);
+      const sourceCard = activeDrag.sourceCardId && sourceContainer?.type === 'column'
+        ? (sourceContainer.data.cards || []).find(c => c.id === activeDrag.sourceCardId)
+        : null;
       const data = isTodoTask
         ? {
             ...toolRegistry.todo.getInitialData(),
             tasks: [{ ...card }],
-            width: sourceContainer?.data.width || toolRegistry.todo.getInitialData().width
+            width: sourceCard?.data?.width || sourceContainer?.data.width || toolRegistry.todo.getInitialData().width
           }
         : (card.data || { ...toolRegistry.note.getInitialData(), text: card.text || '' });
       const { w, h } = getItemSize({ data });
@@ -318,6 +323,27 @@ export function usePointerInteractions({
         .map(i => {
           if (i.id !== activeDrag.containerId) return i;
           if (!isTodoTask) return { ...i, data: { ...i.data, cards: (i.data.cards || []).filter(c => c.id !== card.id) } };
+          if (activeDrag.sourceCardId) {
+            return {
+              ...i,
+              data: {
+                ...i.data,
+                cards: (i.data.cards || []).map(source => {
+                  if (source.id !== activeDrag.sourceCardId) return source;
+                  const remainingTasks = (source.data?.tasks || []).filter(task => task.id !== card.id);
+                  return {
+                    ...source,
+                    data: {
+                      ...source.data,
+                      tasks: remainingTasks.length
+                        ? remainingTasks
+                        : [{ id: createId(), text: '', completed: false }]
+                    }
+                  };
+                })
+              }
+            };
+          }
           const remainingTasks = (i.data.tasks || []).filter(task => task.id !== card.id);
           return {
             ...i,

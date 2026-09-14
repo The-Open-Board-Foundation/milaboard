@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Rows3 } from 'lucide-react';
-import { AutoResizingTextarea } from '../../components/AutoResizingTextarea.jsx';
 
-import { getAdaptiveColor, DEFAULT_BOARD_COLOR } from '../../lib/colors.js';
-import { getBoardIcon } from '../../lib/boardOptions.js';
-import { strokePointsString } from '../../lib/strokes.js';
 import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
 
 const ColumnCard = ({ item, ctx }) => {
-  const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, openBoard, childCounts, theme } = ctx;
+  const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart } = ctx;
   const rootRef = useRef(null);
+  const cardRefs = useRef(new Map());
   const [editingCardId, setEditingCardId] = useState(null);
+  const [selectedCardId, setSelectedCardId] = useState(null);
   const cards = item.data.cards || [];
 
   // Column height is content-driven; keep item.data.height in sync with the
@@ -18,87 +16,103 @@ const ColumnCard = ({ item, ctx }) => {
   useEffect(() => {
     if (!rootRef.current || !updateItemData) return;
     const measured = rootRef.current.offsetHeight;
-    const shouldUndoWidthMigration = item.data.milaboardSizingVersion === 1 && item.data.width === 338;
-    if (shouldUndoWidthMigration || Math.abs((item.data.height || 0) - measured) > 1) {
-      const { milaboardSizingVersion: _discardedSizingVersion, ...data } = item.data;
-      updateItemData(item.id, { ...data, width: shouldUndoWidthMigration ? 288 : item.data.width, height: measured });
+    const shouldUpdate = item.data.milaboardSizingVersion === 1 && item.data.width === 338
+      || Math.abs((item.data.height || 0) - measured) > 1;
+    if (shouldUpdate) {
+      updateItemData(item.id, (prevData) => {
+        const shouldUndoWidthMigration = prevData.milaboardSizingVersion === 1 && prevData.width === 338;
+        const { milaboardSizingVersion: _discardedSizingVersion, ...data } = prevData;
+        return { ...data, width: shouldUndoWidthMigration ? 288 : prevData.width, height: measured };
+      });
     }
   });
 
-  const updateCards = (nextCards) => updateItemData(item.id, { ...item.data, cards: nextCards });
+  const updateCards = (transformCards) => updateItemData(item.id, (prevData) => ({
+    ...prevData,
+    cards: transformCards(prevData.cards || [])
+  }));
 
   const renderCardContent = (card) => {
     const type = card.type || 'note';
-    // Legacy cards stored plain text; normalize to the item-shaped format
-    const data = card.data || { text: card.text || '' };
 
-    if (type === 'board') {
-      const count = childCounts?.[card.id] ?? 0;
-      const Icon = getBoardIcon(data.icon || 'pen');
-      return (
-        <div
-          className="flex items-center gap-3 p-3 cursor-pointer select-none"
-          onDoubleClick={(e) => { e.stopPropagation(); openBoard && openBoard(card.id); }}
-        >
-          <span
-            className="w-14 h-14 rounded-xl shrink-0 shadow-sm flex items-center justify-center text-white/90"
-            style={{ backgroundColor: data.color || DEFAULT_BOARD_COLOR }}
-          >
-            <Icon size={24} fill="currentColor" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-base font-semibold truncate" style={{ color: 'var(--mila-column-title)' }}>{data.label || 'Board'}</span>
-            <span className="block text-sm" style={{ color: 'var(--mila-board-node-count)' }}>{count} {count === 1 ? 'card' : 'cards'}</span>
-          </span>
-        </div>
-      );
-    }
+    // Column cards use the same tools as canvas items. The adapter keeps their
+    // data in the column while giving each tool its normal editor and layout.
+    const tool = ctx.toolRegistry?.[type] || ctx.toolRegistry?.note;
+    if (!tool) return null;
+    // Legacy cards stored plain text. Merge tool defaults before editing.
+    const data = { ...tool.getInitialData(), ...(card.data || {}), ...(card.data ? {} : { text: card.text || '' }) };
+    const borderWidth = isSelected ? 4 : 2;
+    const availableWidth = Math.max(0, (item.data.width || 338) - borderWidth - 14);
+    const cardWidth = data.width || availableWidth;
+    const cardData = type === 'draw'
+      ? { ...data, width: availableWidth, height: Math.max(1, Math.round((data.height || data.originalHeight || 100) * availableWidth / cardWidth)) }
+      : { ...data, width: availableWidth };
+    const cardItem = {
+      ...card,
+      type: tool.type,
+      x: 0,
+      y: 0,
+      data: cardData
+    };
+    const cardContext = {
+      ...ctx,
+      isSelected: selectedCardId === card.id,
+      isEditing: editingCardId === card.id,
+      isBeingDragged: false,
+      isOverValidDropTarget: false,
+      isDropTarget: false,
+      isColumnCard: true,
+      columnId: item.id,
+      childCount: ctx.childCounts?.[card.id] ?? 0,
+      drawingMode: ctx.drawingMode,
+      setEditing: (editing) => setEditingCardId(editing ? card.id : null),
+      updateItemData: (_id, nextData) => updateCards((currentCards) => currentCards.map((current) => (
+        current.id === card.id
+          ? (() => {
+            const persistedData = { ...nextData };
+            if (current.data?.width == null) delete persistedData.width;
+            else persistedData.width = current.data.width;
+            return { ...current, type: card.type || type, data: persistedData };
+          })()
+          : current
+      ))),
+      onDelete: () => {
+        setEditingCardId(null);
+        updateCards((currentCards) => currentCards.filter((current) => current.id !== card.id));
+      },
+      onCardDragStart: (event, sourceItem, draggedPart) => sourceItem === item
+        ? onCardDragStart?.(event, item, draggedPart)
+        : onCardDragStart?.(event, item, sourceItem, draggedPart),
+      onLinkStart: undefined,
+      setDrawingMode: (mode) => {
+        if (!mode) return ctx.setDrawingMode?.(mode);
+        const cardElement = cardRefs.current.get(card.id);
+        const boardElement = ctx.boardRef?.current;
+        if (!cardElement || !boardElement || !ctx.setDrawingMode) return;
+        const cardRect = cardElement.getBoundingClientRect();
+        const boardRect = boardElement.getBoundingClientRect();
+        const scale = ctx.transform?.scale || 1;
+        const origin = {
+          x: (cardRect.left - boardRect.left - (ctx.transform?.x || 0)) / scale,
+          y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale
+        };
+        ctx.setDrawingMode({ ...mode, columnId: item.id, itemId: card.id,
+          strokes: (mode.strokes || []).map(stroke => ({
+            ...stroke,
+            points: stroke.points.map(point => ({ x: point.x + origin.x, y: point.y + origin.y }))
+          })) });
+      }
+    };
 
-    if (type === 'draw') {
-      const w = data.originalWidth || data.width || 100;
-      const h = data.originalHeight || data.height || 100;
-      return (
-        <div className="p-2 select-none">
-          <svg className="w-full pointer-events-none" viewBox={`0 0 ${w} ${h}`} style={{ aspectRatio: `${w} / ${h}` }} preserveAspectRatio="xMidYMid meet">
-            {(data.strokes || []).map(s => (
-              <polyline
-                key={s.id}
-                points={strokePointsString(s)}
-                fill="none"
-                stroke={getAdaptiveColor(s.color, theme)}
-                strokeWidth={s.size || 4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ))}
-          </svg>
-        </div>
-      );
-    }
-
-    // Notes (and anything unrecognized) render as editable text
-    if (editingCardId === card.id) {
-      return (
-        <AutoResizingTextarea
-          compact
-          value={data.text || ''}
-          onChange={(val) => updateCards(cards.map(c => c.id === card.id ? { id: c.id, type: 'note', data: { ...data, text: val } } : c))}
-          onBlur={() => setEditingCardId(null)}
-        />
-      );
-    }
     return (
       <div
-        className="cursor-pointer overflow-hidden flex items-center px-6 select-none"
-        style={{ color: 'var(--mila-card-text)', minHeight: Math.max(24, (data.height || 68) - 2) }}
-        onDoubleClick={(e) => { e.stopPropagation(); setEditingCardId(card.id); }}
+        className="w-full"
+        onDoubleClick={(event) => {
+          event.stopPropagation();
+          tool.onDoubleClick(cardItem, cardContext);
+        }}
       >
-        <div
-          className="w-full min-h-[24px] text-sm whitespace-pre-wrap break-words"
-          style={{ lineHeight: '24px' }}
-        >
-          {data.text || <span className="font-normal" style={{ color: 'var(--mila-card-placeholder)' }}>Start typing...</span>}
-        </div>
+        {tool.render(cardItem, cardContext)}
       </div>
     );
   };
@@ -118,7 +132,10 @@ const ColumnCard = ({ item, ctx }) => {
             style={{ fontFamily: 'Georgia, serif', color: 'var(--mila-column-title)' }}
             value={item.data.title || ''}
             placeholder="Column title"
-            onChange={(e) => updateItemData(item.id, { ...item.data, title: e.target.value })}
+            onChange={(e) => {
+              const title = e.target.value;
+              updateItemData(item.id, (prevData) => ({ ...prevData, title }));
+            }}
             onBlur={() => setEditing(false)}
             onKeyDown={(e) => { if (e.key === 'Enter') setEditing(false); }}
             onPointerDown={(e) => e.stopPropagation()}
@@ -160,34 +177,22 @@ const ColumnCard = ({ item, ctx }) => {
             </div>
           </>
         )}
-        {cards.map(card => {
-          const isBoard = card.type === 'board';
-          const isNote = (card.type || 'note') === 'note';
-          return (
-            <div
-              key={card.id}
-              className={`group/card relative cursor-grab active:cursor-grabbing transition-all ${
-                isBoard
-                  ? 'bg-transparent border-0 shadow-none'
-                  : 'shadow-sm rounded-[2px]'
-              }`}
-              style={isBoard
-                ? undefined
-                : {
-                  backgroundColor: isNote ? 'var(--mila-card-bg)' : 'var(--mila-column-card-bg)',
-                  borderColor: isNote ? 'var(--mila-card-border)' : 'var(--mila-column-card-border)',
-                  borderWidth: 1,
-                  borderStyle: 'solid',
-                  // Nested notes stretch with the authoritative column width.
-                  minHeight: isNote ? card.data?.height : undefined
-                }
-              }
-              onPointerDown={(e) => onCardDragStart && onCardDragStart(e, item, card)}
-            >
-              {renderCardContent(card)}
-            </div>
-          );
-        })}
+        {cards.map(card => (
+          <div
+            key={card.id}
+            ref={(element) => {
+              if (element) cardRefs.current.set(card.id, element);
+              else cardRefs.current.delete(card.id);
+            }}
+            className="group/card relative cursor-grab active:cursor-grabbing transition-all"
+            onPointerDown={(e) => {
+              setSelectedCardId(card.id);
+              onCardDragStart && onCardDragStart(e, item, card);
+            }}
+          >
+            {renderCardContent(card)}
+          </div>
+        ))}
       </div>
 
       {isSelected && !isEditing && (

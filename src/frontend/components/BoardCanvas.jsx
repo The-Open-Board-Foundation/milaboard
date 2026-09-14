@@ -158,9 +158,12 @@ export default function BoardCanvas({
       isOverValidDropTarget={Boolean(dropTargetColumnId)}
       isDrawingActive={Boolean(drawingMode)}
       drawingItemId={drawingMode?.itemId ?? null}
+      drawingMode={drawingMode}
       theme={theme}
       childCount={childCounts[item.id] || 0}
       childCounts={childCounts}
+      boardRef={boardRef}
+      transform={transform}
       itemById={item.type === 'arrow' ? itemById : EMPTY_ITEM_MAP}
       onItemPointerDown={onItemPointerDown}
       onShowContextMenu={onShowContextMenu}

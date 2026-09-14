@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { Type } from 'lucide-react';
 import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
 
-const NoteEditor = ({ text, onChange, onBlur }) => {
+const NoteEditor = ({ text, onChange, onBlur, onEmptyBackspace }) => {
   const ref = useRef(null);
 
   useLayoutEffect(() => {
@@ -35,9 +35,12 @@ const NoteEditor = ({ text, onChange, onBlur }) => {
       onInput={(event) => onChange(event.currentTarget.innerText.replace(/\n$/, ''), event.currentTarget.scrollHeight)}
       onKeyDown={(event) => {
         if (event.key === 'Backspace' && !event.currentTarget.textContent) {
-          // Move focus out of the editor before this bubbles to the board's
-          // shortcut listener. Backspace then deletes the selected empty note.
+          if (onEmptyBackspace) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
           event.currentTarget.blur();
+          onEmptyBackspace?.();
         }
       }}
       onBlur={onBlur}
@@ -47,7 +50,7 @@ const NoteEditor = ({ text, onChange, onBlur }) => {
 };
 
 const NoteCard = ({ item, ctx }) => {
-  const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, onLinkStart } = ctx;
+  const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, onLinkStart, onDelete, isColumnCard } = ctx;
   const text = item.data.text || '';
 
   const updateTextAndHeight = (nextText, contentHeight) => {
@@ -79,6 +82,7 @@ const NoteCard = ({ item, ctx }) => {
             text={text}
             onChange={updateTextAndHeight}
             onBlur={() => setEditing(false)}
+            onEmptyBackspace={onDelete}
           />
         </div>
       ) : (
@@ -92,8 +96,8 @@ const NoteCard = ({ item, ctx }) => {
         </div>
       )}
 
-      {isSelected && !isEditing && <LinkButton onPointerDown={onLinkStart} item={item} />}
-      <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />
+      {isSelected && !isEditing && onLinkStart && <LinkButton onPointerDown={onLinkStart} item={item} />}
+      {!isColumnCard && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />}
     </div>
   );
 };

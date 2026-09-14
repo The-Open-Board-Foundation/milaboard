@@ -6,7 +6,7 @@ import { api } from '../../lib/api.js';
 import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
 
 const LinkPreview = ({ item, ctx }) => {
-  const { isSelected, updateItemData, onResizeStart, onLinkStart } = ctx;
+  const { isSelected, updateItemData, onResizeStart, onLinkStart, isColumnCard } = ctx;
   const [isEditing, setIsEditing] = useState(!item.data.url);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -118,9 +118,9 @@ const LinkPreview = ({ item, ctx }) => {
         </div>
       </a>
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
-      {isSelected && <LinkButton onPointerDown={onLinkStart} item={item} />}
+      {isSelected && onLinkStart && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setIsEditing(true); }}>Edit</button>}
-      {!isEditing && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event) => onResizeStart(event, item)} />}
+      {!isEditing && !isColumnCard && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event) => onResizeStart(event, item)} />}
     </div>
   );
 };
@@ -136,4 +136,3 @@ export class LinkTool extends BoardTool {
 
   render(item, ctx) { return <LinkPreview item={item} ctx={ctx} />; }
 }
-

@@ -194,7 +194,7 @@ const TodoCard = ({ item, ctx }) => {
         )}
       </div>
 
-      {isSelected && !(isBeingDragged && isOverValidDropTarget) && <LinkButton onPointerDown={onLinkStart} item={item} />}
+      {isSelected && onLinkStart && !(isBeingDragged && isOverValidDropTarget) && <LinkButton onPointerDown={onLinkStart} item={item} />}
     </div>
   );
 };

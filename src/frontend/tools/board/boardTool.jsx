@@ -39,7 +39,7 @@ export class BoardNodeTool extends BoardTool {
 
           {this.renderBadge(item, ctx)}
 
-          {isSelected && (
+          {isSelected && onLinkStart && (
             <LinkButton onPointerDown={onLinkStart} item={item} />
           )}
         </div>

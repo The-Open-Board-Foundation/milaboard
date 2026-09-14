@@ -35,9 +35,13 @@ export class DrawTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { isSelected, onResizeStart, drawingMode, onLinkStart, theme } = ctx;
+    const { isSelected, onResizeStart, drawingMode, onLinkStart, theme, isColumnCard } = ctx;
 
-    if (drawingMode && drawingMode.itemId === item.id) return null;
+    if (drawingMode && drawingMode.itemId === item.id
+      && (!drawingMode.columnId || drawingMode.columnId === ctx.columnId)) {
+      if (isColumnCard) return <div style={{ width: item.data.width, height: item.data.height, visibility: 'hidden' }} />;
+      return null;
+    }
 
     const scaleX = item.data.width / item.data.originalWidth;
     const scaleY = item.data.height / item.data.originalHeight;
@@ -62,15 +66,14 @@ export class DrawTool extends BoardTool {
           ))}
         </svg>
 
-        {isSelected && (
+        {isSelected && onLinkStart && (
           <LinkButton onPointerDown={onLinkStart} item={item} />
         )}
 
-        {!drawingMode && (
+        {!drawingMode && !isColumnCard && (
           <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />
         )}
       </div>
     );
   }
 }
-
