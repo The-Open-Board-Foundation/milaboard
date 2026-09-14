@@ -6,7 +6,7 @@
  *   retryMs?: number
  * }} options
  */
-export const createSaveQueue = ({ save, canSave = () => true, onStatus = (_status, _error) => {}, retryMs = 2_000 }) => {
+export const createSaveQueue = ({ save, canSave = () => true, onStatus = () => {}, retryMs = 2_000 }) => {
   const pending = new Map();
   let drainPromise = null;
   let retryTimer = null;

@@ -20,6 +20,7 @@ import { useUndoRedoHistory } from './hooks/useUndoRedoHistory.js';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { getAdaptiveColor } from './lib/colors.js';
 import { keepRenderableArrows } from './lib/items.js';
+import { removeItems } from '../shared/domain/boardItems.js';
 import { api } from './lib/api.js';
 import {
   getBoardIdFromPath,
@@ -191,8 +192,7 @@ export default function App() {
 
   // Removes the given items (and any arrows left dangling by their removal), clearing selection.
   const deleteItems = useCallback((ids) => {
-    const idSet = new Set(ids);
-    setItems(prev => keepRenderableArrows(prev.filter(i => !idSet.has(i.id))));
+    setItems(prev => removeItems(prev, ids));
     setSelectedItemIds([]);
   }, [setItems]);
 
@@ -294,7 +294,7 @@ export default function App() {
     setSettingsTab(tab);
     setIsSettingsOpen(true);
     setIsAccountMenuOpen(false);
-  }, []);
+  }, [homeBoardId]);
 
   const changeSettingsTab = useCallback((tab) => {
     const nextPath = settingsTabToPath[tab] || settingsTabToPath.account;

@@ -17,7 +17,7 @@ export class ArrowTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { itemById, isSelected, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, theme } = ctx;
+    const { itemById, isSelected, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart } = ctx;
     const startItem = itemById.get(item.data.startId);
     const endItem = itemById.get(item.data.endId);
     const startPoint = item.data.startPoint;
@@ -113,4 +113,3 @@ export class ArrowTool extends BoardTool {
     );
   }
 }
-

@@ -1,5 +1,6 @@
 import { toolRegistry, resolveDropSpec } from '../tools/registry.jsx';
 import { createId } from '../../shared/id.js';
+import { duplicateItems } from '../../shared/domain/boardItems.js';
 import { keepRenderableArrows } from '../lib/items.js';
 import { getBoardPathForId } from '../lib/routes.js';
 
@@ -85,10 +86,7 @@ export function useItemActions({
   };
 
   const duplicateSelection = () => {
-    const selectedSet = new Set(selectedItemIds);
-    const duplicates = items
-      .filter(i => selectedSet.has(i.id))
-      .map(item => ({ ...item, id: createId(), x: item.x + gridSize, y: item.y + gridSize, data: { ...item.data, createdAt: Date.now() } }));
+    const duplicates = duplicateItems(items, selectedItemIds, gridSize);
     setItems(prev => [...prev, ...duplicates]);
     setSelectedItemIds(duplicates.map(d => d.id));
     closeContextMenu();

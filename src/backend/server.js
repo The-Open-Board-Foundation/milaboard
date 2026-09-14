@@ -467,7 +467,6 @@ Bun.serve({
           if (error?.status) return json({ error: error.message }, error.status);
           throw error;
         }
-        return json(getBoardPayload(boardId, userId));
       }
 
       return json({ error: 'Method not allowed.' }, 405);

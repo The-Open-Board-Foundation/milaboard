@@ -27,7 +27,6 @@ const CtxDivider = ({ margin = 5 }) => (
 function BoardNodeMenu({
   contextItem,
   userSettings,
-  onClose,
   onUpdateItemData,
   onOpenInNewTab,
   onCut,
@@ -216,7 +215,6 @@ export default function BoardContextMenu({
           <BoardNodeMenu
             contextItem={contextItem}
             userSettings={userSettings}
-            onClose={onClose}
             onUpdateItemData={onUpdateItemData}
             onOpenInNewTab={onOpenInNewTab}
             onCut={onCut}

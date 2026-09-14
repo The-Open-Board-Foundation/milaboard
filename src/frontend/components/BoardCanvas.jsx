@@ -1,6 +1,7 @@
 import  { useEffect, useMemo, useState } from 'react';
 import BoardItem from './BoardItem.jsx';
 import { strokePointsString } from '../lib/strokes.js';
+import { buildItemIndex } from '../../shared/domain/boardItems.js';
 
 // Stable empty map so non-arrow items get an unchanging lookup prop and
 // their React.memo comparison holds during drags.
@@ -144,7 +145,7 @@ export default function BoardCanvas({
 
   // Arrows resolve both endpoints on every render. Index once so that work is
   // O(items + arrows), rather than scanning every item for every arrow.
-  const itemById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+  const itemById = useMemo(() => buildItemIndex(items), [items]);
 
   const renderItem = (item) => (
     <BoardItem

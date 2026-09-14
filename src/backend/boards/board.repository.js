@@ -17,7 +17,7 @@ export const listBoardItems = (boardId, userId) => selectItems.all(boardId, user
 }));
 
 export const getBoardNode = (boardId, userId) => db
-  .query('SELECT id, parent_board_id, data FROM board_items WHERE id = ? AND type = ? AND user_id = ? LIMIT 1')
+  .query('SELECT id, data FROM board_items WHERE id = ? AND type = ? AND user_id = ? LIMIT 1')
   .get(boardId, 'board', userId);
 
 export const getAncestorRows = (boardId, userId) => db.query(`
