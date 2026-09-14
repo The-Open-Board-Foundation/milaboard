@@ -89,11 +89,16 @@ const ColumnCard = ({ item, ctx }) => {
     }
     return (
       <div
-        className="font-medium text-sm whitespace-pre-wrap cursor-pointer overflow-hidden p-3 select-none"
-        style={{ color: 'var(--mila-column-card-text)' }}
+        className="cursor-pointer overflow-hidden flex items-center px-6 select-none"
+        style={{ color: 'var(--mila-card-text)', minHeight: Math.max(24, (data.height || 68) - 2) }}
         onDoubleClick={(e) => { e.stopPropagation(); setEditingCardId(card.id); }}
       >
-        {data.text || <span className="font-normal" style={{ color: 'var(--mila-card-placeholder)' }}>Start typing...</span>}
+        <div
+          className="w-full min-h-[24px] text-sm whitespace-pre-wrap break-words"
+          style={{ lineHeight: '24px' }}
+        >
+          {data.text || <span className="font-normal" style={{ color: 'var(--mila-card-placeholder)' }}>Start typing...</span>}
+        </div>
       </div>
     );
   };
@@ -140,8 +145,8 @@ const ColumnCard = ({ item, ctx }) => {
 
       {/* Stacked cards: empty state uses an 8px inset and 72px well. */}
       <div
-        className={`ListContainer flex flex-col mx-[7px] mb-[7px] transition-all ${cards.length === 0 ? 'is-empty relative h-[72px]' : 'gap-[7px] p-[7px]'} ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}
-        style={{ backgroundColor: 'var(--mila-column-inner-bg)' }}
+        className={`ListContainer flex flex-col mx-[7px] mb-[7px] transition-all ${cards.length === 0 ? 'is-empty relative h-[72px]' : 'gap-[7px]'} ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}
+        style={{ backgroundColor: cards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent' }}
         data-long-press-delay="500"
         data-allow-double-click-creates="true"
       >
@@ -157,6 +162,7 @@ const ColumnCard = ({ item, ctx }) => {
         )}
         {cards.map(card => {
           const isBoard = card.type === 'board';
+          const isNote = (card.type || 'note') === 'note';
           return (
             <div
               key={card.id}
@@ -167,7 +173,14 @@ const ColumnCard = ({ item, ctx }) => {
               }`}
               style={isBoard
                 ? undefined
-                : { backgroundColor: 'var(--mila-column-card-bg)', borderColor: 'var(--mila-column-card-border)', borderWidth: 1, borderStyle: 'solid', minHeight: (card.type || 'note') === 'note' ? card.data?.height : undefined }
+                : {
+                  backgroundColor: isNote ? 'var(--mila-card-bg)' : 'var(--mila-column-card-bg)',
+                  borderColor: isNote ? 'var(--mila-card-border)' : 'var(--mila-column-card-border)',
+                  borderWidth: 1,
+                  borderStyle: 'solid',
+                  // Nested notes stretch with the authoritative column width.
+                  minHeight: isNote ? card.data?.height : undefined
+                }
               }
               onPointerDown={(e) => onCardDragStart && onCardDragStart(e, item, card)}
             >
