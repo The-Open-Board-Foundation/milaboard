@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun --hot src/backend/server.js",
-    "dev:frontend": "vite --host 0.0.0.0",
+    "dev:frontend": "vite",
     "dev:backend": "bun --hot src/backend/server.js",
     "build": "vite build",
     "start": "NODE_ENV=production bun src/backend/server.js",

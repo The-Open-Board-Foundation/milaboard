@@ -4,12 +4,14 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: '0.0.0.0',
+    host: '127.0.0.1',
     port: Number(process.env.PORT) || 5173,
     proxy: {
       '/api': 'http://localhost:4000'
     },
-    allowedHosts: ['milaboard.bysalad.studio']
+    fs: {
+      deny: ['.env', '.env.*', '*.sqlite*', '*.sqlite3*', '*.db*', '*.pem', '*.crt', '*.key', '**/.git/**', '**/src/backend/**', '**/*.map']
+    }
   },
   build: {
     outDir: 'dist',

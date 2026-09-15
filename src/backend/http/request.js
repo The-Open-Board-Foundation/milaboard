@@ -3,6 +3,9 @@ import { config } from '../config.js';
 export const readJson = async (request, maxBytes = config.maxRequestBytes) => {
   const contentLength = Number(request.headers.get('content-length') || 0);
   if (contentLength > maxBytes) return { error: 'Request payload is too large.', status: 413 };
+  if (request.body && !/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
+    return { error: 'Content-Type must be application/json.', status: 415 };
+  }
   try {
     if (!request.body) return { body: null };
     const reader = request.body.getReader();

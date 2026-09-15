@@ -2,11 +2,11 @@ import  { useEffect, useState } from 'react';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { api } from '../lib/api.js';
 
-const modeFromPath = (pathname) =>
-  pathname === '/register' || pathname === '/register/' ? 'register' : 'login';
+const modeFromPath = (pathname, registrationAllowed) =>
+  registrationAllowed && (pathname === '/register' || pathname === '/register/') ? 'register' : 'login';
 
-export default function LoginPage({ onLogin }) {
-  const [mode, setMode] = useState(() => modeFromPath(window.location.pathname));
+export default function LoginPage({ onLogin, registrationAllowed = false }) {
+  const [mode, setMode] = useState(() => modeFromPath(window.location.pathname, registrationAllowed));
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -21,15 +21,16 @@ export default function LoginPage({ onLogin }) {
 
   useEffect(() => {
     const onPopState = () => {
-      setMode(modeFromPath(window.location.pathname));
+      setMode(modeFromPath(window.location.pathname, registrationAllowed));
       setError('');
       setPassword('');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [registrationAllowed]);
 
   const switchMode = (next) => {
+    if (next === 'register' && !registrationAllowed) return;
     setMode(next);
     setError('');
     setPassword('');
@@ -105,7 +106,7 @@ export default function LoginPage({ onLogin }) {
           <div>
             <label htmlFor="password" className="mb-1.5 block text-[13px] font-medium text-[#535d68]">{isLogin ? 'Password' : 'Choose a password'}</label>
             <div className="relative">
-              <input id="password" type={showPassword ? 'text' : 'password'} autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={6} value={password} onChange={(e) => { setPassword(e.target.value); clearError(); }} className={`${inputClass} pr-10`} />
+              <input id="password" type={showPassword ? 'text' : 'password'} autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={isLogin ? undefined : 12} maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); clearError(); }} className={`${inputClass} pr-10`} />
               <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((shown) => !shown)} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#9aa1a8] hover:text-[#535d68]">
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
@@ -119,12 +120,12 @@ export default function LoginPage({ onLogin }) {
             {loading ? (isLogin ? 'Logging in…' : 'Registering…') : (isLogin ? 'Log in' : 'Register')}
           </button>
 
-          <p className="text-center text-[13px] text-[#6f7881]">
+          {registrationAllowed && <p className="text-center text-[13px] text-[#6f7881]">
             {isLogin ? "Don't have an account? " : 'Already have an account? '}
             <button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')} className="font-semibold text-[#f4512a] hover:underline">
               {isLogin ? 'Sign up now' : 'Log in'}
             </button>
-          </p>
+          </p>}
         </form>
 
         <p className="mt-6 text-center text-[11px] leading-relaxed text-[#a0a6ad]">Self-hosted · Your data stays on your server</p>

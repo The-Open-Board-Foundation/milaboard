@@ -428,6 +428,7 @@ export default function SettingsModal({
   const [deleteEmail, setDeleteEmail] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
   const [importError, setImportError] = useState('');
   const fileInputRef = useRef(null);
 
@@ -542,7 +543,6 @@ export default function SettingsModal({
 
     try {
       await api.post('/api/auth/verify-password', { password: passwordDraft });
-      setPasswordDraft('');
       setEmailDraft('');
       setEmailFlowStep('email');
     } catch (error) {
@@ -559,7 +559,7 @@ export default function SettingsModal({
       return;
     }
     try {
-      await onUpdateAccount?.({ email: nextEmail });
+      await onUpdateAccount?.({ email: nextEmail, currentPassword: passwordDraft });
       cancelEmailFlow();
     } catch (error) {
       setEmailFlowError(error.message || 'Could not update your email.');
@@ -594,8 +594,12 @@ export default function SettingsModal({
       setPasswordResetError('Please enter your current password.');
       return;
     }
-    if (passwordResetDraft.next.length < 6) {
-      setPasswordResetError('New password must be at least 6 characters.');
+    if (passwordResetDraft.next.length < 12) {
+      setPasswordResetError('New password must be at least 12 characters.');
+      return;
+    }
+    if (passwordResetDraft.next.length > 128) {
+      setPasswordResetError('New password must be 128 characters or fewer.');
       return;
     }
     if (passwordResetDraft.next !== passwordResetDraft.confirm) {
@@ -665,6 +669,7 @@ export default function SettingsModal({
 
   const cancelDeleteAccount = () => {
     setDeleteEmail('');
+    setDeletePassword('');
     setDeleteError('');
     onChangeActiveTab?.('account');
   };
@@ -674,10 +679,14 @@ export default function SettingsModal({
       setDeleteError('Email does not match this account.');
       return;
     }
+    if (!deletePassword) {
+      setDeleteError('Please enter your current password.');
+      return;
+    }
     setIsDeletingAccount(true);
     setDeleteError('');
     try {
-      await onDeleteAccount?.(deleteEmail.trim());
+      await onDeleteAccount?.({ email: deleteEmail.trim(), currentPassword: deletePassword });
     } catch (error) {
       setDeleteError(error.message || 'Could not delete your account.');
       setIsDeletingAccount(false);
@@ -774,6 +783,8 @@ export default function SettingsModal({
             <input
               type="password"
               autoComplete={field.autoComplete}
+              minLength={field.key === 'next' ? 12 : undefined}
+              maxLength={128}
               autoFocus={field.autoFocus}
               value={passwordResetDraft[field.key]}
               onChange={(event) => {
@@ -789,7 +800,7 @@ export default function SettingsModal({
           </label>
         ))}
       </div>
-      <div className="mt-[9px] text-[12px] text-body">Use at least 6 characters.</div>
+      <div className="mt-[9px] text-[12px] text-body">Use 12 to 128 characters.</div>
       {passwordResetError && <div role="alert" className="mt-[10px] text-[13px] text-danger">{passwordResetError}</div>}
       <div className="mt-[30px] flex items-center gap-[24px]">
         <button
@@ -891,11 +902,26 @@ export default function SettingsModal({
           type="email"
           autoComplete="email"
           autoFocus
-          value={deleteEmail}
+              value={deleteEmail}
           placeholder="you@domain.com"
           onChange={(event) => { setDeleteEmail(event.target.value); setDeleteError(''); }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && emailMatches) deleteAccount();
+            if (event.key === 'Escape') cancelDeleteAccount();
+          }}
+          className="mt-[9px] h-[39px] w-full rounded-[2px] border border-edge bg-input px-[15px] text-[14px] text-heading outline-none placeholder:text-muted focus:border-edge-focus"
+        />
+        <label className="mt-[20px] block text-[14px] text-heading" htmlFor="delete-account-password">
+          Enter your current password:
+        </label>
+        <input
+          id="delete-account-password"
+          type="password"
+          autoComplete="current-password"
+          value={deletePassword}
+          onChange={(event) => { setDeletePassword(event.target.value); setDeleteError(''); }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && emailMatches && deletePassword) deleteAccount();
             if (event.key === 'Escape') cancelDeleteAccount();
           }}
           className="mt-[9px] h-[39px] w-full rounded-[2px] border border-edge bg-input px-[15px] text-[14px] text-heading outline-none placeholder:text-muted focus:border-edge-focus"
@@ -905,9 +931,9 @@ export default function SettingsModal({
           <button
             type="button"
             onClick={deleteAccount}
-            disabled={!emailMatches || isDeletingAccount}
+            disabled={!emailMatches || !deletePassword || isDeletingAccount}
             className={`h-[38px] rounded-[3px] px-[20px] text-[14px] font-bold text-white transition-colors ${
-              emailMatches && !isDeletingAccount
+              emailMatches && deletePassword && !isDeletingAccount
                 ? 'bg-danger hover:brightness-110'
                 : 'cursor-not-allowed border border-white/5 bg-white/[0.035] text-white/25 opacity-70 shadow-none'
             }`}

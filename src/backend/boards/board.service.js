@@ -1,4 +1,5 @@
 import { countChildren, getAncestorRows, getBoardNode, listBoardItems, replaceBoardItems } from './board.repository.js';
+import { db } from '../database/connection.js';
 
 const DEFAULT_BOARD_COLOR = '#dc9393';
 
@@ -20,7 +21,7 @@ const getBreadcrumbs = (boardId, userId) => {
   return crumbs;
 };
 
-export const getBoardPayload = (boardId, userId) => {
+export const getBoardPayload = db.transaction((boardId, userId) => {
   const items = listBoardItems(boardId, userId);
   const referencedBoardIds = [];
   for (const item of items) {
@@ -34,7 +35,7 @@ export const getBoardPayload = (boardId, userId) => {
     }
   }
   return { boardId, breadcrumbs: getBreadcrumbs(boardId, userId), childCounts: countChildren(referencedBoardIds, userId), items };
-};
+});
 
 export const saveBoard = (boardId, userId, items) => {
   replaceBoardItems(boardId, userId, items);

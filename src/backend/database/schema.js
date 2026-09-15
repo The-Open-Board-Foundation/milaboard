@@ -1,3 +1,21 @@
+const MIGRATION_GATES = `
+  CREATE TRIGGER IF NOT EXISTS migration_gate_board_items_insert BEFORE INSERT ON board_items WHEN ((SELECT storage_mode FROM migration_control WHERE id = 1) = 'v2' AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) OR ((SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_board_items_update BEFORE UPDATE ON board_items WHEN ((SELECT storage_mode FROM migration_control WHERE id = 1) = 'v2' AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) OR ((SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_board_items_delete BEFORE DELETE ON board_items WHEN ((SELECT storage_mode FROM migration_control WHERE id = 1) = 'v2' AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 AND EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id)) OR ((SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_users_insert BEFORE INSERT ON users WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_users_update BEFORE UPDATE ON users WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_users_delete BEFORE DELETE ON users WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_boards_insert BEFORE INSERT ON boards WHEN ((SELECT storage_mode FROM migration_control WHERE id = 1) = 'v2' AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) OR ((SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_boards_update BEFORE UPDATE ON boards WHEN ((SELECT storage_mode FROM migration_control WHERE id = 1) = 'v2' AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) OR ((SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_boards_delete BEFORE DELETE ON boards WHEN ((SELECT storage_mode FROM migration_control WHERE id = 1) = 'v2' AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 AND EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id)) OR ((SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0) BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_v2_items_insert BEFORE INSERT ON board_items_v2 WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'V2 writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_v2_items_update BEFORE UPDATE ON board_items_v2 WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'V2 writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_v2_items_delete BEFORE DELETE ON board_items_v2 WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'V2 writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_v2_boards_insert BEFORE INSERT ON boards_v2 WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'V2 writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_v2_boards_update BEFORE UPDATE ON boards_v2 WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'V2 writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_v2_boards_delete BEFORE DELETE ON boards_v2 WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'V2 writes are paused during migration.'); END;
+`;
+
 export const SCHEMA = `
   PRAGMA foreign_keys = ON;
   PRAGMA journal_mode = WAL;
@@ -19,6 +37,12 @@ export const SCHEMA = `
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS account_security_locks (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL DEFAULT 'security incident',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
   CREATE TABLE IF NOT EXISTS boards (
@@ -92,6 +116,7 @@ export const SCHEMA = `
     source_schema_version TEXT,
     backup_identity TEXT,
     operator_override INTEGER NOT NULL DEFAULT 0,
+    storage_mode TEXT NOT NULL DEFAULT 'legacy' CHECK (storage_mode IN ('legacy', 'v2')),
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
   INSERT OR IGNORE INTO migration_control (id) VALUES (1);
@@ -167,13 +192,21 @@ export const SCHEMA = `
     INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
     VALUES (OLD.user_id, 'boards', OLD.id, 'delete', json_object('id', OLD.id, 'userId', OLD.user_id, 'kind', OLD.kind, 'title', OLD.title));
   END;
-  CREATE TRIGGER IF NOT EXISTS migration_gate_board_items_insert BEFORE INSERT ON board_items WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
-  CREATE TRIGGER IF NOT EXISTS migration_gate_board_items_update BEFORE UPDATE ON board_items WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
-  CREATE TRIGGER IF NOT EXISTS migration_gate_board_items_delete BEFORE DELETE ON board_items WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
-  CREATE TRIGGER IF NOT EXISTS migration_gate_users_insert BEFORE INSERT ON users WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
-  CREATE TRIGGER IF NOT EXISTS migration_gate_users_update BEFORE UPDATE ON users WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
-  CREATE TRIGGER IF NOT EXISTS migration_gate_users_delete BEFORE DELETE ON users WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
-  CREATE TRIGGER IF NOT EXISTS migration_gate_boards_insert BEFORE INSERT ON boards WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
-  CREATE TRIGGER IF NOT EXISTS migration_gate_boards_update BEFORE UPDATE ON boards WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
-  CREATE TRIGGER IF NOT EXISTS migration_gate_boards_delete BEFORE DELETE ON boards WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  ${MIGRATION_GATES}
 `;
+
+// This is intentionally additive. Existing databases may have been created by
+// an earlier Phase 1 schema, so CREATE TABLE cannot add storage_mode to them.
+export const ensureMigrationControls = (db) => db.transaction(() => {
+  const columns = db.query('PRAGMA table_info(migration_control)').all();
+  if (!columns.some((column) => column.name === 'storage_mode')) {
+    db.exec("ALTER TABLE migration_control ADD COLUMN storage_mode TEXT NOT NULL DEFAULT 'legacy'");
+  }
+  db.query("UPDATE migration_control SET storage_mode = 'legacy' WHERE storage_mode IS NULL OR storage_mode = ''").run();
+  const invalid = db.query("SELECT storage_mode FROM migration_control WHERE storage_mode NOT IN ('legacy', 'v2')").get();
+  if (invalid) throw new Error(`Invalid migration storage mode: ${invalid.storage_mode}.`);
+  // Replace gate triggers created by older Phase 1 builds. Trigger creation
+  // uses IF NOT EXISTS, so an explicit drop is required for rule upgrades.
+  for (const name of ['board_items_insert', 'board_items_update', 'board_items_delete', 'users_insert', 'users_update', 'users_delete', 'boards_insert', 'boards_update', 'boards_delete', 'v2_items_insert', 'v2_items_update', 'v2_items_delete', 'v2_boards_insert', 'v2_boards_update', 'v2_boards_delete']) db.exec(`DROP TRIGGER IF EXISTS migration_gate_${name}`);
+  db.exec(MIGRATION_GATES);
+}).immediate();

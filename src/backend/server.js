@@ -1,4 +1,5 @@
 import { createId } from '../shared/id.js';
+import { createHash } from 'node:crypto';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../shared/domain/settings.js';
 import { validateBoardId, validateBoardItems, validateEmail, validateFirstName } from './validation.js';
 import { config } from './config.js';
@@ -9,8 +10,44 @@ import { json, jsonWithCookie } from './http/responses.js';
 import { serveStatic } from './http/staticFiles.js';
 import { getBoardPayload, saveBoard } from './boards/board.service.js';
 
-const { port, isProduction } = config;
+const { port, host, isProduction, allowRegistration, publicOrigin } = config;
 const MAX_REQUEST_BYTES = config.maxBoardRequestBytes;
+
+if (isProduction && !publicOrigin) {
+  throw new Error('MILABOARD_PUBLIC_ORIGIN is required in production.');
+}
+const parsedPublicOrigin = publicOrigin ? new URL(publicOrigin) : null;
+if (parsedPublicOrigin && (parsedPublicOrigin.protocol !== 'https:' || parsedPublicOrigin.username || parsedPublicOrigin.password || parsedPublicOrigin.pathname !== '/' || parsedPublicOrigin.search || parsedPublicOrigin.hash)) {
+  throw new Error('MILABOARD_PUBLIC_ORIGIN must be an HTTPS origin without a path or credentials.');
+}
+const configuredOrigin = parsedPublicOrigin?.origin || null;
+const configuredHost = configuredOrigin ? new URL(configuredOrigin).host : null;
+const mutatingMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const requestIsAllowed = (request, url) => {
+  const requestHost = request.headers.get('host');
+  if (isProduction && requestHost !== configuredHost) return false;
+  if (!isProduction) {
+    if (configuredHost) {
+      if (requestHost !== configuredHost) return false;
+    } else {
+      try {
+        const requestUrl = new URL(request.url);
+        if (!['localhost', '127.0.0.1', '[::1]'].includes(requestUrl.hostname) || ![String(port), '5173'].includes(requestUrl.port || String(port))) return false;
+      } catch { return false; }
+    }
+  }
+  if (!mutatingMethods.has(request.method) || !url.pathname.startsWith('/api/')) return true;
+  const origin = request.headers.get('origin');
+  const fetchSite = request.headers.get('sec-fetch-site');
+  if (isProduction) {
+    if (origin && origin !== configuredOrigin) return false;
+  } else if (origin) {
+    const allowedOrigins = new Set([`http://${requestHost}`, `http://localhost:${port}`, `http://127.0.0.1:${port}`, 'http://localhost:5173', 'http://127.0.0.1:5173']);
+    if (!allowedOrigins.has(origin)) return false;
+  }
+  if (fetchSite && !['same-origin', 'none'].includes(fetchSite)) return false;
+  return true;
+};
 
 // Expired sessions are only filtered at read time, so purge them here (and on
 // every new session) to keep rows from accumulating forever.
@@ -54,8 +91,9 @@ const clearSessionCookie = () =>
 const createSession = (userId) => {
   purgeExpiredSessions();
   const token = crypto.randomUUID();
+  const tokenHash = createHash('sha256').update(token).digest('hex');
   const expires = sessionExpiryDate();
-  db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires.toISOString());
+  db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(tokenHash, userId, expires.toISOString());
   return { token, cookie: makeSessionCookie(token, expires) };
 };
 
@@ -67,6 +105,7 @@ const getSessionUser = (request) => {
   const cookies = parseCookies(request.headers.get('cookie'));
   const token = cookies['session'];
   if (!token) return null;
+  const tokenHash = createHash('sha256').update(token).digest('hex');
 
   const row = db
     .query(`
@@ -74,9 +113,10 @@ const getSessionUser = (request) => {
       FROM sessions s
       JOIN users u ON u.id = s.user_id
       WHERE s.id = ? AND datetime(s.expires_at) > datetime('now')
+        AND NOT EXISTS (SELECT 1 FROM account_security_locks l WHERE l.user_id = s.user_id)
       LIMIT 1
     `)
-    .get(token);
+    .get(tokenHash);
 
   return row || null;
 };
@@ -95,6 +135,7 @@ const isRateLimited = (key) => {
     }
   }
   const hits = (authAttempts.get(key) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  if (authAttempts.size >= 10_000 && !authAttempts.has(key)) authAttempts.delete(authAttempts.keys().next().value);
   if (hits.length >= RATE_LIMIT_MAX_ATTEMPTS) {
     authAttempts.set(key, hits);
     return true;
@@ -105,6 +146,11 @@ const isRateLimited = (key) => {
 };
 
 const clearRateLimit = (key) => authAttempts.delete(key);
+const boundedString = (value, max = 128) => typeof value === 'string' && value.length <= max ? value : null;
+const verifyPassword = async (userId, password) => {
+  const account = db.query('SELECT password_hash FROM users WHERE id = ? LIMIT 1').get(userId);
+  return account && typeof password === 'string' && await Bun.password.verify(password, account.password_hash);
+};
 
 // ---------------------------------------------------------------------------
 // Board helpers
@@ -118,10 +164,15 @@ const normalizeBoardId = (value, homeBoardId) => {
   return id;
 };
 
-// board_items predates the users table relationship and therefore has no
-// foreign-key cascade. Keep all account cleanup in one atomic transaction.
+const isV2Storage = () => db.query('SELECT storage_mode FROM migration_control WHERE id = 1').get()?.storage_mode === 'v2';
+
+// Account deletion also clears the retained legacy rows through foreign keys.
+// Keep all account cleanup in one atomic transaction.
 const deleteAccountData = db.transaction((userId) => {
-  db.query('DELETE FROM board_items WHERE user_id = ?').run(userId);
+  const v2 = isV2Storage();
+  if (!v2) db.query('DELETE FROM board_items WHERE user_id = ?').run(userId);
+  if (v2) db.query('DELETE FROM boards_v2 WHERE owner_user_id = ?').run(userId);
+  db.query('DELETE FROM board_id_map WHERE user_id = ?').run(userId);
   db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
   db.query('DELETE FROM users WHERE id = ?').run(userId);
 });
@@ -132,8 +183,12 @@ const deleteAccountData = db.transaction((userId) => {
 
 Bun.serve({
   port,
+  hostname: host,
+  maxRequestBodySize: MAX_REQUEST_BYTES,
   async fetch(request, server) {
     const url = new URL(request.url);
+
+    if (!requestIsAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
 
     // ── Health ──────────────────────────────────────────────────────────────
     if (url.pathname === '/api/health') {
@@ -147,45 +202,17 @@ Bun.serve({
     if (url.pathname === '/api/config') {
       return json({
         appName: 'Milaboard',
-        selfHosted: true
+        selfHosted: true,
+        allowRegistration
       });
     }
 
-    // Fetch link metadata on the server so the browser can preview pages that
-    // do not expose CORS headers. This is intentionally limited to public web
-    // URLs and a small response body to avoid turning the endpoint into a proxy.
+    // Server-side fetching is disabled. A user-controlled URL cannot be made
+    // into an SSRF primitive, including through redirects or DNS rebinding.
     if (url.pathname === '/api/link-preview' && request.method === 'POST') {
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
-      const parsed = await readJson(request);
-      if (parsed.error) return json({ error: parsed.error }, parsed.status);
-      let target;
-      try {
-        target = new URL(String(parsed.body?.url || '').trim());
-        if (!['http:', 'https:'].includes(target.protocol)) throw new Error();
-        if (['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(target.hostname) || target.hostname.endsWith('.local')) throw new Error();
-      } catch {
-        return json({ error: 'Only public HTTP and HTTPS links can be previewed.' }, 400);
-      }
-
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 7_000);
-        const response = await fetch(target, { signal: controller.signal, headers: { 'User-Agent': 'Milaboard Link Preview/1.0', Accept: 'text/html,application/xhtml+xml' }, redirect: 'follow' });
-        clearTimeout(timeout);
-        const body = (await response.text()).slice(0, 1_000_000);
-        const readMeta = (property) => {
-          const match = body.match(new RegExp(`<meta[^>]+(?:property|name)=["']${property}["'][^>]+content=["']([^"']*)["']`, 'i')) || body.match(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${property}["']`, 'i'));
-          return match?.[1]?.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() || '';
-        };
-        const title = readMeta('og:title') || body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, ' ').trim() || target.hostname;
-        const description = readMeta('og:description') || readMeta('description');
-        const image = readMeta('og:image');
-        const icon = readMeta('og:logo') || new URL('/favicon.ico', target).href;
-        return json({ title, description, image, icon, siteName: readMeta('og:site_name') || target.hostname.replace(/^www\./, '') });
-      } catch {
-        return json({ error: 'The link could not be previewed.' }, 502);
-      }
+      return json({ error: 'Link previews are disabled on this server.' }, 403);
     }
 
     // ── Auth routes ─────────────────────────────────────────────────────────
@@ -229,14 +256,24 @@ Bun.serve({
       if (!user) return json({ error: 'Unauthorized' }, 401);
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
-      const firstName = String(parsed.body?.firstName ?? user.first_name).trim();
-      const lastName = String(parsed.body?.lastName ?? user.last_name ?? '').trim();
-      const email = String(parsed.body?.email ?? user.email).trim().toLowerCase();
+      const firstNameValue = parsed.body?.firstName ?? user.first_name;
+      const lastNameValue = parsed.body?.lastName ?? user.last_name ?? '';
+      const emailValue = parsed.body?.email ?? user.email;
+      if (boundedString(firstNameValue, 50) === null || boundedString(lastNameValue, 50) === null || boundedString(emailValue, 254) === null) return json({ error: 'Invalid profile fields.' }, 400);
+      const firstName = firstNameValue.trim();
+      const lastName = lastNameValue.trim();
+      const email = emailValue.trim().toLowerCase();
       const firstNameError = validateFirstName(firstName);
       if (firstNameError) return json({ error: firstNameError }, 400);
       if (lastName.length > 50) return json({ error: 'Last name must be 50 characters or fewer.' }, 400);
       const emailError = validateEmail(email);
       if (emailError) return json({ error: emailError }, 400);
+      if (email !== String(user.email).trim().toLowerCase()) {
+        const currentPassword = parsed.body?.currentPassword;
+        const rateLimitKey = `change-email:${user.user_id}`;
+        if (isRateLimited(rateLimitKey)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+        if (!boundedString(currentPassword) || !currentPassword || !await verifyPassword(user.user_id, currentPassword)) return json({ error: 'Current password is incorrect.' }, 401);
+      }
       const existing = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ? LIMIT 1').get(email, user.user_id);
       if (existing) return json({ error: 'An account with this email already exists.' }, 409);
       db.query('UPDATE users SET first_name = ?, last_name = ?, email = ? WHERE id = ?')
@@ -252,11 +289,11 @@ Bun.serve({
 
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
-      const currentPassword = String(parsed.body?.currentPassword || '');
-      const newPassword = String(parsed.body?.newPassword || '');
+      const currentPassword = boundedString(parsed.body?.currentPassword) || '';
+      const newPassword = boundedString(parsed.body?.newPassword) || '';
       if (!currentPassword) return json({ error: 'Current password is required.' }, 400);
       if (currentPassword.length > 128) return json({ error: 'Current password is invalid.' }, 400);
-      if (newPassword.length < 6) return json({ error: 'New password must be at least 6 characters.' }, 400);
+      if (newPassword.length < 12) return json({ error: 'New password must be at least 12 characters.' }, 400);
       if (newPassword.length > 128) return json({ error: 'New password must be 128 characters or fewer.' }, 400);
       if (currentPassword === newPassword) return json({ error: 'New password must be different from your current password.' }, 400);
 
@@ -269,10 +306,13 @@ Bun.serve({
       const valid = await Bun.password.verify(currentPassword, account.password_hash);
       if (!valid) return json({ error: 'Current password is incorrect.' }, 401);
 
-      const passwordHash = await Bun.password.hash(newPassword, { algorithm: 'bcrypt', cost: 10 });
-      db.query('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, sessionUser.user_id);
+      const passwordHash = await Bun.password.hash(newPassword, { algorithm: 'argon2id' });
       const currentSessionId = parseCookies(request.headers.get('cookie')).session;
-      db.query('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(sessionUser.user_id, currentSessionId);
+      const currentSessionHash = currentSessionId ? createHash('sha256').update(currentSessionId).digest('hex') : '';
+      db.transaction(() => {
+        db.query('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, sessionUser.user_id);
+        db.query('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(sessionUser.user_id, currentSessionHash);
+      }).immediate();
       clearRateLimit(rateLimitKey);
       return json({ ok: true });
     }
@@ -285,7 +325,7 @@ Bun.serve({
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const body = parsed.body;
-      const password = body?.password || '';
+      const password = boundedString(body?.password) || '';
       if (!password) {
         return json({ error: 'Password is required.' }, 400);
       }
@@ -304,8 +344,6 @@ Bun.serve({
         return json({ error: 'Incorrect password.' }, 401);
       }
 
-      clearRateLimit(rateLimitKey);
-
       return json({ ok: true });
     }
 
@@ -317,7 +355,8 @@ Bun.serve({
 
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
-      const email = String(parsed.body?.email || '').trim().toLowerCase();
+      const email = boundedString(parsed.body?.email, 254)?.trim().toLowerCase() || '';
+      const currentPassword = boundedString(parsed.body?.currentPassword) || '';
       if (!email) return json({ error: 'Email is required.' }, 400);
 
       const rateLimitKey = `delete-account:${sessionUser.user_id}`;
@@ -328,14 +367,16 @@ Bun.serve({
       if (email !== String(sessionUser.email).trim().toLowerCase()) {
         return json({ error: 'Email does not match this account.' }, 400);
       }
+      if (!currentPassword || !await verifyPassword(sessionUser.user_id, currentPassword)) return json({ error: 'Current password is incorrect.' }, 401);
 
       clearRateLimit(rateLimitKey);
-      deleteAccountData(sessionUser.user_id);
+      deleteAccountData.immediate(sessionUser.user_id);
       return jsonWithCookie({ ok: true }, clearSessionCookie());
     }
 
     // POST /api/auth/register
     if (url.pathname === '/api/auth/register' && request.method === 'POST') {
+      if (!allowRegistration) return json({ error: 'Registration is disabled.' }, 403);
       const rateLimitKey = `register:${server.requestIP(request)?.address || 'unknown'}`;
       if (isRateLimited(rateLimitKey)) {
         return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
@@ -343,10 +384,10 @@ Bun.serve({
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const body = parsed.body;
-      const email = (body?.email || '').trim().toLowerCase();
-      const firstName = (body?.firstName || '').trim();
-      const lastName = (body?.lastName || '').trim();
-      const password = body?.password || '';
+      const email = boundedString(body?.email, 254)?.trim().toLowerCase() || '';
+      const firstName = boundedString(body?.firstName, 50)?.trim() || '';
+      const lastName = boundedString(body?.lastName, 50)?.trim() || '';
+      const password = boundedString(body?.password) || '';
 
       const emailError = validateEmail(email);
       if (emailError) return json({ error: emailError }, 400);
@@ -354,8 +395,8 @@ Bun.serve({
       if (firstNameError) return json({ error: firstNameError }, 400);
       if (lastName.length > 50) return json({ error: 'Last name must be 50 characters or fewer.' }, 400);
       if (!password) return json({ error: 'Password is required.' }, 400);
-      if (password.length < 6) {
-        return json({ error: 'Password must be at least 6 characters.' }, 400);
+      if (password.length < 12) {
+        return json({ error: 'Password must be at least 12 characters.' }, 400);
       }
 
       const existing = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
@@ -363,22 +404,23 @@ Bun.serve({
         return json({ error: 'An account with this email already exists.' }, 409);
       }
 
-      const hash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 10 });
+      const hash = await Bun.password.hash(password, { algorithm: 'argon2id' });
       const userId = crypto.randomUUID();
       const homeBoardId = createId();
       db.transaction(() => {
+        const v2 = isV2Storage();
         db.query('INSERT INTO users (id, email, first_name, last_name, password_hash, home_board_id) VALUES (?, ?, ?, ?, ?, ?)').run(userId, email, firstName, lastName || null, hash, homeBoardId);
-        const insertBoard = db.query('INSERT INTO boards (id, user_id, kind, title) VALUES (?, ?, ?, ?)');
-        insertBoard.run('home', userId, 'home', 'Home');
-        insertBoard.run('unsorted', userId, 'unsorted', 'Unsorted');
-      })();
-
-      // Claim any un-owned board items (migration for existing data)
-      db.query(`UPDATE board_items SET user_id = ? WHERE user_id IS NULL`).run(userId);
+        if (v2) {
+          db.query("INSERT INTO boards_v2 (id, owner_user_id, kind, title) VALUES (?, ?, 'home', 'Home'), (?, ?, 'unsorted', 'Unsorted')").run(homeBoardId, userId, `${userId}:unsorted`, userId);
+          db.query("INSERT INTO board_id_map (user_id, legacy_kind, legacy_id, new_id) VALUES (?, 'board', 'home', ?), (?, 'board', 'unsorted', ?)").run(userId, homeBoardId, userId, `${userId}:unsorted`);
+        } else {
+          const insertBoard = db.query('INSERT INTO boards (id, user_id, kind, title) VALUES (?, ?, ?, ?)');
+          insertBoard.run('home', userId, 'home', 'Home');
+          insertBoard.run('unsorted', userId, 'unsorted', 'Unsorted');
+        }
+      }).immediate();
 
       const { cookie } = createSession(userId);
-      clearRateLimit(rateLimitKey);
-
       return jsonWithCookie({ ok: true, username: firstName, firstName, lastName, email, settings: structuredClone(DEFAULT_SETTINGS), homeBoardId }, cookie, 201);
     }
 
@@ -391,15 +433,15 @@ Bun.serve({
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const body = parsed.body;
-      const email = (body?.email || '').trim().toLowerCase();
-      const password = body?.password || '';
+      const email = boundedString(body?.email, 254)?.trim().toLowerCase() || '';
+      const password = boundedString(body?.password) || '';
 
       const emailError = validateEmail(email);
       if (emailError) return json({ error: emailError }, 400);
       if (!password) return json({ error: 'Password is required.' }, 400);
 
       const user = db
-        .query('SELECT id, email, first_name, last_name, password_hash, home_board_id, settings_json FROM users WHERE email = ? COLLATE NOCASE LIMIT 1')
+        .query('SELECT id, email, first_name, last_name, password_hash, home_board_id, settings_json FROM users WHERE email = ? COLLATE NOCASE AND NOT EXISTS (SELECT 1 FROM account_security_locks l WHERE l.user_id = users.id) LIMIT 1')
         .get(email);
 
       if (!user) {
@@ -412,8 +454,6 @@ Bun.serve({
       }
 
       const { cookie } = createSession(user.id);
-      clearRateLimit(rateLimitKey);
-
       return jsonWithCookie({
         ok: true,
         username: user.first_name,
@@ -430,7 +470,7 @@ Bun.serve({
       const cookies = parseCookies(request.headers.get('cookie'));
       const token = cookies['session'];
       if (token) {
-        db.query('DELETE FROM sessions WHERE id = ?').run(token);
+        db.query('DELETE FROM sessions WHERE id = ?').run(createHash('sha256').update(token).digest('hex'));
       }
       return jsonWithCookie({ ok: true }, clearSessionCookie());
     }
@@ -475,6 +515,10 @@ Bun.serve({
     if (url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
 
     return serveStatic(url.pathname);
+  },
+  error(error) {
+    console.error(error);
+    return json({ error: 'Internal server error.' }, 500);
   }
 });
 

@@ -45,6 +45,12 @@ const authSpinner = (
 
 export default function App() {
   const { authState, setAuthState, logout } = useAuth();
+  const [registrationAllowed, setRegistrationAllowed] = useState(null);
+  useEffect(() => {
+    api.get('/api/config').then((config) => {
+      setRegistrationAllowed(config?.allowRegistration === true);
+    }).catch(() => setRegistrationAllowed(false));
+  }, []);
   const [unauthPath, setUnauthPath] = useState(window.location.pathname);
   const handleUnauthorized = useCallback(() => setAuthState(false), [setAuthState]);
   const { settings, saveSettings } = useServerSettings(authState, handleUnauthorized);
@@ -66,8 +72,8 @@ export default function App() {
     setAuthState((current) => ({ ...current, ...profile }));
     return profile;
   }, [setAuthState]);
-  const deleteAccount = useCallback(async (email) => {
-    await api.delete('/api/account', { email });
+  const deleteAccount = useCallback(async ({ email, currentPassword }) => {
+    await api.delete('/api/account', { email, currentPassword });
     // Reloading discards all in-memory board/settings state after the server
     // has removed the account and cleared its session cookie.
     window.location.href = '/';
@@ -672,6 +678,7 @@ export default function App() {
   }
 
   if (authState === false) {
+    if (registrationAllowed === null) return authSpinner;
     return (
       <Suspense fallback={authSpinner}>
         {unauthPath === '/' ? (
@@ -682,7 +689,7 @@ export default function App() {
             }}
           />
         ) : (
-          <LoginPage onLogin={(user) => setAuthState(user)} />
+          <LoginPage registrationAllowed={registrationAllowed} onLogin={(user) => setAuthState(user)} />
         )}
       </Suspense>
     );

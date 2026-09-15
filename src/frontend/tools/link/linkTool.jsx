@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link2 } from 'lucide-react';
 
-import { api } from '../../lib/api.js';
-
 import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
 
 const LinkPreview = ({ item, ctx }) => {
@@ -27,23 +25,19 @@ const LinkPreview = ({ item, ctx }) => {
 
     setError('');
     setIsLoading(true);
-    try {
-      const preview = await api.post('/api/link-preview', { url });
-      updateItemData(item.id, {
-        ...item.data,
-        url,
-        ...preview,
-        previewFetchedAt: Date.now()
-      });
-      setIsEditing(false);
-    } catch (requestError) {
-      // A link remains useful even when its remote page does not expose metadata.
-      updateItemData(item.id, { ...item.data, url, title: parsed.hostname, description: '', previewFetchedAt: Date.now() });
-      setError(requestError.message || 'Could not load a preview.');
-      setIsEditing(false);
-    } finally {
-      setIsLoading(false);
-    }
+    // Do not proxy arbitrary URLs through the server. This keeps link cards
+    // from turning into a server-side request forgery primitive.
+    updateItemData(item.id, {
+      ...item.data,
+      url,
+      title: parsed.hostname.replace(/^www\./, ''),
+      description: '',
+      image: '',
+      icon: '',
+      siteName: parsed.hostname.replace(/^www\./, '')
+    });
+    setIsEditing(false);
+    setIsLoading(false);
   };
 
   useEffect(() => {
@@ -90,12 +84,32 @@ const LinkPreview = ({ item, ctx }) => {
     );
   }
 
-  const hostname = (() => { try { return new URL(item.data.url).hostname.replace(/^www\./, ''); } catch { return ''; } })();
+  const parsedItemUrl = (() => {
+    try {
+      const candidate = new URL(item.data.url);
+      return ['http:', 'https:'].includes(candidate.protocol) ? candidate : null;
+    } catch {
+      return null;
+    }
+  })();
+  const safeUrl = parsedItemUrl?.href || '';
+  const hostname = parsedItemUrl?.hostname.replace(/^www\./, '') || '';
+  const safeAssetUrl = (value) => {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    try {
+      const candidate = new URL(String(value || ''), window.location.origin);
+      return ['http:', 'https:'].includes(candidate.protocol) ? candidate.href : '';
+    } catch {
+      return '';
+    }
+  };
+  const imageUrl = safeAssetUrl(item.data.image);
+  const iconUrl = safeAssetUrl(item.data.icon);
   const siteName = item.data.siteName || hostname;
   return (
     <div className={`relative group overflow-hidden border shadow-sm ${isSelected ? 'border-white shadow-lg' : ''}`} style={{ width: item.data.width, minHeight: item.data.height, backgroundColor: 'var(--mila-card-bg)', borderColor: isSelected ? undefined : 'var(--mila-card-border)' }}>
       <a
-        href={item.data.url}
+        href={safeUrl || undefined}
         target="_blank"
         rel="noreferrer"
         className="block"
@@ -103,14 +117,14 @@ const LinkPreview = ({ item, ctx }) => {
         // dragged. The browser still opens the URL only on a real click.
         onClick={(event) => event.stopPropagation()}
       >
-        {item.data.image ? (
-          <img src={item.data.image} alt="" className="block h-[148px] w-full object-cover bg-white" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+        {imageUrl ? (
+          <img src={imageUrl} alt="" className="block h-[148px] w-full object-cover bg-white" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
         ) : (
           <div className="flex h-[92px] items-center justify-center bg-white text-4xl font-bold text-red-500"><Link2 size={42} /></div>
         )}
         <div className="px-4 py-3" style={{ backgroundColor: 'var(--mila-card-bg)' }}>
           <div className="mb-1 flex items-center gap-2 truncate text-[11px]" style={{ color: 'var(--mila-card-placeholder)' }}>
-            {item.data.icon ? <img src={item.data.icon} alt="" className="h-3 w-3" /> : <Link2 size={12} />}
+            {iconUrl ? <img src={iconUrl} alt="" className="h-3 w-3" /> : <Link2 size={12} />}
             <span className="truncate">{siteName}</span>
           </div>
           <div className="truncate text-sm font-semibold text-orange-400">{item.data.title || hostname}</div>
