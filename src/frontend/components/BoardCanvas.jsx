@@ -40,6 +40,7 @@ export default function BoardCanvas({
   boardBackgroundColor,
   cursorMode,
   selectedIdSet,
+  nestedSelection,
   editingItemId,
   dropTargetColumnId,
   draggedIds,
@@ -63,6 +64,8 @@ export default function BoardCanvas({
   onContextMenu,
   onItemPointerDown,
   onShowContextMenu,
+  onShowCardContextMenu,
+  setNestedSelection,
   setEditingItem,
   setDrawingMode,
   updateItemData,
@@ -164,6 +167,9 @@ export default function BoardCanvas({
       childCounts={childCounts}
       boardRef={boardRef}
       transform={transform}
+      onShowCardContextMenu={onShowCardContextMenu}
+      setNestedSelection={setNestedSelection}
+      nestedSelection={nestedSelection}
       itemById={item.type === 'arrow' ? itemById : EMPTY_ITEM_MAP}
       onItemPointerDown={onItemPointerDown}
       onShowContextMenu={onShowContextMenu}

@@ -26,6 +26,7 @@ export function usePointerInteractions({
   setItems,
   selectedItemIds,
   setSelectedItemIds,
+  setNestedSelection,
   setSelectionBox,
   transform,
   setTransform,
@@ -144,10 +145,11 @@ export function usePointerInteractions({
     if (selectedItemIds.length > 0) setSelectedItemIds([]);
     setEditingItemId(null);
     if (contextMenuVisible) closeContextMenu();
+    setNestedSelection?.(null);
 
     setSelectionBox({ startX: worldX, startY: worldY, endX: worldX, endY: worldY });
     dragState.current = { type: 'marquee', startX: worldX, startY: worldY };
-  }, [toWorld, setSelectedItemIds, setEditingItemId, closeContextMenu, setSelectionBox, setCursorMode, liveStrokeRef, livePointsRef]);
+  }, [toWorld, setSelectedItemIds, setNestedSelection, setEditingItemId, closeContextMenu, setSelectionBox, setCursorMode, liveStrokeRef, livePointsRef]);
 
   const handleItemPointerDown = useCallback((e, item) => {
     const { drawingMode, contextMenuVisible, items } = latest.current;
@@ -158,6 +160,7 @@ export function usePointerInteractions({
     e.preventDefault();
     e.stopPropagation();
     if (contextMenuVisible) closeContextMenu();
+    setNestedSelection?.(null);
 
     let dragIds = latest.current.selectedItemIds;
     if (e.shiftKey) {
@@ -192,7 +195,7 @@ export function usePointerInteractions({
       items: draggedItemsData,
       hasDuplicated: false
     };
-  }, [closeContextMenu, setSelectedItemIds, getItemSize]);
+  }, [closeContextMenu, setSelectedItemIds, setNestedSelection, getItemSize]);
 
   // Picking up a card inside a column: becomes a real drag once the pointer moves
   const handleCardPointerDown = useCallback((e, containerItem, card, draggedPart) => {
@@ -302,6 +305,7 @@ export function usePointerInteractions({
       // Small threshold so a click (to edit) doesn't yank the card out
       if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < 6) return;
       const card = activeDrag.card;
+      setNestedSelection?.(null);
       const isTodoTask = activeDrag.containerType === 'todo' || activeDrag.cardItem?.type === 'todo';
       const type = isTodoTask ? 'todo' : (card.type || 'note');
       const sourceContainer = latest.current.itemById.get(activeDrag.containerId);
@@ -538,7 +542,7 @@ export function usePointerInteractions({
         return prev;
       });
     }
-  }, [toWorld, getItemSize, findItemAt, showTodoDropIndicator, setItems, setSelectedItemIds, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId]);
+  }, [toWorld, getItemSize, findItemAt, showTodoDropIndicator, setItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId]);
 
   const handlePointerMove = useCallback((e) => {
     const activeDrag = dragState.current;

@@ -7,6 +7,7 @@ export function useBoardKeyboardShortcuts({
   stateRef,
   clipboardRef,
   deleteItems,
+  deleteNestedCard,
   setItems,
   setSelectedItemIds,
   setEditingItemId,
@@ -28,12 +29,19 @@ export function useBoardKeyboardShortcuts({
       const {
         items,
         selectedItemIds,
+        nestedSelection,
         gridSize,
         editingItemId
       } = stateRef.current;
       const selectedSet = new Set(selectedItemIds);
 
       if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (nestedSelection) {
+          event.preventDefault();
+          deleteNestedCard(nestedSelection);
+          closeContextMenu();
+          return;
+        }
         deleteItems(selectedItemIds);
         closeContextMenu();
       }
@@ -91,7 +99,7 @@ export function useBoardKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [clipboardRef, closeContextMenu, deleteItems, redo, setEditingItemId, setItems, setSelectedItemIds, stateRef, undo]);
+  }, [clipboardRef, closeContextMenu, deleteItems, deleteNestedCard, redo, setEditingItemId, setItems, setSelectedItemIds, stateRef, undo]);
 }
 
 const cloneOffsetItem = (item, offset) => ({

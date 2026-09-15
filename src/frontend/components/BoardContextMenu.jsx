@@ -197,21 +197,28 @@ export default function BoardContextMenu({
   onCreateShortcut
 }) {
   const isBoardItemMenu = contextMenu.itemId && (contextItem?.type === 'board' || contextItem?.type === 'shortcut');
-  const menuWidth = isBoardItemMenu ? 256 : (contextMenu.itemId ? 260 : 239);
-  const menuHeight = isBoardItemMenu ? 480 : (contextMenu.itemId ? 260 : 330);
+  const isNestedMenu = Boolean(contextMenu.columnId);
+  const menuWidth = isNestedMenu ? 180 : (isBoardItemMenu ? 256 : (contextMenu.itemId ? 260 : 239));
+  const menuHeight = isNestedMenu ? 40 : (isBoardItemMenu ? 480 : (contextMenu.itemId ? 260 : 330));
 
   return (
     <>
       <div className="fixed inset-0 z-40" onPointerDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
       <div
-        className={contextMenu.itemId && !isBoardItemMenu ? 'fixed z-50 bg-menu border border-menu-border rounded-lg shadow-xl py-1 min-w-[160px] text-sm text-menu-text' : 'fixed z-50 text-white'}
+        className={isNestedMenu ? 'fixed z-50 text-white' : (contextMenu.itemId && !isBoardItemMenu ? 'fixed z-50 bg-menu border border-menu-border rounded-lg shadow-xl py-1 min-w-[160px] text-sm text-menu-text' : 'fixed z-50 text-white')}
         style={{
           left: Math.min(contextMenu.x, window.innerWidth - menuWidth - 8),
           top: Math.min(contextMenu.y, window.innerHeight - menuHeight - 8)
         }}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        {isBoardItemMenu ? (
+        {contextMenu.columnId ? (
+          <div className="w-[180px] rounded-[2px] py-[5px] text-[14px]" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', borderWidth: 1, borderStyle: 'solid', color: 'var(--mila-ctx-text)', boxShadow: '0 12px 28px rgba(0,0,0,0.45)' }}>
+            <button className="flex h-[28px] w-full items-center px-[16px] text-left text-red-600 dark:text-red-400" {...ctxRowHover} onClick={onDelete}>
+              <Trash2 size={15} className="mr-2" /> Delete
+            </button>
+          </div>
+        ) : isBoardItemMenu ? (
           <BoardNodeMenu
             contextItem={contextItem}
             userSettings={userSettings}

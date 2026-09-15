@@ -85,6 +85,7 @@ export default function App() {
 
   // Selection & Interaction States
   const [selectedItemIds, setSelectedItemIds] = useState([]);
+  const [nestedSelection, setNestedSelection] = useState(null); // { columnId, cardId }
   const [selectionBox, setSelectionBox] = useState(null); // Marquee Box
   const [editingItemId, setEditingItemId] = useState(null);
 
@@ -93,7 +94,7 @@ export default function App() {
   const [brushSettings, setBrushSettings] = useState({ color: '#334155', size: 4 });
 
   const [cursorMode, setCursorMode] = useState('auto'); // auto, grabbing, nwse-resize, crosshair
-  const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, itemId: null });
+  const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, itemId: null, columnId: null });
   const [isMoreToolbarOpen, setIsMoreToolbarOpen] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -101,7 +102,7 @@ export default function App() {
   // Settings States
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => Boolean(getSettingsTabFromPath()));
   const [settingsTab, setSettingsTab] = useState(() => getSettingsTabFromPath() || 'account');
-  const closeContextMenu = useCallback(() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null }), []);
+  const closeContextMenu = useCallback(() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null, columnId: null }), []);
 
   // Refs
   const dragState = useRef(null); // active pointer interaction (also read by autosave)
@@ -128,7 +129,8 @@ export default function App() {
     onBoardWillLoad: useCallback(() => {
       setSelectedItemIds([]);
       setEditingItemId(null);
-      setContextMenu({ visible: false, x: 0, y: 0, itemId: null });
+      setNestedSelection(null);
+      setContextMenu({ visible: false, x: 0, y: 0, itemId: null, columnId: null });
       resetViewport();
     }, [resetViewport])
   });
@@ -168,7 +170,7 @@ export default function App() {
   }, [canvasSettings.snapToGrid, gridSize]);
 
   // Live mirror for identity-stable callbacks (global hotkeys, openBoard)
-  stateRef.current = { items, selectedItemIds, drawingMode, gridSize, breadcrumbs, homeBoardId, editingItemId };
+  stateRef.current = { items, selectedItemIds, nestedSelection, drawingMode, gridSize, breadcrumbs, homeBoardId, editingItemId };
 
   // O(1) selection lookups for the render path
   const selectedIdSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
@@ -195,6 +197,22 @@ export default function App() {
     setItems(prev => removeItems(prev, ids));
     setSelectedItemIds([]);
   }, [setItems]);
+
+  const deleteNestedCard = useCallback((target = stateRef.current.nestedSelection) => {
+    if (!target) return;
+    setItems(prev => prev.map(item => item.id === target.columnId
+      ? { ...item, data: { ...item.data, cards: (item.data.cards || []).filter(card => card.id !== target.cardId) } }
+      : item));
+    setNestedSelection(null);
+    setSelectedItemIds([]);
+  }, [setItems]);
+
+  const showCardContextMenu = useCallback((e, column, card) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setNestedSelection({ columnId: column.id, cardId: card.id });
+    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: card.id, columnId: column.id });
+  }, []);
 
   // Moves the given board items into the unsorted area (arrows are positional
   // links, so they stay behind and get cleaned up if left dangling).
@@ -238,6 +256,7 @@ export default function App() {
     deleteItems,
     setItems,
     setSelectedItemIds,
+    deleteNestedCard,
     setEditingItemId,
     closeContextMenu,
     undo: handleUndo,
@@ -434,6 +453,7 @@ export default function App() {
     setItems,
     selectedItemIds,
     setSelectedItemIds,
+    setNestedSelection,
     setSelectionBox,
     transform,
     setTransform,
@@ -461,8 +481,9 @@ export default function App() {
   const showItemContextMenu = useCallback((e, item, isSelected) => {
     e.preventDefault();
     e.stopPropagation();
+    setNestedSelection(null);
     if (!isSelected) setSelectedItemIds([item.id]);
-    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: item.id });
+    setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: item.id, columnId: null });
   }, []);
 
   // --- CONTEXT MENU ACTIONS ---
@@ -633,7 +654,11 @@ export default function App() {
     });
   };
 
-  const contextItem = contextMenu.itemId ? items.find(item => item.id === contextMenu.itemId) : null;
+  const contextItem = contextMenu.itemId
+    ? (contextMenu.columnId
+      ? items.find(item => item.id === contextMenu.columnId)?.data?.cards?.find(card => card.id === contextMenu.itemId)
+      : items.find(item => item.id === contextMenu.itemId))
+    : null;
 
   // Items being click-dragged float above column cards so the drop target stays visible
   const draggedIds = dragState.current?.type === 'drag'
@@ -759,6 +784,7 @@ export default function App() {
           boardBackgroundColor={boardBackgroundColor}
           cursorMode={cursorMode}
           selectedIdSet={selectedIdSet}
+          nestedSelection={nestedSelection}
           editingItemId={editingItemId}
           dropTargetColumnId={dropTargetColumnId}
           draggedIds={draggedIds}
@@ -785,9 +811,16 @@ export default function App() {
           onDragLeave={() => setDropTargetColumnId(null)}
           onDrop={handleDrop}
           onDoubleClick={handleDoubleClick}
-          onContextMenu={(e) => { e.preventDefault(); !drawingMode && setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null }); }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            if (drawingMode) return;
+            setNestedSelection(null);
+            setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null, columnId: null });
+          }}
           onItemPointerDown={handleItemPointerDown}
           onShowContextMenu={showItemContextMenu}
+          onShowCardContextMenu={showCardContextMenu}
+          setNestedSelection={setNestedSelection}
           setEditingItem={setEditingItemId}
           setDrawingMode={setDrawingMode}
           updateItemData={updateItemData}
@@ -830,7 +863,9 @@ export default function App() {
           onSendToFront={sendSelectionToFront}
           onSendToBack={sendSelectionToBack}
           onDuplicate={duplicateSelection}
-          onDelete={deleteSelection}
+          onDelete={contextMenu.columnId
+            ? () => { deleteNestedCard({ columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
+            : deleteSelection}
           onSelectAll={selectAllItems}
           onCreateItem={createFromContextMenu}
           onSetBoardBackground={setBoardBackgroundColor}

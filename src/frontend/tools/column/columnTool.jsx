@@ -4,12 +4,15 @@ import { Rows3 } from 'lucide-react';
 import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
 
 const ColumnCard = ({ item, ctx }) => {
-  const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart } = ctx;
+  const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection } = ctx;
   const rootRef = useRef(null);
   const cardRefs = useRef(new Map());
   const [editingCardId, setEditingCardId] = useState(null);
-  const [selectedCardId, setSelectedCardId] = useState(null);
   const cards = item.data.cards || [];
+
+  useEffect(() => {
+    if (editingCardId && !cards.some(card => card.id === editingCardId)) setEditingCardId(null);
+  }, [cards, editingCardId]);
 
   // Column height is content-driven; keep item.data.height in sync with the
   // rendered size so marquee selection, arrows and drop hit-tests stay accurate.
@@ -56,7 +59,7 @@ const ColumnCard = ({ item, ctx }) => {
     };
     const cardContext = {
       ...ctx,
-      isSelected: selectedCardId === card.id,
+      isSelected: ctx.nestedSelection?.columnId === item.id && ctx.nestedSelection?.cardId === card.id,
       isEditing: editingCardId === card.id,
       isBeingDragged: false,
       isOverValidDropTarget: false,
@@ -78,6 +81,7 @@ const ColumnCard = ({ item, ctx }) => {
       ))),
       onDelete: () => {
         setEditingCardId(null);
+        setNestedSelection?.(null);
         updateCards((currentCards) => currentCards.filter((current) => current.id !== card.id));
       },
       onCardDragStart: (event, sourceItem, draggedPart) => sourceItem === item
@@ -186,9 +190,10 @@ const ColumnCard = ({ item, ctx }) => {
             }}
             className="group/card relative cursor-grab active:cursor-grabbing transition-all"
             onPointerDown={(e) => {
-              setSelectedCardId(card.id);
+              setNestedSelection?.({ columnId: item.id, cardId: card.id });
               onCardDragStart && onCardDragStart(e, item, card);
             }}
+            onContextMenu={(e) => onShowCardContextMenu?.(e, item, card)}
           >
             {renderCardContent(card)}
           </div>
