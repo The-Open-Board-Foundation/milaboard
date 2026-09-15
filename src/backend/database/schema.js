@@ -46,4 +46,134 @@ export const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
   CREATE INDEX IF NOT EXISTS idx_boards_owner ON boards(user_id, kind);
   CREATE INDEX IF NOT EXISTS idx_board_items_parent ON board_items(user_id, parent_board_id, position);
+
+  -- Phase 1 migration shadow tables. They are deliberately separate from the
+  -- legacy snapshot tables until the operator has validated the cutover.
+  CREATE TABLE IF NOT EXISTS boards_v2 (
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    parent_board_id TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('board', 'home', 'unsorted')),
+    title TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS board_items_v2 (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    x REAL NOT NULL,
+    y REAL NOT NULL,
+    data TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    revision INTEGER NOT NULL DEFAULT 0,
+    updated_by TEXT,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS board_id_map (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    legacy_kind TEXT NOT NULL CHECK (legacy_kind IN ('board', 'item')),
+    legacy_id TEXT NOT NULL,
+    new_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, legacy_kind, legacy_id),
+    UNIQUE (legacy_kind, new_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS migration_control (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    phase TEXT NOT NULL DEFAULT 'idle',
+    write_gate_closed INTEGER NOT NULL DEFAULT 0,
+    sharing_enabled INTEGER NOT NULL DEFAULT 0,
+    active_run_id TEXT,
+    source_schema_version TEXT,
+    backup_identity TEXT,
+    operator_override INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  INSERT OR IGNORE INTO migration_control (id) VALUES (1);
+
+  CREATE TABLE IF NOT EXISTS migration_runs (
+    id TEXT PRIMARY KEY,
+    source_schema_version TEXT NOT NULL,
+    backup_identity TEXT NOT NULL,
+    source_watermark INTEGER NOT NULL,
+    phase TEXT NOT NULL DEFAULT 'prepared',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS migration_accounts (
+    run_id TEXT NOT NULL REFERENCES migration_runs(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    snapshot_watermark INTEGER NOT NULL,
+    replay_watermark INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    error TEXT,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (run_id, user_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS change_journal (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT,
+    source_table TEXT NOT NULL,
+    source_key TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_change_journal_user ON change_journal(user_id, id);
+  CREATE INDEX IF NOT EXISTS idx_migration_accounts_status ON migration_accounts(run_id, status);
+
+  -- Triggers keep the journal append in the same SQLite transaction as every
+  -- legacy write. Passwords and other secrets are intentionally excluded.
+  CREATE TRIGGER IF NOT EXISTS journal_board_item_insert AFTER INSERT ON board_items BEGIN
+    INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
+    VALUES (NEW.user_id, 'board_items', NEW.id, 'insert', json_object('id', NEW.id, 'userId', NEW.user_id, 'parentBoardId', NEW.parent_board_id, 'type', NEW.type, 'x', NEW.x, 'y', NEW.y, 'data', NEW.data, 'position', NEW.position));
+  END;
+  CREATE TRIGGER IF NOT EXISTS journal_board_item_update AFTER UPDATE ON board_items BEGIN
+    INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
+    VALUES (NEW.user_id, 'board_items', NEW.id, 'update', json_object('id', NEW.id, 'userId', NEW.user_id, 'parentBoardId', NEW.parent_board_id, 'type', NEW.type, 'x', NEW.x, 'y', NEW.y, 'data', NEW.data, 'position', NEW.position));
+  END;
+  CREATE TRIGGER IF NOT EXISTS journal_board_item_delete AFTER DELETE ON board_items BEGIN
+    INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
+    VALUES (OLD.user_id, 'board_items', OLD.id, 'delete', json_object('id', OLD.id, 'userId', OLD.user_id, 'parentBoardId', OLD.parent_board_id));
+  END;
+  CREATE TRIGGER IF NOT EXISTS journal_user_insert AFTER INSERT ON users BEGIN
+    INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
+    VALUES (NEW.id, 'users', NEW.id, 'insert', json_object('id', NEW.id, 'email', NEW.email, 'homeBoardId', NEW.home_board_id));
+  END;
+  CREATE TRIGGER IF NOT EXISTS journal_user_update AFTER UPDATE OF email, home_board_id ON users BEGIN
+    INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
+    VALUES (NEW.id, 'users', NEW.id, 'update', json_object('id', NEW.id, 'email', NEW.email, 'homeBoardId', NEW.home_board_id));
+  END;
+  CREATE TRIGGER IF NOT EXISTS journal_user_delete BEFORE DELETE ON users BEGIN
+    INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
+    VALUES (OLD.id, 'users', OLD.id, 'delete', json_object('id', OLD.id, 'email', OLD.email, 'homeBoardId', OLD.home_board_id));
+  END;
+  CREATE TRIGGER IF NOT EXISTS journal_board_insert AFTER INSERT ON boards BEGIN
+    INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
+    VALUES (NEW.user_id, 'boards', NEW.id, 'insert', json_object('id', NEW.id, 'userId', NEW.user_id, 'kind', NEW.kind, 'title', NEW.title));
+  END;
+  CREATE TRIGGER IF NOT EXISTS journal_board_update AFTER UPDATE ON boards BEGIN
+    INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
+    VALUES (NEW.user_id, 'boards', NEW.id, 'update', json_object('id', NEW.id, 'userId', NEW.user_id, 'kind', NEW.kind, 'title', NEW.title));
+  END;
+  CREATE TRIGGER IF NOT EXISTS journal_board_delete AFTER DELETE ON boards BEGIN
+    INSERT INTO change_journal (user_id, source_table, source_key, operation, payload_json)
+    VALUES (OLD.user_id, 'boards', OLD.id, 'delete', json_object('id', OLD.id, 'userId', OLD.user_id, 'kind', OLD.kind, 'title', OLD.title));
+  END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_board_items_insert BEFORE INSERT ON board_items WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_board_items_update BEFORE UPDATE ON board_items WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_board_items_delete BEFORE DELETE ON board_items WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_users_insert BEFORE INSERT ON users WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_users_update BEFORE UPDATE ON users WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_users_delete BEFORE DELETE ON users WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_boards_insert BEFORE INSERT ON boards WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_boards_update BEFORE UPDATE ON boards WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
+  CREATE TRIGGER IF NOT EXISTS migration_gate_boards_delete BEFORE DELETE ON boards WHEN (SELECT write_gate_closed FROM migration_control WHERE id = 1) = 1 AND (SELECT operator_override FROM migration_control WHERE id = 1) = 0 BEGIN SELECT RAISE(ABORT, 'Legacy writes are paused during migration.'); END;
 `;
