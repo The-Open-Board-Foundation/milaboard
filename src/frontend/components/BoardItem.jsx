@@ -37,14 +37,15 @@ const BoardItem = React.memo(
   onCardDragStart,
   onArrowCurveStart,
   onArrowAnchorStart,
-  onArrowMoveStart
+  onArrowMoveStart,
+  readOnly = false
 }) {
   const tool = toolRegistry[item.type];
   if (!tool) return null;
 
   // Minimal stand-in for the drawing state; tools only read truthiness + itemId
   const drawingMode = activeDrawingMode || (isDrawingActive ? { itemId: drawingItemId } : null);
-  const setEditing = (state) => setEditingItem(state ? item.id : null);
+  const setEditing = (state) => { if (!readOnly) setEditingItem(state ? item.id : null); };
 
   return (
     <div
@@ -61,7 +62,7 @@ const BoardItem = React.memo(
       }}
       onDoubleClick={(e) => {
         e.stopPropagation();
-        tool.onDoubleClick(item, { isSelected, isEditing, setEditing, setDrawingMode, updateItemData, openBoard });
+        if (!readOnly || item.type === 'board' || item.type === 'shortcut') tool.onDoubleClick(item, { isSelected, isEditing, setEditing, setDrawingMode, updateItemData, openBoard, readOnly });
       }}
       onContextMenu={(e) => onShowContextMenu(e, item, isSelected)}
     >
@@ -91,7 +92,8 @@ const BoardItem = React.memo(
         onCardDragStart,
         onArrowCurveStart,
         onArrowAnchorStart,
-        onArrowMoveStart
+        onArrowMoveStart,
+        readOnly
       })}
     </div>
   );

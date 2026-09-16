@@ -4,7 +4,7 @@ import { Rows3 } from 'lucide-react';
 import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
 
 const ColumnCard = ({ item, ctx }) => {
-  const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection } = ctx;
+  const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
   const rootRef = useRef(null);
   const cardRefs = useRef(new Map());
   const [editingCardId, setEditingCardId] = useState(null);
@@ -17,7 +17,7 @@ const ColumnCard = ({ item, ctx }) => {
   // Column height is content-driven; keep item.data.height in sync with the
   // rendered size so marquee selection, arrows and drop hit-tests stay accurate.
   useEffect(() => {
-    if (!rootRef.current || !updateItemData) return;
+    if (readOnly || !rootRef.current || !updateItemData) return;
     const measured = rootRef.current.offsetHeight;
     const shouldUpdate = item.data.milaboardSizingVersion === 1 && item.data.width === 338
       || Math.abs((item.data.height || 0) - measured) > 1;
@@ -28,7 +28,7 @@ const ColumnCard = ({ item, ctx }) => {
         return { ...data, width: shouldUndoWidthMigration ? 288 : prevData.width, height: measured };
       });
     }
-  });
+  }, [item.data, item.id, readOnly, updateItemData]);
 
   const updateCards = (transformCards) => updateItemData(item.id, (prevData) => ({
     ...prevData,
@@ -68,8 +68,8 @@ const ColumnCard = ({ item, ctx }) => {
       columnId: item.id,
       childCount: ctx.childCounts?.[card.id] ?? 0,
       drawingMode: ctx.drawingMode,
-      setEditing: (editing) => setEditingCardId(editing ? card.id : null),
-      updateItemData: (_id, nextData) => updateCards((currentCards) => currentCards.map((current) => (
+      setEditing: (editing) => { if (!readOnly) setEditingCardId(editing ? card.id : null); },
+      updateItemData: readOnly ? () => {} : (_id, nextData) => updateCards((currentCards) => currentCards.map((current) => (
         current.id === card.id
           ? (() => {
             const persistedData = { ...nextData };
@@ -79,16 +79,17 @@ const ColumnCard = ({ item, ctx }) => {
           })()
           : current
       ))),
-      onDelete: () => {
+      onDelete: readOnly ? undefined : () => {
         setEditingCardId(null);
         setNestedSelection?.(null);
         updateCards((currentCards) => currentCards.filter((current) => current.id !== card.id));
       },
-      onCardDragStart: (event, sourceItem, draggedPart) => sourceItem === item
+      onCardDragStart: readOnly ? undefined : (event, sourceItem, draggedPart) => sourceItem === item
         ? onCardDragStart?.(event, item, draggedPart)
         : onCardDragStart?.(event, item, sourceItem, draggedPart),
       onLinkStart: undefined,
       setDrawingMode: (mode) => {
+        if (readOnly) return;
         if (!mode) return ctx.setDrawingMode?.(mode);
         const cardElement = cardRefs.current.get(card.id);
         const boardElement = ctx.boardRef?.current;
@@ -113,7 +114,7 @@ const ColumnCard = ({ item, ctx }) => {
         className="w-full"
         onDoubleClick={(event) => {
           event.stopPropagation();
-          tool.onDoubleClick(cardItem, cardContext);
+          if (!readOnly || type === 'board' || type === 'shortcut') tool.onDoubleClick(cardItem, cardContext);
         }}
       >
         {tool.render(cardItem, cardContext)}
@@ -129,7 +130,7 @@ const ColumnCard = ({ item, ctx }) => {
     >
       {/* Column Title */}
       <div className="h-[78px] px-3 flex flex-col items-center justify-center">
-        {isEditing ? (
+        {isEditing && !readOnly ? (
           <input
             autoFocus
             className="w-full bg-transparent outline-none text-[19px] font-bold select-text text-center"
@@ -188,10 +189,10 @@ const ColumnCard = ({ item, ctx }) => {
               if (element) cardRefs.current.set(card.id, element);
               else cardRefs.current.delete(card.id);
             }}
-            className="group/card relative cursor-grab active:cursor-grabbing transition-all"
+            className={`group/card relative transition-all ${readOnly ? '' : 'cursor-grab active:cursor-grabbing'}`}
             onPointerDown={(e) => {
               setNestedSelection?.({ columnId: item.id, cardId: card.id });
-              onCardDragStart && onCardDragStart(e, item, card);
+              if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
             }}
             onContextMenu={(e) => onShowCardContextMenu?.(e, item, card)}
           >
@@ -200,12 +201,12 @@ const ColumnCard = ({ item, ctx }) => {
         ))}
       </div>
 
-      {isSelected && !isEditing && (
+      {isSelected && !isEditing && !readOnly && (
         <LinkButton onPointerDown={onLinkStart} item={item} />
       )}
 
       {/* Width Resize Grabber (height is content-driven) */}
-      {!isEditing && (
+      {!readOnly && !isEditing && (
         <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e) => onResizeStart(e, item)} />
       )}
     </div>

@@ -20,7 +20,7 @@ export class BoardNodeTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { isSelected, isEditing, setEditing, updateItemData, onLinkStart } = ctx;
+    const { isSelected, isEditing, setEditing, updateItemData, onLinkStart, readOnly } = ctx;
     const childCount = ctx.childCount ?? item.data.cards ?? 0;
     const Icon = getBoardIcon(item.data.icon || 'pen');
 
@@ -39,12 +39,12 @@ export class BoardNodeTool extends BoardTool {
 
           {this.renderBadge(item, ctx)}
 
-          {isSelected && onLinkStart && (
+          {isSelected && onLinkStart && !readOnly && (
             <LinkButton onPointerDown={onLinkStart} item={item} />
           )}
         </div>
         <div className="mt-[10px] flex w-full min-w-0 flex-col items-center px-1">
-          {isEditing ? (
+          {isEditing && !readOnly ? (
             <input
               autoFocus
               className="w-full select-text border-b border-white/40 bg-transparent text-center text-sm font-semibold leading-[18px] outline-none"

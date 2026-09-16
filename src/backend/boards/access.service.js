@@ -60,7 +60,7 @@ export const getSharedBoardPayload = db.transaction((userId, access) => {
   const childCounts = {};
   for (const id of childIds) if (getBoardAccess(userId, id)) childCounts[id] = db.query("SELECT COUNT(*) AS count FROM board_items_v2 WHERE board_id = ? AND type != 'arrow'").get(id)?.count || 0;
   const operationEpoch = db.query('SELECT value FROM operation_epoch WHERE id=1').get()?.value || null;
-  return { boardId: access.boardId, revision: board.revision, operationEpoch, breadcrumbs: [{ id: access.boardId, title: board.title, color: null, icon: 'pen' }], childCounts, items, accessRole: access.role, sharedBoardId: access.boardId };
+  return { boardId: access.boardId, revision: board.revision, operationEpoch, breadcrumbs: [{ id: access.boardId, title: board.title, color: null, icon: 'pen' }], childCounts, items, accessRole: access.role, sharedBoardId: access.boardId, ownerUserId: access.ownerId };
 });
 
 export const isShareable = (board) => board && board.kind === 'board';

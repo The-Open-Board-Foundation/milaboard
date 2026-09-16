@@ -2,7 +2,7 @@ import { toolRegistry, resolveDropSpec } from '../tools/registry.jsx';
 import { createId } from '../../shared/id.js';
 import { duplicateItems } from '../../shared/domain/boardItems.js';
 import { keepRenderableArrows } from '../lib/items.js';
-import { getBoardPathForId } from '../lib/routes.js';
+import { getBoardPathForId, getSharedBoardPath } from '../lib/routes.js';
 
 // Actions triggered from the board context menu. These only run on explicit
 // user clicks, so they intentionally stay simple closures over current state.
@@ -20,6 +20,7 @@ export function useItemActions({
   deleteItems,
   clipboardRef,
   homeBoardId
+  ,sharedBoardMode = false
 }) {
   const getContextMenuWorldPoint = () => toWorld({ clientX: contextMenu.x, clientY: contextMenu.y });
 
@@ -114,7 +115,8 @@ export function useItemActions({
   const openBoardInNewTab = (item) => {
     // Shortcuts open their TARGET board, not the alias item itself.
     const targetId = item.type === 'shortcut' ? item.data.targetBoardId : item.id;
-    const path = getBoardPathForId(targetId, item.data.label, homeBoardId);
+    if (!targetId) { closeContextMenu(); return; }
+    const path = sharedBoardMode ? getSharedBoardPath(targetId) : getBoardPathForId(targetId, item.data.label, homeBoardId);
     window.open(path, '_blank', 'noopener');
     closeContextMenu();
   };
@@ -175,7 +177,12 @@ export function useItemActions({
     const minX = Math.min(...groupable.map(i => i.x));
     const minY = Math.min(...groupable.map(i => i.y));
 
-    const cards = sorted.map(({ x, y, ...rest }) => rest);
+    const cards = sorted.map((item) => {
+      const rest = { ...item };
+      delete rest.x;
+      delete rest.y;
+      return rest;
+    });
     const columnTool = toolRegistry.column;
     const columnId = createId();
     const newColumn = {

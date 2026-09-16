@@ -17,7 +17,7 @@ export class ArrowTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { itemById, isSelected, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart } = ctx;
+    const { itemById, isSelected, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, readOnly } = ctx;
     const startItem = itemById.get(item.data.startId);
     const endItem = itemById.get(item.data.endId);
     const startPoint = item.data.startPoint;
@@ -74,7 +74,7 @@ export class ArrowTool extends BoardTool {
             stroke="transparent"
             strokeWidth="20"
             className={`pointer-events-auto ${canMoveLine ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-            onPointerDown={canMoveLine ? (e) => onArrowMoveStart(e, item) : undefined}
+            onPointerDown={canMoveLine && !readOnly ? (e) => onArrowMoveStart(e, item) : undefined}
           />
           <path
             d={pathD}
@@ -86,7 +86,7 @@ export class ArrowTool extends BoardTool {
           />
         </svg>
 
-        {isSelected && (
+        {isSelected && !readOnly && (
           <>
             <div
               className="absolute w-4 h-4 -translate-x-1/2 -translate-y-1/2 bg-white border-2 border-blue-500 rounded-full cursor-grab active:cursor-grabbing pointer-events-auto z-50 shadow-sm"
@@ -102,7 +102,7 @@ export class ArrowTool extends BoardTool {
         )}
 
         {/* Curve Control Point */}
-        {isSelected && (
+        {isSelected && !readOnly && (
           <div
             className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-grab active:cursor-grabbing pointer-events-auto z-50 shadow-sm"
             style={{ left: curveHandle.x - ox - 6, top: curveHandle.y - oy - 6 }}

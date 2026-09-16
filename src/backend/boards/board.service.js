@@ -37,6 +37,6 @@ export const getBoardPayload = db.transaction((boardId, userId) => {
   const board = db.query(`SELECT b.revision FROM boards_v2 b JOIN board_id_map m ON m.new_id=b.id
     WHERE m.user_id=? AND m.legacy_kind='board' AND m.legacy_id=?`).get(userId, boardId);
   const operationEpoch = db.query('SELECT value FROM operation_epoch WHERE id=1').get()?.value || null;
-  return { boardId, revision: board?.revision ?? 0, operationEpoch,
+  return { boardId, revision: board?.revision ?? 0, operationEpoch, ownerUserId: userId,
     breadcrumbs: getBreadcrumbs(boardId, userId), childCounts: countChildren(referencedBoardIds, userId), items };
 });

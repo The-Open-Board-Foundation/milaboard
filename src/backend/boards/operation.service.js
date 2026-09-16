@@ -17,6 +17,10 @@ const translate = (item, boards, items) => {
   const row = rewriteItem(item, boards, items);
   return { ...row, data: JSON.parse(row.data) };
 };
+const translatedChanges = (row, changes, boards, items) => {
+  const translated = translate({ ...row, ...changes }, boards, items);
+  return Object.fromEntries(['type', 'x', 'y', 'data'].filter(key => Object.prototype.hasOwnProperty.call(changes, key)).map(key => [key, translated[key]]));
+};
 
 function requireEditor(actor, stableId) {
   const access = getBoardAccess(actor, stableId);
@@ -24,14 +28,15 @@ function requireEditor(actor, stableId) {
   return access;
 }
 
-function resolveRoot(actor, requested) {
+function resolveRoot(actor, requested, shared = false) {
+  if (shared) return requested;
   const home = db.query('SELECT home_board_id FROM users WHERE id = ?').get(actor)?.home_board_id;
   const alias = requested === home ? 'home' : requested;
   const mapped = db.query("SELECT new_id FROM board_id_map WHERE user_id = ? AND legacy_kind = 'board' AND legacy_id = ?").get(actor, alias);
   return mapped?.new_id || requested;
 }
 
-function loadContext(actor, root, owner) {
+function loadContext(actor, root, owner, shared = false) {
   const rows = db.query('SELECT * FROM board_id_map WHERE user_id = ?').all(owner);
   const boardMap = new Map(rows.filter(row => row.legacy_kind === 'board').map(row => [row.legacy_id, row.new_id]));
   const itemMap = new Map(rows.filter(row => row.legacy_kind === 'item').map(row => [row.legacy_id, row.new_id]));
@@ -48,20 +53,20 @@ function loadContext(actor, root, owner) {
     const item = translate(row, backBoards, backItems);
     items.get(item.board_id).push(item);
   }
-  return { actor, root, owner, boardMap, itemMap, backBoards, backItems, boards, items,
+  return { actor, root, owner, shared, boardMap, itemMap, backBoards, backItems, boards, items,
     before: structuredClone(items), beforeBoards: structuredClone(boards), touched: new Set(), restore: false };
 }
 
 function boardAlias(ctx, requested) {
   // Owner operations use the same aliases as the owner GET namespace.
-  if (ctx.actor === ctx.owner && ctx.boards.has(requested)) return requested;
+  if (ctx.actor === ctx.owner && !ctx.shared && ctx.boards.has(requested)) return requested;
   const alias = ctx.backBoards.get(requested);
   if (!alias) fail('Board was not found.', 404);
   return alias;
 }
 
 function itemAlias(ctx, requested) {
-  return ctx.actor === ctx.owner ? requested : ctx.backItems.get(requested) || requested;
+  return ctx.actor === ctx.owner && !ctx.shared ? requested : ctx.backItems.get(requested) || requested;
 }
 
 function touch(ctx, alias, body) {
@@ -104,6 +109,21 @@ function indexGraph(items) {
   return result;
 }
 
+// Shared reads redact targets outside the actor's access. Preserve that
+// server-side value when an editor changes another field on the shortcut.
+function preserveShortcutTarget(previous, next) {
+  if (previous?.type === 'shortcut' && next?.type === 'shortcut'
+      && typeof previous.data?.targetBoardId === 'string'
+      && !next.data?.targetBoardId) {
+    next.data = { ...next.data, targetBoardId: previous.data.targetBoardId };
+  }
+  if (previous?.type === 'column' && next?.type === 'column') {
+    const oldCards = new Map(cards(previous).map(card => [card.id, card]));
+    next.data = { ...next.data, cards: cards(next).map(card => preserveShortcutTarget(oldCards.get(card.id), card)) };
+  }
+  return next;
+}
+
 function insertAt(rows, item, position) {
   if (position !== undefined && (!integer(position) || position > 5000)) fail('Invalid item position.', 400);
   rows.splice(Math.min(position ?? rows.length, rows.length), 0, item);
@@ -121,23 +141,26 @@ function applyOperations(ctx, body) {
     const index = rows.findIndex(row => row.id === id);
     if (op.type === 'item.create') {
       if (!object(op.item) || typeof op.item.id !== 'string' || (op.itemId && op.itemId !== op.item.id)) fail('A complete item is required.', 400);
-      const incoming = ctx.actor === ctx.owner ? structuredClone(op.item) : translate(op.item, ctx.backBoards, ctx.backItems);
+      const incoming = ctx.actor === ctx.owner && !ctx.shared ? structuredClone(op.item) : translate(op.item, ctx.backBoards, ctx.backItems);
       if (rows.some(row => row.id === incoming.id)) fail('Item ID is already in use.');
       insertAt(rows, content(incoming), op.position);
     } else if (op.type === 'item.patch' || op.type === 'nested-card.patch') {
       originalItem(ctx, alias, id, op.expectedItemRevision);
       if (index < 0) fail('Item is missing from this batch.');
       if (op.type === 'item.patch') {
-        const next = patchItem(rows[index], op.changes);
-        rows[index] = ctx.actor === ctx.owner ? next : translate(next, ctx.backBoards, ctx.backItems);
+        patchItem(rows[index], op.changes);
+        const changes = ctx.shared ? translatedChanges(rows[index], op.changes, ctx.backBoards, ctx.backItems) : op.changes;
+        const next = preserveShortcutTarget(rows[index], patchItem(rows[index], changes));
+        rows[index] = next;
       } else {
         if (rows[index].type !== 'column') fail('The item is not a column.', 400);
         const cardId = itemAlias(ctx, op.cardId);
         const nested = cards(rows[index]);
         const cardIndex = nested.findIndex(card => card.id === cardId);
         if (cardIndex < 0) fail('The card was deleted.');
-        nested[cardIndex] = patchItem(nested[cardIndex], op.changes);
-        if (ctx.actor !== ctx.owner) rows[index] = translate(rows[index], ctx.backBoards, ctx.backItems);
+        patchItem(nested[cardIndex], op.changes);
+        const changes = ctx.shared ? translatedChanges(nested[cardIndex], op.changes, ctx.backBoards, ctx.backItems) : op.changes;
+        nested[cardIndex] = preserveShortcutTarget(nested[cardIndex], patchItem(nested[cardIndex], changes));
       }
     } else if (op.type === 'item.delete') {
       originalItem(ctx, alias, id, op.expectedItemRevision);
@@ -150,8 +173,9 @@ function applyOperations(ctx, body) {
       const targetBoard = touch(ctx, destination, body);
       if (targetBoard.revision !== op.expectedDestinationRevision) fail('The destination board has changed.');
       const moved = rows.splice(index, 1)[0];
-      let next = op.changes ? patchItem(moved, op.changes) : moved;
-      if (ctx.actor !== ctx.owner) next = translate(next, ctx.backBoards, ctx.backItems);
+      if (op.changes) patchItem(moved, op.changes);
+      const changes = op.changes && ctx.shared ? translatedChanges(moved, op.changes, ctx.backBoards, ctx.backItems) : op.changes;
+      const next = changes ? preserveShortcutTarget(moved, patchItem(moved, changes)) : moved;
       insertAt(ctx.items.get(destination), next, op.position);
     } else if (op.type === 'item.reorder') {
       if (op.expectedBoardRevision !== board.revision || !Array.isArray(op.itemIds)) fail('The board order has changed.');
@@ -213,14 +237,26 @@ function validateFinal(ctx) {
       ctx.boards.set(id, { id, stableId: null, kind: 'board', title: entry.item.data.label || 'Board', parentBoardId: null, revision: 0 });
       ctx.items.set(id, []);
     } else if (entry.item.type !== 'board' && ctx.boards.has(id)) fail('An item cannot use a board ID.');
-    if (entry.item.type === 'shortcut' && (!previous || !equal(previous.item.data, entry.item.data))) {
-      const target = ctx.boardMap.get(entry.item.data.targetBoardId);
-      if (target && !getBoardAccess(ctx.actor, target)) fail('The shortcut target is not accessible.', 403);
-    }
   }
   // Callers include arrow deletion in the batch. The inverse then restores
   // each arrow together with its endpoint items.
   const graph = validateOperationGraph({ itemsByBoard: ctx.items, boards: ctx.boards });
+  // Validate shortcut targets only after the final graph is built. This lets
+  // one atomic batch create a board and a shortcut to it, while still
+  // rejecting a newly introduced target outside the actor's access. Redacted
+  // targets from shared reads are unchanged and remain valid.
+  const previousItems = indexGraph(ctx.before);
+  const checkShortcut = (item, old) => {
+    if (item?.type === 'shortcut') {
+      const target = item.data?.targetBoardId;
+      const oldTarget = old?.item?.data?.targetBoardId;
+      if (typeof target !== 'string' || !target) fail('A shortcut target is required.', 400);
+      const stableTarget = ctx.boardMap.get(target) || target;
+      const isNewLocalBoard = ctx.boards.has(target) && !ctx.beforeBoards.has(target);
+      if (target !== oldTarget && !isNewLocalBoard && !getBoardAccess(ctx.actor, stableTarget)) fail('The shortcut target is not accessible.', 403);
+    }
+  };
+  for (const [id, entry] of nextIndex) checkShortcut(entry.item, previousItems.get(id));
   for (const [id, next] of graph.boards) {
     const previous = ctx.beforeBoards.get(id);
     if (previous && previous.parentBoardId !== next.parentBoardId && ctx.actor !== ctx.owner) {
@@ -305,36 +341,41 @@ function persistContext(ctx, beforeIndex, nextIndex) {
   return changedBoards;
 }
 
-function apply(actor, requested, body) {
+function apply(actor, requested, body, shared = false) {
   const controls = db.query('SELECT * FROM migration_control WHERE id=1').get();
   if (controls.storage_mode !== 'v2' || controls.write_gate_closed) fail('Versioned board writes are not available during migration.', 503);
   if (!object(body) || typeof body.mutationId !== 'string' || body.mutationId.length > 200
       || !integer(body.baseRevision) || !Array.isArray(body.operations) || !body.operations.length || body.operations.length > 15000) {
     fail('Invalid operation batch.', 400);
   }
-  const root = resolveRoot(actor, requested);
+  const root = resolveRoot(actor, requested, shared);
   const access = requireEditor(actor, root);
+  if (access.ownerId !== actor && controls.sharing_enabled !== 1) fail('Sharing is not enabled.', 503);
+  if (!shared && access.ownerId !== actor) fail('Use the shared board operation route.', 403);
   const epoch = db.query('SELECT value FROM operation_epoch WHERE id=1').get().value;
   if (!body.mutationId.startsWith(`${epoch}:`) || body.mutationId.length <= epoch.length + 1) fail('The mutation epoch has expired.', 410);
   const duplicate = db.query('SELECT result_json FROM mutation_dedup WHERE actor_user_id=? AND board_id=? AND mutation_id=?').get(actor, root, body.mutationId);
   if (duplicate) {
     const result = JSON.parse(duplicate.result_json);
+    const namespace = result.operationNamespace || 'owner';
+    if (namespace !== (shared ? 'shared' : 'owner')) fail('The mutation belongs to another board operation namespace.', 409);
+    result.operationNamespace = namespace;
     for (const board of result.boards) requireEditor(actor, board.boardId);
     return result;
   }
   if (db.query('SELECT 1 FROM mutation_expired WHERE actor_user_id=? AND board_id=? AND mutation_id=?').get(actor, root, body.mutationId)) {
     fail('The mutation result has expired. Reload saved boards before making another change.', 410);
   }
-  const ctx = loadContext(actor, root, access.ownerId);
+  const ctx = loadContext(actor, root, access.ownerId, shared);
   if (body.operations[0]?.type === 'mutation.undo') applyUndo(ctx, body);
   else applyOperations(ctx, body);
   const { beforeIndex, nextIndex } = validateFinal(ctx);
   const changedBoards = persistContext(ctx, beforeIndex, nextIndex);
   const payloads = [...changedBoards].map(alias => {
     const stable = ctx.boardMap.get(alias);
-    const payload = actor === ctx.owner ? getBoardPayload(alias, ctx.owner)
+    const payload = actor === ctx.owner && !ctx.shared ? getBoardPayload(alias, ctx.owner)
       : getSharedBoardPayload(actor, requireEditor(actor, stable));
-    return { ...payload, boardId: stable, sharedBoardId: stable, revision: ctx.boards.get(alias).revision, operationEpoch: epoch };
+    return { ...payload, boardId: stable, sharedBoardId: stable, revision: ctx.boards.get(alias).revision, operationEpoch: epoch, ownerUserId: ctx.owner, operationNamespace: shared ? 'shared' : 'owner' };
   });
   const inverse = {
     items: Object.fromEntries([...changedBoards].map(alias => [alias, ctx.before.get(alias) || []])),
@@ -343,6 +384,8 @@ function apply(actor, requested, body) {
   };
   const result = {
     mutationId: body.mutationId, boardId: root, revision: ctx.boards.get(ctx.backBoards.get(root)).revision,
+    ownerUserId: ctx.owner,
+    operationNamespace: shared ? 'shared' : 'owner',
     operations: body.operations, boards: payloads,
     inverseOperations: [{ type: 'mutation.undo', targetBoardId: root, targetMutationId: body.mutationId }]
   };
@@ -361,9 +404,9 @@ function cleanupExpiredMutations() {
   }).immediate();
 }
 
-export function applyBoardOperations(actor, boardId, body) {
+export function applyBoardOperations(actor, boardId, body, { shared = false } = {}) {
   cleanupExpiredMutations();
-  return db.transaction(() => apply(actor, boardId, body)).immediate();
+  return db.transaction(() => apply(actor, boardId, body, shared)).immediate();
 }
 
 export function ensureOperationEpoch() {

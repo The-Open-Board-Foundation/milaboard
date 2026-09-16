@@ -4,7 +4,7 @@ import { Link2 } from 'lucide-react';
 import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
 
 const LinkPreview = ({ item, ctx }) => {
-  const { isSelected, updateItemData, onResizeStart, onLinkStart, isColumnCard } = ctx;
+  const { isSelected, updateItemData, onResizeStart, onLinkStart, isColumnCard, readOnly } = ctx;
   const [isEditing, setIsEditing] = useState(!item.data.url);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -45,8 +45,8 @@ const LinkPreview = ({ item, ctx }) => {
   }, [isEditing]);
 
   useEffect(() => {
-    if (ctx.isEditing) setIsEditing(true);
-  }, [ctx.isEditing]);
+    if (ctx.isEditing && !readOnly) setIsEditing(true);
+  }, [ctx.isEditing, readOnly]);
 
   const onUrlChange = (event) => {
     setError('');
@@ -60,7 +60,7 @@ const LinkPreview = ({ item, ctx }) => {
     });
   };
 
-  if (isEditing || !item.data.url) {
+  if (!readOnly && (isEditing || !item.data.url)) {
     return (
       <div className={`relative flex items-center gap-3 border shadow-sm ${isSelected ? 'border-white shadow-lg' : ''}`} style={{ width: item.data.width, minHeight: item.data.height, backgroundColor: 'var(--mila-card-bg)', borderColor: isSelected ? undefined : 'var(--mila-card-border)' }}>
         <Link2 size={17} className="ml-4 shrink-0" style={{ color: 'var(--mila-card-placeholder)' }} />
@@ -132,9 +132,9 @@ const LinkPreview = ({ item, ctx }) => {
         </div>
       </a>
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
-      {isSelected && onLinkStart && <LinkButton onPointerDown={onLinkStart} item={item} />}
-      {isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setIsEditing(true); }}>Edit</button>}
-      {!isEditing && !isColumnCard && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event) => onResizeStart(event, item)} />}
+      {isSelected && onLinkStart && !readOnly && <LinkButton onPointerDown={onLinkStart} item={item} />}
+      {!readOnly && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setIsEditing(true); }}>Edit</button>}
+      {!readOnly && !isEditing && !isColumnCard && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event) => onResizeStart(event, item)} />}
     </div>
   );
 };

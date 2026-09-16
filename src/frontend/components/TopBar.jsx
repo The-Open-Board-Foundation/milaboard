@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Bell, HelpCircle, Home, RotateCcw, RotateCw,
+  Bell, HelpCircle, Home, RefreshCw, RotateCcw, RotateCw,
   Search, Settings, Smartphone
 } from 'lucide-react';
 import { DEFAULT_BOARD_COLOR } from '../lib/colors.js';
@@ -20,6 +20,9 @@ export default function TopBar({
   conflictMessage,
   onExportRecovery,
   onDiscardAndReload,
+  onRefresh,
+  refreshBusy,
+  refreshMessage,
   onOpenSearch,
   onShare,
   onOpenShared
@@ -77,7 +80,9 @@ export default function TopBar({
         )}
         {conflictMessage && <span className="text-[11px] text-red-400" title={conflictMessage}>Conflict</span>}
         {conflictMessage && <button onClick={onExportRecovery} className="rounded px-1 text-[11px] text-red-300 hover:bg-white/10">Download unsaved work</button>}
-        {conflictMessage && <button onClick={onDiscardAndReload} className="rounded px-1 text-[11px] text-red-300 hover:bg-white/10">Reload saved boards</button>}
+        {conflictMessage && <button onClick={onDiscardAndReload} className="rounded px-1 text-[11px] text-red-300 hover:bg-white/10">Discard unsaved work and reload</button>}
+        {onRefresh && <button onClick={onRefresh} disabled={refreshBusy} className="rounded p-0.5 enabled:hover:bg-white/10 disabled:opacity-30" title="Refresh saved board" aria-label="Refresh saved board"><RefreshCw size={17} className={refreshBusy ? 'animate-spin' : ''} /></button>}
+        {refreshMessage && <span className="text-[11px] text-red-400" role="status">{refreshMessage}</span>}
         {showUndoRedo && (
           <>
             <button onClick={onUndo} disabled={!canUndo} className="rounded p-0.5 enabled:hover:bg-white/10 disabled:opacity-30" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">

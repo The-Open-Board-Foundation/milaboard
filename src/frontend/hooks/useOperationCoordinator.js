@@ -91,7 +91,11 @@ function createCoordinator(actor, onUnauthorized) {
   const storageKey = `milaboard.operations.v2:${actor}`;
   let saved;
   try { saved = actor && JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { /* preserve in-memory work */ }
-  const boards = new Map(saved?.boards || []);
+  const boards = new Map((saved?.boards || []).map(([id, board]) => [id, {
+    ...board,
+    shared: board.shared ?? String(id).startsWith('shared:'),
+    requestId: board.requestId || (String(id).startsWith('shared:') ? (board.stableId || id) : id)
+  }]));
   const listeners = new Set();
   let flight = saved?.flight || null;
   let status = saved?.status === 'conflict' ? 'conflict' : 'saved';
@@ -116,17 +120,38 @@ function createCoordinator(actor, onUnauthorized) {
   };
   const emit = () => { version += 1; for (const listener of listeners) listener(); };
   const update = () => { persist(); emit(); };
-  const byStableId = id => [...boards.entries()].find(([alias, board]) => board.stableId === id || alias === id);
+  const byStableId = (id, shared) => [...boards.entries()].find(([, board]) => board.stableId === id && (shared === undefined || board.shared === shared));
   const schedule = () => {
     clearTimeout(timer);
     if (active && actor && !recovering && status !== 'conflict') timer = setTimeout(() => store.flush(), 350);
   };
   const makeFlight = () => {
-    const changed = [...boards.entries()].filter(([, board]) => !sameItems(board.baseline, board.desired));
-    if (!changed.length) return null;
+    const allChanged = [...boards.entries()].filter(([, board]) => !sameItems(board.baseline, board.desired));
+    if (!allChanged.length) return null;
+    // A single request must stay within one authorization namespace. This
+    // avoids combining an owner board with a shared board (or boards from
+    // different owners) into one atomic batch.
+    const [, firstBoard] = allChanged[0];
+    const ownerScope = firstBoard.shared
+      ? (firstBoard.payload?.ownerUserId || firstBoard.payload?.ownerId || firstBoard.stableId)
+      : actor;
+    const changed = allChanged.filter(([, board]) => board.shared === firstBoard.shared
+      && (board.shared
+        ? (board.payload?.ownerUserId || board.payload?.ownerId || board.stableId)
+        : actor) === ownerScope);
     const [root, rootBoard] = changed[0];
     if (!rootBoard.epoch) throw new Error('Versioned saves are unavailable. Keep your unsaved work.');
-    const operations = compactMoves(changed.flatMap(([id, board]) => diffBoard(id, board)), boards);
+    const operations = compactMoves(changed.flatMap(([id, board]) => diffBoard(id, board)), boards)
+      .map((operation) => {
+        const next = { ...operation };
+        const source = boards.get(operation.boardId);
+        if (source) next.boardId = source.requestId || operation.boardId;
+        if (operation.toBoardId) {
+          const destination = boards.get(operation.toBoardId);
+          next.toBoardId = destination?.requestId || operation.toBoardId;
+        }
+        return next;
+      });
     return {
       root, kind: 'edit', captured: Object.fromEntries(changed.map(([id, board]) => [id, clone(board.desired)])),
       body: {
@@ -141,7 +166,7 @@ function createCoordinator(actor, onUnauthorized) {
     // must leave the complete local recovery state intact.
     const updates = [];
     for (const payload of result.boards || []) {
-      const entry = byStableId(payload.boardId);
+      const entry = byStableId(payload.boardId, boards.get(sent.root)?.shared);
       if (!entry) continue;
       const [alias, board] = entry;
       const captured = sent.captured[alias] || board.baseline;
@@ -192,6 +217,8 @@ function createCoordinator(actor, onUnauthorized) {
     getSnapshot: () => version,
     get status() { return status; },
     get error() { return error; },
+    get hasPending() { return Boolean(flight || running || historyBusy || recovering || dirty()); },
+    get changeVersion() { return version; },
     get canUndo() { return !historyBusy && status !== 'conflict' && (past.length > 0 || dirty()); },
     get canRedo() { return !historyBusy && status !== 'conflict' && future.length > 0 && !dirty(); },
     getBoard(id) {
@@ -199,16 +226,24 @@ function createCoordinator(actor, onUnauthorized) {
       return board ? { items: board.desired, revision: board.revision, payload: board.payload } : null;
     },
     registerBoard(id, payload) {
+      const requestId = id.startsWith('shared:') ? (payload.sharedBoardId || payload.boardId || id) : id;
       const existing = boards.get(id);
       if (existing && payload.revision < existing.revision) return existing.desired;
       const pending = existing && (flight || !sameItems(existing.baseline, existing.desired));
       if (!pending) boards.set(id, {
         baseline: clone(payload.items || []), desired: clone(payload.items || []), revision: payload.revision,
-        stableId: payload.sharedBoardId || payload.boardId || id, epoch: payload.operationEpoch, payload
+        stableId: payload.sharedBoardId || payload.boardId || id, requestId, shared: id.startsWith('shared:'), epoch: payload.operationEpoch, payload
       });
       if (dirty() || flight) { if (status !== 'conflict') status = 'saving'; schedule(); }
       update();
       return boards.get(id).desired;
+    },
+    updateBoardMetadata(id, payload) {
+      const board = boards.get(id);
+      if (!board) return;
+      board.payload = { ...board.payload, ...payload };
+      if (payload.operationEpoch) board.epoch = payload.operationEpoch;
+      update();
     },
     observeBoard(id, items) {
       const board = boards.get(id);
@@ -228,7 +263,10 @@ function createCoordinator(actor, onUnauthorized) {
           status = 'saving'; update();
           const sent = flight;
           try {
-            const result = await api.post(`/api/boards/${encodeURIComponent(sent.root)}/operations`, sent.body);
+            const requestId = boards.get(sent.root)?.requestId || sent.root;
+            const requestBoard = boards.get(sent.root);
+            const namespace = requestBoard?.shared ? 'shared-boards' : 'boards';
+            const result = await api.post(`/api/${namespace}/${encodeURIComponent(requestId)}/operations`, sent.body);
             accept(result, sent);
             update();
           } catch (cause) {
@@ -262,12 +300,21 @@ function createCoordinator(actor, onUnauthorized) {
       try {
         const recoveryVersion = version;
         // Read every affected board before discarding the unresolved mutation.
-        const payloads = await Promise.all([...boards.keys()].map(async id => [id, await api.get(`/api/boards/${encodeURIComponent(id)}`)]));
+        const payloads = [];
+        for (const [id, board] of boards) {
+          try {
+            const payload = await api.get(`/api/${id.startsWith('shared:') ? 'shared-boards' : 'boards'}/${encodeURIComponent(board.requestId || id)}`);
+            payloads.push([id, payload]);
+          } catch (cause) {
+            if (id.startsWith('shared:') && (cause.status === 403 || cause.status === 404)) continue;
+            throw cause;
+          }
+        }
         if (version !== recoveryVersion) throw new Error('New local changes were made during reload. Download your work before reloading again.');
         flight = null; past.length = 0; future.length = 0; boards.clear();
         for (const [id, payload] of payloads) boards.set(id, {
           baseline: clone(payload.items), desired: clone(payload.items), revision: payload.revision,
-          stableId: payload.sharedBoardId || payload.boardId || id, epoch: payload.operationEpoch, payload
+          stableId: payload.sharedBoardId || payload.boardId || id, requestId: id.startsWith('shared:') ? (payload.sharedBoardId || payload.boardId || id) : id, shared: id.startsWith('shared:'), epoch: payload.operationEpoch, payload
         });
         status = 'saved'; error = ''; update();
       } catch (cause) { status = 'conflict'; error = cause.message; update(); }

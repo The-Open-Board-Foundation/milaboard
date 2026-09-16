@@ -76,6 +76,7 @@ export default function BoardCanvas({
   onArrowCurveStart,
   onArrowAnchorStart,
   onArrowMoveStart
+  ,readOnly = false
 }) {
   // --- BACKGROUND GRID ---
   const backgroundSize = gridSize * transform.scale;
@@ -183,6 +184,7 @@ export default function BoardCanvas({
       onArrowCurveStart={onArrowCurveStart}
       onArrowAnchorStart={onArrowAnchorStart}
       onArrowMoveStart={onArrowMoveStart}
+      readOnly={readOnly}
     />
   );
 

@@ -23,7 +23,7 @@ const TaskCheckbox = ({ checked, onChange }) => (
 );
 
 const TodoCard = ({ item, ctx }) => {
-  const { isSelected, isEditing, setEditing, isBeingDragged, isOverValidDropTarget, updateItemData, onLinkStart, onCardDragStart } = ctx;
+  const { isSelected, isEditing, setEditing, isBeingDragged, isOverValidDropTarget, updateItemData, onLinkStart, onCardDragStart, readOnly } = ctx;
   const rootRef = useRef(null);
   const inputRefs = useRef(new Map());
   const [focusTaskId, setFocusTaskId] = useState(null);
@@ -38,7 +38,7 @@ const TodoCard = ({ item, ctx }) => {
   useEffect(() => {
     // Drag-image previews render tools without board persistence callbacks.
     // Measuring those previews must not try to save into a real item.
-    if (!rootRef.current || !updateItemData) return;
+    if (readOnly || !rootRef.current || !updateItemData) return;
     const height = rootRef.current.offsetHeight;
     if (Math.abs((item.data.height || 0) - height) > 1) save({ height });
   });
@@ -98,13 +98,14 @@ const TodoCard = ({ item, ctx }) => {
     >
       {item.data.showTitle && (
         <input
-          autoFocus
+          autoFocus={!readOnly}
           aria-label="Task list title"
           className="w-full bg-transparent outline-none px-[22px] pt-[18px] pb-1 text-sm font-semibold select-text"
           style={{ color: 'var(--mila-card-text)' }}
           value={item.data.title || ''}
           placeholder="List title"
-          onChange={(e) => save({ title: e.target.value })}
+          onChange={(e) => !readOnly && save({ title: e.target.value })}
+          readOnly={readOnly}
           onPointerDown={(e) => e.stopPropagation()}
         />
       )}
@@ -117,7 +118,7 @@ const TodoCard = ({ item, ctx }) => {
             data-todo-owner-id={item.id}
             className="group/task todo-task-row relative flex min-h-5 items-center gap-[10px] rounded-[2px] transition-all"
           >
-            <TaskCheckbox checked={Boolean(task.completed)} onChange={(completed) => updateTask(task.id, { completed })} />
+            {readOnly ? <span className={`w-4 h-4 shrink-0 rounded-[2px] border flex items-center justify-center ${task.completed ? 'bg-[#8d9399] border-[#8d9399]' : 'border-[#d6d9dc]'}`} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span> : <TaskCheckbox checked={Boolean(task.completed)} onChange={(completed) => updateTask(task.id, { completed })} />}
             <input
               ref={(node) => {
                 if (node) inputRefs.current.set(task.id, node);
@@ -129,9 +130,11 @@ const TodoCard = ({ item, ctx }) => {
               value={task.text}
               placeholder="Add a task..."
               onChange={(e) => updateTask(task.id, { text: e.target.value })}
+              readOnly={readOnly}
               onPointerDown={(e) => e.stopPropagation()}
               onBlur={() => { if (isEditing) setEditing(false); }}
               onKeyDown={(e) => {
+                if (readOnly) return;
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
                   if (task.text.trim()) addTaskAfter(task.id);
@@ -141,7 +144,7 @@ const TodoCard = ({ item, ctx }) => {
                 }
               }}
             />
-            <div className="flex shrink-0 items-center gap-2 text-[#a7adb2] opacity-0 transition-opacity group-hover/task:opacity-100 group-focus-within/task:opacity-100">
+            {!readOnly && <div className="flex shrink-0 items-center gap-2 text-[#a7adb2] opacity-0 transition-opacity group-hover/task:opacity-100 group-focus-within/task:opacity-100">
               {task.completed && (
                 <button
                   type="button"
@@ -171,11 +174,11 @@ const TodoCard = ({ item, ctx }) => {
                   <Menu size={15} strokeWidth={1.35} />
                 </span>
               )}
-            </div>
+            </div>}
           </div>
         ))}
 
-        {tasks.length > 1 && !item.data.showTitle && !item.data.titlePromptDismissed && (
+        {!readOnly && tasks.length > 1 && !item.data.showTitle && !item.data.titlePromptDismissed && (
           <div className="mt-[12px] text-xs leading-4" style={{ color: 'var(--mila-card-placeholder)' }}>
             Add a title to this list?{' '}
             <button
@@ -194,7 +197,7 @@ const TodoCard = ({ item, ctx }) => {
         )}
       </div>
 
-      {isSelected && onLinkStart && !(isBeingDragged && isOverValidDropTarget) && <LinkButton onPointerDown={onLinkStart} item={item} />}
+      {isSelected && onLinkStart && !readOnly && !(isBeingDragged && isOverValidDropTarget) && <LinkButton onPointerDown={onLinkStart} item={item} />}
     </div>
   );
 };

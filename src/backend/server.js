@@ -208,7 +208,8 @@ Bun.serve({
         appName: 'Milaboard',
         selfHosted: true,
         allowRegistration,
-        sharingEnabled: migration?.storage_mode === 'v2' && migration.sharing_enabled === 1 && migration.write_gate_closed === 0
+        sharingEnabled: migration?.storage_mode === 'v2' && migration.sharing_enabled === 1 && migration.write_gate_closed === 0,
+        editorSharingEnabled: migration?.storage_mode === 'v2' && migration.sharing_enabled === 1 && migration.write_gate_closed === 0,
       });
     }
 
@@ -537,10 +538,8 @@ Bun.serve({
       const parsed = await readJson(request); if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const email = boundedString(parsed.body?.email, 254)?.trim().toLowerCase() || '';
       if (isRateLimited(`invite:${user.user_id}`)) return json({ error: 'Too many invitations. Try again later.' }, 429);
-      // The editor grant is reserved for Phase 3 after the versioned
-      // operation safety gate. Phase 1 creates viewer grants only.
-      if (parsed.body?.role !== undefined && parsed.body.role !== 'viewer') return json({ error: 'Editor access is unavailable until Phase 2 is complete.' }, 400);
-      const role = 'viewer';
+      const role = parsed.body?.role === undefined ? 'viewer' : parsed.body.role;
+      if (!['viewer', 'editor'].includes(role)) return json({ error: 'Role must be viewer or editor.' }, 400);
       if (validateEmail(email)) return json({ error: 'A valid email is required.' }, 400);
       const inviteUser = db.query('SELECT id, email FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
       const token = crypto.randomUUID();
@@ -583,8 +582,10 @@ Bun.serve({
       if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
       if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ error: 'Sharing is not enabled.' }, 503);
       const parsed = await readJson(request); if (parsed.error) return json({ error: parsed.error }, parsed.status);
-      if (parsed.body?.role !== 'viewer') return json({ error: 'Editor access is unavailable until Phase 2 is complete.' }, 400);
-      db.query("UPDATE board_members SET role = 'viewer', revoked_at = NULL WHERE board_id = ? AND user_id = ?").run(access.boardId, memberId);
+      const role = parsed.body?.role;
+      if (!['viewer', 'editor'].includes(role)) return json({ error: 'Role must be viewer or editor.' }, 400);
+      const updated = db.query('UPDATE board_members SET role = ?, revoked_at = NULL WHERE board_id = ? AND user_id = ?').run(role, access.boardId, memberId);
+      if (!updated.changes) return json({ error: 'Member was not found.' }, 404);
       return json({ ok: true });
     }
 
@@ -604,7 +605,7 @@ Bun.serve({
           const currentUser = db.query('SELECT email FROM users WHERE id = ?').get(user.user_id);
           if (!invite || (requestedBoardId !== null && requestedBoardId !== invite.board_id) || invite.invited_user_id !== user.user_id || !currentUser || String(currentUser.email).trim().toLowerCase() !== String(invite.email).trim().toLowerCase()) throw new Error('invalid');
           const board = db.query("SELECT kind FROM boards_v2 WHERE id = ? AND owner_user_id IS NOT NULL").get(invite.board_id);
-          if (!board || board.kind !== 'board' || invite.role !== 'viewer') throw new Error('invalid');
+          if (!board || board.kind !== 'board' || !['viewer', 'editor'].includes(invite.role)) throw new Error('invalid');
           const updated = db.query("UPDATE board_invites SET accepted_at = CURRENT_TIMESTAMP WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL").run(invite.id);
           if (updated.changes !== 1) throw new Error('invalid');
           db.query('INSERT INTO board_members (board_id, user_id, role, added_by) VALUES (?, ?, ?, ?) ON CONFLICT(board_id, user_id) DO UPDATE SET role = excluded.role, revoked_at = NULL').run(invite.board_id, user.user_id, invite.role, invite.invited_by);
@@ -618,15 +619,17 @@ Bun.serve({
     }
 
     const operationsMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/operations$/);
-    if (operationsMatch && request.method === 'POST') {
+    const sharedOperationsMatch = url.pathname.match(/^\/api\/shared-boards\/([^/]+)\/operations$/);
+    if ((operationsMatch || sharedOperationsMatch) && request.method === 'POST') {
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (sharedOperationsMatch && (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled)) return json({ error: 'Sharing is not enabled.' }, 503);
       const parsed = await readJson(request, MAX_REQUEST_BYTES);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
-      const decoded = safeDecodeURIComponent(operationsMatch[1]);
+      const decoded = safeDecodeURIComponent((operationsMatch || sharedOperationsMatch)[1]);
       if (decoded === null) return json({ error: 'Invalid board id encoding.' }, 400);
       try {
-        return json(applyBoardOperations(user.user_id, decoded, parsed.body));
+        return json(applyBoardOperations(user.user_id, decoded, parsed.body, { shared: Boolean(sharedOperationsMatch) }));
       } catch (error) {
         if (error?.status) return json({ error: error.message, details: error.details }, error.status);
         throw error;

@@ -35,7 +35,7 @@ export class DrawTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { isSelected, onResizeStart, drawingMode, onLinkStart, theme, isColumnCard } = ctx;
+    const { isSelected, onResizeStart, drawingMode, onLinkStart, theme, isColumnCard, readOnly } = ctx;
 
     if (drawingMode && drawingMode.itemId === item.id
       && (!drawingMode.columnId || drawingMode.columnId === ctx.columnId)) {
@@ -66,11 +66,11 @@ export class DrawTool extends BoardTool {
           ))}
         </svg>
 
-        {isSelected && onLinkStart && (
+        {isSelected && onLinkStart && !readOnly && (
           <LinkButton onPointerDown={onLinkStart} item={item} />
         )}
 
-        {!drawingMode && !isColumnCard && (
+        {!drawingMode && !isColumnCard && !readOnly && (
           <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />
         )}
       </div>

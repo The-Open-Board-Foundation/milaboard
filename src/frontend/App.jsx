@@ -73,9 +73,10 @@ export default function App() {
   // resolves it back to that account's root board.
   const homeBoardId = authState?.homeBoardId;
   const [sharedModalOpen, setSharedModalOpen] = useState(false);
+  const [refreshBusy, setRefreshBusy] = useState(false);
+  const [refreshMessage, setRefreshMessage] = useState('');
   const [sharingModalMode, setSharingModalMode] = useState('shared');
   const [sharedBoardMode, setSharedBoardMode] = useState(() => Boolean(getSharedBoardIdFromPath() || getInvitationFromPath()));
-  const isReadOnly = sharedBoardMode;
   const [inviteNotice, setInviteNotice] = useState('');
   const inviteHandledRef = useRef(false);
   const initialInvitation = getInvitationFromPath();
@@ -145,12 +146,16 @@ export default function App() {
     childCounts,
     saveStatus: boardSaveStatus,
     loadError,
-    isLoaded: boardLoaded
+    isLoaded: boardLoaded,
+    refreshBoard,
+    canEdit: boardCanEdit,
+    accessRole
   } = useBoardData({
     initialBoardId: getBoardIdFromPath(),
     authState,
     onUnauthorized: handleUnauthorized,
-    readOnly: isReadOnly,
+    readOnly: false,
+    shared: sharedBoardMode,
     onBoardWillLoad: useCallback(() => {
       setSelectedItemIds([]);
       setEditingItemId(null);
@@ -160,6 +165,20 @@ export default function App() {
     }, [resetViewport]),
     operationCoordinator
   });
+  const isReadOnly = sharedBoardMode && !boardCanEdit;
+
+  const handleRefresh = useCallback(async () => {
+    if (refreshBusy) return;
+    setRefreshBusy(true);
+    setRefreshMessage('');
+    try {
+      await refreshBoard();
+    } catch (error) {
+      setRefreshMessage(error?.message || 'Refresh failed.');
+    } finally {
+      setRefreshBusy(false);
+    }
+  }, [refreshBoard, refreshBusy]);
 
   useEffect(() => {
     if (!authState || authState === false) return;
@@ -202,7 +221,7 @@ export default function App() {
   // The "unsorted" area — items not placed on any board. Loaded eagerly so
   // the pill shows its count without opening the panel.
   const { unsortedItems, setUnsortedItems, unsortedChildCounts, saveStatus: unsortedSaveStatus, isLoaded: unsortedLoaded } = useUnsortedData({
-    authState,
+    authState: sharedBoardMode ? null : authState,
     onUnauthorized: handleUnauthorized,
     operationCoordinator
   });
@@ -262,7 +281,7 @@ export default function App() {
   // Moves the given board items into the unsorted area (arrows are positional
   // links, so they stay behind and get cleaned up if left dangling).
   const moveItemsToUnsorted = useCallback((ids) => {
-    if (!boardLoaded || !unsortedLoaded) return;
+    if (sharedBoardMode || !boardLoaded || !unsortedLoaded) return;
     const idSet = new Set(ids);
     const moved = stateRef.current.items.filter(i => idSet.has(i.id) && i.type !== 'arrow');
     if (moved.length === 0) return;
@@ -270,7 +289,7 @@ export default function App() {
     setItems(prev => keepRenderableArrows(prev.filter(i => !movedIds.has(i.id))));
     setUnsortedItems(prev => [...prev, ...moved]);
     setSelectedItemIds([]);
-  }, [boardLoaded, unsortedLoaded, setItems, setUnsortedItems]);
+  }, [boardLoaded, unsortedLoaded, setItems, setUnsortedItems, sharedBoardMode]);
 
   const updateItemData = useCallback((id, newData) => (
     setItems(prev => prev.map(item => {
@@ -346,12 +365,12 @@ export default function App() {
         || items.find((item) => item.type === 'shortcut' && item.data.targetBoardId === boardId)?.data?.label
         || breadcrumbs.find((crumb) => crumb.id === boardId)?.title
         || 'Board';
-    const nextPath = isReadOnly ? getSharedBoardPath(boardId) : getBoardPathForId(boardId, boardTitle, homeBoardId);
+    const nextPath = sharedBoardMode ? getSharedBoardPath(boardId) : getBoardPathForId(boardId, boardTitle, homeBoardId);
     lastBoardPathRef.current = nextPath;
     window.history.pushState({}, '', nextPath);
     setIsSettingsOpen(false);
     setCurrentBoardId(boardId);
-  }, [setCurrentBoardId, isReadOnly, homeBoardId]);
+  }, [setCurrentBoardId, sharedBoardMode, homeBoardId]);
 
   const openSettings = useCallback((tab = 'account') => {
     const currentSettingsTab = getSettingsTabFromPath();
@@ -563,7 +582,8 @@ export default function App() {
     toWorld,
     deleteItems,
     clipboardRef,
-    homeBoardId
+    homeBoardId,
+    sharedBoardMode
   });
 
   // --- DRAG & DROP FROM SIDEBAR ---
@@ -585,6 +605,7 @@ export default function App() {
     // An item dragged out of the Unsorted panel lands on this board
     const unsortedItemId = e.dataTransfer.getData('application/unsorted-item');
     if (unsortedItemId) {
+      if (sharedBoardMode) return;
       if (!boardLoaded || !unsortedLoaded) return;
       const item = unsortedItems.find(i => i.id === unsortedItemId);
       if (!item) return;
@@ -781,7 +802,7 @@ export default function App() {
           : boardSaveStatus === 'error' || unsortedSaveStatus === 'error'
           ? 'error'
           : boardSaveStatus === 'saving' || unsortedSaveStatus === 'saving' ? 'saving' : 'saved'}
-        onOpenBoard={isReadOnly ? (boardId) => { if (boardId === 'home') { setSharedBoardMode(false); window.history.pushState({}, '', getBoardPathForId('home', undefined, homeBoardId)); setCurrentBoardId('home'); } else openBoard(boardId); } : openBoard}
+        onOpenBoard={sharedBoardMode ? (boardId) => { if (boardId === 'home') { setSharedBoardMode(false); window.history.pushState({}, '', getBoardPathForId('home', undefined, homeBoardId)); setCurrentBoardId('home'); } else openBoard(boardId); } : openBoard}
         isAccountMenuOpen={isAccountMenuOpen}
         onToggleAccountMenu={() => setIsAccountMenuOpen(prev => !prev)}
         showUndoRedo={!isReadOnly && userSettings.undoRedoArrows !== false}
@@ -791,9 +812,14 @@ export default function App() {
         onRedo={handleRedo}
         conflictMessage={operationCoordinator.error || (operationCoordinator.status === 'conflict' ? 'Your changes are saved locally until you resolve this conflict.' : '')}
         onExportRecovery={() => operationCoordinator.exportRecovery?.()}
-        onDiscardAndReload={() => operationCoordinator.discardAndReload?.()}
+        onDiscardAndReload={() => {
+          if (window.confirm('Discard unsaved work and reload saved boards?')) operationCoordinator.discardAndReload?.();
+        }}
+        onRefresh={handleRefresh}
+        refreshBusy={refreshBusy}
+        refreshMessage={refreshMessage}
         onOpenSearch={() => setIsSearchOpen(true)}
-        onShare={isReadOnly || !sharingEnabled || currentBoardId === 'home' || currentBoardId === homeBoardId || currentBoardId === 'unsorted' ? null : () => { setSharingModalMode('share'); setSharedModalOpen(true); }}
+        onShare={!sharingEnabled || sharedBoardMode || accessRole !== 'owner' || currentBoardId === 'home' || currentBoardId === homeBoardId || currentBoardId === 'unsorted' ? null : () => { setSharingModalMode('share'); setSharedModalOpen(true); }}
         onOpenShared={() => { setSharingModalMode('shared'); setSharedModalOpen(true); }}
       />
       {isReadOnly && <div className="absolute left-1/2 top-[40px] z-10 -translate-x-1/2 rounded-full bg-slate-800/80 px-4 py-1 text-xs text-white">Viewing shared board · read only</div>}
@@ -895,11 +921,12 @@ export default function App() {
           onArrowCurveStart={isReadOnly ? () => {} : handleArrowCurvePointerDown}
           onArrowAnchorStart={isReadOnly ? () => {} : handleArrowAnchorPointerDown}
           onArrowMoveStart={isReadOnly ? () => {} : handleArrowMovePointerDown}
+          readOnly={isReadOnly}
         />
 
         {/* Hidden if someone hand-navigates to /unsorted — the canvas and the
             panel would otherwise be two diverging copies of the same board */}
-        {!isReadOnly && currentBoardId !== 'unsorted' && (
+        {!sharedBoardMode && currentBoardId !== 'unsorted' && (
           <UnsortedPanel
             isOpen={isUnsortedOpen}
             onOpen={() => setIsUnsortedOpen(true)}
