@@ -19,6 +19,10 @@ bun run dev:backend
 bun run dev:frontend
 ```
 
+Copy `.env.example` to `.env` to configure the backend locally. Registration
+is disabled by default; set `MILABOARD_ALLOW_REGISTRATION=true` only during a
+controlled first-account setup.
+
 The Vite frontend runs on `http://localhost:5173` and proxies `/api` calls to
 the Bun backend on `http://localhost:4000`. If the backend development port
 changes, update the Vite proxy in `vite.config.js`.
