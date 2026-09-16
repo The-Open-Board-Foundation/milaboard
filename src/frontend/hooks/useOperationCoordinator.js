@@ -109,6 +109,24 @@ function createCoordinator(actor, onUnauthorized) {
   const past = saved?.past || [];
   const future = saved?.future || [];
 
+  // Owner Home has two public aliases: `home` and the account home-board ID.
+  // Keep both routes on one coordinator record for new work. Existing
+  // recovery entries are left untouched so pending mutation envelopes are not
+  // rewritten or silently merged.
+  const boardKey = (id) => {
+    if (!actor || String(id).startsWith('shared:')) return id;
+    if (id !== 'home' && id !== actor) return id;
+    // Reuse a single restored alias when only one exists. If both exist,
+    // retain both records for recovery and keep saving paused below.
+    if (boards.has(actor)) return actor;
+    if (boards.has('home')) return 'home';
+    return actor;
+  };
+  if (actor && boards.has('home') && boards.has(actor)) {
+    status = 'conflict';
+    error = 'Duplicate Home recovery entries were found. Download your unsaved work, then discard it and reload.';
+  }
+
   const dirty = () => [...boards.values()].some(board => !sameItems(board.baseline, board.desired));
   const persist = () => {
     if (!actor) return;
@@ -133,11 +151,12 @@ function createCoordinator(actor, onUnauthorized) {
     board.payload = { ...board.payload, accessRole: board.accessRole };
   };
   const markAccess = (id, role) => {
-    const board = boards.get(id);
+    const key = boardKey(id);
+    const board = boards.get(key);
     if (!board) return;
     const wasAllowed = boardAllowed(board);
     setAccess(board, role === undefined ? (board.shared ? null : 'owner') : role);
-    if (wasAllowed && !boardAllowed(board) && (flight?.captured?.[id] || !sameItems(board.baseline, board.desired))) {
+    if (wasAllowed && !boardAllowed(board) && (flight?.captured?.[key] || !sameItems(board.baseline, board.desired))) {
       status = 'conflict';
       error = 'Board access changed. Your pending edits are kept for recovery.';
     }
@@ -272,14 +291,15 @@ function createCoordinator(actor, onUnauthorized) {
     get canRedo() { return !historyBusy && status !== 'conflict' && future.length > 0 && !dirty(); },
     setBoardAccess(id, role) { markAccess(id, role); },
     getBoard(id) {
-      const board = boards.get(id);
+      const board = boards.get(boardKey(id));
       return board ? { items: board.desired, revision: board.revision, payload: board.payload } : null;
     },
     // Queue remote state behind local durable work. This prevents a socket
     // snapshot from replacing edits that are still waiting for confirmation.
     async applyRemotePayload(id, payload) {
-      const board = boards.get(id);
-      if (!board) { store.registerBoard(id, payload); return; }
+      const key = boardKey(id);
+      const board = boards.get(key);
+      if (!board) { store.registerBoard(key, payload); return; }
       if (payload?.accessRole !== undefined) markAccess(id, payload.accessRole);
       const needsFlush = flight || running || dirty() || historyBusy || recovering || status === 'conflict';
       if (!Number.isSafeInteger(payload?.revision) || payload.revision <= board.revision) {
@@ -295,28 +315,29 @@ function createCoordinator(actor, onUnauthorized) {
       drainRemote();
     },
     registerBoard(id, payload) {
-      const shared = id.startsWith('shared:');
-      const requestId = shared ? (payload.sharedBoardId || payload.boardId || id) : id;
-      const existing = boards.get(id);
+      const key = boardKey(id);
+      const shared = key.startsWith('shared:');
+      const requestId = shared ? (payload.sharedBoardId || payload.boardId || id) : key;
+      const existing = boards.get(key);
       if (existing && payload.accessRole !== undefined) setAccess(existing, payload.accessRole);
       if (existing && payload.revision < existing.revision) return existing.desired;
       const pending = existing && (flight || running || historyBusy || recovering || !sameItems(existing.baseline, existing.desired));
-      if (!pending) boards.set(id, {
+      if (!pending) boards.set(key, {
         baseline: clone(payload.items || []), desired: clone(payload.items || []), revision: payload.revision,
         stableId: payload.sharedBoardId || payload.boardId || id, requestId, shared, accessRole: payload.accessRole ?? (shared ? null : 'owner'), epoch: payload.operationEpoch, payload
       });
       else if (payload.revision > existing.revision && (!existing.remotePayload || payload.revision > existing.remotePayload.revision)) existing.remotePayload = clone(payload);
       if (dirty() || flight) { if (status !== 'conflict') status = 'saving'; schedule(); }
       update();
-      return boards.get(id).desired;
+      return boards.get(key).desired;
     },
     updateBoardMetadata(id, payload) {
-      const board = boards.get(id);
+      const board = boards.get(boardKey(id));
       if (!board) return;
       if (payload.accessRole !== undefined) markAccess(id, payload.accessRole);
     },
     observeBoard(id, items) {
-      const board = boards.get(id);
+      const board = boards.get(boardKey(id));
       if (!board || !actor) return;
       if (!boardAllowed(board)) return;
       board.desired = clone(items);
@@ -387,10 +408,14 @@ function createCoordinator(actor, onUnauthorized) {
         const recoveryVersion = version;
         // Read every affected board before discarding the unresolved mutation.
         const payloads = [];
+        const fetchedKeys = new Set();
         for (const [id, board] of boards) {
+          const key = boardKey(id);
+          if (fetchedKeys.has(key)) continue;
+          fetchedKeys.add(key);
           try {
             const payload = await api.get(`/api/${id.startsWith('shared:') ? 'shared-boards' : 'boards'}/${encodeURIComponent(board.requestId || id)}`);
-            payloads.push([id, payload]);
+            payloads.push([key, payload]);
           } catch (cause) {
             if (id.startsWith('shared:') && (cause.status === 403 || cause.status === 404)) continue;
             throw cause;

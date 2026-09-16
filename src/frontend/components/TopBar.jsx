@@ -73,12 +73,12 @@ export default function TopBar({
           <span
             className={`text-[11px] font-medium ${saveStatus === 'error' || saveStatus === 'conflict' ? 'text-red-400' : 'opacity-60'}`}
             role="status"
-            title={saveStatus === 'conflict' ? 'Changes are kept locally. Refresh the board to resolve this conflict.' : saveStatus === 'error' ? 'Changes could not be saved. Milaboard will retry automatically.' : 'Saving changes'}
+            title={saveStatus === 'conflict' ? 'Download your unsaved work, then discard it and reload the saved board.' : saveStatus === 'error' ? 'Changes could not be saved. Milaboard will retry automatically.' : 'Saving changes'}
           >
             {saveStatus === 'conflict' ? 'Unsaved changes — conflict' : saveStatus === 'error' ? 'Save failed — retrying' : 'Saving…'}
           </span>
         )}
-        {conflictMessage && <span className="text-[11px] text-red-400" title={conflictMessage}>Conflict</span>}
+        {conflictMessage && <span className="max-w-[20rem] break-words text-[11px] text-red-400" role="status" title={conflictMessage}>Conflict: {conflictMessage}</span>}
         {conflictMessage && <button onClick={onExportRecovery} className="rounded px-1 text-[11px] text-red-300 hover:bg-white/10">Download unsaved work</button>}
         {conflictMessage && <button onClick={onDiscardAndReload} className="rounded px-1 text-[11px] text-red-300 hover:bg-white/10">Discard unsaved work and reload</button>}
         {onRefresh && <button onClick={onRefresh} disabled={refreshBusy} className="rounded p-0.5 enabled:hover:bg-white/10 disabled:opacity-30" title="Refresh saved board" aria-label="Refresh saved board"><RefreshCw size={17} className={refreshBusy ? 'animate-spin' : ''} /></button>}
