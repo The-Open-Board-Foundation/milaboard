@@ -5,7 +5,7 @@ const fail = (message, status = 409) => { throw Object.assign(new Error(message)
 const invert = (map) => new Map([...map].map(([source, target]) => [target, source]));
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const parse = (row) => ({ ...row, data: JSON.parse(row.data) });
-const publicItem = (row) => ({ id: row.id, type: row.type, x: row.x, y: row.y, data: row.data });
+const publicItem = (row) => ({ id: row.id, type: row.type, x: row.x, y: row.y, data: row.data, revision: row.revision ?? 0 });
 
 // The HTTP snapshot API keeps account-scoped IDs until all clients use the
 // collaboration protocol. Only the storage boundary translates those IDs.

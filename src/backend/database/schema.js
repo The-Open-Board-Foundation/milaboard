@@ -97,6 +97,49 @@ export const SCHEMA = `
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
+  -- Phase 2 persistent operation idempotency and field conflict records.
+  CREATE TABLE IF NOT EXISTS mutation_dedup (
+    actor_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
+    mutation_id TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    inverse_json TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT NOT NULL,
+    PRIMARY KEY (actor_user_id, board_id, mutation_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_mutation_dedup_expiry ON mutation_dedup(expires_at);
+  CREATE TABLE IF NOT EXISTS mutation_expired (
+    actor_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
+    mutation_id TEXT NOT NULL,
+    expired_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (actor_user_id, board_id, mutation_id)
+  );
+  CREATE TABLE IF NOT EXISTS operation_epoch (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  INSERT OR IGNORE INTO operation_epoch (id, value) VALUES (1, lower(hex(randomblob(16))));
+  CREATE TABLE IF NOT EXISTS field_versions (
+    board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
+    item_id TEXT NOT NULL,
+    field_path TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    updated_by TEXT,
+    PRIMARY KEY (board_id, item_id, field_path)
+  );
+  CREATE TABLE IF NOT EXISTS item_tombstones (
+    board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
+    item_id TEXT NOT NULL,
+    deleted_revision INTEGER NOT NULL,
+    deleted_by TEXT,
+    payload_json TEXT,
+    deleted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (board_id, item_id)
+  );
+
   CREATE TABLE IF NOT EXISTS board_members (
     board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -17,7 +17,7 @@ import { useServerSettings } from './hooks/useServerSettings.js';
 import { usePointerInteractions } from './hooks/usePointerInteractions.js';
 import { useItemActions } from './hooks/useItemActions.js';
 import { useBoardKeyboardShortcuts } from './hooks/useBoardKeyboardShortcuts.js';
-import { useUndoRedoHistory } from './hooks/useUndoRedoHistory.js';
+import { useOperationCoordinator } from './hooks/useOperationCoordinator.js';
 import { dist2, distToSegmentSquared } from './lib/geometry.js';
 import { getAdaptiveColor } from './lib/colors.js';
 import { keepRenderableArrows } from './lib/items.js';
@@ -59,6 +59,8 @@ export default function App() {
   }, []);
   const [unauthPath, setUnauthPath] = useState(window.location.pathname);
   const handleUnauthorized = useCallback(() => setAuthState(false), [setAuthState]);
+  const operationCoordinator = useOperationCoordinator({ authState, onUnauthorized: handleUnauthorized });
+  const { undo: coordinatorUndo, redo: coordinatorRedo, canUndo, canRedo } = operationCoordinator;
   const { settings, saveSettings } = useServerSettings(authState, handleUnauthorized);
   const userSettings = settings.user;
   const canvasSettings = settings.canvas;
@@ -142,11 +144,11 @@ export default function App() {
     breadcrumbs,
     childCounts,
     saveStatus: boardSaveStatus,
-    loadError
+    loadError,
+    isLoaded: boardLoaded
   } = useBoardData({
     initialBoardId: getBoardIdFromPath(),
     authState,
-    interactionRef: dragState,
     onUnauthorized: handleUnauthorized,
     readOnly: isReadOnly,
     onBoardWillLoad: useCallback(() => {
@@ -155,10 +157,10 @@ export default function App() {
       setNestedSelection(null);
       setContextMenu({ visible: false, x: 0, y: 0, itemId: null, columnId: null });
       resetViewport();
-    }, [resetViewport])
+    }, [resetViewport]),
+    operationCoordinator
   });
 
-  const { setItems: historySetItems, undo: historyUndo, redo: historyRedo, canUndo, canRedo } = useUndoRedoHistory(items, rawSetItems, currentBoardId);
   useEffect(() => {
     if (!authState || authState === false) return;
     const token = inviteTokenRef.current;
@@ -176,9 +178,9 @@ export default function App() {
       setSharingModalMode('shared'); setSharedModalOpen(true);
     }).catch((error) => { setInviteNotice(error.message || 'Invitation is invalid or expired.'); setSharingModalMode('shared'); setSharedModalOpen(true); });
   }, [authState, setCurrentBoardId]);
-  const setItems = useCallback((updater) => { if (!isReadOnly) historySetItems(updater); }, [historySetItems, isReadOnly]);
-  const undo = useCallback(() => isReadOnly ? false : historyUndo(), [historyUndo, isReadOnly]);
-  const redo = useCallback(() => isReadOnly ? false : historyRedo(), [historyRedo, isReadOnly]);
+  const setItems = useCallback((updater) => { if (!isReadOnly) rawSetItems(updater); }, [rawSetItems, isReadOnly]);
+  const undo = useCallback(() => isReadOnly ? false : coordinatorUndo?.(), [coordinatorUndo, isReadOnly]);
+  const redo = useCallback(() => isReadOnly ? false : coordinatorRedo?.(), [coordinatorRedo, isReadOnly]);
 
   useEffect(() => {
     const isHomeBoard = currentBoardId === 'home' || currentBoardId === homeBoardId;
@@ -199,10 +201,10 @@ export default function App() {
 
   // The "unsorted" area — items not placed on any board. Loaded eagerly so
   // the pill shows its count without opening the panel.
-  const { unsortedItems, setUnsortedItems, unsortedChildCounts, saveStatus: unsortedSaveStatus } = useUnsortedData({
+  const { unsortedItems, setUnsortedItems, unsortedChildCounts, saveStatus: unsortedSaveStatus, isLoaded: unsortedLoaded } = useUnsortedData({
     authState,
-    interactionRef: dragState,
-    onUnauthorized: handleUnauthorized
+    onUnauthorized: handleUnauthorized,
+    operationCoordinator
   });
 
   const gridSize = canvasSettings.gridSize;
@@ -260,6 +262,7 @@ export default function App() {
   // Moves the given board items into the unsorted area (arrows are positional
   // links, so they stay behind and get cleaned up if left dangling).
   const moveItemsToUnsorted = useCallback((ids) => {
+    if (!boardLoaded || !unsortedLoaded) return;
     const idSet = new Set(ids);
     const moved = stateRef.current.items.filter(i => idSet.has(i.id) && i.type !== 'arrow');
     if (moved.length === 0) return;
@@ -267,7 +270,7 @@ export default function App() {
     setItems(prev => keepRenderableArrows(prev.filter(i => !movedIds.has(i.id))));
     setUnsortedItems(prev => [...prev, ...moved]);
     setSelectedItemIds([]);
-  }, [setItems, setUnsortedItems]);
+  }, [boardLoaded, unsortedLoaded, setItems, setUnsortedItems]);
 
   const updateItemData = useCallback((id, newData) => (
     setItems(prev => prev.map(item => {
@@ -582,6 +585,7 @@ export default function App() {
     // An item dragged out of the Unsorted panel lands on this board
     const unsortedItemId = e.dataTransfer.getData('application/unsorted-item');
     if (unsortedItemId) {
+      if (!boardLoaded || !unsortedLoaded) return;
       const item = unsortedItems.find(i => i.id === unsortedItemId);
       if (!item) return;
       const { x: worldX, y: worldY } = toWorld(e);
@@ -772,7 +776,9 @@ export default function App() {
 
       <TopBar
         breadcrumbs={breadcrumbs}
-        saveStatus={boardSaveStatus === 'error' || unsortedSaveStatus === 'error'
+        saveStatus={boardSaveStatus === 'conflict' || unsortedSaveStatus === 'conflict'
+          ? 'conflict'
+          : boardSaveStatus === 'error' || unsortedSaveStatus === 'error'
           ? 'error'
           : boardSaveStatus === 'saving' || unsortedSaveStatus === 'saving' ? 'saving' : 'saved'}
         onOpenBoard={isReadOnly ? (boardId) => { if (boardId === 'home') { setSharedBoardMode(false); window.history.pushState({}, '', getBoardPathForId('home', undefined, homeBoardId)); setCurrentBoardId('home'); } else openBoard(boardId); } : openBoard}
@@ -783,6 +789,9 @@ export default function App() {
         canRedo={canRedo}
         onUndo={handleUndo}
         onRedo={handleRedo}
+        conflictMessage={operationCoordinator.error || (operationCoordinator.status === 'conflict' ? 'Your changes are saved locally until you resolve this conflict.' : '')}
+        onExportRecovery={() => operationCoordinator.exportRecovery?.()}
+        onDiscardAndReload={() => operationCoordinator.discardAndReload?.()}
         onOpenSearch={() => setIsSearchOpen(true)}
         onShare={isReadOnly || !sharingEnabled || currentBoardId === 'home' || currentBoardId === homeBoardId || currentBoardId === 'unsorted' ? null : () => { setSharingModalMode('share'); setSharedModalOpen(true); }}
         onOpenShared={() => { setSharingModalMode('shared'); setSharedModalOpen(true); }}

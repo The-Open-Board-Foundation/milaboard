@@ -17,6 +17,9 @@ export default function TopBar({
   canRedo,
   onUndo,
   onRedo,
+  conflictMessage,
+  onExportRecovery,
+  onDiscardAndReload,
   onOpenSearch,
   onShare,
   onOpenShared
@@ -65,13 +68,16 @@ export default function TopBar({
         {onShare && <button onClick={onShare} className="rounded px-2 py-1 text-xs hover:bg-white/10" title="Share this board">Share</button>}
         {saveStatus !== 'saved' && (
           <span
-            className={`text-[11px] font-medium ${saveStatus === 'error' ? 'text-red-400' : 'opacity-60'}`}
+            className={`text-[11px] font-medium ${saveStatus === 'error' || saveStatus === 'conflict' ? 'text-red-400' : 'opacity-60'}`}
             role="status"
-            title={saveStatus === 'error' ? 'Changes could not be saved. Milaboard will retry automatically.' : 'Saving changes'}
+            title={saveStatus === 'conflict' ? 'Changes are kept locally. Refresh the board to resolve this conflict.' : saveStatus === 'error' ? 'Changes could not be saved. Milaboard will retry automatically.' : 'Saving changes'}
           >
-            {saveStatus === 'error' ? 'Save failed — retrying' : 'Saving…'}
+            {saveStatus === 'conflict' ? 'Unsaved changes — conflict' : saveStatus === 'error' ? 'Save failed — retrying' : 'Saving…'}
           </span>
         )}
+        {conflictMessage && <span className="text-[11px] text-red-400" title={conflictMessage}>Conflict</span>}
+        {conflictMessage && <button onClick={onExportRecovery} className="rounded px-1 text-[11px] text-red-300 hover:bg-white/10">Download unsaved work</button>}
+        {conflictMessage && <button onClick={onDiscardAndReload} className="rounded px-1 text-[11px] text-red-300 hover:bg-white/10">Reload saved boards</button>}
         {showUndoRedo && (
           <>
             <button onClick={onUndo} disabled={!canUndo} className="rounded p-0.5 enabled:hover:bg-white/10 disabled:opacity-30" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">

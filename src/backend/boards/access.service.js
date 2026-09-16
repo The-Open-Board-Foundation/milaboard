@@ -51,15 +51,16 @@ const sanitizeItem = (userId, item) => {
 
 // Shared reads use stable v2 IDs and expose only the current board's metadata.
 // This prevents a direct child grant from revealing private ancestor titles.
-export const getSharedBoardPayload = (userId, access) => {
-  const board = db.query('SELECT id, title FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(access.boardId, access.ownerId);
+export const getSharedBoardPayload = db.transaction((userId, access) => {
+  const board = db.query('SELECT id, title, revision FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(access.boardId, access.ownerId);
   if (!board) return null;
-  const items = db.query('SELECT id, type, x, y, data FROM board_items_v2 WHERE board_id = ? ORDER BY position').all(access.boardId)
+  const items = db.query('SELECT id, type, x, y, data, revision FROM board_items_v2 WHERE board_id = ? ORDER BY position').all(access.boardId)
     .map((row) => sanitizeItem(userId, { ...row, data: parse(row.data) }));
   const childIds = items.flatMap((item) => item.type === 'board' ? [item.id] : item.type === 'column' ? (item.data.cards || []).filter((c) => c.type === 'board').map((c) => c.id) : []);
   const childCounts = {};
   for (const id of childIds) if (getBoardAccess(userId, id)) childCounts[id] = db.query("SELECT COUNT(*) AS count FROM board_items_v2 WHERE board_id = ? AND type != 'arrow'").get(id)?.count || 0;
-  return { boardId: access.boardId, breadcrumbs: [{ id: access.boardId, title: board.title, color: null, icon: 'pen' }], childCounts, items, accessRole: access.role, sharedBoardId: access.boardId };
-};
+  const operationEpoch = db.query('SELECT value FROM operation_epoch WHERE id=1').get()?.value || null;
+  return { boardId: access.boardId, revision: board.revision, operationEpoch, breadcrumbs: [{ id: access.boardId, title: board.title, color: null, icon: 'pen' }], childCounts, items, accessRole: access.role, sharedBoardId: access.boardId };
+});
 
 export const isShareable = (board) => board && board.kind === 'board';

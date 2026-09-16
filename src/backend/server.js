@@ -1,14 +1,15 @@
 import { createId } from '../shared/id.js';
 import { createHash } from 'node:crypto';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../shared/domain/settings.js';
-import { validateBoardId, validateBoardItems, validateEmail, validateFirstName } from './validation.js';
+import { validateBoardId, validateEmail, validateFirstName } from './validation.js';
 import { config } from './config.js';
 import { db } from './database/connection.js';
 import { parseCookies } from './http/cookies.js';
 import { readJson, safeDecodeURIComponent } from './http/request.js';
 import { json, jsonWithCookie } from './http/responses.js';
 import { serveStatic } from './http/staticFiles.js';
-import { getBoardPayload, saveBoard } from './boards/board.service.js';
+import { getBoardPayload } from './boards/board.service.js';
+import { applyBoardOperations, ensureOperationEpoch } from './boards/operation.service.js';
 import { getBoardAccess, getSharedBoardPayload, listSharedBoards, resolveBoardForUser, isShareable } from './boards/access.service.js';
 
 const { port, host, isProduction, allowRegistration, publicOrigin } = config;
@@ -55,6 +56,7 @@ const requestIsAllowed = (request, url) => {
 const purgeExpiredSessions = () =>
   db.query(`DELETE FROM sessions WHERE datetime(expires_at) <= datetime('now')`).run();
 purgeExpiredSessions();
+ensureOperationEpoch();
 
 
 
@@ -615,6 +617,22 @@ Bun.serve({
       return json({ ok: true, boardId: acceptedBoardId });
     }
 
+    const operationsMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/operations$/);
+    if (operationsMatch && request.method === 'POST') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const parsed = await readJson(request, MAX_REQUEST_BYTES);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const decoded = safeDecodeURIComponent(operationsMatch[1]);
+      if (decoded === null) return json({ error: 'Invalid board id encoding.' }, 400);
+      try {
+        return json(applyBoardOperations(user.user_id, decoded, parsed.body));
+      } catch (error) {
+        if (error?.status) return json({ error: error.message, details: error.details }, error.status);
+        throw error;
+      }
+    }
+
     const boardMatch = url.pathname.match(/^\/api\/boards\/([^/]+)$/);
 
     if (boardMatch) {
@@ -635,22 +653,14 @@ Bun.serve({
       const stableAccess = isV2Storage() ? (ownerMap && getBoardAccess(userId, ownerMap.new_id)) : null;
       if (isV2Storage() && (!stableAccess || stableAccess.role !== 'owner')) return json({ error: 'Board was not found.' }, 404);
 
+
       if (request.method === 'GET') {
-        return json({ ...getBoardPayload(boardId, userId), accessRole: 'owner', sharedBoardId: stableAccess?.boardId || null });
+        const payload = getBoardPayload(boardId, userId);
+        return json({ ...payload, accessRole: 'owner', sharedBoardId: stableAccess?.boardId || null });
       }
 
       if (request.method === 'PUT') {
-        const parsed = await readJson(request, MAX_REQUEST_BYTES);
-        if (parsed.error) return json({ error: parsed.error }, parsed.status);
-        const body = parsed.body;
-        const validationError = validateBoardItems(body?.items);
-        if (validationError) return json({ error: validationError }, 400);
-        try {
-          return json(saveBoard(boardId, userId, body.items));
-        } catch (error) {
-          if (error?.status) return json({ error: error.message }, error.status);
-          throw error;
-        }
+        return json({ error: 'Snapshot writes have been retired. Use versioned operations.' }, 410);
       }
 
       return json({ error: 'Method not allowed.' }, 405);

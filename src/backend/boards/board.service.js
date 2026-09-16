@@ -1,4 +1,4 @@
-import { countChildren, getAncestorRows, getBoardNode, listBoardItems, replaceBoardItems } from './board.repository.js';
+import { countChildren, getAncestorRows, getBoardNode, listBoardItems } from './board.repository.js';
 import { db } from '../database/connection.js';
 
 const DEFAULT_BOARD_COLOR = '#dc9393';
@@ -34,10 +34,9 @@ export const getBoardPayload = db.transaction((boardId, userId) => {
       }
     }
   }
-  return { boardId, breadcrumbs: getBreadcrumbs(boardId, userId), childCounts: countChildren(referencedBoardIds, userId), items };
+  const board = db.query(`SELECT b.revision FROM boards_v2 b JOIN board_id_map m ON m.new_id=b.id
+    WHERE m.user_id=? AND m.legacy_kind='board' AND m.legacy_id=?`).get(userId, boardId);
+  const operationEpoch = db.query('SELECT value FROM operation_epoch WHERE id=1').get()?.value || null;
+  return { boardId, revision: board?.revision ?? 0, operationEpoch,
+    breadcrumbs: getBreadcrumbs(boardId, userId), childCounts: countChildren(referencedBoardIds, userId), items };
 });
-
-export const saveBoard = (boardId, userId, items) => {
-  replaceBoardItems(boardId, userId, items);
-  return getBoardPayload(boardId, userId);
-};
