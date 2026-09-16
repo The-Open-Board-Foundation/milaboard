@@ -121,13 +121,39 @@ function createCoordinator(actor, onUnauthorized) {
   const emit = () => { version += 1; for (const listener of listeners) listener(); };
   const update = () => { persist(); emit(); };
   const byStableId = (id, shared) => [...boards.entries()].find(([, board]) => board.stableId === id && (shared === undefined || board.shared === shared));
+  const boardRole = (board) => {
+    if (!board) return null;
+    if (Object.prototype.hasOwnProperty.call(board, 'accessRole')) return board.accessRole;
+    if (Object.prototype.hasOwnProperty.call(board.payload || {}, 'accessRole')) return board.payload.accessRole;
+    return board.shared ? null : 'owner';
+  };
+  const boardAllowed = (board) => ['owner', 'editor'].includes(boardRole(board));
+  const setAccess = (board, role) => {
+    board.accessRole = role || null;
+    board.payload = { ...board.payload, accessRole: board.accessRole };
+  };
+  const markAccess = (id, role) => {
+    const board = boards.get(id);
+    if (!board) return;
+    const wasAllowed = boardAllowed(board);
+    setAccess(board, role === undefined ? (board.shared ? null : 'owner') : role);
+    if (wasAllowed && !boardAllowed(board) && (flight?.captured?.[id] || !sameItems(board.baseline, board.desired))) {
+      status = 'conflict';
+      error = 'Board access changed. Your pending edits are kept for recovery.';
+    }
+    update();
+  };
   const schedule = () => {
     clearTimeout(timer);
     if (active && actor && !recovering && status !== 'conflict') timer = setTimeout(() => store.flush(), 350);
   };
   const makeFlight = () => {
-    const allChanged = [...boards.entries()].filter(([, board]) => !sameItems(board.baseline, board.desired));
+    const pending = [...boards.entries()].filter(([, board]) => !sameItems(board.baseline, board.desired));
+    const allChanged = pending;
     if (!allChanged.length) return null;
+    if (allChanged.some(([, board]) => !boardAllowed(board))) {
+      throw Object.assign(new Error('You can no longer edit this board. Your pending edits are kept for recovery.'), { status: 403 });
+    }
     // A single request must stay within one authorization namespace. This
     // avoids combining an owner board with a shared board (or boards from
     // different owners) into one atomic batch.
@@ -176,8 +202,10 @@ function createCoordinator(actor, onUnauthorized) {
       board.baseline = clone(payload.items);
       board.desired = desired;
       board.revision = payload.revision;
-      board.payload = { ...board.payload, ...payload };
+      board.payload = { ...board.payload, ...payload, accessRole: boardRole(board) };
     }
+    // Keep newer socket snapshots deferred. Reapplying them here would merge
+    // same-field edits without server conflict checks.
     const history = { result: clone(result), root: sent.root };
     if (sent.kind === 'undo') { past.pop(); future.push(history); }
     else if (sent.kind === 'redo') { future.pop(); past.push(history); }
@@ -185,6 +213,27 @@ function createCoordinator(actor, onUnauthorized) {
     if (past.length > 100) past.shift();
     flight = null;
     error = '';
+  };
+
+  const drainRemote = () => {
+    if (flight || running || historyBusy || recovering || dirty() || status === 'conflict') return false;
+    let changed = false;
+    for (const board of boards.values()) {
+      const latest = board.remotePayload;
+      if (!latest || !Number.isSafeInteger(latest.revision)) continue;
+      if (latest.revision <= board.revision) {
+        delete board.remotePayload;
+        continue;
+      }
+      board.baseline = clone(latest.items || []);
+      board.desired = clone(latest.items || []);
+      board.revision = latest.revision;
+      board.payload = { ...board.payload, ...latest, accessRole: boardRole(board) };
+      delete board.remotePayload;
+      changed = true;
+    }
+    if (changed) update();
+    return changed;
   };
 
   const startHistory = (kind) => {
@@ -208,7 +257,7 @@ function createCoordinator(actor, onUnauthorized) {
       status = 'saving'; update();
       await store.flush();
     })().catch(cause => { status = 'conflict'; error = cause.message; update(); })
-      .finally(() => { historyBusy = false; emit(); });
+      .finally(() => { historyBusy = false; drainRemote(); emit(); });
     return true;
   };
 
@@ -221,19 +270,42 @@ function createCoordinator(actor, onUnauthorized) {
     get changeVersion() { return version; },
     get canUndo() { return !historyBusy && status !== 'conflict' && (past.length > 0 || dirty()); },
     get canRedo() { return !historyBusy && status !== 'conflict' && future.length > 0 && !dirty(); },
+    setBoardAccess(id, role) { markAccess(id, role); },
     getBoard(id) {
       const board = boards.get(id);
       return board ? { items: board.desired, revision: board.revision, payload: board.payload } : null;
     },
+    // Queue remote state behind local durable work. This prevents a socket
+    // snapshot from replacing edits that are still waiting for confirmation.
+    async applyRemotePayload(id, payload) {
+      const board = boards.get(id);
+      if (!board) { store.registerBoard(id, payload); return; }
+      if (payload?.accessRole !== undefined) markAccess(id, payload.accessRole);
+      const needsFlush = flight || running || dirty() || historyBusy || recovering || status === 'conflict';
+      if (!Number.isSafeInteger(payload?.revision) || payload.revision <= board.revision) {
+        if (flight && needsFlush && status !== 'conflict') await store.flush();
+        return;
+      }
+      if (!board.remotePayload || payload.revision > board.remotePayload.revision) board.remotePayload = clone(payload);
+      update();
+      if (needsFlush) {
+        if (status !== 'conflict') await store.flush();
+        if (flight || running || dirty() || historyBusy || recovering || status === 'conflict') return;
+      }
+      drainRemote();
+    },
     registerBoard(id, payload) {
-      const requestId = id.startsWith('shared:') ? (payload.sharedBoardId || payload.boardId || id) : id;
+      const shared = id.startsWith('shared:');
+      const requestId = shared ? (payload.sharedBoardId || payload.boardId || id) : id;
       const existing = boards.get(id);
+      if (existing && payload.accessRole !== undefined) setAccess(existing, payload.accessRole);
       if (existing && payload.revision < existing.revision) return existing.desired;
-      const pending = existing && (flight || !sameItems(existing.baseline, existing.desired));
+      const pending = existing && (flight || running || historyBusy || recovering || !sameItems(existing.baseline, existing.desired));
       if (!pending) boards.set(id, {
         baseline: clone(payload.items || []), desired: clone(payload.items || []), revision: payload.revision,
-        stableId: payload.sharedBoardId || payload.boardId || id, requestId, shared: id.startsWith('shared:'), epoch: payload.operationEpoch, payload
+        stableId: payload.sharedBoardId || payload.boardId || id, requestId, shared, accessRole: payload.accessRole ?? (shared ? null : 'owner'), epoch: payload.operationEpoch, payload
       });
+      else if (payload.revision > existing.revision && (!existing.remotePayload || payload.revision > existing.remotePayload.revision)) existing.remotePayload = clone(payload);
       if (dirty() || flight) { if (status !== 'conflict') status = 'saving'; schedule(); }
       update();
       return boards.get(id).desired;
@@ -241,13 +313,12 @@ function createCoordinator(actor, onUnauthorized) {
     updateBoardMetadata(id, payload) {
       const board = boards.get(id);
       if (!board) return;
-      board.payload = { ...board.payload, ...payload };
-      if (payload.operationEpoch) board.epoch = payload.operationEpoch;
-      update();
+      if (payload.accessRole !== undefined) markAccess(id, payload.accessRole);
     },
     observeBoard(id, items) {
       const board = boards.get(id);
       if (!board || !actor) return;
+      if (!boardAllowed(board)) return;
       board.desired = clone(items);
       if (status !== 'conflict') status = dirty() || flight ? 'saving' : 'saved';
       update(); schedule();
@@ -259,12 +330,27 @@ function createCoordinator(actor, onUnauthorized) {
       running = (async () => {
         while (active && !recovering) {
           flight ||= makeFlight();
-          if (!flight) { status = 'saved'; update(); break; }
+          if (!flight) {
+            status = 'saved'; update(); break;
+          }
           status = 'saving'; update();
           const sent = flight;
           try {
             const requestId = boards.get(sent.root)?.requestId || sent.root;
             const requestBoard = boards.get(sent.root);
+            const revisionKeys = Object.keys(sent.body.boardRevisions || {});
+            const capturedKeys = sent.kind === 'edit' ? Object.keys(sent.captured || {}) : [];
+            const affected = new Set([
+              sent.root,
+              ...capturedKeys,
+              ...revisionKeys,
+              ...sent.body.operations.flatMap((operation) => [operation.boardId, operation.toBoardId].filter(Boolean))
+            ]);
+            const affectedBoards = [...affected].map((key) => [...boards.entries()].find(([id, board]) => {
+              if (requestBoard && board.shared !== requestBoard.shared) return false;
+              return id === key || board.requestId === key || board.stableId === key;
+            })?.[1]);
+            if (affectedBoards.some((board) => !boardAllowed(board))) throw Object.assign(new Error('Board access changed. Your pending edits are kept for recovery.'), { status: 403 });
             const namespace = requestBoard?.shared ? 'shared-boards' : 'boards';
             const result = await api.post(`/api/${namespace}/${encodeURIComponent(requestId)}/operations`, sent.body);
             accept(result, sent);
@@ -280,7 +366,7 @@ function createCoordinator(actor, onUnauthorized) {
           }
         }
       })().catch(cause => { status = 'conflict'; error = cause.message; update(); })
-        .finally(() => { running = null; });
+        .finally(() => { running = null; drainRemote(); emit(); });
       return running;
     },
     undo: () => startHistory('undo'),
@@ -314,7 +400,7 @@ function createCoordinator(actor, onUnauthorized) {
         flight = null; past.length = 0; future.length = 0; boards.clear();
         for (const [id, payload] of payloads) boards.set(id, {
           baseline: clone(payload.items), desired: clone(payload.items), revision: payload.revision,
-          stableId: payload.sharedBoardId || payload.boardId || id, requestId: id.startsWith('shared:') ? (payload.sharedBoardId || payload.boardId || id) : id, shared: id.startsWith('shared:'), epoch: payload.operationEpoch, payload
+          stableId: payload.sharedBoardId || payload.boardId || id, requestId: id.startsWith('shared:') ? (payload.sharedBoardId || payload.boardId || id) : id, shared: id.startsWith('shared:'), accessRole: payload.accessRole ?? (id.startsWith('shared:') ? null : 'owner'), epoch: payload.operationEpoch, payload
         });
         status = 'saved'; error = ''; update();
       } catch (cause) { status = 'conflict'; error = cause.message; update(); }

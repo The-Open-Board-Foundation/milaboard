@@ -7,7 +7,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: Number(process.env.PORT) || 5173,
     proxy: {
-      '/api': 'http://localhost:4000'
+      '/api': { target: 'http://localhost:4000', ws: true }
     },
     fs: {
       deny: ['.env', '.env.*', '*.sqlite*', '*.sqlite3*', '*.db*', '*.pem', '*.crt', '*.key', '**/.git/**', '**/src/backend/**', '**/*.map']

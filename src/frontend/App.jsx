@@ -149,7 +149,9 @@ export default function App() {
     isLoaded: boardLoaded,
     refreshBoard,
     canEdit: boardCanEdit,
-    accessRole
+    accessRole,
+    presence,
+    sendPresence
   } = useBoardData({
     initialBoardId: getBoardIdFromPath(),
     authState,
@@ -545,6 +547,25 @@ export default function App() {
     onDragEnd: bumpDragRender
   });
 
+  const handleLivePointerMove = useCallback((event) => {
+    handlePointerMove(event);
+    if (!boardRef.current || !sendPresence) return;
+    const rect = boardRef.current.getBoundingClientRect();
+    sendPresence({ cursor: {
+      x: (event.clientX - rect.left - transform.x) / transform.scale,
+      y: (event.clientY - rect.top - transform.y) / transform.scale
+    } });
+  }, [handlePointerMove, boardRef, sendPresence, transform]);
+  const handleLivePointerLeave = useCallback((event) => {
+    handlePointerLeave(event);
+    sendPresence?.({ cursor: null });
+  }, [handlePointerLeave, sendPresence]);
+
+  useEffect(() => {
+    if (!sendPresence) return;
+    sendPresence({ selection: selectedItemIds.slice(0, 50) });
+  }, [selectedItemIds, sendPresence]);
+
   // Selecting just-clicked items before opening the item context menu
   const showItemContextMenu = useCallback((e, item, isSelected) => {
     e.preventDefault();
@@ -823,6 +844,11 @@ export default function App() {
         onOpenShared={() => { setSharingModalMode('shared'); setSharedModalOpen(true); }}
       />
       {isReadOnly && <div className="absolute left-1/2 top-[40px] z-10 -translate-x-1/2 rounded-full bg-slate-800/80 px-4 py-1 text-xs text-white">Viewing shared board · read only</div>}
+      {Object.keys(presence || {}).length > 0 && (
+        <div className="absolute right-3 top-[42px] z-10 rounded-full px-3 py-1 text-[11px] shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} title="People viewing this board">
+          {new Set(Object.values(presence).map(member => member.userId)).size} online
+        </div>
+      )}
       {isReadOnly && loadError && <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">This shared board is no longer available.</p><p className="mt-2 text-sm opacity-70">Access may have been removed.</p><button className="mt-4 rounded bg-orange-500 px-4 py-2 text-sm text-white" onClick={() => { setSharedBoardMode(false); window.history.pushState({}, '', getBoardPathForId('home', undefined, homeBoardId)); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
 
       {isSearchOpen && (
@@ -888,9 +914,9 @@ export default function App() {
           liveStrokeRef={liveStrokeRef}
           onWheel={handleWheel}
           onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
+          onPointerMove={handleLivePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerLeave}
+          onPointerLeave={handleLivePointerLeave}
           onDragOver={isReadOnly ? undefined : (e) => {
             e.preventDefault();
             // Highlight the column under a sidebar-tool drag too
@@ -921,6 +947,7 @@ export default function App() {
           onArrowCurveStart={isReadOnly ? () => {} : handleArrowCurvePointerDown}
           onArrowAnchorStart={isReadOnly ? () => {} : handleArrowAnchorPointerDown}
           onArrowMoveStart={isReadOnly ? () => {} : handleArrowMovePointerDown}
+          presence={presence}
           readOnly={isReadOnly}
         />
 

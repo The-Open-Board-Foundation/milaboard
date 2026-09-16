@@ -5,6 +5,7 @@ import { getBoardPayload } from './board.service.js';
 import { rewriteItem } from '../database/migration-projection.js';
 import { validateBoardItems } from '../validation.js';
 import { validateOperationGraph } from './operation-graph.js';
+import { publishBoardChanges } from './realtime.js';
 
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -406,7 +407,9 @@ function cleanupExpiredMutations() {
 
 export function applyBoardOperations(actor, boardId, body, { shared = false } = {}) {
   cleanupExpiredMutations();
-  return db.transaction(() => apply(actor, boardId, body, shared)).immediate();
+  const result = db.transaction(() => apply(actor, boardId, body, shared)).immediate();
+  publishBoardChanges((result.boards || []).map(board => board.sharedBoardId || board.boardId));
+  return result;
 }
 
 export function ensureOperationEpoch() {

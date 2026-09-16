@@ -75,8 +75,9 @@ export default function BoardCanvas({
   onCardDragStart,
   onArrowCurveStart,
   onArrowAnchorStart,
-  onArrowMoveStart
-  ,readOnly = false
+  onArrowMoveStart,
+  readOnly = false,
+  presence = {}
 }) {
   // --- BACKGROUND GRID ---
   const backgroundSize = gridSize * transform.scale;
@@ -235,7 +236,18 @@ export default function BoardCanvas({
 
           return renderItem(item);
         })}
+        {Object.entries(presence).flatMap(([userId, state]) => (Array.isArray(state?.selection) ? state.selection : []).map((id) => {
+          const item = itemById.get(id);
+          if (!item) return null;
+          return <div key={`${userId}-${id}`} className="pointer-events-none absolute rounded border-2 border-violet-400/70" style={{ left: item.x - 3, top: item.y - 3, width: (item.data?.width || gridSize * 5) + 6, height: (item.data?.height || gridSize * 5) + 6 }} />;
+        }))}
       </div>
+      {Object.entries(presence).map(([userId, state]) => state?.cursor && (
+        <div key={userId} className="pointer-events-none absolute z-20" style={{ left: transform.x + state.cursor.x * transform.scale, top: transform.y + state.cursor.y * transform.scale }}>
+          <div className="h-3 w-3 rotate-[-20deg] border-l-2 border-t-2 border-violet-400" />
+          <span className="ml-2 rounded bg-violet-500 px-1.5 py-0.5 text-[10px] text-white shadow">{state.name || userId.slice(0, 8)}</span>
+        </div>
+      ))}
 
       {/* Transform Container - Drag Layer. Dragged items float above the
           overlays that sit on top of the canvas (unsorted panel at z-30) so

@@ -11,6 +11,12 @@ import { serveStatic } from './http/staticFiles.js';
 import { getBoardPayload } from './boards/board.service.js';
 import { applyBoardOperations, ensureOperationEpoch } from './boards/operation.service.js';
 import { getBoardAccess, getSharedBoardPayload, listSharedBoards, resolveBoardForUser, isShareable } from './boards/access.service.js';
+import {
+  handleRealtimeOpen,
+  handleRealtimeMessage,
+  handleRealtimeClose,
+  revalidateConnections
+} from './boards/realtime.js';
 
 const { port, host, isProduction, allowRegistration, publicOrigin } = config;
 const MAX_REQUEST_BYTES = config.maxBoardRequestBytes;
@@ -25,6 +31,9 @@ if (parsedPublicOrigin && (parsedPublicOrigin.protocol !== 'https:' || parsedPub
 const configuredOrigin = parsedPublicOrigin?.origin || null;
 const configuredHost = configuredOrigin ? new URL(configuredOrigin).host : null;
 const mutatingMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const MAX_WEBSOCKET_MESSAGE_BYTES = 8 * 1024;
+const WEBSOCKET_BACKPRESSURE_LIMIT = 2 * MAX_REQUEST_BYTES;
+const WEBSOCKET_HEARTBEAT_SECONDS = 30;
 const requestIsAllowed = (request, url) => {
   const requestHost = request.headers.get('host');
   if (isProduction && requestHost !== configuredHost) return false;
@@ -49,6 +58,22 @@ const requestIsAllowed = (request, url) => {
   }
   if (fetchSite && !['same-origin', 'none'].includes(fetchSite)) return false;
   return true;
+};
+
+const websocketOriginAllowed = (request) => {
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  if (configuredOrigin) return origin === configuredOrigin;
+  const requestHost = request.headers.get('host');
+  const hostOrigin = `${isProduction ? 'https' : 'http'}://${requestHost}`;
+  if (origin === hostOrigin) return true;
+  if (isProduction) return false;
+  return new Set([
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    `http://localhost:${port}`,
+    `http://127.0.0.1:${port}`
+  ]).has(origin);
 };
 
 // Expired sessions are only filtered at read time, so purge them here (and on
@@ -180,6 +205,29 @@ const deleteAccountData = db.transaction((userId) => {
   db.query('DELETE FROM users WHERE id = ?').run(userId);
 });
 
+const resolveWebsocketSubscription = (user, requestedBoardId, requestedNamespace, requestedId) => {
+  if (!user || !requestedBoardId || validateBoardId(requestedBoardId)) return null;
+  const access = getBoardAccess(user.user_id, requestedBoardId);
+  if (!access) return null;
+
+  const ownerMap = db.query("SELECT legacy_id FROM board_id_map WHERE user_id = ? AND legacy_kind = 'board' AND new_id = ? LIMIT 1")
+    .get(access.ownerId, requestedBoardId);
+  const ownerRequestId = ownerMap?.legacy_id || null;
+  const namespace = requestedNamespace || (access.role === 'owner' ? 'owner' : 'shared');
+
+  if (!['owner', 'shared'].includes(namespace)) return null;
+  if (namespace === 'owner' && (access.role !== 'owner' || !ownerRequestId)) return null;
+  if (requestedId && requestedId !== (namespace === 'owner' ? ownerRequestId : requestedBoardId)) return null;
+  return {
+    boardId: requestedBoardId,
+    namespace,
+    shared: namespace === 'shared',
+    requestId: namespace === 'owner' ? ownerRequestId : requestedBoardId,
+    ownerId: access.ownerId,
+    role: access.role
+  };
+};
+
 // ---------------------------------------------------------------------------
 // Server
 // ---------------------------------------------------------------------------
@@ -192,6 +240,25 @@ Bun.serve({
     const url = new URL(request.url);
 
     if (!requestIsAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
+
+    if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
+      if (!websocketOriginAllowed(request)) return json({ error: 'Origin is not allowed.' }, 403);
+      const user = getSessionUser(request);
+      const token = parseCookies(request.headers.get('cookie')).session;
+      const sessionHash = token ? createHash('sha256').update(token).digest('hex') : '';
+      const subscription = resolveWebsocketSubscription(
+        user,
+        url.searchParams.get('board'),
+        url.searchParams.get('namespace'),
+        url.searchParams.get('requestId')
+      );
+      if (!user || !sessionHash || !subscription) return json({ error: 'Unauthorized' }, 401);
+      const sharing = db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled === 1;
+      if (!isV2Storage() || (subscription.namespace === 'shared' && !sharing)) return json({ error: 'Sharing is not enabled.' }, 503);
+      const socketData = { userId: user.user_id, sessionHash, ...subscription };
+      if ((/** @type {any} */ (server)).upgrade(request, { data: socketData })) return undefined;
+      return json({ error: 'WebSocket upgrade failed.' }, 426);
+    }
 
     // ── Health ──────────────────────────────────────────────────────────────
     if (url.pathname === '/api/health') {
@@ -290,6 +357,7 @@ Bun.serve({
           .run(firstName, lastName || null, email, user.user_id);
         if (emailChanged) db.query('UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE invited_user_id = ? AND accepted_at IS NULL AND revoked_at IS NULL').run(user.user_id);
       }).immediate();
+      revalidateConnections();
       return json({ ok: true, username: firstName, firstName, lastName, email });
     }
 
@@ -325,6 +393,7 @@ Bun.serve({
         db.query('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, sessionUser.user_id);
         db.query('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(sessionUser.user_id, currentSessionHash);
       }).immediate();
+      revalidateConnections();
       clearRateLimit(rateLimitKey);
       return json({ ok: true });
     }
@@ -383,6 +452,7 @@ Bun.serve({
 
       clearRateLimit(rateLimitKey);
       deleteAccountData.immediate(sessionUser.user_id);
+      revalidateConnections();
       return jsonWithCookie({ ok: true }, clearSessionCookie());
     }
 
@@ -482,7 +552,9 @@ Bun.serve({
       const cookies = parseCookies(request.headers.get('cookie'));
       const token = cookies['session'];
       if (token) {
-        db.query('DELETE FROM sessions WHERE id = ?').run(createHash('sha256').update(token).digest('hex'));
+        const sessionHash = createHash('sha256').update(token).digest('hex');
+        db.query('DELETE FROM sessions WHERE id = ?').run(sessionHash);
+        revalidateConnections();
       }
       return jsonWithCookie({ ok: true }, clearSessionCookie());
     }
@@ -561,6 +633,7 @@ Bun.serve({
       if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
       if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ error: 'Sharing is not enabled.' }, 503);
       db.query('UPDATE board_members SET revoked_at = CURRENT_TIMESTAMP WHERE board_id = ? AND user_id = ?').run(access.boardId, memberId);
+      revalidateConnections();
       return json({ ok: true });
     }
 
@@ -586,6 +659,7 @@ Bun.serve({
       if (!['viewer', 'editor'].includes(role)) return json({ error: 'Role must be viewer or editor.' }, 400);
       const updated = db.query('UPDATE board_members SET role = ?, revoked_at = NULL WHERE board_id = ? AND user_id = ?').run(role, access.boardId, memberId);
       if (!updated.changes) return json({ error: 'Member was not found.' }, 404);
+      revalidateConnections();
       return json({ ok: true });
     }
 
@@ -615,6 +689,7 @@ Bun.serve({
         if (error.message === 'invalid') return json({ error: 'Invite is invalid or expired.' }, 400);
         throw error;
       }
+      revalidateConnections();
       return json({ ok: true, boardId: acceptedBoardId });
     }
 
@@ -672,6 +747,15 @@ Bun.serve({
     if (url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
 
     return serveStatic(url.pathname);
+  },
+  websocket: {
+    maxPayloadLength: MAX_WEBSOCKET_MESSAGE_BYTES,
+    backpressureLimit: WEBSOCKET_BACKPRESSURE_LIMIT,
+    closeOnBackpressureLimit: true,
+    idleTimeout: WEBSOCKET_HEARTBEAT_SECONDS * 2,
+    open(socket) { handleRealtimeOpen(socket); },
+    message(socket, message) { handleRealtimeMessage(socket, message); },
+    close(socket) { handleRealtimeClose(socket); }
   },
   error(error) {
     console.error(error);
