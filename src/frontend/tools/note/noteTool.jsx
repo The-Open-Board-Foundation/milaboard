@@ -50,7 +50,7 @@ const NoteEditor = ({ text, onChange, onBlur, onEmptyBackspace }) => {
 };
 
 const NoteCard = ({ item, ctx }) => {
-  const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, onLinkStart, onDelete, isColumnCard } = ctx;
+  const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, onLinkStart, onDelete, isColumnCard, readOnly } = ctx;
   const text = item.data.text || '';
 
   const updateTextAndHeight = (nextText, contentHeight) => {
@@ -76,7 +76,7 @@ const NoteCard = ({ item, ctx }) => {
       className={`relative box-border overflow-hidden border shadow-sm ${isSelected ? 'ring-2 ring-white shadow-lg' : ''}`}
       style={{ width: item.data.width, height: item.data.height, backgroundColor: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)' }}
     >
-      {isEditing ? (
+      {isEditing && !readOnly ? (
         <div className="h-full flex items-center px-6">
           <NoteEditor
             text={text}
@@ -96,8 +96,8 @@ const NoteCard = ({ item, ctx }) => {
         </div>
       )}
 
-      {isSelected && !isEditing && onLinkStart && <LinkButton onPointerDown={onLinkStart} item={item} />}
-      {!isColumnCard && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />}
+      {isSelected && !isEditing && onLinkStart && !readOnly && <LinkButton onPointerDown={onLinkStart} item={item} />}
+      {!readOnly && !isColumnCard && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />}
     </div>
   );
 };
