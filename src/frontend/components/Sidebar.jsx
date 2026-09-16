@@ -10,7 +10,8 @@ export default function Sidebar({
   selectedCount,
   isDraggingOverTrash,
   onTrashClick,
-  onPointerDown
+  onPointerDown,
+  disabled = false
 }) {
   const handleItemClick = (item) => {
     if (item.action === 'draw') onStartDrawing();
@@ -31,7 +32,7 @@ export default function Sidebar({
             }
 
             const Icon = item.icon;
-            const isDraggable = item.draggable;
+            const isDraggable = item.draggable && !disabled;
             const hasAccent = Boolean(item.accent);
             const iconTileClass = item.bareIcon
               ? 'bg-transparent group-hover/tool:opacity-100 opacity-60'
@@ -47,7 +48,7 @@ export default function Sidebar({
                 key={item.type}
                 draggable={isDraggable}
                 onDragStart={(e) => isDraggable && onToolDragStart(e, item.type)}
-                onClick={() => handleItemClick(item)}
+                onClick={() => !disabled && handleItemClick(item)}
                 className={`group/tool relative flex w-full flex-col items-center gap-[4px] text-center ${isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                 title={isDraggable ? `Drag to add ${item.label}` : item.label}
               >
@@ -99,7 +100,7 @@ export default function Sidebar({
           <div
             id="sidebar-trash"
             className="group/tool flex w-full shrink-0 flex-col items-center gap-[4px]"
-            onClick={onTrashClick}
+            onClick={disabled ? undefined : onTrashClick}
             title={selectedCount > 0 ? 'Delete selected items' : 'Drag items here to delete'}
           >
             <div className={`flex h-[34px] w-[34px] items-center justify-center transition-all duration-300 ${

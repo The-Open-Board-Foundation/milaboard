@@ -16,6 +16,10 @@ export default function LoginPage({ onLogin, registrationAllowed = false }) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    // Keep invitation links intact while the recipient signs in. App reads
+    // the token and stable board ID after authentication.
+    const query = new URLSearchParams(window.location.search);
+    if (query.has('p') || query.has('invite')) return;
     window.history.replaceState({}, '', mode === 'register' ? '/register' : '/login');
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

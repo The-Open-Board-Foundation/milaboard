@@ -196,6 +196,7 @@ export const rollback = (db, runId) => {
     const current = state(db);
     const retry = current.phase === 'rollback-failed' && current.write_gate_closed;
     if (!runId || current.active_run_id !== runId || current.sharing_enabled || current.storage_mode !== 'v2' || current.operator_override || (current.write_gate_closed && !retry)) throw new Error('Rollback requires an active private v2 migration run.');
+    if (db.query('SELECT 1 FROM board_members LIMIT 1').get() || db.query('SELECT 1 FROM board_invites LIMIT 1').get()) throw new Error('Rollback is blocked after sharing records exist.');
     db.query("UPDATE migration_control SET write_gate_closed = 1, operator_override = 1, phase = 'rollback-gate' WHERE id = 1").run();
     db.exec('SAVEPOINT reverse_copy');
     try {
@@ -222,6 +223,20 @@ export const rollback = (db, runId) => {
   }
 };
 
+// Sharing is a deliberate operator boundary. Once enabled, rollback is
+// permanently blocked because member identity and invitation state are part of
+// the v2 contract.
+export const enableSharing = (db) => db.transaction(() => {
+  const current = state(db);
+  if (current.storage_mode !== 'v2' || current.write_gate_closed || current.operator_override) throw new Error('Sharing requires open v2 storage.');
+  if (current.sharing_enabled) return { sharingEnabled: true };
+  const invalid = db.query("SELECT 1 FROM board_members m JOIN boards_v2 b ON b.id = m.board_id WHERE m.role != 'viewer' OR b.kind IN ('home', 'unsorted') LIMIT 1").get();
+  const invalidInvite = db.query("SELECT 1 FROM board_invites i JOIN boards_v2 b ON b.id = i.board_id WHERE i.role != 'viewer' OR b.kind IN ('home', 'unsorted') LIMIT 1").get();
+  if (invalid || invalidInvite) throw new Error('Sharing validation failed: only viewer grants on shareable boards are allowed.');
+  db.query("UPDATE migration_control SET sharing_enabled = 1, phase = 'sharing-enabled', updated_at = CURRENT_TIMESTAMP WHERE id = 1").run();
+  return { sharingEnabled: true, rollbackBlocked: true };
+}).immediate();
+
 const main = () => {
   const args = new Map();
   for (let i = 2; i < Bun.argv.length; i += 2) {
@@ -230,13 +245,13 @@ const main = () => {
     args.set(name, value);
   }
   const action = args.get('--action');
-  if (!['prepare', 'backfill', 'replay', 'validate', 'rollback-rehearsal', 'cutover', 'rollback'].includes(action)) throw new Error('A valid --action is required.');
+  if (!['prepare', 'backfill', 'replay', 'validate', 'rollback-rehearsal', 'cutover', 'rollback', 'enable-sharing'].includes(action)) throw new Error('A valid --action is required.');
   const db = new Database(args.get('--db') || config.databasePath, { create: false, readwrite: true });
   try {
     db.exec(SCHEMA);
     ensureMigrationControls(db);
     const runId = args.get('--run') || state(db).active_run_id;
-    const result = action === 'prepare' ? prepare(db, args.get('--backup')) : action === 'validate' ? validate(db, runId) : action === 'rollback-rehearsal' ? rollbackRehearsal(db, runId) : action === 'cutover' ? cutover(db, runId) : action === 'rollback' ? rollback(db, runId) : action === 'replay' ? replay(db, runId) : backfill(db, runId);
+    const result = action === 'prepare' ? prepare(db, args.get('--backup')) : action === 'validate' ? validate(db, runId) : action === 'rollback-rehearsal' ? rollbackRehearsal(db, runId) : action === 'cutover' ? cutover(db, runId) : action === 'rollback' ? rollback(db, runId) : action === 'enable-sharing' ? enableSharing(db) : action === 'replay' ? replay(db, runId) : backfill(db, runId);
     console.log(JSON.stringify(result, null, 2));
   } finally { db.close(); }
 };

@@ -97,6 +97,33 @@ export const SCHEMA = `
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   );
 
+  CREATE TABLE IF NOT EXISTS board_members (
+    board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('viewer', 'editor')),
+    added_by TEXT NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revoked_at TEXT,
+    PRIMARY KEY (board_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_board_members_user ON board_members(user_id, revoked_at);
+
+  CREATE TABLE IF NOT EXISTS board_invites (
+    id TEXT PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
+    email TEXT NOT NULL COLLATE NOCASE,
+    invited_user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('viewer', 'editor')),
+    token_hash TEXT NOT NULL UNIQUE,
+    invited_by TEXT NOT NULL REFERENCES users(id),
+    expires_at TEXT NOT NULL,
+    accepted_at TEXT,
+    revoked_at TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_board_invites_board ON board_invites(board_id, revoked_at, expires_at);
+  CREATE INDEX IF NOT EXISTS idx_board_invites_email ON board_invites(email, revoked_at, expires_at);
+
   CREATE TABLE IF NOT EXISTS board_id_map (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     legacy_kind TEXT NOT NULL CHECK (legacy_kind IN ('board', 'item')),

@@ -1,5 +1,6 @@
 import  { lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo, useReducer } from 'react';
 import { Loader2 } from 'lucide-react';
+import SharingModal from './components/SharingModal.jsx';
 import TopBar from './components/TopBar.jsx';
 import AccountMenu from './components/AccountMenu.jsx';
 import Sidebar from './components/Sidebar.jsx';
@@ -25,6 +26,9 @@ import { api } from './lib/api.js';
 import {
   getBoardIdFromPath,
   getBoardPathForId,
+  getInvitationFromPath,
+  getSharedBoardIdFromPath,
+  getSharedBoardPath,
   getSettingsTabFromPath,
   settingsTabToPath
 } from './lib/routes.js';
@@ -46,9 +50,11 @@ const authSpinner = (
 export default function App() {
   const { authState, setAuthState, logout } = useAuth();
   const [registrationAllowed, setRegistrationAllowed] = useState(null);
+  const [sharingEnabled, setSharingEnabled] = useState(false);
   useEffect(() => {
     api.get('/api/config').then((config) => {
       setRegistrationAllowed(config?.allowRegistration === true);
+      setSharingEnabled(config?.sharingEnabled === true);
     }).catch(() => setRegistrationAllowed(false));
   }, []);
   const [unauthPath, setUnauthPath] = useState(window.location.pathname);
@@ -64,6 +70,15 @@ export default function App() {
   // Each account has its own public home board id (used in URLs); the server
   // resolves it back to that account's root board.
   const homeBoardId = authState?.homeBoardId;
+  const [sharedModalOpen, setSharedModalOpen] = useState(false);
+  const [sharingModalMode, setSharingModalMode] = useState('shared');
+  const [sharedBoardMode, setSharedBoardMode] = useState(() => Boolean(getSharedBoardIdFromPath() || getInvitationFromPath()));
+  const isReadOnly = sharedBoardMode;
+  const [inviteNotice, setInviteNotice] = useState('');
+  const inviteHandledRef = useRef(false);
+  const initialInvitation = getInvitationFromPath();
+  const invitationRef = useRef(initialInvitation);
+  const inviteTokenRef = useRef(new URLSearchParams(window.location.search).get('invite') || initialInvitation?.token);
   const accountName = authState && [authState.firstName, authState.lastName]
     .filter(Boolean)
     .join(' ');
@@ -126,12 +141,14 @@ export default function App() {
     setItems: rawSetItems,
     breadcrumbs,
     childCounts,
-    saveStatus: boardSaveStatus
+    saveStatus: boardSaveStatus,
+    loadError
   } = useBoardData({
     initialBoardId: getBoardIdFromPath(),
     authState,
     interactionRef: dragState,
     onUnauthorized: handleUnauthorized,
+    readOnly: isReadOnly,
     onBoardWillLoad: useCallback(() => {
       setSelectedItemIds([]);
       setEditingItemId(null);
@@ -141,7 +158,27 @@ export default function App() {
     }, [resetViewport])
   });
 
-  const { setItems, undo, redo, canUndo, canRedo } = useUndoRedoHistory(items, rawSetItems, currentBoardId);
+  const { setItems: historySetItems, undo: historyUndo, redo: historyRedo, canUndo, canRedo } = useUndoRedoHistory(items, rawSetItems, currentBoardId);
+  useEffect(() => {
+    if (!authState || authState === false) return;
+    const token = inviteTokenRef.current;
+    if (!token || inviteHandledRef.current) return;
+    inviteHandledRef.current = true;
+    api.post('/api/invites/accept', { token, ...(invitationRef.current?.boardId ? { boardId: invitationRef.current.boardId } : {}) }).then((result) => {
+      const acceptedId = result?.boardId;
+      if (acceptedId) {
+        // Reload after acceptance so the shared read starts after membership
+        // exists. This also removes the one-time token from the URL.
+        window.location.replace(getSharedBoardPath(acceptedId));
+        return;
+      } else window.history.replaceState({}, '', window.location.pathname);
+      setInviteNotice('Invitation accepted.');
+      setSharingModalMode('shared'); setSharedModalOpen(true);
+    }).catch((error) => { setInviteNotice(error.message || 'Invitation is invalid or expired.'); setSharingModalMode('shared'); setSharedModalOpen(true); });
+  }, [authState, setCurrentBoardId]);
+  const setItems = useCallback((updater) => { if (!isReadOnly) historySetItems(updater); }, [historySetItems, isReadOnly]);
+  const undo = useCallback(() => isReadOnly ? false : historyUndo(), [historyUndo, isReadOnly]);
+  const redo = useCallback(() => isReadOnly ? false : historyRedo(), [historyRedo, isReadOnly]);
 
   useEffect(() => {
     const isHomeBoard = currentBoardId === 'home' || currentBoardId === homeBoardId;
@@ -244,6 +281,7 @@ export default function App() {
   useEffect(() => {
     if (!homeBoardId) return;
     if (getSettingsTabFromPath()) return;
+    if (getInvitationFromPath()) return;
     const currentPath = window.location.pathname;
     const isBoardSlugPath = /^\/[^/]+\/[^/]+/.test(currentPath) && !currentPath.startsWith('/account/');
     if (isBoardSlugPath) {
@@ -266,7 +304,8 @@ export default function App() {
     setEditingItemId,
     closeContextMenu,
     undo: handleUndo,
-    redo: handleRedo
+    redo: handleRedo,
+    disabled: isReadOnly
   });
 
   // Tracks the current path while logged out so LandingPage/LoginPage can be
@@ -287,6 +326,7 @@ export default function App() {
       }
 
       const nextBoardId = getBoardIdFromPath();
+      setSharedBoardMode(Boolean(getSharedBoardIdFromPath() || getInvitationFromPath()));
       lastBoardPathRef.current = window.location.pathname === '/' ? getBoardPathForId('home', undefined, homeBoardId) : window.location.pathname;
       setIsSettingsOpen(false);
       setCurrentBoardId(nextBoardId);
@@ -303,12 +343,12 @@ export default function App() {
         || items.find((item) => item.type === 'shortcut' && item.data.targetBoardId === boardId)?.data?.label
         || breadcrumbs.find((crumb) => crumb.id === boardId)?.title
         || 'Board';
-    const nextPath = getBoardPathForId(boardId, boardTitle, homeBoardId);
+    const nextPath = isReadOnly ? getSharedBoardPath(boardId) : getBoardPathForId(boardId, boardTitle, homeBoardId);
     lastBoardPathRef.current = nextPath;
     window.history.pushState({}, '', nextPath);
     setIsSettingsOpen(false);
     setCurrentBoardId(boardId);
-  }, [setCurrentBoardId]);
+  }, [setCurrentBoardId, isReadOnly, homeBoardId]);
 
   const openSettings = useCallback((tab = 'account') => {
     const currentSettingsTab = getSettingsTabFromPath();
@@ -700,7 +740,7 @@ export default function App() {
     // this tree, clearing all stale board state from the previous account.
     <div key={authState.username} className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-blue-500/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
 
-      {drawingMode && (
+      {drawingMode && !isReadOnly && (
         <DrawingToolbar
           drawingMode={drawingMode}
           setDrawingMode={setDrawingMode}
@@ -735,16 +775,20 @@ export default function App() {
         saveStatus={boardSaveStatus === 'error' || unsortedSaveStatus === 'error'
           ? 'error'
           : boardSaveStatus === 'saving' || unsortedSaveStatus === 'saving' ? 'saving' : 'saved'}
-        onOpenBoard={openBoard}
+        onOpenBoard={isReadOnly ? (boardId) => { if (boardId === 'home') { setSharedBoardMode(false); window.history.pushState({}, '', getBoardPathForId('home', undefined, homeBoardId)); setCurrentBoardId('home'); } else openBoard(boardId); } : openBoard}
         isAccountMenuOpen={isAccountMenuOpen}
         onToggleAccountMenu={() => setIsAccountMenuOpen(prev => !prev)}
-        showUndoRedo={userSettings.undoRedoArrows !== false}
+        showUndoRedo={!isReadOnly && userSettings.undoRedoArrows !== false}
         canUndo={canUndo}
         canRedo={canRedo}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onOpenSearch={() => setIsSearchOpen(true)}
+        onShare={isReadOnly || !sharingEnabled || currentBoardId === 'home' || currentBoardId === homeBoardId || currentBoardId === 'unsorted' ? null : () => { setSharingModalMode('share'); setSharedModalOpen(true); }}
+        onOpenShared={() => { setSharingModalMode('shared'); setSharedModalOpen(true); }}
       />
+      {isReadOnly && <div className="absolute left-1/2 top-[40px] z-10 -translate-x-1/2 rounded-full bg-slate-800/80 px-4 py-1 text-xs text-white">Viewing shared board · read only</div>}
+      {isReadOnly && loadError && <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">This shared board is no longer available.</p><p className="mt-2 text-sm opacity-70">Access may have been removed.</p><button className="mt-4 rounded bg-orange-500 px-4 py-2 text-sm text-white" onClick={() => { setSharedBoardMode(false); window.history.pushState({}, '', getBoardPathForId('home', undefined, homeBoardId)); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
 
       {isSearchOpen && (
         <SearchPalette items={items} onClose={() => setIsSearchOpen(false)} onChoose={chooseSearchResult} />
@@ -762,25 +806,29 @@ export default function App() {
         />
       )}
 
+      {sharedModalOpen && <SharingModal boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={(id) => { const path = getSharedBoardPath(id); window.history.pushState({}, '', path); setSharedBoardMode(true); setCurrentBoardId(id); }} />}
+
       {/* MAIN CONTAINER */}
       <div className="flex-1 min-h-0 flex flex-row overflow-hidden relative" style={{ backgroundColor: boardBackgroundColor }}>
         {isMoreToolbarOpen && (
           <div className="fixed inset-0 z-[19]" onPointerDown={() => setIsMoreToolbarOpen(false)} />
         )}
 
-        <Sidebar
+        {!isReadOnly && <Sidebar
+          disabled={isReadOnly}
           onToolDragStart={handleDragStart}
-          onStartDrawing={startDrawing}
+          onStartDrawing={isReadOnly ? () => {} : startDrawing}
           isMoreToolbarOpen={isMoreToolbarOpen}
           onToggleMoreToolbar={() => setIsMoreToolbarOpen(prev => !prev)}
           onCloseMoreToolbar={() => setIsMoreToolbarOpen(false)}
           selectedCount={selectedItemIds.length}
           isDraggingOverTrash={isDraggingOverTrash}
           onTrashClick={() => {
+            if (isReadOnly) return;
             if (selectedItemIds.length > 0) deleteItems(selectedItemIds);
           }}
           onPointerDown={() => { if (contextMenu.visible) closeContextMenu(); }}
-        />
+        />}
 
         <BoardCanvas
           boardRef={boardRef}
@@ -808,41 +856,41 @@ export default function App() {
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerLeave}
-          onDragOver={(e) => {
+          onDragOver={isReadOnly ? undefined : (e) => {
             e.preventDefault();
             // Highlight the column under a sidebar-tool drag too
             const { x: worldX, y: worldY } = toWorld(e);
             const hoverColumn = findItemAt(worldX, worldY, i => i.type === 'column');
             setDropTargetColumnId(hoverColumn ? hoverColumn.id : null);
           }}
-          onDragLeave={() => setDropTargetColumnId(null)}
-          onDrop={handleDrop}
-          onDoubleClick={handleDoubleClick}
-          onContextMenu={(e) => {
+          onDragLeave={isReadOnly ? undefined : () => setDropTargetColumnId(null)}
+          onDrop={isReadOnly ? undefined : handleDrop}
+          onDoubleClick={isReadOnly ? undefined : handleDoubleClick}
+          onContextMenu={isReadOnly ? undefined : (e) => {
             e.preventDefault();
             if (drawingMode) return;
             setNestedSelection(null);
             setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null, columnId: null });
           }}
-          onItemPointerDown={handleItemPointerDown}
-          onShowContextMenu={showItemContextMenu}
-          onShowCardContextMenu={showCardContextMenu}
+          onItemPointerDown={isReadOnly ? () => {} : handleItemPointerDown}
+          onShowContextMenu={isReadOnly ? () => {} : showItemContextMenu}
+          onShowCardContextMenu={isReadOnly ? () => {} : showCardContextMenu}
           setNestedSelection={setNestedSelection}
-          setEditingItem={setEditingItemId}
-          setDrawingMode={setDrawingMode}
-          updateItemData={updateItemData}
+          setEditingItem={isReadOnly ? () => {} : setEditingItemId}
+          setDrawingMode={isReadOnly ? () => {} : setDrawingMode}
+          updateItemData={isReadOnly ? () => {} : updateItemData}
           openBoard={openBoard}
-          onResizeStart={handleResizePointerDown}
-          onLinkStart={handleLinkPointerDown}
-          onCardDragStart={handleCardPointerDown}
-          onArrowCurveStart={handleArrowCurvePointerDown}
-          onArrowAnchorStart={handleArrowAnchorPointerDown}
-          onArrowMoveStart={handleArrowMovePointerDown}
+          onResizeStart={isReadOnly ? () => {} : handleResizePointerDown}
+          onLinkStart={isReadOnly ? () => {} : handleLinkPointerDown}
+          onCardDragStart={isReadOnly ? () => {} : handleCardPointerDown}
+          onArrowCurveStart={isReadOnly ? () => {} : handleArrowCurvePointerDown}
+          onArrowAnchorStart={isReadOnly ? () => {} : handleArrowAnchorPointerDown}
+          onArrowMoveStart={isReadOnly ? () => {} : handleArrowMovePointerDown}
         />
 
         {/* Hidden if someone hand-navigates to /unsorted — the canvas and the
             panel would otherwise be two diverging copies of the same board */}
-        {currentBoardId !== 'unsorted' && (
+        {!isReadOnly && currentBoardId !== 'unsorted' && (
           <UnsortedPanel
             isOpen={isUnsortedOpen}
             onOpen={() => setIsUnsortedOpen(true)}
@@ -856,7 +904,7 @@ export default function App() {
         )}
       </div>
 
-      {contextMenu.visible && (
+      {contextMenu.visible && !isReadOnly && (
         <BoardContextMenu
           contextMenu={contextMenu}
           contextItem={contextItem}

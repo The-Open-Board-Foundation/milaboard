@@ -17,7 +17,9 @@ export default function TopBar({
   canRedo,
   onUndo,
   onRedo,
-  onOpenSearch
+  onOpenSearch,
+  onShare,
+  onOpenShared
 }) {
   return (
     <div className="relative h-[35px] flex items-center justify-between px-[14px] z-10 select-none w-full" style={{ backgroundColor: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}>
@@ -59,6 +61,8 @@ export default function TopBar({
       </div>
 
       <div className="flex items-center gap-2 shrink-0" style={{ color: 'var(--mila-topbar-icon)' }}>
+        {onOpenShared && <button onClick={onOpenShared} className="rounded px-2 py-1 text-xs hover:bg-white/10" title="Shared with me">Shared</button>}
+        {onShare && <button onClick={onShare} className="rounded px-2 py-1 text-xs hover:bg-white/10" title="Share this board">Share</button>}
         {saveStatus !== 'saved' && (
           <span
             className={`text-[11px] font-medium ${saveStatus === 'error' ? 'text-red-400' : 'opacity-60'}`}

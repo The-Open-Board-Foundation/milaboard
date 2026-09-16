@@ -7,12 +7,13 @@ const SAVE_RETRY_MS = 2_000;
 
 // Owns the current board's server-backed state. Saves are serialized across
 // boards, so a slow, older snapshot can never overwrite a newer one.
-export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoardWillLoad, interactionRef }) {
+export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoardWillLoad, interactionRef, readOnly = false }) {
   const [currentBoardId, setCurrentBoardId] = useState(initialBoardId || 'home');
   const [items, setItems] = useState([]);
   const [breadcrumbs, setBreadcrumbs] = useState([HOME_CRUMB]);
   const [childCounts, setChildCounts] = useState({});
   const [saveStatus, setSaveStatus] = useState('saved');
+  const [loadError, setLoadError] = useState(null);
 
   const hasLoadedBoardRef = useRef(false);
   const saveTimerRef = useRef(null);
@@ -73,13 +74,17 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
     loadAbortRef.current?.abort();
     const controller = new AbortController();
     loadAbortRef.current = controller;
+    setItems([]);
+    setLoadError(null);
 
     try {
-      const payload = await api.get(`/api/boards/${encodeURIComponent(boardId)}`, { signal: controller.signal });
+      const endpoint = readOnly ? `/api/shared-boards/${encodeURIComponent(boardId)}` : `/api/boards/${encodeURIComponent(boardId)}`;
+      const payload = await api.get(endpoint, { signal: controller.signal });
       if (generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current) return;
       const loadedItems = payload.items || [];
       onBoardWillLoad?.();
       setItems(loadedItems);
+      setLoadError(null);
       lastSavedItemsRef.current = loadedItems;
       setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
       setChildCounts(payload.childCounts || {});
@@ -94,8 +99,12 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
         return;
       }
       console.error(error);
+      setItems([]);
+      setBreadcrumbs([]);
+      setChildCounts({});
+      setLoadError(error?.message || 'Board is no longer available.');
     }
-  }, [drainSaveQueue, onBoardWillLoad, onUnauthorized]);
+    }, [drainSaveQueue, onBoardWillLoad, onUnauthorized, readOnly]);
 
   useEffect(() => {
     if (!authState) return;
@@ -104,17 +113,18 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
   }, [currentBoardId, loadBoard, authState]);
 
   useEffect(() => {
-    if (!hasLoadedBoardRef.current || items === lastSavedItemsRef.current) return;
+    if (readOnly || !hasLoadedBoardRef.current || items === lastSavedItemsRef.current) return;
     pendingSavesRef.current.set(currentBoardId, items);
     setSaveStatus('saving');
     window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(() => drainSaveQueue(), SAVE_DEBOUNCE_MS);
     return () => window.clearTimeout(saveTimerRef.current);
-  }, [items, currentBoardId, drainSaveQueue]);
+  }, [items, currentBoardId, drainSaveQueue, readOnly]);
 
   // keepalive allows the browser to finish a final small snapshot during reload.
   useEffect(() => {
     const flushBeforeUnload = () => {
+      if (readOnly) return;
       for (const [boardId, snapshot] of pendingSavesRef.current) {
         fetch(`/api/boards/${encodeURIComponent(boardId)}`, {
           method: 'PUT', credentials: 'same-origin', keepalive: true,
@@ -128,7 +138,7 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
       window.removeEventListener('pagehide', flushBeforeUnload);
       window.clearTimeout(retryTimerRef.current);
     };
-  }, []);
+  }, [readOnly]);
 
-  return { currentBoardId, setCurrentBoardId, items, setItems, breadcrumbs, childCounts, saveStatus };
+  return { currentBoardId, setCurrentBoardId, items, setItems, breadcrumbs, childCounts, saveStatus, loadError };
 }

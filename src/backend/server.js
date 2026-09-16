@@ -9,6 +9,7 @@ import { readJson, safeDecodeURIComponent } from './http/request.js';
 import { json, jsonWithCookie } from './http/responses.js';
 import { serveStatic } from './http/staticFiles.js';
 import { getBoardPayload, saveBoard } from './boards/board.service.js';
+import { getBoardAccess, getSharedBoardPayload, listSharedBoards, resolveBoardForUser, isShareable } from './boards/access.service.js';
 
 const { port, host, isProduction, allowRegistration, publicOrigin } = config;
 const MAX_REQUEST_BYTES = config.maxBoardRequestBytes;
@@ -200,10 +201,12 @@ Bun.serve({
     }
 
     if (url.pathname === '/api/config') {
+      const migration = db.query('SELECT storage_mode, sharing_enabled, write_gate_closed FROM migration_control WHERE id = 1').get();
       return json({
         appName: 'Milaboard',
         selfHosted: true,
-        allowRegistration
+        allowRegistration,
+        sharingEnabled: migration?.storage_mode === 'v2' && migration.sharing_enabled === 1 && migration.write_gate_closed === 0
       });
     }
 
@@ -276,8 +279,14 @@ Bun.serve({
       }
       const existing = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ? LIMIT 1').get(email, user.user_id);
       if (existing) return json({ error: 'An account with this email already exists.' }, 409);
-      db.query('UPDATE users SET first_name = ?, last_name = ?, email = ? WHERE id = ?')
-        .run(firstName, lastName || null, email, user.user_id);
+      db.transaction(() => {
+        const current = db.query('SELECT email FROM users WHERE id = ?').get(user.user_id);
+        if (!current) throw new Error('Unauthorized');
+        const emailChanged = email !== String(current.email).trim().toLowerCase();
+        db.query('UPDATE users SET first_name = ?, last_name = ?, email = ? WHERE id = ?')
+          .run(firstName, lastName || null, email, user.user_id);
+        if (emailChanged) db.query('UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE invited_user_id = ? AND accepted_at IS NULL AND revoked_at IS NULL').run(user.user_id);
+      }).immediate();
       return json({ ok: true, username: firstName, firstName, lastName, email });
     }
 
@@ -477,6 +486,135 @@ Bun.serve({
 
     // ── Board routes (auth-protected) ────────────────────────────────────────
 
+    if (url.pathname === '/api/shared-boards' && request.method === 'GET') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ boards: [] });
+      return json({ boards: listSharedBoards(user.user_id) });
+    }
+
+    const sharedMatch = url.pathname.match(/^\/api\/shared-boards\/([^/]+)$/);
+    if (sharedMatch && request.method === 'GET') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ error: 'Sharing is not enabled.' }, 503);
+      const decoded = safeDecodeURIComponent(sharedMatch[1]);
+      const payload = db.transaction(() => {
+        const access = decoded && getBoardAccess(user.user_id, decoded);
+        if (!access) return null;
+        return getSharedBoardPayload(user.user_id, access);
+      })();
+      if (!payload) return json({ error: 'Board was not found.' }, 404);
+      return json(payload);
+    }
+
+    const membersMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/members$/);
+    if (membersMatch && request.method === 'GET') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const decoded = safeDecodeURIComponent(membersMatch[1]);
+      const access = decoded && resolveBoardForUser(user.user_id, decoded);
+      if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
+      if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ error: 'Sharing is not enabled.' }, 503);
+      const rows = db.query(`SELECT m.user_id AS userId, u.email, u.first_name AS firstName, u.last_name AS lastName, m.role, m.created_at AS createdAt
+        FROM board_members m JOIN users u ON u.id = m.user_id WHERE m.board_id = ? AND m.revoked_at IS NULL ORDER BY m.created_at`).all(access.boardId);
+      const pending = db.query(`SELECT id, email, role, expires_at AS expiresAt, created_at AS createdAt FROM board_invites
+        WHERE board_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND datetime(expires_at) > datetime('now') ORDER BY created_at`).all(access.boardId);
+      return json({ members: rows, pendingInvites: pending });
+    }
+
+    if (membersMatch && request.method === 'POST') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ error: 'Sharing is not enabled.' }, 503);
+      const decoded = safeDecodeURIComponent(membersMatch[1]);
+      const access = decoded && resolveBoardForUser(user.user_id, decoded);
+      if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
+      const board = db.query('SELECT * FROM boards_v2 WHERE id = ?').get(access.boardId);
+      if (!isShareable(board)) return json({ error: 'This board cannot be shared.' }, 400);
+      const parsed = await readJson(request); if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const email = boundedString(parsed.body?.email, 254)?.trim().toLowerCase() || '';
+      if (isRateLimited(`invite:${user.user_id}`)) return json({ error: 'Too many invitations. Try again later.' }, 429);
+      // The editor grant is reserved for Phase 3 after the versioned
+      // operation safety gate. Phase 1 creates viewer grants only.
+      if (parsed.body?.role !== undefined && parsed.body.role !== 'viewer') return json({ error: 'Editor access is unavailable until Phase 2 is complete.' }, 400);
+      const role = 'viewer';
+      if (validateEmail(email)) return json({ error: 'A valid email is required.' }, 400);
+      const inviteUser = db.query('SELECT id, email FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
+      const token = crypto.randomUUID();
+      const tokenHash = createHash('sha256').update(token).digest('hex');
+      const inviteId = createId();
+      db.transaction(() => {
+        db.query("UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE board_id = ? AND email = ? AND accepted_at IS NULL AND revoked_at IS NULL").run(access.boardId, email);
+        db.query(`INSERT INTO board_invites (id, board_id, email, invited_user_id, role, token_hash, invited_by, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+7 days'))`).run(inviteId, access.boardId, email, inviteUser?.id || null, role, tokenHash, user.user_id);
+      }).immediate();
+      return json({ ok: true, inviteId, inviteToken: token, sharedBoardId: access.boardId });
+    }
+
+    const memberAction = url.pathname.match(/^\/api\/boards\/([^/]+)\/members\/([^/]+)$/);
+    if (memberAction && request.method === 'DELETE') {
+      const user = getSessionUser(request); if (!user) return json({ error: 'Unauthorized' }, 401);
+      const boardKey = safeDecodeURIComponent(memberAction[1]); const memberId = safeDecodeURIComponent(memberAction[2]);
+      const access = boardKey && resolveBoardForUser(user.user_id, boardKey);
+      if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
+      if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ error: 'Sharing is not enabled.' }, 503);
+      db.query('UPDATE board_members SET revoked_at = CURRENT_TIMESTAMP WHERE board_id = ? AND user_id = ?').run(access.boardId, memberId);
+      return json({ ok: true });
+    }
+
+    const inviteAction = url.pathname.match(/^\/api\/boards\/([^/]+)\/invites\/([^/]+)$/);
+    if (inviteAction && inviteAction[1] && request.method === 'DELETE') {
+      const user = getSessionUser(request); if (!user) return json({ error: 'Unauthorized' }, 401);
+      const boardKey = safeDecodeURIComponent(inviteAction[1]); const inviteId = safeDecodeURIComponent(inviteAction[2]);
+      const access = boardKey && resolveBoardForUser(user.user_id, boardKey);
+      if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
+      if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ error: 'Sharing is not enabled.' }, 503);
+      db.query('UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND board_id = ? AND accepted_at IS NULL').run(inviteId, access.boardId);
+      return json({ ok: true });
+    }
+
+    if (memberAction && request.method === 'PATCH') {
+      const user = getSessionUser(request); if (!user) return json({ error: 'Unauthorized' }, 401);
+      const boardKey = safeDecodeURIComponent(memberAction[1]); const memberId = safeDecodeURIComponent(memberAction[2]);
+      const access = boardKey && resolveBoardForUser(user.user_id, boardKey);
+      if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
+      if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ error: 'Sharing is not enabled.' }, 503);
+      const parsed = await readJson(request); if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      if (parsed.body?.role !== 'viewer') return json({ error: 'Editor access is unavailable until Phase 2 is complete.' }, 400);
+      db.query("UPDATE board_members SET role = 'viewer', revoked_at = NULL WHERE board_id = ? AND user_id = ?").run(access.boardId, memberId);
+      return json({ ok: true });
+    }
+
+    if (url.pathname === '/api/invites/accept' && request.method === 'POST') {
+      const user = getSessionUser(request); if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (!isV2Storage() || !db.query('SELECT sharing_enabled FROM migration_control WHERE id = 1').get()?.sharing_enabled) return json({ error: 'Sharing is not enabled.' }, 503);
+      if (isRateLimited(`accept-invite:${user.user_id}`)) return json({ error: 'Too many attempts. Try again later.' }, 429);
+      const parsed = await readJson(request); if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const token = boundedString(parsed.body?.token, 256) || '';
+      const requestedBoardId = parsed.body?.boardId === undefined ? null : boundedString(parsed.body.boardId, 128);
+      if (parsed.body?.boardId !== undefined && !requestedBoardId) return json({ error: 'Invite is invalid or expired.' }, 400);
+      const hash = createHash('sha256').update(token).digest('hex');
+      let acceptedBoardId;
+      try {
+        db.transaction(() => {
+          const invite = db.query("SELECT * FROM board_invites WHERE token_hash = ? AND accepted_at IS NULL AND revoked_at IS NULL AND datetime(expires_at) > datetime('now')").get(hash);
+          const currentUser = db.query('SELECT email FROM users WHERE id = ?').get(user.user_id);
+          if (!invite || (requestedBoardId !== null && requestedBoardId !== invite.board_id) || invite.invited_user_id !== user.user_id || !currentUser || String(currentUser.email).trim().toLowerCase() !== String(invite.email).trim().toLowerCase()) throw new Error('invalid');
+          const board = db.query("SELECT kind FROM boards_v2 WHERE id = ? AND owner_user_id IS NOT NULL").get(invite.board_id);
+          if (!board || board.kind !== 'board' || invite.role !== 'viewer') throw new Error('invalid');
+          const updated = db.query("UPDATE board_invites SET accepted_at = CURRENT_TIMESTAMP WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL").run(invite.id);
+          if (updated.changes !== 1) throw new Error('invalid');
+          db.query('INSERT INTO board_members (board_id, user_id, role, added_by) VALUES (?, ?, ?, ?) ON CONFLICT(board_id, user_id) DO UPDATE SET role = excluded.role, revoked_at = NULL').run(invite.board_id, user.user_id, invite.role, invite.invited_by);
+          acceptedBoardId = invite.board_id;
+        }).immediate();
+      } catch (error) {
+        if (error.message === 'invalid') return json({ error: 'Invite is invalid or expired.' }, 400);
+        throw error;
+      }
+      return json({ ok: true, boardId: acceptedBoardId });
+    }
+
     const boardMatch = url.pathname.match(/^\/api\/boards\/([^/]+)$/);
 
     if (boardMatch) {
@@ -491,8 +629,14 @@ Bun.serve({
       const boardIdError = validateBoardId(boardId);
       if (boardIdError) return json({ error: boardIdError }, 400);
 
+      // This namespace accepts only the signed-in owner's account-local alias.
+      // Shared stable IDs use /api/shared-boards/:id.
+      const ownerMap = isV2Storage() ? db.query("SELECT new_id FROM board_id_map WHERE user_id = ? AND legacy_kind = 'board' AND legacy_id = ?").get(userId, boardId) : null;
+      const stableAccess = isV2Storage() ? (ownerMap && getBoardAccess(userId, ownerMap.new_id)) : null;
+      if (isV2Storage() && (!stableAccess || stableAccess.role !== 'owner')) return json({ error: 'Board was not found.' }, 404);
+
       if (request.method === 'GET') {
-        return json(getBoardPayload(boardId, userId));
+        return json({ ...getBoardPayload(boardId, userId), accessRole: 'owner', sharedBoardId: stableAccess?.boardId || null });
       }
 
       if (request.method === 'PUT') {

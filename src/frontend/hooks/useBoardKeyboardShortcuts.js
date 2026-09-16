@@ -13,10 +13,12 @@ export function useBoardKeyboardShortcuts({
   setEditingItemId,
   closeContextMenu,
   undo,
-  redo
+  redo,
+  disabled = false
 }) {
   useEffect(() => {
     const handleKeyDown = (event) => {
+      if (disabled) return;
       const activeElement = document.activeElement;
       const activeTag = activeElement?.tagName;
       const contentEditable = activeElement?.getAttribute('contenteditable');
@@ -99,7 +101,7 @@ export function useBoardKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [clipboardRef, closeContextMenu, deleteItems, deleteNestedCard, redo, setEditingItemId, setItems, setSelectedItemIds, stateRef, undo]);
+  }, [clipboardRef, closeContextMenu, deleteItems, deleteNestedCard, redo, setEditingItemId, setItems, setSelectedItemIds, stateRef, undo, disabled]);
 }
 
 const cloneOffsetItem = (item, offset) => ({
