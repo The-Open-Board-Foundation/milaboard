@@ -1,5 +1,5 @@
 import { createId } from '../shared/id.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../shared/domain/settings.js';
 import { validateBoardId, validateEmail, validateFirstName } from './validation.js';
 import { config } from './config.js';
@@ -214,10 +214,13 @@ const resolveWebsocketSubscription = (user, requestedBoardId, requestedNamespace
     .get(access.ownerId, requestedBoardId);
   const ownerRequestId = ownerMap?.legacy_id || null;
   const namespace = requestedNamespace || (access.role === 'owner' ? 'owner' : 'shared');
+  const canonicalRequestedId = namespace === 'owner'
+    ? normalizeBoardId(requestedId, user.home_board_id)
+    : requestedId;
 
   if (!['owner', 'shared'].includes(namespace)) return null;
   if (namespace === 'owner' && (access.role !== 'owner' || !ownerRequestId)) return null;
-  if (requestedId && requestedId !== (namespace === 'owner' ? ownerRequestId : requestedBoardId)) return null;
+  if (requestedId && canonicalRequestedId !== (namespace === 'owner' ? ownerRequestId : requestedBoardId)) return null;
   return {
     boardId: requestedBoardId,
     namespace,
@@ -614,7 +617,7 @@ Bun.serve({
       if (!['viewer', 'editor'].includes(role)) return json({ error: 'Role must be viewer or editor.' }, 400);
       if (validateEmail(email)) return json({ error: 'A valid email is required.' }, 400);
       const inviteUser = db.query('SELECT id, email FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
-      const token = crypto.randomUUID();
+      const token = randomBytes(16).toString('base64url');
       const tokenHash = createHash('sha256').update(token).digest('hex');
       const inviteId = createId();
       db.transaction(() => {
