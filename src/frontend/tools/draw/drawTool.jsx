@@ -11,12 +11,6 @@ export class DrawTool extends BoardTool {
     super('draw', 'Draw', <Pen size={20} />);
   }
 
-  isDraggable = false;
-
-  onClick(ctx) {
-    ctx.setDrawingMode({ tool: 'pen', itemId: null, strokes: [] });
-  }
-
   getInitialData() {
     return { strokes: [], width: 100, height: 100, originalWidth: 100, originalHeight: 100 };
   }

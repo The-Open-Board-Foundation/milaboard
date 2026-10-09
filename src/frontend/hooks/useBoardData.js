@@ -20,7 +20,6 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
   const [presence, setPresence] = useState({});
 
   const hasLoadedBoardRef = useRef(false);
-  const lastSavedItemsRef = useRef(null);
   const currentBoardIdRef = useRef(currentBoardId);
   const accessRoleRef = useRef(accessRole);
   const loadedIdentityRef = useRef(null);
@@ -266,7 +265,6 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
       itemsRef.current = coordinated?.items || loadedItems;
       setItems(itemsRef.current);
       setLoadError(null);
-      lastSavedItemsRef.current = loadedItems;
       setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
       setChildCounts(payload.childCounts || {});
       // The effect caused by setItems sees the exact last-saved array and is a
@@ -382,7 +380,6 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
     itemsRef.current = coordinated?.items || loadedItems;
     setItems(itemsRef.current);
     setLoadError(null);
-    lastSavedItemsRef.current = loadedItems;
     setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
     setChildCounts(payload.childCounts || {});
     hasLoadedBoardRef.current = true;

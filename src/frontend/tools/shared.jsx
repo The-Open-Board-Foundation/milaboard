@@ -24,10 +24,8 @@ export const LinkButton = ({ onPointerDown, item }) => {
 
 export class BoardTool {
   constructor(type, name, icon) { this.type = type; this.name = name; this.icon = icon; }
-  isDraggable = true;
-  onClick(ctx) {}
   getInitialData() { return {}; }
-  render(item, context) { return <div>Abstract</div>; }
-  onDoubleClick(item, context) {}
-  renderBadge(item, context) { return null; }
+  render(item, context) { void item; void context; return <div>Abstract</div>; }
+  onDoubleClick(item, context) { void item; void context; }
+  renderBadge(item, context) { void item; void context; return null; }
 }

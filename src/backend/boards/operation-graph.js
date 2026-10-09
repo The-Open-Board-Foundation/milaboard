@@ -137,5 +137,3 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
     topLevelByBoard
   };
 };
-
-export const flattenBoardItems = (items = []) => items.flatMap((item) => [item, ...cardsOf(item)]);

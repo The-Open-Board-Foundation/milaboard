@@ -24,7 +24,8 @@ const ColumnCard = ({ item, ctx }) => {
     if (shouldUpdate) {
       updateItemData(item.id, (prevData) => {
         const shouldUndoWidthMigration = prevData.milaboardSizingVersion === 1 && prevData.width === 338;
-        const { milaboardSizingVersion: _discardedSizingVersion, ...data } = prevData;
+        const data = { ...prevData };
+        delete data.milaboardSizingVersion;
         return { ...data, width: shouldUndoWidthMigration ? 288 : prevData.width, height: measured };
       });
     }

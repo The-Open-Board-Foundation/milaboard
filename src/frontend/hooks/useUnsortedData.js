@@ -11,7 +11,6 @@ export function useUnsortedData({ authState, onUnauthorized, operationCoordinato
   const [isLoaded, setIsLoaded] = useState(false);
 
   const hasLoadedRef = useRef(false);
-  const lastSavedItemsRef = useRef(null);
   const itemsRef = useRef(unsortedItems);
   const coordinatorRef = useRef(operationCoordinator);
   useEffect(() => { itemsRef.current = unsortedItems; }, [unsortedItems]);
@@ -47,7 +46,6 @@ export function useUnsortedData({ authState, onUnauthorized, operationCoordinato
         itemsRef.current = coordinated?.items || loadedItems;
         setUnsortedItems(itemsRef.current);
         setUnsortedChildCounts(payload.childCounts || {});
-        lastSavedItemsRef.current = loadedItems;
         hasLoadedRef.current = true;
         setIsLoaded(true);
         setSaveStatus('saved');

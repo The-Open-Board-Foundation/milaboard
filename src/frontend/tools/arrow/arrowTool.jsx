@@ -10,7 +10,6 @@ export class ArrowTool extends BoardTool {
   constructor() {
     super('arrow', 'Arrow', <ArrowUpRight size={20} />);
   }
-  isDraggable = false;
 
   getInitialData() {
     return { startId: null, startPoint: null, endId: null, endPoint: null, cpOffset: { x: 0, y: 0 } };

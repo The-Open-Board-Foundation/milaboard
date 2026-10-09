@@ -1,14 +1,6 @@
 import { createId } from '../id.js';
 import { canBeColumnCard, ITEM_TYPES } from './itemTypes.js';
 
-export const createBoardItem = (type, { id = createId(), x = 0, y = 0, data = {} } = {}) => ({
-  id,
-  type,
-  x,
-  y,
-  data
-});
-
 export const keepRenderableArrows = (items) => {
   const itemIds = new Set(items.map((item) => item.id));
   return items.filter((item) => {
@@ -40,7 +32,12 @@ export const moveSelectionToColumn = (items, ids, columnId) => {
   const cards = items.filter((item) => selectedIds.has(item.id) && canBeColumnCard(item));
   if (!cards.length) return items;
   const movedIds = new Set(cards.map((item) => item.id));
-  const nestedCards = cards.map(({ x, y, ...item }) => item);
+  const nestedCards = cards.map((item) => {
+    const copy = { ...item };
+    delete copy.x;
+    delete copy.y;
+    return copy;
+  });
   return keepRenderableArrows(items
     .filter((item) => !movedIds.has(item.id))
     .map((item) => item.id === columnId
