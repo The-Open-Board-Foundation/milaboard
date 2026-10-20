@@ -1,0 +1,172 @@
+.callout-emoji-picker {
+  --picker-scale: var(--mila-ui-scale, 1);
+  position: fixed;
+  z-index: 10000;
+  box-sizing: border-box;
+  display: flex;
+  width: min(calc(572px * var(--picker-scale)), calc(100vw - 32px));
+  height: min(calc(553px * var(--picker-scale)), calc(100vh - 32px));
+  padding: calc(24px * var(--picker-scale)) calc(10px * var(--picker-scale)) calc(24px * var(--picker-scale)) calc(24px * var(--picker-scale));
+  gap: calc(20px * var(--picker-scale));
+  overflow: visible;
+  color: #242424;
+  background: #fff;
+  border: 0;
+  border-radius: calc(6px * var(--picker-scale));
+  box-shadow: 0 calc(8px * var(--picker-scale)) calc(22px * var(--picker-scale)) calc(-6px * var(--picker-scale)) rgb(27 37 54 / 12%),
+    0 calc(14px * var(--picker-scale)) calc(32px * var(--picker-scale)) calc(-4px * var(--picker-scale)) rgb(27 37 54 / 14%),
+    0 calc(2px * var(--picker-scale)) calc(20px * var(--picker-scale)) calc(4px * var(--picker-scale)) rgb(27 37 54 / 6%);
+  font-family: inherit;
+  font-size: calc(14px * var(--picker-scale));
+}
+.callout-emoji-picker::before {
+  position: absolute;
+  top: var(--picker-arrow-top, 24px);
+  transform: translateY(-50%);
+  z-index: 1;
+  width: 0;
+  height: 0;
+  border-top: calc(8px * var(--picker-scale)) solid transparent;
+  border-bottom: calc(8px * var(--picker-scale)) solid transparent;
+  content: '';
+  filter: drop-shadow(0 1px 1px rgb(27 37 54 / 10%));
+}
+.callout-emoji-picker-right::before { left: calc(-8px * var(--picker-scale)); border-right: calc(8px * var(--picker-scale)) solid #fff; }
+.callout-emoji-picker-left::before { right: calc(-8px * var(--picker-scale)); border-left: calc(8px * var(--picker-scale)) solid #fff; }
+.callout-emoji-sidebar {
+  display: flex;
+  flex: 0 0 calc(217.5px * var(--picker-scale));
+  min-width: 0;
+  flex-direction: column;
+}
+.callout-emoji-categories {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.callout-emoji-categories button {
+  flex: 0 0 calc(31px * var(--picker-scale));
+  padding: 0 calc(8px * var(--picker-scale));
+  overflow: hidden;
+  border: 0;
+  border-radius: calc(4px * var(--picker-scale));
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.callout-emoji-categories button:hover:not(:disabled),
+.callout-emoji-categories button:focus-visible { background: #f1f1f1; outline: none; }
+.callout-emoji-categories button:disabled { color: #aaa; cursor: default; }
+.callout-emoji-tone { padding: calc(10px * var(--picker-scale)) 0 calc(8px * var(--picker-scale)); color: #555; }
+.callout-emoji-tone-current { display: flex; align-items: center; gap: calc(7px * var(--picker-scale)); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.callout-emoji-tone-current > span:first-child { font-size: calc(18px * var(--picker-scale)); }
+.callout-emoji-tone-current > span:last-child { font-size: calc(12px * var(--picker-scale)); }
+.callout-emoji-tone-options { display: flex; align-items: center; gap: calc(2px * var(--picker-scale)); padding-top: calc(5px * var(--picker-scale)); }
+.callout-emoji-tone-options button {
+  width: calc(29px * var(--picker-scale));
+  height: calc(29px * var(--picker-scale));
+  padding: 0;
+  border: 0;
+  border-radius: calc(4px * var(--picker-scale));
+  background: transparent;
+  font-size: calc(18px * var(--picker-scale));
+  cursor: pointer;
+}
+.callout-emoji-tone-options button:hover,
+.callout-emoji-tone-options button:focus-visible,
+.callout-emoji-tone-options button[aria-pressed='true'] { background: #eee; outline: none; }
+.callout-emoji-search {
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(35.25px * var(--picker-scale));
+  flex: 0 0 calc(35.25px * var(--picker-scale));
+  padding: 0 calc(10px * var(--picker-scale));
+  border: 1px solid #d7d7d7;
+  border-radius: calc(4px * var(--picker-scale));
+  background: #fff;
+  color: inherit;
+  font-size: calc(12px * var(--picker-scale));
+}
+.callout-emoji-search:focus { border-color: #777; outline: 1px solid #777; }
+.callout-emoji-results {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
+}
+.callout-emoji-results section + section { margin-top: 12px; }
+.callout-emoji-results h2 {
+  box-sizing: border-box;
+  height: 34px;
+  margin: 0;
+  padding: calc(5px * var(--picker-scale)) 0;
+  overflow: hidden;
+  background: #fff;
+  color: #555;
+  font-size: calc(12px * var(--picker-scale));
+  font-weight: 600;
+  line-height: calc(24px * var(--picker-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.callout-emoji-grid { display: grid; grid-template-columns: repeat(8, calc(36px * var(--picker-scale))); }
+.callout-emoji-grid button {
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(4px * var(--picker-scale));
+  background: transparent;
+  font-family: inherit;
+  font-size: calc(24px * var(--picker-scale));
+  line-height: 1;
+  cursor: pointer;
+}
+.callout-emoji-grid button:hover,
+.callout-emoji-grid button:focus-visible { background: #eee; outline: none; }
+.callout-emoji-grid button.is-selected { background: #e9efff; box-shadow: inset 0 0 0 1px #7b9df3; }
+.callout-emoji-empty { color: #777; }
+.callout-emoji-categories button.is-active { background: #f1f1f1; font-weight: 600; }
+.callout-emoji-tone-current:hover,
+.callout-emoji-tone-current:focus-visible { color: #111; outline: none; }
+.callout-emoji-tone-options button:hover,
+.callout-emoji-tone-options button:focus-visible,
+.callout-emoji-tone-options button[aria-pressed='true'] { background: #eee; outline: none; }
+.emoji-picker-compact {
+  flex-direction: column;
+  width: min(calc(336.25px * var(--picker-scale)), calc(100vw - 32px));
+  height: min(calc(397.5px * var(--picker-scale)), calc(100vh - 32px));
+  padding: 0 calc(23.75px * var(--picker-scale));
+  gap: 0;
+}
+.emoji-picker-compact::before { display: none; }
+.emoji-picker-compact-header { box-sizing: border-box; height: calc(113.75px * var(--picker-scale)); flex: 0 0 calc(113.75px * var(--picker-scale)); padding-top: calc(25px * var(--picker-scale)); }
+.emoji-picker-compact-search { position: relative; width: 100%; height: calc(32.5px * var(--picker-scale)); }
+.emoji-picker-compact-search > svg { position: absolute; top: 50%; left: calc(10px * var(--picker-scale)); width: calc(18.75px * var(--picker-scale)); height: calc(18.75px * var(--picker-scale)); transform: translateY(-50%); color: #777; pointer-events: none; }
+.emoji-picker-compact .callout-emoji-search { height: calc(32.5px * var(--picker-scale)); flex-shrink: 0; flex-basis: calc(32.5px * var(--picker-scale)); padding: 0 calc(10px * var(--picker-scale)) 0 calc(35px * var(--picker-scale)); }
+.emoji-picker-compact .callout-emoji-tone { height: calc(40px * var(--picker-scale)); flex-shrink: 0; padding: 0; }
+.emoji-picker-compact .callout-emoji-tone-current { width: 100%; justify-content: space-between; }
+.emoji-picker-compact .callout-emoji-results { min-height: 0; }
+.emoji-picker-compact .callout-emoji-grid { grid-template-columns: repeat(8, calc(36.25px * var(--picker-scale))); }
+.emoji-picker-compact .callout-emoji-grid button { height: calc(33.75px * var(--picker-scale)); font-size: calc(26.25px * var(--picker-scale)); }
+@media (max-width: 560px) {
+  .callout-emoji-picker { gap: calc(10px * var(--picker-scale)); padding-left: calc(12px * var(--picker-scale)); }
+  .callout-emoji-sidebar { flex-basis: calc(150px * var(--picker-scale)); }
+  .callout-emoji-categories button { padding-left: calc(4px * var(--picker-scale)); font-size: calc(11px * var(--picker-scale)); }
+  .callout-emoji-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+  .callout-emoji-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .callout-emoji-picker.emoji-picker-compact { gap: 0; padding-left: calc(23.75px * var(--picker-scale)); }
+}

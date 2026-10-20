@@ -1,85 +1,534 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link2 } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link2, Music } from 'lucide-react';
+import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
+import { getLinkCaptionContent, getLinkCaptionText, getVisibleLinkCaptionContent } from '../../../shared/domain/linkContent.js';
+import { validateNoteContent } from '../../../shared/domain/noteContent.js';
+import { api } from '../../lib/api.js';
+import ItemTitleEditor from '../../features/items/ItemTitleEditor.jsx';
+import NoteContentView from '../../features/notes/NoteContentView.jsx';
+import { useLinkCaptionEdit } from '../../features/items/LinkCaptionEditContext.js';
+import './linkTool.css';
 
-import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
+import { BoardTool } from '../BoardTool.js';
+import { LinkButton, ResizeGrabber } from '../shared.jsx';
+
+const NoteRichEditor = lazy(() => import('../../features/notes/NoteRichEditor.jsx'));
+const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
+const sameValue = (left, right) => {
+  try { return JSON.stringify(left) === JSON.stringify(right); }
+  catch { return false; }
+};
 
 const LinkPreview = ({ item, ctx }) => {
-  const { isSelected, updateItemData, onResizeStart, onLinkStart, isColumnCard, readOnly } = ctx;
-  const [isEditing, setIsEditing] = useState(!item.data.url);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const { isSelected, onResizeStart, onLinkStart, isColumnCard, readOnly, isPreview } = ctx;
+  const linkCaptionEdit = useLinkCaptionEdit();
+  const canEdit = !readOnly && !isPreview;
+  const isAudio = item.data.linkType === 'audio';
+  const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
+  const interfaceSize = interfaceScale <= 0.84 ? 'small' : interfaceScale >= 0.96 ? 'large' : 'medium';
+  const layout = {
+    small: { header: [20, 18, 9], iconHeight: 13, titleBottom: 10, noCaptionBottom: 20, columnNoCaptionBottom: 22, caption: [2, 18, 16] },
+    medium: { header: [22, 21, 11], iconHeight: 14, titleBottom: 11, noCaptionBottom: 23, columnNoCaptionBottom: 25, caption: [3, 21, 18] },
+    large: { header: [25, 24, 12], iconHeight: 16, titleBottom: 12, noCaptionBottom: 25, columnNoCaptionBottom: 26, caption: [3, 24, 20] }
+  }[interfaceSize];
+  const physicalCssPx = value => value / interfaceScale;
+  const editorBottomPadding = isColumnCard ? 0 : physicalCssPx(2);
+  const dimensions = getItemDimensions(item, 120, interfaceScale);
+  const displayDimensions = Number.isFinite(ctx.availableWidth) && ctx.availableWidth > 0
+    ? { ...dimensions, width: Math.min(dimensions.width, ctx.availableWidth) }
+    : dimensions;
+  const [editingTarget, setEditingTarget] = useState(null);
+  const [storedDraft, setStoredDraft] = useState(null);
+  const scopeKey = ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
+  const requestKey = JSON.stringify([scopeKey, item.id]);
+  const draftMatchesItem = storedDraft?.itemId === item.id && storedDraft.scopeKey === scopeKey;
+  const urlDraft = draftMatchesItem ? storedDraft.value : item.data.url || '';
+  const localIsEditing = editingTarget?.itemId === item.id && editingTarget.scopeKey === scopeKey;
+  const [editingField, setEditingField] = useState(null);
+  const [editingCaptionSessionId, setEditingCaptionSessionId] = useState(null);
+  const titleBaselineRef = useRef(null);
+  const captionSaveRef = useRef(null);
+  const captionSessionIdRef = useRef(0);
+  const isEditing = localIsEditing || (ctx.isEditing && canEdit && !editingField);
+  const [loadingRequestKey, setLoadingRequestKey] = useState('');
+  const isLoading = loadingRequestKey === requestKey;
+  const [errorState, setErrorState] = useState(null);
+  const error = errorState?.itemId === item.id && errorState.scopeKey === scopeKey ? errorState.message : '';
   const inputRef = useRef(null);
+  const linkContainerRef = useRef(null);
+  const focusRequestedRef = useRef(false);
+  const keyboardInputRef = useRef(null);
+  const keyboardInputSessionRef = useRef(0);
+  const keyboardInputSequenceRef = useRef(0);
+  const [keyboardInput, setKeyboardInput] = useState(null);
+  const requestRef = useRef(null);
+  const latestRef = useRef(null);
+  const mountedRef = useRef(true);
+  const canEditRef = useRef(canEdit);
+  useLayoutEffect(() => {
+    canEditRef.current = canEdit;
+    latestRef.current = { item, ctx, itemId: item.id, scopeKey, canEdit, isSelected };
+    const activeRequest = requestRef.current;
+    if (activeRequest && (activeRequest.itemId !== item.id || activeRequest.scopeKey !== scopeKey || !canEdit)) {
+      activeRequest.controller.abort();
+      requestRef.current = null;
+      setLoadingRequestKey('');
+    }
+    const captionSession = captionSaveRef.current;
+    const titleSession = titleBaselineRef.current;
+    const identityChanged = (captionSession && (captionSession.itemId !== item.id || captionSession.scopeKey !== scopeKey))
+      || (titleSession && (titleSession.itemId !== item.id || titleSession.scopeKey !== scopeKey));
+    if ((!canEdit || !isSelected || identityChanged) && keyboardInputRef.current) {
+      keyboardInputRef.current = null;
+      setKeyboardInput(null);
+    }
+    if ((!canEdit || !isSelected || identityChanged) && editingField) {
+      titleBaselineRef.current = null;
+      captionSaveRef.current = null;
+      setEditingField(null);
+      setEditingCaptionSessionId(null);
+    }
+  }, [canEdit, ctx, editingField, isSelected, item, item.id, scopeKey]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestRef.current?.controller.abort();
+      requestRef.current = null;
+    };
+  }, []);
+
+  useLayoutEffect(() => () => {
+    mountedRef.current = false;
+    titleBaselineRef.current = null;
+    captionSaveRef.current = null;
+  }, []);
+
+  const setDraftValue = (value) => setStoredDraft({ itemId: item.id, scopeKey, value });
+  const setError = (message) => setErrorState(message ? { itemId: item.id, scopeKey, message } : null);
+  const setLocalIsEditing = useCallback((editing) => {
+    if (editing) {
+      keyboardInputRef.current = null;
+      setKeyboardInput(null);
+      titleBaselineRef.current = null;
+      captionSaveRef.current = null;
+      setEditingField(null);
+      setEditingCaptionSessionId(null);
+    }
+    setEditingTarget(editing ? { itemId: item.id, scopeKey } : null);
+  }, [item.id, scopeKey]);
+
+  const finishEditing = useCallback(() => {
+    setLocalIsEditing(false);
+    const live = latestRef.current;
+    if (live?.itemId === item.id && live.scopeKey === scopeKey && live.canEdit) live.ctx.setEditing?.(false);
+  }, [item.id, scopeKey, setLocalIsEditing]);
+
+  const beginTitleEdit = () => {
+    if (!canEdit || !isSelected) return false;
+    keyboardInputRef.current = null;
+    setKeyboardInput(null);
+    captionSaveRef.current = null;
+    setEditingCaptionSessionId(null);
+    const title = typeof item.data.title === 'string' ? item.data.title : '';
+    titleBaselineRef.current = { itemId: item.id, scopeKey, value: title };
+    setEditingField('title');
+    return true;
+  };
+
+  const commitTitleEdit = value => {
+    const baseline = titleBaselineRef.current;
+    const live = latestRef.current;
+    const nextTitle = String(value || '').trim().slice(0, 500);
+    if (baseline && live?.canEdit && live.isSelected && live.itemId === baseline.itemId && live.scopeKey === baseline.scopeKey && nextTitle) {
+      live.ctx.updateItemData?.(baseline.itemId, currentData => {
+        const currentTitle = typeof currentData.title === 'string' ? currentData.title : '';
+        if (currentTitle !== baseline.value && currentTitle !== nextTitle) return currentData;
+        return currentTitle === nextTitle ? currentData : { ...currentData, title: nextTitle };
+      });
+    }
+  };
+
+  const finishTitleEdit = () => {
+    titleBaselineRef.current = null;
+    setEditingField(current => current === 'title' ? null : current);
+  };
+
+  const beginCaptionEdit = useCallback(() => {
+    if (!canEdit || !isSelected) return false;
+    focusRequestedRef.current = false;
+    finishEditing();
+    titleBaselineRef.current = null;
+    const caption = getLinkCaptionContent(item.data) || EMPTY_CAPTION;
+    const sessionId = ++captionSessionIdRef.current;
+    captionSaveRef.current = {
+      sessionId,
+      itemId: item.id,
+      scopeKey,
+      baseline: item.data.caption,
+      lastSaved: item.data.caption,
+      caption
+    };
+    setEditingCaptionSessionId(sessionId);
+    setEditingField('caption');
+    return true;
+  }, [canEdit, finishEditing, isSelected, item.data, item.id, scopeKey]);
+
+  const saveCaption = (nextCaption, _height, reason = 'document', expectedSessionId) => {
+    if (reason === 'measure' || !mountedRef.current || !canEditRef.current || validateNoteContent(nextCaption)) return;
+    const session = captionSaveRef.current;
+    const live = latestRef.current;
+    if (!session || session.sessionId !== expectedSessionId || !live?.canEdit || !live.isSelected
+      || live.itemId !== session.itemId || live.scopeKey !== session.scopeKey) return;
+    live.ctx.updateItemData?.(session.itemId, currentData => {
+      const currentCaption = currentData.caption;
+      if (!sameValue(currentCaption, session.baseline) && !sameValue(currentCaption, session.lastSaved)) return currentData;
+      if (sameValue(currentCaption, nextCaption)) return currentData;
+      session.lastSaved = nextCaption;
+      return { ...currentData, caption: nextCaption };
+    });
+  };
+
+  const finishCaptionEdit = useCallback(expectedSessionId => {
+    if (captionSaveRef.current?.sessionId !== expectedSessionId) return;
+    captionSaveRef.current = null;
+    keyboardInputRef.current = null;
+    setKeyboardInput(null);
+    setEditingCaptionSessionId(null);
+    setEditingField(current => current === 'caption' ? null : current);
+  }, []);
+
+  const consumeKeyboardInput = useCallback((sessionId, sequence) => {
+    const current = keyboardInputRef.current;
+    if (!current || current.sessionId !== sessionId) return;
+    const chunks = current.chunks.filter(chunk => chunk.sequence > sequence);
+    const next = { ...current, chunks };
+    keyboardInputRef.current = next;
+    setKeyboardInput(next);
+  }, []);
+
+  useEffect(() => {
+    const request = linkCaptionEdit.request;
+    if (!request) return;
+    const current = linkCaptionEdit.getCurrentContext();
+    if (request.scopeKey !== current.scopeKey || request.selectionKey !== current.selectionKey) {
+      linkCaptionEdit.acknowledge(request.id);
+      return;
+    }
+    if (request.presentationKey !== scopeKey) return;
+    const frameId = requestAnimationFrame(() => {
+      const latestContext = linkCaptionEdit.getCurrentContext();
+      linkCaptionEdit.acknowledge(request.id);
+      if (request.scopeKey !== latestContext.scopeKey || request.selectionKey !== latestContext.selectionKey
+        || !canEditRef.current || !latestRef.current?.isSelected) return;
+      if (request.action === 'edit') beginCaptionEdit();
+      else if (request.action === 'finish' && editingField === 'caption') finishCaptionEdit(editingCaptionSessionId);
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [beginCaptionEdit, canEdit, editingCaptionSessionId, editingField, finishCaptionEdit, isSelected, linkCaptionEdit, scopeKey]);
+
+  useLayoutEffect(() => {
+    if (item.data.showCaption === false && editingField === 'caption') {
+      finishCaptionEdit(editingCaptionSessionId);
+    }
+  }, [editingCaptionSessionId, editingField, finishCaptionEdit, item.data.showCaption]);
+
+  const captionContent = getVisibleLinkCaptionContent(item.data);
+  const showCaption = item.data.showCaption === true
+    || (item.data.showCaption !== false && Boolean(getLinkCaptionText(item.data)));
+  const renderCaption = () => {
+    if (!showCaption) return null;
+    const content = captionContent || EMPTY_CAPTION;
+    if (editingField === 'caption' && canEdit) {
+      const captionSessionId = editingCaptionSessionId;
+      const onCaptionChange = (value, height, reason) => saveCaption(value, height, reason, captionSessionId);
+      return <Suspense fallback={<NoteContentView data={{ content }} />}>
+        <NoteRichEditor
+          key={`${item.id}:link-caption:${captionSessionId}`}
+          itemPresentationKey={scopeKey}
+          content={content}
+          placeholder="Add a description"
+          editable
+          emptyBackspaceBehavior="native-caption"
+          initialInput={keyboardInput}
+          onInitialInputConsumed={consumeKeyboardInput}
+          onEmptyBackspace={() => {
+            const session = captionSaveRef.current;
+            const live = latestRef.current;
+            if (!editingCaptionSessionId || session?.sessionId !== editingCaptionSessionId
+              || !canEditRef.current || !live?.canEdit || !live.isSelected
+              || live.itemId !== session.itemId || live.scopeKey !== session.scopeKey) return;
+            live.ctx.updateItemData?.(session.itemId, currentData => {
+              if (!sameValue(currentData.caption, session.baseline) && !sameValue(currentData.caption, session.lastSaved)) return currentData;
+              session.lastSaved = EMPTY_CAPTION;
+              return { ...currentData, caption: EMPTY_CAPTION, showCaption: false };
+            });
+            finishCaptionEdit(session.sessionId);
+          }}
+          onChange={onCaptionChange}
+          onFinish={() => finishCaptionEdit(captionSessionId)}
+        />
+      </Suspense>;
+    }
+    return <NoteContentView data={{ content }} />;
+  };
+
+  const handleCaptionClick = event => {
+    if (!canEdit || !isSelected || editingField === 'caption') return;
+    event.preventDefault();
+    event.stopPropagation();
+    beginCaptionEdit();
+  };
+
+  const stopCaptionDoubleClick = event => {
+    event.stopPropagation();
+  };
+
+  const handleLinkContainerKeyDown = event => {
+    if (event.target !== event.currentTarget || event.isComposing || event.keyCode === 229) return;
+    const live = latestRef.current;
+    const currentPending = keyboardInputRef.current;
+    const hasPendingInput = currentPending?.itemId === item.id && currentPending.scopeKey === scopeKey;
+    if (!live?.canEdit || !live.isSelected || !item.data.url || (editingField && !hasPendingInput)
+      || ((localIsEditing || ctx.isEditing) && !hasPendingInput)) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const isPendingBackspace = hasPendingInput && event.key === 'Backspace';
+    const isSingleCharacter = typeof event.key === 'string' && Array.from(event.key).length === 1;
+    if (!isPendingBackspace && (!isSingleCharacter || (event.key === ' ' && !hasPendingInput))) return;
+    const widthGU = Number.isFinite(ctx.parentWidthGU)
+      ? ctx.parentWidthGU
+      : Number.isFinite(item.data.widthGU)
+        ? item.data.widthGU
+        : (dimensions.width * interfaceScale + 2) / (10 * interfaceScale);
+    if (widthGU < 12) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    let pending = currentPending;
+    if (!pending || pending.itemId !== item.id || pending.scopeKey !== scopeKey) {
+      pending = {
+        sessionId: ++keyboardInputSessionRef.current,
+        itemId: item.id,
+        scopeKey,
+        chunks: []
+      };
+      keyboardInputSequenceRef.current = 0;
+    }
+    const chunk = isPendingBackspace
+      ? { sequence: ++keyboardInputSequenceRef.current, backspace: true }
+      : { sequence: ++keyboardInputSequenceRef.current, text: event.key };
+    pending = { ...pending, chunks: [...pending.chunks, chunk] };
+    keyboardInputRef.current = pending;
+    setKeyboardInput(pending);
+    if (item.data.showCaption !== true) {
+      live.ctx.updateItemData?.(item.id, currentData => currentData.showCaption === true
+        ? currentData
+        : { ...currentData, showCaption: true });
+    }
+    if (editingField !== 'caption' && pending.chunks.length === 1) beginCaptionEdit();
+  };
+
+  const handleLinkContainerClick = event => {
+    if (!canEdit || !isSelected || !linkContainerRef.current) return;
+    if (event.target instanceof Element
+      && event.target.closest('a, input, textarea, select, button, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], .link-caption-region')) return;
+    linkContainerRef.current.focus({ preventScroll: true });
+  };
+
+  const previousCaptionVisibilityRef = useRef(showCaption);
+  useLayoutEffect(() => {
+    const previous = previousCaptionVisibilityRef.current;
+    previousCaptionVisibilityRef.current = showCaption;
+    if (previous && !showCaption && canEdit && isSelected) {
+      linkContainerRef.current?.focus({ preventScroll: true });
+    }
+  }, [canEdit, isSelected, showCaption]);
+
+  const previousSelectionRef = useRef(isSelected);
+  useLayoutEffect(() => {
+    const wasSelected = previousSelectionRef.current;
+    previousSelectionRef.current = isSelected;
+    if (!wasSelected && isSelected && canEdit && !editingField && !localIsEditing && !ctx.isEditing) {
+      linkContainerRef.current?.focus({ preventScroll: true });
+    }
+  }, [canEdit, ctx.isEditing, editingField, isSelected, localIsEditing]);
+
+  const linkContainerAttributes = {
+    ref: linkContainerRef,
+    tabIndex: canEdit ? -1 : undefined,
+    'data-link-caption-container': '',
+    onKeyDown: handleLinkContainerKeyDown,
+    onClick: handleLinkContainerClick
+  };
 
   const savePreview = async () => {
-    const url = String(item.data.url || '').trim();
-    if (!url) return;
-    let parsed;
-    try {
-      parsed = new URL(url);
-      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Only web links are supported.');
-    } catch {
-      setError('Enter a valid web address.');
-      setIsEditing(true);
+    if (!canEditRef.current) return;
+    titleBaselineRef.current = null;
+    captionSaveRef.current = null;
+    setEditingCaptionSessionId(null);
+    setEditingField(null);
+    const url = String(urlDraft || '').trim();
+    if (!url) {
+      finishEditing();
       return;
     }
 
+    let parsed;
+    try {
+      parsed = new URL(url);
+      if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) throw new Error('Invalid web URL');
+    } catch {
+      setError('Enter a valid web address that starts with http:// or https://.');
+      setLocalIsEditing(true);
+      return;
+    }
+
+    const activeRequest = requestRef.current;
+    if (activeRequest && activeRequest.url === parsed.href && activeRequest.itemId === item.id && activeRequest.scopeKey === scopeKey) {
+      return activeRequest.promise;
+    }
+
+    activeRequest?.controller.abort();
+    const request = {
+      url: parsed.href,
+      itemId: item.id,
+      scopeKey,
+      controller: new AbortController()
+    };
+    requestRef.current = request;
     setError('');
-    setIsLoading(true);
-    // Do not proxy arbitrary URLs through the server. This keeps link cards
-    // from turning into a server-side request forgery primitive.
-    updateItemData(item.id, {
-      ...item.data,
-      url,
-      title: parsed.hostname.replace(/^www\./, ''),
-      description: '',
-      image: '',
-      icon: '',
-      siteName: parsed.hostname.replace(/^www\./, '')
-    });
-    setIsEditing(false);
-    setIsLoading(false);
+    setLoadingRequestKey(requestKey);
+    request.promise = (async () => {
+      try {
+        const result = await api.post('/api/link-preview', { url: parsed.href }, { signal: request.controller.signal });
+        const live = latestRef.current;
+        if (!mountedRef.current || requestRef.current !== request || request.controller.signal.aborted
+          || !live?.canEdit || live.itemId !== request.itemId || live.scopeKey !== request.scopeKey) return;
+
+        if (!result || typeof result !== 'object' || typeof result.url !== 'string' || !result.url.trim()) {
+          throw new Error('The link preview did not return link details.');
+        }
+        const returnedUrl = result.url.trim();
+        const normalizedUrl = new URL(returnedUrl);
+        if (!['http:', 'https:'].includes(normalizedUrl.protocol) || !normalizedUrl.hostname) {
+          throw new Error('The link preview returned an invalid web address.');
+        }
+        const metadata = {
+          url: normalizedUrl.href,
+          title: typeof result?.title === 'string' ? result.title : '',
+          description: typeof result?.description === 'string' ? result.description : '',
+          image: typeof result?.image === 'string' ? result.image : '',
+          icon: typeof result?.icon === 'string' ? result.icon : '',
+          siteName: typeof result?.siteName === 'string' ? result.siteName : ''
+        };
+        live.ctx.updateItemData?.(request.itemId, currentData => {
+          const next = { ...currentData, ...metadata };
+          if (currentData.caption === undefined) {
+            next.caption = getLinkCaptionContent({ description: metadata.description }) || EMPTY_CAPTION;
+            if (currentData.showCaption === undefined) next.showCaption = Boolean(metadata.description);
+          }
+          return next;
+        });
+        setStoredDraft(null);
+        setLocalIsEditing(false);
+        live.ctx.setEditing?.(false);
+      } catch (cause) {
+        const live = latestRef.current;
+        if (cause?.name === 'AbortError' || request.controller.signal.aborted || !mountedRef.current
+          || requestRef.current !== request || !live?.canEdit || live.itemId !== request.itemId
+          || live.scopeKey !== request.scopeKey) return;
+        setError(cause?.message || 'Could not load the link preview. Check the address and try again.');
+        setLocalIsEditing(true);
+      } finally {
+        if (requestRef.current === request) {
+          requestRef.current = null;
+          if (mountedRef.current) setLoadingRequestKey('');
+        }
+      }
+    })();
+    return request.promise;
   };
 
   useEffect(() => {
-    if (isEditing) inputRef.current?.focus();
-  }, [isEditing]);
-
-  useEffect(() => {
-    if (ctx.isEditing && !readOnly) setIsEditing(true);
-  }, [ctx.isEditing, readOnly]);
+    if (!canEdit) return;
+    if (editingField === 'caption' || editingField === 'title') return;
+    if (ctx.isEditing || focusRequestedRef.current) {
+      inputRef.current?.focus();
+      focusRequestedRef.current = false;
+    }
+  }, [canEdit, ctx.isEditing, editingField, isEditing, localIsEditing]);
 
   const onUrlChange = (event) => {
+    if (!canEditRef.current) return;
     setError('');
-    updateItemData(item.id, {
-      ...item.data,
-      url: event.target.value,
-      title: '',
-      description: '',
-      image: '',
-      siteName: ''
-    });
+    requestRef.current?.controller.abort();
+    requestRef.current = null;
+    setLoadingRequestKey('');
+    setDraftValue(event.target.value);
   };
 
-  if (!readOnly && (isEditing || !item.data.url)) {
+  const onUrlBlur = () => {
+    if (!urlDraft.trim()) {
+      finishEditing();
+      return;
+    }
+    void savePreview();
+  };
+
+  if (canEdit && (isEditing || !item.data.url)) {
     return (
-      <div className={`relative flex items-center gap-3 border shadow-sm ${isSelected ? 'border-white shadow-lg' : ''}`} style={{ width: item.data.width, minHeight: item.data.height, backgroundColor: 'var(--mila-card-bg)', borderColor: isSelected ? undefined : 'var(--mila-card-border)' }}>
-        <Link2 size={17} className="ml-4 shrink-0" style={{ color: 'var(--mila-card-placeholder)' }} />
-        <input
+      <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
+        <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
+          {isAudio
+            ? <Music size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} />
+            : <Link2 size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} />}
+          <input
           ref={inputRef}
-          value={item.data.url || ''}
-          placeholder="Paste a link..."
-          aria-label="Link URL"
-          className="min-w-0 flex-1 bg-transparent py-4 pr-4 text-sm outline-none select-text placeholder:text-[var(--mila-card-placeholder)]"
-          style={{ color: 'var(--mila-card-text)' }}
+          type="url"
+          autoComplete={isAudio ? 'off' : undefined}
+          autoCorrect={isAudio ? 'off' : undefined}
+          autoCapitalize={isAudio ? 'off' : undefined}
+          value={urlDraft}
+          placeholder={isAudio ? 'Paste a link from Spotify or Soundcloud' : 'Enter a link URL'}
+          aria-label={isAudio ? 'Audio URL' : 'Link URL'}
+          disabled={isLoading || (isAudio && !isEditing)}
+          className="min-w-0 flex-1 bg-transparent outline-none select-text placeholder:text-[var(--mila-card-placeholder)]"
+          style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-note-text)' }}
+          onFocus={() => { if (canEditRef.current) setLocalIsEditing(true); }}
           onChange={onUrlChange}
-          onBlur={savePreview}
+          onBlur={onUrlBlur}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
-            if (event.key === 'Escape') { event.preventDefault(); setIsEditing(false); }
+            if (event.key === 'Enter') { event.preventDefault(); void savePreview(); event.currentTarget.blur(); }
+            if (event.key === 'Escape' && canEditRef.current) {
+              event.preventDefault();
+              void savePreview();
+              event.currentTarget.blur();
+            }
+            if (isAudio && !urlDraft && ['Backspace', 'Delete'].includes(event.key) && canEditRef.current) {
+              event.preventDefault();
+              event.stopPropagation();
+              ctx.onDelete?.();
+            }
           }}
           onPointerDown={(event) => event.stopPropagation()}
-        />
+          />
+        </div>
+        {isLoading && <span className="absolute right-3 text-xs" style={{ color: 'var(--mila-card-placeholder)' }} aria-live="polite">Loading preview…</span>}
         {error && <span className="absolute left-4 top-full z-10 mt-1 text-xs text-red-400">{error}</span>}
+        {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
+      </div>
+    );
+  }
+
+  if (isAudio && !item.data.url) {
+    return (
+      <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
+        <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
+        <Music size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>Paste a link from Spotify or Soundcloud</span>
+        </div>
+        {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
       </div>
     );
   }
@@ -106,35 +555,88 @@ const LinkPreview = ({ item, ctx }) => {
   const imageUrl = safeAssetUrl(item.data.image);
   const iconUrl = safeAssetUrl(item.data.icon);
   const siteName = item.data.siteName || hostname;
-  return (
-    <div className={`relative group overflow-hidden border shadow-sm ${isSelected ? 'border-white shadow-lg' : ''}`} style={{ width: item.data.width, minHeight: item.data.height, backgroundColor: 'var(--mila-card-bg)', borderColor: isSelected ? undefined : 'var(--mila-card-border)' }}>
-      <a
-        href={safeUrl || undefined}
-        target="_blank"
-        rel="noreferrer"
-        className="block"
-        // Let pointer-down bubble to the board so the card can be selected or
-        // dragged. The browser still opens the URL only on a real click.
-        onClick={(event) => event.stopPropagation()}
-      >
-        {imageUrl ? (
-          <img src={imageUrl} alt="" className="block h-[148px] w-full object-cover bg-white" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
-        ) : (
-          <div className="flex h-[92px] items-center justify-center bg-white text-4xl font-bold text-red-500"><Link2 size={42} /></div>
-        )}
-        <div className="px-4 py-3" style={{ backgroundColor: 'var(--mila-card-bg)' }}>
-          <div className="mb-1 flex items-center gap-2 truncate text-[11px]" style={{ color: 'var(--mila-card-placeholder)' }}>
-            {iconUrl ? <img src={iconUrl} alt="" className="h-3 w-3" /> : <Link2 size={12} />}
-            <span className="truncate">{siteName}</span>
+  const hasPreviewMedia = Boolean(imageUrl);
+  const renderTitle = (className, style) => {
+    if (editingField === 'title' && canEdit) {
+      return <ItemTitleEditor
+        value={typeof item.data.title === 'string' ? item.data.title : ''}
+        defaultTitle=""
+        ariaLabel="Link title"
+        maxLength={500}
+        multiline
+        className={className}
+        style={{ ...style, background: 'transparent', outline: 'none' }}
+        onCommit={commitTitleEdit}
+        onFinish={finishTitleEdit}
+      />;
+    }
+    return null;
+  };
+  const titleBottom = showCaption
+    ? layout.titleBottom + (isColumnCard && interfaceSize === 'large' ? 1 : 0)
+    : (isColumnCard ? layout.columnNoCaptionBottom : layout.noCaptionBottom);
+  const displayUrl = safeUrl.replace(/\/$/, '');
+  const handleOpenLink = event => {
+    event.stopPropagation();
+    if (ctx.presentationFocusEnabled && ctx.onFocusPresentationItem) {
+      event.preventDefault();
+      ctx.onFocusPresentationItem(item, ctx.columnId || ctx.presentationContainerId || null, event);
+    }
+  };
+
+  if (!hasPreviewMedia) {
+    if (!item.data.url) {
+      return (
+        <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
+          <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
+          <Link2 size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>Enter a link URL</span>
           </div>
-          <div className="truncate text-sm font-semibold text-orange-400">{item.data.title || hostname}</div>
-          {item.data.description && <p className="mt-2 line-clamp-3 text-xs leading-4" style={{ color: 'var(--mila-card-text)' }}>{item.data.description}</p>}
+          {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         </div>
+      );
+    }
+
+    return (
+      <div {...linkContainerAttributes} className="relative group" style={{ width: displayDimensions.width, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)' }}>
+        <div className="flex items-center" style={{ padding: `${physicalCssPx(isColumnCard && interfaceSize === 'large' ? 26 : layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
+          {iconUrl
+            ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} />
+            : <Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
+          <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 truncate" style={{ color: 'rgb(141, 146, 154)', fontSize: 12, lineHeight: '12px' }} onClick={handleOpenLink}>{displayUrl}</a>
+        </div>
+        {item.data.title && (editingField === 'title' && canEdit
+          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' })
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}>{item.data.title}</a>)}
+        {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
+        {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
+        {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
+        {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
+        {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
+        {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event) => onResizeStart(event, item)} />}
+      </div>
+    );
+  }
+
+  return (
+    <div {...linkContainerAttributes} className={`relative group overflow-hidden border shadow-sm ${isSelected ? 'border-white shadow-lg' : ''}`} style={{ width: displayDimensions.width, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)', borderColor: isSelected ? undefined : 'var(--mila-card-border)' }}>
+      <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block" onClick={handleOpenLink}>
+        <img src={imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="block h-[148px] w-full object-cover bg-white" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
       </a>
+      <div className="px-4 py-3" style={{ backgroundColor: 'var(--mila-card-bg)' }}>
+        <div className="mb-1 flex items-center gap-2 truncate text-[11px]" style={{ color: 'var(--mila-card-placeholder)' }}>
+          {iconUrl ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-3 w-3" /> : <Link2 size={12} />}
+          <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="truncate" onClick={handleOpenLink}>{siteName}</a>
+        </div>
+        {editingField === 'title' && canEdit
+          ? renderTitle('block w-full truncate text-sm font-semibold', { color: '#f4511c', fontSize: 15, lineHeight: '20px' })
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold text-orange-400" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}>{item.data.title || hostname}</a>}
+        {showCaption && <div className="link-caption-region mt-2 text-xs leading-4" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>{renderCaption()}</div>}
+      </div>
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
-      {isSelected && onLinkStart && !readOnly && <LinkButton onPointerDown={onLinkStart} item={item} />}
-      {!readOnly && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setIsEditing(true); }}>Edit</button>}
-      {!readOnly && !isEditing && !isColumnCard && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event) => onResizeStart(event, item)} />}
+      {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
+      {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
+      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event) => onResizeStart(event, item)} />}
     </div>
   );
 };
@@ -143,10 +645,13 @@ export class LinkTool extends BoardTool {
   constructor() { super('link', 'Link', <Link2 size={20} />); }
 
   getInitialData() {
-    return { url: '', title: '', description: '', image: '', icon: '', siteName: '', width: 288, height: 72 };
+    return { url: '', title: '', description: '', image: '', icon: '', siteName: '', ...getDefaultItemDimensions(this.type) };
   }
 
-  onDoubleClick(item, ctx) { ctx.setEditing(true); }
+  onDoubleClick(item, ctx) { ctx.setEditing?.(true); }
 
-  render(item, ctx) { return <LinkPreview item={item} ctx={ctx} />; }
+  render(item, ctx) {
+    const presentationKey = ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
+    return <LinkPreview key={presentationKey} item={item} ctx={ctx} />;
+  }
 }

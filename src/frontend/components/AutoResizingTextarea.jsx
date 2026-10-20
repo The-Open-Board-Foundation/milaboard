@@ -1,24 +1,29 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 
 // Auto-growing textarea used for editing note text. Pass `compact` for the
 // smaller padding/rows used by cards nested inside a column.
 export const AutoResizingTextarea = ({ value, onChange, onBlur, compact = false, autoGrow = true, centerSingleLine = false, onContentHeightChange = null }) => {
   const ref = useRef(null);
-  const heightChangeRef = useRef(onContentHeightChange);
-  heightChangeRef.current = onContentHeightChange;
 
-  const resize = () => {
+  const resize = useCallback(() => {
     if (!ref.current || !autoGrow) return;
     ref.current.style.height = 'auto';
     ref.current.style.height = `${ref.current.scrollHeight}px`;
-    heightChangeRef.current?.(ref.current.scrollHeight);
-  };
+  }, [autoGrow]);
 
   // Textarea height affects the card's geometry. Measure before the browser
   // paints so neither the default two-row height nor an old line count flashes.
   useLayoutEffect(() => {
     resize();
-  }, [value, autoGrow, centerSingleLine]);
+  }, [resize, value, centerSingleLine]);
+
+  const handleChange = (event) => {
+    onChange(event.target.value);
+    if (!autoGrow) return;
+    event.target.style.height = 'auto';
+    event.target.style.height = `${event.target.scrollHeight}px`;
+    onContentHeightChange?.(event.target.scrollHeight);
+  };
 
   return (
     <textarea
@@ -34,7 +39,7 @@ export const AutoResizingTextarea = ({ value, onChange, onBlur, compact = false,
             ...(centerSingleLine ? { lineHeight: '20px' } : {})
           }}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={handleChange}
       onBlur={onBlur}
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={compact ? (event) => event.stopPropagation() : undefined}

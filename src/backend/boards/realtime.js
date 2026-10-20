@@ -1,25 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { getBoardAccess, getSharedBoardPayload } from './access.service.js';
 import { getBoardPayload } from './board.service.js';
+import { isSessionActive } from '../auth/session.service.js';
 import { db } from '../database/connection.js';
+import { collectBoardReferenceIds } from '../../shared/domain/boardReferences.js';
+import { getBoardReferenceMetadata } from './content-counts.repository.js';
 
 // One process owns the live subscriptions. Reconnect always reads a fresh
 // snapshot; HTTP mutation IDs and results remain durable in SQLite.
 const connections = new Map();
+const connectionsByBoard = new Map();
+const connectionsByUser = new Map();
+const selectableIdsByBoard = new Map();
+const referencesByBoard = new Map();
 const MAX_CONNECTIONS = 1000;
 const MAX_ACCOUNT_CONNECTIONS = 20;
 
 function accessFor(entry) {
-  const session = db.query(`SELECT 1 FROM sessions s WHERE s.id = ? AND s.user_id = ?
-    AND datetime(s.expires_at) > datetime('now')
-    AND NOT EXISTS (SELECT 1 FROM account_security_locks l WHERE l.user_id = s.user_id)`)
-    .get(entry.sessionHash, entry.userId);
-  if (!session) return null;
-  const control = db.query('SELECT storage_mode, sharing_enabled FROM migration_control WHERE id = 1').get();
-  if (control?.storage_mode !== 'v2') return null;
+  if (!isSessionActive(entry.sessionHash, entry.userId)) return null;
   const access = getBoardAccess(entry.userId, entry.boardId);
   if (!access || (!entry.shared && access.role !== 'owner')) return null;
-  if (entry.shared && control.sharing_enabled !== 1) return null;
   return access;
 }
 
@@ -29,6 +29,7 @@ function close(entry, code = 4403, reason = 'Session or board access expired.') 
 }
 
 function send(entry, message) {
+  if (!connections.has(entry.socket)) return false;
   if (!accessFor(entry)) { close(entry); return false; }
   try {
     // Bun closes connections that exceed the configured buffer limit. A
@@ -39,6 +40,29 @@ function send(entry, message) {
   return false;
 }
 
+function refreshEntryAccess(entry) {
+  const access = accessFor(entry);
+  if (!access) { close(entry); return null; }
+  const roleChanged = entry.role !== access.role;
+  const flagsChanged = entry.trashed !== Boolean(access.trashed)
+    || entry.readOnly !== Boolean(access.readOnly) || entry.containerMode !== access.containerMode;
+  if (roleChanged || flagsChanged) {
+    entry.role = access.role;
+    entry.trashed = Boolean(access.trashed);
+    entry.readOnly = Boolean(access.readOnly);
+    entry.containerMode = access.containerMode;
+    send(entry, {
+      type: 'access.changed', boardId: entry.boardId, role: access.role,
+      trashed: entry.trashed, readOnly: entry.readOnly, containerMode: entry.containerMode
+    });
+    if (!connections.has(entry.socket)) return null;
+    if (roleChanged) {
+      for (const peer of peers(entry)) send(peer, { type: 'presence.update', ...person(entry, peer) });
+    }
+  }
+  return connections.has(entry.socket) ? access : null;
+}
+
 function boardPayload(entry, access) {
   if (entry.shared) return getSharedBoardPayload(entry.userId, access);
   return {
@@ -47,47 +71,126 @@ function boardPayload(entry, access) {
   };
 }
 
-// Presence uses stable item IDs internally, then maps them to each recipient's
-// namespace. Only IDs from the subscribed board can be selected.
-function selectionFor(entry, ids, toStable) {
-  if (entry.shared) return ids;
-  return ids.map(id => {
-    const row = toStable
-      ? db.query("SELECT new_id AS id FROM board_id_map WHERE user_id = ? AND legacy_kind = 'item' AND legacy_id = ?").get(entry.userId, id)
-      : db.query("SELECT legacy_id AS id FROM board_id_map WHERE user_id = ? AND legacy_kind = 'item' AND new_id = ?").get(entry.userId, id);
-    return row?.id || id;
-  });
+// Presence uses canonical item IDs. Only IDs from the subscribed board can be
+// selected.
+function selectionFor(entry, ids) {
+  if (!ids.length) return ids;
+  const valid = selectableIds(entry.boardId);
+  return ids.filter(id => valid.has(id));
 }
 
 function person(entry, recipient) {
   return {
     connectionId: entry.connectionId, userId: entry.userId, name: entry.name, role: entry.role,
-    payload: { cursor: entry.presence.cursor, selection: selectionFor(recipient, entry.presence.selection, false) }
+    payload: { cursor: entry.presence.cursor, selection: selectionFor(recipient, entry.presence.selection) }
   };
 }
 
 function peers(entry) {
-  return [...connections.values()].filter(peer => peer.boardId === entry.boardId && peer !== entry);
+  return [...(connectionsByBoard.get(entry.boardId) || [])].filter(peer => peer !== entry);
+}
+
+function add(entry) {
+  connections.set(entry.socket, entry);
+
+  let boardConnections = connectionsByBoard.get(entry.boardId);
+  if (!boardConnections) {
+    boardConnections = new Set();
+    connectionsByBoard.set(entry.boardId, boardConnections);
+  }
+  boardConnections.add(entry);
+
+  let userConnections = connectionsByUser.get(entry.userId);
+  if (!userConnections) {
+    userConnections = new Set();
+    connectionsByUser.set(entry.userId, userConnections);
+  }
+  userConnections.add(entry);
 }
 
 function remove(socket) {
   const entry = connections.get(socket);
   if (!entry) return;
   connections.delete(socket);
+
+  const boardConnections = connectionsByBoard.get(entry.boardId);
+  boardConnections?.delete(entry);
+  if (boardConnections?.size === 0) connectionsByBoard.delete(entry.boardId);
+
+  const userConnections = connectionsByUser.get(entry.userId);
+  userConnections?.delete(entry);
+  if (userConnections?.size === 0) connectionsByUser.delete(entry.userId);
+
   for (const peer of peers(entry)) send(peer, {
     type: 'presence.leave', connectionId: entry.connectionId, userId: entry.userId
   });
+  if (!connectionsByBoard.has(entry.boardId)) {
+    selectableIdsByBoard.delete(entry.boardId);
+    referencesByBoard.delete(entry.boardId);
+  }
+}
+
+function referenceIds(boardId) {
+  const cached = referencesByBoard.get(boardId);
+  if (cached) return cached;
+  const items = db.query("SELECT id, type, data FROM board_items_v2 WHERE board_id = ? AND type IN ('board', 'shortcut', 'column')")
+    .all(boardId).map(row => {
+      try { return { ...row, data: JSON.parse(row.data) }; }
+      catch { return { ...row, data: {} }; }
+    });
+  const ids = collectBoardReferenceIds(items);
+  // All committed changes invalidate this cache before publishing. Its lifetime
+  // ends with the last subscription, so other boards' edits need no SQL reread.
+  referencesByBoard.set(boardId, ids);
+  return ids;
+}
+
+function selectableIds(boardId) {
+  const board = db.query('SELECT revision FROM boards_v2 WHERE id = ?').get(boardId);
+  if (!board) return new Set();
+  const cached = selectableIdsByBoard.get(boardId);
+  if (cached?.revision === board.revision) return cached.ids;
+
+  const ids = new Set();
+  for (const row of db.query('SELECT id, type, data FROM board_items_v2 WHERE board_id = ?').all(boardId)) {
+    ids.add(row.id);
+    if (row.type !== 'column') continue;
+    try {
+      const data = JSON.parse(row.data);
+      if (!Array.isArray(data?.cards)) continue;
+      for (const card of data.cards) if (typeof card?.id === 'string') ids.add(card.id);
+    } catch { /* A malformed stored column must not close its live board. */ }
+  }
+  // Only subscribed boards can reach this path. The map is also cleared when
+  // the last subscription closes and invalidated on every published change.
+  selectableIdsByBoard.set(boardId, { revision: board.revision, ids });
+  return ids;
 }
 
 export function revalidateConnections() {
   for (const entry of [...connections.values()]) {
-    const access = accessFor(entry);
-    if (!access) { close(entry); continue; }
-    if (entry.role !== access.role) {
-      entry.role = access.role;
-      send(entry, { type: 'access.changed', boardId: entry.boardId, role: access.role });
-      for (const peer of peers(entry)) send(peer, { type: 'presence.update', ...person(entry, peer) });
-    }
+    refreshEntryAccess(entry);
+  }
+}
+
+function publishReferenceAccessProjection(entry) {
+  if (!entry.shared || !connections.has(entry.socket)) return;
+  const access = accessFor(entry);
+  if (!access) { close(entry); return; }
+  if (referenceIds(entry.boardId).length === 0) return;
+  const payload = getSharedBoardPayload(entry.userId, access);
+  if (!payload) { close(entry); return; }
+  send(entry, {
+    type: 'board.referenceAccessChanged', boardId: entry.boardId,
+    revision: payload.revision, payload
+  });
+}
+
+export function publishReferenceAccessChanges(userId) {
+  const userConnections = [...(connectionsByUser.get(userId) || [])];
+  for (const entry of userConnections) refreshEntryAccess(entry);
+  for (const entry of userConnections) {
+    publishReferenceAccessProjection(entry);
   }
 }
 
@@ -101,29 +204,41 @@ function snapshot(entry) {
 
 export function handleRealtimeOpen(socket) {
   const data = socket.data;
-  const accountCount = [...connections.values()].filter(entry => entry.userId === data.userId).length;
+  const accountCount = connectionsByUser.get(data.userId)?.size || 0;
   if (connections.size >= MAX_CONNECTIONS || accountCount >= MAX_ACCOUNT_CONNECTIONS) {
     socket.close(1013, 'Too many live connections.'); return;
   }
   const entry = {
-    socket, ...data, connectionId: randomUUID(), role: null,
+    socket, ...data, connectionId: randomUUID(), role: null, trashed: false, readOnly: false, containerMode: 'board',
     name: db.query('SELECT first_name FROM users WHERE id = ?').get(data.userId)?.first_name || 'Member',
     presence: { cursor: null, selection: [] }, presenceAt: 0, recoveryAt: 0
   };
   const access = accessFor(entry);
   if (!access) { close(entry); return; }
   entry.role = access.role;
+  entry.trashed = Boolean(access.trashed);
+  entry.readOnly = Boolean(access.readOnly);
+  entry.containerMode = access.containerMode;
   // Registration and snapshot reads are synchronous on the same event loop as
   // commits. No write can occur between the subscription and its watermark.
-  connections.set(socket, entry);
-  revalidateConnections();
+  add(entry);
   snapshot(entry);
   if (!connections.has(socket)) return;
+  const boardPeers = peers(entry);
+  const users = [];
+  for (const peer of boardPeers) {
+    if (!refreshEntryAccess(peer)) continue;
+    if (!connections.has(peer.socket)) continue;
+    users.push(person(peer, entry));
+  }
   send(entry, {
     type: 'presence.roster', selfConnectionId: entry.connectionId,
-    users: peers(entry).map(peer => person(peer, entry))
+    users
   });
-  for (const peer of peers(entry)) send(peer, { type: 'presence.join', ...person(entry, peer) });
+  if (!connections.has(socket)) return;
+  for (const peer of boardPeers) {
+    if (connections.has(peer.socket)) send(peer, { type: 'presence.join', ...person(entry, peer) });
+  }
 }
 
 function updatePresence(entry, value) {
@@ -141,13 +256,8 @@ function updatePresence(entry, value) {
   }
   if (Array.isArray(value.selection) && value.selection.length <= 100
       && value.selection.every(id => typeof id === 'string' && id.length <= 128)) {
-    const rows = db.query('SELECT id, type, data FROM board_items_v2 WHERE board_id = ?').all(entry.boardId);
-    const valid = new Set(rows.flatMap(row => {
-      if (row.type !== 'column') return [row.id];
-      const cards = JSON.parse(row.data)?.cards || [];
-      return [row.id, ...cards.map(card => card.id)];
-    }));
-    entry.presence.selection = selectionFor(entry, value.selection, true).filter(id => valid.has(id));
+    const valid = selectableIds(entry.boardId);
+    entry.presence.selection = value.selection.filter(id => valid.has(id));
   }
   for (const peer of peers(entry)) send(peer, { type: 'presence.update', ...person(entry, peer) });
 }
@@ -170,14 +280,32 @@ export function handleRealtimeMessage(socket, message) {
 
 export function handleRealtimeClose(socket) { remove(socket); }
 
-export function publishBoardChanges(boardIds) {
+export function publishBoardChanges(boardIds, referenceAccessChangedBoardIds = []) {
   // Hierarchy changes can revoke a descendant without changing its revision.
   revalidateConnections();
   const changed = new Set(boardIds);
+  const accessChanged = new Set(referenceAccessChangedBoardIds);
+  for (const boardId of changed) {
+    selectableIdsByBoard.delete(boardId);
+    referencesByBoard.delete(boardId);
+  }
   for (const entry of [...connections.values()]) {
-    if (!changed.has(entry.boardId)) continue;
     const access = accessFor(entry);
     if (!access) { close(entry); continue; }
+    if (!changed.has(entry.boardId)) {
+      const ids = referenceIds(entry.boardId);
+      if (entry.shared && ids.some(id => accessChanged.has(id))) {
+        publishReferenceAccessProjection(entry);
+        continue;
+      }
+      if (!ids.some(id => changed.has(id))) continue;
+      const visibleIds = entry.shared ? ids.filter(id => getBoardAccess(entry.userId, id)) : ids;
+      // Counts are derived metadata. Do not change this board's content revision
+      // or add it to the other board's Undo transaction.
+      send(entry, { type: 'board.referencesChanged', boardId: entry.boardId,
+        ...getBoardReferenceMetadata(db, visibleIds, access.ownerId) });
+      continue;
+    }
     const payload = boardPayload(entry, access);
     send(entry, { type: 'board.operation', boardId: entry.boardId, revision: payload.revision, payload });
   }

@@ -1,0 +1,11 @@
+export const DEFAULT_BACKEND_PORT = 4000;
+export const DEFAULT_FRONTEND_PORT = 5173;
+
+export const parsePort = (value, fallback, name) => {
+  if (value === undefined || value === '') return fallback;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`${name} must be an integer from 1 to 65535.`);
+  }
+  return port;
+};

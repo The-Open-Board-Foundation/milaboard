@@ -1,0 +1,125 @@
+.profile-photo-menu {
+  position: fixed;
+  z-index: 51;
+  top: 47px;
+  right: 8px;
+  width: min(calc(360px * var(--mila-ui-scale)), calc(100vw - 16px));
+  overflow: hidden;
+  border-radius: calc(8px * var(--mila-ui-scale));
+  background: var(--mila-account-bg);
+  color: var(--mila-account-name);
+  box-shadow: 0 8px 22px -6px rgba(27, 37, 54, 0.12), 0 14px 32px -4px rgba(27, 37, 54, 0.14), 0 2px 20px 4px rgba(27, 37, 54, 0.06);
+}
+
+.profile-photo-menu__profile {
+  display: flex;
+  align-items: flex-start;
+  min-height: calc(123px * var(--mila-ui-scale));
+  padding: calc(29px * var(--mila-ui-scale)) calc(18px * var(--mila-ui-scale)) calc(18px * var(--mila-ui-scale)) calc(23px * var(--mila-ui-scale));
+}
+
+.profile-photo-menu__identity {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding-top: calc(2px * var(--mila-ui-scale));
+}
+
+.profile-photo-menu__name {
+  overflow: hidden;
+  color: var(--mila-account-name);
+  font-size: calc(18px * var(--mila-ui-scale));
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-photo-menu__email {
+  overflow: hidden;
+  margin-top: calc(2px * var(--mila-ui-scale));
+  color: var(--mila-account-email);
+  font-size: calc(12px * var(--mila-ui-scale));
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-photo-menu__links {
+  display: flex;
+  gap: calc(16px * var(--mila-ui-scale));
+  margin-top: calc(15px * var(--mila-ui-scale));
+}
+
+.profile-photo-menu__link {
+  padding: 0;
+  color: #f4511c;
+  font-size: calc(12px * var(--mila-ui-scale));
+  line-height: 1.25;
+}
+
+.profile-photo-menu__link:hover { color: #ff7043; }
+.profile-photo-menu__link:focus-visible,
+.profile-photo-menu__upload:focus-visible,
+.profile-photo-menu__remove:focus-visible {
+  outline: 2px solid #f4511c;
+  outline-offset: 2px;
+}
+
+.profile-photo-menu__photo-tools {
+  display: flex;
+  width: calc(90px * var(--mila-ui-scale));
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(2px * var(--mila-ui-scale));
+  margin-top: calc(-12px * var(--mila-ui-scale));
+  margin-left: calc(4px * var(--mila-ui-scale));
+}
+
+.profile-photo-menu__avatar {
+  display: flex;
+  width: calc(65px * var(--mila-ui-scale));
+  height: calc(65px * var(--mila-ui-scale));
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  color: #303030;
+  font-size: calc(24px * var(--mila-ui-scale));
+  font-weight: 500;
+}
+
+.profile-photo-menu__avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-photo-menu__upload,
+.profile-photo-menu__remove {
+  color: var(--mila-account-email);
+  font-size: calc(12px * var(--mila-ui-scale));
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.profile-photo-menu__upload:hover,
+.profile-photo-menu__remove:hover { color: var(--mila-account-name); }
+.profile-photo-menu__upload:disabled,
+.profile-photo-menu__remove:disabled { opacity: .55; }
+
+.profile-photo-menu__error {
+  margin: 0 calc(18px * var(--mila-ui-scale)) calc(12px * var(--mila-ui-scale));
+  color: #b42318;
+  font-size: calc(12px * var(--mila-ui-scale));
+  line-height: 1.35;
+}
+
+.profile-photo-menu__retry {
+  margin-left: calc(8px * var(--mila-ui-scale));
+  color: #f4511c;
+  text-decoration: underline;
+}
+
+.profile-photo-menu__file { display: none; }

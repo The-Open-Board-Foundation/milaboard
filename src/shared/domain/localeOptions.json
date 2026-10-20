@@ -1,0 +1,2802 @@
+[
+  {
+    "value": "aa-DJ",
+    "label": "aa",
+    "description": "Djibouti"
+  },
+  {
+    "value": "aa-ER",
+    "label": "aa",
+    "description": "Eritrea"
+  },
+  {
+    "value": "aa-ET",
+    "label": "aa",
+    "description": "Ethiopia"
+  },
+  {
+    "value": "af-NA",
+    "label": "Afrikaans",
+    "description": "Namibia"
+  },
+  {
+    "value": "af-ZA",
+    "label": "Afrikaans",
+    "description": "South Africa"
+  },
+  {
+    "value": "agq-CM",
+    "label": "agq",
+    "description": "Cameroon"
+  },
+  {
+    "value": "ak-GH",
+    "label": "Akan",
+    "description": "Ghana"
+  },
+  {
+    "value": "sq-AL",
+    "label": "Albanian",
+    "description": "Albania"
+  },
+  {
+    "value": "sq-MK",
+    "label": "Albanian",
+    "description": "North Macedonia"
+  },
+  {
+    "value": "am-ET",
+    "label": "Amharic",
+    "description": "Ethiopia"
+  },
+  {
+    "value": "ar-DZ",
+    "label": "Arabic",
+    "description": "Algeria"
+  },
+  {
+    "value": "ar-BH",
+    "label": "Arabic",
+    "description": "Bahrain"
+  },
+  {
+    "value": "ar-TD",
+    "label": "Arabic",
+    "description": "Chad"
+  },
+  {
+    "value": "ar-KM",
+    "label": "Arabic",
+    "description": "Comoros"
+  },
+  {
+    "value": "ar-DJ",
+    "label": "Arabic",
+    "description": "Djibouti"
+  },
+  {
+    "value": "ar-EG",
+    "label": "Arabic",
+    "description": "Egypt"
+  },
+  {
+    "value": "ar-ER",
+    "label": "Arabic",
+    "description": "Eritrea"
+  },
+  {
+    "value": "ar-IQ",
+    "label": "Arabic",
+    "description": "Iraq"
+  },
+  {
+    "value": "ar-IL",
+    "label": "Arabic",
+    "description": "Israel"
+  },
+  {
+    "value": "ar-JO",
+    "label": "Arabic",
+    "description": "Jordan"
+  },
+  {
+    "value": "ar-KW",
+    "label": "Arabic",
+    "description": "Kuwait"
+  },
+  {
+    "value": "ar-LB",
+    "label": "Arabic",
+    "description": "Lebanon"
+  },
+  {
+    "value": "ar-LY",
+    "label": "Arabic",
+    "description": "Libya"
+  },
+  {
+    "value": "ar-MR",
+    "label": "Arabic",
+    "description": "Mauritania"
+  },
+  {
+    "value": "ar-MA",
+    "label": "Arabic",
+    "description": "Morocco"
+  },
+  {
+    "value": "ar-OM",
+    "label": "Arabic",
+    "description": "Oman"
+  },
+  {
+    "value": "ar-PS",
+    "label": "Arabic",
+    "description": "Palestine"
+  },
+  {
+    "value": "ar-QA",
+    "label": "Arabic",
+    "description": "Qatar"
+  },
+  {
+    "value": "ar-SA",
+    "label": "Arabic",
+    "description": "Saudi Arabia"
+  },
+  {
+    "value": "ar-SO",
+    "label": "Arabic",
+    "description": "Somalia"
+  },
+  {
+    "value": "ar-SS",
+    "label": "Arabic",
+    "description": "South Sudan"
+  },
+  {
+    "value": "ar-SD",
+    "label": "Arabic",
+    "description": "Sudan"
+  },
+  {
+    "value": "ar-SY",
+    "label": "Arabic",
+    "description": "Syria"
+  },
+  {
+    "value": "ar-TN",
+    "label": "Arabic",
+    "description": "Tunisia"
+  },
+  {
+    "value": "ar-AE",
+    "label": "Arabic",
+    "description": "United Arab Emirates"
+  },
+  {
+    "value": "ar-001",
+    "label": "Arabic",
+    "description": ""
+  },
+  {
+    "value": "ar-YE",
+    "label": "Arabic",
+    "description": "Yemen"
+  },
+  {
+    "value": "hy-AM",
+    "label": "Armenian",
+    "description": "Armenia"
+  },
+  {
+    "value": "arn-CL",
+    "label": "arn",
+    "description": "Chile"
+  },
+  {
+    "value": "asa-TZ",
+    "label": "asa",
+    "description": "Tanzania"
+  },
+  {
+    "value": "as-IN",
+    "label": "Assamese",
+    "description": "India"
+  },
+  {
+    "value": "ast-ES",
+    "label": "Asturian",
+    "description": "Spain"
+  },
+  {
+    "value": "az-Cyrl-AZ",
+    "label": "Azerbaijani",
+    "description": "Azerbaijan"
+  },
+  {
+    "value": "az-Latn-AZ",
+    "label": "Azerbaijani",
+    "description": "Azerbaijan"
+  },
+  {
+    "value": "ba-RU",
+    "label": "ba",
+    "description": "Russia"
+  },
+  {
+    "value": "bm-Latn-ML",
+    "label": "Bambara",
+    "description": "Mali"
+  },
+  {
+    "value": "bas-CM",
+    "label": "bas",
+    "description": "Cameroon"
+  },
+  {
+    "value": "eu-ES",
+    "label": "Basque",
+    "description": "Spain"
+  },
+  {
+    "value": "be-BY",
+    "label": "Belarusian",
+    "description": "Belarus"
+  },
+  {
+    "value": "bem-ZM",
+    "label": "bem",
+    "description": "Zambia"
+  },
+  {
+    "value": "bn-BD",
+    "label": "Bengali",
+    "description": "Bangladesh"
+  },
+  {
+    "value": "bn-IN",
+    "label": "Bengali",
+    "description": "India"
+  },
+  {
+    "value": "bez-TZ",
+    "label": "bez",
+    "description": "Tanzania"
+  },
+  {
+    "value": "bo-IN",
+    "label": "bo",
+    "description": "India"
+  },
+  {
+    "value": "bo-CN",
+    "label": "bo",
+    "description": "China"
+  },
+  {
+    "value": "bs-Cyrl-BA",
+    "label": "Bosnian",
+    "description": "Bosnia & Herzegovina"
+  },
+  {
+    "value": "bs-Latn-BA",
+    "label": "Bosnian",
+    "description": "Bosnia & Herzegovina"
+  },
+  {
+    "value": "br-FR",
+    "label": "Breton",
+    "description": "France"
+  },
+  {
+    "value": "brx-IN",
+    "label": "brx",
+    "description": "India"
+  },
+  {
+    "value": "bg-BG",
+    "label": "Bulgarian",
+    "description": "Bulgaria"
+  },
+  {
+    "value": "my-MM",
+    "label": "Burmese",
+    "description": "Myanmar (Burma)"
+  },
+  {
+    "value": "byn-ER",
+    "label": "byn",
+    "description": "Eritrea"
+  },
+  {
+    "value": "ca-AD",
+    "label": "Catalan",
+    "description": "Andorra"
+  },
+  {
+    "value": "ca-FR",
+    "label": "Catalan",
+    "description": "France"
+  },
+  {
+    "value": "ca-IT",
+    "label": "Catalan",
+    "description": "Italy"
+  },
+  {
+    "value": "ca-ES",
+    "label": "Catalan",
+    "description": "Spain"
+  },
+  {
+    "value": "cd-RU",
+    "label": "cd",
+    "description": "Russia"
+  },
+  {
+    "value": "ceb-Latn-PH",
+    "label": "Cebuano",
+    "description": "Philippines"
+  },
+  {
+    "value": "cgg-UG",
+    "label": "cgg",
+    "description": "Uganda"
+  },
+  {
+    "value": "chr-Cher-US",
+    "label": "Cherokee",
+    "description": "United States"
+  },
+  {
+    "value": "zh-CN",
+    "label": "Chinese",
+    "description": "China"
+  },
+  {
+    "value": "zh-SG",
+    "label": "Chinese",
+    "description": "Singapore"
+  },
+  {
+    "value": "zh-HK",
+    "label": "Chinese",
+    "description": "Hong Kong"
+  },
+  {
+    "value": "zh-MO",
+    "label": "Chinese",
+    "description": "Macao"
+  },
+  {
+    "value": "zh-TW",
+    "label": "Chinese",
+    "description": "Taiwan"
+  },
+  {
+    "value": "co-FR",
+    "label": "Corsican",
+    "description": "France"
+  },
+  {
+    "value": "hr-HR",
+    "label": "Croatian",
+    "description": "Croatia"
+  },
+  {
+    "value": "hr-BA",
+    "label": "Croatian",
+    "description": "Bosnia & Herzegovina"
+  },
+  {
+    "value": "cu-RU",
+    "label": "cu",
+    "description": "Russia"
+  },
+  {
+    "value": "cs-CZ",
+    "label": "Czech",
+    "description": "Czechia"
+  },
+  {
+    "value": "da-DK",
+    "label": "Danish",
+    "description": "Denmark"
+  },
+  {
+    "value": "da-GL",
+    "label": "Danish",
+    "description": "Greenland"
+  },
+  {
+    "value": "dav-KE",
+    "label": "dav",
+    "description": "Kenya"
+  },
+  {
+    "value": "dv-MV",
+    "label": "Divehi",
+    "description": "Maldives"
+  },
+  {
+    "value": "dje-NE",
+    "label": "dje",
+    "description": "Niger"
+  },
+  {
+    "value": "dsb-DE",
+    "label": "dsb",
+    "description": "Germany"
+  },
+  {
+    "value": "dua-CM",
+    "label": "dua",
+    "description": "Cameroon"
+  },
+  {
+    "value": "nl-AW",
+    "label": "Dutch",
+    "description": "Aruba"
+  },
+  {
+    "value": "nl-BE",
+    "label": "Dutch",
+    "description": "Belgium"
+  },
+  {
+    "value": "nl-BQ",
+    "label": "Dutch",
+    "description": "Caribbean Netherlands"
+  },
+  {
+    "value": "nl-CW",
+    "label": "Dutch",
+    "description": "Curaçao"
+  },
+  {
+    "value": "nl-NL",
+    "label": "Dutch",
+    "description": "Netherlands"
+  },
+  {
+    "value": "nl-SX",
+    "label": "Dutch",
+    "description": "Sint Maarten"
+  },
+  {
+    "value": "nl-SR",
+    "label": "Dutch",
+    "description": "Suriname"
+  },
+  {
+    "value": "dyo-SN",
+    "label": "dyo",
+    "description": "Senegal"
+  },
+  {
+    "value": "dz-BT",
+    "label": "dz",
+    "description": "Bhutan"
+  },
+  {
+    "value": "ebu-KE",
+    "label": "ebu",
+    "description": "Kenya"
+  },
+  {
+    "value": "en-AS",
+    "label": "English",
+    "description": "American Samoa"
+  },
+  {
+    "value": "en-AI",
+    "label": "English",
+    "description": "Anguilla"
+  },
+  {
+    "value": "en-AG",
+    "label": "English",
+    "description": "Antigua & Barbuda"
+  },
+  {
+    "value": "en-AU",
+    "label": "English",
+    "description": "Australia"
+  },
+  {
+    "value": "en-AT",
+    "label": "English",
+    "description": "Austria"
+  },
+  {
+    "value": "en-BS",
+    "label": "English",
+    "description": "Bahamas"
+  },
+  {
+    "value": "en-BB",
+    "label": "English",
+    "description": "Barbados"
+  },
+  {
+    "value": "en-BE",
+    "label": "English",
+    "description": "Belgium"
+  },
+  {
+    "value": "en-BZ",
+    "label": "English",
+    "description": "Belize"
+  },
+  {
+    "value": "en-BM",
+    "label": "English",
+    "description": "Bermuda"
+  },
+  {
+    "value": "en-BW",
+    "label": "English",
+    "description": "Botswana"
+  },
+  {
+    "value": "en-IO",
+    "label": "English",
+    "description": "British Indian Ocean Territory"
+  },
+  {
+    "value": "en-VG",
+    "label": "English",
+    "description": "British Virgin Islands"
+  },
+  {
+    "value": "en-BI",
+    "label": "English",
+    "description": "Burundi"
+  },
+  {
+    "value": "en-CM",
+    "label": "English",
+    "description": "Cameroon"
+  },
+  {
+    "value": "en-CA",
+    "label": "English",
+    "description": "Canada"
+  },
+  {
+    "value": "en-029",
+    "label": "English",
+    "description": ""
+  },
+  {
+    "value": "en-KY",
+    "label": "English",
+    "description": "Cayman Islands"
+  },
+  {
+    "value": "en-CX",
+    "label": "English",
+    "description": "Christmas Island"
+  },
+  {
+    "value": "en-CC",
+    "label": "English",
+    "description": "Cocos (Keeling) Islands"
+  },
+  {
+    "value": "en-CK",
+    "label": "English",
+    "description": "Cook Islands"
+  },
+  {
+    "value": "en-CY",
+    "label": "English",
+    "description": "Cyprus"
+  },
+  {
+    "value": "en-DK",
+    "label": "English",
+    "description": "Denmark"
+  },
+  {
+    "value": "en-DM",
+    "label": "English",
+    "description": "Dominica"
+  },
+  {
+    "value": "en-ER",
+    "label": "English",
+    "description": "Eritrea"
+  },
+  {
+    "value": "en-150",
+    "label": "English",
+    "description": ""
+  },
+  {
+    "value": "en-FK",
+    "label": "English",
+    "description": "Falkland Islands (Islas Malvinas)"
+  },
+  {
+    "value": "en-FI",
+    "label": "English",
+    "description": "Finland"
+  },
+  {
+    "value": "en-FJ",
+    "label": "English",
+    "description": "Fiji"
+  },
+  {
+    "value": "en-GM",
+    "label": "English",
+    "description": "Gambia"
+  },
+  {
+    "value": "en-DE",
+    "label": "English",
+    "description": "Germany"
+  },
+  {
+    "value": "en-GH",
+    "label": "English",
+    "description": "Ghana"
+  },
+  {
+    "value": "en-GI",
+    "label": "English",
+    "description": "Gibraltar"
+  },
+  {
+    "value": "en-GD",
+    "label": "English",
+    "description": "Grenada"
+  },
+  {
+    "value": "en-GU",
+    "label": "English",
+    "description": "Guam"
+  },
+  {
+    "value": "en-GG",
+    "label": "English",
+    "description": "Guernsey"
+  },
+  {
+    "value": "en-GY",
+    "label": "English",
+    "description": "Guyana"
+  },
+  {
+    "value": "en-HK",
+    "label": "English",
+    "description": "Hong Kong"
+  },
+  {
+    "value": "en-IN",
+    "label": "English",
+    "description": "India"
+  },
+  {
+    "value": "en-IE",
+    "label": "English",
+    "description": "Ireland"
+  },
+  {
+    "value": "en-IM",
+    "label": "English",
+    "description": "Isle of Man"
+  },
+  {
+    "value": "en-IL",
+    "label": "English",
+    "description": "Israel"
+  },
+  {
+    "value": "en-JM",
+    "label": "English",
+    "description": "Jamaica"
+  },
+  {
+    "value": "en-JE",
+    "label": "English",
+    "description": "Jersey"
+  },
+  {
+    "value": "en-KE",
+    "label": "English",
+    "description": "Kenya"
+  },
+  {
+    "value": "en-KI",
+    "label": "English",
+    "description": "Kiribati"
+  },
+  {
+    "value": "en-LS",
+    "label": "English",
+    "description": "Lesotho"
+  },
+  {
+    "value": "en-LR",
+    "label": "English",
+    "description": "Liberia"
+  },
+  {
+    "value": "en-MO",
+    "label": "English",
+    "description": "Macao"
+  },
+  {
+    "value": "en-MG",
+    "label": "English",
+    "description": "Madagascar"
+  },
+  {
+    "value": "en-MW",
+    "label": "English",
+    "description": "Malawi"
+  },
+  {
+    "value": "en-MY",
+    "label": "English",
+    "description": "Malaysia"
+  },
+  {
+    "value": "en-MT",
+    "label": "English",
+    "description": "Malta"
+  },
+  {
+    "value": "en-MH",
+    "label": "English",
+    "description": "Marshall Islands"
+  },
+  {
+    "value": "en-MU",
+    "label": "English",
+    "description": "Mauritius"
+  },
+  {
+    "value": "en-FM",
+    "label": "English",
+    "description": "Micronesia"
+  },
+  {
+    "value": "en-MS",
+    "label": "English",
+    "description": "Montserrat"
+  },
+  {
+    "value": "en-NA",
+    "label": "English",
+    "description": "Namibia"
+  },
+  {
+    "value": "en-NR",
+    "label": "English",
+    "description": "Nauru"
+  },
+  {
+    "value": "en-NL",
+    "label": "English",
+    "description": "Netherlands"
+  },
+  {
+    "value": "en-NZ",
+    "label": "English",
+    "description": "New Zealand"
+  },
+  {
+    "value": "en-NG",
+    "label": "English",
+    "description": "Nigeria"
+  },
+  {
+    "value": "en-NU",
+    "label": "English",
+    "description": "Niue"
+  },
+  {
+    "value": "en-NF",
+    "label": "English",
+    "description": "Norfolk Island"
+  },
+  {
+    "value": "en-MP",
+    "label": "English",
+    "description": "Northern Mariana Islands"
+  },
+  {
+    "value": "en-PK",
+    "label": "English",
+    "description": "Pakistan"
+  },
+  {
+    "value": "en-PW",
+    "label": "English",
+    "description": "Palau"
+  },
+  {
+    "value": "en-PG",
+    "label": "English",
+    "description": "Papua New Guinea"
+  },
+  {
+    "value": "en-PN",
+    "label": "English",
+    "description": "Pitcairn Islands"
+  },
+  {
+    "value": "en-PR",
+    "label": "English",
+    "description": "Puerto Rico"
+  },
+  {
+    "value": "en-PH",
+    "label": "English",
+    "description": "Philippines"
+  },
+  {
+    "value": "en-RW",
+    "label": "English",
+    "description": "Rwanda"
+  },
+  {
+    "value": "en-KN",
+    "label": "English",
+    "description": "St. Kitts & Nevis"
+  },
+  {
+    "value": "en-LC",
+    "label": "English",
+    "description": "St. Lucia"
+  },
+  {
+    "value": "en-VC",
+    "label": "English",
+    "description": "St. Vincent & Grenadines"
+  },
+  {
+    "value": "en-WS",
+    "label": "English",
+    "description": "Samoa"
+  },
+  {
+    "value": "en-SC",
+    "label": "English",
+    "description": "Seychelles"
+  },
+  {
+    "value": "en-SL",
+    "label": "English",
+    "description": "Sierra Leone"
+  },
+  {
+    "value": "en-SG",
+    "label": "English",
+    "description": "Singapore"
+  },
+  {
+    "value": "en-SX",
+    "label": "English",
+    "description": "Sint Maarten"
+  },
+  {
+    "value": "en-SI",
+    "label": "English",
+    "description": "Slovenia"
+  },
+  {
+    "value": "en-SB",
+    "label": "English",
+    "description": "Solomon Islands"
+  },
+  {
+    "value": "en-ZA",
+    "label": "English",
+    "description": "South Africa"
+  },
+  {
+    "value": "en-SS",
+    "label": "English",
+    "description": "South Sudan"
+  },
+  {
+    "value": "en-SH",
+    "label": "English",
+    "description": "St Helena"
+  },
+  {
+    "value": "en-SD",
+    "label": "English",
+    "description": "Sudan"
+  },
+  {
+    "value": "en-SZ",
+    "label": "English",
+    "description": "Eswatini"
+  },
+  {
+    "value": "en-SE",
+    "label": "English",
+    "description": "Sweden"
+  },
+  {
+    "value": "en-CH",
+    "label": "English",
+    "description": "Switzerland"
+  },
+  {
+    "value": "en-TZ",
+    "label": "English",
+    "description": "Tanzania"
+  },
+  {
+    "value": "en-TK",
+    "label": "English",
+    "description": "Tokelau"
+  },
+  {
+    "value": "en-TO",
+    "label": "English",
+    "description": "Tonga"
+  },
+  {
+    "value": "en-TT",
+    "label": "English",
+    "description": "Trinidad & Tobago"
+  },
+  {
+    "value": "en-TC",
+    "label": "English",
+    "description": "Turks & Caicos Islands"
+  },
+  {
+    "value": "en-TV",
+    "label": "English",
+    "description": "Tuvalu"
+  },
+  {
+    "value": "en-UG",
+    "label": "English",
+    "description": "Uganda"
+  },
+  {
+    "value": "en-AE",
+    "label": "English",
+    "description": "United Arab Emirates"
+  },
+  {
+    "value": "en-GB",
+    "label": "English",
+    "description": "United Kingdom"
+  },
+  {
+    "value": "en-US",
+    "label": "English",
+    "description": "United States"
+  },
+  {
+    "value": "en-UM",
+    "label": "English",
+    "description": "US Outlying Islands"
+  },
+  {
+    "value": "en-VI",
+    "label": "English",
+    "description": "US Virgin Islands"
+  },
+  {
+    "value": "en-VU",
+    "label": "English",
+    "description": "Vanuatu"
+  },
+  {
+    "value": "en-001",
+    "label": "English",
+    "description": ""
+  },
+  {
+    "value": "en-ZM",
+    "label": "English",
+    "description": "Zambia"
+  },
+  {
+    "value": "en-ZW",
+    "label": "English",
+    "description": "Zimbabwe"
+  },
+  {
+    "value": "eo-001",
+    "label": "Esperanto",
+    "description": ""
+  },
+  {
+    "value": "et-EE",
+    "label": "Estonian",
+    "description": "Estonia"
+  },
+  {
+    "value": "ee-GH",
+    "label": "Ewe",
+    "description": "Ghana"
+  },
+  {
+    "value": "ee-TG",
+    "label": "Ewe",
+    "description": "Togo"
+  },
+  {
+    "value": "ewo-CM",
+    "label": "ewo",
+    "description": "Cameroon"
+  },
+  {
+    "value": "fo-DK",
+    "label": "Faroese",
+    "description": "Denmark"
+  },
+  {
+    "value": "fo-FO",
+    "label": "Faroese",
+    "description": "Faroe Islands"
+  },
+  {
+    "value": "ff-Latn-BF",
+    "label": "ff",
+    "description": "Burkina Faso"
+  },
+  {
+    "value": "ff-CM",
+    "label": "ff",
+    "description": "Cameroon"
+  },
+  {
+    "value": "ff-Latn-CM",
+    "label": "ff",
+    "description": "Cameroon"
+  },
+  {
+    "value": "ff-Latn-GM",
+    "label": "ff",
+    "description": "Gambia"
+  },
+  {
+    "value": "ff-Latn-GH",
+    "label": "ff",
+    "description": "Ghana"
+  },
+  {
+    "value": "ff-GN",
+    "label": "ff",
+    "description": "Guinea"
+  },
+  {
+    "value": "ff-Latn-GN",
+    "label": "ff",
+    "description": "Guinea"
+  },
+  {
+    "value": "ff-Latn-GW",
+    "label": "ff",
+    "description": "Guinea-Bissau"
+  },
+  {
+    "value": "ff-Latn-LR",
+    "label": "ff",
+    "description": "Liberia"
+  },
+  {
+    "value": "ff-MR",
+    "label": "ff",
+    "description": "Mauritania"
+  },
+  {
+    "value": "ff-Latn-MR",
+    "label": "ff",
+    "description": "Mauritania"
+  },
+  {
+    "value": "ff-Latn-NE",
+    "label": "ff",
+    "description": "Niger"
+  },
+  {
+    "value": "ff-NG",
+    "label": "ff",
+    "description": "Nigeria"
+  },
+  {
+    "value": "ff-Latn-NG",
+    "label": "ff",
+    "description": "Nigeria"
+  },
+  {
+    "value": "ff-Latn-SN",
+    "label": "ff",
+    "description": "Senegal"
+  },
+  {
+    "value": "ff-Latn-SL",
+    "label": "ff",
+    "description": "Sierra Leone"
+  },
+  {
+    "value": "fil-PH",
+    "label": "Filipino",
+    "description": "Philippines"
+  },
+  {
+    "value": "fi-FI",
+    "label": "Finnish",
+    "description": "Finland"
+  },
+  {
+    "value": "fr-DZ",
+    "label": "French",
+    "description": "Algeria"
+  },
+  {
+    "value": "fr-BE",
+    "label": "French",
+    "description": "Belgium"
+  },
+  {
+    "value": "fr-BJ",
+    "label": "French",
+    "description": "Benin"
+  },
+  {
+    "value": "fr-BF",
+    "label": "French",
+    "description": "Burkina Faso"
+  },
+  {
+    "value": "fr-BI",
+    "label": "French",
+    "description": "Burundi"
+  },
+  {
+    "value": "fr-CM",
+    "label": "French",
+    "description": "Cameroon"
+  },
+  {
+    "value": "fr-CA",
+    "label": "French",
+    "description": "Canada"
+  },
+  {
+    "value": "fr-CF",
+    "label": "French",
+    "description": "Central African Republic"
+  },
+  {
+    "value": "fr-TD",
+    "label": "French",
+    "description": "Chad"
+  },
+  {
+    "value": "fr-KM",
+    "label": "French",
+    "description": "Comoros"
+  },
+  {
+    "value": "fr-CG",
+    "label": "French",
+    "description": "Congo - Brazzaville"
+  },
+  {
+    "value": "fr-CD",
+    "label": "French",
+    "description": "Congo - Kinshasa"
+  },
+  {
+    "value": "fr-CI",
+    "label": "French",
+    "description": "Côte d’Ivoire"
+  },
+  {
+    "value": "fr-DJ",
+    "label": "French",
+    "description": "Djibouti"
+  },
+  {
+    "value": "fr-GQ",
+    "label": "French",
+    "description": "Equatorial Guinea"
+  },
+  {
+    "value": "fr-FR",
+    "label": "French",
+    "description": "France"
+  },
+  {
+    "value": "fr-GF",
+    "label": "French",
+    "description": "French Guiana"
+  },
+  {
+    "value": "fr-PF",
+    "label": "French",
+    "description": "French Polynesia"
+  },
+  {
+    "value": "fr-GA",
+    "label": "French",
+    "description": "Gabon"
+  },
+  {
+    "value": "fr-GP",
+    "label": "French",
+    "description": "Guadeloupe"
+  },
+  {
+    "value": "fr-GN",
+    "label": "French",
+    "description": "Guinea"
+  },
+  {
+    "value": "fr-HT",
+    "label": "French",
+    "description": "Haiti"
+  },
+  {
+    "value": "fr-LU",
+    "label": "French",
+    "description": "Luxembourg"
+  },
+  {
+    "value": "fr-MG",
+    "label": "French",
+    "description": "Madagascar"
+  },
+  {
+    "value": "fr-ML",
+    "label": "French",
+    "description": "Mali"
+  },
+  {
+    "value": "fr-MQ",
+    "label": "French",
+    "description": "Martinique"
+  },
+  {
+    "value": "fr-MR",
+    "label": "French",
+    "description": "Mauritania"
+  },
+  {
+    "value": "fr-MU",
+    "label": "French",
+    "description": "Mauritius"
+  },
+  {
+    "value": "fr-YT",
+    "label": "French",
+    "description": "Mayotte"
+  },
+  {
+    "value": "fr-MA",
+    "label": "French",
+    "description": "Morocco"
+  },
+  {
+    "value": "fr-NC",
+    "label": "French",
+    "description": "New Caledonia"
+  },
+  {
+    "value": "fr-NE",
+    "label": "French",
+    "description": "Niger"
+  },
+  {
+    "value": "fr-MC",
+    "label": "French",
+    "description": "Monaco"
+  },
+  {
+    "value": "fr-RE",
+    "label": "French",
+    "description": "Réunion"
+  },
+  {
+    "value": "fr-RW",
+    "label": "French",
+    "description": "Rwanda"
+  },
+  {
+    "value": "fr-BL",
+    "label": "French",
+    "description": "St. Barthélemy"
+  },
+  {
+    "value": "fr-MF",
+    "label": "French",
+    "description": "St. Martin"
+  },
+  {
+    "value": "fr-PM",
+    "label": "French",
+    "description": "St Pierre & Miquelon"
+  },
+  {
+    "value": "fr-SN",
+    "label": "French",
+    "description": "Senegal"
+  },
+  {
+    "value": "fr-SC",
+    "label": "French",
+    "description": "Seychelles"
+  },
+  {
+    "value": "fr-CH",
+    "label": "French",
+    "description": "Switzerland"
+  },
+  {
+    "value": "fr-SY",
+    "label": "French",
+    "description": "Syria"
+  },
+  {
+    "value": "fr-TG",
+    "label": "French",
+    "description": "Togo"
+  },
+  {
+    "value": "fr-TN",
+    "label": "French",
+    "description": "Tunisia"
+  },
+  {
+    "value": "fr-VU",
+    "label": "French",
+    "description": "Vanuatu"
+  },
+  {
+    "value": "fr-WF",
+    "label": "French",
+    "description": "Wallis & Futuna"
+  },
+  {
+    "value": "fur-IT",
+    "label": "fur",
+    "description": "Italy"
+  },
+  {
+    "value": "gl-ES",
+    "label": "Galician",
+    "description": "Spain"
+  },
+  {
+    "value": "lg-UG",
+    "label": "Ganda",
+    "description": "Uganda"
+  },
+  {
+    "value": "ka-GE",
+    "label": "Georgian",
+    "description": "Georgia"
+  },
+  {
+    "value": "de-AT",
+    "label": "German",
+    "description": "Austria"
+  },
+  {
+    "value": "de-BE",
+    "label": "German",
+    "description": "Belgium"
+  },
+  {
+    "value": "de-DE",
+    "label": "German",
+    "description": "Germany"
+  },
+  {
+    "value": "de-IT",
+    "label": "German",
+    "description": "Italy"
+  },
+  {
+    "value": "de-LI",
+    "label": "German",
+    "description": "Liechtenstein"
+  },
+  {
+    "value": "de-LU",
+    "label": "German",
+    "description": "Luxembourg"
+  },
+  {
+    "value": "de-CH",
+    "label": "German",
+    "description": "Switzerland"
+  },
+  {
+    "value": "el-CY",
+    "label": "Greek",
+    "description": "Cyprus"
+  },
+  {
+    "value": "el-GR",
+    "label": "Greek",
+    "description": "Greece"
+  },
+  {
+    "value": "gsw-FR",
+    "label": "gsw",
+    "description": "France"
+  },
+  {
+    "value": "gsw-LI",
+    "label": "gsw",
+    "description": "Liechtenstein"
+  },
+  {
+    "value": "gsw-CH",
+    "label": "gsw",
+    "description": "Switzerland"
+  },
+  {
+    "value": "gn-PY",
+    "label": "Guarani",
+    "description": "Paraguay"
+  },
+  {
+    "value": "gu-IN",
+    "label": "Gujarati",
+    "description": "India"
+  },
+  {
+    "value": "guz-KE",
+    "label": "guz",
+    "description": "Kenya"
+  },
+  {
+    "value": "gv-IM",
+    "label": "gv",
+    "description": "Isle of Man"
+  },
+  {
+    "value": "ha-Latn-GH",
+    "label": "Hausa",
+    "description": "Ghana"
+  },
+  {
+    "value": "ha-Latn-NE",
+    "label": "Hausa",
+    "description": "Niger"
+  },
+  {
+    "value": "ha-Latn-NG",
+    "label": "Hausa",
+    "description": "Nigeria"
+  },
+  {
+    "value": "haw-US",
+    "label": "Hawaiian",
+    "description": "United States"
+  },
+  {
+    "value": "he-IL",
+    "label": "Hebrew",
+    "description": "Israel"
+  },
+  {
+    "value": "hi-IN",
+    "label": "Hindi",
+    "description": "India"
+  },
+  {
+    "value": "hsb-DE",
+    "label": "hsb",
+    "description": "Germany"
+  },
+  {
+    "value": "hu-HU",
+    "label": "Hungarian",
+    "description": "Hungary"
+  },
+  {
+    "value": "is-IS",
+    "label": "Icelandic",
+    "description": "Iceland"
+  },
+  {
+    "value": "ig-NG",
+    "label": "Igbo",
+    "description": "Nigeria"
+  },
+  {
+    "value": "ii-CN",
+    "label": "ii",
+    "description": "China"
+  },
+  {
+    "value": "id-ID",
+    "label": "Indonesian",
+    "description": "Indonesia"
+  },
+  {
+    "value": "ia-FR",
+    "label": "Interlingua",
+    "description": "France"
+  },
+  {
+    "value": "ia-001",
+    "label": "Interlingua",
+    "description": ""
+  },
+  {
+    "value": "ga-IE",
+    "label": "Irish",
+    "description": "Ireland"
+  },
+  {
+    "value": "it-IT",
+    "label": "Italian",
+    "description": "Italy"
+  },
+  {
+    "value": "it-SM",
+    "label": "Italian",
+    "description": "San Marino"
+  },
+  {
+    "value": "it-CH",
+    "label": "Italian",
+    "description": "Switzerland"
+  },
+  {
+    "value": "it-VA",
+    "label": "Italian",
+    "description": "Vatican City"
+  },
+  {
+    "value": "iu-Latn-CA",
+    "label": "iu",
+    "description": "Canada"
+  },
+  {
+    "value": "iu-Cans-CA",
+    "label": "iu",
+    "description": "Canada"
+  },
+  {
+    "value": "ja-JP",
+    "label": "Japanese",
+    "description": "Japan"
+  },
+  {
+    "value": "jv-Latn-ID",
+    "label": "Javanese",
+    "description": "Indonesia"
+  },
+  {
+    "value": "jgo-CM",
+    "label": "jgo",
+    "description": "Cameroon"
+  },
+  {
+    "value": "jmc-TZ",
+    "label": "jmc",
+    "description": "Tanzania"
+  },
+  {
+    "value": "kab-DZ",
+    "label": "kab",
+    "description": "Algeria"
+  },
+  {
+    "value": "kam-KE",
+    "label": "kam",
+    "description": "Kenya"
+  },
+  {
+    "value": "kn-IN",
+    "label": "Kannada",
+    "description": "India"
+  },
+  {
+    "value": "kk-KZ",
+    "label": "Kazakh",
+    "description": "Kazakhstan"
+  },
+  {
+    "value": "kde-TZ",
+    "label": "kde",
+    "description": "Tanzania"
+  },
+  {
+    "value": "kea-CV",
+    "label": "kea",
+    "description": "Cape Verde"
+  },
+  {
+    "value": "km-KH",
+    "label": "Khmer",
+    "description": "Cambodia"
+  },
+  {
+    "value": "khq-ML",
+    "label": "khq",
+    "description": "Mali"
+  },
+  {
+    "value": "ki-KE",
+    "label": "ki",
+    "description": "Kenya"
+  },
+  {
+    "value": "rw-RW",
+    "label": "Kinyarwanda",
+    "description": "Rwanda"
+  },
+  {
+    "value": "kkj-CM",
+    "label": "kkj",
+    "description": "Cameroon"
+  },
+  {
+    "value": "kl-GL",
+    "label": "kl",
+    "description": "Greenland"
+  },
+  {
+    "value": "kln-KE",
+    "label": "kln",
+    "description": "Kenya"
+  },
+  {
+    "value": "kok-IN",
+    "label": "Konkani",
+    "description": "India"
+  },
+  {
+    "value": "ko-KR",
+    "label": "Korean",
+    "description": "South Korea"
+  },
+  {
+    "value": "ko-KP",
+    "label": "Korean",
+    "description": "North Korea"
+  },
+  {
+    "value": "ks-Arab-IN",
+    "label": "ks",
+    "description": "India"
+  },
+  {
+    "value": "ksb-TZ",
+    "label": "ksb",
+    "description": "Tanzania"
+  },
+  {
+    "value": "ksf-CM",
+    "label": "ksf",
+    "description": "Cameroon"
+  },
+  {
+    "value": "ksh-DE",
+    "label": "ksh",
+    "description": "Germany"
+  },
+  {
+    "value": "ku-Arab-IQ",
+    "label": "Kurdish",
+    "description": "Iraq"
+  },
+  {
+    "value": "ku-Arab-IR",
+    "label": "Kurdish",
+    "description": "Iran"
+  },
+  {
+    "value": "kw-GB",
+    "label": "kw",
+    "description": "United Kingdom"
+  },
+  {
+    "value": "ky-KG",
+    "label": "Kyrgyz",
+    "description": "Kyrgyzstan"
+  },
+  {
+    "value": "lag-TZ",
+    "label": "lag",
+    "description": "Tanzania"
+  },
+  {
+    "value": "lo-LA",
+    "label": "Lao",
+    "description": "Laos"
+  },
+  {
+    "value": "lv-LV",
+    "label": "Latvian",
+    "description": "Latvia"
+  },
+  {
+    "value": "ln-AO",
+    "label": "Lingala",
+    "description": "Angola"
+  },
+  {
+    "value": "ln-CF",
+    "label": "Lingala",
+    "description": "Central African Republic"
+  },
+  {
+    "value": "ln-CG",
+    "label": "Lingala",
+    "description": "Congo - Brazzaville"
+  },
+  {
+    "value": "ln-CD",
+    "label": "Lingala",
+    "description": "Congo - Kinshasa"
+  },
+  {
+    "value": "lt-LT",
+    "label": "Lithuanian",
+    "description": "Lithuania"
+  },
+  {
+    "value": "lkt-US",
+    "label": "lkt",
+    "description": "United States"
+  },
+  {
+    "value": "lrc-IQ",
+    "label": "lrc",
+    "description": "Iraq"
+  },
+  {
+    "value": "lrc-IR",
+    "label": "lrc",
+    "description": "Iran"
+  },
+  {
+    "value": "lu-CD",
+    "label": "lu",
+    "description": "Congo - Kinshasa"
+  },
+  {
+    "value": "luo-KE",
+    "label": "luo",
+    "description": "Kenya"
+  },
+  {
+    "value": "lb-LU",
+    "label": "Luxembourgish",
+    "description": "Luxembourg"
+  },
+  {
+    "value": "luy-KE",
+    "label": "luy",
+    "description": "Kenya"
+  },
+  {
+    "value": "mk-MK",
+    "label": "Macedonian",
+    "description": "North Macedonia"
+  },
+  {
+    "value": "mg-MG",
+    "label": "Malagasy",
+    "description": "Madagascar"
+  },
+  {
+    "value": "ms-BN",
+    "label": "Malay",
+    "description": "Brunei"
+  },
+  {
+    "value": "ms-MY",
+    "label": "Malay",
+    "description": "Malaysia"
+  },
+  {
+    "value": "ml-IN",
+    "label": "Malayalam",
+    "description": "India"
+  },
+  {
+    "value": "mt-MT",
+    "label": "Maltese",
+    "description": "Malta"
+  },
+  {
+    "value": "mi-NZ",
+    "label": "Māori",
+    "description": "New Zealand"
+  },
+  {
+    "value": "mr-IN",
+    "label": "Marathi",
+    "description": "India"
+  },
+  {
+    "value": "mas-KE",
+    "label": "mas",
+    "description": "Kenya"
+  },
+  {
+    "value": "mas-TZ",
+    "label": "mas",
+    "description": "Tanzania"
+  },
+  {
+    "value": "mer-KE",
+    "label": "mer",
+    "description": "Kenya"
+  },
+  {
+    "value": "mfe-MU",
+    "label": "mfe",
+    "description": "Mauritius"
+  },
+  {
+    "value": "mgh-MZ",
+    "label": "mgh",
+    "description": "Mozambique"
+  },
+  {
+    "value": "mgo-CM",
+    "label": "mgo",
+    "description": "Cameroon"
+  },
+  {
+    "value": "moh-CA",
+    "label": "moh",
+    "description": "Canada"
+  },
+  {
+    "value": "mn-MN",
+    "label": "Mongolian",
+    "description": "Mongolia"
+  },
+  {
+    "value": "mn-Mong-CN",
+    "label": "Mongolian",
+    "description": "China"
+  },
+  {
+    "value": "mn-Mong-MN",
+    "label": "Mongolian",
+    "description": "Mongolia"
+  },
+  {
+    "value": "mua-CM",
+    "label": "mua",
+    "description": "Cameroon"
+  },
+  {
+    "value": "mzn-IR",
+    "label": "mzn",
+    "description": "Iran"
+  },
+  {
+    "value": "naq-NA",
+    "label": "naq",
+    "description": "Namibia"
+  },
+  {
+    "value": "nd-ZW",
+    "label": "nd",
+    "description": "Zimbabwe"
+  },
+  {
+    "value": "nds-DE",
+    "label": "nds",
+    "description": "Germany"
+  },
+  {
+    "value": "nds-NL",
+    "label": "nds",
+    "description": "Netherlands"
+  },
+  {
+    "value": "ne-IN",
+    "label": "Nepali",
+    "description": "India"
+  },
+  {
+    "value": "ne-NP",
+    "label": "Nepali",
+    "description": "Nepal"
+  },
+  {
+    "value": "nmg-CM",
+    "label": "nmg",
+    "description": "Cameroon"
+  },
+  {
+    "value": "nnh-CM",
+    "label": "nnh",
+    "description": "Cameroon"
+  },
+  {
+    "value": "nso-ZA",
+    "label": "Northern Sotho",
+    "description": "South Africa"
+  },
+  {
+    "value": "nb-NO",
+    "label": "Norwegian Bokmål",
+    "description": "Norway"
+  },
+  {
+    "value": "nb-SJ",
+    "label": "Norwegian Bokmål",
+    "description": "Svalbard & Jan Mayen"
+  },
+  {
+    "value": "nn-NO",
+    "label": "Norwegian Nynorsk",
+    "description": "Norway"
+  },
+  {
+    "value": "nqo-GN",
+    "label": "nqo",
+    "description": "Guinea"
+  },
+  {
+    "value": "nr-ZA",
+    "label": "nr",
+    "description": "South Africa"
+  },
+  {
+    "value": "nus-SD",
+    "label": "nus",
+    "description": "Sudan"
+  },
+  {
+    "value": "nus-SS",
+    "label": "nus",
+    "description": "South Sudan"
+  },
+  {
+    "value": "nyn-UG",
+    "label": "nyn",
+    "description": "Uganda"
+  },
+  {
+    "value": "oc-FR",
+    "label": "Occitan",
+    "description": "France"
+  },
+  {
+    "value": "or-IN",
+    "label": "Odia",
+    "description": "India"
+  },
+  {
+    "value": "om-ET",
+    "label": "Oromo",
+    "description": "Ethiopia"
+  },
+  {
+    "value": "om-KE",
+    "label": "Oromo",
+    "description": "Kenya"
+  },
+  {
+    "value": "os-GE",
+    "label": "os",
+    "description": "Georgia"
+  },
+  {
+    "value": "os-RU",
+    "label": "os",
+    "description": "Russia"
+  },
+  {
+    "value": "ps-AF",
+    "label": "Pashto",
+    "description": "Afghanistan"
+  },
+  {
+    "value": "ps-PK",
+    "label": "Pashto",
+    "description": "Pakistan"
+  },
+  {
+    "value": "prs",
+    "label": "Persian",
+    "description": "Afghanistan"
+  },
+  {
+    "value": "prs-AF",
+    "label": "Persian",
+    "description": "Afghanistan"
+  },
+  {
+    "value": "fa-AF",
+    "label": "Persian",
+    "description": "Afghanistan"
+  },
+  {
+    "value": "fa-IR",
+    "label": "Persian",
+    "description": "Iran"
+  },
+  {
+    "value": "pl-PL",
+    "label": "Polish",
+    "description": "Poland"
+  },
+  {
+    "value": "pt-AO",
+    "label": "Portuguese",
+    "description": "Angola"
+  },
+  {
+    "value": "pt-BR",
+    "label": "Portuguese",
+    "description": "Brazil"
+  },
+  {
+    "value": "pt-CV",
+    "label": "Portuguese",
+    "description": "Cape Verde"
+  },
+  {
+    "value": "pt-GQ",
+    "label": "Portuguese",
+    "description": "Equatorial Guinea"
+  },
+  {
+    "value": "pt-GW",
+    "label": "Portuguese",
+    "description": "Guinea-Bissau"
+  },
+  {
+    "value": "pt-LU",
+    "label": "Portuguese",
+    "description": "Luxembourg"
+  },
+  {
+    "value": "pt-MO",
+    "label": "Portuguese",
+    "description": "Macao"
+  },
+  {
+    "value": "pt-MZ",
+    "label": "Portuguese",
+    "description": "Mozambique"
+  },
+  {
+    "value": "pt-PT",
+    "label": "Portuguese",
+    "description": "Portugal"
+  },
+  {
+    "value": "pt-ST",
+    "label": "Portuguese",
+    "description": "São Tomé & Príncipe"
+  },
+  {
+    "value": "pt-CH",
+    "label": "Portuguese",
+    "description": "Switzerland"
+  },
+  {
+    "value": "pt-TL",
+    "label": "Portuguese",
+    "description": "Timor-Leste"
+  },
+  {
+    "value": "pa-IN",
+    "label": "Punjabi",
+    "description": "India"
+  },
+  {
+    "value": "pa-Arab-PK",
+    "label": "Punjabi",
+    "description": "Pakistan"
+  },
+  {
+    "value": "quc-Latn-GT",
+    "label": "quc",
+    "description": "Guatemala"
+  },
+  {
+    "value": "quz-BO",
+    "label": "Quechua",
+    "description": "Bolivia"
+  },
+  {
+    "value": "quz-EC",
+    "label": "Quechua",
+    "description": "Ecuador"
+  },
+  {
+    "value": "quz-PE",
+    "label": "Quechua",
+    "description": "Peru"
+  },
+  {
+    "value": "rn-BI",
+    "label": "rn",
+    "description": "Burundi"
+  },
+  {
+    "value": "rof-TZ",
+    "label": "rof",
+    "description": "Tanzania"
+  },
+  {
+    "value": "ro-MD",
+    "label": "Romanian",
+    "description": "Moldova"
+  },
+  {
+    "value": "ro-RO",
+    "label": "Romanian",
+    "description": "Romania"
+  },
+  {
+    "value": "rm-CH",
+    "label": "Romansh",
+    "description": "Switzerland"
+  },
+  {
+    "value": "ru-BY",
+    "label": "Russian",
+    "description": "Belarus"
+  },
+  {
+    "value": "ru-KZ",
+    "label": "Russian",
+    "description": "Kazakhstan"
+  },
+  {
+    "value": "ru-KG",
+    "label": "Russian",
+    "description": "Kyrgyzstan"
+  },
+  {
+    "value": "ru-MD",
+    "label": "Russian",
+    "description": "Moldova"
+  },
+  {
+    "value": "ru-RU",
+    "label": "Russian",
+    "description": "Russia"
+  },
+  {
+    "value": "ru-UA",
+    "label": "Russian",
+    "description": "Ukraine"
+  },
+  {
+    "value": "rwk-TZ",
+    "label": "rwk",
+    "description": "Tanzania"
+  },
+  {
+    "value": "sah-RU",
+    "label": "sah",
+    "description": "Russia"
+  },
+  {
+    "value": "sa-IN",
+    "label": "Sanskrit",
+    "description": "India"
+  },
+  {
+    "value": "saq-KE",
+    "label": "saq",
+    "description": "Kenya"
+  },
+  {
+    "value": "sbp-TZ",
+    "label": "sbp",
+    "description": "Tanzania"
+  },
+  {
+    "value": "gd-GB",
+    "label": "Scottish Gaelic",
+    "description": "United Kingdom"
+  },
+  {
+    "value": "se-FI",
+    "label": "se",
+    "description": "Finland"
+  },
+  {
+    "value": "se-NO",
+    "label": "se",
+    "description": "Norway"
+  },
+  {
+    "value": "se-SE",
+    "label": "se",
+    "description": "Sweden"
+  },
+  {
+    "value": "seh-MZ",
+    "label": "seh",
+    "description": "Mozambique"
+  },
+  {
+    "value": "sr-Cyrl-BA",
+    "label": "Serbian",
+    "description": "Bosnia & Herzegovina"
+  },
+  {
+    "value": "sr-Cyrl-ME",
+    "label": "Serbian",
+    "description": "Montenegro"
+  },
+  {
+    "value": "sr-Cyrl-RS",
+    "label": "Serbian",
+    "description": "Serbia"
+  },
+  {
+    "value": "sr-Cyrl-CS",
+    "label": "Serbian",
+    "description": "Serbia"
+  },
+  {
+    "value": "sr-Latn-BA",
+    "label": "Serbian",
+    "description": "Bosnia & Herzegovina"
+  },
+  {
+    "value": "sr-Latn-ME",
+    "label": "Serbian",
+    "description": "Montenegro"
+  },
+  {
+    "value": "sr-Latn-RS",
+    "label": "Serbian",
+    "description": "Serbia"
+  },
+  {
+    "value": "sr-Latn-CS",
+    "label": "Serbian",
+    "description": "Serbia"
+  },
+  {
+    "value": "ses-ML",
+    "label": "ses",
+    "description": "Mali"
+  },
+  {
+    "value": "sg-CF",
+    "label": "sg",
+    "description": "Central African Republic"
+  },
+  {
+    "value": "shi-Tfng-MA",
+    "label": "shi",
+    "description": "Morocco"
+  },
+  {
+    "value": "shi-Latn-MA",
+    "label": "shi",
+    "description": "Morocco"
+  },
+  {
+    "value": "sn-Latn-ZW",
+    "label": "Shona",
+    "description": "Zimbabwe"
+  },
+  {
+    "value": "sd-Arab-PK",
+    "label": "Sindhi",
+    "description": "Pakistan"
+  },
+  {
+    "value": "si-LK",
+    "label": "Sinhala",
+    "description": "Sri Lanka"
+  },
+  {
+    "value": "sk-SK",
+    "label": "Slovak",
+    "description": "Slovakia"
+  },
+  {
+    "value": "sl-SI",
+    "label": "Slovenian",
+    "description": "Slovenia"
+  },
+  {
+    "value": "sma-NO",
+    "label": "sma",
+    "description": "Norway"
+  },
+  {
+    "value": "sma-SE",
+    "label": "sma",
+    "description": "Sweden"
+  },
+  {
+    "value": "smj-NO",
+    "label": "smj",
+    "description": "Norway"
+  },
+  {
+    "value": "smj-SE",
+    "label": "smj",
+    "description": "Sweden"
+  },
+  {
+    "value": "smn-FI",
+    "label": "smn",
+    "description": "Finland"
+  },
+  {
+    "value": "sms-FI",
+    "label": "sms",
+    "description": "Finland"
+  },
+  {
+    "value": "so-DJ",
+    "label": "Somali",
+    "description": "Djibouti"
+  },
+  {
+    "value": "so-ET",
+    "label": "Somali",
+    "description": "Ethiopia"
+  },
+  {
+    "value": "so-KE",
+    "label": "Somali",
+    "description": "Kenya"
+  },
+  {
+    "value": "so-SO",
+    "label": "Somali",
+    "description": "Somalia"
+  },
+  {
+    "value": "st-ZA",
+    "label": "Southern Sotho",
+    "description": "South Africa"
+  },
+  {
+    "value": "st-LS",
+    "label": "Southern Sotho",
+    "description": "Lesotho"
+  },
+  {
+    "value": "es-AR",
+    "label": "Spanish",
+    "description": "Argentina"
+  },
+  {
+    "value": "es-BZ",
+    "label": "Spanish",
+    "description": "Belize"
+  },
+  {
+    "value": "es-VE",
+    "label": "Spanish",
+    "description": "Venezuela"
+  },
+  {
+    "value": "es-BO",
+    "label": "Spanish",
+    "description": "Bolivia"
+  },
+  {
+    "value": "es-BR",
+    "label": "Spanish",
+    "description": "Brazil"
+  },
+  {
+    "value": "es-CL",
+    "label": "Spanish",
+    "description": "Chile"
+  },
+  {
+    "value": "es-CO",
+    "label": "Spanish",
+    "description": "Colombia"
+  },
+  {
+    "value": "es-CR",
+    "label": "Spanish",
+    "description": "Costa Rica"
+  },
+  {
+    "value": "es-CU",
+    "label": "Spanish",
+    "description": "Cuba"
+  },
+  {
+    "value": "es-DO",
+    "label": "Spanish",
+    "description": "Dominican Republic"
+  },
+  {
+    "value": "es-EC",
+    "label": "Spanish",
+    "description": "Ecuador"
+  },
+  {
+    "value": "es-SV",
+    "label": "Spanish",
+    "description": "El Salvador"
+  },
+  {
+    "value": "es-GQ",
+    "label": "Spanish",
+    "description": "Equatorial Guinea"
+  },
+  {
+    "value": "es-GT",
+    "label": "Spanish",
+    "description": "Guatemala"
+  },
+  {
+    "value": "es-HN",
+    "label": "Spanish",
+    "description": "Honduras"
+  },
+  {
+    "value": "es-419",
+    "label": "Spanish",
+    "description": ""
+  },
+  {
+    "value": "es-MX",
+    "label": "Spanish",
+    "description": "Mexico"
+  },
+  {
+    "value": "es-NI",
+    "label": "Spanish",
+    "description": "Nicaragua"
+  },
+  {
+    "value": "es-PA",
+    "label": "Spanish",
+    "description": "Panama"
+  },
+  {
+    "value": "es-PY",
+    "label": "Spanish",
+    "description": "Paraguay"
+  },
+  {
+    "value": "es-PE",
+    "label": "Spanish",
+    "description": "Peru"
+  },
+  {
+    "value": "es-PH",
+    "label": "Spanish",
+    "description": "Philippines"
+  },
+  {
+    "value": "es-PR",
+    "label": "Spanish",
+    "description": "Puerto Rico"
+  },
+  {
+    "value": "es-ES",
+    "label": "Spanish",
+    "description": "Spain"
+  },
+  {
+    "value": "es-US",
+    "label": "Spanish",
+    "description": "United States"
+  },
+  {
+    "value": "es-UY",
+    "label": "Spanish",
+    "description": "Uruguay"
+  },
+  {
+    "value": "ss-ZA",
+    "label": "ss",
+    "description": "South Africa"
+  },
+  {
+    "value": "ss-SZ",
+    "label": "ss",
+    "description": "Eswatini"
+  },
+  {
+    "value": "ssy-ER",
+    "label": "ssy",
+    "description": "Eritrea"
+  },
+  {
+    "value": "swc",
+    "label": "Swahili",
+    "description": "Congo - Kinshasa"
+  },
+  {
+    "value": "swc-CD",
+    "label": "Swahili",
+    "description": "Congo - Kinshasa"
+  },
+  {
+    "value": "sw-KE",
+    "label": "Swahili",
+    "description": "Kenya"
+  },
+  {
+    "value": "sw-TZ",
+    "label": "Swahili",
+    "description": "Tanzania"
+  },
+  {
+    "value": "sw-UG",
+    "label": "Swahili",
+    "description": "Uganda"
+  },
+  {
+    "value": "sv-AX",
+    "label": "Swedish",
+    "description": "Åland Islands"
+  },
+  {
+    "value": "sv-FI",
+    "label": "Swedish",
+    "description": "Finland"
+  },
+  {
+    "value": "sv-SE",
+    "label": "Swedish",
+    "description": "Sweden"
+  },
+  {
+    "value": "syr-SY",
+    "label": "syr",
+    "description": "Syria"
+  },
+  {
+    "value": "tg-Cyrl-TJ",
+    "label": "Tajik",
+    "description": "Tajikistan"
+  },
+  {
+    "value": "ta-IN",
+    "label": "Tamil",
+    "description": "India"
+  },
+  {
+    "value": "ta-MY",
+    "label": "Tamil",
+    "description": "Malaysia"
+  },
+  {
+    "value": "ta-SG",
+    "label": "Tamil",
+    "description": "Singapore"
+  },
+  {
+    "value": "ta-LK",
+    "label": "Tamil",
+    "description": "Sri Lanka"
+  },
+  {
+    "value": "tt-RU",
+    "label": "Tatar",
+    "description": "Russia"
+  },
+  {
+    "value": "te-IN",
+    "label": "Telugu",
+    "description": "India"
+  },
+  {
+    "value": "teo-KE",
+    "label": "teo",
+    "description": "Kenya"
+  },
+  {
+    "value": "teo-UG",
+    "label": "teo",
+    "description": "Uganda"
+  },
+  {
+    "value": "th-TH",
+    "label": "Thai",
+    "description": "Thailand"
+  },
+  {
+    "value": "tig-ER",
+    "label": "tig",
+    "description": "Eritrea"
+  },
+  {
+    "value": "ti-ER",
+    "label": "Tigrinya",
+    "description": "Eritrea"
+  },
+  {
+    "value": "ti-ET",
+    "label": "Tigrinya",
+    "description": "Ethiopia"
+  },
+  {
+    "value": "to-TO",
+    "label": "Tongan",
+    "description": "Tonga"
+  },
+  {
+    "value": "ts-ZA",
+    "label": "Tsonga",
+    "description": "South Africa"
+  },
+  {
+    "value": "tn-BW",
+    "label": "Tswana",
+    "description": "Botswana"
+  },
+  {
+    "value": "tn-ZA",
+    "label": "Tswana",
+    "description": "South Africa"
+  },
+  {
+    "value": "tr-CY",
+    "label": "Turkish",
+    "description": "Cyprus"
+  },
+  {
+    "value": "tr-TR",
+    "label": "Turkish",
+    "description": "Türkiye"
+  },
+  {
+    "value": "tk-TM",
+    "label": "Turkmen",
+    "description": "Turkmenistan"
+  },
+  {
+    "value": "twq-NE",
+    "label": "twq",
+    "description": "Niger"
+  },
+  {
+    "value": "tzm-Latn-DZ",
+    "label": "tzm",
+    "description": "Algeria"
+  },
+  {
+    "value": "uk-UA",
+    "label": "Ukrainian",
+    "description": "Ukraine"
+  },
+  {
+    "value": "ur-IN",
+    "label": "Urdu",
+    "description": "India"
+  },
+  {
+    "value": "ur-PK",
+    "label": "Urdu",
+    "description": "Pakistan"
+  },
+  {
+    "value": "ug-CN",
+    "label": "Uyghur",
+    "description": "China"
+  },
+  {
+    "value": "uz-Arab-AF",
+    "label": "Uzbek",
+    "description": "Afghanistan"
+  },
+  {
+    "value": "uz-Cyrl-UZ",
+    "label": "Uzbek",
+    "description": "Uzbekistan"
+  },
+  {
+    "value": "uz-Latn-UZ",
+    "label": "Uzbek",
+    "description": "Uzbekistan"
+  },
+  {
+    "value": "vai-Vaii-LR",
+    "label": "vai",
+    "description": "Liberia"
+  },
+  {
+    "value": "vai-Latn-LR",
+    "label": "vai",
+    "description": "Liberia"
+  },
+  {
+    "value": "ve-ZA",
+    "label": "ve",
+    "description": "South Africa"
+  },
+  {
+    "value": "vi-VN",
+    "label": "Vietnamese",
+    "description": "Vietnam"
+  },
+  {
+    "value": "vo-001",
+    "label": "vo",
+    "description": ""
+  },
+  {
+    "value": "vun-TZ",
+    "label": "vun",
+    "description": "Tanzania"
+  },
+  {
+    "value": "wae-CH",
+    "label": "wae",
+    "description": "Switzerland"
+  },
+  {
+    "value": "wal-ET",
+    "label": "wal",
+    "description": "Ethiopia"
+  },
+  {
+    "value": "cy-GB",
+    "label": "Welsh",
+    "description": "United Kingdom"
+  },
+  {
+    "value": "fy-NL",
+    "label": "Western Frisian",
+    "description": "Netherlands"
+  },
+  {
+    "value": "wo-SN",
+    "label": "Wolof",
+    "description": "Senegal"
+  },
+  {
+    "value": "xh-ZA",
+    "label": "Xhosa",
+    "description": "South Africa"
+  },
+  {
+    "value": "xog-UG",
+    "label": "xog",
+    "description": "Uganda"
+  },
+  {
+    "value": "yav-CM",
+    "label": "yav",
+    "description": "Cameroon"
+  },
+  {
+    "value": "yo-BJ",
+    "label": "Yoruba",
+    "description": "Benin"
+  },
+  {
+    "value": "yo-NG",
+    "label": "Yoruba",
+    "description": "Nigeria"
+  },
+  {
+    "value": "zgh-Tfng-MA",
+    "label": "zgh",
+    "description": "Morocco"
+  },
+  {
+    "value": "zu-ZA",
+    "label": "Zulu",
+    "description": "South Africa"
+  }
+]

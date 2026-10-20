@@ -1,7 +1,7 @@
 /* global Bun, console, process */
 import { existsSync } from 'node:fs';
 import { Database } from 'bun:sqlite';
-import { SCHEMA, ensureMigrationControls } from '../src/backend/database/schema.js';
+import { validateCurrentDatabase } from '../src/backend/database/schema.js';
 
 const args = process.argv.slice(2);
 const dbIndex = args.indexOf('--db');
@@ -38,27 +38,30 @@ const readSecret = async (label) => {
   });
 };
 
+let database = null;
 try {
+  database = new Database(dbPath, { strict: true, create: false });
+  validateCurrentDatabase(database);
+
   const password = await readSecret('New password: ');
   const confirm = await readSecret('Confirm password: ');
   if (password.length < 12 || password.length > 128) throw new Error('Password must be 12 to 128 characters.');
   if (password !== confirm) throw new Error('Passwords do not match.');
 
-  const db = new Database(dbPath, { strict: true, create: false });
-  db.exec(SCHEMA);
-  ensureMigrationControls(db);
-  const user = db.query('SELECT id, password_hash FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
+  const user = database.query('SELECT id, password_hash FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
   if (!user) throw new Error('Account not found.');
   if (await Bun.password.verify(password, user.password_hash)) throw new Error('New password must differ from the old password.');
   const hash = await Bun.password.hash(password, { algorithm: 'argon2id' });
-  db.transaction(() => {
-    db.query('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, user.id);
-    db.query('DELETE FROM sessions WHERE user_id = ?').run(user.id);
-    db.query('DELETE FROM account_security_locks WHERE user_id = ?').run(user.id);
+  database.transaction(() => {
+    database.query('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, user.id);
+    database.query('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+    database.query('DELETE FROM account_security_locks WHERE user_id = ?').run(user.id);
   }).immediate();
-  db.close();
+  database.close();
+  database = null;
   console.log('Password reset complete.');
 } catch (error) {
+  database?.close();
   console.error(error.message || 'Password reset failed.');
   process.exit(1);
 }

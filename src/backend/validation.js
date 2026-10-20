@@ -1,8 +1,7 @@
 import { BOARD_ITEM_TYPE_SET } from '../shared/domain/itemTypes.js';
+import { MAX_BOARD_DATA_BYTES, MAX_BOARD_ITEMS, MAX_ITEM_DATA_BYTES } from '../shared/domain/limits.js';
 
-export const MAX_BOARD_ITEMS = 5_000;
-export const MAX_ITEM_DATA_BYTES = 256_000;
-export const MAX_BOARD_DATA_BYTES = 9 * 1024 * 1024;
+export { MAX_BOARD_DATA_BYTES, MAX_BOARD_ITEMS, MAX_ITEM_DATA_BYTES };
 export const MAX_BOARD_ID_LENGTH = 128;
 
 export const validateEmail = (value) => {
@@ -25,8 +24,9 @@ const isPlainObject = (value) => (
 );
 
 export const validateBoardId = (boardId) => {
-  if (!boardId || boardId.length > MAX_BOARD_ID_LENGTH || /[\u0000-\u001f]/.test(boardId)) {
-    return 'Invalid board id.';
+  if (typeof boardId !== 'string' || !boardId || boardId.length > MAX_BOARD_ID_LENGTH) return 'Invalid board id.';
+  for (let index = 0; index < boardId.length; index += 1) {
+    if (boardId.charCodeAt(index) <= 0x1f) return 'Invalid board id.';
   }
   return null;
 };

@@ -1,40 +1,77 @@
-import { useEffect, useRef, useState } from 'react';
-import { Rows3 } from 'lucide-react';
+import { createColumnData, DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent.js';
+import { useEffect, useRef } from 'react';
+import { Minus, Plus, Rows3 } from 'lucide-react';
+import { getItemDimensions } from '../../../shared/domain/itemGeometry.js';
+import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts.js';
+import { normalizeNoteData } from '../../../shared/domain/noteContent.js';
+import { createId } from '../../../shared/id.js';
 
-import { BoardTool, LinkButton, ResizeGrabber } from '../shared.jsx';
+import { BoardTool } from '../BoardTool.js';
+import { nestedItemPresentationKey } from '../../features/items/itemPresentationKeys.js';
+import { usePresentationClick } from '../../features/presentation/usePresentationClick.js';
+import { LinkButton, ResizeGrabber } from '../shared.jsx';
+import ItemTitleEditor from '../../features/items/ItemTitleEditor.jsx';
 
-const ColumnCard = ({ item, ctx }) => {
+const EMPTY_CARDS = [];
+const isReferenceControlTarget = (target) => target instanceof Element
+  && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
+
+export const ColumnCard = ({ item, ctx }) => {
   const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
-  const rootRef = useRef(null);
-  const cardRefs = useRef(new Map());
-  const [editingCardId, setEditingCardId] = useState(null);
-  const cards = item.data.cards || [];
-
-  useEffect(() => {
-    if (editingCardId && !cards.some(card => card.id === editingCardId)) setEditingCardId(null);
-  }, [cards, editingCardId]);
-
-  // Column height is content-driven; keep item.data.height in sync with the
-  // rendered size so marquee selection, arrows and drop hit-tests stay accurate.
-  useEffect(() => {
-    if (readOnly || !rootRef.current || !updateItemData) return;
-    const measured = rootRef.current.offsetHeight;
-    const shouldUpdate = item.data.milaboardSizingVersion === 1 && item.data.width === 338
-      || Math.abs((item.data.height || 0) - measured) > 1;
-    if (shouldUpdate) {
-      updateItemData(item.id, (prevData) => {
-        const shouldUndoWidthMigration = prevData.milaboardSizingVersion === 1 && prevData.width === 338;
-        const data = { ...prevData };
-        delete data.milaboardSizingVersion;
-        return { ...data, width: shouldUndoWidthMigration ? 288 : prevData.width, height: measured };
-      });
+  const { editingCardId, setEditingItem } = ctx;
+  const columnRootRef = useRef(null);
+  const cards = Array.isArray(item.data.cards) ? item.data.cards : EMPTY_CARDS;
+  const isCollapsed = ctx.columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true;
+  const visibleCards = ctx.presentationHideComments ? cards.filter(card => card?.type !== 'comment') : cards;
+  const activeEditingCardId = !isCollapsed && editingCardId && cards.some(card => card.id === editingCardId)
+    ? editingCardId
+    : null;
+  const displayItem = isCollapsed === (item.data.collapsed === true)
+    ? item
+    : { ...item, data: { ...item.data, collapsed: isCollapsed } };
+  const dimensions = ctx.getItemDimensions?.(displayItem) || getItemDimensions(displayItem);
+  const beginPresentationClick = usePresentationClick({
+    enabled: ctx.presentationActive && ctx.presentationFocusEnabled,
+    containerId: item.id,
+    onFocus: (cardId, containerId, event) => {
+      const currentCard = cards.find(card => card.id === cardId);
+      if (currentCard) ctx.onFocusPresentationItem?.(currentCard, containerId, event);
     }
-  }, [item.data, item.id, readOnly, updateItemData]);
+  });
+  useEffect(() => {
+    if (isCollapsed && ctx.nestedSelection?.columnId === item.id) setNestedSelection?.(null);
+  }, [ctx.nestedSelection?.columnId, isCollapsed, item.id, setNestedSelection]);
+  useEffect(() => {
+    if (isCollapsed && editingCardId) setEditingItem?.(null);
+  }, [editingCardId, isCollapsed, setEditingItem]);
+  const updateCards = (transformCards) => updateItemData(item.id, (prevData) => {
+    const previousCards = Array.isArray(prevData.cards) ? prevData.cards : EMPTY_CARDS;
+    const nextCards = transformCards(previousCards);
+    return nextCards === previousCards ? prevData : { ...prevData, cards: nextCards };
+  });
 
-  const updateCards = (transformCards) => updateItemData(item.id, (prevData) => ({
-    ...prevData,
-    cards: transformCards(prevData.cards || [])
-  }));
+  const handleEmptyBodyDoubleClick = (event) => {
+    // Keep the board-surface handler from creating a note behind this column,
+    // even when this target is not eligible for nested-note creation.
+    event.stopPropagation();
+    if (event.button !== 0 || readOnly || ctx.isPreview || ctx.isTrashPreview || ctx.isSpacePressed?.()
+      || item.data?.locked === true || ctx.drawingMode || ctx.doubleClickNotes === false) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || target.closest('[data-column-card-id]') || isReferenceControlTarget(target)) return;
+    if (target !== event.currentTarget && !target.closest('.EmptyListPlaceholder')) return;
+
+    const noteTool = ctx.toolRegistry?.note;
+    if (!noteTool || typeof noteTool.getInitialData !== 'function') return;
+    const id = createId();
+    const card = {
+      id,
+      type: 'note',
+      data: { ...noteTool.getInitialData(), createdAt: Date.now() }
+    };
+    updateCards((currentCards) => [...currentCards, card]);
+    setNestedSelection?.({ columnId: item.id, cardId: id });
+    setEditingItem?.(noteTool.editOnCreate ? id : null);
+  };
 
   const renderCardContent = (card) => {
     const type = card.type || 'note';
@@ -43,14 +80,26 @@ const ColumnCard = ({ item, ctx }) => {
     // data in the column while giving each tool its normal editor and layout.
     const tool = ctx.toolRegistry?.[type] || ctx.toolRegistry?.note;
     if (!tool) return null;
-    // Legacy cards stored plain text. Merge tool defaults before editing.
-    const data = { ...tool.getInitialData(), ...(card.data || {}), ...(card.data ? {} : { text: card.text || '' }) };
-    const borderWidth = isSelected ? 4 : 2;
-    const availableWidth = Math.max(0, (item.data.width || 338) - borderWidth - 14);
-    const cardWidth = data.width || availableWidth;
-    const cardData = type === 'draw'
-      ? { ...data, width: availableWidth, height: Math.max(1, Math.round((data.height || data.originalHeight || 100) * availableWidth / cardWidth)) }
-      : { ...data, width: availableWidth };
+    // Legacy plain note data is normalized through the shared ingestion rule.
+    const data = type === 'table'
+      ? (card.data || {})
+      : type === 'note'
+      ? { ...tool.getInitialData(), ...(normalizeNoteData(card.data || {}) || {}), widthGU: card.data?.widthGU, autoHeight: card.data?.autoHeight }
+      : { ...tool.getInitialData(), ...(card.data || {}) };
+    const borderWidth = 2;
+    const availableWidth = Math.max(1, dimensions.width - borderWidth - 14);
+    const cardWidth = (ctx.getItemDimensions?.({ ...card, type, data }) || getItemDimensions({ ...card, type, data })).width;
+    const cardData = type === 'table'
+      ? data
+      : type === 'color'
+      ? data
+      : type === 'draw'
+      ? { ...data, width: availableWidth, height: data.scaleStrokes === true
+          ? getItemDimensions({ type: 'draw', data: { ...data, width: availableWidth } }).height
+          : Math.max(1, Math.round((data.height || data.originalHeight || 100) * availableWidth / cardWidth)) }
+      : type === 'link'
+      ? { ...data, width: availableWidth, widthGU: undefined }
+      : { ...data, width: availableWidth, ...(type === 'note' ? { widthGU: undefined } : {}) };
     const cardItem = {
       ...card,
       type: tool.type,
@@ -61,27 +110,41 @@ const ColumnCard = ({ item, ctx }) => {
     const cardContext = {
       ...ctx,
       isSelected: ctx.nestedSelection?.columnId === item.id && ctx.nestedSelection?.cardId === card.id,
-      isEditing: editingCardId === card.id,
+      isEditing: activeEditingCardId === card.id,
       isBeingDragged: false,
       isOverValidDropTarget: false,
-      isDropTarget: false,
+      isDropTarget: ctx.dropTargetBoardItemId === card.id,
       isColumnCard: true,
+      availableWidth,
+      isUnsorted: Boolean(ctx.isUnsorted),
       columnId: item.id,
-      childCount: ctx.childCounts?.[card.id] ?? 0,
+      itemPresentationKey: nestedItemPresentationKey(ctx.itemPresentationScope, item.id, card.id),
+      childCount: ctx.isPreview ? ctx.childCounts?.[card.id] ?? null : ctx.childCounts?.[card.id] ?? EMPTY_CONTENT_COUNTS,
+      onBoardReferenceGesture: ctx.isPreview ? undefined : ctx.onBoardReferenceGesture,
       drawingMode: ctx.drawingMode,
-      setEditing: (editing) => { if (!readOnly) setEditingCardId(editing ? card.id : null); },
-      updateItemData: readOnly ? () => {} : (_id, nextData) => updateCards((currentCards) => currentCards.map((current) => (
-        current.id === card.id
-          ? (() => {
-            const persistedData = { ...nextData };
-            if (current.data?.width == null) delete persistedData.width;
-            else persistedData.width = current.data.width;
-            return { ...current, type: card.type || type, data: persistedData };
-          })()
-          : current
-      ))),
+      setEditing: (editing) => { if (!readOnly) setEditingItem?.(editing ? card.id : null); },
+      updateItemData: readOnly ? () => {} : (_id, nextData) => updateCards((currentCards) => {
+        let changed = false;
+        const nextCards = currentCards.map((current) => {
+          if (current.id !== card.id) return current;
+          const resolvedData = typeof nextData === 'function'
+            ? nextData(current.data || {})
+            : nextData;
+          if (resolvedData === current.data) return current;
+          const persistedData = { ...(resolvedData || {}) };
+          if (current.data?.width == null) delete persistedData.width;
+          else persistedData.width = current.data.width;
+          if (current.data?.widthGU == null) delete persistedData.widthGU;
+          else persistedData.widthGU = current.data.widthGU;
+          const updatedCard = { ...current, type: card.type || type, data: persistedData };
+          if (type === 'note') delete updatedCard.text;
+          changed = true;
+          return updatedCard;
+        });
+        return changed ? nextCards : currentCards;
+      }),
       onDelete: readOnly ? undefined : () => {
-        setEditingCardId(null);
+        if (activeEditingCardId === card.id) setEditingItem?.(null);
         setNestedSelection?.(null);
         updateCards((currentCards) => currentCards.filter((current) => current.id !== card.id));
       },
@@ -92,8 +155,10 @@ const ColumnCard = ({ item, ctx }) => {
       setDrawingMode: (mode) => {
         if (readOnly) return;
         if (!mode) return ctx.setDrawingMode?.(mode);
-        const cardElement = cardRefs.current.get(card.id);
         const boardElement = ctx.boardRef?.current;
+        const cardElement = boardElement
+          ? [...document.querySelectorAll('[data-column-card-id]')].find((element) => element.getAttribute('data-column-card-id') === card.id)
+          : null;
         if (!cardElement || !boardElement || !ctx.setDrawingMode) return;
         const cardRect = cardElement.getBoundingClientRect();
         const boardRect = boardElement.getBoundingClientRect();
@@ -105,17 +170,34 @@ const ColumnCard = ({ item, ctx }) => {
         ctx.setDrawingMode({ ...mode, columnId: item.id, itemId: card.id,
           strokes: (mode.strokes || []).map(stroke => ({
             ...stroke,
-            points: stroke.points.map(point => ({ x: point.x + origin.x, y: point.y + origin.y }))
+            points: stroke.points.map(point => ({ ...point, x: point.x + origin.x, y: point.y + origin.y }))
           })) });
       }
     };
 
     return (
       <div
-        className="w-full"
+        className={`w-full ${type === 'table' ? `table-viewport-shell overflow-x-auto ${cardContext.isUnsorted ? 'table-viewport-shell-unsorted' : ''} ${cardContext.isSelected || cardContext.isEditing ? 'table-viewport-shell-active' : ''}` : ''}`}
         onDoubleClick={(event) => {
+          if ((type === 'board' || type === 'shortcut') && isReferenceControlTarget(event.target)) {
+            event.stopPropagation();
+            return;
+          }
           event.stopPropagation();
+          if ((type === 'board' || type === 'shortcut')
+              && cardContext.onBoardReferenceGesture?.(cardItem, event, 'doubleClick')) return;
           if (!readOnly || type === 'board' || type === 'shortcut') tool.onDoubleClick(cardItem, cardContext);
+        }}
+        onClick={event => {
+          if ((type === 'board' || type === 'shortcut') && isReferenceControlTarget(event.target)) {
+            event.stopPropagation();
+            return;
+          }
+          if ((type === 'board' || type === 'shortcut')
+              && cardContext.onBoardReferenceGesture?.(cardItem, event, 'click')) return;
+          if (!ctx.presentationActive) return;
+          event.stopPropagation();
+          ctx.onFocusPresentationItem?.(card, item.id, event);
         }}
       >
         {tool.render(cardItem, cardContext)}
@@ -123,91 +205,136 @@ const ColumnCard = ({ item, ctx }) => {
     );
   };
 
+  if (ctx.presentationFocusCardId) {
+    const focusCard = cards.find(card => card.id === ctx.presentationFocusCardId);
+    if (!focusCard || (ctx.presentationHideComments && focusCard.type === 'comment')) return null;
+    return <div className="relative">{renderCardContent(focusCard)}</div>;
+  }
+
   return (
     <div
-      ref={rootRef}
-      className={`relative flex flex-col transition-all ${isSelected ? 'border-2 border-white shadow-lg' : ''}`}
-      style={{ width: item.data.width, backgroundColor: 'var(--mila-column-bg)', boxShadow: `0 1px 2px var(--mila-column-shadow)`, borderColor: isSelected ? undefined : 'var(--mila-column-card-border)', borderWidth: isSelected ? undefined : 1, borderStyle: isSelected ? undefined : 'solid' }}
+      ref={columnRootRef}
+      data-column-render-id={item.id}
+      data-column-selected={isSelected ? 'true' : undefined}
+      data-column-collapsed={isCollapsed ? 'true' : undefined}
+      className={`relative flex flex-col transition-all ${isSelected ? 'outline outline-2 outline-white shadow-lg' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
+      style={{ width: dimensions.width, backgroundColor: 'var(--mila-column-bg)', boxShadow: `0 1px 2px var(--mila-column-shadow)` }}
     >
+      {ctx.columnDisplay?.setCollapsed && (
+        <button
+          type="button"
+          data-column-collapse-button
+          className="mila-column-collapse-button absolute right-0 top-0 z-10 flex items-center justify-center rounded-[2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+          style={{ color: 'var(--mila-column-subtitle)', width: 16, height: 16, marginTop: 8, marginRight: 8 }}
+          aria-label={isCollapsed ? 'Expand column' : 'Collapse column'}
+          aria-expanded={!isCollapsed}
+          aria-controls={isCollapsed ? undefined : `column-cards-${item.id}`}
+          title={isCollapsed ? 'Expand column' : 'Collapse column'}
+          onPointerDown={event => event.stopPropagation()}
+          onDoubleClick={event => event.stopPropagation()}
+          onClick={event => {
+            event.stopPropagation();
+            if (!isCollapsed) {
+              const activeElement = document.activeElement;
+              if (activeElement instanceof HTMLElement && activeElement !== event.currentTarget && columnRootRef.current?.contains(activeElement)) {
+                activeElement.blur();
+              }
+              if (activeEditingCardId) setEditingItem?.(null);
+              setNestedSelection?.(null);
+            }
+            ctx.columnDisplay.setCollapsed(item, !isCollapsed);
+          }}
+        >
+          {isCollapsed ? <Plus size={15} aria-hidden="true" /> : <Minus size={15} aria-hidden="true" />}
+        </button>
+      )}
       {/* Column Title */}
-      <div className="h-[78px] px-3 flex flex-col items-center justify-center">
+      <div className="mila-column-header">
         {isEditing && !readOnly ? (
-          <input
-            autoFocus
-            className="w-full bg-transparent outline-none text-[19px] font-bold select-text text-center"
-            style={{ fontFamily: 'Georgia, serif', color: 'var(--mila-column-title)' }}
-            value={item.data.title || ''}
-            placeholder="Column title"
-            onChange={(e) => {
-              const title = e.target.value;
-              updateItemData(item.id, (prevData) => ({ ...prevData, title }));
-            }}
-            onBlur={() => setEditing(false)}
-            onKeyDown={(e) => { if (e.key === 'Enter') setEditing(false); }}
-            onPointerDown={(e) => e.stopPropagation()}
+          <ItemTitleEditor
+            value={item.data.title}
+            defaultTitle={DEFAULT_COLUMN_TITLE}
+            ariaLabel="Column title"
+            addAnotherType="column"
+            itemId={item.id}
+            multiline
+            className="mila-column-header-title-input bg-transparent outline-none select-text text-center"
+            style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}
+            onCommit={title => updateItemData(item.id, data => ({ ...data, title }))}
+            onFinish={() => setEditing(false)}
           />
         ) : (
-          <h3 className="text-[19px] font-bold truncate cursor-pointer select-none text-center" style={{ fontFamily: 'Georgia, serif', color: 'var(--mila-column-title)' }}>
-            {item.data.title || <span style={{ color: 'var(--mila-column-title)' }}>New Column</span>}
+          <h3 className="mila-column-header-title cursor-pointer select-none text-center" style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }} onDoubleClick={event => { event.stopPropagation(); if (!readOnly) setEditing(true); }}>
+            {getColumnTitle(item.data.title)}
           </h3>
         )}
-        <p className="text-xs font-semibold text-center select-none mt-1" style={{ color: 'var(--mila-column-subtitle)' }}>
-          {(() => {
-            if (cards.length === 0) return '0 cards';
-            const types = new Set(cards.map(c => c.type || 'note'));
-            if (types.size === 1 && types.has('board')) {
-              return `${cards.length} ${cards.length === 1 ? 'board' : 'boards'}`;
-            }
-            if (types.size === 1 && types.has('note')) {
-              return `${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`;
-            }
-            return `${cards.length} ${cards.length === 1 ? 'item' : 'items'}`;
-          })()}
+        <p className="mila-column-header-count select-none" style={{ color: 'var(--mila-column-subtitle)' }}>
+          {formatContentCounts(getContentCounts(cards))}
         </p>
       </div>
 
-      {/* Stacked cards: empty state uses an 8px inset and 72px well. */}
-      <div
-        className={`ListContainer flex flex-col mx-[7px] mb-[7px] transition-all ${cards.length === 0 ? 'is-empty relative h-[72px]' : 'gap-[7px]'} ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}
-        style={{ backgroundColor: cards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent' }}
-        data-long-press-delay="500"
-        data-allow-double-click-creates="true"
-      >
-        {cards.length === 0 && (
-          <>
-            <div className="AttachedCommentsDropTarget pointer-events-none" />
-            <div className="EmptyListPlaceholder absolute inset-0 pointer-events-none select-none" data-allow-double-click-creates="true">
-              <div className="default-placeholder h-full">
-                <div className="background h-full" />
+      {/* Stacked cards. Empty state uses an 8px inset and 71.5px well. */}
+      {!isCollapsed && (
+        <div
+          id={`column-cards-${item.id}`}
+          className={`ListContainer flex flex-col mx-[8px] mb-[8px] transition-all ${cards.length === 0 ? 'is-empty relative h-[71.5px]' : 'gap-[7px]'} ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}
+          style={{ backgroundColor: cards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent' }}
+          data-long-press-delay="500"
+          data-allow-double-click-creates="true"
+          onDoubleClick={handleEmptyBodyDoubleClick}
+        >
+          {cards.length === 0 && (
+            <>
+              <div className="AttachedCommentsDropTarget pointer-events-none" />
+              <div className="EmptyListPlaceholder absolute inset-0 pointer-events-none select-none" data-allow-double-click-creates="true">
+                <div className="default-placeholder h-full">
+                  <div className="background h-full" />
+                </div>
               </div>
+            </>
+          )}
+          {visibleCards.map(card => {
+            const isSearchMatch = ctx.searchContext?.section === 'unsorted'
+              && ctx.searchContext.containerId === item.id
+              && ctx.searchContext.itemId === card.id;
+            return (
+            <div
+              key={card.id}
+              data-column-card-id={ctx.isPreview ? undefined : card.id}
+              tabIndex={-1}
+              data-search-match={isSearchMatch ? '' : undefined}
+              className={`group/card relative transition-all ${readOnly || item.data?.locked || card.data?.locked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-blue-400' : ''}`}
+              onPointerDown={(e) => {
+                if ((card.type === 'board' || card.type === 'shortcut') && (e.ctrlKey || e.metaKey) && e.altKey) {
+                  e.stopPropagation();
+                  return;
+                }
+                setNestedSelection?.({ columnId: item.id, cardId: card.id });
+                const target = e.target instanceof Element ? e.target : null;
+                if (!target?.closest('button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar]')) {
+                  beginPresentationClick(e, card.id);
+                }
+                if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
+              }}
+              onContextMenu={(e) => onShowCardContextMenu?.(e, item, card, () => {
+                if (readOnly || isCollapsed || !cards.some((current) => current.id === card.id)) return;
+                setNestedSelection?.({ columnId: item.id, cardId: card.id });
+                setEditingItem?.(card.id);
+              })}
+            >
+              {renderCardContent(card)}
             </div>
-          </>
-        )}
-        {cards.map(card => (
-          <div
-            key={card.id}
-            ref={(element) => {
-              if (element) cardRefs.current.set(card.id, element);
-              else cardRefs.current.delete(card.id);
-            }}
-            className={`group/card relative transition-all ${readOnly ? '' : 'cursor-grab active:cursor-grabbing'}`}
-            onPointerDown={(e) => {
-              setNestedSelection?.({ columnId: item.id, cardId: card.id });
-              if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
-            }}
-            onContextMenu={(e) => onShowCardContextMenu?.(e, item, card)}
-          >
-            {renderCardContent(card)}
-          </div>
-        ))}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
-      {isSelected && !isEditing && !readOnly && (
+      {isSelected && !isEditing && !readOnly && !ctx.isUnsorted && onLinkStart && (
         <LinkButton onPointerDown={onLinkStart} item={item} />
       )}
 
       {/* Width Resize Grabber (height is content-driven) */}
-      {!readOnly && !isEditing && (
+      {!readOnly && !isEditing && !ctx.isUnsorted && onResizeStart && (
         <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e) => onResizeStart(e, item)} />
       )}
     </div>
@@ -221,7 +348,7 @@ export class ColumnTool extends BoardTool {
   }
 
   getInitialData() {
-    return { title: 'New Column', cards: [], width: 338, height: 158 };
+    return createColumnData();
   }
 
   onDoubleClick(item, ctx) {

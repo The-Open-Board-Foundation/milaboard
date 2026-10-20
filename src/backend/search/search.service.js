@@ -1,0 +1,559 @@
+import { BOARD_COLOR_OPTIONS, BOARD_ICON_OPTIONS, DEFAULT_BOARD_ICON, getBoardTitle } from '../../shared/domain/containerContent.js';
+import { getBoardAccess } from '../boards/access.service.js';
+import { db } from '../database/connection.js';
+import { getSearchSnippet, normalizeSearchQuery, normalizeSearchText } from '../../shared/domain/search.js';
+import { countBoardContents } from '../boards/content-counts.repository.js';
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 50;
+const PAGE_MATCHES = 5;
+const CURSOR_MAX_LENGTH = 2048;
+const BOARD_LINK_CURSOR_KIND = 'board-link-candidates';
+const ID_BATCH = 300;
+const BOARD_ICONS = new Set(BOARD_ICON_OPTIONS.map(option => option.value));
+const BOARD_COLORS = new Set(BOARD_COLOR_OPTIONS);
+const BOARD_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+const badRequest = message => { throw Object.assign(new Error(message), { status: 400 }); };
+const isoTime = value => Number.isSafeInteger(value) ? new Date(value).toISOString() : null;
+const isoDatabaseTime = value => {
+  if (typeof value !== 'string') return null;
+  const parsed = Date.parse(value.includes('T') ? value : `${value.replace(' ', 'T')}Z`);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+};
+const parseCursor = value => {
+  if (!value) return null;
+  if (typeof value !== 'string' || value.length > CURSOR_MAX_LENGTH) badRequest('Invalid search cursor.');
+  try {
+    const normalized = value.replaceAll('-', '+').replaceAll('_', '/');
+    const parsed = JSON.parse(Buffer.from(normalized, 'base64').toString('utf8'));
+    if (!parsed || parsed.v !== 1 || typeof parsed.userId !== 'string' || typeof parsed.query !== 'string'
+        || !['viewed', 'modified', 'relevance'].includes(parsed.sort) || !parsed.after
+        || !(parsed.sharedWith === null || (typeof parsed.sharedWith === 'string' && parsed.sharedWith.length <= 200))
+        || !(parsed.currentBoardId === null || (typeof parsed.currentBoardId === 'string' && parsed.currentBoardId.length <= 200))
+        || typeof parsed.after.boardId !== 'string' || typeof parsed.after.updatedAt !== 'string'
+        || (parsed.after.lastViewedAt !== null && !Number.isSafeInteger(parsed.after.lastViewedAt))
+        || !Number.isFinite(parsed.after.bestRank) || !Number.isSafeInteger(parsed.after.matchCount)) {
+      badRequest('Invalid search cursor.');
+    }
+    return parsed;
+  } catch (error) {
+    if (error?.status) throw error;
+    badRequest('Invalid search cursor.');
+  }
+};
+const makeCursor = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+const parseMatchesCursor = value => {
+  if (!value) return null;
+  if (typeof value !== 'string' || value.length > CURSOR_MAX_LENGTH) badRequest('Invalid search cursor.');
+  try {
+    const parsed = JSON.parse(Buffer.from(value.replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('utf8'));
+    if (parsed?.v !== 1 || parsed?.kind !== 'matches' || typeof parsed.userId !== 'string'
+        || typeof parsed.boardId !== 'string' || typeof parsed.query !== 'string'
+        || !(parsed.sharedWith === null || (typeof parsed.sharedWith === 'string' && parsed.sharedWith.length <= 200))
+        || !Number.isSafeInteger(parsed.revision) || !parsed.after
+        || (parsed.after.kind === 'item' && (!Number.isFinite(parsed.after.rank) || typeof parsed.after.itemId !== 'string'))
+        || (parsed.after.kind === 'title' && (parsed.after.rank !== null || parsed.after.itemId !== null))
+        || !['item', 'title'].includes(parsed.after.kind)) badRequest('Invalid search cursor.');
+    return parsed;
+  } catch (error) {
+    if (error?.status) throw error;
+    badRequest('Invalid search cursor.');
+  }
+};
+const makeMatchesCursor = (userId, boardId, query, revision, item, sharedWith = null) => makeCursor({
+  v: 1, kind: 'matches', userId, boardId, query, revision, sharedWith,
+  after: item.itemId === null
+    ? { kind: 'title', rank: null, itemId: null }
+    : { kind: 'item', rank: item.rank, itemId: item.itemId }
+});
+
+function resolveSearchBoards(userId) {
+  const rows = db.query(`WITH RECURSIVE candidates(id) AS (
+      SELECT id FROM boards_v2 WHERE owner_user_id = ?
+      UNION
+      SELECT b.id FROM boards_v2 b JOIN board_members m ON m.board_id = b.id
+        WHERE m.user_id = ? AND m.revoked_at IS NULL AND b.kind = 'board'
+      UNION
+      SELECT child.id FROM boards_v2 child JOIN candidates parent ON child.parent_board_id = parent.id
+        WHERE child.kind = 'board'
+    )
+    SELECT b.id, b.owner_user_id, b.parent_board_id, b.kind, b.title, b.revision, b.updated_at
+    FROM candidates c JOIN boards_v2 b ON b.id = c.id WHERE b.container_mode = 'board'
+    ORDER BY b.id`).all(userId, userId);
+  const views = new Map(db.query('SELECT board_id, last_viewed_at FROM user_board_views WHERE user_id = ?').all(userId)
+    .map(row => [row.board_id, row.last_viewed_at]));
+  const result = [];
+  for (const row of rows) {
+    const access = getBoardAccess(userId, row.id);
+    if (!access || access.trashed) continue;
+    const lastViewedAt = views.get(row.id) ?? null;
+    result.push({ ...row, access, lastViewedAt });
+  }
+  return result;
+}
+
+function metadataForBoard(board, userId, counts) {
+  let icon = board.kind === 'home' ? 'home' : DEFAULT_BOARD_ICON;
+  let color = null;
+  if (board.kind === 'board' && board.parent_board_id) {
+    const parent = db.query('SELECT id FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(board.parent_board_id, board.owner_user_id);
+    const parentAccess = parent && getBoardAccess(userId, parent.id);
+    if (parentAccess && !parentAccess.trashed) {
+      const direct = db.query("SELECT data FROM board_items_v2 WHERE board_id = ? AND id = ? AND type = 'board'").get(parent.id, board.id);
+      let data = direct ? parseObject(direct.data) : null;
+      if (!data) {
+        const nested = db.query(`SELECT card.value AS card_json FROM board_items_v2 i,
+            json_each(CASE WHEN json_valid(i.data) THEN i.data ELSE '{"cards":[]}' END, '$.cards') card
+          WHERE i.board_id = ? AND i.type = 'column'
+            AND json_extract(card.value, '$.id') = ? AND json_extract(card.value, '$.type') = 'board' LIMIT 1`).get(parent.id, board.id);
+        const card = nested && parseObject(nested.card_json);
+        data = card?.data && typeof card.data === 'object' ? card.data : null;
+      }
+      if (data) {
+        icon = BOARD_ICONS.has(data.icon) ? data.icon : icon;
+        color = BOARD_COLORS.has(data.color) ? data.color : null;
+      }
+    }
+  }
+  return { icon, color, ...counts };
+}
+
+const boardLinkMetadataTransaction = db.transaction((userId, ids) => {
+  if (!Array.isArray(ids) || ids.length === 0 || ids.some(id => typeof id !== 'string' || !BOARD_ID_PATTERN.test(id))) {
+    badRequest('Board ids are invalid.');
+  }
+  const uniqueIds = [...new Set(ids)];
+  if (uniqueIds.length > 100) badRequest('At most 100 board ids may be requested.');
+  const available = new Map(resolveSearchBoards(userId).map(board => [board.id, board]));
+  return { boards: uniqueIds.flatMap(boardId => {
+    const board = available.get(boardId);
+    if (!board) return [];
+    const { icon, color } = metadataForBoard(board, userId, {});
+    return [{ boardId, title: getBoardTitle(board.title), icon, color }];
+  }) };
+});
+
+export const getBoardLinkMetadata = (userId, ids) => boardLinkMetadataTransaction.immediate(userId, ids);
+
+function boardTitleSearchEligible(board, userId) {
+  if (!board.parent_board_id) return true;
+  const parent = db.query('SELECT id FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(board.parent_board_id, board.owner_user_id);
+  const access = parent && getBoardAccess(userId, parent.id);
+  return !access || access.trashed;
+}
+
+function boardTitleFallback(board, userId, terms) {
+  return terms.length > 0 && boardTitleSearchEligible(board, userId)
+    && terms.every(term => normalizeSearchText(board.title).includes(term));
+}
+
+function parseObject(value) {
+  try {
+    const data = JSON.parse(value);
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
+  } catch { return null; }
+}
+
+function searchPredicates(terms, boardIds, ftsQuery) {
+  const parts = [`d.board_id IN (${boardIds.map(() => '?').join(',')})`];
+  const params = [...boardIds];
+  if (ftsQuery) {
+    parts.unshift('search_fts MATCH ?');
+    params.unshift(ftsQuery);
+  }
+  for (const term of terms) {
+    parts.push('instr(d.search_text, ?) > 0');
+    params.push(term);
+  }
+  return { sql: parts.join(' AND '), params };
+}
+
+function searchDocuments(terms, boardIds, aggregate = false, pageOptions = {}) {
+  const longTerms = terms.filter(term => Array.from(term).length >= 3);
+  const ftsQuery = longTerms.map(term => `"${term.replaceAll('"', '""')}"`).join(' AND ');
+  const results = new Map();
+  for (let start = 0; start < boardIds.length; start += ID_BATCH) {
+    const batch = boardIds.slice(start, start + ID_BATCH);
+    const predicate = searchPredicates(terms, batch, ftsQuery);
+    const source = ftsQuery ? 'search_fts JOIN search_documents d ON d.id = search_fts.rowid' : 'search_documents d';
+    const rank = ftsQuery ? 'bm25(search_fts)' : '0';
+    const live = `JOIN board_items_v2 i ON i.board_id = d.board_id AND i.id = COALESCE(d.container_id, d.item_id)
+      WHERE ${predicate.sql}`;
+    const hits = `hits AS MATERIALIZED (
+      SELECT d.id, d.board_id, d.item_id, ${rank} AS rank
+      FROM ${source} ${live}
+    )`;
+    if (aggregate) {
+      for (const row of db.query(`WITH ${hits}
+        SELECT board_id, COUNT(*) AS matchCount, MIN(rank) AS bestRank FROM hits GROUP BY board_id`).all(...predicate.params)) {
+        results.set(row.board_id, { matchCount: row.matchCount, bestRank: row.bestRank });
+      }
+      continue;
+    }
+    const rows = pageOptions.after && batch.length === 1
+      ? db.query(`WITH ${hits} SELECT h.board_id, d.item_id, d.container_id, d.section, d.type, d.label, d.text,
+          i.data AS container_data, h.rank FROM hits h JOIN search_documents d ON d.id = h.id
+          JOIN board_items_v2 i ON i.board_id = d.board_id AND i.id = COALESCE(d.container_id, d.item_id)
+        WHERE h.rank > ? OR (h.rank = ? AND h.item_id > ?)
+        ORDER BY h.rank, h.item_id LIMIT ?`).all(...predicate.params, pageOptions.after.rank, pageOptions.after.rank,
+        pageOptions.after.itemId, pageOptions.limit)
+      : db.query(`WITH ${hits}, ranked AS (
+        SELECT *, ROW_NUMBER() OVER(PARTITION BY board_id ORDER BY rank, item_id) AS row_number FROM hits
+      ) SELECT ranked.board_id, d.item_id, d.container_id, d.section, d.type, d.label, d.text,
+          i.data AS container_data, ranked.rank, ranked.row_number
+        FROM ranked JOIN search_documents d ON d.id = ranked.id
+        JOIN board_items_v2 i ON i.board_id = d.board_id AND i.id = COALESCE(d.container_id, d.item_id)
+        WHERE ranked.row_number <= ? ORDER BY ranked.board_id, ranked.row_number`).all(...predicate.params, pageOptions.limit || PAGE_MATCHES + 1);
+    for (const row of rows) {
+      if (!results.has(row.board_id)) results.set(row.board_id, []);
+      if (row.container_id) {
+        const container = parseObject(row.container_data);
+        if (!Array.isArray(container?.cards) || !container.cards.some(card => card?.id === row.item_id)) continue;
+      }
+      results.get(row.board_id).push({ itemId: row.item_id, containerId: row.container_id,
+        section: row.section, type: row.type, label: row.label, text: row.text, rank: row.rank });
+    }
+  }
+  return results;
+}
+
+const compareBoards = (a, b, sort) => {
+  if (sort === 'relevance' && a.bestRank !== b.bestRank) return a.bestRank - b.bestRank;
+  if (sort === 'relevance' && a.matchCount !== b.matchCount) return b.matchCount - a.matchCount;
+  if (sort === 'viewed' && a.lastViewedAtMs !== b.lastViewedAtMs) {
+    if (a.lastViewedAtMs === null) return 1;
+    if (b.lastViewedAtMs === null) return -1;
+    return b.lastViewedAtMs - a.lastViewedAtMs;
+  }
+  if (a.updatedAt !== b.updatedAt) return b.updatedAt.localeCompare(a.updatedAt);
+  return a.boardId.localeCompare(b.boardId);
+};
+
+const cursorAfter = board => ({ boardId: board.boardId, lastViewedAt: board.lastViewedAtMs,
+  updatedAt: board.updatedAt, bestRank: board.bestRank, matchCount: board.matchCount });
+
+function afterCursor(board, after, sort) {
+  const compare = compareBoards(board, { ...after, lastViewedAtMs: after.lastViewedAt ?? null }, sort);
+  // The comparator includes a final board-id tie-breaker. A positive value
+  // means this board sorts after the cursor row.
+  return compare > 0;
+}
+
+function buildBoardResult(board, docs, terms, userId, summary, normalizedQuery, sharedWith, counts) {
+  const metadata = metadataForBoard(board, userId, counts);
+  const sorted = summary.titleFallback
+    ? [{ itemId: null, containerId: null, section: null, type: 'board', label: board.title,
+      text: board.title, rank: null }, ...docs]
+    : docs;
+  const matches = sorted.slice(0, PAGE_MATCHES).map(doc => ({
+    itemId: doc.itemId,
+    containerId: doc.containerId,
+    section: doc.section,
+    type: doc.type,
+    label: doc.label.slice(0, 200),
+    snippet: getSearchSnippet(doc.text || doc.label, terms)
+  }));
+  const hasMoreMatches = summary.matchCount > matches.length;
+  return {
+    boardId: board.id,
+    namespace: board.access.role === 'owner' ? 'owner' : 'shared',
+    title: getBoardTitle(board.title),
+    ...metadata,
+    lastViewedAt: isoTime(board.lastViewedAt),
+    updatedAt: isoDatabaseTime(board.updated_at),
+    matches,
+    matchCount: summary.matchCount,
+    truncated: hasMoreMatches,
+    matchesHasMore: hasMoreMatches,
+    matchesNextCursor: hasMoreMatches && sorted[PAGE_MATCHES - 1]
+      ? makeMatchesCursor(userId, board.id, normalizedQuery, board.revision, sorted[PAGE_MATCHES - 1], sharedWith) : null,
+    bestRank: summary.bestRank,
+    lastViewedAtMs: board.lastViewedAt
+  };
+}
+
+const searchWorkspaceTransaction = db.transaction((userId, input = {}) => {
+  const q = input.q ?? '';
+  const query = normalizeSearchQuery(q);
+  if (query.error) badRequest(query.error);
+  const sort = input.sort ?? 'viewed';
+  if (!['viewed', 'modified', 'relevance'].includes(sort)) badRequest('Invalid search sort.');
+  const sharedWith = input.sharedWith || null;
+  const currentBoardId = input.currentBoardId || null;
+  for (const id of [sharedWith, currentBoardId]) {
+    if (id !== null && (typeof id !== 'string' || !id || id.length > 200 || [...id].some(char => char.codePointAt(0) < 32 || char.codePointAt(0) === 127))) {
+      badRequest('Invalid board or participant id.');
+    }
+  }
+  const limit = input.limit === undefined || input.limit === '' ? DEFAULT_LIMIT : Number(input.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) badRequest(`Search limit must be between 1 and ${MAX_LIMIT}.`);
+  const cursor = parseCursor(input.cursor);
+  if (cursor && (cursor.userId !== userId || cursor.query !== query.normalized || cursor.sort !== sort
+      || cursor.sharedWith !== sharedWith || cursor.currentBoardId !== currentBoardId)) {
+    badRequest('Search cursor does not match this query.');
+  }
+
+  let boards = resolveSearchBoards(userId);
+  if (sharedWith) {
+    boards = boards.filter(board => {
+      const otherAccess = getBoardAccess(sharedWith, board.id);
+      return Boolean(otherAccess && !otherAccess.trashed);
+    });
+  }
+  const currentBoardEligible = Boolean(currentBoardId && boards.some(board => board.id === currentBoardId));
+  const currentBoardTitleEligible = currentBoardEligible
+    && boardTitleSearchEligible(boards.find(board => board.id === currentBoardId), userId);
+  const currentBoardTitleMatch = currentBoardEligible && boardTitleFallback(
+    boards.find(board => board.id === currentBoardId), userId, query.terms);
+  const byId = new Map(boards.map(board => [board.id, board]));
+  let candidateResults;
+  const effectiveSort = query.terms.length ? sort : sort === 'relevance' ? 'viewed' : sort;
+  let summaries = new Map();
+  if (query.terms.length) {
+    summaries = searchDocuments(query.terms, boards.map(board => board.id), true);
+    for (const board of boards) {
+      if (!boardTitleFallback(board, userId, query.terms)) continue;
+      const summary = summaries.get(board.id) || { matchCount: 0, bestRank: 0 };
+      summary.matchCount += 1;
+      summary.titleFallback = true;
+      summaries.set(board.id, summary);
+    }
+    candidateResults = [...summaries].map(([boardId, summary]) => ({
+      boardId, updatedAt: byId.get(boardId).updated_at, lastViewedAtMs: byId.get(boardId).lastViewedAt,
+      matchCount: summary.matchCount, bestRank: summary.bestRank, summary
+    }));
+  } else {
+    candidateResults = boards.filter(board => board.lastViewedAt !== null).map(board => ({ boardId: board.id, updatedAt: board.updated_at,
+      lastViewedAtMs: board.lastViewedAt, matchCount: 0, bestRank: 0,
+      summary: { matchCount: 0, bestRank: 0 } }));
+  }
+  candidateResults.sort((a, b) => compareBoards(a, b, effectiveSort));
+  const totalBoards = candidateResults.length;
+  const totalMatches = query.terms.length
+    ? candidateResults.reduce((count, board) => count + board.matchCount, 0)
+    : 0;
+  const after = cursor?.after;
+  const remaining = after ? candidateResults.filter(board => afterCursor(board, after, effectiveSort)) : candidateResults;
+  const selected = remaining.slice(0, limit);
+  const hasMore = remaining.length > selected.length;
+  const last = selected.at(-1);
+  const nextCursor = hasMore && last ? makeCursor({ v: 1, userId, query: query.normalized, sort,
+    sharedWith, currentBoardId, after: cursorAfter(last) }) : null;
+  const selectedDocs = query.terms.length ? searchDocuments(query.terms, selected.map(board => board.boardId), false,
+    { limit: PAGE_MATCHES + 1 }) : new Map();
+  const countsByBoard = new Map();
+  const selectedByOwner = new Map();
+  for (const selectedBoard of selected) {
+    const board = byId.get(selectedBoard.boardId);
+    if (!selectedByOwner.has(board.owner_user_id)) selectedByOwner.set(board.owner_user_id, []);
+    selectedByOwner.get(board.owner_user_id).push(board.id);
+  }
+  for (const [ownerId, boardIds] of selectedByOwner) {
+    for (const [boardId, counts] of Object.entries(countBoardContents(db, boardIds, ownerId))) {
+      countsByBoard.set(boardId, counts);
+    }
+  }
+  return {
+    boards: selected.map(board => {
+      const result = buildBoardResult(byId.get(board.boardId), selectedDocs.get(board.boardId) || [], query.terms, userId, board.summary, query.normalized, sharedWith,
+        countsByBoard.get(board.boardId));
+      delete result.bestRank;
+      delete result.lastViewedAtMs;
+      return result;
+    }),
+    totalMatches,
+    totalBoards,
+    currentBoardEligible,
+    currentBoardTitleEligible,
+    currentBoardMatchCount: currentBoardEligible ? summaries.get(currentBoardId)?.matchCount || 0 : 0,
+    currentBoardTitleMatch,
+    nextCursor,
+    hasMore
+  };
+});
+
+export const searchWorkspace = (userId, input) => searchWorkspaceTransaction.immediate(userId, input);
+
+const parseBoardLinkCursor = value => {
+  if (!value) return null;
+  if (typeof value !== 'string' || value.length > CURSOR_MAX_LENGTH) badRequest('Invalid board-link cursor.');
+  try {
+    const parsed = JSON.parse(Buffer.from(value.replaceAll('-', '+').replaceAll('_', '/'), 'base64').toString('utf8'));
+    if (parsed?.v !== 1 || parsed?.kind !== BOARD_LINK_CURSOR_KIND || typeof parsed.userId !== 'string'
+        || typeof parsed.query !== 'string' || !['empty', 'title'].includes(parsed.mode)
+        || !parsed.after || typeof parsed.after.boardId !== 'string'
+        || typeof parsed.after.updatedAt !== 'string'
+        || (parsed.after.lastViewedAt !== null && !Number.isSafeInteger(parsed.after.lastViewedAt))) {
+      badRequest('Invalid board-link cursor.');
+    }
+    return parsed;
+  } catch (error) {
+    if (error?.status) throw error;
+    badRequest('Invalid board-link cursor.');
+  }
+};
+
+const compareBoardLinkCandidates = (a, b) => {
+  if (a.lastViewedAt !== b.lastViewedAt) {
+    if (a.lastViewedAt === null) return 1;
+    if (b.lastViewedAt === null) return -1;
+    return b.lastViewedAt - a.lastViewedAt;
+  }
+  if (a.updatedAt !== b.updatedAt) return b.updatedAt.localeCompare(a.updatedAt);
+  return a.boardId.localeCompare(b.boardId);
+};
+
+const boardLinkCandidateAfter = (board, after) => compareBoardLinkCandidates(board, after) > 0;
+
+const searchBoardLinkCandidatesTransaction = db.transaction((userId, input = {}) => {
+  const query = normalizeSearchQuery(input.q ?? '');
+  if (query.error) badRequest(query.error);
+  const limit = input.limit === undefined || input.limit === '' ? DEFAULT_LIMIT : Number(input.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) badRequest(`Search limit must be between 1 and ${MAX_LIMIT}.`);
+  const cursor = parseBoardLinkCursor(input.cursor);
+  const mode = query.terms.length ? 'title' : 'empty';
+  if (cursor && (cursor.userId !== userId || cursor.query !== query.normalized || cursor.mode !== mode)) {
+    badRequest('Board-link cursor does not match this query.');
+  }
+
+  let candidates = resolveSearchBoards(userId)
+    .filter(board => !query.terms.length || query.terms.every(term => normalizeSearchText(board.title).includes(term)))
+    .map(board => ({
+      board,
+      boardId: board.id,
+      updatedAt: board.updated_at,
+      lastViewedAt: board.lastViewedAt
+    }))
+    .sort(compareBoardLinkCandidates);
+  if (cursor) candidates = candidates.filter(candidate => boardLinkCandidateAfter(candidate, cursor.after));
+  const page = candidates.slice(0, limit);
+  const hasMore = candidates.length > page.length;
+  const last = page.at(-1);
+  return {
+    boards: page.map(({ board }) => {
+      const { icon, color } = metadataForBoard(board, userId);
+      return {
+        boardId: board.id,
+        title: getBoardTitle(board.title),
+        icon,
+        color,
+        namespace: board.access.role === 'owner' ? 'owner' : 'shared'
+      };
+    }),
+    hasMore,
+    nextCursor: hasMore && last ? makeCursor({
+      v: 1,
+      kind: BOARD_LINK_CURSOR_KIND,
+      userId,
+      query: query.normalized,
+      mode,
+      after: { boardId: last.boardId, updatedAt: last.updatedAt, lastViewedAt: last.lastViewedAt }
+    }) : null
+  };
+});
+
+export const searchBoardLinkCandidates = (userId, input) => searchBoardLinkCandidatesTransaction.immediate(userId, input);
+
+const searchBoardMatchesTransaction = db.transaction((userId, input = {}) => {
+  const boardId = input.boardId;
+  if (typeof boardId !== 'string' || !boardId || boardId.length > 200) badRequest('Invalid board id.');
+  const query = normalizeSearchQuery(input.q ?? '');
+  if (query.error) badRequest(query.error);
+  if (!query.terms.length) badRequest('A search query is required.');
+  const sharedWith = input.sharedWith || null;
+  if (sharedWith !== null && (typeof sharedWith !== 'string' || !sharedWith || sharedWith.length > 200
+      || [...sharedWith].some(char => char.codePointAt(0) < 32 || char.codePointAt(0) === 127))) {
+    badRequest('Invalid participant id.');
+  }
+  const limit = input.limit === undefined || input.limit === '' ? DEFAULT_LIMIT : Number(input.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) badRequest(`Search limit must be between 1 and ${MAX_LIMIT}.`);
+  const cursor = parseMatchesCursor(input.cursor);
+  if (cursor && (cursor.userId !== userId || cursor.boardId !== boardId || cursor.query !== query.normalized
+      || cursor.sharedWith !== sharedWith)) {
+    badRequest('Search cursor does not match this query.');
+  }
+  const access = getBoardAccess(userId, boardId);
+  const participantAccess = sharedWith ? getBoardAccess(sharedWith, boardId) : null;
+  const board = access && !access.trashed && access.containerMode === 'board' && (!sharedWith || (participantAccess && !participantAccess.trashed))
+    ? db.query('SELECT id, revision, title, parent_board_id, owner_user_id FROM boards_v2 WHERE id = ?').get(boardId)
+    : null;
+  if (!board) throw Object.assign(new Error('Board was not found.'), { status: 404 });
+  if (cursor && cursor.revision !== board.revision) {
+    throw Object.assign(new Error('Search results changed. Run the search again.'), { status: 409 });
+  }
+  const titleFallback = boardTitleFallback(board, userId, query.terms);
+  const summary = searchDocuments(query.terms, [boardId], true).get(boardId) || { matchCount: 0, bestRank: 0 };
+  if (titleFallback) {
+    summary.matchCount += 1;
+    summary.titleFallback = true;
+  }
+  const includeTitleFallback = titleFallback && !cursor;
+  const docs = searchDocuments(query.terms, [boardId], false, {
+    limit: Math.max(1, limit + 1 - (includeTitleFallback ? 1 : 0)),
+    after: cursor?.after?.kind === 'item' ? cursor.after : null
+  }).get(boardId) || [];
+  const pageDocs = includeTitleFallback
+    ? [{ itemId: null, containerId: null, section: null, type: 'board', label: board.title, text: board.title, rank: null }, ...docs]
+    : docs;
+  const page = pageDocs.slice(0, limit).map(doc => ({
+    itemId: doc.itemId,
+    containerId: doc.containerId,
+    section: doc.section,
+    type: doc.type,
+    label: doc.label.slice(0, 200),
+    snippet: getSearchSnippet(doc.text || doc.label, query.terms)
+  }));
+  const hasMore = pageDocs.length > page.length;
+  const last = pageDocs[page.length - 1];
+  return {
+    matches: page,
+    totalMatches: summary.matchCount,
+    nextCursor: hasMore && last ? makeMatchesCursor(userId, boardId, query.normalized, board.revision, last, sharedWith) : null,
+    hasMore
+  };
+});
+
+export const searchBoardMatches = (userId, input) => searchBoardMatchesTransaction.immediate(userId, input);
+
+const searchPeopleTransaction = db.transaction((userId, input = {}) => {
+  const query = normalizeSearchQuery(input.q ?? '');
+  if (query.error) badRequest(query.error);
+  const accessibleIds = resolveSearchBoards(userId).map(board => board.id);
+  const participants = new Map();
+  const rawQuery = typeof input.q === 'string' ? input.q.trim().toLowerCase() : '';
+  const useSqlNameFilter = query.terms.length > 0
+    && query.normalized === rawQuery
+    && query.terms.every(term => [...term].every(char => char.charCodeAt(0) <= 127));
+  for (let start = 0; start < accessibleIds.length; start += ID_BATCH) {
+    const batch = accessibleIds.slice(start, start + ID_BATCH);
+    const placeholders = batch.map(() => '?').join(',');
+    const nameFilters = useSqlNameFilter
+      ? query.terms.map(() => "AND instr(lower(u.first_name || ' ' || COALESCE(u.last_name, '')), ?) > 0").join(' ')
+      : '';
+    const rows = db.query(`WITH RECURSIVE relevant(id) AS (
+        SELECT id FROM boards_v2 WHERE id IN (${placeholders})
+        UNION
+        SELECT b.parent_board_id FROM boards_v2 b JOIN relevant child ON b.id = child.id
+          WHERE b.parent_board_id IS NOT NULL
+      ), members(user_id) AS (
+        SELECT owner_user_id FROM boards_v2 WHERE id IN (SELECT id FROM relevant)
+        UNION
+        SELECT user_id FROM board_members WHERE board_id IN (SELECT id FROM relevant) AND revoked_at IS NULL
+      )
+      SELECT DISTINCT u.id AS userId, u.first_name AS firstName, u.last_name AS lastName
+      FROM members JOIN users u ON u.id = members.user_id
+      WHERE u.id != ? ${nameFilters}
+      ORDER BY u.first_name COLLATE NOCASE, u.last_name COLLATE NOCASE, u.id LIMIT 1001`)
+      .all(...batch, userId, ...(useSqlNameFilter ? query.terms : []));
+    for (const row of rows) {
+      const searchableName = normalizeSearchText(`${row.firstName} ${row.lastName || ''}`);
+      if (query.terms.every(term => searchableName.includes(term))) participants.set(row.userId, row);
+    }
+  }
+  const people = [...participants.values()].sort((a, b) =>
+    a.firstName.localeCompare(b.firstName) || (a.lastName || '').localeCompare(b.lastName || '') || a.userId.localeCompare(b.userId));
+  return { people: people.slice(0, 50), hasMore: people.length > 50 };
+});
+
+export const searchPeople = (userId, input) => searchPeopleTransaction.immediate(userId, input);

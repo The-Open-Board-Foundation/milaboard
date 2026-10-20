@@ -1,0 +1,58 @@
+import { createHash } from 'node:crypto';
+import { config } from '../config.js';
+import { db } from '../database/connection.js';
+import { parseCookies } from '../http/cookies.js';
+
+const SESSION_DAYS = 30;
+const ACTIVE_SESSION_PREDICATE = `datetime(s.expires_at) > datetime('now')
+  AND NOT EXISTS (SELECT 1 FROM account_security_locks l WHERE l.user_id = s.user_id)`;
+
+const sessionExpiryDate = () => new Date(Date.now() + SESSION_DAYS * 86_400_000);
+
+const makeSessionCookie = (token, expires) =>
+  `session=${token}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires.toUTCString()}${config.isProduction ? '; Secure' : ''}`;
+
+export const clearSessionCookie = () =>
+  `session=; HttpOnly; SameSite=Lax; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT${config.isProduction ? '; Secure' : ''}`;
+
+export const getSessionHash = (request) => {
+  const token = parseCookies(request.headers.get('cookie')).session;
+  return token ? createHash('sha256').update(token).digest('hex') : '';
+};
+
+export const purgeExpiredSessions = () =>
+  db.query("DELETE FROM sessions WHERE datetime(expires_at) <= datetime('now')").run();
+
+export const isSessionActive = (sessionHash, userId) => Boolean(db.query(`
+  SELECT 1 FROM sessions s
+  WHERE s.id = ? AND s.user_id = ? AND ${ACTIVE_SESSION_PREDICATE}
+  LIMIT 1
+`).get(sessionHash, userId));
+
+export const createSession = (userId) => {
+  purgeExpiredSessions();
+  const token = crypto.randomUUID();
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const expires = sessionExpiryDate();
+  db.query('INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)').run(tokenHash, userId, expires.toISOString());
+  return { token, cookie: makeSessionCookie(token, expires) };
+};
+
+export const getSessionUser = (request) => {
+  const sessionHash = getSessionHash(request);
+  if (!sessionHash) return null;
+  const row = db.query(`
+    SELECT s.user_id, u.email, u.first_name, u.last_name, h.id AS home_board_id, u.settings_json
+    FROM sessions s
+    JOIN users u ON u.id = s.user_id
+    JOIN boards_v2 h ON h.owner_user_id = u.id AND h.kind = 'home'
+    WHERE s.id = ? AND ${ACTIVE_SESSION_PREDICATE}
+    LIMIT 1
+  `).get(sessionHash);
+  return row || null;
+};
+
+export const getCurrentSessionUser = (request, expectedUserId) => {
+  const user = getSessionUser(request);
+  return user?.user_id === expectedUserId ? user : null;
+};

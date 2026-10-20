@@ -1,93 +1,314 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Search, SquareStack, X } from 'lucide-react';
-import { getSearchResultLabel, searchBoardItems } from '../lib/search.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, FileText, MessageSquare, Search, SquareStack, Users, X } from 'lucide-react';
 import { getBoardIcon } from '../lib/boardOptions.js';
-import { DEFAULT_BOARD_COLOR } from '../lib/colors.js';
+import { DEFAULT_BOARD_COLOR } from '../../shared/domain/containerContent.js';
+import { formatContentCounts } from '../../shared/domain/contentCounts.js';
+import { useWorkspaceSearch } from '../features/search/useWorkspaceSearch.js';
+import { useWorkspacePeople } from '../features/search/useWorkspacePeople.js';
 
-const icons = { note: FileText, column: SquareStack };
+const icons = { note: FileText, column: SquareStack, comment: MessageSquare };
 
-export default function SearchPalette({ items, onClose, onChoose }) {
-  const [query, setQuery] = useState('');
+function useSearchPosition(open, triggerRef, panelRef) {
+  useEffect(() => {
+    if (!open || !panelRef.current) return undefined;
+    const update = () => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const scale = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mila-ui-scale')) || 1;
+      const width = Math.min(400 * scale, Math.max(0, window.innerWidth - 16));
+      const trigger = triggerRef?.current?.getBoundingClientRect();
+      const left = trigger
+        ? Math.max(8, Math.min(trigger.right - width, window.innerWidth - width - 8))
+        : Math.max(8, window.innerWidth - width - 8);
+      const panelHeight = panel.getBoundingClientRect().height;
+      const proposedTop = trigger ? trigger.bottom + 8 : 47;
+      const top = Math.min(proposedTop, window.innerHeight - panelHeight - 8);
+      panel.style.width = `${width}px`;
+      panel.style.left = `${left}px`;
+      panel.style.top = `${Math.max(8, top)}px`;
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(panelRef.current);
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [open, panelRef, triggerRef]);
+}
+
+function SearchPaletteSession({
+  onClose,
+  onChoose,
+  actorKey,
+  triggerRef,
+  initialQuery = '',
+  optimisticBoard
+}) {
+  const [query, setQuery] = useState(initialQuery);
+  const [sort, setSort] = useState('viewed');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [sharedWith, setSharedWith] = useState(null);
+  const [isPeopleOpen, setIsPeopleOpen] = useState(false);
+  const [peopleQuery, setPeopleQuery] = useState('');
   const inputRef = useRef(null);
-  const results = useMemo(() => searchBoardItems(items, query), [items, query]);
+  const panelRef = useRef(null);
+  const resultsRef = useRef(null);
+  const peopleInputRef = useRef(null);
+  const peopleTriggerRef = useRef(null);
+  const { people, loading: peopleLoading, error: peopleError, hasMore: morePeopleAvailable } = useWorkspacePeople({ actorKey, query: peopleQuery, enabled: isPeopleOpen });
+  const {
+    groups,
+    totalMatches,
+    totalBoards,
+    loading,
+    loadingMore,
+    error,
+    hasMore,
+    loadMore,
+    queryError,
+    getMatchState,
+    loadMoreMatches
+  } = useWorkspaceSearch({ actorKey, query, sort, sharedWith: sharedWith?.userId, optimisticBoard });
+  const isLoading = loading && !queryError;
+  const searchError = queryError || error;
 
-  useEffect(() => inputRef.current?.focus(), []);
-  useEffect(() => setActiveIndex(0), [query]);
+  const selectableRows = useMemo(() => groups.flatMap((group, groupIndex) => [
+    { group, match: null, groupIndex },
+    ...(group.matches || []).map(match => ({ group, match, groupIndex }))
+  ]), [groups]);
+  const selectedIndex = Math.min(activeIndex, Math.max(0, selectableRows.length - 1));
 
-  const choose = (index) => {
-    const result = results[index];
-    if (result) onChoose(result.item);
+  useSearchPosition(true, triggerRef, panelRef);
+
+  const closeSearch = useCallback((restoreFocus = false) => {
+    onClose?.();
+    if (restoreFocus) requestAnimationFrame(() => triggerRef?.current?.focus({ preventScroll: true }));
+  }, [onClose, triggerRef]);
+  const focusSearchInput = useCallback(() => {
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+  }, []);
+
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (isPeopleOpen) peopleInputRef.current?.focus({ preventScroll: true });
+  }, [isPeopleOpen]);
+
+  useEffect(() => {
+    const activeRow = resultsRef.current?.querySelector(`[id="search-result-${selectedIndex}"]`);
+    activeRow?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIndex, selectableRows.length]);
+
+  useEffect(() => {
+    const onPointerDown = event => {
+      if (panelRef.current?.contains(event.target) || triggerRef?.current?.contains(event.target)) return;
+      closeSearch();
+    };
+    const onKeyDown = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.target?.closest?.('[data-search-people-picker]')) {
+        setIsPeopleOpen(false);
+        requestAnimationFrame(() => peopleTriggerRef.current?.focus({ preventScroll: true }));
+        return;
+      }
+      closeSearch(true);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [closeSearch, triggerRef]);
+
+  const choose = useCallback((group, match) => {
+    onChoose?.(group, match, query.trim());
+  }, [onChoose, query]);
+
+  const updateActiveIndex = direction => setActiveIndex(index => Math.max(0, Math.min(index + direction, selectableRows.length - 1)));
+  const chooseActive = () => {
+    const selected = selectableRows[selectedIndex];
+    if (selected) choose(selected.group, selected.match);
   };
 
-  return (
-    <div className="fixed inset-0 z-[60] bg-black/25" onPointerDown={onClose}>
-      <div
-        className="mx-auto mt-16 w-[min(560px,calc(100vw-32px))] overflow-hidden rounded-lg border shadow-2xl"
-        style={{ backgroundColor: 'var(--mila-column-bg)', borderColor: 'var(--mila-column-card-border)' }}
+  return createPortal(
+    <div className="fixed z-[60]" onPointerDown={event => event.stopPropagation()}>
+      <section
+        ref={panelRef}
         role="dialog"
-        aria-modal="true"
-        aria-label="Search this board"
-        onPointerDown={(event) => event.stopPropagation()}
+        aria-label="Search all boards"
+        className="fixed flex max-h-[min(calc(600px*var(--mila-ui-scale)),calc(100vh-16px))] flex-col overflow-hidden rounded-[calc(3px*var(--mila-ui-scale))] border shadow-xl"
+        style={{ top: 47, right: 8, backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}
+        onKeyDown={event => {
+          const target = event.target;
+          if (target instanceof Element && (target.closest('[data-search-people-picker]') || target.tagName === 'SELECT')) return;
+          if (event.key === 'ArrowDown') { event.preventDefault(); updateActiveIndex(1); }
+          if (event.key === 'ArrowUp') { event.preventDefault(); updateActiveIndex(-1); }
+        }}
       >
-        <div className="flex items-center gap-3 border-b px-4" style={{ borderColor: 'var(--mila-column-card-border)' }}>
-          <Search size={19} style={{ color: 'var(--mila-board-node-count)' }} />
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
+          <Search size={16} aria-hidden="true" style={{ color: 'var(--mila-text-muted)' }} />
           <input
             ref={inputRef}
+            role="combobox"
+            aria-label="Search all boards"
+            aria-expanded="true"
+            aria-controls="search-results"
+            aria-activedescendant={selectableRows.length ? `search-result-${selectedIndex}` : undefined}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') onClose();
-              if (event.key === 'ArrowDown') { event.preventDefault(); setActiveIndex((index) => Math.min(index + 1, results.length - 1)); }
-              if (event.key === 'ArrowUp') { event.preventDefault(); setActiveIndex((index) => Math.max(index - 1, 0)); }
-              if (event.key === 'Enter') { event.preventDefault(); choose(activeIndex); }
+            onChange={event => { setQuery(event.target.value); setActiveIndex(0); }}
+            onKeyDown={event => {
+              if (event.key === 'ArrowDown') { event.preventDefault(); event.stopPropagation(); updateActiveIndex(1); }
+              if (event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); updateActiveIndex(-1); }
+              if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); chooseActive(); }
             }}
-            className="h-12 min-w-0 flex-1 bg-transparent text-[15px] outline-none"
-            style={{ color: 'var(--mila-text-primary)' }}
-            placeholder="Search notes, boards, and columns…"
-            aria-label="Search query"
+            className="h-full min-w-0 flex-1 bg-transparent text-[calc(14px*var(--mila-ui-scale))] outline-none"
+            style={{ color: 'var(--mila-ctx-text)' }}
+            placeholder="Search all boards"
           />
-          <button onClick={onClose} className="rounded p-1 opacity-60 hover:opacity-100" aria-label="Close search"><X size={18} /></button>
+          <button type="button" onClick={() => closeSearch(true)} className="rounded p-1 opacity-70 hover:opacity-100" aria-label="Close search"><X size={15} /></button>
         </div>
 
-        <div className="max-h-[min(420px,60vh)] overflow-y-auto p-2">
-          {!query.trim() ? (
-            <p className="px-3 py-8 text-center text-sm" style={{ color: 'var(--mila-board-node-count)' }}>Start typing to search this board</p>
-          ) : results.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm" style={{ color: 'var(--mila-board-node-count)' }}>No results for “{query}”</p>
-          ) : results.map(({ item, text }, index) => {
-            const isBoard = item.type === 'board' || item.type === 'shortcut';
-            const Icon = isBoard ? getBoardIcon(item.data?.icon) : (icons[item.type] || FileText);
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs" style={{ borderColor: 'var(--mila-ctx-divider)', color: 'var(--mila-text-muted)' }}>
+          <label htmlFor="search-sort">Sort</label>
+          <select id="search-sort" value={sort} onChange={event => { setSort(event.target.value); setActiveIndex(0); }} className="min-w-0 flex-1 rounded bg-transparent px-1 py-1 outline-none" style={{ color: 'var(--mila-ctx-text)' }}>
+            <option value="viewed">Last viewed</option>
+            <option value="modified">Last modified</option>
+            <option value="relevance">Relevance</option>
+          </select>
+        </div>
+
+        <div className="relative flex h-9 shrink-0 items-center border-b px-3" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
+          <div className="flex items-center gap-1">
+            <button
+              ref={peopleTriggerRef}
+              type="button"
+              className="flex min-w-0 items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-black/5"
+              aria-expanded={isPeopleOpen}
+              aria-controls={isPeopleOpen ? 'search-people-picker' : undefined}
+              onClick={() => setIsPeopleOpen(open => !open)}
+            >
+              <Users size={14} aria-hidden="true" />
+              <span className="truncate">{sharedWith ? `Shared with ${[sharedWith.firstName, sharedWith.lastName].filter(Boolean).join(' ') || 'person'}` : 'Shared with people'}</span>
+            </button>
+            {sharedWith && <button type="button" className="rounded px-1 text-xs opacity-60 hover:opacity-100" aria-label="Clear collaborator filter" onClick={() => { setSharedWith(null); setActiveIndex(0); }}>×</button>}
+          </div>
+          {isPeopleOpen && <div id="search-people-picker" data-search-people-picker className="absolute left-2 top-full z-10 mt-1 w-[calc(100%-16px)] overflow-hidden rounded-[calc(3px*var(--mila-ui-scale))] border shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>
+            <label className="sr-only" htmlFor="search-people-query">Filter by collaborator</label>
+            <input
+              ref={peopleInputRef}
+              id="search-people-query"
+              value={peopleQuery}
+              onChange={event => setPeopleQuery(event.target.value)}
+              onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setIsPeopleOpen(false); } }}
+              className="h-9 w-full border-b bg-transparent px-3 text-xs outline-none"
+              style={{ borderColor: 'var(--mila-ctx-divider)' }}
+              placeholder="Find a collaborator"
+            />
+            <div className="max-h-44 overflow-y-auto p-1" role="listbox" aria-label="Collaborators">
+              {peopleLoading && <p className="px-2 py-3 text-xs opacity-60">Loading collaborators…</p>}
+              {!peopleLoading && peopleError && <p role="alert" className="px-2 py-3 text-xs text-red-600">{peopleError}</p>}
+              {!peopleLoading && !peopleError && people.length === 0 && <p className="px-2 py-3 text-xs opacity-60">No collaborators found</p>}
+              {people.map(person => {
+                const name = [person.firstName, person.lastName].filter(Boolean).join(' ') || 'Collaborator';
+                return <button key={person.userId} type="button" role="option" aria-selected={sharedWith?.userId === person.userId} className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-xs hover:bg-black/5" onClick={() => { setSharedWith(person); setActiveIndex(0); setIsPeopleOpen(false); focusSearchInput(); }}>
+                  <span className="truncate">{name}</span>
+                  {sharedWith?.userId === person.userId && <Check size={14} aria-hidden="true" />}
+                </button>;
+              })}
+              {!peopleLoading && !peopleError && morePeopleAvailable && <p className="px-2 py-2 text-[calc(10px*var(--mila-ui-scale))] opacity-60">Type a name to find more collaborators</p>}
+            </div>
+          </div>}
+        </div>
+
+        <div ref={resultsRef} id="search-results" role="listbox" aria-label={query.trim() ? 'Search results' : 'Recently viewed boards'} className="min-h-0 flex-1 overflow-y-auto p-2">
+          {isLoading && <p className="px-3 py-6 text-center text-sm" style={{ color: 'var(--mila-text-muted)' }}>Searching…</p>}
+          {!isLoading && searchError && <p className="px-3 py-6 text-center text-sm text-red-600" role="alert">{searchError}</p>}
+          {!isLoading && !searchError && groups.length === 0 && <p className="px-3 py-6 text-center text-sm" style={{ color: 'var(--mila-text-muted)' }}>{query.trim() ? `No results for “${query.trim()}”` : 'No recently viewed boards'}</p>}
+          {!isLoading && !searchError && groups.map(group => {
+            const BoardIcon = getBoardIcon(group.icon || 'pen');
+            const boardRowIndex = selectableRows.findIndex(row => row.group === group && row.match === null);
             return (
-              <button
-                key={item.id}
-                className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left"
-                style={{ backgroundColor: index === activeIndex ? 'var(--mila-column-card-bg)' : 'transparent' }}
-                onMouseEnter={() => setActiveIndex(index)}
-                onClick={() => choose(index)}
-              >
-                {isBoard ? (
-                  <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/90 shadow-sm"
-                    style={{ backgroundColor: item.data?.color || DEFAULT_BOARD_COLOR }}
+              <div key={`${group.namespace}:${group.boardId}`} role="group" aria-label={group.title}>
+                <button
+                  id={`search-result-${boardRowIndex}`}
+                  type="button"
+                  role="option"
+                  aria-selected={boardRowIndex === selectedIndex}
+                  className="flex w-full items-center gap-2 rounded px-2 py-2 text-left"
+                  style={{ backgroundColor: boardRowIndex === selectedIndex ? 'var(--mila-ctx-hover)' : 'transparent' }}
+                  onMouseEnter={() => setActiveIndex(boardRowIndex)}
+                  onClick={() => choose(group, null)}
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-white" style={{ backgroundColor: group.color || DEFAULT_BOARD_COLOR }}>
+                    <BoardIcon size={15} fill="currentColor" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[calc(13px*var(--mila-ui-scale))] font-semibold">{group.title || 'Board'}</span>
+                    <span className="block text-[calc(11px*var(--mila-ui-scale))] opacity-70">{formatContentCounts({ boardCount: group.boardCount || 0, cardCount: group.cardCount || 0, fileCount: group.fileCount || 0 })}{group.matchCount > 0 ? ` · ${group.matchCount} ${group.matchCount === 1 ? 'match' : 'matches'}` : ''}</span>
+                  </span>
+                </button>
+                {(group.matches || []).map(match => {
+                  const rowIndex = selectableRows.findIndex(row => row.group === group && row.match?.itemId === match.itemId && row.match?.containerId === match.containerId);
+                  const Icon = match.type === 'board' ? getBoardIcon(group.icon || 'pen') : (icons[match.type] || FileText);
+                  return (
+                    <button
+                      key={`${match.itemId}:${match.containerId || ''}`}
+                      id={`search-result-${rowIndex}`}
+                      type="button"
+                      role="option"
+                      aria-selected={rowIndex === selectedIndex}
+                      className="flex w-full items-start gap-2 rounded py-1.5 pl-11 pr-2 text-left"
+                      style={{ backgroundColor: rowIndex === selectedIndex ? 'var(--mila-ctx-hover)' : 'transparent' }}
+                      onMouseEnter={() => setActiveIndex(rowIndex)}
+                      onClick={() => choose(group, match)}
+                    >
+                      <Icon size={14} className="mt-0.5 shrink-0 opacity-70" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-medium">{match.label || match.type || 'Item'}</span>
+                        {typeof match.snippet === 'string' && match.snippet.trim() !== (match.label || '').trim() && <span className="block line-clamp-2 text-[calc(11px*var(--mila-ui-scale))] opacity-70">{match.snippet}</span>}
+                      </span>
+                    </button>
+                  );
+                })}
+                {group.truncated && <div className="pl-11 pr-2">
+                  {getMatchState(group)?.error && <p className="mb-1 text-[calc(11px*var(--mila-ui-scale))] text-red-600" role="alert">{getMatchState(group).error}</p>}
+                  <button
+                    type="button"
+                    className="py-1 text-[calc(11px*var(--mila-ui-scale))] font-medium opacity-70 hover:opacity-100 disabled:opacity-50"
+                    disabled={getMatchState(group)?.loading}
+                    onClick={() => { loadMoreMatches(group); focusSearchInput(); }}
+                    aria-label={`Show more matches in ${group.title || 'board'}`}
                   >
-                    <Icon size={17} fill="currentColor" />
-                  </span>
-                ) : (
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center">
-                    <Icon size={18} style={{ color: 'var(--mila-board-node-count)' }} />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold" style={{ color: 'var(--mila-text-primary)' }}>{getSearchResultLabel(item)}</span>
-                  <span className="block truncate text-xs" style={{ color: 'var(--mila-board-node-count)' }}>{item.type} · {text}</span>
-                </span>
-              </button>
+                    {getMatchState(group)?.loading ? 'Loading matches…' : 'Show more matches'}
+                  </button>
+                </div>}
+              </div>
             );
           })}
+          {!isLoading && searchError && groups.length > 0 && <p className="px-3 py-2 text-xs text-red-600" role="alert">{searchError}</p>}
+          {hasMore && <button type="button" className="mt-2 w-full rounded px-3 py-2 text-left text-xs hover:bg-black/5" disabled={loadingMore} onClick={() => { loadMore(); focusSearchInput(); }}>{loadingMore ? 'Loading…' : 'Load more results'}</button>}
         </div>
-        <div className="border-t px-4 py-2 text-[11px]" style={{ borderColor: 'var(--mila-column-card-border)', color: 'var(--mila-board-node-count)' }}>↑↓ Navigate · Enter Select · Esc Close</div>
-      </div>
-    </div>
+
+        <div className="flex h-7 shrink-0 items-center justify-between border-t px-3 text-[calc(10px*var(--mila-ui-scale))] opacity-70" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
+          <span>{query.trim() ? `${totalMatches} ${totalMatches === 1 ? 'match' : 'matches'} · ${totalBoards} ${totalBoards === 1 ? 'board' : 'boards'}` : 'Recently viewed'}</span>
+          <span>↑↓ Navigate · Enter Open · Esc Close</span>
+        </div>
+      </section>
+    </div>,
+    document.body
   );
+}
+
+export default function SearchPalette(props) {
+  return <SearchPaletteSession key={`${props.actorKey || ''}\u0000${props.initialQuery || ''}`} {...props} />;
 }

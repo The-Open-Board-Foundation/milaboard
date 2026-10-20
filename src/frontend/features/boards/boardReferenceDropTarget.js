@@ -1,0 +1,21 @@
+const isBoardReference = item => item && ['board', 'shortcut'].includes(item.type);
+
+export function getBoardReferenceDropTarget(items, target) {
+  if (!(target instanceof Element)) return null;
+
+  const nestedNode = target.closest('[data-column-card-id]');
+  if (nestedNode) {
+    const containerNode = nestedNode.closest('[data-board-item-id], [data-unsorted-item-id]');
+    const containerId = containerNode?.getAttribute('data-board-item-id')
+      || containerNode?.getAttribute('data-unsorted-item-id');
+    const column = (items || []).find(item => item?.id === containerId && item.type === 'column');
+    const cardId = nestedNode.getAttribute('data-column-card-id');
+    const card = column?.data?.cards?.find(item => item?.id === cardId);
+    if (isBoardReference(card)) return { item: card, itemId: card.id, containerId: column.id };
+  }
+
+  const itemNode = target.closest('[data-board-item-id], [data-unsorted-item-id]');
+  const itemId = itemNode?.getAttribute('data-board-item-id') || itemNode?.getAttribute('data-unsorted-item-id');
+  const item = (items || []).find(candidate => candidate?.id === itemId);
+  return isBoardReference(item) ? { item, itemId: item.id, containerId: null } : null;
+}

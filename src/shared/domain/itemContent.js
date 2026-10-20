@@ -1,0 +1,50 @@
+import { normalizeNoteData } from './noteContent.js';
+import { normalizeDocumentData } from './documentContent.js';
+import { normalizeTodoTasks } from './todoContent.js';
+import { normalizeCommentData } from './commentContent.js';
+import { validateTableContent } from './tableContent.js';
+import { canBeColumnCard } from './itemTypes.js';
+
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Normalize note and to-do content once, including supported column cards. */
+const normalizeItem = (item, nested = false) => {
+  if (!isObject(item)) return null;
+  if (nested && !canBeColumnCard(item)) return null;
+
+  let normalized = item;
+  if (item.type === 'note') {
+    const data = normalizeNoteData(item.data);
+    if (!data) return null;
+    normalized = { ...item, data };
+  } else if (item.type === 'document') {
+    const data = normalizeDocumentData(item.data);
+    if (!data) return null;
+    normalized = { ...item, data };
+  } else if (item.type === 'todo') {
+    const tasks = normalizeTodoTasks(item.data?.tasks);
+    if (!tasks) return null;
+    normalized = { ...item, data: { ...item.data, tasks } };
+  } else if (item.type === 'comment') {
+    const data = normalizeCommentData(item.data);
+    if (!data) return null;
+    normalized = { ...item, data };
+  } else if (item.type === 'table') {
+    // Table IDs, rows, and sparse cells are canonical. Validate them without
+    // rewriting or synthesizing any part of the table data.
+    if (validateTableContent(item.data)) return null;
+  }
+
+  if (normalized.type === 'column' && Array.isArray(normalized.data?.cards)) {
+    const cards = [];
+    for (const card of normalized.data.cards) {
+      const next = normalizeItem(card, true);
+      if (!next) return null;
+      cards.push(next);
+    }
+    normalized = { ...normalized, data: { ...normalized.data, cards } };
+  }
+  return normalized;
+};
+
+export const normalizeItemContent = item => normalizeItem(item);

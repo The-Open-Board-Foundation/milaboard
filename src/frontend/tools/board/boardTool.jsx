@@ -1,9 +1,14 @@
 import { ArrowUpRight, LayoutTemplate } from 'lucide-react';
 
-import { DEFAULT_BOARD_COLOR } from '../../lib/colors.js';
+import { createBoardData, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle } from '../../../shared/domain/containerContent.js';
+import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { getBoardIcon } from '../../lib/boardOptions.js';
+import { getAvailableBoardReferenceId } from '../../lib/boardReferences.js';
+import { EMPTY_CONTENT_COUNTS, formatContentCounts } from '../../../shared/domain/contentCounts.js';
+import ItemTitleEditor from '../../features/items/ItemTitleEditor.jsx';
 
-import { BoardTool, LinkButton } from '../shared.jsx';
+import { BoardTool } from '../BoardTool.js';
+import { LinkButton } from '../shared.jsx';
 
 // Concrete Implementation: A Nested Board Node
 export class BoardNodeTool extends BoardTool {
@@ -12,7 +17,7 @@ export class BoardNodeTool extends BoardTool {
   }
 
   getInitialData() {
-    return { color: DEFAULT_BOARD_COLOR, label: 'New Board', icon: 'pen', width: 98, height: 139 };
+    return createBoardData();
   }
 
   onDoubleClick(item, ctx) {
@@ -21,19 +26,28 @@ export class BoardNodeTool extends BoardTool {
 
   render(item, ctx) {
     const { isSelected, isEditing, setEditing, updateItemData, onLinkStart, readOnly } = ctx;
-    const childCount = ctx.childCount ?? item.data.cards ?? 0;
-    const Icon = getBoardIcon(item.data.icon || 'pen');
+    const isColumnCard = Boolean(ctx.isColumnCard);
+    const dimensions = getItemDimensions(item);
+    const childCount = ctx.childCount ?? EMPTY_CONTENT_COUNTS;
+    const hideUnknownPreviewCount = ctx.isPreview && ctx.childCount == null;
+    const Icon = getBoardIcon(item.data.icon || DEFAULT_BOARD_ICON);
 
     return (
       <div
-        className="flex flex-col items-center select-none"
-        style={{ width: item.data.width || 98, minHeight: item.data.height || 139 }}
+        className={`flex select-none ${isColumnCard ? 'mila-board-node-column-card box-border w-full min-w-0 flex-row items-stretch' : 'flex-col items-center'}`}
+        style={isColumnCard
+          ? undefined
+          : { width: dimensions.width, padding: '9px 10px 10px' }}
       >
         <div
-          className={`relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-[4px] transition-[box-shadow,transform] duration-150 ${isSelected ? 'shadow-[0_0_0_2px_#fff,0_3px_10px_rgba(0,0,0,0.22)]' : 'shadow-sm'}`}
-          style={{ backgroundColor: item.data.color || DEFAULT_BOARD_COLOR }}
+          className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-[4px] transition-[box-shadow,filter,transform] duration-150 ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'shadow-[0_0_0_2px_#fff,0_3px_10px_rgba(0,0,0,0.22)]' : 'shadow-sm'}`}
+          style={{
+            width: isColumnCard ? 60 : 72,
+            height: isColumnCard ? 60 : 72,
+            backgroundColor: item.data.color || DEFAULT_BOARD_COLOR
+          }}
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-[5px] bg-white/15 text-white/90">
+          <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-[5px] bg-white/15 text-white/90">
             <Icon size={22} fill="currentColor" className="text-white/90" />
           </div>
 
@@ -43,35 +57,28 @@ export class BoardNodeTool extends BoardTool {
             <LinkButton onPointerDown={onLinkStart} item={item} />
           )}
         </div>
-        <div className="mt-[10px] flex w-full min-w-0 flex-col items-center px-1">
+        <div
+          className={`flex min-w-0 flex-col ${isColumnCard ? 'mila-board-node-column-details flex-1 items-start justify-center' : 'mila-board-node-canvas-details items-center'}`}
+          style={isColumnCard ? { marginLeft: 10 } : { width: 180, marginTop: 6 }}
+        >
           {isEditing && !readOnly ? (
-            <input
-              autoFocus
-              className="w-full select-text border-b border-white/40 bg-transparent text-center text-sm font-semibold leading-[18px] outline-none"
-              style={{ color: 'var(--mila-board-node-label)' }}
-              defaultValue={item.data.label || ''}
-              onFocus={(e) => e.target.select()}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              onBlur={(e) => {
-                updateItemData(item.id, { ...item.data, label: e.target.value });
-                setEditing(false);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  updateItemData(item.id, { ...item.data, label: e.currentTarget.value });
-                  setEditing(false);
-                } else if (e.key === 'Escape') {
-                  e.preventDefault();
-                  setEditing(false);
-                }
-              }}
+            <ItemTitleEditor
+              value={item.data.label}
+              defaultTitle={DEFAULT_BOARD_TITLE}
+              ariaLabel="Board title"
+              addAnotherType="board"
+              itemId={item.id}
+              containerId={ctx.columnId}
+              multiline
+              className={`min-w-0 select-text whitespace-pre-wrap border-b border-white/40 bg-transparent text-[15px] font-semibold leading-5 outline-none ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
+              style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
+              onCommit={label => updateItemData(item.id, data => ({ ...data, label }))}
+              onFinish={() => setEditing(false)}
             />
           ) : (
-            <h3 className="w-full truncate text-center text-sm font-semibold leading-[18px]" style={{ color: 'var(--mila-board-node-label)' }}>{item.data.label || 'New Board'}</h3>
+            <h3 className={`min-w-0 whitespace-pre-wrap text-[15px] font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`} style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}>{getBoardTitle(item.data.label)}</h3>
           )}
-          <p className="mt-[2px] text-center text-xs leading-4" style={{ color: 'var(--mila-board-node-count)' }}>{childCount} {childCount === 1 ? 'card' : 'cards'}</p>
+          {!hideUnknownPreviewCount && <p className={`${isColumnCard ? 'mila-board-node-column-count text-left' : 'mila-board-node-canvas-count text-center'} whitespace-nowrap text-xs leading-[12px]`} style={{ color: 'var(--mila-board-node-count)' }}>{ctx.referenceUnavailable ? 'Board unavailable' : formatContentCounts(childCount)}</p>}
         </div>
       </div>
     );
@@ -91,18 +98,20 @@ export class ShortcutTool extends BoardNodeTool {
   }
 
   getInitialData() {
-    return { targetBoardId: null, label: 'Board', color: DEFAULT_BOARD_COLOR, icon: 'pen', width: 98, height: 139 };
+    return { ...createBoardData(), targetBoardId: null, ...getDefaultItemDimensions(this.type) };
   }
 
   onDoubleClick(item, ctx) {
-    ctx.openBoard(item.data.targetBoardId);
+    const targetId = getAvailableBoardReferenceId(item, ctx.childCounts);
+    if (targetId) ctx.openBoard(targetId);
   }
 
   // Overrides the childCount source (target board's count, not our own id)
   // before delegating to BoardNodeTool's render for the shared markup.
   render(item, ctx) {
-    const childCount = ctx.childCounts?.[item.data.targetBoardId] ?? 0;
-    return super.render(item, { ...ctx, childCount });
+    const childCount = ctx.isPreview ? ctx.childCounts?.[item.data.targetBoardId] ?? null
+      : ctx.childCounts?.[item.data.targetBoardId] || EMPTY_CONTENT_COUNTS;
+    return super.render(item, { ...ctx, childCount, referenceUnavailable: !ctx.isPreview && !getAvailableBoardReferenceId(item, ctx.childCounts) });
   }
 
   // Small circular arrow badge, bottom-left of the 58px tile (like an OS

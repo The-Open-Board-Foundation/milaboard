@@ -1,5 +1,8 @@
+import { storedContainerTitle } from '../../shared/domain/containerContent.js';
 import { BOARD_ITEM_TYPE_SET, canBeColumnCard } from '../../shared/domain/itemTypes.js';
+import { hasValidItemSection, itemSection } from '../../shared/domain/itemSections.js';
 import { MAX_BOARD_DATA_BYTES, MAX_ITEM_DATA_BYTES } from '../validation.js';
+import { containerMode, isColumnContainer, isContainerPlacement } from './container-mode.js';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const asMap = (value) => value instanceof Map ? value : new Map(Object.entries(value || {}));
@@ -16,21 +19,33 @@ const cardsOf = (item) => item.type === 'column' ? (item.data?.cards || []) : []
 /**
  * Validate the complete item graph for the affected account and derive board
  * metadata from board cards. This function is deliberately storage agnostic.
- * `itemsByBoard` contains final, legacy-facing item arrays keyed by board id.
+ * `itemsByBoard` contains final item arrays with canonical board and item IDs.
  * `boards` contains final board records keyed by id (or an object with id,
  * kind, parentBoardId, and title fields). The returned parent/title values can
  * be applied by the repository in the same transaction as item writes.
- * @param {{itemsByBoard?: Map<string, unknown[]>|Record<string, unknown[]>, boards?: Map<string, Record<string, unknown>>|Record<string, Record<string, unknown>>, shortcutTargets?: Set<string>}} [input]
+ * @param {{itemsByBoard?: Map<string, unknown[]>|Record<string, unknown[]>, boards?: Map<string, Record<string, unknown>>|Record<string, Record<string, unknown>>, shortcutTargets?: Set<string>, externalShortcutTargets?: Set<string>, unavailableShortcutTargets?: Set<string>, unavailableShortcutItemIds?: Set<string>, trashPlacements?: Map<string, {parentBoardId: string, title?: string, containerMode?: string}>|Record<string, {parentBoardId: string, title?: string, containerMode?: string}>}} [input]
  */
-export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new Map(), shortcutTargets = new Set() } = {}) => {
+export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new Map(), shortcutTargets = new Set(), externalShortcutTargets = new Set(), unavailableShortcutTargets = new Set(), unavailableShortcutItemIds = new Set(), trashPlacements = new Map() } = {}) => {
   const itemSets = asMap(itemsByBoard);
   const boardRecords = asMap(boards);
+  const trashAnchors = asMap(trashPlacements);
   const knownBoards = new Set(boardRecords.keys());
   const globalItems = new Map();
   const topLevelByBoard = new Map();
+  const sectionByBoardItem = new Map();
   const boardPlacements = new Map();
   const derivedBoards = new Map();
   const dataBytesByBoard = new Map();
+  const unavailableTargets = new Set(unavailableShortcutTargets);
+  for (const [id, board] of boardRecords) {
+    if (!['board', 'column'].includes(containerMode(board)) || (board.kind === 'home' && isColumnContainer(board))) {
+      fail(`Invalid container mode for ${id}.`);
+    }
+    if (isColumnContainer(board)) {
+      if ((itemSets.get(id)?.length ?? 0) !== 0) fail(`Column container ${id} cannot contain board items.`);
+      unavailableTargets.add(id);
+    }
+  }
 
   for (const [boardId, rawItems] of itemSets) {
     if (!knownBoards.has(boardId)) fail(`Board ${boardId} was not found.`);
@@ -39,6 +54,7 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
     topLevelByBoard.set(boardId, topLevel);
     for (const item of rawItems) {
       if (!isObject(item) || typeof item.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(item.id)) fail('Invalid board item.');
+      if (!hasValidItemSection(item)) fail(`Invalid section for item ${item.id}.`);
       if (!BOARD_ITEM_TYPE_SET.has(item.type) || !isObject(item.data)) fail(`Invalid item ${item.id}.`);
       if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) fail(`Invalid coordinates for ${item.id}.`);
       const itemDataBytes = Buffer.byteLength(JSON.stringify(item.data), 'utf8');
@@ -48,11 +64,13 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
       if (totalDataBytes > MAX_BOARD_DATA_BYTES) fail(`Board ${boardId} item data is too large.`);
       if (globalItems.has(item.id)) fail(`Duplicate item ID: ${item.id}.`);
       globalItems.set(item.id, { item, boardId, embedded: false });
+      sectionByBoardItem.set(`${boardId}\u0000${item.id}`, itemSection(item));
       topLevel.add(item.id);
       if (item.type === 'column' && item.data.cards !== undefined && !Array.isArray(item.data.cards)) {
         fail(`Column cards must be an array in ${item.id}.`);
       }
       for (const card of cardsOf(item)) {
+        if (isObject(card) && Object.hasOwn(card, 'section')) fail(`Column cards do not have a section in ${item.id}.`);
         if (!isObject(card) || typeof card.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(card.id) || !BOARD_ITEM_TYPE_SET.has(card.type) || !isObject(card.data)) {
           fail(`Invalid column card in ${item.id}.`);
         }
@@ -64,7 +82,7 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
           boardPlacements.set(card.id, boardId);
         }
       }
-      if (item.type === 'board') {
+      if (item.type === 'board' || (item.type === 'column' && boardRecords.has(item.id))) {
         if (boardPlacements.has(item.id)) fail(`Board ${item.id} appears more than once.`);
         boardPlacements.set(item.id, boardId);
       }
@@ -80,6 +98,10 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
         if (target !== null && target !== undefined && !topLevel.has(target)) {
           fail(`Arrow ${item.id} points outside board ${boardId}.`);
         }
+        if (target !== null && target !== undefined
+            && sectionByBoardItem.get(`${boardId}\u0000${target}`) !== itemSection(item)) {
+          fail(`Arrow ${item.id} cannot cross item sections.`);
+        }
       }
     }
   }
@@ -87,6 +109,8 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
   for (const [id, parentId] of boardPlacements) {
     const board = boardRecords.get(id);
     if (!board) fail(`Nested board ${id} was not found.`);
+    const placed = globalItems.get(id).item;
+    if (!isContainerPlacement(placed, board)) fail(`Container ${id} has the wrong placement type.`);
     const parent = boardRecords.get(parentId);
     if (!parent) {
       fail(`Board ${id} cannot be nested in ${parentId}.`);
@@ -94,38 +118,67 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
     derivedBoards.set(id, {
       ...board,
       parentBoardId: parentId,
-      title: globalItems.get(id).item.data?.label || board.title || 'Board'
+      title: storedContainerTitle(isColumnContainer(board) ? placed.data?.title : placed.data?.label)
+    });
+  }
+
+  const derivedTrashPlacements = new Map();
+  for (const [id, anchor] of trashAnchors) {
+    const board = boardRecords.get(id);
+    if (!board) fail(`Trash anchor board ${id} was not found.`);
+    if (board.kind === 'home') fail(`Special board ${id} cannot be placed from trash.`);
+    if (!isObject(anchor) || typeof anchor.parentBoardId !== 'string') fail(`Invalid trash anchor for board ${id}.`);
+    if ((anchor.containerMode ?? 'board') !== containerMode(board)) fail(`Trash container ${id} has the wrong placement type.`);
+    if (boardPlacements.has(id)) fail(`Board ${id} has both a live placement and a trash anchor.`);
+    const parentId = anchor.parentBoardId;
+    if (!boardRecords.has(parentId)) fail(`Trash anchor parent board ${parentId} was not found.`);
+    derivedTrashPlacements.set(id, parentId);
+    derivedBoards.set(id, {
+      ...board,
+      parentBoardId: parentId,
+      title: storedContainerTitle(anchor.title ?? board.title)
     });
   }
 
   for (const [id, board] of boardRecords) {
-    if (board.kind === 'home' || board.kind === 'unsorted') {
+    if (board.kind === 'home') {
       if (boardPlacements.has(id)) fail(`Special board ${id} cannot be nested.`);
       derivedBoards.set(id, { ...board, parentBoardId: null });
     } else if (!derivedBoards.has(id)) {
+      if (isColumnContainer(board)) fail(`Column container ${id} has no live or trash placement.`);
       // A board card removed from the final graph is detached. The caller can
       // persist this as a parent change in the same transaction.
       derivedBoards.set(id, { ...board, parentBoardId: null });
     }
   }
 
-  for (const [id, board] of derivedBoards) {
-    const seen = new Set([id]);
-    let parentId = board.parentBoardId;
-    while (parentId) {
-      if (seen.has(parentId)) fail(`Board move would create a cycle at ${id}.`);
-      seen.add(parentId);
-      const parent = derivedBoards.get(parentId);
-      if (!parent) fail(`Parent board ${parentId} was not found.`);
-      parentId = parent.parentBoardId;
+  const resolvedParents = new Set();
+  for (const [id] of derivedBoards) {
+    if (resolvedParents.has(id)) continue;
+    const path = [];
+    const pathSet = new Set();
+    let currentId = id;
+    while (currentId && !resolvedParents.has(currentId)) {
+      if (pathSet.has(currentId)) fail(`Board move would create a cycle at ${id}.`);
+      path.push(currentId);
+      pathSet.add(currentId);
+      const current = derivedBoards.get(currentId);
+      if (!current) fail(`Parent board ${currentId} was not found.`);
+      const parentId = current.parentBoardId;
+      if (parentId && !derivedBoards.has(parentId)) fail(`Parent board ${parentId} was not found.`);
+      currentId = parentId;
     }
+    for (const pathId of path) resolvedParents.add(pathId);
   }
 
   for (const target of shortcutTargets) {
-    if (!knownBoards.has(target)) fail(`Shortcut target board ${target} was not found.`);
+    if (!knownBoards.has(target) || isColumnContainer(boardRecords.get(target))) fail(`Shortcut target board ${target} was not found.`);
   }
   for (const { item } of globalItems.values()) {
-    if (item.type === 'shortcut' && !knownBoards.has(item.data?.targetBoardId)) {
+    if (item.type === 'shortcut' && (!knownBoards.has(item.data?.targetBoardId) || isColumnContainer(boardRecords.get(item.data?.targetBoardId)))
+        && !unavailableTargets.has(item.data?.targetBoardId)
+        && !externalShortcutTargets.has(item.data?.targetBoardId)
+        && !unavailableShortcutItemIds.has(item.id)) {
       fail(`Shortcut target board ${item.data?.targetBoardId || ''} was not found.`);
     }
   }
@@ -134,6 +187,7 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
     boards: derivedBoards,
     itemIds: new Set(globalItems.keys()),
     boardPlacements,
+    trashPlacements: derivedTrashPlacements,
     topLevelByBoard
   };
 };

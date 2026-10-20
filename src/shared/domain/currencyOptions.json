@@ -1,0 +1,797 @@
+[
+  {
+    "value": "AFN",
+    "label": "Afghan Afghani",
+    "description": "AFN"
+  },
+  {
+    "value": "ALL",
+    "label": "Albanian Lek",
+    "description": "ALL"
+  },
+  {
+    "value": "DZD",
+    "label": "Algerian Dinar",
+    "description": "DZD"
+  },
+  {
+    "value": "AOA",
+    "label": "Angolan Kwanza",
+    "description": "AOA"
+  },
+  {
+    "value": "ARS",
+    "label": "Argentine Peso",
+    "description": "ARS"
+  },
+  {
+    "value": "AMD",
+    "label": "Armenian Dram",
+    "description": "AMD"
+  },
+  {
+    "value": "AWG",
+    "label": "Aruban Florin",
+    "description": "AWG"
+  },
+  {
+    "value": "AUD",
+    "label": "Australian Dollar",
+    "description": "AUD"
+  },
+  {
+    "value": "AZN",
+    "label": "Azerbaijani Manat",
+    "description": "AZN"
+  },
+  {
+    "value": "BSD",
+    "label": "Bahamian Dollar",
+    "description": "BSD"
+  },
+  {
+    "value": "BHD",
+    "label": "Bahraini Dinar",
+    "description": "BHD"
+  },
+  {
+    "value": "BDT",
+    "label": "Bangladeshi Taka",
+    "description": "BDT"
+  },
+  {
+    "value": "BBD",
+    "label": "Barbados Dollar",
+    "description": "BBD"
+  },
+  {
+    "value": "BYN",
+    "label": "Belarusian Rouble",
+    "description": "BYN"
+  },
+  {
+    "value": "BZD",
+    "label": "Belize Dollar",
+    "description": "BZD"
+  },
+  {
+    "value": "BMD",
+    "label": "Bermuda Dollar",
+    "description": "BMD"
+  },
+  {
+    "value": "BTN",
+    "label": "Bhutanese Ngultrum",
+    "description": "BTN"
+  },
+  {
+    "value": "BOB",
+    "label": "Bolivian boliviano",
+    "description": "BOB"
+  },
+  {
+    "value": "BAM",
+    "label": "Bosnia-Herzegovina Convertible Marka",
+    "description": "BAM"
+  },
+  {
+    "value": "BWP",
+    "label": "Botswanan Pula",
+    "description": "BWP"
+  },
+  {
+    "value": "BRL",
+    "label": "Brazilian Real",
+    "description": "BRL"
+  },
+  {
+    "value": "GBP",
+    "label": "British Pound",
+    "description": "GBP"
+  },
+  {
+    "value": "BND",
+    "label": "Brunei Dollar",
+    "description": "BND"
+  },
+  {
+    "value": "BGN",
+    "label": "Bulgarian Lev",
+    "description": "BGN"
+  },
+  {
+    "value": "BIF",
+    "label": "Burundian Franc",
+    "description": "BIF"
+  },
+  {
+    "value": "XPF",
+    "label": "CFP Franc",
+    "description": "XPF"
+  },
+  {
+    "value": "KHR",
+    "label": "Cambodian Riel",
+    "description": "KHR"
+  },
+  {
+    "value": "CAD",
+    "label": "Canadian Dollar",
+    "description": "CAD"
+  },
+  {
+    "value": "CVE",
+    "label": "Cape Verdean Escudo",
+    "description": "CVE"
+  },
+  {
+    "value": "KYD",
+    "label": "Cayman Islands Dollar",
+    "description": "KYD"
+  },
+  {
+    "value": "XAF",
+    "label": "Central African CFA Franc",
+    "description": "XAF"
+  },
+  {
+    "value": "CLP",
+    "label": "Chilean Peso",
+    "description": "CLP"
+  },
+  {
+    "value": "CNY",
+    "label": "Chinese Yuan",
+    "description": "CNY"
+  },
+  {
+    "value": "COP",
+    "label": "Colombian Peso",
+    "description": "COP"
+  },
+  {
+    "value": "KMF",
+    "label": "Comorian Franc",
+    "description": "KMF"
+  },
+  {
+    "value": "CDF",
+    "label": "Congolese Franc",
+    "description": "CDF"
+  },
+  {
+    "value": "CRC",
+    "label": "Costa Rican Colón",
+    "description": "CRC"
+  },
+  {
+    "value": "HRK",
+    "label": "Croatian Kuna",
+    "description": "HRK"
+  },
+  {
+    "value": "CUC",
+    "label": "Cuban Convertible Peso",
+    "description": "CUC"
+  },
+  {
+    "value": "CUP",
+    "label": "Cuban Peso",
+    "description": "CUP"
+  },
+  {
+    "value": "CZK",
+    "label": "Czech Koruna",
+    "description": "CZK"
+  },
+  {
+    "value": "DKK",
+    "label": "Danish Krone",
+    "description": "DKK"
+  },
+  {
+    "value": "DJF",
+    "label": "Djiboutian Franc",
+    "description": "DJF"
+  },
+  {
+    "value": "DOP",
+    "label": "Dominican Peso",
+    "description": "DOP"
+  },
+  {
+    "value": "XCD",
+    "label": "East Caribbean Dollar",
+    "description": "XCD"
+  },
+  {
+    "value": "EGP",
+    "label": "Egyptian Pound",
+    "description": "EGP"
+  },
+  {
+    "value": "ERN",
+    "label": "Eritrean Nakfa",
+    "description": "ERN"
+  },
+  {
+    "value": "ETB",
+    "label": "Ethiopian Birr",
+    "description": "ETB"
+  },
+  {
+    "value": "EUR",
+    "label": "Euro",
+    "description": "EUR"
+  },
+  {
+    "value": "FKP",
+    "label": "Falkland Islands Pound",
+    "description": "FKP"
+  },
+  {
+    "value": "FJD",
+    "label": "Fijian Dollar",
+    "description": "FJD"
+  },
+  {
+    "value": "GMD",
+    "label": "Gambian Dalasi",
+    "description": "GMD"
+  },
+  {
+    "value": "GEL",
+    "label": "Georgian Lari",
+    "description": "GEL"
+  },
+  {
+    "value": "GHS",
+    "label": "Ghanaian Cedi",
+    "description": "GHS"
+  },
+  {
+    "value": "GIP",
+    "label": "Gibraltar Pound",
+    "description": "GIP"
+  },
+  {
+    "value": "GTQ",
+    "label": "Guatemalan Quetzal",
+    "description": "GTQ"
+  },
+  {
+    "value": "GNF",
+    "label": "Guinean Franc",
+    "description": "GNF"
+  },
+  {
+    "value": "GYD",
+    "label": "Guyanaese Dollar",
+    "description": "GYD"
+  },
+  {
+    "value": "HTG",
+    "label": "Haitian Gourde",
+    "description": "HTG"
+  },
+  {
+    "value": "HNL",
+    "label": "Honduran Lempira",
+    "description": "HNL"
+  },
+  {
+    "value": "HKD",
+    "label": "Hong Kong Dollar",
+    "description": "HKD"
+  },
+  {
+    "value": "HUF",
+    "label": "Hungarian Forint",
+    "description": "HUF"
+  },
+  {
+    "value": "ISK",
+    "label": "Icelandic Króna",
+    "description": "ISK"
+  },
+  {
+    "value": "INR",
+    "label": "Indian Rupee",
+    "description": "INR"
+  },
+  {
+    "value": "IDR",
+    "label": "Indonesian Rupiah",
+    "description": "IDR"
+  },
+  {
+    "value": "IRR",
+    "label": "Iranian Rial",
+    "description": "IRR"
+  },
+  {
+    "value": "IQD",
+    "label": "Iraqi Dinar",
+    "description": "IQD"
+  },
+  {
+    "value": "ILS",
+    "label": "Israeli Shekel",
+    "description": "ILS"
+  },
+  {
+    "value": "JMD",
+    "label": "Jamaican Dollar",
+    "description": "JMD"
+  },
+  {
+    "value": "JPY",
+    "label": "Japanese Yen",
+    "description": "JPY"
+  },
+  {
+    "value": "JOD",
+    "label": "Jordanian Dinar",
+    "description": "JOD"
+  },
+  {
+    "value": "KZT",
+    "label": "Kazakhstani Tenge",
+    "description": "KZT"
+  },
+  {
+    "value": "KES",
+    "label": "Kenyan Shilling",
+    "description": "KES"
+  },
+  {
+    "value": "KWD",
+    "label": "Kuwaiti Dinar",
+    "description": "KWD"
+  },
+  {
+    "value": "KGS",
+    "label": "Kyrgystani Som",
+    "description": "KGS"
+  },
+  {
+    "value": "LAK",
+    "label": "Laotian Kip",
+    "description": "LAK"
+  },
+  {
+    "value": "LBP",
+    "label": "Lebanese Pound",
+    "description": "LBP"
+  },
+  {
+    "value": "LSL",
+    "label": "Lesotho Loti",
+    "description": "LSL"
+  },
+  {
+    "value": "LRD",
+    "label": "Liberian Dollar",
+    "description": "LRD"
+  },
+  {
+    "value": "LYD",
+    "label": "Libyan Dinar",
+    "description": "LYD"
+  },
+  {
+    "value": "MOP",
+    "label": "Macanese Pataca",
+    "description": "MOP"
+  },
+  {
+    "value": "MKD",
+    "label": "Macedonian Denar",
+    "description": "MKD"
+  },
+  {
+    "value": "MGA",
+    "label": "Malagasy Ariary",
+    "description": "MGA"
+  },
+  {
+    "value": "MWK",
+    "label": "Malawian Kwacha",
+    "description": "MWK"
+  },
+  {
+    "value": "MYR",
+    "label": "Malaysian Ringgit",
+    "description": "MYR"
+  },
+  {
+    "value": "MVR",
+    "label": "Maldivian Rufiyaa",
+    "description": "MVR"
+  },
+  {
+    "value": "MRU",
+    "label": "Mauritanian Ouguiya",
+    "description": "MRU"
+  },
+  {
+    "value": "MUR",
+    "label": "Mauritian Rupee",
+    "description": "MUR"
+  },
+  {
+    "value": "MXN",
+    "label": "Mexican Peso",
+    "description": "MXN"
+  },
+  {
+    "value": "MDL",
+    "label": "Moldovan Leu",
+    "description": "MDL"
+  },
+  {
+    "value": "MNT",
+    "label": "Mongolian Tugrik",
+    "description": "MNT"
+  },
+  {
+    "value": "MAD",
+    "label": "Moroccan Dirham",
+    "description": "MAD"
+  },
+  {
+    "value": "MZN",
+    "label": "Mozambican Metical",
+    "description": "MZN"
+  },
+  {
+    "value": "MMK",
+    "label": "Myanmar Kyat",
+    "description": "MMK"
+  },
+  {
+    "value": "NAD",
+    "label": "Namibian Dollar",
+    "description": "NAD"
+  },
+  {
+    "value": "NPR",
+    "label": "Nepalese Rupee",
+    "description": "NPR"
+  },
+  {
+    "value": "ANG",
+    "label": "Netherlands Antillean Guilder",
+    "description": "ANG"
+  },
+  {
+    "value": "TWD",
+    "label": "New Taiwan Dollar",
+    "description": "TWD"
+  },
+  {
+    "value": "NZD",
+    "label": "New Zealand Dollar",
+    "description": "NZD"
+  },
+  {
+    "value": "NIO",
+    "label": "Nicaraguan Córdoba",
+    "description": "NIO"
+  },
+  {
+    "value": "NGN",
+    "label": "Nigerian Naira",
+    "description": "NGN"
+  },
+  {
+    "value": "KPW",
+    "label": "North Korean Won",
+    "description": "KPW"
+  },
+  {
+    "value": "NOK",
+    "label": "Norwegian Krone",
+    "description": "NOK"
+  },
+  {
+    "value": "OMR",
+    "label": "Omani Rial",
+    "description": "OMR"
+  },
+  {
+    "value": "PKR",
+    "label": "Pakistani Rupee",
+    "description": "PKR"
+  },
+  {
+    "value": "PAB",
+    "label": "Panamanian Balboa",
+    "description": "PAB"
+  },
+  {
+    "value": "PGK",
+    "label": "Papua New Guinean Kina",
+    "description": "PGK"
+  },
+  {
+    "value": "PYG",
+    "label": "Paraguayan Guarani",
+    "description": "PYG"
+  },
+  {
+    "value": "PEN",
+    "label": "Peruvian Sol",
+    "description": "PEN"
+  },
+  {
+    "value": "UYU",
+    "label": "Peso Uruguayo",
+    "description": "UYU"
+  },
+  {
+    "value": "PHP",
+    "label": "Philippine Peso",
+    "description": "PHP"
+  },
+  {
+    "value": "PLN",
+    "label": "Polish Zloty",
+    "description": "PLN"
+  },
+  {
+    "value": "QAR",
+    "label": "Qatari Riyal",
+    "description": "QAR"
+  },
+  {
+    "value": "RON",
+    "label": "Romanian Leu",
+    "description": "RON"
+  },
+  {
+    "value": "RUB",
+    "label": "Russian Rouble",
+    "description": "RUB"
+  },
+  {
+    "value": "RWF",
+    "label": "Rwandan Franc",
+    "description": "RWF"
+  },
+  {
+    "value": "SVC",
+    "label": "Salvadoran Colón",
+    "description": "SVC"
+  },
+  {
+    "value": "WST",
+    "label": "Samoan Tala",
+    "description": "WST"
+  },
+  {
+    "value": "SAR",
+    "label": "Saudi Riyal",
+    "description": "SAR"
+  },
+  {
+    "value": "RSD",
+    "label": "Serbian Dinar",
+    "description": "RSD"
+  },
+  {
+    "value": "SCR",
+    "label": "Seychellois Rupee",
+    "description": "SCR"
+  },
+  {
+    "value": "SLL",
+    "label": "Sierra Leonean Leone (1964–2022)",
+    "description": "SLL"
+  },
+  {
+    "value": "SGD",
+    "label": "Singapore Dollar",
+    "description": "SGD"
+  },
+  {
+    "value": "SBD",
+    "label": "Solomon Islands Dollar",
+    "description": "SBD"
+  },
+  {
+    "value": "SOS",
+    "label": "Somali Shilling",
+    "description": "SOS"
+  },
+  {
+    "value": "ZAR",
+    "label": "South African Rand",
+    "description": "ZAR"
+  },
+  {
+    "value": "KRW",
+    "label": "South Korean Won",
+    "description": "KRW"
+  },
+  {
+    "value": "SSP",
+    "label": "South Sudanese Pound",
+    "description": "SSP"
+  },
+  {
+    "value": "XDR",
+    "label": "Special Drawing Rights",
+    "description": "XDR"
+  },
+  {
+    "value": "LKR",
+    "label": "Sri Lankan Rupee",
+    "description": "LKR"
+  },
+  {
+    "value": "SHP",
+    "label": "St Helena Pound",
+    "description": "SHP"
+  },
+  {
+    "value": "XSU",
+    "label": "Sucre",
+    "description": "XSU"
+  },
+  {
+    "value": "SDG",
+    "label": "Sudanese Pound",
+    "description": "SDG"
+  },
+  {
+    "value": "SRD",
+    "label": "Suriname Dollar",
+    "description": "SRD"
+  },
+  {
+    "value": "SZL",
+    "label": "Swazi Lilangeni",
+    "description": "SZL"
+  },
+  {
+    "value": "SEK",
+    "label": "Swedish Krona",
+    "description": "SEK"
+  },
+  {
+    "value": "CHF",
+    "label": "Swiss Franc",
+    "description": "CHF"
+  },
+  {
+    "value": "SYP",
+    "label": "Syrian Pound",
+    "description": "SYP"
+  },
+  {
+    "value": "STN",
+    "label": "São Tomé & Príncipe Dobra",
+    "description": "STN"
+  },
+  {
+    "value": "TJS",
+    "label": "Tajikistani Somoni",
+    "description": "TJS"
+  },
+  {
+    "value": "TZS",
+    "label": "Tanzanian Shilling",
+    "description": "TZS"
+  },
+  {
+    "value": "THB",
+    "label": "Thai Baht",
+    "description": "THB"
+  },
+  {
+    "value": "TOP",
+    "label": "Tongan Paʻanga",
+    "description": "TOP"
+  },
+  {
+    "value": "TTD",
+    "label": "Trinidad & Tobago Dollar",
+    "description": "TTD"
+  },
+  {
+    "value": "TND",
+    "label": "Tunisian Dinar",
+    "description": "TND"
+  },
+  {
+    "value": "TRY",
+    "label": "Turkish Lira",
+    "description": "TRY"
+  },
+  {
+    "value": "TMT",
+    "label": "Turkmenistani Manat",
+    "description": "TMT"
+  },
+  {
+    "value": "USD",
+    "label": "US Dollar",
+    "description": "USD"
+  },
+  {
+    "value": "UGX",
+    "label": "Ugandan Shilling",
+    "description": "UGX"
+  },
+  {
+    "value": "UAH",
+    "label": "Ukrainian Hryvnia",
+    "description": "UAH"
+  },
+  {
+    "value": "AED",
+    "label": "United Arab Emirates Dirham",
+    "description": "AED"
+  },
+  {
+    "value": "UZS",
+    "label": "Uzbekistani Som",
+    "description": "UZS"
+  },
+  {
+    "value": "VUV",
+    "label": "Vanuatu Vatu",
+    "description": "VUV"
+  },
+  {
+    "value": "VES",
+    "label": "Venezuelan bolívar",
+    "description": "VES"
+  },
+  {
+    "value": "VND",
+    "label": "Vietnamese Dong",
+    "description": "VND"
+  },
+  {
+    "value": "XOF",
+    "label": "West African CFA Franc",
+    "description": "XOF"
+  },
+  {
+    "value": "YER",
+    "label": "Yemeni Rial",
+    "description": "YER"
+  },
+  {
+    "value": "ZMW",
+    "label": "Zambian Kwacha",
+    "description": "ZMW"
+  },
+  {
+    "value": "ZWL",
+    "label": "Zimbabwean Dollar (2009)",
+    "description": "ZWL"
+  }
+]

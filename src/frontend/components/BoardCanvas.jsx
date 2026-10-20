@@ -1,31 +1,27 @@
-import  { useEffect, useMemo, useState } from 'react';
+import DrawingEraser from './DrawingEraser.jsx';
+import DrawingSelection from './DrawingSelection.jsx';
+import  { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import BoardItem from './BoardItem.jsx';
-import { strokePointsString } from '../lib/strokes.js';
+import DrawingStroke from './DrawingStroke.jsx';
+import { ItemPresentationRegistryContext } from '../features/items/ItemPresentationActionsContext.js';
 import { buildItemIndex } from '../../shared/domain/boardItems.js';
+import { getArrowBounds } from '../features/canvas/canvasBounds.js';
+import { getItemDimensions as getSavedItemDimensions } from '../../shared/domain/itemGeometry.js';
+import { EMPTY_CONTENT_COUNTS } from '../../shared/domain/contentCounts.js';
+import { getPresentationFocusSourceId, getPresentationHiddenItemIds } from '../features/presentation/presentationVisibility.js';
+import { useInterfaceScale } from '../hooks/useInterfaceSize.js';
+import { getDragMotionMode, useDragVisualMotion } from '../features/canvas/useDragVisualMotion.js';
+
+const PresentationFocusLayer = lazy(() => import('../features/presentation/PresentationFocusLayer.jsx'));
 
 // Stable empty map so non-arrow items get an unchanging lookup prop and
 // their React.memo comparison holds during drags.
 const EMPTY_ITEM_MAP = new Map();
 
-const arrowIntersectsRect = (arrow, itemById, rect, gridSize) => {
-  const startItem = itemById.get(arrow.data.startId);
-  const endItem = itemById.get(arrow.data.endId);
-  const start = startItem
-    ? { x: startItem.x + (startItem.data.width || gridSize * 5) / 2, y: startItem.y + (startItem.data.height || gridSize * 5) / 2 }
-    : arrow.data.startPoint;
-  const end = endItem
-    ? { x: endItem.x + (endItem.data.width || gridSize * 5) / 2, y: endItem.y + (endItem.data.height || gridSize * 5) / 2 }
-    : arrow.data.endPoint;
-  if (!start || !end) return false;
-  const control = {
-    x: (start.x + end.x) / 2 + (arrow.data.cpOffset?.x || 0),
-    y: (start.y + end.y) / 2 + (arrow.data.cpOffset?.y || 0)
-  };
-  const minX = Math.min(start.x, end.x, control.x);
-  const maxX = Math.max(start.x, end.x, control.x);
-  const minY = Math.min(start.y, end.y, control.y);
-  const maxY = Math.max(start.y, end.y, control.y);
-  return !(minX > rect.maxX || maxX < rect.minX || minY > rect.maxY || maxY < rect.minY);
+const arrowIntersectsRect = (arrow, itemById, rect, gridSize, getItemDimensions) => {
+  const bounds = getArrowBounds(arrow, itemById, gridSize, getItemDimensions);
+  if (!bounds) return false;
+  return !(bounds.minX > rect.maxX || bounds.maxX < rect.minX || bounds.minY > rect.maxY || bounds.maxY < rect.minY);
 };
 
 // The pannable/zoomable board surface: grid background, the item layer (with
@@ -35,17 +31,32 @@ export default function BoardCanvas({
   boardRef,
   transform,
   items,
+  presentationItems = null,
+  previewItems = null,
+  itemPresentationScope,
+  use24HourTime = false,
+  tableLocale,
+  currencyDefault = 'USD',
+  titleTodoLists = true,
+  deleteCompletedTasks = true,
+  doubleClickNotes = true,
+  dragEffects3d = true,
   gridSize,
   gridStyle,
   boardBackgroundColor,
   cursorMode,
   selectedIdSet,
   nestedSelection,
+  columnDisplay,
   editingItemId,
   dropTargetColumnId,
+  dropTargetBoardItemId = null,
   draggedIds,
+  dragPointerType = null,
+  dragMovementX = 0,
+  dragMovementY = 0,
   drawingMode,
-  brushSettings,
+  onEraseDrawingStrokes,
   adapt,
   theme,
   childCounts,
@@ -54,15 +65,20 @@ export default function BoardCanvas({
   liveStrokeRef,
   onWheel,
   onPointerDown,
+  onPointerDownCapture,
+  onClickCapture,
+  onDoubleClickCapture,
   onPointerMove,
   onPointerUp,
   onPointerLeave,
+  onDragEnter,
   onDragOver,
   onDragLeave,
   onDrop,
   onDoubleClick,
   onContextMenu,
   onItemPointerDown,
+  onDeleteItem,
   onShowContextMenu,
   onShowCardContextMenu,
   setNestedSelection,
@@ -70,6 +86,7 @@ export default function BoardCanvas({
   setDrawingMode,
   updateItemData,
   openBoard,
+  onBoardReferenceGesture,
   onResizeStart,
   onLinkStart,
   onCardDragStart,
@@ -77,45 +94,54 @@ export default function BoardCanvas({
   onArrowAnchorStart,
   onArrowMoveStart,
   readOnly = false,
-  presence = {}
+  getItemDimensions = getSavedItemDimensions,
+  resizeContext,
+  beginContentInteraction,
+  endContentInteraction,
+  reportItemSize,
+  geometryVersion = 0,
+  hasCurrentMeasurement = (item) => { void item; return true; },
+  presence = {},
+  attachments = {},
+  commentActions,
+  attachmentBasePath = '',
+  getFileDownloadUrl = undefined,
+  onOpenFilePreview,
+  presentationActive = false,
+  presentationSettings = /** @type {{focusSelected?: boolean, hideComments?: boolean}} */ ({}),
+  presentationFocusItem = null,
+  onFocusPresentationItem,
+  onClearPresentationFocus
 }) {
-  // --- BACKGROUND GRID ---
-  const backgroundSize = gridSize * transform.scale;
-  const bgOffsetX = transform.x - backgroundSize / 2;
-  const bgOffsetY = transform.y - backgroundSize / 2;
-
-  const gridBackgroundImage = useMemo(() => {
-    // Adaptive grid dot color — uses the CSS variable so it flips with the theme
-    const gridDotColor = 'var(--mila-grid-dot-color)';
-    if (gridStyle === 'dots') {
-      const dotSize = Math.max(1, 1.15 * transform.scale);
-      return `radial-gradient(circle, ${gridDotColor} ${dotSize}px, transparent ${dotSize}px)`;
-    }
-    if (gridStyle === 'lines') {
-      return `
-        linear-gradient(to right, ${gridDotColor} 1px, transparent 1px),
-        linear-gradient(to bottom, ${gridDotColor} 1px, transparent 1px)
-      `;
-    }
-    return 'none';
-  }, [gridStyle, transform.scale]);
-
+  const interfaceScale = useInterfaceScale();
+  const isPreview = Array.isArray(previewItems);
+  const sourceItems = isPreview ? previewItems : items;
+  const canonicalPresentationItems = Array.isArray(presentationItems) ? presentationItems : sourceItems;
+  const hiddenItemIds = useMemo(() => getPresentationHiddenItemIds(canonicalPresentationItems, !isPreview && presentationActive, presentationSettings), [canonicalPresentationItems, isPreview, presentationActive, presentationSettings]);
+  const focusSourceId = getPresentationFocusSourceId(canonicalPresentationItems, !isPreview && presentationActive, presentationSettings, presentationFocusItem, hiddenItemIds);
+  const focusKey = focusSourceId && presentationFocusItem?.item?.id
+    ? `${presentationFocusItem.containerId || ''}\u0000${presentationFocusItem.item.id}`
+    : null;
+  const visibleItems = useMemo(() => hiddenItemIds.size || focusSourceId
+    ? sourceItems.filter(item => !hiddenItemIds.has(item.id) && item.id !== focusSourceId)
+    : sourceItems, [focusSourceId, hiddenItemIds, sourceItems]);
   // Zoom needs a non-passive wheel listener (preventDefault), so it's attached
   // manually here, where the board element is guaranteed to be mounted,
   // instead of through React's onWheel.
   useEffect(() => {
     const boardEl = boardRef.current;
     if (!boardEl) return;
+    const wheelHandler = isPreview ? (event) => event.preventDefault() : onWheel;
     const preventMiddleScroll = (e) => {
       if (e.button === 1) e.preventDefault();
     };
     boardEl.addEventListener('mousedown', preventMiddleScroll);
-    boardEl.addEventListener('wheel', onWheel, { passive: false });
+    boardEl.addEventListener('wheel', wheelHandler, { passive: false });
     return () => {
       boardEl.removeEventListener('mousedown', preventMiddleScroll);
-      boardEl.removeEventListener('wheel', onWheel);
+      boardEl.removeEventListener('wheel', wheelHandler);
     };
-  }, [boardRef, onWheel]);
+  }, [boardRef, isPreview, onWheel]);
 
   // --- VIEWPORT CULLING ---
   const [viewport, setViewport] = useState(null);
@@ -150,63 +176,247 @@ export default function BoardCanvas({
 
   // Arrows resolve both endpoints on every render. Index once so that work is
   // O(items + arrows), rather than scanning every item for every arrow.
-  const itemById = useMemo(() => buildItemIndex(items), [items]);
+  // Keep the canonical index for arrows even when comments are hidden from the
+  // presentation render. Their endpoint data remains valid and unchanged.
+  const itemById = useMemo(() => buildItemIndex(sourceItems), [sourceItems]);
 
-  const renderItem = (item) => (
+  const previewTransform = useMemo(() => {
+    if (!isPreview || !viewport || visibleItems.length === 0) return transform;
+    const bounds = visibleItems.reduce((result, item) => {
+      const { width, height } = getItemDimensions(item, gridSize * 5);
+      result.left = Math.min(result.left, item.x);
+      result.top = Math.min(result.top, item.y);
+      result.right = Math.max(result.right, item.x + width);
+      result.bottom = Math.max(result.bottom, item.y + height);
+      return result;
+    }, { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+    const contentWidth = Math.max(1, bounds.right - bounds.left);
+    const contentHeight = Math.max(1, bounds.bottom - bounds.top);
+    // Keep clear space for the chooser at the lower right. The transform is
+    // local to this preview and never changes the saved board viewport.
+    const chooserSpace = viewport.w >= 560 ? 280 : 0;
+    const areaWidth = Math.max(160, viewport.w - chooserSpace - 48);
+    const areaHeight = Math.max(160, viewport.h - 64);
+    const scale = Math.min(interfaceScale, areaWidth / contentWidth, areaHeight / contentHeight);
+    return {
+      scale,
+      x: (areaWidth - contentWidth * scale) / 2 - bounds.left * scale,
+      y: (areaHeight - contentHeight * scale) / 2 - bounds.top * scale
+    };
+  }, [getItemDimensions, gridSize, interfaceScale, isPreview, transform, viewport, visibleItems]);
+  const activeTransform = isPreview ? previewTransform : transform;
+  const dragVisualRef = useRef(null);
+  const draggedVisibleItems = useMemo(() => !isPreview && draggedIds
+    ? visibleItems.filter(item => draggedIds.has(item.id))
+    : [], [draggedIds, isPreview, visibleItems]);
+  const dragMotionMode = getDragMotionMode(draggedVisibleItems, dragEffects3d);
+  const dragAnchorDimensions = draggedVisibleItems.length === 1
+    ? getItemDimensions(draggedVisibleItems[0], gridSize * 5)
+    : null;
+  const dragWidth = Number.isFinite(dragAnchorDimensions?.width) && dragAnchorDimensions.width > 0
+    ? dragAnchorDimensions.width
+    : 0;
+  const dragHeight = Number.isFinite(dragAnchorDimensions?.height) && dragAnchorDimensions.height > 0
+    ? dragAnchorDimensions.height
+    : 0;
+  const maxDragDimension = Math.max(dragWidth, dragHeight);
+  // Item dimensions are in unscaled board units. The native size threshold
+  // has no confirmed unit mapping, so this is an explicit local inference.
+  useDragVisualMotion({
+    elementRef: dragVisualRef,
+    items: draggedVisibleItems,
+    scale: activeTransform.scale,
+    cameraX: activeTransform.x,
+    cameraY: activeTransform.y,
+    mode: dragMotionMode,
+    maxDimension: maxDragDimension,
+    movementX: dragMovementX,
+    movementY: dragMovementY,
+    isTouch: dragPointerType === 'touch'
+  });
+
+  // Keep the board grid aligned with whichever transform draws the items.
+  const backgroundSize = gridSize * activeTransform.scale;
+  const bgOffsetX = activeTransform.x - backgroundSize / 2;
+  const bgOffsetY = activeTransform.y - backgroundSize / 2;
+  const gridBackgroundImage = useMemo(() => {
+    const gridDotColor = 'var(--mila-grid-dot-color)';
+    if (gridStyle === 'dots') {
+      const dotSize = Math.max(1, 1.15 * activeTransform.scale);
+      return `radial-gradient(circle, ${gridDotColor} ${dotSize}px, transparent ${dotSize}px)`;
+    }
+    if (gridStyle === 'lines') {
+      return `
+        linear-gradient(to right, ${gridDotColor} 1px, transparent 1px),
+        linear-gradient(to bottom, ${gridDotColor} 1px, transparent 1px)
+      `;
+    }
+    return 'none';
+  }, [activeTransform.scale, gridStyle]);
+
+  const getEditingCardId = item => {
+    if (isPreview || !editingItemId || item.type !== 'column') return null;
+    return (Array.isArray(item.data?.cards) ? item.data.cards : []).some(card => card.id === editingItemId)
+      ? editingItemId
+      : null;
+  };
+
+  const renderItem = (item, focusOptions = {}) => (
     <BoardItem
       key={item.id}
       item={item}
-      isSelected={selectedIdSet.has(item.id)}
-      isEditing={editingItemId === item.id}
-      isDropTarget={dropTargetColumnId === item.id}
-      isBeingDragged={draggedIds ? draggedIds.has(item.id) : false}
-      isOverValidDropTarget={Boolean(dropTargetColumnId)}
-      isDrawingActive={Boolean(drawingMode)}
-      drawingItemId={drawingMode?.itemId ?? null}
-      drawingMode={drawingMode}
+      itemPresentationScope={itemPresentationScope}
+      use24HourTime={use24HourTime}
+      tableLocale={tableLocale}
+      currencyDefault={currencyDefault}
+      titleTodoLists={titleTodoLists}
+      deleteCompletedTasks={deleteCompletedTasks}
+      doubleClickNotes={doubleClickNotes}
+      dragEffects3d={dragEffects3d}
+      draggedItemCount={draggedIds?.size || 0}
+      dragMotionMode={dragMotionMode}
+      isSelected={!isPreview && selectedIdSet.has(item.id)}
+      isEditing={!isPreview && editingItemId === item.id}
+      editingCardId={getEditingCardId(item)}
+      isDropTarget={!isPreview && !focusOptions.isPresentationFocus && (dropTargetColumnId === item.id || dropTargetBoardItemId === item.id)}
+      dropTargetBoardItemId={!isPreview && !focusOptions.isPresentationFocus ? dropTargetBoardItemId : null}
+      isBeingDragged={!isPreview && !focusOptions.isPresentationFocus && draggedIds ? draggedIds.has(item.id) : false}
+      isOverValidDropTarget={!isPreview && !focusOptions.isPresentationFocus && Boolean(dropTargetColumnId)}
+      isDrawingActive={!isPreview && !focusOptions.isPresentationFocus && Boolean(drawingMode)}
+      drawingItemId={!isPreview && !focusOptions.isPresentationFocus ? drawingMode?.itemId ?? null : null}
+      drawingMode={isPreview || focusOptions.isPresentationFocus ? null : drawingMode}
       theme={theme}
-      childCount={childCounts[item.id] || 0}
+      childCount={childCounts[item.id] || EMPTY_CONTENT_COUNTS}
       childCounts={childCounts}
       boardRef={boardRef}
-      transform={transform}
+      transform={activeTransform}
+      resizeContext={resizeContext}
+      interfaceScale={interfaceScale}
+      beginContentInteraction={beginContentInteraction}
+      endContentInteraction={endContentInteraction}
+      geometryVersion={item.type === 'arrow' ? geometryVersion : 0}
+      getItemDimensions={getItemDimensions}
+      reportItemSize={reportItemSize}
+      attachments={attachments}
+      commentActions={commentActions}
+      attachmentBasePath={attachmentBasePath}
+      getFileDownloadUrl={getFileDownloadUrl}
+      onOpenFilePreview={onOpenFilePreview}
+      isPreview={isPreview}
+      presentationActive={!isPreview && presentationActive}
+      presentationFocusEnabled={!isPreview && !focusOptions.isPresentationFocus && presentationActive && presentationSettings?.focusSelected !== false}
+      presentationHideComments={!isPreview && presentationActive && presentationSettings?.hideComments === true}
+      onFocusPresentationItem={onFocusPresentationItem}
+      presentationContainerId={focusOptions.containerId ?? null}
+      isPresentationFocus={focusOptions.isPresentationFocus === true}
+      focusNestedCardId={focusOptions.focusNestedCardId ?? null}
+      presentationUnsorted={focusOptions.presentationUnsorted === true}
       onShowCardContextMenu={onShowCardContextMenu}
       setNestedSelection={setNestedSelection}
       nestedSelection={nestedSelection}
+      columnDisplay={columnDisplay}
       itemById={item.type === 'arrow' ? itemById : EMPTY_ITEM_MAP}
-      onItemPointerDown={onItemPointerDown}
-      onShowContextMenu={onShowContextMenu}
+      onItemPointerDown={isPreview || focusOptions.isPresentationFocus ? undefined : onItemPointerDown}
+      onDeleteItem={isPreview || focusOptions.isPresentationFocus ? undefined : onDeleteItem}
+      onShowContextMenu={isPreview || focusOptions.isPresentationFocus ? undefined : onShowContextMenu}
       setEditingItem={setEditingItem}
       setDrawingMode={setDrawingMode}
       updateItemData={updateItemData}
       openBoard={openBoard}
-      onResizeStart={onResizeStart}
-      onLinkStart={onLinkStart}
-      onCardDragStart={onCardDragStart}
-      onArrowCurveStart={onArrowCurveStart}
-      onArrowAnchorStart={onArrowAnchorStart}
-      onArrowMoveStart={onArrowMoveStart}
+      onBoardReferenceGesture={onBoardReferenceGesture}
+      onResizeStart={focusOptions.isPresentationFocus ? undefined : onResizeStart}
+      onLinkStart={focusOptions.isPresentationFocus ? undefined : onLinkStart}
+      onCardDragStart={focusOptions.isPresentationFocus ? undefined : onCardDragStart}
+      onArrowCurveStart={focusOptions.isPresentationFocus ? undefined : onArrowCurveStart}
+      onArrowAnchorStart={focusOptions.isPresentationFocus ? undefined : onArrowAnchorStart}
+      onArrowMoveStart={focusOptions.isPresentationFocus ? undefined : onArrowMoveStart}
       readOnly={readOnly}
     />
   );
 
+  // The validated focus target is resolved from canonical items. This also
+  // covers Unsorted items, which are not part of the canvas item list.
+  const focusDescriptor = focusSourceId ? presentationFocusItem : null;
+  let focusItem = focusDescriptor?.item || null;
+  let focusOptions = {};
+  let focusDimensions = focusItem ? getItemDimensions(focusItem, gridSize * 5) : null;
+  if (focusDescriptor?.containerId) {
+    const focusContainer = canonicalPresentationItems.find(item => item.id === focusDescriptor.containerId && item.type === 'column') || null;
+    const nestedCard = focusContainer?.data?.cards?.find(card => card.id === focusItem.id) || null;
+    if (!nestedCard || nestedCard.type === 'comment' && hiddenItemIds.has(nestedCard.id)) {
+      focusItem = null;
+      focusDimensions = null;
+    } else {
+      const containerDimensions = getItemDimensions(focusContainer, gridSize * 5);
+      const nestedWidth = Math.max(1, containerDimensions.width - 16);
+      const nestedData = { ...(nestedCard.data || {}), width: nestedWidth };
+      if (nestedCard.type === 'comment' && nestedData.collapsed === true) nestedData.collapsed = false;
+      focusItem = { ...nestedCard, x: 0, y: 0, data: nestedData };
+      focusOptions = {
+        parentItem: {
+          ...focusContainer,
+          x: 0,
+          y: 0,
+          data: { ...(focusContainer.data || {}), height: focusDimensions.height }
+        },
+        focusNestedCardId: nestedCard.id,
+        containerId: focusContainer.id,
+        presentationUnsorted: focusContainer.section === 'unsorted' || focusItem.section === 'unsorted'
+      };
+      focusDimensions = { ...focusDimensions, width: containerDimensions.width };
+    }
+  } else if (focusItem?.type === 'comment' && focusItem.data?.collapsed === true) {
+    focusItem = { ...focusItem, data: { ...focusItem.data, collapsed: false } };
+    focusDimensions = getItemDimensions(focusItem, gridSize * 5);
+  }
+  const focusLoadingOverlay = focusKey ? (
+    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/[0.56]" role="status" aria-live="polite" aria-busy="true">
+      <span className="rounded bg-black/60 px-3 py-2 text-sm text-white">Opening focused item…</span>
+    </div>
+  ) : null;
+  const focusRenderItem = focusKey && focusItem && focusDimensions ? (
+    <Suspense fallback={focusLoadingOverlay}>
+      <PresentationFocusLayer
+        item={focusItem}
+        dimensions={focusDimensions}
+        restoreFocusTarget={{ itemId: focusDescriptor.item.id, containerId: focusDescriptor.containerId || null }}
+        onClose={onClearPresentationFocus}
+        renderItem={() => renderItem(focusOptions.parentItem || focusItem, {
+          isPresentationFocus: true,
+          focusNestedCardId: focusOptions.focusNestedCardId,
+          containerId: focusOptions.containerId,
+          presentationUnsorted: focusOptions.presentationUnsorted
+        })}
+      />
+    </Suspense>
+  ) : null;
+
   return (
     <div
       ref={boardRef}
+      data-board-surface
+      data-geometry-version={geometryVersion}
+      tabIndex={-1}
       className="flex-1 relative overflow-hidden"
-      style={{ cursor: drawingMode ? 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerLeave={onPointerLeave || onPointerUp}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-      onDoubleClick={onDoubleClick}
-      onContextMenu={onContextMenu}
+      style={{ cursor: drawingMode ? drawingMode.tool === 'select' ? 'default' : 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
+      onPointerDown={isPreview || focusKey ? undefined : onPointerDown}
+      onPointerDownCapture={isPreview || focusKey ? undefined : onPointerDownCapture}
+      onClickCapture={isPreview || focusKey ? undefined : onClickCapture}
+      onDoubleClickCapture={isPreview || focusKey ? undefined : onDoubleClickCapture}
+      onPointerMove={isPreview || focusKey ? undefined : onPointerMove}
+      onPointerUp={isPreview || focusKey ? undefined : onPointerUp}
+      onPointerLeave={isPreview || focusKey ? undefined : (onPointerLeave || onPointerUp)}
+      onDragEnter={isPreview || focusKey ? undefined : onDragEnter}
+      onDragOver={isPreview || focusKey ? undefined : onDragOver}
+      onDragLeave={isPreview || focusKey ? undefined : onDragLeave}
+      onDrop={isPreview || focusKey ? undefined : onDrop}
+      onDoubleClick={isPreview || focusKey ? undefined : onDoubleClick}
+      onContextMenu={isPreview || focusKey ? undefined : onContextMenu}
     >
       {/* Infinite Grid Background */}
       <div
         className="absolute inset-0 pointer-events-none"
+        inert={focusKey ? true : undefined}
         style={{
           backgroundImage: gridBackgroundImage,
           backgroundSize: `${backgroundSize}px ${backgroundSize}px`,
@@ -215,65 +425,74 @@ export default function BoardCanvas({
       />
       {/* Transform Container - Base Board Items Layer */}
       <div
-        className="absolute top-0 left-0 transform-origin-top-left"
-        style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
+        className="mila-world-content absolute top-0 left-0 transform-origin-top-left"
+        inert={focusKey ? true : undefined}
+        style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
       >
-        {items.map(item => {
+      {visibleItems.map(item => {
           // Actively dragged items render in the elevated drag layer below
-          if (draggedIds?.has(item.id)) return null;
+          if (!isPreview && draggedIds?.has(item.id)) return null;
 
           // Cull items fully outside the padded viewport. Arrows stay: their
           // extent depends on their endpoints, not their own x/y. The item
           // being edited stays so its focused input never unmounts.
-          if (cullRect && item.type !== 'arrow' && item.id !== editingItemId) {
-            const w = item.data.width || gridSize * 5;
-            const h = item.data.height || gridSize * 5;
-            if (item.x > cullRect.maxX || item.x + w < cullRect.minX || item.y > cullRect.maxY || item.y + h < cullRect.minY) {
+          if (!isPreview && cullRect && item.type !== 'arrow' && item.id !== editingItemId && !getEditingCardId(item)) {
+            const shouldKeepUntilMeasured = !hasCurrentMeasurement(item);
+            const { width: w, height: h } = getItemDimensions(item, gridSize * 5);
+            if (!shouldKeepUntilMeasured && (item.x > cullRect.maxX || item.x + w < cullRect.minX || item.y > cullRect.maxY || item.y + h < cullRect.minY)) {
               return null;
             }
           }
-          if (cullRect && item.type === 'arrow' && !arrowIntersectsRect(item, itemById, cullRect, gridSize)) return null;
+          if (!isPreview && cullRect && item.type === 'arrow' && !arrowIntersectsRect(item, itemById, cullRect, gridSize, getItemDimensions)) return null;
 
-          return renderItem(item);
+          const rendered = renderItem(item);
+          return isPreview ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider> : rendered;
         })}
-        {Object.entries(presence).flatMap(([userId, state]) => (Array.isArray(state?.selection) ? state.selection : []).map((id) => {
+      {!isPreview && Object.entries(presence).flatMap(([userId, state]) => (Array.isArray(state?.selection) ? state.selection : []).map((id) => {
+          if (hiddenItemIds.has(id)) return null;
           const item = itemById.get(id);
           if (!item) return null;
-          return <div key={`${userId}-${id}`} className="pointer-events-none absolute rounded border-2 border-violet-400/70" style={{ left: item.x - 3, top: item.y - 3, width: (item.data?.width || gridSize * 5) + 6, height: (item.data?.height || gridSize * 5) + 6 }} />;
+          const { width, height } = getItemDimensions(item, gridSize * 5);
+          return <div key={`${userId}-${id}`} className="pointer-events-none absolute rounded border-2 border-violet-400/70" style={{ left: item.x - 3, top: item.y - 3, width: width + 6, height: height + 6 }} />;
         }))}
       </div>
-      {Object.entries(presence).map(([userId, state]) => state?.cursor && (
-        <div key={userId} className="pointer-events-none absolute z-20" style={{ left: transform.x + state.cursor.x * transform.scale, top: transform.y + state.cursor.y * transform.scale }}>
-          <div className="h-3 w-3 rotate-[-20deg] border-l-2 border-t-2 border-violet-400" />
-          <span className="ml-2 rounded bg-violet-500 px-1.5 py-0.5 text-[10px] text-white shadow">{state.name || userId.slice(0, 8)}</span>
-        </div>
-      ))}
+      {!isPreview && <div inert={focusKey ? true : undefined}>
+        {Object.entries(presence).map(([userId, state]) => state?.cursor && (
+          <div key={userId} className="pointer-events-none absolute z-20" style={{ left: transform.x + state.cursor.x * transform.scale, top: transform.y + state.cursor.y * transform.scale }}>
+            <div className="h-3 w-3 rotate-[-20deg] border-l-2 border-t-2 border-violet-400" />
+            <span className="ml-2 rounded bg-violet-500 px-1.5 py-0.5 text-[10px] text-white shadow">{state.name || userId.slice(0, 8)}</span>
+          </div>
+        ))}
+      </div>}
 
       {/* Transform Container - Drag Layer. Dragged items float above the
           overlays that sit on top of the canvas (unsorted panel at z-30) so
           they visibly hover over their drop target; the transform container
           is a stacking context, so items can't escape it from within. */}
-      {draggedIds && (
+      {!isPreview && draggedIds && (
         <div
-          className="absolute top-0 left-0 transform-origin-top-left z-40"
-          style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
+          ref={dragVisualRef}
+          className="mila-world-content absolute top-0 left-0 transform-origin-top-left z-40"
+          inert={focusKey ? true : undefined}
+          style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
         >
-          {items.filter(item => draggedIds.has(item.id)).map(renderItem)}
+          {visibleItems.filter(item => draggedIds.has(item.id)).map(renderItem)}
         </div>
       )}
 
       {/* Focus Mode Washout Overlay - Sits directly over the board items */}
-      {drawingMode && (
-        <div className="absolute inset-0 bg-gray-400/20 pointer-events-none z-[45] backdrop-blur-[1.5px] transition-all duration-300" />
+      {!isPreview && drawingMode && (
+        <div inert={focusKey ? true : undefined} className="mila-drawing-washout absolute inset-0 pointer-events-none z-[45]" />
       )}
 
       {/* Transform Container - UI Elements & Active Drawing Strokes Layer */}
       <div
-        className="absolute top-0 left-0 transform-origin-top-left pointer-events-none z-50"
-        style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }}
+        className="mila-world-content absolute top-0 left-0 transform-origin-top-left pointer-events-none z-50"
+        inert={focusKey ? true : undefined}
+        style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
       >
         {/* Marquee Selection Box */}
-        {selectionBox && (
+        {!isPreview && selectionBox && (
           <div
             className="absolute border border-neutral-400/60 bg-neutral-400/10 pointer-events-none z-50"
             style={{
@@ -304,30 +523,25 @@ export default function BoardCanvas({
         </svg>
 
         {/* Drawing Mode Stroke Renderer */}
-        {drawingMode && (
+        {!isPreview && drawingMode && drawingMode.tool === 'pen' && (
           <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
             {drawingMode.strokes.map(s => (
-              <polyline
+              <DrawingStroke
                 key={s.id}
-                points={strokePointsString(s)}
-                fill="none"
-                stroke={adapt(s.color || '#334155')}
-                strokeWidth={s.size || 4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
+                stroke={s}
+                color={adapt(s.color || '#334155')}
               />
             ))}
-            <polyline
+            <path
               ref={liveStrokeRef}
-              fill="none"
-              stroke={adapt(brushSettings.color)}
-              strokeWidth={brushSettings.size}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              d=""
             />
           </svg>
         )}
       </div>
+      {!isPreview && drawingMode?.tool === 'eraser' && <DrawingEraser mode={drawingMode} onErase={onEraseDrawingStrokes} transform={activeTransform} adapt={adapt} />}
+      {!isPreview && drawingMode?.tool === 'select' && <DrawingSelection mode={drawingMode} setMode={setDrawingMode} transform={activeTransform} adapt={adapt} />}
+      {focusRenderItem || focusLoadingOverlay}
     </div>
   );
 }

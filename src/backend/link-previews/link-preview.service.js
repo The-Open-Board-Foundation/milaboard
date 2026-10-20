@@ -1,0 +1,388 @@
+import { Resolver } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import http from 'node:http';
+import https from 'node:https';
+import { checkServerIdentity } from 'node:tls';
+import ipaddr from 'ipaddr.js';
+import { parse as parseHtml } from 'parse5';
+
+const MAX_URL_LENGTH = 4096;
+const MAX_REDIRECTS = 3;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+const MAX_HEADER_BYTES = 16 * 1024;
+const TOTAL_DEADLINE_MS = 10_000;
+const DNS_TIMEOUT_MS = 2_000;
+const DEFAULT_PREVIEW_LIMIT = 30;
+const PREVIEW_WINDOW_MS = 60_000;
+const MAX_GLOBAL_ACTIVE = 8;
+const MAX_USER_ACTIVE = 2;
+const previewAttempts = new Map();
+const activeByUser = new Map();
+let activeTotal = 0;
+
+export class LinkPreviewError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = 'LinkPreviewError';
+    this.status = status;
+  }
+}
+
+const invalidUrl = () => new LinkPreviewError(400, 'Enter a public HTTP or HTTPS address.');
+const fetchFailed = () => new LinkPreviewError(422, 'This link preview could not be loaded.');
+
+const isPublicAddress = (rawAddress) => {
+  try {
+    const address = ipaddr.process(rawAddress);
+    return address.range() === 'unicast';
+  } catch {
+    return false;
+  }
+};
+
+const parsePublicUrl = (value) => {
+  if (typeof value !== 'string' || value.length < 1 || value.length > MAX_URL_LENGTH) throw invalidUrl();
+  let parsed;
+  try { parsed = new URL(value); } catch { throw invalidUrl(); }
+  if (!['http:', 'https:'].includes(parsed.protocol)
+      || parsed.username || parsed.password
+      || parsed.hostname.length < 1 || parsed.hostname.length > 253
+      || parsed.hostname.endsWith('.')
+      || parsed.hostname.includes('%')
+      || ['localhost', 'localhost.localdomain'].includes(parsed.hostname.toLowerCase())
+      || /\.(?:localhost|local|internal|test|invalid|example)$/i.test(parsed.hostname)) {
+    throw invalidUrl();
+  }
+  const expectedPort = parsed.protocol === 'https:' ? '443' : '80';
+  if (parsed.port && parsed.port !== expectedPort) throw invalidUrl();
+  if (parsed.hash) parsed.hash = '';
+  return parsed;
+};
+
+const resolvePublicAddresses = async (hostname, deadline) => {
+  const normalizedHost = hostname.startsWith('[') && hostname.endsWith(']')
+    ? hostname.slice(1, -1)
+    : hostname;
+  if (isIP(normalizedHost)) {
+    if (!isPublicAddress(normalizedHost)) throw invalidUrl();
+    return [normalizedHost];
+  }
+  if (!normalizedHost.includes('.') || normalizedHost.length > 253) throw invalidUrl();
+
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw fetchFailed();
+  const resolver = new Resolver({ timeout: Math.min(DNS_TIMEOUT_MS, remaining), tries: 1 });
+  let timer;
+  try {
+    const resolveFamily = async (method) => {
+      try { return await resolver[method](normalizedHost); }
+      catch (error) {
+        if (error?.code === 'ENODATA' || error?.code === 'ENOTFOUND') return [];
+        throw error;
+      }
+    };
+    const records = await Promise.race([
+      Promise.all([resolveFamily('resolve4'), resolveFamily('resolve6')]).then(results => results.flat()),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          resolver.cancel();
+          reject(fetchFailed());
+        }, Math.max(1, Math.min(DNS_TIMEOUT_MS, remaining)));
+      })
+    ]);
+    const addresses = [...new Set(records)];
+    if (!addresses.length || addresses.some(address => !isPublicAddress(address))) throw invalidUrl();
+    return addresses;
+  } finally {
+    clearTimeout(timer);
+    resolver.cancel();
+  }
+};
+
+const remainingTime = (deadline) => {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw fetchFailed();
+  return remaining;
+};
+
+const requestHtml = async (url, addresses, deadline) => {
+  const requestTimeout = remainingTime(deadline);
+  const transport = url.protocol === 'https:' ? https : http;
+  const host = url.hostname.startsWith('[') && url.hostname.endsWith(']')
+    ? url.hostname.slice(1, -1)
+    : url.hostname;
+  const isLiteralIp = Boolean(isIP(host));
+  const authority = url.host;
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let response;
+    let timeout;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      response?.destroy();
+      request.destroy();
+      reject(error instanceof LinkPreviewError ? error : fetchFailed());
+    };
+    const request = transport.request({
+      protocol: url.protocol,
+      // Connect to the validated address directly. The URL hostname is kept
+      // only for Host and TLS identity, so the socket cannot trigger a second
+      // DNS lookup after the public-address check.
+      hostname: addresses[0],
+      port: url.port || (url.protocol === 'https:' ? 443 : 80),
+      path: `${url.pathname || '/'}${url.search}`,
+      method: 'GET',
+      agent: false,
+      servername: isLiteralIp ? undefined : host,
+      rejectUnauthorized: true,
+      checkServerIdentity: (_servername, certificate) => checkServerIdentity(host, certificate),
+      maxHeaderSize: MAX_HEADER_BYTES,
+      headers: {
+        Host: authority,
+        Accept: 'text/html,application/xhtml+xml;q=0.9',
+        'Accept-Encoding': 'identity',
+        'User-Agent': 'Milaboard-LinkPreview/1.0',
+        Connection: 'close'
+      },
+    });
+    timeout = setTimeout(() => fail(fetchFailed()), requestTimeout);
+    request.on('error', error => {
+      clearTimeout(timeout);
+      fail(error);
+    });
+    request.on('response', (incoming) => {
+      response = incoming;
+      const status = Number(incoming.statusCode || 0);
+      if ([301, 302, 303, 307, 308].includes(status)) {
+        const location = incoming.headers.location;
+        clearTimeout(timeout);
+        settled = true;
+        incoming.destroy();
+        request.destroy();
+        resolve({ status, location: typeof location === 'string' && location.length <= MAX_URL_LENGTH ? location : null });
+        return;
+      }
+      if (status < 200 || status >= 300) return fail(fetchFailed());
+      const contentType = String(incoming.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase();
+      if (!['text/html', 'application/xhtml+xml'].includes(contentType)) return fail(fetchFailed());
+      const contentEncoding = String(incoming.headers['content-encoding'] || 'identity').toLowerCase();
+      if (contentEncoding !== 'identity') return fail(fetchFailed());
+      const contentLength = Number(incoming.headers['content-length']);
+      if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) return fail(fetchFailed());
+
+      const chunks = [];
+      let byteCount = 0;
+      incoming.on('data', (chunk) => {
+        byteCount += chunk.length;
+        if (byteCount > MAX_RESPONSE_BYTES) return fail(fetchFailed());
+        chunks.push(chunk);
+      });
+      incoming.on('end', () => {
+        if (settled) return;
+        clearTimeout(timeout);
+        settled = true;
+        resolve({ status, body: Buffer.concat(chunks, byteCount).toString('utf8') });
+      });
+      incoming.on('error', fail);
+      incoming.on('aborted', () => fail(fetchFailed()));
+    });
+    request.end();
+  });
+};
+
+const fetchHtmlDocument = async (inputUrl, deadline) => {
+  let current = parsePublicUrl(inputUrl);
+  for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
+    const addresses = await resolvePublicAddresses(current.hostname, deadline);
+    const response = await requestHtml(current, addresses, deadline);
+    if (response.body !== undefined) return { html: response.body, finalUrl: current };
+    if (redirect === MAX_REDIRECTS || !response.location) throw fetchFailed();
+    let next;
+    try { next = parsePublicUrl(new URL(response.location, current).href); }
+    catch { throw invalidUrl(); }
+    if (current.protocol === 'https:' && next.protocol !== 'https:') throw invalidUrl();
+    current = next;
+  }
+  throw fetchFailed();
+};
+
+const cleanText = (value, maxLength) => Array.from(String(value || ''), character => {
+  const codePoint = character.codePointAt(0);
+  return codePoint < 32 || codePoint === 127 ? ' ' : character;
+}).join('').replace(/\s+/g, ' ').trim().slice(0, maxLength);
+
+const getAttr = (node, name) => node.attrs?.find(attribute => attribute.name === name)?.value || '';
+
+const IGNORED_DESCRIPTION_TAGS = new Set(['script', 'style', 'noscript', 'template', 'nav', 'footer', 'header']);
+
+const isHiddenNode = (node) => {
+  if (node.attrs?.some(attribute => attribute.name === 'hidden')) return true;
+  if (getAttr(node, 'aria-hidden').trim().toLowerCase() === 'true') return true;
+  const style = getAttr(node, 'style').toLowerCase();
+  return /(?:^|;)\s*display\s*:\s*none(?:\s*!important)?\s*(?:;|$)/.test(style)
+    || /(?:^|;)\s*visibility\s*:\s*(?:hidden|collapse)(?:\s*!important)?\s*(?:;|$)/.test(style);
+};
+
+const paragraphText = (paragraph) => {
+  const stack = [{ node: paragraph, ignored: false, insideLink: false }];
+  let text = '';
+  let textOutsideLinks = '';
+  let visited = 0;
+  while (stack.length && visited < 10_000) {
+    const entry = stack.pop();
+    const node = entry.node;
+    visited += 1;
+    const tag = node.tagName || '';
+    const ignored = entry.ignored || IGNORED_DESCRIPTION_TAGS.has(tag) || isHiddenNode(node);
+    if (ignored) continue;
+    if (node.nodeName === '#text') {
+      const value = `${node.value || ''} `;
+      text += value;
+      if (!entry.insideLink) textOutsideLinks += value;
+      continue;
+    }
+    const insideLink = entry.insideLink || tag === 'a';
+    const children = node.childNodes || [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      stack.push({ node: children[index], ignored, insideLink });
+    }
+  }
+  const clean = cleanText(text, 1000);
+  const outside = cleanText(textOutsideLinks, 1000);
+  return /[\p{L}\p{N}]/u.test(outside) ? clean : '';
+};
+
+const findBodyParagraphDescription = (document) => {
+  const stack = [{ node: document, ignored: false }];
+  let visited = 0;
+  while (stack.length && visited < 30_000) {
+    const { node, ignored: inheritedIgnored } = stack.pop();
+    visited += 1;
+    const tag = node.tagName || '';
+    const ignored = inheritedIgnored || IGNORED_DESCRIPTION_TAGS.has(tag) || isHiddenNode(node);
+    if (ignored) continue;
+    if (tag === 'p') {
+      const description = paragraphText(node);
+      if (description) return description;
+      continue;
+    }
+    const children = node.childNodes || [];
+    for (let index = children.length - 1; index >= 0; index -= 1) {
+      stack.push({ node: children[index], ignored });
+    }
+  }
+  return '';
+};
+
+const parseMetadata = (html, finalUrl) => {
+  const document = parseHtml(html, { scriptingEnabled: false });
+  const meta = new Map();
+  const icons = [];
+  let documentTitle = '';
+  let baseHref = '';
+  /** @type {Array<any>} */
+  const stack = [document];
+  let visited = 0;
+  while (stack.length && visited < 30_000) {
+    const node = stack.pop();
+    visited += 1;
+    if (node.tagName === 'meta') {
+      const key = (getAttr(node, 'property') || getAttr(node, 'name') || '').toLowerCase();
+      const value = getAttr(node, 'content');
+      if (key && value && !meta.has(key)) meta.set(key, value);
+    } else if (node.tagName === 'link') {
+      const rel = getAttr(node, 'rel').toLowerCase().split(/\s+/);
+      const href = getAttr(node, 'href');
+      if (href && rel.some(value => ['icon', 'shortcut', 'apple-touch-icon'].includes(value))) icons.push(href);
+    } else if (node.tagName === 'base' && !baseHref) {
+      baseHref = getAttr(node, 'href');
+    } else if (node.tagName === 'title' && !documentTitle) {
+      documentTitle = (node.childNodes || []).map(child => child.value || '').join(' ');
+    }
+    const children = node.childNodes || [];
+    for (let index = children.length - 1; index >= 0; index -= 1) stack.push(children[index]);
+  }
+
+  let baseUrl = finalUrl;
+  if (baseHref) {
+    try { baseUrl = parsePublicUrl(new URL(baseHref, finalUrl).href); } catch { /* Use final URL if the base is invalid. */ }
+  }
+  const title = cleanText(meta.get('og:title') || meta.get('twitter:title') || documentTitle || finalUrl.hostname, 300);
+  const metadataDescription = meta.get('og:description') || meta.get('twitter:description') || meta.get('description');
+  const bodyDescription = metadataDescription ? '' : findBodyParagraphDescription(document);
+  const description = cleanText(metadataDescription || bodyDescription, 1000);
+  const siteName = cleanText(meta.get('og:site_name') || finalUrl.hostname.replace(/^www\./i, ''), 200);
+  const image = meta.get('og:image') || meta.get('og:image:url') || meta.get('twitter:image') || '';
+  const resolveAssetAgainstBase = (value) => {
+    if (!value) return '';
+    try { return new URL(value, baseUrl).href; } catch { return ''; }
+  };
+  return {
+    title,
+    description,
+    siteName,
+    image: resolveAssetAgainstBase(image),
+    icon: resolveAssetAgainstBase(icons[0])
+  };
+};
+
+// Metadata assets are returned as URLs only; they are never downloaded by this service.
+const resolveMetadataAssets = async (metadata, finalUrl, deadline) => {
+  const validateAsset = async (value) => {
+    if (typeof value !== 'string' || value.length < 1 || value.length > MAX_URL_LENGTH) return '';
+    try {
+      const candidate = parsePublicUrl(new URL(value, finalUrl).href);
+      await resolvePublicAddresses(candidate.hostname, deadline);
+      return candidate.href;
+    } catch { return ''; }
+  };
+  return {
+    ...metadata,
+    image: await validateAsset(metadata.image),
+    icon: await validateAsset(metadata.icon)
+  };
+};
+
+export const reserveLinkPreviewRequest = (userId) => {
+  const now = Date.now();
+  for (const [key, entry] of previewAttempts) {
+    if (entry.timestamps.every(timestamp => now - timestamp >= PREVIEW_WINDOW_MS)) previewAttempts.delete(key);
+  }
+  if (previewAttempts.size > 10_000 && !previewAttempts.has(userId)) previewAttempts.delete(previewAttempts.keys().next().value);
+  const entry = previewAttempts.get(userId) || { timestamps: [] };
+  entry.timestamps = entry.timestamps.filter(timestamp => now - timestamp < PREVIEW_WINDOW_MS);
+  if (entry.timestamps.length >= DEFAULT_PREVIEW_LIMIT) return false;
+  if (activeTotal >= MAX_GLOBAL_ACTIVE || (activeByUser.get(userId) || 0) >= MAX_USER_ACTIVE) return false;
+  entry.timestamps.push(now);
+  previewAttempts.set(userId, entry);
+  activeByUser.set(userId, (activeByUser.get(userId) || 0) + 1);
+  activeTotal += 1;
+  return true;
+};
+
+export const releaseLinkPreviewRequest = (userId) => {
+  const active = activeByUser.get(userId) || 0;
+  if (active <= 1) activeByUser.delete(userId);
+  else activeByUser.set(userId, active - 1);
+  activeTotal = Math.max(0, activeTotal - 1);
+};
+
+export const fetchLinkPreview = async (inputUrl) => {
+  const initialUrl = parsePublicUrl(inputUrl);
+  const deadline = Date.now() + TOTAL_DEADLINE_MS;
+  const { html, finalUrl } = await fetchHtmlDocument(initialUrl.href, deadline);
+  const metadata = parseMetadata(html, finalUrl);
+  const safeMetadata = await resolveMetadataAssets(metadata, finalUrl, deadline);
+  remainingTime(deadline);
+  return {
+    url: initialUrl.href,
+    title: safeMetadata.title || initialUrl.hostname,
+    description: safeMetadata.description,
+    image: safeMetadata.image,
+    icon: safeMetadata.icon,
+    siteName: safeMetadata.siteName || initialUrl.hostname
+  };
+};

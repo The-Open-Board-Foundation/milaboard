@@ -1,0 +1,44 @@
+import { getContentTypeCounts, EMPTY_CONTENT_COUNTS } from '../../shared/domain/contentCounts.js';
+
+const BATCH_SIZE = 400;
+
+export const getBoardReferenceMetadata = (db, boardIds, ownerUserId) => {
+  const ids = [...new Set(boardIds)].filter(id => typeof id === 'string' && id);
+  const countsByBoard = new Map();
+  const childRevisions = Object.fromEntries(ids.map(id => [id, null]));
+  for (let start = 0; start < ids.length; start += BATCH_SIZE) {
+    const batch = ids.slice(start, start + BATCH_SIZE);
+    const placeholders = batch.map(() => '?').join(',');
+    const rows = db.query(`WITH requested_boards AS (
+        SELECT id, revision, container_mode FROM boards_v2 WHERE owner_user_id = ? AND id IN (${placeholders})
+      ), content_types(board_id, type) AS (
+        SELECT i.board_id, i.type
+        FROM board_items_v2 i JOIN requested_boards b ON b.id = i.board_id
+        WHERE i.type != 'column' AND b.container_mode = 'board'
+        UNION ALL
+        SELECT i.board_id, json_extract(card.value, '$.type')
+        FROM board_items_v2 i JOIN requested_boards b ON b.id = i.board_id,
+          json_each(CASE WHEN json_valid(i.data) THEN
+            CASE WHEN json_type(i.data, '$.cards') = 'array' THEN i.data ELSE '{"cards":[]}' END
+            ELSE '{"cards":[]}' END, '$.cards') card
+        WHERE i.type = 'column' AND b.container_mode = 'board'
+      )
+      SELECT b.id AS board_id, b.revision, b.container_mode, c.type, COUNT(c.type) AS count
+      FROM requested_boards b LEFT JOIN content_types c ON c.board_id = b.id
+      GROUP BY b.id, c.type`)
+      .all(ownerUserId, ...batch);
+    for (const row of rows) {
+      childRevisions[row.board_id] = row.revision;
+      if (row.container_mode !== 'board') continue;
+      if (!countsByBoard.has(row.board_id)) countsByBoard.set(row.board_id, { ...EMPTY_CONTENT_COUNTS });
+      const boardCounts = countsByBoard.get(row.board_id);
+      const contribution = getContentTypeCounts(row.type);
+      boardCounts.boardCount += contribution.boardCount * row.count;
+      boardCounts.cardCount += contribution.cardCount * row.count;
+      boardCounts.fileCount += contribution.fileCount * row.count;
+    }
+  }
+  return { childCounts: Object.fromEntries(countsByBoard), childRevisions };
+};
+
+export const countBoardContents = (db, boardIds, ownerUserId) => getBoardReferenceMetadata(db, boardIds, ownerUserId).childCounts;

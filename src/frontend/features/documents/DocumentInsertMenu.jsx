@@ -1,0 +1,187 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives.jsx';
+import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard.js';
+import { usePopupPosition } from '../../hooks/usePopupPosition.js';
+import EmojiPicker from '../notes/EmojiPicker.jsx';
+import DocumentBoardLinkPicker from './DocumentBoardLinkPicker.jsx';
+import { getSharedBoardPath } from '../../lib/routes.js';
+import { isValidNoteBoardLinkAttrs } from '../../../shared/domain/noteContent.js';
+import { TextSelection } from '@tiptap/pm/state';
+
+function InsertMenuPanel({ triggerRef, editor, selectionRef, onClose, onOpenEmoji, onOpenBoardLink }) {
+  const menuRef = useRef(null);
+  usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-start', gap: 4 });
+
+  useLayoutEffect(() => {
+    focusFirstMenuControl(menuRef.current);
+  }, []);
+
+  useEffect(() => {
+    const outside = event => {
+      if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) return;
+      onClose(false);
+    };
+    document.addEventListener('pointerdown', outside, true);
+    return () => document.removeEventListener('pointerdown', outside, true);
+  }, [onClose, triggerRef]);
+
+  const insertDivider = useCallback(() => {
+    if (!editor?.isEditable || editor.view?.composing) return;
+    const selection = selectionRef.current;
+    const max = editor.state.doc.content.size;
+    const from = Math.min(selection?.from ?? editor.state.selection.from, max);
+    const to = Math.min(selection?.to ?? from, max);
+    editor.chain().focus().setTextSelection({ from, to }).setHorizontalRule().run();
+    onClose(false);
+    requestAnimationFrame(() => editor.commands.focus());
+  }, [editor, onClose, selectionRef]);
+
+  const insertMention = useCallback(() => {
+    if (!editor?.isEditable || editor.view?.composing) return;
+    const selection = selectionRef.current;
+    const max = editor.state.doc.content.size;
+    const from = Math.min(selection?.from ?? editor.state.selection.from, max);
+    const to = Math.min(selection?.to ?? from, max);
+    const $from = editor.state.doc.resolve(from);
+    const before = $from.parent.isTextblock
+      ? $from.parent.textBetween(0, $from.parentOffset, '\n', '\ufffc')
+      : '';
+    const hasMentionBoundary = $from.parentOffset === 0 || /[\s([{]$/u.test(before);
+    editor.chain().focus().setTextSelection({ from, to }).insertContent(`${hasMentionBoundary ? '' : ' '}@`).run();
+    onClose(false);
+    requestAnimationFrame(() => editor.commands.focus());
+  }, [editor, onClose, selectionRef]);
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <ContextMenuSurface
+      ref={menuRef}
+      id="document-insert-menu"
+      data-document-insert-menu
+      role="menu"
+      aria-label="Insert into document"
+      className="fixed w-[calc(220px*var(--mila-ui-scale))]"
+      style={{ zIndex: 120 }}
+      onKeyDown={event => handleContextMenuKeyDown(event, menuRef.current, {
+        onEscape: () => onClose(true),
+        onTab: () => onClose(true)
+      })}
+      onPointerDown={event => event.stopPropagation()}
+    >
+      <ContextMenuRow onPointerDown={event => event.preventDefault()} onClick={onOpenEmoji}>Emoji</ContextMenuRow>
+      <ContextMenuRow onPointerDown={event => event.preventDefault()} onClick={insertDivider}>Divider line</ContextMenuRow>
+      <ContextMenuRow onPointerDown={event => event.preventDefault()} onClick={onOpenBoardLink}>Link to board</ContextMenuRow>
+      <ContextMenuRow onPointerDown={event => event.preventDefault()} onClick={insertMention}>Mention</ContextMenuRow>
+    </ContextMenuSurface>, document.body
+  );
+}
+
+export default function DocumentInsertMenu({ editor, disabled = false }) {
+  const triggerRef = useRef(null);
+  const selectionRef = useRef(null);
+  const selectionEditorRef = useRef(null);
+  const selectionDocRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [emojiAnchor, setEmojiAnchor] = useState(null);
+  const [boardLinkOpen, setBoardLinkOpen] = useState(false);
+
+  const close = useCallback(focusTrigger => {
+    setOpen(false);
+    if (focusTrigger) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+  }, []);
+  const toggle = () => {
+    if (open) {
+      close(false);
+      return;
+    }
+    selectionEditorRef.current = editor;
+    selectionDocRef.current = editor?.state.doc || null;
+    selectionRef.current = editor?.state.selection ? {
+      from: editor.state.selection.from,
+      to: editor.state.selection.to
+    } : null;
+    setOpen(true);
+  };
+  const openEmoji = useCallback(() => {
+    setOpen(false);
+    setEmojiAnchor(triggerRef.current);
+    setEmojiOpen(true);
+  }, []);
+  const openBoardLink = useCallback(() => {
+    setOpen(false);
+    setBoardLinkOpen(true);
+  }, []);
+  const closeBoardLink = useCallback(() => setBoardLinkOpen(false), []);
+  const insertBoardLink = useCallback(board => {
+    const activeEditor = selectionEditorRef.current;
+    const view = activeEditor?.view;
+    if (!activeEditor || activeEditor !== editor || activeEditor.isDestroyed || !view
+        || activeEditor.state.doc !== selectionDocRef.current || !activeEditor.isEditable || view.composing || typeof board?.boardId !== 'string'
+        || typeof board?.title !== 'string') {
+      setBoardLinkOpen(false);
+      return;
+    }
+    const href = new URL(getSharedBoardPath(board.boardId), window.location.origin).href;
+    const attrs = { boardId: board.boardId, label: board.title, href };
+    if (!isValidNoteBoardLinkAttrs(attrs)) return;
+    const saved = selectionRef.current;
+    const max = activeEditor.state.doc.content.size;
+    const from = Math.min(saved?.from ?? activeEditor.state.selection.from, max);
+    const to = Math.min(saved?.to ?? from, max);
+    if (from > to) return;
+    const nodeType = activeEditor.schema.nodes.boardLink;
+    if (!nodeType) return;
+    const node = nodeType.create(attrs);
+    let transaction = activeEditor.state.tr.replaceRangeWith(from, to, node);
+    const caret = Math.min(from + node.nodeSize, transaction.doc.content.size);
+    transaction = transaction.setSelection(TextSelection.near(transaction.doc.resolve(caret), 1));
+    view.dispatch(transaction.scrollIntoView());
+    setBoardLinkOpen(false);
+    requestAnimationFrame(() => {
+      if (!activeEditor.isDestroyed && activeEditor.isEditable && !activeEditor.view?.composing) activeEditor.commands.focus();
+    });
+  }, [editor]);
+  const insertEmoji = useCallback(emoji => {
+    const view = editor?.view;
+    if (!editor || selectionEditorRef.current !== editor || editor.isDestroyed || !view || !editor.isEditable || view.composing) {
+      setEmojiOpen(false);
+      setEmojiAnchor(null);
+      return;
+    }
+    const selection = selectionRef.current;
+    const max = editor.state.doc.content.size;
+    const from = Math.min(selection?.from ?? editor.state.selection.from, max);
+    const to = Math.min(selection?.to ?? from, max);
+    const inserted = editor.chain().focus().setTextSelection({ from, to }).insertContent(emoji).run();
+    if (!inserted) return;
+    setEmojiOpen(false);
+    setEmojiAnchor(null);
+    requestAnimationFrame(() => {
+      if (!editor.isDestroyed && editor.isEditable && !editor.view?.composing) editor.commands.focus();
+    });
+  }, [editor]);
+  const closeEmoji = useCallback(() => {
+    setEmojiOpen(false);
+    setEmojiAnchor(null);
+  }, []);
+
+  return <>
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-haspopup="menu"
+      aria-expanded={open && !disabled}
+      aria-controls="document-insert-menu"
+      disabled={disabled}
+      className="rounded px-3 py-2 text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
+      onPointerDown={event => event.preventDefault()}
+      onClick={toggle}
+      onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); toggle(); } }}
+    >Insert<span aria-hidden="true" className="ml-1">⌄</span></button>
+    {open && !disabled && <InsertMenuPanel triggerRef={triggerRef} editor={editor} selectionRef={selectionRef} onClose={close} onOpenEmoji={openEmoji} onOpenBoardLink={openBoardLink} />}
+    {emojiOpen && !disabled && <EmojiPicker anchor={emojiAnchor} selectedIcon={null} ariaLabel="Insert emoji" storagePrefix="mila:document-emoji" variant="compact" onSelect={insertEmoji} onClose={closeEmoji} />}
+    {boardLinkOpen && !disabled && <DocumentBoardLinkPicker anchorRef={triggerRef} onClose={closeBoardLink} onChoose={insertBoardLink} />}
+  </>;
+}

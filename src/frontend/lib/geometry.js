@@ -1,3 +1,5 @@
+export { getDefaultItemDimensions, getItemDimensions } from '../../shared/domain/itemGeometry.js';
+
 const sqr = (value) => value * value;
 
 export const dist2 = (from, to) => sqr(from.x - to.x) + sqr(from.y - to.y);

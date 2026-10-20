@@ -1,5 +1,6 @@
 import { createId } from '../id.js';
 import { canBeColumnCard, ITEM_TYPES } from './itemTypes.js';
+import { SECTION_CANVAS, SECTION_UNSORTED, selectSectionItems } from './itemSections.js';
 
 export const keepRenderableArrows = (items) => {
   const itemIds = new Set(items.map((item) => item.id));
@@ -11,24 +12,87 @@ export const keepRenderableArrows = (items) => {
   });
 };
 
+export const keepSectionRenderableArrows = (items) => {
+  const renderableIds = new Set([
+    ...keepRenderableArrows(selectSectionItems(items, SECTION_CANVAS)).map(item => item.id),
+    ...keepRenderableArrows(selectSectionItems(items, SECTION_UNSORTED)).map(item => item.id)
+  ]);
+  return items.filter(item => item.type !== ITEM_TYPES.ARROW || renderableIds.has(item.id));
+};
+
 export const removeItems = (items, ids) => {
   const removedIds = ids instanceof Set ? ids : new Set(ids);
   return keepRenderableArrows(items.filter((item) => !removedIds.has(item.id)));
 };
 
+const cloneNestedEntity = (entity, boardIdMap) => {
+  if (!entity || typeof entity !== 'object') return entity;
+  const id = entity.id ? createId() : entity.id;
+  if (entity.id && entity.type === ITEM_TYPES.BOARD) boardIdMap.set(entity.id, id);
+  const copy = structuredClone(entity);
+  if (entity.id) copy.id = id;
+  if (copy.type === ITEM_TYPES.NOTE && copy.data) delete copy.data.syncedNote;
+  if (Array.isArray(entity.data?.cards)) {
+    copy.data.cards = entity.data.cards.map(card => cloneNestedEntity(card, boardIdMap));
+  }
+  if (Array.isArray(entity.data?.tasks)) {
+    copy.data.tasks = entity.data.tasks.map(task => cloneNestedEntity(task, boardIdMap));
+  }
+  if (Array.isArray(entity.cards)) {
+    copy.cards = entity.cards.map(card => cloneNestedEntity(card, boardIdMap));
+  }
+  if (Array.isArray(entity.tasks)) {
+    copy.tasks = entity.tasks.map(task => cloneNestedEntity(task, boardIdMap));
+  }
+  return copy;
+};
+
+const remapClonedShortcuts = (entity, boardIdMap) => {
+  if (!entity || typeof entity !== 'object') return;
+  if (entity.type === ITEM_TYPES.SHORTCUT && boardIdMap.has(entity.data?.targetBoardId)) {
+    entity.data.targetBoardId = boardIdMap.get(entity.data.targetBoardId);
+  }
+  for (const child of [...(entity.data?.cards || []), ...(entity.cards || [])]) remapClonedShortcuts(child, boardIdMap);
+};
+
+export const cloneBoardItems = (items, offset = 0) => {
+  const topLevelIdMap = new Map();
+  const boardIdMap = new Map();
+  const clones = items.map(item => {
+    const clone = cloneNestedEntity(item, boardIdMap);
+    if (item.id) topLevelIdMap.set(item.id, clone.id);
+    return { ...clone, x: typeof item.x === 'number' ? item.x + offset : item.x, y: typeof item.y === 'number' ? item.y + offset : item.y,
+      data: { ...clone.data, createdAt: Date.now() } };
+  });
+  clones.forEach(item => remapClonedShortcuts(item, boardIdMap));
+  return clones.map(item => item.type === ITEM_TYPES.ARROW ? {
+    ...item,
+    data: {
+      ...item.data,
+      startId: topLevelIdMap.get(item.data.startId) || item.data.startId,
+      endId: topLevelIdMap.get(item.data.endId) || item.data.endId,
+      startPoint: item.data.startPoint && { x: item.data.startPoint.x + offset, y: item.data.startPoint.y + offset },
+      endPoint: item.data.endPoint && { x: item.data.endPoint.x + offset, y: item.data.endPoint.y + offset }
+    }
+  } : item);
+};
+
+export const cloneColumnCard = (card) => {
+  const boardIdMap = new Map();
+  const clone = cloneNestedEntity(card, boardIdMap);
+  remapClonedShortcuts(clone, boardIdMap);
+  return clone;
+};
+
 export const duplicateItems = (items, ids, offset = 24) => {
   const selectedIds = ids instanceof Set ? ids : new Set(ids);
-  return items.filter((item) => selectedIds.has(item.id)).map((item) => ({
-    ...item,
-    id: createId(),
-    x: item.x + offset,
-    y: item.y + offset,
-    data: { ...item.data, createdAt: Date.now() }
-  }));
+  return cloneBoardItems(items.filter((item) => selectedIds.has(item.id)), offset);
 };
 
 export const moveSelectionToColumn = (items, ids, columnId) => {
   const selectedIds = ids instanceof Set ? ids : new Set(ids);
+  const destination = items.find(item => item.id === columnId && item.type === ITEM_TYPES.COLUMN);
+  if (!destination) return items;
   const cards = items.filter((item) => selectedIds.has(item.id) && canBeColumnCard(item));
   if (!cards.length) return items;
   const movedIds = new Set(cards.map((item) => item.id));
@@ -36,6 +100,7 @@ export const moveSelectionToColumn = (items, ids, columnId) => {
     const copy = { ...item };
     delete copy.x;
     delete copy.y;
+    delete copy.section;
     return copy;
   });
   return keepRenderableArrows(items
@@ -43,6 +108,27 @@ export const moveSelectionToColumn = (items, ids, columnId) => {
     .map((item) => item.id === columnId
       ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...nestedCards] } }
       : item));
+};
+
+export const groupItemsIntoColumn = (items, ids, column) => {
+  if (!column || column.type !== ITEM_TYPES.COLUMN || items.some(item => item.id === column.id)) return items;
+  const selectedIds = ids instanceof Set ? ids : new Set(ids);
+  const cards = items
+    .filter(item => selectedIds.has(item.id) && canBeColumnCard(item))
+    .sort((a, b) => (a.y - b.y) || (a.x - b.x))
+    .map(item => {
+      const card = { ...item };
+      delete card.x;
+      delete card.y;
+      delete card.section;
+      return card;
+    });
+  if (!cards.length) return items;
+  const movedIds = new Set(cards.map(card => card.id));
+  return keepRenderableArrows([
+    ...items.filter(item => !movedIds.has(item.id)),
+    { ...column, data: { ...column.data, cards: [...(column.data.cards || []), ...cards] } }
+  ]);
 };
 
 export const buildItemIndex = (items) => new Map(items.map((item) => [item.id, item]));

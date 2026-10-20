@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api.js';
 
 const HOME_CRUMB = { id: 'home', title: 'Home', color: null, icon: 'home' };
@@ -6,25 +6,33 @@ const coordinatorKey = (shared, id) => shared ? `shared:${id}` : id;
 
 // Owns the current board's server-backed state. Saves are serialized across
 // boards, so a slow, older snapshot can never overwrite a newer one.
-export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoardWillLoad, readOnly = false, shared = false, operationCoordinator }) {
-  const [currentBoardId, setCurrentBoardId] = useState(initialBoardId || 'home');
+export function useBoardData({ boardId = 'home', enabled = true, authState, onUnauthorized, onBoardWillLoad, readOnly = false, shared = false, operationCoordinator }) {
+  const currentBoardId = boardId || 'home';
   const [items, setItems] = useState([]);
   const [breadcrumbs, setBreadcrumbs] = useState([HOME_CRUMB]);
   const [childCounts, setChildCounts] = useState({});
   const [saveStatus, setSaveStatus] = useState('saved');
-  const [loadError, setLoadError] = useState(null);
+  const [loadErrorState, setLoadErrorState] = useState(null);
+  const [loadGeneration, setLoadGeneration] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
   const [accessRole, setAccessRole] = useState(shared ? null : 'owner');
+  const [serverReadOnly, setServerReadOnly] = useState(false);
+  const [trashed, setTrashed] = useState(false);
   const [loadedIdentity, setLoadedIdentity] = useState(null);
   const [realtimeAttempt, setRealtimeAttempt] = useState(0);
   const [presence, setPresence] = useState({});
 
   const hasLoadedBoardRef = useRef(false);
   const currentBoardIdRef = useRef(currentBoardId);
+  const enabledRef = useRef(enabled);
   const accessRoleRef = useRef(accessRole);
+  const canEditRef = useRef(false);
+  const serverReadOnlyRef = useRef(false);
+  const trashedRef = useRef(false);
   const loadedIdentityRef = useRef(null);
   const loadedPayloadRef = useRef(null);
   const loadGenerationRef = useRef(0);
+  const activeLoadScopeRef = useRef(null);
   const loadAbortRef = useRef(null);
   const realtimeRef = useRef(null);
   const realtimeRevisionRef = useRef(0);
@@ -36,17 +44,89 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
   const localChangeVersionRef = useRef(0);
   const coordinatorRef = useRef(operationCoordinator);
   const itemsRef = useRef(items);
+  const actorKey = authState && authState !== false
+    ? (authState.homeBoardId || authState.email || authState.username || '')
+    : '';
+  const activeLoadScope = enabled
+    ? `${actorKey}\u0000${shared ? 'shared' : 'owner'}\u0000${currentBoardId}`
+    : null;
+  const advanceLoadGeneration = useCallback(() => {
+    const next = loadGenerationRef.current + 1;
+    loadGenerationRef.current = next;
+    setLoadGeneration(next);
+    return next;
+  }, []);
+  const reportLoadError = useCallback((message, generation = loadGenerationRef.current, scope = activeLoadScope) => {
+    setLoadErrorState({ message, generation, scope });
+  }, [activeLoadScope]);
+  const loadErrorIsCurrent = Boolean(enabled && loadErrorState
+    && loadErrorState.generation === loadGeneration
+    && loadErrorState.scope === activeLoadScope);
+  const loadError = loadErrorIsCurrent ? loadErrorState.message : null;
+  const loadErrorBoardId = loadErrorIsCurrent ? currentBoardId : null;
   useEffect(() => { itemsRef.current = items; }, [items]);
   useEffect(() => { coordinatorRef.current = operationCoordinator; }, [operationCoordinator]);
-  useEffect(() => { currentBoardIdRef.current = currentBoardId; }, [currentBoardId]);
+  useLayoutEffect(() => {
+    currentBoardIdRef.current = currentBoardId;
+    enabledRef.current = enabled;
+    if (activeLoadScopeRef.current !== activeLoadScope) {
+      // Invalidate old request errors before passive effects start the next
+      // load. This also fences a retry of the same board after disable/enable.
+      advanceLoadGeneration();
+      loadAbortRef.current?.abort();
+      loadAbortRef.current = null;
+      activeLoadScopeRef.current = activeLoadScope;
+    }
+  }, [activeLoadScope, advanceLoadGeneration, currentBoardId, enabled]);
   useEffect(() => { accessRoleRef.current = accessRole; }, [accessRole]);
+  const syncCanEditRef = useCallback(() => {
+    canEditRef.current = enabledRef.current && hasLoadedBoardRef.current
+      && loadedIdentityRef.current === coordinatorKey(shared, currentBoardIdRef.current)
+      && !readOnly && !serverReadOnlyRef.current
+      && (accessRoleRef.current === 'editor' || accessRoleRef.current === 'owner');
+  }, [readOnly, shared]);
+  const updateAccess = useCallback((role, metadata = {}) => {
+    accessRoleRef.current = role;
+    setAccessRole(role);
+    if (metadata.readOnly !== undefined) {
+      serverReadOnlyRef.current = Boolean(metadata.readOnly || metadata.trashed);
+      setServerReadOnly(serverReadOnlyRef.current);
+    } else if (metadata.trashed !== undefined) {
+      serverReadOnlyRef.current = Boolean(metadata.trashed);
+      setServerReadOnly(serverReadOnlyRef.current);
+    }
+    if (metadata.trashed !== undefined) {
+      trashedRef.current = Boolean(metadata.trashed);
+      setTrashed(trashedRef.current);
+    }
+    syncCanEditRef();
+  }, [syncCanEditRef]);
   useEffect(() => {
     // Board identity and permission must reset before a new external fetch.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!enabled) {
+      advanceLoadGeneration();
+      loadAbortRef.current?.abort();
+      loadAbortRef.current = null;
+      hasLoadedBoardRef.current = false;
+      canEditRef.current = false;
+      loadedIdentityRef.current = null;
+      // Pausing board loading is a route transition. Keep coordinator data;
+      // clear only the active view state.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLoadedIdentity(null);
+      setIsLoaded(false);
+      setLoadErrorState(null);
+      return;
+    }
     setIsLoaded(false);
     setLoadedIdentity(null);
     loadedIdentityRef.current = null;
     hasLoadedBoardRef.current = false;
+    canEditRef.current = false;
+    serverReadOnlyRef.current = false;
+    trashedRef.current = false;
+    setServerReadOnly(false);
+    setTrashed(false);
     if (shared) {
       setAccessRole(null);
       accessRoleRef.current = null;
@@ -54,7 +134,7 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
       setAccessRole('owner');
       accessRoleRef.current = 'owner';
     }
-  }, [currentBoardId, shared]);
+  }, [advanceLoadGeneration, currentBoardId, enabled, shared]);
   useEffect(() => {
     // Presence is scoped to the active subscription.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -63,17 +143,18 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
     presenceQueueRef.current = null;
     clearTimeout(presenceTimerRef.current);
     presenceTimerRef.current = null;
-  }, [currentBoardId, shared]);
+  }, [currentBoardId, enabled, shared]);
 
-  const canEdit = isLoaded && loadedIdentity === coordinatorKey(shared, currentBoardId)
-    && ((!shared && !readOnly) || accessRole === 'editor' || accessRole === 'owner');
-  const canEditRef = useRef(canEdit);
+  const canEdit = enabled && isLoaded && loadedIdentity === coordinatorKey(shared, currentBoardId)
+    && !readOnly && !serverReadOnly
+    && (accessRole === 'editor' || accessRole === 'owner');
   useEffect(() => { canEditRef.current = canEdit; }, [canEdit]);
 
   useEffect(() => {
     const coordinator = coordinatorRef.current;
-    if (!coordinator?.subscribe) return undefined;
+    if (!enabled || !coordinator?.subscribe) return undefined;
     return coordinator.subscribe((event) => {
+      if (!enabledRef.current) return;
       if (event?.boardId && event.boardId !== currentBoardIdRef.current) return;
       const key = coordinatorKey(shared, currentBoardIdRef.current);
       if (!hasLoadedBoardRef.current || loadedIdentityRef.current !== key) return;
@@ -83,16 +164,13 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
           setAccessRole(null);
           accessRoleRef.current = null;
           canEditRef.current = false;
-          setLoadError('This shared board is no longer available.');
+          reportLoadError('This shared board is no longer available.');
         }
         return;
       }
       const role = shared ? current?.payload?.accessRole || null : 'owner';
-      if (shared && role !== accessRoleRef.current) {
-        setAccessRole(role);
-        accessRoleRef.current = role;
-      }
       if (current) {
+        updateAccess(role, current.payload || {});
         itemsRef.current = current.items || [];
         setItems(itemsRef.current);
         if (current.payload?.breadcrumbs) setBreadcrumbs(current.payload.breadcrumbs);
@@ -101,12 +179,12 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
       if (!canEditRef.current) return;
       setSaveStatus(coordinator.status || 'saved');
     });
-  }, [operationCoordinator, shared]);
+  }, [enabled, operationCoordinator, reportLoadError, shared, updateAccess]);
 
   // Persistent messages carry a complete, access-filtered confirmed board.
   // The coordinator decides when local pending work permits its use.
   useEffect(() => {
-    if (!authState || !isLoaded || loadedIdentity !== coordinatorKey(shared, currentBoardId)) return undefined;
+    if (!enabled || !authState || !isLoaded || loadedIdentity !== coordinatorKey(shared, currentBoardId)) return undefined;
     const boardKey = loadedIdentity;
     const coordinator = operationCoordinator;
     const boardState = coordinator?.getBoard(boardKey);
@@ -119,16 +197,14 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
     realtimeRevisionRef.current = 0;
     const generation = loadGenerationRef.current;
     let closed = false;
-    const isCurrent = () => !closed && coordinatorRef.current === coordinator
+    const isCurrent = () => enabledRef.current && !closed && coordinatorRef.current === coordinator
       && generation === loadGenerationRef.current && loadedIdentityRef.current === boardKey;
-    const setRole = (role) => {
-      accessRoleRef.current = role;
-      canEditRef.current = (role === 'owner' || role === 'editor') && !readOnly;
-      setAccessRole(role);
-      coordinator?.setBoardAccess(boardKey, role);
+    const setRole = (role, metadata = {}) => {
+      updateAccess(role, metadata);
+      coordinator?.setBoardAccess(boardKey, role, metadata);
     };
     const revoke = () => {
-      setRole(null);
+      setRole(null, { readOnly: false, trashed: false });
       hasLoadedBoardRef.current = false;
       loadedIdentityRef.current = null;
       setLoadedIdentity(null);
@@ -138,12 +214,20 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
       setBreadcrumbs([]);
       setChildCounts({});
       setPresence({});
-      setLoadError('This board is no longer available.');
+      reportLoadError('This board is no longer available.');
     };
     socket.onmessage = ({ data }) => {
       if (!isCurrent()) return;
       let message;
       try { message = JSON.parse(data); } catch { return; }
+      if (message.type === 'board.referencesChanged' && message.boardId === stableId) {
+        coordinator?.updateBoardReferenceCounts(boardKey, message.childCounts, message.childRevisions);
+        return;
+      }
+      if (message.type === 'board.referenceAccessChanged' && message.boardId === stableId && message.payload) {
+        coordinator?.applyReferenceAccessProjection(boardKey, message.payload);
+        return;
+      }
       if (message.type === 'snapshot' || message.type === 'board.operation') {
         if (message.boardId !== stableId || !Number.isSafeInteger(message.revision) || !message.payload) return;
         const revision = message.revision;
@@ -155,15 +239,15 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
           }
         } else if (revision < realtimeRevisionRef.current) return;
         realtimeRevisionRef.current = revision;
-        setRole(message.payload.accessRole || (shared ? null : 'owner'));
+        setRole(message.payload.accessRole || (shared ? null : 'owner'), message.payload);
         coordinator?.applyRemotePayload(boardKey, message.payload).catch(error => {
-          if (isCurrent()) setLoadError(error.message || 'Live update failed. Refresh the board.');
+          if (isCurrent()) reportLoadError(error.message || 'Live update failed. Refresh the board.');
         });
         return;
       }
       if (message.type === 'access.changed' && message.boardId === stableId) {
         if (!message.role) revoke();
-        else setRole(message.role);
+        else setRole(message.role, message);
         return;
       }
       if (message.type === 'presence.roster') {
@@ -215,17 +299,17 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
       if (realtimeRef.current === socket) realtimeRef.current = null;
       socket.close();
     };
-  }, [authState, currentBoardId, isLoaded, loadedIdentity, operationCoordinator, onUnauthorized, readOnly, realtimeAttempt, shared]);
+  }, [authState, currentBoardId, enabled, isLoaded, loadedIdentity, operationCoordinator, onUnauthorized, readOnly, realtimeAttempt, reportLoadError, shared, updateAccess]);
 
   const sendPresence = useCallback((payload) => {
-    if (realtimeRef.current?.readyState !== WebSocket.OPEN) return;
+    if (!enabledRef.current || realtimeRef.current?.readyState !== WebSocket.OPEN) return;
     presenceQueueRef.current = { ...presenceQueueRef.current, ...payload };
     if (presenceTimerRef.current !== null) return;
     presenceTimerRef.current = setTimeout(() => {
       presenceTimerRef.current = null;
       const next = presenceQueueRef.current;
       presenceQueueRef.current = null;
-      if (next && realtimeRef.current?.readyState === WebSocket.OPEN) {
+      if (enabledRef.current && next && realtimeRef.current?.readyState === WebSocket.OPEN) {
         presenceSentAtRef.current = Date.now();
         realtimeRef.current.send(JSON.stringify({ type: 'presence', payload: next }));
       }
@@ -233,38 +317,39 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
   }, []);
 
   const loadBoard = useCallback(async (boardId) => {
+    if (!enabledRef.current) return;
     hasLoadedBoardRef.current = false;
+    canEditRef.current = false;
     setIsLoaded(false);
+    serverReadOnlyRef.current = false;
+    trashedRef.current = false;
+    setServerReadOnly(false);
+    setTrashed(false);
 
-    const generation = ++loadGenerationRef.current;
+    const generation = advanceLoadGeneration();
     loadAbortRef.current?.abort();
     const controller = new AbortController();
     loadAbortRef.current = controller;
     setItems([]);
-    setLoadError(null);
+    setLoadErrorState(null);
 
     try {
-    if (canEditRef.current && coordinatorRef.current?.flush) {
-        await coordinatorRef.current.flush();
-        if (controller.signal.aborted || generation !== loadGenerationRef.current) return;
-      }
       const endpoint = shared ? `/api/shared-boards/${encodeURIComponent(boardId)}` : `/api/boards/${encodeURIComponent(boardId)}`;
       const payload = await api.get(endpoint, { signal: controller.signal });
-      if (generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current) return;
+      if (!enabledRef.current || generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current) return;
       const loadedItems = payload.items || [];
       loadedPayloadRef.current = payload;
       onBoardWillLoad?.();
       const role = shared ? payload.accessRole || null : 'owner';
-      setAccessRole(role);
-      accessRoleRef.current = role;
+      updateAccess(role, payload);
       const key = coordinatorKey(shared, boardId);
       coordinatorRef.current?.updateBoardMetadata?.(key, payload);
       coordinatorRef.current?.registerBoard(key, payload);
-      coordinatorRef.current?.setBoardAccess(key, role);
+      coordinatorRef.current?.setBoardAccess(key, role, payload);
       const coordinated = coordinatorRef.current?.getBoard?.(key);
       itemsRef.current = coordinated?.items || loadedItems;
       setItems(itemsRef.current);
-      setLoadError(null);
+      setLoadErrorState(null);
       setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
       setChildCounts(payload.childCounts || {});
       // The effect caused by setItems sees the exact last-saved array and is a
@@ -274,8 +359,9 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
       setLoadedIdentity(key);
       loadedIdentityRef.current = key;
       setIsLoaded(true);
+      syncCanEditRef();
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !enabledRef.current || generation !== loadGenerationRef.current) return;
       if (error instanceof ApiError && error.status === 401) {
         onUnauthorized?.();
         return;
@@ -283,8 +369,7 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
       if (shared && (error.status === 403 || error.status === 404)) {
         const key = coordinatorKey(true, boardId);
         coordinatorRef.current?.updateBoardMetadata?.(key, { accessRole: null });
-        setAccessRole(null);
-        accessRoleRef.current = null;
+        updateAccess(null, { readOnly: false, trashed: false });
         canEditRef.current = false;
         setLoadedIdentity(null);
         loadedIdentityRef.current = null;
@@ -295,45 +380,49 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
       if (local) { itemsRef.current = local.items || []; setItems(itemsRef.current); }
       else setItems([]);
       if (!local) { setBreadcrumbs([]); setChildCounts({}); }
-      setLoadError(error?.message || 'Board is no longer available.');
+      reportLoadError(error?.message || 'Board is no longer available.', generation);
       setIsLoaded(false);
     }
-    }, [onBoardWillLoad, onUnauthorized, shared]);
+    }, [advanceLoadGeneration, onBoardWillLoad, onUnauthorized, reportLoadError, shared, updateAccess, syncCanEditRef]);
 
   useEffect(() => {
-    if (!authState) return;
+    if (!enabled || !authState) return undefined;
     // Board loading is an external fetch. It must start here so navigation
     // cannot render stale content while the request is in flight.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadBoard(currentBoardId);
     return () => loadAbortRef.current?.abort();
-  }, [currentBoardId, loadBoard, authState]);
+  }, [currentBoardId, enabled, loadBoard, authState]);
 
   const coordinatedSetItems = useCallback((updater) => {
-    if (!canEditRef.current || !hasLoadedBoardRef.current
-        || loadedIdentityRef.current !== coordinatorKey(shared, currentBoardIdRef.current)) return;
+    if (!enabledRef.current || !canEditRef.current || !hasLoadedBoardRef.current
+        || coordinatorRef.current?.contentLocked
+        || loadedIdentityRef.current !== coordinatorKey(shared, currentBoardIdRef.current)) return false;
     const next = typeof updater === 'function' ? updater(itemsRef.current) : updater;
+    if (next === itemsRef.current) return false;
     itemsRef.current = next;
     localChangeVersionRef.current += 1;
     setItems(next);
     coordinatorRef.current?.observeBoard(coordinatorKey(shared, currentBoardIdRef.current), next);
+    return true;
   }, [shared]);
 
   const refreshBoard = useCallback(async () => {
+    if (!enabledRef.current) throw new Error('The board is not active. Try again.');
     const boardId = currentBoardIdRef.current;
     const generationAtEntry = loadGenerationRef.current;
     const coordinatorAtEntry = coordinatorRef.current;
     if (!hasLoadedBoardRef.current) throw new Error('The board is still loading. Try again.');
     if (canEditRef.current && coordinatorAtEntry?.flush) {
       await coordinatorAtEntry.flush();
-      if (generationAtEntry !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinatorAtEntry || !hasLoadedBoardRef.current) {
+      if (!enabledRef.current || generationAtEntry !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinatorAtEntry || !hasLoadedBoardRef.current) {
         throw new Error('The board changed while it was refreshing. Try again.');
       }
       if (coordinatorAtEntry.status !== 'saved' || coordinatorAtEntry.hasPending) {
         throw new Error(coordinatorAtEntry.error || 'Save your pending changes before refreshing.');
       }
     }
-    if (generationAtEntry !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinatorAtEntry || !hasLoadedBoardRef.current) {
+    if (!enabledRef.current || generationAtEntry !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinatorAtEntry || !hasLoadedBoardRef.current) {
       throw new Error('The board changed while it was refreshing. Try again.');
     }
     const generation = generationAtEntry;
@@ -344,6 +433,10 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
     try {
       payload = await api.get(endpoint);
     } catch (error) {
+      if (!enabledRef.current) throw new Error('The board is not active. Try again.', { cause: error });
+      if (generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinatorAtEntry) {
+        throw new Error('The board changed while it was refreshing. Try again.', { cause: error });
+      }
       if (error instanceof ApiError && error.status === 401) onUnauthorized?.();
       if (shared && (error.status === 403 || error.status === 404)) {
         const key = coordinatorKey(true, boardId);
@@ -354,11 +447,11 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
         setLoadedIdentity(null);
         loadedIdentityRef.current = null;
         setIsLoaded(false);
-        setLoadError(error.message || 'This shared board is no longer available.');
+        reportLoadError(error.message || 'This shared board is no longer available.');
       }
       throw error;
     }
-    if (generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || localVersion !== localChangeVersionRef.current) {
+    if (!enabledRef.current || generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || localVersion !== localChangeVersionRef.current) {
       throw new Error('The board changed while it was refreshing. Try again.');
     }
     if (coordinatorVersion !== undefined && (coordinatorRef.current !== coordinatorAtEntry || coordinatorVersion !== coordinatorAtEntry?.changeVersion)) {
@@ -370,23 +463,40 @@ export function useBoardData({ initialBoardId, authState, onUnauthorized, onBoar
     const loadedItems = payload.items || [];
     onBoardWillLoad?.();
     const role = shared ? payload.accessRole || null : 'owner';
-    setAccessRole(role);
-    accessRoleRef.current = role;
+    updateAccess(role, payload);
     const key = coordinatorKey(shared, boardId);
     coordinatorRef.current?.updateBoardMetadata?.(key, payload);
     coordinatorRef.current?.registerBoard(key, payload);
-    coordinatorRef.current?.setBoardAccess(key, role);
+    coordinatorRef.current?.setBoardAccess(key, role, payload);
     const coordinated = coordinatorRef.current?.getBoard?.(key);
     itemsRef.current = coordinated?.items || loadedItems;
     setItems(itemsRef.current);
-    setLoadError(null);
+    setLoadErrorState(null);
     setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
     setChildCounts(payload.childCounts || {});
     hasLoadedBoardRef.current = true;
     setLoadedIdentity(key);
     loadedIdentityRef.current = key;
     setIsLoaded(true);
-  }, [onBoardWillLoad, onUnauthorized, shared]);
+    syncCanEditRef();
+  }, [onBoardWillLoad, onUnauthorized, reportLoadError, shared, updateAccess, syncCanEditRef]);
 
-  return { currentBoardId, setCurrentBoardId, items, setItems: coordinatedSetItems, breadcrumbs, childCounts, saveStatus: operationCoordinator?.status || saveStatus, loadError, isLoaded, accessRole, canEdit, refreshBoard, presence, sendPresence };
+  return {
+    currentBoardId,
+    items: enabled ? items : [],
+    setItems: coordinatedSetItems,
+    breadcrumbs: enabled ? breadcrumbs : [HOME_CRUMB],
+    childCounts: enabled ? childCounts : {},
+    saveStatus: operationCoordinator?.status || saveStatus,
+    loadError: enabled ? loadError : null,
+    loadErrorBoardId: enabled ? loadErrorBoardId : null,
+    isLoaded: Boolean(enabled && isLoaded),
+    loadedIdentity: enabled ? loadedIdentity : null,
+    accessRole: enabled ? accessRole : null,
+    canEdit: Boolean(canEdit),
+    trashed: Boolean(enabled && trashed),
+    refreshBoard,
+    presence: enabled ? presence : {},
+    sendPresence
+  };
 }

@@ -1,0 +1,10 @@
+export const MAX_BOARD_ITEMS = 5_000;
+export const MAX_ITEM_DATA_BYTES = 256_000;
+export const MAX_BOARD_DATA_BYTES = 9 * 1024 * 1024;
+export const MAX_BOARD_REQUEST_BYTES = 10 * 1024 * 1024;
+export const MAX_OPERATIONS = 15_000;
+export const MAX_CLONE_SUBTREE_BOARDS = 100;
+export const MAX_CLONE_SUBTREE_ITEMS = 10_000;
+export const MAX_CLONE_SUBTREE_DATA_BYTES = 8 * 1024 * 1024;
+export const MAX_CLONE_SUBTREE_DEPTH = 64;
+export const MAX_OPERATION_RESULT_BYTES = 32 * 1024 * 1024;

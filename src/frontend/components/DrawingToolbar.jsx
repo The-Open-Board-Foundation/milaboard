@@ -1,66 +1,239 @@
-import { Eraser, Pen } from 'lucide-react';
+import { useCallback, useEffect, useRef } from 'react';
+import { Eraser, MousePointer2, Pen, Redo2, Undo2 } from 'lucide-react';
 
-const BRUSH_COLORS = ['#334155', '#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7'];
-const BRUSH_SIZES = [2, 4, 8, 12, 16];
+const BRUSH_COLORS = ['#334155', '#bbbec3', '#62dbc8', '#7cd651', '#d58558', '#ffd14d', '#ff8d48', '#ff5757', '#ff6ed4', '#ad6fff', '#4ebafd', '#5882f8'];
+const BRUSH_SIZES = [4, 8, 16, 32];
+
+function DrawingOptionPopover({ id, label, disabled, className = '', children, summary, open, setOpen, popoverClassName = '' }) {
+  const triggerRef = useRef(null);
+  const containerRef = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const onOutsidePointerDown = event => {
+      if (!containerRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onOutsidePointerDown, true);
+    return () => document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+  }, [open, setOpen]);
+
+  const close = (restoreFocus = false) => {
+    if (!open) return;
+    setOpen(false);
+    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+  };
+
+  return (
+    <div
+      className={`relative group flex items-center justify-center rounded cursor-pointer ${disabled ? 'opacity-50' : 'hover:bg-menu-hover'} ${className}`}
+      ref={containerRef}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) close();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          event.preventDefault();
+          event.stopPropagation();
+          close(true);
+        }
+      }}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={id}
+        className="flex items-center justify-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"
+        onClick={() => setOpen(!open)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' && !open && !disabled) {
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(true);
+            requestAnimationFrame(() => {
+              const firstOption = document.getElementById(id)?.querySelector('button:not(:disabled)');
+              if (firstOption instanceof HTMLElement) firstOption.focus();
+            });
+          }
+        }}
+      >
+        {summary}
+      </button>
+      <div className="absolute bottom-full left-0 h-4 w-full bg-transparent" />
+      <div
+        id={id}
+        role="group"
+        aria-label={label}
+        hidden={!open}
+        className={popoverClassName || "absolute bottom-[calc(100%+4px)] left-1/2 z-10 mb-1 flex -translate-x-1/2 flex-col rounded-lg border border-menu-border bg-menu shadow-xl"}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export default function DrawingToolbar({
   drawingMode,
   setDrawingMode,
   brushSettings,
+  suggestedColors = [],
   setBrushSettings,
   getAdaptiveColor,
+  canUndo = false,
+  canRedo = false,
+  hidden = false,
+  onUndo,
+  onRedo,
   onDiscard,
   onSave
 }) {
-  const penDisabled = drawingMode.tool !== 'pen' ? 'opacity-50 pointer-events-none' : '';
-  const toolButtonClass = (tool) => `p-2 rounded transition-colors ${
-    drawingMode.tool === tool
-      ? 'bg-orange-100 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400'
-      : 'hover:bg-menu-hover text-menu-text'
-  }`;
+  const customColorInput = useRef(null);
+  const pendingCustomColor = useRef(null);
+  const commitCustomColor = useCallback(() => {
+    const color = pendingCustomColor.current;
+    if (!color) return;
+    pendingCustomColor.current = null;
+    setBrushSettings(current => ({ ...current, color, previousColor: current.color }), 'color');
+    setDrawingMode(current => current ? { ...current, customColorPreview: null } : current);
+  }, [setBrushSettings, setDrawingMode]);
+  useEffect(() => {
+    for (const type of ['pointerdown', 'mousedown', 'keydown']) document.addEventListener(type, commitCustomColor, true);
+    return () => {
+      for (const type of ['pointerdown', 'mousedown', 'keydown']) document.removeEventListener(type, commitCustomColor, true);
+    };
+  }, [commitCustomColor]);
+  const weightDisabled = drawingMode.tool !== 'pen';
+  const optionsDisabled = drawingMode.tool !== 'pen' && !(drawingMode.tool === 'select' && drawingMode.selectedStrokeIds?.length);
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-menu rounded-lg shadow-xl border border-menu-border p-2 flex items-center space-x-2 z-50 pointer-events-auto select-none">
-      <button className={toolButtonClass('pen')} onClick={() => setDrawingMode({ ...drawingMode, tool: 'pen' })}>
+    <div className="mila-drawing-toolbar" data-drawing-hidden={hidden || undefined} aria-hidden={hidden || undefined} inert={hidden || undefined}>
+      <input
+        ref={customColorInput}
+        type="color"
+        aria-label="Custom drawing color"
+        tabIndex={-1}
+        className="mila-drawing-custom-color-input"
+        value={getAdaptiveColor(drawingMode.customColorPreview || brushSettings.color)}
+        onInput={event => {
+          const color = event.currentTarget.value;
+          pendingCustomColor.current = color;
+          setDrawingMode(current => current ? { ...current, customColorPreview: color } : current);
+        }}
+        onChange={() => {}}
+        onBlur={commitCustomColor}
+      />
+      <button type="button" aria-label="Pen" title="Pen (D, M, B)" aria-pressed={drawingMode.tool === 'pen'} className="mila-drawing-toolbar-icon" onClick={() => setDrawingMode({ ...drawingMode, tool: 'pen', popup: null, selectedStrokeIds: [], selectionMarquee: false })}>
         <Pen size={20} />
       </button>
 
-      <div className={`relative group flex items-center justify-center p-2 rounded hover:bg-menu-hover cursor-pointer ${penDisabled}`}>
-        <div className="w-5 h-5 rounded-full border border-menu-border shadow-inner" style={{ backgroundColor: getAdaptiveColor(brushSettings.color) }} />
-        <div className="absolute bottom-full left-0 w-full h-4 bg-transparent" />
-        <div className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col bg-menu border border-menu-border shadow-xl rounded-lg p-2 space-y-2 mb-1">
-          {BRUSH_COLORS.map(c => (
-            <button
-              key={c}
-              onClick={(e) => { e.stopPropagation(); setBrushSettings(s => ({ ...s, color: c })); }}
-              className={`w-6 h-6 rounded-full border shadow-sm transition-transform hover:scale-110 ${brushSettings.color === c ? 'ring-2 ring-blue-400 ring-offset-1 border-transparent' : 'border-menu-border'}`}
-              style={{ backgroundColor: getAdaptiveColor(c) }}
-            />
-          ))}
-        </div>
-      </div>
+      <button type="button" aria-label="Selection tool" title="Selection tool (S, V)" aria-pressed={drawingMode.tool === 'select'} className="mila-drawing-toolbar-icon" onClick={() => setDrawingMode({ ...drawingMode, tool: 'select', popup: null })}>
+        <MousePointer2 size={20} />
+      </button>
 
-      <div className={`relative group flex items-center justify-center p-2 rounded hover:bg-menu-hover cursor-pointer w-10 ${penDisabled}`}>
-        <div className="rounded-full" style={{ width: Math.min(brushSettings.size, 16), height: Math.min(brushSettings.size, 16), backgroundColor: getAdaptiveColor(brushSettings.color) }} />
-        <div className="absolute bottom-full left-0 w-full h-4 bg-transparent" />
-        <div className="absolute bottom-[calc(100%+4px)] left-1/2 -translate-x-1/2 hidden group-hover:flex flex-col items-center bg-menu border border-menu-border shadow-xl rounded-lg p-3 space-y-3 mb-1">
-          {BRUSH_SIZES.map(s => (
-            <button
-              key={s}
-              onClick={(e) => { e.stopPropagation(); setBrushSettings(prev => ({ ...prev, size: s })); }}
-              className={`rounded-full shadow-sm hover:scale-110 transition-transform ${brushSettings.size === s ? 'ring-2 ring-blue-400 ring-offset-1' : ''}`}
-              style={{ width: s, height: s, backgroundColor: getAdaptiveColor(brushSettings.color) }}
-            />
-          ))}
-        </div>
-      </div>
-
-      <button className={toolButtonClass('eraser')} onClick={() => setDrawingMode({ ...drawingMode, tool: 'eraser' })}>
+      <button type="button" aria-label="Eraser" title="Eraser (E)" aria-pressed={drawingMode.tool === 'eraser'} className="mila-drawing-toolbar-icon" onClick={() => setDrawingMode({ ...drawingMode, tool: 'eraser', popup: null, selectedStrokeIds: [], selectionMarquee: false })}>
         <Eraser size={20} />
       </button>
-      <div className="w-px h-6 bg-menu-border mx-1" />
-      <button className="px-4 py-2 text-sm font-medium hover:bg-menu-hover rounded text-menu-text" onClick={onDiscard}>Discard</button>
-      <button className="px-5 py-2 text-sm font-medium bg-[#ec5f32] text-white hover:bg-orange-600 rounded shadow-sm" onClick={onSave}>Save</button>
+      <span className="mila-drawing-toolbar-divider" aria-hidden="true" />
+
+      <DrawingOptionPopover
+        id="drawing-brush-color-options"
+        label="Brush color"
+        popoverClassName="mila-drawing-color-popup"
+        open={drawingMode.popup === 'color' && !optionsDisabled}
+        setOpen={open => setDrawingMode(current => current ? { ...current, popup: open ? 'color' : null } : current)}
+        disabled={optionsDisabled}
+        className="mila-drawing-toolbar-option"
+        summary={<span className="mila-drawing-toolbar-color border border-menu-border" style={{ backgroundColor: getAdaptiveColor(drawingMode.customColorPreview || brushSettings.color) }} />}
+      >
+        <div className="mila-drawing-color-options">
+          {BRUSH_COLORS.map((color) => (
+            <button
+              key={color}
+              type="button"
+              aria-label={`Brush color ${color}`}
+              aria-pressed={brushSettings.color === color}
+              disabled={optionsDisabled}
+              onClick={() => {
+                setBrushSettings((current) => ({ ...current, color, previousColor: current.color }), 'color');
+                if (drawingMode.tool === 'select') setDrawingMode(current => current ? { ...current, popup: null } : current);
+              }}
+              className="mila-drawing-color-swatch"
+              style={{ backgroundColor: getAdaptiveColor(color) }}
+            />
+          ))}
+        </div>
+        {suggestedColors.length > 0 && <>
+          <div className="mila-drawing-color-divider" />
+          <div className="mila-drawing-color-options" role="group" aria-label="Suggested colors">
+            {suggestedColors.map(color => <button
+              key={color}
+              type="button"
+              aria-label={`Brush color ${color}`}
+              aria-pressed={brushSettings.color === color}
+              disabled={optionsDisabled}
+              className="mila-drawing-color-swatch"
+              style={{ backgroundColor: getAdaptiveColor(color) }}
+              onClick={() => {
+                setBrushSettings(current => ({ ...current, color, previousColor: current.color }), 'color');
+                if (drawingMode.tool === 'select') setDrawingMode(current => current ? { ...current, popup: null } : current);
+              }}
+            />)}
+          </div>
+        </>}
+        <button type="button" className="mila-drawing-custom-color" disabled={optionsDisabled} onClick={() => {
+          customColorInput.current?.focus();
+          customColorInput.current?.click();
+          setDrawingMode(current => current ? { ...current, popup: null } : current);
+        }}>
+          <span className="whitespace-nowrap">Custom color…</span>
+        </button>
+      </DrawingOptionPopover>
+
+      <DrawingOptionPopover
+        id="drawing-brush-size-options"
+        label="Brush size"
+        popoverClassName="mila-drawing-weight-popup"
+        open={drawingMode.popup === 'size' && !weightDisabled}
+        setOpen={open => setDrawingMode(current => current ? { ...current, popup: open ? 'size' : null } : current)}
+        disabled={weightDisabled}
+        className="mila-drawing-toolbar-option"
+        summary={<span className="rounded-full" style={{ width: Math.min(brushSettings.size, 16), height: Math.min(brushSettings.size, 16), backgroundColor: getAdaptiveColor(brushSettings.color) }} />}
+      >
+        <div className="mila-drawing-weight-options">
+          {BRUSH_SIZES.map((size) => (
+            <button
+              key={size}
+              type="button"
+              aria-label={`Brush size ${size}`}
+              title={`Line weight (${BRUSH_SIZES.indexOf(size) + 1})`}
+              aria-pressed={brushSettings.size === size}
+              disabled={weightDisabled}
+              onClick={() => {
+                setBrushSettings((current) => ({ ...current, size }), 'size');
+                setDrawingMode(current => current ? { ...current, popup: null } : current);
+              }}
+              className="mila-drawing-toolbar-icon"
+            >
+              <span className="rounded-full" style={{ width: Math.min(size, 16), height: Math.min(size, 16), backgroundColor: getAdaptiveColor(brushSettings.color) }} />
+            </button>
+          ))}
+        </div>
+      </DrawingOptionPopover>
+
+      <span className="mila-drawing-toolbar-divider" aria-hidden="true" />
+      <button type="button" aria-label="Undo" title="Undo" disabled={!canUndo} className="mila-drawing-toolbar-icon" onClick={onUndo}>
+        <Undo2 size={20} />
+      </button>
+      <button type="button" aria-label="Redo" title="Redo" disabled={!canRedo} className="mila-drawing-toolbar-icon" onClick={onRedo}>
+        <Redo2 size={20} />
+      </button>
+      <span className="mila-drawing-toolbar-exit-gap" aria-hidden="true" />
+      <div className="mila-drawing-toolbar-exit">
+        <button type="button" className="mila-drawing-toolbar-cancel" onClick={onDiscard}>{canUndo ? 'Discard' : 'Cancel'}</button>
+        <button type="button" disabled={!canUndo} className="mila-drawing-toolbar-save" onClick={onSave}>Save</button>
+      </div>
     </div>
   );
 }

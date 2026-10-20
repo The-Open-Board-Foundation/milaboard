@@ -1,0 +1,20 @@
+.notification-inbox-panel::before,
+.notification-inbox-panel::after {
+  content: '';
+  position: absolute;
+  right: calc(11px * var(--mila-ui-scale, 1));
+  width: 0;
+  height: 0;
+  border-left: calc(6px * var(--mila-ui-scale, 1)) solid transparent;
+  border-right: calc(6px * var(--mila-ui-scale, 1)) solid transparent;
+}
+
+.notification-inbox-panel::before {
+  top: calc(-12px * var(--mila-ui-scale, 1));
+  border-bottom: calc(12px * var(--mila-ui-scale, 1)) solid rgba(27, 37, 54, 0.12);
+}
+
+.notification-inbox-panel::after {
+  top: calc(-11px * var(--mila-ui-scale, 1));
+  border-bottom: calc(12px * var(--mila-ui-scale, 1)) solid var(--mila-surface);
+}

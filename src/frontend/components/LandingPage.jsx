@@ -226,7 +226,7 @@ const useCases = [
   { icon: BookOpen, label: 'Personal wiki', blurb: 'Keep notes all in one place' }
 ];
 
-export default function LandingPage({ onNavigate }) {
+export default function LandingPage({ onNavigate, registrationAllowed = false }) {
   const go = (path) => (e) => {
     e.preventDefault();
     onNavigate(path);
@@ -252,12 +252,12 @@ export default function LandingPage({ onNavigate }) {
             >
               Log in
             </button>
-            <button
+            {registrationAllowed && <button
               onClick={go('/register')}
               className="text-sm font-bold text-white bg-[#f4581c] hover:bg-[#e04e15] px-4 py-2 rounded transition-colors"
             >
-              Sign up free
-            </button>
+              Sign up
+            </button>}
           </div>
         </div>
       </header>
@@ -273,14 +273,14 @@ export default function LandingPage({ onNavigate }) {
         <p className="mt-6 text-lg text-[#4a545e] max-w-xl mx-auto leading-relaxed">
           Milaboard is the easy, self-hosted tool for organizing your ideas and projects into visual boards.
         </p>
-        <button
+        {registrationAllowed ? <button
           onClick={go('/register')}
           className="mt-8 inline-block text-base font-bold text-white bg-[#f4581c] hover:bg-[#e04e15] px-7 py-3.5 rounded transition-colors"
         >
-          Sign up free
-        </button>
+          Sign up
+        </button> : <p className="mt-8 text-sm text-[#6b747c]" role="status">Account creation is disabled by this server. You can still log in.</p>}
         <p className="mt-3 text-xs text-[#8a9199]">
-          Free forever · Self-hosted · Your data stays yours
+          Self-hosted · Your board data is stored on your server
         </p>
       </section>
 
@@ -301,7 +301,7 @@ export default function LandingPage({ onNavigate }) {
           <FeatureRow
             overline="Visual boards"
             title="Organize everything spatially"
-            body="Drag notes, images, links and columns anywhere on an infinite canvas. Boards nest inside boards, so projects stay tidy at any scale."
+            body="Arrange notes, links, and columns on a canvas. Boards can contain other boards, so projects stay organized."
             reverse
             visual={
               <div className="grid grid-cols-2 gap-3 w-56">
@@ -380,18 +380,18 @@ export default function LandingPage({ onNavigate }) {
               <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mx-auto mb-4">
                 <Heart size={20} className="text-white" />
               </div>
-              <h3 className="font-semibold text-lg mb-2">Free forever</h3>
+              <h3 className="font-semibold text-lg mb-2">Board sharing</h3>
               <p className="text-sm text-white/70 leading-relaxed">
-                No plans, no card limits, no upsells.
+                Invite people to a board as viewers or editors.
               </p>
             </div>
             <div>
               <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mx-auto mb-4">
                 <Lock size={20} className="text-white" />
               </div>
-              <h3 className="font-semibold text-lg mb-2">Private by design</h3>
+              <h3 className="font-semibold text-lg mb-2">Data location</h3>
               <p className="text-sm text-white/70 leading-relaxed">
-                Your boards never leave your server.
+                Saved boards stay on the server you run. Pending edits may also be stored in this browser for recovery.
               </p>
             </div>
           </div>
@@ -404,12 +404,12 @@ export default function LandingPage({ onNavigate }) {
           Start organizing today
         </h2>
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-          <button
+          {registrationAllowed && <button
             onClick={go('/register')}
             className="text-base font-bold text-white bg-[#f4581c] hover:bg-[#e04e15] px-7 py-3.5 rounded transition-colors"
           >
-            Sign up free
-          </button>
+            Sign up
+          </button>}
           <button
             onClick={go('/login')}
             className="text-sm font-semibold text-[#4a545e] hover:text-[#2f3a45] transition-colors"
@@ -429,8 +429,8 @@ export default function LandingPage({ onNavigate }) {
           <p className="text-xs text-[#8a9199]">Self-hosted · Open ideas board</p>
           <div className="flex items-center gap-6 text-xs text-[#8a9199]">
             <button onClick={go('/login')} className="hover:text-[#4a545e] transition-colors">Log in</button>
-            <button onClick={go('/register')} className="hover:text-[#4a545e] transition-colors">Sign up</button>
-            <a href="#" className="hover:text-[#4a545e] transition-colors inline-flex items-center gap-1">
+            {registrationAllowed && <button onClick={go('/register')} className="hover:text-[#4a545e] transition-colors">Sign up</button>}
+            <a href="https://github.com/xameryn/milaboard" target="_blank" rel="noreferrer" className="hover:text-[#4a545e] transition-colors inline-flex items-center gap-1">
               <Github size={13} /> GitHub
             </a>
           </div>

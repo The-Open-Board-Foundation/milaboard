@@ -1,11 +1,16 @@
 export const ITEM_TYPES = Object.freeze({
   ARROW: 'arrow',
   BOARD: 'board',
+  COLOR: 'color',
   COLUMN: 'column',
+  COMMENT: 'comment',
   DRAW: 'draw',
+  DOCUMENT: 'document',
+  FILE: 'file',
   LINK: 'link',
   NOTE: 'note',
   SHORTCUT: 'shortcut',
+  TABLE: 'table',
   TODO: 'todo'
 });
 

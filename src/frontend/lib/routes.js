@@ -1,3 +1,5 @@
+import { FILE_PREVIEW_PREFIX } from '../../shared/config/routes.js';
+
 // URL <-> app-state mapping for boards and the settings modal.
 
 export const settingsTabToPath = {
@@ -12,11 +14,32 @@ export const settingsTabToPath = {
 };
 
 const settingsPathToTab = {
-  ...Object.fromEntries(Object.entries(settingsTabToPath).map(([tab, path]) => [path, tab])),
-  '/account/appearance': 'appearance'
+  ...Object.fromEntries(Object.entries(settingsTabToPath).map(([tab, path]) => [path, tab]))
 };
 
 export const getSettingsTabFromPath = () => settingsPathToTab[window.location.pathname] || null;
+
+const FILE_ITEM_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
+
+export const isFilePreviewPath = () => window.location.pathname === FILE_PREVIEW_PREFIX
+  || window.location.pathname.startsWith(`${FILE_PREVIEW_PREFIX}/`);
+
+export const isQuickNotesPath = () => window.location.pathname === '/quick-notes';
+
+export const getFileItemIdFromPath = () => {
+  const prefix = `${FILE_PREVIEW_PREFIX}/`;
+  const pathname = window.location.pathname;
+  if (!pathname.startsWith(prefix)) return null;
+  const rest = pathname.slice(prefix.length).replace(/\/$/, '');
+  if (!rest || rest.includes('/')) return null;
+  const itemId = safeDecode(rest);
+  return itemId && FILE_ITEM_ID_PATTERN.test(itemId) ? itemId : null;
+};
+
+export const getFilePreviewPath = itemId => {
+  if (typeof itemId !== 'string' || !FILE_ITEM_ID_PATTERN.test(itemId)) return null;
+  return `${FILE_PREVIEW_PREFIX}/${encodeURIComponent(itemId)}`;
+};
 
 const slugifyBoardTitle = (title) => {
   const slug = String(title || 'board')
@@ -59,6 +82,8 @@ const safeDecode = (value) => {
 };
 
 export const getBoardIdFromPath = () => {
+  // Reserve all /e routes for file preview links, including malformed paths.
+  if (isFilePreviewPath()) return 'home';
   const sharedId = getSharedBoardIdFromPath();
   if (sharedId) return sharedId;
   const invitation = getInvitationFromPath();
@@ -69,4 +94,15 @@ export const getBoardIdFromPath = () => {
   if (boardSlugMatch && boardSlugMatch[1] !== 'account') return safeDecode(boardSlugMatch[1]) || 'home';
 
   return 'home';
+};
+
+export const hasAuthDestinationInPath = () => {
+  const query = new URLSearchParams(window.location.search);
+  const accountPath = window.location.pathname.startsWith('/account/');
+  return isFilePreviewPath()
+    || isQuickNotesPath()
+    || query.has('p')
+    || query.has('invite')
+    || Boolean(getSettingsTabFromPath())
+    || (!accountPath && getBoardIdFromPath() !== 'home');
 };

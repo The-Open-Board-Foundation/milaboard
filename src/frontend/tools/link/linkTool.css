@@ -1,0 +1,15 @@
+.link-caption-region :is(.note-rich-content, .note-rich-editor) {
+  color: var(--mila-note-text);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.link-caption-region .note-rich-editor {
+  min-height: 20px;
+}
+
+.link-caption-region :is(.note-rich-content, .note-rich-editor) p {
+  min-height: 20px;
+  line-height: inherit;
+}

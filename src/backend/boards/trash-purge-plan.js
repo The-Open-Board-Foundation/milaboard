@@ -1,0 +1,218 @@
+import { createHash } from 'node:crypto';
+import { validateItemData } from '../../shared/domain/itemValidation.js';
+import { collectAttachmentReferences } from '../../shared/domain/attachmentReferences.js';
+import { loadOwnerBoardGraph } from './board-graph.repository.js';
+import { validateOperationGraph } from './operation-graph.js';
+import { buildTrashPlacements, mapTrashRows } from './trash-lifecycle.js';
+import { listRetiredBoardIds } from './entity-ids.repository.js';
+import { trashExpiryTime } from '../../shared/domain/trashRetention.js';
+import { isContainerPlacement } from './container-mode.js';
+
+const fail = (message = 'Saved trash is inconsistent. Reload the board.', status = 409) => {
+  throw Object.assign(new Error(message), { status });
+};
+const keyOf = row => `${row.board_id}\0${row.item_id}`;
+const isRoot = row => !row.deletion_root_id || row.deletion_root_id === row.item_id;
+const children = item => item.type === 'column' && Array.isArray(item.data?.cards) ? item.data.cards : [];
+const flatten = item => [item, ...children(item)];
+const parseItem = row => {
+  let item;
+  try { item = JSON.parse(row.payload_json); } catch { fail(); }
+  if (!item || item.id !== row.item_id || validateItemData(item, { nested: Boolean(row.container_item_id) })) fail();
+  return item;
+};
+
+// Keep selection separate from closure. A trashed board owns both live content
+// and saved trash below it; its parent anchor is the authority for that subtree.
+const buildOwnerClosure = (db, ownerId, selected) => {
+  const { boards, items } = loadOwnerBoardGraph(db, ownerId);
+  const rows = db.query(`SELECT t.* FROM item_tombstones t JOIN boards_v2 b ON b.id=t.board_id
+    WHERE b.owner_user_id=? ORDER BY t.board_id,t.item_id`).all(ownerId);
+  const active = rows.filter(row => row.trash_state === 'active');
+  const snapshots = new Map();
+  const anchors = new Map();
+  const groups = new Map();
+  for (const row of active) {
+    const item = parseItem(row);
+    snapshots.set(keyOf(row), item);
+    const groupKey = `${row.board_id}\0${row.deletion_root_id || row.item_id}`;
+    if (!groups.has(groupKey)) groups.set(groupKey, []);
+    groups.get(groupKey).push(row);
+    if (!isRoot(row)) continue;
+    for (const card of flatten(item)) {
+      if (card.type !== 'board' && !isContainerPlacement(card, boards.get(card.id))) continue;
+      const board = boards.get(card.id);
+      if (!board || board.kind !== 'board' || board.parent_board_id !== row.board_id
+          || !board.trashed_at || anchors.has(card.id)) fail();
+      anchors.set(card.id, row.board_id);
+    }
+  }
+  const graph = validateOperationGraph({ itemsByBoard: items, boards,
+    unavailableShortcutTargets: listRetiredBoardIds(db, ownerId),
+    trashPlacements: buildTrashPlacements(mapTrashRows(active), boards) });
+  for (const [id, derived] of graph.boards) {
+    if ((derived.parentBoardId || null) !== (boards.get(id).parent_board_id || null)) fail();
+  }
+
+  const descendants = new Map();
+  for (const board of boards.values()) {
+    if (!board.parent_board_id) continue;
+    if (!boards.has(board.parent_board_id)) fail();
+    if (!descendants.has(board.parent_board_id)) descendants.set(board.parent_board_id, []);
+    descendants.get(board.parent_board_id).push(board.id);
+  }
+  const removed = new Set();
+  const visitBoard = (id, visiting = new Set()) => {
+    if (visiting.has(id)) fail();
+    if (removed.has(id)) return;
+    const board = boards.get(id);
+    if (!board || board.kind !== 'board') fail();
+    visiting.add(id);
+    for (const child of descendants.get(id) || []) visitBoard(child, visiting);
+    visiting.delete(id);
+    removed.add(id);
+  };
+  for (const root of selected) {
+    for (const item of flatten(snapshots.get(keyOf(root)))) {
+      if (item.type === 'board' || isContainerPlacement(item, boards.get(item.id))) visitBoard(item.id);
+    }
+  }
+
+  const entries = new Map();
+  const attachments = new Set();
+  const affected = new Set(selected.map(row => row.board_id));
+  const deletedKeys = new Set();
+  const addAttachments = item => {
+    for (const ref of collectAttachmentReferences([item])) attachments.add(ref.attachmentId);
+  };
+  const retireItem = item => {
+    for (const card of flatten(item)) {
+      const kind = card.type === 'board' || isContainerPlacement(card, boards.get(card.id)) ? 'board' : 'item';
+      if (entries.has(card.id) && entries.get(card.id) !== kind) fail();
+      if (kind === 'board' && !removed.has(card.id)) fail();
+      entries.set(card.id, kind);
+    }
+    addAttachments(item);
+  };
+  for (const id of removed) {
+    entries.set(id, 'board');
+    for (const item of items.get(id)) retireItem(item);
+  }
+  const selectedKeys = new Set(selected.map(keyOf));
+  for (const root of active.filter(isRoot)) {
+    if (!selectedKeys.has(keyOf(root)) && !removed.has(root.board_id)) continue;
+    const item = snapshots.get(keyOf(root));
+    const groupIds = new Set(flatten(item).map(card => card.id));
+    for (const member of groups.get(keyOf(root)) || []) {
+      if (!groupIds.has(member.item_id)) fail();
+      deletedKeys.add(keyOf(member));
+      retireItem(snapshots.get(keyOf(member)));
+    }
+    retireItem(item);
+  }
+  // Historical snapshots can follow an item after it moves to another board.
+  // Delete these copies, but never retire a live item outside the removed tree.
+  for (const [boardId, boardItems] of items) {
+    if (removed.has(boardId)) continue;
+    for (const item of boardItems) {
+      if (flatten(item).some(card => entries.has(card.id))) fail();
+      if (flatten(item).some(card => card.type === 'shortcut' && removed.has(card.data?.targetBoardId))) affected.add(boardId);
+    }
+  }
+  for (const row of rows) {
+    if (removed.has(row.board_id)) {
+      deletedKeys.add(keyOf(row));
+      // Old inactive rows need not have a payload. They are removed by cascade.
+      if (row.payload_json) {
+        try { addAttachments(JSON.parse(row.payload_json)); } catch { fail(); }
+      }
+      continue;
+    }
+    let overlaps = entries.has(row.item_id);
+    if (!overlaps && row.payload_json) {
+      let item;
+      try { item = JSON.parse(row.payload_json); } catch { fail(); }
+      if (!item || typeof item !== 'object') fail();
+      overlaps = [item, ...(item.type === 'column' && Array.isArray(item.data?.cards) ? item.data.cards : [])]
+        .some(card => entries.has(card?.id));
+    }
+    if (!overlaps) continue;
+    if (row.trash_state === 'active' && !deletedKeys.has(keyOf(row))) fail();
+    deletedKeys.add(keyOf(row));
+    affected.add(row.board_id);
+  }
+  // A deleted group member without a root is corrupt; do not silently lose it.
+  for (const row of active) {
+    if (removed.has(row.board_id) && !entries.has(row.item_id)) fail();
+  }
+  for (const id of removed) affected.delete(id);
+  const tombstones = rows.filter(row => deletedKeys.has(keyOf(row)));
+  const boardVersions = [...new Set([...affected, ...removed])].sort().map(id => [id, boards.get(id).revision]);
+  return {
+    ownerId,
+    retiredEntries: [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([id, kind]) => ({ id, kind })),
+    removedBoardIds: [...removed].sort(),
+    affectedBoardIds: [...affected].sort(),
+    attachmentIds: [...attachments].sort(),
+    tombstoneKeys: tombstones.map(row => ({ boardId: row.board_id, itemId: row.item_id })),
+    fingerprintData: { tombstones, boardVersions }
+  };
+};
+
+export const buildTrashPurgePlan = (db, actorId, scope, { getAccess = null } = {}) => {
+  if (typeof actorId !== 'string' || typeof getAccess !== 'function') fail('Invalid trash scope.', 400);
+  let candidates;
+  if (scope?.kind === 'mine') {
+    candidates = db.query(`SELECT t.*,b.owner_user_id FROM item_tombstones t JOIN boards_v2 b ON b.id=t.board_id
+      WHERE t.trash_state='active' AND t.deleted_by=?
+      AND (t.deletion_root_id IS NULL OR t.deletion_root_id=t.item_id)
+      ORDER BY t.board_id,t.item_id`).all(actorId);
+  } else if (scope?.kind === 'others') {
+    const access = getAccess(actorId, scope.boardId);
+    if (!access || (!scope.shared && access.role !== 'owner')) fail('Board was not found.', 404);
+    if (!['owner', 'editor'].includes(access.role)) fail('Forbidden', 403);
+    if (access.readOnly) fail('This board is read-only.', 403);
+    candidates = db.query(`SELECT t.*,b.owner_user_id FROM item_tombstones t JOIN boards_v2 b ON b.id=t.board_id
+      WHERE t.board_id=? AND t.trash_state='active' AND (t.deleted_by IS NULL OR t.deleted_by<>?)
+      AND (t.deletion_root_id IS NULL OR t.deletion_root_id=t.item_id)
+      ORDER BY t.board_id,t.item_id`).all(scope.boardId, actorId);
+  } else fail('Invalid trash scope.', 400);
+
+  const accessCache = new Map();
+  const selected = [];
+  const blocked = [];
+  for (const row of candidates) {
+    if (!accessCache.has(row.board_id)) accessCache.set(row.board_id, getAccess(actorId, row.board_id));
+    const access = accessCache.get(row.board_id);
+    if (!access || !['owner', 'editor'].includes(access.role) || access.ownerId !== row.owner_user_id) continue;
+    (access.readOnly ? blocked : selected).push(row);
+  }
+  const byOwner = new Map();
+  for (const row of selected) {
+    if (!byOwner.has(row.owner_user_id)) byOwner.set(row.owner_user_id, []);
+    byOwner.get(row.owner_user_id).push(row);
+  }
+  const owners = [...byOwner].sort(([a], [b]) => a.localeCompare(b))
+    .map(([ownerId, roots]) => buildOwnerClosure(db, ownerId, roots));
+  const removed = new Set(owners.flatMap(owner => owner.removedBoardIds));
+  const blockedCount = blocked.filter(row => !removed.has(row.board_id)).length;
+  const fingerprint = createHash('sha256').update(JSON.stringify({ actorId, scope, selected, blockedCount,
+    owners: owners.map(owner => owner.fingerprintData) })).digest('hex');
+  return { fingerprint, count: selected.length, blockedCount, roots: selected, owners };
+};
+
+// Internal maintenance only. Public routes cannot select this scope or bypass
+// the writable-origin check used for manual deletion.
+export const buildExpiredTrashPurgePlan = (db, ownerId, now = Date.now()) => {
+  if (!Number.isFinite(now)) fail('Invalid retention time.', 400);
+  const rows = db.query(`SELECT t.*,b.owner_user_id FROM item_tombstones t JOIN boards_v2 b ON b.id=t.board_id
+    WHERE b.owner_user_id=? AND t.trash_state='active'
+    AND (t.deletion_root_id IS NULL OR t.deletion_root_id=t.item_id)
+    ORDER BY t.board_id,t.item_id`).all(ownerId);
+  const roots = rows.filter(row => {
+    const expires = trashExpiryTime(row.deleted_at);
+    return expires !== null && expires <= now;
+  });
+  return { count: roots.length, blockedCount: 0, roots,
+    owners: roots.length ? [buildOwnerClosure(db, ownerId, roots)] : [] };
+};

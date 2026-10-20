@@ -1,9 +1,9 @@
 import { ArrowUpRight } from 'lucide-react';
 
 import { GRID_SIZE } from '../../lib/grid.js';
-import { getBoxIntersection } from '../../lib/geometry.js';
+import { getBoxIntersection, getItemDimensions as getSavedItemDimensions } from '../../lib/geometry.js';
 
-import { BoardTool } from '../shared.jsx';
+import { BoardTool } from '../BoardTool.js';
 
 // Concrete Implementation: Connection Arrow
 export class ArrowTool extends BoardTool {
@@ -16,7 +16,7 @@ export class ArrowTool extends BoardTool {
   }
 
   render(item, ctx) {
-    const { itemById, isSelected, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, readOnly } = ctx;
+    const { itemById, getItemDimensions = getSavedItemDimensions, isSelected, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, readOnly } = ctx;
     const startItem = itemById.get(item.data.startId);
     const endItem = itemById.get(item.data.endId);
     const startPoint = item.data.startPoint;
@@ -24,13 +24,15 @@ export class ArrowTool extends BoardTool {
 
     if ((!startItem && !startPoint) || (!endItem && !endPoint)) return null;
 
-    const w1 = startItem?.data.width || GRID_SIZE * 5;
-    const h1 = startItem?.data.height || GRID_SIZE * 5;
+    const startDimensions = startItem ? getItemDimensions(startItem, GRID_SIZE * 5) : null;
+    const w1 = startDimensions?.width || GRID_SIZE * 5;
+    const h1 = startDimensions?.height || GRID_SIZE * 5;
     const cx1 = startItem ? startItem.x + w1 / 2 : startPoint.x;
     const cy1 = startItem ? startItem.y + h1 / 2 : startPoint.y;
 
-    const w2 = endItem?.data.width || GRID_SIZE * 5;
-    const h2 = endItem?.data.height || GRID_SIZE * 5;
+    const endDimensions = endItem ? getItemDimensions(endItem, GRID_SIZE * 5) : null;
+    const w2 = endDimensions?.width || GRID_SIZE * 5;
+    const h2 = endDimensions?.height || GRID_SIZE * 5;
     const cx2 = endItem ? endItem.x + w2 / 2 : endPoint.x;
     const cy2 = endItem ? endItem.y + h2 / 2 : endPoint.y;
 
@@ -80,7 +82,8 @@ export class ArrowTool extends BoardTool {
             fill="none"
             stroke={isSelected ? "#7aa2ff" : "#a8a8a8"}
             strokeWidth="2"
-            markerEnd={`url(#arrowhead-${isSelected ? 'sel-' : ''}${item.id})`}
+            strokeLinecap={item.data.endArrow === false ? 'round' : undefined}
+            markerEnd={item.data.endArrow === false ? undefined : `url(#arrowhead-${isSelected ? 'sel-' : ''}${item.id})`}
             className="pointer-events-none"
           />
         </svg>

@@ -5,27 +5,33 @@
 // auth expiry check `error.status === 401`.
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
 }
 
 /**
  * @param {string} path
- * @param {{ method?: string, body?: unknown, signal?: AbortSignal, keepalive?: boolean }} [options]
+ * @param {{ method?: string, body?: unknown, signal?: AbortSignal, keepalive?: boolean, cache?: RequestCache, headers?: HeadersInit }} [options]
  */
-const request = async (path, { method = 'GET', body, signal, keepalive = false } = {}) => {
+const request = async (path, { method = 'GET', body, signal, keepalive = false, cache, headers = {} } = {}) => {
   let response;
   try {
+    const requestHeaders = new Headers(headers);
+    if (body !== undefined && !requestHeaders.has('content-type')) {
+      requestHeaders.set('Content-Type', 'application/json');
+    }
     response = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers: requestHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
-      keepalive
+      keepalive,
+      ...(cache ? { cache } : {})
     });
   } catch {
     throw new ApiError(0, 'Cannot reach the server. Please check your connection.');
@@ -33,7 +39,7 @@ const request = async (path, { method = 'GET', body, signal, keepalive = false }
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new ApiError(response.status, data?.error || `Request failed (${response.status})`);
+    throw new ApiError(response.status, data?.error || `Request failed (${response.status})`, data?.code || null);
   }
   return data;
 };

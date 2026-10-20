@@ -1,33 +1,112 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/domain/settings.js';
 
+const ownerOf = authState => authState?.homeBoardId || authState?.email || null;
+const newQueue = (owner, generation) => ({ owner, generation, pending: null, latest: null, running: false, controller: null, error: false });
+
 export function useServerSettings(authState, onUnauthorized) {
-  const owner = authState?.homeBoardId || null;
-  const normalized = normalizeSettings(authState?.settings || DEFAULT_SETTINGS);
-  const [activeOwner, setActiveOwner] = useState(owner);
-  const [settings, setSettings] = useState(normalized);
-  const saveQueue = useRef(Promise.resolve());
+  const owner = ownerOf(authState);
+  const normalized = useMemo(() => normalizeSettings(authState?.settings || DEFAULT_SETTINGS), [authState?.settings]);
+  const ownerRef = useRef({ owner, generation: 0 });
+  const settingsRef = useRef({ owner, value: normalized });
+  const queueRef = useRef(newQueue(owner, 0));
+  const [state, setState] = useState({ owner, settings: normalized, saveStatus: 'saved', saveError: '' });
 
-  if (activeOwner !== owner) {
-    setActiveOwner(owner);
-    setSettings(normalized);
-    saveQueue.current = Promise.resolve();
-  }
+  useLayoutEffect(() => {
+    if (ownerRef.current.owner !== owner) {
+      const generation = ownerRef.current.generation + 1;
+      queueRef.current.controller?.abort();
+      ownerRef.current = { owner, generation };
+      queueRef.current = newQueue(owner, generation);
+      settingsRef.current = { owner, value: normalized };
+      setState({ owner, settings: normalized, saveStatus: 'saved', saveError: '' });
+      return;
+    }
+    if (authState?.settings && settingsRef.current.owner === owner && !queueRef.current.latest) {
+      settingsRef.current = { owner, value: normalized };
+      setState(current => current.owner === owner
+        ? { ...current, settings: normalized }
+        : { owner, settings: normalized, saveStatus: 'saved', saveError: '' });
+    }
+  }, [owner, authState?.settings, normalized]);
 
-  useEffect(() => {
-    if (owner && authState?.settings) setSettings(authState.settings);
-  }, [owner, authState?.settings]);
+  const runQueue = useCallback(async (queue) => {
+    if (queue.running) return;
+    queue.running = true;
+    try {
+      while (queue.pending) {
+        const job = queue.pending;
+        queue.pending = null;
+        const token = ownerRef.current;
+        if (token.owner !== job.owner || token.generation !== job.generation
+          || queueRef.current !== queue) break;
+        const controller = new AbortController();
+        queue.controller = controller;
+        try {
+          await api.put('/api/account/settings', { settings: job.settings }, { signal: controller.signal });
+          if (ownerRef.current.owner !== job.owner || ownerRef.current.generation !== job.generation
+            || queueRef.current !== queue) break;
+          setState(current => current.owner === job.owner
+            ? { ...current, saveStatus: queue.pending ? 'saving' : 'saved', saveError: '' }
+            : current);
+          queue.error = false;
+          if (!queue.pending) queue.latest = null;
+        } catch (error) {
+          if (ownerRef.current.owner !== job.owner || ownerRef.current.generation !== job.generation
+            || queueRef.current !== queue) break;
+          queue.pending ||= queue.latest;
+          queue.error = true;
+          if (error.status === 401) onUnauthorized?.();
+          setState(current => current.owner === job.owner
+            ? { ...current, saveStatus: 'error', saveError: error.message || 'Settings could not be saved.' }
+            : current);
+          return;
+        } finally {
+          if (queue.controller === controller) queue.controller = null;
+        }
+      }
+    } finally {
+      queue.running = false;
+      if (queueRef.current === queue && queue.pending && !queue.error) void runQueue(queue);
+    }
+  }, [onUnauthorized]);
 
-  const saveSettings = (next) => {
-    setSettings(next);
-    saveQueue.current = saveQueue.current
-      .catch(() => {})
-      .then(() => api.put('/api/account/settings', { settings: next }))
-      .catch((error) => {
-        if (error.status === 401) onUnauthorized?.();
-      });
+  const saveSettings = useCallback((nextOrUpdater) => {
+    const token = ownerRef.current;
+    if (!token.owner || token.owner !== owner) return;
+    const current = settingsRef.current.owner === owner ? settingsRef.current.value : normalized;
+    const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(current) : nextOrUpdater;
+    const value = normalizeSettings(next);
+    settingsRef.current = { owner, value };
+    const queue = queueRef.current;
+    if (queue.owner !== owner || queue.generation !== token.generation) return;
+    const job = { owner, generation: token.generation, settings: value };
+    queue.latest = job;
+    queue.pending = job;
+    queue.error = false;
+    setState(previous => previous.owner === owner
+      ? { ...previous, settings: value, saveStatus: 'saving', saveError: '' }
+      : { owner, settings: value, saveStatus: 'saving', saveError: '' });
+    void runQueue(queue);
+  }, [owner, normalized, runQueue]);
+
+  const retrySave = useCallback(() => {
+    const token = ownerRef.current;
+    const queue = queueRef.current;
+    if (!token.owner || token.owner !== owner || queue.owner !== owner || !queue.latest) return;
+    queue.pending = queue.latest;
+    queue.error = false;
+    setState(current => current.owner === owner ? { ...current, saveStatus: 'saving', saveError: '' } : current);
+    void runQueue(queue);
+  }, [owner, runQueue]);
+
+  const currentState = state.owner === owner ? state : { owner, settings: normalized, saveStatus: 'saved', saveError: '' };
+  return {
+    settings: currentState.settings,
+    saveSettings,
+    saveStatus: currentState.saveStatus,
+    saveError: currentState.saveError,
+    retrySave
   };
-
-  return { settings, saveSettings };
 }

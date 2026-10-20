@@ -1,0 +1,233 @@
+.mila-document-card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  width: 98px;
+  min-height: 159px;
+  flex-direction: column;
+  align-items: center;
+  padding: 9px 10px 10px;
+  color: var(--mila-card-text, var(--mila-text-primary));
+  user-select: none;
+}
+
+.mila-document-card-selected {
+  outline: 2px solid white;
+  outline-offset: 1px;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 22%);
+}
+
+.mila-document-card-column {
+  width: 100%;
+  min-height: 0;
+  flex-direction: row;
+  align-items: stretch;
+  padding: 16px 15px;
+}
+
+.mila-document-icon {
+  display: flex;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mila-text-primary);
+  pointer-events: none;
+}
+
+.mila-document-card-column .mila-document-icon {
+  width: 60px;
+  height: 60px;
+  flex-basis: 60px;
+}
+
+.mila-document-details {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mila-document-title {
+  width: 100%;
+  min-width: 0;
+  margin-top: 0.6rem;
+  text-align: center;
+}
+
+.mila-document-card-column .mila-document-title {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.mila-document-card-column .mila-document-details {
+  min-width: 0;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: center;
+  margin-left: 10px;
+  padding: 8px 0 7px;
+}
+
+.mila-document-title-button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.mila-document-word-count {
+  margin-top: 2px;
+  color: var(--mila-text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.mila-document-card-column .mila-document-word-count {
+  margin-top: 2px;
+  text-align: left;
+}
+
+.mila-document-card-column .mila-document-title {
+  margin: 0;
+  padding: 0;
+}
+
+.mila-document-card-column .mila-document-title-button {
+  text-align: left;
+}
+
+.mila-document-synced-badge {
+  position: absolute;
+  z-index: 3;
+  bottom: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+}
+
+.mila-document-overlay {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 55%);
+}
+
+.mila-document-editor {
+  display: flex;
+  width: min(860px, calc(100vw - 32px));
+  height: min(92vh, 1100px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--mila-border);
+  border-radius: 4px;
+  background: var(--mila-surface);
+  color: var(--mila-text-primary);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 28%);
+}
+
+.mila-document-editor-header {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--mila-border);
+}
+
+.mila-document-editor-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  min-height: 0;
+  flex: 1;
+  align-self: stretch;
+  overflow: auto;
+  padding: 48px 56px;
+  margin: 0 auto;
+  background: #fff;
+  color: #232323;
+}
+
+.mila-document-editor-content {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.mila-document-editor-tools {
+  display: flex;
+  width: 63px;
+  flex: 0 0 63px;
+  justify-content: center;
+  overflow: auto;
+  border-right: 1px solid var(--mila-border);
+  background: var(--mila-surface);
+}
+
+.mila-document-editor-page .note-rich-editor {
+  min-height: 100%;
+  color: #232323;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.mila-document-editor-state {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--mila-text-secondary);
+}
+
+.mila-document-editor-error {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+}
+
+.mila-document-editor-error p {
+  color: #b42318;
+}
+
+.mila-document-editor-error button {
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 6px 12px;
+}
+
+@media (max-width: 640px) {
+  .mila-document-editor-page {
+    padding: 28px 20px;
+  }
+}

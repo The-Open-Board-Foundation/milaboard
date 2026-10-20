@@ -1,18 +1,12 @@
 import { Folder, Gamepad2, Home, LayoutTemplate, PenSquare } from 'lucide-react';
-import { DEFAULT_BOARD_COLOR } from './colors.js';
+import { BOARD_COLOR_OPTIONS, BOARD_ICON_OPTIONS, DEFAULT_BOARD_ICON } from '../../shared/domain/containerContent.js';
 
-// Single source of truth for the board accent choices. The context menu,
-// breadcrumbs and board-node cards all map a board's `icon` field through here.
-export const boardIconOptions = [
-  { value: 'pen', label: 'Sketch', icon: PenSquare },
-  { value: 'folder', label: 'Folder', icon: Folder },
-  { value: 'layout', label: 'Board', icon: LayoutTemplate },
-  { value: 'gamepad', label: 'Game', icon: Gamepad2 }
-];
+// Map shared icon definitions to UI components. The server uses the same choices.
+const BOARD_ICON_MAP = { pen: PenSquare, folder: Folder, layout: LayoutTemplate, gamepad: Gamepad2 };
+export const boardIconOptions = BOARD_ICON_OPTIONS.map(option => ({ ...option, icon: BOARD_ICON_MAP[option.value] }));
 
-export const boardColorOptions = [DEFAULT_BOARD_COLOR, '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'];
-
-const BOARD_ICON_MAP = Object.fromEntries(boardIconOptions.map((option) => [option.value, option.icon]));
+export const boardColorOptions = BOARD_COLOR_OPTIONS;
 
 // Lucide component for a board's `icon` field ('home' is the root board).
-export const getBoardIcon = (icon) => (icon === 'home' ? Home : BOARD_ICON_MAP[icon] || PenSquare);
+export const getBoardIcon = (icon) => icon === 'home' ? Home
+  : Object.hasOwn(BOARD_ICON_MAP, icon) ? BOARD_ICON_MAP[icon] : BOARD_ICON_MAP[DEFAULT_BOARD_ICON];

@@ -1,42 +1,40 @@
-import { countChildren, getAncestorRows, getBoardNode, listBoardItems } from './board.repository.js';
+import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, getBoardTitle, getColumnTitle } from '../../shared/domain/containerContent.js';
+import { getAncestorRows, listBoardItems, resolveOwnedBoard } from './board.repository.js';
+import { getBoardAccess } from './access.service.js';
 import { db } from '../database/connection.js';
-
-const DEFAULT_BOARD_COLOR = '#dc9393';
+import { getBoardAttachmentMetadata } from '../files/attachment.service.js';
+import { collectFileItemIds } from '../../shared/domain/attachmentReferences.js';
+import { containerMode, isColumnContainer } from './container-mode.js';
+import { getBoardReferenceMetadata } from './content-counts.repository.js';
+import { collectBoardReferenceIds } from '../../shared/domain/boardReferences.js';
 
 const parseData = (value) => {
   try { return JSON.parse(value); } catch { return {}; }
 };
 
-const getBreadcrumbs = (boardId, userId) => {
-  const crumbs = [{ id: 'home', title: 'Home', color: null, icon: 'home' }];
-  if (boardId === 'home') return crumbs;
-  for (const row of getAncestorRows(boardId, userId)) {
+const getBreadcrumbs = (board, userId) => {
+  const home = db.query("SELECT id FROM boards_v2 WHERE owner_user_id = ? AND kind = 'home'").get(userId);
+  if (!home) throw new Error('The owner Home board is missing from the current database.');
+  const crumbs = [{ id: home.id, title: 'Home', color: null, icon: 'home' }];
+  if (board.kind === 'home') return crumbs;
+  for (const row of getAncestorRows(board.id, userId)) {
     const data = parseData(row.data);
-    crumbs.push({ id: row.id, title: data.label || 'Board', color: data.color || DEFAULT_BOARD_COLOR, icon: data.icon || 'pen' });
-  }
-  if (crumbs.at(-1)?.id !== boardId) {
-    const data = parseData(getBoardNode(boardId, userId)?.data);
-    crumbs.push({ id: boardId, title: data.label || 'Board', color: data.color || DEFAULT_BOARD_COLOR, icon: data.icon || 'pen' });
+    crumbs.push({ id: row.id, title: isColumnContainer(row) ? getColumnTitle(data.title ?? data.label) : getBoardTitle(data.label), color: data.color || DEFAULT_BOARD_COLOR, icon: data.icon || DEFAULT_BOARD_ICON });
   }
   return crumbs;
 };
 
-export const getBoardPayload = db.transaction((boardId, userId) => {
-  const items = listBoardItems(boardId, userId);
-  const referencedBoardIds = [];
-  for (const item of items) {
-    if (item.type === 'board') referencedBoardIds.push(item.id);
-    if (item.type === 'shortcut') referencedBoardIds.push(item.data.targetBoardId);
-    if (item.type === 'column') {
-      for (const card of item.data.cards || []) {
-        if (card.type === 'board') referencedBoardIds.push(card.id);
-        if (card.type === 'shortcut') referencedBoardIds.push(card.data?.targetBoardId);
-      }
-    }
-  }
-  const board = db.query(`SELECT b.revision FROM boards_v2 b JOIN board_id_map m ON m.new_id=b.id
-    WHERE m.user_id=? AND m.legacy_kind='board' AND m.legacy_id=?`).get(userId, boardId);
+export const getBoardPayload = db.transaction((requestedBoardId, userId) => {
+  const board = resolveOwnedBoard(db, requestedBoardId, userId);
+  if (!board) return null;
+  const items = listBoardItems(board.id, userId);
+  const fileItemIds = collectFileItemIds(items);
+  const attachments = getBoardAttachmentMetadata(db, board.id, fileItemIds);
+  const referencedBoardIds = collectBoardReferenceIds(items);
   const operationEpoch = db.query('SELECT value FROM operation_epoch WHERE id=1').get()?.value || null;
-  return { boardId, revision: board?.revision ?? 0, operationEpoch, ownerUserId: userId,
-    breadcrumbs: getBreadcrumbs(boardId, userId), childCounts: countChildren(referencedBoardIds, userId), items };
+  const access = getBoardAccess(userId, board.id);
+  return { boardId: board.id, kind: board.kind, containerMode: containerMode(board), revision: board.revision, historyFloor: board.history_floor, operationEpoch, ownerUserId: userId,
+    breadcrumbs: getBreadcrumbs(board, userId), ...getBoardReferenceMetadata(db, referencedBoardIds, userId), items, attachments,
+    sharedBoardId: board.id, accessRole: 'owner', createdAt: board.created_at,
+    trashed: Boolean(access?.trashed), readOnly: Boolean(access?.readOnly) };
 });

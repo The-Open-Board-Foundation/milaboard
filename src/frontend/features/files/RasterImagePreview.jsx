@@ -1,0 +1,72 @@
+import { useEffect, useRef, useState } from 'react';
+import { RASTER_MIME_TYPES, sniffRasterMime } from './rasterImageUtils.js';
+
+export default function RasterImagePreview({ url, mimeType, identity, alt, onPasswordRequired = null }) {
+  const [imageState, setImageState] = useState(null);
+  const passwordHandlerRef = useRef(onPasswordRequired);
+  useEffect(() => { passwordHandlerRef.current = onPasswordRequired; }, [onPasswordRequired]);
+  const safeMimeType = typeof mimeType === 'string' ? mimeType.split(';', 1)[0].trim().toLowerCase() : '';
+  const requestIdentity = `${identity || ''}\u0000${url || ''}\u0000${safeMimeType}`;
+
+  useEffect(() => {
+    if (!url || !RASTER_MIME_TYPES.has(safeMimeType)) return undefined;
+    const controller = new AbortController();
+    let objectUrl = '';
+    fetch(url, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      signal: controller.signal,
+      headers: { Accept: [...RASTER_MIME_TYPES].join(', ') }
+    }).then(async response => {
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw Object.assign(new Error(data?.error || 'This image is not available.'), {
+          status: response.status,
+          code: data?.code
+        });
+      }
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      const bytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+      if (controller.signal.aborted) return;
+      const detectedMimeType = sniffRasterMime(bytes);
+      if (!detectedMimeType || detectedMimeType !== safeMimeType) {
+        throw new Error('This image file has an unsupported or invalid format.');
+      }
+      const typedBlob = new Blob([blob], { type: detectedMimeType });
+      objectUrl = URL.createObjectURL(typedBlob);
+      if (!controller.signal.aborted) setImageState({ identity: requestIdentity, status: 'loading', src: objectUrl, error: '' });
+    }).catch(error => {
+      if (controller.signal.aborted || error?.name === 'AbortError') return;
+      if (error?.code === 'PUBLIC_LINK_PASSWORD_REQUIRED') {
+        passwordHandlerRef.current?.();
+        return;
+      }
+      setImageState({ identity: requestIdentity, status: 'error', src: '', error: error?.message || 'This image could not be loaded.' });
+    });
+
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [requestIdentity, safeMimeType, url]);
+
+  const currentState = imageState?.identity === requestIdentity ? imageState : null;
+  let content;
+  if (!currentState || (currentState.status === 'loading' && !currentState.src)) content = <p role="status">Loading image…</p>;
+  else if (currentState.status === 'error') content = <p role="alert" className="text-red-500">{currentState.error}</p>;
+  else if (!currentState.src) content = <p role="status">Loading image…</p>;
+  else content = <img
+    src={currentState.src}
+    alt={alt || 'Image preview'}
+    draggable={false}
+    className="block max-h-full max-w-full object-contain"
+    style={{ maxHeight: 'calc(90vh - 96px)' }}
+    onLoad={() => setImageState(state => state?.identity === requestIdentity ? { ...state, status: 'loaded' } : state)}
+    onError={() => setImageState(state => state?.identity === requestIdentity
+      ? { ...state, status: 'error', src: '', error: 'This image could not be decoded.' }
+      : state)}
+  />;
+  return <div className="flex h-full min-h-0 w-full items-center justify-center">{content}</div>;
+}

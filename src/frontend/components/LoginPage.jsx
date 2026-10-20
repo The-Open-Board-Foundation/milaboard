@@ -1,6 +1,8 @@
 import  { useEffect, useState } from 'react';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { api } from '../lib/api.js';
+import { hasAuthDestinationInPath } from '../lib/routes.js';
+import { authFromPayload } from '../lib/authPayload.js';
 
 const modeFromPath = (pathname, registrationAllowed) =>
   registrationAllowed && (pathname === '/register' || pathname === '/register/') ? 'register' : 'login';
@@ -16,10 +18,7 @@ export default function LoginPage({ onLogin, registrationAllowed = false }) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    // Keep invitation links intact while the recipient signs in. App reads
-    // the token and stable board ID after authentication.
-    const query = new URLSearchParams(window.location.search);
-    if (query.has('p') || query.has('invite')) return;
+    if (hasAuthDestinationInPath()) return;
     window.history.replaceState({}, '', mode === 'register' ? '/register' : '/login');
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -38,7 +37,7 @@ export default function LoginPage({ onLogin, registrationAllowed = false }) {
     setMode(next);
     setError('');
     setPassword('');
-    window.history.pushState({}, '', next === 'register' ? '/register' : '/login');
+    if (!hasAuthDestinationInPath()) window.history.pushState({}, '', next === 'register' ? '/register' : '/login');
   };
 
   const handleSubmit = async (event) => {
@@ -52,14 +51,7 @@ export default function LoginPage({ onLogin, registrationAllowed = false }) {
         payload.lastName = lastName.trim();
       }
       const data = await api.post(`/api/auth/${mode}`, payload);
-      onLogin({
-        username: data.username,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        email: data.email,
-        settings: data.settings,
-        homeBoardId: data.homeBoardId
-      });
+      onLogin(authFromPayload(data));
     } catch (err) {
       setError(err.message || 'Something went wrong. Please try again.');
     } finally {
