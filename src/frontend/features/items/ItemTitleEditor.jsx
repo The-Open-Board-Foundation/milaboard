@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-/** @param {{value?: string, defaultTitle: string, ariaLabel: string, className?: string, style?: any, maxLength?: number, addAnotherType?: string, itemId?: string, containerId?: string, multiline?: boolean, shiftEnterInsertsNewline?: boolean, onCommit: (value: string) => void, onFinish: () => void}} props */
-export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, className, style, maxLength, addAnotherType, itemId, containerId, multiline = false, shiftEnterInsertsNewline = false, onCommit, onFinish }) {
+/** @param {{value?: string, defaultTitle: string, ariaLabel: string, className?: string, style?: any, maxLength?: number, addAnotherType?: string, itemId?: string, containerId?: string, multiline?: boolean, shiftEnterInsertsNewline?: boolean, preserveOnRenameBlur?: boolean, onCommit: (value: string) => void, onFinish: () => void}} props */
+export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, className, style, maxLength, addAnotherType, itemId, containerId, multiline = false, shiftEnterInsertsNewline = false, preserveOnRenameBlur = false, onCommit, onFinish }) {
   const initialValue = value || defaultTitle;
   const [draft, setDraft] = useState(initialValue);
   const inputRef = useRef(null);
@@ -9,18 +9,33 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
   const draftRef = useRef(initialValue);
   const dirtyRef = useRef(false);
   const finishedRef = useRef(false);
+  const preserveOnRenameBlurRef = useRef(false);
+  const preservedAfterRenameRef = useRef(false);
+  const finishRef = useRef(null);
 
   useEffect(() => {
     const blurBeforeOutsidePointer = event => {
       const input = inputRef.current;
-      if (!input || document.activeElement !== input) return;
+      if (!input) return;
       if (event.target instanceof Node && input.contains(event.target)) return;
-      input.blur();
+      const isRenamePointer = preserveOnRenameBlur && event.target instanceof Element
+        && Boolean(event.target.closest('[data-link-rename]'));
+      if (isRenamePointer) {
+        preservedAfterRenameRef.current = true;
+        if (document.activeElement !== input) return;
+        preserveOnRenameBlurRef.current = true;
+        input.blur();
+        return;
+      }
+      if (preservedAfterRenameRef.current) {
+        preservedAfterRenameRef.current = false;
+        finishRef.current?.(draftRef.current);
+      } else if (document.activeElement === input) input.blur();
     };
 
     document.addEventListener('pointerdown', blurBeforeOutsidePointer, true);
     return () => document.removeEventListener('pointerdown', blurBeforeOutsidePointer, true);
-  }, []);
+  }, [preserveOnRenameBlur]);
 
   useLayoutEffect(() => {
     const input = inputRef.current;
@@ -46,12 +61,13 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
     return () => observer.disconnect();
   }, [draft, multiline]);
 
-  const finish = nextValue => {
+  const finish = useCallback(nextValue => {
     if (finishedRef.current) return;
     finishedRef.current = true;
     if (dirtyRef.current && nextValue.trim()) onCommit(nextValue);
     onFinish();
-  };
+  }, [onCommit, onFinish]);
+  useLayoutEffect(() => { finishRef.current = finish; }, [finish]);
 
   return (
     <Input
@@ -75,7 +91,13 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
       }}
       onPointerDown={event => event.stopPropagation()}
       onClick={event => event.stopPropagation()}
-      onBlur={() => finish(draftRef.current)}
+      onBlur={() => {
+        if (preserveOnRenameBlurRef.current) {
+          preserveOnRenameBlurRef.current = false;
+          return;
+        }
+        finish(draftRef.current);
+      }}
       onKeyDown={event => {
         event.stopPropagation();
         if (event.nativeEvent?.isComposing || event.keyCode === 229) return;

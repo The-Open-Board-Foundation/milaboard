@@ -596,6 +596,7 @@ const LinkPreview = ({ item, ctx }) => {
         maxLength={500}
         multiline
         shiftEnterInsertsNewline
+        preserveOnRenameBlur
         className={className}
         style={{ ...style, background: 'transparent', outline: 'none' }}
         onCommit={commitTitleEdit}

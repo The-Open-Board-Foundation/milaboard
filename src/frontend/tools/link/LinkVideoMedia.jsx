@@ -76,7 +76,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
         <a className="min-w-0 truncate" href={url || undefined} target="_blank" rel="noreferrer" aria-label={`Open video on ${media.provider}`} onClick={onOpenLink} style={headerLinkStyle}>{url}</a>
       </div>}
       {mediaOnly && url && <a className="sr-only" href={url} target="_blank" rel="noreferrer" onClick={onOpenLink}>Open video on {media.provider}</a>}
-      {!mediaOnly && title && <div className="link-video-title">{titleNode || title}</div>}
+      {!mediaOnly && (titleNode || title) && <div className="link-video-title">{titleNode || title}</div>}
       {!mediaOnly && showCaption && <div className="link-video-caption-region" onPointerDown={onCaptionPointerDown} onClick={onCaptionClick} onDoubleClick={onCaptionDoubleClick}>
         <div className="link-caption-region" style={captionStyle}>{renderCaption()}</div>
       </div>}

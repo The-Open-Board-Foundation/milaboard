@@ -181,10 +181,11 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
   </>;
 }
 
-function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle }) {
+function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle, dataLinkRename = false }) {
   return <button
     type="button"
     data-note-toolbar
+    {...(dataLinkRename ? { 'data-link-rename': '' } : {})}
     aria-label={label}
     aria-pressed={active}
     disabled={disabled}
@@ -359,7 +360,7 @@ export default function Sidebar({
     ? <div className="mila-link-toolbar-controls">
       {hasSelectedLinkPreview && <LinkToolbarControl label="Preview" Icon={Image} active={selectedLinkPreviewActive} disabled={disabled} onToggle={onToggleLinkPreview} />}
       {hasSelectedLinkDisplayInfo && <LinkToolbarControl label="Link info" Icon={Link2} active={!selectedLinkMediaOnlyPreferred} disabled={disabled} onToggle={onToggleLinkDisplayInfo} />}
-      {hasSelectedLinkRename && <LinkToolbarControl label="Rename" Icon={Pencil} disabled={disabled} onToggle={onRenameSelectedLink} />}
+      {hasSelectedLinkRename && <LinkToolbarControl label="Rename" Icon={Pencil} disabled={disabled} onToggle={onRenameSelectedLink} dataLinkRename />}
       {hasSelectedLinkCaption && <LinkToolbarControl label="Caption" Icon={Captions} active={selectedLinkCaptionVisible} disabled={disabled} onToggle={onToggleLinkCaption} />}
     </div>
     : null;

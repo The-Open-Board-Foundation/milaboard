@@ -1147,7 +1147,6 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const selectedLinkRenameAvailable = selectedLinkCaptionTargets.length === 1
     && Boolean(firstSelectedLinkCaptionData?.url)
     && isLinkDetailsVisible(firstSelectedLinkCaptionData, getLinkTargetWidthGU(allItems, selectedLinkCaptionTargets[0], firstSelectedLinkCaptionData, interfaceScale))
-    && !linkCaptionEdit.isTitleEditing(linkCaptionScopeKey, selectedLinkCaptionSelectionKey)
     && editingItemId !== selectedLinkCaptionTargets[0]?.itemId;
   const handleRenameSelectedLink = useCallback(async () => {
     if (!selectedLinkRenameAvailable || selectedLinkCaptionTargets.length !== 1 || isReadOnly) return;
@@ -1156,6 +1155,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const expectedScopeKey = linkCaptionScopeKey;
     const expectedSelectionKey = selectedLinkCaptionSelectionKey;
     const target = selectedLinkCaptionTargets[0];
+    if (linkCaptionEdit.isTitleEditing(expectedScopeKey, expectedSelectionKey)) return;
     const initial = stateRef.current;
     const initialData = getLinkTargetData(initial?.allItems || [], target);
     const targetIsEligible = (items, data) => Boolean(data?.url)
