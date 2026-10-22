@@ -30,6 +30,8 @@ export const ColumnCard = ({ item, ctx }) => {
     ? item
     : { ...item, data: { ...item.data, collapsed: isCollapsed } };
   const dimensions = ctx.getItemDimensions?.(displayItem) || getItemDimensions(displayItem);
+  const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
+  const parentWidthGU = (dimensions.width * interfaceScale + 2) / (10 * interfaceScale);
   const beginPresentationClick = usePresentationClick({
     enabled: ctx.presentationActive && ctx.presentationFocusEnabled,
     containerId: item.id,
@@ -116,6 +118,7 @@ export const ColumnCard = ({ item, ctx }) => {
       isDropTarget: ctx.dropTargetBoardItemId === card.id,
       isColumnCard: true,
       availableWidth,
+      parentWidthGU,
       isUnsorted: Boolean(ctx.isUnsorted),
       columnId: item.id,
       itemPresentationKey: nestedItemPresentationKey(ctx.itemPresentationScope, item.id, card.id),

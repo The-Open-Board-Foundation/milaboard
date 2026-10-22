@@ -1361,37 +1361,42 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       });
     });
   }, [colorPickerScopeKey, coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, selectedColorSelectionKey, selectedColorTargets, setAllItems, stateRef]);
-  const handleToggleColorCaption = useCallback(() => {
-    if (selectedColorTargets.length === 0 || isReadOnly) return;
-    const currentState = stateRef.current;
-    if (!currentState || currentState.boardKey !== coordinatorBoardKey || currentState.loadedBoardKey !== coordinatorBoardKey
-        || currentState.actorIdentity !== itemPresentationActorIdentity || currentState.isReadOnly || !currentState.boardLoaded) return;
-    const first = selectedColorTargets[0];
-    const firstData = first.type === 'nested'
-      ? allItems.find(item => item.id === first.columnId && item.type === 'column')?.data?.cards?.find(card => card?.id === first.itemId)?.data
-      : allItems.find(item => item.id === first.itemId && item.type === 'color')?.data;
-    if (!firstData) return;
-    const showCaption = firstData.showCaption === false;
-    if (!showCaption) {
-      void finishActiveEditor(selectedItemPresentationKey);
-      const selectedIds = new Set(selectedColorTargets.map(target => target.itemId));
-      setEditingItemId(editing => selectedIds.has(editing) ? null : editing);
-    } else if (selectedColorTargets.length === 1
-        && !getColorSwatchCaptionText(firstData)) {
-      setEditingItemId(first.itemId);
-    }
+  const handleToggleColorCaption = useCallback(async () => {
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
+    const initial = stateRef.current;
+    if (isReadOnly || !initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
+        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded) return;
+    const targets = getSelectedColorTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection);
+    if (targets.length === 0) return;
+    const expectedSelectionKey = colorTargetsKey(targets);
+    const firstData = getColorTargetData(initial.allItems, targets[0]);
+    if (!firstData) return;
+    const showCaption = firstData.showCaption === false;
+
+    if ((await finishActiveEditor(boardIdentity)) === false) return;
+
+    const live = stateRef.current;
+    if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedColorTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
+    const currentFirstData = getColorTargetData(live.allItems, targets[0]);
+    if (!currentFirstData || (currentFirstData.showCaption !== false) === showCaption) return;
+
+    const topLevelTargets = new Set(targets.filter(target => target.type === 'top-level').map(target => target.itemId));
+    const nestedTargets = new Map(targets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
+    const modifiedAt = Date.now();
     setAllItems(previous => {
       const current = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return previous;
-      const topLevelTargets = new Set(selectedColorTargets.filter(target => target.type === 'top-level').map(target => target.itemId));
-      const nestedTargets = new Map(selectedColorTargets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedColorTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
+      const previousFirstData = getColorTargetData(previous, targets[0]);
+      if (!previousFirstData || (previousFirstData.showCaption !== false) === showCaption) return previous;
       return previous.map(item => {
         if (item.type === 'color' && topLevelTargets.has(item.id)) {
           if ((item.data?.showCaption !== false) === showCaption) return item;
-          return { ...item, data: { ...item.data, showCaption, modifiedAt: Date.now() } };
+          return { ...item, data: { ...item.data, showCaption, modifiedAt } };
         }
         const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
         if (!nestedItemId) return item;
@@ -1399,12 +1404,24 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
           if (card?.id !== nestedItemId || card.type !== 'color' || (card.data?.showCaption !== false) === showCaption) return card;
           changed = true;
-          return { ...card, data: { ...card.data, showCaption, modifiedAt: Date.now() } };
+          return { ...card, data: { ...card.data, showCaption, modifiedAt } };
         });
         return changed ? { ...item, data: { ...item.data, cards } } : item;
       });
     });
-  }, [allItems, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, selectedColorTargets, selectedItemPresentationKey, setAllItems, setEditingItemId, stateRef]);
+
+    if (showCaption && targets.length === 1 && !getColorSwatchCaptionText(currentFirstData)) {
+      const latest = stateRef.current;
+      if (latest && latest.boardKey === expectedBoardKey && latest.loadedBoardKey === expectedBoardKey
+          && latest.actorIdentity === expectedActor && !latest.isReadOnly && latest.boardLoaded
+          && colorTargetsKey(getSelectedColorTargets(latest.allItems, latest.selectedItemIds, latest.nestedSelection)) === expectedSelectionKey) {
+        setEditingItemId(targets[0].itemId);
+      }
+    } else if (!showCaption) {
+      const selectedIds = new Set(targets.map(target => target.itemId));
+      setEditingItemId(editing => selectedIds.has(editing) ? null : editing);
+    }
+  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, setAllItems, setEditingItemId, stateRef]);
   const handleToggleLinkCaption = useCallback(async () => {
     if (!selectedLinkCaptionAvailable || selectedLinkCaptionTargets.length === 0 || isReadOnly) return;
     const expectedBoardKey = coordinatorBoardKey;
@@ -2631,13 +2648,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         setItems(prev => prev.map(item => item.id === targetColumn.id
           ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), newCard] } }
           : item));
-        if (tool.selectOnCreate && ['heading', 'audio'].includes(dragType) && !columnDisplay.getCollapsed(targetColumn)) {
+        if (tool.selectOnCreate && ['heading', 'audio', 'video'].includes(dragType) && !columnDisplay.getCollapsed(targetColumn)) {
           setSelectedItemIds([]);
           setNestedSelection({ columnId: targetColumn.id, cardId: newCard.id });
           setEditingItemId(newCard.id);
         } else if (tool.selectOnCreate) {
           setSelectedItemIds([targetColumn.id]);
-          if (['heading', 'audio'].includes(dragType)) setEditingItemId(null);
+          if (['heading', 'audio', 'video'].includes(dragType)) setEditingItemId(null);
         } else {
           setSelectedItemIds([]);
           setNestedSelection(null);

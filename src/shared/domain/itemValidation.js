@@ -82,7 +82,7 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     }
   }
   if (item.type === ITEM_TYPES.LINK) {
-    if (data.linkType !== undefined && data.linkType !== 'audio') return `Link ${item.id || ''} has an invalid link type.`;
+    if (data.linkType !== undefined && !['audio', 'video'].includes(data.linkType)) return `Link ${item.id || ''} has an invalid link type.`;
     if (!validDimension(data, 'widthGU')) return `Link ${item.id || ''} has invalid widthGU.`;
     if (!validDimension(data, 'minHeight')) return `Link ${item.id || ''} has invalid minHeight.`;
     if (data.caption !== undefined
@@ -90,12 +90,12 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
           ? isPlainTextNoteWithinLimits(data.caption)
           : !validateNoteContent(data.caption))) return `Link ${item.id || ''} has invalid caption.`;
     if (!validOptionalBoolean(data, 'showCaption')) return `Link ${item.id || ''} has invalid caption visibility.`;
-    if (!(data.url === undefined || typeof data.url === 'string' || (data.linkType === 'audio' && data.url === null))) {
+    if (!(data.url === undefined || typeof data.url === 'string' || (['audio', 'video'].includes(data.linkType) && data.url === null))) {
       return `Link ${item.id || ''} has invalid url.`;
     }
-    if (data.linkType === 'audio'
+    if (['audio', 'video'].includes(data.linkType)
       && (!Number.isFinite(data.widthGU) || data.widthGU <= 0 || !Number.isFinite(data.minHeight) || data.minHeight <= 0)) {
-      return `Audio link ${item.id || ''} has invalid dimensions.`;
+      return `Media link ${item.id || ''} has invalid dimensions.`;
     }
     for (const field of ['title', 'description', 'image', 'icon', 'siteName']) {
       if (!validOptionalString(data, field)) return `Link ${item.id || ''} has invalid ${field}.`;

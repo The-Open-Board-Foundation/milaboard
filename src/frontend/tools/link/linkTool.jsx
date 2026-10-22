@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link2, Music } from 'lucide-react';
+import { Link2, Music, Video } from 'lucide-react';
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { getLinkCaptionContent, getLinkCaptionText, getVisibleLinkCaptionContent } from '../../../shared/domain/linkContent.js';
 import { validateNoteContent } from '../../../shared/domain/noteContent.js';
@@ -24,6 +24,10 @@ const LinkPreview = ({ item, ctx }) => {
   const linkCaptionEdit = useLinkCaptionEdit();
   const canEdit = !readOnly && !isPreview;
   const isAudio = item.data.linkType === 'audio';
+  const isVideo = item.data.linkType === 'video';
+  const isMediaLink = isAudio || isVideo;
+  const mediaLinkPrompt = isVideo ? 'Paste a link from YouTube or Vimeo' : 'Paste a link from Spotify or Soundcloud';
+  const LinkTypeIcon = isAudio ? Music : isVideo ? Video : Link2;
   const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
   const interfaceSize = interfaceScale <= 0.84 ? 'small' : interfaceScale >= 0.96 ? 'large' : 'medium';
   const layout = {
@@ -296,6 +300,13 @@ const LinkPreview = ({ item, ctx }) => {
     const isPendingBackspace = hasPendingInput && event.key === 'Backspace';
     const isSingleCharacter = typeof event.key === 'string' && Array.from(event.key).length === 1;
     if (!isPendingBackspace && (!isSingleCharacter || (event.key === ' ' && !hasPendingInput))) return;
+
+    if (item.data.showCaption !== true) {
+      live.ctx.updateItemData?.(item.id, currentData => currentData.showCaption === true
+        ? currentData
+        : { ...currentData, showCaption: true });
+    }
+
     const widthGU = Number.isFinite(ctx.parentWidthGU)
       ? ctx.parentWidthGU
       : Number.isFinite(item.data.widthGU)
@@ -321,11 +332,6 @@ const LinkPreview = ({ item, ctx }) => {
     pending = { ...pending, chunks: [...pending.chunks, chunk] };
     keyboardInputRef.current = pending;
     setKeyboardInput(pending);
-    if (item.data.showCaption !== true) {
-      live.ctx.updateItemData?.(item.id, currentData => currentData.showCaption === true
-        ? currentData
-        : { ...currentData, showCaption: true });
-    }
     if (editingField !== 'caption' && pending.chunks.length === 1) beginCaptionEdit();
   };
 
@@ -480,19 +486,17 @@ const LinkPreview = ({ item, ctx }) => {
     return (
       <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
         <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
-          {isAudio
-            ? <Music size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} />
-            : <Link2 size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} />}
+          <LinkTypeIcon size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} />
           <input
           ref={inputRef}
           type="url"
-          autoComplete={isAudio ? 'off' : undefined}
-          autoCorrect={isAudio ? 'off' : undefined}
-          autoCapitalize={isAudio ? 'off' : undefined}
+          autoComplete={isMediaLink ? 'off' : undefined}
+          autoCorrect={isMediaLink ? 'off' : undefined}
+          autoCapitalize={isMediaLink ? 'off' : undefined}
           value={urlDraft}
-          placeholder={isAudio ? 'Paste a link from Spotify or Soundcloud' : 'Enter a link URL'}
-          aria-label={isAudio ? 'Audio URL' : 'Link URL'}
-          disabled={isLoading || (isAudio && !isEditing)}
+          placeholder={isMediaLink ? mediaLinkPrompt : 'Enter a link URL'}
+          aria-label={isAudio ? 'Audio URL' : isVideo ? 'Video URL' : 'Link URL'}
+          disabled={isLoading || (isMediaLink && !isEditing)}
           className="min-w-0 flex-1 bg-transparent outline-none select-text placeholder:text-[var(--mila-card-placeholder)]"
           style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-note-text)' }}
           onFocus={() => { if (canEditRef.current) setLocalIsEditing(true); }}
@@ -505,7 +509,7 @@ const LinkPreview = ({ item, ctx }) => {
               void savePreview();
               event.currentTarget.blur();
             }
-            if (isAudio && !urlDraft && ['Backspace', 'Delete'].includes(event.key) && canEditRef.current) {
+            if (isMediaLink && !urlDraft && ['Backspace', 'Delete'].includes(event.key) && canEditRef.current) {
               event.preventDefault();
               event.stopPropagation();
               ctx.onDelete?.();
@@ -521,12 +525,12 @@ const LinkPreview = ({ item, ctx }) => {
     );
   }
 
-  if (isAudio && !item.data.url) {
+  if (isMediaLink && !item.data.url) {
     return (
       <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
         <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
-        <Music size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>Paste a link from Spotify or Soundcloud</span>
+        <LinkTypeIcon size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>{mediaLinkPrompt}</span>
         </div>
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
       </div>

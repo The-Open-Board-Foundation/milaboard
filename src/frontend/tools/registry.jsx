@@ -59,7 +59,7 @@ export const isToolbarItemVisible = (visibleItems, type) => Array.isArray(visibl
   && visibleItems.includes(type);
 
 // Resolve toolbar aliases to a concrete registered item and its initial data.
-// Heading is a note with a heading block. Audio is a link variant.
+// Heading is a note with a heading block. Audio and Video are link variants.
 export const resolveDropSpec = (type) => type === 'heading'
   ? {
     type: 'note',
@@ -68,11 +68,11 @@ export const resolveDropSpec = (type) => type === 'heading'
       backgroundColor: 'transparent'
     }
   }
-  : type === 'audio'
-    ? { type: 'link', dataOverrides: { linkType: 'audio', url: null, width: 338, widthGU: 34, height: 68, minHeight: 58 } }
+  : type === 'audio' || type === 'video'
+    ? { type: 'link', dataOverrides: { linkType: type, url: null, width: 338, widthGU: 34, height: 68, minHeight: 58 } }
     : ({ type, dataOverrides: {} });
 
-const unsortedToolbarDropTypes = new Set(['note', 'link', 'todo', 'board', 'column', 'comment', 'table', 'document', 'heading', 'color', 'audio']);
+const unsortedToolbarDropTypes = new Set(['note', 'link', 'todo', 'board', 'column', 'comment', 'table', 'document', 'heading', 'color', 'audio', 'video']);
 export const isSupportedUnsortedToolbarDrop = (type) => unsortedToolbarDropTypes.has(type)
   && Boolean(toolRegistry[resolveDropSpec(type).type]);
 
@@ -102,7 +102,7 @@ export const moreToolbarItems = [
   { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-[#d8d8d8]', available: true, draggable: true },
   { type: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-[#35bd74]', available: true, draggable: true },
   { type: 'map', label: 'Map', icon: MapPinned, iconClass: 'text-[#ef5350]', tileClass: 'bg-[#f3d46b]', available: false },
-  { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-[#779ddc]', available: false },
+  { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-[#779ddc]', available: true, draggable: true },
   { type: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-[#8b8b8b]', available: true, draggable: true }
 ];
 

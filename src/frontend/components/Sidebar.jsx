@@ -285,7 +285,7 @@ export default function Sidebar({
     setIsHeadingTooltipOpen(false);
   }, []);
   const handleItemClick = (item, event) => {
-    if (item.type === 'heading' || item.type === 'color' || item.type === 'audio') {
+    if (item.type === 'heading' || item.type === 'color' || item.type === 'audio' || item.type === 'video') {
       nudgeHeading(event);
       return;
     }
@@ -569,7 +569,7 @@ export default function Sidebar({
                   disabled={!moreAvailable || disabled}
                   aria-disabled={!moreAvailable || disabled}
                   className={`mila-toolbar-more-item flex min-w-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${moreDraggable ? 'mila-toolbar-draggable' : ''} ${!moreAvailable || disabled ? 'cursor-not-allowed opacity-50' : moreDraggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                  onPointerDown={() => { if (moreItem.id === 'heading' || moreItem.id === 'color' || moreItem.id === 'audio') hideHeadingTooltip(); }}
+                  onPointerDown={() => { if (moreItem.id === 'heading' || moreItem.id === 'color' || moreItem.id === 'audio' || moreItem.id === 'video') hideHeadingTooltip(); }}
                   onDragStart={event => {
                     if (!moreDraggable) return;
                     moreDragActiveRef.current = true;
@@ -593,6 +593,10 @@ export default function Sidebar({
                       return;
                     }
                     if (moreItem.id === 'audio' && moreAvailable && !disabled) {
+                      nudgeHeading(event);
+                      return;
+                    }
+                    if (moreItem.id === 'video' && moreAvailable && !disabled) {
                       nudgeHeading(event);
                       return;
                     }
