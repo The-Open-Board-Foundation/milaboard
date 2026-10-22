@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Link2, Music, Video } from 'lucide-react';
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia.js';
+import { isRichLinkMediaVisible, shouldShowLinkMediaOnly } from '../../../shared/domain/linkMediaDisplay.js';
 import { getLinkMediaResetPatch, getLinkMediaToggledDefaultWidthGU } from './linkMediaResize.js';
 import { getLinkCaptionContent, getLinkCaptionText, getVisibleLinkCaptionContent } from '../../../shared/domain/linkContent.js';
 import { validateNoteContent } from '../../../shared/domain/noteContent.js';
@@ -567,7 +568,8 @@ const LinkPreview = ({ item, ctx }) => {
   const imageUrl = safeAssetUrl(item.data.image);
   const iconUrl = safeAssetUrl(item.data.icon);
   const siteName = item.data.siteName || hostname;
-  const hasPreviewMedia = Boolean(imageUrl);
+  const validRichMedia = item.data.mediaType === 'RICH' && isValidLinkMedia(item.data.media);
+  const hasPreviewMedia = Boolean(imageUrl) && !(validRichMedia && item.data.showMedia === false);
   const renderTitle = (className, style) => {
     if (editingField === 'title' && canEdit) {
       return <ItemTitleEditor
@@ -596,14 +598,11 @@ const LinkPreview = ({ item, ctx }) => {
     }
   };
 
-  const validVideoMedia = item.data.mediaType === 'RICH' && isValidLinkMedia(item.data.media);
-  if (validVideoMedia) {
+  if (isRichLinkMediaVisible(item.data, Boolean(imageUrl))) {
     const mediaWidthGU = Number.isFinite(ctx.parentWidthGU)
       ? ctx.parentWidthGU
       : (displayDimensions.width * interfaceScale + 2) / (10 * interfaceScale);
-    const mediaOnly = mediaWidthGU < 12
-      || item.data.mediaOnlyDisplay === 'mediaOnly-tooSmall'
-      || item.data.mediaOnlyDisplay === 'mediaOnly-preference';
+    const mediaOnly = shouldShowLinkMediaOnly(item.data, mediaWidthGU, Boolean(imageUrl));
     const handleMediaReset = event => {
       event.preventDefault();
       event.stopPropagation();

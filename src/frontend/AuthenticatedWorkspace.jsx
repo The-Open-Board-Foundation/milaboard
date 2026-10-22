@@ -14,6 +14,8 @@ import { getDrawingPalette } from './lib/drawingPalette.js';
 import { createColorSwatchCaption, createColorSwatchData, getColorSwatchDisplayValue, getColorSwatchHex, getColorSwatchName, isValidColorSwatchData, normalizeColorSwatchColor, parseColorSwatchValue } from '../shared/domain/colorSwatch.js';
 import { getColorSwatchCaptionText } from '../shared/domain/itemText.js';
 import { getLinkCaptionText } from '../shared/domain/linkContent.js';
+import { isValidLinkMedia } from '../shared/domain/linkMedia.js';
+import { isLinkMediaOnlyPreferred, isRichLinkMediaVisible, shouldShowLinkMediaOnly } from '../shared/domain/linkMediaDisplay.js';
 import { ColorSwatchPreviewProvider } from './features/colors/ColorSwatchPreviewContext.jsx';
 import { LinkCaptionEditProvider } from './features/items/LinkCaptionEditProvider.jsx';
 import { useLinkCaptionEdit } from './features/items/LinkCaptionEditContext.js';
@@ -159,14 +161,32 @@ const getSelectedLinkTargets = (items, selectedIds, nestedSelection) => {
 const getLinkTargetData = (items, target) => !target ? null : target.type === 'nested'
   ? items.find(item => item.id === target.columnId && item.type === 'column')?.data?.cards?.find(card => card?.id === target.itemId && card.type === 'link')?.data
   : items.find(item => item.id === target.itemId && item.type === 'link')?.data;
-const isLinkCaptionAvailable = data => {
+const getLinkTargetWidthGU = (items, target, data, interfaceScale = 1) => {
+  if (target?.type === 'nested') {
+    const column = items.find(item => item.id === target.columnId && item.type === 'column');
+    const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
+    const width = getSavedItemDimensions(column || { type: 'column', data: {} }, 120, scale).width;
+    return (width * scale + 2) / (10 * scale);
+  }
+  if (Number.isFinite(data?.widthGU)) return data.widthGU;
+  const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
+  const width = getSavedItemDimensions({ type: 'link', data: data || {} }, 120, scale).width;
+  return (width * scale + 2) / (10 * scale);
+};
+const isLinkCaptionAvailable = (data, widthGU) => {
+  if (data?.mediaType === 'RICH' && isValidLinkMedia(data.media)) {
+    return !shouldShowLinkMediaOnly(data, widthGU);
+  }
   if (!data?.image) return true;
-  const widthGU = Number.isFinite(data.widthGU) ? data.widthGU
-    : Number.isFinite(data.width) ? (data.width + 2) / 10 : 34;
   return widthGU >= 12;
 };
 const isLinkCaptionVisible = data => data?.showCaption === true
   || (data?.showCaption !== false && Boolean(getLinkCaptionText(data)));
+const canToggleRichLinkInfo = (items, target, interfaceScale) => {
+  const data = getLinkTargetData(items, target);
+  return isRichLinkMediaVisible(data)
+    && getLinkTargetWidthGU(items, target, data, interfaceScale) >= 12;
+};
 const makeColorPickerScopeKey = (actor, boardKey, loaded, readOnly, selectionKey) =>
   `${actor || ''}\u0000${boardKey}\u0000${loaded ? 'loaded' : 'loading'}\u0000${readOnly ? 'readonly' : 'writable'}\u0000${selectionKey}`;
 const getColorTargetData = (items, target) => !target ? null : target.type === 'nested'
@@ -1114,7 +1134,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const firstSelectedLinkCaptionData = getLinkTargetData(allItems, selectedLinkCaptionTargets[0]);
   const selectedLinkCaptionVisible = isLinkCaptionVisible(firstSelectedLinkCaptionData);
   const selectedLinkCaptionAvailable = selectedLinkCaptionTargets.length > 0
-    && selectedLinkCaptionTargets.every(target => isLinkCaptionAvailable(getLinkTargetData(allItems, target)));
+    && selectedLinkCaptionTargets.every(target => {
+      const data = getLinkTargetData(allItems, target);
+      return isLinkCaptionAvailable(data, getLinkTargetWidthGU(allItems, target, data, interfaceScale));
+    });
+  const selectedLinkDisplayInfoTargets = selectedLinkCaptionTargets.filter(target => canToggleRichLinkInfo(allItems, target, interfaceScale));
+  const selectedLinkDisplayInfoAvailable = selectedLinkCaptionTargets.length > 0
+    && selectedLinkDisplayInfoTargets.length === selectedLinkCaptionTargets.length;
+  const selectedLinkMediaOnlyPreferred = isLinkMediaOnlyPreferred(firstSelectedLinkCaptionData);
   useEffect(() => {
     const openSearch = (event) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey
@@ -1480,6 +1507,59 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       linkCaptionEdit.requestEdit({ scopeKey: expectedScopeKey, selectionKey: expectedSelectionKey, presentationKey, action: 'edit' });
     }
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionAvailable, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, setAllItems, stateRef]);
+  const handleToggleLinkDisplayInfo = useCallback(async () => {
+    if (!selectedLinkDisplayInfoAvailable || selectedLinkCaptionTargets.length === 0 || isReadOnly) return;
+    const expectedBoardKey = coordinatorBoardKey;
+    const expectedActor = itemPresentationActorIdentity;
+    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
+    const initial = stateRef.current;
+    if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
+        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
+        || !selectedLinkCaptionTargets.every(target => canToggleRichLinkInfo(initial.allItems, target, interfaceScale))) return;
+    const targets = selectedLinkCaptionTargets;
+    const firstData = getLinkTargetData(initial.allItems, targets[0]);
+    const mediaOnlyDisplay = isLinkMediaOnlyPreferred(firstData) ? 'showAll' : 'mediaOnly-preference';
+    const finished = await finishActiveEditor(boardIdentity);
+    if (finished === false) return;
+    const live = stateRef.current;
+    if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
+        || linkCaptionEdit.getCurrentContext().scopeKey !== linkCaptionScopeKey
+        || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey
+        || !targets.every(target => canToggleRichLinkInfo(live.allItems, target, interfaceScale))) return;
+    const liveFirst = getLinkTargetData(live.allItems, targets[0]);
+    if (!liveFirst || isLinkMediaOnlyPreferred(liveFirst) !== isLinkMediaOnlyPreferred(firstData)) return;
+    const topLevelTargets = new Set(targets.filter(target => target.type === 'top-level').map(target => target.itemId));
+    const nestedTargets = new Map(targets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
+    const modifiedAt = Date.now();
+    setAllItems(previous => {
+      const current = stateRef.current;
+      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey
+          || !targets.every(target => canToggleRichLinkInfo(current.allItems, target, interfaceScale))) return previous;
+      return previous.map(item => {
+        if (item.type === 'link' && topLevelTargets.has(item.id)) {
+          const data = item.data || {};
+          if (!isRichLinkMediaVisible(data)) return item;
+          return { ...item, data: { ...data, mediaOnlyDisplay, modifiedAt } };
+        }
+        const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
+        if (!nestedItemId) return item;
+        let changed = false;
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+          if (card?.id !== nestedItemId || card.type !== 'link') return card;
+          const data = card.data || {};
+          if (!isRichLinkMediaVisible(data)) return card;
+          changed = true;
+          return { ...card, data: { ...data, mediaOnlyDisplay, modifiedAt } };
+        });
+        return changed ? { ...item, data: { ...item.data, cards } } : item;
+      });
+    });
+  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, interfaceScale, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, selectedLinkDisplayInfoAvailable, setAllItems, stateRef]);
   const updateAnyItemData = updateItemData;
   const updateDocumentData = useCallback((id, dataPatch) => {
     if (isReadOnly || !boardLoaded || typeof id !== 'string' || !id) return;
@@ -3250,6 +3330,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           hasSelectedLinkCaption={selectedLinkCaptionAvailable}
           selectedLinkCaptionVisible={selectedLinkCaptionVisible}
           onToggleLinkCaption={handleToggleLinkCaption}
+          hasSelectedLinkDisplayInfo={selectedLinkDisplayInfoAvailable}
+          selectedLinkMediaOnlyPreferred={selectedLinkMediaOnlyPreferred}
+          onToggleLinkDisplayInfo={handleToggleLinkDisplayInfo}
           selectedColorScopeKey={colorPickerScopeKey}
           selectedColorInitialHex={getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || '#000000'}
           onPreferredColorDisplayChange={handleColorDisplayChange}

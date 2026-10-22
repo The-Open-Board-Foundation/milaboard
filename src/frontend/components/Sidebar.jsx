@@ -194,6 +194,19 @@ function LinkCaptionControl({ visible, disabled, onToggle }) {
   >Caption</button>;
 }
 
+function LinkDisplayInfoControl({ mediaOnlyPreferred, disabled, onToggle }) {
+  return <button
+    type="button"
+    data-note-toolbar
+    aria-label="Link info"
+    aria-pressed={!mediaOnlyPreferred}
+    disabled={disabled}
+    className={`mx-auto flex h-8 min-w-8 items-center justify-center rounded px-2 text-xs hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 ${!mediaOnlyPreferred ? 'bg-white/10' : ''}`}
+    style={{ color: 'var(--mila-menu-text)' }}
+    onClick={onToggle}
+  >Link info</button>;
+}
+
 export default function Sidebar({
   onToolDragStart,
   onToolDragEnd,
@@ -224,6 +237,9 @@ export default function Sidebar({
   hasSelectedLinkCaption = false,
   selectedLinkCaptionVisible = false,
   onToggleLinkCaption,
+  hasSelectedLinkDisplayInfo = false,
+  selectedLinkMediaOnlyPreferred = false,
+  onToggleLinkDisplayInfo,
   bulkItemColorTarget = null,
   multiSelectionActive = false,
   disabled = false
@@ -348,6 +364,11 @@ export default function Sidebar({
     disabled={disabled}
     onToggle={onToggleLinkCaption}
   /> : null;
+  const linkDisplayInfoControl = hasSelectedLinkDisplayInfo ? <LinkDisplayInfoControl
+    mediaOnlyPreferred={selectedLinkMediaOnlyPreferred}
+    disabled={disabled}
+    onToggle={onToggleLinkDisplayInfo}
+  /> : null;
 
   return (
     <div
@@ -362,7 +383,7 @@ export default function Sidebar({
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <div className="mila-toolbar-list flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain">
           {multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{colorControls}</div>
-          : hasSelectedLinkCaption ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkCaptionControl}{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
+          : (hasSelectedLinkCaption || hasSelectedLinkDisplayInfo) ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkDisplayInfoControl}{linkCaptionControl}{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
             supportsBackground={bulkItemColorTarget.supportsBackground}
             backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
@@ -374,6 +395,7 @@ export default function Sidebar({
             onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
           : activeEditor ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
             {colorControls}
+            {linkDisplayInfoControl}
             {linkCaptionControl}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table-title' && <TableMetadataToolbar presentation={selectedItemPresentation} />}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table' && <TableCellToolbar presentation={selectedItemPresentation} />}
@@ -395,6 +417,7 @@ export default function Sidebar({
             {selectedItemPresentation.type === 'color' ? colorControls : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
               onBackgroundChange={selectedItemPresentation.setBackground} onAccentChange={selectedItemPresentation.setAccent} />}
+            {linkDisplayInfoControl}
             {linkCaptionControl}
             {selectedItemPresentation.type === 'todo' && <TaskListTitleButton visible={selectedItemPresentation.titleVisible} onClick={selectedItemPresentation.toggleTitle} />}
             {selectedItemPresentation.type === 'comment' && selectedItemPresentation.setCollapsed && <button
@@ -405,7 +428,7 @@ export default function Sidebar({
               className="flex h-8 w-8 items-center justify-center rounded text-sm hover:bg-white/10"
               onClick={() => selectedItemPresentation.setCollapsed(!selectedItemPresentation.collapsed)}
             >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
-          </div> : hasSelectedLinkCaption ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkCaptionControl}</div> : mainItems.map((item) => {
+          </div> : (hasSelectedLinkCaption || hasSelectedLinkDisplayInfo) ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkDisplayInfoControl}{linkCaptionControl}</div> : mainItems.map((item) => {
             if (item.id === 'divider') {
               return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
             }
