@@ -517,7 +517,18 @@ export function usePointerInteractions({
   useEffect(() => {
     const updateImageResizeModifier = event => {
       const activeDrag = dragStateRef.current;
-      if (activeDrag?.linkImageMediaModel) activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(event);
+      if (!activeDrag?.linkImageMediaModel) return;
+      const modifierDown = isImageResizeUnlockModifierDown(event);
+      if (activeDrag.imageResizeModifierDown === modifierDown) return;
+      activeDrag.imageResizeModifierDown = modifierDown;
+      const pointer = activeDrag.latestResizePointer;
+      if (!pointer) return;
+      handlePointerMoveRef.current?.({
+        ...pointer,
+        pointerId: activeDrag.pointerId,
+        ctrlKey: Boolean(event.ctrlKey),
+        metaKey: Boolean(event.metaKey)
+      });
     };
     const handleKeyDown = (event) => {
       updateImageResizeModifier(event);
@@ -1507,7 +1518,11 @@ export function usePointerInteractions({
     if (e.pointerId !== undefined && activeDrag.pointerId !== undefined && e.pointerId !== activeDrag.pointerId) return;
     if (activeDrag.linkImageMediaModel) {
       activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(e);
-      activeDrag.latestResizeWorldPoint = toWorld(e);
+      activeDrag.latestResizePointer = {
+        clientX: e.clientX,
+        clientY: e.clientY,
+        altKey: Boolean(e.altKey)
+      };
     }
 
     // Drawing keeps full pointer fidelity through refs and the live SVG node.
