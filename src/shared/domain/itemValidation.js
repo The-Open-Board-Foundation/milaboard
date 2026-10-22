@@ -99,6 +99,7 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
           ? isPlainTextNoteWithinLimits(data.caption)
           : !validateNoteContent(data.caption))) return `Link ${item.id || ''} has invalid caption.`;
     if (!validOptionalBoolean(data, 'showCaption')) return `Link ${item.id || ''} has invalid caption visibility.`;
+    if (!validOptionalBoolean(data, 'showMedia')) return `Link ${item.id || ''} has invalid media visibility.`;
     if (!(data.url === undefined || typeof data.url === 'string' || (['audio', 'video'].includes(data.linkType) && data.url === null))) {
       return `Link ${item.id || ''} has invalid url.`;
     }

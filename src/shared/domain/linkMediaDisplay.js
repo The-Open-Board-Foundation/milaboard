@@ -11,6 +11,13 @@ export const hasLinkMediaPoster = data => {
   }
 };
 
+export const canToggleLinkPreview = data => (
+  Boolean(data?.link?.hasAttachment)
+  || data?.mediaType === 'IMAGE'
+  || (!data?.mediaType && Boolean(data?.image))
+  || isValidLinkMedia(data?.media)
+);
+
 export const isRichLinkMediaVisible = (data, hasPoster = hasLinkMediaPoster(data)) => (
   data?.mediaType === 'RICH'
   && isValidLinkMedia(data.media)

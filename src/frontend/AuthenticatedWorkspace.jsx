@@ -15,7 +15,7 @@ import { createColorSwatchCaption, createColorSwatchData, getColorSwatchDisplayV
 import { getColorSwatchCaptionText } from '../shared/domain/itemText.js';
 import { getLinkCaptionText } from '../shared/domain/linkContent.js';
 import { isValidLinkMedia } from '../shared/domain/linkMedia.js';
-import { isLinkMediaOnlyPreferred, isRichLinkMediaVisible, shouldShowLinkMediaOnly } from '../shared/domain/linkMediaDisplay.js';
+import { canToggleLinkPreview, isLinkMediaOnlyPreferred, isRichLinkMediaVisible, shouldShowLinkMediaOnly } from '../shared/domain/linkMediaDisplay.js';
 import { ColorSwatchPreviewProvider } from './features/colors/ColorSwatchPreviewContext.jsx';
 import { LinkCaptionEditProvider } from './features/items/LinkCaptionEditProvider.jsx';
 import { useLinkCaptionEdit } from './features/items/LinkCaptionEditContext.js';
@@ -174,6 +174,7 @@ const getLinkTargetWidthGU = (items, target, data, interfaceScale = 1) => {
   return (width * scale + 2) / (10 * scale);
 };
 const isLinkCaptionAvailable = (data, widthGU) => {
+  if (data?.showMedia === false) return true;
   if (data?.mediaType === 'RICH' && isValidLinkMedia(data.media)) {
     return !shouldShowLinkMediaOnly(data, widthGU);
   }
@@ -1142,6 +1143,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const selectedLinkDisplayInfoAvailable = selectedLinkCaptionTargets.length > 0
     && selectedLinkDisplayInfoTargets.length === selectedLinkCaptionTargets.length;
   const selectedLinkMediaOnlyPreferred = isLinkMediaOnlyPreferred(firstSelectedLinkCaptionData);
+  const selectedLinkPreviewAvailable = selectedLinkCaptionTargets.length === 1
+    && canToggleLinkPreview(firstSelectedLinkCaptionData);
+  const selectedLinkPreviewActive = firstSelectedLinkCaptionData?.showMedia !== false;
   useEffect(() => {
     const openSearch = (event) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey
@@ -1560,6 +1564,54 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       });
     });
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, interfaceScale, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, selectedLinkDisplayInfoAvailable, setAllItems, stateRef]);
+  const handleToggleLinkPreview = useCallback(async () => {
+    if (!selectedLinkPreviewAvailable || selectedLinkCaptionTargets.length !== 1 || isReadOnly) return;
+    const expectedBoardKey = coordinatorBoardKey;
+    const expectedActor = itemPresentationActorIdentity;
+    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
+    const targets = selectedLinkCaptionTargets;
+    const initial = stateRef.current;
+    if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
+        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
+        || !canToggleLinkPreview(getLinkTargetData(initial.allItems, targets[0]))) return;
+    const firstData = getLinkTargetData(initial.allItems, targets[0]);
+    const showMedia = firstData.showMedia === false;
+    const finished = await finishActiveEditor(boardIdentity);
+    if (finished === false) return;
+    const live = stateRef.current;
+    if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
+        || linkCaptionEdit.getCurrentContext().scopeKey !== linkCaptionScopeKey
+        || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey) return;
+    const currentData = getLinkTargetData(live.allItems, targets[0]);
+    if (!currentData || !canToggleLinkPreview(currentData)
+        || currentData.showMedia !== firstData.showMedia) return;
+    const target = targets[0];
+    const modifiedAt = Date.now();
+    setAllItems(previous => {
+      const current = stateRef.current;
+      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
+      return previous.map(item => {
+        if (target.type === 'top-level' && item.type === 'link' && item.id === target.itemId) {
+          if (!canToggleLinkPreview(item.data) || item.data.showMedia !== firstData.showMedia) return item;
+          return { ...item, data: { ...item.data, showMedia, mediaOnlyDisplay: 'showAll', modifiedAt } };
+        }
+        if (target.type !== 'nested' || item.type !== 'column' || item.id !== target.columnId) return item;
+        let changed = false;
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+          if (card?.id !== target.itemId || card.type !== 'link'
+              || !canToggleLinkPreview(card.data) || card.data.showMedia !== firstData.showMedia) return card;
+          changed = true;
+          return { ...card, data: { ...card.data, showMedia, mediaOnlyDisplay: 'showAll', modifiedAt } };
+        });
+        return changed ? { ...item, data: { ...item.data, cards } } : item;
+      });
+    });
+  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, selectedLinkPreviewAvailable, setAllItems, stateRef]);
   const updateAnyItemData = updateItemData;
   const updateDocumentData = useCallback((id, dataPatch) => {
     if (isReadOnly || !boardLoaded || typeof id !== 'string' || !id) return;
@@ -3333,6 +3385,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           hasSelectedLinkDisplayInfo={selectedLinkDisplayInfoAvailable}
           selectedLinkMediaOnlyPreferred={selectedLinkMediaOnlyPreferred}
           onToggleLinkDisplayInfo={handleToggleLinkDisplayInfo}
+          hasSelectedLinkPreview={selectedLinkPreviewAvailable}
+          selectedLinkPreviewActive={selectedLinkPreviewActive}
+          onToggleLinkPreview={handleToggleLinkPreview}
           selectedColorScopeKey={colorPickerScopeKey}
           selectedColorInitialHex={getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || '#000000'}
           onPreferredColorDisplayChange={handleColorDisplayChange}

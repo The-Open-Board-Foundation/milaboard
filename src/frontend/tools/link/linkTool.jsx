@@ -568,8 +568,7 @@ const LinkPreview = ({ item, ctx }) => {
   const imageUrl = safeAssetUrl(item.data.image);
   const iconUrl = safeAssetUrl(item.data.icon);
   const siteName = item.data.siteName || hostname;
-  const validRichMedia = item.data.mediaType === 'RICH' && isValidLinkMedia(item.data.media);
-  const hasPreviewMedia = Boolean(imageUrl) && !(validRichMedia && item.data.showMedia === false);
+  const hasPreviewMedia = Boolean(imageUrl) && item.data.showMedia !== false;
   const renderTitle = (className, style) => {
     if (editingField === 'title' && canEdit) {
       return <ItemTitleEditor

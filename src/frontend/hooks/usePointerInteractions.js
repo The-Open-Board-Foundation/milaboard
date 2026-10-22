@@ -16,7 +16,7 @@ import { isCanvasNavigationTargetExcluded } from '../features/canvas/navigationG
 import { updateLiveStroke } from '../lib/strokes.js';
 import { getDefaultItemDimensions, getNoteGridUnitsFromWidth, getNoteWidthFromGridUnits, LINK_MIN_WIDTH_GU, NOTE_DEFAULT_MIN_HEIGHT_GU, NOTE_MULTILINE_MIN_HEIGHT_GU, NOTE_MIN_WIDTH_GU, NOTE_RESIZE_PADDING_GU } from '../../shared/domain/itemGeometry.js';
 import { COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU } from '../../shared/domain/colorSwatch.js';
-import { isValidLinkMedia } from '../../shared/domain/linkMedia.js';
+import { hasLinkMediaPoster, isRichLinkMediaVisible } from '../../shared/domain/linkMediaDisplay.js';
 import { getLinkMediaResizePatch } from '../tools/link/linkMediaResize.js';
 
 const SAVE_GESTURES = new Set(['drag', 'drag_pickup', 'card_pickup', 'resize', 'linking', 'curve_arrow', 'anchor_arrow', 'move_arrow', 'drawing']);
@@ -833,7 +833,10 @@ export function usePointerInteractions({
     const linkWidthModel = item.type === 'link'
       && Number.isFinite(item.data?.widthGU) && item.data.widthGU > 0;
     const linkRichMediaModel = item.type === 'link'
-      && item.data?.mediaType === 'RICH' && isValidLinkMedia(item.data?.media);
+      && isRichLinkMediaVisible(item.data);
+    const hasVisibleLinkImage = item.type === 'link'
+      && item.data?.showMedia !== false
+      && hasLinkMediaPoster(item.data);
     const richCard = linkRichMediaModel ? e.currentTarget.closest?.('.link-video-card') : null;
     const richFrame = richCard?.querySelector?.('.link-video-frame');
     const richCardRect = richCard?.getBoundingClientRect?.();
@@ -870,7 +873,7 @@ export function usePointerInteractions({
       ...(linkWidthModel ? {
         linkWidthModel: true,
         startWidthGU: item.data.widthGU,
-        minimumWidthGU: item.data.image ? 3 : LINK_MIN_WIDTH_GU,
+        minimumWidthGU: hasVisibleLinkImage ? 3 : LINK_MIN_WIDTH_GU,
         resizeOriginX: item.x,
         resizeStartDistance: worldPointer.x - item.x
       } : {}),
@@ -1574,7 +1577,7 @@ export function usePointerInteractions({
       if (moved) {
         setItems(previous => {
           const currentItem = previous.find(item => item.id === activeDrag.itemId && item.type === 'link'
-            && item.data.mediaType === 'RICH' && isValidLinkMedia(item.data.media));
+            && isRichLinkMediaVisible(item.data));
           if (!currentItem) return previous;
           const identity = activeDrag.startMediaIdentity;
           if (currentItem.data.url !== identity.url
