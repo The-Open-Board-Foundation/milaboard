@@ -5,13 +5,32 @@ import { createId } from '../../../shared/id.js';
 import { COMMENT_COLLAPSED_DIMENSIONS, getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { validateCommentMessageContent } from '../../../shared/domain/commentContent.js';
 import { createNoteContent, getNoteText } from '../../../shared/domain/noteContent.js';
-import { getItemAccentColor, isItemAccentColor } from '../../../shared/domain/itemColor.js';
+import { getItemAccentColor, getNoteForegroundColor, isItemAccentColor } from '../../../shared/domain/itemColor.js';
 import { itemPresentationKey as makeItemPresentationKey, nestedItemPresentationKey } from '../items/itemPresentationKeys.js';
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext.js';
 import { ResizeGrabber } from '../../tools/shared.jsx';
 import { CommentComposer, CommentMessage } from './CommentParts.jsx';
 const EMPTY_ACTIONS = Object.freeze({});
 const EMPTY_MESSAGES = Object.freeze([]);
+
+function AttachedCommentPinVisual({ count, accent }) {
+  const fill = accent || '#2F63F7';
+  const stroke = accent || '#ffffff';
+  const countColor = accent ? (getNoteForegroundColor(accent) || '#ffffff') : '#ffffff';
+  return (
+    <span className="relative block h-full w-full" aria-hidden="true">
+      <svg viewBox="0 0 30 35" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"
+        style={{ filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25))' }}>
+        <path d="M15 2.5C8.2 2.5 3.5 7.7 3.5 14.1c0 6.8 7.1 15.1 11.5 18.4 4.4-3.3 11.5-11.6 11.5-18.4C26.5 7.7 21.8 2.5 15 2.5Z"
+          fill={fill} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+      <span className="absolute left-0 top-0 flex w-full items-center justify-center font-semibold leading-none"
+        style={{ height: 'calc(100% - 5px)', color: countColor, fontSize: '11px', fontWeight: 600 }}>
+        {Math.min(count, 99)}
+      </span>
+    </span>
+  );
+}
 
 export default function CommentCard({ item, ctx }) {
   const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, isColumnCard, isUnsorted, readOnly } = ctx;
@@ -121,6 +140,26 @@ export default function CommentCard({ item, ctx }) {
     return true;
   }, [setComposerVisible]);
   const collapsed = attachedMode || (!isColumnCard && item.data?.collapsed === true);
+  const attachedInterfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
+  const attachedCanvasScale = Number.isFinite(ctx.transform?.scale) && ctx.transform.scale > 0 ? ctx.transform.scale : attachedInterfaceScale;
+  const attachedTransformX = Number.isFinite(ctx.transform?.x) ? ctx.transform.x : 0;
+  const attachedTransformY = Number.isFinite(ctx.transform?.y) ? ctx.transform.y : 0;
+  const attachedVisualZoom = attachedInterfaceScale / attachedCanvasScale;
+  const attachedPhysicalPin = attachedInterfaceScale <= 0.85
+    ? { width: 19, height: 23, left: -10 }
+    : attachedInterfaceScale <= 0.95
+      ? { width: 20, height: 23, left: -11 }
+      : { width: 24, height: 29, left: -12 };
+  /** @type {import('react').CSSProperties | undefined} */
+  const attachedVisualStyle = attachedMode ? {
+    position: 'absolute',
+    left: `${attachedPhysicalPin.left / attachedCanvasScale}px`,
+    top: `${(2 - attachedPhysicalPin.height) / attachedCanvasScale}px`,
+    width: `${attachedPhysicalPin.width / attachedInterfaceScale}px`,
+    height: `${attachedPhysicalPin.height / attachedInterfaceScale}px`,
+    transform: `scale(${attachedVisualZoom})`,
+    transformOrigin: 'top left'
+  } : undefined;
   const accent = getItemAccentColor(item.data?.color);
   const dimensionsItem = (isColumnCard || collapsed) && item.data?.collapsed === true
     ? { ...item, data: { ...item.data, collapsed: false } }
@@ -430,13 +469,14 @@ export default function CommentCard({ item, ctx }) {
   const positionPopup = useCallback(() => {
     const anchor = triggerRef.current?.getBoundingClientRect();
     if (!anchor) return;
-    const width = Math.max(1, Math.min(dimensions.width, window.innerWidth - 16));
+    const attachedPopupWidth = 340 * attachedInterfaceScale - 2;
+    const width = Math.max(1, Math.min(attachedMode ? attachedPopupWidth : dimensions.width, window.innerWidth - 16));
     const height = popupRef.current?.getBoundingClientRect().height || 300;
     const mobile = window.innerWidth < 640;
     const left = Math.max(8, Math.min(attachedMode && !mobile ? anchor.right + 15 : anchor.left, window.innerWidth - width - 8));
     const top = Math.max(8, Math.min(attachedMode && mobile ? anchor.bottom + 15 : attachedMode ? anchor.top : anchor.bottom + 6, window.innerHeight - height - 8));
     setPopupStyle({ left, top, width });
-  }, [attachedMode, dimensions.width]);
+  }, [attachedInterfaceScale, attachedMode, dimensions.width]);
 
   useLayoutEffect(() => {
     if (!isPopupOpen) return undefined;
@@ -451,7 +491,7 @@ export default function CommentCard({ item, ctx }) {
       window.removeEventListener('resize', positionPopup);
       window.removeEventListener('scroll', positionPopup, true);
     };
-  }, [isPopupOpen, positionPopup, session, messages.length]);
+  }, [attachedCanvasScale, attachedTransformX, attachedTransformY, isPopupOpen, positionPopup, session, messages.length]);
 
   const closePopup = useCallback(async (restoreFocus = true) => {
     const expectedScope = scopeIdentity;
@@ -543,17 +583,26 @@ export default function CommentCard({ item, ctx }) {
       style={style} onFocusCapture={() => { if (canWrite) itemActions?.setActiveItemPresentation(presentationKey); }}>
       {collapsed ? (
         <button ref={triggerRef} type="button" aria-label={`Open ${messages.length} comment${messages.length === 1 ? '' : 's'}`} aria-haspopup="dialog" aria-expanded={isPopupOpen}
-          data-comment-pin-trigger className="flex h-full w-full items-center justify-center rounded-sm focus-visible:outline focus-visible:outline-2"
+          data-comment-pin-trigger className={`${attachedMode ? 'absolute inline-flex items-center justify-center' : 'flex h-full w-full items-center justify-center'} rounded-sm focus-visible:outline focus-visible:outline-2`}
+          style={attachedVisualStyle}
           onPointerDown={handlePinPointerDown}
           onClick={event => {
             if (event.detail !== 0 && Date.now() < suppressPinClickUntilRef.current) return;
+            if (attachedMode) {
+              setPopupOpen(true);
+              return;
+            }
             if (isPopupOpen) void closePopup(false);
             else setPopupOpen(true);
           }}>
-          <span className="relative inline-flex items-center justify-center">
-            <Pin size={18} aria-hidden="true" />
-            {messages.length > 0 && <span className="absolute -right-2 -top-2 min-w-4 rounded-full px-1 text-[9px]" style={{ background: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)' }}>{messages.length}</span>}
-          </span>
+          {attachedMode ? (
+            <AttachedCommentPinVisual count={messages.length} accent={accent} />
+          ) : (
+            <span className="relative inline-flex items-center justify-center">
+              <Pin size={18} aria-hidden="true" />
+              {messages.length > 0 && <span className="absolute -right-2 -top-2 min-w-4 rounded-full px-1 text-[9px]" style={{ background: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)' }}>{messages.length}</span>}
+            </span>
+          )}
         </button>
       ) : (
         <>
