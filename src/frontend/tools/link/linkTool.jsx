@@ -572,7 +572,6 @@ const LinkPreview = ({ item, ctx }) => {
     }
   })();
   const safeUrl = parsedItemUrl?.href || '';
-  const hostname = parsedItemUrl?.hostname.replace(/^www\./, '') || '';
   const safeAssetUrl = (value) => {
     if (typeof value !== 'string' || !value.trim()) return '';
     try {
@@ -584,7 +583,6 @@ const LinkPreview = ({ item, ctx }) => {
   };
   const imageUrl = safeAssetUrl(item.data.image);
   const iconUrl = safeAssetUrl(item.data.icon);
-  const siteName = item.data.siteName || hostname;
   const hasPreviewMedia = Boolean(imageUrl) && item.data.showMedia !== false;
   const imageMediaOnly = shouldShowLinkMediaOnly(item.data, linkWidthGU);
   const renderTitle = (className, style) => {
@@ -720,16 +718,20 @@ const LinkPreview = ({ item, ctx }) => {
       <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block" onClick={handleOpenLink}>
         <img src={imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="block h-[148px] w-full object-cover bg-white" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
       </a>
-      {!imageMediaOnly && <div className="px-4 py-3" style={{ backgroundColor: 'var(--mila-card-bg)' }}>
-        <div className="mb-1 flex items-center gap-2 truncate text-[11px]" style={{ color: 'var(--mila-card-placeholder)' }}>
-          {iconUrl ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-3 w-3" /> : <Link2 size={12} />}
-          <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="truncate" onClick={handleOpenLink}>{siteName}</a>
+      {!imageMediaOnly && <>
+        <div className="link-video-header" style={{ padding: `${physicalCssPx(layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
+          {iconUrl
+            ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} />
+            : <Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
+          <a className="min-w-0 truncate" href={safeUrl || undefined} target="_blank" rel="noreferrer" aria-label="Open link" onClick={handleOpenLink} style={{ color: 'rgb(141, 146, 154)', fontSize: 12, lineHeight: '12px' }}>{displayUrl}</a>
         </div>
-        {editingField === 'title' && canEdit
-          ? renderTitle('block w-full truncate text-sm font-semibold', { color: '#f4511c', fontSize: 15, lineHeight: '20px' })
-          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold text-orange-400" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}>{item.data.title || hostname}</a>}
-        {showCaption && <div className="link-caption-region mt-2 text-xs leading-4" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>{renderCaption()}</div>}
-      </div>}
+        {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
+          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' })
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}>{item.data.title}</a>)}
+        {showCaption && <div className="link-video-caption-region" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>
+          <div className="link-caption-region" style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>
+        </div>}
+      </>}
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
