@@ -371,6 +371,13 @@ export default function CommentCard({ item, ctx }) {
     return promise;
   }, [actions, attachedMode, attachedTarget, canWrite, finishEditingForSession, item.id, pending, scopeIdentity, session]);
 
+  const handleEmptyMessageBackspace = useCallback(message => {
+    if (!attachedMode || !canWrite || pending || !session || session.kind !== 'edit'
+      || session.messageId !== message.id || typeof actions.send !== 'function') return false;
+    void deleteEditedMessage(message);
+    return true;
+  }, [actions.send, attachedMode, canWrite, deleteEditedMessage, pending, session]);
+
   const beginReply = useCallback(async () => {
     const expectedScope = scopeIdentity;
     const finishedEdit = session?.kind === 'edit';
@@ -498,7 +505,8 @@ export default function CommentCard({ item, ctx }) {
           onChange={content => setSession(current => current?.kind === 'edit' && current.messageId === message.id ? { ...current, content } : current)}
           onSave={finishComposer}
           onEscape={attachedMode ? handleAttachedEscape : undefined}
-          onEmptyBackspace={attachedMode ? () => { void deleteEditedMessage(message); } : undefined}
+          onEmptyBackspace={attachedMode ? () => handleEmptyMessageBackspace(message) : undefined}
+          emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined}
         />
       ))}
       {canWrite && !pending && messages.length > 0 && (!composerVisible || session?.kind === 'edit') && (
@@ -520,6 +528,7 @@ export default function CommentCard({ item, ctx }) {
           onFinish={finishComposer}
           onEscape={attachedMode ? handleAttachedEscape : undefined}
           onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined}
+          emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined}
           presentationKey={presentationKey}
         />
       )}
@@ -552,7 +561,7 @@ export default function CommentCard({ item, ctx }) {
           <div className="min-w-0 p-3">
             {messages.length ? renderThread() : canWrite ? (composerVisible
               ? (session?.kind === 'edit' ? renderThread() : <CommentComposer session={session} authorName={actions.authorName} pending={pending} error={error}
-                onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)} onSubmit={submit} onFinish={finishComposer} onEscape={attachedMode ? handleAttachedEscape : undefined} onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined} presentationKey={presentationKey} />)
+                onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)} onSubmit={submit} onFinish={finishComposer} onEscape={attachedMode ? handleAttachedEscape : undefined} onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined} emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined} presentationKey={presentationKey} />)
               : <button type="button" data-note-toolbar className="rounded px-2 py-1 text-sm hover:bg-black/5" onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={beginReply} disabled={pending}>{session ? 'Continue draft' : 'Add a comment'}</button>)
               : <p className="text-sm" style={{ color: 'var(--mila-sidebar-label)' }}>No comments yet.</p>}
           </div>

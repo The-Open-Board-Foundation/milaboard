@@ -211,6 +211,16 @@ function isNativeEmptyCaptionDocument(editor) {
     && (!Array.isArray(paragraph.content) || paragraph.content.length === 0);
 }
 
+function isNativeEmptyCommentDocument(editor) {
+  const content = editor?.state?.doc?.content;
+  if (!content || content.childCount === 0) return true;
+  if (content.childCount !== 1) return false;
+  const paragraph = content.firstChild;
+  return paragraph?.type?.name === 'paragraph'
+    && paragraph.textContent === ''
+    && paragraph.nodeSize <= 2;
+}
+
 function selectionContainsMention(slice) {
   let found = false;
   slice?.content?.descendants(node => {
@@ -256,7 +266,7 @@ function splitTaskAtSelection(editor) {
   ];
 }
 
-/** @param {{data?: any, content?: any, value?: any, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, itemPresentationKey?: string, onChange?: (content: any, height?: number, reason?: 'document'|'measure') => void, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => void, emptyBackspaceBehavior?: 'native-caption', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?: (before: any, after: any) => void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}} props */
+/** @param {{data?: any, content?: any, value?: any, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, itemPresentationKey?: string, onChange?: (content: any, height?: number, reason?: 'document'|'measure') => void, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?: (before: any, after: any) => void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}} props */
 export default function NoteRichEditor({ data, content: suppliedContent, value, placeholder, mode = 'note', editable = true, itemPresentationKey = null, onChange, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput = null, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible = false, onSetDueDate, calloutPickerRequest = null, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange }) {
   const { registerEditor, unregisterEditor, trackEditorFinish } = useNoteEditing();
   const [hasValidationError, setHasValidationError] = useState(false);
@@ -453,6 +463,16 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
           latest.current.onEmptyBackspace?.();
           return true;
         }
+        if (editable && emptyBackspaceBehavior === 'native-comment'
+          && (event.key === 'Backspace' || event.key === 'Delete')
+          && Number(event.shiftKey) + Number(event.altKey) + Number(event.ctrlKey) + Number(event.metaKey) <= 1
+          && isNativeEmptyCommentDocument(editor)) {
+          const handled = latest.current.onEmptyBackspace?.() === true;
+          if (!handled) return false;
+          event.preventDefault();
+          event.stopPropagation();
+          return true;
+        }
         if (mode === 'table-title' && event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
           event.preventDefault();
           event.stopPropagation();
@@ -517,7 +537,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
           else finishEditorRef.current?.();
           return true;
         }
-        if (emptyBackspaceBehavior !== 'native-caption' && event.key === 'Backspace' && !event.shiftKey && !event.metaKey && !event.ctrlKey
+        if (emptyBackspaceBehavior !== 'native-caption' && emptyBackspaceBehavior !== 'native-comment' && event.key === 'Backspace' && !event.shiftKey && !event.metaKey && !event.ctrlKey
           && !event.altKey && !editorHasText(editor)) {
           event.preventDefault();
           if (mode === 'note' && editor.commands.undoInputRule()) return true;
