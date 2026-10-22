@@ -6,6 +6,7 @@ import { checkServerIdentity } from 'node:tls';
 import ipaddr from 'ipaddr.js';
 import { parse as parseHtml } from 'parse5';
 import { isValidLinkMedia, parseLinkMediaUrl } from '../../shared/domain/linkMedia.js';
+import { isValidLinkImageSize } from '../../shared/domain/linkImage.js';
 
 const MAX_URL_LENGTH = 4096;
 const MAX_REDIRECTS = 3;
@@ -290,6 +291,8 @@ const findBodyParagraphDescription = (document) => {
 const parseMetadata = (html, finalUrl) => {
   const document = parseHtml(html, { scriptingEnabled: false });
   const meta = new Map();
+  const ogImages = [];
+  let currentOgImage = null;
   const icons = [];
   let documentTitle = '';
   let baseHref = '';
@@ -303,6 +306,14 @@ const parseMetadata = (html, finalUrl) => {
       const key = (getAttr(node, 'property') || getAttr(node, 'name') || '').toLowerCase();
       const value = getAttr(node, 'content');
       if (key && value && !meta.has(key)) meta.set(key, value);
+      if (value && (key === 'og:image' || key === 'og:image:url')) {
+        currentOgImage = { key, url: value, width: null, height: null };
+        ogImages.push(currentOgImage);
+      } else if (value && currentOgImage && key === 'og:image:width') {
+        currentOgImage.width = Number(value);
+      } else if (value && currentOgImage && key === 'og:image:height') {
+        currentOgImage.height = Number(value);
+      }
     } else if (node.tagName === 'link') {
       const rel = getAttr(node, 'rel').toLowerCase().split(/\s+/);
       const href = getAttr(node, 'href');
@@ -326,6 +337,11 @@ const parseMetadata = (html, finalUrl) => {
   const description = cleanText(metadataDescription || bodyDescription, 1000);
   const siteName = cleanText(meta.get('og:site_name') || finalUrl.hostname.replace(/^www\./i, ''), 200);
   const image = meta.get('og:image') || meta.get('og:image:url') || meta.get('twitter:image') || '';
+  const selectedOgImage = ogImages.find(entry => entry.key === 'og:image')
+    || ogImages.find(entry => entry.key === 'og:image:url');
+  const imageSize = selectedOgImage && isValidLinkImageSize({ width: selectedOgImage.width, height: selectedOgImage.height })
+    ? { width: selectedOgImage.width, height: selectedOgImage.height }
+    : null;
   const resolveAssetAgainstBase = (value) => {
     if (!value) return '';
     try { return new URL(value, baseUrl).href; } catch { return ''; }
@@ -335,6 +351,7 @@ const parseMetadata = (html, finalUrl) => {
     description,
     siteName,
     image: resolveAssetAgainstBase(image),
+    imageSize,
     icon: resolveAssetAgainstBase(icons[0])
   };
 };
@@ -349,9 +366,11 @@ const resolveMetadataAssets = async (metadata, finalUrl, deadline) => {
       return candidate.href;
     } catch { return ''; }
   };
+  const image = await validateAsset(metadata.image);
   return {
     ...metadata,
-    image: await validateAsset(metadata.image),
+    image,
+    imageSize: image ? metadata.imageSize : null,
     icon: await validateAsset(metadata.icon)
   };
 };
@@ -456,6 +475,7 @@ export const fetchLinkPreview = async (inputUrl) => {
     title: safeMetadata.title || initialUrl.hostname,
     description: safeMetadata.description,
     image: safeMetadata.image,
+    imageSize: safeMetadata.imageSize,
     icon: safeMetadata.icon,
     siteName: safeMetadata.siteName || initialUrl.hostname,
     mediaType: safeMetadata.image ? 'IMAGE' : 'NO_MEDIA',

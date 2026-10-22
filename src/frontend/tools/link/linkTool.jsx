@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Link2, Music, Video } from 'lucide-react';
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia.js';
+import { getLinkImageFrameHeight, isValidLinkImageSize } from '../../../shared/domain/linkImage.js';
 import { isRichLinkMediaVisible, shouldShowLinkMediaOnly } from '../../../shared/domain/linkMediaDisplay.js';
 import { getLinkMediaResetPatch, getLinkMediaToggledDefaultWidthGU } from './linkMediaResize.js';
 import { getLinkCaptionContent, getLinkCaptionText, getVisibleLinkCaptionContent } from '../../../shared/domain/linkContent.js';
@@ -72,6 +73,8 @@ const LinkPreview = ({ item, ctx }) => {
   const keyboardInputSessionRef = useRef(0);
   const keyboardInputSequenceRef = useRef(0);
   const [keyboardInput, setKeyboardInput] = useState(null);
+  const [naturalImageSize, setNaturalImageSize] = useState(null);
+  const [isResizingImage, setIsResizingImage] = useState(false);
   const requestRef = useRef(null);
   const latestRef = useRef(null);
   const mountedRef = useRef(true);
@@ -109,6 +112,22 @@ const LinkPreview = ({ item, ctx }) => {
       requestRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isResizingImage) return undefined;
+    const finish = () => setIsResizingImage(false);
+    const onKeyDown = event => { if (event.key === 'Escape') finish(); };
+    window.addEventListener('pointerup', finish, true);
+    window.addEventListener('pointercancel', finish, true);
+    window.addEventListener('blur', finish);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerup', finish, true);
+      window.removeEventListener('pointercancel', finish, true);
+      window.removeEventListener('blur', finish);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [isResizingImage]);
 
   useLayoutEffect(() => () => {
     mountedRef.current = false;
@@ -419,6 +438,7 @@ const LinkPreview = ({ item, ctx }) => {
     activeRequest?.controller.abort();
     const request = {
       url: parsed.href,
+      savedUrlAtRequestStart: item.data.url || '',
       itemId: item.id,
       scopeKey,
       controller: new AbortController()
@@ -431,7 +451,8 @@ const LinkPreview = ({ item, ctx }) => {
         const result = await api.post('/api/link-preview', { url: parsed.href }, { signal: request.controller.signal });
         const live = latestRef.current;
         if (!mountedRef.current || requestRef.current !== request || request.controller.signal.aborted
-          || !live?.canEdit || live.itemId !== request.itemId || live.scopeKey !== request.scopeKey) return;
+          || !live?.canEdit || live.itemId !== request.itemId || live.scopeKey !== request.scopeKey
+          || (live.item?.data?.url || '') !== request.savedUrlAtRequestStart) return;
 
         if (!result || typeof result !== 'object' || typeof result.url !== 'string' || !result.url.trim()) {
           throw new Error('The link preview did not return link details.');
@@ -451,10 +472,12 @@ const LinkPreview = ({ item, ctx }) => {
           mediaType: ['RICH', 'IMAGE', 'NO_MEDIA'].includes(result?.mediaType)
             ? result.mediaType
             : (typeof result?.image === 'string' && result.image ? 'IMAGE' : 'NO_MEDIA'),
-          media: result?.mediaType === 'RICH' && isValidLinkMedia(result.media) ? result.media : null
+          media: result?.mediaType === 'RICH' && isValidLinkMedia(result.media) ? result.media : null,
+          imageSize: result?.mediaType !== 'RICH' && isValidLinkImageSize(result?.imageSize) ? result.imageSize : null
         };
         if (metadata.mediaType === 'RICH' && !metadata.media) throw new Error('The link preview returned invalid video details.');
         live.ctx.updateItemData?.(request.itemId, currentData => {
+          if ((currentData.url || '') !== request.savedUrlAtRequestStart) return currentData;
           const next = { ...currentData, ...metadata };
           if (currentData.caption === undefined) {
             next.caption = getLinkCaptionContent({ description: metadata.description }) || EMPTY_CAPTION;
@@ -585,6 +608,42 @@ const LinkPreview = ({ item, ctx }) => {
   const iconUrl = safeAssetUrl(item.data.icon);
   const hasPreviewMedia = Boolean(imageUrl) && item.data.showMedia !== false;
   const imageMediaOnly = shouldShowLinkMediaOnly(item.data, linkWidthGU);
+  const storedImageSize = isValidLinkImageSize(item.data.imageSize) ? item.data.imageSize : null;
+  const transientImageSize = naturalImageSize?.itemId === item.id
+    && naturalImageSize.scopeKey === scopeKey
+    && naturalImageSize.savedUrl === item.data.url
+    && naturalImageSize.imageUrl === imageUrl
+    ? naturalImageSize.size
+    : null;
+  const imageSize = storedImageSize || transientImageSize;
+  const imageFrameHeight = getLinkImageFrameHeight({
+    width: displayDimensions.width * interfaceScale,
+    imageSize,
+    gridSizePx: 10 * interfaceScale,
+    cropInset: isColumnCard ? 0 : 2,
+    cropToGrid: !isResizingImage
+  });
+
+  const handleImageLoad = event => {
+    const loadedSize = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight };
+    if (!isValidLinkImageSize(loadedSize)) return;
+    const live = latestRef.current;
+    if (!mountedRef.current || live?.itemId !== item.id || live.scopeKey !== scopeKey
+        || live.item?.data?.url !== item.data.url || safeAssetUrl(live.item?.data?.image) !== imageUrl) return;
+    setNaturalImageSize({ itemId: item.id, scopeKey, savedUrl: item.data.url, imageUrl, size: loadedSize });
+    if (!canEdit || !live.canEdit || isValidLinkImageSize(live.item?.data?.imageSize)) return;
+    live.ctx.updateItemData?.(item.id, currentData => {
+      if (currentData.url !== item.data.url || safeAssetUrl(currentData.image) !== imageUrl
+          || isValidLinkImageSize(currentData.imageSize)) return currentData;
+      return { ...currentData, imageSize: loadedSize };
+    });
+  };
+
+  const handleImageResizeStart = (event, resizeItem) => {
+    setIsResizingImage(true);
+    onResizeStart?.(event, resizeItem);
+  };
+
   const renderTitle = (className, style) => {
     if (editingField === 'title' && canEdit) {
       return <ItemTitleEditor
@@ -714,9 +773,15 @@ const LinkPreview = ({ item, ctx }) => {
   }
 
   return (
-    <div {...linkContainerAttributes} className={`relative group overflow-hidden border shadow-sm ${isSelected ? 'border-white shadow-lg' : ''}`} style={{ width: displayDimensions.width, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)', borderColor: isSelected ? undefined : 'var(--mila-card-border)' }}>
+    <div {...linkContainerAttributes} className="relative group overflow-hidden" style={{ width: displayDimensions.width, backgroundColor: 'var(--mila-card-bg)' }}>
       <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block" onClick={handleOpenLink}>
-        <img src={imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="block h-[148px] w-full object-cover bg-white" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+        <div className="link-image-frame relative w-full overflow-hidden bg-white" style={{ height: imageFrameHeight === null ? 0 : imageFrameHeight / interfaceScale }}>
+          <img key={imageUrl} src={imageUrl} alt="" loading={imageSize ? 'lazy' : 'eager'} decoding="async" referrerPolicy="no-referrer"
+            className="absolute inset-0 block h-full w-full object-cover"
+            style={{ visibility: imageFrameHeight === null ? 'hidden' : 'visible' }}
+            onLoad={handleImageLoad}
+            onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} />
+        </div>
       </a>
       {!imageMediaOnly && <>
         <div className="link-video-header" style={{ padding: `${physicalCssPx(layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
@@ -731,11 +796,12 @@ const LinkPreview = ({ item, ctx }) => {
         {showCaption && <div className="link-video-caption-region" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>
           <div className="link-caption-region" style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>
         </div>}
+        {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       </>}
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
-      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event) => onResizeStart(event, item)} />}
+      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={handleImageResizeStart} />}
     </div>
   );
 };

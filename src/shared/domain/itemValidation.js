@@ -9,6 +9,7 @@ import { isItemAccentColor, isNoteBackgroundColor } from './itemColor.js';
 import { validateTableContent } from './tableContent.js';
 import { isValidColorSwatchData } from './colorSwatch.js';
 import { isValidLinkMedia } from './linkMedia.js';
+import { isValidLinkImageSize } from './linkImage.js';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 export const MAX_FILE_CARD_TITLE_LENGTH = 255;
@@ -83,6 +84,7 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     }
   }
   if (item.type === ITEM_TYPES.LINK) {
+    if (data.imageSize !== undefined && data.imageSize !== null && !isValidLinkImageSize(data.imageSize)) return `Link ${item.id || ''} has invalid image dimensions.`;
     if (data.linkType !== undefined && !['audio', 'video'].includes(data.linkType)) return `Link ${item.id || ''} has an invalid link type.`;
     if (data.mediaType !== undefined && !['RICH', 'NO_MEDIA', 'IMAGE'].includes(data.mediaType)) return `Link ${item.id || ''} has an invalid media type.`;
     if (data.mediaOnlyDisplay !== undefined
