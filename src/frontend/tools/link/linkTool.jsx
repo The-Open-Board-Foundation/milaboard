@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Link2, Music, Video } from 'lucide-react';
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia.js';
+import { getItemAccentColor } from '../../../shared/domain/itemColor.js';
 import { getLinkImageFrameHeight, isValidLinkImageSize } from '../../../shared/domain/linkImage.js';
 import { isRichLinkMediaVisible, shouldShowLinkMediaOnly } from '../../../shared/domain/linkMediaDisplay.js';
 import { getLinkMediaResetPatch, getLinkMediaToggledDefaultWidthGU } from './linkMediaResize.js';
@@ -33,6 +34,8 @@ const LinkPreview = ({ item, ctx }) => {
   const isMediaLink = isAudio || isVideo;
   const mediaLinkPrompt = isVideo ? 'Paste a link from YouTube or Vimeo' : 'Paste a link from Spotify or Soundcloud';
   const LinkTypeIcon = isAudio ? Music : isVideo ? Video : Link2;
+  const accentColor = getItemAccentColor(item.data.color);
+  const colorBar = accentColor ? <div aria-hidden="true" className="link-color-bar" style={{ backgroundColor: accentColor }} /> : null;
   const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
   const interfaceSize = interfaceScale <= 0.84 ? 'small' : interfaceScale >= 0.96 ? 'large' : 'medium';
   const layout = {
@@ -536,6 +539,7 @@ const LinkPreview = ({ item, ctx }) => {
   if (canEdit && (isEditing || !item.data.url)) {
     return (
       <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
+        {colorBar}
         <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
           <LinkTypeIcon size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} />
           <input
@@ -579,6 +583,7 @@ const LinkPreview = ({ item, ctx }) => {
   if (isMediaLink && !item.data.url) {
     return (
       <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
+        {colorBar}
         <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
         <LinkTypeIcon size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>{mediaLinkPrompt}</span>
@@ -760,6 +765,7 @@ const LinkPreview = ({ item, ctx }) => {
       headerLinkStyle={{ color: 'rgb(141, 146, 154)', fontSize: 12, lineHeight: '12px' }}
       captionStyle={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}
       bottomSpacer={!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
+      colorBar={colorBar}
       icon={<Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
     />;
   }
@@ -768,6 +774,7 @@ const LinkPreview = ({ item, ctx }) => {
     if (!item.data.url) {
       return (
         <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
+          {colorBar}
           <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
           <Link2 size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>Enter a link URL</span>
@@ -779,6 +786,7 @@ const LinkPreview = ({ item, ctx }) => {
 
     return (
       <div {...linkContainerAttributes} className="relative group" style={{ width: displayDimensions.width, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)' }}>
+        {colorBar}
         <div className="flex items-center" style={{ padding: `${physicalCssPx(isColumnCard && interfaceSize === 'large' ? 26 : layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
           {iconUrl
             ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} />
@@ -800,6 +808,7 @@ const LinkPreview = ({ item, ctx }) => {
 
   return (
     <div {...linkContainerAttributes} className="link-image-card relative group overflow-hidden" style={{ width: displayDimensions.width, backgroundColor: 'var(--mila-card-bg)' }}>
+      {colorBar}
       <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block" onClick={handleOpenLink}>
         <div className="link-image-frame relative w-full overflow-hidden bg-white" style={{ height: imageFrameHeight === null ? 0 : imageFrameHeight / interfaceScale }}>
           <img key={imageUrl} src={imageUrl} alt="" loading={imageSize ? 'lazy' : 'eager'} decoding="async" referrerPolicy="no-referrer"

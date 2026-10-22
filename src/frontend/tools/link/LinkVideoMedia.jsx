@@ -14,7 +14,7 @@ const getPreviewUrl = image => {
   }
 };
 
-export default function LinkVideoMedia({ media, image, title, url, width, isSelected, isPreview, isTrashPreview, onOpenLink, titleNode, showCaption, renderCaption, onCaptionPointerDown, onCaptionClick, onCaptionDoubleClick, canEdit, isEditing, onEditClick, isColumnCard, onLinkStart, item, onResizeStart, onResizeReset, containerAttributes, headerStyle, headerLinkStyle, captionStyle, bottomSpacer, icon, mediaOnly }) {
+export default function LinkVideoMedia({ media, image, title, url, width, isSelected, isPreview, isTrashPreview, onOpenLink, titleNode, showCaption, renderCaption, onCaptionPointerDown, onCaptionClick, onCaptionDoubleClick, canEdit, isEditing, onEditClick, isColumnCard, onLinkStart, item, onResizeStart, onResizeReset, containerAttributes, headerStyle, headerLinkStyle, captionStyle, bottomSpacer, icon, mediaOnly, colorBar }) {
   const embedUrl = getLinkMediaEmbedUrl(media);
   const mediaDimensions = getLinkMediaDimensions(media);
   const previewUrl = getPreviewUrl(image);
@@ -52,6 +52,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
   const posterHeight = `${(useRawResizeAspect ? mediaDimensions.height / mediaDimensions.width * 100 : Math.floor(mediaDimensions.height / mediaDimensions.width * 100))}%`;
   return (
     <div {...containerAttributes} className="link-video-card group" style={{ width }}>
+      {colorBar}
       <div className="link-video-frame" style={{ paddingTop: posterHeight }}>
         {previewUrl && <img className="link-video-poster" src={previewUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />}
         {canMountFrame && <iframe

@@ -237,6 +237,7 @@ export default function Sidebar({
   onToggleLinkPreview,
   hasSelectedLinkRename = false,
   onRenameSelectedLink,
+  selectedLinkAccentChange,
   bulkItemColorTarget = null,
   multiSelectionActive = false,
   disabled = false
@@ -378,11 +379,11 @@ export default function Sidebar({
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <div className="mila-toolbar-list flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain">
           {multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{colorControls}</div>
-          : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkToolbarControls}{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
+          : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
             supportsBackground={bulkItemColorTarget.supportsBackground}
             backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
-            onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} />}</div>
+            onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} />}{linkToolbarControls}</div>
           : bulkItemColorTarget ? <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
             supportsBackground={bulkItemColorTarget.supportsBackground}
             backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
@@ -390,10 +391,13 @@ export default function Sidebar({
             onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
           : activeEditor ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
             {colorControls}
+            {selectedItemPresentation?.type === 'link' && <ItemColorControl key={selectedItemPresentation.key} type="link" supportsBackground={false}
+              backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
+              onBackgroundChange={undefined} onAccentChange={selectedLinkAccentChange} />}
             {linkToolbarControls}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table-title' && <TableMetadataToolbar presentation={selectedItemPresentation} />}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table' && <TableCellToolbar presentation={selectedItemPresentation} />}
-            {selectedItemPresentation && !['table', 'color'].includes(selectedItemPresentation.type) && <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
+            {selectedItemPresentation && !['table', 'color', 'link'].includes(selectedItemPresentation.type) && <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
               onBackgroundChange={selectedItemPresentation.setBackground} onAccentChange={selectedItemPresentation.setAccent} />}
             {selectedItemPresentation?.type === 'comment' && selectedItemPresentation.setCollapsed && <button
@@ -410,7 +414,8 @@ export default function Sidebar({
           : selectedItemPresentation ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
             {selectedItemPresentation.type === 'color' ? colorControls : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
-              onBackgroundChange={selectedItemPresentation.setBackground} onAccentChange={selectedItemPresentation.setAccent} />}
+              onBackgroundChange={selectedItemPresentation.setBackground}
+              onAccentChange={selectedItemPresentation.type === 'link' ? selectedLinkAccentChange : selectedItemPresentation.setAccent} />}
             {linkToolbarControls}
             {selectedItemPresentation.type === 'todo' && <TaskListTitleButton visible={selectedItemPresentation.titleVisible} onClick={selectedItemPresentation.toggleTitle} />}
             {selectedItemPresentation.type === 'comment' && selectedItemPresentation.setCollapsed && <button

@@ -64,7 +64,7 @@ import { getContentCounts } from '../shared/domain/contentCounts.js';
 import { collectFileAttachmentIds } from '../shared/domain/attachmentReferences.js';
 import { getDrawingColor, getDrawingToolbarColor } from './lib/colors.js';
 import { keepSectionRenderableArrows, removeItems } from '../shared/domain/boardItems.js';
-import { getItemAccentColor, getNoteBackgroundColor } from '../shared/domain/itemColor.js';
+import { areItemColorsEqual, getItemAccentColor, getNoteBackgroundColor, isItemAccentColor } from '../shared/domain/itemColor.js';
 import { canBeColumnCard } from '../shared/domain/itemTypes.js';
 import { planLineConnections } from '../shared/domain/lineConnections.js';
 import { api } from './lib/api.js';
@@ -1070,6 +1070,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     () => getSelectedLinkTargets(allItems, selectedItemIds, nestedSelection),
     [allItems, nestedSelection, selectedItemIds]
   );
+  const selectedLinkColorTarget = !isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey && selectedLinkCaptionTargets.length === 1
+    ? selectedLinkCaptionTargets[0]
+    : null;
   const selectedLinkCaptionSelectionKey = colorTargetsKey(selectedLinkCaptionTargets);
   const linkCaptionScopeKey = `${itemPresentationActorIdentity || ''}\u0000${coordinatorBoardKey}`;
   const setLinkCaptionContext = linkCaptionEdit.setContext;
@@ -1080,10 +1083,53 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const selectedColorSelectionKey = colorTargetsKey(selectedColorTargets);
   const colorPickerScopeKey = makeColorPickerScopeKey(itemPresentationActorIdentity, coordinatorBoardKey,
     boardLoaded && loadedBoardKey === coordinatorBoardKey, isReadOnly, selectedColorSelectionKey);
+  const handleSelectedLinkAccentChange = useCallback(async value => {
+    if (isReadOnly || !selectedLinkColorTarget || value !== null && !isItemAccentColor(value)) return;
+    const expectedBoardKey = coordinatorBoardKey;
+    const expectedActor = itemPresentationActorIdentity;
+    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
+    const target = selectedLinkColorTarget;
+    const initial = stateRef.current;
+    if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
+        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey) return;
+    const initialData = getLinkTargetData(initial.allItems, target);
+    if (!initialData || areItemColorsEqual(initialData.color, value)) return;
+    if (await finishActiveEditor(boardIdentity) === false) return;
+    const live = stateRef.current;
+    if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
+    const currentData = getLinkTargetData(live.allItems, target);
+    if (!currentData || !areItemColorsEqual(currentData.color, initialData.color)) return;
+    const modifiedAt = Date.now();
+    setAllItems(previous => {
+      const current = stateRef.current;
+      if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
+      return previous.map(item => {
+        if (target.type === 'top-level' && item.type === 'link' && item.id === target.itemId) {
+          if (!areItemColorsEqual(item.data?.color, initialData.color)) return item;
+          return { ...item, data: { ...item.data, color: value, modifiedAt } };
+        }
+        if (target.type !== 'nested' || item.type !== 'column' || item.id !== target.columnId) return item;
+        let changed = false;
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+          if (card?.id !== target.itemId || card.type !== 'link' || !areItemColorsEqual(card.data?.color, initialData.color)) return card;
+          changed = true;
+          return { ...card, data: { ...card.data, color: value, modifiedAt } };
+        });
+        return changed ? { ...item, data: { ...item.data, cards } } : item;
+      });
+    });
+  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, selectedLinkCaptionSelectionKey, selectedLinkColorTarget, setAllItems, stateRef]);
   const selectedItemPresentationKey = (() => {
     if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey) return null;
     if (selectedColorTarget?.type === 'nested') return nestedItemPresentationKey(boardIdentity, selectedColorTarget.columnId, selectedColorTarget.itemId);
     if (selectedColorTarget?.type === 'top-level') return itemPresentationKey(boardIdentity, selectedColorTarget.itemId);
+    if (selectedLinkColorTarget?.type === 'nested') return nestedItemPresentationKey(boardIdentity, selectedLinkColorTarget.columnId, selectedLinkColorTarget.itemId);
+    if (selectedLinkColorTarget?.type === 'top-level') return itemPresentationKey(boardIdentity, selectedLinkColorTarget.itemId);
     const activeKey = itemPresentationActions.getActiveItemPresentationKey();
     if (itemPresentationKeyMatchesScope(activeKey, boardIdentity) && itemPresentationActions.getItemPresentation(activeKey)) return activeKey;
     const editorKey = activeEditorActions?.itemPresentationKey;
@@ -1109,6 +1155,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         type: 'color',
         itemId: selectedColorTarget.itemId,
         ...(selectedColorTarget.type === 'nested' ? { containerId: selectedColorTarget.columnId } : {})
+      } : selectedLinkColorTarget ? {
+        key: selectedItemPresentationKey,
+        type: 'link',
+        itemId: selectedLinkColorTarget.itemId,
+        ...(selectedLinkColorTarget.type === 'nested' ? { containerId: selectedLinkColorTarget.columnId } : {})
       } : null)
     : null;
   const selectedItemPresentationData = selectedItemPresentation
@@ -3410,6 +3461,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
               ? selectedItemPresentation.setCollapsed
               : undefined
           } : null}
+          selectedLinkAccentChange={handleSelectedLinkAccentChange}
           preferredColorDisplay={userSettings.preferredColorDisplay}
           selectedColorDisplay={selectedColorDisplay}
           selectedColorCaptionVisible={selectedColorCaptionVisible}

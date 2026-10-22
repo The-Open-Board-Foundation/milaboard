@@ -84,6 +84,7 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     }
   }
   if (item.type === ITEM_TYPES.LINK) {
+    if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) return `Link ${item.id || ''} has an invalid accent color.`;
     if (data.imageSize !== undefined && data.imageSize !== null && !isValidLinkImageSize(data.imageSize)) return `Link ${item.id || ''} has invalid image dimensions.`;
     if (data.imageFrameSize !== undefined && data.imageFrameSize !== null
         && (data.mediaType === 'RICH' || !isValidLinkImageSize(data.imageFrameSize))) {

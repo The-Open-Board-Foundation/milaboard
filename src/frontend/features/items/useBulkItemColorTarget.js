@@ -18,7 +18,7 @@ export function useBulkItemColorTarget({ selectedIds, nestedSelection, items, se
     if (!Array.isArray(selectedIds) || selectedIds.length < 2 || new Set(selectedIds).size !== selectedIds.length) return null;
     const byId = new Map((Array.isArray(items) ? items : []).map(item => [item.id, item]));
     const resolved = selectedIds.map(id => byId.get(id));
-    if (resolved.some(item => !item || (item.type !== 'note' && item.type !== 'todo'))) return null;
+    if (resolved.some(item => !item || (item.type !== 'note' && item.type !== 'todo' && item.type !== 'link'))) return null;
     return resolved;
   }, [items, selectedIds]);
 
@@ -40,7 +40,7 @@ export function useBulkItemColorTarget({ selectedIds, nestedSelection, items, se
       if (!Array.isArray(currentItems)) return currentItems;
       const byId = new Map(currentItems.map(item => [item.id, item]));
       const selectedNow = expectedIds.map(id => byId.get(id));
-      if (selectedNow.some(item => !item || (item.type !== 'note' && item.type !== 'todo'))
+      if (selectedNow.some(item => !item || (item.type !== 'note' && item.type !== 'todo' && item.type !== 'link'))
         || (field === 'backgroundColor' && selectedNow.some(item => item.type !== 'note'))) return currentItems;
 
       let changed = false;
