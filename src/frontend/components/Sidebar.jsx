@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Trash2 } from 'lucide-react';
+import { Captions, Image, Link2, Trash2 } from 'lucide-react';
 import { defaultToolbarVisibleItems, getResponsiveToolbarLayout, isAvailableToolbarItem } from '../tools/registry.jsx';
 import { useNoteEditing } from '../features/notes/useNoteEditing.js';
 import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar.jsx';
@@ -181,43 +181,21 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
   </>;
 }
 
-function LinkCaptionControl({ visible, disabled, onToggle }) {
+function LinkToolbarControl({ label, Icon, active, disabled, onToggle }) {
   return <button
     type="button"
     data-note-toolbar
-    aria-label="Caption"
-    aria-pressed={visible}
-    disabled={disabled}
-    className={`mx-auto flex h-8 min-w-8 items-center justify-center rounded px-2 text-xs hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 ${visible ? 'bg-white/10' : ''}`}
-    style={{ color: 'var(--mila-menu-text)' }}
-    onClick={onToggle}
-  >Caption</button>;
-}
-
-function LinkDisplayInfoControl({ mediaOnlyPreferred, disabled, onToggle }) {
-  return <button
-    type="button"
-    data-note-toolbar
-    aria-label="Link info"
-    aria-pressed={!mediaOnlyPreferred}
-    disabled={disabled}
-    className={`mx-auto flex h-8 min-w-8 items-center justify-center rounded px-2 text-xs hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 ${!mediaOnlyPreferred ? 'bg-white/10' : ''}`}
-    style={{ color: 'var(--mila-menu-text)' }}
-    onClick={onToggle}
-  >Link info</button>;
-}
-
-function LinkPreviewControl({ active, disabled, onToggle }) {
-  return <button
-    type="button"
-    data-note-toolbar
-    aria-label="Preview"
+    aria-label={label}
     aria-pressed={active}
     disabled={disabled}
-    className={`mx-auto flex h-8 min-w-8 items-center justify-center rounded px-2 text-xs hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 ${active ? 'bg-white/10' : ''}`}
-    style={{ color: 'var(--mila-menu-text)' }}
+    className={`mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus disabled:cursor-not-allowed disabled:opacity-50 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
     onClick={onToggle}
-  >Preview</button>;
+  >
+    <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center">
+      <Icon size={16} strokeWidth={2} aria-hidden="true" />
+    </span>
+    <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">{label}</span>
+  </button>;
 }
 
 export default function Sidebar({
@@ -375,21 +353,13 @@ export default function Sidebar({
     onCaptionToggle={onToggleColorCaption}
     onColorCommit={onSelectedColorPickerCommit}
   /> : null;
-  const linkCaptionControl = hasSelectedLinkCaption ? <LinkCaptionControl
-    visible={selectedLinkCaptionVisible}
-    disabled={disabled}
-    onToggle={onToggleLinkCaption}
-  /> : null;
-  const linkDisplayInfoControl = hasSelectedLinkDisplayInfo ? <LinkDisplayInfoControl
-    mediaOnlyPreferred={selectedLinkMediaOnlyPreferred}
-    disabled={disabled}
-    onToggle={onToggleLinkDisplayInfo}
-  /> : null;
-  const linkPreviewControl = hasSelectedLinkPreview ? <LinkPreviewControl
-    active={selectedLinkPreviewActive}
-    disabled={disabled}
-    onToggle={onToggleLinkPreview}
-  /> : null;
+  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview
+    ? <div className="mila-link-toolbar-controls">
+      {hasSelectedLinkPreview && <LinkToolbarControl label="Preview" Icon={Image} active={selectedLinkPreviewActive} disabled={disabled} onToggle={onToggleLinkPreview} />}
+      {hasSelectedLinkDisplayInfo && <LinkToolbarControl label="Link info" Icon={Link2} active={!selectedLinkMediaOnlyPreferred} disabled={disabled} onToggle={onToggleLinkDisplayInfo} />}
+      {hasSelectedLinkCaption && <LinkToolbarControl label="Caption" Icon={Captions} active={selectedLinkCaptionVisible} disabled={disabled} onToggle={onToggleLinkCaption} />}
+    </div>
+    : null;
 
   return (
     <div
@@ -404,7 +374,7 @@ export default function Sidebar({
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <div className="mila-toolbar-list flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain">
           {multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{colorControls}</div>
-          : (hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview) ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkPreviewControl}{linkDisplayInfoControl}{linkCaptionControl}{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
+          : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkToolbarControls}{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
             supportsBackground={bulkItemColorTarget.supportsBackground}
             backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
@@ -416,9 +386,7 @@ export default function Sidebar({
             onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
           : activeEditor ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
             {colorControls}
-            {linkPreviewControl}
-            {linkDisplayInfoControl}
-            {linkCaptionControl}
+            {linkToolbarControls}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table-title' && <TableMetadataToolbar presentation={selectedItemPresentation} />}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table' && <TableCellToolbar presentation={selectedItemPresentation} />}
             {selectedItemPresentation && !['table', 'color'].includes(selectedItemPresentation.type) && <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
@@ -439,9 +407,7 @@ export default function Sidebar({
             {selectedItemPresentation.type === 'color' ? colorControls : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
               onBackgroundChange={selectedItemPresentation.setBackground} onAccentChange={selectedItemPresentation.setAccent} />}
-            {linkPreviewControl}
-            {linkDisplayInfoControl}
-            {linkCaptionControl}
+            {linkToolbarControls}
             {selectedItemPresentation.type === 'todo' && <TaskListTitleButton visible={selectedItemPresentation.titleVisible} onClick={selectedItemPresentation.toggleTitle} />}
             {selectedItemPresentation.type === 'comment' && selectedItemPresentation.setCollapsed && <button
               type="button"
@@ -451,7 +417,7 @@ export default function Sidebar({
               className="flex h-8 w-8 items-center justify-center rounded text-sm hover:bg-white/10"
               onClick={() => selectedItemPresentation.setCollapsed(!selectedItemPresentation.collapsed)}
             >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
-          </div> : (hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview) ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkPreviewControl}{linkDisplayInfoControl}{linkCaptionControl}</div> : mainItems.map((item) => {
+          </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkToolbarControls}</div> : mainItems.map((item) => {
             if (item.id === 'divider') {
               return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
             }
