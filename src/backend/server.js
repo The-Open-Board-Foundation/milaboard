@@ -29,6 +29,7 @@ import { emptyTrash, getTrashPurgePlan } from './boards/trash-purge.service.js';
 import { startTrashRetention } from './boards/trash-retention.js';
 import { getBoardLinkMetadata, searchBoardLinkCandidates, searchBoardMatches, searchPeople, searchWorkspace } from './search/search.service.js';
 import { getMentionCandidates } from './boards/mention-candidates.service.js';
+import { createLabel, deleteLabel, listLabels, updateLabel } from './labels/label-catalog.service.js';
 import { getSyncedNoteLocations } from './boards/synced-note-locations.service.js';
 import {
   getBoardNotificationPreference, listBoardNotifications,
@@ -537,6 +538,45 @@ Bun.serve({
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
       return json(buildAuthPayload(user));
+    }
+
+    if (url.pathname === '/api/labels' && (request.method === 'GET' || request.method === 'POST')) {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (request.method === 'GET') {
+        if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+        return json({ labels: listLabels(user.user_id) }, 200, { 'Cache-Control': 'no-store' });
+      }
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      try {
+        const result = createLabel(user.user_id, parsed.body, () => getCurrentSessionUser(request, user.user_id));
+        return json(result, 201, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        if (error?.status) return json({ error: error.message }, error.status);
+        throw error;
+      }
+    }
+
+    const labelMatch = url.pathname.match(/^\/api\/labels\/([^/]+)$/);
+    if (labelMatch && (request.method === 'PATCH' || request.method === 'DELETE')) {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const labelId = safeDecodeURIComponent(labelMatch[1]);
+      if (labelId === null) return json({ error: 'Label ID encoding is invalid.' }, 400);
+      try {
+        if (request.method === 'DELETE') {
+          return json(deleteLabel(user.user_id, labelId, () => getCurrentSessionUser(request, user.user_id)), 200,
+            { 'Cache-Control': 'no-store' });
+        }
+        const parsed = await readJson(request);
+        if (parsed.error) return json({ error: parsed.error }, parsed.status);
+        return json(updateLabel(user.user_id, labelId, parsed.body, () => getCurrentSessionUser(request, user.user_id)), 200,
+          { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        if (error?.status) return json({ error: error.message }, error.status);
+        throw error;
+      }
     }
 
     // PUT /api/account/settings: the sole persistence endpoint for all UI preferences.

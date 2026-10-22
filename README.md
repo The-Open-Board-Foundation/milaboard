@@ -87,7 +87,7 @@ which must match `MILABOARD_PUBLIC_ORIGIN`. For a separate proxy, bind to a
 private interface and allow the proxy address through the firewall.
 
 Registration is disabled unless `MILABOARD_ALLOW_REGISTRATION=true` is set.
-A new, empty database is initialized with schema version 17 in one transaction.
+A new, empty database is initialized with schema version 18 in one transaction.
 Each board stores its canvas and Unsorted items in the same item collection.
 Unsorted is a per-board item section, not a separate global board kind. An item
 without an explicit section belongs to the canvas. Sharing uses the same
@@ -100,17 +100,24 @@ loopback-only instance with that variable, register one account, stop it, and
 restart production with the variable unset. Use a local browser or an SSH
 tunnel for remote access. Do not enable registration on a public service.
 
-This build requires schema version 17 and rejects older or incomplete databases
+This build requires schema version 18 and rejects older or incomplete databases
 at startup. It does not migrate databases automatically. For an existing
-schema 16 database, stop the service and run
-[`upgrade-color-search-documents.js`](scripts/upgrade-color-search-documents.js).
-For older databases, use the sequential stopped-service procedures in
+schema 17 database, stop the service, back it up, and follow
+[`label-catalog-upgrade.md`](docs/label-catalog-upgrade.md).
+For a schema 16 database, first run
+[`upgrade-color-search-documents.js`](scripts/upgrade-color-search-documents.js),
+then follow the label-catalog procedure. For older databases, use the
+sequential stopped-service procedures in
 [column-container-upgrade.md](docs/column-container-upgrade.md), then
 [board-notifications-upgrade.md](docs/board-notifications-upgrade.md),
 [quick-notes-upgrade.md](docs/quick-notes-upgrade.md), then
 [profile-photos-upgrade.md](docs/profile-photos-upgrade.md). For schema 8, use
 the last three procedures. For schema 9, use the last two. For schema 10, use
-only the profile-photo procedure. For a new installation, set
+only the profile-photo procedure. Continue with the remaining scripts in
+version order: synced notes, document types, public links, board-notification
+preferences, public-link passwords, color-search documents, then label catalog.
+The startup error lists the exact scripts required for each older version. For
+a new installation, set
 `MILABOARD_DATABASE_PATH` to a new, empty path.
 
 This build uses board-operation protocol 7 and search projection 7. Column
