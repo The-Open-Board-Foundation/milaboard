@@ -18,7 +18,7 @@ const projectNestedItem = (item, depth = 0, ancestors = new WeakSet(), interface
   const data = item?.data || {};
   let result;
   if (type === 'todo') result = [type, data.width, data.title, data.showTitle, data.titlePromptDismissed, Array.isArray(data.tasks) ? data.tasks.map((task) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due]) : []];
-  else if (type === 'link') result = [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.image, data.icon, data.siteName];
+  else if (type === 'link') result = [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.image, data.icon, data.siteName, data.mediaType, data.media];
   else if (type === 'draw') result = [type, data.width, data.height, data.originalWidth, data.originalHeight];
   else if (type === 'file') result = [type, data.width, data.height, data.title, data.attachmentId, data.name, data.filename];
   else if (type === 'board' || type === 'shortcut') result = [type, data.width, data.height, data.label, data.title, data.targetBoardId];
@@ -65,7 +65,7 @@ export const getMeasuredItemLayoutSignature = (item, interfaceScale = 1) => {
   } else if (type === 'board' || type === 'shortcut') {
     layout = [type, data.width, data.height, data.label, data.title, data.targetBoardId];
   } else {
-    layout = [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.image, data.icon, data.siteName];
+    layout = [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.image, data.icon, data.siteName, data.mediaType, data.media];
   }
   let signature;
   try {

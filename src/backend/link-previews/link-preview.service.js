@@ -5,10 +5,12 @@ import https from 'node:https';
 import { checkServerIdentity } from 'node:tls';
 import ipaddr from 'ipaddr.js';
 import { parse as parseHtml } from 'parse5';
+import { isValidLinkMedia, parseLinkMediaUrl } from '../../shared/domain/linkMedia.js';
 
 const MAX_URL_LENGTH = 4096;
 const MAX_REDIRECTS = 3;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
+const MAX_PROVIDER_RESPONSE_BYTES = 64 * 1024;
 const MAX_HEADER_BYTES = 16 * 1024;
 const TOTAL_DEADLINE_MS = 10_000;
 const DNS_TIMEOUT_MS = 2_000;
@@ -105,7 +107,11 @@ const remainingTime = (deadline) => {
   return remaining;
 };
 
-const requestHtml = async (url, addresses, deadline) => {
+const requestBody = async (url, addresses, deadline, {
+  accept = 'text/html,application/xhtml+xml;q=0.9',
+  contentTypes = ['text/html', 'application/xhtml+xml'],
+  maxBytes = MAX_RESPONSE_BYTES
+} = {}) => {
   const requestTimeout = remainingTime(deadline);
   const transport = url.protocol === 'https:' ? https : http;
   const host = url.hostname.startsWith('[') && url.hostname.endsWith(']')
@@ -142,7 +148,7 @@ const requestHtml = async (url, addresses, deadline) => {
       maxHeaderSize: MAX_HEADER_BYTES,
       headers: {
         Host: authority,
-        Accept: 'text/html,application/xhtml+xml;q=0.9',
+        Accept: accept,
         'Accept-Encoding': 'identity',
         'User-Agent': 'Milaboard-LinkPreview/1.0',
         Connection: 'close'
@@ -167,17 +173,17 @@ const requestHtml = async (url, addresses, deadline) => {
       }
       if (status < 200 || status >= 300) return fail(fetchFailed());
       const contentType = String(incoming.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase();
-      if (!['text/html', 'application/xhtml+xml'].includes(contentType)) return fail(fetchFailed());
+      if (!contentTypes.includes(contentType)) return fail(fetchFailed());
       const contentEncoding = String(incoming.headers['content-encoding'] || 'identity').toLowerCase();
       if (contentEncoding !== 'identity') return fail(fetchFailed());
       const contentLength = Number(incoming.headers['content-length']);
-      if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) return fail(fetchFailed());
+      if (Number.isFinite(contentLength) && contentLength > maxBytes) return fail(fetchFailed());
 
       const chunks = [];
       let byteCount = 0;
       incoming.on('data', (chunk) => {
         byteCount += chunk.length;
-        if (byteCount > MAX_RESPONSE_BYTES) return fail(fetchFailed());
+        if (byteCount > maxBytes) return fail(fetchFailed());
         chunks.push(chunk);
       });
       incoming.on('end', () => {
@@ -193,21 +199,25 @@ const requestHtml = async (url, addresses, deadline) => {
   });
 };
 
-const fetchHtmlDocument = async (inputUrl, deadline) => {
+const fetchPublicDocument = async (inputUrl, deadline, options = {}) => {
   let current = parsePublicUrl(inputUrl);
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
+    if (options.allowedHosts && !options.allowedHosts.has(current.hostname.toLowerCase())) throw fetchFailed();
     const addresses = await resolvePublicAddresses(current.hostname, deadline);
-    const response = await requestHtml(current, addresses, deadline);
+    const response = await requestBody(current, addresses, deadline, options);
     if (response.body !== undefined) return { html: response.body, finalUrl: current };
     if (redirect === MAX_REDIRECTS || !response.location) throw fetchFailed();
     let next;
     try { next = parsePublicUrl(new URL(response.location, current).href); }
     catch { throw invalidUrl(); }
     if (current.protocol === 'https:' && next.protocol !== 'https:') throw invalidUrl();
+    if (options.allowedHosts && !options.allowedHosts.has(next.hostname.toLowerCase())) throw fetchFailed();
     current = next;
   }
   throw fetchFailed();
 };
+
+const fetchHtmlDocument = async (inputUrl, deadline) => fetchPublicDocument(inputUrl, deadline);
 
 const cleanText = (value, maxLength) => Array.from(String(value || ''), character => {
   const codePoint = character.codePointAt(0);
@@ -346,6 +356,57 @@ const resolveMetadataAssets = async (metadata, finalUrl, deadline) => {
   };
 };
 
+const PROVIDER_CONFIG = Object.freeze({
+  youtube: Object.freeze({ host: 'www.youtube.com', siteName: 'YouTube' }),
+  vimeo: Object.freeze({ host: 'vimeo.com', siteName: 'Vimeo' })
+});
+
+const fetchProviderMedia = async (url, providerMedia, deadline) => {
+  const config = PROVIDER_CONFIG[providerMedia.provider];
+  if (!config) return null;
+
+  const endpoint = new URL(`https://${config.host}${providerMedia.provider === 'youtube' ? '/oembed' : '/api/oembed.json'}`);
+  endpoint.searchParams.set('url', url.href);
+  endpoint.searchParams.set('maxwidth', '480');
+  endpoint.searchParams.set('maxheight', '270');
+
+  const { html: body } = await fetchPublicDocument(endpoint.href, deadline, {
+    accept: 'application/json',
+    contentTypes: ['application/json'],
+    maxBytes: MAX_PROVIDER_RESPONSE_BYTES,
+    allowedHosts: new Set([config.host])
+  });
+  let response;
+  try { response = JSON.parse(body); }
+  catch { return null; }
+  if (!response || response.type !== 'video') return null;
+  const providerWidth = Number(response.width);
+  const providerHeight = Number(response.height);
+  if (!Number.isFinite(providerWidth) || !Number.isFinite(providerHeight)
+      || providerWidth <= 0 || providerHeight <= 0
+      || providerWidth > 16_384 || providerHeight > 16_384) return null;
+  // The observed native YouTube fixture uses a 16:9 player frame. Keep that
+  // local frame policy separate from the dimensions suggested by oEmbed.
+  const [width, height] = providerMedia.provider === 'youtube'
+    ? [480, 270]
+    : [providerWidth, providerHeight];
+  const media = { ...providerMedia, width, height };
+  if (!isValidLinkMedia(media)) return null;
+
+  const previewImage = typeof response.thumbnail_url === 'string' ? response.thumbnail_url : '';
+  const safeAssets = await resolveMetadataAssets({ image: previewImage, icon: '' }, endpoint, deadline);
+  return {
+    title: cleanText(response.title, 300) || url.hostname,
+    description: '',
+    siteName: config.siteName,
+    image: safeAssets.image,
+    icon: '',
+    mediaType: 'RICH',
+    media,
+    showCaption: false
+  };
+};
+
 export const reserveLinkPreviewRequest = (userId) => {
   const now = Date.now();
   for (const [key, entry] of previewAttempts) {
@@ -373,6 +434,19 @@ export const releaseLinkPreviewRequest = (userId) => {
 export const fetchLinkPreview = async (inputUrl) => {
   const initialUrl = parsePublicUrl(inputUrl);
   const deadline = Date.now() + TOTAL_DEADLINE_MS;
+  const providerMedia = parseLinkMediaUrl(initialUrl.href);
+  if (providerMedia) {
+    try {
+      const providerPreview = await fetchProviderMedia(initialUrl, providerMedia, deadline);
+      if (providerPreview) {
+        remainingTime(deadline);
+        return { url: initialUrl.href, ...providerPreview };
+      }
+    } catch {
+      // Provider lookup is best-effort. Fall back to the same bounded generic preview.
+    }
+  }
+
   const { html, finalUrl } = await fetchHtmlDocument(initialUrl.href, deadline);
   const metadata = parseMetadata(html, finalUrl);
   const safeMetadata = await resolveMetadataAssets(metadata, finalUrl, deadline);
@@ -383,6 +457,8 @@ export const fetchLinkPreview = async (inputUrl) => {
     description: safeMetadata.description,
     image: safeMetadata.image,
     icon: safeMetadata.icon,
-    siteName: safeMetadata.siteName || initialUrl.hostname
+    siteName: safeMetadata.siteName || initialUrl.hostname,
+    mediaType: safeMetadata.image ? 'IMAGE' : 'NO_MEDIA',
+    media: null
   };
 };

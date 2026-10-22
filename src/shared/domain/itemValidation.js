@@ -8,6 +8,7 @@ import { validateCommentMessages } from './commentContent.js';
 import { isItemAccentColor, isNoteBackgroundColor } from './itemColor.js';
 import { validateTableContent } from './tableContent.js';
 import { isValidColorSwatchData } from './colorSwatch.js';
+import { isValidLinkMedia } from './linkMedia.js';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 export const MAX_FILE_CARD_TITLE_LENGTH = 255;
@@ -83,6 +84,10 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
   }
   if (item.type === ITEM_TYPES.LINK) {
     if (data.linkType !== undefined && !['audio', 'video'].includes(data.linkType)) return `Link ${item.id || ''} has an invalid link type.`;
+    if (data.mediaType !== undefined && !['RICH', 'NO_MEDIA', 'IMAGE'].includes(data.mediaType)) return `Link ${item.id || ''} has an invalid media type.`;
+    if (data.media !== undefined && data.media !== null && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} has invalid provider media.`;
+    if (data.mediaType === 'RICH' && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} is missing valid provider media.`;
+    if (data.media !== undefined && data.media !== null && data.mediaType !== 'RICH') return `Link ${item.id || ''} has provider media without RICH media type.`;
     if (!validDimension(data, 'widthGU')) return `Link ${item.id || ''} has invalid widthGU.`;
     if (!validDimension(data, 'minHeight')) return `Link ${item.id || ''} has invalid minHeight.`;
     if (data.caption !== undefined

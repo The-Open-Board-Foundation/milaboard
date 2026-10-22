@@ -1,12 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link2, Music, Video } from 'lucide-react';
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
+import { isValidLinkMedia } from '../../../shared/domain/linkMedia.js';
 import { getLinkCaptionContent, getLinkCaptionText, getVisibleLinkCaptionContent } from '../../../shared/domain/linkContent.js';
 import { validateNoteContent } from '../../../shared/domain/noteContent.js';
 import { api } from '../../lib/api.js';
 import ItemTitleEditor from '../../features/items/ItemTitleEditor.jsx';
 import NoteContentView from '../../features/notes/NoteContentView.jsx';
 import { useLinkCaptionEdit } from '../../features/items/LinkCaptionEditContext.js';
+import LinkVideoMedia from './LinkVideoMedia.jsx';
 import './linkTool.css';
 
 import { BoardTool } from '../BoardTool.js';
@@ -426,13 +428,18 @@ const LinkPreview = ({ item, ctx }) => {
           description: typeof result?.description === 'string' ? result.description : '',
           image: typeof result?.image === 'string' ? result.image : '',
           icon: typeof result?.icon === 'string' ? result.icon : '',
-          siteName: typeof result?.siteName === 'string' ? result.siteName : ''
+          siteName: typeof result?.siteName === 'string' ? result.siteName : '',
+          mediaType: ['RICH', 'IMAGE', 'NO_MEDIA'].includes(result?.mediaType)
+            ? result.mediaType
+            : (typeof result?.image === 'string' && result.image ? 'IMAGE' : 'NO_MEDIA'),
+          media: result?.mediaType === 'RICH' && isValidLinkMedia(result.media) ? result.media : null
         };
+        if (metadata.mediaType === 'RICH' && !metadata.media) throw new Error('The link preview returned invalid video details.');
         live.ctx.updateItemData?.(request.itemId, currentData => {
           const next = { ...currentData, ...metadata };
           if (currentData.caption === undefined) {
             next.caption = getLinkCaptionContent({ description: metadata.description }) || EMPTY_CAPTION;
-            if (currentData.showCaption === undefined) next.showCaption = Boolean(metadata.description);
+            if (currentData.showCaption === undefined) next.showCaption = metadata.mediaType === 'RICH' ? false : Boolean(metadata.description);
           }
           return next;
         });
@@ -587,6 +594,48 @@ const LinkPreview = ({ item, ctx }) => {
       ctx.onFocusPresentationItem(item, ctx.columnId || ctx.presentationContainerId || null, event);
     }
   };
+
+  const validVideoMedia = item.data.mediaType === 'RICH' && isValidLinkMedia(item.data.media);
+  if (validVideoMedia) {
+    const videoTitleStyle = { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' };
+    const videoTitleNode = item.data.title && (editingField === 'title' && canEdit
+      ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', videoTitleStyle)
+      : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={videoTitleStyle} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => {
+        if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; }
+        handleOpenLink(event);
+      }} onDoubleClick={event => event.stopPropagation()}>{item.data.title}</a>);
+    return <LinkVideoMedia
+      key={`${scopeKey}:${item.id}:${item.data.url}:${item.data.media.provider}:${item.data.media.videoId}:${item.data.media.hash || ''}`}
+      media={item.data.media}
+      image={item.data.image}
+      title={item.data.title}
+      url={safeUrl}
+      width={displayDimensions.width}
+      isSelected={isSelected}
+      isPreview={isPreview}
+      isTrashPreview={ctx.isTrashPreview}
+      onOpenLink={handleOpenLink}
+      titleNode={videoTitleNode}
+      showCaption={showCaption}
+      renderCaption={renderCaption}
+      onCaptionPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }}
+      onCaptionClick={handleCaptionClick}
+      onCaptionDoubleClick={stopCaptionDoubleClick}
+      canEdit={canEdit}
+      isEditing={isEditing}
+      onEditClick={() => { focusRequestedRef.current = true; setLocalIsEditing(true); }}
+      isColumnCard={isColumnCard}
+      onLinkStart={onLinkStart}
+      item={item}
+      onResizeStart={onResizeStart}
+      containerAttributes={linkContainerAttributes}
+      headerStyle={{ padding: `${physicalCssPx(layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}
+      headerLinkStyle={{ color: 'rgb(141, 146, 154)', fontSize: 12, lineHeight: '12px' }}
+      captionStyle={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}
+      bottomSpacer={!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
+      icon={<Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
+    />;
+  }
 
   if (!hasPreviewMedia) {
     if (!item.data.url) {
