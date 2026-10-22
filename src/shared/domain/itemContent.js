@@ -44,6 +44,16 @@ const normalizeItem = (item, nested = false) => {
     }
     normalized = { ...normalized, data: { ...normalized.data, cards } };
   }
+  if (normalized.type === 'link' && Array.isArray(normalized.data?.attachedComments)) {
+    const attachedComments = [];
+    for (const thread of normalized.data.attachedComments) {
+      if (!isObject(thread) || thread.type !== 'comment') return null;
+      const data = normalizeCommentData(thread.data);
+      if (!data) return null;
+      attachedComments.push({ ...thread, data });
+    }
+    normalized = { ...normalized, data: { ...normalized.data, attachedComments } };
+  }
   return normalized;
 };
 

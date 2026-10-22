@@ -1,17 +1,14 @@
 import { validateCommentMessages } from '../../shared/domain/commentContent.js';
 import { validateCommentCloneOperation } from '../../shared/domain/commentClone.js';
+import { walkBoardItemTree } from '../../shared/domain/boardItems.js';
+import { indexCommentThreads } from './comment-operations.js';
 
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
 
 const findCommentThread = (items, threadId) => {
-  const matches = [];
-  for (const item of items) {
-    if (item?.type === 'comment' && item.id === threadId) matches.push(item);
-    if (item?.type === 'column' && Array.isArray(item.data?.cards)) {
-      for (const card of item.data.cards) if (card?.type === 'comment' && card.id === threadId) matches.push(card);
-    }
-  }
-  return matches;
+  return [...walkBoardItemTree(items)]
+    .map(entry => entry.item)
+    .filter(item => item?.type === 'comment' && item.id === threadId);
 };
 
 /** Copy trusted server snapshots into comment threads created in this batch. */
@@ -33,25 +30,28 @@ export const applyCommentCloneOperation = (ctx, operation, destinationBoardId, r
   ctx.commentCloneSourceBoardIds ||= new Set();
   ctx.commentCloneNewIds ||= new Set();
   ctx.beforeGraphIndex ||= beforeIndex;
+  const beforeThreads = indexCommentThreads(ctx.before);
   const prepared = [];
   for (const source of operation.sources) {
     if (ctx.commentCloneNewIds.has(source.newThreadId) || ctx.beforeBoards.has(source.newThreadId)
+        || beforeThreads.has(source.newThreadId)
         || ctx.beforeGraphIndex.has(source.newThreadId)) {
       fail('A new comment thread id is already in use.', 409);
     }
-    const sourceEntry = ctx.beforeGraphIndex.get(source.sourceThreadId);
-    if (!sourceEntry || sourceEntry.item.type !== 'comment' || sourceEntry.boardId !== source.sourceBoardId) {
+    const sourceMatches = findCommentThread(ctx.before.get(source.sourceBoardId) || [], source.sourceThreadId);
+    if (sourceMatches.length !== 1) {
       fail('A comment source was not found.', 404);
     }
-    if (validateCommentMessages(sourceEntry.item.data?.messages)) fail('A comment source is invalid.', 409);
+    const sourceItem = sourceMatches[0];
+    if (validateCommentMessages(sourceItem.data?.messages)) fail('A comment source is invalid.', 409);
 
     const targets = findCommentThread(rows, source.newThreadId);
     if (targets.length !== 1) fail('Create each copied comment thread before copying its messages.', 400);
     const target = targets[0];
-    if (JSON.stringify(target.data?.messages) !== JSON.stringify(sourceEntry.item.data.messages)) {
+    if (JSON.stringify(target.data?.messages) !== JSON.stringify(sourceItem.data.messages)) {
       fail('The copied comment does not match its source snapshot.', 409);
     }
-    prepared.push({ source, sourceItem: sourceEntry.item, target });
+    prepared.push({ source, sourceItem, target });
   }
 
   for (const { source, sourceItem, target } of prepared) {

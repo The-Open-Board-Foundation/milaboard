@@ -19,6 +19,7 @@ const isFinitePoint = point => isObject(point) && Number.isFinite(point.x) && Nu
 const validOptionalString = (data, field) => data[field] === undefined || typeof data[field] === 'string';
 const validOptionalBoolean = (data, field) => data[field] === undefined || typeof data[field] === 'boolean';
 const validDimension = (data, field) => data[field] === undefined || (Number.isFinite(data[field]) && data[field] > 0);
+const defaultRegisterId = id => (typeof id === 'string' ? null : 'Invalid entity id.');
 
 const validateArrowEndpoint = (data, idField, pointField) => {
   const id = data[idField];
@@ -35,7 +36,7 @@ const validateCard = (card, registerId, options) => {
   return validateItemDataInternal(card, { ...options, nested: true, registerId });
 };
 
-const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut = false, registerId = () => null } = {}) => {
+const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut = false, registerId = defaultRegisterId } = {}) => {
   if (!isObject(item) || !BOARD_ITEM_TYPE_SET.has(item.type) || !isObject(item.data)) return 'Item type or data is invalid.';
   if (nested && Object.hasOwn(item, 'section')) return `Nested item ${item.id || ''} cannot have a section.`;
   if (!nested && !hasValidItemSection(item)) return `Item ${item.id || ''} has an invalid section.`;
@@ -56,6 +57,9 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     if (!validOptionalBoolean(data, 'endArrow')) return `Arrow ${item.id || ''} has an invalid end arrow setting.`;
   }
   if (item.type !== ITEM_TYPES.COLUMN && data.cards !== undefined) return `Item ${item.id || ''} cannot contain column cards.`;
+  if (item.type !== ITEM_TYPES.LINK && data.attachedComments !== undefined) {
+    return `Item ${item.id || ''} cannot contain attached comments.`;
+  }
 
   if (item.type === ITEM_TYPES.NOTE) {
     const normalized = normalizeNoteData(data);
@@ -99,6 +103,22 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     if (data.media !== undefined && data.media !== null && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} has invalid provider media.`;
     if (data.mediaType === 'RICH' && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} is missing valid provider media.`;
     if (data.media !== undefined && data.media !== null && data.mediaType !== 'RICH') return `Link ${item.id || ''} has provider media without RICH media type.`;
+    if (data.attachedComments !== undefined && !Array.isArray(data.attachedComments)) {
+      return `Link ${item.id || ''} attached comments must be an array.`;
+    }
+    if ((data.attachedComments?.length || 0) > MAX_BOARD_ITEMS) return `Link ${item.id || ''} has too many attached comments.`;
+    for (const thread of data.attachedComments || []) {
+      if (!isObject(thread) || typeof thread.id !== 'string' || !ID_PATTERN.test(thread.id)
+          || thread.type !== ITEM_TYPES.COMMENT || !isObject(thread.data) || Object.hasOwn(thread, 'section')
+          || ((thread.x !== undefined || thread.y !== undefined)
+            && (!Number.isFinite(thread.x) || !Number.isFinite(thread.y)))) {
+        return `Link ${item.id || ''} has an invalid attached comment.`;
+      }
+      const idError = registerId(thread.id);
+      if (idError) return idError;
+      const threadError = validateItemDataInternal(thread, { nested: true, allowRedactedShortcut, registerId });
+      if (threadError) return `Attached comment ${thread.id} is invalid: ${threadError}`;
+    }
     if (!validDimension(data, 'widthGU')) return `Link ${item.id || ''} has invalid widthGU.`;
     if (!validDimension(data, 'minHeight')) return `Link ${item.id || ''} has invalid minHeight.`;
     if (data.caption !== undefined

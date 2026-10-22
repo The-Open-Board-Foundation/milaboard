@@ -6,6 +6,7 @@ import {
 } from '../../shared/domain/limits.js';
 import { validateItemData } from '../../shared/domain/itemValidation.js';
 import { itemSection } from '../../shared/domain/itemSections.js';
+import { walkBoardItemTree } from '../../shared/domain/boardItems.js';
 
 export {
   MAX_CLONE_SUBTREE_BOARDS,
@@ -118,6 +119,9 @@ export const inspectBoardSubtrees = ({ rootBoardIds, boards, itemsByBoard, readA
     checkReadable(board);
     const rows = itemsByBoard.get(boardId);
     if (!Array.isArray(rows)) fail('A child board is missing from the source subtree.');
+    if ([...walkBoardItemTree(rows)].some(entry => entry.kind === 'attached-comment')) {
+      fail('A board with attached Link comments cannot be copied yet.', 409);
+    }
     visited.add(boardId);
     active.add(boardId);
     boardIds.push(boardId);

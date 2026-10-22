@@ -34,10 +34,11 @@ import { assertEntityIdsAvailable, assertEntityIdsOwned, reserveEntityIds, listR
 import { assertHistoryRevisionAvailable, assertNoRetiredHistoryReferences } from './history-protection.js';
 import { projectBoardSearchDocuments } from '../search/search.repository.js';
 import { syncAttachmentReferences } from '../files/attachment.service.js';
-import { applyCommentOperation, validateCommentThreadIntegrity } from './comment-operations.js';
+import { applyCommentOperation, indexCommentThreads, validateCommentThreadIntegrity } from './comment-operations.js';
 import { isCommentOperationType } from '../../shared/domain/commentOperations.js';
 import { applyCommentCloneOperation } from './comment-clone.js';
 import { canBeColumnCard } from '../../shared/domain/itemTypes.js';
+import { walkBoardItemTree } from '../../shared/domain/boardItems.js';
 import { validateTrashRestoreOperation } from '../../shared/domain/trashRestore.js';
 import { COLUMN_CONVERSION_OPERATION } from '../../shared/domain/columnConversion.js';
 import { isItemTranslateOperation, translateItemPosition } from '../../shared/domain/itemTranslation.js';
@@ -223,6 +224,9 @@ function collectEntityEntries(itemsByBoard, boards) {
     const data = object(entity.data) ? entity.data : null;
     const childCards = Array.isArray(data?.cards) ? data.cards : Array.isArray(entity.cards) ? entity.cards : [];
     for (const card of childCards) visit(card);
+    if (entity.type === 'link' && Array.isArray(data?.attachedComments)) {
+      for (const thread of data.attachedComments) visit(thread);
+    }
   };
   for (const rows of itemsByBoard.values()) for (const item of rows || []) visit(item);
   return entries;
@@ -408,6 +412,11 @@ function loadTrashRestorePayload(ctx, boardId, itemId) {
   if (ctx.restoredTrashRoots.has(groupKey)) fail('This item is already present.', 409);
   for (const restoredId of collectEntityEntries(new Map([[boardId, [payload]]]), new Map()).keys()) {
     ctx.restoredItemIds.add(restoredId);
+  }
+  for (const entry of walkBoardItemTree([payload])) {
+    if (entry.kind === 'attached-comment') {
+      ctx.restoredItemSnapshots.set(entry.item.id, content(entry.item, { topLevel: false }));
+    }
   }
   ctx.restoredTrashRoots.add(groupKey);
   for (const member of ctx.trashRecords.values()) {
@@ -1272,7 +1281,8 @@ function validateFinal(ctx) {
       fail('A synced note cannot change type.');
     }
   }
-  const commentError = validateCommentThreadIntegrity(ctx, beforeIndex, nextIndex);
+  const commentError = validateCommentThreadIntegrity(ctx, nextIndex,
+    indexCommentThreads(ctx.before), indexCommentThreads(ctx.items));
   if (commentError) fail(commentError, 403);
   for (const boardId of ctx.touched) {
     for (const ref of collectAttachmentReferences(ctx.items.get(boardId))) {

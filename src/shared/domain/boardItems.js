@@ -132,3 +132,32 @@ export const groupItemsIntoColumn = (items, ids, column) => {
 };
 
 export const buildItemIndex = (items) => new Map(items.map((item) => [item.id, item]));
+
+/**
+ * Walk known board item children without treating arbitrary nested data as items.
+ * Attached Link comment threads are entities, but are not board placements.
+ */
+export function* walkBoardItemTree(items) {
+  const seen = new WeakSet();
+  const visit = function* (item, rootItem, parentItem, path, containerId, kind) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || seen.has(item)) return;
+    seen.add(item);
+    const nextPath = item.id ? [...path, item.id] : path;
+    yield { item, rootItem, parentItem, path: nextPath, containerId, kind };
+
+    if (kind === 'item' && item.type === ITEM_TYPES.COLUMN && Array.isArray(item.data?.cards)) {
+      for (const card of item.data.cards) {
+        yield* visit(card, rootItem, item, nextPath, item.id, 'column-card');
+      }
+    }
+    if (kind !== 'attached-comment' && item.type === ITEM_TYPES.LINK && Array.isArray(item.data?.attachedComments)) {
+      for (const thread of item.data.attachedComments) {
+        yield* visit(thread, rootItem || item, item, nextPath, containerId, 'attached-comment');
+      }
+    }
+  };
+
+  for (const item of Array.isArray(items) ? items : []) {
+    yield* visit(item, item, null, [], null, 'item');
+  }
+}

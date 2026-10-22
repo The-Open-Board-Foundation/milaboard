@@ -13,10 +13,11 @@ import { validateTableContent } from '../../../shared/domain/tableContent.js';
 import { collectNonemptyCommentIds, isValidCommentCloneSources, isValidCommentCloneSource, sameCommentCloneSource } from '../comments/commentCloneIntents.js';
 import { BOARD_ITEM_TYPE_SET, canBeColumnCard } from '../../../shared/domain/itemTypes.js';
 import { BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol.js';
-import { MAX_CLONE_SUBTREE_ITEMS, MAX_ITEM_DATA_BYTES, MAX_OPERATIONS } from '../../../shared/domain/limits.js';
+import { MAX_BOARD_ITEMS, MAX_CLONE_SUBTREE_ITEMS, MAX_ITEM_DATA_BYTES, MAX_OPERATIONS } from '../../../shared/domain/limits.js';
 import { isValidMutationUndoGroup } from '../../../shared/domain/undoGroup.js';
 import { isItemAccentColor, isNoteBackgroundColor } from '../../../shared/domain/itemColor.js';
 import { validateNoteContent } from '../../../shared/domain/noteContent.js';
+import { walkBoardItemTree } from '../../../shared/domain/boardItems.js';
 
 export const RECOVERY_VERSION = 4;
 
@@ -31,6 +32,15 @@ const validTaskData = (data, { nested = false, type = null } = {}) => {
   if (type === 'todo') {
     if (!Array.isArray(data.tasks) || validateTodoTasks(data.tasks)) return false;
   } else if (Object.hasOwn(data, 'tasks') && validateTodoTasks(data.tasks)) return false;
+  if (type && type !== 'link' && Object.hasOwn(data, 'attachedComments')) return false;
+  if ((type === 'link' || type === null) && Object.hasOwn(data, 'attachedComments')) {
+    if (!Array.isArray(data.attachedComments) || data.attachedComments.length > MAX_BOARD_ITEMS
+        || !data.attachedComments.every(thread => isObject(thread) && validId(thread.id)
+          && thread.type === 'comment' && isObject(thread.data) && !Object.hasOwn(thread, 'section')
+          && ((thread.x === undefined && thread.y === undefined)
+            || (Number.isFinite(thread.x) && Number.isFinite(thread.y)))
+          && validTaskData(thread.data, { nested: true, type: 'comment' }))) return false;
+  }
   if ((type === 'comment' || (type === null && Object.hasOwn(data, 'messages')))
       && validateCommentMessages(data.messages)) return false;
   if (type && type !== 'todo' && Object.hasOwn(data, 'tasks')) return false;
@@ -46,7 +56,8 @@ const validItems = value => Array.isArray(value) && value.every(item => isObject
   && typeof item.id === 'string' && typeof item.type === 'string'
   && Number.isFinite(item.x) && Number.isFinite(item.y) && isObject(item.data)
   && hasValidItemSection(item) && validItemTaskData(item))
-  && new Set(value.map(item => item.id)).size === value.length;
+  && new Set([...walkBoardItemTree(value)].map(entry => entry.item.id)).size
+    === [...walkBoardItemTree(value)].length;
 const validReferenceAccessProjection = value => hasOnlyKeys(value,
   ['revision', 'shortcutTargets', 'visibleReferenceIds'])
   && Number.isSafeInteger(value.revision) && value.revision >= 0

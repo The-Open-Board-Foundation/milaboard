@@ -2,7 +2,7 @@ import { validateCommentMessageContent } from './commentContent.js';
 
 const OPERATION_TYPES = new Set(['comment.post', 'comment.edit', 'comment.delete']);
 const OPERATION_KEYS = new Set([
-  'type', 'boardId', 'itemId', 'cardId', 'messageId', 'content', 'expectedItemRevision'
+  'type', 'boardId', 'itemId', 'cardId', 'threadId', 'messageId', 'content', 'expectedItemRevision'
 ]);
 const SAFE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -24,6 +24,12 @@ export const validateCommentOperation = operation => {
   }
   if (Object.hasOwn(operation, 'cardId') && !isSafeId(operation.cardId)) {
     return 'A comment operation has an invalid card id.';
+  }
+  if (Object.hasOwn(operation, 'threadId') && !isSafeId(operation.threadId)) {
+    return 'A comment operation has an invalid thread id.';
+  }
+  if (Object.hasOwn(operation, 'threadId') && operation.cardId === operation.itemId) {
+    return 'A comment thread has an invalid Link target.';
   }
   if (!isSafeId(operation.messageId)) return 'A comment operation has an invalid message id.';
   if (Object.hasOwn(operation, 'expectedItemRevision')

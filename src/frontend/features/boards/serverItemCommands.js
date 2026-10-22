@@ -24,7 +24,7 @@ export function prepareServerItemCommand(command) {
   const allowed = conversion
     ? ['type', 'itemId']
     : noteConversion ? ['type', 'itemId', 'containerId', 'targetType']
-    : ['type', 'itemId', 'cardId', 'messageId', 'content'];
+    : ['type', 'itemId', 'cardId', 'threadId', 'messageId', 'content'];
   if (Object.keys(command).some(key => !allowed.includes(key))) throw new Error('The item command contains unsupported fields.');
   const snapshot = structuredClone(command);
   const validate = conversion ? validateColumnConversion : noteConversion ? validateNoteConversion : validateCommentOperation;
@@ -38,14 +38,23 @@ export function prepareServerItemCommand(command) {
     locksBoard: conversion || noteConversion,
     target(items) {
       const parent = items.find(item => item.id === (noteConversion && snapshot.containerId ? snapshot.containerId : snapshot.itemId));
-      const target = noteConversion
-        ? snapshot.containerId === undefined ? parent : parent?.type === 'column' ? parent.data?.cards?.find(card => card.id === snapshot.itemId) : null
-        : snapshot.cardId === undefined ? parent
-          : parent?.type === 'column' ? parent.data?.cards?.find(card => card.id === snapshot.cardId) : null;
       if (noteConversion) {
+        const target = snapshot.containerId === undefined ? parent
+          : parent?.type === 'column' ? parent.data?.cards?.find(card => card.id === snapshot.itemId) : null;
         if (!target || !['note', 'document'].includes(target.type)) throw new Error('The note is no longer on this board.');
         return snapshot.containerId === undefined ? target : parent;
       }
+      if (snapshot.threadId !== undefined) {
+        const link = snapshot.cardId === undefined
+          ? parent?.type === 'link' ? parent : null
+          : parent?.type === 'column'
+            ? parent.data?.cards?.find(card => card.id === snapshot.cardId && card.type === 'link') : null;
+        const threadExists = link?.data?.attachedComments?.some(thread => thread.type === 'comment' && thread.id === snapshot.threadId);
+        if (threadExists) return parent;
+        throw new Error('The comment thread is no longer on this board.');
+      }
+      const target = snapshot.cardId === undefined ? parent
+        : parent?.type === 'column' ? parent.data?.cards?.find(card => card.id === snapshot.cardId) : null;
       if (target?.type !== (conversion ? 'column' : 'comment')) {
         throw new Error(conversion ? 'The column is no longer on this board.' : 'The comment thread is no longer on this board.');
       }

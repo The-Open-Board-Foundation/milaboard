@@ -4,11 +4,21 @@ import {
   validateCommentMessages
 } from '../../shared/domain/commentContent.js';
 import { validateCommentOperation } from '../../shared/domain/commentOperations.js';
+import { walkBoardItemTree } from '../../shared/domain/boardItems.js';
 
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
 
 const threadTarget = (rows, op) => {
   if (typeof op.itemId !== 'string' || !op.itemId) fail('A comment thread is required.', 400);
+  if (op.threadId !== undefined) {
+    const root = rows.find(item => item.id === op.itemId);
+    const link = op.cardId === undefined
+      ? root?.type === 'link' ? root : null
+      : root?.type === 'column' ? root.data?.cards?.find(card => card?.id === op.cardId && card.type === 'link') : null;
+    const thread = link?.data?.attachedComments?.find(child => child?.id === op.threadId);
+    if (!link || !thread || thread.type !== 'comment') fail('The attached comment thread was not found.', 404);
+    return { parent: root, thread, link };
+  }
   if (op.cardId !== undefined) {
     const parent = rows.find(item => item.id === op.itemId && item.type === 'column');
     if (!parent || !Array.isArray(parent.data?.cards)) fail('The comment thread was not found.', 404);
@@ -30,19 +40,26 @@ const getBeforeCommentIndex = ctx => {
   const messagesById = new Map();
   const itemIds = new Set();
   for (const beforeRows of ctx.before.values()) {
-    for (const item of beforeRows) {
+    for (const { item } of walkBoardItemTree(beforeRows)) {
       if (typeof item?.id === 'string') itemIds.add(item.id);
       if (item?.type === 'comment') messagesById.set(item.id, structuredClone(item.data?.messages || []));
-      if (item?.type === 'column' && Array.isArray(item.data?.cards)) {
-        for (const card of item.data.cards) {
-          if (typeof card?.id === 'string') itemIds.add(card.id);
-          if (card?.type === 'comment') messagesById.set(card.id, structuredClone(card.data?.messages || []));
-        }
-      }
     }
   }
   ctx.beforeCommentIndex = { messagesById, itemIds };
   return ctx.beforeCommentIndex;
+};
+
+/** Index comment threads separately from board placements. */
+export const indexCommentThreads = itemsByBoard => {
+  const threads = new Map();
+  for (const [boardId, rows] of itemsByBoard) {
+    for (const entry of walkBoardItemTree(rows)) {
+      if (entry.item?.type === 'comment' && typeof entry.item.id === 'string') {
+        threads.set(entry.item.id, { ...entry, boardId });
+      }
+    }
+  }
+  return threads;
 };
 
 const messagesMatchTrustedState = (ctx, target) => {
@@ -121,15 +138,11 @@ export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, ge
 };
 
 /** Reject author metadata changes through generic item operations. */
-export const validateCommentThreadIntegrity = (ctx, beforeIndex, nextIndex) => {
+export const validateCommentThreadIntegrity = (ctx, nextIndex, beforeThreads, nextThreads) => {
   if (ctx.restore) return;
-  for (const [id, entry] of nextIndex) {
-    const previous = beforeIndex.get(id);
+  for (const [id, entry] of nextThreads) {
+    const previous = beforeThreads.get(id);
     if (previous?.item === entry.item && previous.item.data === entry.item.data) continue;
-    if (previous?.item.type === 'comment' && entry.item.type !== 'comment') {
-      return 'A comment thread cannot be changed to another item type.';
-    }
-    if (entry.item.type !== 'comment') continue;
     const messages = entry.item.data?.messages;
     if (validateCommentMessages(messages)) return 'A comment thread has invalid messages.';
     const authorized = ctx.authorizedCommentMessages.get(id);
@@ -146,6 +159,11 @@ export const validateCommentThreadIntegrity = (ctx, beforeIndex, nextIndex) => {
     const restored = ctx.restoredItemSnapshots.get(id);
     if (restored?.type === 'comment' && JSON.stringify(messages) === JSON.stringify(restored.data?.messages)) continue;
     if (messages.length !== 0) return 'New comment threads must start empty.';
+  }
+  for (const id of beforeThreads.keys()) {
+    if (nextThreads.has(id)) continue;
+    const replacement = nextIndex.get(id)?.item;
+    if (replacement && replacement.type !== 'comment') return 'A comment thread cannot be changed to another item type.';
   }
   return null;
 };
