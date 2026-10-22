@@ -4,7 +4,7 @@ import { hasValidItemSection, itemSection } from './itemSections.js';
 import { isPlainTextNoteWithinLimits, normalizeNoteData, validateNoteContent } from './noteContent.js';
 import { normalizeDocumentData } from './documentContent.js';
 import { validateTodoTasks } from './todoContent.js';
-import { validateCommentMessages } from './commentContent.js';
+import { isValidCommentCreatorId, validateCommentMessages } from './commentContent.js';
 import { isItemAccentColor, isNoteBackgroundColor } from './itemColor.js';
 import { validateTableContent } from './tableContent.js';
 import { isValidColorSwatchData } from './colorSwatch.js';
@@ -181,6 +181,9 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
   if (item.type === ITEM_TYPES.COMMENT) {
     const messageError = validateCommentMessages(data.messages);
     if (messageError) return messageError;
+    if (data.creatorId !== undefined && !isValidCommentCreatorId(data.creatorId)) {
+      return `Comment ${item.id || ''} has an invalid creator id.`;
+    }
     if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) {
       return `Comment ${item.id || ''} has an invalid accent color.`;
     }

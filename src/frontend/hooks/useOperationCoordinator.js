@@ -12,7 +12,12 @@ import { isValidMutationUndoGroup } from '../../shared/domain/undoGroup.js';
 import { hasValidItemSection, itemSection } from '../../shared/domain/itemSections.js';
 import { isItemTranslateOperation, translateItemPosition } from '../../shared/domain/itemTranslation.js';
 import { isCommentOperationType } from '../../shared/domain/commentOperations.js';
-import { applyAuthoritativeCommentMessages, collectAuthoritativeCommentMessages } from '../features/comments/commentMessages.js';
+import {
+  applyAuthoritativeCommentCreators,
+  applyAuthoritativeCommentMessages,
+  collectAuthoritativeCommentCreators,
+  collectAuthoritativeCommentMessages
+} from '../features/comments/commentMessages.js';
 import {
   collectNonemptyCommentIds, findCommentThread, isValidCommentCloneSource, pruneCommentCloneSources,
   sameCommentCloneSource
@@ -968,6 +973,19 @@ function createCoordinator(actor, onUnauthorized) {
       for (const [alias, board] of newBoards) {
         const base = stagedDesired.get(alias) || board.desired;
         const repaired = applyAuthoritativeCommentMessages(base, authoritativeMessages);
+        if (repaired !== base) stagedDesired.set(alias, repaired);
+      }
+    }
+    const authoritativeCommentCreators = collectAuthoritativeCommentCreators(result.boards);
+    if (authoritativeCommentCreators.size > 0) {
+      for (const [alias, board] of boards) {
+        const base = stagedDesired.has(alias) ? stagedDesired.get(alias) : board.desired;
+        const repaired = applyAuthoritativeCommentCreators(base, authoritativeCommentCreators);
+        if (repaired !== base) stagedDesired.set(alias, repaired);
+      }
+      for (const [alias, board] of newBoards) {
+        const base = stagedDesired.get(alias) || board.desired;
+        const repaired = applyAuthoritativeCommentCreators(base, authoritativeCommentCreators);
         if (repaired !== base) stagedDesired.set(alias, repaired);
       }
     }

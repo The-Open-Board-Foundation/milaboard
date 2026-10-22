@@ -141,6 +141,9 @@ export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, ge
 export const validateCommentThreadIntegrity = (ctx, nextIndex, beforeThreads, nextThreads) => {
   if (ctx.restore) return;
   for (const [id, entry] of nextThreads) {
+    if (entry.kind !== 'attached-comment' && entry.item.data?.creatorId !== undefined) {
+      return 'Only an attached Link thread can store a creator id.';
+    }
     const previous = beforeThreads.get(id);
     if (previous?.item === entry.item && previous.item.data === entry.item.data) continue;
     const messages = entry.item.data?.messages;

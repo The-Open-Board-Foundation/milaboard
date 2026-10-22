@@ -30,7 +30,7 @@ export function CommentAvatar({ name }) {
   );
 }
 
-function CommentEditor({ content, pending, presentationKey, onChange, onFinish, onSubmit }) {
+function CommentEditor({ content, pending, presentationKey, onChange, onFinish, onSubmit, onEscape, onEmptyBackspace }) {
   return (
     <Suspense fallback={<div className="min-h-10 rounded border p-2 text-sm" style={{ borderColor: 'var(--mila-card-border)' }}>Loading editor…</div>}>
       <NoteRichEditor
@@ -41,6 +41,8 @@ function CommentEditor({ content, pending, presentationKey, onChange, onFinish, 
         onChange={onChange}
         onSubmit={onSubmit}
         onFinish={onFinish}
+        onEscape={onEscape}
+        onEmptyBackspace={onEmptyBackspace}
       />
     </Suspense>
   );
@@ -57,7 +59,9 @@ export function CommentMessage({
   presentationKey,
   onEdit,
   onChange,
-  onSave
+  onSave,
+  onEmptyBackspace,
+  onEscape
 }) {
   const created = relativeTime(message.createdAt);
   const validationError = editing ? validateCommentMessageContent(content) : '';
@@ -83,6 +87,8 @@ export function CommentMessage({
               presentationKey={presentationKey}
               onChange={onChange}
               onFinish={onSave}
+              onEscape={onEscape}
+              onEmptyBackspace={onEmptyBackspace}
               onSubmit={onSave}
             />
             {(error || validationError) && <p role="alert" className="mt-1 text-xs text-red-700">{error || validationError}</p>}
@@ -97,7 +103,7 @@ export function CommentMessage({
   );
 }
 
-export function CommentComposer({ session, authorName, pending, error, onChange, onSubmit, onFinish, presentationKey }) {
+export function CommentComposer({ session, authorName, pending, error, onChange, onSubmit, onFinish, onEscape, onEmptyBackspace, presentationKey }) {
   if (!session) return null;
   const validationError = validateCommentMessageContent(session.content);
   const visibleError = error || (getNoteText({ content: session.content }).trim() ? validationError : '');
@@ -111,6 +117,8 @@ export function CommentComposer({ session, authorName, pending, error, onChange,
           presentationKey={presentationKey}
           onChange={onChange}
           onFinish={onFinish}
+          onEscape={onEscape}
+          onEmptyBackspace={onEmptyBackspace}
           onSubmit={onSubmit}
         />
         {visibleError && <p role="alert" className="mt-1 text-xs text-red-700">{visibleError}</p>}

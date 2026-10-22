@@ -5,6 +5,7 @@ export const MAX_COMMENT_MESSAGES = 200;
 export const MAX_COMMENT_MESSAGE_TEXT_BYTES = 16_000;
 export const MAX_COMMENT_AUTHOR_NAME_LENGTH = 160;
 export const MAX_COMMENT_AUTHOR_ID_LENGTH = 128;
+export const MAX_COMMENT_CREATOR_ID_LENGTH = 128;
 export const MAX_COMMENT_MESSAGE_ID_LENGTH = 128;
 
 const MESSAGE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
@@ -26,6 +27,14 @@ const isValidTimestamp = value => {
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;
 };
+
+/** Validate the server-authored identity of a comment thread creator. */
+export const isValidCommentCreatorId = value => (
+  typeof value === 'string'
+  && value.length > 0
+  && value.length <= MAX_COMMENT_CREATOR_ID_LENGTH
+  && /^[0-9A-Za-z_-]+$/.test(value)
+);
 
 /** Create a new, empty comment thread. */
 export const createCommentContent = () => ({ messages: [] });

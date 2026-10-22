@@ -21,6 +21,20 @@ function AttachedCommentPin({ thread, linkItem, ctx }) {
       return changed ? { ...currentLinkData, attachedComments } : currentLinkData;
     });
   };
+  const removeAttachedThread = () => {
+    const actions = ctx.commentActions;
+    if (actions?.canWrite !== true || actions.hasPending === true || !actions.isCurrent?.() || thread.data?.creatorId !== actions.actorId
+      || (Array.isArray(thread.data?.messages) && thread.data.messages.length > 0)) return false;
+    ctx.updateItemData?.(linkItem.id, currentLinkData => {
+      if (actions.hasPending === true || !actions.isCurrent?.()) return currentLinkData;
+      const comments = Array.isArray(currentLinkData.attachedComments) ? currentLinkData.attachedComments : [];
+      const currentThread = comments.find(current => current?.id === thread.id && current.type === 'comment');
+      if (!currentThread || currentThread.data?.creatorId !== actions.actorId
+        || !Array.isArray(currentThread.data?.messages) || currentThread.data.messages.length > 0) return currentLinkData;
+      return { ...currentLinkData, attachedComments: comments.filter(current => current?.id !== thread.id) };
+    });
+    return true;
+  };
   const x = Number.isFinite(thread.x) ? thread.x : null;
   const y = Number.isFinite(thread.y) ? thread.y : 20;
   const pinWidth = 19;
@@ -32,7 +46,8 @@ function AttachedCommentPin({ thread, linkItem, ctx }) {
         itemPresentationKey: `attached-comment:${ctx.commentActions?.scopeKey || ''}:${target.rootItemId}:${target.linkId}:${thread.id}`,
         isColumnCard: false,
         isSelected: false,
-        updateItemData
+        updateItemData,
+        removeAttachedThread
       }} />
     </div>
   );

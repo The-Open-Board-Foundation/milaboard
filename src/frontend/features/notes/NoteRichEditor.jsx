@@ -256,8 +256,8 @@ function splitTaskAtSelection(editor) {
   ];
 }
 
-/** @param {{data?: any, content?: any, value?: string, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, itemPresentationKey?: string, onChange?: (content: any, height?: number, reason?: 'document'|'measure') => void, onFinish?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => void, emptyBackspaceBehavior?: 'native-caption', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?: (before: any, after: any) => void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}} props */
-export default function NoteRichEditor({ data, content: suppliedContent, value, placeholder, mode = 'note', editable = true, itemPresentationKey = null, onChange, onFinish, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput = null, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible = false, onSetDueDate, calloutPickerRequest = null, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange }) {
+/** @param {{data?: any, content?: any, value?: any, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, itemPresentationKey?: string, onChange?: (content: any, height?: number, reason?: 'document'|'measure') => void, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => void, emptyBackspaceBehavior?: 'native-caption', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?: (before: any, after: any) => void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}} props */
+export default function NoteRichEditor({ data, content: suppliedContent, value, placeholder, mode = 'note', editable = true, itemPresentationKey = null, onChange, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput = null, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible = false, onSetDueDate, calloutPickerRequest = null, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange }) {
   const { registerEditor, unregisterEditor, trackEditorFinish } = useNoteEditing();
   const [hasValidationError, setHasValidationError] = useState(false);
   const [calloutPicker, setCalloutPicker] = useState(null);
@@ -267,10 +267,10 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
   const reportValidationError = useCallback((error) => {
     setHasValidationError(Boolean(error));
   }, []);
-  const latest = useRef({ onChange, onFinish, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, onEmptyTextStyleChange, onCalloutPickerRequestHandled });
+  const latest = useRef({ onChange, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, onEmptyTextStyleChange, onCalloutPickerRequestHandled });
   useLayoutEffect(() => {
-    latest.current = { onChange, onFinish, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, onEmptyTextStyleChange, onCalloutPickerRequestHandled };
-  }, [onChange, onFinish, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, onEmptyTextStyleChange, onCalloutPickerRequestHandled]);
+    latest.current = { onChange, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, onEmptyTextStyleChange, onCalloutPickerRequestHandled };
+  }, [onChange, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, onEmptyTextStyleChange, onCalloutPickerRequestHandled]);
   const [initialContent] = useState(() => mode === 'table-title'
     ? createPlainTitleContent(value)
     : suppliedContent || getNoteContent(data) || { type: 'doc', content: [{ type: 'paragraph' }] });
@@ -513,7 +513,8 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
         if (event.key === 'Escape') {
           event.preventDefault();
           if (mode === 'comment' || mode === 'table' || mode === 'table-title' || mode === 'table-caption') event.stopPropagation();
-          finishEditorRef.current?.();
+          if (latest.current.onEscape) latest.current.onEscape();
+          else finishEditorRef.current?.();
           return true;
         }
         if (emptyBackspaceBehavior !== 'native-caption' && event.key === 'Backspace' && !event.shiftKey && !event.metaKey && !event.ctrlKey

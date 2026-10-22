@@ -41,11 +41,12 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
     authorName,
     scopeKey,
     scopeToken,
+    isCurrent,
     attachedOpenRequest,
     requestAttachedThread,
     consumeAttachedThreadRequest,
     canWrite: Boolean(canWrite),
     hasPending: pendingCommand?.scopeKey === scopeKey || operationCoordinator.hasPending,
     send
-  }), [actorId, attachedOpenRequest, authorName, canWrite, consumeAttachedThreadRequest, operationCoordinator.hasPending, pendingCommand, requestAttachedThread, scopeKey, scopeToken, send]);
+  }), [actorId, attachedOpenRequest, authorName, canWrite, consumeAttachedThreadRequest, isCurrent, operationCoordinator.hasPending, pendingCommand, requestAttachedThread, scopeKey, scopeToken, send]);
 }

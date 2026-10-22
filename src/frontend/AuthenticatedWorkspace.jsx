@@ -1228,7 +1228,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       const thread = firstThread || {
         id: createId(),
         type: 'comment',
-        data: { ...createCommentContent(), ...getDefaultItemDimensions('comment') }
+        data: { ...createCommentContent(), ...getDefaultItemDimensions('comment'), creatorId: commentActions.actorId }
       };
       if (!firstThread) {
         setAllItems(previous => {

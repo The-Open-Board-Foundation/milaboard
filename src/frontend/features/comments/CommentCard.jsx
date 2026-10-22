@@ -309,6 +309,68 @@ export default function CommentCard({ item, ctx }) {
     return finishComposer();
   }, [attachedMode, finishComposer, session, submit]);
 
+  const handleAttachedEscape = useCallback(() => {
+    if (!attachedMode) return finishComposer();
+    if (session?.kind === 'edit') return finishComposer();
+    if (session) finishEditingForSession(session.sessionToken);
+    setPopupOpen(false);
+    return true;
+  }, [attachedMode, finishComposer, finishEditingForSession, session]);
+
+  const handleEmptyReplyBackspace = useCallback(() => {
+    if (!attachedMode || !canWrite || pending || !session || session.kind === 'edit'
+      || getNoteText({ content: session.content }).trim()) return false;
+    const isCreator = item.data?.creatorId && item.data.creatorId === actions.actorId;
+    const canRemove = messages.length === 0 && isCreator && typeof ctx.removeAttachedThread === 'function';
+    if (canRemove && ctx.removeAttachedThread()) setPopupOpen(false);
+    finishEditingForSession(session.sessionToken);
+    return true;
+  }, [actions.actorId, attachedMode, canWrite, ctx, finishEditingForSession, item.data?.creatorId, messages.length, pending, session]);
+
+  const deleteEditedMessage = useCallback(message => {
+    if (!attachedMode || !canWrite || pending || !session || session.kind !== 'edit'
+      || session.messageId !== message.id || getNoteText({ content: session.content }).trim()
+      || typeof actions.send !== 'function') return Promise.resolve(false);
+    if (submitInFlightRef.current?.scopeKey === scopeIdentity) return submitInFlightRef.current.promise;
+    const command = {
+      type: 'comment.delete',
+      itemId: attachedTarget.rootItemId,
+      ...(attachedTarget.cardId ? { cardId: attachedTarget.cardId } : {}),
+      threadId: item.id,
+      messageId: message.id
+    };
+    const requestScope = scopeIdentity;
+    const sessionToken = session.sessionToken;
+    setSending(true);
+    const promise = (async () => {
+      try {
+        const accepted = await actions.send(command);
+        if (!mountedRef.current || latestScopeRef.current !== requestScope) return false;
+        if (!accepted) {
+          setScopeState(current => current.scopeKey === requestScope ? { ...current, error: 'The comment was not confirmed. Retry to delete it.' } : current);
+          return false;
+        }
+        finishEditingForSession(sessionToken);
+        setScopeState(current => current.scopeKey === requestScope && current.session?.sessionToken === sessionToken
+          ? { ...current, session: null, submitted: null, error: '' }
+          : current);
+        return true;
+      } catch (deleteError) {
+        if (mountedRef.current && latestScopeRef.current === requestScope) {
+          setScopeState(current => current.scopeKey === requestScope
+            ? { ...current, error: deleteError?.message || 'The comment could not be deleted. Retry to delete it.' }
+            : current);
+        }
+        return false;
+      } finally {
+        if (mountedRef.current && latestScopeRef.current === requestScope) setSending(false);
+        if (submitInFlightRef.current?.promise === promise) submitInFlightRef.current = null;
+      }
+    })();
+    submitInFlightRef.current = { scopeKey: scopeIdentity, messageId: message.id, promise };
+    return promise;
+  }, [actions, attachedMode, attachedTarget, canWrite, finishEditingForSession, item.id, pending, scopeIdentity, session]);
+
   const beginReply = useCallback(async () => {
     const expectedScope = scopeIdentity;
     const finishedEdit = session?.kind === 'edit';
@@ -435,6 +497,8 @@ export default function CommentCard({ item, ctx }) {
           onEdit={beginEdit}
           onChange={content => setSession(current => current?.kind === 'edit' && current.messageId === message.id ? { ...current, content } : current)}
           onSave={finishComposer}
+          onEscape={attachedMode ? handleAttachedEscape : undefined}
+          onEmptyBackspace={attachedMode ? () => { void deleteEditedMessage(message); } : undefined}
         />
       ))}
       {canWrite && !pending && messages.length > 0 && (!composerVisible || session?.kind === 'edit') && (
@@ -454,6 +518,8 @@ export default function CommentCard({ item, ctx }) {
           onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)}
           onSubmit={submit}
           onFinish={finishComposer}
+          onEscape={attachedMode ? handleAttachedEscape : undefined}
+          onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined}
           presentationKey={presentationKey}
         />
       )}
@@ -486,7 +552,7 @@ export default function CommentCard({ item, ctx }) {
           <div className="min-w-0 p-3">
             {messages.length ? renderThread() : canWrite ? (composerVisible
               ? (session?.kind === 'edit' ? renderThread() : <CommentComposer session={session} authorName={actions.authorName} pending={pending} error={error}
-                onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)} onSubmit={submit} onFinish={finishComposer} presentationKey={presentationKey} />)
+                onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)} onSubmit={submit} onFinish={finishComposer} onEscape={attachedMode ? handleAttachedEscape : undefined} onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined} presentationKey={presentationKey} />)
               : <button type="button" data-note-toolbar className="rounded px-2 py-1 text-sm hover:bg-black/5" onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={beginReply} disabled={pending}>{session ? 'Continue draft' : 'Add a comment'}</button>)
               : <p className="text-sm" style={{ color: 'var(--mila-sidebar-label)' }}>No comments yet.</p>}
           </div>

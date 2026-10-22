@@ -48,6 +48,7 @@ import { recordBoardChangeNotifications } from './board-notifications.js';
 import { validateNoteContent } from '../../shared/domain/noteContent.js';
 import { getNoteWidthFromGridUnits, NOTE_DEFAULT_WIDTH_GU } from '../../shared/domain/itemGeometry.js';
 import { createInitialDocumentTitle } from '../../shared/domain/documentContent.js';
+import { isValidCommentCreatorId } from '../../shared/domain/commentContent.js';
 import { MAX_ITEM_DATA_BYTES } from '../../shared/domain/limits.js';
 import { isValidMutationUndoGroup, sameMutationUndoGroup } from '../../shared/domain/undoGroup.js';
 import {
@@ -65,6 +66,52 @@ const canonicalItemContent = (item) => {
   const normalized = normalizeItemContent(item);
   if (!normalized) fail('Invalid card content.', 400);
   return normalized;
+};
+const stampAttachedCommentCreators = ctx => {
+  if (ctx.restore) return;
+  const previousThreads = indexCommentThreads(ctx.before);
+  for (const [id, entry] of indexCommentThreads(ctx.items)) {
+    if (entry.kind !== 'attached-comment') continue;
+    const restoredSnapshot = ctx.restoredItemSnapshots.get(id);
+    if (restoredSnapshot) {
+      const trustedCreatorId = restoredSnapshot.data?.creatorId;
+      if (trustedCreatorId === undefined) {
+        if (entry.item.data && Object.hasOwn(entry.item.data, 'creatorId')) {
+          const data = { ...entry.item.data };
+          delete data.creatorId;
+          entry.item.data = data;
+        }
+      } else {
+        entry.item.data = { ...entry.item.data, creatorId: trustedCreatorId };
+      }
+      continue;
+    }
+    const previous = previousThreads.get(id)?.item;
+    if (!previous && ctx.restoredItemIds.has(id)) continue;
+    const currentCreatorId = entry.item.data?.creatorId;
+    if (previous) {
+      const previousCreatorId = previous.data?.creatorId;
+      if (previousCreatorId === undefined) {
+        if (currentCreatorId !== undefined) fail('A comment thread creator cannot be changed.', 403);
+      } else if (currentCreatorId !== undefined && currentCreatorId !== previousCreatorId) {
+        fail('A comment thread creator cannot be changed.', 403);
+      } else if (currentCreatorId === undefined) {
+        entry.item.data = { ...entry.item.data, creatorId: previousCreatorId };
+      }
+      continue;
+    }
+
+    if (!isValidCommentCreatorId(ctx.actor)) fail('The authenticated actor has an invalid id.', 403);
+    entry.item.data = { ...entry.item.data, creatorId: ctx.actor };
+    const snapshot = ctx.trustedCloneSnapshots.get(id);
+    if (snapshot?.type === 'comment') {
+      const trustedSnapshot = canonicalItemContent({
+        ...snapshot,
+        data: { ...snapshot.data, creatorId: ctx.actor }
+      });
+      ctx.trustedCloneSnapshots.set(id, trustedSnapshot);
+    }
+  }
 };
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const cards = item => item.type === 'column' && Array.isArray(item.data?.cards) ? item.data.cards : [];
@@ -1269,6 +1316,7 @@ function validateFinal(ctx) {
   for (const boardId of ctx.touched) {
     ctx.items.set(boardId, ctx.items.get(boardId).map(canonicalItemContent));
   }
+  stampAttachedCommentCreators(ctx);
   const beforeIndex = ctx.beforeGraphIndex || indexGraph(ctx.before);
   ctx.beforeGraphIndex = beforeIndex;
   let nextIndex = indexGraph(ctx.items);
