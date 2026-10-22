@@ -45,6 +45,9 @@ const LinkPreview = ({ item, ctx }) => {
   const displayDimensions = Number.isFinite(ctx.availableWidth) && ctx.availableWidth > 0
     ? { ...dimensions, width: Math.min(dimensions.width, ctx.availableWidth) }
     : dimensions;
+  const linkWidthGU = Number.isFinite(ctx.parentWidthGU)
+    ? ctx.parentWidthGU
+    : (displayDimensions.width * interfaceScale + 2) / (10 * interfaceScale);
   const [editingTarget, setEditingTarget] = useState(null);
   const [storedDraft, setStoredDraft] = useState(null);
   const scopeKey = ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
@@ -133,7 +136,7 @@ const LinkPreview = ({ item, ctx }) => {
     if (live?.itemId === item.id && live.scopeKey === scopeKey && live.canEdit) live.ctx.setEditing?.(false);
   }, [item.id, scopeKey, setLocalIsEditing]);
 
-  const beginTitleEdit = () => {
+  const beginTitleEdit = useCallback(() => {
     if (!canEdit || !isSelected) return false;
     keyboardInputRef.current = null;
     setKeyboardInput(null);
@@ -143,7 +146,7 @@ const LinkPreview = ({ item, ctx }) => {
     titleBaselineRef.current = { itemId: item.id, scopeKey, value: title };
     setEditingField('title');
     return true;
-  };
+  }, [canEdit, isSelected, item.data.title, item.id, scopeKey]);
 
   const commitTitleEdit = value => {
     const baseline = titleBaselineRef.current;
@@ -162,6 +165,15 @@ const LinkPreview = ({ item, ctx }) => {
     titleBaselineRef.current = null;
     setEditingField(current => current === 'title' ? null : current);
   };
+
+  useLayoutEffect(() => {
+    const getCurrentContext = linkCaptionEdit.getCurrentContext;
+    const setTitleEditing = linkCaptionEdit.setTitleEditing;
+    const current = getCurrentContext();
+    setTitleEditing?.(current.scopeKey, current.selectionKey, scopeKey,
+      canEdit && isSelected && editingField === 'title');
+    return () => setTitleEditing?.(current.scopeKey, current.selectionKey, scopeKey, false);
+  }, [canEdit, editingField, isSelected, linkCaptionEdit.getCurrentContext, linkCaptionEdit.setTitleEditing, scopeKey]);
 
   const beginCaptionEdit = useCallback(() => {
     if (!canEdit || !isSelected) return false;
@@ -231,10 +243,15 @@ const LinkPreview = ({ item, ctx }) => {
       if (request.scopeKey !== latestContext.scopeKey || request.selectionKey !== latestContext.selectionKey
         || !canEditRef.current || !latestRef.current?.isSelected) return;
       if (request.action === 'edit') beginCaptionEdit();
+      else if (request.action === 'title-edit') {
+        if (localIsEditing || ctx.isEditing || !item.data.url) return;
+        if (editingField === 'caption') finishCaptionEdit(editingCaptionSessionId);
+        beginTitleEdit();
+      }
       else if (request.action === 'finish' && editingField === 'caption') finishCaptionEdit(editingCaptionSessionId);
     });
     return () => cancelAnimationFrame(frameId);
-  }, [beginCaptionEdit, canEdit, editingCaptionSessionId, editingField, finishCaptionEdit, isSelected, linkCaptionEdit, scopeKey]);
+  }, [beginCaptionEdit, beginTitleEdit, canEdit, ctx.isEditing, editingCaptionSessionId, editingField, finishCaptionEdit, isSelected, item.data.url, linkCaptionEdit, localIsEditing, scopeKey]);
 
   useLayoutEffect(() => {
     if (item.data.showCaption === false && editingField === 'caption') {
@@ -569,6 +586,7 @@ const LinkPreview = ({ item, ctx }) => {
   const iconUrl = safeAssetUrl(item.data.icon);
   const siteName = item.data.siteName || hostname;
   const hasPreviewMedia = Boolean(imageUrl) && item.data.showMedia !== false;
+  const imageMediaOnly = shouldShowLinkMediaOnly(item.data, linkWidthGU);
   const renderTitle = (className, style) => {
     if (editingField === 'title' && canEdit) {
       return <ItemTitleEditor
@@ -577,6 +595,7 @@ const LinkPreview = ({ item, ctx }) => {
         ariaLabel="Link title"
         maxLength={500}
         multiline
+        shiftEnterInsertsNewline
         className={className}
         style={{ ...style, background: 'transparent', outline: 'none' }}
         onCommit={commitTitleEdit}
@@ -598,9 +617,7 @@ const LinkPreview = ({ item, ctx }) => {
   };
 
   if (isRichLinkMediaVisible(item.data, Boolean(imageUrl))) {
-    const mediaWidthGU = Number.isFinite(ctx.parentWidthGU)
-      ? ctx.parentWidthGU
-      : (displayDimensions.width * interfaceScale + 2) / (10 * interfaceScale);
+    const mediaWidthGU = linkWidthGU;
     const mediaOnly = shouldShowLinkMediaOnly(item.data, mediaWidthGU, Boolean(imageUrl));
     const handleMediaReset = event => {
       event.preventDefault();
@@ -622,7 +639,7 @@ const LinkPreview = ({ item, ctx }) => {
       });
     };
     const videoTitleStyle = { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' };
-    const videoTitleNode = item.data.title && (editingField === 'title' && canEdit
+    const videoTitleNode = (item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
       ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', videoTitleStyle)
       : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={videoTitleStyle} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => {
         if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; }
@@ -684,7 +701,7 @@ const LinkPreview = ({ item, ctx }) => {
             : <Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
           <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 truncate" style={{ color: 'rgb(141, 146, 154)', fontSize: 12, lineHeight: '12px' }} onClick={handleOpenLink}>{displayUrl}</a>
         </div>
-        {item.data.title && (editingField === 'title' && canEdit
+        {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
           ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' })
           : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}>{item.data.title}</a>)}
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
@@ -702,7 +719,7 @@ const LinkPreview = ({ item, ctx }) => {
       <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block" onClick={handleOpenLink}>
         <img src={imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="block h-[148px] w-full object-cover bg-white" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
       </a>
-      <div className="px-4 py-3" style={{ backgroundColor: 'var(--mila-card-bg)' }}>
+      {!imageMediaOnly && <div className="px-4 py-3" style={{ backgroundColor: 'var(--mila-card-bg)' }}>
         <div className="mb-1 flex items-center gap-2 truncate text-[11px]" style={{ color: 'var(--mila-card-placeholder)' }}>
           {iconUrl ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="h-3 w-3" /> : <Link2 size={12} />}
           <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="truncate" onClick={handleOpenLink}>{siteName}</a>
@@ -711,7 +728,7 @@ const LinkPreview = ({ item, ctx }) => {
           ? renderTitle('block w-full truncate text-sm font-semibold', { color: '#f4511c', fontSize: 15, lineHeight: '20px' })
           : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold text-orange-400" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}>{item.data.title || hostname}</a>}
         {showCaption && <div className="link-caption-region mt-2 text-xs leading-4" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>{renderCaption()}</div>}
-      </div>
+      </div>}
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}

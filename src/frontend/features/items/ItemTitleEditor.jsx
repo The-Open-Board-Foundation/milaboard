@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-/** @param {{value?: string, defaultTitle: string, ariaLabel: string, className?: string, style?: any, maxLength?: number, addAnotherType?: string, itemId?: string, containerId?: string, multiline?: boolean, onCommit: (value: string) => void, onFinish: () => void}} props */
-export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, className, style, maxLength, addAnotherType, itemId, containerId, multiline = false, onCommit, onFinish }) {
+/** @param {{value?: string, defaultTitle: string, ariaLabel: string, className?: string, style?: any, maxLength?: number, addAnotherType?: string, itemId?: string, containerId?: string, multiline?: boolean, shiftEnterInsertsNewline?: boolean, onCommit: (value: string) => void, onFinish: () => void}} props */
+export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, className, style, maxLength, addAnotherType, itemId, containerId, multiline = false, shiftEnterInsertsNewline = false, onCommit, onFinish }) {
   const initialValue = value || defaultTitle;
   const [draft, setDraft] = useState(initialValue);
   const inputRef = useRef(null);
@@ -79,6 +79,7 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
       onKeyDown={event => {
         event.stopPropagation();
         if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+        if (shiftEnterInsertsNewline && multiline && event.key === 'Enter' && event.shiftKey) return;
         if (event.key === 'Enter' || event.key === 'Escape') {
           event.preventDefault();
           finish(event.currentTarget.value);

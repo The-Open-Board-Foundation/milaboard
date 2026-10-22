@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Captions, Image, Link2, Trash2 } from 'lucide-react';
+import { Captions, Image, Link2, Pencil, Trash2 } from 'lucide-react';
 import { defaultToolbarVisibleItems, getResponsiveToolbarLayout, isAvailableToolbarItem } from '../tools/registry.jsx';
 import { useNoteEditing } from '../features/notes/useNoteEditing.js';
 import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar.jsx';
@@ -181,7 +181,7 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
   </>;
 }
 
-function LinkToolbarControl({ label, Icon, active, disabled, onToggle }) {
+function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle }) {
   return <button
     type="button"
     data-note-toolbar
@@ -234,6 +234,8 @@ export default function Sidebar({
   hasSelectedLinkPreview = false,
   selectedLinkPreviewActive = true,
   onToggleLinkPreview,
+  hasSelectedLinkRename = false,
+  onRenameSelectedLink,
   bulkItemColorTarget = null,
   multiSelectionActive = false,
   disabled = false
@@ -353,10 +355,11 @@ export default function Sidebar({
     onCaptionToggle={onToggleColorCaption}
     onColorCommit={onSelectedColorPickerCommit}
   /> : null;
-  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview
+  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename
     ? <div className="mila-link-toolbar-controls">
       {hasSelectedLinkPreview && <LinkToolbarControl label="Preview" Icon={Image} active={selectedLinkPreviewActive} disabled={disabled} onToggle={onToggleLinkPreview} />}
       {hasSelectedLinkDisplayInfo && <LinkToolbarControl label="Link info" Icon={Link2} active={!selectedLinkMediaOnlyPreferred} disabled={disabled} onToggle={onToggleLinkDisplayInfo} />}
+      {hasSelectedLinkRename && <LinkToolbarControl label="Rename" Icon={Pencil} disabled={disabled} onToggle={onRenameSelectedLink} />}
       {hasSelectedLinkCaption && <LinkToolbarControl label="Caption" Icon={Captions} active={selectedLinkCaptionVisible} disabled={disabled} onToggle={onToggleLinkCaption} />}
     </div>
     : null;

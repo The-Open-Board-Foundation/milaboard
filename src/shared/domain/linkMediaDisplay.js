@@ -25,13 +25,20 @@ export const isRichLinkMediaVisible = (data, hasPoster = hasLinkMediaPoster(data
   && hasPoster
 );
 
+export const isLinkMediaVisible = (data, hasPoster = hasLinkMediaPoster(data)) => (
+  data?.showMedia !== false
+  && (data?.mediaType === 'RICH'
+    ? isRichLinkMediaVisible(data, hasPoster)
+    : (data?.mediaType === 'IMAGE' || !data?.mediaType && Boolean(data?.image)) && hasPoster)
+);
+
 export const isLinkMediaOnlyPreferred = data => (
   data?.mediaOnlyDisplay === 'mediaOnly-tooSmall'
   || data?.mediaOnlyDisplay === 'mediaOnly-preference'
 );
 
 export const shouldShowLinkMediaOnly = (data, widthGU, hasPoster = hasLinkMediaPoster(data)) => (
-  isRichLinkMediaVisible(data, hasPoster)
+  isLinkMediaVisible(data, hasPoster)
   && (widthGU < 12 || isLinkMediaOnlyPreferred(data))
 );
 

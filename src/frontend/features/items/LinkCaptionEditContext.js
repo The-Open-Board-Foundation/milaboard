@@ -5,6 +5,8 @@ const emptyContext = {
   request: null,
   setContext: () => {},
   getCurrentContext: () => ({ scopeKey: '', selectionKey: '' }),
+  setTitleEditing: () => {},
+  isTitleEditing: () => false,
   requestEdit: () => null,
   acknowledge: () => {}
 };
