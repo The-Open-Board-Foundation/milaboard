@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Captions, Image, Link2, Pencil, Trash2 } from 'lucide-react';
+import { Captions, Image, Link2, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { defaultToolbarVisibleItems, getResponsiveToolbarLayout, isAvailableToolbarItem } from '../tools/registry.jsx';
 import { useNoteEditing } from '../features/notes/useNoteEditing.js';
 import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar.jsx';
@@ -237,6 +237,8 @@ export default function Sidebar({
   onToggleLinkPreview,
   hasSelectedLinkRename = false,
   onRenameSelectedLink,
+  hasSelectedLinkComment = false,
+  onCommentSelectedLink,
   selectedLinkAccentChange,
   bulkItemColorTarget = null,
   multiSelectionActive = false,
@@ -357,8 +359,9 @@ export default function Sidebar({
     onCaptionToggle={onToggleColorCaption}
     onColorCommit={onSelectedColorPickerCommit}
   /> : null;
-  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename
+  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedLinkComment
     ? <div className="mila-link-toolbar-controls">
+      {hasSelectedLinkComment && <LinkToolbarControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedLink} />}
       {hasSelectedLinkPreview && <LinkToolbarControl label="Preview" Icon={Image} active={selectedLinkPreviewActive} disabled={disabled} onToggle={onToggleLinkPreview} />}
       {hasSelectedLinkDisplayInfo && <LinkToolbarControl label="Link info" Icon={Link2} active={!selectedLinkMediaOnlyPreferred} disabled={disabled} onToggle={onToggleLinkDisplayInfo} />}
       {hasSelectedLinkRename && <LinkToolbarControl label="Rename" Icon={Pencil} disabled={disabled} onToggle={onRenameSelectedLink} dataLinkRename />}

@@ -15,15 +15,22 @@ const EMPTY_MESSAGES = Object.freeze([]);
 
 export default function CommentCard({ item, ctx }) {
   const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, isColumnCard, isUnsorted, readOnly } = ctx;
+  const attachedTarget = ctx.attachedCommentTarget || null;
+  const attachedMode = Boolean(attachedTarget);
+  const [attachedIsEditing, setAttachedIsEditing] = useState(false);
+  const threadIsEditing = attachedMode ? attachedIsEditing : isEditing;
+  const setThreadEditing = attachedMode ? setAttachedIsEditing : setEditing;
   const actions = ctx.commentActions || EMPTY_ACTIONS;
   const messages = Array.isArray(item?.data?.messages) ? item.data.messages : EMPTY_MESSAGES;
   const canWrite = !readOnly && actions.canWrite === true;
   const scopeKey = String(actions.scopeKey || '');
   const itemActions = useOptionalItemPresentationActions();
-  const presentationKey = ctx.itemPresentationKey || (ctx.columnId
+  const presentationKey = ctx.itemPresentationKey || (attachedMode
+    ? `attached-comment:${scopeKey}:${attachedTarget.rootItemId}:${attachedTarget.linkId}:${item.id}`
+    : ctx.columnId
     ? nestedItemPresentationKey(ctx.itemPresentationScope || scopeKey, ctx.columnId, item.id)
     : makeItemPresentationKey(ctx.itemPresentationScope || scopeKey, item.id));
-  const scopeIdentity = JSON.stringify([scopeKey, item.id]);
+  const scopeIdentity = JSON.stringify([scopeKey, item.id, attachedTarget?.rootItemId || null, attachedTarget?.linkId || null]);
   const [scopeState, setScopeState] = useState(() => ({ scopeKey: scopeIdentity, session: null, error: '', submitted: null }));
   /** @type {{scopeKey: string, sessionToken: string | null, visible: boolean}} */
   const initialComposerState = { scopeKey: scopeIdentity, sessionToken: null, visible: false };
@@ -38,12 +45,14 @@ export default function CommentCard({ item, ctx }) {
   const pinCleanupRef = useRef(null);
   const suppressPinClickUntilRef = useRef(0);
   const callbacksRef = useRef(null);
-  const editingRef = useRef({ isEditing, setEditing });
+  const editingRef = useRef({ isEditing: threadIsEditing, setEditing: setThreadEditing });
   const replyDraftRef = useRef(null);
   const submitInFlightRef = useRef(null);
   const acceptedSubmissionsRef = useRef([]);
   const activeComposerTokenRef = useRef(null);
-  useLayoutEffect(() => { editingRef.current = { isEditing, setEditing }; }, [isEditing, setEditing]);
+  const handledAttachedRequestRef = useRef(null);
+  const processingAttachedRequestRef = useRef(null);
+  useLayoutEffect(() => { editingRef.current = { isEditing: threadIsEditing, setEditing: setThreadEditing }; }, [threadIsEditing, setThreadEditing]);
   const latestScopeRef = useRef(scopeIdentity);
   latestScopeRef.current = scopeIdentity;
   const latestCanWriteRef = useRef(canWrite);
@@ -111,7 +120,7 @@ export default function CommentCard({ item, ctx }) {
     editingRef.current.setEditing?.(false);
     return true;
   }, [setComposerVisible]);
-  const collapsed = !isColumnCard && item.data?.collapsed === true;
+  const collapsed = attachedMode || (!isColumnCard && item.data?.collapsed === true);
   const accent = getItemAccentColor(item.data?.color);
   const dimensionsItem = (isColumnCard || collapsed) && item.data?.collapsed === true
     ? { ...item, data: { ...item.data, collapsed: false } }
@@ -133,9 +142,9 @@ export default function CommentCard({ item, ctx }) {
   }, [scopeIdentity, setComposerVisible]);
 
   const setCollapsed = useCallback(value => {
-    if (!canWrite || isColumnCard || typeof value !== 'boolean') return;
+    if (!canWrite || attachedMode || isColumnCard || typeof value !== 'boolean') return;
     updateItemData?.(item.id, current => current.collapsed === value ? current : { ...current, collapsed: value });
-  }, [canWrite, isColumnCard, item.id, updateItemData]);
+  }, [attachedMode, canWrite, isColumnCard, item.id, updateItemData]);
   const setAccent = useCallback(value => {
     if (!canWrite || value !== null && !isItemAccentColor(value)) return;
     updateItemData?.(item.id, current => current.color === value ? current : { ...current, color: value });
@@ -150,10 +159,10 @@ export default function CommentCard({ item, ctx }) {
 
   useLayoutEffect(() => { callbacksRef.current = { setAccent, setCollapsed }; }, [setAccent, setCollapsed]);
   useLayoutEffect(() => {
-    if (!itemActions || !canWrite || !presentationKey) return undefined;
+    if (attachedMode || !itemActions || !canWrite || !presentationKey) return undefined;
     itemActions.registerItemPresentation(presentationKey, entry);
     return () => itemActions.unregisterItemPresentation(presentationKey, entry);
-  }, [canWrite, entry, itemActions, presentationKey]);
+  }, [attachedMode, canWrite, entry, itemActions, presentationKey]);
 
   useEffect(() => {
     setScopeState({ scopeKey: scopeIdentity, session: null, error: '', submitted: null });
@@ -171,7 +180,7 @@ export default function CommentCard({ item, ctx }) {
   }, [collapsed]);
 
   useEffect(() => {
-    if (!canWrite || !isEditing || collapsed || messages.length) return;
+    if (!canWrite || !threadIsEditing || collapsed || messages.length) return;
     if (session) {
       if (!composerVisible) setComposerVisible(true, session.sessionToken);
       return;
@@ -181,7 +190,7 @@ export default function CommentCard({ item, ctx }) {
       ? { ...current, session: initialSession }
       : current);
     setComposerVisible(true, initialSession.sessionToken);
-  }, [canWrite, collapsed, composerVisible, isEditing, item.id, messages.length, scopeIdentity, session, setComposerVisible]);
+  }, [canWrite, collapsed, composerVisible, item.id, messages.length, scopeIdentity, session, setComposerVisible, threadIsEditing]);
 
   useEffect(() => {
     if (!submitted) return;
@@ -234,8 +243,9 @@ export default function CommentCard({ item, ctx }) {
       : current);
     const command = {
       type: commandType,
-      itemId: ctx.columnId || item.id,
-      ...(ctx.columnId ? { cardId: item.id } : {}),
+      itemId: attachedTarget?.rootItemId || ctx.columnId || item.id,
+      ...(attachedTarget?.cardId ? { cardId: attachedTarget.cardId } : ctx.columnId ? { cardId: item.id } : {}),
+      ...(attachedTarget ? { threadId: item.id } : {}),
       messageId: currentSession.messageId,
       content: currentSession.content
     };
@@ -271,7 +281,7 @@ export default function CommentCard({ item, ctx }) {
     })();
     submitInFlightRef.current = { scopeKey: scopeIdentity, messageId: currentSession.messageId, promise };
     return promise;
-  }, [actions, canWrite, ctx.columnId, finishEditingForSession, item.id, pending, scopeIdentity, session]);
+  }, [actions, attachedTarget, canWrite, ctx.columnId, finishEditingForSession, item.id, pending, scopeIdentity, session]);
 
   const finishComposer = useCallback(() => {
     if (submitInFlightRef.current?.scopeKey === scopeIdentity) return submitInFlightRef.current.promise;
@@ -293,20 +303,27 @@ export default function CommentCard({ item, ctx }) {
     return Promise.resolve(true);
   }, [finishEditingForSession, pending, scopeIdentity, session, submit]);
 
-  const beginReply = async () => {
+  const finishPopupSession = useCallback(() => {
+    if (!attachedMode || session?.kind === 'edit' || !session) return finishComposer();
+    if (getNoteText({ content: session.content }).trim()) return submit();
+    return finishComposer();
+  }, [attachedMode, finishComposer, session, submit]);
+
+  const beginReply = useCallback(async () => {
     const expectedScope = scopeIdentity;
     const finishedEdit = session?.kind === 'edit';
-    if (finishedEdit && !(await finishComposer())) return;
-    if (!mountedRef.current || latestScopeRef.current !== expectedScope || !latestCanWriteRef.current) return;
-    if (pending && !finishedEdit) return;
+    if (finishedEdit && !(await finishComposer())) return false;
+    if (!mountedRef.current || latestScopeRef.current !== expectedScope || !latestCanWriteRef.current) return false;
+    if (pending && !finishedEdit) return false;
     const draft = replyDraftRef.current;
     const nextSession = session?.kind !== 'edit' && session
       ? { ...session, kind: 'post' }
       : draft || { kind: 'post', sessionToken: createId(), messageId: createId(), content: createNoteContent() };
     replyDraftRef.current = nextSession;
-    setEditing?.(true);
+    setThreadEditing?.(true);
     setSession(nextSession);
-  };
+    return true;
+  }, [finishComposer, pending, scopeIdentity, session, setSession, setThreadEditing]);
   const beginEdit = async message => {
     const expectedScope = scopeIdentity;
     const finishingOtherEdit = session?.kind === 'edit' && session.messageId !== message.id;
@@ -314,19 +331,43 @@ export default function CommentCard({ item, ctx }) {
     if (!mountedRef.current || latestScopeRef.current !== expectedScope || !latestCanWriteRef.current) return;
     if (pending && !finishingOtherEdit) return;
     if (session && session.kind !== 'edit') replyDraftRef.current = session;
-    setEditing?.(true);
+    setThreadEditing?.(true);
     setSession({ kind: 'edit', sessionToken: createId(), messageId: message.id, content: message.content, originalContent: message.content });
   };
+
+  useEffect(() => {
+    if (!attachedMode || !canWrite) return;
+    const request = actions.attachedOpenRequest;
+    if (!request || request.scopeKey !== scopeKey || request.scopeToken !== actions.scopeToken || request.threadId !== item.id
+      || request.rootItemId !== attachedTarget.rootItemId || request.linkId !== attachedTarget.linkId
+      || handledAttachedRequestRef.current === request.token
+      || processingAttachedRequestRef.current === request.token) return;
+    setPopupOpen(true);
+    if (request.reply) {
+      processingAttachedRequestRef.current = request.token;
+      void beginReply().then(started => {
+        if (processingAttachedRequestRef.current === request.token) processingAttachedRequestRef.current = null;
+        if (started) {
+          handledAttachedRequestRef.current = request.token;
+          actions.consumeAttachedThreadRequest?.(request.token);
+        }
+      });
+    } else {
+      handledAttachedRequestRef.current = request.token;
+      actions.consumeAttachedThreadRequest?.(request.token);
+    }
+  }, [actions, attachedMode, attachedTarget?.linkId, attachedTarget?.rootItemId, beginReply, canWrite, item.id, pending, scopeKey]);
 
   const positionPopup = useCallback(() => {
     const anchor = triggerRef.current?.getBoundingClientRect();
     if (!anchor) return;
     const width = Math.max(1, Math.min(dimensions.width, window.innerWidth - 16));
     const height = popupRef.current?.getBoundingClientRect().height || 300;
-    const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8));
-    const top = Math.max(8, Math.min(anchor.bottom + 6, window.innerHeight - height - 8));
+    const mobile = window.innerWidth < 640;
+    const left = Math.max(8, Math.min(attachedMode && !mobile ? anchor.right + 15 : anchor.left, window.innerWidth - width - 8));
+    const top = Math.max(8, Math.min(attachedMode && mobile ? anchor.bottom + 15 : attachedMode ? anchor.top : anchor.bottom + 6, window.innerHeight - height - 8));
     setPopupStyle({ left, top, width });
-  }, [dimensions.width]);
+  }, [attachedMode, dimensions.width]);
 
   useLayoutEffect(() => {
     if (!isPopupOpen) return undefined;
@@ -345,13 +386,13 @@ export default function CommentCard({ item, ctx }) {
 
   const closePopup = useCallback(async (restoreFocus = true) => {
     const expectedScope = scopeIdentity;
-    const finished = await finishComposer();
+    const finished = await finishPopupSession();
     if (!finished) return false;
     if (!mountedRef.current || latestScopeRef.current !== expectedScope) return false;
     setPopupOpen(false);
     if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
     return true;
-  }, [finishComposer, scopeIdentity]);
+  }, [finishPopupSession, scopeIdentity]);
   useLayoutEffect(() => { closePopupRef.current = closePopup; }, [closePopup]);
 
   useEffect(() => {

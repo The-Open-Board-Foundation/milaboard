@@ -180,6 +180,7 @@ export function useBoardCopyCommands({ stateRef, clipboardRef, setAllItems, setS
             || { boardId: current.stableBoardId, threadId: item.id, namespace: current.namespace, ownerUserId: current.ownerUserId };
         }
         if (item?.type === 'column') (item.data?.cards || []).forEach(visit);
+        if (item?.type === 'link') (item.data?.attachedComments || []).forEach(visit);
       };
       visit(entry.item);
     }

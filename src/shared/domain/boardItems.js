@@ -35,6 +35,9 @@ const cloneNestedEntity = (entity, boardIdMap) => {
   if (Array.isArray(entity.data?.cards)) {
     copy.data.cards = entity.data.cards.map(card => cloneNestedEntity(card, boardIdMap));
   }
+  if (Array.isArray(entity.data?.attachedComments)) {
+    copy.data.attachedComments = entity.data.attachedComments.map(thread => cloneNestedEntity(thread, boardIdMap));
+  }
   if (Array.isArray(entity.data?.tasks)) {
     copy.data.tasks = entity.data.tasks.map(task => cloneNestedEntity(task, boardIdMap));
   }

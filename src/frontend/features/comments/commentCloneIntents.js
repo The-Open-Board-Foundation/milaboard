@@ -1,4 +1,5 @@
 import { isValidCloneEntityId } from '../boards/cloneIntents.js';
+import { walkBoardItemTree } from '../../../shared/domain/boardItems.js';
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -16,15 +17,9 @@ export const isValidCommentCloneSources = (value, ownerUserId) => isObject(value
 
 export const collectNonemptyCommentIds = items => {
   const ids = new Set();
-  for (const item of Array.isArray(items) ? items : []) {
+  for (const { item } of walkBoardItemTree(items)) {
     if (item?.type === 'comment' && Array.isArray(item.data?.messages) && item.data.messages.length > 0
       && isValidCloneEntityId(item.id)) ids.add(item.id);
-    if (item?.type === 'column' && Array.isArray(item.data?.cards)) {
-      for (const card of item.data.cards) {
-        if (card?.type === 'comment' && Array.isArray(card.data?.messages) && card.data.messages.length > 0
-          && isValidCloneEntityId(card.id)) ids.add(card.id);
-      }
-    }
   }
   return ids;
 };
@@ -49,21 +44,18 @@ export const pairNonemptyCommentClones = (sources, copies, pairs = []) => {
     const source = sources[index];
     const copy = copies[index];
     if (source?.type === 'comment' && copy?.type === 'comment'
-        && Array.isArray(source.data?.messages) && source.data.messages.length > 0) pairs.push([source, copy]);
-    if (source?.type === 'column' && copy?.type === 'column') {
+        && Array.isArray(source.data?.messages) && source.data.messages.length > 0) {
+      pairs.push([source, copy]);
+    } else if (source?.type === 'column' && copy?.type === 'column') {
       pairNonemptyCommentClones(source.data?.cards || [], copy.data?.cards || [], pairs);
+    } else if (source?.type === 'link' && copy?.type === 'link') {
+      pairNonemptyCommentClones(source.data?.attachedComments || [], copy.data?.attachedComments || [], pairs);
     }
   }
   return pairs;
 };
 
 export const findCommentThread = (items, threadId) => {
-  for (const item of Array.isArray(items) ? items : []) {
-    if (item?.type === 'comment' && item.id === threadId) return item;
-    if (item?.type === 'column' && Array.isArray(item.data?.cards)) {
-      const card = item.data.cards.find(candidate => candidate?.type === 'comment' && candidate.id === threadId);
-      if (card) return card;
-    }
-  }
-  return null;
+  return [...walkBoardItemTree(items)].map(entry => entry.item)
+    .find(item => item?.type === 'comment' && item.id === threadId) || null;
 };

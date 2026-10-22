@@ -1,8 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
+import { createId } from '../../../shared/id.js';
 
 /** Scope comment commands to the loaded, writable board in the live workspace. */
 export function useCommentCommands({ operationCoordinator, boardKey, actorId, authorName, scopeKey, canWrite, liveStateRef }) {
   const [pendingCommand, setPendingCommand] = useState(null);
+  const [attachedOpenRequest, setAttachedOpenRequest] = useState(null);
+  const scopeToken = useMemo(() => `${scopeKey}\u0000${createId()}`, [scopeKey]);
   const isCurrent = useCallback(() => {
     const state = liveStateRef?.current;
     return Boolean(state
@@ -13,6 +16,14 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
       && !state.isReadOnly
       && state.canWriteComments === true);
   }, [actorId, boardKey, liveStateRef]);
+  const requestAttachedThread = useCallback(target => {
+    if (!canWrite || !isCurrent() || !target?.threadId || !target?.rootItemId || !target?.linkId) return false;
+    setAttachedOpenRequest({ ...target, scopeKey, scopeToken, token: createId(), reply: true });
+    return true;
+  }, [canWrite, isCurrent, scopeKey, scopeToken]);
+  const consumeAttachedThreadRequest = useCallback(token => {
+    setAttachedOpenRequest(current => current?.token === token ? null : current);
+  }, []);
 
   const send = useCallback(async (command) => {
     if (!canWrite || !isCurrent()) throw new Error('Comments are not available on this board.');
@@ -29,8 +40,12 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
     actorId,
     authorName,
     scopeKey,
+    scopeToken,
+    attachedOpenRequest,
+    requestAttachedThread,
+    consumeAttachedThreadRequest,
     canWrite: Boolean(canWrite),
     hasPending: pendingCommand?.scopeKey === scopeKey || operationCoordinator.hasPending,
     send
-  }), [actorId, authorName, canWrite, operationCoordinator.hasPending, pendingCommand, scopeKey, send]);
+  }), [actorId, attachedOpenRequest, authorName, canWrite, consumeAttachedThreadRequest, operationCoordinator.hasPending, pendingCommand, requestAttachedThread, scopeKey, scopeToken, send]);
 }

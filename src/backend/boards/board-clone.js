@@ -6,7 +6,6 @@ import {
 } from '../../shared/domain/limits.js';
 import { validateItemData } from '../../shared/domain/itemValidation.js';
 import { itemSection } from '../../shared/domain/itemSections.js';
-import { walkBoardItemTree } from '../../shared/domain/boardItems.js';
 
 export {
   MAX_CLONE_SUBTREE_BOARDS,
@@ -59,7 +58,7 @@ const countEntities = (entity, seen) => {
   seen.add(entity);
   let total = typeof entity.id === 'string' ? 1 : 0;
   const data = isObject(entity.data) ? entity.data : null;
-  for (const list of [data?.cards, data?.tasks, entity.cards, entity.tasks]) {
+  for (const list of [data?.cards, data?.tasks, data?.attachedComments, entity.cards, entity.tasks]) {
     if (list === undefined) continue;
     if (!Array.isArray(list)) fail('The source subtree contains an invalid nested item list.', 400);
     for (const child of list) total += countEntities(child, seen);
@@ -119,9 +118,6 @@ export const inspectBoardSubtrees = ({ rootBoardIds, boards, itemsByBoard, readA
     checkReadable(board);
     const rows = itemsByBoard.get(boardId);
     if (!Array.isArray(rows)) fail('A child board is missing from the source subtree.');
-    if ([...walkBoardItemTree(rows)].some(entry => entry.kind === 'attached-comment')) {
-      fail('A board with attached Link comments cannot be copied yet.', 409);
-    }
     visited.add(boardId);
     active.add(boardId);
     boardIds.push(boardId);
@@ -174,7 +170,7 @@ const visitEntities = (entity, callback, seen = new WeakSet()) => {
   if (!isObject(entity) || seen.has(entity)) return;
   seen.add(entity);
   callback(entity);
-  for (const list of [entity.data?.cards, entity.data?.tasks, entity.cards, entity.tasks]) {
+  for (const list of [entity.data?.cards, entity.data?.tasks, entity.data?.attachedComments, entity.cards, entity.tasks]) {
     if (!Array.isArray(list)) continue;
     for (const child of list) visitEntities(child, callback, seen);
   }

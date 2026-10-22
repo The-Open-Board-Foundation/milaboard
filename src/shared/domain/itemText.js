@@ -52,6 +52,11 @@ const collectText = (item, depth, seen, attachments) => {
   if (Array.isArray(data.cards)) {
     for (const card of data.cards.slice(0, MAX_BOARD_ITEMS)) parts.push(...collectText(card, depth + 1, seen, attachments));
   }
+  if (Array.isArray(data.attachedComments)) {
+    for (const thread of data.attachedComments.slice(0, MAX_BOARD_ITEMS)) {
+      parts.push(...collectText(thread, depth + 1, seen, attachments));
+    }
+  }
   return parts;
 };
 

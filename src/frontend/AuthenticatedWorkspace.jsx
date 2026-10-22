@@ -81,11 +81,12 @@ import {
 } from './lib/routes.js';
 import { tools, toolRegistry, resolveDropSpec, isSupportedUnsortedToolbarDrop, defaultToolbarVisibleItems } from './tools/registry.jsx';
 import { createId } from '../shared/id.js';
+import { createCommentContent } from '../shared/domain/commentContent.js';
 import { useCanvasViewport } from './features/canvas/useCanvasViewport.js';
 import { useMeasuredItemGeometry } from './features/canvas/useMeasuredItemGeometry.js';
 import { usePreventOverlap } from './features/canvas/usePreventOverlap.js';
 import { isCanvasNavigationEditorOrOverlayTarget, isCanvasNavigationTargetExcluded } from './features/canvas/navigationGuards.js';
-import { getItemDimensions as getSavedItemDimensions } from '../shared/domain/itemGeometry.js';
+import { getDefaultItemDimensions, getItemDimensions as getSavedItemDimensions } from '../shared/domain/itemGeometry.js';
 import { NoteEditingProvider } from './features/notes/NoteEditingContext.jsx';
 import { SyncedNoteLocationsProvider } from './features/notes/SyncedNoteLocationsProvider.jsx';
 import { MentionPickerProvider } from './features/mentions/MentionPickerContext.jsx';
@@ -1199,6 +1200,69 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     && Boolean(firstSelectedLinkCaptionData?.url)
     && isLinkDetailsVisible(firstSelectedLinkCaptionData, getLinkTargetWidthGU(allItems, selectedLinkCaptionTargets[0], firstSelectedLinkCaptionData, interfaceScale))
     && editingItemId !== selectedLinkCaptionTargets[0]?.itemId;
+  const selectedLinkCommentAvailable = selectedLinkCaptionTargets.length === 1
+    && !isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey && commentActions.canWrite === true;
+  const linkCommentActionInFlightRef = useRef(false);
+  const handleCommentSelectedLink = useCallback(async () => {
+    if (!selectedLinkCommentAvailable || selectedLinkCaptionTargets.length !== 1 || isReadOnly || linkCommentActionInFlightRef.current) return;
+    linkCommentActionInFlightRef.current = true;
+    try {
+      const target = selectedLinkCaptionTargets[0];
+      const expectedBoardKey = coordinatorBoardKey;
+      const expectedActor = itemPresentationActorIdentity;
+      const expectedSelectionKey = selectedLinkCaptionSelectionKey;
+      const initial = stateRef.current;
+      const eligible = state => Boolean(state && state.boardKey === expectedBoardKey
+        && state.loadedBoardKey === expectedBoardKey && state.actorIdentity === expectedActor
+        && state.boardLoaded && !state.isReadOnly && state.canWriteComments === true
+        && colorTargetsKey(getSelectedLinkTargets(state.allItems, state.selectedItemIds, state.nestedSelection)) === expectedSelectionKey);
+      if (!eligible(initial) || !getLinkTargetData(initial.allItems, target)) return;
+      if (await finishActiveEditor(boardIdentity) === false) return;
+      const live = stateRef.current;
+      if (!eligible(live)) return;
+      const liveData = getLinkTargetData(live.allItems, target);
+      if (!liveData) return;
+      const firstThread = Array.isArray(liveData.attachedComments)
+        ? liveData.attachedComments.find(thread => thread?.type === 'comment' && typeof thread.id === 'string')
+        : null;
+      const thread = firstThread || {
+        id: createId(),
+        type: 'comment',
+        data: { ...createCommentContent(), ...getDefaultItemDimensions('comment') }
+      };
+      if (!firstThread) {
+        setAllItems(previous => {
+          const current = stateRef.current;
+          if (!eligible(current)) return previous;
+          return previous.map(item => {
+            if (target.type === 'top-level' && item.type === 'link' && item.id === target.itemId) {
+              const attachedComments = Array.isArray(item.data?.attachedComments) ? item.data.attachedComments : [];
+              if (attachedComments.some(entry => entry?.type === 'comment')) return item;
+              return { ...item, data: { ...item.data, attachedComments: [...attachedComments, thread] } };
+            }
+            if (target.type !== 'nested' || item.type !== 'column' || item.id !== target.columnId) return item;
+            let changed = false;
+            const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+              if (card?.id !== target.itemId || card.type !== 'link') return card;
+              const attachedComments = Array.isArray(card.data?.attachedComments) ? card.data.attachedComments : [];
+              if (attachedComments.some(entry => entry?.type === 'comment')) return card;
+              changed = true;
+              return { ...card, data: { ...card.data, attachedComments: [...attachedComments, thread] } };
+            });
+            return changed ? { ...item, data: { ...item.data, cards } } : item;
+          });
+        });
+      }
+      commentActions.requestAttachedThread?.({
+        rootItemId: target.type === 'nested' ? target.columnId : target.itemId,
+        ...(target.type === 'nested' ? { cardId: target.itemId } : {}),
+        linkId: target.itemId,
+        threadId: thread.id
+      });
+    } finally {
+      linkCommentActionInFlightRef.current = false;
+    }
+  }, [boardIdentity, commentActions, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, selectedLinkCommentAvailable, setAllItems, stateRef]);
   const handleRenameSelectedLink = useCallback(async () => {
     if (!selectedLinkRenameAvailable || selectedLinkCaptionTargets.length !== 1 || isReadOnly) return;
     const expectedBoardKey = coordinatorBoardKey;
@@ -3477,6 +3541,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           onToggleLinkPreview={handleToggleLinkPreview}
           hasSelectedLinkRename={selectedLinkRenameAvailable}
           onRenameSelectedLink={handleRenameSelectedLink}
+          hasSelectedLinkComment={selectedLinkCommentAvailable}
+          onCommentSelectedLink={handleCommentSelectedLink}
           selectedColorScopeKey={colorPickerScopeKey}
           selectedColorInitialHex={getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || '#000000'}
           onPreferredColorDisplayChange={handleColorDisplayChange}
