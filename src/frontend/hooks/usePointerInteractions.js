@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { toolRegistry } from '../tools/registry.jsx';
 import { keepRenderableArrows } from '../lib/items.js';
 import { createId } from '../../shared/id.js';
@@ -1740,14 +1741,14 @@ export function usePointerInteractions({
     const activeDrag = dragStateRef.current;
     if (!activeDrag) return;
     if (e.pointerId !== undefined && activeDrag.pointerId !== undefined && e.pointerId !== activeDrag.pointerId) return;
-    if (activeDrag.linkImageMediaModel) {
-      activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(e);
+    if (activeDrag.linkRichMediaModel || activeDrag.linkImageMediaModel) {
       activeDrag.latestResizePointer = {
         clientX: e.clientX,
         clientY: e.clientY,
         altKey: Boolean(e.altKey)
       };
     }
+    if (activeDrag.linkImageMediaModel) activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(e);
 
     // Drawing keeps full pointer fidelity through refs and the live SVG node.
     if (activeDrag.type === 'drawing') {
@@ -1814,28 +1815,29 @@ export function usePointerInteractions({
     }
     const currentDrag = dragStateRef.current;
     if (e.pointerId !== undefined && currentDrag?.pointerId !== undefined && e.pointerId !== currentDrag.pointerId) return;
-    flushPendingMove();
-    const activeDrag = dragStateRef.current;
-    if (activeDrag?.linkImageMediaModel) activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(e);
-    if (activeDrag?.type === 'resize' && (activeDrag.linkRichMediaModel || activeDrag.linkImageMediaModel)) {
-      activeDrag.latestResizeWorldPoint = toWorld(e);
-      const currentLink = latest.current.items.find(item => item.id === activeDrag.itemId && item.type === 'link');
-      const requestPatch = activeDrag.linkRichMediaModel
-        ? (currentLink && getRichMediaResizeData(
-          activeDrag, currentLink, activeDrag.latestResizeWorldPoint, activeDrag.startInterfaceScale,
-          getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale), false
-        ))
-        : (currentLink && hasSameLinkImageResizeIdentity(currentLink, activeDrag.startImageIdentity)
-          ? getLinkImageResizeData(
-            activeDrag, currentLink, activeDrag.latestResizeWorldPoint, activeDrag.startInterfaceScale,
-            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale), false
-          )
-          : null);
-      if (requestPatch) activeDrag.latestResizeRequest = {
-        widthGU: requestPatch.requestedOuterWidthGU,
-        outerHeightGU: requestPatch.requestedOuterHeightGU
+    const isLinkMediaResize = currentDrag?.type === 'resize'
+      && (currentDrag.linkRichMediaModel || currentDrag.linkImageMediaModel);
+    if (isLinkMediaResize && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
+      const pointer = currentDrag.latestResizePointer || {
+        clientX: currentDrag.startX,
+        clientY: currentDrag.startY,
+        altKey: false
       };
+      const finalResizeMove = { ...pointer, pointerId: currentDrag.pointerId };
+      currentDrag.releaseResizePointer = finalResizeMove;
+      const hasMoved = Math.abs(finalResizeMove.clientX - currentDrag.startX) > 0.5
+        || Math.abs(finalResizeMove.clientY - currentDrag.startY) > 0.5;
+      flushSync(() => {
+        flushPendingMove();
+        if (hasMoved && dragStateRef.current === currentDrag
+            && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
+          processPointerMove(finalResizeMove);
+        }
+      });
+    } else {
+      flushPendingMove();
     }
+    const activeDrag = dragStateRef.current;
     if (activeDrag?.spacePan) {
       const pointerId = activeDrag.pointerId;
       setTimeout(() => spacePanPointerIdsRef.current.delete(pointerId), 0);
@@ -1955,7 +1957,9 @@ export function usePointerInteractions({
         });
       }
     } else if (activeDrag?.type === 'resize' && activeDrag.linkRichMediaModel) {
-      const moved = Math.abs(e.clientX - activeDrag.startX) > 0.5 || Math.abs(e.clientY - activeDrag.startY) > 0.5;
+      const releasePointer = activeDrag.releaseResizePointer || { clientX: activeDrag.startX, clientY: activeDrag.startY };
+      const moved = Math.abs(releasePointer.clientX - activeDrag.startX) > 0.5
+        || Math.abs(releasePointer.clientY - activeDrag.startY) > 0.5;
       if (moved) {
         setItems(previous => {
           const currentItem = previous.find(item => item.id === activeDrag.itemId && item.type === 'link'
@@ -1969,7 +1973,7 @@ export function usePointerInteractions({
           const patch = getRichMediaResizeData(
             activeDrag,
             currentItem,
-            toWorld(e),
+            toWorld(releasePointer),
             activeDrag.startInterfaceScale,
             getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
             true
@@ -1987,7 +1991,9 @@ export function usePointerInteractions({
         });
       }
     } else if (activeDrag?.type === 'resize' && activeDrag.linkImageMediaModel) {
-      const moved = Math.abs(e.clientX - activeDrag.startX) > 0.5 || Math.abs(e.clientY - activeDrag.startY) > 0.5;
+      const releasePointer = activeDrag.releaseResizePointer || { clientX: activeDrag.startX, clientY: activeDrag.startY };
+      const moved = Math.abs(releasePointer.clientX - activeDrag.startX) > 0.5
+        || Math.abs(releasePointer.clientY - activeDrag.startY) > 0.5;
       if (moved) {
         setItems(previous => {
           const currentItem = previous.find(item => item.id === activeDrag.itemId && item.type === 'link'
@@ -2000,7 +2006,7 @@ export function usePointerInteractions({
           const patch = getLinkImageResizeData(
             activeDrag,
             currentItem,
-            toWorld(e),
+            toWorld(releasePointer),
             activeDrag.startInterfaceScale,
             getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
             true
@@ -2261,7 +2267,7 @@ export function usePointerInteractions({
     setIsDraggingOverUnsorted(false);
     setDropTargetColumnId(null);
     clearTodoDropIndicator();
-  }, [flushPendingMove, isPointerOverElement, toWorld, findItemAt, clearTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setSelectionBox, setCursorMode, setEditingItemId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke]);
+  }, [flushPendingMove, processPointerMove, isPointerOverElement, toWorld, findItemAt, clearTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setSelectionBox, setCursorMode, setEditingItemId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke]);
 
   const handlePointerCancel = useCallback((event) => {
     const touchCandidate = touchCandidateRef.current;
