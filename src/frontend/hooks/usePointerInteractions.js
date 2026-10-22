@@ -16,6 +16,8 @@ import { isCanvasNavigationTargetExcluded } from '../features/canvas/navigationG
 import { updateLiveStroke } from '../lib/strokes.js';
 import { getDefaultItemDimensions, getNoteGridUnitsFromWidth, getNoteWidthFromGridUnits, LINK_MIN_WIDTH_GU, NOTE_DEFAULT_MIN_HEIGHT_GU, NOTE_MULTILINE_MIN_HEIGHT_GU, NOTE_MIN_WIDTH_GU, NOTE_RESIZE_PADDING_GU } from '../../shared/domain/itemGeometry.js';
 import { COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU } from '../../shared/domain/colorSwatch.js';
+import { isValidLinkMedia } from '../../shared/domain/linkMedia.js';
+import { getLinkMediaResizePatch } from '../tools/link/linkMediaResize.js';
 
 const SAVE_GESTURES = new Set(['drag', 'drag_pickup', 'card_pickup', 'resize', 'linking', 'curve_arrow', 'anchor_arrow', 'move_arrow', 'drawing']);
 
@@ -66,6 +68,40 @@ const getColorResizeData = (activeDrag, worldPoint, currentData) => {
       height: snapMediaSize(requestedMediaHeight)
     }
   };
+};
+
+const getRichMediaResizeData = (activeDrag, currentItem, worldPoint, interfaceScale, nonMediaHeightPx, commit = false) => {
+  const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
+  const distanceX = worldPoint.x - activeDrag.resizeOriginX;
+  const distanceY = worldPoint.y - activeDrag.resizeOriginY;
+  const requestedWidthGU = Math.max(4, Number.isFinite(activeDrag.resizeStartDistance) && activeDrag.resizeStartDistance > 0
+    ? activeDrag.startWidthGU * distanceX / activeDrag.resizeStartDistance
+    : activeDrag.startWidthGU);
+  const requestedHeightGU = Math.max(4, Number.isFinite(activeDrag.resizeStartDistanceY) && activeDrag.resizeStartDistanceY > 0
+    ? activeDrag.startOuterHeightGU * distanceY / activeDrag.resizeStartDistanceY
+    : activeDrag.startOuterHeightGU);
+  const measuredNonMediaHeightPx = requestedWidthGU < 12 ? 0 : nonMediaHeightPx;
+  return getLinkMediaResizePatch({
+    requestedWidthGU,
+    requestedHeightGU,
+    gridSizePx: 10 * scale,
+    nonMediaHeightPx: measuredNonMediaHeightPx,
+    media: currentItem.data.media,
+    mediaOnlyDisplay: currentItem.data.mediaOnlyDisplay,
+    commit
+  });
+};
+
+const getRichMediaNonMediaHeight = (activeDrag, zoomScale, interfaceScale) => {
+  const card = activeDrag.richCardElement;
+  const frame = card?.querySelector?.('.link-video-frame');
+  const cardRect = card?.getBoundingClientRect?.();
+  const frameRect = frame?.getBoundingClientRect?.();
+  if (!cardRect || !frameRect) return activeDrag.latestNonMediaHeightPx ?? activeDrag.startNonMediaHeightPx ?? 0;
+  const zoom = Number.isFinite(zoomScale) && zoomScale > 0 ? zoomScale : 1;
+  const measured = Math.max(0, (cardRect.height - frameRect.height) / zoom * (interfaceScale || 1));
+  if (measured > 0) activeDrag.latestNonMediaHeightPx = measured;
+  return activeDrag.latestNonMediaHeightPx ?? activeDrag.startNonMediaHeightPx ?? measured;
 };
 
 const getDragVisualInput = (drag) => ({
@@ -796,6 +832,12 @@ export function usePointerInteractions({
     const noteHeightModel = item.type === 'note' && typeof item.data?.autoHeight === 'boolean';
     const linkWidthModel = item.type === 'link'
       && Number.isFinite(item.data?.widthGU) && item.data.widthGU > 0;
+    const linkRichMediaModel = item.type === 'link'
+      && item.data?.mediaType === 'RICH' && isValidLinkMedia(item.data?.media);
+    const richCard = linkRichMediaModel ? e.currentTarget.closest?.('.link-video-card') : null;
+    const richFrame = richCard?.querySelector?.('.link-video-frame');
+    const richCardRect = richCard?.getBoundingClientRect?.();
+    const richFrameRect = richFrame?.getBoundingClientRect?.();
     const noteResizeMetrics = noteHeightModel
       ? measureNoteResizeContent(e.currentTarget, latest.current.transform?.scale, latest.current.interfaceScale, item.data?.backgroundColor === 'transparent')
       : null;
@@ -831,6 +873,28 @@ export function usePointerInteractions({
         minimumWidthGU: item.data.image ? 3 : LINK_MIN_WIDTH_GU,
         resizeOriginX: item.x,
         resizeStartDistance: worldPointer.x - item.x
+      } : {}),
+      ...(linkRichMediaModel ? {
+        linkRichMediaModel: true,
+        startWidthGU: Number.isFinite(item.data.widthGU) && item.data.widthGU > 0
+          ? item.data.widthGU
+          : getNoteGridUnitsFromWidth(w, interfaceScaleAtStart),
+        startMediaIdentity: {
+          url: item.data.url,
+          provider: item.data.media.provider,
+          videoId: item.data.media.videoId,
+          hash: item.data.media.hash
+        },
+        startInterfaceScale: interfaceScaleAtStart,
+        startOuterHeightGU: h / 10,
+        richCardElement: richCard,
+        startNonMediaHeightPx: richCardRect && richFrameRect
+          ? Math.max(0, (richCardRect.height - richFrameRect.height) / zoomScale * interfaceScaleAtStart)
+          : 0,
+        resizeOriginX: item.x,
+        resizeOriginY: item.y,
+        resizeStartDistance: worldPointer.x - item.x,
+        resizeStartDistanceY: worldPointer.y - item.y
       } : {}),
       ...(item.type === 'note' && Number.isFinite(item.data?.widthGU) && item.data.widthGU > 0
         ? {
@@ -1265,10 +1329,34 @@ export function usePointerInteractions({
           nextData.widthGU = Math.round(widthGU * 100) / 100;
           nextData.width = nextData.widthGU * 10 - 2;
         }
+        if (currentItem.type === 'link' && activeDrag.linkRichMediaModel) {
+          const identity = activeDrag.startMediaIdentity;
+          if (currentItem.data.url !== identity.url
+              || currentItem.data.media?.provider !== identity.provider
+              || currentItem.data.media?.videoId !== identity.videoId
+              || currentItem.data.media?.hash !== identity.hash) return prev;
+          const mediaPatch = getRichMediaResizeData(
+            activeDrag,
+            currentItem,
+            toWorld(move),
+            activeDrag.startInterfaceScale,
+            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
+            false
+          );
+          if (!mediaPatch) return prev;
+          nextData.widthGU = mediaPatch.widthGU;
+          nextData.width = mediaPatch.width;
+          nextData.media = mediaPatch.media;
+          nextData.mediaOnlyDisplay = mediaPatch.mediaOnlyDisplay;
+          if (Object.hasOwn(currentItem.data, 'height')) nextData.height = currentItem.data.height;
+          else delete nextData.height;
+        }
         if (currentItem.type === 'color' && activeDrag.colorWidthModel) {
           Object.assign(nextData, getColorResizeData(activeDrag, toWorld(move), currentItem.data));
         }
         if (currentItem.data.width !== nextData.width || currentItem.data.widthGU !== nextData.widthGU || currentItem.data.height !== nextData.height
+            || (activeDrag.linkRichMediaModel && (JSON.stringify(currentItem.data.media) !== JSON.stringify(nextData.media)
+              || currentItem.data.mediaOnlyDisplay !== nextData.mediaOnlyDisplay))
             || (currentItem.type === 'note' && !activeDrag.noteHeightModel && currentItem.data.minHeight !== newHeight)
             || (currentItem.type === 'note' && activeDrag.noteHeightModel
               && (currentItem.data.minHeightGU !== nextData.minHeightGU || currentItem.data.maxHeightGU !== nextData.maxHeightGU))) {
@@ -1478,6 +1566,32 @@ export function usePointerInteractions({
               && dataPatch.media.height === currentItem.data.media?.height) return previous;
           return previous.map(item => item.id === activeDrag.itemId
             ? { ...item, data: { ...item.data, ...dataPatch } }
+            : item);
+        });
+      }
+    } else if (activeDrag?.type === 'resize' && activeDrag.linkRichMediaModel) {
+      const moved = Math.abs(e.clientX - activeDrag.startX) > 0.5 || Math.abs(e.clientY - activeDrag.startY) > 0.5;
+      if (moved) {
+        setItems(previous => {
+          const currentItem = previous.find(item => item.id === activeDrag.itemId && item.type === 'link'
+            && item.data.mediaType === 'RICH' && isValidLinkMedia(item.data.media));
+          if (!currentItem) return previous;
+          const identity = activeDrag.startMediaIdentity;
+          if (currentItem.data.url !== identity.url
+              || currentItem.data.media.provider !== identity.provider
+              || currentItem.data.media.videoId !== identity.videoId
+              || currentItem.data.media.hash !== identity.hash) return previous;
+          const patch = getRichMediaResizeData(
+            activeDrag,
+            currentItem,
+            toWorld(e),
+            activeDrag.startInterfaceScale,
+            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
+            true
+          );
+          if (!patch) return previous;
+          return previous.map(item => item.id === activeDrag.itemId
+            ? { ...item, data: { ...item.data, ...patch } }
             : item);
         });
       }

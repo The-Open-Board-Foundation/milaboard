@@ -2,7 +2,7 @@ const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 const VIMEO_ID_PATTERN = /^[0-9]{1,20}$/;
 const VIMEO_HASH_PATTERN = /^[A-Za-z0-9]{1,64}$/;
 const MAX_MEDIA_DIMENSION = 16_384;
-const ALLOWED_MEDIA_KEYS = new Set(['provider', 'videoId', 'width', 'height', 'hash']);
+const ALLOWED_MEDIA_KEYS = new Set(['provider', 'videoId', 'width', 'height', 'originalWidth', 'originalHeight', 'hash']);
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -71,12 +71,33 @@ export const isValidLinkMedia = media => {
   if (!['youtube', 'vimeo'].includes(media.provider) || typeof media.videoId !== 'string') return false;
   if (media.provider === 'youtube' && !VIDEO_ID_PATTERN.test(media.videoId)) return false;
   if (media.provider === 'vimeo' && !VIMEO_ID_PATTERN.test(media.videoId)) return false;
-  if (!Number.isFinite(media.width) || media.width <= 0 || media.width > MAX_MEDIA_DIMENSION) return false;
-  if (!Number.isFinite(media.height) || media.height <= 0 || media.height > MAX_MEDIA_DIMENSION) return false;
+  const hasWidth = Object.hasOwn(media, 'width');
+  const hasHeight = Object.hasOwn(media, 'height');
+  if (hasWidth !== hasHeight) return false;
+  const hasOriginalWidth = Object.hasOwn(media, 'originalWidth');
+  const hasOriginalHeight = Object.hasOwn(media, 'originalHeight');
+  if (hasOriginalWidth !== hasOriginalHeight) return false;
+  if (!hasWidth && !hasOriginalWidth) return false;
+  for (const field of ['width', 'height', 'originalWidth', 'originalHeight']) {
+    if (Object.hasOwn(media, field)
+        && (!Number.isFinite(media[field]) || media[field] <= 0 || media[field] > MAX_MEDIA_DIMENSION)) return false;
+  }
   if (media.provider === 'youtube' && Object.hasOwn(media, 'hash')) return false;
   if (media.hash !== undefined
       && (typeof media.hash !== 'string' || media.provider !== 'vimeo' || !VIMEO_HASH_PATTERN.test(media.hash))) return false;
   return true;
+};
+
+/** Return the current frame size, or the original size after native reset removes it. */
+export const getLinkMediaDimensions = media => {
+  if (!isValidLinkMedia(media)) return null;
+  if (Number.isFinite(media.width) && Number.isFinite(media.height)) {
+    return { width: media.width, height: media.height };
+  }
+  if (Number.isFinite(media.originalWidth) && Number.isFinite(media.originalHeight)) {
+    return { width: media.originalWidth, height: media.originalHeight };
+  }
+  return null;
 };
 
 /** Build an embed URL only from a validated provider descriptor. */

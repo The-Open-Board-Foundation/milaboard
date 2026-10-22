@@ -13,7 +13,7 @@ export const restoreCancelledInteraction = (items, interaction) => {
     }
     if (interaction?.type === 'resize' && item.id === interaction.itemId && original) {
       const data = { ...item.data };
-      for (const field of ['width', 'widthGU', 'height', 'minHeight', 'autoHeight', 'minHeightGU', 'maxHeightGU']) {
+      for (const field of ['width', 'widthGU', 'height', 'minHeight', 'autoHeight', 'minHeightGU', 'maxHeightGU', 'media', 'mediaOnlyDisplay']) {
         if (Object.hasOwn(original.data || {}, field)) data[field] = original.data[field];
         else delete data[field];
       }

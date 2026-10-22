@@ -85,6 +85,10 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
   if (item.type === ITEM_TYPES.LINK) {
     if (data.linkType !== undefined && !['audio', 'video'].includes(data.linkType)) return `Link ${item.id || ''} has an invalid link type.`;
     if (data.mediaType !== undefined && !['RICH', 'NO_MEDIA', 'IMAGE'].includes(data.mediaType)) return `Link ${item.id || ''} has an invalid media type.`;
+    if (data.mediaOnlyDisplay !== undefined
+        && !['showAll', 'mediaOnly-tooSmall', 'mediaOnly-preference'].includes(data.mediaOnlyDisplay)) {
+      return `Link ${item.id || ''} has an invalid media display setting.`;
+    }
     if (data.media !== undefined && data.media !== null && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} has invalid provider media.`;
     if (data.mediaType === 'RICH' && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} is missing valid provider media.`;
     if (data.media !== undefined && data.media !== null && data.mediaType !== 'RICH') return `Link ${item.id || ''} has provider media without RICH media type.`;

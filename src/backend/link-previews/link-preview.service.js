@@ -390,7 +390,7 @@ const fetchProviderMedia = async (url, providerMedia, deadline) => {
   const [width, height] = providerMedia.provider === 'youtube'
     ? [480, 270]
     : [providerWidth, providerHeight];
-  const media = { ...providerMedia, width, height };
+  const media = { ...providerMedia, width, height, originalWidth: width, originalHeight: height };
   if (!isValidLinkMedia(media)) return null;
 
   const previewImage = typeof response.thumbnail_url === 'string' ? response.thumbnail_url : '';

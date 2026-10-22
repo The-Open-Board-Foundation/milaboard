@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Link2, Music, Video } from 'lucide-react';
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia.js';
+import { getLinkMediaResetPatch, getLinkMediaToggledDefaultWidthGU } from './linkMediaResize.js';
 import { getLinkCaptionContent, getLinkCaptionText, getVisibleLinkCaptionContent } from '../../../shared/domain/linkContent.js';
 import { validateNoteContent } from '../../../shared/domain/noteContent.js';
 import { api } from '../../lib/api.js';
@@ -597,6 +598,31 @@ const LinkPreview = ({ item, ctx }) => {
 
   const validVideoMedia = item.data.mediaType === 'RICH' && isValidLinkMedia(item.data.media);
   if (validVideoMedia) {
+    const mediaWidthGU = Number.isFinite(ctx.parentWidthGU)
+      ? ctx.parentWidthGU
+      : (displayDimensions.width * interfaceScale + 2) / (10 * interfaceScale);
+    const mediaOnly = mediaWidthGU < 12
+      || item.data.mediaOnlyDisplay === 'mediaOnly-tooSmall'
+      || item.data.mediaOnlyDisplay === 'mediaOnly-preference';
+    const handleMediaReset = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const live = latestRef.current;
+      if (!live?.canEdit || live.itemId !== item.id || live.scopeKey !== scopeKey) return;
+      const gridSize = 10 * interfaceScale;
+      live.ctx.updateItemData?.(item.id, currentData => {
+        if (currentData.mediaType !== 'RICH' || !isValidLinkMedia(currentData.media)
+            || currentData.url !== item.data.url
+            || currentData.media.provider !== item.data.media.provider
+            || currentData.media.videoId !== item.data.media.videoId
+            || currentData.media.hash !== item.data.media.hash) return currentData;
+        const reset = getLinkMediaResetPatch(currentData.media);
+        if (reset) return { ...currentData, ...reset };
+        const widthGU = getLinkMediaToggledDefaultWidthGU(currentData.widthGU, currentData.media, gridSize);
+        if (!Number.isFinite(widthGU)) return currentData;
+        return { ...currentData, widthGU, width: widthGU * 10 - 2 };
+      });
+    };
     const videoTitleStyle = { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' };
     const videoTitleNode = item.data.title && (editingField === 'title' && canEdit
       ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', videoTitleStyle)
@@ -607,6 +633,7 @@ const LinkPreview = ({ item, ctx }) => {
     return <LinkVideoMedia
       key={`${scopeKey}:${item.id}:${item.data.url}:${item.data.media.provider}:${item.data.media.videoId}:${item.data.media.hash || ''}`}
       media={item.data.media}
+      mediaOnly={mediaOnly}
       image={item.data.image}
       title={item.data.title}
       url={safeUrl}
@@ -628,6 +655,7 @@ const LinkPreview = ({ item, ctx }) => {
       onLinkStart={onLinkStart}
       item={item}
       onResizeStart={onResizeStart}
+      onResizeReset={handleMediaReset}
       containerAttributes={linkContainerAttributes}
       headerStyle={{ padding: `${physicalCssPx(layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}
       headerLinkStyle={{ color: 'rgb(141, 146, 154)', fontSize: 12, lineHeight: '12px' }}
