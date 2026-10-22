@@ -479,6 +479,8 @@ const LinkPreview = ({ item, ctx }) => {
         live.ctx.updateItemData?.(request.itemId, currentData => {
           if ((currentData.url || '') !== request.savedUrlAtRequestStart) return currentData;
           const next = { ...currentData, ...metadata };
+          if (metadata.mediaType === 'RICH') delete next.imageFrameSize;
+          else next.imageFrameSize = null;
           if (currentData.caption === undefined) {
             next.caption = getLinkCaptionContent({ description: metadata.description }) || EMPTY_CAPTION;
             if (currentData.showCaption === undefined) next.showCaption = metadata.mediaType === 'RICH' ? false : Boolean(metadata.description);
@@ -615,7 +617,8 @@ const LinkPreview = ({ item, ctx }) => {
     && naturalImageSize.imageUrl === imageUrl
     ? naturalImageSize.size
     : null;
-  const imageSize = storedImageSize || transientImageSize;
+  const storedImageFrameSize = isValidLinkImageSize(item.data.imageFrameSize) ? item.data.imageFrameSize : null;
+  const imageSize = storedImageFrameSize || storedImageSize || transientImageSize;
   const imageFrameHeight = getLinkImageFrameHeight({
     width: displayDimensions.width * interfaceScale,
     imageSize,
@@ -639,9 +642,32 @@ const LinkPreview = ({ item, ctx }) => {
     });
   };
 
-  const handleImageResizeStart = (event, resizeItem) => {
+  const handleImageResizeStart = event => {
     setIsResizingImage(true);
-    onResizeStart?.(event, resizeItem);
+    onResizeStart?.(event, item);
+  };
+
+  const handleImageFrameReset = event => {
+    event.preventDefault();
+    event.stopPropagation();
+    const live = latestRef.current;
+    if (!live?.canEdit || live.itemId !== item.id || live.scopeKey !== scopeKey) return;
+    live.ctx.updateItemData?.(item.id, currentData => {
+      if (currentData.url !== item.data.url || currentData.image !== item.data.image
+          || currentData.mediaType === 'RICH'
+          || (currentData.mediaType !== undefined && currentData.mediaType !== 'IMAGE')
+          || currentData.imageSize?.width !== item.data.imageSize?.width
+          || currentData.imageSize?.height !== item.data.imageSize?.height) return currentData;
+      if (isValidLinkImageSize(currentData.imageFrameSize)) {
+        const next = { ...currentData, mediaOnlyDisplay: 'showAll' };
+        delete next.imageFrameSize;
+        return next;
+      }
+      if (Number.isFinite(currentData.widthGU) && currentData.widthGU !== 34) {
+        return { ...currentData, widthGU: 34, width: 338 };
+      }
+      return currentData;
+    });
   };
 
   const renderTitle = (className, style) => {
@@ -773,7 +799,7 @@ const LinkPreview = ({ item, ctx }) => {
   }
 
   return (
-    <div {...linkContainerAttributes} className="relative group overflow-hidden" style={{ width: displayDimensions.width, backgroundColor: 'var(--mila-card-bg)' }}>
+    <div {...linkContainerAttributes} className="link-image-card relative group overflow-hidden" style={{ width: displayDimensions.width, backgroundColor: 'var(--mila-card-bg)' }}>
       <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block" onClick={handleOpenLink}>
         <div className="link-image-frame relative w-full overflow-hidden bg-white" style={{ height: imageFrameHeight === null ? 0 : imageFrameHeight / interfaceScale }}>
           <img key={imageUrl} src={imageUrl} alt="" loading={imageSize ? 'lazy' : 'eager'} decoding="async" referrerPolicy="no-referrer"
@@ -801,7 +827,7 @@ const LinkPreview = ({ item, ctx }) => {
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
-      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={handleImageResizeStart} />}
+      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={handleImageResizeStart} onDoubleClick={handleImageFrameReset} />}
     </div>
   );
 };

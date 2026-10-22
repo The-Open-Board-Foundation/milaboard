@@ -17,7 +17,8 @@ import { updateLiveStroke } from '../lib/strokes.js';
 import { getDefaultItemDimensions, getNoteGridUnitsFromWidth, getNoteWidthFromGridUnits, LINK_MIN_WIDTH_GU, NOTE_DEFAULT_MIN_HEIGHT_GU, NOTE_MULTILINE_MIN_HEIGHT_GU, NOTE_MIN_WIDTH_GU, NOTE_RESIZE_PADDING_GU } from '../../shared/domain/itemGeometry.js';
 import { COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU } from '../../shared/domain/colorSwatch.js';
 import { hasLinkMediaPoster, isRichLinkMediaVisible } from '../../shared/domain/linkMediaDisplay.js';
-import { getLinkMediaResizePatch } from '../tools/link/linkMediaResize.js';
+import { isValidLinkImageSize } from '../../shared/domain/linkImage.js';
+import { getLinkFrameResizeGeometry, getLinkImageFrameResizePatch, getLinkMediaResizePatch } from '../tools/link/linkMediaResize.js';
 
 const SAVE_GESTURES = new Set(['drag', 'drag_pickup', 'card_pickup', 'resize', 'linking', 'curve_arrow', 'anchor_arrow', 'move_arrow', 'drawing']);
 
@@ -93,8 +94,8 @@ const getRichMediaResizeData = (activeDrag, currentItem, worldPoint, interfaceSc
 };
 
 const getRichMediaNonMediaHeight = (activeDrag, zoomScale, interfaceScale) => {
-  const card = activeDrag.richCardElement;
-  const frame = card?.querySelector?.('.link-video-frame');
+  const card = activeDrag.richCardElement || activeDrag.imageCardElement;
+  const frame = card?.querySelector?.(activeDrag.imageCardElement ? '.link-image-frame' : '.link-video-frame');
   const cardRect = card?.getBoundingClientRect?.();
   const frameRect = frame?.getBoundingClientRect?.();
   if (!cardRect || !frameRect) return activeDrag.latestNonMediaHeightPx ?? activeDrag.startNonMediaHeightPx ?? 0;
@@ -102,6 +103,58 @@ const getRichMediaNonMediaHeight = (activeDrag, zoomScale, interfaceScale) => {
   const measured = Math.max(0, (cardRect.height - frameRect.height) / zoom * (interfaceScale || 1));
   if (measured > 0) activeDrag.latestNonMediaHeightPx = measured;
   return activeDrag.latestNonMediaHeightPx ?? activeDrag.startNonMediaHeightPx ?? measured;
+};
+
+const hasSameLinkImageResizeIdentity = (item, identity) => item?.type === 'link'
+  && item.data?.url === identity?.url
+  && item.data?.image === identity?.image
+  && item.data?.mediaType === identity?.mediaType
+  && item.data?.imageSize?.width === identity?.imageSize?.width
+  && item.data?.imageSize?.height === identity?.imageSize?.height;
+
+const isImageResizeUnlockModifierDown = event => {
+  const platform = typeof navigator !== 'undefined' ? `${navigator.platform || ''} ${navigator.userAgent || ''}` : '';
+  return /Mac|iPhone|iPad/i.test(platform) ? Boolean(event?.metaKey) : Boolean(event?.ctrlKey);
+};
+
+const getLinkImageResizeData = (activeDrag, currentItem, worldPoint, interfaceScale, nonMediaHeightPx, commit = false) => {
+  const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
+  const distanceX = worldPoint.x - activeDrag.resizeOriginX;
+  const distanceY = worldPoint.y - activeDrag.resizeOriginY;
+  const rawScaleX = Number.isFinite(activeDrag.resizeStartDistance) && activeDrag.resizeStartDistance > 0
+    ? distanceX / activeDrag.resizeStartDistance
+    : 1;
+  const rawScaleY = Number.isFinite(activeDrag.resizeStartDistanceY) && activeDrag.resizeStartDistanceY > 0
+    ? distanceY / activeDrag.resizeStartDistanceY
+    : 1;
+  const unlockModifier = Boolean(activeDrag.imageResizeModifierDown);
+  const aspectLocked = activeDrag.imageAspectLockEnabled && !unlockModifier;
+  const minimumWidthScale = 4 / activeDrag.startWidthGU;
+  const minimumHeightScale = 4 / activeDrag.startOuterHeightGU;
+  const minimumLockedScale = Math.max(minimumWidthScale, 4 / activeDrag.startMediaHeightGU);
+  const scaleX = Math.max(aspectLocked ? minimumLockedScale : minimumWidthScale, rawScaleX);
+  const scaleY = aspectLocked ? scaleX : Math.max(minimumHeightScale, rawScaleY);
+  const requestedWidthGU = Math.max(4, activeDrag.startWidthGU * scaleX);
+  const requestedHeightGU = Math.max(4, activeDrag.startOuterHeightGU * scaleY);
+  const measuredNonMediaHeightPx = requestedWidthGU < 12 ? 0 : nonMediaHeightPx;
+  const options = {
+    requestedWidthGU,
+    requestedHeightGU,
+    gridSizePx: 10 * scale,
+    nonMediaHeightPx: measuredNonMediaHeightPx,
+    imageSize: activeDrag.startImageSize,
+    mediaOnlyDisplay: currentItem.data.mediaOnlyDisplay,
+    allowMediaOnlyTooSmall: !aspectLocked,
+    commit
+  };
+  if (!aspectLocked) return getLinkImageFrameResizePatch(options);
+  const geometry = getLinkFrameResizeGeometry({ ...options, sourceDimensions: activeDrag.startImageSize });
+  return geometry ? {
+    widthGU: geometry.widthGU,
+    width: geometry.width,
+    updateFrameSize: false,
+    mediaOnlyDisplay: geometry.mediaOnlyDisplay
+  } : null;
 };
 
 const getDragVisualInput = (drag) => ({
@@ -462,7 +515,12 @@ export function usePointerInteractions({
   }, [clearTouchCandidate, dragStateRef]);
 
   useEffect(() => {
+    const updateImageResizeModifier = event => {
+      const activeDrag = dragStateRef.current;
+      if (activeDrag?.linkImageMediaModel) activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(event);
+    };
     const handleKeyDown = (event) => {
+      updateImageResizeModifier(event);
       if (event.code !== 'Space' || event.repeat || event.defaultPrevented || !latest.current.canNavigate
           || latest.current.drawingMode || latest.current.contextMenuVisible || dragStateRef.current
           || isCanvasNavigationTargetExcluded(event.target)) return;
@@ -470,9 +528,13 @@ export function usePointerInteractions({
       if (boardRef.current?.matches(':hover')) event.preventDefault();
     };
     const handleKeyUp = (event) => {
+      updateImageResizeModifier(event);
       if (event.code === 'Space') spacePressedRef.current = false;
     };
-    const handleWindowBlur = () => { spacePressedRef.current = false; };
+    const handleWindowBlur = () => {
+      spacePressedRef.current = false;
+      if (dragStateRef.current?.linkImageMediaModel) dragStateRef.current.imageResizeModifierDown = false;
+    };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleWindowBlur);
@@ -837,6 +899,17 @@ export function usePointerInteractions({
     const hasVisibleLinkImage = item.type === 'link'
       && item.data?.showMedia !== false
       && hasLinkMediaPoster(item.data);
+    const startImageSize = isValidLinkImageSize(item.data?.imageFrameSize)
+      ? item.data.imageFrameSize
+      : (isValidLinkImageSize(item.data?.imageSize) ? item.data.imageSize : null);
+    const linkImageMediaModel = hasVisibleLinkImage
+      && item.data?.mediaType !== 'RICH'
+      && (item.data?.mediaType === 'IMAGE' || item.data?.mediaType === undefined)
+      && Boolean(startImageSize);
+    const imageCard = linkImageMediaModel ? e.currentTarget.closest?.('.link-image-card') : null;
+    const imageFrame = imageCard?.querySelector?.('.link-image-frame');
+    const imageFrameRect = imageFrame?.getBoundingClientRect?.();
+    const imageAspectLockEnabled = item.data?.mediaType === 'IMAGE';
     const richCard = linkRichMediaModel ? e.currentTarget.closest?.('.link-video-card') : null;
     const richFrame = richCard?.querySelector?.('.link-video-frame');
     const richCardRect = richCard?.getBoundingClientRect?.();
@@ -894,6 +967,30 @@ export function usePointerInteractions({
         startNonMediaHeightPx: richCardRect && richFrameRect
           ? Math.max(0, (richCardRect.height - richFrameRect.height) / zoomScale * interfaceScaleAtStart)
           : 0,
+        resizeOriginX: item.x,
+        resizeOriginY: item.y,
+        resizeStartDistance: worldPointer.x - item.x,
+        resizeStartDistanceY: worldPointer.y - item.y
+      } : {}),
+      ...(linkImageMediaModel ? {
+        linkImageMediaModel: true,
+        startWidthGU: Number.isFinite(item.data.widthGU) && item.data.widthGU > 0
+          ? item.data.widthGU
+          : getNoteGridUnitsFromWidth(w, interfaceScaleAtStart),
+        startImageIdentity: {
+          url: item.data.url,
+          image: item.data.image,
+          mediaType: item.data.mediaType,
+          imageSize: item.data.imageSize
+        },
+        startImageSize,
+        ...(Object.hasOwn(item.data, 'imageFrameSize') ? { startImageFrameSize: item.data.imageFrameSize } : {}),
+        startInterfaceScale: interfaceScaleAtStart,
+        startOuterHeightGU: h / 10,
+        startMediaHeightGU: Math.max(0.01, imageFrameRect ? imageFrameRect.height / zoomScale / 10 : startImageSize.height / startImageSize.width * w / 10),
+        imageCardElement: imageCard,
+        imageAspectLockEnabled,
+        imageResizeModifierDown: isImageResizeUnlockModifierDown(e),
         resizeOriginX: item.x,
         resizeOriginY: item.y,
         resizeStartDistance: worldPointer.x - item.x,
@@ -1354,11 +1451,33 @@ export function usePointerInteractions({
           if (Object.hasOwn(currentItem.data, 'height')) nextData.height = currentItem.data.height;
           else delete nextData.height;
         }
+        if (currentItem.type === 'link' && activeDrag.linkImageMediaModel) {
+          if (!hasSameLinkImageResizeIdentity(currentItem, activeDrag.startImageIdentity)) return prev;
+          const imagePatch = getLinkImageResizeData(
+            activeDrag,
+            currentItem,
+            toWorld(move),
+            activeDrag.startInterfaceScale,
+            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
+            false
+          );
+          if (!imagePatch) return prev;
+          nextData.widthGU = imagePatch.widthGU;
+          nextData.width = imagePatch.width;
+          if (imagePatch.updateFrameSize) nextData.imageFrameSize = imagePatch.imageFrameSize;
+          else if (Object.hasOwn(activeDrag, 'startImageFrameSize')) nextData.imageFrameSize = activeDrag.startImageFrameSize;
+          else delete nextData.imageFrameSize;
+          nextData.mediaOnlyDisplay = imagePatch.mediaOnlyDisplay;
+          if (Object.hasOwn(currentItem.data, 'height')) nextData.height = currentItem.data.height;
+          else delete nextData.height;
+        }
         if (currentItem.type === 'color' && activeDrag.colorWidthModel) {
           Object.assign(nextData, getColorResizeData(activeDrag, toWorld(move), currentItem.data));
         }
         if (currentItem.data.width !== nextData.width || currentItem.data.widthGU !== nextData.widthGU || currentItem.data.height !== nextData.height
             || (activeDrag.linkRichMediaModel && (JSON.stringify(currentItem.data.media) !== JSON.stringify(nextData.media)
+              || currentItem.data.mediaOnlyDisplay !== nextData.mediaOnlyDisplay))
+            || (activeDrag.linkImageMediaModel && (JSON.stringify(currentItem.data.imageFrameSize) !== JSON.stringify(nextData.imageFrameSize)
               || currentItem.data.mediaOnlyDisplay !== nextData.mediaOnlyDisplay))
             || (currentItem.type === 'note' && !activeDrag.noteHeightModel && currentItem.data.minHeight !== newHeight)
             || (currentItem.type === 'note' && activeDrag.noteHeightModel
@@ -1386,6 +1505,10 @@ export function usePointerInteractions({
     const activeDrag = dragStateRef.current;
     if (!activeDrag) return;
     if (e.pointerId !== undefined && activeDrag.pointerId !== undefined && e.pointerId !== activeDrag.pointerId) return;
+    if (activeDrag.linkImageMediaModel) {
+      activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(e);
+      activeDrag.latestResizeWorldPoint = toWorld(e);
+    }
 
     // Drawing keeps full pointer fidelity through refs and the live SVG node.
     if (activeDrag.type === 'drawing') {
@@ -1454,6 +1577,7 @@ export function usePointerInteractions({
     if (e.pointerId !== undefined && currentDrag?.pointerId !== undefined && e.pointerId !== currentDrag.pointerId) return;
     flushPendingMove();
     const activeDrag = dragStateRef.current;
+    if (activeDrag?.linkImageMediaModel) activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(e);
     if (activeDrag?.spacePan) {
       const pointerId = activeDrag.pointerId;
       setTimeout(() => spacePanPointerIdsRef.current.delete(pointerId), 0);
@@ -1596,6 +1720,36 @@ export function usePointerInteractions({
           return previous.map(item => item.id === activeDrag.itemId
             ? { ...item, data: { ...item.data, ...patch } }
             : item);
+        });
+      }
+    } else if (activeDrag?.type === 'resize' && activeDrag.linkImageMediaModel) {
+      const moved = Math.abs(e.clientX - activeDrag.startX) > 0.5 || Math.abs(e.clientY - activeDrag.startY) > 0.5;
+      if (moved) {
+        setItems(previous => {
+          const currentItem = previous.find(item => item.id === activeDrag.itemId && item.type === 'link'
+            && item.data?.showMedia !== false && hasLinkMediaPoster(item.data));
+          if (!hasSameLinkImageResizeIdentity(currentItem, activeDrag.startImageIdentity)) return previous;
+          const frameSize = isValidLinkImageSize(currentItem.data.imageFrameSize)
+            ? currentItem.data.imageFrameSize
+            : currentItem.data.imageSize;
+          if (!isValidLinkImageSize(frameSize)) return previous;
+          const patch = getLinkImageResizeData(
+            activeDrag,
+            currentItem,
+            toWorld(e),
+            activeDrag.startInterfaceScale,
+            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
+            true
+          );
+          if (!patch) return previous;
+          return previous.map(item => {
+            if (item.id !== activeDrag.itemId) return item;
+            const data = { ...item.data, widthGU: patch.widthGU, width: patch.width, mediaOnlyDisplay: patch.mediaOnlyDisplay };
+            if (patch.updateFrameSize) data.imageFrameSize = patch.imageFrameSize;
+            else if (Object.hasOwn(activeDrag, 'startImageFrameSize')) data.imageFrameSize = activeDrag.startImageFrameSize;
+            else delete data.imageFrameSize;
+            return { ...item, data };
+          });
         });
       }
     } else if (activeDrag?.type === 'resize' && Number.isFinite(activeDrag.startWidthGU)) {
