@@ -7,10 +7,12 @@ import { validateTodoTasks } from '../../../shared/domain/todoContent.js';
 import { validateCommentMessages } from '../../../shared/domain/commentContent.js';
 import { validateCommentOperation } from '../../../shared/domain/commentOperations.js';
 import { validateCommentCloneOperation } from '../../../shared/domain/commentClone.js';
+import { validateLabelCloneOperation } from '../../../shared/domain/labelClone.js';
 import { validateTrashRestoreOperation } from '../../../shared/domain/trashRestore.js';
 import { COLUMN_CONVERSION_OPERATION, validateColumnConversion } from '../../../shared/domain/columnConversion.js';
 import { validateTableContent } from '../../../shared/domain/tableContent.js';
 import { collectNonemptyCommentIds, isValidCommentCloneSources, isValidCommentCloneSource, sameCommentCloneSource } from '../comments/commentCloneIntents.js';
+import { collectLabeledLinkIds, isValidLabelCloneSources, isValidLabelCloneSource, sameLabelCloneSource } from '../labels/labelCloneIntents.js';
 import { BOARD_ITEM_TYPE_SET, canBeColumnCard } from '../../../shared/domain/itemTypes.js';
 import { BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol.js';
 import { MAX_BOARD_ITEMS, MAX_CLONE_SUBTREE_ITEMS, MAX_ITEM_DATA_BYTES, MAX_OPERATIONS } from '../../../shared/domain/limits.js';
@@ -111,7 +113,7 @@ const validSyncedNoteCopies = (value, board, boardKey) => isObject(value)
   });
 const validBoard = value => hasOnlyKeys(value,
   ['baseline', 'desired', 'revision', 'shared', 'stableId', 'requestId', 'payload', 'cloneSources'],
-  ['commentCloneSources', 'syncedNoteCopies',
+  ['commentCloneSources', 'labelCloneSources', 'syncedNoteCopies',
    'epoch', 'accessRole', 'remotePayload', 'accessGeneration'])
   && validItems(value.baseline) && validItems(value.desired)
   && Number.isSafeInteger(value.revision) && value.revision >= 0
@@ -130,6 +132,10 @@ const validBoard = value => hasOnlyKeys(value,
     || (isObject(value.commentCloneSources) && (!Object.keys(value.commentCloneSources).length
       || (typeof value.payload?.ownerUserId === 'string'
         && isValidCommentCloneSources(value.commentCloneSources, value.payload.ownerUserId)))))
+  && (value.labelCloneSources === undefined
+    || (isObject(value.labelCloneSources) && (!Object.keys(value.labelCloneSources).length
+      || (typeof value.payload?.ownerUserId === 'string'
+        && isValidLabelCloneSources(value.labelCloneSources, value.payload.ownerUserId)))))
   && (value.syncedNoteCopies === undefined
     || validSyncedNoteCopies(value.syncedNoteCopies, value, value.shared ? `shared:${value.stableId}` : value.stableId));
 const validSyncedPlacement = value => hasOnlyKeys(value, ['boardId', 'itemId'], ['containerId'])
@@ -174,6 +180,7 @@ const validOperation = operation => isObject(operation) && typeof operation.type
     && Object.entries(operation.sourceRevisions).every(([id, revision]) => validId(id) && Number.isSafeInteger(revision) && revision >= 0)
     && operation.sources.every(source => Object.hasOwn(operation.sourceRevisions, source.sourceBoardId))))
   && (operation.type !== 'comments.clone' || !validateCommentCloneOperation(operation))
+  && (operation.type !== 'labels.clone' || !validateLabelCloneOperation(operation))
   && (operation.type !== COLUMN_CONVERSION_OPERATION || !validateColumnConversion(operation))
   && (operation.type !== 'item.restoreTo' || !validateTrashRestoreOperation(operation))
   && (operation.type !== 'item.translate' || isItemTranslateOperation(operation))
@@ -186,7 +193,7 @@ const validOperations = value => Array.isArray(value) && value.every(operation =
 )) && (!value.some(operation => operation?.type === 'mutation.undoGroup') || value.length === 1);
 const validFlightHeader = value => hasOnlyKeys(value,
   ['root', 'kind', 'captured', 'accessGenerations', 'body'],
-  ['cloneManifestPending', 'cloneSources', 'commentCloneSources', 'quickNoteSourceId', 'positionFollowup',
+  ['cloneManifestPending', 'cloneSources', 'commentCloneSources', 'labelCloneSources', 'quickNoteSourceId', 'positionFollowup',
     'deferredPositionFollowup', 'durablePositionOnly'])
   && typeof value.root === 'string' && isObject(value.captured) && Object.hasOwn(value.captured, value.root)
   && Object.values(value.captured).every(validItems)
@@ -209,7 +216,7 @@ const validOperationFlight = value => ['edit', 'undo', 'redo'].includes(value.ki
           && Object.values(operation.changes).every(Number.isFinite)
     ))))
   && (value.deferredPositionFollowup === undefined || (value.kind === 'edit'
-    && !value.cloneManifestPending && value.cloneSources === undefined && value.commentCloneSources === undefined
+    && !value.cloneManifestPending && value.cloneSources === undefined && value.commentCloneSources === undefined && value.labelCloneSources === undefined
     && hasOnlyKeys(value.deferredPositionFollowup, ['rootBoardId', 'sourceMutationId', 'sealed', 'positions'])
     && validId(value.deferredPositionFollowup.rootBoardId)
     && typeof value.deferredPositionFollowup.sourceMutationId === 'string'
@@ -254,10 +261,15 @@ const validOperationFlight = value => ['edit', 'undo', 'redo'].includes(value.ki
     && value.commentCloneSources.every(entry => isObject(entry) && Object.keys(entry).length === 3
       && typeof entry.boardKey === 'string' && entry.boardKey.length > 0 && validId(entry.itemId)
       && isValidCommentCloneSource(entry.source))))
+  && (value.labelCloneSources === undefined || (Array.isArray(value.labelCloneSources) && value.labelCloneSources.length > 0
+    && value.labelCloneSources.every(entry => isObject(entry) && Object.keys(entry).length === 3
+      && typeof entry.boardKey === 'string' && entry.boardKey.length > 0 && validId(entry.itemId)
+      && entry.itemId !== entry.source?.itemId
+      && isValidLabelCloneSource(entry.source))))
   && (value.cloneManifestPending
-    ? ((value.cloneSources?.length > 0 || value.commentCloneSources?.length > 0)
-      && !value.body.operations.some(operation => operation.type === 'boards.clone' || operation.type === 'comments.clone'))
-    : value.cloneSources === undefined && value.commentCloneSources === undefined);
+    ? ((value.cloneSources?.length > 0 || value.commentCloneSources?.length > 0 || value.labelCloneSources?.length > 0)
+      && !value.body.operations.some(operation => ['boards.clone', 'comments.clone', 'labels.clone'].includes(operation.type)))
+    : value.cloneSources === undefined && value.commentCloneSources === undefined && value.labelCloneSources === undefined);
 const validQuickNoteTransferFlight = value => value.kind === 'quick-note-transfer'
   && hasOnlyKeys(value, ['root', 'kind', 'captured', 'accessGenerations', 'body', 'quickNoteSourceId'])
   && validId(value.quickNoteSourceId)
@@ -355,6 +367,14 @@ export const parseRecoveryEnvelope = raw => {
         return { envelope: null, error: `Saved comment copies on ${boardKey} are invalid.` };
       }
     }
+    const desiredLabelLinks = collectLabeledLinkIds(board.desired);
+    const baselineLabelLinks = collectLabeledLinkIds(board.baseline);
+    for (const [itemId, source] of Object.entries(board.labelCloneSources || {})) {
+      if (!desiredLabelLinks.has(itemId) || baselineLabelLinks.has(itemId)
+          || !isValidLabelCloneSource(source, board.payload?.ownerUserId)) {
+        return { envelope: null, error: `Saved Link label copies on ${boardKey} are invalid.` };
+      }
+    }
   }
   const identifiesBoard = (id, shared) => value.boards.some(([key, board]) => board.shared === shared
     && (key === id || board.requestId === id || board.stableId === id));
@@ -419,8 +439,8 @@ export const parseRecoveryEnvelope = raw => {
           || deferredPositionFollowup.rootBoardId !== rootBoard.stableId
           || deferredPositionFollowup.sourceMutationId !== value.flight.body.mutationId
           || value.flight.kind !== 'edit' || value.flight.cloneManifestPending
-          || value.flight.cloneSources || value.flight.commentCloneSources
-          || value.flight.body.operations.some(operation => [COLUMN_CONVERSION_OPERATION, 'boards.clone', 'comments.clone'].includes(operation.type))
+          || value.flight.cloneSources || value.flight.commentCloneSources || value.flight.labelCloneSources
+          || value.flight.body.operations.some(operation => [COLUMN_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone'].includes(operation.type))
           || value.flight.body.boardRevisions[rootBoard.stableId] === undefined
           || !value.flight.body.operations.some(operation => operation.boardId === rootBoard.stableId)
           || deferredPositionFollowup.positions.some(position => {
@@ -511,12 +531,17 @@ export const parseRecoveryEnvelope = raw => {
     const pendingCloneTargets = new Set((value.flight.cloneSources || []).map(entry => `${entry.boardKey}\u0000${entry.itemId}`));
     const pendingCommentCloneTargetList = (value.flight.commentCloneSources || []).map(entry => `${entry.boardKey}\u0000${entry.itemId}`);
     const pendingCommentCloneTargets = new Set(pendingCommentCloneTargetList);
+    const pendingLabelCloneTargetList = (value.flight.labelCloneSources || []).map(entry => `${entry.boardKey}\u0000${entry.itemId}`);
+    const pendingLabelCloneTargets = new Set(pendingLabelCloneTargetList);
     const completedCloneTargets = new Set(operations
       .filter(operation => operation.type === 'boards.clone')
       .flatMap(operation => operation.sources.map(source => source.newBoardId)));
     const completedCommentCloneTargets = new Set(operations
       .filter(operation => operation.type === 'comments.clone')
       .flatMap(operation => operation.sources.map(source => source.newThreadId)));
+    const completedLabelCloneTargets = new Set(operations
+      .filter(operation => operation.type === 'labels.clone')
+      .flatMap(operation => operation.sources.map(source => source.newItemId)));
     const invalidTransferRoot = transferFlight && (!rootBoard
       || Object.keys(value.flight.captured).length !== 1
       || Object.keys(value.flight.accessGenerations).length !== 1
@@ -535,6 +560,7 @@ export const parseRecoveryEnvelope = raw => {
       || (restoreOperation && (!restoreDestinationCaptured
         || !identifiesRestoreBoard(restoreOperation.destination.boardId, rootBoard, restoreOperation, value.flight.captured)))
       || pendingCommentCloneTargets.size !== pendingCommentCloneTargetList.length
+      || pendingLabelCloneTargets.size !== pendingLabelCloneTargetList.length
       || (value.flight.commentCloneSources || []).some(entry => {
         const destination = savedBoards.get(entry.boardKey);
         return !destination || !hasBoardKey(entry.boardKey)
@@ -543,6 +569,15 @@ export const parseRecoveryEnvelope = raw => {
           || !collectNonemptyCommentIds(destination.desired).has(entry.itemId)
           || collectNonemptyCommentIds(destination.baseline).has(entry.itemId)
           || !collectNonemptyCommentIds(value.flight.captured[entry.boardKey]).has(entry.itemId);
+      })
+      || (value.flight.labelCloneSources || []).some(entry => {
+        const destination = savedBoards.get(entry.boardKey);
+        return !destination || !hasBoardKey(entry.boardKey)
+          || !sameLabelCloneSource(destination.labelCloneSources?.[entry.itemId], entry.source)
+          || !Object.hasOwn(value.flight.captured, entry.boardKey)
+          || !collectLabeledLinkIds(destination.desired).has(entry.itemId)
+          || collectLabeledLinkIds(destination.baseline).has(entry.itemId)
+          || !collectLabeledLinkIds(value.flight.captured[entry.boardKey]).has(entry.itemId);
       })
       || (value.flight.cloneSources || []).some(entry => {
         const destination = savedBoards.get(entry.boardKey);
@@ -563,6 +598,12 @@ export const parseRecoveryEnvelope = raw => {
             || collectNonemptyCommentIds(board.baseline).has(threadId)) return false;
         return !pendingCommentCloneTargets.has(`${boardKey}\u0000${threadId}`)
           && !completedCommentCloneTargets.has(threadId);
+      }) || [...Object.keys(board.labelCloneSources || {})].some(itemId => {
+        if (!Object.hasOwn(value.flight.captured, boardKey)
+            || !collectLabeledLinkIds(value.flight.captured[boardKey]).has(itemId)
+            || collectLabeledLinkIds(board.baseline).has(itemId)) return false;
+        return !pendingLabelCloneTargets.has(`${boardKey}\u0000${itemId}`)
+          && !completedLabelCloneTargets.has(itemId);
       }))) {
       return { envelope: null, error: 'Saved pending changes refer to missing boards.' };
     }
@@ -613,7 +654,8 @@ export const parseRecoveryEnvelope = raw => {
       && value.flight === null
       && value.boards.every(([, board]) => JSON.stringify(board.baseline) === JSON.stringify(board.desired)
         && Object.keys(board.cloneSources || {}).length === 0
-        && Object.keys(board.commentCloneSources || {}).length === 0);
+        && Object.keys(board.commentCloneSources || {}).length === 0
+        && Object.keys(board.labelCloneSources || {}).length === 0);
     if (isCleanOlderProtocol) return { envelope: null, error: null };
     return { envelope: null, error: 'Saved recovery data came from an incompatible app or server version. Download it before updating.' };
   }

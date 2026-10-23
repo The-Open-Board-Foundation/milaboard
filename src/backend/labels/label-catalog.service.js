@@ -1,10 +1,10 @@
 import { createId } from '../../shared/id.js';
 import { isItemAccentColor } from '../../shared/domain/itemColor.js';
+import { collectLinkLabelIds, isValidLabelId } from '../../shared/domain/linkLabels.js';
 import { db } from '../database/connection.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const missing = () => fail('Label was not found.', 404);
-const LABEL_ID_PATTERN = /^lbl_[0-9A-Za-z_-]{1,128}$/;
 
 const toLabel = row => ({
   id: row.id,
@@ -12,8 +12,13 @@ const toLabel = row => ({
   color: row.color,
   creatorId: row.creator_user_id,
   createdAt: row.created_at,
-  updatedAt: row.updated_at
+  updatedAt: row.updated_at,
+  readOnly: false
 });
+
+const toReferencedLabel = (row, userId) => row.creator_user_id === userId
+  ? toLabel(row)
+  : { id: row.id, name: row.name, color: row.color, readOnly: true };
 
 const cleanName = value => {
   if (typeof value !== 'string') fail('Label name must be text.');
@@ -33,14 +38,57 @@ const checkKeys = (value, allowed) => {
 };
 
 const checkId = id => {
-  if (typeof id !== 'string' || !LABEL_ID_PATTERN.test(id)) fail('Label ID is invalid.');
+  if (!isValidLabelId(id)) fail('Label ID is invalid.');
 };
 
-export const listLabels = userId => db.query(`
+const parseItems = rows => rows.map(row => {
+  try { return { id: row.id, type: row.type, data: JSON.parse(row.data) }; }
+  catch { return null; }
+}).filter(Boolean);
+
+/** @param {string[]} ids @param {{activeOnly?: boolean}} [options] */
+const fetchLabelsByIds = (ids, { activeOnly = true } = {}) => {
+  const found = [];
+  const uniqueIds = [...new Set(ids)].filter(isValidLabelId);
+  for (let start = 0; start < uniqueIds.length; start += 400) {
+    const batch = uniqueIds.slice(start, start + 400);
+    const where = [`id IN (${batch.map(() => '?').join(',')})`];
+    const values = [...batch];
+    if (activeOnly) where.push('deleted_at IS NULL');
+    found.push(...db.query(`SELECT id, creator_user_id, name, color, created_at, updated_at
+      FROM label_catalog WHERE ${where.join(' AND ')}`).all(...values));
+  }
+  return found;
+};
+
+/** @param {string} userId @param {{boardId?: string}} [options] */
+export const listLabels = (userId, { boardId } = {}) => {
+  const owned = db.query(`
   SELECT id, creator_user_id, name, color, created_at, updated_at
   FROM label_catalog WHERE creator_user_id = ? AND deleted_at IS NULL
   ORDER BY updated_at DESC, id
-`).all(userId).map(toLabel);
+`).all(userId);
+  if (!boardId) return owned.map(row => toLabel(row));
+
+  const rows = db.query(`SELECT id, type, data FROM board_items_v2 WHERE board_id = ? ORDER BY position`).all(boardId);
+  const referencedIds = collectLinkLabelIds(parseItems(rows));
+  const ownedIds = new Set(owned.map(row => row.id));
+  const referenced = fetchLabelsByIds([...referencedIds]).filter(row => !ownedIds.has(row.id));
+  return [
+    ...owned.map(row => toLabel(row)),
+    ...referenced.map(row => toReferencedLabel(row, userId))
+  ];
+};
+
+export const getReferencedLabelProjection = items => {
+  const ids = [...collectLinkLabelIds(items)];
+  if (!ids.length) return [];
+  const byId = new Map(fetchLabelsByIds(ids).map(row => [row.id, row]));
+  return ids.flatMap(id => {
+    const label = byId.get(id);
+    return label ? [{ id: label.id, name: label.name, color: label.color }] : [];
+  });
+};
 
 export const createLabel = (userId, input, reauthorize = () => true) => {
   checkKeys(input, ['name', 'color']);

@@ -16,6 +16,8 @@ import { getColorSwatchCaptionText } from '../shared/domain/itemText.js';
 import { getLinkCaptionText } from '../shared/domain/linkContent.js';
 import { canToggleLinkPreview, isLinkMediaOnlyPreferred, isLinkMediaVisible, shouldShowLinkMediaOnly } from '../shared/domain/linkMediaDisplay.js';
 import { ColorSwatchPreviewProvider } from './features/colors/ColorSwatchPreviewContext.jsx';
+import LinkLabelProvider from './features/labels/LinkLabelProvider.jsx';
+import { useLabelCatalog } from './features/labels/useLabelCatalog.js';
 import { LinkCaptionEditProvider } from './features/items/LinkCaptionEditProvider.jsx';
 import { useLinkCaptionEdit } from './features/items/LinkCaptionEditContext.js';
 import BoardContextMenu from './components/BoardContextMenu.jsx';
@@ -1075,6 +1077,25 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     ? selectedLinkCaptionTargets[0]
     : null;
   const selectedLinkCaptionSelectionKey = colorTargetsKey(selectedLinkCaptionTargets);
+  const labelCatalogCanWrite = !isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey && ['owner', 'editor'].includes(accessRole);
+  const linkLabelCatalog = useLabelCatalog({
+    actorId: authState?.userId,
+    boardId: stableBoardId,
+    boardKey: coordinatorBoardKey,
+    boardLoaded: boardLoaded && loadedBoardKey === coordinatorBoardKey,
+    canWrite: labelCatalogCanWrite,
+    onUnauthorized: handleUnauthorized
+  });
+  const selectedLinkLabelStates = useMemo(() => {
+    const dataList = selectedLinkCaptionTargets.map(target => getLinkTargetData(allItems, target)).filter(Boolean);
+    if (!dataList.length) return {};
+    return Object.fromEntries(linkLabelCatalog.labels.map(label => {
+      const count = dataList.reduce((total, data) => total + (Array.isArray(data.labels) && data.labels.includes(label.id) ? 1 : 0), 0);
+      return [label.id, count === dataList.length ? 'all' : count ? 'some' : 'none'];
+    }));
+  }, [allItems, linkLabelCatalog.labels, selectedLinkCaptionTargets]);
+  const selectedLinkLabelsAvailable = Boolean(!isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey
+    && ['owner', 'editor'].includes(accessRole) && selectedLinkCaptionTargets.length > 0);
   const linkCaptionScopeKey = `${itemPresentationActorIdentity || ''}\u0000${coordinatorBoardKey}`;
   const setLinkCaptionContext = linkCaptionEdit.setContext;
   useLayoutEffect(() => {
@@ -1125,6 +1146,120 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       });
     });
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, selectedLinkCaptionSelectionKey, selectedLinkColorTarget, setAllItems, stateRef]);
+  const commitSelectedLinkLabel = useCallback(async (label, { addOnly = false } = {}) => {
+    if (!selectedLinkLabelsAvailable || !label?.id || label.readOnly === true) return false;
+    const expectedBoardKey = coordinatorBoardKey;
+    const expectedBoardId = stableBoardId;
+    const expectedActor = itemPresentationActorIdentity;
+    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
+    const isCurrent = current => Boolean(current && current.boardKey === expectedBoardKey
+      && current.loadedBoardKey === expectedBoardKey && current.stableBoardId === expectedBoardId
+      && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
+      && ['owner', 'editor'].includes(current.accessRole)
+      && colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) === expectedSelectionKey);
+    const initial = stateRef.current;
+    if (!isCurrent(initial)) return false;
+    const initialData = getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)
+      .map(target => getLinkTargetData(initial.allItems, target)).filter(Boolean);
+    if (!initialData.length) return false;
+    const removeFromAll = !addOnly && initialData.every(data => Array.isArray(data.labels) && data.labels.includes(label.id));
+    if (await finishActiveEditor(boardIdentity) === false) return false;
+    const live = stateRef.current;
+    if (!isCurrent(live)) return false;
+    const targets = getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection);
+    const modifiedAt = Date.now();
+    setAllItems(previous => {
+      const current = stateRef.current;
+      if (!isCurrent(current)) return previous;
+      const targetIds = new Map(targets.map(target => [`${target.type}:${target.type === 'nested' ? target.columnId : ''}:${target.itemId}`, target]));
+      return previous.map(item => {
+        if (item.type === 'link') {
+          const target = targetIds.get(`top-level::${item.id}`);
+          if (!target) return item;
+          const currentLabels = Array.isArray(item.data?.labels) ? item.data.labels : [];
+          const nextLabels = removeFromAll ? currentLabels.filter(id => id !== label.id)
+            : currentLabels.includes(label.id) ? currentLabels : [...currentLabels, label.id];
+          if (nextLabels.length === currentLabels.length && nextLabels.every((id, index) => id === currentLabels[index])) return item;
+          const nextData = { ...item.data, modifiedAt };
+          if (nextLabels.length) nextData.labels = nextLabels;
+          else delete nextData.labels;
+          return { ...item, data: nextData };
+        }
+        if (item.type !== 'column') return item;
+        let changed = false;
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+          if (card?.type !== 'link' || !targetIds.has(`nested:${item.id}:${card.id}`)) return card;
+          const currentLabels = Array.isArray(card.data?.labels) ? card.data.labels : [];
+          const nextLabels = removeFromAll ? currentLabels.filter(id => id !== label.id)
+            : currentLabels.includes(label.id) ? currentLabels : [...currentLabels, label.id];
+          if (nextLabels.length === currentLabels.length && nextLabels.every((id, index) => id === currentLabels[index])) return card;
+          changed = true;
+          const nextData = { ...card.data, modifiedAt };
+          if (nextLabels.length) nextData.labels = nextLabels;
+          else delete nextData.labels;
+          return { ...card, data: nextData };
+        });
+        return changed ? { ...item, data: { ...item.data, cards } } : item;
+      });
+    });
+    return true;
+  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, selectedLinkCaptionSelectionKey, selectedLinkLabelsAvailable, setAllItems, stableBoardId, stateRef]);
+  const handleToggleLinkLabel = useCallback(label => commitSelectedLinkLabel(label), [commitSelectedLinkLabel]);
+  const handleSubmitLinkLabel = useCallback(async (matchOrDraft, rawValue) => {
+    if (!selectedLinkLabelsAvailable) return false;
+    if (matchOrDraft?.id) {
+      if (matchOrDraft.readOnly === true) return false;
+      return commitSelectedLinkLabel(matchOrDraft, { addOnly: true });
+    }
+    const initial = stateRef.current;
+    const expectedBoardKey = coordinatorBoardKey;
+    const expectedBoardId = stableBoardId;
+    const expectedActor = itemPresentationActorIdentity;
+    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
+    const isCurrent = current => Boolean(current && current.boardKey === expectedBoardKey
+      && current.loadedBoardKey === expectedBoardKey && current.stableBoardId === expectedBoardId
+      && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
+      && ['owner', 'editor'].includes(current.accessRole)
+      && colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) === expectedSelectionKey);
+    if (!isCurrent(initial)) return false;
+    if (await finishActiveEditor(boardIdentity) === false) return false;
+    if (!isCurrent(stateRef.current)) return false;
+    const result = await linkLabelCatalog.create(matchOrDraft);
+    const label = result?.label;
+    if (!label || !isCurrent(stateRef.current)) return false;
+    void rawValue;
+    return commitSelectedLinkLabel(label, { addOnly: true });
+  }, [boardIdentity, commitSelectedLinkLabel, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, linkLabelCatalog, selectedLinkCaptionSelectionKey, selectedLinkLabelsAvailable, stableBoardId, stateRef]);
+  const runLabelRecordAction = useCallback(async (label, action) => {
+    if (!label || label.readOnly === true || !selectedLinkLabelsAvailable) return;
+    const expectedBoardKey = coordinatorBoardKey;
+    const expectedBoardId = stableBoardId;
+    const expectedActor = itemPresentationActorIdentity;
+    const expectedSelectionKey = selectedLinkCaptionSelectionKey;
+    const isCurrent = current => Boolean(current && current.boardKey === expectedBoardKey
+      && current.loadedBoardKey === expectedBoardKey && current.stableBoardId === expectedBoardId
+      && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
+      && ['owner', 'editor'].includes(current.accessRole)
+      && colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) === expectedSelectionKey);
+    if (!isCurrent(stateRef.current) || await finishActiveEditor(boardIdentity) === false || !isCurrent(stateRef.current)) return false;
+    return action();
+  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, selectedLinkCaptionSelectionKey, selectedLinkLabelsAvailable, stableBoardId, stateRef]);
+  const handleRenameLinkLabel = useCallback((label, name) => runLabelRecordAction(label, () => linkLabelCatalog.rename(label.id, name)), [linkLabelCatalog, runLabelRecordAction]);
+  const handleRecolorLinkLabel = useCallback((label, color) => runLabelRecordAction(label, () => linkLabelCatalog.recolor(label.id, color)), [linkLabelCatalog, runLabelRecordAction]);
+  const handleDeleteLinkLabel = useCallback((label) => runLabelRecordAction(label, () => linkLabelCatalog.remove(label.id)), [linkLabelCatalog, runLabelRecordAction]);
+  const handleInlineRenameLinkLabel = useCallback(async (label, name) => {
+    if (!label || label.readOnly === true || !labelCatalogCanWrite) return false;
+    const expectedBoardKey = coordinatorBoardKey;
+    const expectedBoardId = stableBoardId;
+    const expectedActor = itemPresentationActorIdentity;
+    const isCurrent = current => Boolean(current && current.boardKey === expectedBoardKey
+      && current.loadedBoardKey === expectedBoardKey && current.stableBoardId === expectedBoardId
+      && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
+      && ['owner', 'editor'].includes(current.accessRole));
+    if (!isCurrent(stateRef.current) || await finishActiveEditor(boardIdentity) === false || !isCurrent(stateRef.current)) return false;
+    await linkLabelCatalog.rename(label.id, name);
+    return true;
+  }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, labelCatalogCanWrite, linkLabelCatalog, stableBoardId, stateRef]);
   const selectedItemPresentationKey = (() => {
     if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey) return null;
     if (selectedColorTarget?.type === 'nested') return nestedItemPresentationKey(boardIdentity, selectedColorTarget.columnId, selectedColorTarget.itemId);
@@ -3223,6 +3358,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       homeBoardId={homeBoardId}
     >
     <InterfaceScaleContext.Provider value={interfaceScale}>
+    <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${isReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel }}>
     <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-blue-500/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
 
       <AttachmentUploadQueue uploads={uploads.filter(upload => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
@@ -3543,6 +3679,16 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           onRenameSelectedLink={handleRenameSelectedLink}
           hasSelectedLinkComment={selectedLinkCommentAvailable}
           onCommentSelectedLink={handleCommentSelectedLink}
+          hasSelectedLinkLabels={selectedLinkLabelsAvailable}
+          linkLabelCatalog={linkLabelCatalog.labels}
+          linkLabelScopeKey={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${selectedLinkCaptionSelectionKey}`}
+          selectedLinkLabelStates={selectedLinkLabelStates}
+          linkLabelError={linkLabelCatalog.error}
+          onToggleLinkLabel={handleToggleLinkLabel}
+          onSubmitLinkLabel={handleSubmitLinkLabel}
+          onRenameLinkLabel={handleRenameLinkLabel}
+          onRecolorLinkLabel={handleRecolorLinkLabel}
+          onDeleteLinkLabel={handleDeleteLinkLabel}
           selectedColorScopeKey={colorPickerScopeKey}
           selectedColorInitialHex={getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || '#000000'}
           onPreferredColorDisplayChange={handleColorDisplayChange}
@@ -3833,6 +3979,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       )}
 
     </div>
+    </LinkLabelProvider>
     </InterfaceScaleContext.Provider>
     </SyncedNoteLocationsProvider>
     </MentionPickerProvider>

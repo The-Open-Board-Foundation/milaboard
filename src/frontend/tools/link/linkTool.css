@@ -23,3 +23,36 @@
   min-height: 20px;
   line-height: inherit;
 }
+
+.mila-link-label-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  min-width: 0;
+  margin: -10px 24px 16px;
+  pointer-events: auto;
+}
+
+.mila-link-label-chip {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 7px;
+  margin: 0 4px 4px 0;
+  overflow-wrap: anywhere;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.mila-link-label-chip-edit {
+  border: 0;
+  outline: 1px solid currentColor;
+}
+
+.mila-link-label-error {
+  flex-basis: 100%;
+  color: #b42318;
+  font-size: 10px;
+}

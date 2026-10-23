@@ -545,7 +545,13 @@ Bun.serve({
       if (!user) return json({ error: 'Unauthorized' }, 401);
       if (request.method === 'GET') {
         if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-        return json({ labels: listLabels(user.user_id) }, 200, { 'Cache-Control': 'no-store' });
+        let boardId;
+        if (url.searchParams.has('boardId')) {
+          const access = resolveBoardForUser(user.user_id, url.searchParams.get('boardId'));
+          if (!access || access.trashed) return json({ error: 'Board was not found.' }, 404);
+          boardId = access.boardId;
+        }
+        return json({ labels: listLabels(user.user_id, { boardId }) }, 200, { 'Cache-Control': 'no-store' });
       }
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);

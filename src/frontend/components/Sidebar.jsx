@@ -12,6 +12,7 @@ import { useAnchoredPopupPosition } from '../hooks/useAnchoredPopupPosition.js';
 import { useInterfaceScale } from '../hooks/useInterfaceSize.js';
 import { useResponsiveToolbarSize } from '../hooks/useResponsiveToolbarSize.js';
 import { useColorSwatchPreview } from '../features/colors/ColorSwatchPreviewContext.jsx';
+import LinkLabelsControl from '../features/labels/LinkLabelsControl.jsx';
 
 const mediumHeightToolbarIds = new Set(['note', 'link', 'todo', 'arrow', 'sketch', 'table', 'heading', 'draw']);
 const getToolbarIconShapeClass = (id) => {
@@ -239,6 +240,16 @@ export default function Sidebar({
   onRenameSelectedLink,
   hasSelectedLinkComment = false,
   onCommentSelectedLink,
+  hasSelectedLinkLabels = false,
+  linkLabelCatalog = [],
+  linkLabelScopeKey = '',
+  selectedLinkLabelStates = {},
+  linkLabelError = '',
+  onToggleLinkLabel,
+  onSubmitLinkLabel,
+  onRenameLinkLabel,
+  onRecolorLinkLabel,
+  onDeleteLinkLabel,
   selectedLinkAccentChange,
   bulkItemColorTarget = null,
   multiSelectionActive = false,
@@ -359,8 +370,9 @@ export default function Sidebar({
     onCaptionToggle={onToggleColorCaption}
     onColorCommit={onSelectedColorPickerCommit}
   /> : null;
-  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedLinkComment
+  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedLinkComment || hasSelectedLinkLabels
     ? <div className="mila-link-toolbar-controls">
+      {hasSelectedLinkLabels && <LinkLabelsControl key={linkLabelScopeKey} labels={linkLabelCatalog} selectedLabelStates={selectedLinkLabelStates} disabled={disabled} error={linkLabelError} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} />}
       {hasSelectedLinkComment && <LinkToolbarControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedLink} />}
       {hasSelectedLinkPreview && <LinkToolbarControl label="Preview" Icon={Image} active={selectedLinkPreviewActive} disabled={disabled} onToggle={onToggleLinkPreview} />}
       {hasSelectedLinkDisplayInfo && <LinkToolbarControl label="Link info" Icon={Link2} active={!selectedLinkMediaOnlyPreferred} disabled={disabled} onToggle={onToggleLinkDisplayInfo} />}

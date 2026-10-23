@@ -14,6 +14,7 @@ import NoteContentView from '../../features/notes/NoteContentView.jsx';
 import { useLinkCaptionEdit } from '../../features/items/LinkCaptionEditContext.js';
 import LinkVideoMedia from './LinkVideoMedia.jsx';
 import LinkAttachedComments from './LinkAttachedComments.jsx';
+import LinkLabelChips from '../../features/labels/LinkLabelChips.jsx';
 import './linkTool.css';
 
 import { BoardTool } from '../BoardTool.js';
@@ -700,6 +701,7 @@ const LinkPreview = ({ item, ctx }) => {
     ? layout.titleBottom + (isColumnCard && interfaceSize === 'large' ? 1 : 0)
     : (isColumnCard ? layout.columnNoCaptionBottom : layout.noCaptionBottom);
   const displayUrl = safeUrl.replace(/\/$/, '');
+  const labelChips = <LinkLabelChips item={item} />;
   const handleOpenLink = event => {
     event.stopPropagation();
     if (ctx.presentationFocusEnabled && ctx.onFocusPresentationItem) {
@@ -769,6 +771,7 @@ const LinkPreview = ({ item, ctx }) => {
       captionStyle={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}
       bottomSpacer={!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       colorBar={colorBar}
+      labelChips={labelChips}
       attachedComments={<LinkAttachedComments item={item} ctx={ctx} />}
       icon={<Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
     />;
@@ -784,6 +787,7 @@ const LinkPreview = ({ item, ctx }) => {
           <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>Enter a link URL</span>
           </div>
           {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
+          {labelChips}
           <LinkAttachedComments item={item} ctx={ctx} />
         </div>
       );
@@ -802,6 +806,7 @@ const LinkPreview = ({ item, ctx }) => {
           ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' })
           : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}>{item.data.title}</a>)}
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
+        {labelChips}
         {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
         {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
         {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
@@ -813,7 +818,7 @@ const LinkPreview = ({ item, ctx }) => {
   }
 
   return (
-    <div {...linkContainerAttributes} className="link-image-card relative group overflow-hidden" style={{ width: displayDimensions.width, backgroundColor: 'var(--mila-card-bg)' }}>
+    <div {...linkContainerAttributes} className="link-image-card relative group" style={{ width: displayDimensions.width, backgroundColor: 'var(--mila-card-bg)' }}>
       {colorBar}
       <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block" onClick={handleOpenLink}>
         <div className="link-image-frame relative w-full overflow-hidden bg-white" style={{ height: imageFrameHeight === null ? 0 : imageFrameHeight / interfaceScale }}>
@@ -837,8 +842,9 @@ const LinkPreview = ({ item, ctx }) => {
         {showCaption && <div className="link-video-caption-region" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>
           <div className="link-caption-region" style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>
         </div>}
-        {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       </>}
+      {labelChips}
+      {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}

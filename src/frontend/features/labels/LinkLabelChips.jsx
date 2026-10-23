@@ -1,0 +1,71 @@
+import { useEffect, useRef, useState } from 'react';
+import { getNoteForegroundColor } from '../../../shared/domain/itemColor.js';
+import { useLinkLabelContext } from './LabelContext.js';
+
+export default function LinkLabelChips({ item, className = '' }) {
+  const { labels, canEdit, renameLabel } = useLinkLabelContext();
+  const [editingId, setEditingId] = useState(null);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState('');
+  const [editingSession, setEditingSession] = useState(0);
+  const savingRef = useRef(false);
+  const cancelRef = useRef(false);
+  const sessionRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; sessionRef.current += 1; };
+  }, []);
+  const labelById = new Map((Array.isArray(labels) ? labels : []).map(label => [label.id, label]));
+  const chips = (Array.isArray(item?.data?.labels) ? item.data.labels : [])
+    .map(id => labelById.get(id))
+    .filter(Boolean);
+  if (!chips.length) return null;
+
+  const startEdit = label => {
+    if (!canEdit || label.readOnly === true || typeof renameLabel !== 'function') return;
+    sessionRef.current += 1;
+    setEditingSession(sessionRef.current);
+    cancelRef.current = false;
+    setError('');
+    setDraft(label.name);
+    setEditingId(label.id);
+  };
+  const finishEdit = async (label, save, session) => {
+    if (session !== sessionRef.current) return;
+    if (!save) { sessionRef.current += 1; cancelRef.current = false; setEditingId(null); setError(''); return; }
+    if (savingRef.current) return;
+    const name = draft.trim();
+    if (!name || name.length > 30) { setError('Use a label name with 1 to 30 characters.'); return; }
+    if (name === label.name) { setEditingId(null); return; }
+    if (!canEdit || label.readOnly === true || typeof renameLabel !== 'function') { setError('This label can no longer be changed.'); return; }
+    savingRef.current = true;
+    try {
+      const succeeded = await renameLabel(label, name);
+      if (!mountedRef.current || session !== sessionRef.current) return;
+      if (succeeded === false) { setError('Could not rename this label. Try again.'); return; }
+      setEditingId(null);
+      setError('');
+    } catch (actionError) {
+      if (mountedRef.current && session === sessionRef.current) setError(actionError?.message || 'Could not rename this label. Try again.');
+    } finally { savingRef.current = false; }
+  };
+
+  return <div className={`mila-link-label-chips ${className}`} aria-label="Labels" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+    {chips.map(label => editingId === label.id && canEdit && label.readOnly !== true
+      ? <input key={label.id} autoFocus aria-label={`Rename ${label.name}`} className="mila-link-label-chip mila-link-label-chip-edit" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }} value={draft} maxLength={30}
+        onChange={event => setDraft(event.target.value)}
+        onBlur={() => { if (cancelRef.current) { cancelRef.current = false; return; } void finishEdit(label, true, editingSession); }}
+        onKeyDown={event => {
+          event.stopPropagation();
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelRef.current = true; void finishEdit(label, false, editingSession); }
+        }}
+      />
+      : canEdit && label.readOnly !== true
+        ? <button key={label.id} type="button" className="mila-link-label-chip" aria-label={`Rename label ${label.name}`} title="Rename label" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }} onClick={() => startEdit(label)}>{label.name}</button>
+        : <span key={label.id} className="mila-link-label-chip" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }}>{label.name}</span>)}
+    {error && <span className="mila-link-label-error" role="alert">{error}</span>}
+  </div>;
+}

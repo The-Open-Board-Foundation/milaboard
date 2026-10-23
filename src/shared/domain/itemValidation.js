@@ -10,6 +10,7 @@ import { validateTableContent } from './tableContent.js';
 import { isValidColorSwatchData } from './colorSwatch.js';
 import { isValidLinkMedia } from './linkMedia.js';
 import { isValidLinkImageSize } from './linkImage.js';
+import { isValidLinkLabelIds } from './linkLabels.js';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 export const MAX_FILE_CARD_TITLE_LENGTH = 255;
@@ -57,6 +58,7 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     if (!validOptionalBoolean(data, 'endArrow')) return `Arrow ${item.id || ''} has an invalid end arrow setting.`;
   }
   if (item.type !== ITEM_TYPES.COLUMN && data.cards !== undefined) return `Item ${item.id || ''} cannot contain column cards.`;
+  if (item.type !== ITEM_TYPES.LINK && data.labels !== undefined) return `Item ${item.id || ''} cannot contain Link labels.`;
   if (item.type !== ITEM_TYPES.LINK && data.attachedComments !== undefined) {
     return `Item ${item.id || ''} cannot contain attached comments.`;
   }
@@ -88,6 +90,7 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     }
   }
   if (item.type === ITEM_TYPES.LINK) {
+    if (data.labels !== undefined && !isValidLinkLabelIds(data.labels)) return `Link ${item.id || ''} has invalid labels.`;
     if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) return `Link ${item.id || ''} has an invalid accent color.`;
     if (data.imageSize !== undefined && data.imageSize !== null && !isValidLinkImageSize(data.imageSize)) return `Link ${item.id || ''} has invalid image dimensions.`;
     if (data.imageFrameSize !== undefined && data.imageFrameSize !== null

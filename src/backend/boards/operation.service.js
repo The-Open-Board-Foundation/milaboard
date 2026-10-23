@@ -13,6 +13,8 @@ import { validateBoardItems } from '../validation.js';
 import { validateItemData } from '../../shared/domain/itemValidation.js';
 import { normalizeItemContent } from '../../shared/domain/itemContent.js';
 import { collectAttachmentReferences } from '../../shared/domain/attachmentReferences.js';
+import { collectLinkLabelIds, collectLinkLabelReferences } from '../../shared/domain/linkLabels.js';
+import { validateLabelCloneOperation } from '../../shared/domain/labelClone.js';
 import { hasValidItemSection, itemSection, normalizeNewItemSection } from '../../shared/domain/itemSections.js';
 import {
   MAX_BOARD_ITEMS,
@@ -59,6 +61,7 @@ import {
 
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const entityIdPattern = /^[0-9A-Za-z_-]{1,128}$/;
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const content = (item, { topLevel = true } = {}) => ({ id: item.id, type: item.type, x: item.x, y: item.y,
   ...(topLevel ? { section: itemSection(item) } : {}), data: item.data });
@@ -153,6 +156,129 @@ function loadRelevantTrashRecords(ctx, beforeIndex, nextIndex) {
   const rows = listOwnerTrashRecordsForItems(db, ctx.owner, [...itemIds]);
   for (const [key, record] of mapTrashRows(rows)) {
     if (!ctx.trashRecords.has(key)) ctx.trashRecords.set(key, record);
+  }
+}
+
+const labelIdsOf = item => item?.type === 'link' && Array.isArray(item.data?.labels)
+  ? item.data.labels : [];
+
+function trustedLabelSnapshotFor(ctx, itemId, labelId, currentLabels) {
+  const candidates = [ctx.trustedCloneSnapshots.get(itemId), ctx.trustedLabelCloneSnapshots?.get(itemId),
+    ctx.restoredItemSnapshots.get(itemId)];
+  const records = ctx.restoredItemIds.has(itemId)
+    ? [...(ctx.trashRecords?.values?.() || []), ...(ctx.restoreTrashRecords?.values?.() || [])]
+    : [];
+  for (const record of records) {
+    if (record?.item_id !== itemId || !record.payload_json) continue;
+    try { candidates.push(JSON.parse(record.payload_json)); } catch { /* Ignore malformed, untrusted trash data. */ }
+  }
+  return candidates.some(candidate => candidate?.type === 'link'
+    && Array.isArray(candidate.data?.labels)
+    && equal(candidate.data.labels, currentLabels)
+    && candidate.data.labels.includes(labelId)
+    && currentLabels.includes(labelId));
+}
+
+function canReuseVisibleLabelReference(actorId, labelId, cache) {
+  if (cache.has(labelId)) return cache.get(labelId);
+  const active = db.query('SELECT 1 FROM label_catalog WHERE id = ? AND deleted_at IS NULL').get(labelId);
+  if (!active) { cache.set(labelId, false); return false; }
+  const candidates = db.query(`SELECT DISTINCT board_id FROM board_items_v2
+    WHERE instr(data, ?) > 0`).all(JSON.stringify(labelId));
+  for (const { board_id: boardId } of candidates) {
+    const access = getBoardAccess(actorId, boardId);
+    if (!access || access.trashed) continue;
+    const rows = db.query('SELECT id, type, data FROM board_items_v2 WHERE board_id = ? ORDER BY position').all(boardId);
+    const items = rows.flatMap(row => {
+      try { return [{ id: row.id, type: row.type, data: JSON.parse(row.data) }]; }
+      catch { return []; }
+    });
+    if (collectLinkLabelIds(items).has(labelId)) { cache.set(labelId, true); return true; }
+  }
+  cache.set(labelId, false);
+  return false;
+}
+
+function validateLinkLabelReferences(ctx, beforeIndex, nextIndex) {
+  if (ctx.restore) return;
+  const refs = [...ctx.touched].flatMap(boardId =>
+    collectLinkLabelReferences(ctx.items.get(boardId) || []));
+  const added = [];
+  for (const ref of refs) {
+    const next = nextIndex.get(ref.itemId)?.item;
+    const previous = beforeIndex.get(ref.itemId)?.item;
+    if (labelIdsOf(previous).includes(ref.labelId)) continue;
+    if (trustedLabelSnapshotFor(ctx, ref.itemId, ref.labelId, labelIdsOf(next))) continue;
+    added.push(ref.labelId);
+  }
+  const ids = [...new Set(added)];
+  const activeOwned = new Set();
+  const visibleReferenceCache = new Map();
+  for (let start = 0; start < ids.length; start += 400) {
+    const batch = ids.slice(start, start + 400);
+    if (!batch.length) continue;
+    const rows = db.query(`SELECT id FROM label_catalog
+      WHERE creator_user_id = ? AND deleted_at IS NULL AND id IN (${batch.map(() => '?').join(',')})`)
+      .all(ctx.actor, ...batch);
+    for (const row of rows) activeOwned.add(row.id);
+  }
+  if (ids.some(id => !activeOwned.has(id)
+      && !canReuseVisibleLabelReference(ctx.actor, id, visibleReferenceCache))) {
+    fail('The label is not available for this Link.', 403);
+  }
+}
+
+function getSavedSourceLink(ctx, sourceBoardId, sourceItemId, expectedRevision) {
+  const access = getBoardAccess(ctx.actor, sourceBoardId);
+  if (!access || access.trashed) fail('The copied Link source is not available.', 403);
+  let revision;
+  let rows;
+  if (ctx.before.has(sourceBoardId)) {
+    revision = ctx.beforeBoards.get(sourceBoardId)?.revision;
+    rows = ctx.before.get(sourceBoardId) || [];
+  } else {
+    const board = db.query('SELECT revision FROM boards_v2 WHERE id = ?').get(sourceBoardId);
+    revision = board?.revision;
+    rows = db.query(`SELECT id, type, x, y, section, data, revision FROM board_items_v2
+      WHERE board_id = ? ORDER BY position`).all(sourceBoardId).flatMap(row => {
+      try { return [{ ...row, data: JSON.parse(row.data) }]; }
+      catch { return []; }
+    });
+  }
+  if (!Number.isSafeInteger(revision) || revision !== expectedRevision) {
+    fail('The copied Link source changed. Reload the source before copying it.', 409);
+  }
+  const source = [...walkBoardItemTree(rows)].find(entry => entry.item?.id === sourceItemId
+    && entry.item.type === 'link')?.item;
+  if (!source) fail('The copied Link source is not available.', 404);
+  return source;
+}
+
+function applyLabelCloneOperation(ctx, op, destinationBoardId) {
+  const validationError = validateLabelCloneOperation(op);
+  if (validationError) fail(validationError, 400);
+  if (op.boardId !== destinationBoardId) fail('The label-copy destination is invalid.', 400);
+  const beforeIndex = indexGraph(ctx.before);
+  const currentIndex = indexGraph(ctx.items);
+  ctx.labelCloneSourceBoardIds ||= new Set();
+  ctx.labelCloneTargets ||= new Set();
+  for (const source of op.sources) {
+    if (ctx.labelCloneTargets.has(source.newItemId) || beforeIndex.has(source.newItemId)) {
+      fail('A copied Link target must be new.', 409);
+    }
+    const target = currentIndex.get(source.newItemId);
+    if (!target || target.boardId !== destinationBoardId || target.item.type !== 'link') {
+      fail('A copied Link target is missing.', 409);
+    }
+    const sourceItem = getSavedSourceLink(ctx, source.sourceBoardId, source.sourceItemId,
+      op.sourceRevisions[source.sourceBoardId]);
+    const sourceLabels = Array.isArray(sourceItem.data?.labels) ? sourceItem.data.labels : [];
+    const targetLabels = Array.isArray(target.item.data?.labels) ? target.item.data.labels : [];
+    if (!equal(sourceLabels, targetLabels)) fail('The copied Link labels do not match the saved source.', 403);
+    ctx.labelCloneTargets.add(source.newItemId);
+    ctx.trustedLabelCloneSnapshots ||= new Map();
+    ctx.trustedLabelCloneSnapshots.set(source.newItemId, structuredClone(target.item));
+    ctx.labelCloneSourceBoardIds.add(source.sourceBoardId);
   }
 }
 
@@ -709,6 +835,10 @@ function applyOperations(ctx, body) {
   touch(ctx, ctx.root, body);
   for (const op of body.operations) {
     if (!object(op) || typeof op.type !== 'string') fail('Invalid operation.', 400);
+    if (op.type === 'labels.clone') {
+      const validationError = validateLabelCloneOperation(op);
+      if (validationError) fail(validationError, 400);
+    }
     if (op.type === 'item.translate' && !isItemTranslateOperation(op)) fail('Invalid item translation.', 400);
     if (op.type === 'item.restoreTo') {
       const validationError = validateTrashRestoreOperation(op);
@@ -722,6 +852,10 @@ function applyOperations(ctx, body) {
     const rows = ctx.items.get(boardId);
     const id = op.itemId;
     const index = rows.findIndex(row => row.id === id);
+    if (op.type === 'labels.clone') {
+      applyLabelCloneOperation(ctx, op, boardId);
+      continue;
+    }
     if (op.type === COLUMN_CONVERSION_OPERATION) {
       applyColumnConversion(db, ctx, op, boardId, rows, { originalItem, getAccess: getBoardAccess });
     } else if (isCommentOperationType(op.type)) {
@@ -1332,12 +1466,13 @@ function validateFinal(ctx) {
   const commentError = validateCommentThreadIntegrity(ctx, nextIndex,
     indexCommentThreads(ctx.before), indexCommentThreads(ctx.items));
   if (commentError) fail(commentError, 403);
+  loadRelevantTrashRecords(ctx, beforeIndex, nextIndex);
+  validateLinkLabelReferences(ctx, beforeIndex, nextIndex);
   for (const boardId of ctx.touched) {
     for (const ref of collectAttachmentReferences(ctx.items.get(boardId))) {
       validateAttachmentReferenceUse(ctx, boardId, ref, beforeIndex);
     }
   }
-  loadRelevantTrashRecords(ctx, beforeIndex, nextIndex);
   const lifecycle = deriveTrashLifecycle(ctx, beforeIndex, nextIndex);
   ctx.desiredTrashRecords = lifecycle.desired;
   ctx.changedTrashRecords = lifecycle.changed;
@@ -1660,6 +1795,17 @@ function apply(actor, requested, body, shared = false, publication = {}, transfe
       const sourceAccess = getBoardAccess(actor, sourceBoardId);
       if (!sourceAccess || sourceAccess.readOnly || sourceAccess.trashed) fail('A source board is no longer available.', 403);
     }
+    if (result.labelCloneSourceBoardIds !== undefined) {
+      if (!Array.isArray(result.labelCloneSourceBoardIds)
+          || result.labelCloneSourceBoardIds.some(id => typeof id !== 'string' || !entityIdPattern.test(id))
+          || new Set(result.labelCloneSourceBoardIds).size !== result.labelCloneSourceBoardIds.length) {
+        fail('The saved Link copy result is invalid.', 409);
+      }
+      for (const sourceBoardId of result.labelCloneSourceBoardIds) {
+        const sourceAccess = getBoardAccess(actor, sourceBoardId);
+        if (!sourceAccess || sourceAccess.trashed) fail('A Link source board is no longer available.', 403);
+      }
+    }
     if (result.commentCloneSourceBoardIds !== undefined) {
       if (!Array.isArray(result.commentCloneSourceBoardIds)
           || result.commentCloneSourceBoardIds.some(id => typeof id !== 'string')
@@ -1772,6 +1918,7 @@ function apply(actor, requested, body, shared = false, publication = {}, transfe
     ...(transfer ? { quickNoteTransfer: { sourceNoteId: transfer.noteId, sourceRevision: transfer.sourceRevision,
       destinationBoardId: root, destinationItemId: body.operations[0].item.id } } : {}),
     ...(ctx.cloneSourceBoardIds ? { cloneSourceBoardIds: ctx.cloneSourceBoardIds } : {}),
+    ...(ctx.labelCloneSourceBoardIds?.size ? { labelCloneSourceBoardIds: [...ctx.labelCloneSourceBoardIds] } : {}),
     ...(ctx.commentCloneSourceBoardIds?.size ? { commentCloneSourceBoardIds: [...ctx.commentCloneSourceBoardIds] } : {}),
     inverseOperations: [{ type: 'mutation.undo', targetBoardId: root, targetMutationId: body.mutationId }]
   };

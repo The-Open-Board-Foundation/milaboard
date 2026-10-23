@@ -11,6 +11,7 @@ import { useTheme } from '../../hooks/useTheme.js';
 import PublicPasswordPrompt from './PublicPasswordPrompt.jsx';
 import RasterImagePreview from '../files/RasterImagePreview.jsx';
 import { isRasterImageMime } from '../files/rasterImageUtils.js';
+import LinkLabelProvider from '../labels/LinkLabelProvider.jsx';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const BOARD_ID = /^[0-9A-Za-z_-]{1,128}$/;
@@ -404,10 +405,12 @@ export default function PublicBoardViewer({ mode = 'public' }) {
       <h1 className="absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-center font-semibold" style={{ fontFamily: 'var(--mila-heading-font, Georgia, "Times New Roman", serif)', fontSize: '17.6px', lineHeight: '24px' }}>{currentTitle}</h1>
       <span className="ml-auto shrink-0 text-xs" style={{ color: 'var(--mila-text-secondary)' }}>Made with Milaboard</span>
     </header>
+    <LinkLabelProvider value={{ labels: Array.isArray(payload?.labels) ? payload.labels : [], canEdit: false }}>
     <div className="relative flex min-h-0 min-w-0 flex-1">
       <BoardCanvas {...boardCanvasProps} />
       <UnsortedPanel {...unsortedPanelProps} />
     </div>
+    </LinkLabelProvider>
     {previewItem?.path === route.path && <DocumentPreview key={`${route.mode}:${route.path}:${previewItem.item.id}`} item={previewItem.item} attachment={previewItem.attachment} route={route} returnFocusRef={previewReturnFocus} onPasswordRequired={onPasswordRequired} onClose={() => setPreviewItem(null)} />}
     {route.mode === 'preview' && <div className="pointer-events-none absolute bottom-16 left-1/2 z-20 w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-[3.2px] text-center shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-primary)', fontSize: '9.6px', lineHeight: '13.6px', minWidth: 'min(330.23px, calc(100vw - 24px))', padding: '6.4px 9.6px 5.6px' }}>This is a preview of what the board will look like when it&apos;s shared</div>}
     <footer className="pointer-events-none absolute bottom-8 left-1/2 z-20 -translate-x-1/2 rounded-[3.2px] shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-secondary)', fontSize: '9.6px', lineHeight: '13.6px', padding: '6.4px 9.6px 5.6px 28px' }}><Lock aria-hidden="true" className="absolute left-2 top-1/2 -translate-y-1/2" size={16} />Read only</footer>

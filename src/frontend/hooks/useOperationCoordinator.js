@@ -22,7 +22,11 @@ import {
   collectNonemptyCommentIds, findCommentThread, isValidCommentCloneSource, pruneCommentCloneSources,
   sameCommentCloneSource
 } from '../features/comments/commentCloneIntents.js';
+import {
+  collectLabeledLinkIds, findLink, isValidLabelCloneSource, pruneLabelCloneSources, sameLabelCloneSource
+} from '../features/labels/labelCloneIntents.js';
 import { validateCommentCloneOperation } from '../../shared/domain/commentClone.js';
+import { validateLabelCloneOperation } from '../../shared/domain/labelClone.js';
 import { validateTrashRestoreOperation } from '../../shared/domain/trashRestore.js';
 
 import { COLUMN_CONVERSION_OPERATION } from '../../shared/domain/columnConversion.js';
@@ -293,6 +297,7 @@ function createCoordinator(actor, onUnauthorized) {
   const boards = new Map(saved?.boards || []);
   for (const board of boards.values()) {
     board.commentCloneSources ||= Object.create(null);
+    board.labelCloneSources ||= Object.create(null);
     board.syncedNoteCopies ||= Object.create(null);
   }
   const dirtyBoardIds = new Set();
@@ -547,13 +552,17 @@ function createCoordinator(actor, onUnauthorized) {
     }
     const pendingCloneSources = [];
     const pendingCommentCloneSources = [];
+    const pendingLabelCloneSources = [];
     const destinationOwnerId = rootBoard.payload?.ownerUserId;
     for (const [destinationBoardKey, board] of changed) {
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
       board.syncedNoteCopies = pruneSyncedNoteCopies(board.syncedNoteCopies, board.desired, board.baseline);
       const desiredCommentIds = collectNonemptyCommentIds(board.desired);
+      const desiredLabelLinkIds = collectLabeledLinkIds(board.desired);
       const baselineCommentIds = collectNonemptyCommentIds(board.baseline);
+      const baselineLabelLinkIds = collectLabeledLinkIds(board.baseline);
       const baselineBoardIds = collectBoardCardIds(board.baseline);
       const desiredBoardIds = collectBoardCardIds(board.desired);
       for (const [itemId, source] of Object.entries(board.cloneSources)) {
@@ -572,15 +581,24 @@ function createCoordinator(actor, onUnauthorized) {
         }
         pendingCommentCloneSources.push({ boardKey: destinationBoardKey, itemId: threadId, source: clone(source) });
       }
+      for (const [itemId, source] of Object.entries(board.labelCloneSources)) {
+        if (!desiredLabelLinkIds.has(itemId) || baselineLabelLinkIds.has(itemId)) continue;
+        if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
+            || !isValidLabelCloneSource(source, destinationOwnerId)) {
+          throw new Error('A copied Link has invalid label source information. Your changes are kept for recovery.');
+        }
+        pendingLabelCloneSources.push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
+      }
     }
     return {
       root, kind: 'edit', captured: Object.fromEntries(changed.map(([id, board]) => [id, clone(board.desired)])),
       accessGenerations: Object.fromEntries(changed.map(([id, board]) => [id, board.accessGeneration || 0])),
       body,
-      ...(pendingCloneSources.length || pendingCommentCloneSources.length ? {
+      ...(pendingCloneSources.length || pendingCommentCloneSources.length || pendingLabelCloneSources.length ? {
         cloneManifestPending: true,
         ...(pendingCloneSources.length ? { cloneSources: pendingCloneSources } : {}),
-        ...(pendingCommentCloneSources.length ? { commentCloneSources: pendingCommentCloneSources } : {})
+        ...(pendingCommentCloneSources.length ? { commentCloneSources: pendingCommentCloneSources } : {}),
+        ...(pendingLabelCloneSources.length ? { labelCloneSources: pendingLabelCloneSources } : {})
       } : {})
     };
   };
@@ -605,6 +623,12 @@ function createCoordinator(actor, onUnauthorized) {
       if (!board || !sameCommentCloneSource(board.commentCloneSources?.[entry.itemId], entry.source)) return false;
       if (!collectNonemptyCommentIds(board.desired).has(entry.itemId)
           || collectNonemptyCommentIds(board.baseline).has(entry.itemId)) return false;
+    }
+    for (const entry of sent.labelCloneSources || []) {
+      const board = boards.get(entry.boardKey);
+      if (!board || !sameLabelCloneSource(board.labelCloneSources?.[entry.itemId], entry.source)) return false;
+      if (!collectLabeledLinkIds(board.desired).has(entry.itemId)
+          || collectLabeledLinkIds(board.baseline).has(entry.itemId)) return false;
     }
     return true;
   };
@@ -634,7 +658,8 @@ function createCoordinator(actor, onUnauthorized) {
     const ownerUserId = destination?.payload?.ownerUserId;
     const hasBoardSources = Array.isArray(sent.cloneSources) && sent.cloneSources.length > 0;
     const hasCommentSources = Array.isArray(sent.commentCloneSources) && sent.commentCloneSources.length > 0;
-    if (!destination || typeof ownerUserId !== 'string' || (!hasBoardSources && !hasCommentSources)) {
+    const hasLabelSources = Array.isArray(sent.labelCloneSources) && sent.labelCloneSources.length > 0;
+    if (!destination || typeof ownerUserId !== 'string' || (!hasBoardSources && !hasCommentSources && !hasLabelSources)) {
       throw Object.assign(new Error('The copied board source information is incomplete. Your changes are kept for recovery.'), { status: 409 });
     }
     const addedOperations = [];
@@ -771,6 +796,72 @@ function createCoordinator(actor, onUnauthorized) {
       }
     }
 
+    if (hasLabelSources) {
+      const sourceBoards = new Map();
+      for (const entry of sent.labelCloneSources) {
+        if (!isValidLabelCloneSource(entry.source, ownerUserId)) {
+          throw Object.assign(new Error('A copied Link has invalid label source information.'), { status: 403 });
+        }
+        const key = `${entry.source.namespace}\u0000${entry.source.boardId}`;
+        if (!sourceBoards.has(key)) sourceBoards.set(key, entry.source);
+      }
+      const loadedSources = new Map();
+      await Promise.all([...sourceBoards].map(async ([key, source]) => {
+        const route = source.namespace === 'shared' ? 'shared-boards' : 'boards';
+        const payload = await api.get(`/api/${route}/${encodeURIComponent(source.boardId)}`);
+        const sourceBoardId = payload?.sharedBoardId || payload?.boardId;
+        if (!payload || sourceBoardId !== source.boardId || payload.ownerUserId !== ownerUserId
+            || payload.trashed === true || !Number.isSafeInteger(payload.revision) || payload.revision < 0
+            || !Array.isArray(payload.items)) {
+          throw Object.assign(new Error('The source Link is no longer available to copy.'), { status: 409 });
+        }
+        loadedSources.set(key, payload);
+      }));
+
+      if (!cloneFlightIsCurrent(sent)) {
+        if (flight === sent && cloneFlightHasNewerRemote(sent)) {
+          status = 'conflict';
+          error = 'A board changed while preparing this Link copy. Your pending changes are kept for recovery.';
+          update();
+          return false;
+        }
+        if (flight === sent) {
+          flight = null;
+          if (status !== 'conflict') { status = dirty() ? 'saving' : 'saved'; error = ''; }
+          update();
+        }
+        return false;
+      }
+
+      const operationsByDestination = new Map();
+      for (const entry of sent.labelCloneSources) {
+        const sourceKey = `${entry.source.namespace}\u0000${entry.source.boardId}`;
+        const sourcePayload = loadedSources.get(sourceKey);
+        const sourceLink = findLink(sourcePayload?.items, entry.source.itemId);
+        const destinationBoard = boards.get(entry.boardKey);
+        const capturedLink = findLink(sent.captured?.[entry.boardKey], entry.itemId);
+        if (!sourceLink || !Array.isArray(sourceLink.data?.labels) || sourceLink.data.labels.length === 0
+            || !capturedLink || !equal(capturedLink.data?.labels, sourceLink.data.labels)
+            || !destinationBoard || !isValidCloneEntityId(entry.itemId)) {
+          throw Object.assign(new Error('The original Link labels changed. Copy the Link again.'), { status: 409 });
+        }
+        const destinationId = destinationBoard.stableId;
+        let group = operationsByDestination.get(destinationId);
+        if (!group) {
+          group = { boardId: destinationId, sources: [], sourceRevisions: Object.create(null) };
+          operationsByDestination.set(destinationId, group);
+        }
+        group.sources.push({ sourceBoardId: entry.source.boardId, sourceItemId: entry.source.itemId, newItemId: entry.itemId });
+        group.sourceRevisions[entry.source.boardId] = sourcePayload.revision;
+      }
+      for (const operation of operationsByDestination.values()) {
+        if (validateLabelCloneOperation({ type: 'labels.clone', ...operation })) {
+          throw Object.assign(new Error('The copied Link label operation is invalid. Your changes are kept for recovery.'), { status: 409 });
+        }
+        addedOperations.push({ type: 'labels.clone', ...operation });
+      }
+    }
+
     if (!cloneFlightIsCurrent(sent)) {
       if (flight === sent && cloneFlightHasNewerRemote(sent)) {
         status = 'conflict';
@@ -799,6 +890,7 @@ function createCoordinator(actor, onUnauthorized) {
     sent.cloneManifestPending = false;
     delete sent.cloneSources;
     delete sent.commentCloneSources;
+    delete sent.labelCloneSources;
     update();
     return true;
   };
@@ -841,9 +933,9 @@ function createCoordinator(actor, onUnauthorized) {
 
   const deferredPositionSourceIsEligible = (sent, board, root) => Boolean(sent && board
     && sent.kind === 'edit' && !sent.cloneManifestPending
-    && !sent.cloneSources?.length && !sent.commentCloneSources?.length
+    && !sent.cloneSources?.length && !sent.commentCloneSources?.length && !sent.labelCloneSources?.length
     && sent.root === root && board.stableId
-    && !sent.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'boards.clone', 'comments.clone'].includes(operation.type))
+    && !sent.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone'].includes(operation.type))
     && sent.body.boardRevisions[board.stableId] !== undefined
     && sent.body.operations?.length > 0
     && sent.body.operations.some(operation => operation.boardId === board.stableId));
@@ -938,7 +1030,7 @@ function createCoordinator(actor, onUnauthorized) {
           stableId, requestId, shared, accessRole: sourcePayload.accessRole ?? (shared ? null : 'owner'),
           epoch: sourcePayload.operationEpoch || rootBoard?.epoch,
           payload: projection ? { ...sourcePayload, referenceAccessProjection: projection } : sourcePayload,
-          cloneSources: {}, commentCloneSources: {}, syncedNoteCopies: {}
+          cloneSources: {}, commentCloneSources: {}, labelCloneSources: {}, syncedNoteCopies: {}
         }]);
         continue;
       }
@@ -995,6 +1087,7 @@ function createCoordinator(actor, onUnauthorized) {
       board.desired = stagedDesired.get(alias) || desired;
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
       board.syncedNoteCopies = pruneSyncedNoteCopies(board.syncedNoteCopies, board.desired, board.baseline);
       board.revision = payload.revision;
       const trashed = mayApplyAccess && payload.trashed !== undefined ? Boolean(payload.trashed) : Boolean(board.payload?.trashed);
@@ -1134,6 +1227,7 @@ function createCoordinator(actor, onUnauthorized) {
       board.desired = clone(payload.items || []);
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
       board.revision = payload.revision;
       board.payload = { ...board.payload, ...mergeBoardReferenceMetadata(board.payload, payload), accessRole: boardRole(board) };
       delete board.remotePayload;
@@ -1629,6 +1723,7 @@ function createCoordinator(actor, onUnauthorized) {
       board.desired = applied.items;
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
       refreshDirty(key, board);
       if (status !== 'conflict') status = dirty() || flight ? 'saving' : 'saved';
       update();
@@ -1733,6 +1828,42 @@ function createCoordinator(actor, onUnauthorized) {
     },
     getCommentCloneSource(id, threadId) {
       const source = boards.get(boardKey(id))?.commentCloneSources?.[threadId];
+      return source ? clone(source) : null;
+    },
+    registerLabelCloneSources(id, entries) {
+      const key = boardKey(id);
+      const board = boards.get(key);
+      if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied Link labels.');
+      const ownerUserId = board.payload?.ownerUserId;
+      if (typeof ownerUserId !== 'string') throw new Error('The destination board owner is unavailable. Reload the board before copying labels.');
+      const records = Array.isArray(entries)
+        ? entries.map(entry => [entry?.itemId, entry?.source])
+        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries(entries) : null;
+      if (!records?.length) throw new Error('The copied Link label source list is empty or invalid.');
+      const next = Object.assign(Object.create(null), board.labelCloneSources || {});
+      for (const [itemId, source] of records) {
+        if (!isValidCloneEntityId(itemId) || source?.itemId === itemId || !isValidLabelCloneSource(source, ownerUserId)) {
+          throw new Error('The copied Link label source information is invalid or belongs to another account.');
+        }
+        if (next[itemId] && !sameLabelCloneSource(next[itemId], source)) {
+          throw new Error('This copied Link ID already has different label source information.');
+        }
+        next[itemId] = clone(source);
+      }
+      const changed = Object.entries(next).some(([itemId, source]) =>
+        !sameLabelCloneSource(board.labelCloneSources?.[itemId], source))
+        || Object.keys(board.labelCloneSources || {}).some(itemId => !Object.hasOwn(next, itemId));
+      board.labelCloneSources = next;
+      if (changed && flight?.cloneManifestPending && Object.hasOwn(flight.captured || {}, key)) {
+        flight = null;
+        if (status !== 'conflict') { status = dirty() ? 'saving' : 'saved'; error = ''; }
+      }
+      update();
+      if (dirty()) schedule();
+      return records.length;
+    },
+    getLabelCloneSource(id, itemId) {
+      const source = boards.get(boardKey(id))?.labelCloneSources?.[itemId];
       return source ? clone(source) : null;
     },
     registerSyncedNoteCopies(id, entries) {
@@ -2066,7 +2197,8 @@ function createCoordinator(actor, onUnauthorized) {
           stableId, requestId, shared, accessRole: payload.accessRole ?? (shared ? null : 'owner'), epoch: payload.operationEpoch,
           payload: shared ? { ...payload, referenceAccessProjection: createBoardReferenceAccessProjection(payload) } : payload,
           cloneSources: pruneBoardCloneSources(existing?.cloneSources, payload.items || [], payload.items || []),
-          commentCloneSources: pruneCommentCloneSources(existing?.commentCloneSources, payload.items || [], payload.items || [])
+          commentCloneSources: pruneCommentCloneSources(existing?.commentCloneSources, payload.items || [], payload.items || []),
+          labelCloneSources: pruneLabelCloneSources(existing?.labelCloneSources, payload.items || [], payload.items || [])
         };
         boards.set(key, board);
         refreshDirty(key, board);
@@ -2152,6 +2284,7 @@ function createCoordinator(actor, onUnauthorized) {
       board.desired = clone(items);
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
       board.syncedNoteCopies = pruneSyncedNoteCopies(board.syncedNoteCopies, board.desired, board.baseline);
       refreshDirty(key, board);
       if (status !== 'conflict') status = dirty() || flight ? 'saving' : 'saved';
@@ -2405,7 +2538,7 @@ function createCoordinator(actor, onUnauthorized) {
           const board = {
             baseline: clone(payload.items), desired: clone(payload.items), revision: payload.revision,
             stableId, requestId: stableId, shared, accessRole: payload.accessRole ?? (shared ? null : 'owner'), epoch: payload.operationEpoch, payload,
-            cloneSources: {}, commentCloneSources: {}, syncedNoteCopies: {}
+            cloneSources: {}, commentCloneSources: {}, labelCloneSources: {}, syncedNoteCopies: {}
           };
           boards.set(key, board);
           refreshDirty(key, board);

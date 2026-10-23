@@ -7,6 +7,7 @@ import { getItemSize } from '../canvas/interactions/geometry.js';
 import { api } from '../../lib/api.js';
 import { collectBoardCardIds } from './cloneIntents.js';
 import { pairNonemptyCommentClones } from '../comments/commentCloneIntents.js';
+import { pairLabeledLinkClones } from '../labels/labelCloneIntents.js';
 import { placeItemsAtCenter } from './itemPlacement.js';
 
 const clone = value => structuredClone(value);
@@ -144,6 +145,15 @@ export function useBoardCopyCommands({ stateRef, clipboardRef, setAllItems, setS
       } };
     });
     if (commentEntries.length) operationCoordinator.registerCommentCloneSources(sourceState.boardKey, commentEntries);
+    const labelPairs = pairLabeledLinkClones(sourceItems, cloneItems);
+    const labelEntries = labelPairs.map(([source, copy]) => {
+      const inherited = operationCoordinator.getLabelCloneSource(sourceState.boardKey, source.id);
+      return { itemId: copy.id, source: inherited || {
+        boardId: sourceState.stableBoardId, itemId: source.id,
+        namespace: sourceState.namespace, ownerUserId: sourceState.ownerUserId
+      } };
+    });
+    if (labelEntries.length) operationCoordinator.registerLabelCloneSources(sourceState.boardKey, labelEntries);
   }, [operationCoordinator]);
 
   const cloneForDrag = useCallback((sources) => {
@@ -171,6 +181,7 @@ export function useBoardCopyCommands({ stateRef, clipboardRef, setAllItems, setS
       containerSnapshot: entry.containerId ? clone(getAllItems(current).find(item => item.id === entry.containerId)) : null }));
     const boardSources = Object.create(null);
     const commentSources = Object.create(null);
+    const labelSources = Object.create(null);
     for (const entry of entries) {
       const visit = item => {
         if (item?.type === 'board') boardSources[item.id] = operationCoordinator.getBoardCloneSource(current.boardKey, item.id)
@@ -178,6 +189,10 @@ export function useBoardCopyCommands({ stateRef, clipboardRef, setAllItems, setS
         if (item?.type === 'comment' && Array.isArray(item.data?.messages) && item.data.messages.length > 0) {
           commentSources[item.id] = operationCoordinator.getCommentCloneSource(current.boardKey, item.id)
             || { boardId: current.stableBoardId, threadId: item.id, namespace: current.namespace, ownerUserId: current.ownerUserId };
+        }
+        if (item?.type === 'link' && Array.isArray(item.data?.labels) && item.data.labels.length > 0) {
+          labelSources[item.id] = operationCoordinator.getLabelCloneSource(current.boardKey, item.id)
+            || { boardId: current.stableBoardId, itemId: item.id, namespace: current.namespace, ownerUserId: current.ownerUserId };
         }
         if (item?.type === 'column') (item.data?.cards || []).forEach(visit);
         if (item?.type === 'link') (item.data?.attachedComments || []).forEach(visit);
@@ -188,7 +203,7 @@ export function useBoardCopyCommands({ stateRef, clipboardRef, setAllItems, setS
       actorIdentity: current.actorIdentity, boardKey: current.boardKey,
       stableBoardId: current.stableBoardId, ownerUserId: current.ownerUserId,
       namespace: current.namespace
-    }, entries: items, boardSources, commentSources };
+    }, entries: items, boardSources, commentSources, labelSources };
     setClipboardRevision(value => value + 1);
   }, [clipboardRef, operationCoordinator, snapshot]);
 
@@ -525,6 +540,11 @@ export function useBoardCopyCommands({ stateRef, clipboardRef, setAllItems, setS
     }
     const boardCloneEntries = clonePairs.map(([source, copy]) => ({ itemId: copy.id, source: packet.boardSources?.[source.id] }));
     const commentCloneEntries = commentClonePairs.map(([source, copy]) => ({ itemId: copy.id, source: packet.commentSources?.[source.id] }));
+    const labelClonePairs = pairLabeledLinkClones(sources, copies);
+    if (labelClonePairs.some(([source]) => !packet.labelSources?.[source.id])) {
+      throw new Error('A copied Link is missing its label source. Copy it again before pasting.');
+    }
+    const labelCloneEntries = labelClonePairs.map(([source, copy]) => ({ itemId: copy.id, source: packet.labelSources?.[source.id] }));
     if (explicitUnsorted && copies.some(item => item.type === 'arrow')) throw new Error('Arrows cannot be pasted into Unsorted.');
     const destinationIds = new Set(selectSectionItems(destinationItems, SECTION_CANVAS).map(item => item.id));
     const copiedIds = new Set(copies.map(item => item.id));
@@ -537,11 +557,13 @@ export function useBoardCopyCommands({ stateRef, clipboardRef, setAllItems, setS
       cards.forEach(item => { delete item.x; delete item.y; delete item.section; });
       if (boardCloneEntries.length) operationCoordinator.registerBoardCloneSources(current.boardKey, boardCloneEntries);
       if (commentCloneEntries.length) operationCoordinator.registerCommentCloneSources(current.boardKey, commentCloneEntries);
+      if (labelCloneEntries.length) operationCoordinator.registerLabelCloneSources(current.boardKey, labelCloneEntries);
       setAllItems(previous => previous.map(item => item.id === targetColumnId ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...cards] } } : item));
       setNestedSelection?.({ columnId: targetColumnId, cardId: cards[cards.length - 1]?.id });
     } else {
       if (boardCloneEntries.length) operationCoordinator.registerBoardCloneSources(current.boardKey, boardCloneEntries);
       if (commentCloneEntries.length) operationCoordinator.registerCommentCloneSources(current.boardKey, commentCloneEntries);
+      if (labelCloneEntries.length) operationCoordinator.registerLabelCloneSources(current.boardKey, labelCloneEntries);
       const copiesBySection = copies.map((item, index) => ({
         ...item,
         section: requestedSection || itemSection(item),

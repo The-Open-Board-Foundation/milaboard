@@ -7,6 +7,7 @@ import { collectBoardReferenceIds } from '../../shared/domain/boardReferences.js
 import { isColumnContainer, containerMode } from './container-mode.js';
 import { getBoardTitle, getColumnTitle } from '../../shared/domain/containerContent.js';
 import { projectSyncedNoteItems } from './synced-notes.repository.js';
+import { getReferencedLabelProjection } from '../labels/label-catalog.service.js';
 import { getContentCounts } from '../../shared/domain/contentCounts.js';
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -352,6 +353,7 @@ const projectBoardPayload = (resolveRoot, boardId) => {
     childRevisions,
     publicBoardIds,
     items,
+    labels: getReferencedLabelProjection(items),
     attachments,
     sharedBoardId: board.id,
     accessRole: 'viewer',
