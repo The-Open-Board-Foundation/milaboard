@@ -2445,7 +2445,8 @@ function createCoordinator(actor, onUnauthorized) {
             const namespace = requestBoard?.shared ? 'shared-boards' : 'boards';
             const requiresDurableRequest = isQuickNoteTransfer || Boolean(sent.positionFollowup)
               || Boolean(sent.deferredPositionFollowup) || sent.durablePositionOnly === true
-              || operations.some(operation => isCommentOperationType(operation.type) || [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type));
+              || operations.some(operation => isCommentOperationType(operation.type)
+                || [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'labels.createAndAssign'].includes(operation.type));
             const canSend = () => {
               if (!active || flight !== sent || status !== 'saving' || interactionTokens.size > 0) return false;
               if (requiresDurableRequest && storageWriteWarning) {
