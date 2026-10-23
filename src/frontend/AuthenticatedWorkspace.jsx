@@ -228,6 +228,14 @@ const isDropSourceScopeCurrent = (state, scope) => Boolean(state
   && state.boardLoaded && state.loadedBoardKey === state.boardKey
   && !state.isReadOnly);
 
+const LABEL_LOCALE_BY_LANGUAGE = Object.freeze({
+  english: 'en',
+  deutsch: 'de',
+  français: 'fr',
+  español: 'es'
+});
+const resolveLabelLocale = language => LABEL_LOCALE_BY_LANGUAGE[String(language || '').toLowerCase()] || language || 'en';
+
 function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor } = useNoteEditing();
   const itemPresentationActions = useItemPresentationActions();
@@ -3702,6 +3710,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           hasSelectedLinkComment={selectedLinkCommentAvailable}
           onCommentSelectedLink={handleCommentSelectedLink}
           hasSelectedLinkLabels={selectedLinkLabelsAvailable}
+          linkLabelLocale={resolveLabelLocale(userSettings.localization.language)}
           linkLabelCatalog={linkLabelCatalog.labels}
           linkLabelScopeKey={linkLabelScopeKey}
           selectedLinkLabelStates={selectedLinkLabelStates}

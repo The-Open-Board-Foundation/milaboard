@@ -1,26 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Pencil, Plus, Search, Tag, Trash2, X } from 'lucide-react';
-import { ITEM_ACCENT_PRESETS, getNoteForegroundColor } from '../../../shared/domain/itemColor.js';
+import { getNoteForegroundColor } from '../../../shared/domain/itemColor.js';
+import { getDefaultLabelColor } from './labelDefaultColor.js';
 
 const cleanSearch = value => value.trim().toLowerCase();
-const makeRandomHex = () => {
-  const bytes = new Uint8Array(3);
-  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
-  else bytes.forEach((_, index) => { bytes[index] = Math.floor(Math.random() * 256); });
-  return `#${[...bytes].map(value => value.toString(16).padStart(2, '0')).join('')}`;
-};
-const LABEL_DEFAULT_COLORS = [
-  ['white', '#ffffff'], ['grey', '#bbbec3'], ['gray', '#bbbec3'], ['cyan', '#62dbc8'],
-  ['green', '#7cd651'], ['brown', '#d58558'], ['yellow', '#ffd14d'], ['orange', '#ff8d48'],
-  ['red', '#ff5757'], ['pink', '#ff6ed4'], ['purple', '#ad6fff'], ['blue', '#4ebafd'], ['deep blue', '#5882f8']
-];
-const getDefaultColor = name => {
-  const lowered = name.toLowerCase();
-  return LABEL_DEFAULT_COLORS.find(([part]) => lowered.includes(part))?.[1]
-    || ITEM_ACCENT_PRESETS.find(preset => lowered.includes(preset.name.toLowerCase()))?.value
-    || makeRandomHex();
-};
 
 function stopEvent(event) {
   event.stopPropagation();
@@ -28,6 +12,7 @@ function stopEvent(event) {
 
 export default function LinkLabelsControl({
   labels = [],
+  locale = 'en',
   selectedLabelStates = {},
   disabled = false,
   error = '',
@@ -112,7 +97,7 @@ export default function LinkLabelsControl({
     try {
       const result = exactMatch
         ? await onSubmitLabel?.(exactMatch, value)
-        : await onSubmitLabel?.({ name: value.trim(), color: getDefaultColor(value) }, value);
+        : await onSubmitLabel?.({ name: value.trim(), color: getDefaultLabelColor(value, locale) }, value);
       if (result === false) setActionError('This label could not be added. Check the board and try again.');
       else setQuery('');
     } catch (error) {
