@@ -537,6 +537,7 @@ const LinkPreview = ({ item, ctx }) => {
     }
     void savePreview();
   };
+  const labelChips = <LinkLabelChips item={item} searchEnabled={!isPreview && !ctx.isTrashPreview} />;
 
   if (canEdit && (isEditing || !item.data.url)) {
     return (
@@ -578,6 +579,7 @@ const LinkPreview = ({ item, ctx }) => {
         {isLoading && <span className="absolute right-3 text-xs" style={{ color: 'var(--mila-card-placeholder)' }} aria-live="polite">Loading preview…</span>}
         {error && <span className="absolute left-4 top-full z-10 mt-1 text-xs text-red-400">{error}</span>}
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
+        {labelChips}
         <LinkAttachedComments item={item} ctx={ctx} />
       </div>
     );
@@ -592,6 +594,7 @@ const LinkPreview = ({ item, ctx }) => {
         <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>{mediaLinkPrompt}</span>
         </div>
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
+        {labelChips}
         <LinkAttachedComments item={item} ctx={ctx} />
       </div>
     );
@@ -701,7 +704,6 @@ const LinkPreview = ({ item, ctx }) => {
     ? layout.titleBottom + (isColumnCard && interfaceSize === 'large' ? 1 : 0)
     : (isColumnCard ? layout.columnNoCaptionBottom : layout.noCaptionBottom);
   const displayUrl = safeUrl.replace(/\/$/, '');
-  const labelChips = <LinkLabelChips item={item} />;
   const handleOpenLink = event => {
     event.stopPropagation();
     if (ctx.presentationFocusEnabled && ctx.onFocusPresentationItem) {

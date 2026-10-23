@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { getNoteForegroundColor } from '../../../shared/domain/itemColor.js';
 import { useLinkLabelContext } from './LabelContext.js';
 
-export default function LinkLabelChips({ item, className = '' }) {
-  const { labels, canEdit, renameLabel } = useLinkLabelContext();
+export default function LinkLabelChips({ item, className = '', searchEnabled = true }) {
+  const { labels, canEdit, renameLabel, searchContext: contextSearch } = useLinkLabelContext();
+  const searchContext = searchEnabled ? contextSearch : null;
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
@@ -20,6 +21,10 @@ export default function LinkLabelChips({ item, className = '' }) {
   const chips = (Array.isArray(item?.data?.labels) ? item.data.labels : [])
     .map(id => labelById.get(id))
     .filter(Boolean);
+  const searchQuery = typeof searchContext?.query === 'string' ? searchContext.query.toLowerCase() : '';
+  const isSearchMatch = label => searchContext?.labelId
+    ? label.id === searchContext.labelId
+    : Boolean(searchQuery && String(label.name || '').toLowerCase().includes(searchQuery));
   if (!chips.length) return null;
 
   const startEdit = label => {
@@ -52,8 +57,12 @@ export default function LinkLabelChips({ item, className = '' }) {
   };
 
   return <div className={`mila-link-label-chips ${className}`} aria-label="Labels" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-    {chips.map(label => editingId === label.id && canEdit && label.readOnly !== true
-      ? <input key={label.id} autoFocus aria-label={`Rename ${label.name}`} className="mila-link-label-chip mila-link-label-chip-edit" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }} value={draft} maxLength={30}
+    {chips.map(label => {
+      const searchMatch = isSearchMatch(label);
+      const searchClass = searchMatch ? ' mila-link-label-chip-search-match' : '';
+      const searchAttribute = searchMatch ? 'true' : undefined;
+      return editingId === label.id && canEdit && label.readOnly !== true
+      ? <input key={label.id} autoFocus aria-label={`Rename ${label.name}`} data-search-highlight={searchAttribute} className={`mila-link-label-chip mila-link-label-chip-edit${searchClass}`} style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }} value={draft} maxLength={30}
         onChange={event => setDraft(event.target.value)}
         onBlur={() => { if (cancelRef.current) { cancelRef.current = false; return; } void finishEdit(label, true, editingSession); }}
         onKeyDown={event => {
@@ -63,9 +72,10 @@ export default function LinkLabelChips({ item, className = '' }) {
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelRef.current = true; void finishEdit(label, false, editingSession); }
         }}
       />
-      : canEdit && label.readOnly !== true
-        ? <button key={label.id} type="button" className="mila-link-label-chip" aria-label={`Rename label ${label.name}`} title="Rename label" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }} onClick={() => startEdit(label)}>{label.name}</button>
-        : <span key={label.id} className="mila-link-label-chip" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }}>{label.name}</span>)}
+        : canEdit && label.readOnly !== true
+        ? <button key={label.id} type="button" data-search-highlight={searchAttribute} className={`mila-link-label-chip${searchClass}`} aria-label={`Rename label ${label.name}`} title="Rename label" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }} onClick={() => startEdit(label)}>{label.name}</button>
+        : <span key={label.id} data-search-highlight={searchAttribute} className={`mila-link-label-chip${searchClass}`} style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }}>{label.name}</span>;
+    })}
     {error && <span className="mila-link-label-error" role="alert">{error}</span>}
   </div>;
 }

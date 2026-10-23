@@ -46,6 +46,10 @@
   line-height: 14px;
 }
 
+.mila-link-label-chip-search-match {
+  box-shadow: 0 0 0 2px var(--mila-label-search-highlight, #ffed00);
+}
+
 .mila-link-label-chip-edit {
   border: 0;
   outline: 1px solid currentColor;
