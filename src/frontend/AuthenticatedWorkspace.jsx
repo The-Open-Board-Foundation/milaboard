@@ -63,6 +63,7 @@ import { useColumnConversion } from './features/columns/useColumnConversion.js';
 import { useNestedCardActions } from './features/columns/useNestedCardActions.js';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection, selectSectionItems } from '../shared/domain/itemSections.js';
 import { collectSearchDocuments } from '../shared/domain/search.js';
+import { isValidLabelId } from '../shared/domain/linkLabels.js';
 import { getContentCounts } from '../shared/domain/contentCounts.js';
 import { collectFileAttachmentIds } from '../shared/domain/attachmentReferences.js';
 import { getDrawingColor, getDrawingToolbarColor } from './lib/colors.js';
@@ -422,6 +423,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isQuickNotesOpen, setIsQuickNotesOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchLaunch, setSearchLaunch] = useState(null);
+  const searchLabelFilterClearedRef = useRef(false);
   const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
   const searchTriggerRef = useRef(null);
   const notificationTriggerRef = useRef(null);
@@ -1479,6 +1482,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       if (key === 'f' && !editingBoardText && (isCanvasNavigationEditorOrOverlayTarget(document.activeElement)
           || isCanvasNavigationEditorOrOverlayTarget(event.target))) return;
       event.preventDefault();
+      setSearchLaunch(null);
       if (key === 'f' && editingBoardText && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -2378,15 +2382,16 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [drawingMode, isAccountMenuOpen, isKeyboardShortcutsOpen, isNotificationsOpen, isSearchOpen, isSettingsOpen,
     isTrashOpen, presentationActive, presentationFocusItem, sharedModalOpen]);
 
-  /** @type {(target: { boardId: string, namespace: string, title?: string }, options?: { query?: string, match?: { itemId?: string, containerId?: string | null, section?: string } | null }) => void} */
+  /** @type {(target: { boardId: string, namespace: string, title?: string }, options?: { query?: string, labelId?: string | null, match?: { itemId?: string, containerId?: string | null, section?: string } | null }) => void} */
   const navigateToSearchBoard = useCallback((target, options = {}) => {
-    const { query, match } = options;
+    const { query, match, labelId } = options;
     const params = new URLSearchParams();
     if (query?.trim()) {
       params.set('filter_query', query.trim());
       if (match?.itemId) params.set('filter_id', match.itemId);
       if (match?.containerId) params.set('filter_container', match.containerId);
       if (match?.section) params.set('filter_section', match.section);
+      if (isValidLabelId(labelId)) params.set('filter_label', labelId);
     }
     const path = target.namespace === 'shared'
       ? getSharedBoardPath(target.boardId)
@@ -2397,6 +2402,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     dismissFilePreviewForNavigation();
     window.history.pushState({}, '', nextUrl);
     recordCommittedLocation();
+    searchLabelFilterClearedRef.current = false;
+    setSearchLaunch(null);
     setRefreshMessage('');
     if (currentIdentity !== targetIdentity) {
       setSharedBoardMode(target.namespace === 'shared');
@@ -2443,19 +2450,37 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     ...getContentCounts(allItems),
     documents: collectSearchDocuments(allItems, { attachments: boardAttachments })
   } : null, [allItems, authState, boardAttachments, boardLoaded, breadcrumbs, isSearchOpen, sharedBoardMode, stableBoardId]);
+  const workspaceSearchActorKey = authState?.homeBoardId || authState?.email || authState?.username;
+  const activeSearchLaunch = searchLaunch
+    && searchLaunch.actorKey === workspaceSearchActorKey
+    && searchLaunch.boardId === stableBoardId
+    && searchLaunch.boardKey === coordinatorBoardKey
+    && searchLaunch.namespace === (sharedBoardMode ? 'shared' : 'owner')
+    ? searchLaunch : null;
+  const routeSearchParams = new URLSearchParams(window.location.search);
+  const routeLabelId = routeSearchParams.get('filter_label');
+  const initialSearchLabelId = activeSearchLaunch?.labelId || (isValidLabelId(routeLabelId) ? routeLabelId : null);
 
   const clearSearchContext = searchNavigation.clearSearchContext;
   const clearSearchUrl = useCallback(() => {
     clearSearchContext();
     const url = new URL(window.location.href);
-    for (const key of ['filter_query', 'filter_id', 'filter_container', 'filter_section']) url.searchParams.delete(key);
+    for (const key of ['filter_query', 'filter_id', 'filter_container', 'filter_section', 'filter_label']) url.searchParams.delete(key);
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     recordCommittedLocation();
   }, [clearSearchContext, recordCommittedLocation]);
 
   const closeSearchPalette = useCallback(() => {
+    if (searchLabelFilterClearedRef.current) {
+      searchLabelFilterClearedRef.current = false;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('filter_label');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      recordCommittedLocation();
+    }
+    setSearchLaunch(null);
     setIsSearchOpen(false);
-  }, []);
+  }, [recordCommittedLocation]);
 
   useEffect(() => {
     if (!isSearchOpen) return undefined;
@@ -2464,11 +2489,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      setIsSearchOpen(false);
+      closeSearchPalette();
     };
     window.addEventListener('keydown', onEscape);
     return () => window.removeEventListener('keydown', onEscape);
-  }, [isSearchOpen]);
+  }, [closeSearchPalette, isSearchOpen]);
 
   const openSettings = useCallback(async (tab = 'account') => {
     const ticket = await prepareEditorNavigationTicket();
@@ -3489,7 +3514,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         onRefresh={handleRefresh}
         refreshBusy={refreshBusy}
         refreshMessage={presentationMessage || refreshMessage}
-        onOpenSearch={() => { setIsNotificationsOpen(false); setIsQuickNotesOpen(false); setIsSearchOpen(true); }}
+        onOpenSearch={() => { setIsNotificationsOpen(false); setIsQuickNotesOpen(false); setSearchLaunch(null); setIsSearchOpen(true); }}
         onOpenKeyboardShortcuts={() => { setIsNotificationsOpen(false); setIsQuickNotesOpen(false); setIsKeyboardShortcutsOpen(true); }}
         isNotificationsOpen={isNotificationsOpen}
         notificationUnreadCount={notifications.unreadCount}
@@ -3612,11 +3637,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       {isSearchOpen && (
         <Suspense fallback={<div role="status" aria-live="polite" className="fixed right-2 top-12 z-[60] rounded-[3px] border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>}>
           <SearchPalette
-            actorKey={authState?.homeBoardId || authState?.email || authState?.username}
+            actorKey={workspaceSearchActorKey}
             optimisticBoard={optimisticSearchBoard}
             triggerRef={searchTriggerRef}
-            initialQuery={new URLSearchParams(window.location.search).get('filter_query') || ''}
+            initialQuery={activeSearchLaunch?.labelName ?? routeSearchParams.get('filter_query') ?? ''}
+            initialLabelId={initialSearchLabelId}
             onClose={closeSearchPalette}
+            onLabelFilterCleared={() => { searchLabelFilterClearedRef.current = true; }}
             onChoose={searchNavigation.chooseSearchResult}
           />
         </Suspense>
@@ -3713,6 +3740,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           linkLabelLocale={resolveLabelLocale(userSettings.localization.language)}
           linkLabelCatalog={linkLabelCatalog.labels}
           linkLabelScopeKey={linkLabelScopeKey}
+          linkLabelUsageScopeKey={`${authState?.userId || ''}\u0000${coordinatorBoardKey}\u0000${stableBoardId}\u0000${sharedBoardMode ? 'shared' : 'owner'}`}
           selectedLinkLabelStates={selectedLinkLabelStates}
           linkLabelError={linkLabelCatalog.error}
           linkLabelSuggestionGroups={linkLabelSuggestions.groups}
@@ -3725,6 +3753,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           onRenameLinkLabel={handleRenameLinkLabel}
           onRecolorLinkLabel={handleRecolorLinkLabel}
           onDeleteLinkLabel={handleDeleteLinkLabel}
+          onSearchLinkLabel={label => {
+            const currentLabel = linkLabelCatalog.labels.find(item => item.id === label?.id && item.readOnly !== true);
+            if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !authState?.userId
+                || !isValidLabelId(currentLabel?.id)) return;
+            searchLabelFilterClearedRef.current = false;
+            setSearchLaunch({
+              labelId: currentLabel.id,
+              labelName: currentLabel.name,
+              actorKey: workspaceSearchActorKey,
+              boardId: stableBoardId,
+              boardKey: coordinatorBoardKey,
+              namespace: sharedBoardMode ? 'shared' : 'owner'
+            });
+            setIsSearchOpen(true);
+          }}
           selectedColorScopeKey={colorPickerScopeKey}
           selectedColorInitialHex={getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || '#000000'}
           onPreferredColorDisplayChange={handleColorDisplayChange}

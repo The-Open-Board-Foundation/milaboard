@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { getSearchSnippet, normalizeSearchQuery, normalizeSearchText } from '../../../shared/domain/search.js';
+import { isValidLabelId } from '../../../shared/domain/linkLabels.js';
 
 const PAGE_SIZE = 20;
 const MATCH_PAGE_SIZE = 20;
 
-function resultKey(actorKey, query, sort, currentBoardId) {
-  return `${actorKey || ''}\u0000${query}\u0000${sort}\u0000${currentBoardId || ''}`;
+function resultKey(actorKey, query, sort, currentBoardId, labelId) {
+  return `${actorKey || ''}\u0000${query}\u0000${sort}\u0000${currentBoardId || ''}\u0000${labelId || ''}`;
 }
 
 function boardResultKey(group) {
@@ -49,15 +50,16 @@ function mergeGroups(current, next) {
   return merged;
 }
 
-function makeOptimisticGroup(optimisticBoard, actorKey, query, titleEligible) {
+function makeOptimisticGroup(optimisticBoard, actorKey, query, titleEligible, labelId) {
   if (!optimisticBoard || optimisticBoard.actorKey !== actorKey || !Array.isArray(optimisticBoard.documents)) return null;
   const parsedQuery = normalizeSearchQuery(query);
-  const itemMatches = parsedQuery.error ? [] : optimisticBoard.documents.filter(document => (
-    parsedQuery.terms.length > 0
-    && parsedQuery.terms.every(term => normalizeSearchText(document.text).includes(term))
-  ));
+  const itemMatches = parsedQuery.error ? [] : optimisticBoard.documents.filter(document => {
+    if (labelId) return Array.isArray(document.labelIds) && document.labelIds.includes(labelId);
+    return parsedQuery.terms.length > 0
+      && parsedQuery.terms.every(term => normalizeSearchText(document.text).includes(term));
+  });
   const title = typeof optimisticBoard.title === 'string' ? optimisticBoard.title : '';
-  const titleMatches = titleEligible && parsedQuery.terms.length > 0
+  const titleMatches = !labelId && titleEligible && parsedQuery.terms.length > 0
     && parsedQuery.terms.every(term => normalizeSearchText(title).includes(term));
   const titleMatch = titleMatches ? [{
     itemId: null,
@@ -95,11 +97,11 @@ function makeOptimisticGroup(optimisticBoard, actorKey, query, titleEligible) {
   };
 }
 
-function overlayCurrentBoard(groups, optimisticGroup, query) {
+function overlayCurrentBoard(groups, optimisticGroup, query, labelId) {
   if (!optimisticGroup) return groups;
   const identity = `${optimisticGroup.namespace}:${optimisticGroup.boardId}`;
   const index = groups.findIndex(group => `${group.namespace}:${group.boardId}` === identity);
-  if (!query.trim()) {
+  if (!query.trim() && !labelId) {
     if (index < 0) return groups;
     return groups.map((group, groupIndex) => groupIndex === index ? {
       ...optimisticGroup,
@@ -116,8 +118,8 @@ function overlayCurrentBoard(groups, optimisticGroup, query) {
   } : group);
 }
 
-function getOverlayTotals(groups, optimisticGroup, query, totalMatches, totalBoards, currentBoardEligible, currentBoardMatchCount) {
-  if (!optimisticGroup || !query.trim()) return { totalMatches, totalBoards };
+function getOverlayTotals(groups, optimisticGroup, query, totalMatches, totalBoards, currentBoardEligible, currentBoardMatchCount, labelId) {
+  if (!optimisticGroup || (!query.trim() && !labelId)) return { totalMatches, totalBoards };
   const previous = groups.find(group => group.namespace === optimisticGroup.namespace && group.boardId === optimisticGroup.boardId);
   const previousCount = currentBoardEligible === true ? currentBoardMatchCount || 0 : (previous?.matchCount || 0);
   const nextCount = optimisticGroup.matchCount || 0;
@@ -129,11 +131,12 @@ function getOverlayTotals(groups, optimisticGroup, query, totalMatches, totalBoa
   };
 }
 
-export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimisticBoard }) {
+export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimisticBoard, labelId: requestedLabelId = null }) {
   const trimmedQuery = query.trim();
+  const labelId = isValidLabelId(requestedLabelId) ? requestedLabelId : null;
   const normalizedQuery = useMemo(() => normalizeSearchQuery(trimmedQuery), [trimmedQuery]);
   const currentBoardId = optimisticBoard?.boardId || '';
-  const key = `${resultKey(actorKey, trimmedQuery, sort, currentBoardId)}\u0000${sharedWith || ''}`;
+  const key = `${resultKey(actorKey, trimmedQuery, sort, currentBoardId, labelId)}\u0000${sharedWith || ''}`;
   const [searchState, setSearchState] = useState(null);
   const [matchStates, setMatchStates] = useState({});
   const generationRef = useRef(0);
@@ -157,6 +160,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
       const params = new URLSearchParams({ q: normalizedQuery.normalized, sort, limit: String(PAGE_SIZE) });
       if (currentBoardId) params.set('currentBoardId', currentBoardId);
       if (sharedWith) params.set('sharedWith', sharedWith);
+      if (labelId) params.set('labelId', labelId);
       try {
         const data = await api.get(`/api/search?${params}`, { signal: controller.signal });
         if (generation !== generationRef.current || controller.signal.aborted) return;
@@ -176,7 +180,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
         });
       } catch (error) {
         if (generation !== generationRef.current || controller.signal.aborted) return;
-        setSearchState({ key, loading: false, loadingMore: false, error: error?.message || 'Search failed. Try again.', groups: [], totalMatches: 0, totalBoards: 0, hasMore: false, nextCursor: null });
+      setSearchState({ key, loading: false, loadingMore: false, error: error?.message || 'Search failed. Try again.', groups: [], totalMatches: 0, totalBoards: 0, hasMore: false, nextCursor: null });
       }
     }, 150);
     return () => {
@@ -186,7 +190,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
       for (const request of matchControllers.values()) request.abort();
       matchControllers.clear();
     };
-  }, [actorKey, currentBoardId, key, normalizedQuery, sharedWith, sort]);
+  }, [actorKey, currentBoardId, key, labelId, normalizedQuery, sharedWith, sort]);
 
   const loadMore = useCallback(async () => {
     const current = searchState;
@@ -199,6 +203,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     const params = new URLSearchParams({ q: normalizedQuery.normalized, sort, limit: String(PAGE_SIZE), cursor: current.nextCursor });
     if (currentBoardId) params.set('currentBoardId', currentBoardId);
     if (sharedWith) params.set('sharedWith', sharedWith);
+    if (labelId) params.set('labelId', labelId);
     try {
       const data = await api.get(`/api/search?${params}`, { signal: controller.signal });
       if (generation !== generationRef.current || controller.signal.aborted) return;
@@ -216,12 +221,14 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
       } : value);
     } catch (error) {
       if (generation !== generationRef.current || controller.signal.aborted) return;
-      setSearchState(value => value?.key === key ? { ...value, loadingMore: false, error: error?.message || 'Could not load more results.' } : value);
+      setSearchState(value => value?.key === key ? labelId && [403, 404].includes(error?.status)
+        ? { ...value, loadingMore: false, error: error?.message || 'This label is no longer available.', groups: [], totalMatches: 0, totalBoards: 0, currentBoardEligible: false, currentBoardTitleEligible: false, hasMore: false, nextCursor: null }
+        : { ...value, loadingMore: false, error: error?.message || 'Could not load more results.' } : value);
     }
-  }, [currentBoardId, key, normalizedQuery, searchState, sharedWith, sort]);
+  }, [currentBoardId, key, labelId, normalizedQuery, searchState, sharedWith, sort]);
 
   const loadMoreMatches = useCallback(async group => {
-    if (!group?.boardId || normalizedQuery.error || !trimmedQuery) return;
+    if (!group?.boardId || normalizedQuery.error || (!trimmedQuery && !labelId)) return;
     const boardKey = boardResultKey(group);
     const existing = matchStates[boardKey]?.key === key ? matchStates[boardKey] : null;
     if (existing?.loading || (existing?.hasMore === false && !group.localOverlay)) return;
@@ -256,6 +263,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     }));
     const params = new URLSearchParams({ q: normalizedQuery.normalized, boardId: group.boardId, limit: String(MATCH_PAGE_SIZE) });
     if (sharedWith) params.set('sharedWith', sharedWith);
+    if (labelId) params.set('labelId', labelId);
     const cursor = existing && Object.hasOwn(existing, 'nextCursor') ? existing.nextCursor : group.matchesNextCursor;
     if (cursor) params.set('cursor', cursor);
     try {
@@ -275,6 +283,12 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
       } : previous);
     } catch (error) {
       if (controller.signal.aborted || generationRef.current !== requestGeneration) return;
+      if (labelId && [403, 404].includes(error?.status)) {
+        setSearchState(value => value?.key === key ? {
+          ...value, error: error?.message || 'This label is no longer available.', groups: [], totalMatches: 0,
+          totalBoards: 0, currentBoardEligible: false, currentBoardTitleEligible: false, hasMore: false, nextCursor: null
+        } : value);
+      }
       setMatchStates(previous => previous[boardKey]?.key === key ? {
         ...previous,
         [boardKey]: error?.status === 409
@@ -282,16 +296,16 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
           : { ...previous[boardKey], loading: false, error: error?.message || 'Could not load more matches.' }
       } : previous);
     }
-  }, [key, matchStates, normalizedQuery, sharedWith, trimmedQuery]);
+  }, [key, labelId, matchStates, normalizedQuery, sharedWith, trimmedQuery]);
 
   const getMatchState = useCallback(group => {
     const state = matchStates[boardResultKey(group)];
     return state?.key === key ? state : null;
   }, [key, matchStates]);
 
-  const optimisticGroup = useMemo(() => makeOptimisticGroup(optimisticBoard, actorKey, trimmedQuery, visibleState.currentBoardTitleEligible), [optimisticBoard, actorKey, trimmedQuery, visibleState.currentBoardTitleEligible]);
-  const eligibleOptimisticGroup = visibleState.currentBoardEligible === true ? optimisticGroup : null;
-  const baseGroups = useMemo(() => overlayCurrentBoard(visibleState.groups, eligibleOptimisticGroup, trimmedQuery), [visibleState.groups, eligibleOptimisticGroup, trimmedQuery]);
+  const optimisticGroup = useMemo(() => makeOptimisticGroup(optimisticBoard, actorKey, trimmedQuery, visibleState.currentBoardTitleEligible, labelId), [optimisticBoard, actorKey, trimmedQuery, visibleState.currentBoardTitleEligible, labelId]);
+  const eligibleOptimisticGroup = visibleState.currentBoardEligible === true && !visibleState.error ? optimisticGroup : null;
+  const baseGroups = useMemo(() => overlayCurrentBoard(visibleState.groups, eligibleOptimisticGroup, trimmedQuery, labelId), [visibleState.groups, eligibleOptimisticGroup, trimmedQuery, labelId]);
   const groups = useMemo(() => baseGroups.map(group => {
     const matchState = matchStates[boardResultKey(group)];
     if (group.localOverlay && Array.isArray(group.localMatches)) {
@@ -305,7 +319,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
       ? { ...group, matches: matchState.matches, matchCount: matchState.totalMatches, truncated: matchState.hasMore }
       : group;
   }), [baseGroups, key, matchStates]);
-  const totals = getOverlayTotals(visibleState.groups, eligibleOptimisticGroup, trimmedQuery, visibleState.totalMatches, visibleState.totalBoards, visibleState.currentBoardEligible, visibleState.currentBoardMatchCount);
+  const totals = getOverlayTotals(visibleState.groups, eligibleOptimisticGroup, trimmedQuery, visibleState.totalMatches, visibleState.totalBoards, visibleState.currentBoardEligible, visibleState.currentBoardMatchCount, labelId);
 
   return {
     groups,

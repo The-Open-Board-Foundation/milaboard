@@ -47,9 +47,12 @@ function SearchPaletteSession({
   actorKey,
   triggerRef,
   initialQuery = '',
+  initialLabelId = null,
+  onLabelFilterCleared,
   optimisticBoard
 }) {
   const [query, setQuery] = useState(initialQuery);
+  const [labelId, setLabelId] = useState(initialLabelId);
   const [sort, setSort] = useState('viewed');
   const [activeIndex, setActiveIndex] = useState(0);
   const [sharedWith, setSharedWith] = useState(null);
@@ -73,7 +76,7 @@ function SearchPaletteSession({
     queryError,
     getMatchState,
     loadMoreMatches
-  } = useWorkspaceSearch({ actorKey, query, sort, sharedWith: sharedWith?.userId, optimisticBoard });
+  } = useWorkspaceSearch({ actorKey, query, sort, sharedWith: sharedWith?.userId, optimisticBoard, labelId });
   const isLoading = loading && !queryError;
   const searchError = queryError || error;
 
@@ -131,8 +134,8 @@ function SearchPaletteSession({
   }, [closeSearch, triggerRef]);
 
   const choose = useCallback((group, match) => {
-    onChoose?.(group, match, query.trim());
-  }, [onChoose, query]);
+    onChoose?.(group, match, query.trim(), labelId);
+  }, [labelId, onChoose, query]);
 
   const updateActiveIndex = direction => setActiveIndex(index => Math.max(0, Math.min(index + direction, selectableRows.length - 1)));
   const chooseActive = () => {
@@ -165,7 +168,12 @@ function SearchPaletteSession({
             aria-controls="search-results"
             aria-activedescendant={selectableRows.length ? `search-result-${selectedIndex}` : undefined}
             value={query}
-            onChange={event => { setQuery(event.target.value); setActiveIndex(0); }}
+            onChange={event => {
+              setQuery(event.target.value);
+              if (labelId) onLabelFilterCleared?.();
+              setLabelId(null);
+              setActiveIndex(0);
+            }}
             onKeyDown={event => {
               if (event.key === 'ArrowDown') { event.preventDefault(); event.stopPropagation(); updateActiveIndex(1); }
               if (event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); updateActiveIndex(-1); }
@@ -310,5 +318,5 @@ function SearchPaletteSession({
 }
 
 export default function SearchPalette(props) {
-  return <SearchPaletteSession key={`${props.actorKey || ''}\u0000${props.initialQuery || ''}`} {...props} />;
+  return <SearchPaletteSession key={`${props.actorKey || ''}\u0000${props.initialQuery || ''}\u0000${props.initialLabelId || ''}`} {...props} />;
 }

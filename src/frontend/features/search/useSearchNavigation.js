@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../shared/domain/itemSections.js';
 import { normalizeSearchQuery } from '../../../shared/domain/search.js';
+import { isValidLabelId } from '../../../shared/domain/linkLabels.js';
 
 const identity = (namespace, boardId) => `${namespace}:${boardId}`;
 
@@ -89,7 +90,7 @@ export function useSearchNavigation({
     };
   }, [actorKey, boardId, namespace, stableBoardId, loadedBoardKey, boardKey, boardLoaded, loadError, allItems]);
 
-  const focusResolvedItem = useCallback((target, match, query, token) => {
+  const focusResolvedItem = useCallback((target, match, query, token, labelId = null) => {
     const current = currentRef.current;
     const resolved = resolveMatch(current?.allItems, match);
     if (!resolved) {
@@ -121,7 +122,8 @@ export function useSearchNavigation({
       itemId: match.itemId,
       containerId: match.containerId || null,
       section: resolved.section,
-      query
+      query,
+      ...(isValidLabelId(labelId) ? { labelId } : {})
     };
     setSearchContext(context);
     setNavigationMessage('');
@@ -169,10 +171,10 @@ export function useSearchNavigation({
       return false;
     }
     pendingRef.current = null;
-    if (pending.match) focusResolvedItem(pending.target, pending.match, pending.query, pending.token);
+    if (pending.match) focusResolvedItem(pending.target, pending.match, pending.query, pending.token, pending.labelId);
     else {
       setSearchContext(pending.query
-        ? { actorKey: current.actorKey, boardId: current.stableBoardId, namespace: current.namespace, itemId: null, containerId: null, section: null, query: pending.query }
+        ? { actorKey: current.actorKey, boardId: current.stableBoardId, namespace: current.namespace, itemId: null, containerId: null, section: null, query: pending.query, ...(isValidLabelId(pending.labelId) ? { labelId: pending.labelId } : {}) }
         : null);
       setIsSearchOpen(Boolean(pending.query));
       setNavigationMessage('');
@@ -229,6 +231,16 @@ export function useSearchNavigation({
     if (!current?.isCurrentBoardLoaded || pendingRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const query = params.get('filter_query');
+    const labelId = params.get('filter_label');
+    if (labelId && !isValidLabelId(labelId)) {
+      const invalidLocation = `${window.location.pathname}${window.location.search}`;
+      queueMicrotask(() => {
+        if (`${window.location.pathname}${window.location.search}` !== invalidLocation) return;
+        setSearchContext(null);
+        setNavigationMessage('This label search filter is invalid.');
+      });
+      return;
+    }
     if (query == null) {
       restoredLocationRef.current = '';
       if (searchContext) queueMicrotask(() => setSearchContext(null));
@@ -245,7 +257,7 @@ export function useSearchNavigation({
     }
     const itemId = params.get('filter_id');
     if (!itemId) {
-      setSearchContext({ actorKey: current.actorKey, boardId: current.stableBoardId, namespace: current.namespace, itemId: null, containerId: null, section: null, query: normalized.normalized });
+      setSearchContext({ actorKey: current.actorKey, boardId: current.stableBoardId, namespace: current.namespace, itemId: null, containerId: null, section: null, query: normalized.normalized, ...(labelId ? { labelId } : {}) });
       return;
     }
     const match = {
@@ -259,10 +271,15 @@ export function useSearchNavigation({
       setNavigationMessage('This saved search result is no longer available.');
       return;
     }
-    focusResolvedItem({ boardId: current.stableBoardId, namespace: current.namespace }, match, normalized.normalized, ++requestIdRef.current);
+    focusResolvedItem({ boardId: current.stableBoardId, namespace: current.namespace }, match, normalized.normalized, ++requestIdRef.current, labelId);
   }, [allItems, boardLoaded, boardId, namespace, stableBoardId, loadedBoardKey, focusResolvedItem, setIsSearchOpen, locationRevision, searchContext]);
 
-  const chooseSearchResult = useCallback(async (boardResult, match, query = '') => {
+  const chooseSearchResult = useCallback(async (boardResult, match, query = '', requestedLabelId = null) => {
+    const labelId = requestedLabelId == null ? null : isValidLabelId(requestedLabelId) ? requestedLabelId : null;
+    if (requestedLabelId != null && !labelId) {
+      setNavigationMessage('This search result has an invalid label filter.');
+      return;
+    }
     const target = {
       boardId: boardResult?.boardId,
       namespace: boardResult?.namespace,
@@ -289,15 +306,15 @@ export function useSearchNavigation({
         || afterFinish.identity !== current.identity) return;
     const targetIdentity = identity(target.namespace, target.boardId);
     if (current.identity === targetIdentity) {
-      const expectedUrl = navigateToBoard(target, { query, match: focusMatch, sameBoard: true });
+      const expectedUrl = navigateToBoard(target, { query, match: focusMatch, labelId, sameBoard: true });
       if (!focusMatch) {
         if (current.isCurrentBoardLoaded) {
-          if (query) setSearchContext({ actorKey: current.actorKey, boardId: current.stableBoardId, namespace: current.namespace, itemId: null, containerId: null, section: null, query });
+          if (query) setSearchContext({ actorKey: current.actorKey, boardId: current.stableBoardId, namespace: current.namespace, itemId: null, containerId: null, section: null, query, ...(labelId ? { labelId } : {}) });
           else setSearchContext(null);
           setIsSearchOpen(Boolean(query));
-        } else pendingRef.current = { token, target, match: null, query, actorKey: current.actorKey, sourceIdentity: current.identity, expectedUrl };
-      } else if (current.isCurrentBoardLoaded) focusResolvedItem(target, focusMatch, query, token);
-      else pendingRef.current = { token, target, match: focusMatch, query, actorKey: current.actorKey, sourceIdentity: current.identity, expectedUrl };
+        } else pendingRef.current = { token, target, match: null, query, labelId, actorKey: current.actorKey, sourceIdentity: current.identity, expectedUrl };
+      } else if (current.isCurrentBoardLoaded) focusResolvedItem(target, focusMatch, query, token, labelId);
+      else pendingRef.current = { token, target, match: focusMatch, query, labelId, actorKey: current.actorKey, sourceIdentity: current.identity, expectedUrl };
       return;
     }
 
@@ -320,9 +337,9 @@ export function useSearchNavigation({
     const afterFinishState = currentRef.current;
     if (requestIdRef.current !== token || !afterFinishState || afterFinishState.actorKey !== sourceActorKey
         || afterFinishState.identity !== sourceIdentity) return;
-    pendingRef.current = { token, target, match: focusMatch, query, actorKey: sourceActorKey, sourceIdentity };
+    pendingRef.current = { token, target, match: focusMatch, query, labelId, actorKey: sourceActorKey, sourceIdentity };
     setNavigationMessage(`Opening ${target.title || 'board'}…`);
-    pendingRef.current.expectedUrl = navigateToBoard(target, { query, match: focusMatch, sameBoard: false }) || '';
+    pendingRef.current.expectedUrl = navigateToBoard(target, { query, match: focusMatch, labelId, sameBoard: false }) || '';
   }, [focusResolvedItem, isNavigationCurrent, navigateToBoard, operationCoordinator, prepareNavigation, setIsSearchOpen]);
 
   const clearSearchContext = useCallback(() => {

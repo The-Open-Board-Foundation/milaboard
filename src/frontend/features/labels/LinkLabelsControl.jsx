@@ -26,7 +26,9 @@ export default function LinkLabelsControl({
   onSubmitLabel,
   onRenameLabel,
   onRecolorLabel,
-  onDeleteLabel
+  onDeleteLabel,
+  usageScopeKey = '',
+  onSearchLabel
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -188,10 +190,17 @@ export default function LinkLabelsControl({
         busy={busyId === label.id}
         popupRef={actionPopupRef}
         colorDraftCommitRef={actionColorDraftCommitRef}
+        usageScopeKey={usageScopeKey}
         onOpenChange={nextOpen => setActiveActionLabelId(nextOpen ? label.id : null)}
         onRename={beginRename}
         onRecolor={(target, color) => run(target.id, () => onRecolorLabel?.(target, color))}
         onDelete={target => run(target.id, () => onDeleteLabel?.(target))}
+        onSearchLabel={target => {
+          setActiveActionLabelId(null);
+          setOpen(false);
+          setQuery('');
+          onSearchLabel?.(target);
+        }}
       />}
     </div>;
   };
