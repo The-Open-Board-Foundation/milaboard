@@ -7,7 +7,7 @@ import {
   collectBoardCardIds, isValidBoardCloneSource, isValidCloneEntityId,
   pruneBoardCloneSources, sameBoardCloneSource
 } from '../features/boards/cloneIntents.js';
-import { MAX_BOARD_REQUEST_BYTES, MAX_OPERATIONS } from '../../shared/domain/limits.js';
+import { MAX_BOARD_ITEMS, MAX_BOARD_REQUEST_BYTES, MAX_OPERATIONS } from '../../shared/domain/limits.js';
 import { isValidMutationUndoGroup } from '../../shared/domain/undoGroup.js';
 import { hasValidItemSection, itemSection } from '../../shared/domain/itemSections.js';
 import { isItemTranslateOperation, translateItemPosition } from '../../shared/domain/itemTranslation.js';
@@ -311,6 +311,7 @@ function createCoordinator(actor, onUnauthorized) {
   let version = 0;
   let historyActionVersion = 0;
   let quickNotesVersion = 0;
+  let labelCatalogVersion = 0;
   let historyBusy = false;
   let historyActionBusy = false;
   let preparingConversion = false;
@@ -935,7 +936,7 @@ function createCoordinator(actor, onUnauthorized) {
     && sent.kind === 'edit' && !sent.cloneManifestPending
     && !sent.cloneSources?.length && !sent.commentCloneSources?.length && !sent.labelCloneSources?.length
     && sent.root === root && board.stableId
-    && !sent.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone'].includes(operation.type))
+    && !sent.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'labels.createAndAssign'].includes(operation.type))
     && sent.body.boardRevisions[board.stableId] !== undefined
     && sent.body.operations?.length > 0
     && sent.body.operations.some(operation => operation.boardId === board.stableId));
@@ -1115,6 +1116,7 @@ function createCoordinator(actor, onUnauthorized) {
     // Keep newer socket snapshots deferred. Reapplying them here would merge
     // same-field edits without server conflict checks.
     const history = compactHistory(sent.root, result);
+    if (Array.isArray(result.changedLabelIds) && result.changedLabelIds.length > 0) labelCatalogVersion += 1;
     if (sent.kind === 'undo' || sent.kind === 'redo') historyActionVersion += 1;
     if (sent.kind === 'undo') { past.pop(); future.push(history); }
     else if (sent.kind === 'redo') { future.pop(); past.push(history); }
@@ -1375,6 +1377,93 @@ function createCoordinator(actor, onUnauthorized) {
     }
   }
 
+  /** @param {string} rootId @param {{name:string,color:string}} label @param {Array<{itemId:string,containerId?:string}>} targets @param {{isCurrent?:()=>boolean}} [options] */
+  async function createAndAssignLinkLabel(rootId, label, targets, { isCurrent } = {}) {
+    const currentView = () => {
+      try { return typeof isCurrent === 'function' && isCurrent() === true; }
+      catch { return false; }
+    };
+    const cleanName = typeof label?.name === 'string' ? label.name.trim() : '';
+    if (!currentView() || !cleanName || cleanName.length > 30 || !/^#[0-9a-fA-F]{6}$/.test(label?.color || '')
+        || !Array.isArray(targets) || targets.length === 0 || targets.length > MAX_BOARD_ITEMS) {
+      throw new Error('The new label details are invalid or no longer current.');
+    }
+    if (!actor || !active || recoveryInvalid || !storageReadable || storageWriteWarning || recovering || protocolBlocked
+        || interactionTokens.size > 0 || historyBusy) {
+      throw new Error('Label creation is unavailable while board recovery or editing is active.');
+    }
+    if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before creating a label.');
+    const key = boardKey(rootId);
+    const initialActor = actor;
+    const initialBoard = boards.get(key);
+    const initialStableId = initialBoard?.stableId;
+    const initialRequestId = initialBoard?.requestId;
+    const initialShared = initialBoard?.shared;
+    const initialAccessGeneration = initialBoard?.accessGeneration || 0;
+    const targetRefs = targets.map(target => ({
+      itemId: target.itemId,
+      ...(target.containerId ? { containerId: target.containerId } : {})
+    }));
+    const targetKeys = targetRefs.map(target => target.itemId);
+    if (!initialBoard || !boardAllowed(initialBoard) || !initialBoard.epoch
+        || targetRefs.some(target => typeof target.itemId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(target.itemId)
+          || (target.containerId !== undefined && (typeof target.containerId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(target.containerId))))
+        || new Set(targetKeys).size !== targetKeys.length) {
+      throw new Error('The selected Links cannot accept a new label.');
+    }
+    const targetItemsMatch = items => targetRefs.every(target => {
+      const item = target.containerId
+        ? items.find(row => row.type === 'column' && row.id === target.containerId)?.data?.cards?.find(card => card.id === target.itemId)
+        : items.find(row => row.id === target.itemId);
+      return item?.type === 'link';
+    });
+    if (!targetItemsMatch(initialBoard.desired)) throw new Error('The selected Links changed. Try again.');
+
+    historyBusy = true;
+    update();
+    try {
+      await store.flush();
+      const board = boards.get(key);
+      if (!active || actor !== initialActor || !currentView() || recoveryInvalid || !storageReadable || storageWriteWarning
+          || recovering || protocolBlocked || interactionTokens.size > 0 || board !== initialBoard
+          || !board || board.stableId !== initialStableId || board.requestId !== initialRequestId
+          || board.shared !== initialShared || (board.accessGeneration || 0) !== initialAccessGeneration) {
+        throw new Error('The board changed while preparing the new label. Retry from the current board.');
+      }
+      if (flight || dirty() || status !== 'saved') {
+        throw new Error(error || 'Finish saving board changes before creating a label.');
+      }
+      if (!boardAllowed(board) || !board.epoch || !targetItemsMatch(board.desired)) {
+        throw new Error('Board access or Link selection changed before the label could be created.');
+      }
+      const mutationId = `${board.epoch}:${crypto.randomUUID()}`;
+      flight = {
+        root: key,
+        kind: 'edit',
+        captured: { [key]: clone(board.desired) },
+        accessGenerations: Object.fromEntries([...boards].map(([alias, value]) => [alias, value.accessGeneration || 0])),
+        body: {
+          mutationId,
+          baseRevision: board.revision,
+          boardRevisions: { [board.stableId]: board.revision },
+          operations: [{ type: 'labels.createAndAssign', boardId: board.stableId,
+            label: { name: cleanName, color: label.color.toLowerCase() }, targets: targetRefs }]
+        }
+      };
+      status = 'saving';
+      error = '';
+      update();
+      await store.flush();
+      if (past.some(entry => entry.mutationId === mutationId)) return true;
+      throw new Error(error || 'The new label request is saved for recovery and will retry with the same request ID.');
+    } finally {
+      historyBusy = false;
+      if (flight || dirty()) schedule();
+      else drainRemote();
+      emit();
+    }
+  }
+
   /** @param {string} rootId */
   const capturePositionFollowup = rootId => {
     const key = boardKey(rootId);
@@ -1617,6 +1706,7 @@ function createCoordinator(actor, onUnauthorized) {
     get hasPending() { return Boolean(interactionTokens.size || flight || running || historyBusy || recovering || dirty()); },
     get changeVersion() { return version; },
     get historyActionVersion() { return historyActionVersion; },
+    get labelCatalogVersion() { return labelCatalogVersion; },
     get canApplyPositionChanges() {
       return Boolean(active && actor && status !== 'conflict' && status !== 'error' && !flight && !running && !historyBusy
         && !recovering && !recoveryInvalid && storageReadable && !storageWriteWarning && !protocolBlocked
@@ -1637,6 +1727,7 @@ function createCoordinator(actor, onUnauthorized) {
     get quickNotesVersion() { return quickNotesVersion; },
     capturePositionFollowup,
     savePositionFollowup,
+    createAndAssignLinkLabel,
     /** @param {string} rootId @param {Array<{id:string,expectedX:number,expectedY:number,x:number,y:number}>} positions @param {{isCurrent?: () => boolean}} [options] */
     applyPositionChanges(rootId, positions, { isCurrent } = {}) {
       const currentView = () => {

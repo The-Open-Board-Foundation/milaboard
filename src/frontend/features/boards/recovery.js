@@ -166,6 +166,18 @@ const validNoteConversionOperation = operation => hasOnlyKeys(operation,
   && ['note', 'document'].includes(operation.targetType)
   && (operation.expectedGroupRevision === undefined
     || (Number.isSafeInteger(operation.expectedGroupRevision) && operation.expectedGroupRevision > 0));
+const validLabelCreateAndAssignOperation = operation => hasOnlyKeys(operation,
+  ['type', 'boardId', 'label', 'targets'])
+  && operation.type === 'labels.createAndAssign' && validId(operation.boardId)
+  && hasOnlyKeys(operation.label, ['name', 'color'])
+  && typeof operation.label.name === 'string' && operation.label.name.trim() === operation.label.name
+  && operation.label.name.length >= 1 && operation.label.name.length <= 30
+  && isItemAccentColor(operation.label.color)
+  && Array.isArray(operation.targets) && operation.targets.length > 0
+  && operation.targets.length <= MAX_BOARD_ITEMS
+  && operation.targets.every(target => hasOnlyKeys(target, ['itemId'], ['containerId'])
+    && validId(target.itemId) && (target.containerId === undefined || validId(target.containerId)))
+  && new Set(operation.targets.map(target => target.itemId)).size === operation.targets.length;
 const validOperation = operation => isObject(operation) && typeof operation.type === 'string'
   && ['expectedItemRevision', 'expectedBoardRevision', 'expectedDestinationRevision'].every(field => (
     operation[field] === undefined || (Number.isSafeInteger(operation[field]) && operation[field] >= 0)
@@ -173,6 +185,7 @@ const validOperation = operation => isObject(operation) && typeof operation.type
   && (operation.type !== 'note.sync' || validNoteSyncOperation(operation))
   && (operation.type !== 'note.sharedPatch' || validNoteSharedPatchOperation(operation))
   && (operation.type !== 'note.convertType' || validNoteConversionOperation(operation))
+  && (operation.type !== 'labels.createAndAssign' || validLabelCreateAndAssignOperation(operation))
   && (operation.type !== 'boards.clone' || (Array.isArray(operation.sources) && operation.sources.length > 0
     && operation.sources.every(source => isObject(source) && validId(source.sourceBoardId) && validId(source.newBoardId))
     && new Set(operation.sources.map(source => source.newBoardId)).size === operation.sources.length
@@ -205,7 +218,7 @@ const validOperationFlight = value => ['edit', 'undo', 'redo'].includes(value.ki
   && Number.isSafeInteger(value.body.baseRevision) && value.body.baseRevision >= 0
   && isObject(value.body.boardRevisions) && Object.values(value.body.boardRevisions).every(revision => Number.isSafeInteger(revision) && revision >= 0)
   && validOperations(value.body.operations) && value.body.operations.length > 0
-  && (!value.body.operations.some(operation => operation.type === 'note.convertType')
+  && (!value.body.operations.some(operation => ['note.convertType', 'labels.createAndAssign'].includes(operation.type))
     || (value.kind === 'edit' && value.body.operations.length === 1))
   && (value.durablePositionOnly === undefined || (value.durablePositionOnly === true
     && value.kind === 'edit' && value.body.operations.every(operation => (
@@ -429,6 +442,14 @@ export const parseRecoveryEnvelope = raw => {
             ? operation.expectedGroupRevision !== groupRevision
             : operation.expectedGroupRevision !== undefined);
       }
+      if (operation.type === 'labels.createAndAssign') {
+        if (operation.boardId !== rootBoard?.stableId) return true;
+        const capturedItems = value.flight.captured[value.flight.root];
+        const placements = new Map([...walkBoardItemTree(capturedItems)]
+          .filter(entry => entry.kind !== 'attached-comment')
+          .map(entry => [`${entry.containerId || ''}\u0000${entry.item.id}`, entry.item]));
+        return operation.targets.some(targetRef => placements.get(`${targetRef.containerId || ''}\u0000${targetRef.itemId}`)?.type !== 'link');
+      }
       return false;
     });
     const deferredPositionFollowup = value.flight.deferredPositionFollowup;
@@ -440,7 +461,7 @@ export const parseRecoveryEnvelope = raw => {
           || deferredPositionFollowup.sourceMutationId !== value.flight.body.mutationId
           || value.flight.kind !== 'edit' || value.flight.cloneManifestPending
           || value.flight.cloneSources || value.flight.commentCloneSources || value.flight.labelCloneSources
-          || value.flight.body.operations.some(operation => [COLUMN_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone'].includes(operation.type))
+          || value.flight.body.operations.some(operation => [COLUMN_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'labels.createAndAssign'].includes(operation.type))
           || value.flight.body.boardRevisions[rootBoard.stableId] === undefined
           || !value.flight.body.operations.some(operation => operation.boardId === rootBoard.stableId)
           || deferredPositionFollowup.positions.some(position => {

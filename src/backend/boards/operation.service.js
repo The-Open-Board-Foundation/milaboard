@@ -15,6 +15,8 @@ import { normalizeItemContent } from '../../shared/domain/itemContent.js';
 import { collectAttachmentReferences } from '../../shared/domain/attachmentReferences.js';
 import { collectLinkLabelIds, collectLinkLabelReferences } from '../../shared/domain/linkLabels.js';
 import { validateLabelCloneOperation } from '../../shared/domain/labelClone.js';
+import { LABEL_CREATE_AND_ASSIGN_OPERATION, validateLabelCreateAndAssignOperation } from '../../shared/domain/labelCreateAndAssign.js';
+import { createId } from '../../shared/id.js';
 import { hasValidItemSection, itemSection, normalizeNewItemSection } from '../../shared/domain/itemSections.js';
 import {
   MAX_BOARD_ITEMS,
@@ -280,6 +282,103 @@ function applyLabelCloneOperation(ctx, op, destinationBoardId) {
     ctx.trustedLabelCloneSnapshots.set(source.newItemId, structuredClone(target.item));
     ctx.labelCloneSourceBoardIds.add(source.sourceBoardId);
   }
+}
+
+const labelCatalogColumns = ['id', 'creator_user_id', 'name', 'color', 'created_at', 'updated_at', 'deleted_at'];
+const validLabelCatalogRow = row => object(row)
+  && Object.keys(row).length === labelCatalogColumns.length
+  && labelCatalogColumns.every(key => Object.hasOwn(row, key))
+  && typeof row.id === 'string' && /^lbl_[0-9A-Za-z_-]{1,128}$/.test(row.id)
+  && typeof row.creator_user_id === 'string' && typeof row.name === 'string'
+  && row.name.length >= 1 && row.name.length <= 30
+  && typeof row.color === 'string' && /^#[\da-f]{6}$/i.test(row.color)
+  && typeof row.created_at === 'string' && typeof row.updated_at === 'string'
+  && (row.deleted_at === null || typeof row.deleted_at === 'string');
+
+const labelRow = row => ({
+  id: row.id,
+  creator_user_id: row.creator_user_id,
+  name: row.name,
+  color: row.color,
+  created_at: row.created_at,
+  updated_at: row.updated_at,
+  deleted_at: row.deleted_at
+});
+
+const labelDto = row => ({ id: row.id, name: row.name, color: row.color,
+  creatorId: row.creator_user_id, createdAt: row.created_at, updatedAt: row.updated_at, readOnly: false });
+
+function applyLabelCreateAndAssign(ctx, op) {
+  const error = validateLabelCreateAndAssignOperation(op);
+  if (error) fail(error, 400);
+  if (op.boardId !== ctx.root) fail('The new label must be assigned on the root board.', 400);
+  const index = indexGraph(ctx.items);
+  const targets = op.targets.map(target => {
+    const place = index.get(target.itemId);
+    if (!place || place.boardId !== ctx.root || place.item.type !== 'link'
+        || (place.containerId || undefined) !== target.containerId) {
+      fail('Every label target must be a current Link on the root board.', 400);
+    }
+    return place.item;
+  });
+
+  let id;
+  do { id = `lbl_${createId(24)}`; }
+  while (db.query('SELECT 1 FROM label_catalog WHERE id = ?').get(id));
+  const timestamp = new Date().toISOString();
+  const created = { id, creator_user_id: ctx.actor, name: op.label.name.trim(),
+    color: op.label.color.toLowerCase(), created_at: timestamp, updated_at: timestamp, deleted_at: null };
+  db.query(`INSERT INTO label_catalog (id, creator_user_id, name, color, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?)`).run(created.id, created.creator_user_id, created.name,
+    created.color, created.created_at, created.updated_at);
+  for (const item of targets) {
+    const labels = Array.isArray(item.data?.labels) ? item.data.labels : [];
+    item.data = { ...item.data, labels: [...labels, id] };
+  }
+  ctx.labelEffects ||= [];
+  ctx.labelEffects.push({ expectedRow: labelRow(created), restoreRow: null });
+  ctx.createdLabel = labelDto(created);
+  ctx.changedLabelIds = [id];
+}
+
+function applyLabelEffects(ctx, effects) {
+  if (!Array.isArray(effects) || effects.length > 1) fail('The saved label undo record is invalid.', 409);
+  const inverseEffects = [];
+  for (const effect of effects) {
+    if (!object(effect) || Object.keys(effect).some(key => !['expectedRow', 'restoreRow'].includes(key))
+        || !validLabelCatalogRow(effect.expectedRow)
+        || (effect.restoreRow !== null && !validLabelCatalogRow(effect.restoreRow))
+        || effect.expectedRow.creator_user_id !== ctx.actor
+        || (effect.restoreRow === null && effect.expectedRow.deleted_at !== null)
+        || (effect.restoreRow !== null && (effect.restoreRow.id !== effect.expectedRow.id
+          || effect.restoreRow.creator_user_id !== ctx.actor
+          || effect.restoreRow.deleted_at !== null || effect.expectedRow.deleted_at === null))) {
+      fail('The saved label undo record is invalid.', 409);
+    }
+    const expected = labelRow(effect.expectedRow);
+    const currentRow = db.query(`SELECT id, creator_user_id, name, color, created_at, updated_at, deleted_at
+      FROM label_catalog WHERE id = ?`).get(expected.id);
+    if (!currentRow || !equal(labelRow(currentRow), expected)) fail('The label changed after this operation.', 409);
+
+    let next;
+    if (effect.restoreRow === null) {
+      const timestamp = new Date().toISOString();
+      next = { ...expected, updated_at: timestamp, deleted_at: timestamp };
+    } else {
+      next = labelRow(effect.restoreRow);
+    }
+    const updated = db.query(`UPDATE label_catalog SET name = ?, color = ?, created_at = ?, updated_at = ?, deleted_at = ?
+      WHERE id = ? AND creator_user_id = ? AND name = ? AND color = ? AND created_at = ? AND updated_at = ?
+        AND deleted_at IS ?`)
+      .run(next.name, next.color, next.created_at, next.updated_at, next.deleted_at,
+        expected.id, expected.creator_user_id, expected.name, expected.color, expected.created_at,
+        expected.updated_at, expected.deleted_at);
+    if (updated.changes !== 1) fail('The label changed after this operation.', 409);
+    inverseEffects.push({ expectedRow: next, restoreRow: expected.deleted_at === null ? expected : null });
+    ctx.changedLabelIds ||= [];
+    if (!ctx.changedLabelIds.includes(expected.id)) ctx.changedLabelIds.push(expected.id);
+  }
+  ctx.labelEffects = inverseEffects;
 }
 
 function operationBoardId(ctx, requested) {
@@ -828,6 +927,10 @@ function applyNoteConvertType(ctx, op, body, boardId) {
 }
 
 function applyOperations(ctx, body) {
+  const createAndAssignOperations = body.operations.filter(operation => operation?.type === LABEL_CREATE_AND_ASSIGN_OPERATION);
+  if (createAndAssignOperations.length && body.operations.length !== 1) {
+    fail('Create-and-assign label operations must be a separate batch.', 400);
+  }
   if (body.operations.some(operation => operation?.type === COLUMN_CONVERSION_OPERATION) && body.operations.length !== 1) {
     fail('Column conversion must be a separate batch.', 400);
   }
@@ -837,6 +940,10 @@ function applyOperations(ctx, body) {
     if (!object(op) || typeof op.type !== 'string') fail('Invalid operation.', 400);
     if (op.type === 'labels.clone') {
       const validationError = validateLabelCloneOperation(op);
+      if (validationError) fail(validationError, 400);
+    }
+    if (op.type === LABEL_CREATE_AND_ASSIGN_OPERATION) {
+      const validationError = validateLabelCreateAndAssignOperation(op);
       if (validationError) fail(validationError, 400);
     }
     if (op.type === 'item.translate' && !isItemTranslateOperation(op)) fail('Invalid item translation.', 400);
@@ -852,6 +959,10 @@ function applyOperations(ctx, body) {
     const rows = ctx.items.get(boardId);
     const id = op.itemId;
     const index = rows.findIndex(row => row.id === id);
+    if (op.type === LABEL_CREATE_AND_ASSIGN_OPERATION) {
+      applyLabelCreateAndAssign(ctx, op);
+      continue;
+    }
     if (op.type === 'labels.clone') {
       applyLabelCloneOperation(ctx, op, boardId);
       continue;
@@ -1135,6 +1246,7 @@ function applyUndoInverse(ctx, body, inverse) {
         ...(effect.conversionTitle ? { conversionTitle: structuredClone(effect.conversionTitle) } : {}) });
     }
   }
+  if (inverse.labelEffects !== undefined) applyLabelEffects(ctx, inverse.labelEffects);
 }
 
 function applyUndo(ctx, body) {
@@ -1160,7 +1272,7 @@ function validateGroupedUndoSnapshot(ctx, result, inverse) {
       || !object(inverse.trashRecords) || !object(inverse.boardTrash)
       || Object.keys(inverse).some(key => ![
         'items', 'titles', 'containerModes', 'revisions', 'beforeRevisions',
-        'trashRecords', 'boardTrash', 'quickNoteEffects', 'syncedEffects', 'syncedOnlyBoardIds'
+        'trashRecords', 'boardTrash', 'quickNoteEffects', 'syncedEffects', 'syncedOnlyBoardIds', 'labelEffects'
       ].includes(key))) {
     fail('A grouped undo record is invalid.', 409);
   }
@@ -1176,6 +1288,13 @@ function validateGroupedUndoSnapshot(ctx, result, inverse) {
         || inverse.syncedOnlyBoardIds.some(id => typeof id !== 'string' || changedBoards.includes(id))
         || new Set(inverse.syncedOnlyBoardIds).size !== inverse.syncedOnlyBoardIds.length))
       || (inverse.syncedEffects !== undefined && (!Array.isArray(inverse.syncedEffects) || inverse.syncedEffects.length > 100))
+      || (inverse.labelEffects !== undefined && (!Array.isArray(inverse.labelEffects) || inverse.labelEffects.length !== 1
+        || inverse.labelEffects.some(effect => !object(effect) || Object.keys(effect).some(key => !['expectedRow', 'restoreRow'].includes(key))
+          || !validLabelCatalogRow(effect.expectedRow) || effect.expectedRow.creator_user_id !== ctx.actor
+          || (effect.restoreRow === null && effect.expectedRow.deleted_at !== null)
+          || (effect.restoreRow !== null && (!validLabelCatalogRow(effect.restoreRow)
+            || effect.restoreRow.id !== effect.expectedRow.id || effect.restoreRow.creator_user_id !== ctx.actor
+            || effect.restoreRow.deleted_at !== null || effect.expectedRow.deleted_at === null)))))
       || Object.entries(inverse.items).some(([, items]) => !Array.isArray(items)
         || items.some(item => !object(item) || typeof item.id !== 'string'
           || typeof item.type !== 'string' || !Number.isFinite(item.x) || !Number.isFinite(item.y)
@@ -1213,6 +1332,14 @@ function validateGroupedUndoSnapshot(ctx, result, inverse) {
   const rootResult = result.boards.find(board => board.boardId === ctx.root);
   if (!Number.isSafeInteger(result.revision) || result.revision !== rootResult?.revision) {
     fail('A grouped undo record is invalid.', 409);
+  }
+  if (inverse.labelEffects !== undefined) {
+    const changedIds = inverse.labelEffects.map(effect => effect.expectedRow.id);
+    if (!Array.isArray(result.changedLabelIds) || !equal([...result.changedLabelIds].sort(), [...changedIds].sort())) {
+      fail('A grouped label undo record is invalid.', 409);
+    }
+  } else if (result.changedLabelIds !== undefined || result.createdLabel !== undefined) {
+    fail('A grouped label undo record is invalid.', 409);
   }
   for (const [boardId, expectedRevision] of Object.entries(inverse.revisions)) {
     assertHistoryRevisionAvailable(db, ctx.owner, boardId, expectedRevision);
@@ -1288,6 +1415,7 @@ function validatePositionOnlyFollowup(ctx, target, shared) {
       || !keysEqual(inverse.containerModes, [ctx.root])
       || !keysEqual(inverse.boardTrash, [ctx.root])
       || !object(inverse.trashRecords) || Object.keys(inverse.trashRecords).length !== 0
+      || inverse.labelEffects !== undefined
       || result.operations.length === 0) {
     fail('A grouped undo follow-up must contain only saved position changes on the same board.', 409);
   }
@@ -1753,6 +1881,11 @@ function apply(actor, requested, body, shared = false, publication = {}, transfe
     if (!object(result) || !Array.isArray(result.boards)
         || result.operationNamespace !== (shared ? 'shared' : 'owner')) fail('The saved mutation result is invalid.', 409);
     const savedOperations = Array.isArray(result.operations) ? result.operations : [];
+    const hasSavedLabelCreation = savedOperations.some(operation => operation?.type === LABEL_CREATE_AND_ASSIGN_OPERATION);
+    const hasRequestedLabelCreation = body.operations.some(operation => operation?.type === LABEL_CREATE_AND_ASSIGN_OPERATION);
+    if ((hasSavedLabelCreation || hasRequestedLabelCreation) && !equal(body.operations, savedOperations)) {
+      fail('This mutation ID was already used for another request.', 409);
+    }
     const storedUndoGroupOperation = savedOperations.find(operation => operation?.type === 'mutation.undoGroup');
     const storedUndoGroup = savedOperations.length === 1 && isValidMutationUndoGroup(savedOperations[0])
       ? savedOperations[0] : null;
@@ -1906,6 +2039,7 @@ function apply(actor, requested, body, shared = false, publication = {}, transfe
     beforeRevisions: Object.fromEntries(revisionBoards.map(boardId => [boardId, ctx.beforeBoards.get(boardId)?.revision ?? 0])),
     trashRecords: inverseTrashRecords(ctx.trashRecords, ctx.changedTrashRecords || new Set()),
     boardTrash: Object.fromEntries(inverseBoards.map(boardId => [boardId, ctx.beforeBoards.get(boardId)?.trashed_at || null])),
+    ...(ctx.labelEffects?.length ? { labelEffects: structuredClone(ctx.labelEffects) } : {}),
     ...(ctx.quickNoteInverseEffects?.length ? { quickNoteEffects: ctx.quickNoteInverseEffects } : {}),
     ...(ctx.syncedEffects?.length ? { syncedEffects: structuredClone(ctx.syncedEffects) } : {}),
     ...(ctx.syncedOnlyBoards?.size ? { syncedOnlyBoardIds: [...ctx.syncedOnlyBoards] } : {})
@@ -1919,6 +2053,8 @@ function apply(actor, requested, body, shared = false, publication = {}, transfe
       destinationBoardId: root, destinationItemId: body.operations[0].item.id } } : {}),
     ...(ctx.cloneSourceBoardIds ? { cloneSourceBoardIds: ctx.cloneSourceBoardIds } : {}),
     ...(ctx.labelCloneSourceBoardIds?.size ? { labelCloneSourceBoardIds: [...ctx.labelCloneSourceBoardIds] } : {}),
+    ...(ctx.createdLabel ? { createdLabel: ctx.createdLabel } : {}),
+    ...(ctx.changedLabelIds?.length ? { changedLabelIds: [...new Set(ctx.changedLabelIds)] } : {}),
     ...(ctx.commentCloneSourceBoardIds?.size ? { commentCloneSourceBoardIds: [...ctx.commentCloneSourceBoardIds] } : {}),
     inverseOperations: [{ type: 'mutation.undo', targetBoardId: root, targetMutationId: body.mutationId }]
   };

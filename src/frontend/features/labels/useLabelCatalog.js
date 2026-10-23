@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 
-export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWrite, onUnauthorized }) {
+export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWrite, catalogVersion = 0, onUnauthorized }) {
   const scopeKey = `${actorId || ''}\u0000${boardKey || ''}\u0000${boardId || ''}\u0000${boardLoaded ? 'loaded' : 'loading'}`;
   const [state, setState] = useState({ scopeKey: '', labels: [], error: '', loading: false });
   const requestRef = useRef(0);
   const currentScopeRef = useRef(scopeKey);
   const controllerRef = useRef(null);
   const mountedRef = useRef(false);
+  const catalogVersionRef = useRef(catalogVersion);
   useLayoutEffect(() => { currentScopeRef.current = scopeKey; }, [scopeKey]);
 
   const refresh = useCallback(async () => {
@@ -79,6 +80,12 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
   }, [refresh]);
+
+  useEffect(() => {
+    if (catalogVersionRef.current === catalogVersion) return;
+    catalogVersionRef.current = catalogVersion;
+    void refresh();
+  }, [catalogVersion, refresh]);
 
   const mutate = useCallback(async (operation, ...args) => {
     const initialScope = scopeKey;

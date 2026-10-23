@@ -1085,6 +1085,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     boardKey: coordinatorBoardKey,
     boardLoaded: boardLoaded && loadedBoardKey === coordinatorBoardKey,
     canWrite: labelCatalogCanWrite,
+    catalogVersion: operationCoordinator.labelCatalogVersion,
     onUnauthorized: handleUnauthorized
   });
   const selectedLinkLabelStates = useMemo(() => {
@@ -1243,12 +1244,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     if (!isCurrent(initial)) return false;
     if (await finishActiveEditor(boardIdentity) === false) return false;
     if (!isCurrent(stateRef.current)) return false;
-    const result = await linkLabelCatalog.create(matchOrDraft);
-    const label = result?.label;
-    if (!label || !isCurrent(stateRef.current)) return false;
     void rawValue;
-    return commitSelectedLinkLabel(label, { addOnly: true });
-  }, [boardIdentity, commitSelectedLinkLabel, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, linkLabelCatalog, selectedLinkCaptionSelectionKey, selectedLinkLabelsAvailable, stableBoardId, stateRef]);
+    const targets = getSelectedLinkTargets(stateRef.current.allItems,
+      stateRef.current.selectedItemIds, stateRef.current.nestedSelection)
+      .map(target => ({ itemId: target.itemId, ...(target.type === 'nested' ? { containerId: target.columnId } : {}) }));
+    return operationCoordinator.createAndAssignLinkLabel(coordinatorBoardKey, matchOrDraft, targets, {
+      isCurrent: () => isCurrent(stateRef.current)
+    });
+  }, [boardIdentity, commitSelectedLinkLabel, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, operationCoordinator, selectedLinkCaptionSelectionKey, selectedLinkLabelsAvailable, stableBoardId, stateRef]);
   const runLabelRecordAction = useCallback(async (label, action) => {
     if (!label || label.readOnly === true || !selectedLinkLabelsAvailable) return;
     const expectedBoardKey = coordinatorBoardKey;
