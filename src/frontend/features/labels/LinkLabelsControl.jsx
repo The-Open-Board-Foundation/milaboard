@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Pencil, Plus, Search, Tag, Trash2, X } from 'lucide-react';
+import { Check, Plus, Search, Tag, X } from 'lucide-react';
 import { getNoteForegroundColor } from '../../../shared/domain/itemColor.js';
 import { getDefaultLabelColor } from './labelDefaultColor.js';
+import LabelRowActions from './LabelRowActions.jsx';
 
 const cleanSearch = value => value.trim().toLowerCase();
 
@@ -32,14 +33,19 @@ export default function LinkLabelsControl({
   const [position, setPosition] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [draftName, setDraftName] = useState('');
+  const [activeActionLabelId, setActiveActionLabelId] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState('');
-  const [colorDrafts, setColorDrafts] = useState({});
   const triggerRef = useRef(null);
   const popupRef = useRef(null);
+  const actionPopupRef = useRef(null);
+  const actionColorDraftCommitRef = useRef(null);
   const inputRef = useRef(null);
   const submitLockRef = useRef(false);
+  const renameCommitRef = useRef(null);
+  const renameSessionRef = useRef(null);
+  const renameCommitHandlerRef = useRef(null);
   const usableLabels = useMemo(() => (Array.isArray(labels) ? labels : []).filter(label => label.readOnly !== true), [labels]);
   const filtered = useMemo(() => {
     const needle = cleanSearch(query);
@@ -66,7 +72,29 @@ export default function LinkLabelsControl({
     updatePosition();
     inputRef.current?.focus({ preventScroll: true });
     const closeOutside = event => {
-      if (triggerRef.current?.contains(event.target) || popupRef.current?.contains(event.target)) return;
+      if (popupRef.current?.contains(event.target) || actionPopupRef.current?.contains(event.target)) return;
+      const actionColorDraftCommit = actionColorDraftCommitRef.current;
+      if (actionColorDraftCommit) {
+        event.preventDefault();
+        event.stopPropagation();
+        Promise.resolve(actionColorDraftCommit()).then(committed => {
+          if (committed) {
+            setActiveActionLabelId(null);
+            setOpen(false);
+          }
+        });
+        return;
+      }
+      const renameSession = renameSessionRef.current;
+      if (triggerRef.current?.contains(event.target) && !renameSession) return;
+      if (renameSession) {
+        event.preventDefault();
+        event.stopPropagation();
+        Promise.resolve(renameCommitHandlerRef.current?.(renameSession.label)).then(committed => {
+          if (committed && !renameSessionRef.current) setOpen(false);
+        });
+        return;
+      }
       setOpen(false);
     };
     window.addEventListener('resize', updatePosition);
@@ -79,13 +107,14 @@ export default function LinkLabelsControl({
     };
   }, [open]);
 
-  const run = async (id, action) => {
+  const run = useCallback(async (id, action) => {
     setBusyId(id);
     setActionError('');
     try { return await action(); }
     catch (error) { setActionError(error?.message || 'Could not update label.'); return false; }
     finally { setBusyId(null); }
-  };
+  }, []);
+  const toggleLabel = label => { void run(label.id, () => onToggleLabel?.(label)); };
   const submit = async event => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
@@ -105,47 +134,65 @@ export default function LinkLabelsControl({
     } finally { submitLockRef.current = false; setSubmitting(false); }
   };
   const beginRename = label => {
+    if (renameCommitRef.current) return;
+    renameCommitRef.current = null;
+    renameSessionRef.current = { label, value: label.name };
+    setActiveActionLabelId(null);
     setEditingId(label.id);
     setDraftName(label.name);
   };
-  const commitRename = async label => {
-    const name = draftName.trim();
-    if (!name || name.length > 30 || name === label.name) { setEditingId(null); return; }
-    if (await run(label.id, () => onRenameLabel?.(label, name)) !== false) setEditingId(null);
-  };
+  const commitRename = useCallback(async label => {
+    const session = renameSessionRef.current;
+    if (!session || session.label.id !== label.id) return true;
+    if (renameCommitRef.current?.id === label.id) return renameCommitRef.current.promise;
+    const name = session.value.trim();
+    if (!name || name.length > 30 || name === label.name) {
+      renameSessionRef.current = null;
+      setEditingId(null);
+      return true;
+    }
+    let promise;
+    promise = Promise.resolve().then(() => run(label.id, () => onRenameLabel?.(label, name))).then(result => {
+      if (result !== false) {
+        if (renameSessionRef.current === session) {
+          renameSessionRef.current = null;
+          setEditingId(null);
+        }
+        return true;
+      }
+      return false;
+    }).finally(() => {
+      if (renameCommitRef.current?.promise === promise) renameCommitRef.current = null;
+    });
+    renameCommitRef.current = { id: label.id, promise };
+    return promise;
+  }, [onRenameLabel, run]);
+  useEffect(() => { renameCommitHandlerRef.current = commitRename; }, [commitRename]);
   const renderLabelRow = label => {
     const readOnly = disabled || label.readOnly === true;
     const selection = selectedLabelStates[label.id];
     const editing = editingId === label.id && !readOnly;
     return <div key={label.id} className="flex items-center gap-1 rounded px-1 py-1 hover:bg-black/5">
       {editing
-        ? <><span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border" style={{ borderColor: label.color, backgroundColor: selection === 'all' ? label.color : 'transparent', color: getNoteForegroundColor(label.color) || '#ffffff' }}>{selection === 'all' ? <Check size={12} aria-hidden="true" /> : null}</span>
-          <input autoFocus value={draftName} maxLength={30} aria-label="Rename label" className="min-w-0 flex-1 rounded bg-transparent outline outline-1 outline-black/20" onChange={event => setDraftName(event.target.value)} onKeyDown={event => { event.stopPropagation(); if (event.key === 'Enter') { event.preventDefault(); void commitRename(label); } if (event.key === 'Escape') { event.preventDefault(); setEditingId(null); } }} onClick={stopEvent} />
-        </>
-        : <button type="button" disabled={readOnly || busyId === label.id} aria-pressed={selection === 'all'} className="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-sm disabled:cursor-default" onClick={() => void run(label.id, () => onToggleLabel?.(label))}>
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded border" style={{ borderColor: label.color, backgroundColor: selection === 'all' ? label.color : 'transparent', color: getNoteForegroundColor(label.color) || '#ffffff' }}>
+        ? <input autoFocus value={draftName} maxLength={30} readOnly={busyId === label.id} aria-label="Rename label" className="min-w-0 flex-1 rounded px-2 py-1 text-sm outline outline-1 outline-black/20 read-only:opacity-75" onFocus={event => event.currentTarget.select()} onChange={event => { if (renameCommitRef.current?.id === label.id) return; renameSessionRef.current = { label, value: event.target.value }; setDraftName(event.target.value); }} onBlur={() => { void commitRename(label); }} onKeyDown={event => { event.stopPropagation(); if (renameCommitRef.current?.id === label.id) return; if (event.key === 'Enter') { event.preventDefault(); void commitRename(label); } if (event.key === 'Escape') { event.preventDefault(); renameSessionRef.current = null; setEditingId(null); } }} onClick={stopEvent} onDoubleClick={stopEvent} />
+        : <button type="button" disabled={readOnly || busyId === label.id} aria-pressed={selection === 'all'} aria-label={`${selection === 'all' ? 'Remove' : 'Add'} ${label.name}`} className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left disabled:cursor-default" onClick={() => toggleLabel(label)} onDoubleClick={event => { event.preventDefault(); event.stopPropagation(); beginRename(label); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === 'F2') { event.preventDefault(); event.stopPropagation(); beginRename(label); } }}>
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border" style={{ borderColor: label.color, backgroundColor: selection === 'all' ? label.color : 'transparent', color: getNoteForegroundColor(label.color) || '#ffffff' }}>
             {selection === 'all' ? <Check size={12} aria-hidden="true" /> : selection === 'some' ? <span className="h-0.5 w-2 bg-current" /> : null}
           </span>
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: label.color }} /><span className="min-w-0 flex-1 truncate">{label.name}</span>
+          <span className="min-w-0 flex-1 truncate rounded-full px-2 py-1 text-sm" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }}>{label.name}</span>
         </button>}
-      {!readOnly && editing
-        ? <button type="button" aria-label={`Save ${label.name}`} disabled={busyId === label.id} className="rounded p-1 hover:bg-black/10" onClick={() => void commitRename(label)}><Check size={14} /></button>
-        : !readOnly && <>
-          <label className="relative flex h-7 w-7 cursor-pointer items-center justify-center rounded hover:bg-black/10" aria-label={`Change ${label.name} color`}>
-            <span className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: colorDrafts[label.id] || label.color }} />
-            <input type="color" aria-label={`Change ${label.name} color`} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={colorDrafts[label.id] || label.color}
-              onFocus={() => setColorDrafts(current => ({ ...current, [label.id]: label.color }))}
-              onChange={event => setColorDrafts(current => ({ ...current, [label.id]: event.target.value }))}
-              onBlur={event => {
-                const color = colorDrafts[label.id];
-                setColorDrafts(current => { const next = { ...current }; delete next[label.id]; return next; });
-                if (color && color.toLowerCase() !== label.color.toLowerCase()) void run(label.id, () => onRecolorLabel?.(label, color));
-                event.stopPropagation();
-              }} />
-          </label>
-          <button type="button" aria-label={`Rename ${label.name}`} className="rounded p-1 hover:bg-black/10" onClick={() => beginRename(label)}><Pencil size={13} /></button>
-          <button type="button" aria-label={`Delete ${label.name}`} className="rounded p-1 hover:bg-black/10" onClick={() => { if (window.confirm(`Delete the label “${label.name}”?`)) void run(label.id, () => onDeleteLabel?.(label)); }}><Trash2 size={13} /></button>
-        </>}
+      {!readOnly && !editing && <LabelRowActions
+        label={label}
+        open={activeActionLabelId === label.id && usableLabels.some(item => item.id === label.id)}
+        disabled={readOnly}
+        busy={busyId === label.id}
+        popupRef={actionPopupRef}
+        colorDraftCommitRef={actionColorDraftCommitRef}
+        onOpenChange={nextOpen => setActiveActionLabelId(nextOpen ? label.id : null)}
+        onRename={beginRename}
+        onRecolor={(target, color) => run(target.id, () => onRecolorLabel?.(target, color))}
+        onDelete={target => run(target.id, () => onDeleteLabel?.(target))}
+      />}
     </div>;
   };
 
