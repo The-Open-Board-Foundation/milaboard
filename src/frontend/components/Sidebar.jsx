@@ -245,6 +245,11 @@ export default function Sidebar({
   linkLabelScopeKey = '',
   selectedLinkLabelStates = {},
   linkLabelError = '',
+  linkLabelSuggestionGroups = [],
+  linkLabelSuggestionsLoading = false,
+  linkLabelSuggestionsError = '',
+  onRetryLinkLabelSuggestions,
+  onLinkLabelPickerOpenChange,
   onToggleLinkLabel,
   onSubmitLinkLabel,
   onRenameLinkLabel,
@@ -372,7 +377,7 @@ export default function Sidebar({
   /> : null;
   const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedLinkComment || hasSelectedLinkLabels
     ? <div className="mila-link-toolbar-controls">
-      {hasSelectedLinkLabels && <LinkLabelsControl key={linkLabelScopeKey} labels={linkLabelCatalog} selectedLabelStates={selectedLinkLabelStates} disabled={disabled} error={linkLabelError} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} />}
+      {hasSelectedLinkLabels && <LinkLabelsControl key={linkLabelScopeKey} labels={linkLabelCatalog} selectedLabelStates={selectedLinkLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} />}
       {hasSelectedLinkComment && <LinkToolbarControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedLink} />}
       {hasSelectedLinkPreview && <LinkToolbarControl label="Preview" Icon={Image} active={selectedLinkPreviewActive} disabled={disabled} onToggle={onToggleLinkPreview} />}
       {hasSelectedLinkDisplayInfo && <LinkToolbarControl label="Link info" Icon={Link2} active={!selectedLinkMediaOnlyPreferred} disabled={disabled} onToggle={onToggleLinkDisplayInfo} />}

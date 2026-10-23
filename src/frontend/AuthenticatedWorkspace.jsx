@@ -18,6 +18,7 @@ import { canToggleLinkPreview, isLinkMediaOnlyPreferred, isLinkMediaVisible, sho
 import { ColorSwatchPreviewProvider } from './features/colors/ColorSwatchPreviewContext.jsx';
 import LinkLabelProvider from './features/labels/LinkLabelProvider.jsx';
 import { useLabelCatalog } from './features/labels/useLabelCatalog.js';
+import { useLinkLabelSuggestions } from './features/labels/useLinkLabelSuggestions.js';
 import { LinkCaptionEditProvider } from './features/items/LinkCaptionEditProvider.jsx';
 import { useLinkCaptionEdit } from './features/items/LinkCaptionEditContext.js';
 import BoardContextMenu from './components/BoardContextMenu.jsx';
@@ -1094,6 +1095,24 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       return [label.id, count === dataList.length ? 'all' : count ? 'some' : 'none'];
     }));
   }, [allItems, linkLabelCatalog.labels, selectedLinkCaptionTargets]);
+  const linkLabelScopeKey = `${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${selectedLinkCaptionSelectionKey}`;
+  const [linkLabelPickerOpen, setLinkLabelPickerOpen] = useState(false);
+  const linkLabelSuggestions = useLinkLabelSuggestions({
+    actorId: authState?.userId,
+    boardId: stableBoardId,
+    boardKey: coordinatorBoardKey,
+    breadcrumbs,
+    allItems,
+    labels: linkLabelCatalog.labels,
+    operationCoordinator,
+    shared: sharedBoardMode,
+    scopeKey: linkLabelScopeKey,
+    open: linkLabelPickerOpen,
+    catalogError: linkLabelCatalog.error,
+    catalogLoading: linkLabelCatalog.loading,
+    refreshCatalog: linkLabelCatalog.refresh,
+    onUnauthorized: handleUnauthorized
+  });
   const selectedLinkLabelsAvailable = Boolean(!isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey
     && ['owner', 'editor'].includes(accessRole) && selectedLinkCaptionTargets.length > 0);
   const linkCaptionScopeKey = `${itemPresentationActorIdentity || ''}\u0000${coordinatorBoardKey}`;
@@ -3681,9 +3700,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           onCommentSelectedLink={handleCommentSelectedLink}
           hasSelectedLinkLabels={selectedLinkLabelsAvailable}
           linkLabelCatalog={linkLabelCatalog.labels}
-          linkLabelScopeKey={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${selectedLinkCaptionSelectionKey}`}
+          linkLabelScopeKey={linkLabelScopeKey}
           selectedLinkLabelStates={selectedLinkLabelStates}
           linkLabelError={linkLabelCatalog.error}
+          linkLabelSuggestionGroups={linkLabelSuggestions.groups}
+          linkLabelSuggestionsLoading={linkLabelSuggestions.loading}
+          linkLabelSuggestionsError={linkLabelSuggestions.error}
+          onRetryLinkLabelSuggestions={linkLabelSuggestions.retry}
+          onLinkLabelPickerOpenChange={setLinkLabelPickerOpen}
           onToggleLinkLabel={handleToggleLinkLabel}
           onSubmitLinkLabel={handleSubmitLinkLabel}
           onRenameLinkLabel={handleRenameLinkLabel}

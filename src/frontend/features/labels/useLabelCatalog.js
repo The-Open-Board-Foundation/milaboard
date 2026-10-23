@@ -3,7 +3,7 @@ import { api } from '../../lib/api.js';
 
 export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWrite, onUnauthorized }) {
   const scopeKey = `${actorId || ''}\u0000${boardKey || ''}\u0000${boardId || ''}\u0000${boardLoaded ? 'loaded' : 'loading'}`;
-  const [state, setState] = useState({ scopeKey: '', labels: [], error: '' });
+  const [state, setState] = useState({ scopeKey: '', labels: [], error: '', loading: false });
   const requestRef = useRef(0);
   const currentScopeRef = useRef(scopeKey);
   const controllerRef = useRef(null);
@@ -13,22 +13,23 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
   const refresh = useCallback(async () => {
     if (!mountedRef.current || currentScopeRef.current !== scopeKey) return [];
     if (!actorId || !boardId || !boardLoaded) {
-      setState({ scopeKey, labels: [], error: '' });
+      setState({ scopeKey, labels: [], error: '', loading: false });
       return [];
     }
     const requestId = ++requestRef.current;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
+    setState(current => ({ scopeKey, labels: current.scopeKey === scopeKey ? current.labels : [], error: '', loading: true }));
     try {
       const result = await api.get(`/api/labels?boardId=${encodeURIComponent(boardId)}`, { signal: controller.signal, cache: 'no-store' });
       if (!mountedRef.current || requestId !== requestRef.current || currentScopeRef.current !== scopeKey || !Array.isArray(result?.labels)) return [];
-      setState({ scopeKey, labels: result.labels, error: '' });
+      setState({ scopeKey, labels: result.labels, error: '', loading: false });
       return result.labels;
     } catch (error) {
       if (!mountedRef.current || requestId !== requestRef.current || currentScopeRef.current !== scopeKey || error.status === 0 && controller.signal.aborted) return [];
       if (error.status === 401) onUnauthorized?.();
-      setState({ scopeKey, labels: [], error: error.message || 'Could not load labels.' });
+      setState({ scopeKey, labels: [], error: error.message || 'Could not load labels.', loading: false });
       return [];
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
@@ -57,11 +58,11 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
       try {
         const result = await api.get(`/api/labels?boardId=${encodeURIComponent(boardId)}`, { signal: controller.signal, cache: 'no-store' });
         if (!mountedRef.current || requestId !== requestRef.current || currentScopeRef.current !== scopeKey || !Array.isArray(result?.labels)) return;
-        setState({ scopeKey, labels: result.labels, error: '' });
+        setState({ scopeKey, labels: result.labels, error: '', loading: false });
       } catch (error) {
         if (!mountedRef.current || controller.signal.aborted || requestId !== requestRef.current || currentScopeRef.current !== scopeKey) return;
         if (error.status === 401) onUnauthorized?.();
-        setState({ scopeKey, labels: [], error: error.message || 'Could not load labels.' });
+        setState({ scopeKey, labels: [], error: error.message || 'Could not load labels.', loading: false });
       } finally {
         if (controllerRef.current === controller) controllerRef.current = null;
       }
@@ -101,6 +102,7 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
   return {
     labels: state.scopeKey === scopeKey ? state.labels : [],
     error: state.scopeKey === scopeKey ? state.error : '',
+    loading: Boolean(actorId && boardId && boardLoaded && (state.scopeKey !== scopeKey || state.loading)),
     refresh,
     create,
     rename,
