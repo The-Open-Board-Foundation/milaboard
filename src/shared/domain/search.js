@@ -5,6 +5,7 @@ import { getNoteText } from './noteContent.js';
 import { getCommentText } from './commentContent.js';
 import { getTableText } from './tableContent.js';
 import { getLinkCaptionText } from './linkContent.js';
+import { collectLinkLabelIds, isValidLabelId } from './linkLabels.js';
 
 const SEARCHABLE_TYPES = new Set(['note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color']);
 export const MAX_SEARCH_QUERY_LENGTH = 256;
@@ -72,7 +73,8 @@ export function collectSearchDocuments(items, { attachments } = {}) {
       section,
       type: item.type,
       label: documentLabel(item, attachments),
-      text: documentText(item, attachments)
+      text: documentText(item, attachments),
+      labelIds: item.type === 'link' ? [...collectLinkLabelIds([item])].filter(isValidLabelId) : []
     });
   };
 

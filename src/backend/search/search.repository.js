@@ -2,7 +2,7 @@ import { collectSearchDocuments, normalizeSearchText } from '../../shared/domain
 import { collectFileItemIds } from '../../shared/domain/attachmentReferences.js';
 import { getBoardAttachmentMetadata } from '../files/attachment.service.js';
 
-export const SEARCH_PROJECTION_VERSION = 8;
+export const SEARCH_PROJECTION_VERSION = 9;
 const parseItem = row => ({
   id: row.id,
   type: row.type,
@@ -30,7 +30,7 @@ export function projectBoardSearchDocuments(db, boardId, items) {
     // Keep labels as display metadata. Only user-authored searchable text is
     // indexed, so generated fallback labels cannot create false matches.
     const searchText = normalizeSearchText(text);
-    if (!searchText.trim()) continue;
+    if (!searchText.trim() && !(document.labelIds?.length > 0)) continue;
     const key = `${document.itemId}\0${document.containerId || ''}`;
     seen.add(key);
     const old = previous.get(key);

@@ -27,7 +27,7 @@ import { createCloneManifest } from './boards/board-clone.service.js';
 import { getOwnerBoardTrash, getPersonalTrash, getSharedBoardTrash, getTrashItemPreview } from './boards/trash.service.js';
 import { emptyTrash, getTrashPurgePlan } from './boards/trash-purge.service.js';
 import { startTrashRetention } from './boards/trash-retention.js';
-import { getBoardLinkMetadata, searchBoardLinkCandidates, searchBoardMatches, searchPeople, searchWorkspace } from './search/search.service.js';
+import { getBoardLinkMetadata, getLabelUsage, searchBoardLinkCandidates, searchBoardMatches, searchPeople, searchWorkspace } from './search/search.service.js';
 import { getMentionCandidates } from './boards/mention-candidates.service.js';
 import { createLabel, deleteLabel, listLabels, updateLabel } from './labels/label-catalog.service.js';
 import { getSyncedNoteLocations } from './boards/synced-note-locations.service.js';
@@ -260,6 +260,8 @@ Bun.serve({
     if (url.pathname === '/api/search' && request.method === 'GET') {
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
+      const labelScoped = url.searchParams.has('labelId');
+      if (labelScoped && !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
       try {
         const result = searchWorkspace(user.user_id, {
           q: url.searchParams.get('q') ?? '',
@@ -267,11 +269,13 @@ Bun.serve({
           limit: url.searchParams.get('limit') ?? undefined,
           cursor: url.searchParams.get('cursor') ?? undefined,
           sharedWith: url.searchParams.get('sharedWith') ?? undefined,
-          currentBoardId: url.searchParams.get('currentBoardId') ?? undefined
+          currentBoardId: url.searchParams.get('currentBoardId') ?? undefined,
+          labelId: url.searchParams.get('labelId') ?? undefined
         });
-        return json(result);
+        if (labelScoped && !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+        return json(result, 200, labelScoped ? { 'Cache-Control': 'no-store' } : undefined);
       } catch (error) {
-        if (error?.status) return json({ error: error.message }, error.status);
+        if (error?.status) return json({ error: error.message }, error.status, labelScoped ? { 'Cache-Control': 'no-store' } : undefined);
         throw error;
       }
     }
@@ -307,16 +311,21 @@ Bun.serve({
     if (url.pathname === '/api/search/matches' && request.method === 'GET') {
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
+      const labelScoped = url.searchParams.has('labelId');
+      if (labelScoped && !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
       try {
-        return json(searchBoardMatches(user.user_id, {
+        const result = searchBoardMatches(user.user_id, {
           boardId: url.searchParams.get('boardId'),
           q: url.searchParams.get('q') ?? '',
           limit: url.searchParams.get('limit') ?? undefined,
           cursor: url.searchParams.get('cursor') ?? undefined,
-          sharedWith: url.searchParams.get('sharedWith') ?? undefined
-        }));
+          sharedWith: url.searchParams.get('sharedWith') ?? undefined,
+          labelId: url.searchParams.get('labelId') ?? undefined
+        });
+        if (labelScoped && !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+        return json(result, 200, labelScoped ? { 'Cache-Control': 'no-store' } : undefined);
       } catch (error) {
-        if (error?.status) return json({ error: error.message }, error.status);
+        if (error?.status) return json({ error: error.message }, error.status, labelScoped ? { 'Cache-Control': 'no-store' } : undefined);
         throw error;
       }
     }
@@ -560,6 +569,23 @@ Bun.serve({
         return json(result, 201, { 'Cache-Control': 'no-store' });
       } catch (error) {
         if (error?.status) return json({ error: error.message }, error.status);
+        throw error;
+      }
+    }
+
+    const labelUsageMatch = url.pathname.match(/^\/api\/labels\/([^/]+)\/usage$/);
+    if (labelUsageMatch && request.method === 'GET') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      const labelId = safeDecodeURIComponent(labelUsageMatch[1]);
+      if (labelId === null) return json({ error: 'Label ID encoding is invalid.' }, 400);
+      try {
+        const result = getLabelUsage(user.user_id, labelId);
+        if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401, { 'Cache-Control': 'no-store' });
+        return json(result, 200, { 'Cache-Control': 'no-store' });
+      } catch (error) {
+        if (error?.status) return json({ error: error.message }, error.status, { 'Cache-Control': 'no-store' });
         throw error;
       }
     }
