@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">
+
+<pdf2xml producer="poppler" version="25.03.0">
+<page number="1" position="absolute" top="0" left="0" height="1262" width="893">
+	<fontspec id="0" size="14" family="AAAAAA+InterVariable" color="#323b4a"/>
+<text top="86" left="85" width="8" height="18" font="0">E</text>
+<text top="86" left="93" width="99" height="18" font="0">xport body alpha</text>
+<text top="115" left="85" width="8" height="18" font="0">E</text>
+<text top="115" left="93" width="93" height="18" font="0">xport body beta</text>
+</page>
+</pdf2xml>
