@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, Plus, Search, Tag, X } from 'lucide-react';
 import { getNoteForegroundColor } from '../../../shared/domain/itemColor.js';
 import { getDefaultLabelColor } from './labelDefaultColor.js';
+import { useLinkLabelContext } from './LabelContext.js';
 import LabelRowActions from './LabelRowActions.jsx';
 
 const cleanSearch = value => value.trim().toLowerCase();
@@ -30,6 +31,7 @@ export default function LinkLabelsControl({
   usageScopeKey = '',
   onSearchLabel
 }) {
+  const { getLabelColor } = useLinkLabelContext();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [position, setPosition] = useState(null);
@@ -174,14 +176,15 @@ export default function LinkLabelsControl({
     const readOnly = disabled || label.readOnly === true;
     const selection = selectedLabelStates[label.id];
     const editing = editingId === label.id && !readOnly;
+    const displayColor = getLabelColor?.(label) || label.color;
     return <div key={label.id} className="flex items-center gap-1 rounded px-1 py-1 hover:bg-black/5">
       {editing
         ? <input autoFocus value={draftName} maxLength={30} readOnly={busyId === label.id} aria-label="Rename label" className="min-w-0 flex-1 rounded px-2 py-1 text-sm outline outline-1 outline-black/20 read-only:opacity-75" onFocus={event => event.currentTarget.select()} onChange={event => { if (renameCommitRef.current?.id === label.id) return; renameSessionRef.current = { label, value: event.target.value }; setDraftName(event.target.value); }} onBlur={() => { void commitRename(label); }} onKeyDown={event => { event.stopPropagation(); if (renameCommitRef.current?.id === label.id) return; if (event.key === 'Enter') { event.preventDefault(); void commitRename(label); } if (event.key === 'Escape') { event.preventDefault(); renameSessionRef.current = null; setEditingId(null); } }} onClick={stopEvent} onDoubleClick={stopEvent} />
         : <button type="button" disabled={readOnly || busyId === label.id} aria-pressed={selection === 'all'} aria-label={`${selection === 'all' ? 'Remove' : 'Add'} ${label.name}`} className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left disabled:cursor-default" onClick={() => toggleLabel(label)} onDoubleClick={event => { event.preventDefault(); event.stopPropagation(); beginRename(label); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === 'F2') { event.preventDefault(); event.stopPropagation(); beginRename(label); } }}>
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border" style={{ borderColor: label.color, backgroundColor: selection === 'all' ? label.color : 'transparent', color: getNoteForegroundColor(label.color) || '#ffffff' }}>
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border" style={{ borderColor: displayColor, backgroundColor: selection === 'all' ? displayColor : 'transparent', color: getNoteForegroundColor(displayColor) || '#ffffff' }}>
             {selection === 'all' ? <Check size={12} aria-hidden="true" /> : selection === 'some' ? <span className="h-0.5 w-2 bg-current" /> : null}
           </span>
-          <span className="min-w-0 flex-1 truncate rounded-full px-2 py-1 text-sm" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }}>{label.name}</span>
+          <span className="min-w-0 flex-1 truncate rounded-full px-2 py-1 text-sm" style={{ backgroundColor: displayColor, color: getNoteForegroundColor(displayColor) || '#ffffff' }}>{label.name}</span>
         </button>}
       {!readOnly && !editing && <LabelRowActions
         label={label}

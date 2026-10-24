@@ -3,7 +3,7 @@ import { getNoteForegroundColor } from '../../../shared/domain/itemColor.js';
 import { useLinkLabelContext } from './LabelContext.js';
 
 export default function LinkLabelChips({ item, className = '', searchEnabled = true }) {
-  const { labels, canEdit, renameLabel, searchContext: contextSearch } = useLinkLabelContext();
+  const { labels, canEdit, renameLabel, searchContext: contextSearch, getLabelColor } = useLinkLabelContext();
   const searchContext = searchEnabled ? contextSearch : null;
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState('');
@@ -61,8 +61,9 @@ export default function LinkLabelChips({ item, className = '', searchEnabled = t
       const searchMatch = isSearchMatch(label);
       const searchClass = searchMatch ? ' mila-link-label-chip-search-match' : '';
       const searchAttribute = searchMatch ? 'true' : undefined;
+      const displayColor = getLabelColor?.(label) || label.color;
       return editingId === label.id && canEdit && label.readOnly !== true
-      ? <input key={label.id} autoFocus aria-label={`Rename ${label.name}`} data-search-highlight={searchAttribute} className={`mila-link-label-chip mila-link-label-chip-edit${searchClass}`} style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }} value={draft} maxLength={30}
+      ? <input key={label.id} autoFocus aria-label={`Rename ${label.name}`} data-search-highlight={searchAttribute} className={`mila-link-label-chip mila-link-label-chip-edit${searchClass}`} style={{ backgroundColor: displayColor, color: getNoteForegroundColor(displayColor) || '#ffffff' }} value={draft} maxLength={30}
         onChange={event => setDraft(event.target.value)}
         onBlur={() => { if (cancelRef.current) { cancelRef.current = false; return; } void finishEdit(label, true, editingSession); }}
         onKeyDown={event => {
@@ -73,8 +74,8 @@ export default function LinkLabelChips({ item, className = '', searchEnabled = t
         }}
       />
         : canEdit && label.readOnly !== true
-        ? <button key={label.id} type="button" data-search-highlight={searchAttribute} className={`mila-link-label-chip${searchClass}`} aria-label={`Rename label ${label.name}`} title="Rename label" style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }} onClick={() => startEdit(label)}>{label.name}</button>
-        : <span key={label.id} data-search-highlight={searchAttribute} className={`mila-link-label-chip${searchClass}`} style={{ backgroundColor: label.color, color: getNoteForegroundColor(label.color) || '#ffffff' }}>{label.name}</span>;
+        ? <button key={label.id} type="button" data-search-highlight={searchAttribute} className={`mila-link-label-chip${searchClass}`} aria-label={`Rename label ${label.name}`} title="Rename label" style={{ backgroundColor: displayColor, color: getNoteForegroundColor(displayColor) || '#ffffff' }} onClick={() => startEdit(label)}>{label.name}</button>
+        : <span key={label.id} data-search-highlight={searchAttribute} className={`mila-link-label-chip${searchClass}`} style={{ backgroundColor: displayColor, color: getNoteForegroundColor(displayColor) || '#ffffff' }}>{label.name}</span>;
     })}
     {error && <span className="mila-link-label-error" role="alert">{error}</span>}
   </div>;

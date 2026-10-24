@@ -7,39 +7,67 @@ import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../component
 import { usePopupPosition } from '../../hooks/usePopupPosition.js';
 import { api } from '../../lib/api.js';
 import { isValidLabelId } from '../../../shared/domain/linkLabels.js';
+import { useLinkLabelContext } from './LabelContext.js';
 
 const LABEL_COLORS = [{ name: 'White', value: '#ffffff' }, ...ITEM_ACCENT_PRESETS];
 
 export default function LabelRowActions({ label, open, disabled = false, busy = false, onOpenChange, onRename, onRecolor, onDelete, onSearchLabel, usageScopeKey = '', popupRef, colorDraftCommitRef }) {
+  const { createColorPreviewToken, updateColorPreview, clearColorPreview, getLabelColor } = useLinkLabelContext();
   const triggerRef = useRef(null);
   const colorCommitRef = useRef(false);
   const colorCommitPromiseRef = useRef(null);
+  const actionContinuationRef = useRef(null);
   const deleteCommitRef = useRef(false);
   const searchCommitRef = useRef(false);
   const onOpenChangeRef = useRef(onOpenChange);
   const onSearchLabelRef = useRef(onSearchLabel);
+  const labelRef = useRef(label);
+  const canonicalColorRef = useRef(label.color?.toLowerCase());
+  const propColorRef = useRef(label.color?.toLowerCase());
   const actionSessionRef = useRef(0);
   const customColorDraftRef = useRef(null);
   const commitCustomColorRef = useRef(null);
   const registeredDraftCommitRef = useRef(null);
+  const previewTokenRef = useRef(null);
   const colorTriggerRef = useRef(null);
   const deleteTriggerRef = useRef(null);
   const [page, setPage] = useState('actions');
   const [customColorDraft, setCustomColorDraft] = useState(null);
+  const [customColorCommitPending, setCustomColorCommitPending] = useState(false);
   const [usageState, setUsageState] = useState(null);
   const usageRequestRef = useRef(0);
   const usageIdentity = `${usageScopeKey}\u0000${label.id}`;
   const currentUsageState = open && usageState?.identity === usageIdentity ? usageState : null;
+  const clearPreviewToken = useCallback(token => {
+    if (!token) return;
+    clearColorPreview?.(token);
+    if (previewTokenRef.current === token) previewTokenRef.current = null;
+  }, [clearColorPreview]);
+  const clearOwnedPreview = useCallback(() => clearPreviewToken(previewTokenRef.current), [clearPreviewToken]);
+  const publishColorPreview = useCallback(color => {
+    if (!previewTokenRef.current) previewTokenRef.current = createColorPreviewToken?.(label.id) || null;
+    if (previewTokenRef.current) updateColorPreview?.(previewTokenRef.current, color);
+  }, [createColorPreviewToken, label.id, updateColorPreview]);
+  const displayedColor = getLabelColor?.(label) || label.color;
 
   useEffect(() => { onOpenChangeRef.current = onOpenChange; }, [onOpenChange]);
   useEffect(() => { onSearchLabelRef.current = onSearchLabel; }, [onSearchLabel]);
   useLayoutEffect(() => {
+    labelRef.current = label;
+    const propColor = label.color?.toLowerCase();
+    if (propColorRef.current !== propColor) {
+      propColorRef.current = propColor;
+      canonicalColorRef.current = propColor;
+    }
+  }, [label]);
+  useLayoutEffect(() => {
     const session = actionSessionRef.current + 1;
     actionSessionRef.current = session;
     return () => {
+      clearOwnedPreview();
       if (actionSessionRef.current === session) actionSessionRef.current += 1;
     };
-  }, [open, usageIdentity]);
+  }, [clearOwnedPreview, open, usageIdentity]);
   useEffect(() => {
     const requestId = ++usageRequestRef.current;
     if (!open || !usageScopeKey || !isValidLabelId(label.id)) return undefined;
@@ -79,49 +107,122 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
     if (colorCommitPromiseRef.current) return colorCommitPromiseRef.current;
     const color = customColorDraftRef.current?.toLowerCase();
     if (!color) return true;
-    if (!/^#[\da-f]{6}$/i.test(color) || color === label.color?.toLowerCase()) {
+    const actionSession = actionSessionRef.current;
+    const previewToken = previewTokenRef.current;
+    const registeredDraftCommit = registeredDraftCommitRef.current;
+    if (!/^#[\da-f]{6}$/i.test(color) || color === canonicalColorRef.current) {
       customColorDraftRef.current = null;
-      colorDraftCommitRef.current = null;
-      registeredDraftCommitRef.current = null;
-      setCustomColorDraft(null);
+      clearPreviewToken(previewToken);
+      if (actionSessionRef.current === actionSession) {
+        if (colorDraftCommitRef.current === registeredDraftCommit) colorDraftCommitRef.current = null;
+        if (registeredDraftCommitRef.current === registeredDraftCommit) registeredDraftCommitRef.current = null;
+        setCustomColorDraft(null);
+      }
       return true;
     }
     colorCommitRef.current = true;
+    setCustomColorCommitPending(true);
     let promise;
-    promise = Promise.resolve().then(() => onRecolor?.(label, color)).then(result => {
+    promise = Promise.resolve().then(() => onRecolor?.(labelRef.current, color)).then(result => {
       if (result === false) return false;
-      customColorDraftRef.current = null;
-      if (colorDraftCommitRef.current === registeredDraftCommitRef.current) colorDraftCommitRef.current = null;
-      registeredDraftCommitRef.current = null;
-      setCustomColorDraft(null);
+      canonicalColorRef.current = color;
+      const ownsPreview = previewTokenRef.current === previewToken;
+      clearPreviewToken(previewToken);
+      if (actionSessionRef.current === actionSession && ownsPreview) {
+        customColorDraftRef.current = null;
+        if (colorDraftCommitRef.current === registeredDraftCommit) colorDraftCommitRef.current = null;
+        if (registeredDraftCommitRef.current === registeredDraftCommit) registeredDraftCommitRef.current = null;
+        setCustomColorDraft(null);
+      }
       return true;
     }).finally(() => {
       colorCommitRef.current = false;
+      setCustomColorCommitPending(false);
       if (colorCommitPromiseRef.current === promise) colorCommitPromiseRef.current = null;
     });
     colorCommitPromiseRef.current = promise;
     return promise;
-  }, [colorDraftCommitRef, label, onRecolor]);
+  }, [clearPreviewToken, colorDraftCommitRef, onRecolor]);
 
   useEffect(() => { commitCustomColorRef.current = commitCustomColor; }, [commitCustomColor]);
 
+  const runAfterColorCommit = action => {
+    const actionSession = actionSessionRef.current;
+    if (actionContinuationRef.current?.session === actionSession) return actionContinuationRef.current.promise;
+    const hasDraftOrPending = Boolean(customColorDraftRef.current || colorCommitPromiseRef.current);
+    if (disabled || busy && !hasDraftOrPending) return Promise.resolve(false);
+    const committed = page === 'color' && hasDraftOrPending ? commitCustomColor() : Promise.resolve(true);
+    let promise;
+    promise = Promise.resolve(committed).then(succeeded => {
+      if (!succeeded || actionSessionRef.current !== actionSession) return false;
+      return action();
+    }).finally(() => {
+      if (actionContinuationRef.current?.promise === promise) actionContinuationRef.current = null;
+    });
+    actionContinuationRef.current = { session: actionSession, promise };
+    return promise;
+  };
+
   useEffect(() => {
     if (!open) return undefined;
-    const onPointerDown = event => {
-      if (popupRef.current?.contains(event.target)) return;
-      if (page === 'color' && customColorDraftRef.current) {
+    const actionSession = actionSessionRef.current;
+    const hasPendingColor = () => Boolean(customColorDraftRef.current || colorCommitPromiseRef.current);
+    const isOutsideActionPopup = event => !popupRef.current?.contains(event.target);
+    const closeAfterCommit = async restoreFocus => {
+      const committed = await commitCustomColor();
+      if (committed && actionSessionRef.current === actionSession) {
+        onOpenChangeRef.current?.(false);
+        if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+      }
+    };
+    const onPointerOrMouseDown = event => {
+      if (event.defaultPrevented) return;
+      const outside = isOutsideActionPopup(event);
+      if (!hasPendingColor()) {
+        if (colorCommitRef.current && outside) {
+          event.preventDefault();
+          event.stopPropagation();
+        } else if (outside && !triggerRef.current?.contains(event.target)) {
+          onOpenChangeRef.current?.(false);
+        }
+        return;
+      }
+      if (outside && !triggerRef.current?.contains(event.target)) {
+        event.preventDefault();
+        event.stopPropagation();
+        void closeAfterCommit(false);
+      } else {
+        void commitCustomColor();
+      }
+    };
+    const onKeyDown = event => {
+      if (!hasPendingColor()) return;
+      if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
         void commitCustomColor().then(committed => {
-          if (committed) onOpenChangeRef.current?.(false);
+          if (!committed || actionSessionRef.current !== actionSession) return;
+          setPage('actions');
+          requestAnimationFrame(() => colorTriggerRef.current?.focus({ preventScroll: true }));
         });
         return;
       }
-      if (triggerRef.current?.contains(event.target)) return;
-      onOpenChangeRef.current?.(false);
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        event.stopPropagation();
+        void closeAfterCommit(true);
+        return;
+      }
+      void commitCustomColor();
     };
-    document.addEventListener('pointerdown', onPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointerdown', onPointerOrMouseDown, true);
+    document.addEventListener('mousedown', onPointerOrMouseDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerOrMouseDown, true);
+      document.removeEventListener('mousedown', onPointerOrMouseDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
   }, [commitCustomColor, label.id, open, page, popupRef]);
 
   useEffect(() => () => {
@@ -129,51 +230,50 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
   }, [colorDraftCommitRef]);
 
   const chooseColor = async color => {
-    if (colorCommitRef.current || color.toLowerCase() === label.color?.toLowerCase()) return;
+    if (colorCommitRef.current) return;
+    if (color.toLowerCase() === canonicalColorRef.current && !customColorDraftRef.current) return;
+    customColorDraftRef.current = null;
+    colorDraftCommitRef.current = null;
+    registeredDraftCommitRef.current = null;
+    setCustomColorDraft(null);
+    publishColorPreview(color);
+    const previewToken = previewTokenRef.current;
+    const actionSession = actionSessionRef.current;
     colorCommitRef.current = true;
     try {
-      const result = await runAndKeepOpen(() => onRecolor?.(label, color));
+      const result = await runAndKeepOpen(() => onRecolor?.(labelRef.current, color));
       if (result) {
-        customColorDraftRef.current = null;
-        colorDraftCommitRef.current = null;
-        registeredDraftCommitRef.current = null;
-        setCustomColorDraft(null);
-      }
-    }
-    finally { colorCommitRef.current = false; }
-  };
-  const searchLabel = async () => {
-    if (disabled || busy || searchCommitRef.current) return;
-    const actionSession = actionSessionRef.current;
-    searchCommitRef.current = true;
-    try {
-      const committed = page === 'color' && customColorDraftRef.current
-        ? await commitCustomColor()
-        : true;
-      if (!committed || actionSessionRef.current !== actionSession) return;
-      close();
-      onSearchLabelRef.current?.(label);
-    } finally {
-      searchCommitRef.current = false;
-    }
-  };
-  const handleKeyDown = event => {
-    if (page === 'color' && colorCommitRef.current && event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-    handleContextMenuKeyDown(event, event.currentTarget, {
-    onClose: () => close(),
-    onEscape: () => {
-      if (page !== 'actions') {
-        const focusTarget = page === 'color' ? colorTriggerRef.current : deleteTriggerRef.current;
-        if (page === 'color') {
+        canonicalColorRef.current = color.toLowerCase();
+        const ownsPreview = previewTokenRef.current === previewToken;
+        clearPreviewToken(previewToken);
+        if (actionSessionRef.current === actionSession && ownsPreview) {
           customColorDraftRef.current = null;
           colorDraftCommitRef.current = null;
           registeredDraftCommitRef.current = null;
           setCustomColorDraft(null);
         }
+      }
+    }
+    finally { colorCommitRef.current = false; }
+  };
+  const searchLabel = async () => {
+    if (searchCommitRef.current) return;
+    searchCommitRef.current = true;
+    try {
+      await runAfterColorCommit(() => {
+        close();
+        onSearchLabelRef.current?.(labelRef.current);
+      });
+    } finally {
+      searchCommitRef.current = false;
+    }
+  };
+  const handleKeyDown = event => {
+    handleContextMenuKeyDown(event, event.currentTarget, {
+    onClose: () => close(),
+    onEscape: () => {
+      if (page !== 'actions') {
+        const focusTarget = page === 'color' ? colorTriggerRef.current : deleteTriggerRef.current;
         setPage('actions');
         requestAnimationFrame(() => focusTarget?.focus({ preventScroll: true }));
       } else close(true);
@@ -181,6 +281,7 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
     onTab: () => close(true)
     });
   };
+  const menuBusy = busy && !customColorCommitPending;
 
   return <>
     <button
@@ -193,41 +294,55 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
       className="shrink-0 rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
       style={{ color: 'var(--mila-menu-text)' }}
       onPointerDown={event => event.stopPropagation()}
-      onClick={event => { event.stopPropagation(); if (!open) { setPage('actions'); customColorDraftRef.current = null; colorDraftCommitRef.current = null; registeredDraftCommitRef.current = null; setCustomColorDraft(null); setUsageState(null); } onOpenChange?.(!open); }}
+      onClick={event => {
+        event.stopPropagation();
+        if (!open) {
+          setPage('actions');
+          customColorDraftRef.current = null;
+          clearOwnedPreview();
+          colorDraftCommitRef.current = null;
+          registeredDraftCommitRef.current = null;
+          setCustomColorDraft(null);
+          setUsageState(null);
+          onOpenChange?.(true);
+          return;
+        }
+        void runAfterColorCommit(() => onOpenChangeRef.current?.(false));
+      }}
     ><MoreHorizontal size={16} aria-hidden="true" /></button>
     {open && typeof document !== 'undefined' && createPortal(
       <div ref={popupRef} data-label-row-actions className="fixed z-[130] flex flex-wrap items-start gap-1 overflow-y-auto" style={{ minWidth: 'calc(208px * var(--mila-ui-scale))', maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)' }} onPointerDown={event => event.stopPropagation()}>
         <ContextMenuSurface data-label-action-page="actions" className="w-[calc(208px*var(--mila-ui-scale))] shrink-0" aria-label={`${label.name} actions`} onKeyDown={handleKeyDown}>
-          <ContextMenuRow disabled={disabled || busy} onClick={() => { onOpenChange?.(false); onRename?.(label); }}><Pencil size={14} />Rename</ContextMenuRow>
-          <ContextMenuRow ref={colorTriggerRef} disabled={disabled || busy} aria-haspopup="menu" aria-expanded={page === 'color'} onClick={() => setPage(page === 'color' ? 'actions' : 'color')}><Palette size={14} />Change color<ChevronRight size={14} className="ml-auto" /></ContextMenuRow>
-          <ContextMenuRow ref={deleteTriggerRef} disabled={disabled || busy} aria-haspopup="menu" aria-expanded={page === 'delete'} className="text-red-600" onClick={() => setPage(page === 'delete' ? 'actions' : 'delete')}><Trash2 size={14} />Delete<ChevronRight size={14} className="ml-auto" /></ContextMenuRow>
+          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => { close(); onRename?.(labelRef.current); }); }}><Pencil size={14} />Rename</ContextMenuRow>
+          <ContextMenuRow ref={colorTriggerRef} disabled={disabled || menuBusy} aria-haspopup="menu" aria-expanded={page === 'color'} onClick={() => { void runAfterColorCommit(() => setPage(page === 'color' ? 'actions' : 'color')); }}><Palette size={14} />Change color<ChevronRight size={14} className="ml-auto" /></ContextMenuRow>
+          <ContextMenuRow ref={deleteTriggerRef} disabled={disabled || menuBusy} aria-haspopup="menu" aria-expanded={page === 'delete'} className="text-red-600" onClick={() => { void runAfterColorCommit(() => setPage(page === 'delete' ? 'actions' : 'delete')); }}><Trash2 size={14} />Delete<ChevronRight size={14} className="ml-auto" /></ContextMenuRow>
           <ContextMenuDivider margin={4} />
           <div className="px-3 py-2 text-xs">
             <p role={usageState?.error ? 'alert' : 'status'} aria-live="polite" className={usageState?.error ? 'text-red-600' : 'opacity-70'}>
               {!usageScopeKey ? '' : currentUsageState?.loading || !currentUsageState ? 'Loading usage…' : currentUsageState.error || (currentUsageState.count != null ? `Used on ${currentUsageState.count} items` : '')}
             </p>
-            <button type="button" disabled={disabled || busy} className="mt-1 underline underline-offset-2 disabled:opacity-50" onClick={searchLabel}>Search this label</button>
+            <button type="button" disabled={disabled || menuBusy} className="mt-1 underline underline-offset-2 disabled:opacity-50" onClick={searchLabel}>Search this label</button>
           </div>
         </ContextMenuSurface>
-        {page === 'color' && <ContextMenuSurface data-label-action-page="color" className="w-[calc(208px*var(--mila-ui-scale))] shrink-0" aria-label={`${label.name} color`} onKeyDown={handleKeyDown}>
-          <ContextMenuRow onClick={() => setPage('actions')}><ArrowLeft size={14} />Change color</ContextMenuRow>
+      {page === 'color' && <ContextMenuSurface data-label-action-page="color" className="w-[calc(208px*var(--mila-ui-scale))] shrink-0" aria-label={`${label.name} color`} onKeyDown={handleKeyDown}>
+          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}><ArrowLeft size={14} />Change color</ContextMenuRow>
           <ContextMenuDivider margin={4} />
           <div className="grid grid-cols-4 gap-2 px-2 py-2" aria-label="Label colors">
             {LABEL_COLORS.map(color => <button key={color.name} type="button" aria-label={color.name} title={color.name}
-              aria-pressed={label.color?.toLowerCase() === color.value.toLowerCase()}
+              aria-pressed={displayedColor?.toLowerCase() === color.value.toLowerCase()}
               className="relative h-6 w-6 rounded-full border focus-visible:outline focus-visible:outline-2"
               style={{ backgroundColor: color.value, borderColor: 'var(--mila-ctx-border)' }}
-              disabled={disabled || busy}
-              onClick={() => chooseColor(color.value)}>
-              {label.color?.toLowerCase() === color.value.toLowerCase() && <Check size={13} className="absolute inset-0 m-auto" style={{ color: color.value.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
+              disabled={disabled || menuBusy}
+              onClick={() => { void runAfterColorCommit(() => chooseColor(color.value)); }}>
+              {displayedColor?.toLowerCase() === color.value.toLowerCase() && <Check size={13} className="absolute inset-0 m-auto" style={{ color: color.value.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
             </button>)}
           </div>
           <ContextMenuDivider margin={4} />
           <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs">
-            <span className="relative h-5 w-5 shrink-0 rounded-full border" style={{ backgroundColor: customColorDraft || label.color, borderColor: 'var(--mila-ctx-border)' }}>
+            <span className="relative h-5 w-5 shrink-0 rounded-full border" style={{ backgroundColor: customColorDraft || displayedColor, borderColor: 'var(--mila-ctx-border)' }}>
               <input key={`${label.id}:${label.color}`} type="color" aria-label="Choose custom label color" defaultValue={label.color || '#ffffff'} disabled={disabled || busy}
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                onChange={event => {
+                onInput={event => {
                   if (colorCommitRef.current) {
                     event.currentTarget.value = customColorDraftRef.current || label.color || '#ffffff';
                     return;
@@ -236,35 +351,27 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
                   registeredDraftCommitRef.current = commitCustomColorRef.current;
                   colorDraftCommitRef.current = commitCustomColorRef.current;
                   setCustomColorDraft(event.currentTarget.value);
+                  publishColorPreview(event.currentTarget.value);
                 }}
-                onKeyDown={event => {
-                  if (event.key !== 'Escape') return;
-                  if (colorCommitRef.current) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    return;
-                  }
-                  customColorDraftRef.current = null;
-                  colorDraftCommitRef.current = null;
-                  registeredDraftCommitRef.current = null;
-                  setCustomColorDraft(null);
-                }}
+                onChange={() => {}}
                 onBlur={() => { void commitCustomColor(); }} />
             </span>
             <span>Custom color…</span>
           </label>
         </ContextMenuSurface>}
         {page === 'delete' && <ContextMenuSurface data-label-action-page="delete" className="w-[calc(224px*var(--mila-ui-scale))] shrink-0" aria-label={`Delete ${label.name}`} onKeyDown={handleKeyDown}>
-          <ContextMenuRow onClick={() => setPage('actions')}><ArrowLeft size={14} />Delete label</ContextMenuRow>
+          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}><ArrowLeft size={14} />Delete label</ContextMenuRow>
           <ContextMenuDivider margin={4} />
           <p className="px-3 py-2 text-center text-xs">Delete this label?</p>
           <div className="flex gap-2 px-2 pb-2">
-            <button type="button" disabled={busy} className="mila-context-menu-row flex-1 rounded px-2 text-sm" onClick={() => setPage('actions')}>Cancel</button>
-            <button type="button" disabled={disabled || busy} className="mila-context-menu-row flex-1 rounded px-2 text-sm text-red-600" onClick={async () => {
-              if (deleteCommitRef.current) return;
-              deleteCommitRef.current = true;
-              try { const succeeded = await runAndKeepOpen(() => onDelete?.(label)); if (succeeded) close(true); }
-              finally { deleteCommitRef.current = false; }
+            <button type="button" disabled={menuBusy} className="mila-context-menu-row flex-1 rounded px-2 text-sm" onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}>Cancel</button>
+            <button type="button" disabled={disabled || menuBusy} className="mila-context-menu-row flex-1 rounded px-2 text-sm text-red-600" onClick={() => {
+              void runAfterColorCommit(async () => {
+                if (deleteCommitRef.current) return;
+                deleteCommitRef.current = true;
+                try { const succeeded = await runAndKeepOpen(() => onDelete?.(labelRef.current)); if (succeeded) close(true); }
+                finally { deleteCommitRef.current = false; }
+              });
             }}>Delete</button>
           </div>
         </ContextMenuSurface>}
