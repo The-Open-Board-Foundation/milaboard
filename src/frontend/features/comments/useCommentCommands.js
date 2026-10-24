@@ -17,7 +17,7 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
       && state.canWriteComments === true);
   }, [actorId, boardKey, liveStateRef]);
   const requestAttachedThread = useCallback(target => {
-    if (!canWrite || !isCurrent() || !target?.threadId || !target?.rootItemId || !target?.linkId) return false;
+    if (!canWrite || !isCurrent() || !target?.threadId || !target?.rootItemId || !target?.hostItemId) return false;
     setAttachedOpenRequest({ ...target, scopeKey, scopeToken, token: createId(), reply: true });
     return true;
   }, [canWrite, isCurrent, scopeKey, scopeToken]);

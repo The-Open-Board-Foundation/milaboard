@@ -8,6 +8,7 @@ import { useLinkLabelContext } from '../labels/LabelContext.js';
 import { createCanvasItemSearchMatcher } from '../labels/labelSearch.js';
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext.js';
 import NoteContentView from '../notes/NoteContentView.jsx';
+import AttachedComments from '../comments/AttachedComments.jsx';
 import { useNoteEditing } from '../notes/useNoteEditing.js';
 import ItemTitleEditor from '../items/ItemTitleEditor.jsx';
 import SearchHighlightText from '../search/SearchHighlightText.jsx';
@@ -261,6 +262,7 @@ export default function DocumentCard({ item, ctx }) {
   };
 
   return (
+    <>
     <div data-item-presentation-owner-id={item.id}
       onFocusCapture={() => { if (canEdit && ctx.itemPresentationKey) itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); }}
       className={`mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${isSelected ? 'mila-document-card-selected' : ''}`}
@@ -352,5 +354,7 @@ export default function DocumentCard({ item, ctx }) {
         </span>)}
       {isSelected && ctx.onLinkStart && canEdit && <LinkButton onPointerDown={ctx.onLinkStart} item={item} />}
     </div>
+    {detailView && <AttachedComments item={item} ctx={ctx} />}
+    </>
   );
 }

@@ -13,7 +13,7 @@ import ItemTitleEditor from '../../features/items/ItemTitleEditor.jsx';
 import NoteContentView from '../../features/notes/NoteContentView.jsx';
 import { useLinkCaptionEdit } from '../../features/items/LinkCaptionEditContext.js';
 import LinkVideoMedia from './LinkVideoMedia.jsx';
-import LinkAttachedComments from './LinkAttachedComments.jsx';
+import AttachedComments from '../../features/comments/AttachedComments.jsx';
 import LinkLabelChips from '../../features/labels/LinkLabelChips.jsx';
 import { useLinkLabelContext } from '../../features/labels/LabelContext.js';
 import SearchHighlightText from '../../features/search/SearchHighlightText.jsx';
@@ -597,7 +597,7 @@ const LinkPreview = ({ item, ctx }) => {
         {error && <span className="absolute left-4 top-full z-10 mt-1 text-xs text-red-400">{error}</span>}
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         {labelChips}
-        <LinkAttachedComments item={item} ctx={ctx} />
+        <AttachedComments item={item} ctx={ctx} />
       </div>
     );
   }
@@ -612,7 +612,7 @@ const LinkPreview = ({ item, ctx }) => {
         </div>
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         {labelChips}
-        <LinkAttachedComments item={item} ctx={ctx} />
+        <AttachedComments item={item} ctx={ctx} />
       </div>
     );
   }
@@ -791,7 +791,7 @@ const LinkPreview = ({ item, ctx }) => {
       bottomSpacer={!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       colorBar={colorBar}
       labelChips={labelChips}
-      attachedComments={<LinkAttachedComments item={item} ctx={ctx} />}
+      attachedComments={<AttachedComments item={item} ctx={ctx} />}
       icon={<Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
     />;
   }
@@ -807,7 +807,7 @@ const LinkPreview = ({ item, ctx }) => {
           </div>
           {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
           {labelChips}
-          <LinkAttachedComments item={item} ctx={ctx} />
+          <AttachedComments item={item} ctx={ctx} />
         </div>
       );
     }
@@ -830,7 +830,7 @@ const LinkPreview = ({ item, ctx }) => {
         {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
         {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
         {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
-        <LinkAttachedComments item={item} ctx={ctx} />
+        <AttachedComments item={item} ctx={ctx} />
         {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event) => onResizeStart(event, item)} />}
       </div>
     );
@@ -868,7 +868,7 @@ const LinkPreview = ({ item, ctx }) => {
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
       {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={handleImageResizeStart} onDoubleClick={handleImageFrameReset} />}
-      <LinkAttachedComments item={item} ctx={ctx} />
+      <AttachedComments item={item} ctx={ctx} />
     </div>
   );
 };

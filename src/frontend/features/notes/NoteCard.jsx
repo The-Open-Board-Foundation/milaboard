@@ -6,6 +6,7 @@ import { areItemColorsEqual, getNoteBackgroundColor, getNoteForegroundColor, get
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext.js';
 import { useLinkLabelContext } from '../labels/LabelContext.js';
 import NoteContentView from './NoteContentView.jsx';
+import AttachedComments from '../comments/AttachedComments.jsx';
 import { useSyncedNoteLocations } from './SyncedNoteLocationsContext.js';
 import { LinkButton, ResizeGrabber } from '../../tools/shared.jsx';
 import { uiPx } from '../../lib/uiScale.js';
@@ -172,6 +173,7 @@ export default function NoteCard({ item, ctx }) {
   };
 
   return (
+    <>
     <div ref={noteCardRef} data-item-presentation-owner-id={item.id} onFocusCapture={() => { if (!readOnly) itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); }}
       className={`relative box-border overflow-hidden shadow-sm ${isCanvasNote ? 'mila-canvas-note' : 'border'} ${isSelected ? 'ring-2 ring-white shadow-lg' : ''}`}
       style={style}>
@@ -226,5 +228,7 @@ export default function NoteCard({ item, ctx }) {
       {isSelected && !isEditing && !isUnsorted && onLinkStart && !readOnly && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {!readOnly && !isColumnCard && !isUnsorted && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => onResizeStart(event, item)} onDoubleClick={isNewHeightModel ? handleResizeDoubleClick : undefined} />}
     </div>
+    <AttachedComments item={item} ctx={ctx} />
+    </>
   );
 }

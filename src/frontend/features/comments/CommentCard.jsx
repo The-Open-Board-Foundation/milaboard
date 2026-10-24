@@ -45,11 +45,11 @@ export default function CommentCard({ item, ctx }) {
   const scopeKey = String(actions.scopeKey || '');
   const itemActions = useOptionalItemPresentationActions();
   const presentationKey = ctx.itemPresentationKey || (attachedMode
-    ? `attached-comment:${scopeKey}:${attachedTarget.rootItemId}:${attachedTarget.linkId}:${item.id}`
+    ? `attached-comment:${scopeKey}:${attachedTarget.rootItemId}:${attachedTarget.hostItemId}:${item.id}`
     : ctx.columnId
     ? nestedItemPresentationKey(ctx.itemPresentationScope || scopeKey, ctx.columnId, item.id)
     : makeItemPresentationKey(ctx.itemPresentationScope || scopeKey, item.id));
-  const scopeIdentity = JSON.stringify([scopeKey, item.id, attachedTarget?.rootItemId || null, attachedTarget?.linkId || null]);
+  const scopeIdentity = JSON.stringify([scopeKey, item.id, attachedTarget?.rootItemId || null, attachedTarget?.hostItemId || null]);
   const [scopeState, setScopeState] = useState(() => ({ scopeKey: scopeIdentity, session: null, error: '', submitted: null }));
   /** @type {{scopeKey: string, sessionToken: string | null, visible: boolean}} */
   const initialComposerState = { scopeKey: scopeIdentity, sessionToken: null, visible: false };
@@ -447,7 +447,7 @@ export default function CommentCard({ item, ctx }) {
     if (!attachedMode || !canWrite) return;
     const request = actions.attachedOpenRequest;
     if (!request || request.scopeKey !== scopeKey || request.scopeToken !== actions.scopeToken || request.threadId !== item.id
-      || request.rootItemId !== attachedTarget.rootItemId || request.linkId !== attachedTarget.linkId
+      || request.rootItemId !== attachedTarget.rootItemId || request.hostItemId !== attachedTarget.hostItemId
       || handledAttachedRequestRef.current === request.token
       || processingAttachedRequestRef.current === request.token) return;
     setPopupOpen(true);
@@ -464,7 +464,7 @@ export default function CommentCard({ item, ctx }) {
       handledAttachedRequestRef.current = request.token;
       actions.consumeAttachedThreadRequest?.(request.token);
     }
-  }, [actions, attachedMode, attachedTarget?.linkId, attachedTarget?.rootItemId, beginReply, canWrite, item.id, pending, scopeKey]);
+  }, [actions, attachedMode, attachedTarget?.hostItemId, attachedTarget?.rootItemId, beginReply, canWrite, item.id, pending, scopeKey]);
 
   const positionPopup = useCallback(() => {
     const anchor = triggerRef.current?.getBoundingClientRect();

@@ -1425,7 +1425,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       commentActions.requestAttachedThread?.({
         rootItemId: target.type === 'nested' ? target.columnId : target.itemId,
         ...(target.type === 'nested' ? { cardId: target.itemId } : {}),
-        linkId: target.itemId,
+        hostItemId: target.itemId,
         threadId: thread.id
       });
     } finally {
