@@ -141,17 +141,24 @@ export const columnHasDirectLabelLink = (item, labelId) => typeof labelId === 's
     && Array.isArray(card.data?.labels)
     && card.data.labels.includes(labelId));
 
-/** Build one exact-scope or visible-text matcher for direct Column children. */
-export const createColumnSearchMatcher = (searchContext, options = {}) => {
-  if (typeof searchContext?.labelId === 'string' && searchContext.labelId) {
-    return item => columnHasDirectLabelLink(item, searchContext.labelId);
-  }
+/** Build a visible-text matcher for one canvas item. Exact label scopes are handled by their dedicated matchers. */
+export const createCanvasItemSearchMatcher = (searchContext, options = {}) => {
+  if (typeof searchContext?.labelId === 'string' && searchContext.labelId) return () => false;
   const query = compileCanvasSearchQuery(searchContext?.query);
   if (!query) return () => false;
   const labelsById = new Map((Array.isArray(options.labels) ? options.labels : [])
     .filter(label => typeof label?.id === 'string' && typeof label.name === 'string')
     .map(label => [label.id, label.name]));
   const itemOptions = { ...options, labelsById };
+  return item => visibleItemFields(item, itemOptions).some(field => query.test(field));
+};
+
+/** Build one exact-scope or visible-text matcher for direct Column children. */
+export const createColumnSearchMatcher = (searchContext, options = {}) => {
+  if (typeof searchContext?.labelId === 'string' && searchContext.labelId) {
+    return item => columnHasDirectLabelLink(item, searchContext.labelId);
+  }
+  const matchesCanvasItem = createCanvasItemSearchMatcher(searchContext, options);
   return item => item?.type === 'column' && Array.isArray(item.data?.cards)
-    && item.data.cards.some(card => visibleItemFields(card, itemOptions).some(field => query.test(field)));
+    && item.data.cards.some(matchesCanvasItem);
 };

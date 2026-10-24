@@ -1,6 +1,10 @@
+import { useMemo } from 'react';
 import { Copy, FileText } from 'lucide-react';
 import { getDocumentText } from '../../../shared/domain/documentContent.js';
+import { useLinkLabelContext } from '../labels/LabelContext.js';
+import { createCanvasItemSearchMatcher } from '../labels/labelSearch.js';
 import ItemTitleEditor from '../items/ItemTitleEditor.jsx';
+import SearchHighlightText from '../search/SearchHighlightText.jsx';
 import { LinkButton } from '../../tools/shared.jsx';
 import { useSyncedNoteLocations } from '../notes/SyncedNoteLocationsContext.js';
 import { uiPx } from '../../lib/uiScale.js';
@@ -11,9 +15,16 @@ const countWords = value => String(value || '').trim().match(/\S+/gu)?.length ||
 
 export default function DocumentCard({ item, ctx }) {
   const { isSelected, isEditing, setEditing, updateItemData, readOnly } = ctx;
+  const { labels, searchContext } = useLinkLabelContext();
   const syncedNoteLocations = useSyncedNoteLocations();
   const canEdit = !readOnly && !ctx.isPreview && !ctx.isTrashPreview;
   const title = typeof item.data?.title === 'string' && item.data.title.trim() ? item.data.title : DEFAULT_TITLE;
+  const matchesPersistedItem = useMemo(() => createCanvasItemSearchMatcher(searchContext, { labels }), [labels, searchContext]);
+  const titleSearchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
+    && typeof searchContext?.query === 'string' && searchContext.query.trim()
+    && (matchesPersistedItem(item) || (typeof searchContext.itemId === 'string' && searchContext.itemId === item.id))
+    ? searchContext.query
+    : null;
   const words = countWords(getDocumentText(item.data));
   const syncedNote = item.data?.syncedNote;
   const showSyncedBadge = Boolean(syncedNote && syncedNoteLocations && !ctx.isPreview && !ctx.isTrashPreview);
@@ -52,7 +63,7 @@ export default function DocumentCard({ item, ctx }) {
           <button type="button" className="mila-document-title-button" title={title}
             onDoubleClick={openDocument}
             onClick={event => { event.stopPropagation(); if (canEdit) setEditing?.(true); }}>
-            {title}
+            <SearchHighlightText value={title} query={titleSearchQuery} mode="phrase" />
           </button>
         )}
         </div>
