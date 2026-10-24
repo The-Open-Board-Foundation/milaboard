@@ -1,11 +1,13 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Copy, FileText } from 'lucide-react';
-import { getDocumentContent, getDocumentPreviewContent, getDocumentText, isDocumentDetailView, DOCUMENT_DISPLAY_MODES } from '../../../shared/domain/documentContent.js';
+import { EMPTY_DOCUMENT_CAPTION, getDocumentContent, getDocumentPreviewContent, getDocumentText, isDocumentDetailView, DOCUMENT_DISPLAY_MODES } from '../../../shared/domain/documentContent.js';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry.js';
+import { validateNoteContent } from '../../../shared/domain/noteContent.js';
 import { useLinkLabelContext } from '../labels/LabelContext.js';
 import { createCanvasItemSearchMatcher } from '../labels/labelSearch.js';
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext.js';
 import NoteContentView from '../notes/NoteContentView.jsx';
+import { useNoteEditing } from '../notes/useNoteEditing.js';
 import ItemTitleEditor from '../items/ItemTitleEditor.jsx';
 import SearchHighlightText from '../search/SearchHighlightText.jsx';
 import { LinkButton } from '../../tools/shared.jsx';
@@ -14,7 +16,17 @@ import { uiPx } from '../../lib/uiScale.js';
 import './document.css';
 
 const DEFAULT_TITLE = 'New Document';
+const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor.jsx'));
 const countWords = value => String(value || '').trim().match(/\S+/gu)?.length || 0;
+const sameCaptionContent = (left, right) => {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right)
+    && left.length === right.length && left.every((value, index) => sameCaptionContent(value, right[index]));
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length
+    && keys.every(key => Object.hasOwn(right, key) && sameCaptionContent(left[key], right[key]));
+};
 const hasDocumentPreviewText = node => Boolean(node && typeof node === 'object'
   && (typeof node.text === 'string' && node.text || node.type === 'mention'
     || (Array.isArray(node.content) && node.content.some(hasDocumentPreviewText))));
@@ -22,6 +34,7 @@ const hasDocumentPreviewText = node => Boolean(node && typeof node === 'object'
 export default function DocumentCard({ item, ctx }) {
   const { isSelected, isEditing, setEditing, updateItemData, readOnly } = ctx;
   const itemActions = useOptionalItemPresentationActions();
+  const { finishActiveEditor } = useNoteEditing();
   const { labels, searchContext } = useLinkLabelContext();
   const syncedNoteLocations = useSyncedNoteLocations();
   const canEdit = !readOnly && !ctx.isPreview && !ctx.isTrashPreview;
@@ -32,6 +45,16 @@ export default function DocumentCard({ item, ctx }) {
     ? '100%'
     : (ctx.getItemDimensions?.(item)?.width ?? getItemDimensions(item).width);
   const callbacksRef = useRef(null);
+  const captionSessionRef = useRef(null);
+  const captionSessionIdRef = useRef(0);
+  const captionBeginTicketRef = useRef(0);
+  const captionBeginPromiseRef = useRef(null);
+  const captionToggleInFlightRef = useRef(false);
+  const captionToggleTicketRef = useRef(0);
+  const pendingCaptionEditRef = useRef(null);
+  const lastCaptionContextRef = useRef(null);
+  const mountedRef = useRef(false);
+  const [captionEditSessionId, setCaptionEditSessionId] = useState(null);
   const title = typeof item.data?.title === 'string' && item.data.title.trim() ? item.data.title : DEFAULT_TITLE;
   const matchesPersistedItem = useMemo(() => createCanvasItemSearchMatcher(searchContext, { labels }), [labels, searchContext]);
   const titleSearchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
@@ -39,6 +62,12 @@ export default function DocumentCard({ item, ctx }) {
     && (matchesPersistedItem(item) || (typeof searchContext.itemId === 'string' && searchContext.itemId === item.id))
     ? searchContext.query
     : null;
+  const captionSearchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
+    && typeof searchContext?.query === 'string' && searchContext.query.trim()
+    ? searchContext.query
+    : null;
+  const captionVisible = item.data?.showCaption === true;
+  const captionContent = item.data?.caption || EMPTY_DOCUMENT_CAPTION;
   const words = countWords(getDocumentText(item.data));
   const syncedNote = item.data?.syncedNote;
   const showSyncedBadge = Boolean(syncedNote && syncedNoteLocations && !ctx.isPreview && !ctx.isTrashPreview);
@@ -50,6 +79,90 @@ export default function DocumentCard({ item, ctx }) {
     if (!canEdit) return;
     updateItemData?.(item.id, data => ({ ...data, title: value.trim() || DEFAULT_TITLE }));
   };
+  const latestRef = useRef(null);
+  useLayoutEffect(() => {
+    latestRef.current = { item, canEdit, isSelected, detailView, scopeKey: ctx.itemPresentationKey, updateItemData, captionVisible };
+  }, [canEdit, captionVisible, ctx.itemPresentationKey, detailView, isSelected, item, updateItemData]);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      captionBeginTicketRef.current += 1;
+      captionToggleTicketRef.current += 1;
+      captionSessionRef.current = null;
+    };
+  }, []);
+  const finishCaptionEdit = useCallback(expectedSessionId => {
+    if (expectedSessionId == null || captionSessionRef.current?.id !== expectedSessionId) return;
+    captionSessionRef.current = null;
+    if (mountedRef.current) setCaptionEditSessionId(null);
+  }, []);
+  const beginCaptionEdit = useCallback(async () => {
+    if (captionBeginPromiseRef.current) return captionBeginPromiseRef.current;
+    const initial = latestRef.current;
+    if (!initial?.canEdit || !initial.isSelected || !initial.detailView || !initial.scopeKey) return false;
+    const expected = { itemId: initial.item.id, scopeKey: initial.scopeKey };
+    const ticket = ++captionBeginTicketRef.current;
+    const promise = (async () => {
+      if ((await finishActiveEditor()) === false) return false;
+      const current = latestRef.current;
+      if (!mountedRef.current || ticket !== captionBeginTicketRef.current || !current?.canEdit || !current.isSelected || !current.detailView
+        || !current.captionVisible || current.item.id !== expected.itemId || current.scopeKey !== expected.scopeKey) return false;
+      const id = ++captionSessionIdRef.current;
+      const baseline = current.item.data?.caption || null;
+      captionSessionRef.current = { id, itemId: expected.itemId, scopeKey: expected.scopeKey, baseline, lastSaved: baseline };
+      setCaptionEditSessionId(id);
+      itemActions?.setActiveItemPresentation(expected.scopeKey);
+      return true;
+    })();
+    captionBeginPromiseRef.current = promise;
+    try { return await promise; }
+    finally { if (captionBeginPromiseRef.current === promise) captionBeginPromiseRef.current = null; }
+  }, [finishActiveEditor, itemActions]);
+  const saveCaption = useCallback((value, reason = 'document', expectedSessionId) => {
+    if (reason === 'measure' || validateNoteContent(value)) return;
+    const session = captionSessionRef.current;
+    const current = latestRef.current;
+    if (!mountedRef.current || !session || session.id !== expectedSessionId || !current?.canEdit || !current.isSelected || !current.detailView || !current.captionVisible
+      || current.item.id !== session.itemId || current.scopeKey !== session.scopeKey) return;
+    current.updateItemData?.(session.itemId, currentData => {
+      const live = latestRef.current;
+      if (!mountedRef.current || !live?.canEdit || !live.isSelected || !live.detailView || !live.captionVisible || live.item.id !== session.itemId
+        || live.scopeKey !== session.scopeKey || captionSessionRef.current !== session) return currentData;
+      const stored = currentData.caption || null;
+      if (!sameCaptionContent(stored, session.baseline) && !sameCaptionContent(stored, session.lastSaved)) return currentData;
+      if (sameCaptionContent(stored, value)) return currentData;
+      session.lastSaved = value;
+      return { ...currentData, caption: value };
+    });
+  }, []);
+  const toggleCaption = useCallback(async () => {
+    if (captionToggleInFlightRef.current) return;
+    const initial = latestRef.current;
+    if (!initial?.canEdit || !initial.isSelected || !initial.detailView || !initial.scopeKey) return;
+    const expected = { itemId: initial.item.id, scopeKey: initial.scopeKey };
+    const wasVisible = initial.captionVisible;
+    const ticket = ++captionToggleTicketRef.current;
+    captionToggleInFlightRef.current = true;
+    try {
+      if (await finishActiveEditor() === false) return;
+      const current = latestRef.current;
+      if (!mountedRef.current || ticket !== captionToggleTicketRef.current || !current?.canEdit || !current.isSelected || !current.detailView
+        || current.item.id !== expected.itemId || current.scopeKey !== expected.scopeKey
+        || current.captionVisible !== wasVisible) return;
+      current.updateItemData?.(expected.itemId, data => {
+        const live = latestRef.current;
+        if (!mountedRef.current || !live?.canEdit || !live.isSelected || !live.detailView || live.item.id !== expected.itemId
+          || live.scopeKey !== expected.scopeKey || (data.showCaption === true) !== wasVisible) return data;
+        return { ...data, showCaption: !wasVisible };
+      });
+      itemActions?.setActiveItemPresentation(expected.scopeKey);
+      if (wasVisible) finishCaptionEdit(captionSessionRef.current?.id);
+      else if (!getDocumentText({ content: current.item.data?.caption || EMPTY_DOCUMENT_CAPTION }).trim()) {
+        pendingCaptionEditRef.current = expected;
+      }
+    } finally { captionToggleInFlightRef.current = false; }
+  }, [finishActiveEditor, finishCaptionEdit, itemActions]);
   const toggleDisplayMode = useCallback(() => {
     if (!canEdit || !ctx.itemPresentationKey) return;
     itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
@@ -66,14 +179,41 @@ export default function DocumentCard({ item, ctx }) {
     itemId: item.id,
     containerId: ctx.columnId || null,
     detailView,
-    toggleDisplayMode: () => callbacksRef.current?.toggleDisplayMode?.()
-  }), [ctx.columnId, detailView, item.id]);
-  useLayoutEffect(() => { callbacksRef.current = { toggleDisplayMode }; }, [toggleDisplayMode]);
+    captionVisible,
+    toggleDisplayMode: () => callbacksRef.current?.toggleDisplayMode?.(),
+    toggleCaption: () => callbacksRef.current?.toggleCaption?.()
+  }), [captionVisible, ctx.columnId, detailView, item.id]);
+  useLayoutEffect(() => { callbacksRef.current = { toggleDisplayMode, toggleCaption }; }, [toggleCaption, toggleDisplayMode]);
   useLayoutEffect(() => {
     if (!itemActions || !canEdit || !ctx.itemPresentationKey) return undefined;
     itemActions.registerItemPresentation(ctx.itemPresentationKey, presentationEntry);
     return () => itemActions.unregisterItemPresentation(ctx.itemPresentationKey, presentationEntry);
   }, [canEdit, ctx.itemPresentationKey, itemActions, presentationEntry]);
+  useLayoutEffect(() => {
+    const context = `${item.id}\u0000${ctx.itemPresentationKey || ''}\u0000${canEdit}\u0000${isSelected}\u0000${detailView}`;
+    if (lastCaptionContextRef.current !== null && lastCaptionContextRef.current !== context) {
+      captionBeginTicketRef.current += 1;
+      captionToggleTicketRef.current += 1;
+      pendingCaptionEditRef.current = null;
+    }
+    lastCaptionContextRef.current = context;
+    if (!canEdit || !isSelected || !detailView || !ctx.itemPresentationKey) {
+      captionBeginTicketRef.current += 1;
+      pendingCaptionEditRef.current = null;
+    }
+    const session = captionSessionRef.current;
+    if (session && (!canEdit || !isSelected || !detailView || session.itemId !== item.id || session.scopeKey !== ctx.itemPresentationKey || !captionVisible)) {
+      captionBeginTicketRef.current += 1;
+      finishCaptionEdit(session.id);
+    }
+  }, [canEdit, captionVisible, ctx.itemPresentationKey, detailView, finishCaptionEdit, isSelected, item.id]);
+  useLayoutEffect(() => {
+    const pending = pendingCaptionEditRef.current;
+    if (!pending || !captionVisible || !canEdit || !isSelected || !detailView
+      || pending.itemId !== item.id || pending.scopeKey !== ctx.itemPresentationKey) return;
+    pendingCaptionEditRef.current = null;
+    void beginCaptionEdit();
+  }, [beginCaptionEdit, canEdit, captionVisible, ctx.itemPresentationKey, detailView, isSelected, item.id]);
   const openDocument = event => {
     event?.stopPropagation?.();
     ctx.onOpenFilePreview?.(item, event);
@@ -119,6 +259,41 @@ export default function DocumentCard({ item, ctx }) {
         <div className="mila-document-word-count">{words} {words === 1 ? 'word' : 'words'}</div>
         </div>
       </div>
+      {detailView && captionVisible && <div className="mila-document-caption" data-document-caption
+        onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }}
+        onClick={event => {
+          if (!canEdit || !isSelected || captionEditSessionId != null) return;
+          event.preventDefault();
+          event.stopPropagation();
+          void beginCaptionEdit();
+        }}
+        onDoubleClick={event => event.stopPropagation()}>
+        {captionEditSessionId != null && canEdit
+          ? <Suspense fallback={<NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}>
+            <NoteRichEditor key={`${item.id}:document-caption:${captionEditSessionId}`} itemPresentationKey={ctx.itemPresentationKey}
+              mode="note" content={captionContent} searchQuery={captionSearchQuery} searchMode="word"
+              placeholder="Add a description" editable emptyBackspaceBehavior="native-caption"
+              onChange={(value, _height, reason) => saveCaption(value, reason, captionEditSessionId)}
+              onEmptyBackspace={() => {
+                const session = captionSessionRef.current;
+                const latest = latestRef.current;
+                if (!session || session.id !== captionEditSessionId || !latest?.canEdit || !latest.isSelected || !latest.detailView
+                  || latest.item.id !== session.itemId || latest.scopeKey !== session.scopeKey) return;
+                latest.updateItemData?.(session.itemId, data => {
+                  const currentSession = captionSessionRef.current;
+                  const live = latestRef.current;
+                  if (!mountedRef.current || currentSession !== session || !live?.canEdit || !live.isSelected || !live.detailView
+                    || !live.captionVisible || live.item.id !== session.itemId || live.scopeKey !== session.scopeKey
+                    || (!sameCaptionContent(data.caption || null, session.baseline)
+                      && !sameCaptionContent(data.caption || null, session.lastSaved))) return data;
+                  return { ...data, showCaption: false };
+                });
+                finishCaptionEdit(session.id);
+              }}
+              onFinish={() => finishCaptionEdit(captionEditSessionId)} />
+          </Suspense>
+          : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
+      </div>}
       {syncedNote && (showSyncedBadge
         ? <button type="button" title="Synced note" aria-label="Show synced copies"
           aria-expanded={popupOpen} aria-controls={popupOpen ? 'synced-note-locations-popup' : undefined}

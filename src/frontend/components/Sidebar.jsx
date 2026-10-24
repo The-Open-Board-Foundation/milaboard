@@ -393,6 +393,10 @@ export default function Sidebar({
     ? <LinkToolbarControl label="Display mode" Icon={Image} active={selectedItemPresentation.detailView}
       title="Display mode" disabled={disabled} onToggle={selectedItemPresentation.toggleDisplayMode} />
     : null;
+  const documentCaptionControl = selectedItemPresentation?.type === 'document' && selectedItemPresentation.detailView
+    ? <LinkToolbarControl label="Caption" Icon={Captions} active={selectedItemPresentation.captionVisible}
+      disabled={disabled} onToggle={selectedItemPresentation.toggleCaption} />
+    : null;
 
   return (
     <div
@@ -426,6 +430,7 @@ export default function Sidebar({
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table-title' && <TableMetadataToolbar presentation={selectedItemPresentation} />}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table' && <TableCellToolbar presentation={selectedItemPresentation} />}
             {documentDisplayModeControl}
+            {documentCaptionControl}
             {selectedItemPresentation && !['table', 'color', 'link', 'document'].includes(selectedItemPresentation.type) && <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
               onBackgroundChange={selectedItemPresentation.setBackground} onAccentChange={selectedItemPresentation.setAccent} />}
@@ -441,7 +446,7 @@ export default function Sidebar({
           </div> : selectedItemPresentation?.type === 'table'
             ? (selectedItemPresentation.cellSelected ? <TableCellToolbar presentation={selectedItemPresentation} /> : <TableMetadataToolbar presentation={selectedItemPresentation} />)
           : selectedItemPresentation ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
-            {selectedItemPresentation.type === 'color' ? colorControls : selectedItemPresentation.type === 'document' ? documentDisplayModeControl : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
+            {selectedItemPresentation.type === 'color' ? colorControls : selectedItemPresentation.type === 'document' ? <>{documentDisplayModeControl}{documentCaptionControl}</> : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
               onBackgroundChange={selectedItemPresentation.setBackground}
               onAccentChange={selectedItemPresentation.type === 'link' ? selectedLinkAccentChange : selectedItemPresentation.setAccent} />}

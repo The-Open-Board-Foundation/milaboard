@@ -1,4 +1,4 @@
-import { getNoteContent, getNoteText, normalizeNoteData } from './noteContent.js';
+import { getNoteContent, getNoteText, normalizeNoteData, validateNoteContent } from './noteContent.js';
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 export const DOCUMENT_DISPLAY_MODES = Object.freeze({
@@ -9,6 +9,7 @@ const MAX_DOCUMENT_PREVIEW_BLOCKS = 20;
 const DOCUMENT_PREVIEW_CHARS_PER_LINE = 120;
 export const DOCUMENT_DETAIL_PREVIEW_HEIGHT = 390;
 export const DOCUMENT_DETAIL_FALLBACK_HEIGHT = 478;
+export const EMPTY_DOCUMENT_CAPTION = Object.freeze({ type: 'doc', content: Object.freeze([{ type: 'paragraph' }]) });
 
 export const isDocumentDetailView = data => data?.displayMode === DOCUMENT_DISPLAY_MODES.DETAIL_VIEW;
 
@@ -17,6 +18,9 @@ export const normalizeDocumentData = data => {
   if (!isObject(data) || (data.title !== undefined && typeof data.title !== 'string')) return null;
   if (data.displayMode !== undefined
       && !Object.values(DOCUMENT_DISPLAY_MODES).includes(data.displayMode)) return null;
+  if (data.showCaption !== undefined && typeof data.showCaption !== 'boolean') return null;
+  if (data.caption !== undefined && (!data.caption || typeof data.caption !== 'object'
+      || Array.isArray(data.caption) || validateNoteContent(data.caption))) return null;
   return normalizeNoteData(data);
 };
 
