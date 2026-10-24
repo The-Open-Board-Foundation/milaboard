@@ -74,7 +74,10 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
 
-  const updateBody = nextContent => onUpdateData?.({ content: nextContent });
+  const updateBody = (nextContent, _height, reason = 'document') => {
+    if (reason === 'measure') return;
+    onUpdateData?.({ content: nextContent });
+  };
   const updateTitle = nextTitle => onUpdateData?.({ title: nextTitle.trim() || DEFAULT_TITLE });
 
   return createPortal(

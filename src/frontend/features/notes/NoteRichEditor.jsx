@@ -726,7 +726,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     };
   }, [editor, itemPresentationKey, trackEditorFinish]);
 
-  useEffect(() => { editor?.setEditable(editable); }, [editable, editor]);
+  useEffect(() => { editor?.setEditable(editable, false); }, [editable, editor]);
 
   useEffect(() => {
     if (!editor) return undefined;
