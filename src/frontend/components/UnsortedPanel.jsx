@@ -198,9 +198,15 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
     }} />;
   }
 
-  if (type === 'document' && readOnly) return <DocumentCard item={item} ctx={{
-    isSelected, isEditing: false, readOnly, isUnsorted: true,
-    onOpenFilePreview, setEditing: () => {}, updateItemData: () => {}
+  if (type === 'document') return <DocumentCard item={item} ctx={{
+    isSelected,
+    isEditing: editingItemId === item.id,
+    readOnly,
+    isUnsorted: true,
+    onOpenFilePreview,
+    onShowContextMenu: presentationActive ? undefined : onShowContextMenu,
+    setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+    updateItemData: onUpdateItemData
   }} />;
 
   if (type === 'note') {
