@@ -2,7 +2,7 @@ import { collectSearchDocuments, normalizeSearchText } from '../../shared/domain
 import { collectFileItemIds } from '../../shared/domain/attachmentReferences.js';
 import { getBoardAttachmentMetadata } from '../files/attachment.service.js';
 
-export const SEARCH_PROJECTION_VERSION = 9;
+export const SEARCH_PROJECTION_VERSION = 10;
 const parseItem = row => ({
   id: row.id,
   type: row.type,

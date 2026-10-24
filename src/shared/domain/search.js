@@ -6,8 +6,9 @@ import { getCommentText } from './commentContent.js';
 import { getTableText } from './tableContent.js';
 import { getLinkCaptionText } from './linkContent.js';
 import { collectLinkLabelIds, isValidLabelId } from './linkLabels.js';
+import { getDocumentText } from './documentContent.js';
 
-const SEARCHABLE_TYPES = new Set(['note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color']);
+const SEARCHABLE_TYPES = new Set(['note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document']);
 export const MAX_SEARCH_QUERY_LENGTH = 256;
 export const MAX_SEARCH_QUERY_TERMS = 12;
 export const MAX_SEARCH_SNIPPET_LENGTH = 160;
@@ -39,6 +40,10 @@ const documentText = (item, attachments) => {
   if (item.type === 'column') return getItemSearchText({ ...item, data: { title: itemData(item).title } });
   if (item.type === 'comment') return getCommentText(itemData(item));
   if (item.type === 'table') return getTableText(itemData(item));
+  if (item.type === 'document') {
+    const data = itemData(item);
+    return [asText(data.title), getDocumentText(data)].filter(Boolean).join(' ');
+  }
   return getItemSearchText(item, { attachments });
 };
 

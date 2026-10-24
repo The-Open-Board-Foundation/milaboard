@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 export const LABEL_CATALOG_SCHEMA_DDL = `
   CREATE TABLE label_catalog (
@@ -136,7 +136,7 @@ export const SEARCH_SCHEMA_DDL = `
     item_id TEXT NOT NULL,
     container_id TEXT,
     section TEXT NOT NULL CHECK (section IN ('canvas', 'unsorted')),
-    type TEXT NOT NULL CHECK (type IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color')),
+    type TEXT NOT NULL CHECK (type IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document')),
     label TEXT NOT NULL,
     text TEXT NOT NULL,
     search_text TEXT NOT NULL
@@ -188,6 +188,41 @@ export const COLOR_SEARCH_DOCUMENTS_SCHEMA_DDL = `
     SELECT id, board_id, item_id, container_id, section, type, label, text, search_text FROM search_documents;
   DROP TABLE search_documents;
   ALTER TABLE search_documents_color RENAME TO search_documents;
+  CREATE INDEX search_documents_board ON search_documents(board_id, type, item_id, container_id);
+  CREATE TRIGGER search_documents_ai AFTER INSERT ON search_documents BEGIN
+    INSERT INTO search_fts(rowid, search_text) VALUES (new.id, new.search_text);
+  END;
+  CREATE TRIGGER search_documents_ad AFTER DELETE ON search_documents BEGIN
+    INSERT INTO search_fts(search_fts, rowid, search_text) VALUES ('delete', old.id, old.search_text);
+  END;
+  CREATE TRIGGER search_documents_au AFTER UPDATE ON search_documents
+    WHEN old.search_text IS NOT new.search_text BEGIN
+    INSERT INTO search_fts(search_fts, rowid, search_text) VALUES ('delete', old.id, old.search_text);
+    INSERT INTO search_fts(rowid, search_text) VALUES (new.id, new.search_text);
+  END;
+`;
+
+// Schema 19 adds Document items to the derived search table type constraint.
+// Keep the schema 17/18 migration above unchanged for historical upgrades.
+export const DOCUMENT_SEARCH_DOCUMENTS_SCHEMA_DDL = `
+  DROP TRIGGER search_documents_ai;
+  DROP TRIGGER search_documents_ad;
+  DROP TRIGGER search_documents_au;
+  CREATE TABLE search_documents_document (
+    id INTEGER PRIMARY KEY,
+    board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
+    item_id TEXT NOT NULL,
+    container_id TEXT,
+    section TEXT NOT NULL CHECK (section IN ('canvas', 'unsorted')),
+    type TEXT NOT NULL CHECK (type IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document')),
+    label TEXT NOT NULL,
+    text TEXT NOT NULL,
+    search_text TEXT NOT NULL
+  );
+  INSERT INTO search_documents_document(id, board_id, item_id, container_id, section, type, label, text, search_text)
+    SELECT id, board_id, item_id, container_id, section, type, label, text, search_text FROM search_documents;
+  DROP TABLE search_documents;
+  ALTER TABLE search_documents_document RENAME TO search_documents;
   CREATE INDEX search_documents_board ON search_documents(board_id, type, item_id, container_id);
   CREATE TRIGGER search_documents_ai AFTER INSERT ON search_documents BEGIN
     INSERT INTO search_fts(rowid, search_text) VALUES (new.id, new.search_text);
@@ -455,27 +490,29 @@ const validateDatabase = (db, expectedVersion) => {
   const version = db.query('PRAGMA user_version').get()?.user_version;
   if (version !== expectedVersion) {
     const upgradeHint = expectedVersion === SCHEMA_VERSION && version === 7
-      ? ' Run scripts/upgrade-column-containers.js, scripts/upgrade-board-notifications.js, scripts/upgrade-quick-notes.js, scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, and scripts/upgrade-label-catalog.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-column-containers.js, scripts/upgrade-board-notifications.js, scripts/upgrade-quick-notes.js, scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 8
-      ? ' Run scripts/upgrade-board-notifications.js, scripts/upgrade-quick-notes.js, scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, and scripts/upgrade-label-catalog.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-board-notifications.js, scripts/upgrade-quick-notes.js, scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 9
-      ? ' Run scripts/upgrade-quick-notes.js, scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, and scripts/upgrade-label-catalog.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-quick-notes.js, scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 10
-      ? ' Run scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, and scripts/upgrade-label-catalog.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 11
-      ? ' Run scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, and scripts/upgrade-label-catalog.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 12
-      ? ' Run scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, and scripts/upgrade-label-catalog.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 13
-      ? ' Run scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, and scripts/upgrade-label-catalog.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 14
-      ? ' Run scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, and scripts/upgrade-label-catalog.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 15
-      ? ' Run scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, and scripts/upgrade-label-catalog.js while the service is stopped.'
+      ? ' Run scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 16
-      ? ' Run scripts/upgrade-color-search-documents.js and scripts/upgrade-label-catalog.js while the service is stopped.'
+      ? ' Run scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 17
-      ? ' Run scripts/upgrade-label-catalog.js while the service is stopped.'
+      ? ' Run scripts/upgrade-label-catalog.js and scripts/upgrade-document-search-documents.js while the service is stopped.'
+      : expectedVersion === SCHEMA_VERSION && version === 18
+      ? ' Run scripts/upgrade-document-search-documents.js while the service is stopped.'
       : ' Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.';
     throw new Error(`This build requires database schema version ${expectedVersion}; found ${version ?? 'unknown'}.${upgradeHint}`);
   }
@@ -649,7 +686,7 @@ const validateDatabase = (db, expectedVersion) => {
       throw new Error('This build requires the current label-catalog schema. Run scripts/upgrade-label-catalog.js while the service is stopped.');
     }
   }
-  if (expectedVersion >= 17) {
+  if (expectedVersion >= 17 && expectedVersion < 19) {
     const searchSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_documents'").get()?.sql || '';
     const triggerNames = new Set(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
       AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map(row => row.name));
@@ -658,6 +695,17 @@ const validateDatabase = (db, expectedVersion) => {
           WHERE type NOT IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color') LIMIT 1`).get()
         || triggerNames.size !== 3) {
       throw new Error('This build requires the current Color Swatch search schema. Run scripts/upgrade-color-search-documents.js while the service is stopped.');
+    }
+  }
+  if (expectedVersion >= 19) {
+    const searchSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_documents'").get()?.sql || '';
+    const triggerNames = new Set(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
+      AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map(row => row.name));
+    if (!searchSql.includes("type IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document')")
+        || db.query(`SELECT 1 FROM search_documents
+          WHERE type NOT IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document') LIMIT 1`).get()
+        || triggerNames.size !== 3) {
+      throw new Error('This build requires the current Document search schema. Run scripts/upgrade-document-search-documents.js while the service is stopped.');
     }
   }
   const attachmentColumns = new Set(db.query('PRAGMA table_info(attachments)').all().map(column => column.name));
@@ -689,4 +737,5 @@ export const validateSchema15Database = db => validateDatabase(db, 15);
 export const validateSchema16Database = db => validateDatabase(db, 16);
 export const validateSchema17Database = db => validateDatabase(db, 17);
 export const validateSchema18Database = db => validateDatabase(db, 18);
+export const validateSchema19Database = db => validateDatabase(db, 19);
 export const validateCurrentDatabase = db => validateDatabase(db, SCHEMA_VERSION);

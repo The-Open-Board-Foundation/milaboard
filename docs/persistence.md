@@ -3,8 +3,8 @@
 Milaboard stores accounts, sessions, boards, sharing records, operation
 results, attachment metadata, grouped board notification state, per-user board
 notification preferences, Quick Notes, profile-photo bytes, synced-note
-groups, and public-link password sessions in SQLite. The current workspace schema is version 17, with search
-projection 8 and board-operation protocol 12. The schema
+groups, and public-link password sessions in SQLite. The current workspace schema is version 19, with search
+projection 10 and board-operation protocol 14. The schema
 definition is in
 `src/backend/database/schema.js`.
 
@@ -13,25 +13,29 @@ definition is in
 Startup creates the schema for an empty database in one transaction. It checks
 the schema version and required tables on every later start. This build rejects
 an older or incomplete non-empty database. It does not migrate databases at
-startup. Schema 7 databases use the sequential stopped-service upgrades in
+startup. Older databases must run each applicable upgrade in order while the
+service is stopped. Schema 7 follows the stopped-service upgrades in
 [`column-container-upgrade.md`](column-container-upgrade.md),
 [`board-notifications-upgrade.md`](board-notifications-upgrade.md),
-[`quick-notes-upgrade.md`](quick-notes-upgrade.md), and
-[`profile-photos-upgrade.md`](profile-photos-upgrade.md), followed by the
-[synced-notes upgrade](synced-notes-design.md#schema-upgrade),
-[`upgrade-document-types.js`](../scripts/upgrade-document-types.js),
-[`public-links-design.md`](public-links-design.md#schema-upgrade), and
-[`board-notification-preferences-upgrade.md`](board-notification-preferences-upgrade.md), followed by
-[`public-link-password-upgrade.md`](public-link-password-upgrade.md).
-Schema 16 requires [`upgrade-color-search-documents.js`](../scripts/upgrade-color-search-documents.js).
-The deployed database is schema 13. It needs the public-link upgrade and then
-the notification-preference upgrade and the public-link-password upgrade.
-Schema 14 needs the last two upgrades and then the Color search upgrade. Schema 15 needs the public-link-password upgrade and the Color search upgrade.
-Older versions must run each applicable upgrade in order. The service must be
-stopped for each upgrade. Startup does not migrate the database.
+[`quick-notes-upgrade.md`](quick-notes-upgrade.md),
+[`profile-photos-upgrade.md`](profile-photos-upgrade.md), the
+[`synced-notes upgrade`](synced-notes-design.md#schema-upgrade),
+[`upgrade-document-types.js`](../scripts/upgrade-document-types.js), the
+[`public-links upgrade`](public-links-design.md#schema-upgrade),
+[`board-notification-preferences-upgrade.md`](board-notification-preferences-upgrade.md),
+[`public-link-password-upgrade.md`](public-link-password-upgrade.md),
+[`upgrade-color-search-documents.js`](../scripts/upgrade-color-search-documents.js),
+[`upgrade-label-catalog.js`](../scripts/upgrade-label-catalog.js), and
+[`upgrade-document-search-documents.js`](../scripts/upgrade-document-search-documents.js).
+Schema 16 needs the Color search, label-catalog, and Document search upgrades.
+Schema 17 needs the label-catalog and Document search upgrades. Schema 18 needs
+the Document search upgrade. This script changes only the derived
+`search_documents` table constraint. It preserves existing rows and triggers;
+the next service start rebuilds the search projection. Do not treat an old
+deployment version as current without checking that database directly.
 Keep the pre-upgrade code with the verified database and file backup. Rollback
 must restore the matching code and data together; a code-only rollback cannot
-read schema 17. Do not restore old data after the new service has accepted
+read schema 19. Do not restore old data after the new service has accepted
 writes. Current deployment details are in the codebase sweep.
 
 Use a new empty `MILABOARD_DATABASE_PATH` for a new installation. Do not run
