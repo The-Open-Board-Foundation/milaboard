@@ -15,6 +15,8 @@ import { useLinkCaptionEdit } from '../../features/items/LinkCaptionEditContext.
 import LinkVideoMedia from './LinkVideoMedia.jsx';
 import LinkAttachedComments from './LinkAttachedComments.jsx';
 import LinkLabelChips from '../../features/labels/LinkLabelChips.jsx';
+import { useLinkLabelContext } from '../../features/labels/LabelContext.js';
+import SearchHighlightText from '../../features/search/SearchHighlightText.jsx';
 import './linkTool.css';
 
 import { BoardTool } from '../BoardTool.js';
@@ -22,15 +24,28 @@ import { LinkButton, ResizeGrabber } from '../shared.jsx';
 
 const NoteRichEditor = lazy(() => import('../../features/notes/NoteRichEditor.jsx'));
 const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
-const sameValue = (left, right) => {
-  try { return JSON.stringify(left) === JSON.stringify(right); }
-  catch { return false; }
+const sameCaptionContent = (left, right) => {
+  if (Object.is(left, right)) return true;
+  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+      && left.every((value, index) => sameCaptionContent(value, right[index]));
+  }
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return leftKeys.length === rightKeys.length
+    && leftKeys.every(key => Object.hasOwn(right, key) && sameCaptionContent(left[key], right[key]));
 };
 
 const LinkPreview = ({ item, ctx }) => {
   const { isSelected, onResizeStart, onLinkStart, isColumnCard, readOnly, isPreview } = ctx;
   const linkCaptionEdit = useLinkCaptionEdit();
+  const { searchContext } = useLinkLabelContext();
   const canEdit = !readOnly && !isPreview;
+  const textSearchQuery = !isPreview && !ctx.isTrashPreview && !searchContext?.labelId
+    && typeof searchContext?.query === 'string' && searchContext.query.trim()
+    ? searchContext.query
+    : null;
   const isAudio = item.data.linkType === 'audio';
   const isVideo = item.data.linkType === 'video';
   const isMediaLink = isAudio || isVideo;
@@ -227,8 +242,8 @@ const LinkPreview = ({ item, ctx }) => {
       || live.itemId !== session.itemId || live.scopeKey !== session.scopeKey) return;
     live.ctx.updateItemData?.(session.itemId, currentData => {
       const currentCaption = currentData.caption;
-      if (!sameValue(currentCaption, session.baseline) && !sameValue(currentCaption, session.lastSaved)) return currentData;
-      if (sameValue(currentCaption, nextCaption)) return currentData;
+      if (!sameCaptionContent(currentCaption, session.baseline) && !sameCaptionContent(currentCaption, session.lastSaved)) return currentData;
+      if (sameCaptionContent(currentCaption, nextCaption)) return currentData;
       session.lastSaved = nextCaption;
       return { ...currentData, caption: nextCaption };
     });
@@ -292,11 +307,13 @@ const LinkPreview = ({ item, ctx }) => {
     if (editingField === 'caption' && canEdit) {
       const captionSessionId = editingCaptionSessionId;
       const onCaptionChange = (value, height, reason) => saveCaption(value, height, reason, captionSessionId);
-      return <Suspense fallback={<NoteContentView data={{ content }} />}>
+      return <Suspense fallback={<NoteContentView data={{ content }} searchQuery={textSearchQuery} />}>
         <NoteRichEditor
           key={`${item.id}:link-caption:${captionSessionId}`}
           itemPresentationKey={scopeKey}
           content={content}
+          searchQuery={textSearchQuery}
+          searchMode="word"
           placeholder="Add a description"
           editable
           emptyBackspaceBehavior="native-caption"
@@ -309,7 +326,7 @@ const LinkPreview = ({ item, ctx }) => {
               || !canEditRef.current || !live?.canEdit || !live.isSelected
               || live.itemId !== session.itemId || live.scopeKey !== session.scopeKey) return;
             live.ctx.updateItemData?.(session.itemId, currentData => {
-              if (!sameValue(currentData.caption, session.baseline) && !sameValue(currentData.caption, session.lastSaved)) return currentData;
+              if (!sameCaptionContent(currentData.caption, session.baseline) && !sameCaptionContent(currentData.caption, session.lastSaved)) return currentData;
               session.lastSaved = EMPTY_CAPTION;
               return { ...currentData, caption: EMPTY_CAPTION, showCaption: false };
             });
@@ -320,7 +337,7 @@ const LinkPreview = ({ item, ctx }) => {
         />
       </Suspense>;
     }
-    return <NoteContentView data={{ content }} />;
+    return <NoteContentView data={{ content }} searchQuery={textSearchQuery} />;
   };
 
   const handleCaptionClick = event => {
@@ -740,7 +757,7 @@ const LinkPreview = ({ item, ctx }) => {
       : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={videoTitleStyle} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => {
         if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; }
         handleOpenLink(event);
-      }} onDoubleClick={event => event.stopPropagation()}>{item.data.title}</a>);
+      }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>);
     return <LinkVideoMedia
       key={`${scopeKey}:${item.id}:${item.data.url}:${item.data.media.provider}:${item.data.media.videoId}:${item.data.media.hash || ''}`}
       media={item.data.media}
@@ -806,7 +823,7 @@ const LinkPreview = ({ item, ctx }) => {
         </div>
         {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
           ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' })
-          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}>{item.data.title}</a>)}
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         {labelChips}
         {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
@@ -840,7 +857,7 @@ const LinkPreview = ({ item, ctx }) => {
         </div>
         {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
           ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' })
-          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}>{item.data.title}</a>)}
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
         {showCaption && <div className="link-video-caption-region" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>
           <div className="link-caption-region" style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>
         </div>}

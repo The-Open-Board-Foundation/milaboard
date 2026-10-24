@@ -4,10 +4,62 @@ import { BoardLinkPresentationContext, collectBoardLinkIds, useBoardLinkMetadata
 import { getNoteMarkForeground } from './noteMarkStyles.js';
 import { hasAuthoredQuoteMarks } from '../../../shared/domain/noteQuotes.js';
 import { getCalloutIcon } from '../../../shared/domain/noteCallout.js';
+import { compileCanvasSearchQuery, findCanvasSearchRanges } from '../search/canvasSearchQuery.js';
 
 const nodeText = node => node?.type === 'text' ? node.text || '' : (node?.content || []).map(nodeText).join('');
 
-const renderInline = (nodes, keyPrefix = 'inline', boardLinkMetadata = {}, publicPresentation = null) => (nodes || []).map((node, index) => {
+const findInlineRanges = (nodes, searchQuery) => {
+  const regex = compileCanvasSearchQuery(searchQuery, 'word', 'gi');
+  const rangesByIndex = new Map();
+  if (!regex) return rangesByIndex;
+  let run = [];
+  let runText = '';
+  const flush = () => {
+    if (!run.length) return;
+    const matches = findCanvasSearchRanges(runText, regex);
+    for (const match of matches) {
+      run.forEach(entry => {
+        const from = Math.max(match.from, entry.start);
+        const to = Math.min(match.to, entry.end);
+        if (from < to) {
+          const ranges = rangesByIndex.get(entry.index) || [];
+          ranges.push({ from: from - entry.start, to: to - entry.start });
+          rangesByIndex.set(entry.index, ranges);
+        }
+      });
+    }
+    run = [];
+    runText = '';
+  };
+  (Array.isArray(nodes) ? nodes : []).forEach((node, index) => {
+    if (node?.type !== 'text' || typeof node.text !== 'string') {
+      flush();
+      return;
+    }
+    const start = runText.length;
+    runText += node.text;
+    run.push({ index, start, end: runText.length });
+  });
+  flush();
+  return rangesByIndex;
+};
+
+const renderMatchedText = (value, ranges, key) => {
+  if (!ranges?.length) return value;
+  const parts = [];
+  let cursor = 0;
+  ranges.forEach((range, index) => {
+    if (range.from > cursor) parts.push(value.slice(cursor, range.from));
+    parts.push(<span key={`${key}-search-${index}`} className="mila-search-text-match">{value.slice(range.from, range.to)}</span>);
+    cursor = range.to;
+  });
+  if (cursor < value.length) parts.push(value.slice(cursor));
+  return parts;
+};
+
+const renderInline = (nodes, keyPrefix = 'inline', boardLinkMetadata = {}, publicPresentation = null, searchQuery = null) => {
+  const inlineRanges = findInlineRanges(nodes, searchQuery);
+  return (nodes || []).map((node, index) => {
   const key = `${keyPrefix}-${index}`;
   if (node?.type === 'hardBreak') return <br key={key} />;
   if (node?.type === 'boardLink' && isValidNoteBoardLinkAttrs(node.attrs)) {
@@ -37,7 +89,7 @@ const renderInline = (nodes, keyPrefix = 'inline', boardLinkMetadata = {}, publi
     return <span key={key} className="note-mention" style={{ color: 'var(--mila-accent)', fontWeight: 500 }}>@{label}</span>;
   }
   if (node?.type !== 'text') return null;
-  let child = node.text || '';
+  let child = renderMatchedText(node.text || '', inlineRanges.get(index), key);
   for (const mark of node.marks || []) {
     if (mark.type === 'bold') child = <strong key={`${key}-bold`}>{child}</strong>;
     else if (mark.type === 'italic') child = <em key={`${key}-italic`}>{child}</em>;
@@ -55,43 +107,44 @@ const renderInline = (nodes, keyPrefix = 'inline', boardLinkMetadata = {}, publi
     }
   }
   return <React.Fragment key={key}>{child}</React.Fragment>;
-});
+  });
+};
 
-const renderBlock = (node, key, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation) => {
+const renderBlock = (node, key, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery) => {
   const children = Array.isArray(node?.content) ? node.content : [];
   if (node?.type === 'paragraph') {
-    return <p key={key} className={node.attrs?.size === 'small' ? 'note-small-text' : undefined} style={{ textAlign: node.attrs?.textAlign === 'center' ? 'center' : undefined }}>{renderInline(children, key, boardLinkMetadata, publicPresentation)}</p>;
+    return <p key={key} className={node.attrs?.size === 'small' ? 'note-small-text' : undefined} style={{ textAlign: node.attrs?.textAlign === 'center' ? 'center' : undefined }}>{renderInline(children, key, boardLinkMetadata, publicPresentation, searchQuery)}</p>;
   }
   if (node?.type === 'heading') {
     const Tag = node.attrs?.level === 2 ? 'h2' : 'h1';
-    return <Tag key={key} style={{ textAlign: node.attrs?.textAlign === 'center' ? 'center' : undefined }}>{renderInline(children, key, boardLinkMetadata, publicPresentation)}</Tag>;
+    return <Tag key={key} style={{ textAlign: node.attrs?.textAlign === 'center' ? 'center' : undefined }}>{renderInline(children, key, boardLinkMetadata, publicPresentation, searchQuery)}</Tag>;
   }
   if (node?.type === 'horizontalRule') return <hr key={key} className="note-horizontal-rule" />;
-  if (node?.type === 'blockquote') return <blockquote key={key} className={hasAuthoredQuoteMarks(nodeText(children[0]), nodeText(children.at(-1))) ? 'note-authored-quotes' : undefined}>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation))}</blockquote>;
+  if (node?.type === 'blockquote') return <blockquote key={key} className={hasAuthoredQuoteMarks(nodeText(children[0]), nodeText(children.at(-1))) ? 'note-authored-quotes' : undefined}>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</blockquote>;
   if (node?.type === 'callout') {
     const ordinal = calloutOrdinal.current++;
     const icon = getCalloutIcon(node.attrs?.icon);
     const iconElement = calloutIconRequest
       ? <button type="button" className="note-callout-icon" aria-label={`Change callout icon ${icon}`} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={event => { event.preventDefault(); event.stopPropagation(); calloutIconRequest(ordinal); }}>{icon}</button>
       : <span className="note-callout-icon" aria-hidden="true">{icon}</span>;
-    return <aside key={key} className="note-callout" data-callout-icon={icon}>{iconElement}<div className="note-callout-content">{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation))}</div></aside>;
+    return <aside key={key} className="note-callout" data-callout-icon={icon}>{iconElement}<div className="note-callout-content">{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</div></aside>;
   }
   if (node?.type === 'bulletList' || node?.type === 'orderedList') {
     const Tag = node.type === 'bulletList' ? 'ul' : 'ol';
-    return <Tag key={key} start={node.type === 'orderedList' && node.attrs?.start !== 1 ? node.attrs?.start : undefined}>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation))}</Tag>;
+    return <Tag key={key} start={node.type === 'orderedList' && node.attrs?.start !== 1 ? node.attrs?.start : undefined}>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</Tag>;
   }
-  if (node?.type === 'listItem') return <li key={key}>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation))}</li>;
-  if (node?.type === 'taskList') return <ul key={key} className="note-task-list">{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation))}</ul>;
-  if (node?.type === 'taskItem') return <li key={key} className="note-task-item"><span aria-hidden="true">{node.attrs?.checked ? '☑' : '□'}</span><div>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation))}</div></li>;
-  if (node?.type === 'codeBlock') return <pre key={key}><code dir="auto"><span className="code-content">{children.map((child, index) => renderInline([child], `${key}-${index}`, boardLinkMetadata, publicPresentation))}</span></code></pre>;
+  if (node?.type === 'listItem') return <li key={key}>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</li>;
+  if (node?.type === 'taskList') return <ul key={key} className="note-task-list">{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</ul>;
+  if (node?.type === 'taskItem') return <li key={key} className="note-task-item"><span aria-hidden="true">{node.attrs?.checked ? '☑' : '□'}</span><div>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</div></li>;
+  if (node?.type === 'codeBlock') return <pre key={key}><code dir="auto"><span className="code-content">{renderInline(children, key, boardLinkMetadata, publicPresentation, searchQuery)}</span></code></pre>;
   return null;
 };
 
-export default function NoteContentView({ data, className = '', onCalloutIconClick = null, disableBoardLinkMetadata = false }) {
+export default function NoteContentView({ data, className = '', onCalloutIconClick = null, disableBoardLinkMetadata = false, searchQuery = null }) {
   const doc = getNoteContent(data);
   const publicPresentation = useContext(BoardLinkPresentationContext);
   const boardLinkMetadata = useBoardLinkMetadata(disableBoardLinkMetadata ? [] : collectBoardLinkIds(doc));
   if (!doc) return null;
   const calloutOrdinal = { current: 0 };
-  return <div className={`note-rich-content ${className}`}>{doc.content.map((node, index) => renderBlock(node, `block-${index}`, onCalloutIconClick, calloutOrdinal, boardLinkMetadata, publicPresentation))}</div>;
+  return <div className={`note-rich-content ${className}`}>{doc.content.map((node, index) => renderBlock(node, `block-${index}`, onCalloutIconClick, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</div>;
 }

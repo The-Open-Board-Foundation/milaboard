@@ -18,6 +18,7 @@ import { useNoteEditing } from './useNoteEditing.js';
 import { useMentionPicker } from '../mentions/useMentionPicker.jsx';
 import { NOTE_CALLOUT_ICON_EVENT, NoteCallout, NoteCodeBlock, NoteHighlight, NoteMention, NoteParagraphStyle, NoteTextAlign, NoteTextColor, SafeNoteLink } from './noteEditorExtensions.js';
 import { NoteBoardLink } from './NoteBoardLink.jsx';
+import { CANVAS_SEARCH_HIGHLIGHT_KEY, CanvasSearchHighlight } from './CanvasSearchHighlight.js';
 import { collectBoardLinkIds, disposeEditorBoardLinkMetadataStore, getEditorBoardLinkMetadataStore } from './boardLinkMetadata.js';
 import CalloutIconPicker from './CalloutIconPicker.jsx';
 
@@ -62,7 +63,8 @@ const editorExtensions = [
   NoteCallout,
   NoteTextColor,
   NoteHighlight,
-  SafeNoteLink
+  SafeNoteLink,
+  CanvasSearchHighlight
 ];
 const mentionEditorExtensions = [...editorExtensions, NoteMention];
 const noteEditorExtensions = mentionEditorExtensions.map(extension => extension.name === 'noteParagraphStyle'
@@ -266,8 +268,8 @@ function splitTaskAtSelection(editor) {
   ];
 }
 
-/** @param {{data?: any, content?: any, value?: any, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, itemPresentationKey?: string, onChange?: (content: any, height?: number, reason?: 'document'|'measure') => void, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?: (before: any, after: any) => void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}} props */
-export default function NoteRichEditor({ data, content: suppliedContent, value, placeholder, mode = 'note', editable = true, itemPresentationKey = null, onChange, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput = null, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible = false, onSetDueDate, calloutPickerRequest = null, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange }) {
+/** @param {{data?: any, content?: any, value?: any, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, itemPresentationKey?: string, searchQuery?: string|null, searchMode?: 'phrase'|'word', onChange?: (content: any, height?: number, reason?: 'document'|'measure') => void, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?: (before: any, after: any) => void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}} props */
+export default function NoteRichEditor({ data, content: suppliedContent, value, placeholder, mode = 'note', editable = true, itemPresentationKey = null, searchQuery = null, searchMode = 'word', onChange, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput = null, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible = false, onSetDueDate, calloutPickerRequest = null, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange }) {
   const { registerEditor, unregisterEditor, trackEditorFinish } = useNoteEditing();
   const [hasValidationError, setHasValidationError] = useState(false);
   const [calloutPicker, setCalloutPicker] = useState(null);
@@ -570,6 +572,17 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       reportEmptyTextStyle(current, transaction);
     }
   });
+
+  useEffect(() => {
+    if (!editor) return;
+    const query = typeof searchQuery === 'string' ? searchQuery : '';
+    const previous = CANVAS_SEARCH_HIGHLIGHT_KEY.getState(editor.state);
+    if (!previous || previous.query === query && previous.mode === searchMode) return;
+    editor.view.dispatch(editor.state.tr.setMeta(CANVAS_SEARCH_HIGHLIGHT_KEY, {
+      query,
+      mode: searchMode
+    }).setMeta('addToHistory', false));
+  }, [editor, searchMode, searchQuery]);
 
   useEffect(() => {
     if (!editor || mode !== 'note') return undefined;

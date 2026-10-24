@@ -3,6 +3,7 @@ import { getCommentMessageText } from '../../../shared/domain/commentContent.js'
 import { getLinkCaptionContent } from '../../../shared/domain/linkContent.js';
 import { getTableCellValue } from '../tables/tableCellValues.js';
 import { formatTableCellValue } from '../tables/tableCellFormatting.js';
+import { compileCanvasSearchQuery } from '../search/canvasSearchQuery.js';
 
 const text = value => typeof value === 'string' ? value : '';
 const richTextBlockFields = content => {
@@ -131,29 +132,6 @@ const visibleItemFields = (item, options = {}) => {
   return fields;
 };
 
-const ACCENT_GROUPS = new Map([
-  ['a', '[aÀÁÂÃÄ]'],
-  ['e', '[eÈÉÊË]'],
-  ['i', '[iÌÍÎÏ]'],
-  ['o', '[oÒÓÔÕÖ]'],
-  ['n', '[nÑ]'],
-  ['u', '[uÙÚÛÜ]'],
-  ['c', '[cÇ]'],
-  ['y', '[yÝ\\u009fÿ]']
-]);
-const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-const compileCanvasQuery = query => {
-  if (typeof query !== 'string') return null;
-  const phrase = query.trim().replace(/ +/g, ' ');
-  if (!phrase) return null;
-  const mappedPattern = [...phrase].map(char => ACCENT_GROUPS.get(char.toLowerCase()) || escapeRegExp(char)).join('');
-  const words = mappedPattern.split(/ +/).filter(word => word.trim().length > 0);
-  const pattern = words.length <= 1 ? mappedPattern : words.join(' ');
-  try { return new RegExp(pattern, 'i'); }
-  catch { return null; }
-};
-
 /** Return true when a Column has a direct Link child with this label ID. */
 export const columnHasDirectLabelLink = (item, labelId) => typeof labelId === 'string'
   && labelId.length > 0
@@ -168,7 +146,7 @@ export const createColumnSearchMatcher = (searchContext, options = {}) => {
   if (typeof searchContext?.labelId === 'string' && searchContext.labelId) {
     return item => columnHasDirectLabelLink(item, searchContext.labelId);
   }
-  const query = compileCanvasQuery(searchContext?.query);
+  const query = compileCanvasSearchQuery(searchContext?.query);
   if (!query) return () => false;
   const labelsById = new Map((Array.isArray(options.labels) ? options.labels : [])
     .filter(label => typeof label?.id === 'string' && typeof label.name === 'string')

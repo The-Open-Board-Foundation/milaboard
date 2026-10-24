@@ -50,6 +50,16 @@
   box-shadow: 0 0 0 2px var(--mila-label-search-highlight, #ffed00);
 }
 
+.mila-search-text-match {
+  background-color: #ffed00;
+  color: #323b4a;
+}
+
+.dark .mila-search-text-match {
+  background-color: #3e3c24;
+  color: #f2f2f2;
+}
+
 .mila-link-label-chip-edit {
   border: 0;
   outline: 1px solid currentColor;
