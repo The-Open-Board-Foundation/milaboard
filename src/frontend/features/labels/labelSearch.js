@@ -89,9 +89,17 @@ const visibleItemFields = (item, options = {}) => {
         for (const column of Array.isArray(data.columns) ? data.columns : []) {
           const cell = data.cells?.[row?.id]?.[column?.id] || {};
           const cellText = cell.content ? getNoteText({ content: cell.content }) : '';
-          // Formula values need TableCard's asynchronous formula result cache.
-          // Do not match the formula source or a synthetic error string.
-          if (cell.type !== 'text' && cellText.startsWith('=')) continue;
+          if (cell.type !== 'text' && cellText.startsWith('=')) {
+            const formulaEntry = options.formulaValuesByTableId?.[item.id];
+            const evaluatedCell = formulaEntry?.data === item.data
+              ? formulaEntry.values?.[row?.id]?.[column?.id]
+              : null;
+            // Pending or failed table-level calculations are not visible
+            // search text. Evaluated cell errors remain visible like in TableCard.
+            if (!evaluatedCell) continue;
+            add(formatTableCellValue(cell, getTableCellValue(cell, evaluatedCell), tableLocale || 'en-US'));
+            continue;
+          }
           if (cell.type === undefined || cell.type === 'auto' || cell.type === 'text'
               || cell.autoValueType === 'text') {
             add(cellText);

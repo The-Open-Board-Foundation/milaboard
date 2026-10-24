@@ -116,7 +116,7 @@ export default function BoardCanvas({
   onClearPresentationFocus
 }) {
   const interfaceScale = useInterfaceScale();
-  const { searchContext, labels } = useLinkLabelContext();
+  const { searchContext, labels, canvasSearchFormulaValues } = useLinkLabelContext();
   const isPreview = Array.isArray(previewItems);
   const sourceItems = isPreview ? previewItems : items;
   const searchLabelId = searchContext?.labelId;
@@ -127,8 +127,9 @@ export default function BoardCanvas({
   }, {
     attachments,
     labels,
+    formulaValuesByTableId: canvasSearchFormulaValues,
     tableLocale
-  }), [attachments, isPreview, labels, searchLabelId, searchQuery, tableLocale]);
+  }), [attachments, canvasSearchFormulaValues, isPreview, labels, searchLabelId, searchQuery, tableLocale]);
   const expandedSearchColumns = useMemo(() => new Map(
     !isPreview
       ? sourceItems.filter(matchesColumnSearch)

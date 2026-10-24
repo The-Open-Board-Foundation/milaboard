@@ -19,6 +19,7 @@ import { ColorSwatchPreviewProvider } from './features/colors/ColorSwatchPreview
 import LinkLabelProvider from './features/labels/LinkLabelProvider.jsx';
 import { useLabelCatalog } from './features/labels/useLabelCatalog.js';
 import { useLinkLabelSuggestions } from './features/labels/useLinkLabelSuggestions.js';
+import useCanvasSearchFormulaValues from './features/tables/useCanvasSearchFormulaValues.js';
 import { LinkCaptionEditProvider } from './features/items/LinkCaptionEditProvider.jsx';
 import { useLinkCaptionEdit } from './features/items/LinkCaptionEditContext.js';
 import BoardContextMenu from './components/BoardContextMenu.jsx';
@@ -2440,6 +2441,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     prepareNavigation: prepareEditorNavigationTicket,
     isNavigationCurrent: isEditorNavigationCurrent
   });
+  const canvasSearchFormulaScope = `${itemPresentationActorIdentity || ''}\u0000${coordinatorBoardKey}\u0000${stableBoardId}\u0000${loadedBoardKey || ''}`;
+  const canvasSearchFormulaValues = useCanvasSearchFormulaValues({
+    items: allItems,
+    enabled: Boolean(boardLoaded && loadedBoardKey === coordinatorBoardKey && !loadError && !boardTrashed
+      && searchNavigation.searchContext?.query?.trim() && !searchNavigation.searchContext?.labelId),
+    scopeKey: canvasSearchFormulaScope
+  });
   const optimisticSearchBoard = useMemo(() => isSearchOpen && boardLoaded && authState && authState !== false ? {
     actorKey: authState.homeBoardId || authState.email || authState.username,
     boardId: stableBoardId,
@@ -3413,7 +3421,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       homeBoardId={homeBoardId}
     >
     <InterfaceScaleContext.Provider value={interfaceScale}>
-    <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${isReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel, searchContext: searchNavigation.searchContext, previewScopeKey: linkLabelScopeKey }}>
+    <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${isReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel, searchContext: searchNavigation.searchContext, canvasSearchFormulaValues, previewScopeKey: linkLabelScopeKey }}>
     <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-blue-500/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
 
       <AttachmentUploadQueue uploads={uploads.filter(upload => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />

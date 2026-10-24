@@ -21,7 +21,7 @@ const isReferenceControlTarget = (target) => target instanceof Element
 export const ColumnCard = ({ item, ctx }) => {
   const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
   const { editingCardId, setEditingItem } = ctx;
-  const { searchContext: providerSearchContext, labels: providerLabels } = useLinkLabelContext();
+  const { searchContext: providerSearchContext, labels: providerLabels, canvasSearchFormulaValues } = useLinkLabelContext();
   const columnRootRef = useRef(null);
   const cards = Array.isArray(item.data.cards) ? item.data.cards : EMPTY_CARDS;
   const searchContext = ctx.isPreview || ctx.isTrashPreview ? null : providerSearchContext;
@@ -33,8 +33,9 @@ export const ColumnCard = ({ item, ctx }) => {
   }, {
     attachments: ctx.attachments,
     labels: providerLabels,
+    formulaValuesByTableId: canvasSearchFormulaValues,
     tableLocale: ctx.tableLocale
-  }), [ctx.attachments, ctx.tableLocale, providerLabels, searchLabelId, searchQuery]);
+  }), [canvasSearchFormulaValues, ctx.attachments, ctx.tableLocale, providerLabels, searchLabelId, searchQuery]);
   const hasDirectSearchMatch = matchesColumnSearch(item);
   const isCollapsed = hasDirectSearchMatch
     ? false
