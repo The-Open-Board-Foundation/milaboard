@@ -4,6 +4,7 @@ import { getDefaultItemDimensions, getItemDimensions, getNoteHeightConstraints, 
 import { createNoteContent, getNoteContent, getNoteText } from '../../../shared/domain/noteContent.js';
 import { areItemColorsEqual, getNoteBackgroundColor, getNoteForegroundColor, getItemAccentColor } from '../../../shared/domain/itemColor.js';
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext.js';
+import { useLinkLabelContext } from '../labels/LabelContext.js';
 import NoteContentView from './NoteContentView.jsx';
 import { useSyncedNoteLocations } from './SyncedNoteLocationsContext.js';
 import { LinkButton, ResizeGrabber } from '../../tools/shared.jsx';
@@ -17,6 +18,11 @@ const hasCallout = node => node?.type === 'callout' || (node?.content || []).som
 export default function NoteCard({ item, ctx }) {
   const interfaceScale = useInterfaceScale();
   const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, onLinkStart, onDelete, isColumnCard, isUnsorted, readOnly } = ctx;
+  const { searchContext } = useLinkLabelContext();
+  const searchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
+    && typeof searchContext?.query === 'string' && searchContext.query.trim()
+    ? searchContext.query
+    : null;
   const isCanvasNote = !isColumnCard && !isUnsorted;
   const content = getNoteContent(item.data) || createNoteContent();
   const isEmptyHeading = content.content?.length === 1
@@ -193,9 +199,10 @@ export default function NoteCard({ item, ctx }) {
         </span>)}
       {isEditing && !readOnly ? (
         <div className={`w-full min-w-0 flex items-center ${isCanvasNote ? '' : isUnsorted ? 'p-3' : 'px-6 py-[21px]'}`} onPointerDown={event => event.stopPropagation()}>
-          <Suspense fallback={<NoteContentView data={item.data} className="w-full" />}>
+          <Suspense fallback={<NoteContentView data={item.data} className="w-full" searchQuery={searchQuery} />}>
             <NoteRichEditor itemPresentationKey={ctx.itemPresentationKey} data={item.data}
               placeholder={isEmptyHeading ? 'Start typing...' : undefined}
+              searchQuery={searchQuery} searchMode="word"
               onChange={updateContentAndHeight} onFinish={finishEditing} onEmptyBackspace={onDelete}
               calloutPickerRequest={calloutPickerRequest} onCalloutPickerRequestHandled={() => setCalloutPickerRequest(null)} />
           </Suspense>
@@ -204,7 +211,7 @@ export default function NoteCard({ item, ctx }) {
         <div className={`w-full min-w-0 flex items-center ${isCanvasNote ? '' : isUnsorted ? 'p-3' : 'px-6 py-[21px]'} cursor-pointer overflow-hidden select-none`}
           onDoubleClick={event => { if (isUnsorted && !readOnly) { event.stopPropagation(); itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); setEditing(true); } }}>
           {getNoteText(item.data) || content.content?.some(hasCallout)
-            ? <NoteContentView data={item.data} className="w-full min-h-[24px] text-sm break-words" onCalloutIconClick={!readOnly ? openCalloutPicker : null} />
+            ? <NoteContentView data={item.data} className="w-full min-h-[24px] text-sm break-words" searchQuery={searchQuery} onCalloutIconClick={!readOnly ? openCalloutPicker : null} />
             : isEmptyHeading
               ? (() => {
                 const heading = content.content[0];
