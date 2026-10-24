@@ -182,10 +182,11 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
   </>;
 }
 
-function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle, dataLinkRename = false }) {
+function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle, dataLinkRename = false, title = '' }) {
   return <button
     type="button"
     data-note-toolbar
+    {...(title ? { title } : {})}
     {...(dataLinkRename ? { 'data-link-rename': '' } : {})}
     aria-label={label}
     aria-pressed={active}
@@ -388,6 +389,10 @@ export default function Sidebar({
       {hasSelectedLinkCaption && <LinkToolbarControl label="Caption" Icon={Captions} active={selectedLinkCaptionVisible} disabled={disabled} onToggle={onToggleLinkCaption} />}
     </div>
     : null;
+  const documentDisplayModeControl = selectedItemPresentation?.type === 'document'
+    ? <LinkToolbarControl label="Display mode" Icon={Image} active={selectedItemPresentation.detailView}
+      title="Display mode" disabled={disabled} onToggle={selectedItemPresentation.toggleDisplayMode} />
+    : null;
 
   return (
     <div
@@ -420,7 +425,8 @@ export default function Sidebar({
             {linkToolbarControls}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table-title' && <TableMetadataToolbar presentation={selectedItemPresentation} />}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table' && <TableCellToolbar presentation={selectedItemPresentation} />}
-            {selectedItemPresentation && !['table', 'color', 'link'].includes(selectedItemPresentation.type) && <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
+            {documentDisplayModeControl}
+            {selectedItemPresentation && !['table', 'color', 'link', 'document'].includes(selectedItemPresentation.type) && <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
               onBackgroundChange={selectedItemPresentation.setBackground} onAccentChange={selectedItemPresentation.setAccent} />}
             {selectedItemPresentation?.type === 'comment' && selectedItemPresentation.setCollapsed && <button
@@ -435,7 +441,7 @@ export default function Sidebar({
           </div> : selectedItemPresentation?.type === 'table'
             ? (selectedItemPresentation.cellSelected ? <TableCellToolbar presentation={selectedItemPresentation} /> : <TableMetadataToolbar presentation={selectedItemPresentation} />)
           : selectedItemPresentation ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
-            {selectedItemPresentation.type === 'color' ? colorControls : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
+            {selectedItemPresentation.type === 'color' ? colorControls : selectedItemPresentation.type === 'document' ? documentDisplayModeControl : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
               onBackgroundChange={selectedItemPresentation.setBackground}
               onAccentChange={selectedItemPresentation.type === 'link' ? selectedLinkAccentChange : selectedItemPresentation.setAccent} />}

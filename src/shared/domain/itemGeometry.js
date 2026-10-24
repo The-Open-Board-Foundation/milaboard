@@ -1,5 +1,6 @@
 import { getTableDimensions } from './tableContent.js';
 import { COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU } from './colorSwatch.js';
+import { DOCUMENT_DETAIL_FALLBACK_HEIGHT, isDocumentDetailView } from './documentContent.js';
 
 const DEFAULT_TABLE_DIMENSIONS = Object.freeze(getTableDimensions(undefined));
 
@@ -99,9 +100,16 @@ export const getItemDimensions = (item, fallbackSize = 120, interfaceScale = 1) 
     const screenHeight = Math.max(COLOR_SWATCH_MIN_HEIGHT_GU * gridSize - 2, mediaHeightOnScreen);
     return { width: screenWidth / scale, height: screenHeight / scale };
   }
-  // Documents use the icon-card geometry. Keep inherited note dimensions in
-  // data so converting the document back to a note restores its original size.
-  if (type === 'document') return getDefaultItemDimensions(type);
+  // Documents keep inherited note dimensions in data so converting them back
+  // to notes restores their original size.
+  if (type === 'document') {
+    if (!isDocumentDetailView(data)) return getDefaultItemDimensions(type);
+    const scale = getSafeItemDimension(interfaceScale, 1);
+    return {
+      width: Math.max(2.01, (34 * 10 * scale - 2) / scale),
+      height: DOCUMENT_DETAIL_FALLBACK_HEIGHT
+    };
+  }
   if (type === 'note' && Number.isFinite(data.widthGU) && data.widthGU > 0) {
     const width = Math.max(2.01, getNoteWidthFromGridUnits(data.widthGU, interfaceScale));
     let height = getSafeItemDimension(data.height, fallback.height);

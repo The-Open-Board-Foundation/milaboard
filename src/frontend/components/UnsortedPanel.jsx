@@ -206,7 +206,8 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
     onOpenFilePreview,
     onShowContextMenu: presentationActive ? undefined : onShowContextMenu,
     setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
-    updateItemData: onUpdateItemData
+    updateItemData: onUpdateItemData,
+    itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id)
   }} />;
 
   if (type === 'note') {

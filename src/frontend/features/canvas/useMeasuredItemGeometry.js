@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { getItemDimensions as getSavedItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { getNoteContent } from '../../../shared/domain/noteContent.js';
+import { getDocumentContent, isDocumentDetailView } from '../../../shared/domain/documentContent.js';
 import { getTodoTaskText } from '../../../shared/domain/todoContent.js';
 import { getTableDimensions } from '../../../shared/domain/tableContent.js';
 import { itemSection } from '../../../shared/domain/itemSections.js';
 
-const MEASURED_TYPES = new Set(['board', 'column', 'color', 'comment', 'draw', 'file', 'link', 'note', 'shortcut', 'table', 'todo']);
+const MEASURED_TYPES = new Set(['board', 'column', 'color', 'comment', 'document', 'draw', 'file', 'link', 'note', 'shortcut', 'table', 'todo']);
 const layoutSignatureCache = new WeakMap();
 
 export const isMeasuredItemType = type => MEASURED_TYPES.has(typeof type === 'string' ? type : type?.type);
@@ -26,6 +27,7 @@ const projectNestedItem = (item, depth = 0, ancestors = new WeakSet(), interface
   else if (type === 'color') result = [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, interfaceScale];
   else if (type === 'comment') result = [type, data.width, Array.isArray(data.messages) ? data.messages : []];
   else if (type === 'table') result = [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption];
+  else if (type === 'document') result = [type, isDocumentDetailView(data), data.title, getDocumentContent(data), data.showCaption, data.caption, interfaceScale];
   else result = [type, data.width, type === 'note' ? data.widthGU : undefined, type === 'note' ? interfaceScale : undefined, data.height, type === 'note' ? data.autoHeight : undefined, type === 'note' ? data.minHeightGU : undefined, type === 'note' ? data.maxHeightGU : undefined, type === 'note' ? getNoteContent(data) : data.text];
   ancestors.delete(item);
   return result;
@@ -58,6 +60,8 @@ export const getMeasuredItemLayoutSignature = (item, interfaceScale = 1) => {
     layout = [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, interfaceScale];
   } else if (type === 'table') {
     layout = [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption];
+  } else if (type === 'document') {
+    layout = [type, isDocumentDetailView(data), data.title, getDocumentContent(data), data.showCaption, data.caption, interfaceScale];
   } else if (type === 'draw') {
     layout = [type, data.width, data.height, data.originalWidth, data.originalHeight];
   } else if (type === 'file') {
@@ -276,7 +280,7 @@ export const useMeasuredItemGeometry = (boardKey, items = [], interfaceScale = 1
     const hasSavedNoteWidth = item?.type === 'note'
       && (Number.isFinite(item.data?.widthGU) && item.data.widthGU > 0
         || Number.isFinite(item.data?.width) && item.data.width > 0);
-    const reportedSize = item?.type === 'column' || hasSavedNoteWidth
+    const reportedSize = item?.type === 'column' || item?.type === 'document' || hasSavedNoteWidth
       ? { ...size, width: getSavedItemDimensions(item, 120, interfaceScale).width }
       : size;
     store.reportSize(item, reportedSize);

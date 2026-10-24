@@ -1308,13 +1308,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       const column = allItems.find(item => item.id === nestedSelection.columnId && item.type === 'column');
       const cards = Array.isArray(column?.data?.cards) ? column.data.cards : [];
       const card = cards.find(entry => entry?.id === nestedSelection.cardId);
-      if (card?.type === 'todo' || card?.type === 'note' || card?.type === 'comment' || card?.type === 'table') return nestedItemPresentationKey(boardIdentity, column.id, card.id);
+      if (card?.type === 'todo' || card?.type === 'note' || card?.type === 'comment' || card?.type === 'table' || card?.type === 'document') return nestedItemPresentationKey(boardIdentity, column.id, card.id);
       return null;
     }
     if (selectedItemIds.length > 0) {
       if (selectedItemIds.length !== 1) return null;
       const selected = allItems.find(item => item.id === selectedItemIds[0]);
-      return selected?.type === 'todo' || selected?.type === 'note' || selected?.type === 'comment' || selected?.type === 'table' ? itemPresentationKey(boardIdentity, selected.id) : null;
+      return selected?.type === 'todo' || selected?.type === 'note' || selected?.type === 'comment' || selected?.type === 'table' || selected?.type === 'document' ? itemPresentationKey(boardIdentity, selected.id) : null;
     }
     return null;
   })();
