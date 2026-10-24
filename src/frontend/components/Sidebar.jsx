@@ -426,6 +426,9 @@ export default function Sidebar({
             {selectedItemPresentation?.type === 'link' && <ItemColorControl key={selectedItemPresentation.key} type="link" supportsBackground={false}
               backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
               onBackgroundChange={undefined} onAccentChange={selectedLinkAccentChange} />}
+            {selectedItemPresentation?.type === 'document' && <ItemColorControl key={selectedItemPresentation.key} type="document" supportsBackground={false}
+              backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
+              onBackgroundChange={undefined} onAccentChange={selectedItemPresentation.setAccent} />}
             {linkToolbarControls}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table-title' && <TableMetadataToolbar presentation={selectedItemPresentation} />}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table' && <TableCellToolbar presentation={selectedItemPresentation} />}
@@ -446,7 +449,12 @@ export default function Sidebar({
           </div> : selectedItemPresentation?.type === 'table'
             ? (selectedItemPresentation.cellSelected ? <TableCellToolbar presentation={selectedItemPresentation} /> : <TableMetadataToolbar presentation={selectedItemPresentation} />)
           : selectedItemPresentation ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
-            {selectedItemPresentation.type === 'color' ? colorControls : selectedItemPresentation.type === 'document' ? <>{documentDisplayModeControl}{documentCaptionControl}</> : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
+            {selectedItemPresentation.type === 'color' ? colorControls : selectedItemPresentation.type === 'document' ? <>
+              <ItemColorControl key={selectedItemPresentation.key} type="document" supportsBackground={false}
+                backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
+                onBackgroundChange={undefined} onAccentChange={selectedItemPresentation.setAccent} />
+              {documentDisplayModeControl}{documentCaptionControl}
+            </> : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
               onBackgroundChange={selectedItemPresentation.setBackground}
               onAccentChange={selectedItemPresentation.type === 'link' ? selectedLinkAccentChange : selectedItemPresentation.setAccent} />}

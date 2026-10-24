@@ -39,10 +39,70 @@
   pointer-events: none;
 }
 
+.mila-document-paper {
+  position: relative;
+  display: flex;
+  width: 56px;
+  height: 72px;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  border-radius: 2px;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+}
+
+.mila-document-paper::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 30%));
+  content: '';
+}
+
+.mila-document-icon-background-light .mila-document-paper svg {
+  filter: grayscale(1) brightness(0) invert(1) brightness(23%);
+}
+
+.mila-document-icon-background-dark .mila-document-paper svg {
+  filter: grayscale(1) brightness(0) invert(1);
+}
+
+.mila-document-paper svg {
+  position: relative;
+  z-index: 1;
+}
+
+.mila-document-color-bar {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 5px;
+  pointer-events: none;
+}
+
 .mila-document-card-column .mila-document-icon {
   width: 60px;
   height: 60px;
   flex-basis: 60px;
+}
+
+.mila-document-card-column .mila-document-paper,
+.mila-document-card-unsorted .mila-document-paper {
+  width: 48px;
+  height: 60px;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+
+.mila-document-card-column .mila-document-paper::after,
+.mila-document-card-unsorted .mila-document-paper::after {
+  width: 12px;
+  height: 12px;
 }
 
 .mila-document-details {

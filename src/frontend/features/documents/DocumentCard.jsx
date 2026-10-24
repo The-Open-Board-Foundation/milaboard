@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState
 import { Copy, FileText } from 'lucide-react';
 import { EMPTY_DOCUMENT_CAPTION, getDocumentContent, getDocumentPreviewContent, getDocumentText, isDocumentDetailView, DOCUMENT_DISPLAY_MODES } from '../../../shared/domain/documentContent.js';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry.js';
+import { areItemColorsEqual, getItemAccentColor, isItemAccentColor } from '../../../shared/domain/itemColor.js';
 import { validateNoteContent } from '../../../shared/domain/noteContent.js';
 import { useLinkLabelContext } from '../labels/LabelContext.js';
 import { createCanvasItemSearchMatcher } from '../labels/labelSearch.js';
@@ -17,6 +18,19 @@ import './document.css';
 
 const DEFAULT_TITLE = 'New Document';
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor.jsx'));
+const getContrastLuminance = color => {
+  const channels = [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16) / 255);
+  const linear = channels.map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return (0.2126 * linear[0]) + (0.7152 * linear[1]) + (0.0722 * linear[2]);
+};
+const isDocumentIconColorLight = color => {
+  const backgroundLuminance = getContrastLuminance(color);
+  const contrast = foreground => {
+    const luminance = getContrastLuminance(foreground);
+    return (Math.max(backgroundLuminance, luminance) + 0.05) / (Math.min(backgroundLuminance, luminance) + 0.05);
+  };
+  return contrast('#3d4554') > contrast('#ffffff');
+};
 const countWords = value => String(value || '').trim().match(/\S+/gu)?.length || 0;
 const sameCaptionContent = (left, right) => {
   if (Object.is(left, right)) return true;
@@ -55,6 +69,8 @@ export default function DocumentCard({ item, ctx }) {
   const lastCaptionContextRef = useRef(null);
   const mountedRef = useRef(false);
   const [captionEditSessionId, setCaptionEditSessionId] = useState(null);
+  const [accentActionRevision, setAccentActionRevision] = useState(0);
+  const accentActionContextRef = useRef(null);
   const title = typeof item.data?.title === 'string' && item.data.title.trim() ? item.data.title : DEFAULT_TITLE;
   const matchesPersistedItem = useMemo(() => createCanvasItemSearchMatcher(searchContext, { labels }), [labels, searchContext]);
   const titleSearchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
@@ -67,6 +83,8 @@ export default function DocumentCard({ item, ctx }) {
     ? searchContext.query
     : null;
   const captionVisible = item.data?.showCaption === true;
+  const accentColor = getItemAccentColor(item.data?.color);
+  const accentIsLight = accentColor ? isDocumentIconColorLight(accentColor) : true;
   const captionContent = item.data?.caption || EMPTY_DOCUMENT_CAPTION;
   const words = countWords(getDocumentText(item.data));
   const syncedNote = item.data?.syncedNote;
@@ -81,8 +99,8 @@ export default function DocumentCard({ item, ctx }) {
   };
   const latestRef = useRef(null);
   useLayoutEffect(() => {
-    latestRef.current = { item, canEdit, isSelected, detailView, scopeKey: ctx.itemPresentationKey, updateItemData, captionVisible };
-  }, [canEdit, captionVisible, ctx.itemPresentationKey, detailView, isSelected, item, updateItemData]);
+    latestRef.current = { item, canEdit, isSelected, detailView, scopeKey: ctx.itemPresentationKey, updateItemData, captionVisible, accentActionRevision };
+  }, [accentActionRevision, canEdit, captionVisible, ctx.itemPresentationKey, detailView, isSelected, item, updateItemData]);
   useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -92,6 +110,13 @@ export default function DocumentCard({ item, ctx }) {
       captionSessionRef.current = null;
     };
   }, []);
+  useLayoutEffect(() => {
+    const context = `${item.id}\u0000${ctx.itemPresentationKey || ''}\u0000${canEdit}\u0000${isSelected}`;
+    if (accentActionContextRef.current !== null && accentActionContextRef.current !== context) {
+      setAccentActionRevision(value => value + 1);
+    }
+    accentActionContextRef.current = context;
+  }, [canEdit, ctx.itemPresentationKey, isSelected, item.id]);
   const finishCaptionEdit = useCallback(expectedSessionId => {
     if (expectedSessionId == null || captionSessionRef.current?.id !== expectedSessionId) return;
     captionSessionRef.current = null;
@@ -174,15 +199,31 @@ export default function DocumentCard({ item, ctx }) {
       return { ...data, displayMode, showMedia };
     });
   }, [canEdit, ctx.itemPresentationKey, item.id, itemActions, updateItemData]);
+  const setAccent = useCallback(value => {
+    if (value !== null && !isItemAccentColor(value)) return;
+    const initial = latestRef.current;
+    const expectedItemId = item.id;
+    const expectedScopeKey = ctx.itemPresentationKey;
+    if (!mountedRef.current || !initial?.canEdit || !initial.isSelected || initial.accentActionRevision !== accentActionRevision || !expectedScopeKey
+      || initial.item.id !== expectedItemId || initial.scopeKey !== expectedScopeKey) return;
+    initial.updateItemData?.(expectedItemId, currentData => {
+      const live = latestRef.current;
+      if (!mountedRef.current || !live?.canEdit || !live.isSelected || live.accentActionRevision !== accentActionRevision
+        || live.item.id !== expectedItemId || live.scopeKey !== expectedScopeKey) return currentData;
+      if (areItemColorsEqual(currentData.color, value)) return currentData;
+      return { ...currentData, color: value };
+    });
+  }, [accentActionRevision, ctx.itemPresentationKey, item.id]);
   const presentationEntry = useMemo(() => ({
     type: 'document',
     itemId: item.id,
     containerId: ctx.columnId || null,
     detailView,
     captionVisible,
+    setAccent,
     toggleDisplayMode: () => callbacksRef.current?.toggleDisplayMode?.(),
     toggleCaption: () => callbacksRef.current?.toggleCaption?.()
-  }), [captionVisible, ctx.columnId, detailView, item.id]);
+  }), [captionVisible, ctx.columnId, detailView, item.id, setAccent]);
   useLayoutEffect(() => { callbacksRef.current = { toggleDisplayMode, toggleCaption }; }, [toggleCaption, toggleDisplayMode]);
   useLayoutEffect(() => {
     if (!itemActions || !canEdit || !ctx.itemPresentationKey) return undefined;
@@ -222,7 +263,7 @@ export default function DocumentCard({ item, ctx }) {
   return (
     <div data-item-presentation-owner-id={item.id}
       onFocusCapture={() => { if (canEdit && ctx.itemPresentationKey) itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); }}
-      className={`mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column' : ''} ${isSelected ? 'mila-document-card-selected' : ''}`}
+      className={`mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${isSelected ? 'mila-document-card-selected' : ''}`}
       style={detailView ? { width: detailWidth } : undefined}
       onDoubleClick={openDocument}
       onContextMenu={event => {
@@ -237,8 +278,10 @@ export default function DocumentCard({ item, ctx }) {
             ? <NoteContentView data={{ content: previewContent }} className="mila-document-detail-preview-content" />
             : <div className="mila-document-detail-empty">Double click to start writing</div>}
         </div>
-      ) : <div className="mila-document-icon" aria-hidden="true">
-        <FileText size={48} strokeWidth={1.5} aria-hidden="true" />
+      ) : <div className={`mila-document-icon${accentColor ? ` mila-document-icon-colored ${accentIsLight ? 'mila-document-icon-background-light' : 'mila-document-icon-background-dark'}` : ''}`} aria-hidden="true">
+        {accentColor
+          ? <span className="mila-document-paper" style={{ backgroundColor: accentColor, color: accentColor }}><FileText size={44} strokeWidth={1.5} aria-hidden="true" /></span>
+          : <FileText size={48} strokeWidth={1.5} aria-hidden="true" />}
       </div>}
       <div className={`mila-document-details ${detailView ? 'mila-document-detail-metadata' : ''}`}>
         {detailView && <div className="mila-document-detail-icon" aria-hidden="true"><FileText size={32} strokeWidth={1.5} /></div>}
@@ -294,6 +337,7 @@ export default function DocumentCard({ item, ctx }) {
           </Suspense>
           : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
       </div>}
+      {detailView && accentColor && <div className={`mila-document-color-bar${isSelected || isEditing ? ' mila-document-color-target' : ''}`} aria-hidden="true" style={{ backgroundColor: accentColor }} />}
       {syncedNote && (showSyncedBadge
         ? <button type="button" title="Synced note" aria-label="Show synced copies"
           aria-expanded={popupOpen} aria-controls={popupOpen ? 'synced-note-locations-popup' : undefined}
