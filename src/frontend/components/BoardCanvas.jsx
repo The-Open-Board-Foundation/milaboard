@@ -12,7 +12,7 @@ import { getPresentationFocusSourceId, getPresentationHiddenItemIds } from '../f
 import { useInterfaceScale } from '../hooks/useInterfaceSize.js';
 import { getDragMotionMode, useDragVisualMotion } from '../features/canvas/useDragVisualMotion.js';
 import { useLinkLabelContext } from '../features/labels/LabelContext.js';
-import { columnHasDirectLabelLink } from '../features/labels/labelSearch.js';
+import { createColumnSearchMatcher } from '../features/labels/labelSearch.js';
 
 const PresentationFocusLayer = lazy(() => import('../features/presentation/PresentationFocusLayer.jsx'));
 
@@ -116,20 +116,29 @@ export default function BoardCanvas({
   onClearPresentationFocus
 }) {
   const interfaceScale = useInterfaceScale();
-  const { searchContext } = useLinkLabelContext();
+  const { searchContext, labels } = useLinkLabelContext();
   const isPreview = Array.isArray(previewItems);
   const sourceItems = isPreview ? previewItems : items;
   const searchLabelId = searchContext?.labelId;
-  const expandedLabelColumns = useMemo(() => new Map(
-    !isPreview && searchLabelId
-      ? sourceItems.filter(item => columnHasDirectLabelLink(item, searchLabelId))
+  const searchQuery = searchContext?.query;
+  const matchesColumnSearch = useMemo(() => isPreview ? () => false : createColumnSearchMatcher({
+    labelId: searchLabelId,
+    query: searchQuery
+  }, {
+    attachments,
+    labels,
+    tableLocale
+  }), [attachments, isPreview, labels, searchLabelId, searchQuery, tableLocale]);
+  const expandedSearchColumns = useMemo(() => new Map(
+    !isPreview
+      ? sourceItems.filter(matchesColumnSearch)
         .map(item => [item.id, { ...item, data: { ...item.data, collapsed: false } }])
       : []
-  ), [isPreview, searchLabelId, sourceItems]);
+  ), [isPreview, matchesColumnSearch, sourceItems]);
   const getRenderItemDimensions = useCallback((item, fallbackSize) => {
-    const dimensionsItem = expandedLabelColumns.get(item?.id) || item;
+    const dimensionsItem = expandedSearchColumns.get(item?.id) || item;
     return getItemDimensions(dimensionsItem, fallbackSize);
-  }, [expandedLabelColumns, getItemDimensions]);
+  }, [expandedSearchColumns, getItemDimensions]);
   const canonicalPresentationItems = Array.isArray(presentationItems) ? presentationItems : sourceItems;
   const hiddenItemIds = useMemo(() => getPresentationHiddenItemIds(canonicalPresentationItems, !isPreview && presentationActive, presentationSettings), [canonicalPresentationItems, isPreview, presentationActive, presentationSettings]);
   const focusSourceId = getPresentationFocusSourceId(canonicalPresentationItems, !isPreview && presentationActive, presentationSettings, presentationFocusItem, hiddenItemIds);
@@ -279,7 +288,7 @@ export default function BoardCanvas({
     <BoardItem
       key={item.id}
       item={item}
-      measurementItem={focusOptions.isPresentationFocus ? item : (expandedLabelColumns.get(item.id) || item)}
+      measurementItem={focusOptions.isPresentationFocus ? item : (expandedSearchColumns.get(item.id) || item)}
       itemPresentationScope={itemPresentationScope}
       use24HourTime={use24HourTime}
       tableLocale={tableLocale}

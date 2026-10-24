@@ -1,5 +1,5 @@
 import { createColumnData, DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent.js';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Minus, Plus, Rows3 } from 'lucide-react';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts.js';
@@ -12,7 +12,7 @@ import { usePresentationClick } from '../../features/presentation/usePresentatio
 import { LinkButton, ResizeGrabber } from '../shared.jsx';
 import ItemTitleEditor from '../../features/items/ItemTitleEditor.jsx';
 import { useLinkLabelContext } from '../../features/labels/LabelContext.js';
-import { columnHasDirectLabelLink } from '../../features/labels/labelSearch.js';
+import { createColumnSearchMatcher } from '../../features/labels/labelSearch.js';
 
 const EMPTY_CARDS = [];
 const isReferenceControlTarget = (target) => target instanceof Element
@@ -21,14 +21,22 @@ const isReferenceControlTarget = (target) => target instanceof Element
 export const ColumnCard = ({ item, ctx }) => {
   const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
   const { editingCardId, setEditingItem } = ctx;
-  const { searchContext: providerSearchContext } = useLinkLabelContext();
+  const { searchContext: providerSearchContext, labels: providerLabels } = useLinkLabelContext();
   const columnRootRef = useRef(null);
   const cards = Array.isArray(item.data.cards) ? item.data.cards : EMPTY_CARDS;
-  const searchLabelId = ctx.isPreview || ctx.isTrashPreview
-    ? null
-    : providerSearchContext?.labelId;
-  const hasDirectSearchLabelLink = columnHasDirectLabelLink(item, searchLabelId);
-  const isCollapsed = hasDirectSearchLabelLink
+  const searchContext = ctx.isPreview || ctx.isTrashPreview ? null : providerSearchContext;
+  const searchLabelId = searchContext?.labelId;
+  const searchQuery = searchContext?.query;
+  const matchesColumnSearch = useMemo(() => createColumnSearchMatcher({
+    labelId: searchLabelId,
+    query: searchQuery
+  }, {
+    attachments: ctx.attachments,
+    labels: providerLabels,
+    tableLocale: ctx.tableLocale
+  }), [ctx.attachments, ctx.tableLocale, providerLabels, searchLabelId, searchQuery]);
+  const hasDirectSearchMatch = matchesColumnSearch(item);
+  const isCollapsed = hasDirectSearchMatch
     ? false
     : ctx.columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true;
   const visibleCards = ctx.presentationHideComments ? cards.filter(card => card?.type !== 'comment') : cards;
