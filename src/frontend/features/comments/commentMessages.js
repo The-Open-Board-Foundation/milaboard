@@ -1,4 +1,5 @@
 import { walkBoardItemTree } from '../../../shared/domain/boardItems.js';
+import { supportsAttachedComments } from '../../../shared/domain/itemTypes.js';
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -15,7 +16,7 @@ export function collectAuthoritativeCommentMessages(boardPayloads) {
   return messagesByThreadId;
 }
 
-/** Collect server-owned creator IDs for attached Link threads. */
+/** Collect server-owned creator IDs for attached comment threads. */
 export function collectAuthoritativeCommentCreators(boardPayloads) {
   const creatorIdsByThreadId = new Map();
   for (const payload of Array.isArray(boardPayloads) ? boardPayloads : []) {
@@ -47,7 +48,7 @@ export function applyAuthoritativeCommentMessages(items, messagesByThreadId) {
       const cards = data.cards.map(update);
       if (cards.some((card, index) => card !== data.cards[index])) data = { ...data, cards };
     }
-    if (item.type === 'link' && Array.isArray(data?.attachedComments)) {
+    if (supportsAttachedComments(item) && Array.isArray(data?.attachedComments)) {
       const attachedComments = data.attachedComments.map(update);
       if (attachedComments.some((thread, index) => thread !== data.attachedComments[index])) {
         data = { ...data, attachedComments };
@@ -78,7 +79,7 @@ export function applyAuthoritativeCommentCreators(items, creatorIdsByThreadId) {
       const cards = data.cards.map(update);
       if (cards.some((card, index) => card !== data.cards[index])) data = { ...data, cards };
     }
-    if (item.type === 'link' && Array.isArray(data?.attachedComments)) {
+    if (supportsAttachedComments(item) && Array.isArray(data?.attachedComments)) {
       const attachedComments = data.attachedComments.map(update);
       if (attachedComments.some((thread, index) => thread !== data.attachedComments[index])) {
         data = { ...data, attachedComments };

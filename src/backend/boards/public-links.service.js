@@ -9,6 +9,7 @@ import { getBoardTitle, getColumnTitle } from '../../shared/domain/containerCont
 import { projectSyncedNoteItems } from './synced-notes.repository.js';
 import { getReferencedLabelProjection } from '../labels/label-catalog.service.js';
 import { getContentCounts } from '../../shared/domain/contentCounts.js';
+import { supportsAttachedComments } from '../../shared/domain/itemTypes.js';
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const boardIdPattern = /^[0-9A-Za-z_-]{1,128}$/;
@@ -254,7 +255,7 @@ const cleanItemReferences = (items, scope) => (items || []).flatMap(item => {
     if (next.type === 'shortcut' && !scope.has(next.data.targetBoardId)) delete next.data.targetBoardId;
     delete next.data.syncedNote;
     if (next.type === 'column' && Array.isArray(next.data.cards)) next.data.cards = next.data.cards.map(cleanEmbeddedItem).filter(Boolean);
-    if (next.type === 'link' && Array.isArray(next.data.attachedComments)) {
+    if (supportsAttachedComments(next) && Array.isArray(next.data.attachedComments)) {
       next.data.attachedComments = next.data.attachedComments.map(cleanEmbeddedItem).filter(Boolean);
     }
     if (next.type === 'comment') delete next.data.creatorId;
@@ -273,7 +274,7 @@ const cleanItemReferences = (items, scope) => (items || []).flatMap(item => {
   if (item.type === 'shortcut' && !scope.has(data.targetBoardId)) delete data.targetBoardId;
   delete data.syncedNote;
   if (item.type === 'column' && Array.isArray(data.cards)) data.cards = data.cards.map(cleanEmbeddedItem).filter(Boolean);
-  if (item.type === 'link' && Array.isArray(data.attachedComments)) {
+  if (supportsAttachedComments(item) && Array.isArray(data.attachedComments)) {
     data.attachedComments = data.attachedComments.map(cleanEmbeddedItem).filter(Boolean);
   }
   if (item.type === 'comment') delete data.creatorId;

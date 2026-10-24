@@ -41,7 +41,7 @@ import { syncAttachmentReferences } from '../files/attachment.service.js';
 import { applyCommentOperation, indexCommentThreads, validateCommentThreadIntegrity } from './comment-operations.js';
 import { isCommentOperationType } from '../../shared/domain/commentOperations.js';
 import { applyCommentCloneOperation } from './comment-clone.js';
-import { canBeColumnCard } from '../../shared/domain/itemTypes.js';
+import { canBeColumnCard, supportsAttachedComments } from '../../shared/domain/itemTypes.js';
 import { walkBoardItemTree } from '../../shared/domain/boardItems.js';
 import { validateTrashRestoreOperation } from '../../shared/domain/trashRestore.js';
 import { COLUMN_CONVERSION_OPERATION } from '../../shared/domain/columnConversion.js';
@@ -496,7 +496,7 @@ function collectEntityEntries(itemsByBoard, boards) {
     const data = object(entity.data) ? entity.data : null;
     const childCards = Array.isArray(data?.cards) ? data.cards : Array.isArray(entity.cards) ? entity.cards : [];
     for (const card of childCards) visit(card);
-    if (entity.type === 'link' && Array.isArray(data?.attachedComments)) {
+    if (supportsAttachedComments(entity) && Array.isArray(data?.attachedComments)) {
       for (const thread of data.attachedComments) visit(thread);
     }
   };

@@ -3,7 +3,7 @@ import { normalizeDocumentData } from './documentContent.js';
 import { normalizeTodoTasks } from './todoContent.js';
 import { normalizeCommentData } from './commentContent.js';
 import { validateTableContent } from './tableContent.js';
-import { canBeColumnCard } from './itemTypes.js';
+import { canBeColumnCard, supportsAttachedComments } from './itemTypes.js';
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -44,7 +44,7 @@ const normalizeItem = (item, nested = false) => {
     }
     normalized = { ...normalized, data: { ...normalized.data, cards } };
   }
-  if (normalized.type === 'link' && Array.isArray(normalized.data?.attachedComments)) {
+  if (supportsAttachedComments(normalized.type) && Array.isArray(normalized.data?.attachedComments)) {
     const attachedComments = [];
     for (const thread of normalized.data.attachedComments) {
       if (!isObject(thread) || thread.type !== 'comment') return null;

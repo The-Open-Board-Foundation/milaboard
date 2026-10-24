@@ -1,5 +1,5 @@
 import { createId } from '../id.js';
-import { canBeColumnCard, ITEM_TYPES } from './itemTypes.js';
+import { canBeColumnCard, ITEM_TYPES, supportsAttachedComments } from './itemTypes.js';
 import { SECTION_CANVAS, SECTION_UNSORTED, selectSectionItems } from './itemSections.js';
 
 export const keepRenderableArrows = (items) => {
@@ -138,7 +138,7 @@ export const buildItemIndex = (items) => new Map(items.map((item) => [item.id, i
 
 /**
  * Walk known board item children without treating arbitrary nested data as items.
- * Attached Link comment threads are entities, but are not board placements.
+ * Attached comment threads are entities, but are not board placements.
  */
 export function* walkBoardItemTree(items) {
   const seen = new WeakSet();
@@ -153,7 +153,7 @@ export function* walkBoardItemTree(items) {
         yield* visit(card, rootItem, item, nextPath, item.id, 'column-card');
       }
     }
-    if (kind !== 'attached-comment' && item.type === ITEM_TYPES.LINK && Array.isArray(item.data?.attachedComments)) {
+    if (kind !== 'attached-comment' && supportsAttachedComments(item) && Array.isArray(item.data?.attachedComments)) {
       for (const thread of item.data.attachedComments) {
         yield* visit(thread, rootItem || item, item, nextPath, containerId, 'attached-comment');
       }

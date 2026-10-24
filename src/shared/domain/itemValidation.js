@@ -1,4 +1,4 @@
-import { BOARD_ITEM_TYPE_SET, canBeColumnCard, ITEM_TYPES } from './itemTypes.js';
+import { BOARD_ITEM_TYPE_SET, canBeColumnCard, ITEM_TYPES, supportsAttachedComments } from './itemTypes.js';
 import { MAX_BOARD_DATA_BYTES, MAX_BOARD_ITEMS, MAX_BOARD_REQUEST_BYTES, MAX_ITEM_DATA_BYTES } from './limits.js';
 import { hasValidItemSection, itemSection } from './itemSections.js';
 import { isPlainTextNoteWithinLimits, normalizeNoteData, validateNoteContent } from './noteContent.js';
@@ -59,7 +59,7 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
   }
   if (item.type !== ITEM_TYPES.COLUMN && data.cards !== undefined) return `Item ${item.id || ''} cannot contain column cards.`;
   if (item.type !== ITEM_TYPES.LINK && data.labels !== undefined) return `Item ${item.id || ''} cannot contain Link labels.`;
-  if (item.type !== ITEM_TYPES.LINK && data.attachedComments !== undefined) {
+  if (!supportsAttachedComments(item.type) && data.attachedComments !== undefined) {
     return `Item ${item.id || ''} cannot contain attached comments.`;
   }
 
@@ -106,22 +106,6 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     if (data.media !== undefined && data.media !== null && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} has invalid provider media.`;
     if (data.mediaType === 'RICH' && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} is missing valid provider media.`;
     if (data.media !== undefined && data.media !== null && data.mediaType !== 'RICH') return `Link ${item.id || ''} has provider media without RICH media type.`;
-    if (data.attachedComments !== undefined && !Array.isArray(data.attachedComments)) {
-      return `Link ${item.id || ''} attached comments must be an array.`;
-    }
-    if ((data.attachedComments?.length || 0) > MAX_BOARD_ITEMS) return `Link ${item.id || ''} has too many attached comments.`;
-    for (const thread of data.attachedComments || []) {
-      if (!isObject(thread) || typeof thread.id !== 'string' || !ID_PATTERN.test(thread.id)
-          || thread.type !== ITEM_TYPES.COMMENT || !isObject(thread.data) || Object.hasOwn(thread, 'section')
-          || ((thread.x !== undefined || thread.y !== undefined)
-            && (!Number.isFinite(thread.x) || !Number.isFinite(thread.y)))) {
-        return `Link ${item.id || ''} has an invalid attached comment.`;
-      }
-      const idError = registerId(thread.id);
-      if (idError) return idError;
-      const threadError = validateItemDataInternal(thread, { nested: true, allowRedactedShortcut, registerId });
-      if (threadError) return `Attached comment ${thread.id} is invalid: ${threadError}`;
-    }
     if (!validDimension(data, 'widthGU')) return `Link ${item.id || ''} has invalid widthGU.`;
     if (!validDimension(data, 'minHeight')) return `Link ${item.id || ''} has invalid minHeight.`;
     if (data.caption !== undefined
@@ -139,6 +123,24 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     }
     for (const field of ['title', 'description', 'image', 'icon', 'siteName']) {
       if (!validOptionalString(data, field)) return `Link ${item.id || ''} has invalid ${field}.`;
+    }
+  }
+  if (supportsAttachedComments(item.type)) {
+    if (data.attachedComments !== undefined && !Array.isArray(data.attachedComments)) {
+      return `${item.type} ${item.id || ''} attached comments must be an array.`;
+    }
+    if ((data.attachedComments?.length || 0) > MAX_BOARD_ITEMS) return `${item.type} ${item.id || ''} has too many attached comments.`;
+    for (const thread of data.attachedComments || []) {
+      if (!isObject(thread) || typeof thread.id !== 'string' || !ID_PATTERN.test(thread.id)
+          || thread.type !== ITEM_TYPES.COMMENT || !isObject(thread.data) || Object.hasOwn(thread, 'section')
+          || ((thread.x !== undefined || thread.y !== undefined)
+            && (!Number.isFinite(thread.x) || !Number.isFinite(thread.y)))) {
+        return `${item.type} ${item.id || ''} has an invalid attached comment.`;
+      }
+      const idError = registerId(thread.id);
+      if (idError) return idError;
+      const threadError = validateItemDataInternal(thread, { nested: true, allowRedactedShortcut, registerId });
+      if (threadError) return `Attached comment ${thread.id} is invalid: ${threadError}`;
     }
   }
   if (item.type === ITEM_TYPES.FILE) {

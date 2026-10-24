@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloneBoardItems, cloneColumnCard, keepSectionRenderableArrows } from '../../../shared/domain/boardItems.js';
-import { canBeColumnCard } from '../../../shared/domain/itemTypes.js';
+import { canBeColumnCard, supportsAttachedComments } from '../../../shared/domain/itemTypes.js';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection, selectSectionItems } from '../../../shared/domain/itemSections.js';
 import { applyPasteStyle, getItemPasteStyle, hasPasteStyleChange, isValidItemPasteStyle } from '../../../shared/domain/itemStyle.js';
 import { getItemSize } from '../canvas/interactions/geometry.js';
@@ -195,7 +195,7 @@ export function useBoardCopyCommands({ stateRef, clipboardRef, setAllItems, setS
             || { boardId: current.stableBoardId, itemId: item.id, namespace: current.namespace, ownerUserId: current.ownerUserId };
         }
         if (item?.type === 'column') (item.data?.cards || []).forEach(visit);
-        if (item?.type === 'link') (item.data?.attachedComments || []).forEach(visit);
+        if (supportsAttachedComments(item)) (item.data?.attachedComments || []).forEach(visit);
       };
       visit(entry.item);
     }

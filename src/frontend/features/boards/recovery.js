@@ -13,7 +13,7 @@ import { COLUMN_CONVERSION_OPERATION, validateColumnConversion } from '../../../
 import { validateTableContent } from '../../../shared/domain/tableContent.js';
 import { collectNonemptyCommentIds, isValidCommentCloneSources, isValidCommentCloneSource, sameCommentCloneSource } from '../comments/commentCloneIntents.js';
 import { collectLabeledLinkIds, isValidLabelCloneSources, isValidLabelCloneSource, sameLabelCloneSource } from '../labels/labelCloneIntents.js';
-import { BOARD_ITEM_TYPE_SET, canBeColumnCard } from '../../../shared/domain/itemTypes.js';
+import { BOARD_ITEM_TYPE_SET, canBeColumnCard, supportsAttachedComments } from '../../../shared/domain/itemTypes.js';
 import { BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol.js';
 import { MAX_BOARD_ITEMS, MAX_CLONE_SUBTREE_ITEMS, MAX_ITEM_DATA_BYTES, MAX_OPERATIONS } from '../../../shared/domain/limits.js';
 import { isValidMutationUndoGroup } from '../../../shared/domain/undoGroup.js';
@@ -34,8 +34,8 @@ const validTaskData = (data, { nested = false, type = null } = {}) => {
   if (type === 'todo') {
     if (!Array.isArray(data.tasks) || validateTodoTasks(data.tasks)) return false;
   } else if (Object.hasOwn(data, 'tasks') && validateTodoTasks(data.tasks)) return false;
-  if (type && type !== 'link' && Object.hasOwn(data, 'attachedComments')) return false;
-  if ((type === 'link' || type === null) && Object.hasOwn(data, 'attachedComments')) {
+  if (type && !supportsAttachedComments(type) && Object.hasOwn(data, 'attachedComments')) return false;
+  if ((type === null || supportsAttachedComments(type)) && Object.hasOwn(data, 'attachedComments')) {
     if (!Array.isArray(data.attachedComments) || data.attachedComments.length > MAX_BOARD_ITEMS
         || !data.attachedComments.every(thread => isObject(thread) && validId(thread.id)
           && thread.type === 'comment' && isObject(thread.data) && !Object.hasOwn(thread, 'section')

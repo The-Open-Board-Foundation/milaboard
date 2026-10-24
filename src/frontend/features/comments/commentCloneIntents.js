@@ -1,5 +1,6 @@
 import { isValidCloneEntityId } from '../boards/cloneIntents.js';
 import { walkBoardItemTree } from '../../../shared/domain/boardItems.js';
+import { supportsAttachedComments } from '../../../shared/domain/itemTypes.js';
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -48,7 +49,8 @@ export const pairNonemptyCommentClones = (sources, copies, pairs = []) => {
       pairs.push([source, copy]);
     } else if (source?.type === 'column' && copy?.type === 'column') {
       pairNonemptyCommentClones(source.data?.cards || [], copy.data?.cards || [], pairs);
-    } else if (source?.type === 'link' && copy?.type === 'link') {
+    } else if (supportsAttachedComments(source) && supportsAttachedComments(copy)
+        && source.type === copy.type) {
       pairNonemptyCommentClones(source.data?.attachedComments || [], copy.data?.attachedComments || [], pairs);
     }
   }

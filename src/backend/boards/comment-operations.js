@@ -5,6 +5,7 @@ import {
 } from '../../shared/domain/commentContent.js';
 import { validateCommentOperation } from '../../shared/domain/commentOperations.js';
 import { walkBoardItemTree } from '../../shared/domain/boardItems.js';
+import { ITEM_TYPES, supportsAttachedComments } from '../../shared/domain/itemTypes.js';
 
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
 
@@ -12,12 +13,13 @@ const threadTarget = (rows, op) => {
   if (typeof op.itemId !== 'string' || !op.itemId) fail('A comment thread is required.', 400);
   if (op.threadId !== undefined) {
     const root = rows.find(item => item.id === op.itemId);
-    const link = op.cardId === undefined
-      ? root?.type === 'link' ? root : null
-      : root?.type === 'column' ? root.data?.cards?.find(card => card?.id === op.cardId && card.type === 'link') : null;
-    const thread = link?.data?.attachedComments?.find(child => child?.id === op.threadId);
-    if (!link || !thread || thread.type !== 'comment') fail('The attached comment thread was not found.', 404);
-    return { parent: root, thread, link };
+    const host = op.cardId === undefined
+      ? supportsAttachedComments(root) ? root : null
+      : root?.type === ITEM_TYPES.COLUMN
+        ? root.data?.cards?.find(card => card?.id === op.cardId && supportsAttachedComments(card)) : null;
+    const thread = host?.data?.attachedComments?.find(child => child?.id === op.threadId);
+    if (!host || !thread || thread.type !== ITEM_TYPES.COMMENT) fail('The attached comment thread was not found.', 404);
+    return { parent: root, thread, host };
   }
   if (op.cardId !== undefined) {
     const parent = rows.find(item => item.id === op.itemId && item.type === 'column');
@@ -142,7 +144,7 @@ export const validateCommentThreadIntegrity = (ctx, nextIndex, beforeThreads, ne
   if (ctx.restore) return;
   for (const [id, entry] of nextThreads) {
     if (entry.kind !== 'attached-comment' && entry.item.data?.creatorId !== undefined) {
-      return 'Only an attached Link thread can store a creator id.';
+      return 'Only an attached comment thread can store a creator id.';
     }
     const previous = beforeThreads.get(id);
     if (previous?.item === entry.item && previous.item.data === entry.item.data) continue;

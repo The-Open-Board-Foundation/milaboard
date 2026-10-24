@@ -1,5 +1,6 @@
 import { isCommentOperationType, validateCommentOperation } from '../../../shared/domain/commentOperations.js';
 import { COLUMN_CONVERSION_OPERATION, validateColumnConversion } from '../../../shared/domain/columnConversion.js';
+import { ITEM_TYPES, supportsAttachedComments } from '../../../shared/domain/itemTypes.js';
 
 const NOTE_CONVERSION_OPERATION = 'note.convertType';
 const validateNoteConversion = operation => {
@@ -45,11 +46,11 @@ export function prepareServerItemCommand(command) {
         return snapshot.containerId === undefined ? target : parent;
       }
       if (snapshot.threadId !== undefined) {
-        const link = snapshot.cardId === undefined
-          ? parent?.type === 'link' ? parent : null
-          : parent?.type === 'column'
-            ? parent.data?.cards?.find(card => card.id === snapshot.cardId && card.type === 'link') : null;
-        const threadExists = link?.data?.attachedComments?.some(thread => thread.type === 'comment' && thread.id === snapshot.threadId);
+        const host = snapshot.cardId === undefined
+          ? supportsAttachedComments(parent) ? parent : null
+          : parent?.type === ITEM_TYPES.COLUMN
+            ? parent.data?.cards?.find(card => card.id === snapshot.cardId && supportsAttachedComments(card)) : null;
+        const threadExists = host?.data?.attachedComments?.some(thread => thread.type === ITEM_TYPES.COMMENT && thread.id === snapshot.threadId);
         if (threadExists) return parent;
         throw new Error('The comment thread is no longer on this board.');
       }

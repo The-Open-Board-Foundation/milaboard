@@ -29,7 +29,7 @@ export const validateCommentOperation = operation => {
     return 'A comment operation has an invalid thread id.';
   }
   if (Object.hasOwn(operation, 'threadId') && operation.cardId === operation.itemId) {
-    return 'A comment thread has an invalid Link target.';
+    return 'A comment thread has an invalid attached target.';
   }
   if (!isSafeId(operation.messageId)) return 'A comment operation has an invalid message id.';
   if (Object.hasOwn(operation, 'expectedItemRevision')

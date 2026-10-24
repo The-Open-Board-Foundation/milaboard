@@ -4,7 +4,7 @@ Milaboard stores accounts, sessions, boards, sharing records, operation
 results, attachment metadata, grouped board notification state, per-user board
 notification preferences, Quick Notes, profile-photo bytes, synced-note
 groups, and public-link password sessions in SQLite. The current workspace schema is version 19, with search
-projection 10 and board-operation protocol 14. The schema
+projection 10 and board-operation protocol 15. The schema
 definition is in
 `src/backend/database/schema.js`.
 
