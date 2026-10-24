@@ -1,6 +1,6 @@
 import DrawingEraser from './DrawingEraser.jsx';
 import DrawingSelection from './DrawingSelection.jsx';
-import  { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import  { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BoardItem from './BoardItem.jsx';
 import DrawingStroke from './DrawingStroke.jsx';
 import { ItemPresentationRegistryContext } from '../features/items/ItemPresentationActionsContext.js';
@@ -11,6 +11,8 @@ import { EMPTY_CONTENT_COUNTS } from '../../shared/domain/contentCounts.js';
 import { getPresentationFocusSourceId, getPresentationHiddenItemIds } from '../features/presentation/presentationVisibility.js';
 import { useInterfaceScale } from '../hooks/useInterfaceSize.js';
 import { getDragMotionMode, useDragVisualMotion } from '../features/canvas/useDragVisualMotion.js';
+import { useLinkLabelContext } from '../features/labels/LabelContext.js';
+import { columnHasDirectLabelLink } from '../features/labels/labelSearch.js';
 
 const PresentationFocusLayer = lazy(() => import('../features/presentation/PresentationFocusLayer.jsx'));
 
@@ -114,8 +116,20 @@ export default function BoardCanvas({
   onClearPresentationFocus
 }) {
   const interfaceScale = useInterfaceScale();
+  const { searchContext } = useLinkLabelContext();
   const isPreview = Array.isArray(previewItems);
   const sourceItems = isPreview ? previewItems : items;
+  const searchLabelId = searchContext?.labelId;
+  const expandedLabelColumns = useMemo(() => new Map(
+    !isPreview && searchLabelId
+      ? sourceItems.filter(item => columnHasDirectLabelLink(item, searchLabelId))
+        .map(item => [item.id, { ...item, data: { ...item.data, collapsed: false } }])
+      : []
+  ), [isPreview, searchLabelId, sourceItems]);
+  const getRenderItemDimensions = useCallback((item, fallbackSize) => {
+    const dimensionsItem = expandedLabelColumns.get(item?.id) || item;
+    return getItemDimensions(dimensionsItem, fallbackSize);
+  }, [expandedLabelColumns, getItemDimensions]);
   const canonicalPresentationItems = Array.isArray(presentationItems) ? presentationItems : sourceItems;
   const hiddenItemIds = useMemo(() => getPresentationHiddenItemIds(canonicalPresentationItems, !isPreview && presentationActive, presentationSettings), [canonicalPresentationItems, isPreview, presentationActive, presentationSettings]);
   const focusSourceId = getPresentationFocusSourceId(canonicalPresentationItems, !isPreview && presentationActive, presentationSettings, presentationFocusItem, hiddenItemIds);
@@ -183,7 +197,7 @@ export default function BoardCanvas({
   const previewTransform = useMemo(() => {
     if (!isPreview || !viewport || visibleItems.length === 0) return transform;
     const bounds = visibleItems.reduce((result, item) => {
-      const { width, height } = getItemDimensions(item, gridSize * 5);
+      const { width, height } = getRenderItemDimensions(item, gridSize * 5);
       result.left = Math.min(result.left, item.x);
       result.top = Math.min(result.top, item.y);
       result.right = Math.max(result.right, item.x + width);
@@ -203,7 +217,7 @@ export default function BoardCanvas({
       x: (areaWidth - contentWidth * scale) / 2 - bounds.left * scale,
       y: (areaHeight - contentHeight * scale) / 2 - bounds.top * scale
     };
-  }, [getItemDimensions, gridSize, interfaceScale, isPreview, transform, viewport, visibleItems]);
+  }, [getRenderItemDimensions, gridSize, interfaceScale, isPreview, transform, viewport, visibleItems]);
   const activeTransform = isPreview ? previewTransform : transform;
   const dragVisualRef = useRef(null);
   const draggedVisibleItems = useMemo(() => !isPreview && draggedIds
@@ -211,7 +225,7 @@ export default function BoardCanvas({
     : [], [draggedIds, isPreview, visibleItems]);
   const dragMotionMode = getDragMotionMode(draggedVisibleItems, dragEffects3d);
   const dragAnchorDimensions = draggedVisibleItems.length === 1
-    ? getItemDimensions(draggedVisibleItems[0], gridSize * 5)
+    ? getRenderItemDimensions(draggedVisibleItems[0], gridSize * 5)
     : null;
   const dragWidth = Number.isFinite(dragAnchorDimensions?.width) && dragAnchorDimensions.width > 0
     ? dragAnchorDimensions.width
@@ -265,6 +279,7 @@ export default function BoardCanvas({
     <BoardItem
       key={item.id}
       item={item}
+      measurementItem={focusOptions.isPresentationFocus ? item : (expandedLabelColumns.get(item.id) || item)}
       itemPresentationScope={itemPresentationScope}
       use24HourTime={use24HourTime}
       tableLocale={tableLocale}
@@ -295,7 +310,7 @@ export default function BoardCanvas({
       beginContentInteraction={beginContentInteraction}
       endContentInteraction={endContentInteraction}
       geometryVersion={item.type === 'arrow' ? geometryVersion : 0}
-      getItemDimensions={getItemDimensions}
+      getItemDimensions={getRenderItemDimensions}
       reportItemSize={reportItemSize}
       attachments={attachments}
       commentActions={commentActions}
@@ -339,7 +354,7 @@ export default function BoardCanvas({
   const focusDescriptor = focusSourceId ? presentationFocusItem : null;
   let focusItem = focusDescriptor?.item || null;
   let focusOptions = {};
-  let focusDimensions = focusItem ? getItemDimensions(focusItem, gridSize * 5) : null;
+  let focusDimensions = focusItem ? getRenderItemDimensions(focusItem, gridSize * 5) : null;
   if (focusDescriptor?.containerId) {
     const focusContainer = canonicalPresentationItems.find(item => item.id === focusDescriptor.containerId && item.type === 'column') || null;
     const nestedCard = focusContainer?.data?.cards?.find(card => card.id === focusItem.id) || null;
@@ -347,7 +362,7 @@ export default function BoardCanvas({
       focusItem = null;
       focusDimensions = null;
     } else {
-      const containerDimensions = getItemDimensions(focusContainer, gridSize * 5);
+      const containerDimensions = getRenderItemDimensions(focusContainer, gridSize * 5);
       const nestedWidth = Math.max(1, containerDimensions.width - 16);
       const nestedData = { ...(nestedCard.data || {}), width: nestedWidth };
       if (nestedCard.type === 'comment' && nestedData.collapsed === true) nestedData.collapsed = false;
@@ -367,7 +382,7 @@ export default function BoardCanvas({
     }
   } else if (focusItem?.type === 'comment' && focusItem.data?.collapsed === true) {
     focusItem = { ...focusItem, data: { ...focusItem.data, collapsed: false } };
-    focusDimensions = getItemDimensions(focusItem, gridSize * 5);
+    focusDimensions = getRenderItemDimensions(focusItem, gridSize * 5);
   }
   const focusLoadingOverlay = focusKey ? (
     <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/[0.56]" role="status" aria-live="polite" aria-busy="true">
@@ -438,12 +453,12 @@ export default function BoardCanvas({
           // being edited stays so its focused input never unmounts.
           if (!isPreview && cullRect && item.type !== 'arrow' && item.id !== editingItemId && !getEditingCardId(item)) {
             const shouldKeepUntilMeasured = !hasCurrentMeasurement(item);
-            const { width: w, height: h } = getItemDimensions(item, gridSize * 5);
+            const { width: w, height: h } = getRenderItemDimensions(item, gridSize * 5);
             if (!shouldKeepUntilMeasured && (item.x > cullRect.maxX || item.x + w < cullRect.minX || item.y > cullRect.maxY || item.y + h < cullRect.minY)) {
               return null;
             }
           }
-          if (!isPreview && cullRect && item.type === 'arrow' && !arrowIntersectsRect(item, itemById, cullRect, gridSize, getItemDimensions)) return null;
+          if (!isPreview && cullRect && item.type === 'arrow' && !arrowIntersectsRect(item, itemById, cullRect, gridSize, getRenderItemDimensions)) return null;
 
           const rendered = renderItem(item);
           return isPreview ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider> : rendered;
@@ -452,7 +467,7 @@ export default function BoardCanvas({
           if (hiddenItemIds.has(id)) return null;
           const item = itemById.get(id);
           if (!item) return null;
-          const { width, height } = getItemDimensions(item, gridSize * 5);
+          const { width, height } = getRenderItemDimensions(item, gridSize * 5);
           return <div key={`${userId}-${id}`} className="pointer-events-none absolute rounded border-2 border-violet-400/70" style={{ left: item.x - 3, top: item.y - 3, width: width + 6, height: height + 6 }} />;
         }))}
       </div>

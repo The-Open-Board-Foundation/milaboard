@@ -21,6 +21,7 @@ const BoardItem = React.memo(
   /** @param {Record<string, any>} props */
   function BoardItem({
   item,
+  measurementItem = item,
   itemPresentationScope,
   use24HourTime = false,
   tableLocale,
@@ -100,14 +101,14 @@ const BoardItem = React.memo(
   const measuredSizeRef = useRef(null);
   useLayoutEffect(() => {
     measuredItemRef.current = {
-      id: item.id,
-      type: item.type,
-      data: item.data,
-      x: item.x,
-      y: item.y,
-      section: item.section ?? 'canvas'
+      id: measurementItem.id,
+      type: measurementItem.type,
+      data: measurementItem.data,
+      x: measurementItem.x,
+      y: measurementItem.y,
+      section: measurementItem.section ?? 'canvas'
     };
-  }, [item.data, item.id, item.type, item.x, item.y, item.section]);
+  }, [item.id, item.type, measurementItem.data, measurementItem.id, measurementItem.section, measurementItem.type, measurementItem.x, measurementItem.y, item.x, item.y, item.section]);
 
   useLayoutEffect(() => {
     if (!isMeasuredType) return undefined;

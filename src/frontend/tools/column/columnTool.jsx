@@ -11,6 +11,8 @@ import { nestedItemPresentationKey } from '../../features/items/itemPresentation
 import { usePresentationClick } from '../../features/presentation/usePresentationClick.js';
 import { LinkButton, ResizeGrabber } from '../shared.jsx';
 import ItemTitleEditor from '../../features/items/ItemTitleEditor.jsx';
+import { useLinkLabelContext } from '../../features/labels/LabelContext.js';
+import { columnHasDirectLabelLink } from '../../features/labels/labelSearch.js';
 
 const EMPTY_CARDS = [];
 const isReferenceControlTarget = (target) => target instanceof Element
@@ -19,9 +21,16 @@ const isReferenceControlTarget = (target) => target instanceof Element
 export const ColumnCard = ({ item, ctx }) => {
   const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
   const { editingCardId, setEditingItem } = ctx;
+  const { searchContext: providerSearchContext } = useLinkLabelContext();
   const columnRootRef = useRef(null);
   const cards = Array.isArray(item.data.cards) ? item.data.cards : EMPTY_CARDS;
-  const isCollapsed = ctx.columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true;
+  const searchLabelId = ctx.isPreview || ctx.isTrashPreview
+    ? null
+    : providerSearchContext?.labelId;
+  const hasDirectSearchLabelLink = columnHasDirectLabelLink(item, searchLabelId);
+  const isCollapsed = hasDirectSearchLabelLink
+    ? false
+    : ctx.columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true;
   const visibleCards = ctx.presentationHideComments ? cards.filter(card => card?.type !== 'comment') : cards;
   const activeEditingCardId = !isCollapsed && editingCardId && cards.some(card => card.id === editingCardId)
     ? editingCardId
