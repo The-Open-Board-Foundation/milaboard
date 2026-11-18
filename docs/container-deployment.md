@@ -122,8 +122,8 @@ standalone migration accepts schema 30 and validates database integrity before
 and after its transaction:
 
 ```sh
-bun scripts/upgrade-board-templates.js /absolute/path/to/milaboard.sqlite
-bun scripts/upgrade-board-templates.js --apply /absolute/path/to/milaboard.sqlite
+bun scripts/upgrade-board-templates.ts /absolute/path/to/milaboard.sqlite
+bun scripts/upgrade-board-templates.ts --apply /absolute/path/to/milaboard.sqlite
 ```
 
 Run the read-only check first, with the service stopped. For Compose, use the

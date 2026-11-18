@@ -1,0 +1,341 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Maximize, Minus, Plus, Share2 } from 'lucide-react';
+import {
+  ContextMenuDivider,
+  ContextMenuRow,
+  ContextMenuSurface
+} from './ContextMenuPrimitives';
+import { usePopupPosition } from '../hooks/usePopupPosition';
+import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKeyboard';
+import { DEFAULT_SETTINGS } from '../../shared/domain/settings';
+import ToggleIndicator from './ToggleIndicator';
+import BoardExportMenu from '../features/exports/BoardExportMenu';
+import { getZoomSliderPosition, getZoomSliderScale } from '../features/canvas/authenticatedZoom';
+import { uiPx } from '../lib/uiScale';
+
+export default function BoardHeader({
+  title,
+  isTemplate = false,
+  backgroundColor = 'var(--mila-topbar-bg)',
+  scale = 1,
+  zoomMinimum = 0.4,
+  viewMode = 'default',
+  onZoomIn,
+  onZoomOut,
+  onSetZoomPercent,
+  onFitContent,
+  onShare,
+  onExport,
+  exportBusy = false,
+  exportAttachmentCount = 0,
+  exportError = '',
+  onDismissExportError,
+  exportDisabled = false,
+  presentationActive = false,
+  presentationSettings = /** @type {{focusSelected?: boolean, hideComments?: boolean, preventEditing?: boolean}} */ (DEFAULT_SETTINGS.presentation),
+  onStartPresentation = undefined,
+  onStopPresentation = undefined,
+  onUpdatePresentationSetting = undefined,
+  disabled = false
+}) {
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
+  const [isViewOpen, setIsViewOpen] = useState(false);
+  usePopupPosition({ open: isViewOpen, popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
+  const zoomPercent = `${Math.round(scale * 100)}%`;
+  const isFitView = viewMode === 'fit';
+
+  const zoomIn = () => {
+    if (disabled || !onZoomIn) return;
+    onZoomIn();
+  };
+  const zoomOut = () => {
+    if (disabled || !onZoomOut) return;
+    onZoomOut();
+  };
+  const fitToContent = () => {
+    if (disabled || !onFitContent) return;
+    onFitContent();
+  };
+
+  const closeView = (restoreFocus = false) => {
+    setIsViewOpen(false);
+    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+  };
+
+  const zoomSectionStyle = { marginInline: uiPx(18) };
+  const zoomActionStyle = {
+    width: `calc(100% - ${uiPx(36)})`,
+    height: uiPx(30),
+    marginTop: uiPx(6),
+    marginInline: uiPx(18),
+    padding: 0,
+    justifyContent: 'center',
+    fontSize: uiPx(12)
+  };
+  const compactZoomButtonStyle = {
+    width: uiPx(35),
+    height: uiPx(35),
+    flex: '0 0 auto',
+    padding: 0,
+    justifyContent: 'center'
+  };
+
+  useLayoutEffect(() => {
+    if (isViewOpen) focusFirstMenuControl(menuRef.current);
+  }, [isViewOpen]);
+
+  useEffect(() => {
+    if (!isViewOpen) return undefined;
+    const closeOnOutsidePointer = (event) => {
+      if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) return;
+      closeView();
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer, true);
+    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer, true);
+  }, [isViewOpen]);
+
+  const menuKeyDown = (event) => handleContextMenuKeyDown(event, menuRef.current, {
+    onClose: () => closeView(),
+    onEscape: () => {
+      if (presentationActive) onStopPresentation?.();
+      closeView(true);
+    }
+  });
+
+  const viewMenu = isViewOpen && typeof document !== 'undefined' ? createPortal(
+    <ContextMenuSurface
+      ref={menuRef}
+      id="board-view-menu"
+      aria-label="View options"
+      className="fixed w-[calc(290px*var(--mila-ui-scale))]"
+      style={{ zIndex: 50 }}
+      onKeyDown={menuKeyDown}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <section aria-label="Zoom" className="pb-2 pt-1">
+        <h2 className="font-semibold" style={{ ...zoomSectionStyle, marginTop: uiPx(7), fontSize: uiPx(14), lineHeight: uiPx(20) }}>Zoom</h2>
+        <div role="note" className="opacity-70" style={{ ...zoomSectionStyle, marginTop: uiPx(7), fontSize: uiPx(12), lineHeight: uiPx(16) }}>
+          Tip: hold ctrl and use mouse wheel to zoom
+        </div>
+        <div className="flex items-center justify-between" style={{ ...zoomSectionStyle, marginTop: uiPx(14) }}>
+          <ContextMenuRow disabled={disabled || !onZoomOut} aria-label="Zoom out" style={compactZoomButtonStyle} onClick={zoomOut}>
+            <Minus size={15} />
+          </ContextMenuRow>
+          <ZoomSlider scale={scale} minScale={zoomMinimum} disabled={disabled || !onSetZoomPercent} onSetZoomPercent={onSetZoomPercent} />
+          <ContextMenuRow disabled={disabled || !onZoomIn} aria-label="Zoom in" style={compactZoomButtonStyle} onClick={zoomIn}>
+            <Plus size={15} />
+          </ContextMenuRow>
+        </div>
+        <ContextMenuRow
+          disabled={disabled || !onFitContent}
+          aria-label={isFitView ? `Reset zoom to 100%, currently ${zoomPercent}` : 'Scale to fit'}
+          style={zoomActionStyle}
+          onClick={fitToContent}
+        >
+          {isFitView ? <span>Reset to 100%</span> : <><Maximize size={15} /><span>Scale to fit</span></>}
+        </ContextMenuRow>
+      </section>
+      <ContextMenuDivider margin={4} />
+      <div className="pb-1 pt-2 text-[calc(11px*var(--mila-ui-scale))] font-semibold uppercase tracking-wide opacity-65" style={zoomSectionStyle}>Presentation mode</div>
+      {presentationActive ? (
+        <ContextMenuRow onClick={() => { onStopPresentation?.(); closeView(true); }} aria-label="Stop presenting">
+          <span className="w-4 text-center" aria-hidden="true">■</span>
+          <span>Stop presenting</span>
+          <span className="ml-auto text-[calc(11px*var(--mila-ui-scale))] opacity-60">Esc</span>
+        </ContextMenuRow>
+      ) : (
+        <ContextMenuRow disabled={disabled || !onStartPresentation} onClick={(event) => {
+          if (disabled || !onStartPresentation) return;
+          // Keep this call in the click stack so browser fullscreen retains
+          // the user activation required by the platform.
+          onStartPresentation(event);
+        }} aria-label="Present">
+          <span className="w-4 text-center" aria-hidden="true">▶</span>
+          <span>Present</span>
+        </ContextMenuRow>
+      )}
+      <PresentationOption label="Focus on selected cards" checked={presentationSettings.focusSelected === true} disabled={disabled || !onUpdatePresentationSetting} onChange={value => onUpdatePresentationSetting?.('focusSelected', value)} />
+      <PresentationOption label="Hide comments" checked={presentationSettings.hideComments === true} disabled={disabled || !onUpdatePresentationSetting} onChange={value => onUpdatePresentationSetting?.('hideComments', value)} />
+      <PresentationOption label="Prevent editing" checked={presentationSettings.preventEditing === true} disabled={disabled || !onUpdatePresentationSetting} onChange={value => onUpdatePresentationSetting?.('preventEditing', value)} />
+    </ContextMenuSurface>,
+    document.body
+  ) : null;
+
+  return (
+    <header
+      className="mila-board-header relative z-20 grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3"
+      style={{ height: uiPx(50), backgroundColor, color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
+    >
+      <div aria-hidden="true" className="hidden min-[700px]:col-start-1 min-[700px]:row-start-1 min-[700px]:block" />
+      <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-[calc(15px*var(--mila-ui-scale))] font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center" title={title}>
+        <span className="truncate">{title}</span>
+        {isTemplate && <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 text-[calc(10px*var(--mila-ui-scale))] font-medium opacity-70">Template</span>}
+      </h1>
+
+      <div className="col-start-2 row-start-1 flex min-w-max items-center justify-self-end gap-1.5 min-[700px]:col-start-3">
+        {onShare && !presentationActive && (
+          <button
+            type="button"
+            onClick={onShare}
+            className="flex h-8 items-center gap-1.5 rounded px-2 text-[calc(13px*var(--mila-ui-scale))] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+          >
+            <Share2 size={15} />
+            <span>Share</span>
+          </button>
+        )}
+        {onExport && !presentationActive && <BoardExportMenu onExport={onExport} busy={exportBusy} error={exportError} onDismissError={onDismissExportError} disabled={exportDisabled} attachmentCount={exportAttachmentCount} />}
+        <div className="relative flex items-center gap-1">
+          <span className="min-w-10 text-right text-[calc(12px*var(--mila-ui-scale))] tabular-nums opacity-75" aria-label={`Zoom ${zoomPercent}`}>
+            {zoomPercent}
+          </span>
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={isViewOpen}
+            aria-controls="board-view-menu"
+            aria-label={`View options, zoom ${zoomPercent}`}
+            disabled={disabled && !presentationActive}
+            className="flex h-8 items-center gap-1 rounded px-2 text-[calc(13px*var(--mila-ui-scale))] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => setIsViewOpen((open) => !open)}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown' && !isViewOpen) {
+                event.preventDefault();
+                setIsViewOpen(true);
+              }
+            }}
+          >
+            <span>View</span>
+            <span aria-hidden="true">⌄</span>
+          </button>
+        </div>
+      </div>
+
+      {viewMenu}
+    </header>
+  );
+}
+
+const VIEW_ZOOM_MAX = 300;
+const ZOOM_SLIDER_WIDTH = 159.53125;
+const ZOOM_HANDLE_WIDTH = 62.5;
+
+function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }) {
+  const trackRef = useRef(null);
+  const handleRef = useRef(null);
+  const dragRef = useRef(null);
+  const position = getZoomSliderPosition(scale, minScale);
+  const minPercent = minScale * 100;
+  const scalePercent = scale * 100;
+  const zoomPercent = Math.round(scalePercent);
+
+  const setFromPointer = (clientX, pointerOffset) => {
+    const track = trackRef.current;
+    const handle = handleRef.current;
+    if (!track || !handle || disabled) return;
+    const trackRect = track.getBoundingClientRect();
+    const handleWidth = handle.getBoundingClientRect().width;
+    const travel = Math.max(0, trackRect.width - handleWidth);
+    const left = Math.max(0, Math.min(travel, clientX - trackRect.left - pointerOffset));
+    const nextPosition = travel === 0 ? 0 : left / travel;
+    onSetZoomPercent(getZoomSliderScale(nextPosition, minScale) * 100);
+  };
+
+  const handleTrackPointerDown = (event) => {
+    if (disabled || event.button !== 0 || event.target instanceof Element && event.target.closest('[role="slider"]')) return;
+    event.preventDefault();
+    const handleWidth = handleRef.current?.getBoundingClientRect().width || 0;
+    setFromPointer(event.clientX, handleWidth / 2);
+    handleRef.current?.focus({ preventScroll: true });
+  };
+
+  const handlePointerDown = (event) => {
+    if (disabled || event.button !== 0) return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    dragRef.current = { pointerId: event.pointerId, offset: event.clientX - rect.left };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.focus({ preventScroll: true });
+  };
+
+  const handlePointerMove = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    setFromPointer(event.clientX, drag.offset);
+  };
+
+  const handlePointerEnd = (event) => {
+    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+  };
+
+  const handleKeyDown = (event) => {
+    let nextPercent = null;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') nextPercent = Math.max(minPercent, scalePercent - 1);
+    else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') nextPercent = Math.min(VIEW_ZOOM_MAX, scalePercent + 1);
+    else if (event.key === 'PageDown') nextPercent = Math.max(minPercent, scalePercent - 10);
+    else if (event.key === 'PageUp') nextPercent = Math.min(VIEW_ZOOM_MAX, scalePercent + 10);
+    else if (event.key === 'Home') nextPercent = minPercent;
+    else if (event.key === 'End') nextPercent = VIEW_ZOOM_MAX;
+    if (nextPercent === null || disabled) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onSetZoomPercent(nextPercent);
+  };
+
+  return (
+    <div
+      ref={trackRef}
+      role="group"
+      aria-label="Zoom level"
+      className="relative shrink-0"
+      style={{ width: uiPx(ZOOM_SLIDER_WIDTH), height: uiPx(35), touchAction: 'none', userSelect: 'none' }}
+      onPointerDown={handleTrackPointerDown}
+    >
+      <span aria-hidden="true" className="absolute left-0 right-0 rounded-full" style={{ top: '50%', height: uiPx(5), transform: 'translateY(-50%)', backgroundColor: 'var(--mila-ctx-border)' }} />
+      <span aria-hidden="true" className="absolute rounded-full" style={{ left: '50%', top: '50%', width: uiPx(5), height: uiPx(5), transform: 'translate(-50%, -50%)', backgroundColor: 'var(--mila-ctx-text)' }} />
+      <div className="absolute left-0 top-0 h-full" style={{ width: `calc(100% - ${uiPx(ZOOM_HANDLE_WIDTH)})` }}>
+        <button
+          ref={handleRef}
+          type="button"
+          role="slider"
+          tabIndex={0}
+          aria-label="Zoom"
+          aria-orientation="horizontal"
+          aria-valuemin={minPercent}
+          aria-valuemax={VIEW_ZOOM_MAX}
+          aria-valuenow={scalePercent}
+          aria-valuetext={`${zoomPercent}%`}
+          disabled={disabled}
+          className="mila-context-menu-row absolute top-0 flex items-center justify-center rounded-[calc(6px*var(--mila-ui-scale))] border text-center tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
+          style={{ left: `${position * 100}%`, width: uiPx(ZOOM_HANDLE_WIDTH), height: uiPx(35), padding: 0, borderColor: 'var(--mila-ctx-border)', backgroundColor: 'var(--mila-ctx-bg)', fontSize: uiPx(12), touchAction: 'none', userSelect: 'none' }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onLostPointerCapture={handlePointerEnd}
+          onKeyDown={handleKeyDown}
+        >
+          {zoomPercent}%
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PresentationOption({ label, checked, disabled, onChange }) {
+  return (
+    <ContextMenuRow
+      role="menuitemcheckbox"
+      aria-label={label}
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => { if (!disabled) onChange(!checked); }}
+      className="h-5 justify-between text-[calc(11px*var(--mila-ui-scale))]"
+    >
+      <span>{label}</span>
+      <ToggleIndicator checked={checked} compact />
+    </ContextMenuRow>
+  );
+}

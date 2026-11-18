@@ -107,19 +107,19 @@ the steps in [`mention-notifications-upgrade.md`](docs/mention-notifications-upg
 For a schema 22 database, follow [`task-reminders-upgrade.md`](docs/task-reminders-upgrade.md),
 then [`mention-notifications-upgrade.md`](docs/mention-notifications-upgrade.md).
 For a schema 21 database, run
-[`upgrade-line-search-documents.js`](scripts/upgrade-line-search-documents.js).
+[`upgrade-line-search-documents.js`](scripts/upgrade-line-search-documents.ts).
 For schema 20, run
-[`upgrade-draw-search-documents.js`](scripts/upgrade-draw-search-documents.js).
+[`upgrade-draw-search-documents.js`](scripts/upgrade-draw-search-documents.ts).
 Then run the line search upgrade.
-For schema 19, first run [`upgrade-board-backgrounds.js`](scripts/upgrade-board-backgrounds.js),
+For schema 19, first run [`upgrade-board-backgrounds.js`](scripts/upgrade-board-backgrounds.ts),
 then run the sketch and line search upgrades.
 For schema 18, first run
-[`upgrade-document-search-documents.js`](scripts/upgrade-document-search-documents.js).
+[`upgrade-document-search-documents.js`](scripts/upgrade-document-search-documents.ts).
 For schema 17, first follow [`label-catalog-upgrade.md`](docs/label-catalog-upgrade.md),
 then run the document search upgrade. Both versions also need the board
 background, sketch search, and line search upgrades afterward.
 For a schema 16 database, first run
-[`upgrade-color-search-documents.js`](scripts/upgrade-color-search-documents.js),
+[`upgrade-color-search-documents.js`](scripts/upgrade-color-search-documents.ts),
 then follow the label-catalog, document search, board background, sketch search, and line search procedures. For older databases, use the
 sequential stopped-service procedures in
 [column-container-upgrade.md](docs/column-container-upgrade.md), then
@@ -198,7 +198,7 @@ and sessions. From the project directory, run the command as the same OS user
 that runs the backend so SQLite WAL files keep the correct ownership:
 
 ```sh
-bun scripts/reset-password.js \
+bun scripts/reset-password.ts \
   --db /var/lib/milaboard/data/milaboard.sqlite \
   --email account@example.com
 ```

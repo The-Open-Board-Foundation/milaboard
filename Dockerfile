@@ -16,18 +16,18 @@ WORKDIR /app
 COPY --from=build --chown=bun:bun /app/package.json /app/bun.lock ./
 COPY --from=build --chown=bun:bun /app/node_modules ./node_modules
 COPY --from=build --chown=bun:bun /app/src ./src
-COPY --from=build --chown=bun:bun /app/scripts/reset-password.js ./scripts/reset-password.js
-COPY --from=build --chown=bun:bun /app/scripts/upgrade-password-resets.js ./scripts/upgrade-password-resets.js
-COPY --from=build --chown=bun:bun /app/scripts/upgrade-google-auth.js ./scripts/upgrade-google-auth.js
-COPY --from=build --chown=bun:bun /app/scripts/upgrade-apple-auth.js ./scripts/upgrade-apple-auth.js
-COPY --from=build --chown=bun:bun /app/scripts/upgrade-task-assignment-notifications.js ./scripts/upgrade-task-assignment-notifications.js
-COPY --from=build --chown=bun:bun /app/scripts/upgrade-board-templates.js ./scripts/upgrade-board-templates.js
-COPY --from=build --chown=bun:bun /app/scripts/upgrade-board-default-color-palettes.js ./scripts/upgrade-board-default-color-palettes.js
-COPY --from=build --chown=bun:bun /app/scripts/upgrade-published-feedback.js ./scripts/upgrade-published-feedback.js
-COPY --from=build --chown=bun:bun /app/scripts/upgrade-trash-purge-intents.js ./scripts/upgrade-trash-purge-intents.js
+COPY --from=build --chown=bun:bun /app/scripts/reset-password.ts ./scripts/reset-password.ts
+COPY --from=build --chown=bun:bun /app/scripts/upgrade-password-resets.ts ./scripts/upgrade-password-resets.ts
+COPY --from=build --chown=bun:bun /app/scripts/upgrade-google-auth.ts ./scripts/upgrade-google-auth.ts
+COPY --from=build --chown=bun:bun /app/scripts/upgrade-apple-auth.ts ./scripts/upgrade-apple-auth.ts
+COPY --from=build --chown=bun:bun /app/scripts/upgrade-task-assignment-notifications.ts ./scripts/upgrade-task-assignment-notifications.ts
+COPY --from=build --chown=bun:bun /app/scripts/upgrade-board-templates.ts ./scripts/upgrade-board-templates.ts
+COPY --from=build --chown=bun:bun /app/scripts/upgrade-board-default-color-palettes.ts ./scripts/upgrade-board-default-color-palettes.ts
+COPY --from=build --chown=bun:bun /app/scripts/upgrade-published-feedback.ts ./scripts/upgrade-published-feedback.ts
+COPY --from=build --chown=bun:bun /app/scripts/upgrade-trash-purge-intents.ts ./scripts/upgrade-trash-purge-intents.ts
 COPY --from=build --chown=bun:bun /app/dist ./dist
 COPY --from=build --chown=bun:bun /app/public ./public
 RUN mkdir -p /data/files && chown -R bun:bun /data
 USER bun
 EXPOSE 4000
-CMD ["bun", "src/backend/server.js"]
+CMD ["bun", "src/backend/server.ts"]

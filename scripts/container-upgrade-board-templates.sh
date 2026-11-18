@@ -64,8 +64,8 @@ docker compose build app
 migration_started=1
 docker compose stop app
 MILABOARD_MAINTENANCE_OWNER="$owner_nonce" scripts/container-backup.sh --locked
-docker compose run --rm --no-deps app bun scripts/upgrade-board-templates.js /data/milaboard.sqlite
-docker compose run --rm --no-deps app bun scripts/upgrade-board-templates.js --apply /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-board-templates.ts /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-board-templates.ts --apply /data/milaboard.sqlite
 docker compose up -d --force-recreate app
 
 healthy=0

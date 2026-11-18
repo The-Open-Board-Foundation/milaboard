@@ -1,0 +1,259 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, Plus, Search, Tag, X } from 'lucide-react';
+import { getNoteForegroundColor } from '../../../shared/domain/itemColor';
+import { getDefaultLabelColor } from './labelDefaultColor';
+import { useLinkLabelContext } from './LabelContext';
+import LabelRowActions from './LabelRowActions';
+
+const cleanSearch = value => value.trim().toLowerCase();
+
+function stopEvent(event) {
+  event.stopPropagation();
+}
+
+export default function LinkLabelsControl({
+  labels = [],
+  locale = 'en',
+  suggestedColors = [],
+  selectedLabelStates = {},
+  disabled = false,
+  error = '',
+  suggestionGroups = [],
+  suggestionsLoading = false,
+  suggestionsError = '',
+  onRetrySuggestions,
+  onOpenChange,
+  onToggleLabel,
+  onSubmitLabel,
+  onRenameLabel,
+  onRecolorLabel,
+  onDeleteLabel,
+  usageScopeKey = '',
+  onSearchLabel
+}) {
+  const { getLabelColor } = useLinkLabelContext();
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [position, setPosition] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [draftName, setDraftName] = useState('');
+  const [activeActionLabelId, setActiveActionLabelId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const triggerRef = useRef(null);
+  const popupRef = useRef(null);
+  const actionPopupRef = useRef(null);
+  const actionColorDraftCommitRef = useRef(null);
+  const inputRef = useRef(null);
+  const submitLockRef = useRef(false);
+  const renameCommitRef = useRef(null);
+  const renameSessionRef = useRef(null);
+  const renameCommitHandlerRef = useRef(null);
+  const usableLabels = useMemo(() => (Array.isArray(labels) ? labels : []).filter(label => label.readOnly !== true), [labels]);
+  const filtered = useMemo(() => {
+    const needle = cleanSearch(query);
+    return needle ? usableLabels.filter(label => String(label.name || '').toLowerCase().includes(needle)) : [];
+  }, [query, usableLabels]);
+  const suggestionRows = useMemo(() => (Array.isArray(suggestionGroups) ? suggestionGroups : [])
+    .map(group => ({ ...group, labels: (Array.isArray(group.labels) ? group.labels : []).filter(label => label.readOnly !== true) }))
+    .filter(group => group.labels.length), [suggestionGroups]);
+  const exactMatch = usableLabels.find(label => label.name.toLowerCase() === query.toLowerCase());
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [onOpenChange, open]);
+  useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(320, window.innerWidth - 16);
+      setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), top: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 380)) });
+    };
+    updatePosition();
+    inputRef.current?.focus({ preventScroll: true });
+    const closeOutside = event => {
+      if (popupRef.current?.contains(event.target) || actionPopupRef.current?.contains(event.target)) return;
+      const actionColorDraftCommit = actionColorDraftCommitRef.current;
+      if (actionColorDraftCommit) {
+        event.preventDefault();
+        event.stopPropagation();
+        Promise.resolve(actionColorDraftCommit()).then(committed => {
+          if (committed) {
+            setActiveActionLabelId(null);
+            setOpen(false);
+          }
+        });
+        return;
+      }
+      const renameSession = renameSessionRef.current;
+      if (triggerRef.current?.contains(event.target) && !renameSession) return;
+      if (renameSession) {
+        event.preventDefault();
+        event.stopPropagation();
+        Promise.resolve(renameCommitHandlerRef.current?.(renameSession.label)).then(committed => {
+          if (committed && !renameSessionRef.current) setOpen(false);
+        });
+        return;
+      }
+      setOpen(false);
+    };
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    document.addEventListener('pointerdown', closeOutside, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('pointerdown', closeOutside, true);
+    };
+  }, [open]);
+
+  const run = useCallback(async (id, action) => {
+    setBusyId(id);
+    setActionError('');
+    try { return await action(); }
+    catch (error) { setActionError(error?.message || 'Could not update label.'); return false; }
+    finally { setBusyId(null); }
+  }, []);
+  const toggleLabel = label => { void run(label.id, () => onToggleLabel?.(label)); };
+  const submit = async event => {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    if (disabled || submitting || submitLockRef.current || !query.trim()) return;
+    submitLockRef.current = true;
+    const value = query;
+    setSubmitting(true);
+    setActionError('');
+    try {
+      const result = exactMatch
+        ? await onSubmitLabel?.(exactMatch, value)
+        : await onSubmitLabel?.({ name: value.trim(), color: getDefaultLabelColor(value, locale) }, value);
+      if (result === false) setActionError('This label could not be added. Check the board and try again.');
+      else setQuery('');
+    } catch (error) {
+      setActionError(error?.message || 'Could not create or add this label.');
+    } finally { submitLockRef.current = false; setSubmitting(false); }
+  };
+  const beginRename = label => {
+    if (renameCommitRef.current) return;
+    renameCommitRef.current = null;
+    renameSessionRef.current = { label, value: label.name };
+    setActiveActionLabelId(null);
+    setEditingId(label.id);
+    setDraftName(label.name);
+  };
+  const commitRename = useCallback(async label => {
+    const session = renameSessionRef.current;
+    if (!session || session.label.id !== label.id) return true;
+    if (renameCommitRef.current?.id === label.id) return renameCommitRef.current.promise;
+    const name = session.value.trim();
+    if (!name || name.length > 30 || name === label.name) {
+      renameSessionRef.current = null;
+      setEditingId(null);
+      return true;
+    }
+    let promise;
+    promise = Promise.resolve().then(() => run(label.id, () => onRenameLabel?.(label, name))).then(result => {
+      if (result !== false) {
+        if (renameSessionRef.current === session) {
+          renameSessionRef.current = null;
+          setEditingId(null);
+        }
+        return true;
+      }
+      return false;
+    }).finally(() => {
+      if (renameCommitRef.current?.promise === promise) renameCommitRef.current = null;
+    });
+    renameCommitRef.current = { id: label.id, promise };
+    return promise;
+  }, [onRenameLabel, run]);
+  useEffect(() => { renameCommitHandlerRef.current = commitRename; }, [commitRename]);
+  const renderLabelRow = label => {
+    const readOnly = disabled || label.readOnly === true;
+    const selection = selectedLabelStates[label.id];
+    const editing = editingId === label.id && !readOnly;
+    const displayColor = getLabelColor?.(label) || label.color;
+    return <div key={label.id} className="flex items-center gap-1 rounded px-1 py-1 hover:bg-black/5">
+      {editing
+        ? <input autoFocus value={draftName} maxLength={30} readOnly={busyId === label.id} aria-label="Rename label" className="min-w-0 flex-1 rounded px-2 py-1 text-sm outline outline-1 outline-black/20 read-only:opacity-75" onFocus={event => event.currentTarget.select()} onChange={event => { if (renameCommitRef.current?.id === label.id) return; renameSessionRef.current = { label, value: event.target.value }; setDraftName(event.target.value); }} onBlur={() => { void commitRename(label); }} onKeyDown={event => { event.stopPropagation(); if (renameCommitRef.current?.id === label.id) return; if (event.key === 'Enter') { event.preventDefault(); void commitRename(label); } if (event.key === 'Escape') { event.preventDefault(); renameSessionRef.current = null; setEditingId(null); } }} onClick={stopEvent} onDoubleClick={stopEvent} />
+        : <button type="button" disabled={readOnly || busyId === label.id} aria-pressed={selection === 'all'} aria-label={`${selection === 'all' ? 'Remove' : 'Add'} ${label.name}`} className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left disabled:cursor-default" onClick={() => toggleLabel(label)} onDoubleClick={event => { event.preventDefault(); event.stopPropagation(); beginRename(label); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === 'F2') { event.preventDefault(); event.stopPropagation(); beginRename(label); } }}>
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border" style={{ borderColor: displayColor, backgroundColor: selection === 'all' ? displayColor : 'transparent', color: getNoteForegroundColor(displayColor) || '#ffffff' }}>
+            {selection === 'all' ? <Check size={12} aria-hidden="true" /> : selection === 'some' ? <span className="h-0.5 w-2 bg-current" /> : null}
+          </span>
+          <span className="min-w-0 flex-1 truncate rounded-full px-2 py-1 text-sm" style={{ backgroundColor: displayColor, color: getNoteForegroundColor(displayColor) || '#ffffff' }}>{label.name}</span>
+        </button>}
+      {!readOnly && !editing && <LabelRowActions
+        label={label}
+        open={activeActionLabelId === label.id && usableLabels.some(item => item.id === label.id)}
+        disabled={readOnly}
+        busy={busyId === label.id}
+        popupRef={actionPopupRef}
+        colorDraftCommitRef={actionColorDraftCommitRef}
+        suggestedColors={suggestedColors}
+        usageScopeKey={usageScopeKey}
+        onOpenChange={nextOpen => setActiveActionLabelId(nextOpen ? label.id : null)}
+        onRename={beginRename}
+        onRecolor={(target, color) => run(target.id, () => onRecolorLabel?.(target, color))}
+        onDelete={target => run(target.id, () => onDeleteLabel?.(target))}
+        onSearchLabel={target => {
+          setActiveActionLabelId(null);
+          setOpen(false);
+          setQuery('');
+          onSearchLabel?.(target);
+        }}
+      />}
+    </div>;
+  };
+
+  return <>
+    <button
+      ref={triggerRef}
+      type="button"
+      data-note-toolbar
+      aria-label="Add labels"
+      aria-expanded={open}
+      disabled={disabled}
+      className={`mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus disabled:cursor-not-allowed disabled:opacity-50 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+      onPointerDown={stopEvent}
+      onClick={event => { event.stopPropagation(); setOpen(value => !value); }}
+    >
+      <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Tag size={16} strokeWidth={2} aria-hidden="true" /></span>
+      <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Add labels</span>
+    </button>
+    {open && position && typeof document !== 'undefined' && createPortal(
+      <section
+        ref={popupRef}
+        role="dialog"
+        aria-label="Add labels"
+        className="fixed z-[90] flex max-h-[min(420px,calc(100vh-16px))] w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded border shadow-xl"
+        style={{ left: position.left, top: position.top, backgroundColor: 'var(--mila-menu-bg)', color: 'var(--mila-menu-text)', borderColor: 'var(--mila-menu-border)' }}
+        onPointerDown={stopEvent}
+        onClick={stopEvent}
+      >
+        <form className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--mila-menu-border)' }} onSubmit={submit}>
+          <Search size={15} aria-hidden="true" className="shrink-0 opacity-60" />
+          <input ref={inputRef} autoFocus value={query} maxLength={30} aria-label="Search or create a label" placeholder="Search or create a label" className="min-w-0 flex-1 bg-transparent text-sm outline-none" onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); return; } event.stopPropagation(); }} />
+          {query && <button type="button" aria-label="Clear search" className="rounded p-1 opacity-70 hover:bg-black/10" onClick={() => { setQuery(''); inputRef.current?.focus(); }}><X size={14} /></button>}
+          {query.trim() && <button type="submit" disabled={submitting} aria-label={exactMatch ? `Add ${exactMatch.name}` : 'Create label'} className="rounded p-1 hover:bg-black/10 disabled:opacity-50"><Plus size={16} /></button>}
+        </form>
+        {(actionError || error || suggestionsError) && <p role="alert" className="px-3 py-2 text-xs text-red-600">{actionError || error || suggestionsError}</p>}
+        {suggestionsError && <button type="button" className="px-3 pb-2 text-left text-xs underline" onClick={onRetrySuggestions}>Retry suggestions</button>}
+        <div className="min-h-0 flex-1 overflow-y-auto p-1">
+          {(query.trim() ? [{ id: 'search-results', title: '', labels: filtered }] : suggestionRows).map(group => <div key={group.id}>
+            {!query.trim() && group.title && <p className="px-3 pb-1 pt-2 text-[11px] font-medium opacity-60">{group.title}</p>}
+            {group.labels.map(renderLabelRow)}
+          </div>)}
+          {!query.trim() && !suggestionRows.length && suggestionsLoading && <p className="px-3 py-3 text-center text-xs opacity-60">Loading suggestions…</p>}
+          {!query.trim() && !suggestionRows.length && !suggestionsLoading && !suggestionsError && <p className="px-3 py-4 text-center text-xs opacity-60">No labels yet</p>}
+          {query.trim() && !exactMatch && <button type="button" disabled={submitting} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-black/5 disabled:opacity-50" onClick={submit}><Plus size={14} />Create “{query.trim()}”</button>}
+        </div>
+      </section>,
+      document.body
+    )}
+  </>;
+}

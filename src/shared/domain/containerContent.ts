@@ -1,0 +1,33 @@
+import { getDefaultItemDimensions } from './itemGeometry';
+import { BOARD_TITLE_COLOR_VALUES } from './labelColor';
+
+export const DEFAULT_BOARD_TITLE = 'New Board';
+export const DEFAULT_COLUMN_TITLE = 'New Column';
+export const DEFAULT_BOARD_COLOR = '#dc9393';
+export const DEFAULT_BOARD_ICON = 'pen';
+
+export const BOARD_COLOR_OPTIONS = Object.freeze([
+  DEFAULT_BOARD_COLOR, '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'
+]);
+export const BOARD_COLOR_VALUES = Object.freeze([...new Set([...BOARD_COLOR_OPTIONS, ...BOARD_TITLE_COLOR_VALUES])]);
+export const BOARD_ICON_OPTIONS = Object.freeze([
+  Object.freeze({ value: 'pen', label: 'Sketch' }),
+  Object.freeze({ value: 'folder', label: 'Folder' }),
+  Object.freeze({ value: 'layout', label: 'Board' }),
+  Object.freeze({ value: 'gamepad', label: 'Game' })
+]);
+
+// Store only entered text. A visible default is not a saved title or search text.
+// An explicit title such as "New Column" remains ordinary user content.
+export const storedContainerTitle = value => typeof value === 'string' ? value : '';
+export const getBoardTitle = value => storedContainerTitle(value).trim() ? value : DEFAULT_BOARD_TITLE;
+export const getColumnTitle = value => storedContainerTitle(value).trim() ? value : DEFAULT_COLUMN_TITLE;
+
+export const createBoardData = () => ({
+  label: '', color: DEFAULT_BOARD_COLOR, icon: DEFAULT_BOARD_ICON,
+  ...getDefaultItemDimensions('board')
+});
+
+export const createColumnData = () => ({
+  title: '', cards: [], collapsed: false, ...getDefaultItemDimensions('column')
+});

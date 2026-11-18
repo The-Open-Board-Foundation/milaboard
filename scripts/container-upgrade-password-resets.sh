@@ -71,12 +71,12 @@ docker compose build app
 migration_started=1
 docker compose stop app
 MILABOARD_MAINTENANCE_OWNER="$owner_nonce" scripts/container-backup.sh --locked
-docker compose run --rm --no-deps app bun scripts/upgrade-password-resets.js /data/milaboard.sqlite
-docker compose run --rm --no-deps app bun scripts/upgrade-password-resets.js --apply /data/milaboard.sqlite
-docker compose run --rm --no-deps app bun scripts/upgrade-google-auth.js /data/milaboard.sqlite
-docker compose run --rm --no-deps app bun scripts/upgrade-google-auth.js --apply /data/milaboard.sqlite
-docker compose run --rm --no-deps app bun scripts/upgrade-apple-auth.js /data/milaboard.sqlite
-docker compose run --rm --no-deps app bun scripts/upgrade-apple-auth.js --apply /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-password-resets.ts /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-password-resets.ts --apply /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-google-auth.ts /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-google-auth.ts --apply /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-apple-auth.ts /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-apple-auth.ts --apply /data/milaboard.sqlite
 docker compose up -d --force-recreate app
 
 healthy=0

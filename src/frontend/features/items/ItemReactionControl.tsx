@@ -1,0 +1,138 @@
+import { Plus, SmilePlus } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import EmojiPicker from '../notes/EmojiPicker';
+import ReactionPillTooltip from './ReactionPillTooltip';
+
+export default function ItemReactionControl({
+  itemId,
+  containerId = null,
+  reactions = [],
+  actorId,
+  canReact = false,
+  pending = false,
+  scopeKey = '',
+  onToggleReaction,
+  mode = 'inline',
+  showAdd = false
+}) {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [anchor, setAnchor] = useState(null);
+  const [pickerScope, setPickerScope] = useState(null);
+  const [focusRestoreRequest, setFocusRestoreRequest] = useState(null);
+  const [requestPending, setRequestPending] = useState(false);
+  const [errorState, setErrorState] = useState(null);
+  const mountedRef = useRef(false);
+  const focusChangeRef = useRef(0);
+  const currentScopeRef = useRef(scopeKey);
+  useLayoutEffect(() => { currentScopeRef.current = scopeKey; }, [scopeKey]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => {
+    if (!pickerOpen && !focusRestoreRequest) return undefined;
+    const recordIntent = event => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[role="dialog"][aria-label="React to item"]')) return;
+      focusChangeRef.current += 1;
+    };
+    document.addEventListener('focusin', recordIntent, true);
+    document.addEventListener('pointerdown', recordIntent, true);
+    document.addEventListener('keydown', recordIntent, true);
+    return () => {
+      document.removeEventListener('focusin', recordIntent, true);
+      document.removeEventListener('pointerdown', recordIntent, true);
+      document.removeEventListener('keydown', recordIntent, true);
+    };
+  }, [focusRestoreRequest, pickerOpen]);
+  useEffect(() => {
+    if (!focusRestoreRequest || pending || requestPending) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const { trigger, scope, focusVersion } = focusRestoreRequest;
+      const active = document.activeElement;
+      const focusIsUnclaimed = active === document.body || active === document.documentElement || active === trigger;
+      if (mountedRef.current && focusVersion === focusChangeRef.current && focusIsUnclaimed
+          && trigger?.isConnected && !trigger.disabled && scope === currentScopeRef.current) trigger.focus();
+      setFocusRestoreRequest(current => current === focusRestoreRequest ? null : current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRestoreRequest, pending, requestPending, scopeKey]);
+
+  const groups = (Array.isArray(reactions) ? reactions : [])
+    .filter(group => typeof group?.emoji === 'string')
+    .map(group => ({
+      emoji: group.emoji,
+      count: Number.isSafeInteger(group.count) ? group.count
+        : Array.isArray(group.userIds) ? group.userIds.length : 0,
+      userIds: Array.isArray(group.userIds) ? group.userIds : [],
+      selected: Array.isArray(group.userIds) && Boolean(actorId) && group.userIds.includes(actorId)
+    }))
+    .filter(group => group.count > 0);
+  const visibleGroups = mode === 'inline' ? groups : [];
+  const pickerIsOpen = pickerOpen && pickerScope === scopeKey;
+  const sendReaction = async emoji => {
+    if (!canReact || pending || requestPending || typeof onToggleReaction !== 'function') return;
+    setRequestPending(true);
+    setErrorState(null);
+    try {
+      const accepted = await onToggleReaction(emoji);
+      if (mountedRef.current && !accepted) setErrorState({ scope: scopeKey, message: 'The reaction was not confirmed. Try again.' });
+    } catch (cause) {
+      if (mountedRef.current) setErrorState({ scope: scopeKey, message: cause?.message || 'The reaction could not be saved.' });
+    } finally {
+      if (mountedRef.current) setRequestPending(false);
+    }
+  };
+  const closePicker = (restoreFocus = false) => {
+    const trigger = anchor;
+    const scope = pickerScope;
+    setPickerOpen(false);
+    setAnchor(null);
+    setPickerScope(null);
+    if (restoreFocus && trigger) setFocusRestoreRequest({ trigger, scope, focusVersion: focusChangeRef.current });
+  };
+  const openPicker = event => {
+    setAnchor(event.currentTarget);
+    setPickerScope(scopeKey);
+    setPickerOpen(true);
+    setErrorState(null);
+  };
+  const addControl = canReact && (mode === 'toolbar' || showAdd);
+  if (!visibleGroups.length && !addControl) return null;
+
+  return <div data-note-toolbar data-reaction-item-id={itemId} data-reaction-container-id={containerId || undefined}
+    className={mode === 'toolbar' ? 'mila-link-toolbar-control-reaction w-full' : 'flex flex-wrap items-center gap-1'}
+    onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+    {visibleGroups.map(group => <ReactionPillTooltip key={group.emoji} userIds={group.userIds} count={group.count} actorId={actorId}>
+      <button type="button" aria-label={`${group.emoji} ${group.count} reaction${group.count === 1 ? '' : 's'}`}
+      aria-pressed={group.selected}
+      disabled={!canReact || pending || requestPending}
+      className="inline-flex box-border min-w-[calc(35px*var(--mila-ui-scale,1))] items-center justify-center gap-[calc(1.25px*var(--mila-ui-scale,1))] border-0 px-[calc(3.75px*var(--mila-ui-scale,1))] leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f63f7] focus-visible:outline-offset-1 disabled:opacity-60"
+      style={{ height: 'calc(20px * var(--mila-ui-scale, 1))', borderRadius: 'calc(2.5px * var(--mila-ui-scale, 1))',
+        background: group.selected ? 'rgb(47 99 247 / 14%)' : 'transparent',
+        color: group.selected ? '#2f63f7' : 'var(--mila-card-text)', fontSize: 'calc(11px * var(--mila-ui-scale, 1))' }}
+      onClick={() => { void sendReaction(group.emoji); }}>
+      <span aria-hidden="true" style={{ fontSize: 'calc(16.25px * var(--mila-ui-scale, 1))' }}>{group.emoji}</span><span>{group.count}</span>
+      </button>
+    </ReactionPillTooltip>)}
+    {addControl && <button type="button" aria-label={mode === 'toolbar' ? 'Reactions' : 'Add a reaction'}
+      aria-expanded={pickerIsOpen} title={mode === 'toolbar' ? 'Reactions' : undefined}
+      className={mode === 'toolbar'
+        ? 'mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50'
+        : 'inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] hover:bg-black/5 disabled:opacity-50'}
+      style={mode === 'toolbar' ? undefined : { borderColor: 'var(--mila-card-border)', color: 'var(--mila-sidebar-label)' }}
+      disabled={pending || requestPending}
+      onClick={event => {
+        if (pickerIsOpen) closePicker();
+        else openPicker(event);
+      }}>
+      {mode === 'toolbar' ? <><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><SmilePlus size={17} aria-hidden="true" /></span><span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Reactions</span></>
+        : <Plus size={12} aria-hidden="true" />}
+    </button>}
+    {pickerIsOpen && anchor && <EmojiPicker anchor={anchor} selectedIcon={null}
+      ariaLabel="React to item" storagePrefix="mila:item-reaction-emoji" variant="reaction"
+      onSelect={emoji => { void sendReaction(emoji); }}
+      onClose={reason => closePicker(reason === 'escape')} />}
+    {errorState?.scope === scopeKey && <p role="alert" className="w-full text-[10px] text-red-700">{errorState.message}</p>}
+  </div>;
+}

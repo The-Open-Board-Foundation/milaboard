@@ -29,20 +29,20 @@ service is stopped. Schema 7 follows the stopped-service upgrades in
 [`quick-notes-upgrade.md`](quick-notes-upgrade.md),
 [`profile-photos-upgrade.md`](profile-photos-upgrade.md), the
 [`synced-notes upgrade`](synced-notes-design.md#schema-upgrade),
-[`upgrade-document-types.js`](../scripts/upgrade-document-types.js), the
+[`upgrade-document-types.js`](../scripts/upgrade-document-types.ts), the
 [`public-links upgrade`](public-links-design.md#schema-upgrade),
 [`board-notification-preferences-upgrade.md`](board-notification-preferences-upgrade.md),
 [`public-link-password-upgrade.md`](public-link-password-upgrade.md),
-[`upgrade-color-search-documents.js`](../scripts/upgrade-color-search-documents.js),
-[`upgrade-label-catalog.js`](../scripts/upgrade-label-catalog.js), and
-[`upgrade-document-search-documents.js`](../scripts/upgrade-document-search-documents.js), and
-[`upgrade-board-backgrounds.js`](../scripts/upgrade-board-backgrounds.js), then
-[`upgrade-draw-search-documents.js`](../scripts/upgrade-draw-search-documents.js), then
-[`upgrade-line-search-documents.js`](../scripts/upgrade-line-search-documents.js).
+[`upgrade-color-search-documents.js`](../scripts/upgrade-color-search-documents.ts),
+[`upgrade-label-catalog.js`](../scripts/upgrade-label-catalog.ts), and
+[`upgrade-document-search-documents.js`](../scripts/upgrade-document-search-documents.ts), and
+[`upgrade-board-backgrounds.js`](../scripts/upgrade-board-backgrounds.ts), then
+[`upgrade-draw-search-documents.js`](../scripts/upgrade-draw-search-documents.ts), then
+[`upgrade-line-search-documents.js`](../scripts/upgrade-line-search-documents.ts).
 All schemas below 31 also need the
-[`upgrade-board-templates.js`](../scripts/upgrade-board-templates.js).
+[`upgrade-board-templates.js`](../scripts/upgrade-board-templates.ts).
 All schemas below 32 also need the
-[`upgrade-board-default-color-palettes.js`](../scripts/upgrade-board-default-color-palettes.js).
+[`upgrade-board-default-color-palettes.js`](../scripts/upgrade-board-default-color-palettes.ts).
 All schemas below 33 also need the
 [`published feedback setting upgrade`](published-feedback-setting.md#schema-upgrade)
 after the schema 32 board-palette upgrade.
@@ -54,7 +54,7 @@ also need the mention-notification upgrade in
 the task-reminder upgrade. All schemas below 25 also need the
 [`editor-link upgrade`](editor-links-design.md#schema-upgrade), after the
 mention-notification upgrade. All schemas below 26 also need the
-[`upgrade-public-link-downloads.js`](../scripts/upgrade-public-link-downloads.js)
+[`upgrade-public-link-downloads.js`](../scripts/upgrade-public-link-downloads.ts)
 upgrade after the editor-link upgrade. Schema 24 needs both upgrades, in that
 order. Schema 25 needs only the public-link-downloads upgrade.
 Schema 16 needs the Color search, label-catalog, Document search, board

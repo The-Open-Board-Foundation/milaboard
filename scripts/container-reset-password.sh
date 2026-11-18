@@ -57,4 +57,4 @@ trap 'exit 143' TERM HUP
 app_may_be_stopped=1
 docker compose stop app
 docker compose run --rm --no-deps -i --entrypoint bun app \
-  scripts/reset-password.js --db /data/milaboard.sqlite --email "$email"
+  scripts/reset-password.ts --db /data/milaboard.sqlite --email "$email"

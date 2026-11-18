@@ -1,0 +1,350 @@
+import {
+  MAX_CLONE_SUBTREE_BOARDS,
+  MAX_CLONE_SUBTREE_DATA_BYTES,
+  MAX_CLONE_SUBTREE_DEPTH,
+  MAX_CLONE_SUBTREE_ITEMS
+} from '../../shared/domain/limits';
+import { validateItemData } from '../../shared/domain/itemValidation';
+import { itemSection } from '../../shared/domain/itemSections';
+import { stripCommentMessageReactions } from '../../shared/domain/commentContent';
+import { getEffectiveBoardColorPalette, serializeBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette';
+
+export {
+  MAX_CLONE_SUBTREE_BOARDS,
+  MAX_CLONE_SUBTREE_DATA_BYTES,
+  MAX_CLONE_SUBTREE_DEPTH,
+  MAX_CLONE_SUBTREE_ITEMS
+};
+
+const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const idPattern = /^[0-9A-Za-z_-]{1,128}$/;
+const bytes = value => {
+  try { return Buffer.byteLength(JSON.stringify(value), 'utf8'); }
+  catch { fail('The source subtree contains data that cannot be copied.', 400); }
+};
+const cardsOf = item => item?.type === 'column' ? item.data?.cards || [] : [];
+
+const addBoardRevision = (map, board) => {
+  if (!board || typeof board.id !== 'string' || !Number.isSafeInteger(board.revision) || board.revision < 0) {
+    fail('A source board has invalid revision data.');
+  }
+  const previous = map.get(board.id);
+  if (previous !== undefined && previous !== board.revision) fail('The source subtree changed while it was being read.');
+  map.set(board.id, board.revision);
+};
+
+const findBoardPlacements = itemsByBoard => {
+  const placements = new Map();
+  const add = (item, parentBoardId, containerItemId = null) => {
+    if (item?.type !== 'board' || typeof item.id !== 'string') return;
+    const list = placements.get(item.id) || [];
+    list.push({ boardId: item.id, parentBoardId, containerItemId, item });
+    placements.set(item.id, list);
+  };
+  for (const [parentBoardId, items] of itemsByBoard) {
+    if (!Array.isArray(items)) fail('A source board has invalid item data.');
+    for (const item of items) {
+      add(item, parentBoardId);
+      if (item?.type === 'column') {
+        if (item.data?.cards !== undefined && !Array.isArray(item.data.cards)) fail('A source column has invalid card data.');
+        for (const card of item.data?.cards || []) add(card, parentBoardId, item.id);
+      }
+    }
+  }
+  return placements;
+};
+
+const countEntities = (entity, seen) => {
+  if (!isObject(entity) || seen.has(entity)) return 0;
+  seen.add(entity);
+  let total = typeof entity.id === 'string' ? 1 : 0;
+  const data = isObject(entity.data) ? entity.data : null;
+  for (const list of [data?.cards, data?.tasks, data?.attachedComments, entity.cards, entity.tasks]) {
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) fail('The source subtree contains an invalid nested item list.', 400);
+    for (const child of list) total += countEntities(child, seen);
+  }
+  return total;
+};
+
+/**
+ * Read and validate the live board-card subtree for one or more root board IDs.
+ * All IDs in `rootBoardIds`, `boards`, and `itemsByBoard` are canonical.
+ * `readAccess(boardId)` must return current
+ * access metadata or null. Source item arrays are read-only input.
+ *
+ * @returns {{roots: Array<{boardId:string,parentBoardId:string,containerItemId:string|null,boardIds:string[],counts:{boards:number,items:number,dataBytes:number,maxDepth:number}}>, boardIds:string[], sourceRevisions:Map<string,number>, counts:{boards:number,items:number,dataBytes:number,maxDepth:number}}}
+ */
+export const inspectBoardSubtrees = ({ rootBoardIds, boards, itemsByBoard, readAccess }) => {
+  if (!Array.isArray(rootBoardIds) || !rootBoardIds.length || !(boards instanceof Map)
+      || !(itemsByBoard instanceof Map) || typeof readAccess !== 'function') {
+    fail('The source subtree request is invalid.', 400);
+  }
+  if (new Set(rootBoardIds).size !== rootBoardIds.length) fail('The selected board roots overlap.', 400);
+
+  const placements = findBoardPlacements(itemsByBoard);
+  const roots = rootBoardIds.map(boardId => {
+    const board = boards.get(boardId);
+    const found = placements.get(boardId) || [];
+    if (!board || board.kind !== 'board' || found.length !== 1 || board.parentBoardId !== found[0].parentBoardId) {
+      fail('A selected board is not placed in a live board.', 409);
+    }
+    return {
+      boardId,
+      parentBoardId: found[0].parentBoardId,
+      containerItemId: found[0].containerItemId
+    };
+  });
+  const sourceRevisions = new Map();
+  const boardIds = [];
+  const visited = new Set();
+  const active = new Set();
+  const entitySeen = new WeakSet();
+  const counts = { boards: 0, items: 0, dataBytes: 0, maxDepth: 0 };
+  let rootMaxDepth = 0;
+
+  const checkReadable = (board, { source = true } = {}) => {
+    if (!board || (source && board.kind !== 'board') || board.trashed_at) fail('A source board is not available for copying.', 403);
+    const access = readAccess(board.id);
+    if (!access || access.readOnly || access.trashed) fail('A source board is not available for copying.', 403);
+    addBoardRevision(sourceRevisions, board);
+  };
+
+  const visit = (boardId, depth) => {
+    if (depth > MAX_CLONE_SUBTREE_DEPTH) fail(`A copied subtree may be at most ${MAX_CLONE_SUBTREE_DEPTH} boards deep.`, 413);
+    if (active.has(boardId)) fail('The source subtree contains a board cycle.');
+    if (visited.has(boardId)) fail('Selected board roots overlap or a board has duplicate placements.', 400);
+    const board = boards.get(boardId);
+    if (!board || board.kind !== 'board') fail('A child board is missing from the source subtree.');
+    checkReadable(board);
+    const rows = itemsByBoard.get(boardId);
+    if (!Array.isArray(rows)) fail('A child board is missing from the source subtree.');
+    visited.add(boardId);
+    active.add(boardId);
+    boardIds.push(boardId);
+    rootMaxDepth = Math.max(rootMaxDepth, depth);
+    counts.boards += 1;
+    counts.maxDepth = Math.max(counts.maxDepth, depth);
+    if (counts.boards > MAX_CLONE_SUBTREE_BOARDS) fail(`A copied subtree may contain at most ${MAX_CLONE_SUBTREE_BOARDS} boards.`, 413);
+    for (const item of rows) {
+      if (!isObject(item) || typeof item.id !== 'string' || !isObject(item.data)) fail('A source board contains an invalid item.', 400);
+      const itemError = validateItemData(item);
+      if (itemError) fail(`A source board contains invalid item data: ${itemError}`, 400);
+      counts.items += countEntities(item, entitySeen);
+      counts.dataBytes += bytes(item.data);
+      if (counts.items > MAX_CLONE_SUBTREE_ITEMS) fail(`A copied subtree may contain at most ${MAX_CLONE_SUBTREE_ITEMS} items.`, 413);
+      if (counts.dataBytes > MAX_CLONE_SUBTREE_DATA_BYTES) fail(`A copied subtree may contain at most ${MAX_CLONE_SUBTREE_DATA_BYTES} bytes of item data.`, 413);
+      const children = [item, ...cardsOf(item)].filter(candidate => candidate?.type === 'board');
+      for (const child of children) {
+        const childBoard = boards.get(child.id);
+        const childPlacements = placements.get(child.id) || [];
+        if (!childBoard || childBoard.parentBoardId !== boardId || childPlacements.length !== 1) {
+          fail('A child board has a missing or duplicate live placement.');
+        }
+        visit(child.id, depth + 1);
+      }
+    }
+    active.delete(boardId);
+  };
+
+  for (const root of roots) {
+    const parent = boards.get(root.parentBoardId);
+    if (!parent) fail('The source placement board is missing.');
+    // The caller already has the selected root-card payload. Do not require
+    // access to, or disclose a revision for, its containing board.
+    const boardStart = boardIds.length;
+    const countsBefore = { ...counts };
+    rootMaxDepth = 0;
+    visit(root.boardId, 1);
+    root.boardIds = boardIds.slice(boardStart);
+    root.counts = {
+      boards: counts.boards - countsBefore.boards,
+      items: counts.items - countsBefore.items,
+      dataBytes: counts.dataBytes - countsBefore.dataBytes,
+      maxDepth: rootMaxDepth
+    };
+  }
+  return { roots, boardIds, sourceRevisions, counts };
+};
+
+const visitEntities = (entity, callback, seen = new WeakSet()) => {
+  if (!isObject(entity) || seen.has(entity)) return;
+  seen.add(entity);
+  callback(entity);
+  for (const list of [entity.data?.cards, entity.data?.tasks, entity.data?.attachedComments, entity.cards, entity.tasks]) {
+    if (!Array.isArray(list)) continue;
+    for (const child of list) visitEntities(child, callback, seen);
+  }
+};
+
+const collectExistingIds = (boards, itemsByBoard) => {
+  const ids = new Set(boards.keys());
+  for (const rows of itemsByBoard.values()) for (const row of rows || []) {
+    visitEntities(row, entity => { if (typeof entity.id === 'string') ids.add(entity.id); });
+  }
+  return ids;
+};
+
+const cloneEntity = (entity, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen = new WeakMap()) => {
+  if (Array.isArray(entity)) {
+    if (seen.has(entity)) return seen.get(entity);
+    const result = [];
+    seen.set(entity, result);
+    for (const value of entity) result.push(cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen));
+    return result;
+  }
+  if (!isObject(entity)) return entity;
+  if (seen.has(entity)) return seen.get(entity);
+  const result = Array.isArray(entity) ? [] : {};
+  seen.set(entity, result);
+  for (const [key, value] of Object.entries(entity)) {
+    if (key === 'id' && entityIds.has(entity)) result[key] = entityIds.get(entity);
+    else if (key === 'cardId' && entity.type && typeof value === 'string') result[key] = itemIds.get(value) || value;
+    else if (key === 'data' && isObject(value)) {
+      result[key] = cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen);
+      if (entity.type === 'comment' && Array.isArray(result[key]?.messages)) {
+        result[key].messages = stripCommentMessageReactions(result[key].messages);
+      }
+      if (entity.type === 'shortcut' && typeof value.targetBoardId === 'string') {
+        result[key].targetBoardId = boardIds.get(value.targetBoardId) || value.targetBoardId;
+      }
+      if (entity.type === 'arrow') {
+        for (const field of ['startId', 'endId']) {
+          if (typeof value[field] === 'string') result[key][field] = itemIds.get(value[field]) || value[field];
+        }
+      }
+    }
+    else result[key] = cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen);
+  }
+  if (entityIds.has(entity) && ['note', 'document'].includes(entity.type) && isObject(result.data)) {
+    delete result.data.syncDuplicatePrompt;
+  }
+  if (entityIds.has(entity) && isObject(result.data)) delete result.data.reactions;
+  if (entityIds.has(entity) && isObject(result.data) && Object.prototype.hasOwnProperty.call(result.data, 'createdAt')) {
+    result.data.createdAt = now;
+  }
+  if (entity.type === 'todo' && Array.isArray(entity.data?.tasks) && Array.isArray(result.data?.tasks)) {
+    for (let index = 0; index < result.data.tasks.length; index += 1) {
+      const task = result.data.tasks[index];
+      if (!task || typeof task !== 'object') continue;
+      delete task.assigneeIds;
+      const sourceAssignees = entity.data.tasks[index]?.assigneeIds;
+      const retainedAssignees = filterTaskAssignees?.(sourceAssignees, sourceBoardId);
+      if (Array.isArray(retainedAssignees) && retainedAssignees.length) task.assigneeIds = retainedAssignees;
+    }
+    if (Array.isArray(result.data?.attachedComments)) {
+      const taskIds = new Map(entity.data.tasks.map((task, index) => [task.id, result.data.tasks[index]?.id]));
+      result.data.attachedComments = result.data.attachedComments.map(thread => thread.taskId
+        ? { ...thread, taskId: taskIds.get(thread.taskId) || thread.taskId } : thread);
+    }
+  }
+  if (entityIds.has(entity) && Object.prototype.hasOwnProperty.call(result, 'createdAt')) result.createdAt = now;
+  return result;
+};
+
+/**
+ * Clone a previously inspected subtree. Pass the pre-mutation owner graph so
+ * generated IDs are checked before root placements are inserted. Root board
+ * IDs are supplied by the caller; all other IDs come from `freshId`.
+ * Returned item arrays are independent copies. The caller supplies and places
+ * each root board card from its selected-item snapshot.
+ * `filterTaskAssignees` can retain only source assignees authorized for the
+ * destination board that will contain each cloned subtree. It receives the
+ * source task assignee IDs and source board ID, and returns retained IDs.
+ * `trustedItemSnapshots` contains exact clone content for unchanged shortcut
+ * access checks; callers must compare it with final content before using it.
+ */
+export const cloneBoardSubtrees = ({ traversal, rootMapping, boards, itemsByBoard, freshId, filterTaskAssignees,
+  fallbackBoardMapping = new Map(), allowExistingRootIds = new Set(), now = Date.now() }) => {
+  if (!traversal || !Array.isArray(traversal.roots) || !(rootMapping instanceof Map)
+      || !(boards instanceof Map) || !(itemsByBoard instanceof Map) || !(fallbackBoardMapping instanceof Map)
+      || !(allowExistingRootIds instanceof Set) || typeof freshId !== 'function') {
+    fail('The clone request is invalid.', 400);
+  }
+  const existingIds = collectExistingIds(boards, itemsByBoard);
+  const usedIds = new Set(existingIds);
+  const sourceToNewBoards = new Map();
+  for (const root of traversal.roots) {
+    const id = rootMapping.get(root.boardId);
+    const allowExisting = allowExistingRootIds.has(id) && boards.has(id) && itemsByBoard.has(id);
+    if (typeof id !== 'string' || !idPattern.test(id) || (usedIds.has(id) && !allowExisting)) {
+      fail('A new board ID is invalid or already in use.', 409);
+    }
+    sourceToNewBoards.set(root.boardId, id);
+    usedIds.add(id);
+  }
+  const allocateId = () => {
+    const id = freshId();
+    if (typeof id !== 'string' || !idPattern.test(id) || usedIds.has(id)) fail('A generated clone ID is invalid or already in use.', 409);
+    usedIds.add(id);
+    return id;
+  };
+  for (const sourceBoardId of traversal.boardIds) if (!sourceToNewBoards.has(sourceBoardId)) {
+    sourceToNewBoards.set(sourceBoardId, allocateId());
+  }
+  const shortcutBoardMapping = new Map(fallbackBoardMapping);
+  for (const [sourceBoardId, newBoardId] of sourceToNewBoards) shortcutBoardMapping.set(sourceBoardId, newBoardId);
+
+  const sourceToNewItems = new Map();
+  const entityIds = new WeakMap();
+  for (const sourceBoardId of traversal.boardIds) {
+    for (const item of itemsByBoard.get(sourceBoardId) || []) {
+      visitEntities(item, entity => {
+        if (typeof entity.id !== 'string') return;
+        if (entity.type === 'board') {
+          if (!sourceToNewBoards.has(entity.id)) fail('A source board reference is outside the inspected subtree.');
+          sourceToNewItems.set(entity.id, sourceToNewBoards.get(entity.id));
+          entityIds.set(entity, sourceToNewBoards.get(entity.id));
+          return;
+        }
+        const id = allocateId();
+        entityIds.set(entity, id);
+        if (entity.type) {
+          if (sourceToNewItems.has(entity.id)) fail('The source subtree contains a duplicate item ID.');
+          sourceToNewItems.set(entity.id, id);
+        }
+      });
+    }
+  }
+  const clonedBoards = new Map();
+  const clonedItems = new Map();
+  const createdBoardIds = new Set();
+  const trustedItemSnapshots = new Map();
+  for (const sourceBoardId of traversal.boardIds) {
+    const source = boards.get(sourceBoardId);
+    const newBoardId = sourceToNewBoards.get(sourceBoardId);
+    const root = traversal.roots.some(entry => entry.boardId === sourceBoardId);
+    const parentBoardId = root ? null : sourceToNewBoards.get(source.parentBoardId);
+    if (!root && !parentBoardId) fail('A cloned child board has no cloned parent.');
+    clonedBoards.set(newBoardId, {
+      id: newBoardId,
+      kind: 'board',
+      title: source.title,
+      background_json: source.background_json ?? null,
+      default_color_palette_json: serializeBoardColorPalette(getEffectiveBoardColorPalette(
+        source.default_color_palette_json, source.created_at)),
+      parentBoardId,
+      revision: 0,
+      trashed_at: null
+    });
+    createdBoardIds.add(newBoardId);
+    const copiedRows = [];
+    for (const item of itemsByBoard.get(sourceBoardId) || []) {
+      const copy = cloneEntity(item, entityIds, sourceToNewItems, shortcutBoardMapping, now, sourceBoardId, filterTaskAssignees);
+      const content = { id: copy.id, type: copy.type, x: copy.x, y: copy.y, section: itemSection(copy), data: copy.data };
+      copiedRows.push(content);
+      visitEntities(copy, entity => {
+        if (typeof entity.id === 'string' && entity.type) {
+          trustedItemSnapshots.set(entity.id, structuredClone({
+            id: entity.id, type: entity.type, x: entity.x, y: entity.y,
+            ...(entity === copy ? { section: itemSection(entity) } : {}), data: entity.data
+          }));
+        }
+      });
+    }
+    clonedItems.set(newBoardId, copiedRows);
+  }
+
+  return { boards: clonedBoards, items: clonedItems, sourceToNewBoards, sourceToNewItems, createdBoardIds, trustedItemSnapshots };
+};

@@ -12,15 +12,13 @@ If the email address stored on Milaboard becomes inaccessible, sign-in with the 
 
 ## Database upgrade
 
-Stop the service and back up the database. For a schema 27 database, run the schema 27 to 28 check and apply, then the schema 28 to 29 check and apply:
+Stop the service and back up the database. Run the upgrade check and apply commands:
 
 ```sh
-bun scripts/upgrade-google-auth.js /absolute/path/to/milaboard.sqlite
-bun scripts/upgrade-google-auth.js --apply /absolute/path/to/milaboard.sqlite
-bun scripts/upgrade-apple-auth.js /absolute/path/to/milaboard.sqlite
-bun scripts/upgrade-apple-auth.js --apply /absolute/path/to/milaboard.sqlite
+bun scripts/upgrade-db.ts /absolute/path/to/milaboard.sqlite
+bun scripts/upgrade-db.ts --apply /absolute/path/to/milaboard.sqlite
 ```
 
 Schema 28 adds Google identity and short-lived OAuth state tables. Schema 29 widens the identity provider constraint and adds Apple state tables while preserving existing Google identity rows. Neither migration links existing email addresses.
 
-For a Compose deployment, run `scripts/container-upgrade-google-auth.sh` from the directory that contains `compose.yaml` to upgrade schema 27 through 28 to 29. It builds the updated image, stops the service, creates and validates a backup, applies both migrations, and checks that the service starts. `scripts/container-upgrade-password-resets.sh` upgrades schema 26 through 27 and 28 to 29 under one backup and maintenance lock. Keep the backup until sign-in works. To restore a schema 26, 27, or 28 backup, use an image that supports that schema version. The current image requires schema 29.
+For a Compose deployment, run `scripts/container-upgrade.sh` from the directory that contains `compose.yaml`. It stops the service, creates and validates a backup, applies pending migrations, and checks that the service starts. Keep the backup until sign-in works. See [upgrading.md](upgrading.md) for the full upgrade procedure.

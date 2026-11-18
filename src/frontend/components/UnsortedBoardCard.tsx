@@ -1,0 +1,123 @@
+import React, { useEffect, useRef } from 'react';
+import { ArrowUpRight } from 'lucide-react';
+
+import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle } from '../../shared/domain/containerContent';
+import { EMPTY_CONTENT_COUNTS, formatContentCounts } from '../../shared/domain/contentCounts';
+import { CARD_PICKUP_THRESHOLD } from '../features/canvas/interactions/constants';
+import { getAvailableBoardReferenceId } from '../lib/boardReferences';
+import { getBoardIcon } from '../lib/boardOptions';
+
+export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoardReferenceGesture, readOnly, presentationActive, onFocusPresentationItem, isToolbarDropTarget = false }) {
+  const rowRef = useRef(null);
+  const pointerRef = useRef(null);
+  const ignoreClickRef = useRef(false);
+  const boardId = getAvailableBoardReferenceId(item, childCounts);
+  const isShortcut = item.type === 'shortcut';
+  const data = item.data || {};
+  const label = getBoardTitle(data.label || DEFAULT_BOARD_TITLE);
+  const itemCount = childCounts?.[boardId] ?? EMPTY_CONTENT_COUNTS;
+  const Icon = getBoardIcon(data.icon || DEFAULT_BOARD_ICON);
+
+  useEffect(() => {
+    const onPointerDown = event => {
+      if (!rowRef.current?.contains(event.target)) return;
+      pointerRef.current = null;
+      ignoreClickRef.current = false;
+      if (event.button !== 0 || !boardId || event.ctrlKey || event.metaKey) return;
+      pointerRef.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        dragged: false
+      };
+    };
+    const onPointerMove = event => {
+      const pointer = pointerRef.current;
+      if (!pointer || pointer.id !== event.pointerId || pointer.dragged) return;
+      const distance = Math.abs(event.clientX - pointer.x) + Math.abs(event.clientY - pointer.y);
+      if (distance >= CARD_PICKUP_THRESHOLD) {
+        pointer.dragged = true;
+        ignoreClickRef.current = true;
+      }
+    };
+    const onPointerEnd = event => {
+      const pointer = pointerRef.current;
+      if (!pointer || pointer.id !== event.pointerId) return;
+      pointerRef.current = null;
+    };
+
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointermove', onPointerMove, true);
+    window.addEventListener('pointerup', onPointerEnd, true);
+    window.addEventListener('pointercancel', onPointerEnd, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointermove', onPointerMove, true);
+      window.removeEventListener('pointerup', onPointerEnd, true);
+      window.removeEventListener('pointercancel', onPointerEnd, true);
+    };
+  }, [boardId]);
+
+  const handleClick = event => {
+    if (event.detail === 0) ignoreClickRef.current = false;
+    if (event.detail > 0 && ignoreClickRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      ignoreClickRef.current = false;
+      return;
+    }
+    if (onBoardReferenceGesture?.(item, event, 'click')) return;
+    if (event.detail > 0 && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    event.stopPropagation();
+    if (presentationActive) onFocusPresentationItem?.(item, null, event);
+    else if (boardId) openBoard(boardId);
+  };
+
+  const handleDoubleClick = event => {
+    if (onBoardReferenceGesture?.(item, event, 'doubleClick')) return;
+    if (presentationActive && boardId) {
+      event.stopPropagation();
+      openBoard(boardId);
+    }
+  };
+
+  return (
+    <button
+      ref={rowRef}
+      type="button"
+      data-board-reference-item
+      data-unsorted-board-reference
+      data-toolbar-board-drop-target={isToolbarDropTarget ? 'true' : undefined}
+      aria-label={boardId ? `Open ${label}` : 'Board is not available'}
+      disabled={!boardId}
+      className={`mila-board-node-column-card box-border flex w-full min-w-0 flex-row items-stretch text-left select-none disabled:cursor-not-allowed disabled:opacity-60 ${readOnly ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}
+      onPointerDown={event => event.stopPropagation()}
+      onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
+    >
+      <span
+        className="relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-[4px] shadow-sm"
+        style={{ backgroundColor: data.color || DEFAULT_BOARD_COLOR }}
+      >
+        <span className="mila-board-reference-symbol flex h-9 w-9 items-center justify-center rounded-[5px] bg-white/15 text-white/90">
+          {React.createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(data.secondaryColor || '') ? data.secondaryColor : undefined } })}
+        </span>
+        {isShortcut && (
+          <span className="absolute -bottom-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full shadow-sm" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}>
+            <ArrowUpRight size={10} strokeWidth={2.5} className="text-white/90" />
+          </span>
+        )}
+      </span>
+      <span className="mila-board-node-column-details flex min-w-0 flex-1 flex-col items-start justify-center" style={{ marginLeft: 10 }}>
+        <span className="mila-board-node-column-title whitespace-pre-wrap text-[15px] font-semibold text-left" style={{ color: 'var(--mila-column-title)', wordBreak: 'break-word' }}>{label}</span>
+        <span className="mila-board-node-column-count whitespace-nowrap text-xs leading-[12px]" style={{ color: 'var(--mila-board-node-count)' }}>
+          {boardId ? formatContentCounts(itemCount) : 'Board unavailable'}
+        </span>
+      </span>
+    </button>
+  );
+}

@@ -8,6 +8,6 @@ Board item recoloring uses the Board context menu. Selecting a single Board colo
 
 Rows with a null palette remain valid. Reads resolve a null value from the board's existing `created_at` modulo the 15 built-in palettes. The schema upgrade does not fill or change legacy rows. This keeps their current fallback palette stable.
 
-Schema 32 adds the nullable JSON column. For an existing database, stop the service and run `scripts/upgrade-board-default-color-palettes.js` to check the database, then run it with `--apply`. The container wrapper is `scripts/container-upgrade-board-default-color-palettes.sh`.
+Schema 32 adds the nullable JSON column. For an existing database, stop the service and run `scripts/upgrade-db.ts` (or `scripts/container-upgrade.sh` for Docker Compose). See [upgrading.md](upgrading.md).
 
 The migration is non-destructive. It preserves null palette values and validates non-null palette data when the application opens the database. The migration check and apply verify the source schema and SQLite integrity.
