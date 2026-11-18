@@ -7,10 +7,10 @@ export const QUICK_NOTE_MAX_ACTIVE = 1000;
 export const QUICK_NOTE_MAX_ACTIVE_BYTES = 9 * 1024 * 1024;
 export const QUICK_NOTE_MAX_RETAINED = 10_000;
 const now = () => new Date().toISOString();
-const conflict = message => Object.assign(new Error(message), { status: 409 });
-const invalid = message => Object.assign(new Error(message), { status: 400 });
+const conflict = (message: any) => Object.assign(new Error(message), { status: 409 });
+const invalid = (message: any) => Object.assign(new Error(message), { status: 400 });
 const missing = () => Object.assign(new Error('Quick Note was not found.'), { status: 404 });
-const rowShape = row => row && ({
+const rowShape = (row: any) => row && ({
   id: row.id,
   contentType: 'note',
   content: JSON.parse(row.content_json),
@@ -18,7 +18,7 @@ const rowShape = row => row && ({
   createdAt: row.created_at,
   updatedAt: row.updated_at
 });
-function validateContent(content) {
+function validateContent(content: any) {
   if (validateNoteContent(content)) throw invalid('Quick Note content is invalid.');
   const encoded = JSON.stringify(content);
   const bytes = Buffer.byteLength(encoded, 'utf8');
@@ -29,7 +29,7 @@ function validateContent(content) {
   return { encoded, bytes };
 }
 
-export function assertQuickNoteCapacity(userId, { additionalCount = 0, additionalBytes = 0, excludeId = null } = {}) {
+export function assertQuickNoteCapacity(userId: any, { additionalCount = 0, additionalBytes = 0, excludeId = null }: any = {}) {
   const row = db.query(`SELECT COUNT(*) AS count,
       COALESCE(SUM(length(CAST(content_json AS BLOB))), 0) AS bytes
     FROM quick_notes WHERE user_id = ? AND state = 'active' AND (? IS NULL OR id != ?)`)
@@ -39,7 +39,7 @@ export function assertQuickNoteCapacity(userId, { additionalCount = 0, additiona
   }
 }
 
-export function listQuickNotes(userId, { cursor = null, limit = 50 } = {}) {
+export function listQuickNotes(userId: any, { cursor = null, limit = 50 }: any = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw invalid('Quick Notes limit is invalid.');
   if (cursor !== null && (typeof cursor !== 'string' || cursor.length > 512)) throw invalid('Quick Notes cursor is invalid.');
   return db.transaction(() => {
@@ -69,13 +69,13 @@ export function listQuickNotes(userId, { cursor = null, limit = 50 } = {}) {
   })();
 }
 
-export function getQuickNote(userId, noteId) {
+export function getQuickNote(userId: any, noteId: any) {
   const row = db.query("SELECT id, content_json, revision, created_at, updated_at FROM quick_notes WHERE id = ? AND user_id = ? AND state = 'active'").get(noteId, userId);
   if (!row) throw missing();
   return rowShape(row);
 }
 
-export function createQuickNote(userId, { createKey, contentType, content }) {
+export function createQuickNote(userId: any, { createKey, contentType, content }: any) {
   if (contentType !== 'note') throw invalid('Quick Note content type is invalid.');
   if (typeof createKey !== 'string' || createKey.length < 8 || createKey.length > 128 || /\s/.test(createKey)) throw invalid('Quick Note create key is invalid.');
   const { encoded, bytes } = validateContent(content);
@@ -99,9 +99,9 @@ export function createQuickNote(userId, { createKey, contentType, content }) {
   }).immediate();
 }
 
-function createHashFunction(value) { return createHash('sha256').update(value).digest('hex'); }
+function createHashFunction(value: any) { return createHash('sha256').update(value).digest('hex'); }
 
-export function updateQuickNote(userId, noteId, expectedRevision, content) {
+export function updateQuickNote(userId: any, noteId: any, expectedRevision: any, content: any) {
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw invalid('Quick Note revision is invalid.');
   const { encoded, bytes } = validateContent(content);
   return db.transaction(() => {
@@ -117,7 +117,7 @@ export function updateQuickNote(userId, noteId, expectedRevision, content) {
   }).immediate();
 }
 
-export function deleteQuickNote(userId, noteId, expectedRevision) {
+export function deleteQuickNote(userId: any, noteId: any, expectedRevision: any) {
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw invalid('Quick Note revision is invalid.');
   return db.transaction(() => {
     const current = db.query('SELECT revision, state FROM quick_notes WHERE id = ? AND user_id = ?').get(noteId, userId);
@@ -131,14 +131,14 @@ export function deleteQuickNote(userId, noteId, expectedRevision) {
   }).immediate();
 }
 
-export function getQuickNoteForTransfer(userId, noteId) {
+export function getQuickNoteForTransfer(userId: any, noteId: any) {
   const row = db.query("SELECT id, user_id AS userId, content_json, revision, state FROM quick_notes WHERE id = ? AND user_id = ? AND state = 'active'").get(noteId, userId);
   return row ? { ...row, content: JSON.parse(row.content_json) } : null;
 }
 
-export function applyQuickNoteTransferEffect(userId, noteId, expectedRevision, desiredState, content) {
+export function applyQuickNoteTransferEffect(userId: any, noteId: any, expectedRevision: any, desiredState: any, content?: any) {
   if (!['active', 'moved'].includes(desiredState) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw invalid('Quick Note transfer state is invalid.');
-  const encoded = desiredState === 'active' ? validateContent(content).encoded : null;
+  const encoded: any = desiredState === 'active' ? validateContent(content).encoded : null;
   const current = db.query('SELECT id, user_id, content_json, revision, state, created_at, updated_at FROM quick_notes WHERE id = ? AND user_id = ?').get(noteId, userId);
   const expectedState = desiredState === 'active' ? 'moved' : 'active';
   if (!current || current.revision !== expectedRevision || current.state !== expectedState) throw conflict('Quick Note changed before transfer undo or redo.');
@@ -152,4 +152,4 @@ export function applyQuickNoteTransferEffect(userId, noteId, expectedRevision, d
     content: desiredState === 'active' ? JSON.parse(encoded) : null };
 }
 
-export const markQuickNoteMoved = (userId, noteId, expectedRevision) => applyQuickNoteTransferEffect(userId, noteId, expectedRevision, 'moved');
+export const markQuickNoteMoved = (userId: any, noteId: any, expectedRevision: any) => applyQuickNoteTransferEffect(userId, noteId, expectedRevision, 'moved');

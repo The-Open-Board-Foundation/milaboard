@@ -1,18 +1,18 @@
 import { isValidCommentReactionEmoji, validateCommentMessageContent } from './commentContent';
 
-const OPERATION_TYPES = new Set(['comment.post', 'comment.edit', 'comment.delete', 'comment.react', 'comment.thread.delete', 'comment.thread.detach']);
-const OPERATION_KEYS = new Set([
+const OPERATION_TYPES = new Set<any>(['comment.post', 'comment.edit', 'comment.delete', 'comment.react', 'comment.thread.delete', 'comment.thread.detach']);
+const OPERATION_KEYS = new Set<any>([
   'type', 'boardId', 'itemId', 'cardId', 'threadId', 'taskId', 'messageId', 'content', 'emoji', 'expectedItemRevision', 'x', 'y', 'section', 'beforeItemId'
 ]);
 const SAFE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const isSafeId = value => typeof value === 'string' && SAFE_ID_PATTERN.test(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isSafeId = (value: any) => typeof value === 'string' && SAFE_ID_PATTERN.test(value);
 
 /** Return true for a supported comment command type. */
-export const isCommentOperationType = type => OPERATION_TYPES.has(type);
+export const isCommentOperationType = (type: any) => OPERATION_TYPES.has(type);
 
 /** Validate the shared comment command DTO. Return an error string or null. */
-export const validateCommentOperation = operation => {
+export const validateCommentOperation = (operation: any) => {
   if (!isObject(operation)) return 'A comment operation must be an object.';
   if (!isCommentOperationType(operation.type)) return 'The comment operation type is invalid.';
   if (Object.keys(operation).some(key => !OPERATION_KEYS.has(key))) {

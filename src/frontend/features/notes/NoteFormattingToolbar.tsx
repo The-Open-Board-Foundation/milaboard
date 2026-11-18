@@ -21,24 +21,24 @@ const styleOptions = [
 ];
 
 const actions = [
-  { label: 'Bold', icon: Bold, run: editor => editor.chain().focus().toggleBold().run(), active: editor => editor.isActive('bold') },
-  { label: 'Italic', icon: Italic, run: editor => editor.chain().focus().toggleItalic().run(), active: editor => editor.isActive('italic') },
-  { label: 'Strikethrough', icon: Strikethrough, run: editor => editor.chain().focus().toggleStrike().run(), active: editor => editor.isActive('strike') },
-  { label: 'Underline', icon: Underline, run: editor => editor.chain().focus().toggleUnderline().run(), active: editor => editor.isActive('underline') },
-  { label: 'Bulleted list', icon: List, run: editor => editor.chain().focus().toggleBulletList().run(), active: editor => editor.isActive('bulletList') },
-  { label: 'Numbered list', icon: ListOrdered, run: editor => editor.chain().focus().toggleOrderedList().run(), active: editor => editor.isActive('orderedList') },
-  { label: 'Align center', icon: AlignCenter, run: editor => editor.chain().focus().setTextAlign(editor.isActive({ textAlign: 'center' }) ? 'left' : 'center').run(), active: editor => editor.isActive({ textAlign: 'center' }) },
-  { label: 'Inline code', icon: Code2, run: editor => editor.chain().focus().toggleCode().run(), active: editor => editor.isActive('code') },
-  { label: 'Indent', icon: Plus, run: editor => editor.chain().focus().sinkListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run(), active: () => false },
-  { label: 'Outdent', icon: Minus, run: editor => editor.chain().focus().liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run(), active: () => false }
+  { label: 'Bold', icon: Bold, run: (editor: any) => editor.chain().focus().toggleBold().run(), active: (editor: any) => editor.isActive('bold') },
+  { label: 'Italic', icon: Italic, run: (editor: any) => editor.chain().focus().toggleItalic().run(), active: (editor: any) => editor.isActive('italic') },
+  { label: 'Strikethrough', icon: Strikethrough, run: (editor: any) => editor.chain().focus().toggleStrike().run(), active: (editor: any) => editor.isActive('strike') },
+  { label: 'Underline', icon: Underline, run: (editor: any) => editor.chain().focus().toggleUnderline().run(), active: (editor: any) => editor.isActive('underline') },
+  { label: 'Bulleted list', icon: List, run: (editor: any) => editor.chain().focus().toggleBulletList().run(), active: (editor: any) => editor.isActive('bulletList') },
+  { label: 'Numbered list', icon: ListOrdered, run: (editor: any) => editor.chain().focus().toggleOrderedList().run(), active: (editor: any) => editor.isActive('orderedList') },
+  { label: 'Align center', icon: AlignCenter, run: (editor: any) => editor.chain().focus().setTextAlign(editor.isActive({ textAlign: 'center' }) ? 'left' : 'center').run(), active: (editor: any) => editor.isActive({ textAlign: 'center' }) },
+  { label: 'Inline code', icon: Code2, run: (editor: any) => editor.chain().focus().toggleCode().run(), active: (editor: any) => editor.isActive('code') },
+  { label: 'Indent', icon: Plus, run: (editor: any) => editor.chain().focus().sinkListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run(), active: () => false },
+  { label: 'Outdent', icon: Minus, run: (editor: any) => editor.chain().focus().liftListItem(editor.isActive('taskItem') ? 'taskItem' : 'listItem').run(), active: () => false }
 ];
 
-function applyStyle(editor, type, value) {
+function applyStyle(editor: any, type: any, value: any) {
   const style = type === 'heading' ? `heading${value}` : type === 'paragraph' ? 'normal' : type;
   editor.chain().focus().setNoteTextStyle(style).run();
 }
 
-function useMenuPosition(open, anchorRef, menuRef) {
+function useMenuPosition(open: any, anchorRef: any, menuRef: any) {
   useEffect(() => {
     if (!open || !anchorRef.current || !menuRef.current) return undefined;
     const update = () => {
@@ -60,23 +60,23 @@ function useMenuPosition(open, anchorRef, menuRef) {
   }, [open, anchorRef, menuRef]);
 }
 
-export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitle = undefined, titleVisible = false, onSetDueDate = undefined, portalZIndex = 100, shortcutPriority = false }) {
+export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitle = undefined, titleVisible = false, onSetDueDate = undefined, portalZIndex = 100, shortcutPriority = false }: any) {
   useEditorRevision(editor);
   const [openMenu, setOpenMenu] = useState(null);
   const [linkValue, setLinkValue] = useState('');
   const [linkError, setLinkError] = useState('');
-  const anchorRef = useRef(null);
-  const menuRef = useRef(null);
-  const linkInputRef = useRef(null);
-  const restoreRef = useRef(null);
-  const toolbarRef = useRef(null);
+  const anchorRef = useRef<any>(null);
+  const menuRef = useRef<any>(null);
+  const linkInputRef = useRef<any>(null);
+  const restoreRef = useRef<any>(null);
+  const toolbarRef = useRef<any>(null);
 
   const closeMenu = useCallback((restore = 'none') => {
     setOpenMenu(null);
     if (restore === 'trigger') requestAnimationFrame(() => restoreRef.current?.focus({ preventScroll: true }));
     if (restore === 'editor') requestAnimationFrame(() => editor.commands.focus());
   }, [editor]);
-  const open = (name, event) => {
+  const open = (name: any, event: any) => {
     event.preventDefault();
     event.stopPropagation();
     restoreRef.current = event.currentTarget;
@@ -96,11 +96,11 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
   useMenuPosition(Boolean(openMenu), anchorRef, menuRef);
   useEffect(() => {
     if (!openMenu) return undefined;
-    const onPointerDown = event => {
+    const onPointerDown = (event: any) => {
       if (menuRef.current?.contains(event.target) || anchorRef.current?.contains(event.target)) return;
       closeMenu();
     };
-    const onKeyDown = event => {
+    const onKeyDown = (event: any) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -116,7 +116,7 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
   }, [openMenu, closeMenu]);
 
   useEffect(() => {
-    const openLinkFromShortcut = event => {
+    const openLinkFromShortcut = (event: any) => {
       if (event.detail?.editor !== editor || openMenu === 'link') return;
       const preferredToolbar = document.querySelector('[data-note-toolbar-priority="true"]');
       if (preferredToolbar && !toolbarRef.current?.contains(preferredToolbar)) return;
@@ -129,11 +129,11 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
     return () => window.removeEventListener('milaboard:note-link', openLinkFromShortcut);
   }, [editor, openMenu]);
 
-  const applyStyleChoice = (type, value) => {
+  const applyStyleChoice = (type: any, value: any) => {
     applyStyle(editor, type, value);
     closeMenu('editor');
   };
-  const applyMarkColor = (mark, color) => {
+  const applyMarkColor = (mark: any, color: any) => {
     const chain = editor.chain().focus();
     const opposite = mark === 'highlight' ? 'textColor' : 'highlight';
     const activeName = editor.getAttributes(mark)?.color || null;
@@ -188,7 +188,7 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
       {mode === 'todo' && <TaskListTitleButton visible={titleVisible} onClick={onSetTitle} />}
       {mode === 'todo' && <button type="button" aria-label="Set task due date" title="Due date" className="flex h-[calc(40px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] flex-col items-center justify-center gap-0.5 rounded text-[calc(9px*var(--mila-ui-scale))] hover:bg-black/5 focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.preventDefault()} onClick={event => onSetDueDate?.(event.currentTarget)}><CalendarDays size={16} strokeWidth={1.8} /><span>Due date</span></button>}
       <div className="flex w-full flex-col items-center gap-[calc(1px*var(--mila-ui-scale))]">
-        {visibleActions.map(({ label, icon: Icon, run, active }) => (
+        {visibleActions.map(({ label, icon: Icon, run, active }: any) => (
           <button
             key={label}
             type="button"
@@ -241,12 +241,12 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
           onPointerDown={event => event.stopPropagation()}
         >
           {openMenu === 'style' && <>
-            {mode !== 'todo' && mode !== 'table' && styleOptions.map(([label, type, value]) => <ContextMenuRow key={label} onPointerDown={event => event.preventDefault()} onClick={() => applyStyleChoice(type, value)}>{label}</ContextMenuRow>)}
+            {mode !== 'todo' && mode !== 'table' && styleOptions.map(([label, type, value]) => <ContextMenuRow key={label} onPointerDown={(event: any) => event.preventDefault()} onClick={() => applyStyleChoice(type, value)}>{label}</ContextMenuRow>)}
             {mode !== 'table' && <ContextMenuDivider />}
             <TextMarkPalette variant={mode === 'table' ? 'table' : 'note'} textColor={editor.isActive('textColor') ? editor.getAttributes('textColor').color : null}
               highlight={editor.isActive('highlight') ? editor.getAttributes('highlight').color : null}
-              onTextColor={color => applyMarkColor('textColor', color)}
-              onHighlight={color => applyMarkColor('highlight', color)} />
+              onTextColor={(color: any) => applyMarkColor('textColor', color)}
+              onHighlight={(color: any) => applyMarkColor('highlight', color)} />
           </>}
           {openMenu === 'link' && <div className="p-3" role="group" aria-label="Link address">
             <label className="mb-1 block text-xs font-semibold" htmlFor="note-link-address">Link address</label>

@@ -3,13 +3,13 @@ import './notifications.css';
 
 const scale = 'var(--mila-ui-scale, 1)';
 
-function relativeTime(value) {
+function relativeTime(value: any) {
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) return '';
   const seconds = Math.round((timestamp - Date.now()) / 1000);
   const abs = Math.abs(seconds);
-  /** @type {Intl.RelativeTimeFormatUnit} */
-  const unit = abs < 60 ? 'second'
+  
+  const unit: Intl.RelativeTimeFormatUnit = abs < 60 ? 'second'
     : abs < 3600 ? 'minute'
       : abs < 86400 ? 'hour'
         : 'day';
@@ -38,20 +38,20 @@ export default function NotificationInbox({
   onMarkRead,
   onClose,
   triggerRef
-}) {
-  const panelRef = useRef(null);
+}: any) {
+  const panelRef = useRef<any>(null);
   const selectionRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return undefined;
     panelRef.current?.focus({ preventScroll: true });
-    const onKeyDown = event => {
+    const onKeyDown = (event: any) => {
       if (event.key !== 'Escape' || event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
       onClose({ restoreFocus: true });
     };
-    const onPointerDown = event => {
+    const onPointerDown = (event: any) => {
       if (panelRef.current?.contains(event.target) || triggerRef?.current?.contains(event.target)) return;
       onClose({ restoreFocus: false });
     };
@@ -65,12 +65,12 @@ export default function NotificationInbox({
 
   if (!isOpen) return null;
 
-  const scalePx = value => `calc(${value}px * ${scale})`;
+  const scalePx = (value: any) => `calc(${value}px * ${scale})`;
   const width = `min(${scalePx(416)}, calc(100vw - ${scalePx(16)}))`;
   const maxHeight = `min(${scalePx(329)}, calc(100vh - ${scalePx(60)}))`;
   const right = `max(${scalePx(8)}, min(${scalePx(59)}, calc(100vw - ${width} - ${scalePx(8)})))`;
 
-  const choose = async item => {
+  const choose = async (item: any) => {
     if (selectionRef.current) return;
     selectionRef.current = true;
     try {
@@ -135,7 +135,7 @@ export default function NotificationInbox({
               {unreadCount > 0 && <span className="rounded-full px-2 py-0.5" style={{ backgroundColor: 'var(--mila-surface-raised)', fontSize: scalePx(11) }}>{unreadCount}</span>}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {items.map(item => (
+              {items.map((item: any) => (
                 <button
                   key={`${item.type || 'board-change'}:${item.id}`}
                   type="button"

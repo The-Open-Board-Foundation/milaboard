@@ -2,7 +2,7 @@ import { lazy, Suspense, useRef, useState } from 'react';
 
 const BoardExportMenuPanel = lazy(() => import('./BoardExportMenuPanel'));
 
-export default function BoardExportMenu({ onExport, busy = false, error = '', onDismissError, disabled = false, attachmentCount = 0, className = '' }) {
+export default function BoardExportMenu({ onExport, busy = false, error = '', onDismissError, disabled = false, attachmentCount = 0, className = '' }: any) {
   const triggerRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [includeSubboards, setIncludeSubboards] = useState(false);

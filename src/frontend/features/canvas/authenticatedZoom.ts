@@ -5,7 +5,7 @@ const ZOOM_STEP_COUNT = 4;
 const ZOOM_MAXIMUM = 3;
 
 /** Find the manual zoom floor from current board bounds and viewport dimensions. */
-export function getAuthenticatedManualMinScale(bounds, viewport, interfaceScale = 1) {
+export function getAuthenticatedManualMinScale(bounds: any, viewport: any, interfaceScale = 1) {
   if (!Number.isFinite(viewport?.width) || viewport.width <= 0
     || !Number.isFinite(viewport?.height) || viewport.height <= 0) return 0;
 
@@ -33,22 +33,22 @@ export function getAuthenticatedManualMinScale(bounds, viewport, interfaceScale 
   return Math.max(0, Math.min(ratio, MANUAL_MINIMUM_CAP));
 }
 
-const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+const clamp = (value: any, min: any, max: any) => Math.max(min, Math.min(value, max));
 
-const getZoomInFocalLength = (maxScale) => (maxScale * ZOOM_STEP_COUNT) / (maxScale - 1);
-const getZoomOutFocalLength = (minScale) => -(minScale * ZOOM_STEP_COUNT) / (minScale - 1);
+const getZoomInFocalLength = (maxScale: any) => (maxScale * ZOOM_STEP_COUNT) / (maxScale - 1);
+const getZoomOutFocalLength = (minScale: any) => -(minScale * ZOOM_STEP_COUNT) / (minScale - 1);
 
-const getFocalStepIndex = (scale, focalLength) => {
+const getFocalStepIndex = (scale: any, focalLength: any) => {
   const index = focalLength - focalLength / scale;
   const remainder = index % 1;
   if (remainder > 0.99 || (remainder < 0 && remainder > -0.001)) return Math.ceil(index);
   return Math.floor(index);
 };
 
-const getScaleAtFocalStep = (index, focalLength) => focalLength / (focalLength - index);
+const getScaleAtFocalStep = (index: any, focalLength: any) => focalLength / (focalLength - index);
 
 /** Step through the same four-interval curves used by authenticated zoom controls. */
-export function getAuthenticatedZoomStep(currentScale, minScale, direction) {
+export function getAuthenticatedZoomStep(currentScale: any, minScale: any, direction: any) {
   if (!Number.isFinite(currentScale) || currentScale <= 0
     || !Number.isFinite(minScale) || minScale <= 0) return currentScale;
   const isZoomingOut = direction < 0;
@@ -64,7 +64,7 @@ export function getAuthenticatedZoomStep(currentScale, minScale, direction) {
 }
 
 /** Map the zoom slider around its 100% checkpoint. */
-export function getZoomSliderPosition(scale, minScale) {
+export function getZoomSliderPosition(scale: any, minScale: any) {
   const minimum = clamp(minScale, 0, 1);
   const value = clamp(scale, minimum, ZOOM_MAXIMUM);
   return value <= 1
@@ -72,7 +72,7 @@ export function getZoomSliderPosition(scale, minScale) {
     : 0.5 + ((value - 1) / (ZOOM_MAXIMUM - 1)) * 0.5;
 }
 
-export function getZoomSliderScale(position, minScale) {
+export function getZoomSliderScale(position: any, minScale: any) {
   const minimum = clamp(minScale, 0, 1);
   const value = clamp(position, 0, 1);
   return value <= 0.5

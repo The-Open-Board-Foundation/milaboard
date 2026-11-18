@@ -1,14 +1,14 @@
 import { collectItemMentionOccurrences } from './mentionOccurrences';
 import { isValidItemLabelIds } from './itemLabels';
 
-const hasBoardLinkNode = value => {
+const hasBoardLinkNode = (value: any) => {
   if (!value || typeof value !== 'object') return false;
   if (Array.isArray(value)) return value.some(hasBoardLinkNode);
-  return value.type === 'boardLink' || Object.values(value).some(hasBoardLinkNode);
+  return value.type === 'boardLink' || Object.values<any>(value).some(hasBoardLinkNode);
 };
 
 /** Limit cross-owner copies to direct text and Link cards without linked or collaborative state. */
-export const isSafeCrossOwnerLabelCopyItem = item => {
+export const isSafeCrossOwnerLabelCopyItem = (item: any) => {
   if (!['note', 'document', 'link'].includes(item?.type) || !item.data || typeof item.data !== 'object'
       || (item.data.labels !== undefined && !isValidItemLabelIds(item.data.labels))) return false;
   if (item.data.attachedComments !== undefined
@@ -18,7 +18,7 @@ export const isSafeCrossOwnerLabelCopyItem = item => {
   return !hasBoardLinkNode({ content: item.data.content, caption: item.data.caption });
 };
 
-export const matchesCrossOwnerLabelCopySnapshot = (source, target) => {
+export const matchesCrossOwnerLabelCopySnapshot = (source: any, target: any) => {
   if (!isSafeCrossOwnerLabelCopyItem(source) || !isSafeCrossOwnerLabelCopyItem(target)
       || source.type !== target.type) return false;
   const sourceData = { ...source.data };

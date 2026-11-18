@@ -131,16 +131,16 @@ if (parsedPublicOrigin && (parsedPublicOrigin.protocol !== 'https:' || parsedPub
 }
 const configuredOrigin = parsedPublicOrigin?.origin || null;
 const configuredHost = configuredOrigin ? new URL(configuredOrigin).host : null;
-const mutatingMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const mutatingMethods = new Set<any>(['POST', 'PUT', 'PATCH', 'DELETE']);
 const developmentHosts = ['localhost', '127.0.0.1', '[::1]'];
-const developmentPorts = new Set([String(port), String(frontendPort)]);
-const developmentHostsAndPorts = new Set(developmentHosts.flatMap((name) =>
+const developmentPorts = new Set<any>([String(port), String(frontendPort)]);
+const developmentHostsAndPorts = new Set<any>(developmentHosts.flatMap((name) =>
   [...developmentPorts].map((devPort) => `${name}:${devPort}`)));
-const developmentOrigins = new Set([...developmentHostsAndPorts].map((value) => `http://${value}`));
+const developmentOrigins = new Set<any>([...developmentHostsAndPorts].map((value) => `http://${value}`));
 const MAX_WEBSOCKET_MESSAGE_BYTES = 8 * 1024;
 const WEBSOCKET_BACKPRESSURE_LIMIT = 2 * MAX_REQUEST_BYTES;
 const WEBSOCKET_HEARTBEAT_SECONDS = 30;
-const requestIsAllowed = (request, url) => {
+const requestIsAllowed = (request: any, url: any) => {
   const requestHost = request.headers.get('host');
   if (isProduction && requestHost !== configuredHost) return false;
   if (!isProduction) {
@@ -173,7 +173,7 @@ const requestIsAllowed = (request, url) => {
   return true;
 };
 
-const websocketOriginAllowed = (request) => {
+const websocketOriginAllowed = (request: any) => {
   const origin = request.headers.get('origin');
   if (!origin) return false;
   if (configuredOrigin) return origin === configuredOrigin;
@@ -189,7 +189,7 @@ ensureOperationEpoch();
 startTrashRetention();
 startTaskReminderNotifications();
 
-const parseSettings = (value) => {
+const parseSettings = (value: any) => {
   try {
     return normalizeSettings(JSON.parse(value || '{}'));
   } catch {
@@ -201,16 +201,16 @@ const parseSettings = (value) => {
 // force on a self-hosted instance without adding a dependency.
 const RATE_LIMIT_WINDOW_MS = 5 * 60_000;
 const RATE_LIMIT_MAX_ATTEMPTS = 10;
-const authAttempts = new Map();
+const authAttempts = new Map<any, any>();
 
-const isRateLimited = (key) => {
+const isRateLimited = (key: any) => {
   const now = Date.now();
   if (authAttempts.size > 1000) {
     for (const [key, hits] of authAttempts) {
-      if (!hits.some((t) => now - t < RATE_LIMIT_WINDOW_MS)) authAttempts.delete(key);
+      if (!hits.some((t: any) => now - t < RATE_LIMIT_WINDOW_MS)) authAttempts.delete(key);
     }
   }
-  const hits = (authAttempts.get(key) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  const hits = (authAttempts.get(key) || []).filter((t: any) => now - t < RATE_LIMIT_WINDOW_MS);
   if (authAttempts.size >= 10_000 && !authAttempts.has(key)) authAttempts.delete(authAttempts.keys().next().value);
   if (hits.length >= RATE_LIMIT_MAX_ATTEMPTS) {
     authAttempts.set(key, hits);
@@ -221,8 +221,8 @@ const isRateLimited = (key) => {
   return false;
 };
 
-const clearRateLimit = (key) => authAttempts.delete(key);
-const boundedString = (value, max = 128) => typeof value === 'string' && value.length <= max ? value : null;
+const clearRateLimit = (key: any) => authAttempts.delete(key);
+const boundedString = (value: any, max = 128) => typeof value === 'string' && value.length <= max ? value : null;
 const PDF_PREVIEW_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -230,14 +230,14 @@ const PDF_PREVIEW_SECURITY_HEADERS = {
   'Cache-Control': 'private, no-store',
   'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'; sandbox"
 };
-const pdfPreviewError = (message, status, extra = {}) => json({ error: message, ...extra }, status, PDF_PREVIEW_SECURITY_HEADERS);
-const pdfPreviewResponse = (result, { head = false } = {}) => new Response(head ? null : result.file, { status: 200, headers: {
+const pdfPreviewError = (message: any, status: any, extra: Record<string, any> = {}) => json({ error: message, ...extra }, status, PDF_PREVIEW_SECURITY_HEADERS);
+const pdfPreviewResponse = (result: any, { head = false }: any = {}) => new Response(head ? null : result.file, { status: 200, headers: {
   'Content-Type': 'application/pdf',
   'Content-Length': String(result.attachment.size),
   'Content-Disposition': 'inline',
   ...PDF_PREVIEW_SECURITY_HEADERS
 } });
-const verifyPassword = async (userId, password) => {
+const verifyPassword = async (userId: any, password: any) => {
   const account = db.query('SELECT password_hash FROM users WHERE id = ? LIMIT 1').get(userId);
   if (!account || typeof password !== 'string' || !await Bun.password.verify(password, account.password_hash)) return null;
   return account.password_hash;
@@ -263,7 +263,7 @@ const deleteAccountData = db.transaction((userId, guard) => {
   return { searchRecipients };
 });
 
-const googleCallbackDestination = (state, error = '', fallbackOrigin = 'http://localhost') => {
+const googleCallbackDestination = (state: any, error = '', fallbackOrigin = 'http://localhost') => {
   const origin = config.googleRedirectUri ? new URL(config.googleRedirectUri).origin
     : config.publicOrigin || fallbackOrigin;
   const destination = new URL(state?.return_to ? safeAuthReturnTo(state.return_to) : '/login', origin);
@@ -280,7 +280,7 @@ const googleCallbackDestination = (state, error = '', fallbackOrigin = 'http://l
   return destination.href;
 };
 
-const appleCallbackDestination = (state, error = '', fallbackOrigin = 'http://localhost') => {
+const appleCallbackDestination = (state: any, error = '', fallbackOrigin = 'http://localhost') => {
   const origin = config.appleRedirectUri ? new URL(config.appleRedirectUri).origin
     : config.publicOrigin || fallbackOrigin;
   const destination = new URL(state?.return_to ? safeAppleReturnTo(state.return_to) : '/login', origin);
@@ -297,14 +297,14 @@ const appleCallbackDestination = (state, error = '', fallbackOrigin = 'http://lo
   return destination.href;
 };
 
-const appleLinkCompletionDestination = (returnTo, result) => {
+const appleLinkCompletionDestination = (returnTo: any, result: any) => {
   const origin = new URL(config.appleRedirectUri).origin;
   const destination = new URL(safeAppleReturnTo(returnTo), origin);
   destination.searchParams.set('appleLinkResult', result);
   return destination.href;
 };
 
-const resolveWebsocketSubscription = (user, requestedBoardId, requestedNamespace, requestedId) => {
+const resolveWebsocketSubscription = (user: any, requestedBoardId: any, requestedNamespace: any, requestedId: any) => {
   if (!user || !requestedBoardId || validateBoardId(requestedBoardId)) return null;
   const access = getBoardAccess(user.user_id, requestedBoardId);
   if (!access) return null;
@@ -352,7 +352,7 @@ Bun.serve({
       );
       if (!user || !sessionHash || !subscription) return json({ error: 'Unauthorized' }, 401);
       const socketData = { userId: user.user_id, sessionHash, ...subscription };
-      if ((/** @type {any} */ (server)).upgrade(request, { data: socketData })) return undefined;
+      if (((server as any)).upgrade(request, { data: socketData })) return undefined;
       return json({ error: 'WebSocket upgrade failed.' }, 426);
     }
 
@@ -382,7 +382,7 @@ Bun.serve({
         });
         if (labelScoped && !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
         return json(result, 200, labelScoped ? { 'Cache-Control': 'no-store' } : undefined);
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status, labelScoped ? { 'Cache-Control': 'no-store' } : undefined);
         throw error;
       }
@@ -397,7 +397,7 @@ Bun.serve({
           limit: url.searchParams.get('limit') ?? undefined,
           cursor: url.searchParams.get('cursor') ?? undefined
         }));
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -410,7 +410,7 @@ Bun.serve({
         const values = url.searchParams.getAll('ids');
         if (values.length !== 1 || !values[0]) return json({ error: 'Board ids are invalid.' }, 400);
         return json(getBoardLinkMetadata(user.user_id, values[0].split(',')));
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -432,7 +432,7 @@ Bun.serve({
         });
         if (labelScoped && !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
         return json(result, 200, labelScoped ? { 'Cache-Control': 'no-store' } : undefined);
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status, labelScoped ? { 'Cache-Control': 'no-store' } : undefined);
         throw error;
       }
@@ -443,7 +443,7 @@ Bun.serve({
       if (!user) return json({ error: 'Unauthorized' }, 401);
       try {
         return json(searchPeople(user.user_id, { q: url.searchParams.get('q') ?? '' }));
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -525,7 +525,7 @@ Bun.serve({
               'X-Content-Type-Options': 'nosniff'
             }
           });
-        } catch (error) {
+        } catch (error: any) {
           if (error?.status) return json({ error: error.message }, error.status);
           throw error;
         }
@@ -543,7 +543,7 @@ Bun.serve({
           return json(putProfilePhoto(user.user_id, expectedRevision, body, reauthorize));
         }
         return json(deleteProfilePhoto(user.user_id, expectedRevision, reauthorize));
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -557,7 +557,7 @@ Bun.serve({
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) return json({ error: 'Quick Notes limit is invalid.' }, 400);
       try {
         return json(listQuickNotes(user.user_id, { cursor: url.searchParams.get('cursor'), limit }));
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -573,7 +573,7 @@ Bun.serve({
       if (!body || typeof body !== 'object' || Array.isArray(body)
           || Object.keys(body).some(key => !['createKey', 'contentType', 'content'].includes(key))) return json({ error: 'Quick Note request is invalid.' }, 400);
       try { return json(createQuickNote(user.user_id, body), 201); }
-      catch (error) {
+      catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -617,7 +617,7 @@ Bun.serve({
           return json(transferQuickNoteToBoard(user.user_id, noteId, parsed.body));
         }
         return json({ error: 'Method not allowed' }, 405);
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -633,7 +633,7 @@ Bun.serve({
       if (boardIdError) return json({ error: boardIdError }, 400);
       try {
         return json(getMentionCandidates(user.user_id, boardId, url.searchParams.get('q') ?? ''));
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -707,7 +707,7 @@ Bun.serve({
         const preview = await fetchLinkPreview(body.url);
         if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
         return json(preview);
-      } catch (error) {
+      } catch (error: any) {
         if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
         if (error instanceof LinkPreviewError) return json({ error: error.message }, error.status);
         console.error('Link preview request failed.');
@@ -757,7 +757,7 @@ Bun.serve({
         return new Response(null, { status: 303, headers });
       }
 
-      const identity = result.identity;
+      const identity: any = result.identity;
       if (identity.email && validateEmail(identity.email)) {
         return new Response(null, { status: 303, headers: {
           Location: appleCallbackDestination(result.state, 'invalid_identity', url.origin),
@@ -790,7 +790,7 @@ Bun.serve({
         return new Response(null, { status: 303, headers });
       }
 
-      let outcome;
+      let outcome: any;
       try {
         const passwordHash = !identity.email || !allowRegistration || getIdentityForSubject('apple', identity.subject)
           ? null
@@ -920,7 +920,7 @@ Bun.serve({
         } });
       }
 
-      const identity = result.identity;
+      const identity: any = result.identity;
       const emailError = validateEmail(identity.email);
       const firstNameError = validateFirstName(identity.firstName);
       if (emailError || firstNameError) {
@@ -954,7 +954,7 @@ Bun.serve({
         } });
       }
 
-      let outcome;
+      let outcome: any;
       try {
         const passwordHash = !allowRegistration || getIdentityForSubject('google', identity.subject)
           ? null
@@ -1043,7 +1043,7 @@ Bun.serve({
       try {
         const result = createLabel(user.user_id, parsed.body, () => getCurrentSessionUser(request, user.user_id));
         return json(result, 201, { 'Cache-Control': 'no-store' });
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -1060,7 +1060,7 @@ Bun.serve({
         const result = getLabelUsage(user.user_id, labelId);
         if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401, { 'Cache-Control': 'no-store' });
         return json(result, 200, { 'Cache-Control': 'no-store' });
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status, { 'Cache-Control': 'no-store' });
         throw error;
       }
@@ -1081,7 +1081,7 @@ Bun.serve({
         if (parsed.error) return json({ error: parsed.error }, parsed.status);
         return json(updateLabel(user.user_id, labelId, parsed.body, () => getCurrentSessionUser(request, user.user_id)), 200,
           { 'Cache-Control': 'no-store' });
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -1442,7 +1442,7 @@ Bun.serve({
       }
       const isPdfPreview = attachmentRoute[4] === '/preview/pdf';
       const isPreview = attachmentRoute[4] === '/preview' || isPdfPreview;
-      const authorize = (actorId, boardId = decodedBoardId, writable = false) => {
+      const authorize = (actorId: any, boardId = decodedBoardId, writable = false) => {
         if (!getCurrentSessionUser(request, actorId)) return null;
         const access = namespace === 'owner'
           ? resolveBoardForUser(actorId, boardId)
@@ -1462,9 +1462,9 @@ Bun.serve({
         try {
           const result = await uploadAttachment({ db, actorId: user.user_id, boardId: decodedBoardId,
             uploadKey: request.headers.get('x-upload-id'), filename, request,
-            reauthorize: (actorId, boardId) => authorize(actorId, boardId, true) });
+            reauthorize: (actorId: any, boardId: any) => authorize(actorId, boardId, true) });
           return json(result, result.created ? 201 : 200);
-        } catch (error) {
+        } catch (error: any) {
           if (error?.status) return json({ error: error.message }, error.status);
           throw error;
         }
@@ -1473,16 +1473,16 @@ Bun.serve({
       if (request.method === 'DELETE' && decodedAttachmentId !== null && !isPreview) {
         try {
           const result = await deleteUnclaimedAttachment({ db, actorId: user.user_id, attachmentId: decodedAttachmentId,
-            reauthorize: actorId => authorize(actorId, decodedBoardId, true) });
+            reauthorize: (actorId: any) => authorize(actorId, decodedBoardId, true) });
           return json(result);
-        } catch (error) {
+        } catch (error: any) {
           if (error?.status) return json({ error: error.message }, error.status);
           throw error;
         }
       }
 
       if ((request.method === 'GET' || request.method === 'HEAD') && decodedAttachmentId !== null) {
-        const reauthorize = (actorId, boardId) => authorize(actorId, boardId, false);
+        const reauthorize = (actorId: any, boardId: any) => authorize(actorId, boardId, false);
         try {
           if (isPdfPreview) {
             const result = await getAttachmentPdfPreview({ db, actorId: user.user_id, boardId: decodedBoardId,
@@ -1505,7 +1505,7 @@ Bun.serve({
             'Cache-Control': 'private, no-store'
           };
           return new Response(request.method === 'HEAD' ? null : file, { status: 200, headers });
-        } catch (error) {
+        } catch (error: any) {
           if (error?.status) return isPdfPreview
             ? pdfPreviewError(error.message, error.status)
             : json({ error: error.message }, error.status);
@@ -1545,7 +1545,7 @@ Bun.serve({
       try {
         const result = applyOwnerPreviewFeedbackOperations(user.user_id, rootId, boardId, parsed.body, currentSession);
         return json(result, 200, { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message, details: error.details,
           ...(typeof error.code === 'string' ? { code: error.code } : {}) }, error.status,
           { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
@@ -1594,7 +1594,7 @@ Bun.serve({
         const payload = getOwnerPublishPreviewPayload(user.user_id, rootId, boardId);
         return payload ? json(payload, 200, { 'Referrer-Policy': 'no-referrer' })
           : json({ error: 'Board was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
-      } catch (error) {
+      } catch (error: any) {
         if ([401, 404, 413].includes(error?.status)) return publishPreviewMatch[4] === '/preview/pdf'
           ? pdfPreviewError(error.message, error.status)
           : json({ error: error.message }, error.status,
@@ -1700,7 +1700,7 @@ Bun.serve({
         const payload = getPublicBoardPayload(token, boardId, sessionHash);
         return payload ? json(payload, 200, { 'Referrer-Policy': 'no-referrer' })
           : json({ error: 'Board was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status === 413) return publicReadMatch[4] === '/preview/pdf'
           ? pdfPreviewError(error.message, 413)
           : json({ error: error.message }, 413,
@@ -1734,7 +1734,7 @@ Bun.serve({
       const parsed = await readJson(request, MAX_REQUEST_BYTES);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-      const pathId = safeDecodeURIComponent((sharedCloneMatch || ownerCloneMatch)[1]);
+      const pathId = safeDecodeURIComponent((sharedCloneMatch || ownerCloneMatch)![1]);
       if (pathId === null) return json({ error: 'Invalid board id encoding.' }, 400);
       let destinationStableId = pathId;
       if (ownerCloneMatch) {
@@ -1748,7 +1748,7 @@ Bun.serve({
       }
       try {
         return json(createCloneManifest(user.user_id, destinationStableId, parsed.body));
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status);
         throw error;
       }
@@ -1773,10 +1773,10 @@ Bun.serve({
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401, { 'Cache-Control': 'no-store' });
       try {
-        const result = getTrashPurgePlan(user.user_id, { kind: 'mine' });
+        const result: any = getTrashPurgePlan(user.user_id, { kind: 'mine' });
         if (result?.error) return json({ error: result.error }, result.status || 400, { 'Cache-Control': 'no-store' });
         return json(result, 200, { 'Cache-Control': 'no-store' });
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status, { 'Cache-Control': 'no-store' });
         throw error;
       }
@@ -1797,7 +1797,7 @@ Bun.serve({
       try {
         return json(emptyTrash(user.user_id, { kind: 'mine' }, parsed.body.fingerprint,
           parsed.body.intentId ?? null), 200, { 'Cache-Control': 'no-store' });
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status, { 'Cache-Control': 'no-store' });
         throw error;
       }
@@ -1827,10 +1827,10 @@ Bun.serve({
       const scope = { kind: 'others', boardId, shared };
       if (request.method === 'GET') {
         try {
-          const result = getTrashPurgePlan(user.user_id, scope);
+          const result: any = getTrashPurgePlan(user.user_id, scope);
           if (result?.error) return json({ error: result.error }, result.status || 400, { 'Cache-Control': 'no-store' });
           return json(result, 200, { 'Cache-Control': 'no-store' });
-        } catch (error) {
+        } catch (error: any) {
           if (error?.status) return json({ error: error.message }, error.status, { 'Cache-Control': 'no-store' });
           throw error;
         }
@@ -1847,7 +1847,7 @@ Bun.serve({
       try {
         return json(emptyTrash(user.user_id, scope, parsed.body.fingerprint,
           parsed.body.intentId ?? null), 200, { 'Cache-Control': 'no-store' });
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message }, error.status, { 'Cache-Control': 'no-store' });
         throw error;
       }
@@ -1981,7 +1981,7 @@ Bun.serve({
       const requestedBoardId = parsed.body?.boardId === undefined ? null : boundedString(parsed.body.boardId, 128);
       if (parsed.body?.boardId !== undefined && !requestedBoardId) return json({ error: 'Editor link is invalid or disabled.' }, 400);
       if (Object.keys(parsed.body || {}).some(key => !['token', 'boardId'].includes(key))) return json({ error: 'Invalid request.' }, 400);
-      const result = acceptEditorLink(user.user_id, token, requestedBoardId,
+      const result: any = acceptEditorLink(user.user_id, token, requestedBoardId,
         () => Boolean(getCurrentSessionUser(request, user.user_id)));
       if (result.status === 'unauthorized') return json({ error: 'Unauthorized' }, 401);
       if (result.status === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
@@ -2342,7 +2342,7 @@ Bun.serve({
           db.query('INSERT INTO board_members (board_id, user_id, role, added_by) VALUES (?, ?, ?, ?) ON CONFLICT(board_id, user_id) DO UPDATE SET role = excluded.role, revoked_at = NULL').run(invite.board_id, user.user_id, invite.role, invite.invited_by);
           acceptedBoardId = invite.board_id;
         }).immediate();
-      } catch (error) {
+      } catch (error: any) {
         if (error.message === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
         if (error.message === 'invalid') return json({ error: 'Invite is invalid or expired.' }, 400);
         throw error;
@@ -2366,11 +2366,11 @@ Bun.serve({
       const parsed = await readJson(request, MAX_REQUEST_BYTES);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-      const decoded = safeDecodeURIComponent((operationsMatch || sharedOperationsMatch)[1]);
+      const decoded = safeDecodeURIComponent((operationsMatch || sharedOperationsMatch)![1]);
       if (decoded === null) return json({ error: 'Invalid board id encoding.' }, 400);
       try {
         return json(applyBoardOperations(user.user_id, decoded, parsed.body, { shared: Boolean(sharedOperationsMatch) }));
-      } catch (error) {
+      } catch (error: any) {
         if (error?.status) return json({ error: error.message, details: error.details }, error.status);
         throw error;
       }

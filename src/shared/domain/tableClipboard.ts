@@ -17,12 +17,12 @@ import { replaceTableCellText, withTableCellContent } from './tableTextStyle';
 export const TABLE_CLIPBOARD_TYPE = 'milaboard/table-cells';
 export const TABLE_CLIPBOARD_VERSION = 1;
 
-const utf8Length = value => new TextEncoder().encode(value).byteLength;
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const utf8Length = (value: any) => new TextEncoder().encode(value).byteLength;
+const isRecord = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value)
   && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
-const cellText = cell => cell?.content ? getNoteText({ content: cell.content }) : '';
+const cellText = (cell: any) => cell?.content ? getNoteText({ content: cell.content }) : '';
 
-const validateSelection = (table, selection) => {
+const validateSelection = (table: any, selection: any) => {
   const tableError = validateTableContent(table);
   if (tableError) throw new TypeError(tableError);
   const { startRow, startColumn, endRow = startRow, endColumn = startColumn } = selection || {};
@@ -37,9 +37,9 @@ const validateSelection = (table, selection) => {
   return { startRow, startColumn, rowCount, columnCount };
 };
 
-const serializeTsvCell = value => /[\t\r\n"]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+const serializeTsvCell = (value: any) => /[\t\r\n"]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 
-const validateMatrix = (matrix, rowCount, columnCount) => {
+const validateMatrix = (matrix: any, rowCount: any, columnCount: any) => {
   if (!Array.isArray(matrix) || matrix.length !== rowCount || rowCount < 1
       || rowCount > MAX_TABLE_ROWS || columnCount < 1 || columnCount > MAX_TABLE_COLUMNS
       || rowCount * columnCount > MAX_TABLE_CELLS) {
@@ -61,7 +61,7 @@ const validateMatrix = (matrix, rowCount, columnCount) => {
   if (error) throw new TypeError(error);
 };
 
-export const validateInternalTableClipboard = payload => {
+export const validateInternalTableClipboard = (payload: any) => {
   if (!isRecord(payload) || Object.keys(payload).some(key => !['type', 'version', 'sourceRow', 'sourceColumn', 'rowCount', 'columnCount', 'cells'].includes(key))
       || payload.type !== TABLE_CLIPBOARD_TYPE || payload.version !== TABLE_CLIPBOARD_VERSION
       || !Number.isSafeInteger(payload.sourceRow) || payload.sourceRow < 0 || payload.sourceRow >= MAX_TABLE_ROWS
@@ -84,12 +84,12 @@ export const validateInternalTableClipboard = payload => {
 };
 
 /** Parse bounded plain TSV. Quoted cells support escaped quotes and line breaks. */
-export const parseTableTsv = text => {
+export const parseTableTsv = (text: any) => {
   if (typeof text !== 'string' || utf8Length(text) > MAX_ITEM_DATA_BYTES) {
     throw new RangeError('Clipboard text is invalid or too large.');
   }
-  const matrix = [];
-  let row = [];
+  const matrix: any[] = [];
+  let row: any[] = [];
   let field = '';
   let inQuotes = false;
   let afterQuote = false;
@@ -152,7 +152,7 @@ export const parseTableTsv = text => {
   return matrix;
 };
 
-const replaceFormulaContent = (cell, rowDelta, columnDelta) => {
+const replaceFormulaContent = (cell: any, rowDelta: any, columnDelta: any) => {
   if (cell?.type === 'text') return cell;
   const text = cellText(cell);
   if (!text.startsWith('=')) return cell;
@@ -169,13 +169,13 @@ const replaceFormulaContent = (cell, rowDelta, columnDelta) => {
 };
 
 /** Copy a rectangular cell selection as plain TSV plus a validated internal rich-cell payload. */
-export const copyTableSelection = (table, selection) => {
+export const copyTableSelection = (table: any, selection: any) => {
   const { startRow, startColumn, rowCount, columnCount } = validateSelection(table, selection);
-  const cells = [];
-  const textRows = [];
+  const cells: any[] = [];
+  const textRows: any[] = [];
   for (let rowOffset = 0; rowOffset < rowCount; rowOffset += 1) {
-    const cellRow = [];
-    const textRow = [];
+    const cellRow: any[] = [];
+    const textRow: any[] = [];
     for (let columnOffset = 0; columnOffset < columnCount; columnOffset += 1) {
       const cell = table.cells?.[table.rows[startRow + rowOffset].id]?.[table.columns[startColumn + columnOffset].id] || {};
       const copy = structuredClone(cell);
@@ -201,7 +201,7 @@ export const copyTableSelection = (table, selection) => {
 };
 
 /** Paste and tile clipboard cells within a selected rectangle, growing the grid when needed. */
-export const pasteTableClipboard = (table, clipboard, destination) => {
+export const pasteTableClipboard = (table: any, clipboard: any, destination: any) => {
   const tableError = validateTableContent(table);
   if (tableError) throw new TypeError(tableError);
   const { row, column, endRow = row, endColumn = column } = destination || {};
@@ -220,7 +220,7 @@ export const pasteTableClipboard = (table, clipboard, destination) => {
       && Object.hasOwn(clipboard, 'internal') && clipboard.internal !== null) {
     internal = validateInternalTableClipboard(clipboard.internal);
     matrix = internal.cells;
-  } else if (isRecord(clipboard) && Object.keys(clipboard).every(key => key === 'text')
+  } else if (isRecord(clipboard) && Object.keys(clipboard).every((key): boolean => key === 'text')
       && typeof clipboard.text === 'string') matrix = parseTableTsv(clipboard.text);
   else throw new TypeError('Table clipboard data is invalid.');
 
@@ -234,7 +234,7 @@ export const pasteTableClipboard = (table, clipboard, destination) => {
   if (outputRows * outputColumns > MAX_TABLE_CELLS) throw new RangeError('Pasted table cells exceed the supported limit.');
   const expanded = expandTableToSize(table, Math.max(table.rows.length, row + outputRows),
     Math.max(table.columns.length, column + outputColumns));
-  const patches = [];
+  const patches: any[] = [];
   for (let rowOffset = 0; rowOffset < outputRows; rowOffset += 1) {
     for (let columnOffset = 0; columnOffset < outputColumns; columnOffset += 1) {
       const sourceRow = rowOffset % rowCount;
@@ -264,9 +264,9 @@ export const pasteTableClipboard = (table, clipboard, destination) => {
 };
 
 /** Clear selected content but keep cell types and formatting. Checkboxes become FALSE. */
-export const clearTableSelection = (table, selection) => {
+export const clearTableSelection = (table: any, selection: any) => {
   const { startRow, startColumn, rowCount, columnCount } = validateSelection(table, selection);
-  const patches = [];
+  const patches: any[] = [];
   for (let rowOffset = 0; rowOffset < rowCount; rowOffset += 1) {
     for (let columnOffset = 0; columnOffset < columnCount; columnOffset += 1) {
       const rowId = table.rows[startRow + rowOffset].id;

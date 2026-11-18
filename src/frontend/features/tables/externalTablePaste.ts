@@ -11,27 +11,27 @@ import {
 import { MAX_ITEM_DATA_BYTES } from '../../../shared/domain/limits';
 import { parsePastedNoteHTML } from '../notes/noteEditorSchema';
 
-const utf8Length = value => new TextEncoder().encode(value).byteLength;
-const normalizeCellText = value => value.replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n');
-const CELL_BLOCK_TAGS = new Set(['ADDRESS', 'BLOCKQUOTE', 'DIV', 'LI', 'OL', 'P', 'PRE', 'UL']);
+const utf8Length = (value: any) => new TextEncoder().encode(value).byteLength;
+const normalizeCellText = (value: any) => value.replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n');
+const CELL_BLOCK_TAGS = new Set<any>(['ADDRESS', 'BLOCKQUOTE', 'DIV', 'LI', 'OL', 'P', 'PRE', 'UL']);
 
-function getDirectTableRows(table) {
-  const rows = [];
+function getDirectTableRows(table: any) {
+  const rows: any[] = [];
   for (const child of table.children) {
     if (child.tagName === 'TR') rows.push(child);
     else if (['THEAD', 'TBODY', 'TFOOT'].includes(child.tagName)) {
-      rows.push(...Array.from(child.children).filter(element => element.tagName === 'TR'));
+      rows.push(...Array.from(child.children).filter((element: any) => element.tagName === 'TR'));
     }
   }
   return rows;
 }
 
-function getNestedTableText(table) {
+function getNestedTableText(table: any): any {
   return getDirectTableRows(table).map(row => Array.from(row.cells || [])
     .map(cell => getCellNodeText(cell)).join(' | ')).join('\n');
 }
 
-function getCellNodeText(node) {
+function getCellNodeText(node: any): any {
   if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || '';
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   if (node.tagName === 'TABLE') return getNestedTableText(node);
@@ -42,7 +42,7 @@ function getCellNodeText(node) {
   return block && text && !text.endsWith('\n') ? `${text}\n` : text;
 }
 
-function needsNestedTableBreak(node, edge) {
+function needsNestedTableBreak(node: any, edge: any) {
   if (!node) return false;
   const text = getCellNodeText(node);
   if (!text.trim()) return false;
@@ -52,8 +52,8 @@ function needsNestedTableBreak(node, edge) {
   return !/\s/u.test(boundaryCharacter || '');
 }
 
-function replaceNestedTablesWithText(element) {
-  const nestedTables = Array.from(element.querySelectorAll('table')).reverse();
+function replaceNestedTablesWithText(element: any) {
+  const nestedTables = Array.from<any>(element.querySelectorAll('table')).reverse();
   for (const table of nestedTables) {
     const lines = getNestedTableText(table).split('\n');
     const fragment = table.ownerDocument.createDocumentFragment();
@@ -63,7 +63,7 @@ function replaceNestedTablesWithText(element) {
     if (needsNestedTableBreak(previous, 'before')) {
       parent.insertBefore(table.ownerDocument.createElement('br'), table);
     }
-    lines.forEach((line, index) => {
+    lines.forEach((line: any, index: any) => {
       if (index) fragment.appendChild(table.ownerDocument.createElement('br'));
       if (line) fragment.appendChild(table.ownerDocument.createTextNode(line));
     });
@@ -74,13 +74,13 @@ function replaceNestedTablesWithText(element) {
   }
 }
 
-function cleanCell(cell) {
+function cleanCell(cell: any) {
   const safeCell = cell.cloneNode(true);
   safeCell.querySelectorAll('script, style, noscript, template, iframe, object, embed, svg, math, img, video, audio, canvas')
-    .forEach(node => node.remove());
+    .forEach((node: any) => node.remove());
   replaceNestedTablesWithText(safeCell);
   let text = '';
-  const visit = node => {
+  const visit = (node: any) => {
     if (node.nodeType === Node.TEXT_NODE) { text += node.nodeValue || ''; return; }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     if (node.tagName === 'BR') { text += '\n'; return; }
@@ -94,7 +94,7 @@ function cleanCell(cell) {
 }
 
 /** Parse a bounded HTML table for canvas paste. Unsupported tables use the normal text fallback. */
-export function parseExternalHtmlTable(html) {
+export function parseExternalHtmlTable(html: any) {
   if (typeof html !== 'string' || !html || typeof DOMParser === 'undefined'
     || utf8Length(html) > MAX_ITEM_DATA_BYTES) return null;
 
@@ -106,15 +106,15 @@ export function parseExternalHtmlTable(html) {
   const rows = getDirectTableRows(table);
   if (rows.length < 2 || rows.length > MAX_TABLE_ROWS) return null;
 
-  const grid = Array.from({ length: rows.length }, () => []);
+  const grid = Array.from({ length: rows.length }, (): any => []);
   const rowGroupEnds = rows.map((row, index) => {
     let end = index + 1;
     while (end < rows.length && rows[end].parentElement === row.parentElement) end += 1;
     return end;
   });
-  const emptyRows = [];
+  const emptyRows: any[] = [];
   let columnCount = 0;
-  const readSpan = (cell, name) => {
+  const readSpan = (cell: any, name: any) => {
     const raw = cell.getAttribute(name);
     if (raw === null) return 1;
     if (!/^\d+$/.test(raw.trim())) return null;
@@ -161,7 +161,7 @@ export function parseExternalHtmlTable(html) {
   const cellsByRow = Object.create(null);
   for (let rowIndex = 0; rowIndex < grid.length; rowIndex += 1) {
     const rowId = data.rows[rowIndex].id;
-    const cellRow = {};
+    const cellRow: Record<string, any> = {};
     for (let columnIndex = 0; columnIndex < columnCount; columnIndex += 1) {
       const cellId = data.columns[columnIndex].id;
       const source = grid[rowIndex][columnIndex];

@@ -30,7 +30,7 @@ import { supportsItemReactions } from '../../../shared/domain/itemTypes';
 import { isOwnerPreviewFeedbackLeaseCurrent, persistOwnerPreviewFeedbackSnapshot,
   prepareOwnerPreviewFeedbackWriter, subscribeOwnerPreviewFeedbackCoordination } from './ownerPreviewFeedbackCoordination';
 
-const textForError = error => error?.status === 401
+const textForError = (error: any) => error?.status === 401
   ? 'Preview sign in expired. Sign in again, then retry the saved request.'
   : error?.status === 403
     ? 'Preview feedback is disabled. The saved request is still available for an exact retry.'
@@ -44,45 +44,45 @@ const initialState = Object.freeze({ commentOpen: false, commentText: '', commen
   commentStorageError: '', commentInvalidRaw: null, commentCanRecover: false,
   drawStorageError: '', drawInvalidRaw: null, drawCanRecover: false });
 
-const hasCommentMessage = (thread, messageId) => thread?.type === 'comment'
-  && Array.isArray(thread.data?.messages) && thread.data.messages.some(message => message?.id === messageId);
+const hasCommentMessage = (thread: any, messageId: any) => thread?.type === 'comment'
+  && Array.isArray(thread.data?.messages) && thread.data.messages.some((message: any) => message?.id === messageId);
 
-const ownerPreviewCommentTargetThread = (items, targetValue, threadId) => {
+const ownerPreviewCommentTargetThread = (items: any, targetValue: any, threadId: any) => {
   const target = targetValue ? normalizeOwnerPreviewCommentTarget(targetValue) : { itemId: threadId };
   if (!target) return false;
-  const rootItem = items.find(item => item?.id === target.itemId);
+  const rootItem = items.find((item: any) => item?.id === target.itemId);
   const host = target.threadId
     ? target.cardId
-      ? rootItem?.type === 'column' ? rootItem.data?.cards?.find(card => card?.id === target.cardId) : null
+      ? rootItem?.type === 'column' ? rootItem.data?.cards?.find((card: any) => card?.id === target.cardId) : null
       : rootItem
     : null;
   const thread = target.threadId
     ? Array.isArray(host?.data?.attachedComments)
-      ? host.data.attachedComments.find(comment => comment?.id === target.threadId) : null
+      ? host.data.attachedComments.find((comment: any) => comment?.id === target.threadId) : null
     : target.cardId
       ? rootItem?.type === 'column'
-        ? rootItem.data?.cards?.find(card => card?.id === target.cardId && card?.type === 'comment') : null
+        ? rootItem.data?.cards?.find((card: any) => card?.id === target.cardId && card?.type === 'comment') : null
       : rootItem?.type === 'comment' ? rootItem : null;
   if (thread?.id !== threadId || thread.taskId !== target.taskId) return null;
   if (target.taskId !== undefined && (host?.type !== 'todo'
-      || !host.data?.tasks?.some(task => task?.id === target.taskId))) return null;
+      || !host.data?.tasks?.some((task: any) => task?.id === target.taskId))) return null;
   return thread;
 };
 
-const ownerPreviewEditTargetExists = (items, record) => {
+const ownerPreviewEditTargetExists = (items: any, record: any) => {
   const thread = ownerPreviewCommentTargetThread(items, record.target, record.threadId);
   return hasCommentMessage(thread, record.messageId);
 };
-const ownerPreviewReactionTargetExists = (items, targetValue) => {
+const ownerPreviewReactionTargetExists = (items: any, targetValue: any) => {
   const target = normalizeOwnerPreviewReactionTarget(targetValue);
   if (!target) return false;
-  const host = items.find(item => item?.id === target.itemId);
+  const host = items.find((item: any) => item?.id === target.itemId);
   if (!host) return false;
   if (!target.cardId) return supportsItemReactions(host.type);
-  const card = host.type === 'column' ? host.data?.cards?.find(value => value?.id === target.cardId) : null;
+  const card = host.type === 'column' ? host.data?.cards?.find((value: any) => value?.id === target.cardId) : null;
   return Boolean(card && supportsItemReactions(card.type));
 };
-const feedbackReducer = (state, action) => {
+const feedbackReducer = (state: any, action: any) => {
   if (action.type === 'hydrate') return { ...initialState, ...action.value };
   if (action.type === 'set') {
     const current = state.scopeKey === action.scopeKey ? state : { ...initialState, scopeKey: action.scopeKey };
@@ -92,7 +92,7 @@ const feedbackReducer = (state, action) => {
   return state;
 };
 
-const worldPoint = (event, boardRef, transform) => {
+const worldPoint = (event: any, boardRef: any, transform: any) => {
   const rect = boardRef.current?.getBoundingClientRect();
   if (!rect || !Number.isFinite(transform?.scale) || transform.scale <= 0) return null;
   return {
@@ -104,7 +104,7 @@ const worldPoint = (event, boardRef, transform) => {
 
 const COMMENT_DRAG_TYPE = 'application/x-milaboard-owner-preview-comment';
 
-export default function useOwnerPreviewFeedback({ actorId, route, payload, boardRef, transform, onSaved }) {
+export default function useOwnerPreviewFeedback({ actorId, route, payload, boardRef, transform, onSaved }: any) {
   const [state, dispatch] = useReducer(feedbackReducer, initialState);
   const scope = `${actorId || ''}\u0000${route?.rootId || ''}\u0000${payload?.boardId || ''}`;
   const rootId = route?.rootId;
@@ -112,22 +112,22 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
   const scopedState = state.scopeKey === scope ? state : { ...initialState, scopeKey: scope };
   const { commentOpen, commentText, commentFlight, commentPosition, drawStrokes, drawActive, drawFlight, busyKind, notice,
     commentStorageError, commentInvalidRaw, commentCanRecover, drawStorageError, drawInvalidRaw, drawCanRecover } = scopedState;
-  const setValue = (key, value) => dispatch({ type: 'set', key, value, scopeKey: scope });
-  const setCommentOpen = value => setValue('commentOpen', value);
-  const setCommentText = value => setValue('commentText', value);
-  const setCommentFlight = value => setValue('commentFlight', value);
-  const setCommentPosition = value => setValue('commentPosition', value);
-  const setDrawStrokes = value => setValue('drawStrokes', value);
-  const setDrawActive = value => setValue('drawActive', value);
-  const setDrawFlight = value => setValue('drawFlight', value);
-  const setBusyKind = value => setValue('busyKind', value);
-  const setNotice = useCallback(value => dispatch({ type: 'set', key: 'notice', value, scopeKey: scope }), [scope]);
+  const setValue = (key: any, value: any) => dispatch({ type: 'set', key, value, scopeKey: scope });
+  const setCommentOpen = (value: any) => setValue('commentOpen', value);
+  const setCommentText = (value: any) => setValue('commentText', value);
+  const setCommentFlight = (value: any) => setValue('commentFlight', value);
+  const setCommentPosition = (value: any) => setValue('commentPosition', value);
+  const setDrawStrokes = (value: any) => setValue('drawStrokes', value);
+  const setDrawActive = (value: any) => setValue('drawActive', value);
+  const setDrawFlight = (value: any) => setValue('drawFlight', value);
+  const setBusyKind = (value: any) => setValue('busyKind', value);
+  const setNotice = useCallback((value: any) => dispatch({ type: 'set', key: 'notice', value, scopeKey: scope }), [scope]);
   useEffect(() => {
     const identity = { actorId, rootId: route?.rootId, boardId: payload?.boardId, kind: 'comment' };
     const drawIdentity = { ...identity, kind: 'draw' };
     const failed = hasOwnerPreviewFeedbackArchiveFailure(identity) || hasOwnerPreviewFeedbackArchiveFailure(drawIdentity);
     if (failed) dispatch({ type: 'set', key: 'notice', value: 'Shared recovery storage is unavailable. This draft is saved in this tab. New requests are blocked until the archive is available.', scopeKey: scope });
-    const onArchiveStatus = event => {
+    const onArchiveStatus = (event: any) => {
       const detail = event.detail;
       if (detail?.actorId !== identity.actorId || detail.rootId !== identity.rootId || detail.boardId !== identity.boardId
           || !['comment', 'draw'].includes(detail.kind)) return;
@@ -137,18 +137,18 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     window.addEventListener(OWNER_PREVIEW_FEEDBACK_ARCHIVE_STATUS_EVENT, onArchiveStatus);
     return () => window.removeEventListener(OWNER_PREVIEW_FEEDBACK_ARCHIVE_STATUS_EVENT, onArchiveStatus);
   }, [actorId, route?.rootId, payload?.boardId, scope]);
-  const liveDrawRef = useRef(null);
+  const liveDrawRef = useRef<any>(null);
   const drawStrokesRef = useRef(drawStrokes);
   const drawStrokesScopeRef = useRef(scope);
   const scopeRef = useRef(scope);
   const sendLockRef = useRef(false);
-  const flightRefs = useRef({ comment: { scope, flight: null }, draw: { scope, flight: null } });
+  const flightRefs = useRef<any>({ comment: { scope, flight: null }, draw: { scope, flight: null } });
   const writerRefs = useRef({ comment: null, draw: null });
   const persistQueuesRef = useRef({ comment: Promise.resolve(), draw: Promise.resolve() });
-  const volatileDrawDraftsRef = useRef(new Map());
-  const commentDragRef = useRef(null);
+  const volatileDrawDraftsRef = useRef(new Map<any, any>());
+  const commentDragRef = useRef<any>(null);
   const suppressCommentClickRef = useRef(false);
-  const persistDrawDraftForScope = ({ scope: draftScope, actor: draftActor, rootId: draftRootId, boardId: draftBoardId, strokes }) => {
+  const persistDrawDraftForScope = ({ scope: draftScope, actor: draftActor, rootId: draftRootId, boardId: draftBoardId, strokes }: any) => {
     if (!draftActor || !draftRootId || !draftBoardId || !Array.isArray(strokes) || strokes.length === 0) return true;
     const current = readOwnerPreviewFeedbackFlight(draftActor, draftRootId, draftBoardId, 'draw');
     if (current?.invalid) {
@@ -162,21 +162,21 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       draft: { strokes } });
     return true;
   };
-  const persistCoordinatedSnapshot = useCallback((kind, raw, snapshotScope = scope) => {
+  const persistCoordinatedSnapshot = useCallback((kind: any, raw: any, snapshotScope = scope) => {
     const task = async () => {
       const identity = { actorId, rootId, boardId, kind, raw };
-      let writer = writerRefs.current[kind];
+      let writer = (writerRefs.current as any)[kind];
       if (writer?.scope !== snapshotScope || !writer.lease) {
         const prepared = await prepareOwnerPreviewFeedbackWriter({ ...identity, snapshotSequence: 1 });
         if (!prepared.ready) throw new Error('Shared recovery storage could not reserve this exact draft. It remains saved in this tab and was not sent.');
         writer = { scope: snapshotScope, lease: prepared.lease, archive: prepared.archive, sequence: prepared.snapshotSequence };
-        writerRefs.current[kind] = writer;
+        (writerRefs.current as any)[kind] = writer;
       }
       const current = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, kind);
       if (!current || current.invalid || current.raw !== raw) throw new Error('The saved draft changed before shared storage could confirm it.');
       const sequence = writer.sequence + 1;
       const saved = await persistOwnerPreviewFeedbackSnapshot({ ...identity, snapshotSequence: sequence }, writer.lease);
-      const latestWriter = writerRefs.current[kind];
+      const latestWriter = (writerRefs.current as any)[kind];
       if (latestWriter !== writer || latestWriter.scope !== snapshotScope) throw new Error('Another feedback writer took over this draft.');
       latestWriter.lease = saved.lease;
       latestWriter.archive = saved.record;
@@ -187,9 +187,9 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       }
       return { ...latestWriter };
     };
-    const previous = persistQueuesRef.current[kind] || Promise.resolve();
+    const previous = (persistQueuesRef.current as any)[kind] || Promise.resolve();
     const pending = previous.catch(() => {}).then(task);
-    persistQueuesRef.current[kind] = pending;
+    (persistQueuesRef.current as any)[kind] = pending;
     return pending;
   }, [actorId, rootId, boardId, scope]);
   useLayoutEffect(() => {
@@ -200,10 +200,10 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       if (liveDrawRef.current?.scope === scope) liveDrawRef.current = null;
     };
   }, [scope, actorId, route?.rootId, payload?.boardId]);
-  useEffect(() => subscribeOwnerPreviewFeedbackCoordination(changedActor => {
+  useEffect(() => subscribeOwnerPreviewFeedbackCoordination((changedActor: any) => {
     if (changedActor !== actorId) return;
     for (const kind of ['comment', 'draw']) {
-      const observed = writerRefs.current[kind];
+      const observed = (writerRefs.current as any)[kind];
       if (observed?.scope !== scope || !observed.lease) continue;
       void isOwnerPreviewFeedbackLeaseCurrent(observed.lease).then(current => {
         if (!current && scopeRef.current === scope) setNotice('Another recovery action took over this feedback scope. The saved copy remains and this tab will not send it.');
@@ -241,10 +241,10 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     const comment = readOwnerPreviewFeedbackFlight(actorId, route.rootId, payload.boardId, 'comment');
     const draw = readOwnerPreviewFeedbackFlight(actorId, route.rootId, payload.boardId, 'draw');
     writerRefs.current = { comment: null, draw: null };
-    if (comment && !comment.invalid) void persistCoordinatedSnapshot('comment', comment.raw, scope).catch(error => {
+    if (comment && !comment.invalid) void persistCoordinatedSnapshot('comment', comment.raw, scope).catch((error: any) => {
       if (scopeRef.current === scope) setNotice(error?.message || 'Shared Comment recovery storage is unavailable.');
     });
-    if (draw && !draw.invalid) void persistCoordinatedSnapshot('draw', draw.raw, scope).catch(error => {
+    if (draw && !draw.invalid) void persistCoordinatedSnapshot('draw', draw.raw, scope).catch((error: any) => {
       if (scopeRef.current === scope) setNotice(error?.message || 'Shared drawing recovery storage is unavailable.');
     });
     flightRefs.current = {
@@ -276,7 +276,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     } });
   }, [actorId, route, payload, scope, persistCoordinatedSnapshot, setNotice]);
 
-  const saveDraft = (kind, draft) => {
+  const saveDraft = (kind: any, draft: any) => {
     if (!actorId || !route?.rootId || !payload?.boardId) return false;
     if ((kind === 'comment' && commentStorageError) || (kind === 'draw' && drawStorageError)) {
       setNotice('The saved record is invalid and was left unchanged. Copy or recover it before saving new data.');
@@ -287,12 +287,12 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       setNotice('The saved record is invalid and was left unchanged. Copy or recover it before saving new data.');
       return false;
     }
-    const refState = flightRefs.current[kind];
+    const refState = (flightRefs.current as any)[kind];
     const currentFlight = refState?.scope === scope ? refState.flight
       : kind === 'comment' ? commentFlight : drawFlight;
     if (currentFlight?.request && !currentFlight.rejected) return false;
     if (stored?.request && !stored.rejected) {
-      flightRefs.current[kind] = { scope, flight: stored };
+      (flightRefs.current as any)[kind] = { scope, flight: stored };
       return false;
     }
     const preserveRejectedRequest = Boolean(currentFlight?.request && currentFlight.rejected);
@@ -306,18 +306,18 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       return false;
     }
     const flight = { raw, request, draft, rejected };
-    flightRefs.current[kind] = { scope, flight };
+    (flightRefs.current as any)[kind] = { scope, flight };
     if (kind === 'comment') setCommentFlight(flight);
     else setDrawFlight(flight);
-    void persistCoordinatedSnapshot(kind, raw).catch(error => {
+    void persistCoordinatedSnapshot(kind, raw).catch((error: any) => {
       if (scopeRef.current === scope) setNotice(error?.message || 'The shared draft could not be confirmed. It was not sent.');
     });
     return true;
   };
 
-  const canBeginFeedbackRequest = kind => {
+  const canBeginFeedbackRequest = (kind: any) => {
     const stored = readOwnerPreviewFeedbackFlight(actorId, route.rootId, payload.boardId, kind);
-    const current = flightRefs.current[kind];
+    const current = (flightRefs.current as any)[kind];
     const scopedFlight = current?.scope === scope ? current.flight : null;
     if (stored?.invalid) {
       setNotice('The saved record is invalid and was left unchanged. Recover or remove it before starting a request.');
@@ -331,7 +331,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       return true;
     }
     if (!stored.rejected) {
-      flightRefs.current[kind] = { scope, flight: stored };
+      (flightRefs.current as any)[kind] = { scope, flight: stored };
       setNotice('An exact request is still unresolved. Retry or recover it before starting another request.');
       return false;
     }
@@ -342,7 +342,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     return true;
   };
 
-  const send = async (kind, request, currentFlight) => {
+  const send = async (kind: any, request: any, currentFlight: any) => {
     const stored = actorId && route?.rootId && payload?.boardId
       ? readOwnerPreviewFeedbackFlight(actorId, route.rootId, payload.boardId, kind)
       : null;
@@ -363,7 +363,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     }
     const flight = { raw, request, draft: currentFlight?.draft,
       ...(currentFlight?.outcomeUnknown === true ? { outcomeUnknown: true } : {}) };
-    flightRefs.current[kind] = { scope, flight };
+    (flightRefs.current as any)[kind] = { scope, flight };
     if (kind === 'comment') setCommentFlight(flight);
     else setDrawFlight(flight);
     setBusyKind(kind);
@@ -381,7 +381,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
         setNotice('The saved request changed before the shared recovery copy was confirmed. It was not sent.');
         return;
       }
-      const writer = writerRefs.current[kind];
+      const writer = (writerRefs.current as any)[kind];
       if (!writer?.lease || !await isOwnerPreviewFeedbackLeaseCurrent(writer.lease)) {
         setNotice('Another feedback recovery action took over this scope. The saved request remains unchanged and was not sent.');
         return;
@@ -392,7 +392,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
         body: JSON.stringify(request)
       });
-      const data = await response.json().catch(() => null);
+      const data = await response.json().catch((): any => null);
       if (scopeRef.current !== scope) return;
       if (!response.ok) throw Object.assign(new Error(data?.error || 'The request could not be confirmed.'), { status: response.status, code: data?.code });
       accepted = true;
@@ -407,7 +407,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       if (!clearOwnerPreviewFeedbackFlight(actorId, route.rootId, payload.boardId, kind, raw)) {
         throw new Error('The shared copy was cleared, but the tab copy changed. Keep this Preview open and inspect both copies.');
       }
-      writerRefs.current[kind] = null;
+      (writerRefs.current as any)[kind] = null;
       if (kind === 'comment') {
         flightRefs.current.comment = { scope, flight: null };
         setCommentFlight(null); setCommentText(''); setCommentPosition(null); setCommentOpen(false);
@@ -415,7 +415,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
         flightRefs.current.draw = { scope, flight: null };
         setDrawFlight(null); setDrawStrokes([]); drawStrokesRef.current = []; setDrawActive(false);
       }
-    } catch (error) {
+    } catch (error: any) {
       if (scopeRef.current !== scope) return;
       if (!requestDispatched) {
         setNotice('Shared recovery storage could not confirm this request. It remains saved in this tab and was not sent.');
@@ -430,7 +430,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
           if (unknownRaw) {
             if (scopeRef.current !== scope) return;
             const currentFlight = { ...flight, raw: unknownRaw, outcomeUnknown: true };
-            flightRefs.current[kind] = { scope, flight: currentFlight };
+            (flightRefs.current as any)[kind] = { scope, flight: currentFlight };
             if (kind === 'comment') setCommentFlight(currentFlight);
             else setDrawFlight(currentFlight);
             await persistCoordinatedSnapshot(kind, unknownRaw);
@@ -459,7 +459,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
             return;
           }
           const rejectedFlight = { ...flight, raw: rejectedRaw, rejected: true };
-          flightRefs.current[kind] = { scope, flight: rejectedFlight };
+          (flightRefs.current as any)[kind] = { scope, flight: rejectedFlight };
           if (kind === 'comment') setCommentFlight(rejectedFlight);
           else setDrawFlight(rejectedFlight);
           await persistCoordinatedSnapshot(kind, rejectedRaw);
@@ -482,7 +482,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     const placeholder = { id: 'owner-preview-comment-placement', type: 'comment', x: 0, y: 0,
       data: getDefaultItemDimensions('comment') };
     const [placed] = placeItemsAtCenter([placeholder], center.x, center.y, 24,
-      item => getItemSize(item, 24));
+      (item: any) => getItemSize(item, 24));
     return { x: placed.x, y: placed.y };
   };
 
@@ -501,7 +501,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     setNotice('');
   };
 
-  const onCommentDragStart = event => {
+  const onCommentDragStart = (event: any) => {
     if (!canWrite || commentStorageError || commentText.trim() || commentFlight?.request) {
       event.preventDefault();
       if (commentText.trim() || commentFlight?.request) setNotice('Send or resolve the saved Comment before placing another one.');
@@ -524,7 +524,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     window.setTimeout(() => { suppressCommentClickRef.current = false; }, 0);
   };
 
-  const onCommentClick = event => {
+  const onCommentClick = (event: any) => {
     if (suppressCommentClickRef.current) {
       event.preventDefault();
       suppressCommentClickRef.current = false;
@@ -533,8 +533,8 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     openComment();
   };
 
-  const onCommentDragOver = event => {
-    const drag = commentDragRef.current;
+  const onCommentDragOver = (event: any) => {
+    const drag: any = commentDragRef.current;
     if (!canWrite || !drag || drag.scope !== scope
         || !Array.from(event.dataTransfer?.types || []).includes(COMMENT_DRAG_TYPE)) return false;
     event.preventDefault();
@@ -542,8 +542,8 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     return true;
   };
 
-  const onCommentDrop = event => {
-    const drag = commentDragRef.current;
+  const onCommentDrop = (event: any) => {
+    const drag: any = commentDragRef.current;
     const token = event.dataTransfer?.getData(COMMENT_DRAG_TYPE);
     const currentFlight = flightRefs.current.comment?.scope === scope
       ? flightRefs.current.comment.flight : commentFlight;
@@ -583,7 +583,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     const flight = { raw, request: rejectedRequest, draft, rejected: Boolean(rejectedRequest) };
     flightRefs.current.comment = { scope, flight };
     setCommentFlight(flight);
-    void persistCoordinatedSnapshot('comment', raw).catch(error => {
+    void persistCoordinatedSnapshot('comment', raw).catch((error: any) => {
       if (scopeRef.current === scope) setNotice(error?.message || 'The shared Comment draft could not be confirmed.');
     });
     setCommentOpen(true);
@@ -591,14 +591,14 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     return true;
   };
 
-  const updateComment = event => {
+  const updateComment = (event: any) => {
     if (commentStorageError || (commentFlight?.request && !commentFlight.rejected) || busyKind === 'comment') return;
     const next = event.target.value;
     setCommentText(next);
     saveDraft('comment', { text: next, ...(commentPosition ? { position: commentPosition } : {}) });
   };
 
-  const submitComment = event => {
+  const submitComment = (event: any) => {
     event.preventDefault();
     if (!canWrite || busyKind || commentStorageError) return;
     if (commentFlight?.request && !commentFlight.rejected) {
@@ -618,7 +618,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     const messageId = createId();
     const operations = [
       { type: 'item.create', item: { id: threadId, type: 'comment', x: position.x, y: position.y,
-        data: { messages: [], width: dimensions.width, height: dimensions.height } } },
+        data: { messages: [] as any, width: dimensions.width, height: dimensions.height } } },
       { type: 'comment.post', itemId: threadId, messageId, content: createNoteContent(commentText) }
     ];
     const request = makeOwnerPreviewFeedbackRequest({ operationEpoch: payload.operationEpoch, baseRevision: payload.revision, operations });
@@ -630,7 +630,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     void send('comment', request, { raw, request, draft });
   };
 
-  const onDrawPointerDown = event => {
+  const onDrawPointerDown = (event: any) => {
     if (!canWrite || drawStorageError || !drawActive || (drawFlight?.request && !drawFlight.rejected)
         || event.button !== 0 || event.target.closest('button, input, textarea, a')) return;
     const point = worldPoint(event, boardRef, transform);
@@ -650,7 +650,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     setDrawStrokes(next);
   };
 
-  const onDrawPointerMove = event => {
+  const onDrawPointerMove = (event: any) => {
     if (!canWrite || drawStorageError || !drawActive || (drawFlight?.request && !drawFlight.rejected) || liveDrawRef.current?.scope !== scope
         || liveDrawRef.current?.pointerId !== event.pointerId) return;
     const point = worldPoint(event, boardRef, transform);
@@ -664,7 +664,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     setDrawStrokes(next);
   };
 
-  const onDrawPointerUp = event => {
+  const onDrawPointerUp = (event: any) => {
     if (liveDrawRef.current?.scope !== scope || liveDrawRef.current?.pointerId !== event.pointerId) return;
     liveDrawRef.current = null;
     if (drawStrokesScopeRef.current !== scope) return;
@@ -672,7 +672,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
   };
 
   const flushActiveDrawing = useCallback(() => {
-    const live = liveDrawRef.current;
+    const live: any = liveDrawRef.current;
     if (!live || live.scope !== scope) return;
     persistDrawDraftForScope({ scope, actor: actorId, rootId: route?.rootId, boardId: payload?.boardId,
       strokes: drawStrokesRef.current });
@@ -684,7 +684,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       return;
     }
     const strokesForScope = drawStrokesScopeRef.current === scope ? drawStrokesRef.current : [];
-    const operations = groupAnnotationStrokes(strokesForScope, 24).map(({ strokes, crop }) => ({
+    const operations = groupAnnotationStrokes(strokesForScope, 24).map(({ strokes, crop }: any) => ({
       type: 'item.create', item: {
         id: createId(), type: 'draw', x: crop.left, y: crop.top,
         data: createAnnotationData(strokes, crop)
@@ -728,9 +728,9 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     drawStrokesScopeRef.current = scope; drawStrokesRef.current = []; setDrawStrokes([]); setDrawFlight(null); setDrawActive(false); setNotice('');
   };
 
-  const recoverInvalidRecord = kind => {
+  const recoverInvalidRecord = (kind: any) => {
     const recoverable = kind === 'comment' ? commentCanRecover : drawCanRecover;
-    const draft = kind === 'comment' ? { text: commentText, ...(commentPosition ? { position: commentPosition } : {}) } : { strokes: drawStrokes };
+    const draft: any = kind === 'comment' ? { text: commentText, ...(commentPosition ? { position: commentPosition } : {}) } : { strokes: drawStrokes };
     if (!recoverable) return;
     const raw = storeOwnerPreviewFeedbackFlight(actorId, route.rootId, payload.boardId, kind, null, draft, { mirror: false });
     if (!raw) { setNotice('The saved draft could not be copied to a clean record. The original was left unchanged.'); return; }
@@ -741,13 +741,13 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       setValue('drawStorageError', ''); setValue('drawInvalidRaw', null); setValue('drawCanRecover', false);
       setDrawFlight({ raw, request: null, draft }); setDrawActive(drawStrokes.length > 0);
     }
-    void persistCoordinatedSnapshot(kind, raw).catch(error => {
+    void persistCoordinatedSnapshot(kind, raw).catch((error: any) => {
       if (scopeRef.current === scope) setNotice(error?.message || 'The recovered draft could not be confirmed in shared storage.');
     });
     setNotice('The valid draft was copied to a new saved record. The invalid record was replaced.');
   };
 
-  const removeInvalidRecord = kind => {
+  const removeInvalidRecord = (kind: any) => {
     const raw = kind === 'comment' ? commentInvalidRaw : drawInvalidRaw;
     if (typeof raw !== 'string' || !clearOwnerPreviewFeedbackFlight(actorId, route.rootId, payload.boardId, kind, raw)) {
       setNotice('The saved record could not be removed. It was left unchanged.');
@@ -764,7 +764,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     setNotice('The invalid saved record was removed.');
   };
 
-  const storageRecoveryPanel = (kind, error, raw, canRecover) => error && <section key={kind} role="alert" className="fixed bottom-16 left-1/2 z-[91] w-[min(92vw,620px)] -translate-x-1/2 rounded border p-3 text-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-heading)' }}>
+  const storageRecoveryPanel = (kind: any, error: any, raw: any, canRecover: any) => error && <section key={kind} role="alert" className="fixed bottom-16 left-1/2 z-[91] w-[min(92vw,620px)] -translate-x-1/2 rounded border p-3 text-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-heading)' }}>
     <p className="font-semibold">Saved {kind === 'draw' ? 'drawing' : kind} data could not be loaded: {error}</p>
     <p className="mt-1">The original record remains in browser storage. Copy it before you remove it.</p>
     {typeof raw === 'string' && <details className="mt-2"><summary>View saved record</summary><textarea readOnly rows={4} value={raw} className="mt-2 w-full select-text rounded border p-2 font-mono text-[10px]" style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} /></details>}
@@ -778,7 +778,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     <div className="ml-auto flex items-center gap-1">
       <button type="button" draggable={!commentStorageError} onDragStart={onCommentDragStart} onDragEnd={clearCommentDrag}
         onClick={onCommentClick} className="flex h-7 items-center gap-1 rounded border px-2 text-xs hover:bg-black/5" style={{ borderColor: 'var(--mila-edge)' }}><MessageCircle size={14} />Comment</button>
-      <button type="button" disabled={Boolean(drawStorageError)} onClick={() => { setDrawActive(value => !value); setNotice(''); }} aria-pressed={drawActive} className="flex h-7 items-center gap-1 rounded border px-2 text-xs hover:bg-black/5 disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Pen size={14} />Draw</button>
+      <button type="button" disabled={Boolean(drawStorageError)} onClick={() => { setDrawActive((value: any) => !value); setNotice(''); }} aria-pressed={drawActive} className="flex h-7 items-center gap-1 rounded border px-2 text-xs hover:bg-black/5 disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Pen size={14} />Draw</button>
       {(drawActive || drawStrokes.length > 0 || drawFlight?.request) && <>
         <button type="button" onClick={saveDrawing} disabled={busyKind === 'draw' || (!drawFlight?.request && drawStrokes.length === 0)} className="flex h-7 items-center gap-1 rounded border px-2 text-xs disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Save size={14} />{busyKind === 'draw' ? 'Saving…' : drawFlight?.request ? 'Retry drawing' : 'Save drawing'}</button>
         <button type="button" onClick={discardDrawing} disabled={busyKind === 'draw' || Boolean(drawFlight?.request && !drawFlight.rejected)} aria-label="Discard drawing draft" className="flex h-7 items-center rounded border px-2 text-xs disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Trash2 size={14} /></button>

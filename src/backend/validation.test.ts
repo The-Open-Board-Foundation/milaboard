@@ -9,7 +9,7 @@ import {
   validateFirstName
 } from './validation';
 
-const validItem = (overrides = {}) => ({
+const validItem = (overrides: Record<string, any> = {}) => ({
   id: 'valid_Item-1',
   type: 'note',
   x: 10,

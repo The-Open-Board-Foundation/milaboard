@@ -9,25 +9,25 @@ import { buildDocx } from './documentDocx';
 import { getColorSwatchValueText } from '../../../shared/domain/itemText';
 import { getLinkCaptionContent, hasLinkCaption } from '../../../shared/domain/linkContent';
 
-const paragraph = (text, marks) => ({ type: 'paragraph', content: text ? [{ type: 'text', text, ...(marks?.length ? { marks } : {}) }] : [] });
-const heading = (text, level) => ({ type: 'heading', attrs: { level }, content: text ? [{ type: 'text', text }] : [] });
-const noteBlocks = data => {
+const paragraph = (text: any, marks?: any) => ({ type: 'paragraph', content: text ? [{ type: 'text', text, ...(marks?.length ? { marks } : {}) }] : [] });
+const heading = (text: any, level: any) => ({ type: 'heading', attrs: { level }, content: text ? [{ type: 'text', text }] : [] });
+const noteBlocks = (data: any) => {
   const content = getNoteContent(data);
   if (!content) throw new TypeError('A note contains invalid content and cannot be exported.');
   return content.content;
 };
 
-const orderedCanvasItems = items => (Array.isArray(items) ? items : [])
+const orderedCanvasItems = (items: any) => (Array.isArray(items) ? items : [])
   .map((item, index) => ({ item, index }))
-  .filter(({ item }) => item && itemSection(item) === SECTION_CANVAS)
+  .filter(({ item }: any) => item && itemSection(item) === SECTION_CANVAS)
   .sort((left, right) => ((Number.isFinite(left.item.x) ? left.item.x : 0) - (Number.isFinite(right.item.x) ? right.item.x : 0))
     || ((Number.isFinite(left.item.y) ? left.item.y : 0) - (Number.isFinite(right.item.y) ? right.item.y : 0))
     || left.index - right.index)
-  .map(({ item }) => item);
+  .map(({ item }: any) => item);
 
 const tablePlaceholder = () => paragraph('Table element string placeholder');
-const boardTitle = board => getBoardTitle(board?.title);
-const itemTitle = item => item.type === 'column'
+const boardTitle = (board: any) => getBoardTitle(board?.title);
+const itemTitle = (item: any) => item.type === 'column'
   ? getColumnTitle(item.data?.title)
   : getBoardTitle(item.data?.label);
 
@@ -37,7 +37,7 @@ const tableBlocks = () => {
   return [tablePlaceholder()];
 };
 
-const pushItem = (item, boards, blocks, state) => {
+const pushItem = (item: any, boards: any, blocks: any, state: any) => {
   if (!item || itemSection(item) !== SECTION_CANVAS || ['comment', 'arrow', 'draw'].includes(item.type)) return;
   if (item.type === 'column') {
     blocks.push(heading(itemTitle(item), 2));
@@ -66,7 +66,7 @@ const pushItem = (item, boards, blocks, state) => {
   if (item.type === 'todo') {
     const tasks = Array.isArray(item.data?.tasks) ? item.data.tasks : [];
     if (item.data?.showTitle === true && item.data.title) blocks.push(heading(item.data.title, 3));
-    const content = tasks.map(task => {
+    const content = tasks.map((task: any) => {
       const taskContent = getTodoTaskContent(task);
       if (!taskContent) throw new TypeError('A task contains invalid content and cannot be exported.');
       return {
@@ -111,7 +111,7 @@ const pushItem = (item, boards, blocks, state) => {
   }
 };
 
-const pushBoard = (board, boards, blocks, state, titleOverride) => {
+const pushBoard = (board: any, boards: any, blocks: any, state: any, titleOverride?: any) => {
   if (!board) {
     if (titleOverride) blocks.push(heading(titleOverride, 1));
     return;
@@ -128,13 +128,13 @@ const pushBoard = (board, boards, blocks, state, titleOverride) => {
 };
 
 /** Build a Word document from the same bounded board map used by linear exports. */
-export async function createBoardWordBlob(documentData) {
+export async function createBoardWordBlob(documentData: any) {
   const { rootBoardId, boards } = documentData || {};
   if (!(boards instanceof Map) || typeof rootBoardId !== 'string' || !boards.has(rootBoardId)) {
     throw new TypeError('Board export data is invalid.');
   }
-  const blocks = [];
-  pushBoard(boards.get(rootBoardId), boards, blocks, { active: new Set(), emitted: new Set() });
+  const blocks: any[] = [];
+  pushBoard(boards.get(rootBoardId), boards, blocks, { active: new Set<any>(), emitted: new Set<any>() });
   const document = buildDocx({ type: 'doc', content: blocks.length ? blocks : [paragraph('')] }, docx, { boardTasks: true });
   const blob = await docx.Packer.toBlob(document);
   if (blob.size > MAX_EXPORT_OUTPUT_BYTES) throw new RangeError('This document exceeds the 10 MiB export limit.');

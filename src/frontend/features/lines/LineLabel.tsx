@@ -4,10 +4,10 @@ import { MAX_LINE_LABEL_LENGTH } from '../../../shared/domain/lineStyle';
 import { useLinkLabelContext } from '../labels/LabelContext';
 import { compileCanvasSearchQuery, findCanvasSearchRanges } from '../search/canvasSearchQuery';
 
-function highlightedLabel(text, query) {
+function highlightedLabel(text: any, query: any) {
   const ranges = findCanvasSearchRanges(text, compileCanvasSearchQuery(query, 'word', 'gi'));
   if (!ranges.length) return text;
-  const parts = [];
+  const parts: any[] = [];
   let cursor = 0;
   ranges.forEach((range, index) => {
     if (range.from > cursor) parts.push(text.slice(cursor, range.from));
@@ -18,10 +18,10 @@ function highlightedLabel(text, query) {
   return parts;
 }
 
-export default function LineLabel({ line, item, locked = false, x, y, editing, selected, readOnly, onEdit, onFinish, onChange, onDrag }) {
+export default function LineLabel({ line, item, locked = false, x, y, editing, selected, readOnly, onEdit, onFinish, onChange, onDrag }: any) {
   const { searchContext } = useLinkLabelContext();
   const [draft, setDraft] = useState(line.label);
-  const input = useRef(null);
+  const input = useRef<any>(null);
   const value = useRef(line.label);
   const done = useRef(false);
   const selectedAtPointerDown = useRef(false);
@@ -33,7 +33,7 @@ export default function LineLabel({ line, item, locked = false, x, y, editing, s
   }, [editing, item.id]);
   useEffect(() => {
     if (!editing) return undefined;
-    const finishBeforeOutsidePointer = event => {
+    const finishBeforeOutsidePointer = (event: any) => {
       if (event.target instanceof Node && input.current?.contains(event.target)) return;
       input.current?.blur();
     };
@@ -45,7 +45,7 @@ export default function LineLabel({ line, item, locked = false, x, y, editing, s
     if (done.current) return;
     done.current = true;
     const text = value.current;
-    onChange?.(item.id, current => text.trim()
+    onChange?.(item.id, (current: any) => text.trim()
       ? { ...current, lineLabel: text, lineLabelEnabled: true }
       : { ...current, lineLabelEnabled: false });
     onFinish?.();

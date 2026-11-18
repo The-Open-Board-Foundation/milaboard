@@ -4,21 +4,21 @@ export const TABLE_DATE_FORMATS = Object.freeze(['none', 'wordsLong', 'wordsShor
 export const TABLE_TIME_FORMATS = Object.freeze(['none', 'twelveHourSeconds', 'twelveHour', 'twentyFourHourSeconds', 'twentyFourHour']);
 export const TABLE_NUMERIC_CELL_TYPES = Object.freeze(['number', 'currency', 'percentage']);
 
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const isRecord = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value)
   && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
-const NUMERIC_TYPES = new Set(TABLE_NUMERIC_CELL_TYPES);
-const FORMAT_KEYS = Object.freeze({
-  number: new Set(['decimals', 'useGrouping']),
-  currency: new Set(['decimals', 'useGrouping', 'currency', 'currencyDisplay', 'accountingStyle']),
-  percentage: new Set(['decimals', 'useGrouping']),
-  datetime: new Set(['dateFormat', 'timeFormat'])
+const NUMERIC_TYPES = new Set<any>(TABLE_NUMERIC_CELL_TYPES);
+const FORMAT_KEYS: Record<string, any> = Object.freeze({
+  number: new Set<any>(['decimals', 'useGrouping']),
+  currency: new Set<any>(['decimals', 'useGrouping', 'currency', 'currencyDisplay', 'accountingStyle']),
+  percentage: new Set<any>(['decimals', 'useGrouping']),
+  datetime: new Set<any>(['dateFormat', 'timeFormat'])
 });
-const isCurrencyCode = value => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
+const isCurrencyCode = (value: any) => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
 
-export const isTableNumericCellType = type => NUMERIC_TYPES.has(type);
+export const isTableNumericCellType = (type: any) => NUMERIC_TYPES.has(type);
 
 /** Return applicable persisted format fields with source-aligned defaults. */
-export const getTableCellFormat = (type, format = {}) => {
+export const getTableCellFormat = (type: any, format: Record<string, any> = {}) => {
   const source = isRecord(format) ? format : {};
   if (type === 'currency') {
     return {
@@ -49,9 +49,9 @@ export const getTableCellFormat = (type, format = {}) => {
 };
 
 /** Return an error when the cell format has fields that do not fit its type. */
-export const validateTableCellFormat = (format, type) => {
+export const validateTableCellFormat = (format: any, type: any) => {
   if (!isRecord(format)) return 'Table cell format must be an object.';
-  const allowed = FORMAT_KEYS[type] || new Set();
+  const allowed = FORMAT_KEYS[type] || new Set<any>();
   if (Object.keys(format).some(key => !allowed.has(key))) return 'Table cell format has an unsupported field.';
   if (Object.hasOwn(format, 'decimals') && format.decimals !== null
       && (!Number.isInteger(format.decimals) || format.decimals < 0 || format.decimals > MAX_TABLE_DECIMALS)) {

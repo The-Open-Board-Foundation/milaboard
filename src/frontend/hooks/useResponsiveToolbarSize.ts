@@ -2,17 +2,17 @@ import { useLayoutEffect, useState } from 'react';
 
 const TOOLBAR_SMALL_HEIGHT_BREAKPOINT = 680;
 
-const getGridName = (interfaceScale) => {
+const getGridName = (interfaceScale: any) => {
   if (interfaceScale < 0.85) return 'small';
   if (interfaceScale < 0.95) return 'medium';
   return 'large';
 };
 
-const getResponsiveSize = (interfaceScale, visibleHeight) => (
+const getResponsiveSize = (interfaceScale: any, visibleHeight: any) => (
   visibleHeight < TOOLBAR_SMALL_HEIGHT_BREAKPOINT ? 'small' : getGridName(interfaceScale)
 );
 
-export function useResponsiveToolbarSize(rootRef, interfaceScale) {
+export function useResponsiveToolbarSize(rootRef: any, interfaceScale: any) {
   const [toolbarSize, setToolbarSize] = useState(() => getGridName(interfaceScale));
   const [visibleHeight, setVisibleHeight] = useState(0);
 

@@ -1,3 +1,3 @@
 import { createContext } from 'react';
 
-export const NoteEditingContext = createContext(null);
+export const NoteEditingContext = createContext<any>(null);

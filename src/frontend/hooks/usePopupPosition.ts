@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
 
 /** Keep a fixed popup inside the viewport, including after its contents change. */
-export function usePopupPosition({ open = true, popupRef, anchorRef = undefined, x = 8, y = 8, placement = 'right-start', gap = 8, topOffset = 0 }) {
+export function usePopupPosition({ open = true, popupRef, anchorRef = undefined, x = 8, y = 8, placement = 'right-start', gap = 8, topOffset = 0 }: any) {
   useLayoutEffect(() => {
     if (!open) return undefined;
     const update = () => {

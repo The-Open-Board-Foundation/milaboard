@@ -14,8 +14,8 @@ const MAX_PAGE_SIZE = 100;
 const ID_BATCH_SIZE = 400;
 const MAX_ITEM_DEPTH = 8;
 const MAX_CURSOR_LENGTH = 512;
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const parseObject = (value) => {
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const parseObject = (value: any) => {
   if (isObject(value)) return value;
   if (typeof value !== 'string') return null;
   try {
@@ -26,15 +26,15 @@ const parseObject = (value) => {
   }
 };
 
-const toIsoDate = (value) => {
+const toIsoDate = (value: any) => {
   if (typeof value !== 'string' || !value) return null;
   const date = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : `${value.replace(' ', 'T')}Z`);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
 
-const encodeCursor = (deletedAt, itemId, boardId = null, scope = null, actorId = null) => Buffer.from(JSON.stringify({ deletedAt, itemId, ...(boardId ? { boardId } : {}), ...(scope ? { scope, actorId } : {}) }), 'utf8').toString('base64url');
+const encodeCursor = (deletedAt: any, itemId: any, boardId: any = null, scope: any = null, actorId: any = null) => Buffer.from(JSON.stringify({ deletedAt, itemId, ...(boardId ? { boardId } : {}), ...(scope ? { scope, actorId } : {}) }), 'utf8').toString('base64url');
 
-const decodeCursor = (value) => {
+const decodeCursor = (value: any) => {
   if (typeof value !== 'string' || value.length === 0 || value.length > MAX_CURSOR_LENGTH || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
   try {
     const parsed = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
@@ -47,7 +47,7 @@ const decodeCursor = (value) => {
   }
 };
 
-const collectArrowEndpoints = (item, output = [], depth = 0, seen = new Set()) => {
+const collectArrowEndpoints = (item: any, output: any[] = [], depth = 0, seen = new Set<any>()) => {
   if (!isObject(item) || depth > MAX_ITEM_DEPTH || seen.has(item)) return output;
   seen.add(item);
   if (item.type === 'arrow' && isObject(item.data)) {
@@ -59,7 +59,7 @@ const collectArrowEndpoints = (item, output = [], depth = 0, seen = new Set()) =
   return output;
 };
 
-const collectEmbeddedItemIds = (item, output = new Set(), depth = 0, seen = new Set()) => {
+const collectEmbeddedItemIds = (item: any, output = new Set<any>(), depth = 0, seen = new Set<any>()) => {
   if (!isObject(item) || depth > MAX_ITEM_DEPTH || seen.has(item)) return output;
   seen.add(item);
   if (item.type === 'column' && Array.isArray(item.data?.cards)) {
@@ -71,7 +71,7 @@ const collectEmbeddedItemIds = (item, output = new Set(), depth = 0, seen = new 
   return output;
 };
 
-const sanitizeTrashDisplayItem = (userId, item, accessCache, depth = 0) => {
+const sanitizeTrashDisplayItem = (userId: any, item: any, accessCache: any, depth = 0) => {
   if (!isObject(item) || depth > MAX_ITEM_DEPTH) return item;
   const clean = sanitizeSharedPayload(userId, { items: [item] }, accessCache).items[0];
   if (item.type === 'shortcut' && typeof item.data?.targetBoardId === 'string' && !clean.data?.targetBoardId) {
@@ -80,19 +80,19 @@ const sanitizeTrashDisplayItem = (userId, item, accessCache, depth = 0) => {
   if (item.type === 'column' && Array.isArray(item.data?.cards)) {
     clean.data = {
       ...(isObject(clean.data) ? clean.data : {}),
-      cards: item.data.cards.slice(0, MAX_BOARD_ITEMS).map((card) => sanitizeTrashDisplayItem(userId, card, accessCache, depth + 1)),
+      cards: item.data.cards.slice(0, MAX_BOARD_ITEMS).map((card: any) => sanitizeTrashDisplayItem(userId, card, accessCache, depth + 1)),
     };
   }
   return clean;
 };
 
-const hasValidTrashItemDepth = (item, depth = 0) => {
+const hasValidTrashItemDepth = (item: any, depth = 0) => {
   if (!isObject(item) || depth > MAX_ITEM_DEPTH) return false;
   if (item.type !== 'column' || !Array.isArray(item.data?.cards)) return true;
-  return item.data.cards.every((card) => hasValidTrashItemDepth(card, depth + 1));
+  return item.data.cards.every((card: any) => hasValidTrashItemDepth(card, depth + 1));
 };
 
-const isValidTrashPayload = (row, snapshot) => {
+const isValidTrashPayload = (row: any, snapshot: any) => {
   const nested = Boolean(row.container_item_id);
   const coordinatesValid = nested
     ? ((snapshot?.x === undefined || Number.isFinite(snapshot.x)) && (snapshot?.y === undefined || Number.isFinite(snapshot.y)))
@@ -110,7 +110,7 @@ const isValidTrashPayload = (row, snapshot) => {
 
 const unavailableTrashItem = () => ({ error: 'Item details are unavailable.', code: 'TRASH_ITEM_UNAVAILABLE', status: 404 });
 
-export const getTrashItemPreview = db.transaction((actorUserId, boardId, itemId, { shared = false } = {}) => {
+export const getTrashItemPreview = db.transaction((actorUserId, boardId, itemId, { shared = false }: any = {}) => {
   const access = getBoardAccess(actorUserId, boardId);
   if (!access) return { error: 'Board was not found.', status: 404 };
   if (shared) {
@@ -126,7 +126,7 @@ export const getTrashItemPreview = db.transaction((actorUserId, boardId, itemId,
   if (!isValidTrashPayload(row, snapshot)) return unavailableTrashItem();
 
   let item;
-  try { item = sanitizeTrashDisplayItem(actorUserId, snapshot, new Map()); }
+  try { item = sanitizeTrashDisplayItem(actorUserId, snapshot, new Map<any, any>()); }
   catch { return unavailableTrashItem(); }
   if (!isObject(item)) return unavailableTrashItem();
   let attachments;
@@ -135,9 +135,9 @@ export const getTrashItemPreview = db.transaction((actorUserId, boardId, itemId,
   return { item, boardId: access.boardId, namespace: shared ? 'shared' : 'owner', attachments };
 });
 
-const buildDisplayItem = (row, snapshot, shared, sharedAccessCache) => {
+const buildDisplayItem = (row: any, snapshot: any, shared: any, sharedAccessCache: any) => {
   if (!isObject(snapshot) || typeof snapshot.id !== 'string' || typeof snapshot.type !== 'string' || !isObject(snapshot.data)) {
-    return { item: null, summary: 'Item details unavailable', malformed: true };
+    return { item: null as any, summary: 'Item details unavailable', malformed: true };
   }
   try {
     const displaySource = shared
@@ -155,8 +155,8 @@ const buildDisplayItem = (row, snapshot, shared, sharedAccessCache) => {
   }
 };
 
-const getDeletedByUsers = (ids) => {
-  const users = new Map();
+const getDeletedByUsers = (ids: any) => {
+  const users = new Map<any, any>();
   const values = [...ids].filter((id) => typeof id === 'string' && id);
   for (let start = 0; start < values.length; start += ID_BATCH_SIZE) {
     const batch = values.slice(start, start + ID_BATCH_SIZE);
@@ -172,8 +172,8 @@ const getDeletedByUsers = (ids) => {
   return users;
 };
 
-const getLiveItems = (boardId, ids) => {
-  const live = new Map();
+const getLiveItems = (boardId: any, ids: any) => {
+  const live = new Map<any, any>();
   const values = [...ids].filter((id) => typeof id === 'string' && id);
   for (let start = 0; start < values.length; start += ID_BATCH_SIZE) {
     const batch = values.slice(start, start + ID_BATCH_SIZE);
@@ -184,7 +184,7 @@ const getLiveItems = (boardId, ids) => {
   }
   // A line may connect to a card inside a column. Those cards are stored in
   // the column payload, so look there only when a requested id was not a row.
-  const missing = new Set(values.filter(id => !live.has(id)));
+  const missing = new Set<any>(values.filter(id => !live.has(id)));
   if (missing.size) {
     const columns = db.query("SELECT data FROM board_items_v2 WHERE board_id = ? AND type = 'column'").all(boardId);
     for (const row of columns) {
@@ -200,24 +200,24 @@ const getLiveItems = (boardId, ids) => {
   return live;
 };
 
-const prepareTrashEntries = (actorUserId, boardId, access, rows, { shared = false, sharedAccessCache = new Map(), boardTitle = null, deletedByUsers = null } = {}) => {
-  const prepared = rows.map((row) => {
+const prepareTrashEntries = (actorUserId: any, boardId: any, access: any, rows: any, { shared = false, sharedAccessCache = new Map<any, any>(), boardTitle = null, deletedByUsers = null }: any = {}) => {
+  const prepared = rows.map((row: any) => {
     const snapshot = parseObject(row.payload_json);
     const result = !snapshot || typeof snapshot.type !== 'string'
       ? { item: null, summary: 'Item details unavailable', malformed: true }
       : buildDisplayItem({ ...row, actorUserId }, snapshot, shared, sharedAccessCache);
     return { row, snapshot, ...result };
   });
-  const relatedIds = new Set();
+  const relatedIds = new Set<any>();
   for (const { row, snapshot, malformed } of prepared) {
     if (malformed) continue;
     if (row.container_item_id) relatedIds.add(row.container_item_id);
     for (const id of collectArrowEndpoints(snapshot || {})) relatedIds.add(id);
   }
   const liveItems = getLiveItems(boardId, relatedIds);
-  const users = deletedByUsers || getDeletedByUsers(prepared.map(({ row }) => row.deleted_by));
+  const users = deletedByUsers || getDeletedByUsers(prepared.map(({ row }: any) => row.deleted_by));
   const board = boardTitle === null ? db.query('SELECT title FROM boards_v2 WHERE id = ?').get(boardId) : null;
-  return prepared.map(({ row, item, summary, malformed, snapshot }) => {
+  return prepared.map(({ row, item, summary, malformed, snapshot }: any) => {
     let blockedReason = null;
     if (malformed) blockedReason = 'Item details are unavailable.';
     else if (access.readOnly) blockedReason = 'This board is read-only.';
@@ -248,7 +248,7 @@ const prepareTrashEntries = (actorUserId, boardId, access, rows, { shared = fals
   });
 };
 
-const listTrashPage = (actorUserId, boardId, { shared = false, cursor: cursorValue = null, limit: limitValue = PAGE_SIZE, deletedBy = null } = {}) => {
+const listTrashPage = (actorUserId: any, boardId: any, { shared = false, cursor: cursorValue = null, limit: limitValue = PAGE_SIZE, deletedBy = null }: any = {}) => {
   const access = getBoardAccess(actorUserId, boardId);
   if (!access || (shared && !['owner', 'editor'].includes(access.role))) return { error: 'forbidden', status: 403 };
   if (!shared && access.role !== 'owner') return { error: 'not_found', status: 404 };
@@ -277,27 +277,27 @@ const listTrashPage = (actorUserId, boardId, { shared = false, cursor: cursorVal
   };
 };
 
-export const getOwnerBoardTrash = db.transaction((actorUserId, boardId, options = {}) => {
+export const getOwnerBoardTrash = db.transaction((actorUserId, boardId, options: Record<string, any> = {}) => {
   const access = getBoardAccess(actorUserId, boardId);
   if (!access || access.role !== 'owner') return { error: 'not_found', status: 404 };
   return listTrashPage(actorUserId, access.boardId, options);
 });
 
-export const getSharedBoardTrash = db.transaction((actorUserId, boardId, options = {}) => {
+export const getSharedBoardTrash = db.transaction((actorUserId, boardId, options: Record<string, any> = {}) => {
   const access = getBoardAccess(actorUserId, boardId);
   if (!access) return { error: 'not_found', status: 404 };
   if (!['owner', 'editor'].includes(access.role)) return { error: 'forbidden', status: 403 };
   return listTrashPage(actorUserId, access.boardId, { ...options, shared: true });
 });
 
-export const getPersonalTrash = db.transaction((actorUserId, { cursor: cursorValue = null, limit: limitValue = PAGE_SIZE } = {}) => {
+export const getPersonalTrash = db.transaction((actorUserId, { cursor: cursorValue = null, limit: limitValue = PAGE_SIZE }: any = {}) => {
   const limit = Number.isInteger(Number(limitValue)) ? Math.min(MAX_PAGE_SIZE, Math.max(1, Number(limitValue))) : PAGE_SIZE;
   const cursor = cursorValue ? decodeCursor(cursorValue) : null;
   if (cursorValue && (!cursor || cursor.scope !== 'personal' || cursor.actorId !== actorUserId
       || typeof cursor.boardId !== 'string' || !cursor.boardId || cursor.boardId.length > 128)) return { error: 'Invalid trash cursor.', status: 400 };
   const candidates = listPersonalTrashCandidates(db, actorUserId, { limit: 501, cursor });
-  const selected = [];
-  const accessCache = new Map();
+  const selected: any[] = [];
+  const accessCache = new Map<any, any>();
   let consumed = null;
   let checked = 0;
   for (const candidate of candidates) {
@@ -308,25 +308,25 @@ export const getPersonalTrash = db.transaction((actorUserId, { cursor: cursorVal
     const access = accessCache.get(candidate.board_id);
     if (access && ['owner', 'editor'].includes(access.role)) selected.push({ candidate, access });
   }
-  const payloadRows = loadTrashPayloads(db, selected.map(({ candidate }) => candidate));
-  const byKey = new Map(payloadRows.map((row) => [`${row.board_id}\0${row.item_id}`, row]));
-  const groups = new Map();
+  const payloadRows = loadTrashPayloads(db, selected.map(({ candidate }: any) => candidate));
+  const byKey = new Map<any, any>(payloadRows.map((row: any) => [`${row.board_id}\0${row.item_id}`, row]));
+  const groups = new Map<any, any>();
   for (const { candidate, access } of selected) {
     const row = byKey.get(`${candidate.board_id}\0${candidate.item_id}`);
     if (!row) continue;
     if (!groups.has(candidate.board_id)) groups.set(candidate.board_id, { access, rows: [] });
     groups.get(candidate.board_id).rows.push(row);
   }
-  const entryByKey = new Map();
-  const deletedByUsers = getDeletedByUsers(payloadRows.map((row) => row.deleted_by));
+  const entryByKey = new Map<any, any>();
+  const deletedByUsers = getDeletedByUsers(payloadRows.map((row: any) => row.deleted_by));
   for (const [originBoardId, { access, rows }] of groups) {
     const boardTitle = db.query('SELECT title FROM boards_v2 WHERE id = ?').get(originBoardId)?.title ?? null;
     const entries = prepareTrashEntries(actorUserId, originBoardId, access, rows, {
-      shared: access.role !== 'owner', sharedAccessCache: new Map(), boardTitle, deletedByUsers,
+      shared: access.role !== 'owner', sharedAccessCache: new Map<any, any>(), boardTitle, deletedByUsers,
     });
     for (const entry of entries) entryByKey.set(`${originBoardId}\0${entry.id}`, entry);
   }
-  const entries = selected.map(({ candidate }) => entryByKey.get(`${candidate.board_id}\0${candidate.item_id}`)).filter(Boolean);
+  const entries = selected.map(({ candidate }: any) => entryByKey.get(`${candidate.board_id}\0${candidate.item_id}`)).filter(Boolean);
   const hasMore = candidates.length > checked;
-  return { entries, nextCursor: hasMore && consumed ? encodeCursor(consumed.deleted_at, consumed.item_id, consumed.board_id, 'personal', actorUserId) : null, totalCount: null };
+  return { entries, nextCursor: hasMore && consumed ? encodeCursor(consumed.deleted_at, consumed.item_id, consumed.board_id, 'personal', actorUserId) : null, totalCount: null as any };
 });

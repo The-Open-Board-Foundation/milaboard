@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 
-export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWrite, catalogVersion = 0, onUnauthorized }) {
+export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWrite, catalogVersion = 0, onUnauthorized }: any) {
   const scopeKey = `${actorId || ''}\u0000${boardKey || ''}\u0000${boardId || ''}\u0000${boardLoaded ? 'loaded' : 'loading'}`;
   const [state, setState] = useState({ scopeKey: '', labels: [], error: '', loading: false });
   const requestRef = useRef(0);
   const currentScopeRef = useRef(scopeKey);
-  const controllerRef = useRef(null);
+  const controllerRef = useRef<any>(null);
   const mountedRef = useRef(false);
   const catalogVersionRef = useRef(catalogVersion);
   useLayoutEffect(() => { currentScopeRef.current = scopeKey; }, [scopeKey]);
@@ -27,7 +27,7 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
       if (!mountedRef.current || requestId !== requestRef.current || currentScopeRef.current !== scopeKey || !Array.isArray(result?.labels)) return [];
       setState({ scopeKey, labels: result.labels, error: '', loading: false });
       return result.labels;
-    } catch (error) {
+    } catch (error: any) {
       if (!mountedRef.current || requestId !== requestRef.current || currentScopeRef.current !== scopeKey || error.status === 0 && controller.signal.aborted) return [];
       if (error.status === 401) onUnauthorized?.();
       setState({ scopeKey, labels: [], error: error.message || 'Could not load labels.', loading: false });
@@ -60,7 +60,7 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
         const result = await api.get(`/api/labels?boardId=${encodeURIComponent(boardId)}`, { signal: controller.signal, cache: 'no-store' });
         if (!mountedRef.current || requestId !== requestRef.current || currentScopeRef.current !== scopeKey || !Array.isArray(result?.labels)) return;
         setState({ scopeKey, labels: result.labels, error: '', loading: false });
-      } catch (error) {
+      } catch (error: any) {
         if (!mountedRef.current || controller.signal.aborted || requestId !== requestRef.current || currentScopeRef.current !== scopeKey) return;
         if (error.status === 401) onUnauthorized?.();
         setState({ scopeKey, labels: [], error: error.message || 'Could not load labels.', loading: false });
@@ -87,13 +87,13 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
     void refresh();
   }, [catalogVersion, refresh]);
 
-  const mutate = useCallback(async (operation, ...args) => {
+  const mutate = useCallback(async (operation: any, ...args: any[]) => {
     const initialScope = scopeKey;
     if (!mountedRef.current || currentScopeRef.current !== initialScope) throw new Error('Board changed. Try again.');
     if (!canWrite) throw new Error('Labels cannot be changed on this board.');
     let result;
     try { result = await operation(...args); }
-    catch (error) {
+    catch (error: any) {
       if (mountedRef.current && currentScopeRef.current === initialScope && error.status === 401) onUnauthorized?.();
       throw error;
     }
@@ -101,10 +101,10 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
     return result;
   }, [canWrite, onUnauthorized, refresh, scopeKey]);
 
-  const create = useCallback(input => mutate(api.post, '/api/labels', input), [mutate]);
-  const rename = useCallback((id, name) => mutate(api.patch, `/api/labels/${encodeURIComponent(id)}`, { name }), [mutate]);
-  const recolor = useCallback((id, color) => mutate(api.patch, `/api/labels/${encodeURIComponent(id)}`, { color }), [mutate]);
-  const remove = useCallback(id => mutate(api.delete, `/api/labels/${encodeURIComponent(id)}`), [mutate]);
+  const create = useCallback((input: any) => mutate(api.post, '/api/labels', input), [mutate]);
+  const rename = useCallback((id: any, name: any) => mutate(api.patch, `/api/labels/${encodeURIComponent(id)}`, { name }), [mutate]);
+  const recolor = useCallback((id: any, color: any) => mutate(api.patch, `/api/labels/${encodeURIComponent(id)}`, { color }), [mutate]);
+  const remove = useCallback((id: any) => mutate(api.delete, `/api/labels/${encodeURIComponent(id)}`), [mutate]);
 
   return {
     labels: state.scopeKey === scopeKey ? state.labels : [],

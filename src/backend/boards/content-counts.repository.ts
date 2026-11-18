@@ -2,10 +2,10 @@ import { getContentTypeCounts, EMPTY_CONTENT_COUNTS } from '../../shared/domain/
 
 const BATCH_SIZE = 400;
 
-export const getBoardReferenceMetadata = (db, boardIds, ownerUserId) => {
-  const ids = [...new Set(boardIds)].filter(id => typeof id === 'string' && id);
-  const countsByBoard = new Map();
-  const childRevisions = Object.fromEntries(ids.map(id => [id, null]));
+export const getBoardReferenceMetadata = (db: any, boardIds: any, ownerUserId: any) => {
+  const ids = [...new Set<any>(boardIds)].filter(id => typeof id === 'string' && id);
+  const countsByBoard = new Map<any, any>();
+  const childRevisions = Object.fromEntries(ids.map((id): [any, any] => [id, null]));
   for (let start = 0; start < ids.length; start += BATCH_SIZE) {
     const batch = ids.slice(start, start + BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
@@ -41,4 +41,4 @@ export const getBoardReferenceMetadata = (db, boardIds, ownerUserId) => {
   return { childCounts: Object.fromEntries(countsByBoard), childRevisions };
 };
 
-export const countBoardContents = (db, boardIds, ownerUserId) => getBoardReferenceMetadata(db, boardIds, ownerUserId).childCounts;
+export const countBoardContents = (db: any, boardIds: any, ownerUserId: any) => getBoardReferenceMetadata(db, boardIds, ownerUserId).childCounts;

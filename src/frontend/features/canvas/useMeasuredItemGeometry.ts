@@ -6,24 +6,24 @@ import { getTodoTaskText } from '../../../shared/domain/todoContent';
 import { getTableDimensions } from '../../../shared/domain/tableContent';
 import { itemSection } from '../../../shared/domain/itemSections';
 
-const MEASURED_TYPES = new Set(['board', 'column', 'color', 'comment', 'document', 'draw', 'file', 'link', 'note', 'shortcut', 'table', 'todo']);
+const MEASURED_TYPES = new Set<any>(['board', 'column', 'color', 'comment', 'document', 'draw', 'file', 'link', 'note', 'shortcut', 'table', 'todo']);
 const layoutSignatureCache = new WeakMap();
 
-export const isMeasuredItemType = type => MEASURED_TYPES.has(typeof type === 'string' ? type : type?.type);
+export const isMeasuredItemType = (type: any) => MEASURED_TYPES.has(typeof type === 'string' ? type : type?.type);
 
-const projectNestedItem = (item, depth = 0, ancestors = new WeakSet(), interfaceScale = 1) => {
+const projectNestedItem = (item: any, depth = 0, ancestors = new WeakSet(), interfaceScale = 1) => {
   if (!item || typeof item !== 'object') return ['invalid'];
   if (depth >= 6 || ancestors.has(item)) return ['nested-limit'];
   ancestors.add(item);
   const type = item?.type || 'note';
   const data = item?.data || {};
   let result;
-  if (type === 'todo') result = [type, data.width, data.title, data.showTitle, data.titlePromptDismissed, Array.isArray(data.tasks) ? data.tasks.map((task) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due]) : []];
+  if (type === 'todo') result = [type, data.width, data.title, data.showTitle, data.titlePromptDismissed, Array.isArray(data.tasks) ? data.tasks.map((task: any) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due]) : []];
   else if (type === 'link') result = [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.showMedia, data.image, data.imageSize, data.imageFrameSize, data.icon, data.siteName, data.mediaType, data.media, data.mediaOnlyDisplay, data.labels];
   else if (type === 'draw') result = [type, data.width, data.height, data.originalWidth, data.originalHeight];
   else if (type === 'file') result = [type, data.width, data.height, data.imageAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename];
   else if (type === 'board' || type === 'shortcut') result = [type, data.width, data.height, data.label, data.title, data.targetBoardId];
-  else if (type === 'column') result = [type, data.width, data.title, data.collapsed === true, Array.isArray(data.cards) ? data.cards.map((card) => projectNestedItem(card, depth + 1, ancestors, interfaceScale)) : []];
+  else if (type === 'column') result = [type, data.width, data.title, data.collapsed === true, Array.isArray(data.cards) ? data.cards.map((card: any) => projectNestedItem(card, depth + 1, ancestors, interfaceScale)) : []];
   else if (type === 'color') result = [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, interfaceScale];
   else if (type === 'comment') result = [type, data.width, Array.isArray(data.messages) ? data.messages : []];
   else if (type === 'table') result = [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption];
@@ -33,13 +33,13 @@ const projectNestedItem = (item, depth = 0, ancestors = new WeakSet(), interface
   return result;
 };
 
-export const getMeasuredItemLayoutSignature = (item, interfaceScale = 1) => {
+export const getMeasuredItemLayoutSignature = (item: any, interfaceScale = 1) => {
   const type = item?.type;
   if (!isMeasuredItemType(type)) return '';
   const data = item?.data && typeof item.data === 'object' ? item.data : {};
   let cache = layoutSignatureCache.get(data);
   if (!cache) {
-    cache = new Map();
+    cache = new Map<any, any>();
     layoutSignatureCache.set(data, cache);
   }
   const cacheKey = `${type}:${interfaceScale}`;
@@ -47,10 +47,10 @@ export const getMeasuredItemLayoutSignature = (item, interfaceScale = 1) => {
 
   let layout;
   if (type === 'column') {
-    const cards = Array.isArray(data.cards) ? data.cards.map((card) => projectNestedItem(card, 0, new WeakSet(), interfaceScale)) : [];
+    const cards = Array.isArray(data.cards) ? data.cards.map((card: any) => projectNestedItem(card, 0, new WeakSet(), interfaceScale)) : [];
     layout = [type, data.width, data.title, data.collapsed === true, cards];
   } else if (type === 'todo') {
-    const tasks = Array.isArray(data.tasks) ? data.tasks.map((task) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due]) : [];
+    const tasks = Array.isArray(data.tasks) ? data.tasks.map((task: any) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due]) : [];
     layout = [type, data.width, data.title, data.showTitle, data.titlePromptDismissed, tasks];
   } else if (type === 'note') {
     layout = [type, data.width, data.widthGU, data.height, data.minHeight, data.autoHeight, data.minHeightGU, data.maxHeightGU, interfaceScale, getNoteContent(data)];
@@ -86,27 +86,27 @@ const getDevicePixelRatio = () => {
   return Number.isFinite(value) && value > 0 ? value : 1;
 };
 
-const samePosition = (left, right) => left.x === right.x && left.y === right.y && left.section === right.section;
-const sameMeasuredSize = (left, right) => left.type === right.type
+const samePosition = (left: any, right: any) => left.x === right.x && left.y === right.y && left.section === right.section;
+const sameMeasuredSize = (left: any, right: any) => left.type === right.type
   && left.width === right.width && left.height === right.height;
 
-const createMeasuredGeometryStore = (scope, interfaceScale) => {
+const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
   let version = 0;
   let sequence = 0;
-  const sizes = new Map();
-  const pendingTransitions = [];
-  const listeners = new Set();
+  const sizes = new Map<any, any>();
+  const pendingTransitions: any[] = [];
+  const listeners = new Set<any>();
   const notify = () => {
     version += 1;
     listeners.forEach((listener) => listener());
   };
-  const cloneMeasurement = value => value ? { ...value } : null;
-  const cloneTransition = value => ({
+  const cloneMeasurement = (value: any) => value ? { ...value } : null;
+  const cloneTransition = (value: any) => ({
     itemId: value.itemId,
     sequence: value.sequence,
     previous: cloneMeasurement(value.previous),
     current: cloneMeasurement(value.current),
-    candidateSizes: value.candidateSizes.map(size => ({ ...size }))
+    candidateSizes: value.candidateSizes.map((size: any) => ({ ...size }))
   });
   const snapshotCandidateSizes = () => [...sizes.entries()].map(([id, entry]) => ({
     id,
@@ -114,7 +114,7 @@ const createMeasuredGeometryStore = (scope, interfaceScale) => {
     width: entry.current.width,
     height: entry.current.height
   }));
-  const enqueueTransition = (itemId, previous, current, eventSequence) => {
+  const enqueueTransition = (itemId: any, previous: any, current: any, eventSequence: any) => {
     pendingTransitions.push({
       itemId,
       sequence: eventSequence,
@@ -123,7 +123,7 @@ const createMeasuredGeometryStore = (scope, interfaceScale) => {
       candidateSizes: snapshotCandidateSizes()
     });
   };
-  const invalidateSourceTransitions = itemId => {
+  const invalidateSourceTransitions = (itemId: any) => {
     for (let index = pendingTransitions.length - 1; index >= 0; index -= 1) {
       if (pendingTransitions[index].itemId === itemId) pendingTransitions.splice(index, 1);
     }
@@ -131,14 +131,14 @@ const createMeasuredGeometryStore = (scope, interfaceScale) => {
   return {
     scope,
     getVersion: () => version,
-    subscribe: (listener) => {
+    subscribe: (listener: any) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    getSize: (itemId) => sizes.get(itemId)?.current,
+    getSize: (itemId: any) => sizes.get(itemId)?.current,
     getPendingTransitions: () => pendingTransitions.map(cloneTransition),
-    hasPendingTransition: eventSequence => pendingTransitions.some(event => event.sequence === eventSequence),
-    isPendingTransitionCurrent: (item, eventSequence) => {
+    hasPendingTransition: (eventSequence: any) => pendingTransitions.some(event => event.sequence === eventSequence),
+    isPendingTransitionCurrent: (item: any, eventSequence: any) => {
       const event = pendingTransitions.find(candidate => candidate.sequence === eventSequence);
       const entry = item?.id ? sizes.get(item.id) : null;
       if (!event || event.itemId !== item?.id || !event.current || !entry) return false;
@@ -152,7 +152,7 @@ const createMeasuredGeometryStore = (scope, interfaceScale) => {
         && event.current.type === latest.type && event.current.x === latest.x && event.current.y === latest.y
         && event.current.section === latest.section && event.current.devicePixelRatio === latest.devicePixelRatio;
     },
-    consumeTransition: eventSequence => {
+    consumeTransition: (eventSequence: any) => {
       const index = pendingTransitions.findIndex(event => event.sequence === eventSequence);
       if (index < 0) return false;
       pendingTransitions.splice(index, 1);
@@ -164,7 +164,7 @@ const createMeasuredGeometryStore = (scope, interfaceScale) => {
       notify();
       return true;
     },
-    reportSize: (item, size) => {
+    reportSize: (item: any, size: any) => {
       if (!item?.id || !isMeasuredItemType(item.type)) return;
       const width = size?.width;
       const height = size?.height;
@@ -219,7 +219,7 @@ const createMeasuredGeometryStore = (scope, interfaceScale) => {
         notify();
       }
     },
-    getLatestTransition: (item) => {
+    getLatestTransition: (item: any) => {
       if (!item?.id) return null;
       const entry = sizes.get(item.id);
       if (!entry || entry.current.type !== item.type || entry.current.signature !== getMeasuredItemLayoutSignature(item, interfaceScale)
@@ -232,8 +232,8 @@ const createMeasuredGeometryStore = (scope, interfaceScale) => {
         current: { ...entry.current }
       };
     },
-    retainItems: (items) => {
-      const retainedIds = new Set(items.filter((item) => item && typeof item.id === 'string').map((item) => item.id));
+    retainItems: (items: any) => {
+      const retainedIds = new Set<any>(items.filter((item: any) => item && typeof item.id === 'string').map((item: any) => item.id));
       let changed = false;
       for (const itemId of sizes.keys()) {
         if (!retainedIds.has(itemId)) {
@@ -256,7 +256,7 @@ const createMeasuredGeometryStore = (scope, interfaceScale) => {
  * Keep observed content bounds in a store scoped to one board identity.
  * Coordinates and non-layout data do not invalidate a measurement.
  */
-export const useMeasuredItemGeometry = (boardKey, items = [], interfaceScale = 1) => {
+export const useMeasuredItemGeometry = (boardKey: any, items: any[] = [], interfaceScale = 1) => {
   const store = useMemo(() => createMeasuredGeometryStore(boardKey, interfaceScale), [boardKey, interfaceScale]);
   const geometryVersion = useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
 
@@ -264,7 +264,7 @@ export const useMeasuredItemGeometry = (boardKey, items = [], interfaceScale = 1
     store.retainItems(items);
   }, [items, store]);
 
-  const getItemDimensions = useMemo(() => (item, fallbackSize = 120) => {
+  const getItemDimensions = useMemo(() => (item: any, fallbackSize = 120) => {
     const saved = getSavedItemDimensions(item, fallbackSize, interfaceScale);
     const measured = item?.id ? store.getSize(item.id) : null;
     if (!measured || measured.type !== item?.type || measured.signature !== getMeasuredItemLayoutSignature(item, interfaceScale)) return saved;
@@ -273,7 +273,7 @@ export const useMeasuredItemGeometry = (boardKey, items = [], interfaceScale = 1
       : { width: measured.width, height: measured.height };
   }, [interfaceScale, store]);
 
-  const reportItemSize = useMemo(() => (item, size) => {
+  const reportItemSize = useMemo(() => (item: any, size: any) => {
     // Columns and notes have saved widths. Their content wrappers may report
     // rounded intrinsic widths (for example 338 for a saved width of 337.5).
     // Keep the saved width canonical while using the observed height.
@@ -285,13 +285,13 @@ export const useMeasuredItemGeometry = (boardKey, items = [], interfaceScale = 1
       : size;
     store.reportSize(item, reportedSize);
   }, [interfaceScale, store]);
-  const getLatestTransition = useMemo(() => (item) => store.getLatestTransition(item), [store]);
+  const getLatestTransition = useMemo(() => (item: any) => store.getLatestTransition(item), [store]);
   const getPendingTransitions = useMemo(() => () => store.getPendingTransitions(), [store]);
-  const hasPendingTransition = useMemo(() => sequence => store.hasPendingTransition(sequence), [store]);
-  const isPendingTransitionCurrent = useMemo(() => (item, sequence) => store.isPendingTransitionCurrent(item, sequence), [store]);
-  const consumeTransition = useMemo(() => sequence => store.consumeTransition(sequence), [store]);
+  const hasPendingTransition = useMemo(() => (sequence: any) => store.hasPendingTransition(sequence), [store]);
+  const isPendingTransitionCurrent = useMemo(() => (item: any, sequence: any) => store.isPendingTransitionCurrent(item, sequence), [store]);
+  const consumeTransition = useMemo(() => (sequence: any) => store.consumeTransition(sequence), [store]);
   const discardPendingTransitions = useMemo(() => () => store.discardPendingTransitions(), [store]);
-  const hasCurrentMeasurement = useMemo(() => (item) => {
+  const hasCurrentMeasurement = useMemo(() => (item: any) => {
     if (!isMeasuredItemType(item?.type)) return true;
     const measured = item?.id ? store.getSize(item.id) : null;
     return Boolean(measured && measured.type === item?.type && measured.signature === getMeasuredItemLayoutSignature(item, interfaceScale));

@@ -16,7 +16,7 @@ import { claimOwnerPreviewFeedbackWriter, isOwnerPreviewFeedbackLeaseCurrent,
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
 import { BOARD_OPERATION_PROTOCOL_HEADER, BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol';
 
-const describeError = error => error?.status === 401
+const describeError = (error: any) => error?.status === 401
   ? 'Preview sign in expired. Retry the saved reaction after sign in.'
   : error?.status === 410
     ? 'The server no longer has this request result. The reaction may already be applied. Inspect the current board and keep this request saved.'
@@ -26,21 +26,21 @@ const describeError = error => error?.status === 401
       ? 'The board changed before this reaction was accepted. Reload Preview before starting a new reaction.'
       : error?.message || 'The reaction could not be confirmed. Retry the exact request.';
 
-export default function OwnerPreviewItemReactionControl({ item, containerId = null, actions }) {
+export default function OwnerPreviewItemReactionControl({ item, containerId = null, actions }: any) {
   const target = useMemo(() => ({ itemId: containerId || item.id, ...(containerId ? { cardId: item.id } : {}) }), [containerId, item.id]);
   const scopeId = target;
   const identity = `${actions?.actorId || ''}:${actions?.rootId || ''}:${actions?.boardId || ''}:${target.itemId}:${target.cardId || ''}`;
   const archiveWarning = useOwnerPreviewArchiveWarning({ actorId: actions?.actorId, rootId: actions?.rootId,
     boardId: actions?.boardId, kind: 'reaction', scopeId });
-  const [hydratedIdentity, setHydratedIdentity] = useState(null);
-  const [flight, setFlight] = useState(null);
+  const [hydratedIdentity, setHydratedIdentity] = useState<any>(null);
+  const [flight, setFlight] = useState<any>(null);
   const [invalidError, setInvalidError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [coordination, setCoordination] = useState({ status: 'idle', reason: '' });
   const mountedRef = useRef(false);
   const identityRef = useRef(identity);
-  const flightRef = useRef(null);
+  const flightRef = useRef<any>(null);
   const busyRef = useRef(false);
   const writerRef = useRef({ identity, lease: null, archive: null, sequence: 0 });
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
@@ -88,7 +88,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
     });
   }, [identity, actions?.actorId, actions?.boardId, actions?.rootId, scopeId]);
 
-  useEffect(() => subscribeOwnerPreviewFeedbackCoordination(changedActor => {
+  useEffect(() => subscribeOwnerPreviewFeedbackCoordination((changedActor: any) => {
     if (changedActor !== actions?.actorId) return;
     const writer = writerRef.current;
     if (writer.identity !== identity || !writer.lease) return;
@@ -101,7 +101,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
   }), [identity, actions?.actorId]);
 
   const isCurrent = () => mountedRef.current && identityRef.current === identity;
-  const send = async (request, savedFlight = null) => {
+  const send = async (request: any, savedFlight: any = null) => {
     if (!actions?.actorId || !actions?.rootId || !actions?.boardId || !isCurrent() || busyRef.current) return false;
     const stored = readOwnerPreviewFeedbackFlight(actions.actorId, actions.rootId, actions.boardId, 'reaction', scopeId);
     const exactStoredRetry = Boolean(savedFlight?.request && !savedFlight.rejected && stored?.request
@@ -171,7 +171,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
           [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
         body: JSON.stringify(request)
       });
-      const data = await response.json().catch(() => null);
+      const data = await response.json().catch((): any => null);
       if (!response.ok) throw Object.assign(new Error(data?.error || 'The reaction could not be confirmed.', { cause: data }), { status: response.status, code: data?.code });
       accepted = true;
       if (!isCurrent()) return false;
@@ -193,7 +193,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
       writerRef.current = { identity, lease: null, archive: null, sequence: 0 };
       setCoordination({ status: 'idle', reason: '' });
       return true;
-    } catch (error) {
+    } catch (error: any) {
       if (!requestDispatched) {
         if (isCurrent()) setNotice('Shared recovery storage could not confirm this reaction. It remains saved in this tab and was not sent.');
         return false;
@@ -267,7 +267,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
                 ? 'The reaction target is no longer available. The saved request is marked rejected. Copy it before you discard it from recovery.'
                 : 'The reaction was rejected. Review the item, then choose Reapply reaction to send a new request.');
           }
-        } catch (rebaseError) {
+        } catch (rebaseError: any) {
           setNotice(rebaseError?.message || describeError(error));
         }
       } else setNotice(pendingFlight.outcomeUnknown
@@ -282,12 +282,12 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
 
   const getRevision = () => {
     const parent = containerId
-      ? actions?.items?.find(candidate => candidate?.id === containerId && candidate?.type === 'column')
-      : actions?.items?.find(candidate => candidate?.id === item.id);
+      ? actions?.items?.find((candidate: any) => candidate?.id === containerId && candidate?.type === 'column')
+      : actions?.items?.find((candidate: any) => candidate?.id === item.id);
     return parent?.revision;
   };
 
-  const beginReaction = async emoji => {
+  const beginReaction = async (emoji: any) => {
     if (!actions?.canWrite || hydratedIdentity !== identity || invalidError || busyRef.current
         || coordination.status === 'blocked' || coordination.status === 'preparing') return false;
     const stored = readOwnerPreviewFeedbackFlight(actions.actorId, actions.rootId, actions.boardId, 'reaction', scopeId);
@@ -319,7 +319,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
   const retryExact = () => flight?.request && !flight.rejected ? send(flight.request, flight) : false;
   const reapply = () => flight?.request && flight.rejected ? beginReaction(flight.draft?.emoji) : false;
   const takeOver = async () => {
-    const saved = flightRef.current;
+    const saved: any = flightRef.current;
     if (!saved?.raw || coordination.status !== 'blocked' || busyRef.current) return;
     if (typeof window !== 'undefined' && typeof window.confirm === 'function'
         && !window.confirm('Take over this exact saved reaction? This fences other coordinated tabs from sending or changing it.')) return;
@@ -334,7 +334,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
       writerRef.current = { identity, lease: claimed.lease, archive: claimed.archive, sequence: claimed.snapshotSequence };
       setCoordination({ status: 'ready', reason: '' });
       setNotice('The exact saved reaction is ready for retry or recovery.');
-    } catch (error) {
+    } catch (error: any) {
       if (isCurrent()) {
         setCoordination({ status: 'blocked', reason: 'claim-failed' });
         setNotice(error?.message || 'The exact saved reaction could not be claimed.');
@@ -342,7 +342,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
     }
   };
   const discardRejected = async () => {
-    const saved = flightRef.current;
+    const saved: any = flightRef.current;
     const writer = writerRef.current;
     if (!saved?.rejected || !saved.raw || busyRef.current || writer.identity !== identity || !writer.lease || !writer.archive) return;
     if (!isCurrent()) return;
@@ -362,7 +362,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
       writerRef.current = { identity, lease: null, archive: null, sequence: 0 };
       setCoordination({ status: 'idle', reason: '' });
       setNotice('The rejected reaction request was discarded.');
-    } catch (error) { setNotice(error?.message || 'The rejected reaction remains saved.'); }
+    } catch (error: any) { setNotice(error?.message || 'The rejected reaction remains saved.'); }
   };
 
   const isHydrated = hydratedIdentity === identity;

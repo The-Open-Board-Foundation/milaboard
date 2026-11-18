@@ -14,15 +14,15 @@ const args = process.argv.slice(2);
 const apply = args[0] === '--apply';
 const path = apply ? args[1] : args[0];
 if (!path?.startsWith('/') || args.length !== (apply ? 2 : 1) || SCHEMA_VERSION < TARGET_VERSION) {
-  console.error('Usage: bun scripts/upgrade-board-notifications.js [--apply] /absolute/path/to/milaboard.sqlite');
+  console.error('Usage: bun scripts/upgrade-board-notifications.ts [--apply] /absolute/path/to/milaboard.sqlite');
   process.exit(2);
 }
 
 const db = new Database(path, { readonly: !apply, readwrite: apply, create: false });
-const fail = message => { throw new Error(message); };
+const fail = (message: any) => { throw new Error(message); };
 const verifySource = () => {
   if (db.query('PRAGMA user_version').get()?.user_version !== SOURCE_VERSION) fail('Expected database schema 8.');
-  const tables = new Set(db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name));
+  const tables = new Set<any>(db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name));
   if (!tables.has('users') || !tables.has('boards_v2') || !tables.has('board_members')
       || tables.has('user_board_notifications') || tables.has('quick_notes')) fail('The notification upgrade source schema is incomplete or already changed.');
   validateSchema8Database(db);
@@ -47,7 +47,7 @@ try {
       verifyIntegrity();
       db.exec('COMMIT;');
       console.log('Upgraded schema 8 to 9. The grouped board notification inbox starts empty.');
-    } catch (error) {
+    } catch (error: any) {
       db.exec('ROLLBACK;');
       throw error;
     }

@@ -16,13 +16,13 @@ import TableNumberFormatControls from './TableNumberFormatControls';
 import TableDateFormatControls from './TableDateFormatControls';
 import TextMarkPalette from '../notes/TextMarkPalette';
 
-const CELL_TYPE_LABELS = Object.freeze({
+const CELL_TYPE_LABELS: Record<string, any> = Object.freeze({
   auto: 'Auto', number: 'Number', currency: 'Currency', percentage: 'Percentage',
   text: 'Text', datetime: 'Date & time', checkbox: 'Checkbox'
 });
 
-function TableToolPopover({ name, open, anchorRef, onClose, children }) {
-  const surfaceRef = useRef(null);
+function TableToolPopover({ name, open, anchorRef, onClose, children }: any) {
+  const surfaceRef = useRef<any>(null);
   usePopupPosition({ open, popupRef: surfaceRef, anchorRef });
   useLayoutEffect(() => {
     if (open) focusFirstMenuControl(surfaceRef.current);
@@ -30,11 +30,11 @@ function TableToolPopover({ name, open, anchorRef, onClose, children }) {
 
   useEffect(() => {
     if (!open) return undefined;
-    const onPointerDown = event => {
+    const onPointerDown = (event: any) => {
       if (surfaceRef.current?.contains(event.target) || anchorRef.current?.contains(event.target)) return;
       onClose?.();
     };
-    const onKeyDown = event => {
+    const onKeyDown = (event: any) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
@@ -61,11 +61,11 @@ function TableToolPopover({ name, open, anchorRef, onClose, children }) {
 }
 
 /** Table cell actions are supplied by the selected table-cell presentation. */
-export default function TableCellToolbar({ presentation }) {
-  const [openMenu, setOpenMenu] = useState(null);
+export default function TableCellToolbar({ presentation }: any) {
+  const [openMenu, setOpenMenu] = useState<any>(null);
   const [customColor, setCustomColor] = useState('#ffffff');
   const toolbarRef = useRef(null);
-  const anchorRef = useRef(null);
+  const anchorRef = useRef<any>(null);
   const restoreFocusRef = useRef(false);
   const popoverSessionRef = useRef(0);
   const presentationIdentity = `${presentation?.key || `${presentation?.itemId || ''}:${presentation?.containerId || ''}`}:${presentation?.selectionSignature || ''}`;
@@ -98,16 +98,16 @@ export default function TableCellToolbar({ presentation }) {
   const effectiveOpenMenu = renderedIdentity === presentationIdentity
     && openMenu?.identity === presentationIdentity ? openMenu.name : null;
 
-  const disabled = name => typeof presentation[name] !== 'function';
-  const toggleMenu = (name, event) => {
+  const disabled = (name: any) => typeof presentation[name] !== 'function';
+  const toggleMenu = (name: any, event: any) => {
     anchorRef.current = event.currentTarget;
     const session = ++popoverSessionRef.current;
-    setOpenMenu(current => current?.identity === presentationIdentity
+    setOpenMenu((current: any) => current?.identity === presentationIdentity
       && current.session === session - 1 && current.name === name
       ? null
       : { name, identity: presentationIdentity, session });
   };
-  const run = async (name, ...args) => {
+  const run = async (name: any, ...args: any[]) => {
     try {
       const result = await presentation[name]?.(...args);
       if (result !== false) closeMenu();
@@ -115,7 +115,7 @@ export default function TableCellToolbar({ presentation }) {
       // Keep the menu open when the requested action fails.
     }
   };
-  const toolButton = (name, label, Icon, opensMenu, isDisabled = false, args = []) => (
+  const toolButton = (name: any, label: any, Icon: any, opensMenu: any, isDisabled = false, args: any[] = []) => (
     <button key={name} type="button" data-note-toolbar
       aria-label={label} title={label} aria-haspopup={opensMenu ? 'menu' : undefined}
       aria-expanded={opensMenu ? effectiveOpenMenu === name : undefined}
@@ -126,7 +126,7 @@ export default function TableCellToolbar({ presentation }) {
       <span>{label}</span>
     </button>
   );
-  const applyMenuAction = async (name, ...args) => {
+  const applyMenuAction = async (name: any, ...args: any[]) => {
     const session = popoverSessionRef.current;
     const actionIdentity = presentationIdentity;
     const selectedType = name === 'setCellType' ? args[0] : presentation.cellType;
@@ -161,7 +161,7 @@ export default function TableCellToolbar({ presentation }) {
       return false;
     }
   };
-  const label = cellType => CELL_TYPE_LABELS[cellType] || 'Auto';
+  const label = (cellType: any) => CELL_TYPE_LABELS[cellType] || 'Auto';
 
   return (
     <div ref={toolbarRef} className="flex w-full flex-col items-center gap-0.5" aria-label="Table cell tools" data-note-toolbar>
@@ -169,8 +169,8 @@ export default function TableCellToolbar({ presentation }) {
         {toolButton('text-style', 'Text style', Type, true, disabled('setCellTextColor') || disabled('setCellHighlight'))}
         <TableToolPopover name="Text style" open={effectiveOpenMenu === 'text-style'} anchorRef={anchorRef} onClose={closeMenu}>
           <TextMarkPalette variant="table" textColor={presentation.cellTextColor} highlight={presentation.cellHighlight}
-            onTextColor={color => applyMenuAction('setCellTextColor', color)}
-            onHighlight={color => applyMenuAction('setCellHighlight', presentation.cellHighlight === color ? null : color)} />
+            onTextColor={(color: any) => applyMenuAction('setCellTextColor', color)}
+            onHighlight={(color: any) => applyMenuAction('setCellHighlight', presentation.cellHighlight === color ? null : color)} />
         </TableToolPopover>
       </>}
       {toolButton('cell-type', 'Cell type', Type, true, disabled('setCellType'))}
@@ -224,7 +224,7 @@ export default function TableCellToolbar({ presentation }) {
           { Icon: AlignVerticalJustifyStart, text: 'Align top', axis: 'verticalAlign', value: 'top' },
           { Icon: AlignVerticalJustifyCenter, text: 'Align middle', axis: 'verticalAlign', value: 'middle' },
           { Icon: AlignVerticalJustifyEnd, text: 'Align bottom', axis: 'verticalAlign', value: 'bottom' }
-        ].map(({ Icon, text, axis, value }) => <ContextMenuRow key={`${axis}-${value}`}
+        ].map(({ Icon, text, axis, value }: any) => <ContextMenuRow key={`${axis}-${value}`}
           aria-checked={presentation[axis] === value} role="menuitemradio"
           onClick={() => applyMenuAction('setCellAlignment', axis, value)}><Icon size={15} />{text}</ContextMenuRow>)}
       </TableToolPopover>

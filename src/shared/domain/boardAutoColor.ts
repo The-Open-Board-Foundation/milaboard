@@ -7,23 +7,23 @@ const COLOR_INDEX_MAX = 100;
 const MAX_COLOR_LIGHTNESS = 0.8;
 const MIN_BG_COLOR_LIGHTNESS = 0.35;
 const MAX_PALETTE_SIZE = 18;
-const isHexColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+const isHexColor = (value: any) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 let colorIndex = Math.floor(Math.random() * COLOR_INDEX_MAX);
-const LOCAL_CARD_TYPES = new Set(Object.values(ITEM_TYPES).filter(type =>
+const LOCAL_CARD_TYPES = new Set<any>(Object.values(ITEM_TYPES).filter((type): boolean =>
   type !== ITEM_TYPES.ARROW && type !== ITEM_TYPES.COLUMN && type !== ITEM_TYPES.BOARD && type !== ITEM_TYPES.SHORTCUT));
 
-const lightness = color => chroma(color).get('hsl.l');
-const saturation = color => chroma(color).get('hsl.s');
-const isColorAccessible = (a, b) => chroma.contrast(a, b) > 4.5;
-const similarity = (primary, secondary, pairs) => {
+const lightness = (color: any) => chroma(color).get('hsl.l');
+const saturation = (color: any) => chroma(color).get('hsl.s');
+const isColorAccessible = (a: any, b: any) => chroma.contrast(a, b) > 4.5;
+const similarity = (primary: any, secondary: any, pairs: any) => {
   let score = 100;
-  pairs.forEach(pair => {
+  pairs.forEach((pair: any) => {
     score = Math.min(score, chroma.deltaE(pair.primary, primary) + chroma.deltaE(pair.secondary, secondary));
   });
   return score;
 };
-const isSimilar = (primary, secondary, pairs) => similarity(primary, secondary, pairs) < 30;
-const pairUp = (base, suggestions, pairs) => {
+const isSimilar = (primary: any, secondary: any, pairs: any) => similarity(primary, secondary, pairs) < 30;
+const pairUp = (base: any, suggestions: any, pairs: any) => {
   for (const color of suggestions) {
     if (!isColorAccessible(color, base)) continue;
     const primary = lightness(color) > lightness(base) ? color : base;
@@ -33,26 +33,26 @@ const pairUp = (base, suggestions, pairs) => {
   }
 };
 
-export function generateDualColorList(suggestions) {
-  const colors = suggestions.map(color => lightness(color) > MAX_COLOR_LIGHTNESS
+export function generateDualColorList(suggestions: any) {
+  const colors = suggestions.map((color: any) => lightness(color) > MAX_COLOR_LIGHTNESS
     ? chroma(color).set('hsl.l', MAX_COLOR_LIGHTNESS).hex() : color);
-  const luminances = colors.map(color => chroma(color).luminance());
+  const luminances = colors.map((color: any) => chroma(color).luminance());
   const highestLuminance = Math.max(...luminances);
   const lightest = Math.max(...colors.map(lightness));
   const highestSaturation = Math.max(...colors.map(saturation));
   const isSaturatedPalette = highestLuminance < 0.3 && highestSaturation > 0.5;
-  const pairs = [];
-  colors.forEach(color => { const pair = pairUp(color, colors, pairs); if (pair) pairs.push(pair); });
-  const adjustmentsA = [], adjustmentsB = [], adjustmentsC = [];
-  colors.forEach(color => {
+  const pairs: any[] = [];
+  colors.forEach((color: any) => { const pair = pairUp(color, colors, pairs); if (pair) pairs.push(pair); });
+  const adjustmentsA: any = [], adjustmentsB: any[] = [], adjustmentsC: any = [];
+  colors.forEach((color: any) => {
     const newSaturation = highestSaturation - saturation(color) < 0.3 || isSaturatedPalette ? highestSaturation : 0.5;
     const saturated = chroma(color).set('hsl.s', newSaturation);
     adjustmentsA.push(chroma(saturated).set('hsl.l', Math.min(lightest, MAX_COLOR_LIGHTNESS)).hex(), chroma(saturated).set('hsl.l', 0.3).hex());
     adjustmentsB.push(chroma(saturated).set('hsl.l', 0.8).hex(), chroma(saturated).set('hsl.l', 0.25).hex());
     adjustmentsC.push(chroma(saturated).set('hsl.l', 0.15).hex());
   });
-  colors.forEach(color => {
-    const pair = pairUp(color, adjustmentsA, pairs) || pairUp(color, adjustmentsB, pairs) || pairUp(color, adjustmentsC, pairs);
+  colors.forEach((color: any) => {
+    const pair: any = pairUp(color, adjustmentsA, pairs) || pairUp(color, adjustmentsB, pairs) || pairUp(color, adjustmentsC, pairs);
     if (pair) { pairs.push(pair); return; }
     const currentSaturation = saturation(color);
     const lowerSaturation = currentSaturation > 0.5 ? currentSaturation + 0.1 : Math.min(highestSaturation, 0.5);
@@ -71,7 +71,7 @@ export function generateDualColorList(suggestions) {
     if (similarity(primary, secondary, pairs) > 20) pairs.push({ primary, secondary });
   });
   let index = 0;
-  const remaining = [...adjustmentsA, ...adjustmentsB, ...adjustmentsC];
+  const remaining: any = [...adjustmentsA, ...adjustmentsB, ...adjustmentsC];
   while (pairs.length < 7 && index <= 100) {
     const color = remaining[index];
     const pair = pairUp(color, remaining, pairs);
@@ -85,27 +85,26 @@ export function generateDualColorList(suggestions) {
   return pairs;
 }
 
-const dedupePairs = pairs => pairs.filter((pair, index) => pairs.findIndex(other => other.primary === pair.primary && other.secondary === pair.secondary) === index);
-export const combineDualColorAndSuggestionLists = (suggested, dualColors) => {
+const dedupePairs = (pairs: any) => pairs.filter((pair: any, index: any) => pairs.findIndex((other: any) => other.primary === pair.primary && other.secondary === pair.secondary) === index);
+export const combineDualColorAndSuggestionLists = (suggested: any, dualColors: any) => {
   const rotated = [...suggested.slice(4), ...suggested.slice(0, 4)];
-  const combined = [];
+  const combined: any[] = [];
   const length = Math.min(suggested.length, dualColors.length);
   for (let index = 0; index < length; index += 1) combined.push(dualColors[index], rotated[index]);
   combined.push(...rotated.slice(length), ...dualColors.slice(length));
   return combined;
 };
 
-/**
- * @typedef {Object} AutoColorItem
- * @property {string} [type]
- * @property {string} [id]
- * @property {{color?: unknown, backgroundColor?: unknown, secondaryColor?: unknown, cards?: AutoColorItem[]}} [data]
- */
+type AutoColorItem = {
+  type?: string;
+  id?: string;
+  data?: {color?: unknown, backgroundColor?: unknown, secondaryColor?: unknown, cards?: AutoColorItem[]};
+};
 
-/** @param {AutoColorItem[]} items */
-const visibleDualColors = items => {
-  const pairs = [];
-  const visit = item => {
+
+const visibleDualColors = (items: AutoColorItem[]) => {
+  const pairs: any[] = [];
+  const visit = (item: any) => {
     const data = item?.data || {};
     const primary = item?.type === 'board' || item?.type === 'shortcut' ? data.color : data.backgroundColor;
     if ((item?.type === 'board' || item?.type === 'shortcut'
@@ -121,10 +120,8 @@ const visibleDualColors = items => {
 
 /**
  * Select a Board color from the no-image fallback palettes.
- * @param {{title?: string, locale?: string, createdAt?: string | number, palette?: string[], items?: AutoColorItem[], advance?: boolean}} [options]
- * @returns {{color: string, secondaryColor?: string, autoColorIndex: number}}
- */
-export function selectBoardAutoColor({ title = '', locale = 'en', createdAt, palette, items = [], advance = true } = {}) {
+*/
+export function selectBoardAutoColor({ title = '', locale = 'en', createdAt, palette, items = [], advance = true }: {title?: string, locale?: string, createdAt?: string | number, palette?: string[], items?: AutoColorItem[], advance?: boolean} = {}): {color: string, secondaryColor?: string, autoColorIndex: number} {
   const named = getBoardTitleColor(title || null, resolveLabelLocale(locale));
   if (named) return { color: named, autoColorIndex: colorIndex };
   if (advance) colorIndex = (colorIndex + 1) % COLOR_INDEX_MAX;

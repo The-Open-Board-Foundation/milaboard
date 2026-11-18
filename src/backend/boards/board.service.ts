@@ -10,14 +10,14 @@ import { collectBoardReferenceIds } from '../../shared/domain/boardReferences';
 import { parseBoardBackground } from '../../shared/domain/boardBackground';
 import { getEffectiveBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette';
 
-const parseData = (value) => {
+const parseData = (value: any) => {
   try { return JSON.parse(value); } catch { return {}; }
 };
 
-const getBreadcrumbs = (board, userId) => {
+const getBreadcrumbs = (board: any, userId: any) => {
   const home = db.query("SELECT id FROM boards_v2 WHERE owner_user_id = ? AND kind = 'home'").get(userId);
   if (!home) throw new Error('The owner Home board is missing from the current database.');
-  const crumbs = [{ id: home.id, title: 'Home', color: null, icon: 'home' }];
+  const crumbs = [{ id: home.id, title: 'Home', color: null as any, icon: 'home' }];
   if (board.kind === 'home') return crumbs;
   for (const row of getAncestorRows(board.id, userId)) {
     const data = parseData(row.data);

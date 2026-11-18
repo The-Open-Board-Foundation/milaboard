@@ -4,10 +4,10 @@ import React from 'react';
  * Isolate one item's renderer so malformed saved fields do not blank a view.
  * resetKey should identify only the item's renderable content, not its position.
  */
-export default class ItemRenderBoundary extends React.Component {
+export default class ItemRenderBoundary extends React.Component<any, any> {
   state = { hasError: false, resetKey: this.props.resetKey, resetType: this.props.resetType };
 
-  static getDerivedStateFromProps(props, state) {
+  static getDerivedStateFromProps(props: any, state: any) {
     if (props.resetKey !== state.resetKey || props.resetType !== state.resetType) {
       return { hasError: false, resetKey: props.resetKey, resetType: props.resetType };
     }

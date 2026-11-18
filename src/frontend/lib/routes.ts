@@ -37,12 +37,12 @@ export const getFileItemIdFromPath = () => {
   return itemId && FILE_ITEM_ID_PATTERN.test(itemId) ? itemId : null;
 };
 
-export const getFilePreviewPath = itemId => {
+export const getFilePreviewPath = (itemId: any) => {
   if (typeof itemId !== 'string' || !FILE_ITEM_ID_PATTERN.test(itemId)) return null;
   return `${FILE_PREVIEW_PREFIX}/${encodeURIComponent(itemId)}`;
 };
 
-const slugifyBoardTitle = (title) => {
+const slugifyBoardTitle = (title: any) => {
   const slug = String(title || 'board')
     .trim()
     .toLowerCase()
@@ -51,13 +51,13 @@ const slugifyBoardTitle = (title) => {
   return slug || 'board';
 };
 
-export const getBoardPathForId = (boardId, title, homeBoardId) => (
+export const getBoardPathForId = (boardId: any, title: any, homeBoardId: any) => (
   boardId === 'home'
     ? (homeBoardId ? `/${encodeURIComponent(homeBoardId)}/home` : '/')
     : `/${encodeURIComponent(boardId)}/${slugifyBoardTitle(title)}`
 );
 
-export const getSharedBoardPath = (boardId) => `/shared/${encodeURIComponent(boardId)}`;
+export const getSharedBoardPath = (boardId: any) => `/shared/${encodeURIComponent(boardId)}`;
 
 // The `p` query parameter marks a root-path URL as an invitation link.
 export const getInvitationFromPath = () => {
@@ -76,7 +76,7 @@ export const getSharedBoardIdFromPath = () => {
   return match ? safeDecode(match[1]) : null;
 };
 
-const safeDecode = (value) => {
+const safeDecode = (value: any) => {
   try {
     return decodeURIComponent(value);
   } catch {

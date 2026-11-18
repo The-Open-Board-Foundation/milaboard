@@ -34,9 +34,9 @@ function BoardNodeMenu({
   onFindOriginalBoard, onDelete, onRename, onGroupIntoColumn, onToggleLock, onSendToFront,
   onSendToBack, onCreateShortcut, selectionHasUnsorted, canPasteStyles, onPasteStyles,
   templateMenuActive, canChangeBoardTemplate, getBoardTemplateState, onSetBoardTemplate
-}) {
+}: any) {
   const data = contextItem.data || {};
-  const [templateState, setTemplateState] = useState(null);
+  const [templateState, setTemplateState] = useState<any>(null);
 
   useEffect(() => {
     let current = true;
@@ -91,7 +91,7 @@ function BoardNodeMenu({
   );
 }
 
-function TypeConversionRow({ item, onConvert }) {
+function TypeConversionRow({ item, onConvert }: any) {
   if (!['note', 'document'].includes(item?.type) || !onConvert) return null;
   return <ContextMenuRow onClick={() => onConvert(item)}>{item.type === 'note' ? 'Convert to Document' : 'Convert to Note'}</ContextMenuRow>;
 }
@@ -105,7 +105,7 @@ export default function BoardContextMenu({
   onCopyBoardLink, onFindOriginalBoard, boardReferenceAvailable = false, onDownloadFile, onCopyFileLink, onCopyLinkAddress,
   onConvertNoteOrDocument, canPaste = false, onPaste, canPasteStyles = false, onPasteStyles,
   canChangeBoardTemplate = false, getBoardTemplateState, onSetBoardTemplate
-}) {
+}: any) {
   const menuRef = useRef(null);
   usePopupPosition({ popupRef: menuRef, x: contextMenu.x, y: contextMenu.y });
   const isBoardItemMenu = Boolean(contextMenu.itemId && (contextItem?.type === 'board' || contextItem?.type === 'shortcut'));
@@ -119,7 +119,7 @@ export default function BoardContextMenu({
     focusFirstMenuControl(menuRef.current);
   }, []);
 
-  const handleMenuKeyDown = (event) => handleContextMenuKeyDown(event, menuRef.current, { onClose });
+  const handleMenuKeyDown = (event: any) => handleContextMenuKeyDown(event, menuRef.current, { onClose });
 
   return (
     <>
@@ -129,7 +129,7 @@ export default function BoardContextMenu({
           <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} />
         ) : isMultiSelectionMenu ? (
           <SelectionContextMenu onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
-            canPaste={canPaste && selectedItems.every(item => item.type === 'column')} onPaste={onPaste}
+            canPaste={canPaste && selectedItems.every((item: any) => item.type === 'column')} onPaste={onPaste}
             canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} selectionCanGroup={selectionCanGroup}
             selectionCanConnectWithLines={selectionCanConnectWithLines} onConnectWithLines={onConnectWithLines}
             onGroupIntoColumn={onGroupIntoColumn} selectionAllLocked={selectionAllLocked} onToggleLock={onToggleLock}

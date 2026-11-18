@@ -5,19 +5,19 @@ import { currentUtcTimestamp } from '../database/timestamp';
 import { getRandomStoredBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette';
 import { createSession } from './session.service';
 
-export const getIdentityForSubject = (provider, subject) => db.query(
+export const getIdentityForSubject = (provider: any, subject: any) => db.query(
   'SELECT user_id FROM auth_identities WHERE provider = ? AND subject = ? LIMIT 1'
 ).get(provider, subject);
 
-export const isIdentityLinked = (userId, provider) => Boolean(db.query(
+export const isIdentityLinked = (userId: any, provider: any) => Boolean(db.query(
   'SELECT 1 FROM auth_identities WHERE provider = ? AND user_id = ? LIMIT 1'
 ).get(provider, userId));
 
-export const isIdentityUserLocked = userId => Boolean(db.query(
+export const isIdentityUserLocked = (userId: any) => Boolean(db.query(
   'SELECT 1 FROM account_security_locks WHERE user_id = ? LIMIT 1'
 ).get(userId));
 
-export const loginWithIdentity = db.transaction(({ provider, identity, passwordHash, registrationAllowed }) => {
+export const loginWithIdentity = db.transaction(({ provider, identity, passwordHash, registrationAllowed }: any) => {
   const mapped = db.query(`SELECT u.id, u.email, u.first_name, u.last_name, u.settings_json,
       (SELECT id FROM boards_v2 h WHERE h.owner_user_id = u.id AND h.kind = 'home') AS home_board_id
     FROM auth_identities i JOIN users u ON u.id = i.user_id
@@ -48,7 +48,7 @@ export const loginWithIdentity = db.transaction(({ provider, identity, passwordH
   return { kind: 'login', user, session: createSession(userId), created: true };
 }).immediate;
 
-export const attachIdentity = db.transaction(({ userId, provider, subject, now, sessionHash = null, credentialHash = null }) => {
+export const attachIdentity = db.transaction(({ userId, provider, subject, now, sessionHash = null, credentialHash = null }: any) => {
   if (sessionHash || credentialHash) {
     const account = db.query('SELECT password_hash FROM users WHERE id = ?').get(userId);
     const session = db.query(`SELECT 1 FROM sessions s WHERE s.id = ? AND s.user_id = ?

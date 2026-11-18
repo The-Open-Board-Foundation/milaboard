@@ -16,15 +16,15 @@ import { useLinkLabelContext } from '../../features/labels/LabelContext';
 import { createColumnSearchMatcher } from '../../features/labels/labelSearch';
 import AttachedComments from '../../features/comments/AttachedComments';
 
-const EMPTY_CARDS = [];
-const isReferenceControlTarget = (target) => target instanceof Element
+const EMPTY_CARDS: any[] = [];
+const isReferenceControlTarget = (target: any) => target instanceof Element
   && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
 
-export const ColumnCard = ({ item, ctx }) => {
+export const ColumnCard = ({ item, ctx }: any) => {
   const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
   const { editingCardId, setEditingItem } = ctx;
   const { searchContext: providerSearchContext, labels: providerLabels, canvasSearchFormulaValues } = useLinkLabelContext();
-  const columnRootRef = useRef(null);
+  const columnRootRef = useRef<any>(null);
   const cards = Array.isArray(item.data.cards) ? item.data.cards : EMPTY_CARDS;
   const searchContext = ctx.isPreview || ctx.isTrashPreview ? null : providerSearchContext;
   const searchLabelId = searchContext?.labelId;
@@ -42,8 +42,8 @@ export const ColumnCard = ({ item, ctx }) => {
   const isCollapsed = hasDirectSearchMatch
     ? false
     : ctx.columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true;
-  const visibleCards = ctx.presentationHideComments ? cards.filter(card => card?.type !== 'comment') : cards;
-  const activeEditingCardId = !isCollapsed && editingCardId && cards.some(card => card.id === editingCardId)
+  const visibleCards = ctx.presentationHideComments ? cards.filter((card: any) => card?.type !== 'comment') : cards;
+  const activeEditingCardId = !isCollapsed && editingCardId && cards.some((card: any) => card.id === editingCardId)
     ? editingCardId
     : null;
   const displayItem = isCollapsed === (item.data.collapsed === true)
@@ -55,8 +55,8 @@ export const ColumnCard = ({ item, ctx }) => {
   const beginPresentationClick = usePresentationClick({
     enabled: ctx.presentationActive && ctx.presentationFocusEnabled,
     containerId: item.id,
-    onFocus: (cardId, containerId, event) => {
-      const currentCard = cards.find(card => card.id === cardId);
+    onFocus: (cardId: any, containerId: any, event: any) => {
+      const currentCard = cards.find((card: any) => card.id === cardId);
       if (currentCard) ctx.onFocusPresentationItem?.(currentCard, containerId, event);
     }
   });
@@ -66,13 +66,13 @@ export const ColumnCard = ({ item, ctx }) => {
   useEffect(() => {
     if (isCollapsed && editingCardId) setEditingItem?.(null);
   }, [editingCardId, isCollapsed, setEditingItem]);
-  const updateCards = (transformCards) => updateItemData(item.id, (prevData) => {
+  const updateCards = (transformCards: any) => updateItemData(item.id, (prevData: any) => {
     const previousCards = Array.isArray(prevData.cards) ? prevData.cards : EMPTY_CARDS;
     const nextCards = transformCards(previousCards);
     return nextCards === previousCards ? prevData : { ...prevData, cards: nextCards };
   });
 
-  const handleEmptyBodyDoubleClick = (event) => {
+  const handleEmptyBodyDoubleClick = (event: any) => {
     // Keep the board-surface handler from creating a note behind this column,
     // even when this target is not eligible for nested-note creation.
     event.stopPropagation();
@@ -90,12 +90,12 @@ export const ColumnCard = ({ item, ctx }) => {
       type: 'note',
       data: { ...noteTool.getInitialData(), createdAt: Date.now() }
     };
-    updateCards((currentCards) => [...currentCards, card]);
+    updateCards((currentCards: any) => [...currentCards, card]);
     setNestedSelection?.({ columnId: item.id, cardId: id });
     setEditingItem?.(noteTool.editOnCreate ? id : null);
   };
 
-  const renderCardContent = (card) => {
+  const renderCardContent = (card: any) => {
     const type = card.type || 'note';
 
     // Column cards use the same tools as canvas items. The adapter keeps their
@@ -146,10 +146,10 @@ export const ColumnCard = ({ item, ctx }) => {
       childCount: ctx.isPreview ? ctx.childCounts?.[card.id] ?? null : ctx.childCounts?.[card.id] ?? EMPTY_CONTENT_COUNTS,
       onBoardReferenceGesture: ctx.isPreview ? undefined : ctx.onBoardReferenceGesture,
       drawingMode: ctx.drawingMode,
-      setEditing: (editing) => { if (!readOnly) setEditingItem?.(editing ? card.id : null); },
-      updateItemData: readOnly ? () => {} : (_id, nextData) => updateCards((currentCards) => {
+      setEditing: (editing: any) => { if (!readOnly) setEditingItem?.(editing ? card.id : null); },
+      updateItemData: readOnly ? () => {} : (_id: any, nextData: any) => updateCards((currentCards: any) => {
         let changed = false;
-        const nextCards = currentCards.map((current) => {
+        const nextCards = currentCards.map((current: any) => {
           if (current.id !== card.id) return current;
           const resolvedData = typeof nextData === 'function'
             ? nextData(current.data || {})
@@ -170,12 +170,12 @@ export const ColumnCard = ({ item, ctx }) => {
       onDelete: readOnly ? undefined : () => {
         if (activeEditingCardId === card.id) setEditingItem?.(null);
         setNestedSelection?.(null);
-        updateCards((currentCards) => currentCards.filter((current) => current.id !== card.id));
+        updateCards((currentCards: any) => currentCards.filter((current: any) => current.id !== card.id));
       },
-      onCardDragStart: readOnly ? undefined : (event, sourceItem, draggedPart) => sourceItem === item
+      onCardDragStart: readOnly ? undefined : (event: any, sourceItem: any, draggedPart: any) => sourceItem === item
         ? onCardDragStart?.(event, item, draggedPart)
         : onCardDragStart?.(event, item, sourceItem, draggedPart),
-      onLinkStart: readOnly || ctx.isUnsorted || !ctx.onLinkStart ? undefined : event => {
+      onLinkStart: readOnly || ctx.isUnsorted || !ctx.onLinkStart ? undefined : (event: any) => {
         const cardNode = event.currentTarget.closest('[data-column-card-id]');
         const boardNode = ctx.boardRef?.current;
         if (!cardNode || !boardNode) return;
@@ -187,7 +187,7 @@ export const ColumnCard = ({ item, ctx }) => {
           y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale,
           connectionDimensions: { width: cardRect.width / scale, height: cardRect.height / scale } });
       },
-      setDrawingMode: (mode) => {
+      setDrawingMode: (mode: any) => {
         if (readOnly) return;
         if (!mode) return ctx.setDrawingMode?.(mode);
         const boardElement = ctx.boardRef?.current;
@@ -208,9 +208,9 @@ export const ColumnCard = ({ item, ctx }) => {
             origin,
             size: { width: cardRect.width / scale, height: cardRect.height / scale }
           }),
-          strokes: (mode.strokes || []).map(stroke => ({
+          strokes: (mode.strokes || []).map((stroke: any) => ({
             ...stroke,
-            points: stroke.points.map(point => ({ ...point, x: point.x + origin.x, y: point.y + origin.y }))
+            points: stroke.points.map((point: any) => ({ ...point, x: point.x + origin.x, y: point.y + origin.y }))
           })) });
       }
     };
@@ -258,7 +258,7 @@ export const ColumnCard = ({ item, ctx }) => {
   };
 
   if (ctx.presentationFocusCardId) {
-    const focusCard = cards.find(card => card.id === ctx.presentationFocusCardId);
+    const focusCard = cards.find((card: any) => card.id === ctx.presentationFocusCardId);
     if (!focusCard || (ctx.presentationHideComments && focusCard.type === 'comment')) return null;
     return <div className="relative">{renderCardContent(focusCard)}</div>;
   }
@@ -312,7 +312,7 @@ export const ColumnCard = ({ item, ctx }) => {
             multiline
             className="mila-column-header-title-input bg-transparent outline-none select-text text-center"
             style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}
-            onCommit={title => updateItemData(item.id, data => ({ ...data, title }))}
+            onCommit={title => updateItemData(item.id, (data: any) => ({ ...data, title }))}
             onFinish={() => setEditing(false)}
           />
         ) : (
@@ -347,7 +347,7 @@ export const ColumnCard = ({ item, ctx }) => {
               </div>
             </>
           )}
-          {visibleCards.map(card => {
+          {visibleCards.map((card: any) => {
             const isSearchMatch = ctx.searchContext?.section === 'unsorted'
               && ctx.searchContext.containerId === item.id
               && ctx.searchContext.itemId === card.id;
@@ -374,7 +374,7 @@ export const ColumnCard = ({ item, ctx }) => {
                 if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
               }}
               onContextMenu={(e) => onShowCardContextMenu?.(e, item, card, () => {
-                if (readOnly || isCollapsed || !cards.some((current) => current.id === card.id)) return;
+                if (readOnly || isCollapsed || !cards.some((current: any) => current.id === card.id)) return;
                 setNestedSelection?.({ columnId: item.id, cardId: card.id });
                 setEditingItem?.(card.id);
               })}
@@ -392,7 +392,7 @@ export const ColumnCard = ({ item, ctx }) => {
 
       {/* Width Resize Grabber (height is content-driven) */}
       {!readOnly && !isEditing && !ctx.isUnsorted && onResizeStart && (
-        <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e) => onResizeStart(e, item)} />
+        <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e: any) => onResizeStart(e, item)} />
       )}
     </div>
   );
@@ -408,11 +408,11 @@ export class ColumnTool extends BoardTool {
     return createColumnData();
   }
 
-  onDoubleClick(item, ctx) {
+  onDoubleClick(item: any, ctx: any) {
     ctx.setEditing(true);
   }
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     return <ColumnCard item={item} ctx={ctx} />;
   }
 }

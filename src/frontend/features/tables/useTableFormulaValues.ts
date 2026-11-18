@@ -3,9 +3,9 @@ import { getNoteText } from '../../../shared/domain/noteContent';
 import { validateTableContent } from '../../../shared/domain/tableContent';
 import { createTableFormulaClient } from './tableFormulaClient';
 
-const formulaPresence = data => {
+const formulaPresence = (data: any) => {
   if (!Array.isArray(data?.rows) || !Array.isArray(data?.columns)) return false;
-  return data.rows.some(row => data.columns.some(column => {
+  return data.rows.some((row: any) => data.columns.some((column: any) => {
     if (typeof row?.id !== 'string' || typeof column?.id !== 'string') return false;
     const cell = data.cells?.[row?.id]?.[column?.id];
     return cell?.type !== 'text' && (cell?.content ? getNoteText({ content: cell.content }) : '').startsWith('=');
@@ -13,7 +13,7 @@ const formulaPresence = data => {
 };
 
 /** Calculate formula values for read-only and editable table renderers. */
-export default function useTableFormulaValues(data, itemId) {
+export default function useTableFormulaValues(data: any, itemId: any) {
   const snapshot = useMemo(() => {
     try { return JSON.stringify(data); } catch { return ''; }
   }, [data]);
@@ -26,9 +26,9 @@ export default function useTableFormulaValues(data, itemId) {
     catch { return () => { current = false; }; }
     if (!formulaPresence(tableSnapshot)) return () => { current = false; };
     const client = createTableFormulaClient();
-    client.calculate(tableSnapshot).then(values => {
+    client.calculate(tableSnapshot).then((values: any) => {
       if (current) setState({ snapshot, values, error: null, pending: false });
-    }).catch(error => {
+    }).catch((error: any) => {
       if (current && error?.code !== 'REQUEST_CANCELLED' && error?.code !== 'CLIENT_DISPOSED') {
         setState({ snapshot, values: Object.create(null), error: error?.message || 'Formula calculation failed.', pending: false });
       }
@@ -39,5 +39,5 @@ export default function useTableFormulaValues(data, itemId) {
       client.dispose();
     };
   }, [data, itemId, snapshot]);
-  return state.snapshot === snapshot ? state : { snapshot, values: Object.create(null), error: null, pending: formulaPresence(data) };
+  return state.snapshot === snapshot ? state : { snapshot, values: Object.create(null), error: null as any, pending: formulaPresence(data) };
 }

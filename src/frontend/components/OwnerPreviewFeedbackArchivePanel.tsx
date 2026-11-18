@@ -7,21 +7,21 @@ import { parseOwnerPreviewFeedbackRaw } from '../features/public-sharing/ownerPr
 import { parseOwnerPreviewEditRaw } from '../features/public-sharing/ownerPreviewEditRecovery';
 
 const MAX_INSPECTION_CHARS = 100_000;
-const SUPPORTED_KINDS = new Set(['comment', 'draw', 'reply', 'reaction', 'edit']);
+const SUPPORTED_KINDS = new Set<any>(['comment', 'draw', 'reply', 'reaction', 'edit']);
 
-const archiveActorFromKey = record => {
+const archiveActorFromKey = (record: any) => {
   try {
     const identity = JSON.parse(record?.id);
     return Array.isArray(identity) && identity.length === 3
-      && identity.every(part => typeof part === 'string') ? identity[0] : null;
+      && identity.every((part): boolean => typeof part === 'string') ? identity[0] : null;
   } catch { return null; }
 };
 
-const exactRowKey = record => `${record?.id || 'unknown'}:${record?.runtimeId || ''}:${record?.generation || 0}`;
-const recordDate = value => Number.isFinite(Date.parse(value || '')) ? new Date(value).toLocaleString() : 'Unknown date';
-const safeFilePart = value => String(value || 'record').replace(/[^0-9A-Za-z_-]/g, '_').slice(0, 64) || 'record';
+const exactRowKey = (record: any) => `${record?.id || 'unknown'}:${record?.runtimeId || ''}:${record?.generation || 0}`;
+const recordDate = (value: any) => Number.isFinite(Date.parse(value || '')) ? new Date(value).toLocaleString() : 'Unknown date';
+const safeFilePart = (value: any) => String(value || 'record').replace(/[^0-9A-Za-z_-]/g, '_').slice(0, 64) || 'record';
 
-const parseArchive = (record, actorId) => {
+const parseArchive = (record: any, actorId: any) => {
   if (record.kind === 'edit') {
     return parseOwnerPreviewEditRaw(record.raw, actorId, record.rootId, record.boardId,
       record.threadId, record.messageId, record.scopeId || null);
@@ -30,7 +30,7 @@ const parseArchive = (record, actorId) => {
     record.kind, record.scopeId ?? null);
 };
 
-const archiveStatus = (record, parsed) => {
+const archiveStatus = (record: any, parsed: any) => {
   if (record.invalid || parsed?.invalid) return record.error || parsed?.error || 'The stored record is not valid.';
   if (!parsed.request) return 'Draft only. No exact request is stored.';
   if (parsed.outcomeUnknown === true) return 'The server result is unknown. Keep this request for inspection. Do not reapply it.';
@@ -38,7 +38,7 @@ const archiveStatus = (record, parsed) => {
   return 'An exact request is pending. It may already have reached the server.';
 };
 
-const downloadArchive = record => {
+const downloadArchive = (record: any) => {
   if (typeof record?.raw !== 'string') return false;
   const timestamp = Number.isFinite(Date.parse(record.updatedAt || ''))
     ? new Date(record.updatedAt).toISOString().replace(/[:.]/g, '-') : 'unknown-date';
@@ -52,17 +52,17 @@ const downloadArchive = record => {
   return true;
 };
 
-const copyArchive = async raw => {
+const copyArchive = async (raw: any) => {
   if (typeof raw !== 'string' || !navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable. Download the archive instead.');
   await navigator.clipboard.writeText(raw);
 };
 
-export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', revision = 0 }) {
+export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', revision = 0 }: any) {
   const actorId = previewActorId;
   const actorRef = useRef(actorId);
   const requestGenerationRef = useRef(0);
-  const [archiveState, setArchiveState] = useState({ actorId: '', records: [], loading: false, error: '' });
-  const [reviewedRows, setReviewedRows] = useState(() => new Set());
+  const [archiveState, setArchiveState] = useState<any>({ actorId: '', records: [], loading: false, error: '' });
+  const [reviewedRows, setReviewedRows] = useState(() => new Set<any>());
   const [busyRow, setBusyRow] = useState('');
   const [message, setMessage] = useState('');
 
@@ -89,7 +89,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
   }, [loadArchives, revision]);
 
   useEffect(() => {
-    const handleArchiveChange = event => {
+    const handleArchiveChange = (event: any) => {
       if (event?.detail?.actorId === actorId) void loadArchives();
     };
     window.addEventListener('milaboard:owner-preview-feedback-archive-change', handleArchiveChange);
@@ -100,14 +100,14 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
   const loadError = archiveState.actorId === actorId ? archiveState.error : '';
   const loading = Boolean(actorId && archiveState.actorId !== actorId);
 
-  const setReviewed = (key, reviewed) => setReviewedRows(current => {
-    const next = new Set(current);
+  const setReviewed = (key: any, reviewed: any) => setReviewedRows(current => {
+    const next = new Set<any>(current);
     if (reviewed) next.add(key);
     else next.delete(key);
     return next;
   });
 
-  const handleDelete = async record => {
+  const handleDelete = async (record: any) => {
     const key = exactRowKey(record);
     if (actorRef.current !== actorId || record.actorId !== actorId || archiveActorFromKey(record) !== actorId
         || !reviewedRows.has(key) || busyRow) return;
@@ -129,10 +129,10 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
         await loadArchives();
         return;
       }
-      setArchiveState(current => current.actorId !== actorId ? current : {
-        ...current, records: current.records.filter(candidate => exactRowKey(candidate) !== key)
+      setArchiveState((current: any) => current.actorId !== actorId ? current : {
+        ...current, records: current.records.filter((candidate: any) => exactRowKey(candidate) !== key)
       });
-      setReviewedRows(current => { const next = new Set(current); next.delete(key); return next; });
+      setReviewedRows(current => { const next = new Set<any>(current); next.delete(key); return next; });
       setMessage('The reviewed archive record was deleted.');
     } catch {
       if (actorRef.current === actorId) setMessage('This archive could not be deleted. It was left unchanged.');
@@ -141,7 +141,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
     }
   };
 
-  const matchingRecords = records.filter(record => (
+  const matchingRecords = records.filter((record: any) => (
     record?.actorId === actorId && archiveActorFromKey(record) === actorId
   ));
   const unsafeRecordCount = records.length - matchingRecords.length;
@@ -151,7 +151,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
     <section aria-label="Owner Preview feedback archives" className="mx-4 mt-2 rounded border border-amber-400/30 bg-amber-950/90 px-4 py-3 text-sm text-amber-100 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="min-w-0 flex-1 font-semibold">Owner Preview feedback archives</h2>
-        <button type="button" onClick={() => { setMessage(''); setReviewedRows(new Set()); void loadArchives(); }} disabled={loading || Boolean(busyRow)}
+        <button type="button" onClick={() => { setMessage(''); setReviewedRows(new Set<any>()); void loadArchives(); }} disabled={loading || Boolean(busyRow)}
           className="rounded px-2 py-1 text-xs font-medium underline underline-offset-2 disabled:opacity-50">Refresh</button>
       </div>
       <p className="mt-1 text-xs">These are browser copies of Preview comments, drawings, replies, reactions, and message edits. Nothing is sent or restored by inspecting a copy. A pending or unknown-result exact request may be needed to retry safely.</p>
@@ -162,7 +162,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
       {!loading && !loadError && records.length === 0 && <p className="mt-2 text-xs">No Owner Preview feedback archives were found.</p>}
       {matchingRecords.length > 0 && (
         <ul className="mt-3 space-y-3">
-          {matchingRecords.map(record => {
+          {matchingRecords.map((record: any) => {
             const key = exactRowKey(record);
             const parsed = typeof record.raw === 'string' ? parseArchive(record, actorId) : { invalid: true, error: 'Archive data is missing.' };
             const valid = !record.invalid && !parsed.invalid;

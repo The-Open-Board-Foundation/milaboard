@@ -25,9 +25,9 @@ export default function NestedCardContextMenu({
   canChangeBoardTemplate,
   getBoardTemplateState,
   onSetBoardTemplate
-}) {
+}: any) {
   const isBoardReference = item?.type === 'board' || item?.type === 'shortcut';
-  const [templateState, setTemplateState] = useState(null);
+  const [templateState, setTemplateState] = useState<any>(null);
   useEffect(() => {
     let current = true;
     if (!templateMenuActive || !canChangeBoardTemplate || item?.type !== 'board'

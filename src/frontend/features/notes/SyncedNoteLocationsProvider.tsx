@@ -4,29 +4,29 @@ import { api } from '../../lib/api';
 import { SyncedNoteLocationsContext } from './SyncedNoteLocationsContext';
 import SyncedNoteLocationsPopup from './SyncedNoteLocationsPopup';
 
-const findLiveNote = (items, noteId) => {
+const findLiveNote = (items: any, noteId: any) => {
   for (const item of items || []) {
     if ((item?.type === 'note' || item?.type === 'document') && item.id === noteId) return item;
     if (item?.type === 'column' && Array.isArray(item.data?.cards)) {
-      const card = item.data.cards.find(candidate => (candidate?.type === 'note' || candidate?.type === 'document') && candidate.id === noteId);
+      const card = item.data.cards.find((candidate: any) => (candidate?.type === 'note' || candidate?.type === 'document') && candidate.id === noteId);
       if (card) return card;
     }
   }
   return null;
 };
 
-export function SyncedNoteLocationsProvider({ actorKey, boardId, boardKey, boardLoaded, allItems, openBoard, sharedBoardMode, homeBoardId, children }) {
-  const [active, setActive] = useState(null);
-  const activeRef = useRef(null);
-  const abortRef = useRef(null);
+export function SyncedNoteLocationsProvider({ actorKey, boardId, boardKey, boardLoaded, allItems, openBoard, sharedBoardMode, homeBoardId, children }: any) {
+  const [active, setActive] = useState<any>(null);
+  const activeRef = useRef<any>(null);
+  const abortRef = useRef<any>(null);
   const requestSequenceRef = useRef(0);
-  const currentRef = useRef(null);
+  const currentRef = useRef<any>(null);
   useLayoutEffect(() => {
     currentRef.current = { actorKey, boardId, boardKey, boardLoaded, allItems, openBoard };
   }, [actorKey, allItems, boardId, boardKey, boardLoaded, openBoard]);
 
   const close = useCallback((reason = 'close') => {
-    const current = activeRef.current;
+    const current: any = activeRef.current;
     activeRef.current = null;
     abortRef.current?.abort();
     abortRef.current = null;
@@ -34,8 +34,8 @@ export function SyncedNoteLocationsProvider({ actorKey, boardId, boardKey, board
     if (reason === 'escape' && current?.anchor?.isConnected) current.anchor.focus({ preventScroll: true });
   }, []);
 
-  const isRequestCurrent = useCallback(request => {
-    const current = currentRef.current || {};
+  const isRequestCurrent = useCallback((request: any) => {
+    const current: any = currentRef.current || {};
     const liveNote = findLiveNote(current.allItems, request.noteId);
     const metadata = liveNote?.data?.syncedNote;
     return activeRef.current?.token === request.token
@@ -49,7 +49,7 @@ export function SyncedNoteLocationsProvider({ actorKey, boardId, boardKey, board
       && metadata?.revision === request.revision;
   }, []);
 
-  const toggle = useCallback(async (item, anchor) => {
+  const toggle = useCallback(async (item: any, anchor: any) => {
     const metadata = item?.data?.syncedNote;
     if (!boardLoaded || !actorKey || !boardId || !boardKey
         || typeof metadata?.groupId !== 'string' || !Number.isSafeInteger(metadata.revision)
@@ -57,7 +57,7 @@ export function SyncedNoteLocationsProvider({ actorKey, boardId, boardKey, board
         || findLiveNote(allItems, item.id)?.data?.syncedNote?.revision !== metadata.revision
         || !anchor?.isConnected) return;
 
-    const current = activeRef.current;
+    const current: any = activeRef.current;
     if (current?.noteId === item.id && current.groupId === metadata.groupId
         && current.boardKey === boardKey) {
       close();
@@ -95,9 +95,9 @@ export function SyncedNoteLocationsProvider({ actorKey, boardId, boardKey, board
       };
       activeRef.current = ready;
       setActive(ready);
-    } catch (error) {
+    } catch (error: any) {
       if (error?.name === 'AbortError' || !isRequestCurrent(request)) return;
-      const failed = { ...request, status: 'error', locations: [], hasInaccessibleCopies: false };
+      const failed = { ...request, status: 'error', locations: [] as any, hasInaccessibleCopies: false };
       activeRef.current = failed;
       setActive(failed);
     }
@@ -116,7 +116,7 @@ export function SyncedNoteLocationsProvider({ actorKey, boardId, boardKey, board
     abortRef.current = null;
   }, []);
 
-  const activeNote = active && findLiveNote(allItems, active.noteId);
+  const activeNote: any = active && findLiveNote(allItems, active.noteId);
   const activeMetadata = activeNote?.data?.syncedNote;
   const activeIsCurrent = Boolean(active
     && boardLoaded

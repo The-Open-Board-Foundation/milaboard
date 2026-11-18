@@ -20,11 +20,11 @@ export class NoteTool extends BoardTool {
     };
   }
 
-  onDoubleClick(item, ctx) {
+  onDoubleClick(item: any, ctx: any) {
     ctx.setEditing(true);
   }
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     return <NoteCard item={item} ctx={ctx} />;
   }
 }

@@ -60,22 +60,22 @@ const DEFAULT_APPEARANCE = {
   stylizedHeadings: DEFAULT_SETTINGS.user.stylizedHeadings
 };
 
-const withDefaults = (defaults, source = {}) => (
-  Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => [key, source?.[key] ?? fallback]))
+const withDefaults = (defaults: any, source: Record<string, any> = {}) => (
+  Object.fromEntries(Object.entries<any>(defaults).map(([key, fallback]) => [key, source?.[key] ?? fallback]))
 );
 
-const getInitials = (name) => (
+const getInitials = (name: any) => (
   name
     .trim()
     .split(/\s+/)
     .filter(Boolean)
-    .map((part) => part[0])
+    .map((part: any) => part[0])
     .join('')
     .slice(0, 2)
     .toUpperCase() || '?'
 );
 
-const readProviderLinkCallback = (provider, errorParameter, resultParameter) => {
+const readProviderLinkCallback = (provider: any, errorParameter: any, resultParameter: any) => {
   if (typeof window === 'undefined') return { linked: false, reauth: false, status: '', error: '' };
   const params = new URLSearchParams(window.location.search);
   const result = params.get(resultParameter);
@@ -92,7 +92,7 @@ const readProviderLinkCallback = (provider, errorParameter, resultParameter) => 
   return { linked: false, reauth: false, status: '', error: '' };
 };
 
-const getProviderAuthorizationUrl = (value, hostname, provider, allowDefaultPort = false) => {
+const getProviderAuthorizationUrl = (value: any, hostname: any, provider: any, allowDefaultPort = false) => {
   if (typeof value !== 'string') throw new Error(`The ${provider} sign-in address is invalid.`);
   const url = new URL(value);
   const authority = value.match(/^https:\/\/([^/?#]+)/i)?.[1].toLowerCase();
@@ -104,7 +104,7 @@ const getProviderAuthorizationUrl = (value, hostname, provider, allowDefaultPort
   return url.href;
 };
 
-const startProviderLink = async ({ event, password, setPassword, setError, setStatus, setPending, endpoint, hostname, provider, allowDefaultPort = false }) => {
+const startProviderLink = async ({ event, password, setPassword, setError, setStatus, setPending, endpoint, hostname, provider, allowDefaultPort = false }: any) => {
   event.preventDefault();
   setError('');
   setStatus('');
@@ -118,14 +118,14 @@ const startProviderLink = async ({ event, password, setPassword, setError, setSt
     const authorizationUrl = getProviderAuthorizationUrl(result?.authorizationUrl, hostname, provider, allowDefaultPort);
     setPassword('');
     window.location.assign(authorizationUrl);
-  } catch (error) {
+  } catch (error: any) {
     setPassword('');
     setError(error.message || `Could not start ${provider} account linking.`);
     setPending(false);
   }
 };
 
-const splitName = (name) => {
+const splitName = (name: any) => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length <= 1) {
     return { firstName: parts[0] || '', lastName: '' };
@@ -149,7 +149,7 @@ const sectionStyle = { display: 'grid', gap: uiPx(18) };
 
 // ── Shared building blocks (module scope so React keeps them mounted) ──────
 
-const Toggle = ({ checked, onChange, variant = 'orange', disabled = false, ariaLabel = undefined }) => (
+const Toggle = ({ checked, onChange, variant = 'orange', disabled = false, ariaLabel = undefined }: any) => (
   <button
     type="button"
     disabled={disabled}
@@ -163,9 +163,9 @@ const Toggle = ({ checked, onChange, variant = 'orange', disabled = false, ariaL
   </button>
 );
 
-const ShortcutHint = ({ keys }) => (
+const ShortcutHint = ({ keys }: any) => (
   <div className="flex items-center gap-[calc(4px*var(--mila-ui-scale))]" aria-hidden="true">
-    {keys.map((key, index) => (
+    {keys.map((key: any, index: any) => (
       key === 'or'
         ? <span key={`${key}-${index}`} className="px-[calc(1px*var(--mila-ui-scale))] text-[calc(11px*var(--mila-ui-scale))] text-muted">or</span>
         : (
@@ -180,7 +180,7 @@ const ShortcutHint = ({ keys }) => (
   </div>
 );
 
-const PreferenceRow = ({ title = '', description, checked, onChange, compact = false, disabled = false }) => (
+const PreferenceRow = ({ title = '', description, checked, onChange, compact = false, disabled = false }: any) => (
   <div className={`flex items-start justify-between gap-8 ${compact ? 'min-h-[calc(28px*var(--mila-ui-scale))]' : 'min-h-[calc(53px*var(--mila-ui-scale))]'}`} aria-disabled={disabled} title={disabled ? 'Not available' : undefined}>
     <div className="min-w-0">
       {title && <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">{title}</div>}
@@ -192,7 +192,7 @@ const PreferenceRow = ({ title = '', description, checked, onChange, compact = f
   </div>
 );
 
-const LocalizationSelect = ({ label, value, onChange, options, icon = null, disabled = false }) => {
+const LocalizationSelect = ({ label, value, onChange, options, icon = null, disabled = false }: any) => {
   const id = useId();
   return (
   <div className="mila-settings-localization-row grid items-center" style={{ gridTemplateColumns: `${uiPx(210)} ${uiPx(249)}`, minHeight: uiPx(52) }} aria-disabled={disabled} title={disabled ? 'Not available' : undefined}>
@@ -210,7 +210,7 @@ const LocalizationSelect = ({ label, value, onChange, options, icon = null, disa
         onChange={(event) => onChange(event.target.value)}
         className={`h-[calc(31px*var(--mila-ui-scale))] w-full appearance-none rounded-[calc(3px*var(--mila-ui-scale))] border border-edge bg-input text-[calc(13px*var(--mila-ui-scale))] text-heading outline-none transition-colors hover:border-edge-hover focus:border-edge-focus ${icon ? 'pl-[calc(38px*var(--mila-ui-scale))]' : 'pl-[calc(11px*var(--mila-ui-scale))]'} pr-[calc(34px*var(--mila-ui-scale))]`}
       >
-        {options.map((option) => {
+        {options.map((option: any) => {
           const optionValue = typeof option === 'string' ? option : option.value;
           const optionLabel = typeof option === 'string' ? option : option.label;
           return (
@@ -228,14 +228,14 @@ const LocalizationSelect = ({ label, value, onChange, options, icon = null, disa
   );
 };
 
-const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeNotification, desktopAvailable = false, onDesktopChange = undefined }) => (
+const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeNotification, desktopAvailable = false, onDesktopChange = undefined }: any) => (
   <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', minHeight: uiPx(30) }}>
     <div className="text-[calc(15px*var(--mila-ui-scale))] text-label">{label}{!desktopAvailable && <span className="ml-2 text-xs">Not available</span>}</div>
     <div className="flex justify-center">
       <Toggle
         disabled={!desktopAvailable}
         checked={Boolean(notifications[desktopKey])}
-        onChange={value => desktopAvailable ? onDesktopChange?.(value) : onChangeNotification(desktopKey, value)}
+        onChange={(value: any) => desktopAvailable ? onDesktopChange?.(value) : onChangeNotification(desktopKey, value)}
         variant="desktop"
       />
     </div>
@@ -243,21 +243,21 @@ const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeN
       <Toggle
         disabled
         checked={Boolean(notifications[emailKey])}
-        onChange={(value) => onChangeNotification(emailKey, value)}
+        onChange={(value: any) => onChangeNotification(emailKey, value)}
         variant="green"
       />
     </div>
   </div>
 );
 
-const SettingsRow = ({ label, children }) => (
+const SettingsRow = ({ label, children }: any) => (
   <div className="mila-settings-row text-[calc(14px*var(--mila-ui-scale))]" style={rowStyle}>
     <div className="font-bold text-label">{label}</div>
     <div>{children}</div>
   </div>
 );
 
-const AccountProviderLink = ({ provider, configured, linked, loaded, showForm, password, error, status, pending, onToggle, onPasswordChange, onSubmit }) => {
+const AccountProviderLink = ({ provider, configured, linked, loaded, showForm, password, error, status, pending, onToggle, onPasswordChange, onSubmit }: any) => {
   if (!configured) return null;
   const passwordInputId = `account-link-${provider.toLowerCase()}-password`;
   return <>
@@ -279,14 +279,14 @@ const AccountProviderLink = ({ provider, configured, linked, loaded, showForm, p
 
 const SectionDivider = () => <div className="h-px bg-divider" style={{ margin: `${uiPx(34)} 0 ${uiPx(28)}` }} />;
 
-const EmailFlowInput = (props) => (
+const EmailFlowInput = (props: any) => (
   <input
     {...props}
     className="h-[calc(39px*var(--mila-ui-scale))] w-full rounded-[calc(2px*var(--mila-ui-scale))] border border-edge bg-input px-[calc(15px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] text-heading outline-none placeholder:text-muted focus:border-edge-focus"
   />
 );
 
-const ToolbarTile = ({ item, selected, onToggle }) => {
+const ToolbarTile = ({ item, selected, onToggle }: any) => {
   const Icon = item.icon;
   return (
     <button
@@ -312,7 +312,7 @@ const ToolbarTile = ({ item, selected, onToggle }) => {
   );
 };
 
-const InterfacePreview = ({ selected, onClick, scale = 1, disabled = false, label = 'Interface size' }) => (
+const InterfacePreview = ({ selected, onClick, scale = 1, disabled = false, label = 'Interface size' }: any) => (
   <button
     type="button"
     disabled={disabled}
@@ -348,7 +348,7 @@ const InterfacePreview = ({ selected, onClick, scale = 1, disabled = false, labe
 );
 
 // Fixed light/dark mockups; these hexes intentionally do not follow the theme.
-const ThemePreview = ({ mode, label, selected, onSelect }) => {
+const ThemePreview = ({ mode, label, selected, onSelect }: any) => {
   const isLight = mode === 'light';
   return (
     <button
@@ -399,7 +399,7 @@ const ThemePreview = ({ mode, label, selected, onSelect }) => {
   );
 };
 
-const TOOLBAR_TILE_STYLE = {
+const TOOLBAR_TILE_STYLE: Record<string, any> = {
   board: { iconBg: 'bg-[#5f7cf8]', iconColor: 'text-white' },
   comment: { iconBg: 'bg-[#315fa8]', iconColor: 'text-[#9fc0ff]' },
   audio: { iconBg: 'bg-[#49ad5c]', iconColor: 'text-white' },
@@ -436,7 +436,7 @@ export default function SettingsModal({
   exportDisabled = false,
   exportError = '',
   onDismissExportError
-}) {
+}: any) {
   const [clearConfirmBoardId, setClearConfirmBoardId] = useState(null);
   const savedName = accountName || userSettings?.name || 'Milaboard User';
   const savedNameParts = splitName(savedName);
@@ -479,10 +479,10 @@ export default function SettingsModal({
   const [desktopReminderPermission, setDesktopReminderPermission] = useState(() => (
     typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unsupported'
   ));
-  const fileInputRef = useRef(null);
+  const fileInputRef = useRef<any>(null);
   const activeBoardIdRef = useRef(boardId);
   const activeReadOnlyRef = useRef(isReadOnly);
-  const activeImportRef = useRef(null);
+  const activeImportRef = useRef<any>(null);
   useLayoutEffect(() => {
     activeBoardIdRef.current = boardId;
     activeReadOnlyRef.current = isReadOnly;
@@ -555,24 +555,23 @@ export default function SettingsModal({
   const displayName = savedName;
   const displayEmail = accountEmail || userSettings?.email || 'user@milaboard.com';
 
-  const updateUserSetting = (key, value) => {
-    onSaveUserSettings((current = {}) => {
+  const updateUserSetting = (key: any, value: any) => {
+    onSaveUserSettings((current: Record<string, any> = {}) => {
       const nextValue = typeof value === 'function' ? value(current[key]) : value;
-      /** @type {Record<string, any>} */
-      const updated = { ...current, [key]: nextValue };
+      const updated: any = { ...current, [key]: nextValue };
       if (key === 'name') updated.initials = getInitials(nextValue);
       return updated;
     });
   };
 
-  const updateNotification = (key, value) => {
-    onSaveUserSettings((current = {}) => ({
+  const updateNotification = (key: any, value: any) => {
+    onSaveUserSettings((current: Record<string, any> = {}) => ({
       ...current,
       notifications: { ...withDefaults(DEFAULT_NOTIFICATIONS, current.notifications), [key]: value }
     }));
   };
 
-  const updateReminderDesktop = async enabled => {
+  const updateReminderDesktop = async (enabled: any) => {
     if (!enabled) {
       updateNotification('reminderDesktop', false);
       setDesktopReminderStatus('Task desktop reminders are off.');
@@ -602,7 +601,7 @@ export default function SettingsModal({
     }
   };
 
-  const updateMentionDesktop = async enabled => {
+  const updateMentionDesktop = async (enabled: any) => {
     if (!enabled) {
       updateNotification('mentionDesktop', false);
       setDesktopMentionStatus('Desktop mention alerts are off.');
@@ -632,19 +631,19 @@ export default function SettingsModal({
     }
   };
 
-  const updateLocalization = (key, value) => {
-    onSaveUserSettings((current = {}) => ({
+  const updateLocalization = (key: any, value: any) => {
+    onSaveUserSettings((current: Record<string, any> = {}) => ({
       ...current,
       localization: { ...withDefaults(DEFAULT_LOCALIZATION, current.localization), [key]: value }
     }));
   };
 
-  const updateToolbarItems = (visibleItems) => {
+  const updateToolbarItems = (visibleItems: any) => {
     updateUserSetting('toolbarVisibleItems', visibleItems);
   };
 
-  const toggleToolbarItem = (id) => {
-    updateToolbarItems((savedItems) => {
+  const toggleToolbarItem = (id: any) => {
+    updateToolbarItems((savedItems: any) => {
       const currentItems = Array.isArray(savedItems) ? savedItems : defaultToolbarVisibleItems;
       const isVisible = currentItems.includes(id);
       const next = currentItems.filter((itemId) => itemId !== id);
@@ -652,8 +651,8 @@ export default function SettingsModal({
     });
   };
 
-  const updateCanvasSetting = (key, value) => {
-    onSaveCanvasSettings((current = {}) => ({ ...current, [key]: value }));
+  const updateCanvasSetting = (key: any, value: any) => {
+    onSaveCanvasSettings((current: Record<string, any> = {}) => ({ ...current, [key]: value }));
   };
 
   // ── Name / email flows ────────────────────────────────────────────────────
@@ -675,7 +674,7 @@ export default function SettingsModal({
     try {
       await onUpdateAccount?.({ firstName: nameDraft.firstName.trim(), lastName: nameDraft.lastName.trim() });
       setIsEditingName(false);
-    } catch (error) {
+    } catch (error: any) {
       setEmailFlowError(error.message || 'Could not update your name.');
     }
   };
@@ -685,7 +684,7 @@ export default function SettingsModal({
     setIsEditingName(false);
   };
 
-  const handleNameKeyDown = (event) => {
+  const handleNameKeyDown = (event: any) => {
     if (event.key === 'Enter') saveName();
     if (event.key === 'Escape') cancelNameEdit();
   };
@@ -718,7 +717,7 @@ export default function SettingsModal({
       await api.post('/api/auth/verify-password', { password: passwordDraft });
       setEmailDraft('');
       setEmailFlowStep('email');
-    } catch (error) {
+    } catch (error: any) {
       setEmailFlowError(error.message || 'Could not verify your password.');
     } finally {
       setIsVerifyingPassword(false);
@@ -734,17 +733,17 @@ export default function SettingsModal({
     try {
       await onUpdateAccount?.({ email: nextEmail, currentPassword: passwordDraft });
       cancelEmailFlow();
-    } catch (error) {
+    } catch (error: any) {
       setEmailFlowError(error.message || 'Could not update your email.');
     }
   };
 
-  const handlePasswordKeyDown = (event) => {
+  const handlePasswordKeyDown = (event: any) => {
     if (event.key === 'Enter') verifyPasswordForEmail();
     if (event.key === 'Escape') cancelEmailFlow();
   };
 
-  const handleEmailKeyDown = (event) => {
+  const handleEmailKeyDown = (event: any) => {
     if (event.key === 'Enter') saveEmail();
     if (event.key === 'Escape') cancelEmailFlow();
   };
@@ -789,14 +788,14 @@ export default function SettingsModal({
       setPasswordResetDraft({ current: '', next: '', confirm: '' });
       setPasswordResetSuccess('Your password has been changed.');
       setEmailFlowStep('account');
-    } catch (error) {
+    } catch (error: any) {
       setPasswordResetError(error.message || 'Could not change your password.');
     } finally {
       setIsResettingPassword(false);
     }
   };
 
-  const startGoogleLink = event => startProviderLink({
+  const startGoogleLink = (event: any) => startProviderLink({
     event,
     password: googleLinkPassword,
     setPassword: setGoogleLinkPassword,
@@ -809,7 +808,7 @@ export default function SettingsModal({
     allowDefaultPort: true
   });
 
-  const startAppleLink = event => startProviderLink({
+  const startAppleLink = (event: any) => startProviderLink({
     event,
     password: appleLinkPassword,
     setPassword: setAppleLinkPassword,
@@ -824,7 +823,7 @@ export default function SettingsModal({
   // ── Board backup / restore ────────────────────────────────────────────────
   const handleExportJSON = () => { void onExportJSON?.(); };
 
-  const handleImportJSON = (event) => {
+  const handleImportJSON = (event: any) => {
     const file = event.target.files?.[0];
     const capturedBoardId = boardId;
     if (!file || isReadOnly || !capturedBoardId) return;
@@ -849,7 +848,7 @@ export default function SettingsModal({
         const importedItems = parseBoardBackup(typeof result === 'string' ? result : '');
         setItems?.(cloneBoardItems(importedItems, 0));
         setImportError('');
-      } catch (error) {
+      } catch (error: any) {
         setImportError(error.message || 'Could not read that JSON file.');
       } finally {
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -894,7 +893,7 @@ export default function SettingsModal({
     setDeleteError('');
     try {
       await onDeleteAccount?.({ email: deleteEmail.trim(), currentPassword: deletePassword });
-    } catch (error) {
+    } catch (error: any) {
       setDeleteError(error.message || 'Could not delete your account.');
       setIsDeletingAccount(false);
     }
@@ -910,7 +909,7 @@ export default function SettingsModal({
       <EmailFlowInput
         type="password"
         value={passwordDraft}
-        onChange={(event) => {
+        onChange={(event: any) => {
           setPasswordDraft(event.target.value);
           setEmailFlowError('');
         }}
@@ -947,7 +946,7 @@ export default function SettingsModal({
       <EmailFlowInput
         type="email"
         value={emailDraft}
-        onChange={(event) => {
+        onChange={(event: any) => {
           setEmailDraft(event.target.value);
           setEmailFlowError('');
         }}
@@ -993,7 +992,7 @@ export default function SettingsModal({
               minLength={field.key === 'next' ? 12 : undefined}
               maxLength={128}
               autoFocus={field.autoFocus}
-              value={passwordResetDraft[field.key]}
+              value={(passwordResetDraft as any)[field.key]}
               onChange={(event) => {
                 setPasswordResetDraft((current) => ({ ...current, [field.key]: event.target.value }));
                 setPasswordResetError('');
@@ -1087,7 +1086,7 @@ export default function SettingsModal({
           status={googleLinkStatus}
           pending={isLinkingGoogle}
           onToggle={() => { setShowGoogleLink(value => !value); setGoogleLinkError(''); setGoogleLinkPassword(''); }}
-          onPasswordChange={value => { setGoogleLinkPassword(value); setGoogleLinkError(''); }}
+          onPasswordChange={(value: any) => { setGoogleLinkPassword(value); setGoogleLinkError(''); }}
           onSubmit={startGoogleLink}
         />
         <AccountProviderLink
@@ -1101,7 +1100,7 @@ export default function SettingsModal({
           status={appleLinkStatus}
           pending={isLinkingApple}
           onToggle={() => { setShowAppleLink(value => !value); setAppleLinkError(''); setAppleLinkPassword(''); }}
-          onPasswordChange={value => { setAppleLinkPassword(value); setAppleLinkError(''); }}
+          onPasswordChange={(value: any) => { setAppleLinkPassword(value); setAppleLinkError(''); }}
           onSubmit={startAppleLink}
         />
       </div>
@@ -1271,7 +1270,7 @@ export default function SettingsModal({
             </div>
             <Toggle
               checked={appearance.stylizedHeadings}
-              onChange={(value) => updateUserSetting('stylizedHeadings', value)}
+              onChange={(value: any) => updateUserSetting('stylizedHeadings', value)}
               variant="green"
               ariaLabel="Display headings in the stylized font"
             />
@@ -1295,7 +1294,7 @@ export default function SettingsModal({
                   mode={option.mode}
                   label={option.label}
                   selected={!systemTheme && selectedThemeMode === option.mode}
-                  onSelect={(mode) => onChangeThemeMode?.(mode)}
+                  onSelect={(mode: any) => onChangeThemeMode?.(mode)}
                 />
                 <div className="mt-[calc(8px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] text-muted">{option.label}</div>
               </div>
@@ -1309,7 +1308,7 @@ export default function SettingsModal({
             </div>
             <Toggle
               checked={systemTheme}
-              onChange={(value) => onChangeThemeMode?.(value ? 'system' : selectedThemeMode)}
+              onChange={(value: any) => onChangeThemeMode?.(value ? 'system' : selectedThemeMode)}
               variant="green"
             />
           </div>
@@ -1329,25 +1328,25 @@ export default function SettingsModal({
           title="Prevent cards from overlapping"
           description="Automatically move nearby cards when editing causes a card to grow"
           checked={preferences.preventOverlap}
-          onChange={(value) => updateUserSetting('preventOverlap', value)}
+          onChange={(value: any) => updateUserSetting('preventOverlap', value)}
         />
         <PreferenceRow
           title="Enable 3D effects when dragging"
           description="Disabling will improve performance on older devices"
           checked={preferences.dragEffects3d}
-          onChange={(value) => updateUserSetting('dragEffects3d', value)}
+          onChange={(value: any) => updateUserSetting('dragEffects3d', value)}
         />
         <PreferenceRow
           title="Show grid by default"
           description="Right click on the background to change this setting on an individual board"
           checked={canvasSettings.gridStyle !== 'none'}
-          onChange={(value) => updateCanvasSetting('gridStyle', value ? 'dots' : 'none')}
+          onChange={(value: any) => updateCanvasSetting('gridStyle', value ? 'dots' : 'none')}
         />
         <PreferenceRow
           title="Show template suggestions"
           description="Recommended templates will be shown every time you create a board"
           checked={preferences.templateSuggestions}
-          onChange={(value) => updateUserSetting('templateSuggestions', value)}
+          onChange={(value: any) => updateUserSetting('templateSuggestions', value)}
         />
 
         <div className="pt-[calc(2px*var(--mila-ui-scale))]">
@@ -1356,26 +1355,26 @@ export default function SettingsModal({
             <PreferenceRow
               description='When a note is duplicated, ask "Keep this copy in sync?"'
               checked={preferences.syncDuplicateNotes}
-              onChange={(value) => updateUserSetting('syncDuplicateNotes', value)}
+              onChange={(value: any) => updateUserSetting('syncDuplicateNotes', value)}
               compact
             />
             <PreferenceRow
               description='When a note becomes too long, ask "Convert to a document?"'
               checked={preferences.convertLongNotes}
               disabled
-              onChange={(value) => updateUserSetting('convertLongNotes', value)}
+              onChange={(value: any) => updateUserSetting('convertLongNotes', value)}
               compact
             />
             <PreferenceRow
               description='When you create multiple to-do items, ask "Add a title to this list?"'
               checked={preferences.titleTodoLists}
-              onChange={(value) => updateUserSetting('titleTodoLists', value)}
+              onChange={(value: any) => updateUserSetting('titleTodoLists', value)}
               compact
             />
             <PreferenceRow
               description='When items are checked off a to-do list, ask "Delete completed tasks?"'
               checked={preferences.deleteCompletedTasks}
-              onChange={(value) => updateUserSetting('deleteCompletedTasks', value)}
+              onChange={(value: any) => updateUserSetting('deleteCompletedTasks', value)}
               compact
             />
           </div>
@@ -1385,19 +1384,19 @@ export default function SettingsModal({
           title="Enable ink effect when drawing"
           description="Speed and pressure will affect the line thickness when you draw"
           checked={preferences.inkEffect}
-          onChange={(value) => updateUserSetting('inkEffect', value)}
+          onChange={(value: any) => updateUserSetting('inkEffect', value)}
         />
         <PreferenceRow
           title="Double click/tap to create new notes"
           description="Useful for quickly creating notes on the canvas, in columns etc."
           checked={preferences.doubleClickNotes}
-          onChange={(value) => updateUserSetting('doubleClickNotes', value)}
+          onChange={(value: any) => updateUserSetting('doubleClickNotes', value)}
         />
         <PreferenceRow
           title="Show undo/redo arrows"
           description="A visual alternative to the standard ctrl+Z keyboard shortcut"
           checked={preferences.undoRedoArrows}
-          onChange={(value) => updateUserSetting('undoRedoArrows', value)}
+          onChange={(value: any) => updateUserSetting('undoRedoArrows', value)}
         />
       </div>
     </div>
@@ -1413,14 +1412,14 @@ export default function SettingsModal({
           disabled
           label="Language"
           value={localization.language}
-          onChange={(value) => updateLocalization('language', value)}
+          onChange={(value: any) => updateLocalization('language', value)}
           options={['English', 'Deutsch', 'Français', 'Español']}
           icon={<Globe2 size={18} strokeWidth={1.8} />}
         />
         <LocalizationSelect
           label="Numbers & dates (in tables)"
           value={localization.numbersDates}
-          onChange={(value) => updateLocalization('numbersDates', value)}
+          onChange={(value: any) => updateLocalization('numbersDates', value)}
           options={[
             { value: '', label: `Use browser language ${getBrowserLocale()}` },
             ...NUMBER_DATE_LOCALE_OPTIONS
@@ -1429,7 +1428,7 @@ export default function SettingsModal({
         <LocalizationSelect
           label="Currency"
           value={localization.currency}
-          onChange={(value) => updateLocalization('currency', value)}
+          onChange={(value: any) => updateLocalization('currency', value)}
           options={TABLE_CURRENCY_OPTIONS.map(option => ({
             value: option.value,
             label: `${option.label} ${option.description}`
@@ -1438,7 +1437,7 @@ export default function SettingsModal({
         <LocalizationSelect
           label="Time"
           value={localization.time}
-          onChange={(value) => updateLocalization('time', value)}
+          onChange={(value: any) => updateLocalization('time', value)}
           options={LOCALIZATION_TIME_FORMATS}
         />
       </div>
@@ -1505,7 +1504,7 @@ export default function SettingsModal({
           <Toggle
             disabled
             checked={privacy.saveViewingHistory}
-            onChange={(value) => updateUserSetting('saveViewingHistory', value)}
+            onChange={(value: any) => updateUserSetting('saveViewingHistory', value)}
             variant="green"
           />
         </div>
@@ -1525,10 +1524,10 @@ export default function SettingsModal({
 
       <div style={sectionStyle}>
         <SettingsRow label="Analytics (Not available):">
-          <Toggle disabled checked={privacy.analytics} onChange={(value) => updateUserSetting('analytics', value)} />
+          <Toggle disabled checked={privacy.analytics} onChange={(value: any) => updateUserSetting('analytics', value)} />
         </SettingsRow>
         <SettingsRow label="Discoverable (Not available):">
-          <Toggle disabled checked={privacy.discoverable} onChange={(value) => updateUserSetting('discoverable', value)} />
+          <Toggle disabled checked={privacy.discoverable} onChange={(value: any) => updateUserSetting('discoverable', value)} />
         </SettingsRow>
         <SettingsRow label="Board backup:">
           <div>

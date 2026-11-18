@@ -28,7 +28,7 @@ export const NoteBoardLink = Node.create({
       return isValidNoteBoardLinkAttrs(attrs) ? attrs : false;
     } }];
   },
-  renderHTML({ node }) {
+  renderHTML({ node }: any) {
     const attrs = { boardId: node.attrs.boardId, label: node.attrs.label, href: node.attrs.href };
     if (!isValidNoteBoardLinkAttrs(attrs)) return ['span', { class: 'node-inlineBoardLink', contenteditable: 'false' }, node.attrs.label || 'Board'];
     return ['span', {
@@ -43,7 +43,7 @@ export const NoteBoardLink = Node.create({
       ['path', { d: 'M5.25 3.25v10.5m5.5-10.5v10.5', fill: 'none', stroke: '#c5c6dc', 'stroke-width': '1.2' }]],
     ['span', { class: 'node-inlineBoardLink-title' }, attrs.label]];
   },
-  renderText({ node }) {
+  renderText({ node }: any) {
     return node.attrs.label || 'Board';
   },
   addNodeView() {

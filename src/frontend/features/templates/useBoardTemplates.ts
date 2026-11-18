@@ -6,17 +6,17 @@ const TEMPLATE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 const CUSTOM_TEMPLATE_PREFIX = 'custom:';
 const EMPTY_CUSTOM_TEMPLATES = Object.freeze([]);
 
-const readJsonResponse = async (response, fallbackMessage) => {
+const readJsonResponse = async (response: any, fallbackMessage: any) => {
   let payload;
   try { payload = await response.json(); } catch { payload = null; }
   if (!response.ok) throw new Error(typeof payload?.error === 'string' ? payload.error : fallbackMessage);
   return payload;
 };
 
-const customTemplateId = id => `${CUSTOM_TEMPLATE_PREFIX}${id}`;
-const isCustomTemplateId = id => typeof id === 'string' && id.startsWith(CUSTOM_TEMPLATE_PREFIX);
+const customTemplateId = (id: any) => `${CUSTOM_TEMPLATE_PREFIX}${id}`;
+const isCustomTemplateId = (id: any) => typeof id === 'string' && id.startsWith(CUSTOM_TEMPLATE_PREFIX);
 
-const normalizeCustomTemplates = value => {
+const normalizeCustomTemplates = (value: any) => {
   if (!Array.isArray(value)) return [];
   return value.flatMap(template => {
     if (!template || typeof template !== 'object' || typeof template.id !== 'string' || !TEMPLATE_ID_PATTERN.test(template.id)
@@ -33,10 +33,10 @@ const normalizeCustomTemplates = value => {
   });
 };
 
-const validateSourceRevisions = (value, templateBoardId) => value && typeof value === 'object'
+const validateSourceRevisions = (value: any, templateBoardId: any) => value && typeof value === 'object'
   && !Array.isArray(value) && Object.keys(value).length > 0
   && Object.keys(value).every(id => TEMPLATE_ID_PATTERN.test(id))
-  && Object.values(value).every(revision => Number.isSafeInteger(revision) && revision >= 0)
+  && Object.values<any>(value).every((revision: any) => Number.isSafeInteger(revision) && revision >= 0)
   && Object.hasOwn(value, templateBoardId);
 
 /**
@@ -61,20 +61,20 @@ export function useBoardTemplates({
   liveStateRef,
   setAllItems,
   onMessage
-}) {
+}: any) {
   const visitKey = actorKey && stableBoardId ? `${actorKey}\u0000${boardKey}\u0000${stableBoardId}` : null;
   const [visitState, setVisitState] = useState(() => ({ visitKey, evaluated: false, eligible: false, dismissed: false }));
-  const [selectionState, setSelectionState] = useState(() => ({ visitKey, templateId: null }));
+  const [selectionState, setSelectionState] = useState(() => ({ visitKey, templateId: null as any }));
   const [exampleState, setExampleState] = useState(() => ({ visitKey, keep: false }));
-  const [applyingState, setApplyingState] = useState(null);
+  const [applyingState, setApplyingState] = useState<any>(null);
   const [errorState, setErrorState] = useState({ visitKey, message: '' });
-  const [customState, setCustomState] = useState({ visitKey, templates: EMPTY_CUSTOM_TEMPLATES, loaded: false, error: '' });
+  const [customState, setCustomState] = useState<any>({ visitKey, templates: EMPTY_CUSTOM_TEMPLATES, loaded: false, error: '' });
   const [customPreviewState, setCustomPreviewState] = useState({ visitKey, templateId: null, items: null, attachments: null, attachmentPath: '', loading: false, error: '' });
   const [customRequestAttempt, setCustomRequestAttempt] = useState(0);
   const [previewRequestAttempt, setPreviewRequestAttempt] = useState(0);
-  const applyingRef = useRef(/** @type {symbol | null} */ (null));
+  const applyingRef = useRef((null as symbol | null));
   const currentVisitRef = useRef(visitKey);
-  const applyAbortRef = useRef(null);
+  const applyAbortRef = useRef<any>(null);
 
   useEffect(() => {
     if (currentVisitRef.current === visitKey) return;
@@ -180,7 +180,7 @@ export function useBoardTemplates({
     }]
     : BOARD_TEMPLATE_CATEGORIES,
   [customTemplates, customTemplatesError, customTemplatesLoading]);
-  const selectedCustomTemplate = customTemplates.find(template => template.id === selectedTemplateId) || null;
+  const selectedCustomTemplate: any = customTemplates.find((template: any) => template.id === selectedTemplateId) || null;
 
   useEffect(() => {
     if (!open || !selectedCustomTemplate || !visitKey) return undefined;
@@ -235,9 +235,9 @@ export function useBoardTemplates({
     setErrorState({ visitKey, message: '' });
   }, [visitKey]);
 
-  const selectTemplate = useCallback((templateId) => {
+  const selectTemplate = useCallback((templateId: any) => {
     if (templateId !== null && !BOARD_TEMPLATES.some(template => template.id === templateId)
-        && !customTemplates.some(template => template.id === templateId)) return;
+        && !customTemplates.some((template: any) => template.id === templateId)) return;
     setSelectionState({ visitKey, templateId });
     if (isCustomTemplateId(templateId)) {
       setCustomPreviewState({ visitKey, templateId, items: null, attachments: null, attachmentPath: '', loading: true, error: '' });
@@ -255,7 +255,7 @@ export function useBoardTemplates({
       attachments: null, attachmentPath: '', loading: true, error: '' });
     setPreviewRequestAttempt(current => current + 1);
   }, [selectedCustomTemplate, visitKey]);
-  const setExampleContent = useCallback((keep) => {
+  const setExampleContent = useCallback((keep: any) => {
     setExampleState({ visitKey, keep: keep === true });
   }, [visitKey]);
 
@@ -308,7 +308,7 @@ export function useBoardTemplates({
         if (!isEmptyCurrent()) return false;
         if (manifest?.ownerUserId !== live.ownerUserId
             || !Array.isArray(manifest.sources)
-            || !manifest.sources.some(source => source?.boardId === selectedCustomTemplate.customBoardId)
+            || !manifest.sources.some((source: any) => source?.boardId === selectedCustomTemplate.customBoardId)
             || !validateSourceRevisions(manifest.revisions, selectedCustomTemplate.customBoardId)) {
           throw new Error('The custom template changed. Close the chooser and open it again.');
         }
@@ -329,7 +329,7 @@ export function useBoardTemplates({
 
       let applied = false;
       const createdItems = createBoardTemplateItems(selectedTemplateId, { keepExampleContent });
-      setAllItems(previous => {
+      setAllItems((previous: any) => {
         if (!isCurrent() || !Array.isArray(previous) || previous.length !== 0) return previous;
         applied = true;
         return createdItems;
@@ -348,7 +348,7 @@ export function useBoardTemplates({
         onMessage?.(operationCoordinator.error || 'The template is on this board. Saving will retry when possible.');
       }
       return true;
-    } catch (cause) {
+    } catch (cause: any) {
       if (isCurrent()) {
         setErrorState({ visitKey, message: cause?.message || 'The template could not be applied.' });
       }
@@ -357,7 +357,7 @@ export function useBoardTemplates({
       if (applyAbortRef.current === controller) applyAbortRef.current = null;
       if (applyingRef.current === applyToken) {
         applyingRef.current = null;
-        setApplyingState(current => current === visitKey ? null : current);
+        setApplyingState((current: any) => current === visitKey ? null : current);
       }
     }
   }, [actorKey, boardKey, close, keepExampleContent, liveStateRef, onMessage, open, operationCoordinator, selectedCustomTemplate, selectedTemplateId, setAllItems, stableBoardId, visitKey]);

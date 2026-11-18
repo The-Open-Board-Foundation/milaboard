@@ -17,13 +17,13 @@ import {
 const GESTURE_MIN_ROWS = 2;
 const GESTURE_MIN_COLUMNS = 1;
 
-const requireValidTable = data => {
+const requireValidTable = (data: any) => {
   const error = validateTableContent(data);
   if (error) throw new TypeError(error);
 };
 
 /** Snap a requested width delta to the active grid and clamp it to reachable limits. */
-export const getTableResizedColumnWidth = (currentWidth, requestedDelta, gridSize, maxWidth = TABLE_MAX_COLUMN_WIDTH) => {
+export const getTableResizedColumnWidth = (currentWidth: any, requestedDelta: any, gridSize: any, maxWidth = TABLE_MAX_COLUMN_WIDTH) => {
   if (![currentWidth, requestedDelta, gridSize, maxWidth].every(Number.isFinite)
       || currentWidth < 0 || gridSize < 0 || maxWidth < TABLE_MIN_RESIZE_COLUMN_WIDTH) {
     throw new TypeError('Column resize values are invalid.');
@@ -37,7 +37,7 @@ export const getTableResizedColumnWidth = (currentWidth, requestedDelta, gridSiz
   return Math.max(lower, Math.min(upper, snapped));
 };
 
-const getOccupiedExtent = data => {
+const getOccupiedExtent = (data: any) => {
   let rowCount = 0;
   let columnCount = 0;
   for (let rowIndex = 0; rowIndex < data.rows.length; rowIndex += 1) {
@@ -55,13 +55,13 @@ const getOccupiedExtent = data => {
 };
 
 /** Return the smallest row/column prefix that contains visible or typed cell data. */
-export const getTableOccupiedExtent = data => {
+export const getTableOccupiedExtent = (data: any) => {
   requireValidTable(data);
   return getOccupiedExtent(data);
 };
 
 /** Resize trailing axes only. Existing IDs, formulas, and retained cells stay unchanged. */
-export const resizeTableGrid = (data, requestedRows, requestedColumns) => {
+export const resizeTableGrid = (data: any, requestedRows: any, requestedColumns: any) => {
   requireValidTable(data);
   if (!Number.isSafeInteger(requestedRows) || !Number.isSafeInteger(requestedColumns)) {
     throw new TypeError('Table resize dimensions are invalid.');
@@ -77,20 +77,20 @@ export const resizeTableGrid = (data, requestedRows, requestedColumns) => {
 
   const rows = data.rows.slice(0, Math.min(rowCount, data.rows.length));
   const columns = data.columns.slice(0, Math.min(columnCount, data.columns.length));
-  const rowIds = new Set(rows.map(row => row.id));
-  const columnIds = new Set(columns.map(column => column.id));
-  const cells = {};
-  for (const [rowId, rowCells] of Object.entries(data.cells)) {
+  const rowIds = new Set<any>(rows.map((row: any) => row.id));
+  const columnIds = new Set<any>(columns.map((column: any) => column.id));
+  const cells: Record<string, any> = {};
+  for (const [rowId, rowCells] of Object.entries<any>(data.cells)) {
     if (!rowIds.has(rowId)) continue;
-    const retained = Object.fromEntries(Object.entries(rowCells).filter(([columnId]) => columnIds.has(columnId)));
+    const retained = Object.fromEntries(Object.entries<any>(rowCells).filter(([columnId]) => columnIds.has(columnId)));
     if (Object.keys(retained).length) cells[rowId] = retained;
   }
   const trimmed = { ...data, rows, columns, cells };
   return expandTableToSize(trimmed, rowCount, columnCount, { inheritStyles: true });
 };
 
-const prefixSizes = (entries, fallbackSize, maximumCount) => {
-  const sizes = [];
+const prefixSizes = (entries: any, fallbackSize: any, maximumCount: any) => {
+  const sizes: any[] = [];
   for (let index = 0; index < maximumCount; index += 1) {
     sizes.push(index < entries.length ? entries[index] : fallbackSize);
   }
@@ -100,7 +100,7 @@ const prefixSizes = (entries, fallbackSize, maximumCount) => {
   return prefixes;
 };
 
-const nearestPrefixIndex = (prefixes, minimum, maximum, target) => {
+const nearestPrefixIndex = (prefixes: any, minimum: any, maximum: any, target: any) => {
   let low = minimum;
   let high = maximum + 1;
   while (low < high) {
@@ -119,12 +119,8 @@ const nearestPrefixIndex = (prefixes, minimum, maximum, target) => {
 };
 
 /** Choose the nearest valid grid size for requested outer width and height.
- * @param {object} data Valid table data.
- * @param {number} requestedWidth Requested outer width.
- * @param {number} requestedHeight Requested outer height.
- * @param {{renderedRowHeights?: Map<string, number> | Record<string, number>}} [options]
  */
-export const getTableResizeCounts = (data, requestedWidth, requestedHeight, { renderedRowHeights } = {}) => {
+export const getTableResizeCounts = (data: Record<string, any>, requestedWidth: number, requestedHeight: number, { renderedRowHeights }: any = {}) => {
   requireValidTable(data);
   if (![requestedWidth, requestedHeight].every(Number.isFinite) || requestedWidth < 0 || requestedHeight < 0) {
     throw new TypeError('Requested table size is invalid.');
@@ -134,7 +130,7 @@ export const getTableResizeCounts = (data, requestedWidth, requestedHeight, { re
   const minColumns = Math.max(GESTURE_MIN_COLUMNS, occupied.columnCount);
   const hasMeasuredRowHeights = renderedRowHeights instanceof Map
     || (renderedRowHeights && typeof renderedRowHeights === 'object' && !Array.isArray(renderedRowHeights));
-  const existingRowHeights = data.rows.map(row => {
+  const existingRowHeights = data.rows.map((row: any) => {
     const canonicalMinimum = row.height ?? TABLE_DEFAULT_ROW_HEIGHT;
     if (!hasMeasuredRowHeights) return canonicalMinimum;
     const measured = renderedRowHeights instanceof Map
@@ -143,7 +139,7 @@ export const getTableResizeCounts = (data, requestedWidth, requestedHeight, { re
     return Number.isFinite(measured) && measured >= canonicalMinimum ? measured : canonicalMinimum;
   });
   const rowSizes = prefixSizes(existingRowHeights, TABLE_NEW_ROW_HEIGHT, MAX_TABLE_ROWS);
-  const columnSizes = prefixSizes(data.columns.map(column => column.width), TABLE_NEW_COLUMN_WIDTH, MAX_TABLE_COLUMNS);
+  const columnSizes = prefixSizes(data.columns.map((column: any) => column.width), TABLE_NEW_COLUMN_WIDTH, MAX_TABLE_COLUMNS);
 
   let best = null;
   let bestDistance = Infinity;

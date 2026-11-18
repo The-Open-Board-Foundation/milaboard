@@ -1,5 +1,5 @@
 @import "tailwindcss" source(none);
-@config "../../tailwind.config.js";
+@config "../../tailwind.config.ts";
 @source "../../index.html";
 @source "../../src/**/*.{js,jsx,ts,tsx}";
 
@@ -397,7 +397,7 @@
   --mila-text-secondary: #777;
 
   /* --- Semantic tier ─ generic roles for panels, modals & new UI.
-     Exposed as Tailwind colors (see tailwind.config.js), so components
+     Exposed as Tailwind colors (see tailwind.config.ts), so components
      write e.g. `bg-surface text-label border-edge` and never hardcode
      a theme color. --- */
   --mila-surface: #ffffff;          /* modal / panel background */

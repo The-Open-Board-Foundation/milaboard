@@ -16,4 +16,4 @@ Item ids are globally unique. Coordinates are board-world coordinates. Type-spec
 
 Columns contain coordinate-free card representations in `data.cards`. Arrows refer to top-level item ids or fixed world-space points. Removing or nesting an arrow endpoint removes the now-unrenderable arrow.
 
-Canonical item types live in `src/shared/domain/itemTypes.js`; transformations live in `src/shared/domain/boardItems.js`. UI code should use these operations instead of reimplementing structural rules.
+Canonical item types live in `src/shared/domain/itemTypes.ts`; transformations live in `src/shared/domain/boardItems.ts`. UI code should use these operations instead of reimplementing structural rules.

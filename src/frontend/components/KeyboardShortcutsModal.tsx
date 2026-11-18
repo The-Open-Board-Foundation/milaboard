@@ -119,16 +119,16 @@ const SECTIONS = [
   }
 ];
 
-const getFocusable = (root) => root
+const getFocusable = (root: any) => root
   ? [...root.querySelectorAll('button:not(:disabled), a[href]')].filter(element => element.getClientRects().length > 0)
   : [];
 
-export default function KeyboardShortcutsModal({ onClose }) {
+export default function KeyboardShortcutsModal({ onClose }: any) {
   const dialogRef = useRef(null);
-  const closeButtonRef = useRef(null);
+  const closeButtonRef = useRef<any>(null);
   const scrollRef = useRef(null);
-  const returnFocusRef = useRef(null);
-  const restoreFrameRef = useRef(null);
+  const returnFocusRef = useRef<any>(null);
+  const restoreFrameRef = useRef<any>(null);
   const [activeSection, setActiveSection] = useState(SECTIONS[0].id);
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
 
@@ -150,16 +150,16 @@ export default function KeyboardShortcutsModal({ onClose }) {
     };
   }, []);
 
-  const jumpToSection = (event, id) => {
+  const jumpToSection = (event: any, id: any) => {
     event.preventDefault();
-    const scroll = scrollRef.current;
+    const scroll: any = scrollRef.current;
     const heading = scroll?.querySelector(`#${id}`);
     if (!scroll || !heading) return;
     scroll.scrollTo({ top: scroll.scrollTop + heading.getBoundingClientRect().top - scroll.getBoundingClientRect().top, behavior: 'smooth' });
     setActiveSection(id);
   };
 
-  const handleKeyDown = (event) => {
+  const handleKeyDown = (event: any) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -217,7 +217,7 @@ export default function KeyboardShortcutsModal({ onClose }) {
             ))}
           </nav>
           <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4 max-[600px]:px-3" onScroll={() => {
-            const scroll = scrollRef.current;
+            const scroll: any = scrollRef.current;
             if (!scroll) return;
             if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2) {
               setActiveSection(SECTIONS[SECTIONS.length - 1].id);

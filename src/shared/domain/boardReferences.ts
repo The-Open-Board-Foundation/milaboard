@@ -1,7 +1,7 @@
 // Board cards and shortcuts share one target list across payloads and realtime.
-export const collectBoardReferenceIds = items => {
-  const ids = new Set();
-  const add = item => {
+export const collectBoardReferenceIds = (items: any) => {
+  const ids = new Set<any>();
+  const add = (item: any) => {
     const id = item?.type === 'board' ? item.id : item?.type === 'shortcut' ? item.data?.targetBoardId : null;
     if (typeof id === 'string' && id) ids.add(id);
   };

@@ -6,11 +6,11 @@ export const MAX_ATTACHMENT_ARCHIVE_BYTES = 250 * 1024 * 1024;
 const MAX_ATTACHMENT_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_ARCHIVE_NAME_BYTES = 240;
 
-function utf8Length(value) {
+function utf8Length(value: any) {
   return new TextEncoder().encode(value).byteLength;
 }
 
-function truncateUtf8(value, maxBytes) {
+function truncateUtf8(value: any, maxBytes: any) {
   let output = '';
   let bytes = 0;
   for (const character of value) {
@@ -22,11 +22,11 @@ function truncateUtf8(value, maxBytes) {
   return output;
 }
 
-function checkActive(signal, isCurrent) {
+function checkActive(signal: any, isCurrent: any) {
   if (signal?.aborted || !isCurrent()) throw new DOMException('Export cancelled.', 'AbortError');
 }
 
-function safeArchiveName(value) {
+function safeArchiveName(value: any) {
   const normalized = Array.from(String(value || '').normalize('NFC'), character => {
     const code = character.charCodeAt(0);
     return code < 32 || code === 127 || '<>:"/\\|?*'.includes(character) ? '-' : character;
@@ -42,7 +42,7 @@ function safeArchiveName(value) {
   return `${boundedStem}${safeExtension}`.replace(/[. ]+$/g, '') || 'file';
 }
 
-function uniqueArchiveName(value, used) {
+function uniqueArchiveName(value: any, used: any) {
   const base = safeArchiveName(value);
   const dot = base.lastIndexOf('.');
   const stem = dot > 0 ? base.slice(0, dot) : base;
@@ -59,10 +59,10 @@ function uniqueArchiveName(value, used) {
   return candidate;
 }
 
-async function readBoundedBytes(response, expectedSize, accountBytes, signal, isCurrent) {
+async function readBoundedBytes(response: any, expectedSize: any, accountBytes: any, signal: any, isCurrent: any) {
   if (!response.body?.getReader) throw new Error('The file download cannot be safely bounded.');
   const reader = response.body.getReader();
-  const chunks = [];
+  const chunks: any[] = [];
   let fileBytes = 0;
   try {
     while (true) {
@@ -77,7 +77,7 @@ async function readBoundedBytes(response, expectedSize, accountBytes, signal, is
       }
       chunks.push(value);
     }
-  } catch (error) {
+  } catch (error: any) {
     await reader.cancel().catch(() => {});
     throw error;
   } finally {
@@ -96,9 +96,9 @@ async function readBoundedBytes(response, expectedSize, accountBytes, signal, is
 }
 
 /** Build a flat, byte-preserving archive from files referenced by one board snapshot. */
-export async function createBoardAttachmentArchive({ items, attachments, attachmentPath, signal, isCurrent }) {
+export async function createBoardAttachmentArchive({ items, attachments, attachmentPath, signal, isCurrent }: any) {
   const references = collectAttachmentReferences(items);
-  const unique = new Map();
+  const unique = new Map<any, any>();
   for (const reference of references) {
     if (!unique.has(reference.attachmentId)) unique.set(reference.attachmentId, reference);
   }
@@ -118,9 +118,9 @@ export async function createBoardAttachmentArchive({ items, attachments, attachm
     }
     return { attachment, reference, filename: '' };
   });
-  const usedNames = new Set();
+  const usedNames = new Set<any>();
   for (const entry of entries) entry.filename = uniqueArchiveName(entry.attachment.name, usedNames);
-  const declaredTotal = entries.reduce((total, { attachment }) => total + attachment.size, 0);
+  const declaredTotal = entries.reduce((total, { attachment }: any) => total + attachment.size, 0);
   if (!Number.isSafeInteger(declaredTotal) || declaredTotal > MAX_ATTACHMENT_ARCHIVE_BYTES) {
     throw new Error('The files on this board exceed the 250 MiB archive limit.');
   }
@@ -138,7 +138,7 @@ export async function createBoardAttachmentArchive({ items, attachments, attachm
     checkActive(signal, isCurrent);
     checkActive(downloadController.signal, isCurrent);
   };
-  const accountBytes = byteLength => {
+  const accountBytes = (byteLength: any) => {
     totalBytes += byteLength;
     if (totalBytes > MAX_ATTACHMENT_ARCHIVE_BYTES) {
       throw new Error('The downloaded files exceed the 250 MiB archive limit.');
@@ -173,7 +173,7 @@ export async function createBoardAttachmentArchive({ items, attachments, attachm
     const workers = Array.from({ length: Math.min(4, entries.length) }, downloadOne);
     try {
       await Promise.all(workers);
-    } catch (error) {
+    } catch (error: any) {
       downloadController.abort();
       await Promise.allSettled(workers);
       throw error;

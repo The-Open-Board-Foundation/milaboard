@@ -2,23 +2,23 @@ import { isReservedRouteId } from '../../shared/config/routes';
 
 const BATCH_SIZE = 400;
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const conflict = message => { throw Object.assign(new Error(message), { status: 409 }); };
+const conflict = (message: any) => { throw Object.assign(new Error(message), { status: 409 }); };
 
 // Called only by the explicit column conversion inside the operation transaction.
 // The reserved ID remains a container ID after Undo; it is never reused.
-export const promoteColumnIdentity = (db, ownerUserId, id) => {
+export const promoteColumnIdentity = (db: any, ownerUserId: any, id: any) => {
   const result = db.query(`UPDATE entity_ids SET kind = 'board'
     WHERE id = ? AND owner_user_id = ? AND kind = 'item' AND retired_at IS NULL`).run(id, ownerUserId);
   if (result.changes !== 1) conflict('The column identity is not available for conversion.');
 };
 
-export const listRetiredBoardIds = (db, ownerUserId) => new Set(db.query(
+export const listRetiredBoardIds = (db: any, ownerUserId: any) => new Set<any>(db.query(
   "SELECT id FROM entity_ids WHERE owner_user_id = ? AND kind = 'board' AND retired_at IS NOT NULL"
-).all(ownerUserId).map(row => row.id));
+).all(ownerUserId).map((row: any) => row.id));
 
-const normalizeEntries = entries => {
+const normalizeEntries = (entries: any) => {
   if (!Array.isArray(entries)) conflict('Entity IDs are invalid.');
-  const unique = new Map();
+  const unique = new Map<any, any>();
   for (const entry of entries) {
     if (!entry || typeof entry.id !== 'string' || !ID_PATTERN.test(entry.id)
         || !['board', 'item'].includes(entry.kind)) conflict('Entity IDs are invalid.');
@@ -30,18 +30,18 @@ const normalizeEntries = entries => {
   return [...unique].map(([id, kind]) => ({ id, kind }));
 };
 
-const loadRows = (db, entries) => {
-  const rows = new Map();
+const loadRows = (db: any, entries: any) => {
+  const rows = new Map<any, any>();
   for (let start = 0; start < entries.length; start += BATCH_SIZE) {
     const batch = entries.slice(start, start + BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
     for (const row of db.query(`SELECT id, owner_user_id, kind, retired_at FROM entity_ids WHERE id IN (${placeholders})`)
-      .all(...batch.map(entry => entry.id))) rows.set(row.id, row);
+      .all(...batch.map((entry: any) => entry.id))) rows.set(row.id, row);
   }
   return rows;
 };
 
-export const assertEntityIdsAvailable = (db, entries) => {
+export const assertEntityIdsAvailable = (db: any, entries: any) => {
   const normalized = normalizeEntries(entries);
   if (!normalized.length) return;
   const rows = loadRows(db, normalized);
@@ -49,7 +49,7 @@ export const assertEntityIdsAvailable = (db, entries) => {
   if (rows.size) conflict('An entity ID is already reserved.');
 };
 
-export const assertEntityIdsNotRetired = (db, ownerUserId, entries) => {
+export const assertEntityIdsNotRetired = (db: any, ownerUserId: any, entries: any) => {
   const normalized = normalizeEntries(entries);
   if (!normalized.length) return;
   const rows = loadRows(db, normalized);
@@ -61,9 +61,9 @@ export const assertEntityIdsNotRetired = (db, ownerUserId, entries) => {
   }
 };
 
-export const assertEntityIdsNotRetiredById = (db, ownerUserId, ids) => {
+export const assertEntityIdsNotRetiredById = (db: any, ownerUserId: any, ids: any) => {
   if (!Array.isArray(ids)) conflict('Entity IDs are invalid.');
-  const unique = [...new Set(ids.filter(id => typeof id === 'string' && ID_PATTERN.test(id)))];
+  const unique = [...new Set<any>(ids.filter((id: any) => typeof id === 'string' && ID_PATTERN.test(id)))];
   for (let start = 0; start < unique.length; start += BATCH_SIZE) {
     const batch = unique.slice(start, start + BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
@@ -73,7 +73,7 @@ export const assertEntityIdsNotRetiredById = (db, ownerUserId, ids) => {
   }
 };
 
-export const assertEntityIdsOwned = (db, ownerUserId, entries) => {
+export const assertEntityIdsOwned = (db: any, ownerUserId: any, entries: any) => {
   const normalized = normalizeEntries(entries);
   if (!normalized.length) return;
   const rows = loadRows(db, normalized);
@@ -88,7 +88,7 @@ export const assertEntityIdsOwned = (db, ownerUserId, entries) => {
   }
 };
 
-export const reserveEntityIds = (db, ownerUserId, entries) => {
+export const reserveEntityIds = (db: any, ownerUserId: any, entries: any) => {
   const normalized = normalizeEntries(entries);
   if (!normalized.length) return;
   db.transaction(() => {
@@ -112,7 +112,7 @@ export const reserveEntityIds = (db, ownerUserId, entries) => {
   }).immediate();
 };
 
-export const retireEntityIds = (db, ownerUserId, entries, retiredAt = new Date().toISOString()) => {
+export const retireEntityIds = (db: any, ownerUserId: any, entries: any, retiredAt = new Date().toISOString()) => {
   const normalized = normalizeEntries(entries);
   if (typeof retiredAt !== 'string' || !Number.isFinite(Date.parse(retiredAt))) conflict('The retirement time is invalid.');
   if (!normalized.length) return 0;

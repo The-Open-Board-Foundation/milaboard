@@ -5,19 +5,19 @@ export const MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024;
 const MAX_PROFILE_PHOTO_UPLOADS_PER_USER = 2;
 const MAX_PROFILE_PHOTO_UPLOADS_GLOBAL = 8;
 let activeProfilePhotoUploads = 0;
-const uploadsByUser = new Map();
-const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
+const uploadsByUser = new Map<any, any>();
+const fail = (message: any, status = 400) => { throw Object.assign(new Error(message), { status }); };
 
-const photoMetadata = row => ({
+const photoMetadata = (row: any) => ({
   revision: row?.revision || 0,
   hasPhoto: Boolean(row?.content),
   contentType: row?.content ? row.content_type : null,
   size: row?.content ? row.content.byteLength : 0
 });
 
-const hashBytes = bytes => createHash('sha256').update(bytes).digest('hex');
+const hashBytes = (bytes: any) => createHash('sha256').update(bytes).digest('hex');
 
-const detectProfilePhotoType = bytes => {
+const detectProfilePhotoType = (bytes: any) => {
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
       && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) return 'image/png';
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
@@ -28,7 +28,7 @@ const detectProfilePhotoType = bytes => {
   return null;
 };
 
-export const readProfilePhotoBody = async (request, userId) => {
+export const readProfilePhotoBody = async (request: any, userId: any) => {
   if (!request.body) fail('Profile photo bytes are required.');
   const contentEncoding = request.headers.get('content-encoding');
   if (contentEncoding && contentEncoding.toLowerCase() !== 'identity') fail('Compressed profile photos are not supported.', 415);
@@ -79,7 +79,7 @@ export const readProfilePhotoBody = async (request, userId) => {
   }
 };
 
-export const getProfilePhotoMetadata = userId => {
+export const getProfilePhotoMetadata = (userId: any) => {
   const row = db.query(`SELECT revision, content_type, sha256, length(content) AS size,
     (content IS NOT NULL) AS has_photo FROM user_profile_photos WHERE user_id = ?`).get(userId);
   if (!row) return photoMetadata(null);
@@ -87,13 +87,13 @@ export const getProfilePhotoMetadata = userId => {
     size: row.has_photo ? row.size : 0 };
 };
 
-export const getProfilePhoto = userId => {
+export const getProfilePhoto = (userId: any) => {
   const row = db.query('SELECT content, content_type FROM user_profile_photos WHERE user_id = ?').get(userId);
   if (!row?.content) fail('Profile photo was not found.', 404);
   return { bytes: row.content, contentType: row.content_type };
 };
 
-export const putProfilePhoto = (userId, expectedRevision, { bytes, contentType }, reauthorize) => {
+export const putProfilePhoto = (userId: any, expectedRevision: any, { bytes, contentType }: any, reauthorize: any) => {
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) fail('Profile photo revision is invalid.');
   if (!bytes?.byteLength || bytes.byteLength > MAX_PROFILE_PHOTO_BYTES || detectProfilePhotoType(bytes) !== contentType) fail('Profile photo is invalid.');
   const digest = hashBytes(bytes);
@@ -121,7 +121,7 @@ export const putProfilePhoto = (userId, expectedRevision, { bytes, contentType }
   }).immediate();
 };
 
-export const deleteProfilePhoto = (userId, expectedRevision, reauthorize) => {
+export const deleteProfilePhoto = (userId: any, expectedRevision: any, reauthorize: any) => {
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) fail('Profile photo revision is invalid.');
   return db.transaction(() => {
     if (reauthorize && !reauthorize()) fail('Unauthorized', 401);
@@ -136,7 +136,7 @@ export const deleteProfilePhoto = (userId, expectedRevision, reauthorize) => {
       const revision = row.revision + 1;
       db.query(`UPDATE user_profile_photos SET revision = ?, content = NULL, content_type = NULL, sha256 = NULL, updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ? AND revision = ?`).run(revision, userId, row.revision);
-      return { ok: true, revision, hasPhoto: false, contentType: null, size: 0 };
+      return { ok: true, revision, hasPhoto: false, contentType: null as any, size: 0 };
     }
     if (row.revision === expectedRevision + 1 && !row.has_photo) {
       return { ok: true, revision: row.revision, hasPhoto: false, contentType: null, size: 0 };

@@ -16,12 +16,12 @@ const ACTIVE_UPLOADS_PER_ACTOR = 4;
 const ACTIVE_UPLOADS_GLOBAL = 8;
 const MAX_REFERENCE_BATCH = 400;
 
-const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
-const hasControlCharacter = (value) => [...value].some((character) => {
+const fail = (message: any, status = 400) => { throw Object.assign(new Error(message), { status }); };
+const hasControlCharacter = (value: any) => [...value].some((character) => {
   const code = character.codePointAt(0);
   return code < 32 || code === 127;
 });
-const cleanFilename = (value) => {
+const cleanFilename = (value: any) => {
   if (typeof value !== 'string') fail('A file name is required.');
   const name = value.normalize('NFC');
   if (!name || name === '.' || name === '..' || /[\\/]/.test(name) || hasControlCharacter(name)
@@ -29,29 +29,29 @@ const cleanFilename = (value) => {
   return name;
 };
 
-export const attachmentDisposition = (name) => {
+export const attachmentDisposition = (name: any) => {
   const safe = cleanFilename(name);
   const fallback = safe.replace(/[^A-Za-z0-9._-]/g, '_') || 'attachment';
   const encoded = encodeURIComponent(safe).replace(/['()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 };
 
-const cleanMediaType = (value) => {
+const cleanMediaType = (value: any) => {
   if (typeof value !== 'string' || value.length > 127 || [...value].some((character) => {
-    const code = character.codePointAt(0);
+    const code: any = character.codePointAt(0);
     return code < 32 || code === 127;
   })) return 'application/octet-stream';
   const type = value.split(';', 1)[0].trim().toLowerCase();
   return /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(type) ? type : 'application/octet-stream';
 };
 
-const toIso = (value) => {
+const toIso = (value: any) => {
   if (typeof value !== 'string') return null;
   const date = new Date(`${value.replace(' ', 'T')}Z`);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 };
 
-const dto = (row) => ({
+const dto = (row: any) => ({
   id: row.id,
   name: row.original_name,
   size: row.size_bytes,
@@ -59,20 +59,20 @@ const dto = (row) => ({
   createdAt: toIso(row.created_at)
 });
 
-const requireWritableAccess = (access, actorId) => {
+const requireWritableAccess = (access: any, actorId: any) => {
   if (!access || access.trashed || access.readOnly || !['owner', 'editor'].includes(access.role)) fail('You cannot upload files to this board.', 403);
   if (access.actorId && access.actorId !== actorId) fail('Unauthorized', 401);
   if (typeof access.ownerId !== 'string' || !access.ownerId) fail('Board was not found.', 404);
   return access;
 };
 
-const requireReadableAccess = (access) => {
+const requireReadableAccess = (access: any) => {
   if (!access || !['owner', 'editor', 'viewer'].includes(access.role)) fail('Board was not found.', 404);
   if (typeof access.ownerId !== 'string' || !access.ownerId) fail('Board was not found.', 404);
   return access;
 };
 
-const contentLength = (request) => {
+const contentLength = (request: any) => {
   const raw = request.headers.get('content-length');
   if (raw === null) return null;
   if (!/^(?:0|[1-9]\d*)$/.test(raw)) fail('Invalid Content-Length.');
@@ -82,7 +82,7 @@ const contentLength = (request) => {
   return bytes;
 };
 
-const startReservation = (db, { actorId, boardId, uploadKey, reserveBytes, reauthorize }) => db.transaction(() => {
+const startReservation = (db: any, { actorId, boardId, uploadKey, reserveBytes, reauthorize }: any) => db.transaction(() => {
   const access = requireWritableAccess(reauthorize(actorId, boardId), actorId);
   const board = db.query('SELECT owner_user_id FROM boards_v2 WHERE id = ?').get(boardId);
   if (!board || board.owner_user_id !== access.ownerId) fail('Board was not found.', 404);
@@ -115,7 +115,7 @@ const startReservation = (db, { actorId, boardId, uploadKey, reserveBytes, reaut
   return { existing: null, reservationId, ownerId: board.owner_user_id };
 }).immediate();
 
-export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filename, request, reauthorize }) => {
+export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filename, request, reauthorize }: any) => {
   if (typeof actorId !== 'string' || !actorId || typeof boardId !== 'string' || !boardId) fail('Board was not found.', 404);
   if (typeof uploadKey !== 'string' || !uploadKey || uploadKey.length > MAX_UPLOAD_KEY_LENGTH || hasControlCharacter(uploadKey)) fail('A valid upload key is required.');
   if (typeof reauthorize !== 'function') fail('Upload authorization is required.', 500);
@@ -127,8 +127,8 @@ export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filena
   const reserveBytes = declaredBytes ?? config.maxFileBytes;
   const reservation = startReservation(db, { actorId, boardId, uploadKey, reserveBytes, reauthorize });
   const tempReservationId = reservation.reservationId || randomUUID();
-  let upload;
-  let blobKey;
+  let upload: any;
+  let blobKey: any;
   try {
     upload = await writeUploadStream({ ownerId: reservation.ownerId, request, maxBytes: config.maxFileBytes,
       expectedBytes: declaredBytes, reservationId: tempReservationId });
@@ -140,7 +140,7 @@ export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filena
         fail('Upload key is already used for a different file.', 409);
       }
       await removeBlob(reservation.ownerId, blobKey);
-      const confirmed = db.transaction(() => {
+      const confirmed: any = db.transaction(() => {
         requireWritableAccess(reauthorize(actorId, boardId), actorId);
         const current = db.query('SELECT * FROM attachments WHERE id = ? AND created_by = ? AND upload_key = ?')
           .get(old.id, actorId, uploadKey);
@@ -155,7 +155,7 @@ export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filena
       return { attachment: dto(confirmed), created: false };
     }
 
-    const saved = db.transaction(() => {
+    const saved: any = db.transaction(() => {
       const access = requireWritableAccess(reauthorize(actorId, boardId), actorId);
       const board = db.query('SELECT owner_user_id FROM boards_v2 WHERE id = ?').get(boardId);
       if (!board || board.owner_user_id !== reservation.ownerId || access.ownerId !== reservation.ownerId) fail('Board was not found.', 404);
@@ -167,7 +167,7 @@ export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filena
         .get(reservation.ownerId, Date.now(), reservation.reservationId).bytes;
       if (stored + pending + upload.size > config.fileQuotaBytes) fail('This account has reached its file storage quota.', 413);
       const id = `att_${randomUUID()}`;
-      const inserted = db.query(`INSERT INTO attachments
+      const inserted: any = db.query(`INSERT INTO attachments
         (id, owner_user_id, origin_board_id, created_by, upload_key, blob_key, original_name, size_bytes, media_type, sha256)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id, owner_user_id, origin_board_id, created_by, upload_key, blob_key, original_name, size_bytes, media_type, sha256, created_at, claimed_at`)
@@ -176,7 +176,7 @@ export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filena
       return inserted;
     }).immediate();
     return { attachment: dto(saved), created: true };
-  } catch (error) {
+  } catch (error: any) {
     if (reservation.reservationId) db.query('DELETE FROM attachment_uploads WHERE id = ?').run(reservation.reservationId);
     if (blobKey) await removeBlob(reservation.ownerId, blobKey).catch(() => {});
     if (upload?.path) await discardTempUpload(upload.path);
@@ -184,7 +184,7 @@ export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filena
   }
 };
 
-export const getAttachmentForDownload = async ({ db, actorId, boardId, attachmentId, reauthorize }) => {
+export const getAttachmentForDownload = async ({ db, actorId, boardId, attachmentId, reauthorize }: any) => {
   const access = requireReadableAccess(reauthorize(actorId, boardId));
   const row = db.query(`SELECT a.* FROM attachments a JOIN attachment_refs r ON r.attachment_id = a.id
     WHERE r.board_id = ? AND a.id = ? AND a.owner_user_id = ?`).get(boardId, attachmentId, access.ownerId);
@@ -198,12 +198,12 @@ export const getAttachmentForDownload = async ({ db, actorId, boardId, attachmen
   return { attachment: dto(row), file };
 };
 
-export const assertOwnedAttachmentReferences = (db, ownerId, boardId, refs, items) => {
+export const assertOwnedAttachmentReferences = (db: any, ownerId: any, boardId: any, refs: any, items: any) => {
   if (!Array.isArray(refs) || refs.length > 10000) fail('Invalid file references.');
-  const expected = new Map(collectAttachmentReferences(items).map(ref =>
+  const expected = new Map<any, any>(collectAttachmentReferences(items).map(ref =>
     [`${ref.itemId}\0${ref.containerId || ''}`, ref.attachmentId]));
-  const seen = new Set();
-  const attachmentIds = new Set();
+  const seen = new Set<any>();
+  const attachmentIds = new Set<any>();
   for (const ref of refs) {
     if (!ref || typeof ref.attachmentId !== 'string' || typeof ref.itemId !== 'string'
         || (ref.containerId !== null && ref.containerId !== undefined && typeof ref.containerId !== 'string')) fail('Invalid file reference.');
@@ -217,19 +217,19 @@ export const assertOwnedAttachmentReferences = (db, ownerId, boardId, refs, item
   if (expected.size !== refs.length) fail('File references do not match the saved board items.');
   const board = db.query('SELECT owner_user_id FROM boards_v2 WHERE id = ?').get(boardId);
   if (!board || board.owner_user_id !== ownerId) fail('Board was not found.', 404);
-  const found = new Set();
+  const found = new Set<any>();
   const ids = [...attachmentIds];
   for (let start = 0; start < ids.length; start += MAX_REFERENCE_BATCH) {
     const batch = ids.slice(start, start + MAX_REFERENCE_BATCH);
     const placeholders = batch.map(() => '?').join(',');
     const rows = db.query(`SELECT id FROM attachments WHERE owner_user_id = ? AND id IN (${placeholders})`).all(ownerId, ...batch);
-    rows.forEach((row) => found.add(row.id));
+    rows.forEach((row: any) => found.add(row.id));
   }
   if (found.size !== attachmentIds.size) fail('A file is not available to this board.', 404);
   return true;
 };
 
-export const syncAttachmentReferences = (db, boardId, ownerId, refs, items) => {
+export const syncAttachmentReferences = (db: any, boardId: any, ownerId: any, refs: any, items: any) => {
   assertOwnedAttachmentReferences(db, ownerId, boardId, refs, items);
   db.query('DELETE FROM attachment_refs WHERE board_id = ?').run(boardId);
   for (const ref of refs) {
@@ -237,7 +237,7 @@ export const syncAttachmentReferences = (db, boardId, ownerId, refs, items) => {
       VALUES (?, ?, ?, ?)`).run(boardId, ref.itemId, ref.containerId || null, ref.attachmentId);
   }
   if (refs.length) {
-    const ids = [...new Set(refs.map((ref) => ref.attachmentId))];
+    const ids = [...new Set<any>(refs.map((ref: any) => ref.attachmentId))];
     for (let start = 0; start < ids.length; start += MAX_REFERENCE_BATCH) {
       const batch = ids.slice(start, start + MAX_REFERENCE_BATCH);
       const placeholders = batch.map(() => '?').join(',');
@@ -247,10 +247,10 @@ export const syncAttachmentReferences = (db, boardId, ownerId, refs, items) => {
   }
 };
 
-export const getBoardAttachmentMetadata = (db, boardId, itemIds = null) => {
+export const getBoardAttachmentMetadata = (db: any, boardId: any, itemIds: any = null) => {
   let rows;
   if (Array.isArray(itemIds) && itemIds.length) {
-    const result = [];
+    const result: any[] = [];
     for (let start = 0; start < itemIds.length; start += MAX_REFERENCE_BATCH) {
       const batch = itemIds.slice(start, start + MAX_REFERENCE_BATCH);
       const placeholders = batch.map(() => '?').join(',');
@@ -261,19 +261,19 @@ export const getBoardAttachmentMetadata = (db, boardId, itemIds = null) => {
   } else if (Array.isArray(itemIds) && itemIds.length === 0) rows = [];
   else rows = db.query(`SELECT DISTINCT a.* FROM attachments a JOIN attachment_refs r ON r.attachment_id = a.id
     WHERE r.board_id = ?`).all(boardId);
-  return Object.fromEntries(rows.map((row) => [row.id, dto(row)]));
+  return Object.fromEntries(rows.map((row: any) => [row.id, dto(row)]));
 };
 
 // Trash removes live attachment_refs with the board items. The validated active
 // tombstone payload is the reference source for this preview-only metadata read.
 // Return only claimed attachments owned by the source board owner and named by
 // file cards in that exact saved payload.
-export const getTrashAttachmentMetadata = (db, ownerId, boardId, item) => {
-  const ids = [...new Set(collectAttachmentReferences([item]).map(ref => ref.attachmentId))];
+export const getTrashAttachmentMetadata = (db: any, ownerId: any, boardId: any, item: any) => {
+  const ids = [...new Set<any>(collectAttachmentReferences([item]).map(ref => ref.attachmentId))];
   if (!ids.length) return {};
   const board = db.query('SELECT owner_user_id FROM boards_v2 WHERE id = ?').get(boardId);
   if (!board || board.owner_user_id !== ownerId) return {};
-  const rows = [];
+  const rows: any[] = [];
   for (let start = 0; start < ids.length; start += MAX_REFERENCE_BATCH) {
     const batch = ids.slice(start, start + MAX_REFERENCE_BATCH);
     const placeholders = batch.map(() => '?').join(',');
@@ -284,7 +284,7 @@ export const getTrashAttachmentMetadata = (db, ownerId, boardId, item) => {
   return Object.fromEntries(rows.map(row => [row.id, dto(row)]));
 };
 
-export const deleteUnclaimedAttachment = async ({ db, actorId, attachmentId, reauthorize }) => {
+export const deleteUnclaimedAttachment = async ({ db, actorId, attachmentId, reauthorize }: any) => {
   const removed = db.transaction(() => {
     const access = requireWritableAccess(reauthorize(actorId), actorId);
     const row = db.query('SELECT * FROM attachments WHERE id = ?').get(attachmentId);
@@ -298,10 +298,10 @@ export const deleteUnclaimedAttachment = async ({ db, actorId, attachmentId, rea
   return { ok: true };
 };
 
-export const getAttachmentPreview = async ({ db, actorId, boardId, attachmentId, reauthorize }) => {
-  const { attachment, file } = await getAttachmentForDownload({ db, actorId, boardId, attachmentId, reauthorize });
+export const getAttachmentPreview = async ({ db, actorId, boardId, attachmentId, reauthorize }: any) => {
+  const { attachment, file }: any = await getAttachmentForDownload({ db, actorId, boardId, attachmentId, reauthorize });
   const extension = attachment.name.split('.').at(-1)?.toLowerCase();
-  const safeTypes = new Set(['txt:text/plain', 'md:text/markdown', 'csv:text/csv', 'json:application/json']);
+  const safeTypes = new Set<any>(['txt:text/plain', 'md:text/markdown', 'csv:text/csv', 'json:application/json']);
   if (!safeTypes.has(`${extension}:${attachment.mimeType}`)) return { text: '', truncated: false, supported: false };
   const bytes = new Uint8Array(await file.slice(0, MAX_ATTACHMENT_PREVIEW_BYTES).arrayBuffer());
   try {
@@ -310,8 +310,8 @@ export const getAttachmentPreview = async ({ db, actorId, boardId, attachmentId,
   } catch { return { text: '', truncated: false, supported: false }; }
 };
 
-export const getAttachmentPdfPreview = async ({ db, actorId, boardId, attachmentId, reauthorize }) => {
-  const { attachment, file } = await getAttachmentForDownload({ db, actorId, boardId, attachmentId, reauthorize });
+export const getAttachmentPdfPreview = async ({ db, actorId, boardId, attachmentId, reauthorize }: any) => {
+  const { attachment, file }: any = await getAttachmentForDownload({ db, actorId, boardId, attachmentId, reauthorize });
   if (attachment.size > MAX_PDF_PREVIEW_BYTES) fail('This PDF is too large to preview.', 413);
   if (!attachment.name.toLowerCase().endsWith('.pdf') || attachment.mimeType !== 'application/pdf') {
     fail('File was not found.', 404);
@@ -329,7 +329,7 @@ export const getAttachmentPdfPreview = async ({ db, actorId, boardId, attachment
   return { attachment, file };
 };
 
-export const queueOwnerAttachmentCleanup = (db, ownerId) => {
+export const queueOwnerAttachmentCleanup = (db: any, ownerId: any) => {
   const now = Date.now();
   db.query('INSERT INTO attachment_cleanup_queue(cleanup_id, owner_key, blob_key, queued_at) VALUES (?, ?, NULL, ?)')
     .run(randomUUID(), ownerStorageKey(ownerId), now);
@@ -337,7 +337,7 @@ export const queueOwnerAttachmentCleanup = (db, ownerId) => {
 
 export const removeOwnerAttachmentFiles = removeOwnerDirectory;
 
-export const getAttachmentQuota = (db, ownerId) => {
+export const getAttachmentQuota = (db: any, ownerId: any) => {
   const stored = db.query('SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM attachments WHERE owner_user_id = ?').get(ownerId).bytes;
   return { usedBytes: stored, limitBytes: config.fileQuotaBytes, maxFileBytes: config.maxFileBytes };
 };

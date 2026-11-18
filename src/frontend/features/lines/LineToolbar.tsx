@@ -5,7 +5,7 @@ import ItemColorControl from '../items/ItemColorControl';
 import { LINE_WEIGHTS, getLineStyle } from '../../../shared/domain/lineStyle';
 import { useAnchoredPopupPosition } from '../../hooks/useAnchoredPopupPosition';
 
-function Control({ label, icon: Icon, active, onClick, disabled }) {
+function Control({ label, icon: Icon, active, onClick, disabled }: any) {
   return <button type="button" data-note-toolbar aria-label={label} aria-pressed={active} disabled={disabled}
     className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
     onClick={onClick}>
@@ -14,21 +14,21 @@ function Control({ label, icon: Icon, active, onClick, disabled }) {
   </button>;
 }
 
-export default function LineToolbar({ data, onChange, onLabel, canLabel, disabled }) {
+export default function LineToolbar({ data, onChange, onLabel, canLabel, disabled }: any) {
   const line = getLineStyle(data);
   const [open, setOpen] = useState(false);
-  const trigger = useRef(null), popup = useRef(null);
+  const trigger = useRef<any>(null), popup = useRef<any>(null);
   useAnchoredPopupPosition(open, trigger, popup);
   useEffect(() => {
     if (!open) return undefined;
-    const outside = event => { if (!trigger.current?.contains(event.target) && !popup.current?.contains(event.target)) setOpen(false); };
-    const key = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); } };
+    const outside = (event: any) => { if (!trigger.current?.contains(event.target) && !popup.current?.contains(event.target)) setOpen(false); };
+    const key = (event: any) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); trigger.current?.focus(); } };
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', key, true);
     return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', key, true); };
   }, [open]);
   return <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
-    <ItemColorControl type="arrow" supportsBackground={false} backgroundColor={undefined} onBackgroundChange={undefined} accentColor={line.color} onAccentChange={color => onChange({ color })} />
+    <ItemColorControl type="arrow" supportsBackground={false} backgroundColor={undefined} onBackgroundChange={undefined} accentColor={line.color} onAccentChange={(color: any) => onChange({ color })} />
     <Control label="Start" icon={ArrowLeft} active={line.startArrow} disabled={disabled} onClick={() => onChange({ startArrow: !line.startArrow })} />
     <Control label="End" icon={ArrowRight} active={line.endArrow} disabled={disabled} onClick={() => onChange({ endArrow: !line.endArrow })} />
     {canLabel && <Control label="Label" icon={Captions} active={line.labelVisible} disabled={disabled} onClick={onLabel} />}

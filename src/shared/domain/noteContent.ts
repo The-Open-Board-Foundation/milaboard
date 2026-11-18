@@ -25,14 +25,14 @@ export const MAX_NOTE_NODES = 5_000;
 const MAX_LINK_LENGTH = 2_048;
 const MAX_CODE_LANGUAGE_LENGTH = 64;
 const MAX_LIST_START = 1_000_000;
-const BLOCK_TYPES = new Set(['paragraph', 'heading', 'horizontalRule', 'blockquote', 'callout', 'bulletList', 'orderedList', 'taskList', 'codeBlock']);
-const INLINE_TYPES = new Set(['text', 'hardBreak', 'mention', 'boardLink']);
-const MARK_TYPES = new Set(['bold', 'italic', 'strike', 'underline', 'code', 'link', 'textColor', 'highlight']);
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const own = (value, key) => Object.hasOwn(value, key);
-const keysOnly = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
-const utf8Length = value => new TextEncoder().encode(value).byteLength;
-export const isPlainTextNoteWithinLimits = value => {
+const BLOCK_TYPES = new Set<any>(['paragraph', 'heading', 'horizontalRule', 'blockquote', 'callout', 'bulletList', 'orderedList', 'taskList', 'codeBlock']);
+const INLINE_TYPES = new Set<any>(['text', 'hardBreak', 'mention', 'boardLink']);
+const MARK_TYPES = new Set<any>(['bold', 'italic', 'strike', 'underline', 'code', 'link', 'textColor', 'highlight']);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const own = (value: any, key: any) => Object.hasOwn(value, key);
+const keysOnly = (value: any, allowed: any) => Object.keys(value).every(key => allowed.includes(key));
+const utf8Length = (value: any) => new TextEncoder().encode(value).byteLength;
+export const isPlainTextNoteWithinLimits = (value: any) => {
   if (typeof value !== 'string' || utf8Length(value) > MAX_ITEM_DATA_BYTES) return false;
   let lines = 1;
   let textLines = 0;
@@ -50,14 +50,14 @@ export const isPlainTextNoteWithinLimits = value => {
   if (lineHasText) textLines += 1;
   return 1 + lines + textLines <= MAX_NOTE_NODES;
 };
-const hasControlChars = value => {
+const hasControlChars = (value: any) => {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
     if (code <= 0x1f || code === 0x7f) return true;
   }
   return false;
 };
-const hasMentionControl = value => {
+const hasMentionControl = (value: any) => {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
     if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
@@ -65,21 +65,21 @@ const hasMentionControl = value => {
   return false;
 };
 const hasMentionLabelControl = hasMentionControl;
-const hasMentionIdWhitespaceOrControl = value => /\s/u.test(value) || hasMentionControl(value);
-export const isValidNoteMentionAttrs = attrs => isObject(attrs)
+const hasMentionIdWhitespaceOrControl = (value: any) => /\s/u.test(value) || hasMentionControl(value);
+export const isValidNoteMentionAttrs = (attrs: any) => isObject(attrs)
   && keysOnly(attrs, ['userId', 'label'])
   && typeof attrs.userId === 'string' && attrs.userId.length > 0 && attrs.userId.length <= 128
   && !hasMentionIdWhitespaceOrControl(attrs.userId)
   && typeof attrs.label === 'string' && attrs.label.trim().length > 0 && attrs.label.length <= 200
   && !hasMentionLabelControl(attrs.label);
 
-const isValidBoardId = value => typeof value === 'string'
+const isValidBoardId = (value: any) => typeof value === 'string'
   && value.length >= 1 && value.length <= 128 && /^[0-9A-Za-z_-]+$/.test(value);
-const isValidBoardLabel = value => typeof value === 'string'
+const isValidBoardLabel = (value: any) => typeof value === 'string'
   && value.trim().length > 0 && utf8Length(value) <= MAX_ITEM_DATA_BYTES && !hasMentionLabelControl(value);
 
 /** Validate the immutable board reference data stored by an inline board link. */
-export const isValidNoteBoardLinkAttrs = attrs => {
+export const isValidNoteBoardLinkAttrs = (attrs: any) => {
   if (!isObject(attrs) || !keysOnly(attrs, ['boardId', 'label', 'href'])
       || !own(attrs, 'boardId') || !own(attrs, 'label') || !own(attrs, 'href')
       || !isValidBoardId(attrs.boardId) || !isValidBoardLabel(attrs.label)
@@ -103,7 +103,7 @@ export const createNoteContent = (text = '') => {
   return { type: 'doc', content: paragraphs.length ? paragraphs : [{ type: 'paragraph' }] };
 };
 
-export const isSafeNoteLink = href => {
+export const isSafeNoteLink = (href: any) => {
   if (typeof href !== 'string' || !href || href.length > MAX_LINK_LENGTH || href.trim() !== href
       || href.startsWith('//') || hasControlChars(href)) return false;
   try {
@@ -116,7 +116,7 @@ export const isSafeNoteLink = href => {
   }
 };
 
-const validateAttrs = (node, type) => {
+const validateAttrs = (node: any, type: any) => {
   if (type === 'heading' && !own(node, 'attrs')) return 'Heading attributes are invalid.';
   if (type === 'taskItem' && !own(node, 'attrs')) return 'Task-item attributes are invalid.';
   if (!own(node, 'attrs')) return null;
@@ -157,9 +157,9 @@ const validateAttrs = (node, type) => {
   return 'This note node does not allow attributes.';
 };
 
-const validateMarks = marks => {
+const validateMarks = (marks: any) => {
   if (!Array.isArray(marks) || marks.length > MARK_TYPES.size) return 'Note text marks are invalid.';
-  const used = new Set();
+  const used = new Set<any>();
   for (const mark of marks) {
     if (!isObject(mark) || typeof mark.type !== 'string' || !MARK_TYPES.has(mark.type)
         || !keysOnly(mark, ['type', 'attrs']) || used.has(mark.type)) return 'A note text mark is invalid.';
@@ -180,7 +180,7 @@ const validateMarks = marks => {
   return null;
 };
 
-const validateNode = (node, depth, state, role = 'block') => {
+const validateNode = (node: any, depth: any, state: any, role = 'block') => {
   if (depth > MAX_NOTE_DEPTH) return 'Note content is too deeply nested.';
   state.nodes += 1;
   if (state.nodes > MAX_NOTE_NODES) return 'Note content has too many nodes.';
@@ -206,7 +206,7 @@ const validateNode = (node, depth, state, role = 'block') => {
     if (typeof node.text !== 'string' || !node.text || own(node, 'content') || own(node, 'attrs')) return 'A note text node is invalid.';
     state.textBytes += utf8Length(node.text);
     if (state.textBytes > MAX_ITEM_DATA_BYTES) return 'Note text is too large.';
-    if (role === 'textOnly' && Array.isArray(node.marks) && node.marks.some(mark => mark?.type === 'code')) {
+    if (role === 'textOnly' && Array.isArray(node.marks) && node.marks.some((mark: any) => mark?.type === 'code')) {
       return 'Code-block text cannot have an inline-code mark.';
     }
     return own(node, 'marks') ? validateMarks(node.marks) : null;
@@ -239,16 +239,16 @@ const validateNode = (node, depth, state, role = 'block') => {
   else if (type === 'codeBlock') childRole = 'textOnly';
   else if (type === 'listItem' || type === 'taskItem') {
     if (node.content[0]?.type !== 'paragraph') return 'A list item must start with a paragraph.';
-    if (type === 'listItem' && node.content.some(child => child?.type === 'taskItem')) return 'A list item cannot contain a task item.';
+    if (type === 'listItem' && node.content.some((child: any) => child?.type === 'taskItem')) return 'A list item cannot contain a task item.';
   }
   for (const child of node.content) {
-    const error = validateNode(child, depth + 1, state, childRole);
+    const error: any = validateNode(child, depth + 1, state, childRole);
     if (error) return error;
   }
   return null;
 };
 
-export const validateNoteContent = doc => {
+export const validateNoteContent = (doc: any) => {
   if (!isObject(doc) || doc.type !== 'doc' || !keysOnly(doc, ['type', 'content'])) return 'A note document is invalid.';
   let bytes;
   try { bytes = utf8Length(JSON.stringify(doc)); }
@@ -257,7 +257,7 @@ export const validateNoteContent = doc => {
   return validateNode(doc, 0, { nodes: 0, textBytes: 0 }, 'root');
 };
 
-export const normalizeNoteData = data => {
+export const normalizeNoteData = (data: any) => {
   if (!isObject(data) || (own(data, 'text') && own(data, 'content'))) return null;
   const normalized = { ...data };
   let content;
@@ -272,7 +272,7 @@ export const normalizeNoteData = data => {
   return normalized;
 };
 
-export const getNoteContent = data => {
+export const getNoteContent = (data: any) => {
   if (!isObject(data) || (own(data, 'content') && own(data, 'text'))) return null;
   if (own(data, 'content')) return validateNoteContent(data.content) ? null : data.content;
   if (typeof data.text === 'string') {
@@ -283,14 +283,14 @@ export const getNoteContent = data => {
   return createNoteContent();
 };
 
-const inlineText = nodes => (nodes || []).map(node => (
+const inlineText = (nodes: any) => (nodes || []).map((node: any) => (
   node?.type === 'text' ? node.text
     : node?.type === 'hardBreak' ? '\n'
       : node?.type === 'mention' ? `@${node.attrs?.label || ''}`
         : node?.type === 'boardLink' ? node.attrs.label
       : ''
 )).join('');
-const blockText = node => {
+const blockText = (node: any) => {
   if (['paragraph', 'heading', 'codeBlock'].includes(node?.type)) return inlineText(node.content);
   if (node?.type === 'text') return node.text;
   if (node?.type === 'hardBreak') return '\n';
@@ -298,7 +298,7 @@ const blockText = node => {
   return '';
 };
 
-export const getNoteText = data => {
+export const getNoteText = (data: any) => {
   const content = getNoteContent(data);
   return content ? content.content.map(blockText).join('\n') : '';
 };

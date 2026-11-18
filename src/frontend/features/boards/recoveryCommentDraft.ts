@@ -3,12 +3,12 @@ import { validateCommentOperation } from '../../../shared/domain/commentOperatio
 import { createStandaloneCommentReplyDraftScope, createAttachedCommentReplyDraftScope } from '../comments/commentReplyDraftScopes';
 import { validCommentReplyContent, validCommentReplyDraftMessageId } from '../notes/editorDraftRecovery';
 
-const sameJson = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+const sameJson = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);
 
-const comparableCommentContent = value => {
+const comparableCommentContent = (value: any): any => {
   if (Array.isArray(value)) return value.map(comparableCommentContent);
   if (!value || typeof value !== 'object') return value;
-  const result = Object.fromEntries(Object.entries(value).map(([key, child]) => [key, comparableCommentContent(child)]));
+  const result: any = Object.fromEntries(Object.entries<any>(value).map(([key, child]): any => [key, comparableCommentContent(child)]));
   const attrs = result.attrs;
   if (attrs && result.type === 'paragraph') {
     if (attrs.size === 'normal') delete attrs.size;
@@ -24,17 +24,17 @@ const comparableCommentContent = value => {
   return result;
 };
 
-export const sameCommentReplyContent = (left, right) => sameJson(
+export const sameCommentReplyContent = (left: any, right: any) => sameJson(
   comparableCommentContent(left), comparableCommentContent(right)
 );
 
-const findThreadTarget = (items, operation, boardScope) => {
+const findThreadTarget = (items: any, operation: any, boardScope: any) => {
   if (operation.threadId) {
-    const root = items.find(item => item?.id === operation.itemId);
+    const root = items.find((item: any) => item?.id === operation.itemId);
     const host = operation.cardId
-      ? root?.type === 'column' ? root.data?.cards?.find(card => card?.id === operation.cardId) : null
+      ? root?.type === 'column' ? root.data?.cards?.find((card: any) => card?.id === operation.cardId) : null
       : root;
-    const thread = host?.data?.attachedComments?.find(entry => entry?.id === operation.threadId);
+    const thread = host?.data?.attachedComments?.find((entry: any) => entry?.id === operation.threadId);
     if (!root || !host || thread?.type !== 'comment') return null;
     const scope = createAttachedCommentReplyDraftScope({
       boardScope, rootItemId: operation.itemId, hostItemId: operation.cardId || operation.itemId,
@@ -44,10 +44,10 @@ const findThreadTarget = (items, operation, boardScope) => {
     return scope ? { scope, root, host, thread } : null;
   }
 
-  const container = operation.cardId ? items.find(item => item?.id === operation.itemId && item.type === 'column') : null;
+  const container = operation.cardId ? items.find((item: any) => item?.id === operation.itemId && item.type === 'column') : null;
   const thread = operation.cardId
-    ? container?.data?.cards?.find(card => card?.id === operation.cardId && card.type === 'comment')
-    : items.find(item => item?.id === operation.itemId && item.type === 'comment');
+    ? container?.data?.cards?.find((card: any) => card?.id === operation.cardId && card.type === 'comment')
+    : items.find((item: any) => item?.id === operation.itemId && item.type === 'comment');
   if (!thread) return null;
   const scope = createStandaloneCommentReplyDraftScope(boardScope, thread.id, {
     rootItemId: container?.id || thread.id, hostItemId: thread.id, container: container?.id || null
@@ -56,7 +56,7 @@ const findThreadTarget = (items, operation, boardScope) => {
 };
 
 /** Inspect one archived comment post without sending it. */
-export const planArchivedCommentReplyDraft = ({ envelope, archivedBoard, boardKey, stableBoardId, currentItems, authUserId }) => {
+export const planArchivedCommentReplyDraft = ({ envelope, archivedBoard, boardKey, stableBoardId, currentItems, authUserId }: any) => {
   const flight = envelope?.flight;
   const operations = flight?.body?.operations;
   if (!flight || flight.kind !== 'edit' || flight.root !== boardKey || !Array.isArray(operations)
@@ -76,7 +76,7 @@ export const planArchivedCommentReplyDraft = ({ envelope, archivedBoard, boardKe
     return { state: 'conflict', messageId: operation.messageId, content: operation.content };
   }
 
-  const existing = current.thread.data.messages.find(message => message.id === operation.messageId);
+  const existing = current.thread.data.messages.find((message: any) => message.id === operation.messageId);
   if (existing) {
     const samePost = existing.authorId === authUserId && sameCommentReplyContent(existing.content, operation.content);
     return { state: samePost ? 'already-sent' : 'conflict', scope: current.scope,

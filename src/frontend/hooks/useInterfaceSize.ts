@@ -1,11 +1,11 @@
 import { createContext, useContext, useLayoutEffect } from 'react';
 import { getInterfaceScale, normalizeInterfaceSize } from '../../shared/domain/settings';
 
-export const InterfaceScaleContext = createContext(1);
+export const InterfaceScaleContext = createContext<any>(1);
 
 export const useInterfaceScale = () => useContext(InterfaceScaleContext);
 
-export function useInterfaceSize(interfaceSize) {
+export function useInterfaceSize(interfaceSize: any) {
   const normalizedSize = normalizeInterfaceSize(interfaceSize);
   const scale = getInterfaceScale(normalizedSize);
 

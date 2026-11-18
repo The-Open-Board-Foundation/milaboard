@@ -2,8 +2,8 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { createId } from '../../../shared/id';
 
 /** Scope comment commands to the loaded, writable board in the live workspace. */
-export function useCommentCommands({ operationCoordinator, boardKey, actorId, authorName, scopeKey, canWrite, liveStateRef, selectAttachedThread, clearAttachedThreadSelection, attachedThreadSelection }) {
-  const [pendingCommand, setPendingCommand] = useState(null);
+export function useCommentCommands({ operationCoordinator, boardKey, actorId, authorName, scopeKey, canWrite, liveStateRef, selectAttachedThread, clearAttachedThreadSelection, attachedThreadSelection }: any) {
+  const [pendingCommand, setPendingCommand] = useState<any>(null);
   const [attachedOpenRequest, setAttachedOpenRequest] = useState(null);
   useSyncExternalStore(
     operationCoordinator.subscribe,
@@ -32,13 +32,13 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
       && !state.isReadOnly
       && state.canWriteBoardItems === true);
   }, [actorId, boardKey, liveStateRef]);
-  const requestAttachedThread = useCallback(target => {
+  const requestAttachedThread = useCallback((target: any) => {
     if (!canWrite || !isCurrent() || !target?.threadId || !target?.rootItemId || !target?.hostItemId) return false;
     selectAttachedThread?.(target);
     setAttachedOpenRequest({ ...target, scopeKey, scopeToken, token: createId(), reply: true });
     return true;
   }, [canWrite, isCurrent, scopeKey, scopeToken, selectAttachedThread]);
-  const openAttachedThread = useCallback(target => {
+  const openAttachedThread = useCallback((target: any) => {
     const state = liveStateRef?.current;
     if (!state || state.actorId !== actorId || state.boardKey !== boardKey
         || state.loadedBoardKey !== boardKey || !state.boardLoaded
@@ -47,22 +47,22 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
     setAttachedOpenRequest({ ...target, scopeKey, scopeToken, token: createId(), reply: false });
     return true;
   }, [actorId, boardKey, liveStateRef, scopeKey, scopeToken, selectAttachedThread]);
-  const consumeAttachedThreadRequest = useCallback(token => {
-    setAttachedOpenRequest(current => current?.token === token ? null : current);
+  const consumeAttachedThreadRequest = useCallback((token: any) => {
+    setAttachedOpenRequest((current: any) => current?.token === token ? null : current);
   }, []);
 
-  const send = useCallback(async (command) => {
+  const send = useCallback(async (command: any) => {
     if (!canWrite || !isCurrent()) throw new Error('Comments are not available on this board.');
-    const token = {};
+    const token: Record<string, any> = {};
     setPendingCommand({ scopeKey, token });
     try {
       return await operationCoordinator.runCommentCommand(boardKey, command, { isCurrent });
     } finally {
-      setPendingCommand(current => current?.token === token ? null : current);
+      setPendingCommand((current: any) => current?.token === token ? null : current);
     }
   }, [boardKey, canWrite, isCurrent, operationCoordinator, scopeKey]);
 
-  const deleteAttachedThread = useCallback(async target => {
+  const deleteAttachedThread = useCallback(async (target: any) => {
     if (!canWrite || !isCurrent() || !target?.threadId || !target?.rootItemId || !target?.hostItemId) return false;
     return send({
       type: 'comment.thread.delete',
@@ -72,7 +72,7 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
     });
   }, [canWrite, isCurrent, send]);
 
-  const detachAttachedThread = useCallback(async (target, destination) => {
+  const detachAttachedThread = useCallback(async (target: any, destination: any) => {
     if (!canWrite || !isCurrent() || !target?.threadId || !target?.rootItemId
         || (destination?.section === 'unsorted'
           ? (destination.beforeItemId !== null && destination.beforeItemId !== undefined && typeof destination.beforeItemId !== 'string')
@@ -88,40 +88,40 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
     });
   }, [canWrite, isCurrent, send]);
 
-  const deleteTodoTasks = useCallback(async command => {
+  const deleteTodoTasks = useCallback(async (command: any) => {
     if (!canWrite || !isItemReactionCurrent()) throw new Error('Task editing is not available on this board.');
     return operationCoordinator.runTodoTaskDeleteCommand(boardKey, { ...command, actorId }, { isCurrent: isItemReactionCurrent });
   }, [actorId, boardKey, canWrite, isItemReactionCurrent, operationCoordinator]);
 
-  const sendItemReaction = useCallback(async ({ itemId, cardId, emoji }) => {
+  const sendItemReaction = useCallback(async ({ itemId, cardId, emoji }: any) => {
     if (!canWrite || !isItemReactionCurrent()) throw new Error('Reactions are not available on this board.');
-    const token = {};
+    const token: Record<string, any> = {};
     setPendingCommand({ scopeKey, token });
     try {
       return await operationCoordinator.runItemReactionCommand(boardKey, {
         type: 'item.react', itemId, ...(cardId ? { cardId } : {}), emoji
       }, { isCurrent: isItemReactionCurrent });
     } finally {
-      setPendingCommand(current => current?.token === token ? null : current);
+      setPendingCommand((current: any) => current?.token === token ? null : current);
     }
   }, [boardKey, canWrite, isItemReactionCurrent, operationCoordinator, scopeKey]);
 
-  const sendTablePaste = useCallback(async ({ itemId, cardId, destination, clipboard }) => {
+  const sendTablePaste = useCallback(async ({ itemId, cardId, destination, clipboard }: any) => {
     if (!canWrite || !isItemReactionCurrent()) throw new Error('Table editing is not available on this board.');
-    const token = {};
+    const token: Record<string, any> = {};
     setPendingCommand({ scopeKey, token });
     try {
       return await operationCoordinator.runTablePasteCommand(boardKey, {
         type: 'table.paste', itemId, ...(cardId ? { cardId } : {}), destination, clipboard
       }, { isCurrent: isItemReactionCurrent });
     } finally {
-      setPendingCommand(current => current?.token === token ? null : current);
+      setPendingCommand((current: any) => current?.token === token ? null : current);
     }
   }, [boardKey, canWrite, isItemReactionCurrent, operationCoordinator, scopeKey]);
 
-  const sendTaskAssignment = useCallback(async ({ itemId, cardId, taskId, assigneeIds, showAssignments }) => {
+  const sendTaskAssignment = useCallback(async ({ itemId, cardId, taskId, assigneeIds, showAssignments }: any) => {
     if (!canWrite || !isItemReactionCurrent()) throw new Error('Task assignments are not available on this board.');
-    const token = {};
+    const token: Record<string, any> = {};
     setPendingCommand({ scopeKey, token });
     try {
       return await operationCoordinator.runTaskAssignmentCommand(boardKey, {
@@ -129,21 +129,21 @@ export function useCommentCommands({ operationCoordinator, boardKey, actorId, au
         ...(showAssignments !== undefined ? { showAssignments } : {})
       }, { isCurrent: isItemReactionCurrent });
     } finally {
-      setPendingCommand(current => current?.token === token ? null : current);
+      setPendingCommand((current: any) => current?.token === token ? null : current);
     }
   }, [boardKey, canWrite, isItemReactionCurrent, operationCoordinator, scopeKey]);
 
-  const sendTaskCut = useCallback(async ({ itemId, cardId, taskId, expectedTask, mutationId, isCurrent: isTaskCurrent }) => {
+  const sendTaskCut = useCallback(async ({ itemId, cardId, taskId, expectedTask, mutationId, isCurrent: isTaskCurrent }: any) => {
     const current = () => isItemReactionCurrent() && (typeof isTaskCurrent !== 'function' || isTaskCurrent());
     if (!canWrite || !current()) throw new Error('Task editing is not available on this board.');
-    const token = {};
+    const token: Record<string, any> = {};
     setPendingCommand({ scopeKey, token });
     try {
       return await operationCoordinator.runTaskCutCommand(boardKey, {
         type: 'task.cut', itemId, ...(cardId ? { cardId } : {}), taskId, expectedTask
       }, { isCurrent: current, ...(mutationId ? { mutationId } : {}) });
     } finally {
-      setPendingCommand(existing => existing?.token === token ? null : existing);
+      setPendingCommand((existing: any) => existing?.token === token ? null : existing);
     }
   }, [boardKey, canWrite, isItemReactionCurrent, operationCoordinator, scopeKey]);
 

@@ -7,12 +7,12 @@ import CalendarDateGrid from '../../components/CalendarDateGrid';
 import CalendarTimeFields from '../../components/CalendarTimeFields';
 import { useTaskDueClock } from './useTaskDueClock';
 
-function dateParts(value) {
+function dateParts(value: any) {
   const [year, month, day] = value.split('-').map(Number);
   return { year, month, day };
 }
 
-function validReminderTypes(due, now, timeZone) {
+function validReminderTypes(due: any, now: any, timeZone: any) {
   return getTaskDueReminderTypes(due).filter(type => {
     if (type === 'none') return true;
     const timestamp = getTaskDueReminderTimestamp(due, type, timeZone);
@@ -20,10 +20,10 @@ function validReminderTypes(due, now, timeZone) {
   });
 }
 
-export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24HourTime = false }) {
+export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24HourTime = false }: any) {
   const dueClock = useTaskDueClock();
-  const surfaceRef = useRef(null);
-  const firstDayRef = useRef(null);
+  const surfaceRef = useRef<any>(null);
+  const firstDayRef = useRef<any>(null);
   const pickerParts = getTaskDuePickerParts(due, dueClock.timeZone);
   const today = getLocalTaskDate(new Date(dueClock.minute), dueClock.timeZone);
   const utcFallback = Boolean(due?.at && isValidTaskDue(due) && !pickerParts);
@@ -33,7 +33,7 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
   const dueKey = pickerParts?.date || due?.at || '';
   const [monthState, setMonthState] = useState(() => ({ key: dueKey, month: visibleInitialDate ? { year: dateParts(visibleInitialDate).year, month: dateParts(visibleInitialDate).month } : null }));
   const displayMonth = monthState.key === dueKey ? monthState.month : visibleInitialDate ? { year: dateParts(visibleInitialDate).year, month: dateParts(visibleInitialDate).month } : null;
-  const setDisplayMonth = month => setMonthState({ key: dueKey, month });
+  const setDisplayMonth = (month: any) => setMonthState({ key: dueKey, month });
   const taskTime = pickerParts?.time || '';
   const timed = Boolean(taskTime);
   const dueMatchesPicker = Boolean(pickerParts && pickerParts.date === selectedDate && pickerParts.time === taskTime);
@@ -70,11 +70,11 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
   }, [anchor, error, timed, utcFallback, displayMonth?.month, displayMonth?.year]);
 
   useEffect(() => {
-    const outside = event => {
+    const outside = (event: any) => {
       if (surfaceRef.current?.contains(event.target) || anchor?.contains(event.target)) return;
       onClose(false);
     };
-    const keydown = event => {
+    const keydown = (event: any) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -104,7 +104,7 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
     };
   }, [anchor, onClose]);
 
-  const saveDue = nextDue => {
+  const saveDue = (nextDue: any) => {
     if (!nextDue) {
       setError('This local time is not valid on the selected date.');
       return;
@@ -126,10 +126,10 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
     setError('');
     onSave(dueWithReminder);
   };
-  const saveDate = chosen => saveDue(chosen === pickerParts?.date && dueMatchesPicker
+  const saveDate = (chosen: any) => saveDue(chosen === pickerParts?.date && dueMatchesPicker
     ? due
     : createTaskDue(chosen, timed ? taskTime : '', dueClock.timeZone));
-  const saveTime = nextTime => {
+  const saveTime = (nextTime: any) => {
     const nextDue = nextTime === pickerParts?.time && selectedDate === pickerParts?.date && dueMatchesPicker
       ? due : createTaskDue(selectedDate, nextTime, dueClock.timeZone);
     if (!nextDue) {
@@ -138,7 +138,7 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
     }
     saveDue(nextDue);
   };
-  const saveReminder = type => {
+  const saveReminder = (type: any) => {
     if (!pickerDue) return;
     const nextDue = withTaskDueReminder(pickerDue, type, dueClock.timeZone);
     if (!nextDue) return;

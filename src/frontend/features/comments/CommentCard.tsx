@@ -20,7 +20,7 @@ import { ownerPreviewCommentTargetKey } from '../public-sharing/ownerPreviewComm
 const EMPTY_ACTIONS = Object.freeze({});
 const EMPTY_MESSAGES = Object.freeze([]);
 
-export function AttachedCommentPinVisual({ count, accent }) {
+export function AttachedCommentPinVisual({ count, accent }: any) {
   const fill = accent || '#2F63F7';
   const stroke = accent || '#ffffff';
   const countColor = accent ? (getNoteForegroundColor(accent) || '#ffffff') : '#ffffff';
@@ -39,7 +39,7 @@ export function AttachedCommentPinVisual({ count, accent }) {
   );
 }
 
-export default function CommentCard({ item, ctx }) {
+export default function CommentCard({ item, ctx }: any) {
   const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, isColumnCard, isUnsorted, readOnly } = ctx;
   const attachedTarget = ctx.attachedCommentTarget || null;
   const attachedCommentFocusTarget = ctx.attachedCommentFocusTarget;
@@ -48,8 +48,8 @@ export default function CommentCard({ item, ctx }) {
   const threadIsEditing = attachedMode ? attachedIsEditing : isEditing;
   const setThreadEditing = attachedMode ? setAttachedIsEditing : setEditing;
   const actions = ctx.commentActions || EMPTY_ACTIONS;
-  const editorDraftRecovery = useEditorDraftRecovery();
-  const noteEditing = useNoteEditing();
+  const editorDraftRecovery: any = useEditorDraftRecovery();
+  const noteEditing: any = useNoteEditing();
   const messages = Array.isArray(item?.data?.messages) ? item.data.messages : EMPTY_MESSAGES;
   const canWrite = !readOnly && actions.canWrite === true;
   const previewCommentLocator = attachedTarget
@@ -69,7 +69,7 @@ export default function CommentCard({ item, ctx }) {
     && messages.length > 0);
   const isCommentRecoveryScopeComposing = noteEditing.isCommentRecoveryScopeComposing;
   const scopeKey = String(actions.scopeKey || '');
-  const itemActions = useOptionalItemPresentationActions();
+  const itemActions: any = useOptionalItemPresentationActions();
   const registerCommentRecoverySession = noteEditing.registerCommentRecoverySession;
   const presentationKey = ctx.itemPresentationKey || (attachedMode
     ? `attached-comment:${scopeKey}:${attachedTarget.rootItemId}:${attachedTarget.hostItemId}:${item.id}`
@@ -98,25 +98,25 @@ export default function CommentCard({ item, ctx }) {
   const activeRecoveryScopeKey = editorDraftRecovery?.actor && commentReplyDraftScope
     ? JSON.stringify([editorDraftRecovery.actor, commentReplyDraftScopeKey(commentReplyDraftScope)])
     : null;
-  const [savedReplyDraft, setSavedReplyDraftState] = useState(/** @type {false | 'available' | 'volatile' | 'empty' | 'invalid' | 'conflict' | 'changed' | 'accepted' | 'unavailable'} */ (false));
+  const [savedReplyDraft, setSavedReplyDraftState] = useState<any>((false as false | 'available' | 'volatile' | 'empty' | 'invalid' | 'conflict' | 'changed' | 'accepted' | 'unavailable'));
   const savedReplyDraftRef = useRef(false);
-  const replyDraftStorageRef = useRef(null);
-  const preservedTabReplyCopyRef = useRef(null);
-  const replyDraftRekeySourceRef = useRef(null);
-  const replyDraftOriginRef = useRef({ scopeIdentity, actor: editorDraftRecovery?.actor || null, scope: commentReplyDraftScope,
+  const replyDraftStorageRef = useRef<any>(null);
+  const preservedTabReplyCopyRef = useRef<any>(null);
+  const replyDraftRekeySourceRef = useRef<any>(null);
+  const replyDraftOriginRef = useRef<any>({ scopeIdentity, actor: editorDraftRecovery?.actor || null, scope: commentReplyDraftScope,
     listDrafts: editorDraftRecovery?.listCommentReplyDrafts,
     listAllDrafts: editorDraftRecovery?.listAllCommentReplyDrafts,
     preserveCopy: editorDraftRecovery?.preserveCommentReplyDraftCopy,
     updateCopy: editorDraftRecovery?.updateCommentReplyDraftCopy,
     clearCopy: editorDraftRecovery?.clearCommentReplyDraftCopy });
-  const setSavedReplyDraft = useCallback(value => {
+  const setSavedReplyDraft = useCallback((value: any) => {
     savedReplyDraftRef.current = Boolean(value);
     setSavedReplyDraftState(value);
   }, []);
-  const preserveReplyForOrigin = useCallback((origin, draft) => {
+  const preserveReplyForOrigin = useCallback((origin: any, draft: any) => {
     if (!origin?.actor || !origin.scope || !validCommentReplyContent(draft?.content)
         || !validCommentReplyDraftMessageId(draft?.messageId) || !origin.preserveCopy) return false;
-    const current = preservedTabReplyCopyRef.current;
+    const current: any = preservedTabReplyCopyRef.current;
     if (current?.scopeIdentity === origin.scopeIdentity && current.actor === origin.actor && current.messageId === draft.messageId
         && origin.updateCopy) {
       const updated = origin.updateCopy(origin.scope,
@@ -131,7 +131,7 @@ export default function CommentCard({ item, ctx }) {
       if (existing && !existing.invalid && !existing.unavailable && existing.messageId === draft.messageId
           && JSON.stringify(existing.content) === JSON.stringify(draft.content)) return true;
     }
-    const existingCopy = origin.listAllDrafts?.().records?.find(entry => entry.preservedCopy === true
+    const existingCopy = origin.listAllDrafts?.().records?.find((entry: any) => entry.preservedCopy === true
       && entry.actor === origin.actor && commentReplyDraftScopeKey(entry) === commentReplyDraftScopeKey(origin.scope)
       && entry.messageId === draft.messageId && JSON.stringify(entry.content) === JSON.stringify(draft.content));
     if (existingCopy) {
@@ -144,12 +144,12 @@ export default function CommentCard({ item, ctx }) {
     preservedTabReplyCopyRef.current = { ...copy, scopeIdentity: origin.scopeIdentity, actor: origin.actor };
     return true;
   }, [editorDraftRecovery]);
-  const preserveTabReplyCopy = useCallback((content, messageId) => {
+  const preserveTabReplyCopy = useCallback((content: any, messageId: any) => {
     const origin = replyDraftOriginRef.current;
     if (!origin || origin.scopeIdentity !== scopeIdentity || origin.actor !== editorDraftRecovery?.actor) return false;
     return preserveReplyForOrigin(origin, { content, messageId });
   }, [editorDraftRecovery?.actor, preserveReplyForOrigin, scopeIdentity]);
-  const reconcileAcceptedReplyCopy = useCallback((expectedScope, messageId, content, captured = null) => {
+  const reconcileAcceptedReplyCopy = useCallback((expectedScope: any, messageId: any, content: any, captured: any = null) => {
     const origin = captured ? captured.origin : replyDraftOriginRef.current;
     const copy = captured ? captured.copy : preservedTabReplyCopyRef.current;
     if (!origin || origin.scopeIdentity !== expectedScope || !copy
@@ -159,25 +159,25 @@ export default function CommentCard({ item, ctx }) {
     if (cleared && preservedTabReplyCopyRef.current?.copyId === copy.copyId) preservedTabReplyCopyRef.current = null;
     return cleared;
   }, []);
-  const [scopeState, setScopeState] = useState(() => ({ scopeKey: scopeIdentity, session: null, error: '', submitted: null }));
-  /** @type {{scopeKey: string, sessionToken: string | null, visible: boolean}} */
-  const initialComposerState = { scopeKey: scopeIdentity, sessionToken: null, visible: false };
+  const [scopeState, setScopeState] = useState(() => ({ scopeKey: scopeIdentity, session: null as any, error: '', submitted: null as any }));
+  
+  const initialComposerState: {scopeKey: string, sessionToken: string | null, visible: boolean} = { scopeKey: scopeIdentity, sessionToken: null, visible: false };
   const [composerState, setComposerState] = useState(initialComposerState);
   const [isPopupOpen, setPopupOpen] = useState(false);
   const [popupStyle, setPopupStyle] = useState({ left: 8, top: 8, width: 270 });
   const [isSending, setSending] = useState(false);
-  const triggerRef = useRef(null);
-  const popupRef = useRef(null);
-  const closePopupRef = useRef(null);
-  const pinGestureRef = useRef(null);
-  const pinCleanupRef = useRef(null);
+  const triggerRef = useRef<any>(null);
+  const popupRef = useRef<any>(null);
+  const closePopupRef = useRef<any>(null);
+  const pinGestureRef = useRef<any>(null);
+  const pinCleanupRef = useRef<any>(null);
   const suppressPinClickUntilRef = useRef(0);
-  const callbacksRef = useRef(null);
+  const callbacksRef = useRef<any>(null);
   const editingRef = useRef({ isEditing: threadIsEditing, setEditing: setThreadEditing });
-  const replyDraftRef = useRef(null);
-  const submitInFlightRef = useRef(null);
-  const acceptedSubmissionsRef = useRef([]);
-  const acceptedReplyDraftSnapshotsRef = useRef(new Map());
+  const replyDraftRef = useRef<any>(null);
+  const submitInFlightRef = useRef<any>(null);
+  const acceptedSubmissionsRef = useRef<any>([]);
+  const acceptedReplyDraftSnapshotsRef = useRef(new Map<any, any>());
   const activeComposerTokenRef = useRef(null);
   const handledAttachedRequestRef = useRef(null);
   const processingAttachedRequestRef = useRef(null);
@@ -198,12 +198,12 @@ export default function CommentCard({ item, ctx }) {
     };
   }, []);
 
-  const handlePinPointerDown = event => {
+  const handlePinPointerDown = (event: any) => {
     if (event.button !== 0) return;
     pinCleanupRef.current?.();
     const gesture = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
     pinGestureRef.current = gesture;
-    const move = moveEvent => {
+    const move = (moveEvent: any) => {
       if (moveEvent.pointerId === gesture.pointerId && Math.hypot(moveEvent.clientX - gesture.x, moveEvent.clientY - gesture.y) > 4) gesture.moved = true;
     };
     const cleanup = () => {
@@ -212,7 +212,7 @@ export default function CommentCard({ item, ctx }) {
       window.removeEventListener('pointercancel', finish, true);
       if (pinCleanupRef.current === cleanup) pinCleanupRef.current = null;
     };
-    const finish = finalEvent => {
+    const finish = (finalEvent: any) => {
       if (finalEvent.pointerId !== gesture.pointerId) return;
       if (Math.hypot(finalEvent.clientX - gesture.x, finalEvent.clientY - gesture.y) > 4) gesture.moved = true;
       if (gesture.moved) suppressPinClickUntilRef.current = Date.now() + 350;
@@ -237,7 +237,7 @@ export default function CommentCard({ item, ctx }) {
   const replyRecoveryBoardScope = scopeTransitionHasReply
     ? replyDraftOriginRef.current?.scope?.boardScope || null : scopeKey;
   const guardReplyScopeExit = useCallback(() => {
-    const draft = replyDraftRef.current;
+    const draft: any = replyDraftRef.current;
     if (!draft || draft.kind === 'edit') return true;
     const origin = replyDraftOriginRef.current;
     if (!origin || !origin.scope || !origin.actor) return false;
@@ -256,7 +256,7 @@ export default function CommentCard({ item, ctx }) {
   const composerVisible = composerState.scopeKey === scopeIdentity
     && composerState.visible
     && composerState.sessionToken === session?.sessionToken;
-  const setComposerVisible = useCallback((visible, sessionToken = null) => {
+  const setComposerVisible = useCallback((visible: any, sessionToken: any = null) => {
     if (visible) {
       if (!sessionToken) return false;
       activeComposerTokenRef.current = sessionToken;
@@ -280,7 +280,7 @@ export default function CommentCard({ item, ctx }) {
       setComposerVisible(true, session.sessionToken);
     }
   }, [attachedMode, canWrite, ctx.attachedCommentsHidden, session, setComposerVisible]);
-  const finishEditingForSession = useCallback(sessionToken => {
+  const finishEditingForSession = useCallback((sessionToken: any) => {
     if (!sessionToken || activeComposerTokenRef.current !== sessionToken) return false;
     if (!setComposerVisible(false, sessionToken)) return false;
     editingRef.current.setEditing?.(false);
@@ -297,8 +297,8 @@ export default function CommentCard({ item, ctx }) {
     : attachedInterfaceScale <= 0.95
       ? { width: 20, height: 23, left: -11 }
       : { width: 24, height: 29, left: -12 };
-  /** @type {import('react').CSSProperties | undefined} */
-  const attachedVisualStyle = attachedMode ? {
+  
+  const attachedVisualStyle: import('react').CSSProperties | undefined = attachedMode ? {
     position: 'absolute',
     left: ctx.attachedPlacementMode ? '0px' : `${attachedPhysicalPin.left / attachedCanvasScale}px`,
     top: ctx.attachedPlacementMode ? `${2 / attachedInterfaceScale}px` : `${(2 - attachedPhysicalPin.height) / attachedCanvasScale}px`,
@@ -316,7 +316,7 @@ export default function CommentCard({ item, ctx }) {
   const latestPendingRef = useRef(pending);
   latestPendingRef.current = pending;
 
-  const setSession = useCallback(next => {
+  const setSession = useCallback((next: any) => {
     const nextSession = typeof next === 'function' ? next(session) : next;
     const unchanged = session?.sessionToken === nextSession?.sessionToken
       && session?.messageId === nextSession?.messageId
@@ -339,12 +339,12 @@ export default function CommentCard({ item, ctx }) {
       if (savedReplyDraft === 'changed') {
         preserveTabReplyCopy(nextSession.content, nextSession.messageId);
       } else {
-        const currentStored = replyDraftStorageRef.current;
+        const currentStored: any = replyDraftStorageRef.current;
         const expectedRaw = currentStored?.scopeIdentity === scopeIdentity && currentStored.messageId === nextSession.messageId
           ? currentStored.raw : undefined;
         const upserted = editorDraftRecovery.upsertCommentReplyDraft(commentReplyDraftScope, nextSession.content, nextSession.messageId, expectedRaw);
         const stored = editorDraftRecovery.listCommentReplyDrafts?.(commentReplyDraftScope)
-          .find(draft => draft.messageId === nextSession.messageId || draft.invalid || draft.accepted || draft.unavailable);
+          .find((draft: any) => draft.messageId === nextSession.messageId || draft.invalid || draft.accepted || draft.unavailable);
         const divergentStored = upserted !== true && stored && !stored.invalid && !stored.accepted && !stored.unavailable
           && (stored.messageId !== nextSession.messageId || JSON.stringify(stored.content) !== JSON.stringify(nextSession.content));
         if (divergentStored) {
@@ -408,7 +408,7 @@ export default function CommentCard({ item, ctx }) {
         : current);
       return;
     }
-    const confirmedMessage = messages.find(message => message.id === stored.messageId);
+    const confirmedMessage = messages.find((message: any) => message.id === stored.messageId);
     if (confirmedMessage) {
       const acceptedSnapshot = acceptedReplyDraftSnapshotsRef.current.get(stored.messageId);
       if (acceptedSnapshot && acceptedSnapshot.raw === stored.storageRaw
@@ -447,7 +447,7 @@ export default function CommentCard({ item, ctx }) {
       if (stored.unavailable) setSavedReplyDraft('unavailable');
       return false;
     }
-    const observed = replyDraftStorageRef.current;
+    const observed: any = replyDraftStorageRef.current;
     const expectedMessageId = stored?.invalid ? null : stored?.messageId;
     const originMatches = replyDraftOriginRef.current?.scopeIdentity === scopeIdentity
       && replyDraftOriginRef.current?.actor === editorDraftRecovery?.actor;
@@ -526,7 +526,7 @@ export default function CommentCard({ item, ctx }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [editorDraftRecovery?.actor, session]);
 
-  const captureReplyComposition = useCallback(({ content }) => {
+  const captureReplyComposition = useCallback(({ content }: any) => {
     const expectedScope = scopeIdentity;
     const originMatches = replyDraftOriginRef.current?.scopeIdentity === scopeIdentity
       && replyDraftOriginRef.current?.actor === editorDraftRecovery?.actor;
@@ -540,12 +540,12 @@ export default function CommentCard({ item, ctx }) {
       // installed while this beforeunload event is already running.
       return false;
     }
-    const currentStored = replyDraftStorageRef.current;
+    const currentStored: any = replyDraftStorageRef.current;
     const expectedRaw = currentStored?.scopeIdentity === scopeIdentity && currentStored.messageId === currentSession.messageId
       ? currentStored.raw : undefined;
     const upserted = editorDraftRecovery.upsertCommentReplyDraft(commentReplyDraftScope, content, currentSession.messageId, expectedRaw);
     const stored = editorDraftRecovery.listCommentReplyDrafts?.(commentReplyDraftScope)
-      .find(draft => draft.messageId === currentSession.messageId || draft.invalid || draft.accepted || draft.unavailable);
+      .find((draft: any) => draft.messageId === currentSession.messageId || draft.invalid || draft.accepted || draft.unavailable);
     if (stored?.unavailable) {
       if (replyDraftStorageRef.current?.scopeIdentity !== scopeIdentity) replyDraftStorageRef.current = null;
       if (mountedRef.current) setSavedReplyDraft('unavailable');
@@ -577,20 +577,20 @@ export default function CommentCard({ item, ctx }) {
     return false;
   }, [actions, commentReplyDraftScope, editorDraftRecovery, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, session, setSavedReplyDraft]);
 
-  const setCollapsed = useCallback(value => {
+  const setCollapsed = useCallback((value: any) => {
     if (!canWrite || attachedMode || isColumnCard || typeof value !== 'boolean') return;
-    updateItemData?.(item.id, current => current.collapsed === value ? current : { ...current, collapsed: value });
+    updateItemData?.(item.id, (current: any) => current.collapsed === value ? current : { ...current, collapsed: value });
   }, [attachedMode, canWrite, isColumnCard, item.id, updateItemData]);
-  const setAccent = useCallback(value => {
+  const setAccent = useCallback((value: any) => {
     if (!canWrite || value !== null && !isItemAccentColor(value)) return;
-    updateItemData?.(item.id, current => current.color === value ? current : { ...current, color: value });
+    updateItemData?.(item.id, (current: any) => current.color === value ? current : { ...current, color: value });
   }, [canWrite, item.id, updateItemData]);
 
   const entry = useMemo(() => ({
     type: 'comment', itemId: item.id, containerId: ctx.columnId || null,
     accentColor: item.data?.color || null,
-    ...(!isColumnCard ? { collapsed: item.data?.collapsed === true, setCollapsed: value => callbacksRef.current?.setCollapsed?.(value) } : {}),
-    setAccent: value => callbacksRef.current?.setAccent?.(value),
+    ...(!isColumnCard ? { collapsed: item.data?.collapsed === true, setCollapsed: (value: any) => callbacksRef.current?.setCollapsed?.(value) } : {}),
+    setAccent: (value: any) => callbacksRef.current?.setAccent?.(value),
   }), [ctx.columnId, isColumnCard, item.data?.collapsed, item.data?.color, item.id]);
 
   useLayoutEffect(() => { callbacksRef.current = { setAccent, setCollapsed }; }, [setAccent, setCollapsed]);
@@ -603,7 +603,7 @@ export default function CommentCard({ item, ctx }) {
   useEffect(() => {
     if (scopeIdentityRef.current === scopeIdentity) return;
     const oldOrigin = replyDraftOriginRef.current;
-    const oldReply = replyDraftRef.current;
+    const oldReply: any = replyDraftRef.current;
     if (oldReply && oldReply.kind !== 'edit' && oldOrigin?.scopeIdentity === scopeIdentityRef.current) {
       preserveReplyForOrigin(oldOrigin, oldReply);
     }
@@ -642,7 +642,7 @@ export default function CommentCard({ item, ctx }) {
 
   useEffect(() => {
     if (!submitted) return;
-    const saved = messages.find(message => message.id === submitted.messageId);
+    const saved = messages.find((message: any) => message.id === submitted.messageId);
     if (!saved) return;
     const acknowledged = submitted.type === 'comment.post'
       ? saved.authorId === actions.actorId && sameCommentReplyContent(saved.content, submitted.content)
@@ -678,12 +678,12 @@ export default function CommentCard({ item, ctx }) {
     const currentSession = session;
     if (!canWrite || !currentSession || pending || typeof actions.send !== 'function') return Promise.resolve(false);
     if (validCommentReplyDraftOrigin(currentSession.recoverySource)) {
-      const existing = messages.find(message => message.id === currentSession.messageId);
+      const existing = messages.find((message: any) => message.id === currentSession.messageId);
       if (existing) {
         const samePost = existing.authorId === actions.actorId
           && sameCommentReplyContent(existing.content, currentSession.content);
         if (samePost) {
-          const stored = replyDraftStorageRef.current;
+          const stored: any = replyDraftStorageRef.current;
           const cleared = typeof stored?.raw === 'string'
             && editorDraftRecovery.clearCommentReplyDraft?.(commentReplyDraftScope, stored.raw,
               { acceptedMessageId: currentSession.messageId, acceptedContent: currentSession.content }) === true;
@@ -720,7 +720,7 @@ export default function CommentCard({ item, ctx }) {
     const acceptedCanonicalDraft = currentSession.kind === 'edit' || !commentReplyDraftScope
       || !editorDraftRecovery?.listCommentReplyDrafts ? null : (() => {
         const stored = editorDraftRecovery.listCommentReplyDrafts(commentReplyDraftScope)
-          .find(draft => !draft.invalid && !draft.unavailable && !draft.accepted && draft.messageId === currentSession.messageId);
+          .find((draft: any) => !draft.invalid && !draft.unavailable && !draft.accepted && draft.messageId === currentSession.messageId);
         const observed = stored || (replyDraftStorageRef.current?.scopeIdentity === scopeIdentity
           && replyDraftStorageRef.current?.messageId === currentSession.messageId
           && typeof replyDraftStorageRef.current?.raw === 'string' ? replyDraftStorageRef.current : null);
@@ -757,11 +757,12 @@ export default function CommentCard({ item, ctx }) {
       content: currentSession.content
     };
     const requestScope = scopeIdentity;
-    const promise = (async () => {
+    let promise!: Promise<any>;
+    promise = (async () => { // eslint-disable-line prefer-const
       try {
         const accepted = await actions.send(command);
         let canonicalDraftCleared = true;
-        const rekeySource = replyDraftRekeySourceRef.current;
+        const rekeySource: any = replyDraftRekeySourceRef.current;
         if (accepted && rekeySource?.scopeIdentity === requestScope
             && rekeySource.actor === editorDraftRecovery?.actor
             && rekeySource.resumedMessageId === currentSession.messageId
@@ -795,7 +796,7 @@ export default function CommentCard({ item, ctx }) {
         }
         if (!mountedRef.current || latestScopeRef.current !== requestScope) return false;
         if (accepted) {
-          acceptedSubmissionsRef.current = [...acceptedSubmissionsRef.current.filter(key => key !== acceptedKey), acceptedKey].slice(-4);
+          acceptedSubmissionsRef.current = [...acceptedSubmissionsRef.current.filter((key: any) => key !== acceptedKey), acceptedKey].slice(-4);
           finishEditingForSession(currentSession.sessionToken);
           if ((currentSession.kind === 'post' || currentSession.kind === 'initial') && canonicalDraftCleared) replyDraftStorageRef.current = null;
           if ((currentSession.kind === 'post' || currentSession.kind === 'initial')
@@ -816,7 +817,7 @@ export default function CommentCard({ item, ctx }) {
           ? { ...current, error: 'The comment was not confirmed. Retry to send the same message.' }
           : current);
         return false;
-      } catch (sendError) {
+      } catch (sendError: any) {
         if (mountedRef.current && latestScopeRef.current === requestScope) {
           setScopeState(current => current.scopeKey === requestScope
             ? { ...current, error: sendError?.message || 'The comment could not be sent. Retry to send the same message.' }
@@ -856,7 +857,7 @@ export default function CommentCard({ item, ctx }) {
     return Promise.resolve(true);
   }, [activeRecoveryScopeKey, finishEditingForSession, isCommentRecoveryScopeComposing, pending, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, session, submit]);
 
-  const finishPopupSession = useCallback(({ preserveReply = false } = {}) => {
+  const finishPopupSession = useCallback(({ preserveReply = false }: any = {}) => {
     if (preserveReply && attachedMode && session && session.kind !== 'edit') return finishComposer();
     if (attachedMode && session && session.kind !== 'edit'
         && (savedReplyDraft === 'changed' || savedReplyDraft === 'conflict')) return finishComposer();
@@ -890,7 +891,7 @@ export default function CommentCard({ item, ctx }) {
     return true;
   }, [actions.actorId, attachedMode, canWrite, ctx, finishEditingForSession, item.data?.creatorId, messages.length, pending, scopeIdentity, session]);
 
-  const deleteEditedMessage = useCallback(message => {
+  const deleteEditedMessage = useCallback((message: any) => {
     if (!attachedMode || !canWrite || pending || !session || session.kind !== 'edit'
       || session.messageId !== message.id || getNoteText({ content: session.content }).trim()
       || typeof actions.send !== 'function') return Promise.resolve(false);
@@ -905,7 +906,8 @@ export default function CommentCard({ item, ctx }) {
     const requestScope = scopeIdentity;
     const sessionToken = session.sessionToken;
     setSending(true);
-    const promise = (async () => {
+    let promise!: Promise<any>;
+    promise = (async () => { // eslint-disable-line prefer-const
       try {
         const accepted = await actions.send(command);
         if (!mountedRef.current || latestScopeRef.current !== requestScope) return false;
@@ -918,7 +920,7 @@ export default function CommentCard({ item, ctx }) {
           ? { ...current, session: null, submitted: null, error: '' }
           : current);
         return true;
-      } catch (deleteError) {
+      } catch (deleteError: any) {
         if (mountedRef.current && latestScopeRef.current === requestScope) {
           setScopeState(current => current.scopeKey === requestScope
             ? { ...current, error: deleteError?.message || 'The comment could not be deleted. Retry to delete it.' }
@@ -934,20 +936,20 @@ export default function CommentCard({ item, ctx }) {
     return promise;
   }, [actions, attachedMode, attachedTarget, canWrite, finishEditingForSession, item.id, pending, scopeIdentity, session]);
 
-  const handleEmptyMessageBackspace = useCallback(message => {
+  const handleEmptyMessageBackspace = useCallback((message: any) => {
     if (!attachedMode || !canWrite || pending || !session || session.kind !== 'edit'
       || session.messageId !== message.id || typeof actions.send !== 'function') return false;
     void deleteEditedMessage(message);
     return true;
   }, [actions.send, attachedMode, canWrite, deleteEditedMessage, pending, session]);
 
-  const beginReply = useCallback(async ({ allowPending = false } = {}) => {
+  const beginReply = useCallback(async ({ allowPending = false }: any = {}) => {
     const expectedScope = scopeIdentity;
     const finishedEdit = session?.kind === 'edit';
     if (finishedEdit && !(await finishComposer())) return false;
     if (!mountedRef.current || latestScopeRef.current !== expectedScope || !latestCanWriteRef.current || actions.isCurrent?.() !== true) return false;
     if (pending && !finishedEdit && !allowPending) return false;
-    let draft = replyDraftOriginRef.current?.scopeIdentity === scopeIdentity
+    let draft: any = replyDraftOriginRef.current?.scopeIdentity === scopeIdentity
       && replyDraftOriginRef.current?.actor === editorDraftRecovery?.actor ? replyDraftRef.current : null;
     let knownEmptyBaseline = false;
     if (!draft && !session && commentReplyDraftScope
@@ -969,14 +971,14 @@ export default function CommentCard({ item, ctx }) {
         return false;
       }
       if (!stored) knownEmptyBaseline = true;
-      if (stored && !stored.invalid && !messages.some(message => message.id === stored.messageId)
+      if (stored && !stored.invalid && !messages.some((message: any) => message.id === stored.messageId)
           && validCommentReplyContent(stored.content)) {
         draft = { kind: 'post', sessionToken: createId(), messageId: stored.messageId, content: stored.content,
           ...(validCommentReplyDraftOrigin(stored.recoverySource) ? { recoverySource: stored.recoverySource } : {}) };
         replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
         setSavedReplyDraft(stored.conflict ? 'conflict' : !hasReadableCommentReplyText(stored.content) ? 'empty' : stored.volatile ? 'volatile' : 'available');
-      } else if (stored && messages.some(message => message.id === stored.messageId)) {
-        const confirmed = messages.find(message => message.id === stored.messageId);
+      } else if (stored && messages.some((message: any) => message.id === stored.messageId)) {
+        const confirmed = messages.find((message: any) => message.id === stored.messageId);
         const acceptedSnapshot = acceptedReplyDraftSnapshotsRef.current.get(stored.messageId);
         const exactAcceptedDraft = acceptedSnapshot?.raw === stored.storageRaw
           && JSON.stringify(acceptedSnapshot.content) === JSON.stringify(stored.content)
@@ -1044,7 +1046,7 @@ export default function CommentCard({ item, ctx }) {
     setSession(nextSession);
     return true;
   }, [actions, commentReplyDraftScope, editorDraftRecovery, finishComposer, messages, pending, scopeIdentity, session, setSavedReplyDraft, setSession, setThreadEditing]);
-  const beginEdit = async message => {
+  const beginEdit = async (message: any) => {
     const expectedScope = scopeIdentity;
     const finishingOtherEdit = session?.kind === 'edit' && session.messageId !== message.id;
     if (finishingOtherEdit && !(await finishComposer())) return;
@@ -1108,7 +1110,7 @@ export default function CommentCard({ item, ctx }) {
     };
   }, [attachedCanvasScale, attachedTransformX, attachedTransformY, ctx.attachedCommentsHidden, isPopupOpen, positionPopup, session, messages.length]);
 
-  const closePopup = useCallback(async (restoreFocus = true, options = {}) => {
+  const closePopup = useCallback(async (restoreFocus = true, options: Record<string, any> = {}) => {
     const expectedScope = scopeIdentity;
     const finished = await finishPopupSession(options);
     if (!finished) return false;
@@ -1124,7 +1126,7 @@ export default function CommentCard({ item, ctx }) {
 
   useEffect(() => {
     if (!isPopupOpen) return undefined;
-    const outside = event => {
+    const outside = (event: any) => {
       const inTrigger = Boolean(triggerRef.current?.contains(event.target));
       const inPopup = Boolean(popupRef.current?.contains(event.target));
       const target = event.target instanceof Element ? event.target : null;
@@ -1163,7 +1165,7 @@ export default function CommentCard({ item, ctx }) {
 
   const renderThread = () => (
     <div className="flex min-w-0 flex-col gap-3">
-      {messages.map(message => (
+      {messages.map((message: any) => (
         <div key={message.id} className="min-w-0">
         <CommentMessage
           message={message}
@@ -1179,7 +1181,7 @@ export default function CommentCard({ item, ctx }) {
           presentationKey={presentationKey}
           activeRecoveryScopeKey={activeRecoveryScopeKey}
           onEdit={beginEdit}
-          onReact={(targetMessage, emoji) => actions.send?.({
+          onReact={(targetMessage: any, emoji: any) => actions.send?.({
             type: 'comment.react',
             itemId: attachedTarget?.rootItemId || ctx.columnId || item.id,
             ...(attachedTarget?.cardId ? { cardId: attachedTarget.cardId } : ctx.columnId ? { cardId: item.id } : {}),
@@ -1187,7 +1189,7 @@ export default function CommentCard({ item, ctx }) {
             messageId: targetMessage.id,
             emoji
           })}
-          onChange={content => setSession(current => current?.kind === 'edit' && current.messageId === message.id ? { ...current, content } : current)}
+          onChange={(content: any) => setSession((current: any) => current?.kind === 'edit' && current.messageId === message.id ? { ...current, content } : current)}
           onSave={finishComposer}
           onEscape={attachedMode ? handleAttachedEscape : undefined}
           onEmptyBackspace={attachedMode ? () => handleEmptyMessageBackspace(message) : undefined}
@@ -1230,7 +1232,7 @@ export default function CommentCard({ item, ctx }) {
           authorName={actions.authorName}
           pending={pending}
           error={error}
-          onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)}
+          onChange={(content: any) => setSession((current: any) => current && current.kind !== 'edit' ? { ...current, content } : current)}
           onCompositionDraft={captureReplyComposition}
           onSubmit={submit}
           onFinish={finishComposer}
@@ -1282,13 +1284,13 @@ export default function CommentCard({ item, ctx }) {
           <div className="min-w-0 p-3">
             {messages.length ? renderThread() : canWrite ? (composerVisible
               ? (session?.kind === 'edit' ? renderThread() : <CommentComposer session={session} authorName={actions.authorName} pending={pending} error={error}
-                onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)} onCompositionDraft={captureReplyComposition} onSubmit={submit} onFinish={finishComposer} onEscape={attachedMode ? handleAttachedEscape : undefined} onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined} emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined} presentationKey={presentationKey} activeRecoveryScopeKey={activeRecoveryScopeKey} />)
+                onChange={(content: any) => setSession((current: any) => current && current.kind !== 'edit' ? { ...current, content } : current)} onCompositionDraft={captureReplyComposition} onSubmit={submit} onFinish={finishComposer} onEscape={attachedMode ? handleAttachedEscape : undefined} onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined} emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined} presentationKey={presentationKey} activeRecoveryScopeKey={activeRecoveryScopeKey} />)
               : <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="rounded px-2 py-1 text-sm hover:bg-black/5" onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()} disabled={pending || savedReplyDraft === 'accepted'}>{session ? 'Continue draft' : savedReplyDraft === 'accepted' ? 'Sent comment pending cleanup' : savedReplyDraft === 'invalid' ? 'Saved comment needs attention' : savedReplyDraft === 'conflict' ? 'Recover tab comment copy' : savedReplyDraft === 'unavailable' ? 'Comment storage unavailable' : savedReplyDraft === 'empty' ? 'Continue empty draft' : savedReplyDraft === 'volatile' ? 'Continue tab draft' : savedReplyDraft ? 'Continue saved draft' : 'Add a comment'}</button>)
               : <p className="text-sm" style={{ color: 'var(--mila-sidebar-label)' }}>No comments yet.</p>}
             {canOwnerPreviewReply && <OwnerPreviewReplyControl key={`${ctx.ownerPreviewReply.actorId}:${ctx.ownerPreviewReply.rootId}:${ctx.ownerPreviewReply.boardId}:${previewCommentTargetKey}:${item.id}`}
               {...ctx.ownerPreviewReply} target={previewCommentTarget} item={item} />}
           </div>
-          {!readOnly && !isColumnCard && !isUnsorted && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => onResizeStart(event, item)} />}
+          {!readOnly && !isColumnCard && !isUnsorted && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => onResizeStart(event, item)} />}
         </>
       )}
       {isPopupOpen && collapsed && createPortal(

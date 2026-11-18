@@ -13,11 +13,11 @@ export class DocumentTool extends BoardTool {
     return { title: 'New Document', content: createNoteContent(), ...getDefaultItemDimensions(this.type) };
   }
 
-  onDoubleClick(item, ctx) {
+  onDoubleClick(item: any, ctx: any) {
     ctx.onOpenFilePreview?.(item);
   }
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     return <DocumentCard item={item} ctx={ctx} />;
   }
 }

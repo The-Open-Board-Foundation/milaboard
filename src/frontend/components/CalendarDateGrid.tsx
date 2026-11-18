@@ -1,17 +1,17 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { isValidCalendarDate, utcCalendarDate } from '../../shared/domain/calendarDate';
 
-const pad = value => String(value).padStart(2, '0');
-const toIsoDate = (year, month, day) => `${String(year).padStart(4, '0')}-${pad(month)}-${pad(day)}`;
+const pad = (value: any) => String(value).padStart(2, '0');
+const toIsoDate = (year: any, month: any, day: any) => `${String(year).padStart(4, '0')}-${pad(month)}-${pad(day)}`;
 const fullDateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
 const monthFormatter = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const dateLabel = (year, month, day) => fullDateFormatter.format(utcCalendarDate(year, month, day));
+const dateLabel = (year: any, month: any, day: any) => fullDateFormatter.format(utcCalendarDate(year, month, day)!);
 
-function monthLabel(year, month) {
-  return monthFormatter.format(utcCalendarDate(year, month, 1));
+function monthLabel(year: any, month: any) {
+  return monthFormatter.format(utcCalendarDate(year, month, 1)!);
 }
 
-function getMonthCells(year, month) {
+function getMonthCells(year: any, month: any) {
   const firstDay = utcCalendarDate(year, month, 1);
   if (!firstDay) return [];
   const lastDay = new Date(0);
@@ -22,7 +22,7 @@ function getMonthCells(year, month) {
 
 /** A reusable Sunday-first calendar grid. Month numbers are 1 through 12. */
 export default function CalendarDateGrid({ month, selectedDate, today, minDate = null, onMonthChange, onSelect,
-  initialFocusRef, focusDate = null, navigationEnd = null, showYearNavigation = true, compact = false }) {
+  initialFocusRef, focusDate = null, navigationEnd = null, showYearNavigation = true, compact = false }: any) {
   if (!month || !isValidCalendarDate(month.year, month.month, 1)) return null;
   const { year, month: monthNumber } = month;
   const cells = getMonthCells(year, monthNumber);
@@ -32,14 +32,14 @@ export default function CalendarDateGrid({ month, selectedDate, today, minDate =
     && (!minDate || requestedFocusDate >= minDate)
     ? requestedFocusDate
     : null;
-  const changeMonth = delta => {
+  const changeMonth = (delta: any) => {
     let nextYear = year;
     let nextMonth = monthNumber + delta;
     if (nextMonth < 1) { nextYear -= 1; nextMonth = 12; }
     if (nextMonth > 12) { nextYear += 1; nextMonth = 1; }
     if (isValidCalendarDate(nextYear, nextMonth, 1)) onMonthChange?.({ year: nextYear, month: nextMonth });
   };
-  const moveYear = delta => {
+  const moveYear = (delta: any) => {
     const nextYear = year + delta;
     if (isValidCalendarDate(nextYear, monthNumber, 1)) onMonthChange?.({ year: nextYear, month: monthNumber });
   };

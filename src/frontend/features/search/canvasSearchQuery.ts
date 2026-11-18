@@ -1,4 +1,4 @@
-const DIACRITIC_GROUPS = new Map([
+const DIACRITIC_GROUPS = new Map<any, any>([
   ['a', '[aÀÁÂÃÄ]'],
   ['e', '[eÈÉÊË]'],
   ['i', '[iÌÍÎÏ]'],
@@ -9,13 +9,13 @@ const DIACRITIC_GROUPS = new Map([
   ['y', '[yÝ\\u009fÿ]']
 ]);
 
-const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const mapDiacritics = value => [...value].map(character => (
+const escapeRegExp = (value: any) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const mapDiacritics = (value: any) => [...value].map(character => (
   DIACRITIC_GROUPS.get(character.toLowerCase()) || escapeRegExp(character)
 )).join('');
 
 /** Compile the shared local canvas matcher and text highlight query. */
-export const compileCanvasSearchQuery = (query, mode = 'phrase', flags = 'i') => {
+export const compileCanvasSearchQuery = (query: any, mode = 'phrase', flags = 'i') => {
   if (typeof query !== 'string') return null;
   const trimmed = query.trim();
   if (!trimmed) return null;
@@ -39,10 +39,10 @@ export const compileCanvasSearchQuery = (query, mode = 'phrase', flags = 'i') =>
 };
 
 /** Return UTF-16 match ranges for a plain text string. */
-export const findCanvasSearchRanges = (value, regex) => {
+export const findCanvasSearchRanges = (value: any, regex: any) => {
   if (typeof value !== 'string' || !(regex instanceof RegExp)) return [];
   const matcher = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : `${regex.flags}g`);
-  const ranges = [];
+  const ranges: any[] = [];
   for (const match of value.matchAll(matcher)) {
     if (!match[0].length) continue;
     ranges.push({ from: match.index, to: match.index + match[0].length });

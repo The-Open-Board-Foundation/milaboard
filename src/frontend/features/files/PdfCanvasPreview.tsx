@@ -20,13 +20,13 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 1.25;
 
-const createBoundedTextContentStream = stream => {
+const createBoundedTextContentStream = (stream: any) => {
   const reader = stream.getReader();
   let characters = 0;
   let itemCount = 0;
   let truncated = false;
   let cancelled = false;
-  const cancelReader = reason => {
+  const cancelReader = (reason?: any) => {
     try {
       const cancellationError = reason instanceof Error ? reason : new Error('PDF text extraction stopped.');
       return reader.cancel(cancellationError).catch(() => {});
@@ -45,7 +45,7 @@ const createBoundedTextContentStream = stream => {
             controller.close();
             return;
           }
-          const items = [];
+          const items: any[] = [];
           for (const item of result.value.items || []) {
             if (typeof item?.str !== 'string') {
               if (itemCount >= MAX_TEXT_LAYER_ITEMS) { truncated = true; break; }
@@ -76,7 +76,7 @@ const createBoundedTextContentStream = stream => {
             cancelled = true;
             void cancelReader();
           }
-        } catch (errorValue) {
+        } catch (errorValue: any) {
           if (!cancelled) throw errorValue;
         }
       },
@@ -88,12 +88,12 @@ const createBoundedTextContentStream = stream => {
   };
 };
 
-const readBoundedBody = async (response, signal) => {
+const readBoundedBody = async (response: any, signal: any) => {
   const length = Number(response.headers.get('content-length'));
   if (Number.isFinite(length) && length > MAX_PDF_BYTES) throw new Error('This PDF is too large to preview. Download it to open it.');
   if (!response.body?.getReader) throw new Error('This browser cannot preview the PDF. Download it to open it.');
   const reader = response.body.getReader();
-  const chunks = [];
+  const chunks: any[] = [];
   let size = 0;
   try {
     while (true) {
@@ -119,7 +119,7 @@ const readBoundedBody = async (response, signal) => {
   return bytes;
 };
 
-const readPageText = async (page, maxChars, maxItems, signal) => {
+const readPageText = async (page: any, maxChars: any, maxItems: any, signal: any) => {
   const reader = page.streamTextContent({ includeMarkedContent: true, disableNormalization: true }).getReader();
   const cancelReader = () => {
     try {
@@ -132,7 +132,7 @@ const readPageText = async (page, maxChars, maxItems, signal) => {
   let characterCount = 0;
   let itemCount = 0;
   let textDivIndex = 0;
-  const itemRanges = [];
+  const itemRanges: any[] = [];
   let truncated = false;
   try {
     while (true) {
@@ -176,7 +176,7 @@ const readPageText = async (page, maxChars, maxItems, signal) => {
   return { text, itemRanges, characterCount, itemCount, truncated };
 };
 
-const getFoldedPageText = pageEntry => {
+const getFoldedPageText = (pageEntry: any) => {
   if (pageEntry.foldedText !== undefined) {
     return {
       text: pageEntry.foldedText,
@@ -191,7 +191,7 @@ const getFoldedPageText = pageEntry => {
   let originalStarts = new Uint32Array(Math.max(16, source.length));
   let originalEnds = new Uint32Array(originalStarts.length);
   let foldedLength = 0;
-  const ensureMapCapacity = required => {
+  const ensureMapCapacity = (required: any) => {
     if (required <= originalStarts.length) return;
     const capacity = Math.max(required, originalStarts.length * 2);
     const nextStarts = new Uint32Array(capacity);
@@ -228,8 +228,8 @@ const getFoldedPageText = pageEntry => {
   };
 };
 
-const findPageMatches = (pageEntry, query, remaining) => {
-  const matches = [];
+const findPageMatches = (pageEntry: any, query: any, remaining: any) => {
+  const matches: any[] = [];
   const foldedPage = getFoldedPageText(pageEntry);
   const source = foldedPage.text;
   const needle = query.toLowerCase();
@@ -240,7 +240,7 @@ const findPageMatches = (pageEntry, query, remaining) => {
     const end = start + needle.length;
     const originalStart = foldedPage.originalStarts[start];
     const originalEnd = foldedPage.originalEnds[end - 1];
-    const textRanges = [];
+    const textRanges: any[] = [];
     let low = 0;
     let high = pageEntry.itemRanges.length;
     while (low < high) {
@@ -265,9 +265,9 @@ const findPageMatches = (pageEntry, query, remaining) => {
   return matches;
 };
 
-const applyFindHighlight = (container, textLayer, match, pageNumber) => {
+const applyFindHighlight = (container: any, textLayer: any, match: any, pageNumber: any) => {
   if (!container || !textLayer) return;
-  container.querySelectorAll('[data-pdf-find-match]').forEach(node => {
+  container.querySelectorAll('[data-pdf-find-match]').forEach((node: any) => {
     if (node.tagName === 'MARK') {
       const parent = node.parentNode;
       if (!parent) return;
@@ -297,8 +297,8 @@ const applyFindHighlight = (container, textLayer, match, pageNumber) => {
   }
 };
 
-export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequired = undefined }) {
-  const [documentState, setDocumentState] = useState(null);
+export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequired = undefined }: any) {
+  const [documentState, setDocumentState] = useState<any>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -307,10 +307,10 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
   const [hostSize, setHostSize] = useState({ width: 0, height: 0 });
   const canvasRef = useRef(null);
   const viewportRef = useRef(null);
-  const renderTaskRef = useRef(null);
-  const textLayerRef = useRef(null);
+  const renderTaskRef = useRef<any>(null);
+  const textLayerRef = useRef<any>(null);
   const textLayerContainerRef = useRef(null);
-  const documentRef = useRef(null);
+  const documentRef = useRef<any>(null);
   const generationRef = useRef(0);
   const [pageTextAvailable, setPageTextAvailable] = useState(false);
   const [pageTextTruncated, setPageTextTruncated] = useState(false);
@@ -318,21 +318,21 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
   const [findStateScope, setFindStateScope] = useState('');
   const [findQuery, setFindQuery] = useState('');
   const [findStatus, setFindStatus] = useState('');
-  const [findMatches, setFindMatches] = useState([]);
+  const [findMatches, setFindMatches] = useState<any>([]);
   const [findMatchIndex, setFindMatchIndex] = useState(-1);
-  const findInputRef = useRef(null);
-  const findFocusOriginRef = useRef(null);
+  const findInputRef = useRef<any>(null);
+  const findFocusOriginRef = useRef<any>(null);
   const findScopeRef = useRef('');
   const findGenerationRef = useRef(0);
-  const findAbortRef = useRef(null);
-  const findIndexRef = useRef(null);
+  const findAbortRef = useRef<any>(null);
+  const findIndexRef = useRef<any>(null);
   const activeFindMatchRef = useRef(null);
   const [findLimited, setFindLimited] = useState(false);
 
   const currentFindScope = `${scopeKey}\u0000${url}`;
   const findStateIsCurrent = findStateScope === currentFindScope;
   const visibleFindOpen = findOpen && findStateIsCurrent;
-  const visibleFindMatches = findStateIsCurrent ? findMatches : [];
+  const visibleFindMatches: any = findStateIsCurrent ? findMatches : [];
   const visibleFindLimited = findStateIsCurrent && findLimited;
   const visibleFindStatus = findStateIsCurrent ? findStatus : '';
   const activeFindMatch = visibleFindOpen ? visibleFindMatches[findMatchIndex] || null : null;
@@ -344,7 +344,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
 
   const openFind = useCallback(() => {
     if (!visibleFindOpen) {
-      const root = viewportRef.current;
+      const root: any = viewportRef.current;
       const dialog = root?.closest('[role="dialog"]') || null;
       const active = document.activeElement;
       findFocusOriginRef.current = {
@@ -365,7 +365,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
   }, [currentFindScope, findStateIsCurrent, visibleFindOpen]);
 
   const closeFind = useCallback(() => {
-    const focusOrigin = findFocusOriginRef.current;
+    const focusOrigin: any = findFocusOriginRef.current;
     findFocusOriginRef.current = null;
     findAbortRef.current?.abort();
     findAbortRef.current = null;
@@ -386,7 +386,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
           origin.focus({ preventScroll: true });
           return;
         }
-        const root = viewportRef.current;
+        const root: any = viewportRef.current;
         if (root?.isConnected && (!dialog || dialog.contains(root))) {
           root.focus({ preventScroll: true });
           return;
@@ -403,8 +403,8 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
   }, [visibleFindOpen]);
 
   useEffect(() => {
-    const onKeyDown = event => {
-      const root = viewportRef.current;
+    const onKeyDown = (event: any) => {
+      const root: any = viewportRef.current;
       const dialog = root?.closest('[role="dialog"]');
       if (!dialog?.contains(document.activeElement)) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
@@ -447,7 +447,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
     findIndexRef.current = null;
   }, [findOpen]);
 
-  const runFind = async (requestedQuery, advance = false) => {
+  const runFind = async (requestedQuery: any, advance = false) => {
     const query = requestedQuery.trim().slice(0, MAX_FIND_QUERY_CHARS);
     if (!query) {
       setFindMatches([]);
@@ -462,7 +462,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
       setPageNumber(visibleFindMatches[nextIndex].pageNumber);
       return;
     }
-    const pdfDocument = documentRef.current;
+    const pdfDocument: any = documentRef.current;
     if (!pdfDocument) return;
     findAbortRef.current?.abort();
     const controller = new AbortController();
@@ -498,7 +498,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
           try {
             const remainingChars = Math.min(MAX_TEXT_LAYER_CHARS, MAX_FIND_DOCUMENT_CHARS - totalChars);
             const remainingItems = Math.min(MAX_TEXT_LAYER_ITEMS, MAX_FIND_DOCUMENT_ITEMS - totalItems);
-            const entry = await readPageText(page, remainingChars, remainingItems, controller.signal);
+            const entry: any = await readPageText(page, remainingChars, remainingItems, controller.signal);
             limited = entry.truncated;
             entry.pageNumber = number;
             pageEntries.push(entry);
@@ -516,7 +516,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
         limited = Boolean(findIndexRef.current?.limited);
         setFindStatus('Searching indexed pages…');
       }
-      const matches = [];
+      const matches: any[] = [];
       for (const entry of pageEntries) {
         matches.push(...findPageMatches(entry, query, MAX_FIND_RESULTS - matches.length));
         if (matches.length >= MAX_FIND_RESULTS) {
@@ -542,7 +542,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
   useEffect(() => {
     const controller = new AbortController();
     const generation = ++generationRef.current;
-    let loadingTask = null;
+    let loadingTask: any = null;
     documentRef.current = null;
 
     const load = async () => {
@@ -554,7 +554,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
         headers: { Accept: 'application/pdf' }
       });
       if (!response.ok) {
-        const body = await response.json().catch(() => null);
+        const body = await response.json().catch((): any => null);
         if (response.status === 401 && body?.code === 'PUBLIC_LINK_PASSWORD_REQUIRED') {
           onPasswordRequired?.();
           return;
@@ -610,7 +610,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
   }, [onPasswordRequired, scopeKey, url]);
 
   useEffect(() => {
-    const host = viewportRef.current;
+    const host: any = viewportRef.current;
     if (!host) return undefined;
     const updateSize = () => setHostSize({ width: host.clientWidth, height: host.clientHeight });
     updateSize();
@@ -625,9 +625,9 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
 
   useEffect(() => {
     const pdfDocument = documentState?.pdfDocument;
-    const canvas = canvasRef.current;
+    const canvas: any = canvasRef.current;
     const viewportHost = viewportRef.current;
-    const textLayerContainer = textLayerContainerRef.current;
+    const textLayerContainer: any = textLayerContainerRef.current;
     if (!pdfDocument || !canvas || !viewportHost || !textLayerContainer || hostSize.width <= 0 || hostSize.height <= 0) return undefined;
     let cancelled = false;
     renderTaskRef.current?.cancel?.();

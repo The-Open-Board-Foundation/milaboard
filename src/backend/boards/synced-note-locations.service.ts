@@ -4,10 +4,10 @@ import { getBoardAccess, resolveBoardForUser } from './access.service';
 import { loadOwnerBoardGraph } from './board-graph.repository';
 import { getSyncedNoteGroupForNote, listSyncedNoteMembers } from './synced-notes.repository';
 
-const hasLiveNotePlacement = (items, noteId) => (items || []).some(item =>
+const hasLiveNotePlacement = (items: any, noteId: any) => (items || []).some((item: any) =>
   ['note', 'document'].includes(item?.type) && item.id === noteId
   || item?.type === 'column' && Array.isArray(item.data?.cards)
-    && item.data.cards.some(card => ['note', 'document'].includes(card?.type) && card.id === noteId));
+    && item.data.cards.some((card: any) => ['note', 'document'].includes(card?.type) && card.id === noteId));
 
 export const getSyncedNoteLocations = db.transaction((actorId, noteId, requestedSourceBoardId) => {
   const sourceAccess = resolveBoardForUser(actorId, requestedSourceBoardId);
@@ -21,14 +21,14 @@ export const getSyncedNoteLocations = db.transaction((actorId, noteId, requested
   const sourceItems = items.get(sourceAccess.boardId);
   if (!sourceBoard || sourceBoard.trashed_at || !sourceItems || !hasLiveNotePlacement(sourceItems, noteId)) return null;
 
-  const placements = [];
-  const memberIds = new Set(listSyncedNoteMembers(group.id));
+  const placements: any[] = [];
+  const memberIds = new Set<any>(listSyncedNoteMembers(group.id));
   for (const [boardId, boardItems] of items) {
     const board = boards.get(boardId);
     if (!board || board.trashed_at || board.container_mode === 'column') continue;
     const ownerAccess = getBoardAccess(group.owner_user_id, boardId);
     if (!ownerAccess || ownerAccess.ownerId !== group.owner_user_id || ownerAccess.trashed || ownerAccess.containerMode === 'column') continue;
-    const add = note => {
+    const add = (note: any) => {
       if (memberIds.has(note.id)) placements.push({ noteId: note.id, boardId, boardTitle: board.kind === 'home' ? 'Home' : getBoardTitle(board.title) });
     };
     for (const item of boardItems) {
@@ -47,10 +47,10 @@ export const getSyncedNoteLocations = db.transaction((actorId, noteId, requested
     return isVisible;
   });
 
-  const visibleBoardIds = new Set(visible.map(location => location.boardId));
-  const boardReferenceMetadata = new Map();
+  const visibleBoardIds = new Set<any>(visible.map(location => location.boardId));
+  const boardReferenceMetadata = new Map<any, any>();
   for (const boardItems of items.values()) {
-    const addBoardReference = item => {
+    const addBoardReference = (item: any) => {
       if (item?.type !== 'board' || !visibleBoardIds.has(item.id) || boardReferenceMetadata.has(item.id)) return;
       const data = item.data && typeof item.data === 'object' && !Array.isArray(item.data) ? item.data : {};
       boardReferenceMetadata.set(item.id, {

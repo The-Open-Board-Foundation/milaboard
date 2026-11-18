@@ -3,16 +3,16 @@ import { createId } from '../../../shared/id';
 import { api } from '../../lib/api';
 
 const collectionPath = '/api/account/quick-notes';
-const messageFor = error => error?.message || 'Quick Notes could not be saved.';
+const messageFor = (error: any) => error?.message || 'Quick Notes could not be saved.';
 const accountChanged = () => Object.assign(new Error('Account changed before the request finished.'), { name: 'AbortError' });
-const emptyCollection = userId => ({ userId, items: [], totalCount: 0, nextCursor: null, loading: Boolean(userId), loadingMore: false, error: '' });
+const emptyCollection = (userId: any) => ({ userId, items: [] as any, totalCount: 0, nextCursor: null as any, loading: Boolean(userId), loadingMore: false, error: '' });
 
-export function useQuickNotes(userId) {
+export function useQuickNotes(userId: any) {
   const [snapshot, setSnapshot] = useState(() => emptyCollection(userId));
   const view = snapshot.userId === userId ? snapshot : emptyCollection(userId);
   const { items, totalCount, nextCursor, loading, loadingMore, error } = view;
-  const itemsRef = useRef([]);
-  const setForUser = useCallback(update => setSnapshot(current => {
+  const itemsRef = useRef<any>([]);
+  const setForUser = useCallback((update: any) => setSnapshot(current => {
     const base = current.userId === userId ? current : emptyCollection(userId);
     return typeof update === 'function' ? update(base) : { ...base, ...update };
   }), [userId]);
@@ -23,7 +23,7 @@ export function useQuickNotes(userId) {
   const mutationTokenRef = useRef(0);
   const pendingCreateRef = useRef(null);
 
-  const isCurrent = useCallback(epoch => epoch === epochRef.current, []);
+  const isCurrent = useCallback((epoch: any) => epoch === epochRef.current, []);
 
   useEffect(() => { itemsRef.current = items; }, [items]);
 
@@ -38,7 +38,7 @@ export function useQuickNotes(userId) {
       if (!isCurrent(epoch) || requestId !== listRequestRef.current) return;
       itemsRef.current = page.items || [];
       setForUser({ items: itemsRef.current, totalCount: page.totalCount || 0, nextCursor: page.nextCursor || null });
-    } catch (requestError) {
+    } catch (requestError: any) {
       if (isCurrent(epoch) && requestId === listRequestRef.current) setForUser({ error: messageFor(requestError), loading: false });
     } finally {
       if (isCurrent(epoch) && requestId === listRequestRef.current) setForUser({ loading: false });
@@ -82,13 +82,13 @@ export function useQuickNotes(userId) {
       if (!isCurrent(epoch) || listRequestId !== listRequestRef.current) return;
       const nextItems = (() => {
         const current = itemsRef.current;
-        const byId = new Map(current.map(item => [item.id, item]));
+        const byId = new Map<any, any>(current.map((item: any) => [item.id, item]));
         for (const item of page.items || []) byId.set(item.id, item);
         return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
       })();
       itemsRef.current = nextItems;
       setForUser({ items: nextItems, totalCount: page.totalCount || 0, nextCursor: page.nextCursor || null });
-    } catch (requestError) {
+    } catch (requestError: any) {
       if (isCurrent(epoch) && listRequestId === listRequestRef.current) setForUser({ error: messageFor(requestError) });
     } finally {
       if (isCurrent(epoch) && listRequestId === listRequestRef.current) {
@@ -98,12 +98,12 @@ export function useQuickNotes(userId) {
     }
   }, [isCurrent, nextCursor, setForUser, userId]);
 
-  const rememberItem = useCallback((item, { incrementCount = false } = {}) => {
-    const existed = itemsRef.current.some(current => current.id === item.id);
-    const nextItems = [...itemsRef.current.filter(current => current.id !== item.id), item]
+  const rememberItem = useCallback((item: any, { incrementCount = false }: any = {}) => {
+    const existed = itemsRef.current.some((current: any) => current.id === item.id);
+    const nextItems = [...itemsRef.current.filter((current: any) => current.id !== item.id), item]
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     itemsRef.current = nextItems;
-    setForUser(current => ({ ...current, items: nextItems,
+    setForUser((current: any) => ({ ...current, items: nextItems,
       totalCount: current.totalCount + (incrementCount && !existed ? 1 : 0) }));
   }, [setForUser]);
 
@@ -113,7 +113,7 @@ export function useQuickNotes(userId) {
     setForUser({ loading: false, loadingMore: false });
   }, [setForUser]);
 
-  const create = useCallback(async (content, draftKey) => {
+  const create = useCallback(async (content: any, draftKey: any) => {
     const epoch = epochRef.current;
     if (!userId) throw new Error('Sign in to use Quick Notes.');
     if (mutationLockRef.current) throw new Error('A Quick Note save is already in progress.');
@@ -122,8 +122,8 @@ export function useQuickNotes(userId) {
     invalidateListRequests();
     const signature = JSON.stringify(content);
     let createdSuccessfully = false;
-    let pending = pendingCreateRef.current;
-    const resolvePending = async unresolved => {
+    let pending: any = pendingCreateRef.current;
+    const resolvePending = async (unresolved: any) => {
       const resolved = await api.post(collectionPath, {
         createKey: unresolved.key, contentType: 'note', content: unresolved.content
       });
@@ -138,7 +138,7 @@ export function useQuickNotes(userId) {
         const resolved = await resolvePending(pending);
         if (pending.draftKey === draftKey) return resolved;
         pending = null;
-      } catch (error) {
+      } catch (error: any) {
         if (!isCurrent(epoch)) throw accountChanged();
         if (error?.status >= 400 && error.status < 500) pendingCreateRef.current = null;
         throw error;
@@ -164,7 +164,7 @@ export function useQuickNotes(userId) {
       createdSuccessfully = true;
       rememberItem(result.item, { incrementCount: true });
       return result.item;
-    } catch (error) {
+    } catch (error: any) {
       if (!isCurrent(epoch)) throw accountChanged();
       if (error?.status >= 400 && error.status < 500) pendingCreateRef.current = null;
       throw error;
@@ -176,7 +176,7 @@ export function useQuickNotes(userId) {
     }
   }, [invalidateListRequests, isCurrent, refresh, rememberItem, userId]);
 
-  const update = useCallback(async (id, expectedRevision, content) => {
+  const update = useCallback(async (id: any, expectedRevision: any, content: any) => {
     const epoch = epochRef.current;
     if (!userId) throw new Error('Sign in to use Quick Notes.');
     if (mutationLockRef.current) throw new Error('A Quick Note save is already in progress.');
@@ -188,25 +188,25 @@ export function useQuickNotes(userId) {
       if (!isCurrent(epoch)) throw accountChanged();
       rememberItem(result.item);
       return result.item;
-    } catch (error) {
+    } catch (error: any) {
       if (!isCurrent(epoch)) throw accountChanged();
       throw error;
     } finally { if (mutationTokenRef.current === mutationToken) mutationLockRef.current = false; }
   }, [invalidateListRequests, isCurrent, rememberItem, userId]);
 
-  const get = useCallback(async id => {
+  const get = useCallback(async (id: any) => {
     const epoch = epochRef.current;
     try {
       const result = await api.get(`${collectionPath}/${encodeURIComponent(id)}`);
       if (!isCurrent(epoch)) throw accountChanged();
       return result.item;
-    } catch (error) {
+    } catch (error: any) {
       if (!isCurrent(epoch)) throw accountChanged();
       throw error;
     }
   }, [isCurrent]);
 
-  const remove = useCallback(async (id, expectedRevision) => {
+  const remove = useCallback(async (id: any, expectedRevision: any) => {
     const epoch = epochRef.current;
     if (!userId) throw new Error('Sign in to use Quick Notes.');
     if (mutationLockRef.current) throw new Error('A Quick Note save is already in progress.');
@@ -216,13 +216,13 @@ export function useQuickNotes(userId) {
     try {
       const result = await api.delete(`${collectionPath}/${encodeURIComponent(id)}`, { expectedRevision });
       if (!isCurrent(epoch)) throw accountChanged();
-      const existed = itemsRef.current.some(item => item.id === id);
-      const nextItems = itemsRef.current.filter(item => item.id !== id);
+      const existed = itemsRef.current.some((item: any) => item.id === id);
+      const nextItems = itemsRef.current.filter((item: any) => item.id !== id);
       itemsRef.current = nextItems;
-      if (!existed) setForUser(current => ({ ...current, items: nextItems }));
-      if (existed) setForUser(current => ({ ...current, items: nextItems, totalCount: Math.max(0, current.totalCount - 1) }));
+      if (!existed) setForUser((current: any) => ({ ...current, items: nextItems }));
+      if (existed) setForUser((current: any) => ({ ...current, items: nextItems, totalCount: Math.max(0, current.totalCount - 1) }));
       return result;
-    } catch (error) {
+    } catch (error: any) {
       if (!isCurrent(epoch)) throw accountChanged();
       throw error;
     } finally { if (mutationTokenRef.current === mutationToken) mutationLockRef.current = false; }

@@ -7,19 +7,19 @@ import { CARD_PICKUP_THRESHOLD } from '../features/canvas/interactions/constants
 import { getAvailableBoardReferenceId } from '../lib/boardReferences';
 import { getBoardIcon } from '../lib/boardOptions';
 
-export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoardReferenceGesture, readOnly, presentationActive, onFocusPresentationItem, isToolbarDropTarget = false }) {
-  const rowRef = useRef(null);
-  const pointerRef = useRef(null);
+export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoardReferenceGesture, readOnly, presentationActive, onFocusPresentationItem, isToolbarDropTarget = false }: any) {
+  const rowRef = useRef<any>(null);
+  const pointerRef = useRef<any>(null);
   const ignoreClickRef = useRef(false);
   const boardId = getAvailableBoardReferenceId(item, childCounts);
   const isShortcut = item.type === 'shortcut';
   const data = item.data || {};
   const label = getBoardTitle(data.label || DEFAULT_BOARD_TITLE);
-  const itemCount = childCounts?.[boardId] ?? EMPTY_CONTENT_COUNTS;
+  const itemCount = childCounts?.[boardId as any] ?? EMPTY_CONTENT_COUNTS;
   const Icon = getBoardIcon(data.icon || DEFAULT_BOARD_ICON);
 
   useEffect(() => {
-    const onPointerDown = event => {
+    const onPointerDown = (event: any) => {
       if (!rowRef.current?.contains(event.target)) return;
       pointerRef.current = null;
       ignoreClickRef.current = false;
@@ -31,8 +31,8 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
         dragged: false
       };
     };
-    const onPointerMove = event => {
-      const pointer = pointerRef.current;
+    const onPointerMove = (event: any) => {
+      const pointer: any = pointerRef.current;
       if (!pointer || pointer.id !== event.pointerId || pointer.dragged) return;
       const distance = Math.abs(event.clientX - pointer.x) + Math.abs(event.clientY - pointer.y);
       if (distance >= CARD_PICKUP_THRESHOLD) {
@@ -40,8 +40,8 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
         ignoreClickRef.current = true;
       }
     };
-    const onPointerEnd = event => {
-      const pointer = pointerRef.current;
+    const onPointerEnd = (event: any) => {
+      const pointer: any = pointerRef.current;
       if (!pointer || pointer.id !== event.pointerId) return;
       pointerRef.current = null;
     };
@@ -58,7 +58,7 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
     };
   }, [boardId]);
 
-  const handleClick = event => {
+  const handleClick = (event: any) => {
     if (event.detail === 0) ignoreClickRef.current = false;
     if (event.detail > 0 && ignoreClickRef.current) {
       event.preventDefault();
@@ -77,7 +77,7 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
     else if (boardId) openBoard(boardId);
   };
 
-  const handleDoubleClick = event => {
+  const handleDoubleClick = (event: any) => {
     if (onBoardReferenceGesture?.(item, event, 'doubleClick')) return;
     if (presentationActive && boardId) {
       event.stopPropagation();

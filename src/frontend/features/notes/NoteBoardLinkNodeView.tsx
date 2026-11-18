@@ -2,10 +2,10 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { NodeViewWrapper } from '@tiptap/react';
 import { getEditorBoardLinkMetadataStore } from './boardLinkMetadata';
 
-export default function NoteBoardLinkNodeView({ node, editor }) {
-  const subscribe = useCallback(listener => getEditorBoardLinkMetadataStore(editor).subscribe(listener), [editor]);
+export default function NoteBoardLinkNodeView({ node, editor }: any) {
+  const subscribe = useCallback((listener: any) => getEditorBoardLinkMetadataStore(editor).subscribe(listener), [editor]);
   const getSnapshot = useCallback(() => getEditorBoardLinkMetadataStore(editor).getBoard(node.attrs.boardId), [editor, node.attrs.boardId]);
-  const metadata = useSyncExternalStore(subscribe, getSnapshot, () => undefined);
+  const metadata = useSyncExternalStore(subscribe, getSnapshot, (): any => undefined);
   const color = metadata?.color || '#c5c6dc';
 
   return <NodeViewWrapper as="span" className="node-inlineBoardLink" contentEditable={false}

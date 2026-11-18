@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import { SECTION_CANVAS, itemSection } from '../../shared/domain/itemSections';
 import { isCanvasNavigationEditorOrOverlayTarget, isCanvasNavigationTargetExcluded } from '../features/canvas/navigationGuards';
 
-const isCommand = (event) => event.ctrlKey || event.metaKey;
+const isCommand = (event: any) => event.ctrlKey || event.metaKey;
 
-const isEditingText = (target) => {
+const isEditingText = (target: any) => {
   if (!(target instanceof Element)) return false;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
@@ -13,7 +13,7 @@ const isEditingText = (target) => {
     || target.getAttribute('contenteditable') === 'plaintext-only';
 };
 
-const hasActiveDrag = (dragState) => Boolean(dragState?.current);
+const hasActiveDrag = (dragState: any) => Boolean(dragState?.current);
 
 export function useBoardUtilityShortcuts({
   stateRef,
@@ -26,9 +26,9 @@ export function useBoardUtilityShortcuts({
   openFile,
   moveItemsToUnsorted,
   disabled = false
-}) {
+}: any) {
   useEffect(() => {
-    const handleSpaceNavigation = event => {
+    const handleSpaceNavigation = (event: any) => {
       if (disabled || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229
           || event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
 
@@ -45,10 +45,10 @@ export function useBoardUtilityShortcuts({
       let selected = null;
       if (current.nestedSelection) {
         const { columnId, cardId } = current.nestedSelection;
-        const column = current.allItems?.find(item => item?.id === columnId && item.type === 'column');
-        selected = column?.data?.cards?.find(item => item?.id === cardId) || null;
+        const column = current.allItems?.find((item: any) => item?.id === columnId && item.type === 'column');
+        selected = column?.data?.cards?.find((item: any) => item?.id === cardId) || null;
       } else if (Array.isArray(current.selectedItemIds) && current.selectedItemIds.length === 1) {
-        selected = current.allItems?.find(item => item?.id === current.selectedItemIds[0]) || null;
+        selected = current.allItems?.find((item: any) => item?.id === current.selectedItemIds[0]) || null;
       }
 
       if (!selected) return;
@@ -61,7 +61,7 @@ export function useBoardUtilityShortcuts({
       }
     };
 
-    const handleKeyDown = (event) => {
+    const handleKeyDown = (event: any) => {
       if (disabled || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return;
 
       const current = stateRef.current;
@@ -125,12 +125,12 @@ export function useBoardUtilityShortcuts({
         if (current.isReadOnly || current.presentationActive || current.nestedSelection) return;
         const selectedIds = Array.isArray(current.selectedItemIds) ? current.selectedItemIds : [];
         if (selectedIds.length === 0) return;
-        const selected = current.items?.filter(item => selectedIds.includes(item.id)) || [];
-        const movable = selected.filter(item => item.type !== 'arrow'
+        const selected = current.items?.filter((item: any) => selectedIds.includes(item.id)) || [];
+        const movable = selected.filter((item: any) => item.type !== 'arrow'
           && !item.data?.locked && itemSection(item) === SECTION_CANVAS);
         if (selected.length !== selectedIds.length || movable.length !== selectedIds.length) return;
         event.preventDefault();
-        moveItemsToUnsorted?.(movable.map(item => item.id));
+        moveItemsToUnsorted?.(movable.map((item: any) => item.id));
       }
     };
 

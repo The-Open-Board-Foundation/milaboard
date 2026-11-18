@@ -1,22 +1,17 @@
 const MENU_CONTROL_SELECTOR = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"]';
 
-function getVisibleMenuControls(menu) {
+function getVisibleMenuControls(menu: any) {
   if (!menu) return [];
   return [...menu.querySelectorAll(MENU_CONTROL_SELECTOR)]
     .filter((control) => control.getClientRects().length > 0 && control.getAttribute('aria-disabled') !== 'true');
 }
 
-export function focusFirstMenuControl(menu) {
+export function focusFirstMenuControl(menu: any) {
   const control = getVisibleMenuControls(menu)[0] || menu;
   if (control instanceof HTMLElement) control.focus({ preventScroll: true });
 }
 
-/**
- * @param {import('react').KeyboardEvent} event
- * @param {HTMLElement | null} menu
- * @param {{ onClose?: () => void, onEscape?: () => void, onTab?: () => void }} [options]
- */
-export function handleContextMenuKeyDown(event, menu, { onClose, onEscape, onTab } = {}) {
+export function handleContextMenuKeyDown(event: import('react').KeyboardEvent, menu: HTMLElement | null, { onClose, onEscape, onTab }: any = {}) {
   // All menu keys belong to the popup, including native input and clipboard keys.
   event.stopPropagation();
   if (event.key === 'Escape') {

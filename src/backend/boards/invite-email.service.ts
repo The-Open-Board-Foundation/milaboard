@@ -1,7 +1,7 @@
 import { config } from '../config';
 import { smtpEnabled, smtpMailer } from '../mail/smtp';
 
-const plainText = (value, fallback) => String(value || fallback)
+const plainText = (value: any, fallback: any) => String(value || fallback)
   .replace(/[\r\n\t]+/g, ' ')
   .split('').filter(character => {
     const code = character.charCodeAt(0);
@@ -12,7 +12,7 @@ const plainText = (value, fallback) => String(value || fallback)
 
 export const inviteEmailEnabled = smtpEnabled;
 
-export const sendBoardInviteEmail = async ({ email, token, boardId, boardTitle, role, inviterName }) => {
+export const sendBoardInviteEmail = async ({ email, token, boardId, boardTitle, role, inviterName }: any) => {
   if (!smtpMailer) return false;
   const recipient = plainText(email, '');
   const safeRole = role === 'editor' ? 'Editor' : 'Viewer';
@@ -28,8 +28,8 @@ export const sendBoardInviteEmail = async ({ email, token, boardId, boardTitle, 
     disableUrlAccess: true
   });
   const accepted = Array.isArray(result.accepted)
-    && result.accepted.some(address => String(address).toLowerCase() === recipient.toLowerCase());
+    && result.accepted.some((address: any) => String(address).toLowerCase() === recipient.toLowerCase());
   const rejected = Array.isArray(result.rejected)
-    && result.rejected.some(address => String(address).toLowerCase() === recipient.toLowerCase());
+    && result.rejected.some((address: any) => String(address).toLowerCase() === recipient.toLowerCase());
   return accepted && !rejected;
 };

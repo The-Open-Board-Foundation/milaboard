@@ -5,21 +5,21 @@ import CalendarTimeFields from '../../components/CalendarTimeFields';
 import ContextMenuSurface from '../../components/ContextMenuSurface';
 import { handleTableDateEditorKey } from './tableDateEditorKeys';
 
-const dateParts = value => {
+const dateParts = (value: any) => {
   const [year, month] = String(value || '0001-01-01').split('-').map(Number);
   return { year, month };
 };
-const getActiveIdentity = current => current
+const getActiveIdentity = (current: any) => current
   ? JSON.stringify([current.scopeKey, current.itemId, current.rowId, current.columnId])
   : '';
 
-export default function TableDateEditor({ active, error, onChange, onFinish, onCancel, onNavigate, use24HourTime = false }) {
-  const surfaceRef = useRef(null);
+export default function TableDateEditor({ active, error, onChange, onFinish, onCancel, onNavigate, use24HourTime = false }: any) {
+  const surfaceRef = useRef<any>(null);
   const firstDayRef = useRef(null);
   const activeRef = useRef(active);
   const [position, setPosition] = useState({ left: 8, top: 8 });
   const [today] = useState(() => active?.today || null);
-  const [monthSelection, setMonthSelection] = useState(null);
+  const [monthSelection, setMonthSelection] = useState<any>(null);
   const activeIdentity = getActiveIdentity(active);
   const isActive = Boolean(active);
   const anchor = active?.anchor;
@@ -28,7 +28,7 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
   useLayoutEffect(() => {
     if (!isActive || !surfaceRef.current) return undefined;
     const update = () => {
-      const surface = surfaceRef.current;
+      const surface: any = surfaceRef.current;
       if (!surface) return;
       if (!anchor?.isConnected) {
         setPosition({ left: 8, top: 8 });
@@ -55,12 +55,12 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
 
   useEffect(() => {
     if (!isActive) return undefined;
-    const onPointerDown = event => {
+    const onPointerDown = (event: any) => {
       const current = activeRef.current;
       if (surfaceRef.current?.contains(event.target) || current?.anchor?.contains(event.target)) return;
       void onFinish();
     };
-    const onKeyDown = event => {
+    const onKeyDown = (event: any) => {
       const target = activeRef.current;
       const inside = Boolean(surfaceRef.current?.contains(event.target) || target?.anchor?.contains(event.target));
       handleTableDateEditorKey(event, {
@@ -69,7 +69,7 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
         onFinish,
         onCancel,
         onNavigate,
-        onFocusAfterFinish: current => current?.anchor?.focus?.({ preventScroll: true })
+        onFocusAfterFinish: (current: any) => current?.anchor?.focus?.({ preventScroll: true })
       });
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -86,7 +86,7 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
   const month = monthSelection?.date === date ? monthSelection.month : selectedMonth;
   const time = active.parts.time || '';
   const visibleTime = time ? time.slice(0, 5) : '';
-  const focusAfterDraftUpdate = selector => {
+  const focusAfterDraftUpdate = (selector: any) => {
     requestAnimationFrame(() => {
       if (getActiveIdentity(activeRef.current) !== activeIdentity) return;
       const target = selector === 'calendar'
@@ -104,8 +104,8 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
       <div onPointerDownCapture={event => {
         if (event.target instanceof Element && event.target.closest('button[role="gridcell"]')) event.preventDefault();
       }}>
-        <CalendarDateGrid month={month} selectedDate={date} today={today} onMonthChange={value => setMonthSelection({ date, month: value })}
-          onSelect={value => {
+        <CalendarDateGrid month={month} selectedDate={date} today={today} onMonthChange={(value: any) => setMonthSelection({ date, month: value })}
+          onSelect={(value: any) => {
             setMonthSelection(null);
             onChange({ date: value });
             requestAnimationFrame(() => {
@@ -116,7 +116,7 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
           }} initialFocusRef={firstDayRef} showYearNavigation={false} compact />
       </div>
       {time ? <CalendarTimeFields value={visibleTime} idPrefix={`table-date-${active.rowId}-${active.columnId}`}
-        onChange={value => onChange({ time: value })} onClear={() => { onChange({ time: '' }); focusAfterDraftUpdate('calendar'); }} compact use24HourTime={use24HourTime} />
+        onChange={(value: any) => onChange({ time: value })} onClear={() => { onChange({ time: '' }); focusAfterDraftUpdate('calendar'); }} compact use24HourTime={use24HourTime} />
           : <button type="button" className="mt-1 w-full border-t pt-2 text-left text-xs underline focus-visible:outline focus-visible:outline-2"
           style={{ borderColor: 'var(--mila-ctx-divider)' }} onClick={() => { onChange({ time: '00:00' }); focusAfterDraftUpdate('time'); }}>Add time…</button>}
       {error && <p className="mt-2 text-xs" role="alert" style={{ color: 'var(--mila-danger)' }}>{error}</p>}

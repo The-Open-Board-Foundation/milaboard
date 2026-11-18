@@ -8,20 +8,20 @@ import {
   tableSelectionSignature
 } from '../../../shared/domain/tableSelection';
 
-const getCellIndexes = (data, rowId, columnId) => ({
-  row: data.rows.findIndex(row => row.id === rowId),
-  column: data.columns.findIndex(column => column.id === columnId)
+const getCellIndexes = (data: any, rowId: any, columnId: any) => ({
+  row: data.rows.findIndex((row: any) => row.id === rowId),
+  column: data.columns.findIndex((column: any) => column.id === columnId)
 });
 
 /** Owns the selected table rectangle and pointer/keyboard movement. */
-export function useTableSelection(data, rootRef) {
+export function useTableSelection(data: any, rootRef: any) {
   const [selection, setSelection] = useState(null);
-  const selectionRef = useRef(selection);
+  const selectionRef = useRef<any>(selection);
   const dataRef = useRef(data);
-  const pendingPointerRef = useRef(null);
-  const suppressClickRef = useRef(null);
-  const suppressClickTimerRef = useRef(null);
-  const cleanupPointerRef = useRef(null);
+  const pendingPointerRef = useRef<any>(null);
+  const suppressClickRef = useRef<any>(null);
+  const suppressClickTimerRef = useRef<any>(null);
+  const cleanupPointerRef = useRef<any>(null);
   useLayoutEffect(() => {
     dataRef.current = data;
     selectionRef.current = selection;
@@ -30,7 +30,7 @@ export function useTableSelection(data, rootRef) {
   const bounds = useMemo(() => resolveTableSelection(data, selection), [data, selection]);
   const signature = tableSelectionSignature(selection);
 
-  const commitSelection = useCallback((next, focusRow = null, focusColumn = null) => {
+  const commitSelection = useCallback((next: any, focusRow: any = null, focusColumn: any = null) => {
     if (!next) return;
     const nextSignature = tableSelectionSignature(next);
     if (nextSignature !== tableSelectionSignature(selectionRef.current)) {
@@ -42,7 +42,7 @@ export function useTableSelection(data, rootRef) {
     });
   }, [rootRef]);
 
-  const selectCell = useCallback((row, column, { extend = false, focus = false } = {}) => {
+  const selectCell = useCallback((row: any, column: any, { extend = false, focus = false }: any = {}) => {
     const currentData = dataRef.current;
     const current = resolveTableSelection(currentData, selectionRef.current);
     const anchorRow = extend && current ? current.anchorRow : row;
@@ -51,7 +51,7 @@ export function useTableSelection(data, rootRef) {
     commitSelection(next, focus ? row : null, focus ? column : null);
   }, [commitSelection]);
 
-  const selectRow = useCallback((row, { extend = false, focus = false } = {}) => {
+  const selectRow = useCallback((row: any, { extend = false, focus = false }: any = {}) => {
     const currentData = dataRef.current;
     if (!currentData.rows[row] || !currentData.columns.length) return;
     const current = resolveTableSelection(currentData, selectionRef.current);
@@ -60,7 +60,7 @@ export function useTableSelection(data, rootRef) {
     commitSelection(next, focus ? row : null, focus ? currentData.columns.length - 1 : null);
   }, [commitSelection]);
 
-  const selectColumn = useCallback((column, { extend = false, focus = false } = {}) => {
+  const selectColumn = useCallback((column: any, { extend = false, focus = false }: any = {}) => {
     const currentData = dataRef.current;
     if (!currentData.columns[column] || !currentData.rows.length) return;
     const current = resolveTableSelection(currentData, selectionRef.current);
@@ -69,7 +69,7 @@ export function useTableSelection(data, rootRef) {
     commitSelection(next, focus ? currentData.rows.length - 1 : null, focus ? column : null);
   }, [commitSelection]);
 
-  const handlePointerDown = useCallback((event, row, column, root, enabled) => {
+  const handlePointerDown = useCallback((event: any, row: any, column: any, root: any, enabled: any) => {
     if (!enabled || event.button !== 0 || event.target instanceof Element && event.target.closest('[contenteditable="true"]')) return;
     event.stopPropagation();
     if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [data-note-toolbar]')) return;
@@ -91,8 +91,8 @@ export function useTableSelection(data, rootRef) {
       cleanupPointerRef.current?.();
       cleanupPointerRef.current = null;
     };
-    const onMove = moveEvent => {
-      const pointer = pendingPointerRef.current;
+    const onMove = (moveEvent: any) => {
+      const pointer: any = pendingPointerRef.current;
       if (!pointer || pointer.pointerId !== moveEvent.pointerId) return;
       if ((moveEvent.pointerType === 'mouse' || moveEvent.pointerType === 'pen') && !(moveEvent.buttons & 1)) {
         cancelTracking();
@@ -109,8 +109,8 @@ export function useTableSelection(data, rootRef) {
       if (!movedSelection) return;
       commitSelection(movedSelection);
     };
-    const onUp = upEvent => {
-      const pointer = pendingPointerRef.current;
+    const onUp = (upEvent: any) => {
+      const pointer: any = pendingPointerRef.current;
       if (!pointer || pointer.pointerId !== upEvent.pointerId) return;
       if (pointer.moved && upEvent.type === 'pointerup') {
         const target = document.elementFromPoint(upEvent.clientX, upEvent.clientY);
@@ -146,8 +146,8 @@ export function useTableSelection(data, rootRef) {
     if (suppressClickTimerRef.current) clearTimeout(suppressClickTimerRef.current);
   }, []);
 
-  const consumeSuppressedClick = useCallback(event => {
-    const suppressed = suppressClickRef.current;
+  const consumeSuppressedClick = useCallback((event: any) => {
+    const suppressed: any = suppressClickRef.current;
     if (!suppressed) return false;
     suppressClickRef.current = null;
     if (suppressClickTimerRef.current) clearTimeout(suppressClickTimerRef.current);
@@ -156,8 +156,7 @@ export function useTableSelection(data, rootRef) {
     return event?.detail > 0 && event.pointerId === suppressed.pointerId && targetCell === suppressed.cell;
   }, []);
 
-  /** @param {any} event @param {number} row @param {number} column @param {{readOnly?: boolean, isActive?: boolean, onEnter?: () => void, onDelete?: () => void, onInsertRow?: (where: string) => void, onInsertColumn?: (where: string) => void}} [options] */
-  const handleKeyDown = useCallback((event, row, column, options = {}) => {
+  const handleKeyDown = useCallback((event: any, row: any, column: any, options: Record<string, any> = {}) => {
     const { readOnly, isActive, onEnter, onDelete, onInsertRow, onInsertColumn } = options;
     if (isActive) return;
     const command = event.metaKey || event.ctrlKey;
@@ -224,7 +223,7 @@ export function useTableSelection(data, rootRef) {
     }
   }, [commitSelection, selectCell]);
 
-  const isCellSelected = useCallback((row, column) => isTableCellSelected(bounds, row, column), [bounds]);
+  const isCellSelected = useCallback((row: any, column: any) => isTableCellSelected(bounds, row, column), [bounds]);
 
   return { selection, bounds, signature, setSelection, selectCell, selectRow, selectColumn, handlePointerDown, handleKeyDown, consumeSuppressedClick, isCellSelected };
 }

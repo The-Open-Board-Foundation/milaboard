@@ -1,10 +1,10 @@
 const MAX_REVISION_LINK_HOPS = 1024;
 
-export const revisionLinksReach = (db, actorId, boardId, fromRevision, currentRevision) => {
+export const revisionLinksReach = (db: any, actorId: any, boardId: any, fromRevision: any, currentRevision: any) => {
   if (!Number.isSafeInteger(fromRevision) || fromRevision < 0
       || !Number.isSafeInteger(currentRevision) || currentRevision < 0) return false;
   let revision = fromRevision;
-  const visited = new Set();
+  const visited = new Set<any>();
   for (let hop = 0; revision !== currentRevision && hop < MAX_REVISION_LINK_HOPS; hop += 1) {
     if (visited.has(revision)) return false;
     visited.add(revision);
@@ -17,7 +17,7 @@ export const revisionLinksReach = (db, actorId, boardId, fromRevision, currentRe
   return revision === currentRevision;
 };
 
-export const recordUndoRevisionLinks = (db, actorId, links) => {
+export const recordUndoRevisionLinks = (db: any, actorId: any, links: any) => {
   const upsert = db.query(`INSERT INTO undo_revision_links
     (actor_user_id, board_id, from_revision, to_revision)
     VALUES (?, ?, ?, ?)
@@ -33,11 +33,11 @@ export const recordUndoRevisionLinks = (db, actorId, links) => {
   }
 };
 
-export const syncedRevisionLinksReach = (db, actorId, groupId, fromRevision, currentRevision) => {
+export const syncedRevisionLinksReach = (db: any, actorId: any, groupId: any, fromRevision: any, currentRevision: any) => {
   if (!Number.isSafeInteger(fromRevision) || fromRevision < 0
       || !Number.isSafeInteger(currentRevision) || currentRevision < 0) return false;
   let revision = fromRevision;
-  const visited = new Set();
+  const visited = new Set<any>();
   for (let hop = 0; revision !== currentRevision && hop < MAX_REVISION_LINK_HOPS; hop += 1) {
     if (visited.has(revision)) return false;
     visited.add(revision);
@@ -50,7 +50,7 @@ export const syncedRevisionLinksReach = (db, actorId, groupId, fromRevision, cur
   return revision === currentRevision;
 };
 
-export const recordSyncedRevisionLinks = (db, actorId, links) => {
+export const recordSyncedRevisionLinks = (db: any, actorId: any, links: any) => {
   const upsert = db.query(`INSERT INTO synced_note_undo_revision_links
     (actor_user_id, group_id, from_revision, to_revision) VALUES (?, ?, ?, ?)
     ON CONFLICT(actor_user_id, group_id, from_revision)

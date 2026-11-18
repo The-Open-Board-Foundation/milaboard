@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const keyFor = target => [target.token, target.itemId, target.containerId || '', target.boardId, target.rawType].join('\u0000');
+const keyFor = (target: any) => [target.token, target.itemId, target.containerId || '', target.boardId, target.rawType].join('\u0000');
 
 /** Keep a validated toolbar drag alive while one accepted Board target opens. */
-export function useToolbarBoardDwell({ prepareTarget, navigate }) {
-  const sessionRef = useRef(null);
+export function useToolbarBoardDwell({ prepareTarget, navigate }: any) {
+  const sessionRef = useRef<any>(null);
   const callbacksRef = useRef({ prepareTarget, navigate });
   useEffect(() => { callbacksRef.current = { prepareTarget, navigate }; }, [navigate, prepareTarget]);
   const hasNavigatedRef = useRef(false);
   const [feedback, setFeedback] = useState(null);
 
-  const cancel = useCallback(({ clearNavigationHistory = false } = {}) => {
-    const session = sessionRef.current;
+  const cancel = useCallback(({ clearNavigationHistory = false }: any = {}) => {
+    const session: any = sessionRef.current;
     if (session) {
       clearTimeout(session.delayTimer);
       clearTimeout(session.feedbackTimer);
@@ -21,11 +21,11 @@ export function useToolbarBoardDwell({ prepareTarget, navigate }) {
     if (clearNavigationHistory) hasNavigatedRef.current = false;
   }, []);
 
-  const schedule = useCallback((target, acceptedPromise) => {
+  const schedule = useCallback((target: any, acceptedPromise: any) => {
     const sessionKey = keyFor(target);
     if (sessionRef.current?.key === sessionKey) return;
     cancel();
-    const session = { key: sessionKey, target, active: true, delayTimer: null, feedbackTimer: null };
+    const session: any = { key: sessionKey, target, active: true, delayTimer: null as any, feedbackTimer: null as any };
     sessionRef.current = session;
     const delay = hasNavigatedRef.current || target.hasNavigated === true ? 400 : 700;
     session.delayTimer = setTimeout(async () => {
@@ -62,7 +62,7 @@ export function useToolbarBoardDwell({ prepareTarget, navigate }) {
   }, [cancel]);
 
   useEffect(() => () => {
-    const session = sessionRef.current;
+    const session: any = sessionRef.current;
     if (session) {
       clearTimeout(session.delayTimer);
       clearTimeout(session.feedbackTimer);

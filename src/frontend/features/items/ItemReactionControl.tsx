@@ -14,13 +14,13 @@ export default function ItemReactionControl({
   onToggleReaction,
   mode = 'inline',
   showAdd = false
-}) {
+}: any) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [anchor, setAnchor] = useState(null);
   const [pickerScope, setPickerScope] = useState(null);
-  const [focusRestoreRequest, setFocusRestoreRequest] = useState(null);
+  const [focusRestoreRequest, setFocusRestoreRequest] = useState<any>(null);
   const [requestPending, setRequestPending] = useState(false);
-  const [errorState, setErrorState] = useState(null);
+  const [errorState, setErrorState] = useState<any>(null);
   const mountedRef = useRef(false);
   const focusChangeRef = useRef(0);
   const currentScopeRef = useRef(scopeKey);
@@ -31,7 +31,7 @@ export default function ItemReactionControl({
   }, []);
   useEffect(() => {
     if (!pickerOpen && !focusRestoreRequest) return undefined;
-    const recordIntent = event => {
+    const recordIntent = (event: any) => {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('[role="dialog"][aria-label="React to item"]')) return;
       focusChangeRef.current += 1;
@@ -53,7 +53,7 @@ export default function ItemReactionControl({
       const focusIsUnclaimed = active === document.body || active === document.documentElement || active === trigger;
       if (mountedRef.current && focusVersion === focusChangeRef.current && focusIsUnclaimed
           && trigger?.isConnected && !trigger.disabled && scope === currentScopeRef.current) trigger.focus();
-      setFocusRestoreRequest(current => current === focusRestoreRequest ? null : current);
+      setFocusRestoreRequest((current: any) => current === focusRestoreRequest ? null : current);
     });
     return () => cancelAnimationFrame(frame);
   }, [focusRestoreRequest, pending, requestPending, scopeKey]);
@@ -70,14 +70,14 @@ export default function ItemReactionControl({
     .filter(group => group.count > 0);
   const visibleGroups = mode === 'inline' ? groups : [];
   const pickerIsOpen = pickerOpen && pickerScope === scopeKey;
-  const sendReaction = async emoji => {
+  const sendReaction = async (emoji: any) => {
     if (!canReact || pending || requestPending || typeof onToggleReaction !== 'function') return;
     setRequestPending(true);
     setErrorState(null);
     try {
       const accepted = await onToggleReaction(emoji);
       if (mountedRef.current && !accepted) setErrorState({ scope: scopeKey, message: 'The reaction was not confirmed. Try again.' });
-    } catch (cause) {
+    } catch (cause: any) {
       if (mountedRef.current) setErrorState({ scope: scopeKey, message: cause?.message || 'The reaction could not be saved.' });
     } finally {
       if (mountedRef.current) setRequestPending(false);
@@ -91,7 +91,7 @@ export default function ItemReactionControl({
     setPickerScope(null);
     if (restoreFocus && trigger) setFocusRestoreRequest({ trigger, scope, focusVersion: focusChangeRef.current });
   };
-  const openPicker = event => {
+  const openPicker = (event: any) => {
     setAnchor(event.currentTarget);
     setPickerScope(scopeKey);
     setPickerOpen(true);
@@ -131,8 +131,8 @@ export default function ItemReactionControl({
     </button>}
     {pickerIsOpen && anchor && <EmojiPicker anchor={anchor} selectedIcon={null}
       ariaLabel="React to item" storagePrefix="mila:item-reaction-emoji" variant="reaction"
-      onSelect={emoji => { void sendReaction(emoji); }}
-      onClose={reason => closePicker(reason === 'escape')} />}
+      onSelect={(emoji: any) => { void sendReaction(emoji); }}
+      onClose={(reason: any) => closePicker(reason === 'escape')} />}
     {errorState?.scope === scopeKey && <p role="alert" className="w-full text-[10px] text-red-700">{errorState.message}</p>}
   </div>;
 }

@@ -1,12 +1,12 @@
 /** Handle keyboard actions shared by the inline date input and its calendar. */
-export const handleTableDateEditorKey = (event, {
+export const handleTableDateEditorKey = (event: any, {
   inside,
   target,
   onFinish,
   onCancel,
   onNavigate,
   onFocusAfterFinish
-}) => {
+}: any) => {
   if (inside) event.stopPropagation();
   const nativeEvent = event.nativeEvent || event;
   if (!inside || event.defaultPrevented || nativeEvent.isComposing || nativeEvent.keyCode === 229) return false;

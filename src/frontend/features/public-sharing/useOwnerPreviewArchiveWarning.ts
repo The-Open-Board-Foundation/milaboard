@@ -4,14 +4,14 @@ import { hasOwnerPreviewFeedbackArchiveFailure } from './ownerPreviewFeedbackArc
 const EVENT_NAME = 'milaboard-owner-preview-feedback-archive-status';
 const WARNING = 'Shared recovery storage is unavailable. This draft is saved in this tab. New requests are blocked until the archive is available.';
 
-const matches = (detail, identity) => detail?.actorId === identity.actorId
+const matches = (detail: any, identity: any) => detail?.actorId === identity.actorId
   && detail.rootId === identity.rootId && detail.boardId === identity.boardId
   && detail.kind === identity.kind
   && JSON.stringify(detail.scopeId ?? null) === JSON.stringify(identity.scopeId ?? null)
   && (identity.threadId === undefined || detail.threadId === identity.threadId)
   && (identity.messageId === undefined || detail.messageId === identity.messageId);
 
-export default function useOwnerPreviewArchiveWarning(identity) {
+export default function useOwnerPreviewArchiveWarning(identity: any) {
   const identityKey = JSON.stringify([identity?.actorId, identity?.rootId, identity?.boardId,
     identity?.kind, identity?.scopeId ?? null, identity?.threadId, identity?.messageId]);
   const [status, setStatus] = useState(() => ({
@@ -21,7 +21,7 @@ export default function useOwnerPreviewArchiveWarning(identity) {
   }));
   useEffect(() => {
     if (!identity?.actorId || !identity.rootId || !identity.boardId || !identity.kind) return undefined;
-    const handleStatus = event => {
+    const handleStatus = (event: any) => {
       if (!matches(event.detail, identity)) return;
       setStatus({ identityKey, warning: event.detail.phase === 'failed' ? WARNING : '' });
     };

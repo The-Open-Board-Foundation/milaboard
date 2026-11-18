@@ -8,17 +8,17 @@ import { getEffectiveBoardColorPalette, getRandomStoredBoardColorPalette } from 
 import { isColumnContainer } from './container-mode';
 import { promoteColumnIdentity } from './entity-ids.repository';
 
-const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
+const fail = (message: any, status = 409) => { throw Object.assign(new Error(message), { status }); };
 
 // The caller has already checked write access and the parent board revision.
 // Only server content determines the destination ID and cards. No client snapshot
 // participates in this move. Persistence and identity promotion share a transaction.
-export const applyColumnConversion = (db, ctx, operation, boardId, rows, { originalItem, getAccess }) => {
+export const applyColumnConversion = (db: any, ctx: any, operation: any, boardId: any, rows: any, { originalItem, getAccess }: any) => {
   const error = validateColumnConversion(operation);
   if (error) fail(error, 400);
   const column = originalItem(ctx, boardId, operation.itemId, operation.expectedItemRevision);
   if (column.type !== 'column') fail('Only a column can be converted.', 400);
-  const index = rows.findIndex(item => item.id === column.id);
+  const index = rows.findIndex((item: any) => item.id === column.id);
   if (index < 0) fail('The column is no longer available.');
 
   const previousContainer = ctx.boards.get(column.id);
@@ -42,7 +42,7 @@ export const applyColumnConversion = (db, ctx, operation, boardId, rows, { origi
     // Use normalized default settings when stored settings are invalid.
   }
   const locale = resolveLabelLocale(normalizeSettings(settings).user.localization.language);
-  const visibleItems = rows.filter(item => item.id !== column.id);
+  const visibleItems = rows.filter((item: any) => item.id !== column.id);
   const selection = operation.colorSelection || selectBoardAutoColor({
     title: label, locale, createdAt: ctx.boards.get(boardId)?.created_at,
     palette: getEffectiveBoardColorPalette(ctx.boards.get(boardId)?.default_color_palette_json, ctx.boards.get(boardId)?.created_at),
@@ -61,7 +61,7 @@ export const applyColumnConversion = (db, ctx, operation, boardId, rows, { origi
     title: label, parentBoardId: boardId, revision: previousContainer?.revision ?? 0, trashed_at: null,
     default_color_palette_json: previousContainer?.default_color_palette_json
       ?? operation.boardPaletteJson ?? getRandomStoredBoardColorPalette() });
-  ctx.items.set(column.id, (column.data.cards || []).map(card => ({
+  ctx.items.set(column.id, (column.data.cards || []).map((card: any) => ({
     ...structuredClone(card), x: 0, y: 0, section: SECTION_UNSORTED
   })));
   ctx.writableBoards.add(column.id);

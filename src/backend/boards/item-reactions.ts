@@ -6,18 +6,18 @@ import {
 import { walkBoardItemTree } from '../../shared/domain/boardItems';
 import { supportsItemReactions } from '../../shared/domain/itemTypes';
 
-const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
-const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+const fail = (message: any, status = 409) => { throw Object.assign(new Error(message), { status }); };
+const same = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);
 
-const findInRows = (rows, itemId, cardId) => {
-  if (cardId === undefined) return rows.find(item => item.id === itemId) || null;
-  const parent = rows.find(item => item.id === itemId && item.type === 'column');
-  return parent?.data?.cards?.find(card => card?.id === cardId) || null;
+const findInRows = (rows: any, itemId: any, cardId?: any) => {
+  if (cardId === undefined) return rows.find((item: any) => item.id === itemId) || null;
+  const parent = rows.find((item: any) => item.id === itemId && item.type === 'column');
+  return parent?.data?.cards?.find((card: any) => card?.id === cardId) || null;
 };
 
-const getBeforeReactionIndex = ctx => {
+const getBeforeReactionIndex = (ctx: any) => {
   if (ctx.beforeItemReactionIndex) return ctx.beforeItemReactionIndex;
-  const index = new Map();
+  const index = new Map<any, any>();
   for (const [boardId, rows] of ctx.before) {
     for (const entry of walkBoardItemTree(rows)) index.set(entry.item.id, { ...entry, boardId });
   }
@@ -25,7 +25,7 @@ const getBeforeReactionIndex = ctx => {
   return index;
 };
 
-const getTrustedReactions = (ctx, itemId) => {
+const getTrustedReactions = (ctx: any, itemId: any) => {
   const before = getBeforeReactionIndex(ctx).get(itemId)?.item;
   if (before) return before.data?.reactions;
   const restored = ctx.restoredItemSnapshots.get(itemId);
@@ -36,16 +36,16 @@ const getTrustedReactions = (ctx, itemId) => {
 };
 
 /** Toggle the authenticated actor's reaction on one top-level or column card item. */
-export const applyItemReactionOperation = (ctx, operation, boardId, rows, { originalItem }) => {
+export const applyItemReactionOperation = (ctx: any, operation: any, boardId: any, rows: any, { originalItem }: any) => {
   const validationError = validateItemReactionOperation(operation);
   if (validationError) fail(validationError, 400);
   const placement = operation.cardId === undefined
     ? { parent: findInRows(rows, operation.itemId), targetId: operation.itemId }
-    : { parent: rows.find(item => item.id === operation.itemId && item.type === 'column'),
+    : { parent: rows.find((item: any) => item.id === operation.itemId && item.type === 'column'),
       targetId: operation.cardId };
   if (!placement.parent) fail('The item was not found.', 404);
   const item = operation.cardId === undefined ? placement.parent
-    : placement.parent.data?.cards?.find(card => card?.id === operation.cardId);
+    : placement.parent.data?.cards?.find((card: any) => card?.id === operation.cardId);
   if (!item || typeof item.id !== 'string') fail('The item was not found.', 404);
   if (!supportsItemReactions(item)) fail('This item does not support reactions.', 400);
   originalItem(ctx, boardId, placement.parent.id, operation.expectedItemRevision);
@@ -64,10 +64,10 @@ export const applyItemReactionOperation = (ctx, operation, boardId, rows, { orig
   if (!same(item.data?.reactions, trusted)) fail('Item reactions can only change through a reaction operation.', 403);
 
   const reactions = structuredClone(item.data?.reactions || []);
-  const index = reactions.findIndex(reaction => reaction.emoji === operation.emoji);
+  const index = reactions.findIndex((reaction: any) => reaction.emoji === operation.emoji);
   if (index < 0) {
     if (reactions.length >= MAX_ITEM_REACTION_EMOJIS) fail('This item has reached its reaction limit.', 413);
-    const total = reactions.reduce((sum, reaction) => sum + reaction.userIds.length, 0);
+    const total = reactions.reduce((sum: any, reaction: any) => sum + reaction.userIds.length, 0);
     if (total >= MAX_ITEM_REACTION_ENTRIES) fail('This item has reached its reaction limit.', 413);
     reactions.push({ emoji: operation.emoji, userIds: [ctx.actor] });
   } else {
@@ -77,7 +77,7 @@ export const applyItemReactionOperation = (ctx, operation, boardId, rows, { orig
       users.splice(actorIndex, 1);
       if (!users.length) reactions.splice(index, 1);
     } else {
-      const total = reactions.reduce((sum, reaction) => sum + reaction.userIds.length, 0);
+      const total = reactions.reduce((sum: any, reaction: any) => sum + reaction.userIds.length, 0);
       if (total >= MAX_ITEM_REACTION_ENTRIES) fail('This item has reached its reaction limit.', 413);
       users.push(ctx.actor);
     }
@@ -88,7 +88,7 @@ export const applyItemReactionOperation = (ctx, operation, boardId, rows, { orig
 };
 
 /** Reject any item reaction edit that did not pass through item.react. */
-export const validateItemReactionIntegrity = (ctx, nextIndex) => {
+export const validateItemReactionIntegrity = (ctx: any, nextIndex: any) => {
   if (ctx.restore) return null;
   const beforeIndex = getBeforeReactionIndex(ctx);
   for (const [id, entry] of nextIndex) {

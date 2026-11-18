@@ -15,7 +15,7 @@ item. The server derives each actor from the authenticated session. Reactions
 use the existing board-item JSON and
 do not need a database migration. Lines can reference cards in canvas columns and store fixed local anchors for their endpoints. Ratio anchors scale with the card size; offset anchors keep a fixed local distance from the card's top or left edge. Older clients must not rewrite these connections. Todo data stores the optional `deleteTasksDismissed` boolean used to persist the completed-task suggestion dismissal. Tasks can store optional `showAssignments` and `showDueDate` fields. Protocol 28 validates assignment visibility and its atomic clearing operation; protocol 29 validates due-date visibility; protocol 30 validates server-checked task assignment copying; protocol 31 validates atomic full-row task cuts; protocol 32 binds copied task assignment metadata to its source content snapshot; protocol 33 restores cut-row assignments from the actor-scoped saved inverse; protocol 34 adds revision-checked attached-thread deletion; protocol 35 validates and persists ordinary duplicate sync-prompt state in note item data. These features use existing item JSON and need no SQLite migration. The schema
 definition is in
-`src/backend/database/schema.js`.
+`src/backend/database/schema.ts`.
 
 ## Database setup and limits
 
@@ -29,20 +29,20 @@ service is stopped. Schema 7 follows the stopped-service upgrades in
 [`quick-notes-upgrade.md`](quick-notes-upgrade.md),
 [`profile-photos-upgrade.md`](profile-photos-upgrade.md), the
 [`synced-notes upgrade`](synced-notes-design.md#schema-upgrade),
-[`upgrade-document-types.js`](../scripts/upgrade-document-types.ts), the
+[`upgrade-document-types.ts`](../scripts/upgrade-document-types.ts), the
 [`public-links upgrade`](public-links-design.md#schema-upgrade),
 [`board-notification-preferences-upgrade.md`](board-notification-preferences-upgrade.md),
 [`public-link-password-upgrade.md`](public-link-password-upgrade.md),
-[`upgrade-color-search-documents.js`](../scripts/upgrade-color-search-documents.ts),
-[`upgrade-label-catalog.js`](../scripts/upgrade-label-catalog.ts), and
-[`upgrade-document-search-documents.js`](../scripts/upgrade-document-search-documents.ts), and
-[`upgrade-board-backgrounds.js`](../scripts/upgrade-board-backgrounds.ts), then
-[`upgrade-draw-search-documents.js`](../scripts/upgrade-draw-search-documents.ts), then
-[`upgrade-line-search-documents.js`](../scripts/upgrade-line-search-documents.ts).
+[`upgrade-color-search-documents.ts`](../scripts/upgrade-color-search-documents.ts),
+[`upgrade-label-catalog.ts`](../scripts/upgrade-label-catalog.ts), and
+[`upgrade-document-search-documents.ts`](../scripts/upgrade-document-search-documents.ts), and
+[`upgrade-board-backgrounds.ts`](../scripts/upgrade-board-backgrounds.ts), then
+[`upgrade-draw-search-documents.ts`](../scripts/upgrade-draw-search-documents.ts), then
+[`upgrade-line-search-documents.ts`](../scripts/upgrade-line-search-documents.ts).
 All schemas below 31 also need the
-[`upgrade-board-templates.js`](../scripts/upgrade-board-templates.ts).
+[`upgrade-board-templates.ts`](../scripts/upgrade-board-templates.ts).
 All schemas below 32 also need the
-[`upgrade-board-default-color-palettes.js`](../scripts/upgrade-board-default-color-palettes.ts).
+[`upgrade-board-default-color-palettes.ts`](../scripts/upgrade-board-default-color-palettes.ts).
 All schemas below 33 also need the
 [`published feedback setting upgrade`](published-feedback-setting.md#schema-upgrade)
 after the schema 32 board-palette upgrade.
@@ -54,7 +54,7 @@ also need the mention-notification upgrade in
 the task-reminder upgrade. All schemas below 25 also need the
 [`editor-link upgrade`](editor-links-design.md#schema-upgrade), after the
 mention-notification upgrade. All schemas below 26 also need the
-[`upgrade-public-link-downloads.js`](../scripts/upgrade-public-link-downloads.ts)
+[`upgrade-public-link-downloads.ts`](../scripts/upgrade-public-link-downloads.ts)
 upgrade after the editor-link upgrade. Schema 24 needs both upgrades, in that
 order. Schema 25 needs only the public-link-downloads upgrade.
 Schema 16 needs the Color search, label-catalog, Document search, board
@@ -217,7 +217,7 @@ newer saved work. Mutation IDs let the client retry an accepted request and
 receive its stored result.
 
 The client coordinates saves, conflicts, retries, and undo in
-`src/frontend/hooks/useOperationCoordinator.js`. Browser recovery uses the
+`src/frontend/hooks/useOperationCoordinator.ts`. Browser recovery uses the
 current version-4 envelope under a new session-storage key. The reader detects
 version-2 and version-3 keys, but does not validate, import, or replay those
 formats. If either legacy key has data, the app blocks editing and shows a
@@ -406,7 +406,7 @@ database migration. Reminders still go to the board owner. Reminders to task ass
 hard breaks. The server converts plain `text` authoring input to `content` once
 and rejects a task that contains both fields. Task IDs must be unique within
 the list, and indent depth cannot jump by more than one level. The editor and
-static task display share the model in `src/shared/domain/todoContent.js`.
+static task display share the model in `src/shared/domain/todoContent.ts`.
 Search projection version 6 indexes text from this document. Recovery keeps
 the exact operation body. It does not convert older plaintext task records;
 invalid recovery data is rejected. There is no automatic database migration
@@ -538,13 +538,13 @@ does not exist in the backup, do not copy one from another set.
 ## Development configuration
 
 `PORT` sets the Bun backend port. `MILABOARD_FRONTEND_PORT` sets the Vite port.
-The defaults and parser are in `src/shared/config/ports.js`. Vite uses a strict
+The defaults and parser are in `src/shared/config/ports.ts`. Vite uses a strict
 port and proxies API and WebSocket traffic to the backend.
 
 ## Cross-owner Note copy and retry evidence
 
 The current source sets board-operation protocol 47 in
-`src/shared/config/boardProtocol.js`. The coordinator writes that value and its
+`src/shared/config/boardProtocol.ts`. The coordinator writes that value and its
 current flight to the v4 session recovery envelope. For a copied Note, a
 pending `labelCloneSources` entry records the source board ID, item ID,
 namespace, and owner ID. The copy flight keeps this source record with its

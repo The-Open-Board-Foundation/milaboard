@@ -7,12 +7,12 @@ export const MAX_EXPORT_DATA_BYTES = 8 * 1024 * 1024;
 export const MAX_EXPORT_DEPTH = 64;
 export const MAX_EXPORT_OUTPUT_BYTES = 10 * 1024 * 1024;
 
-const exportError = message => new RangeError(message);
-const assertCurrent = isCurrent => {
+const exportError = (message: any) => new RangeError(message);
+const assertCurrent = (isCurrent: any) => {
   if (typeof isCurrent === 'function' && !isCurrent()) throw new Error('The board changed during export. Start the export again.');
 };
-const getChildBoardIds = items => {
-  const ids = [];
+const getChildBoardIds = (items: any) => {
+  const ids: any[] = [];
   for (const item of Array.isArray(items) ? items : []) {
     if (!item || itemSection(item) !== SECTION_CANVAS) continue;
     if (item.type === 'board') ids.push(item.id);
@@ -25,10 +25,10 @@ const getChildBoardIds = items => {
   return ids;
 };
 
-const countBoardData = board => {
+const countBoardData = (board: any) => {
   let items = 0;
   let bytes = 0;
-  const addItem = (item, includeBytes = true) => {
+  const addItem = (item: any, includeBytes = true) => {
     if (!item || typeof item !== 'object') return;
     items += 1;
     try {
@@ -36,7 +36,7 @@ const countBoardData = board => {
     }
     catch { throw new TypeError('This board contains data that cannot be exported.'); }
     if (item.type === 'column' && Array.isArray(item.data?.cards)) {
-      item.data.cards.forEach(card => addItem(card, false));
+      item.data.cards.forEach((card: any) => addItem(card, false));
     }
   };
   for (const item of Array.isArray(board?.items) ? board.items : []) {
@@ -45,32 +45,27 @@ const countBoardData = board => {
   return { items, bytes };
 };
 
-/**
- * @typedef {{boardId:string,title?:string,items:object[]}} ExportBoardSnapshot
- * @typedef {{includeSubboards?:boolean,loadBoard?:(boardId:string,options:{signal?:AbortSignal})=>Promise<ExportBoardSnapshot>,signal?:AbortSignal,isCurrent?:()=>boolean}} ExportBoardOptions
- */
+type ExportBoardSnapshot = {boardId:string,title?:string,items:Record<string, any>[]};
+type ExportBoardOptions = {includeSubboards?:boolean,loadBoard?:(boardId:string,options:{signal?:AbortSignal})=>Promise<ExportBoardSnapshot>,signal?:AbortSignal,isCurrent?:()=>boolean};
 
 /** Collect a bounded accessible board subtree. The loader must recheck server access.
- * @param {ExportBoardSnapshot} root
- * @param {ExportBoardOptions} [options]
- * @returns {Promise<{rootBoardId:string,boards:Map<string,ExportBoardSnapshot>}>}
- */
-export const collectExportBoards = async (root, {
+*/
+export const collectExportBoards = async (root: ExportBoardSnapshot, {
   includeSubboards = false,
   loadBoard,
   signal,
   isCurrent
-} = {}) => {
+}: ExportBoardOptions = {}): Promise<{rootBoardId:string,boards:Map<string,ExportBoardSnapshot>}> => {
   if (!root || !isValidCloneEntityId(root.boardId) || !Array.isArray(root.items)) {
     throw new TypeError('The current board is not available for export.');
   }
   if (includeSubboards && typeof loadBoard !== 'function') throw new TypeError('A board loader is required for nested export.');
 
-  const boards = new Map();
-  const visited = new Set();
+  const boards = new Map<any, any>();
+  const visited = new Set<any>();
   let totalItems = 0;
   let totalBytes = 0;
-  const visit = async (board, depth) => {
+  const visit = async (board: any, depth: any) => {
     if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
     assertCurrent(isCurrent);
     if (!isValidCloneEntityId(board?.boardId)) throw new TypeError('A board reference is invalid. Export stopped.');
@@ -90,8 +85,8 @@ export const collectExportBoards = async (root, {
       if (!isValidCloneEntityId(childBoardId)) throw new TypeError('A child board reference is invalid. Export stopped.');
       if (visited.has(childBoardId)) continue;
       let child;
-      try { child = await loadBoard(childBoardId, { signal }); }
-      catch (error) {
+      try { child = await loadBoard!(childBoardId, { signal }); }
+      catch (error: any) {
         if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
         assertCurrent(isCurrent);
         throw new Error('A child board is unavailable or you do not have access. Export stopped.', { cause: error });

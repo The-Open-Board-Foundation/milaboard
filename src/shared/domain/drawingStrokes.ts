@@ -1,7 +1,7 @@
 const STROKE_SIZES = Object.freeze({ SMALL: 4, MEDIUM: 8, LARGE: 16, EXTRA_LARGE: 32 });
 
 /** Match native decimal rounding by shifting the exponent before rounding. */
-export const roundDrawingNumber = (value, precision = 0) => {
+export const roundDrawingNumber = (value: any, precision = 0) => {
   if (!Number.isFinite(value) || !Number.isFinite(precision)) return value;
   const places = Math.max(-292, Math.min(292, Math.trunc(precision)));
   const [coefficient, exponent = '0'] = `${value}e`.split('e');
@@ -12,23 +12,23 @@ export const roundDrawingNumber = (value, precision = 0) => {
   return Number.isFinite(result) ? result : value;
 };
 
-const isFinitePressure = value => Number.isFinite(value) && value >= 0 && value <= 1;
-const hasPointPressure = point => isFinitePressure(point?.pressure) && point.pressure > 0;
+const isFinitePressure = (value: any) => Number.isFinite(value) && value >= 0 && value <= 1;
+const hasPointPressure = (point: any) => isFinitePressure(point?.pressure) && point.pressure > 0;
 
 /** Return rounded stylus pressure, or zero for non-pen and invalid input. */
-export const getDrawingPressure = event => {
+export const getDrawingPressure = (event: any) => {
   if (event?.pointerType !== 'pen' || !Number.isFinite(event.pressure)) return 0;
   const bounded = Math.max(0, Math.min(1, event.pressure));
   return roundDrawingNumber(bounded, 2);
 };
 
-const normalizeCapturedPoint = point => ({
+const normalizeCapturedPoint = (point: any) => ({
   ...point,
   x: roundDrawingNumber(point.x, 1),
   y: roundDrawingNumber(point.y, 1)
 });
 
-export const getInkParameters = ({ strokeSize, hasPressure, inkEffect }) => {
+export const getInkParameters = ({ strokeSize, hasPressure, inkEffect }: any) => {
   let thinning = inkEffect && strokeSize !== STROKE_SIZES.EXTRA_LARGE ? 0.6 : 0;
   let smoothing = 0.5;
   let streamline = 0.5;
@@ -46,15 +46,14 @@ export const getInkParameters = ({ strokeSize, hasPressure, inkEffect }) => {
 
 /**
  * Create an ink-aware stroke while keeping its parameters stable as points arrive.
- * @param {{ id?: string, point?: { x: number, y: number, pressure?: number }, color?: string, strokeSize?: number, inkEffect?: boolean }} options
- */
+*/
 export const createDrawingStroke = ({
   id,
   point,
   color,
   strokeSize = STROKE_SIZES.MEDIUM,
   inkEffect = true
-} = {}) => {
+}: { id?: string, point?: { x: number, y: number, pressure?: number }, color?: string, strokeSize?: number, inkEffect?: boolean } = {}) => {
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
   const size = Number.isFinite(strokeSize) && strokeSize > 0 ? strokeSize : STROKE_SIZES.MEDIUM;
   const enabled = inkEffect === true;
@@ -71,7 +70,7 @@ export const createDrawingStroke = ({
 };
 
 /** Append a distinct point and keep the stroke's begin-time ink parameters. */
-export const appendDrawingPoint = (stroke, point) => {
+export const appendDrawingPoint = (stroke: any, point: any) => {
   if (!stroke || !Array.isArray(stroke.points) || !point
     || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return stroke;
   const capturedPoint = normalizeCapturedPoint(point);

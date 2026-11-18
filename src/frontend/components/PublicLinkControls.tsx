@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { uiPx } from '../lib/uiScale';
 
-export default function PublicLinkControls({ boardId, onUnauthorized }) {
+export default function PublicLinkControls({ boardId, onUnauthorized }: any) {
   return <PublicLinkControlsForBoard key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />;
 }
 
-function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
+function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
   const [link, setLink] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -20,8 +20,8 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
   const requestVersionRef = useRef(0);
-  const linkInputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
-  const passwordInputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
+  const linkInputRef = useRef((null as HTMLInputElement | null));
+  const passwordInputRef = useRef((null as HTMLInputElement | null));
 
   useEffect(() => {
     mountedRef.current = true;
@@ -61,7 +61,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
     return () => cancelAnimationFrame(frame);
   }, [editingPassword, boardId]);
 
-  const setEnabled = async (enabled) => {
+  const setEnabled = async (enabled: any) => {
     if (busyRef.current || loading) return;
     busyRef.current = true;
     setBusy(true);
@@ -85,7 +85,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
       if (passwordInputRef.current) passwordInputRef.current.value = '';
       setMessageKind('status');
       setMessage(enabled ? 'Public link enabled.' : 'Public link disabled.');
-    } catch (error) {
+    } catch (error: any) {
       if (!mountedRef.current || requestVersionRef.current !== version) return;
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
@@ -98,7 +98,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
     }
   };
 
-  const setDownloadLinks = async showDownloadLinks => {
+  const setDownloadLinks = async (showDownloadLinks: any) => {
     if (busyRef.current || loading || !link) return;
     busyRef.current = true;
     setBusy(true);
@@ -110,7 +110,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
       setShowDownloadLinks(typeof result.showDownloadLinks === 'boolean' ? result.showDownloadLinks : showDownloadLinks);
       setMessageKind('status');
       setMessage(showDownloadLinks ? 'Download links shown on files.' : 'Download links hidden on files.');
-    } catch (error) {
+    } catch (error: any) {
       if (!mountedRef.current || requestVersionRef.current !== version) return;
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
@@ -123,7 +123,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
     }
   };
 
-  const setPublishedFeedback = async enabled => {
+  const setPublishedFeedback = async (enabled: any) => {
     if (busyRef.current || loading || !link) return;
     busyRef.current = true;
     setBusy(true);
@@ -140,7 +140,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
         ? result.effectivePublishedFeedbackEnabled : enabled);
       setMessageKind('status');
       setMessage(enabled ? 'Preview feedback enabled.' : 'Preview feedback disabled.');
-    } catch (error) {
+    } catch (error: any) {
       if (!mountedRef.current || requestVersionRef.current !== version) return;
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
@@ -153,7 +153,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
     }
   };
 
-  const setPassword = async password => {
+  const setPassword = async (password: any) => {
     if (busyRef.current || loading || !link) return;
     busyRef.current = true;
     setBusy(true);
@@ -166,7 +166,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
       setEditingPassword(false);
       setMessageKind('status');
       setMessage(password === null ? 'Password protection removed.' : 'Password protection enabled.');
-    } catch (error) {
+    } catch (error: any) {
       if (!mountedRef.current || requestVersionRef.current !== version) return;
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');

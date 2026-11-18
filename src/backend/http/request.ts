@@ -1,6 +1,6 @@
 import { config } from '../config';
 
-export const readJson = async (request, maxBytes = config.maxRequestBytes) => {
+export const readJson = async (request: any, maxBytes = config.maxRequestBytes) => {
   const contentLength = Number(request.headers.get('content-length') || 0);
   if (contentLength > maxBytes) return { error: 'Request payload is too large.', status: 413 };
   if (request.body && !/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) {
@@ -9,7 +9,7 @@ export const readJson = async (request, maxBytes = config.maxRequestBytes) => {
   try {
     if (!request.body) return { body: null };
     const reader = request.body.getReader();
-    const chunks = [];
+    const chunks: any[] = [];
     let size = 0;
     while (true) {
       const { done, value } = await reader.read();
@@ -33,6 +33,6 @@ export const readJson = async (request, maxBytes = config.maxRequestBytes) => {
   }
 };
 
-export const safeDecodeURIComponent = (value) => {
+export const safeDecodeURIComponent = (value: any) => {
   try { return decodeURIComponent(value); } catch { return null; }
 };

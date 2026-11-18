@@ -16,9 +16,9 @@ import { LinkButton, ResizeGrabber } from '../../tools/shared';
 import { uiPx } from '../../lib/uiScale';
 import { useInterfaceScale } from '../../hooks/useInterfaceSize';
 
-const hasCallout = node => node?.type === 'callout' || (node?.content || []).some(hasCallout);
+const hasCallout = (node: any) => node?.type === 'callout' || (node?.content || []).some(hasCallout);
 
-export default function NoteCard({ item, ctx }) {
+export default function NoteCard({ item, ctx }: any) {
   const interfaceScale = useInterfaceScale();
   const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, onLinkStart, onDelete, isColumnCard, isUnsorted, readOnly } = ctx;
   const { searchContext } = useLinkLabelContext();
@@ -31,34 +31,34 @@ export default function NoteCard({ item, ctx }) {
   const isEmptyHeading = content.content?.length === 1
     && content.content[0]?.type === 'heading'
     && !(content.content[0]?.content || []).length;
-  const itemActions = useOptionalItemPresentationActions();
-  const syncedNoteLocations = useSyncedNoteLocations();
-  const callbacksRef = useRef(null);
-  const noteCardRef = useRef(null);
+  const itemActions: any = useOptionalItemPresentationActions();
+  const syncedNoteLocations: any = useSyncedNoteLocations();
+  const callbacksRef = useRef<any>(null);
+  const noteCardRef = useRef<any>(null);
   const [calloutPickerRequest, setCalloutPickerRequest] = useState(null);
   const [showHeightOverflow, setShowHeightOverflow] = useState(false);
-  const setBackground = useCallback(value => {
-    if (!readOnly) updateItemData(item.id, currentData => {
+  const setBackground = useCallback((value: any) => {
+    if (!readOnly) updateItemData(item.id, (currentData: any) => {
       if (areItemColorsEqual(currentData.backgroundColor, value)) return currentData;
       return { ...currentData, backgroundColor: value };
     });
   }, [item.id, readOnly, updateItemData]);
-  const setAccent = useCallback(value => {
-    if (!readOnly) updateItemData(item.id, currentData => {
+  const setAccent = useCallback((value: any) => {
+    if (!readOnly) updateItemData(item.id, (currentData: any) => {
       if (areItemColorsEqual(currentData.color, value)) return currentData;
       return { ...currentData, color: value };
     });
   }, [item.id, readOnly, updateItemData]);
   const entry = useMemo(() => ({
     type: 'note', itemId: item.id, containerId: ctx.columnId || null,
-    setBackground: value => callbacksRef.current?.setBackground?.(value),
-    setAccent: value => callbacksRef.current?.setAccent?.(value)
+    setBackground: (value: any) => callbacksRef.current?.setBackground?.(value),
+    setAccent: (value: any) => callbacksRef.current?.setAccent?.(value)
   }), [ctx.columnId, item.id]);
   const finishEditing = () => {
     setEditing(false);
     if (itemActions?.getActiveItemPresentationKey() === ctx.itemPresentationKey) itemActions.setActiveItemPresentation(null);
   };
-  const openCalloutPicker = ordinal => {
+  const openCalloutPicker = (ordinal: any) => {
     if (readOnly || !Number.isInteger(ordinal)) return;
     setCalloutPickerRequest(ordinal);
     itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
@@ -71,7 +71,7 @@ export default function NoteCard({ item, ctx }) {
     return () => itemActions.unregisterItemPresentation(ctx.itemPresentationKey, entry);
   }, [ctx.itemPresentationKey, entry, itemActions, readOnly]);
   useLayoutEffect(() => {
-    const card = noteCardRef.current;
+    const card: any = noteCardRef.current;
     if (!card || isEditing || item.data.autoHeight !== false || !Number.isFinite(item.data.maxHeightGU)) {
       setShowHeightOverflow(false);
       return undefined;
@@ -93,7 +93,7 @@ export default function NoteCard({ item, ctx }) {
     return () => observer.disconnect();
   }, [isEditing, item.data.autoHeight, item.data.content, item.data.maxHeightGU, item.id]);
 
-  const updateContentAndHeight = (nextContent, contentHeight, reason = 'document') => {
+  const updateContentAndHeight = (nextContent: any, contentHeight: any, reason = 'document') => {
     const contentChanged = JSON.stringify(nextContent) !== JSON.stringify(content);
     if (typeof item.data.autoHeight === 'boolean' && (reason === 'measure' || !contentChanged)) return;
     const minimumHeight = Number.isFinite(item.data.minHeight) ? item.data.minHeight : 0;
@@ -102,14 +102,14 @@ export default function NoteCard({ item, ctx }) {
       ? Math.max(defaultHeight, minimumHeight, contentHeight + (isCanvasNote ? 0 : 44))
       : (item.data.height || defaultHeight);
     if (contentChanged || nextHeight !== item.data.height || Object.hasOwn(item.data, 'text')) {
-      updateItemData(item.id, currentData => {
+      updateItemData(item.id, (currentData: any) => {
         const nextData = { ...currentData, content: nextContent, height: nextHeight };
         delete nextData.text;
         return nextData;
       });
     }
   };
-  const handleResizeDoubleClick = useCallback(event => {
+  const handleResizeDoubleClick = useCallback((event: any) => {
     event.preventDefault();
     event.stopPropagation();
     if (readOnly || !isCanvasNote || typeof item.data.autoHeight !== 'boolean') return;
@@ -130,7 +130,7 @@ export default function NoteCard({ item, ctx }) {
       ? editorHeight < minHeightGU * 10
       : maxHeightGU !== null && editorHeight > maxHeightGU * 10;
     if (!canToggle) return;
-    updateItemData(item.id, currentData => {
+    updateItemData(item.id, (currentData: any) => {
       if (typeof currentData.autoHeight !== 'boolean'
           || currentData.autoHeight !== item.data.autoHeight
           || currentData.minHeightGU !== item.data.minHeightGU
@@ -229,7 +229,7 @@ export default function NoteCard({ item, ctx }) {
       <LinkLabelChips item={item} className="mila-note-label-chips" style={{ margin: '0 24px 12px' }}
         searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />
       {isSelected && !isEditing && !isUnsorted && onLinkStart && !readOnly && <LinkButton onPointerDown={onLinkStart} item={item} />}
-      {!readOnly && !isColumnCard && !isUnsorted && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => onResizeStart(event, item)} onDoubleClick={isNewHeightModel ? handleResizeDoubleClick : undefined} />}
+      {!readOnly && !isColumnCard && !isUnsorted && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => onResizeStart(event, item)} onDoubleClick={isNewHeightModel ? handleResizeDoubleClick : undefined} />}
     </div>
     {ctx.ownerPreviewReaction ? <OwnerPreviewItemReactionControl key={`owner-preview:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
       item={item} containerId={ctx.columnId || null} actions={ctx.ownerPreviewReaction} /> : <ItemReactionControl key={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
@@ -239,7 +239,7 @@ export default function NoteCard({ item, ctx }) {
       pending={ctx.commentActions?.hasPending === true}
       scopeKey={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
       showAdd={false}
-      onToggleReaction={emoji => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />}
+      onToggleReaction={(emoji: any) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />}
     <AttachedComments item={item} ctx={ctx} />
     </>
   );

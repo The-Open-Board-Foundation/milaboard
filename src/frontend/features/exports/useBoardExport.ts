@@ -4,7 +4,7 @@ import { attachmentBasePath } from '../files/attachmentTransport';
 import { createBoardAttachmentArchive } from './boardAttachmentArchive';
 import { api } from '../../lib/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
-function downloadBlob(blob, filename) {
+function downloadBlob(blob: any, filename: any) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -15,7 +15,7 @@ function downloadBlob(blob, filename) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function safeDocumentFilename(title, extension) {
+function safeDocumentFilename(title: any, extension: any) {
   const cleaned = Array.from(String(title || 'board').normalize('NFC'), character => {
     const code = character.charCodeAt(0);
     return code < 32 || code === 127 ? '-' : character;
@@ -24,11 +24,11 @@ function safeDocumentFilename(title, extension) {
   return `${Array.from(base).slice(0, 120).join('')}.${extension}`;
 }
 
-export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCurrent, scopeKey }) {
-  const [busyScope, setBusyScope] = useState(null);
-  const [errorState, setErrorState] = useState(null);
+export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCurrent, scopeKey }: any) {
+  const [busyScope, setBusyScope] = useState<any>(null);
+  const [errorState, setErrorState] = useState<any>(null);
   const generationRef = useRef(0);
-  const abortRef = useRef(null);
+  const abortRef = useRef<any>(null);
   const mountedRef = useRef(true);
 
   const cancel = useCallback(() => {
@@ -61,7 +61,7 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
   const busy = busyScope?.scopeKey === scopeKey;
   const error = errorState?.scopeKey === scopeKey ? errorState.message : '';
 
-  const exportBoard = useCallback(async ({ format = 'json', includeSubboards = false } = {}) => {
+  const exportBoard = useCallback(async ({ format = 'json', includeSubboards = false }: any = {}) => {
     cancel();
     const generation = generationRef.current;
     const scope = getScope();
@@ -131,7 +131,7 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
         includeSubboards,
         signal: controller.signal,
         isCurrent: current,
-        loadBoard: async (id) => {
+        loadBoard: async (id: any) => {
           const pathNamespace = snapshot.namespace === 'shared' ? 'shared-boards' : 'boards';
           const { api } = await import('../../lib/api');
           const payload = await api.get(`/api/${pathNamespace}/${encodeURIComponent(id)}`, { signal: controller.signal, cache: 'no-store' });
@@ -152,7 +152,7 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
       if (!current()) return false;
       downloadBlob(blob, safeDocumentFilename(root.title, extension));
       return true;
-    } catch (caught) {
+    } catch (caught: any) {
       if (current() && caught?.name !== 'AbortError') setErrorState({ scopeKey, generation, message: caught?.message || 'Could not export this board.' });
       return false;
     } finally {

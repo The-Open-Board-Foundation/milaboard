@@ -5,14 +5,14 @@ import {
   writeExactOwnerPreviewFeedbackArchive
 } from './ownerPreviewFeedbackArchive';
 
-const sameScope = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+const sameScope = (left: any, right: any) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 
 export const ensureCurrentOwnerPreviewFeedbackArchive = async ({
   actorId, rootId, boardId, kind, scopeId = null, threadId = null, messageId = null, raw
-}) => {
+}: any) => {
   const runtimeId = getOwnerPreviewFeedbackArchiveRuntimeId();
-  const records = await listOwnerPreviewFeedbackArchives(actorId);
-  const existing = records.find(record => !record.invalid
+  const records: any = await listOwnerPreviewFeedbackArchives(actorId);
+  const existing = records.find((record: any) => !record.invalid
     && record.actorId === actorId && record.runtimeId === runtimeId
     && record.rootId === rootId && record.boardId === boardId && record.kind === kind
     && sameScope(record.scopeId, scopeId)
@@ -22,7 +22,7 @@ export const ensureCurrentOwnerPreviewFeedbackArchive = async ({
   return writeExactOwnerPreviewFeedbackArchive({ actorId, rootId, boardId, kind, scopeId, threadId, messageId, raw });
 };
 
-export const deleteCurrentOwnerPreviewFeedbackArchive = async record => {
+export const deleteCurrentOwnerPreviewFeedbackArchive = async (record: any) => {
   if (!record || record.runtimeId !== getOwnerPreviewFeedbackArchiveRuntimeId()) return false;
   return deleteOwnerPreviewFeedbackArchive(record);
 };

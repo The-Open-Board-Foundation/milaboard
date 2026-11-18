@@ -5,16 +5,16 @@ import { normalizeDocumentData } from '../../../shared/domain/documentContent';
 import { validateNoteContent } from '../../../shared/domain/noteContent';
 import { validateTodoTasks } from '../../../shared/domain/todoContent';
 
-const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-const isSimpleNote = item => item?.type === 'note' && typeof item.id === 'string'
+const equal = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);
+const isSimpleNote = (item: any) => item?.type === 'note' && typeof item.id === 'string'
   && item.data && typeof item.data === 'object' && !Array.isArray(item.data)
   && !item.data.syncedNote && !validateNoteContent(item.data.content);
 
-const isSimpleDocument = item => item?.type === 'document' && typeof item.id === 'string'
+const isSimpleDocument = (item: any) => item?.type === 'document' && typeof item.id === 'string'
   && item.data && typeof item.data === 'object' && !Array.isArray(item.data)
   && !item.data.syncedNote && !item.data.syncDuplicatePrompt && normalizeDocumentData(item.data);
 
-const dataWithoutContent = data => {
+const dataWithoutContent = (data: any) => {
   const result = { ...data };
   delete result.content;
   delete result.modifiedAt;
@@ -22,14 +22,14 @@ const dataWithoutContent = data => {
   return result;
 };
 
-const documentDataWithoutContent = data => {
+const documentDataWithoutContent = (data: any) => {
   const result = { ...data };
   delete result.content;
   delete result.modifiedAt;
   return result;
 };
 
-const sameArchivedShell = (baseline, desired) => baseline.id === desired.id
+const sameArchivedShell = (baseline: any, desired: any) => baseline.id === desired.id
   && baseline.type === desired.type
   && baseline.x === desired.x && baseline.y === desired.y
   && itemSection(baseline) === itemSection(desired)
@@ -39,9 +39,9 @@ const sameArchivedShell = (baseline, desired) => baseline.id === desired.id
       && baseline.data?.widthGU === desired.data?.widthGU))
   && equal(dataWithoutContent(baseline.data), dataWithoutContent(desired.data));
 
-const allItems = items => {
-  const result = [];
-  const visit = item => {
+const allItems = (items: any) => {
+  const result: any[] = [];
+  const visit = (item: any) => {
     if (!item || typeof item !== 'object') return;
     result.push(item);
     if (item.type === 'column' && Array.isArray(item.data?.cards)) item.data.cards.forEach(visit);
@@ -51,10 +51,10 @@ const allItems = items => {
   return result;
 };
 
-const hasTargetEntry = (value, id) => value && typeof value === 'object'
+const hasTargetEntry = (value: any, id: any) => value && typeof value === 'object'
   && !Array.isArray(value) && Object.hasOwn(value, id);
 
-const hasNoteDependencies = (item, archivedBoard, flight, boardKey) => {
+const hasNoteDependencies = (item: any, archivedBoard: any, flight: any, boardKey: any) => {
   const labels = item.data.labels;
   const comments = item.data.attachedComments;
   if ((Array.isArray(labels) && labels.length > 0) || (labels !== undefined && !Array.isArray(labels))
@@ -66,7 +66,7 @@ const hasNoteDependencies = (item, archivedBoard, flight, boardKey) => {
   }
   if (!flight) return false;
   const sourceLists = ['cloneSources', 'commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'taskAssignmentCloneSources'];
-  if (sourceLists.some(key => flight[key]?.some(entry => entry?.itemId === item.id
+  if (sourceLists.some(key => flight[key]?.some((entry: any) => entry?.itemId === item.id
       && (!entry.boardKey || entry.boardKey === boardKey)))) return true;
   const operations = flight.body?.operations;
   if (!Array.isArray(operations)) return false;
@@ -74,7 +74,7 @@ const hasNoteDependencies = (item, archivedBoard, flight, boardKey) => {
   for (const operation of operations) {
     const referencesNote = operation?.itemId === item.id || operation?.cardId === item.id
       || operation?.targetId === item.id
-      || (Array.isArray(operation?.targets) && operation.targets.some(target => target?.itemId === item.id));
+      || (Array.isArray(operation?.targets) && operation.targets.some((target: any) => target?.itemId === item.id));
     if (!referencesNote) continue;
     if (operation.type !== 'item.create' || operation.boardId !== archivedBoard.stableId
         || operation.itemId !== item.id || !equal(normalizedItem(operation.item), normalizedItem(item))) return true;
@@ -83,7 +83,7 @@ const hasNoteDependencies = (item, archivedBoard, flight, boardKey) => {
   return matchingCreates > 1;
 };
 
-const normalizedItem = item => {
+const normalizedItem = (item: any) => {
   const normalized = normalizeItemContent(item);
   if (!normalized) return null;
   return {
@@ -92,59 +92,59 @@ const normalizedItem = item => {
   };
 };
 
-const sameCompleteNote = (left, right) => {
+const sameCompleteNote = (left: any, right: any) => {
   const normalizedLeft = normalizedItem(left);
   const normalizedRight = normalizedItem(right);
   return Boolean(normalizedLeft && normalizedRight && equal(normalizedLeft, normalizedRight));
 };
 
-const isSimpleTodo = item => item?.type === 'todo' && typeof item.id === 'string'
+const isSimpleTodo = (item: any) => item?.type === 'todo' && typeof item.id === 'string'
   && item.data && typeof item.data === 'object' && !Array.isArray(item.data)
   && !item.data.syncedNote && !validateTodoTasks(item.data.tasks);
 
-const todoDataWithoutTasks = data => {
+const todoDataWithoutTasks = (data: any) => {
   const result = { ...data };
   delete result.tasks;
   delete result.modifiedAt;
   return result;
 };
 
-const taskWithoutContent = task => {
+const taskWithoutContent = (task: any) => {
   const result = { ...task };
   delete result.content;
   return result;
 };
 
-const containsMention = value => {
+const containsMention = (value: any) => {
   if (!value || typeof value !== 'object') return false;
   if (Array.isArray(value)) return value.some(containsMention);
   if (value.type === 'mention') return true;
-  return Object.values(value).some(containsMention);
+  return Object.values<any>(value).some(containsMention);
 };
 
-const hasTodoDependencies = (item, archivedBoard, flight, boardKey) => {
+const hasTodoDependencies = (item: any, archivedBoard: any, flight: any, boardKey: any) => {
   if (item.data.syncedNote || hasTargetEntry(archivedBoard.syncedNoteCopies, item.id)) return true;
   for (const key of ['cloneSources', 'commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'taskAssignmentCloneSources']) {
     if (hasTargetEntry(archivedBoard[key], item.id)) return true;
   }
   if (!flight) return false;
   const sourceLists = ['cloneSources', 'commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'taskAssignmentCloneSources'];
-  if (sourceLists.some(key => flight[key]?.some(entry => entry?.itemId === item.id
+  if (sourceLists.some(key => flight[key]?.some((entry: any) => entry?.itemId === item.id
       && (!entry.boardKey || entry.boardKey === boardKey)))) return true;
   const operations = flight.body?.operations;
   if (!Array.isArray(operations)) return Boolean(flight.body);
   let matchingPatches = 0;
   for (const operation of operations) {
     const assignmentTargets = Array.isArray(operation?.targets)
-      ? operation.targets.some(target => target?.targetItemId === item.id)
+      ? operation.targets.some((target: any) => target?.targetItemId === item.id)
       : false;
     const cloneTargets = Array.isArray(operation?.sources)
-      ? operation.sources.some(source => source?.targetItemId === item.id)
+      ? operation.sources.some((source: any) => source?.targetItemId === item.id)
       : false;
     const referencesTodo = operation?.itemId === item.id || operation?.id === item.id
       || operation?.cardId === item.id || operation?.targetId === item.id
       || assignmentTargets || cloneTargets
-      || (Array.isArray(operation?.targets) && operation.targets.some(target => target?.itemId === item.id));
+      || (Array.isArray(operation?.targets) && operation.targets.some((target: any) => target?.itemId === item.id));
     if (!referencesTodo) continue;
     if (['boards.clone', 'comments.clone', 'labels.clone', 'mentions.clone', 'tasks.cloneAssignments', 'tasks.pasteCutAssignments'].includes(operation.type)) return true;
     if (operation.type !== 'item.patch' || operation.boardId !== archivedBoard.stableId
@@ -155,7 +155,7 @@ const hasTodoDependencies = (item, archivedBoard, flight, boardKey) => {
   return matchingPatches > 1;
 };
 
-const hasDocumentDependencies = (item, archivedBoard, flight, boardKey) => {
+const hasDocumentDependencies = (item: any, archivedBoard: any, flight: any, boardKey: any) => {
   if (item.data.syncedNote || item.data.syncDuplicatePrompt
       || hasTargetEntry(archivedBoard.syncedNoteCopies, item.id)) return true;
   for (const key of ['cloneSources', 'commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'taskAssignmentCloneSources']) {
@@ -163,7 +163,7 @@ const hasDocumentDependencies = (item, archivedBoard, flight, boardKey) => {
   }
   if (!flight) return false;
   const sourceLists = ['cloneSources', 'commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'taskAssignmentCloneSources'];
-  if (sourceLists.some(key => flight[key]?.some(entry => entry?.itemId === item.id
+  if (sourceLists.some(key => flight[key]?.some((entry: any) => entry?.itemId === item.id
       && (!entry.boardKey || entry.boardKey === boardKey)))) return true;
   const operations = flight.body?.operations;
   if (!Array.isArray(operations)) return Boolean(flight.body);
@@ -183,10 +183,10 @@ const hasDocumentDependencies = (item, archivedBoard, flight, boardKey) => {
   return matchingPatches > 1;
 };
 
-const findRecoverableTodoChanges = (archivedBoard, currentById, flight, boardKey) => {
-  const baselineById = new Map(archivedBoard.baseline.map(item => [item.id, item]));
-  const desiredById = new Map(archivedBoard.desired.map(item => [item.id, item]));
-  const changes = [];
+const findRecoverableTodoChanges = (archivedBoard: any, currentById: any, flight: any, boardKey: any) => {
+  const baselineById = new Map<any, any>(archivedBoard.baseline.map((item: any) => [item.id, item]));
+  const desiredById = new Map<any, any>(archivedBoard.desired.map((item: any) => [item.id, item]));
+  const changes: any[] = [];
   for (const [id, baseline] of baselineById) {
     const desired = desiredById.get(id);
     if (!isSimpleTodo(baseline) || !isSimpleTodo(desired)
@@ -200,7 +200,7 @@ const findRecoverableTodoChanges = (archivedBoard, currentById, flight, boardKey
         || itemSection(current) !== itemSection(baseline)
         || !equal(todoDataWithoutTasks(current.data), todoDataWithoutTasks(baseline.data))
         || !equal(current.data.tasks.map(taskWithoutContent), baseline.data.tasks.map(taskWithoutContent))) continue;
-    baseline.data.tasks.forEach((baselineTask, index) => {
+    baseline.data.tasks.forEach((baselineTask: any, index: any) => {
       const desiredTask = desired.data.tasks[index];
       if (equal(baselineTask.content, desiredTask.content) || containsMention(desiredTask.content)) return;
       const currentTask = current.data.tasks[index];
@@ -219,10 +219,10 @@ const findRecoverableTodoChanges = (archivedBoard, currentById, flight, boardKey
   return changes;
 };
 
-const findRecoverableDocumentChanges = (archivedBoard, currentById, flight, boardKey) => {
-  const baselineById = new Map(archivedBoard.baseline.map(item => [item.id, item]));
-  const desiredById = new Map(archivedBoard.desired.map(item => [item.id, item]));
-  const changes = [];
+const findRecoverableDocumentChanges = (archivedBoard: any, currentById: any, flight: any, boardKey: any) => {
+  const baselineById = new Map<any, any>(archivedBoard.baseline.map((item: any) => [item.id, item]));
+  const desiredById = new Map<any, any>(archivedBoard.desired.map((item: any) => [item.id, item]));
+  const changes: any[] = [];
   for (const [id, baseline] of baselineById) {
     const desired = desiredById.get(id);
     if (!isSimpleDocument(baseline) || !isSimpleDocument(desired)
@@ -251,13 +251,13 @@ const findRecoverableDocumentChanges = (archivedBoard, currentById, flight, boar
 };
 
 /** Find safe content-only changes for existing top-level Notes. */
-export const findRecoverableNoteChanges = (archivedBoard, currentItems, flight = null, boardKey = null) => {
+export const findRecoverableNoteChanges = (archivedBoard: any, currentItems: any, flight: any = null, boardKey: any = null) => {
   if (!archivedBoard || !Array.isArray(archivedBoard.baseline)
       || !Array.isArray(archivedBoard.desired) || !Array.isArray(currentItems)) return [];
-  const baselineById = new Map(archivedBoard.baseline.map(item => [item.id, item]));
-  const desiredById = new Map(archivedBoard.desired.map(item => [item.id, item]));
-  const currentById = new Map(currentItems.map(item => [item.id, item]));
-  const changes = [];
+  const baselineById = new Map<any, any>(archivedBoard.baseline.map((item: any) => [item.id, item]));
+  const desiredById = new Map<any, any>(archivedBoard.desired.map((item: any) => [item.id, item]));
+  const currentById = new Map<any, any>(currentItems.map(item => [item.id, item]));
+  const changes: any[] = [];
   for (const [id, baseline] of baselineById) {
     const desired = desiredById.get(id);
     if (!isSimpleNote(baseline) || !isSimpleNote(desired) || !sameArchivedShell(baseline, desired)
@@ -278,9 +278,9 @@ export const findRecoverableNoteChanges = (archivedBoard, currentItems, flight =
       state
     });
   }
-  const baselineAllIds = new Set(allItems(archivedBoard.baseline).map(item => item.id));
+  const baselineAllIds = new Set<any>(allItems(archivedBoard.baseline).map(item => item.id));
   const desiredAll = allItems(archivedBoard.desired);
-  const currentByAnyId = new Map(allItems(currentItems).map(item => [item.id, item]));
+  const currentByAnyId = new Map<any, any>(allItems(currentItems).map(item => [item.id, item]));
   for (const item of archivedBoard.desired) {
     if (baselineAllIds.has(item.id) || item.type !== 'note' || !item.data || item.data.syncedNote
         || validateNoteContent(item.data.content) || validateImportedItems([item])
@@ -306,7 +306,7 @@ export const findRecoverableNoteChanges = (archivedBoard, currentItems, flight =
   return changes;
 };
 
-export const canApplyRecoveredNote = ({ currentItems, change }) => {
+export const canApplyRecoveredNote = ({ currentItems, change }: any) => {
   if (!Array.isArray(currentItems) || !change || change.state !== 'safe') return false;
   const current = currentItems.find(item => item?.id === change.id);
   return isSimpleNote(current) && equal(current.data.content, change.currentContent)
@@ -314,14 +314,14 @@ export const canApplyRecoveredNote = ({ currentItems, change }) => {
 };
 
 /** Merge only the archived Note body into the current item. */
-export const applyRecoveredNoteContent = (currentItems, change, modifiedAt) => {
+export const applyRecoveredNoteContent = (currentItems: any, change: any, modifiedAt: any) => {
   if (!canApplyRecoveredNote({ currentItems, change })) return null;
-  return currentItems.map(item => item.id === change.id
+  return currentItems.map((item: any) => item.id === change.id
     ? { ...item, data: { ...item.data, content: structuredClone(change.desiredContent), modifiedAt } }
     : item);
 };
 
-export const canApplyRecoveredDocument = ({ currentItems, change }) => {
+export const canApplyRecoveredDocument = ({ currentItems, change }: any) => {
   if (!Array.isArray(currentItems) || change?.kind !== 'document-body' || change.state !== 'safe') return false;
   const current = currentItems.find(item => item?.id === change.id);
   return isSimpleDocument(current) && equal(current.data.content, change.currentContent)
@@ -329,44 +329,44 @@ export const canApplyRecoveredDocument = ({ currentItems, change }) => {
 };
 
 /** Merge only the archived body into the current top-level Document. */
-export const applyRecoveredDocumentContent = (currentItems, change, modifiedAt) => {
+export const applyRecoveredDocumentContent = (currentItems: any, change: any, modifiedAt: any) => {
   if (!canApplyRecoveredDocument({ currentItems, change })) return null;
-  return currentItems.map(item => item.id === change.id
+  return currentItems.map((item: any) => item.id === change.id
     ? { ...item, data: { ...item.data, content: structuredClone(change.desiredContent), modifiedAt } }
     : item);
 };
 
-export const canApplyRecoveredTodoTask = ({ currentItems, change }) => {
+export const canApplyRecoveredTodoTask = ({ currentItems, change }: any) => {
   if (!Array.isArray(currentItems) || change?.kind !== 'todo-task' || change.state !== 'safe') return false;
   const current = currentItems.find(item => item?.id === change.id);
-  const task = current?.type === 'todo' && current.data?.tasks?.find(entry => entry?.id === change.taskId);
+  const task = current?.type === 'todo' && current.data?.tasks?.find((entry: any) => entry?.id === change.taskId);
   return Boolean(task && equal(task.content, change.currentContent)
     && !equal(task.content, change.desiredContent) && !containsMention(change.desiredContent));
 };
 
 /** Merge only one archived To-do task body into the current item. */
-export const applyRecoveredTodoTaskContent = (currentItems, change) => {
+export const applyRecoveredTodoTaskContent = (currentItems: any, change: any) => {
   if (!canApplyRecoveredTodoTask({ currentItems, change })) return null;
-  return currentItems.map(item => item.id !== change.id ? item : {
+  return currentItems.map((item: any) => item.id !== change.id ? item : {
     ...item,
     data: {
       ...item.data,
-      tasks: item.data.tasks.map(task => task.id === change.taskId
+      tasks: item.data.tasks.map((task: any) => task.id === change.taskId
         ? { ...task, content: structuredClone(change.desiredContent) }
         : task)
     }
   });
 };
 
-const containsId = (items, id) => allItems(items).some(item => item.id === id);
+const containsId = (items: any, id: any) => allItems(items).some(item => item.id === id);
 
-export const canApplyRecoveredNewNote = ({ currentItems, change }) => Array.isArray(currentItems)
+export const canApplyRecoveredNewNote = ({ currentItems, change }: any) => Array.isArray(currentItems)
   && change?.kind === 'new' && change.state === 'safe' && !containsId(currentItems, change.id)
   && change.desiredItem?.id === change.id && change.desiredItem.type === 'note'
   && !validateImportedItems([change.desiredItem]);
 
 /** Append one validated, dependency-free archived Note to the live board. */
-export const applyRecoveredNewNote = (currentItems, change) => {
+export const applyRecoveredNewNote = (currentItems: any, change: any) => {
   if (!canApplyRecoveredNewNote({ currentItems, change })) return null;
   return [...currentItems, structuredClone(change.desiredItem)];
 };

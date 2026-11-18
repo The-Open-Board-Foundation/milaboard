@@ -1,11 +1,11 @@
 import { parseBoardColorPalette } from './boardDefaultColorPalette';
 
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const idPattern = /^[0-9A-Za-z_-]{1,128}$/;
 
 export const COLUMN_CONVERSION_OPERATION = 'column.convertToBoard';
 
-export const validateColumnConversion = operation => {
+export const validateColumnConversion = (operation: any) => {
   if (!isObject(operation) || operation.type !== COLUMN_CONVERSION_OPERATION
       || Object.keys(operation).some(key => !['type', 'boardId', 'itemId', 'expectedItemRevision', 'colorSelection', 'boardPaletteJson'].includes(key))
       || typeof operation.itemId !== 'string' || !idPattern.test(operation.itemId)

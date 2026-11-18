@@ -1,9 +1,9 @@
-const encode = value => encodeURIComponent(String(value));
+const encode = (value: any) => encodeURIComponent(String(value));
 
-export const attachmentBasePath = (namespace, boardId) =>
+export const attachmentBasePath = (namespace: any, boardId: any) =>
   `/api/${namespace === 'shared' ? 'shared-boards' : 'boards'}/${encode(boardId)}/attachments`;
 
-export function uploadAttachment(path, file, uploadKey, onProgress, signal, verifiedMimeType = '') {
+export function uploadAttachment(path: any, file: any, uploadKey: any, onProgress: any, signal: any, verifiedMimeType = '') {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const abort = () => xhr.abort();
@@ -35,17 +35,17 @@ export function uploadAttachment(path, file, uploadKey, onProgress, signal, veri
   });
 }
 
-export async function deleteUnclaimedAttachment(path, attachmentId) {
+export async function deleteUnclaimedAttachment(path: any, attachmentId: any) {
   try {
     await fetch(`${path}/${encode(attachmentId)}`, { method: 'DELETE', credentials: 'same-origin' });
   } catch { /* cleanup is best effort */ }
 }
 
-export const attachmentDownloadUrl = (path, attachmentId) => `${path}/${encode(attachmentId)}`;
-export const attachmentPreviewUrl = (path, attachmentId) => `${path}/${encode(attachmentId)}/preview`;
-export const attachmentPdfPreviewUrl = (path, itemOrAttachmentId) => `${path}/${encode(itemOrAttachmentId)}/preview/pdf`;
+export const attachmentDownloadUrl = (path: any, attachmentId: any) => `${path}/${encode(attachmentId)}`;
+export const attachmentPreviewUrl = (path: any, attachmentId: any) => `${path}/${encode(attachmentId)}/preview`;
+export const attachmentPdfPreviewUrl = (path: any, itemOrAttachmentId: any) => `${path}/${encode(itemOrAttachmentId)}/preview/pdf`;
 
-export const isPdfAttachment = attachment => {
+export const isPdfAttachment = (attachment: any) => {
   const name = typeof attachment?.name === 'string' ? attachment.name : '';
   const mimeType = typeof attachment?.mimeType === 'string' ? attachment.mimeType.toLowerCase() : '';
   return name.toLowerCase().endsWith('.pdf') || mimeType === 'application/pdf';

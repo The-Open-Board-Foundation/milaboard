@@ -12,7 +12,7 @@ const SNAPSHOT_INTERVAL_MS = 120;
 const SNAPSHOT_WINDOW_BYTES = LIVE_DRAWING_MAX_BYTES * 1.5;
 const SNAPSHOT_WINDOW_MS = 1000;
 
-const toBase64 = bytes => {
+const toBase64 = (bytes: any) => {
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
@@ -20,9 +20,9 @@ const toBase64 = bytes => {
   return btoa(binary);
 };
 
-function snapshotBudgetDelay(historyRef, byteLength, now) {
-  historyRef.current = historyRef.current.filter(entry => now - entry.at < SNAPSHOT_WINDOW_MS);
-  const used = historyRef.current.reduce((total, entry) => total + entry.bytes, 0);
+function snapshotBudgetDelay(historyRef: any, byteLength: any, now: any) {
+  historyRef.current = historyRef.current.filter((entry: any) => now - entry.at < SNAPSHOT_WINDOW_MS);
+  const used = historyRef.current.reduce((total: any, entry: any) => total + entry.bytes, 0);
   if (used + byteLength <= SNAPSHOT_WINDOW_BYTES) return 0;
   const required = used + byteLength - SNAPSHOT_WINDOW_BYTES;
   let released = 0;
@@ -43,13 +43,13 @@ export function useLiveDrawing({
   baseRevision,
   sendLiveDrawing,
   errorRevision = 0
-}) {
-  const sessionRef = useRef(null);
+}: any) {
+  const sessionRef = useRef<any>(null);
   const queueRef = useRef(Promise.resolve());
   const lastControlAtRef = useRef(0);
-  const activePathRef = useRef(null);
+  const activePathRef = useRef<any>(null);
   const lastPathSentAtRef = useRef(0);
-  const snapshotByteHistoryRef = useRef([]);
+  const snapshotByteHistoryRef = useRef<any[]>([]);
 
   const claimControlSlot = useCallback(async () => {
     while (true) {
@@ -63,7 +63,7 @@ export function useLiveDrawing({
     }
   }, []);
 
-  const enqueue = useCallback((type, payload, session) => {
+  const enqueue = useCallback((type: any, payload: any, session: any) => {
     queueRef.current = queueRef.current.then(async () => {
       if (session?.closed && type !== 'drawing.end') return false;
       if (type !== 'drawing.snapshot.chunk') {
@@ -75,7 +75,7 @@ export function useLiveDrawing({
     return queueRef.current;
   }, [claimControlSlot, sendLiveDrawing]);
 
-  const requestSnapshot = useCallback((session, paths) => {
+  const requestSnapshot = useCallback((session: any, paths: any) => {
     if (!session || session.closed) return false;
     session.latestPaths = paths;
     session.snapshotPending = true;
@@ -155,15 +155,15 @@ export function useLiveDrawing({
     return true;
   }, [claimControlSlot, enqueue, sendLiveDrawing]);
 
-  const sendSnapshot = useCallback((session, paths) => requestSnapshot(session, paths), [requestSnapshot]);
+  const sendSnapshot = useCallback((session: any, paths: any) => requestSnapshot(session, paths), [requestSnapshot]);
 
-  const sendPath = useCallback((path, { force = false } = {}) => {
-    const session = sessionRef.current;
+  const sendPath = useCallback((path: any, { force = false }: any = {}) => {
+    const session: any = sessionRef.current;
     if (!session || !path?.id || !Array.isArray(path.points)) return false;
     const paths = session.latestPaths || [];
-    const existing = paths.findIndex(candidate => candidate.id === path.id);
+    const existing = paths.findIndex((candidate: any) => candidate.id === path.id);
     session.latestPaths = existing >= 0
-      ? paths.map((candidate, index) => index === existing ? path : candidate)
+      ? paths.map((candidate: any, index: any) => index === existing ? path : candidate)
       : [...paths, path];
     if (session.snapshotPending || session.snapshotWorkerQueued || session.snapshotWorkerRunning) {
       requestSnapshot(session, session.latestPaths);
@@ -188,13 +188,13 @@ export function useLiveDrawing({
 
   useEffect(() => {
     if (!scopeKey || !drawingMode) return undefined;
-    const session = {
+    const session: any = {
       sessionId: createId(),
       targetItemId: drawingMode.itemId || null,
       targetContainerId: drawingMode.itemId ? (drawingMode.columnId || null) : null,
       baseRevision: Number.isSafeInteger(baseRevision) && baseRevision >= 0 ? baseRevision : 0,
       sequence: 0,
-      snapshotId: null,
+      snapshotId: null as any,
       closed: false,
       latestPaths: drawingMode.strokes || [],
       snapshotPending: false,
@@ -233,7 +233,7 @@ export function useLiveDrawing({
   const strokesSignature = drawingMode ? JSON.stringify(drawingMode.strokes || []) : '';
   const initialSignatureRef = useRef({ scopeKey: '', value: '' });
   useEffect(() => {
-    const session = sessionRef.current;
+    const session: any = sessionRef.current;
     if (!session || session.scopeKey !== scopeKey) return;
     if (initialSignatureRef.current.scopeKey !== scopeKey) {
       initialSignatureRef.current = { scopeKey, value: strokesSignature };
@@ -244,28 +244,28 @@ export function useLiveDrawing({
     sendSnapshot(session, drawingMode?.strokes || []);
   }, [drawingMode?.strokes, drawingMode, scopeKey, strokesSignature, sendSnapshot]);
 
-  const onPathStart = useCallback(path => {
+  const onPathStart = useCallback((path: any) => {
     activePathRef.current = path || null;
     lastPathSentAtRef.current = 0;
     if (path) sendPath(path, { force: true });
   }, [sendPath]);
-  const onPathUpdate = useCallback(path => {
+  const onPathUpdate = useCallback((path: any) => {
     if (!path || activePathRef.current?.id !== path.id) return;
     activePathRef.current = path;
     sendPath(path);
   }, [sendPath]);
-  const onPathEnd = useCallback(path => {
+  const onPathEnd = useCallback((path: any) => {
     if (!path || activePathRef.current?.id !== path.id) return;
     activePathRef.current = null;
     sendPath(path, { force: true });
   }, [sendPath]);
 
-  const onPathCancel = useCallback(path => {
+  const onPathCancel = useCallback((path: any) => {
     if (!path || activePathRef.current?.id !== path.id) return;
     activePathRef.current = null;
-    const session = sessionRef.current;
+    const session: any = sessionRef.current;
     if (!session) return;
-    const paths = (session.latestPaths || []).filter(candidate => candidate.id !== path.id);
+    const paths = (session.latestPaths || []).filter((candidate: any) => candidate.id !== path.id);
     session.latestPaths = paths;
     if (session.snapshotPending || session.snapshotWorkerQueued || session.snapshotWorkerRunning) {
       requestSnapshot(session, paths);

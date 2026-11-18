@@ -1,8 +1,8 @@
 import { NOTE_HIGHLIGHT_COLORS, NOTE_TEXT_COLORS } from '../../../shared/domain/noteContent';
 
-function Swatches({ label, values, selected, onSelect, letter = false, variant = 'note', kind = 'text' }) {
+function Swatches({ label, values, selected, onSelect, letter = false, variant = 'note', kind = 'text' }: any) {
   return <div className="grid grid-cols-6 gap-2 px-4 py-2" role="group" aria-label={label}>
-    {Object.entries(values).map(([name, color]) => {
+    {Object.entries<any>(values).map(([name, color]) => {
       const value = color == null ? null : name;
       const active = selected === value || (value === null && selected == null);
       const table = variant === 'table';
@@ -19,7 +19,7 @@ function Swatches({ label, values, selected, onSelect, letter = false, variant =
   </div>;
 }
 
-export default function TextMarkPalette({ textColor, highlight, onTextColor, onHighlight, variant = 'note' }) {
+export default function TextMarkPalette({ textColor, highlight, onTextColor, onHighlight, variant = 'note' }: any) {
   const table = variant === 'table';
   const highlightValues = table
     ? Object.fromEntries(Object.entries(NOTE_HIGHLIGHT_COLORS).filter(([name]) => name !== 'none'))

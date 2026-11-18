@@ -9,23 +9,23 @@ const MAX_ID_LENGTH = 256;
 const MAX_ENTRIES = MAX_BOARD_ITEMS;
 const FINGERPRINT_PATTERN = /^h1-[0-9a-f]{32}$/;
 
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const isId = value => typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH
+const isRecord = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isId = (value: any) => typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH
   && !Array.from(value).some(char => {
     const code = char.charCodeAt(0);
     return code <= 31 || code === 127;
   });
-const byteLength = value => new TextEncoder().encode(value).byteLength;
+const byteLength = (value: any) => new TextEncoder().encode(value).byteLength;
 
-function canonicalJson(value, { maxBytes = MAX_BOARD_DATA_BYTES } = {}) {
-  const ancestors = new Set();
+function canonicalJson(value: any, { maxBytes = MAX_BOARD_DATA_BYTES }: any = {}) {
+  const ancestors = new Set<any>();
   let visited = 0;
-  const append = (part, output) => {
+  const append = (part: any, output: any) => {
     const next = output + part;
     if (next.length > maxBytes) throw new Error('Fingerprint input is too large.');
     return next;
   };
-  const visit = (current, depth, root, output) => {
+  const visit = (current: any, depth: any, root: any, output: any) => {
     visited += 1;
     if (visited > MAX_BOARD_ITEMS * 16 || depth > MAX_CLONE_SUBTREE_DEPTH) {
       throw new Error('Fingerprint input exceeds supported limits.');
@@ -70,7 +70,7 @@ function canonicalJson(value, { maxBytes = MAX_BOARD_DATA_BYTES } = {}) {
   return text;
 }
 
-function hashCanonicalText(text) {
+function hashCanonicalText(text: any) {
   const seeds = [0x811c9dc5, 0x9e3779b9, 0x85ebca6b, 0xc2b2ae35];
   const words = seeds.map(seed => {
     let hash = seed;
@@ -85,13 +85,13 @@ function hashCanonicalText(text) {
   return `h1-${words.map(word => word.toString(16).padStart(8, '0')).join('')}`;
 }
 
-function fingerprintWithSize(value) {
+function fingerprintWithSize(value: any) {
   const canonical = canonicalJson(value);
   return { fingerprint: hashCanonicalText(canonical), bytes: byteLength(canonical) };
 }
 
 /** Compute the deterministic change fingerprint used by cut descriptors. */
-export function computeBoardClipboardFingerprint(value) {
+export function computeBoardClipboardFingerprint(value: any) {
   try {
     return fingerprintWithSize(value).fingerprint;
   } catch {
@@ -99,15 +99,15 @@ export function computeBoardClipboardFingerprint(value) {
   }
 }
 
-function normalizeDescriptor(value) {
+function normalizeDescriptor(value: any) {
   if (!isRecord(value) || value.version !== 1 || !['copy', 'cut'].includes(value.intent)
     || !isId(value.copyId) || !isRecord(value.source)) return null;
   const { actorIdentity, ownerUserId, namespace, boardKey, stableBoardId } = value.source;
   if (![actorIdentity, ownerUserId, boardKey, stableBoardId].every(isId)
     || !['owner', 'shared'].includes(namespace) || !Array.isArray(value.entries)
     || value.entries.length === 0 || value.entries.length > MAX_ENTRIES) return null;
-  const seen = new Set();
-  const entries = [];
+  const seen = new Set<any>();
+  const entries: any[] = [];
   for (const entry of value.entries) {
     if (!isRecord(entry) || !isId(entry.itemId)
       || !(entry.containerId === null || isId(entry.containerId)) || seen.has(entry.itemId)) return null;
@@ -135,12 +135,12 @@ function normalizeDescriptor(value) {
   return byteLength(JSON.stringify(descriptor)) <= MAX_PAYLOAD_BYTES ? descriptor : null;
 }
 
-const encodeAttribute = value => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+const encodeAttribute = (value: any) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
   .replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const escapeText = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const escapeText = (value: any) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/\r\n?/g, '\n').replace(/\n/g, '<br>');
 
-function makePayload(descriptor, plainText) {
+function makePayload(descriptor: any, plainText: any) {
   const safeDescriptor = normalizeDescriptor(descriptor);
   if (!safeDescriptor || typeof plainText !== 'string' || byteLength(plainText) > MAX_PAYLOAD_BYTES) return null;
   const json = JSON.stringify(safeDescriptor);
@@ -151,14 +151,14 @@ function makePayload(descriptor, plainText) {
 }
 
 /** Create a system-clipboard descriptor from an app clipboard packet. */
-export function createBoardClipboardDescriptor(packet, copyId) {
+export function createBoardClipboardDescriptor(packet: any, copyId?: any) {
   if (!isRecord(packet) || !isRecord(packet.source) || !Array.isArray(packet.entries)) return null;
   const stableCopyId = packet.copyId ?? copyId ?? globalThis.crypto?.randomUUID?.();
   if (!isId(stableCopyId)) return null;
   let fingerprintBytes = 0;
-  const entries = [];
+  const entries: any[] = [];
   for (const entry of packet.entries) {
-    const descriptorEntry = {
+    const descriptorEntry: any = {
       itemId: entry?.item?.id,
       containerId: entry?.containerId ?? null,
     };
@@ -193,7 +193,7 @@ export function createBoardClipboardDescriptor(packet, copyId) {
 }
 
 /** Write the custom type and interoperable HTML/text forms during a clipboard event. */
-export function writeBoardClipboardEvent(dataTransfer, descriptor, plainText) {
+export function writeBoardClipboardEvent(dataTransfer: any, descriptor: any, plainText: any) {
   if (!dataTransfer || typeof dataTransfer.setData !== 'function') return false;
   const payload = makePayload(descriptor, plainText);
   if (!payload) return false;
@@ -208,7 +208,7 @@ export function writeBoardClipboardEvent(dataTransfer, descriptor, plainText) {
 }
 
 /** Parse an untrusted descriptor. This checks shape only; it does not grant access. */
-export function parseBoardClipboardEvent(eventOrDataTransfer) {
+export function parseBoardClipboardEvent(eventOrDataTransfer: any) {
   const transfer = eventOrDataTransfer?.clipboardData || eventOrDataTransfer;
   if (!transfer || typeof transfer.getData !== 'function') return null;
   let raw = '';
@@ -230,7 +230,7 @@ export function parseBoardClipboardEvent(eventOrDataTransfer) {
 }
 
 /** Write HTML and caller-provided plain text with the async Clipboard API. */
-export async function writeBoardClipboard(descriptor, plainText, clipboard = globalThis.navigator?.clipboard) {
+export async function writeBoardClipboard(descriptor: any, plainText: any, clipboard = globalThis.navigator?.clipboard) {
   const payload = makePayload(descriptor, plainText);
   if (!payload || !clipboard || typeof clipboard.write !== 'function'
     || typeof globalThis.ClipboardItem !== 'function' || typeof globalThis.Blob !== 'function') return false;

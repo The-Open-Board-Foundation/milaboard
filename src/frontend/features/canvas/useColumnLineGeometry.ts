@@ -1,34 +1,34 @@
 import { useLayoutEffect, useState } from 'react';
 import { getCachedColumnLineBounds, storeColumnLineBounds } from './columnLineMeasurements';
 
-const EMPTY_BOUNDS = new Map();
+const EMPTY_BOUNDS = new Map<any, any>();
 
 // Column cards have layout-driven positions. Measure only cards used by a
 // line, and keep their coordinates in the board's unscaled coordinate space.
-export function useColumnLineGeometry(boardRef, items, transform, cache, interfaceScale) {
-  const [snapshot, setSnapshot] = useState(() => ({ cache, bounds: new Map() }));
+export function useColumnLineGeometry(boardRef: any, items: any, transform: any, cache: any, interfaceScale: any) {
+  const [snapshot, setSnapshot] = useState(() => ({ cache, bounds: new Map<any, any>() }));
   useLayoutEffect(() => {
     const board = boardRef.current;
     if (!board) return undefined;
-    const connected = new Set(items.filter(item => item.type === 'arrow')
-      .flatMap(item => [item.data?.startId, item.data?.endId]).filter(Boolean));
-    const columnsByCard = new Map(items.filter(item => item.type === 'column')
-      .flatMap(column => (column.data?.cards || []).map(card => [card.id, column])));
-    const cardIds = new Set([...columnsByCard.keys()].filter(id => connected.has(id)));
+    const connected = new Set<any>(items.filter((item: any) => item.type === 'arrow')
+      .flatMap((item: any) => [item.data?.startId, item.data?.endId]).filter(Boolean));
+    const columnsByCard = new Map<any, any>(items.filter((item: any) => item.type === 'column')
+      .flatMap((column: any) => (column.data?.cards || []).map((card: any) => [card.id, column])));
+    const cardIds = new Set<any>([...columnsByCard.keys()].filter(id => connected.has(id)));
     for (const id of cache.keys()) if (!columnsByCard.has(id)) cache.delete(id);
     if (!cardIds.size) {
-      const frame = requestAnimationFrame(() => setSnapshot(previous => previous.cache === cache && !previous.bounds.size ? previous : { cache, bounds: new Map() }));
+      const frame = requestAnimationFrame(() => setSnapshot(previous => previous.cache === cache && !previous.bounds.size ? previous : { cache, bounds: new Map<any, any>() }));
       return () => cancelAnimationFrame(frame);
     }
     let frame = 0;
     const resize = new ResizeObserver(schedule);
-    const observed = new Set();
+    const observed = new Set<any>();
     const measure = () => {
       frame = 0;
       const boardRect = board.getBoundingClientRect();
       const scale = transform.scale || 1;
-      const next = new Map();
-      const currentNodes = new Set();
+      const next = new Map<any, any>();
+      const currentNodes = new Set<any>();
       for (const node of board.querySelectorAll('[data-column-card-id]')) {
         const id = node.getAttribute('data-column-card-id');
         if (!cardIds.has(id)) continue;

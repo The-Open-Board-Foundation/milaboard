@@ -7,12 +7,12 @@ import { formatContentCounts } from '../../shared/domain/contentCounts';
 import { useWorkspaceSearch } from '../features/search/useWorkspaceSearch';
 import { useWorkspacePeople } from '../features/search/useWorkspacePeople';
 
-const icons = { note: FileText, column: SquareStack, comment: MessageSquare };
-const getSearchRowIdentity = row => row?.match
+const icons: Record<string, any> = { note: FileText, column: SquareStack, comment: MessageSquare };
+const getSearchRowIdentity: any = (row: any) => row?.match
   ? `${row.group.namespace}:${row.group.boardId}:match:${row.match.itemId ?? ''}:${row.match.containerId ?? ''}:${row.match.type ?? ''}`
   : row?.group ? `${row.group.namespace}:${row.group.boardId}:board` : null;
 
-function useSearchPosition(open, triggerRef, panelRef) {
+function useSearchPosition(open: any, triggerRef: any, panelRef: any) {
   useEffect(() => {
     if (!open || !panelRef.current) return undefined;
     const update = () => {
@@ -53,20 +53,20 @@ function SearchPaletteSession({
   initialLabelId = null,
   onLabelFilterCleared,
   optimisticBoard
-}) {
+}: any) {
   const [query, setQuery] = useState(initialQuery);
   const [labelId, setLabelId] = useState(initialLabelId);
   const [sort, setSort] = useState('viewed');
   const [activeRowIdentity, setActiveRowIdentity] = useState(null);
   const [hasKeyboardFocus, setHasKeyboardFocus] = useState(false);
-  const [sharedWith, setSharedWith] = useState(null);
+  const [sharedWith, setSharedWith] = useState<any>(null);
   const [isPeopleOpen, setIsPeopleOpen] = useState(false);
   const [peopleQuery, setPeopleQuery] = useState('');
-  const inputRef = useRef(null);
-  const panelRef = useRef(null);
-  const resultsRef = useRef(null);
-  const peopleInputRef = useRef(null);
-  const peopleTriggerRef = useRef(null);
+  const inputRef = useRef<any>(null);
+  const panelRef = useRef<any>(null);
+  const resultsRef = useRef<any>(null);
+  const peopleInputRef = useRef<any>(null);
+  const peopleTriggerRef = useRef<any>(null);
   const { people, loading: peopleLoading, error: peopleError, hasMore: morePeopleAvailable } = useWorkspacePeople({ actorKey, query: peopleQuery, enabled: isPeopleOpen });
   const {
     groups,
@@ -84,12 +84,12 @@ function SearchPaletteSession({
   const isLoading = loading && !queryError;
   const searchError = queryError || error;
 
-  const selectableRows = useMemo(() => groups.flatMap(group => [
+  const selectableRows = useMemo(() => groups.flatMap((group: any) => [
     { group, match: null },
-    ...(group.matches || []).map(match => ({ group, match }))
+    ...(group.matches || []).map((match: any) => ({ group, match }))
   ]), [groups]);
   const activeRowIndex = activeRowIdentity
-    ? selectableRows.findIndex(row => getSearchRowIdentity(row) === activeRowIdentity)
+    ? selectableRows.findIndex((row: any) => getSearchRowIdentity(row) === activeRowIdentity)
     : -1;
   const activeRowIsPresent = activeRowIndex >= 0;
   const selectedIndex = activeRowIsPresent ? activeRowIndex : 0;
@@ -119,11 +119,11 @@ function SearchPaletteSession({
   }, [selectedIndex, selectableRows.length]);
 
   useEffect(() => {
-    const onPointerDown = event => {
+    const onPointerDown = (event: any) => {
       if (panelRef.current?.contains(event.target) || triggerRef?.current?.contains(event.target)) return;
       closeSearch();
     };
-    const onKeyDown = event => {
+    const onKeyDown = (event: any) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
@@ -142,11 +142,11 @@ function SearchPaletteSession({
     };
   }, [closeSearch, triggerRef]);
 
-  const choose = useCallback((group, match) => {
+  const choose = useCallback((group: any, match: any) => {
     onChoose?.(group, match, query.trim(), labelId);
   }, [labelId, onChoose, query]);
 
-  const updateActiveIndex = direction => {
+  const updateActiveIndex = (direction: any) => {
     if (!selectableRows.length) return;
     if (!keyboardFocusedRow) {
       if (direction < 0) return;
@@ -162,7 +162,7 @@ function SearchPaletteSession({
     const selected = selectableRows[selectedIndex];
     if (selected) choose(selected.group, selected.match);
   };
-  const focusSearchRow = index => {
+  const focusSearchRow = (index: any) => {
     const row = selectableRows[index];
     if (!row) return;
     setActiveRowIdentity(getSearchRowIdentity(row));
@@ -253,7 +253,7 @@ function SearchPaletteSession({
               {peopleLoading && <p className="px-2 py-3 text-xs opacity-60">Loading collaborators…</p>}
               {!peopleLoading && peopleError && <p role="alert" className="px-2 py-3 text-xs text-red-600">{peopleError}</p>}
               {!peopleLoading && !peopleError && people.length === 0 && <p className="px-2 py-3 text-xs opacity-60">No collaborators found</p>}
-              {people.map(person => {
+              {people.map((person: any) => {
                 const name = [person.firstName, person.lastName].filter(Boolean).join(' ') || 'Collaborator';
                 return <button key={person.userId} type="button" role="option" aria-selected={sharedWith?.userId === person.userId} className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-xs hover:bg-black/5" onClick={() => { setSharedWith(person); setActiveRowIdentity(null); setHasKeyboardFocus(false); setIsPeopleOpen(false); focusSearchInput(); }}>
                   <span className="truncate">{name}</span>
@@ -269,9 +269,9 @@ function SearchPaletteSession({
           {isLoading && <p className="px-3 py-6 text-center text-sm" style={{ color: 'var(--mila-text-muted)' }}>Searching…</p>}
           {!isLoading && searchError && <p className="px-3 py-6 text-center text-sm text-red-600" role="alert">{searchError}</p>}
           {!isLoading && !searchError && groups.length === 0 && <p className="px-3 py-6 text-center text-sm" style={{ color: 'var(--mila-text-muted)' }}>{query.trim() ? `No results for “${query.trim()}”` : 'No recently viewed boards'}</p>}
-          {!isLoading && !searchError && groups.map(group => {
+          {!isLoading && !searchError && groups.map((group: any) => {
             const BoardIcon = getBoardIcon(group.icon || 'pen');
-            const boardRowIndex = selectableRows.findIndex(row => row.group === group && row.match === null);
+            const boardRowIndex = selectableRows.findIndex((row: any) => row.group === group && row.match === null);
             return (
               <div key={`${group.namespace}:${group.boardId}`} role="group" aria-label={group.pathLabel || group.title}>
                 <button
@@ -292,8 +292,8 @@ function SearchPaletteSession({
                     <span className="block text-[calc(11px*var(--mila-ui-scale))] opacity-70">{formatContentCounts({ boardCount: group.boardCount || 0, cardCount: group.cardCount || 0, fileCount: group.fileCount || 0 })}{group.matchCount > 0 ? ` · ${group.matchCount} ${group.matchCount === 1 ? 'match' : 'matches'}` : ''}</span>
                   </span>
                 </button>
-                {(group.matches || []).map(match => {
-                  const rowIndex = selectableRows.findIndex(row => row.group === group && row.match?.itemId === match.itemId && row.match?.containerId === match.containerId);
+                {(group.matches || []).map((match: any) => {
+                  const rowIndex = selectableRows.findIndex((row: any) => row.group === group && row.match?.itemId === match.itemId && row.match?.containerId === match.containerId);
                   const Icon = match.type === 'board' ? getBoardIcon(group.icon || 'pen') : (icons[match.type] || FileText);
                   return (
                     <button
@@ -344,6 +344,6 @@ function SearchPaletteSession({
   );
 }
 
-export default function SearchPalette(props) {
+export default function SearchPalette(props: any) {
   return <SearchPaletteSession key={`${props.actorKey || ''}\u0000${props.initialQuery || ''}\u0000${props.initialLabelId || ''}`} {...props} />;
 }

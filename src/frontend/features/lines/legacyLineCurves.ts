@@ -5,19 +5,19 @@ import { getCachedColumnLineBounds } from '../canvas/columnLineMeasurements';
 
 // Capture legacy curves before an endpoint changes position or size. Mounted
 // column cards use measured or cached bounds; a card without either is left untouched.
-export function captureLegacyLineCurves(items, changedIds, { board, transform, getDimensions, cache, interfaceScale = 1 }) {
-  const changed = new Set(changedIds);
-  if (!changed.size || !board || !transform || typeof getDimensions !== 'function') return new Map();
-  const index = new Map();
+export function captureLegacyLineCurves(items: any, changedIds: any, { board, transform, getDimensions, cache, interfaceScale = 1 }: any) {
+  const changed = new Set<any>(changedIds);
+  if (!changed.size || !board || !transform || typeof getDimensions !== 'function') return new Map<any, any>();
+  const index = new Map<any, any>();
   for (const item of items || []) {
     if (itemSection(item) !== SECTION_CANVAS) continue;
     index.set(item.id, { item, parent: null });
     if (item.type === 'column') for (const card of item.data?.cards || []) index.set(card.id, { item: card, parent: item });
   }
-  const nodes = new Map([...board.querySelectorAll('[data-column-card-id]')]
+  const nodes = new Map<any, any>([...board.querySelectorAll('[data-column-card-id]')]
     .map(node => [node.getAttribute('data-column-card-id'), node]));
   const boardRect = board.getBoundingClientRect(), scale = transform.scale || 1;
-  const position = (id, point, anchor) => {
+  const position = (id: any, point: any, anchor: any) => {
     if (!id) return point;
     const entry = index.get(id);
     if (!entry) return null;
@@ -34,8 +34,8 @@ export function captureLegacyLineCurves(items, changedIds, { board, transform, g
     const size = getDimensions(entry.item);
     return resolveLineEndpoint(entry.item, size, anchor, point);
   };
-  const movesEndpoint = id => id && (changed.has(id) || changed.has(index.get(id)?.parent?.id));
-  const result = new Map();
+  const movesEndpoint = (id: any) => id && (changed.has(id) || changed.has(index.get(id)?.parent?.id));
+  const result = new Map<any, any>();
   for (const line of items || []) {
     const data = line.data;
     if (line.type !== 'arrow' || itemSection(line) !== SECTION_CANVAS || data?.lineCurve
@@ -49,9 +49,9 @@ export function captureLegacyLineCurves(items, changedIds, { board, transform, g
   return result;
 }
 
-export function applyLegacyLineCurves(items, promotions) {
+export function applyLegacyLineCurves(items: any, promotions: any) {
   if (!promotions?.size) return items;
-  return items.map(item => {
+  return items.map((item: any) => {
     const promotion = promotions.get(item.id), data = item.data;
     if (!promotion || item.type !== 'arrow' || data?.lineCurve
         || data?.cpOffset?.x !== promotion.offset.x || data?.cpOffset?.y !== promotion.offset.y) return item;

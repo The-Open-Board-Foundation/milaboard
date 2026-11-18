@@ -1,12 +1,12 @@
 import { isValidTableLocalId } from './tableIds';
 
-const getTableAxes = data => {
+const getTableAxes = (data: any) => {
   if (!data || !Array.isArray(data.rows) || !Array.isArray(data.columns)
       || data.rows.length === 0 || data.columns.length === 0) return null;
   return { rows: data.rows, columns: data.columns };
 };
 
-const getSelectionIds = selection => {
+const getSelectionIds = (selection: any) => {
   if (!selection || !isValidTableLocalId(selection.rowId) || !isValidTableLocalId(selection.columnId)) return null;
   const endRowId = selection.endRowId === undefined ? selection.rowId : selection.endRowId;
   const endColumnId = selection.endColumnId === undefined ? selection.columnId : selection.endColumnId;
@@ -17,11 +17,11 @@ const getSelectionIds = selection => {
   return { rowId: selection.rowId, columnId: selection.columnId, endRowId, endColumnId, focusRowId, focusColumnId };
 };
 
-const indexById = (values, id) => values.findIndex(value => value?.id === id);
-const clamp = (value, max) => Math.max(0, Math.min(max, value));
+const indexById = (values: any, id: any) => values.findIndex((value: any) => value?.id === id);
+const clamp = (value: any, max: any) => Math.max(0, Math.min(max, value));
 
 /** Resolve stable row/column IDs into a normalized rectangle and anchor/focus indices. */
-export const resolveTableSelection = (data, selection) => {
+export const resolveTableSelection = (data: any, selection: any) => {
   const axes = getTableAxes(data);
   const ids = getSelectionIds(selection);
   if (!axes || !ids) return null;
@@ -45,7 +45,7 @@ export const resolveTableSelection = (data, selection) => {
 };
 
 /** Create a selection using stable row and column IDs. */
-export const createTableSelection = (data, rowIndex, columnIndex, endRowIndex = rowIndex, endColumnIndex = columnIndex,
+export const createTableSelection = (data: any, rowIndex: any, columnIndex: any, endRowIndex = rowIndex, endColumnIndex = columnIndex,
   focusRowIndex = endRowIndex, focusColumnIndex = endColumnIndex) => {
   const axes = getTableAxes(data);
   if (!axes || !Number.isSafeInteger(rowIndex) || !Number.isSafeInteger(columnIndex)
@@ -68,13 +68,13 @@ export const createTableSelection = (data, rowIndex, columnIndex, endRowIndex = 
 };
 
 /** Stable signature for a selection; omitted endpoints resolve to the anchor IDs. */
-export const tableSelectionSignature = selection => {
+export const tableSelectionSignature = (selection: any) => {
   const ids = getSelectionIds(selection);
   return ids ? JSON.stringify([ids.rowId, ids.columnId, ids.endRowId, ids.endColumnId, ids.focusRowId, ids.focusColumnId]) : '';
 };
 
 /** Return whether a cell index is within a resolved inclusive rectangle. */
-export const isTableCellSelected = (bounds, rowIndex, columnIndex) => (
+export const isTableCellSelected = (bounds: any, rowIndex: any, columnIndex: any) => (
   Boolean(bounds)
   && Number.isSafeInteger(rowIndex)
   && Number.isSafeInteger(columnIndex)
@@ -83,7 +83,7 @@ export const isTableCellSelected = (bounds, rowIndex, columnIndex) => (
 );
 
 /** Move from the current focus. Without extension, collapse to that moved cell. */
-export const moveTableSelection = (data, selection, rowDelta, columnDelta, { extend = false } = {}) => {
+export const moveTableSelection = (data: any, selection: any, rowDelta: any, columnDelta: any, { extend = false }: any = {}) => {
   const axes = getTableAxes(data);
   const bounds = resolveTableSelection(data, selection);
   if (!axes || !bounds || !Number.isSafeInteger(rowDelta) || !Number.isSafeInteger(columnDelta)) return null;
@@ -95,7 +95,7 @@ export const moveTableSelection = (data, selection, rowDelta, columnDelta, { ext
 };
 
 /** Select the complete table while keeping the active cell as the focus. */
-export const selectAllTableCells = (data, focusRow = 0, focusColumn = 0) => {
+export const selectAllTableCells = (data: any, focusRow = 0, focusColumn = 0) => {
   const axes = getTableAxes(data);
   if (!axes || !Number.isSafeInteger(focusRow) || focusRow < 0 || focusRow >= axes.rows.length
       || !Number.isSafeInteger(focusColumn) || focusColumn < 0 || focusColumn >= axes.columns.length) return null;

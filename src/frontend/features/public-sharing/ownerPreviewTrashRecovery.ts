@@ -5,22 +5,22 @@ import { normalizeOwnerPreviewCommentTarget } from './ownerPreviewCommentTarget'
 
 const RECORD_PREFIX = 'milaboard.owner-preview-feedback.v1:';
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const FEEDBACK_KINDS = new Set(['comment', 'draw', 'reply', 'reaction']);
-const isSafeId = value => typeof value === 'string' && ID_PATTERN.test(value);
+const FEEDBACK_KINDS = new Set<any>(['comment', 'draw', 'reply', 'reaction']);
+const isSafeId = (value: any) => typeof value === 'string' && ID_PATTERN.test(value);
 
-const decodeId = value => {
+const decodeId = (value: any) => {
   const decoded = decodeURIComponent(value);
   return isSafeId(decoded) ? decoded : null;
 };
 
-const parseReplyScope = value => {
+const parseReplyScope = (value: any) => {
   const decoded = decodeURIComponent(value);
   if (!decoded.startsWith('target-')) return isSafeId(decoded) ? decoded : null;
   try { return normalizeOwnerPreviewCommentTarget(JSON.parse(decodeURIComponent(decoded.slice(7)))); }
   catch { return null; }
 };
 
-const parseReactionScope = value => {
+const parseReactionScope = (value: any) => {
   const decoded = decodeURIComponent(value);
   if (!decoded.startsWith('target-')) return null;
   try { return normalizeOwnerPreviewReactionTarget(JSON.parse(decodeURIComponent(decoded.slice(7)))); }
@@ -28,10 +28,10 @@ const parseReactionScope = value => {
 };
 
 /** Read the current actor's Preview feedback records across all root and target Boards. */
-export const getOwnerPreviewTrashDraftInventory = actor => {
+export const getOwnerPreviewTrashDraftInventory = (actor: any) => {
   if (typeof actor !== 'string' || !actor) return { complete: false, records: [] };
   const prefix = `${RECORD_PREFIX}${encodeURIComponent(actor)}:`;
-  const records = [];
+  const records: any[] = [];
   try {
     for (let index = 0; index < sessionStorage.length; index += 1) {
       const key = sessionStorage.key(index);
@@ -53,9 +53,9 @@ export const getOwnerPreviewTrashDraftInventory = actor => {
         if (!record || record.invalid) return { complete: false, records };
         const operations = record.request?.operations;
         if (record.request && !Array.isArray(operations)) return { complete: false, records };
-        const createdItemIds = (operations || []).filter(operation => operation?.type === 'item.create')
-          .map(operation => operation.item?.id);
-        if (createdItemIds.some(id => !isSafeId(id))) return { complete: false, records };
+        const createdItemIds = (operations || []).filter((operation: any) => operation?.type === 'item.create')
+          .map((operation: any) => operation.item?.id);
+        if (createdItemIds.some((id: any) => !isSafeId(id))) return { complete: false, records };
         records.push({ rootId, boardId, kind, target: kind === 'reply'
           ? typeof scopeId === 'string' ? { itemId: record.draft?.threadId || scopeId } : scopeId
           : kind === 'reaction' ? scopeId
@@ -88,13 +88,13 @@ export const getOwnerPreviewTrashDraftInventory = actor => {
   }
 };
 
-export const ownerPreviewRecordAffectedByPurge = (record, targets) => {
+export const ownerPreviewRecordAffectedByPurge = (record: any, targets: any) => {
   if (!record || !targets || targets.complete !== true
       || !Array.isArray(targets.roots) || !Array.isArray(targets.boardScopes)) return false;
-  const boardScopes = new Set([record.boardId, `shared:${record.boardId}`]);
-  if (targets.boardScopes.some(scope => boardScopes.has(scope))) return true;
-  const targetIds = new Set([record.target?.itemId, record.target?.cardId, record.target?.threadId,
+  const boardScopes = new Set<any>([record.boardId, `shared:${record.boardId}`]);
+  if (targets.boardScopes.some((scope: any) => boardScopes.has(scope))) return true;
+  const targetIds = new Set<any>([record.target?.itemId, record.target?.cardId, record.target?.threadId,
     ...(Array.isArray(record.createdItemIds) ? record.createdItemIds : [])].filter(isSafeId));
   if (!targetIds.size) return false;
-  return targets.roots.some(root => boardScopes.has(root.boardScope) && targetIds.has(root.itemId));
+  return targets.roots.some((root: any) => boardScopes.has(root.boardScope) && targetIds.has(root.itemId));
 };

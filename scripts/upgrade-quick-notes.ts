@@ -9,15 +9,15 @@ const args = process.argv.slice(2);
 const apply = args[0] === '--apply';
 const path = apply ? args[1] : args[0];
 if (!path?.startsWith('/') || args.length !== (apply ? 2 : 1) || SCHEMA_VERSION < TARGET_VERSION) {
-  console.error('Usage: bun scripts/upgrade-quick-notes.js [--apply] /absolute/path/to/milaboard.sqlite');
+  console.error('Usage: bun scripts/upgrade-quick-notes.ts [--apply] /absolute/path/to/milaboard.sqlite');
   process.exit(2);
 }
 
 const db = new Database(path, { readonly: !apply, readwrite: apply, create: false });
-const fail = message => { throw new Error(message); };
+const fail = (message: any) => { throw new Error(message); };
 const verifySource = () => {
   if (db.query('PRAGMA user_version').get()?.user_version !== SOURCE_VERSION) fail('Expected database schema 9.');
-  const tables = new Set(db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name));
+  const tables = new Set<any>(db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name));
   if (tables.has('quick_notes')) fail('Quick Notes table already exists.');
   validateSchema9Database(db);
 };
@@ -40,7 +40,7 @@ try {
       verifyIntegrity();
       db.exec('COMMIT;');
       console.log('Upgraded schema 9 to 10. Quick Notes starts empty.');
-    } catch (error) {
+    } catch (error: any) {
       db.exec('ROLLBACK;');
       throw error;
     }

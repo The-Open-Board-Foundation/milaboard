@@ -11,16 +11,16 @@ const LINK_TICKET_TTL_MS = 5 * 60_000;
 const MAX_FORM_BYTES = 16 * 1024;
 const STATE_COOKIE = 'apple_oauth_state';
 const LINK_TICKET_COOKIE = 'apple_link_ticket';
-let signingKeyPromise;
-let configurationPromise;
+let signingKeyPromise: any;
+let configurationPromise: any;
 let configurationExpiresAt = 0;
 
-const hash = value => createHash('sha256').update(value).digest('hex');
+const hash = (value: any) => createHash('sha256').update(value).digest('hex');
 
 export const appleSignInEnabled = Boolean(config.appleClientId && config.appleTeamId && config.appleKeyId
   && config.applePrivateKeyPath && config.appleRedirectUri);
 
-const getSigningKey = async () => {
+const getSigningKey: any = async () => {
   if (!signingKeyPromise) {
     signingKeyPromise = readFile(config.applePrivateKeyPath, 'utf8')
       .then(pem => importPKCS8(pem, 'ES256'))
@@ -44,7 +44,7 @@ const createAppleClientSecret = async () => {
     .sign(key);
 };
 
-const getClientConfiguration = async () => {
+const getClientConfiguration: any = async () => {
   if (!appleSignInEnabled) return null;
   if (!configurationPromise || Date.now() >= configurationExpiresAt) {
     configurationExpiresAt = Date.now() + 4 * 60_000;
@@ -66,7 +66,7 @@ const getClientConfiguration = async () => {
   return configurationPromise;
 };
 
-export const safeAppleReturnTo = value => {
+export const safeAppleReturnTo = (value: any) => {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
   try {
     const origin = new URL(config.appleRedirectUri).origin;
@@ -79,12 +79,12 @@ export const safeAppleReturnTo = value => {
   }
 };
 
-const stateCookie = (value, maxAge) =>
+const stateCookie = (value: any, maxAge: any) =>
   `${STATE_COOKIE}=${value}; HttpOnly; Secure; SameSite=None; Path=/api/auth/apple/callback; Max-Age=${maxAge}`;
 
 export const clearAppleStateCookie = () => stateCookie('', 0);
 
-export const appleLinkTicketCookie = (value, maxAge) =>
+export const appleLinkTicketCookie = (value: any, maxAge: any) =>
   `${LINK_TICKET_COOKIE}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/apple/link/complete; Max-Age=${maxAge}`;
 
 export const clearAppleLinkTicketCookie = () => appleLinkTicketCookie('', 0);
@@ -99,7 +99,7 @@ const createState = db.transaction((row, now) => {
   return true;
 }).immediate;
 
-export const startAppleAuthorization = async ({ purpose = 'login', returnTo = '/', userId = null, sessionHash = null, credentialHash = null } = {}) => {
+export const startAppleAuthorization = async ({ purpose = 'login', returnTo = '/', userId = null, sessionHash = null, credentialHash = null }: any = {}) => {
   const client = await getClientConfiguration();
   if (!client) throw new Error('Apple sign-in is disabled.');
   const state = oidc.randomState();
@@ -120,14 +120,14 @@ export const startAppleAuthorization = async ({ purpose = 'login', returnTo = '/
   return { authorizationUrl: authorizationUrl.href, cookie: stateCookie(state, Math.floor(STATE_TTL_MS / 1000)) };
 };
 
-export const readAppleFormPost = async request => {
+export const readAppleFormPost = async (request: any) => {
   const contentType = request.headers.get('content-type') || '';
   if (!/^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$/i.test(contentType)) return { error: 'invalid_response' };
   const contentLength = request.headers.get('content-length');
   if (contentLength && (!/^\d+$/.test(contentLength) || Number(contentLength) > MAX_FORM_BYTES)) return { error: 'invalid_response' };
   if (!request.body) return { error: 'invalid_response' };
   const reader = request.body.getReader();
-  const chunks = [];
+  const chunks: any[] = [];
   let totalBytes = 0;
   try {
     while (true) {
@@ -153,7 +153,7 @@ export const readAppleFormPost = async request => {
   try { encoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return { error: 'invalid_response' }; }
   if (/%(?![a-f\d]{2})/i.test(encoded)) return { error: 'invalid_response' };
   const form = new URLSearchParams(encoded);
-  const allowed = new Set(['code', 'state', 'error', 'error_description', 'id_token', 'user']);
+  const allowed = new Set<any>(['code', 'state', 'error', 'error_description', 'id_token', 'user']);
   for (const key of form.keys()) if (!allowed.has(key)) return { error: 'invalid_response' };
   for (const key of ['code', 'state', 'error', 'id_token', 'user']) {
     if (form.getAll(key).length > 1) return { error: 'invalid_response' };
@@ -192,7 +192,7 @@ const consumeState = db.transaction((stateHash, now) => {
   return row;
 }).immediate;
 
-export const finishAppleAuthorization = async (form, cookieState) => {
+export const finishAppleAuthorization = async (form: any, cookieState: any) => {
   if (!form?.state || !cookieState || form.state !== cookieState) return { error: 'invalid_state' };
   const state = consumeState(hash(form.state), new Date().toISOString());
   if (!state) return { error: 'invalid_state' };
@@ -237,7 +237,7 @@ const createLinkCompletion = db.transaction((row, now) => {
   return true;
 }).immediate;
 
-export const createAppleLinkCompletion = ({ state, identity }) => {
+export const createAppleLinkCompletion = ({ state, identity }: any) => {
   const ticket = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + LINK_TICKET_TTL_MS).toISOString();
   const created = createLinkCompletion({ ticketHash: hash(ticket), userId: state.user_id,

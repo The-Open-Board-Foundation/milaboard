@@ -12,11 +12,11 @@ export class TableTool extends BoardTool {
     return createTableContent();
   }
 
-  onDoubleClick(_item, ctx) {
+  onDoubleClick(_item: any, ctx: any) {
     if (!ctx?.readOnly) ctx?.setEditing?.(true);
   }
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     if (ctx?.isTrashPreview) return <TablePreview item={item} ctx={ctx} />;
     if (ctx?.isPreview) return <TablePreview item={item} ctx={ctx} ghost />;
     return <LazyTableCardRenderer item={item} ctx={ctx} />;

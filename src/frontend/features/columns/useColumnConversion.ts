@@ -4,17 +4,17 @@ import { useEditorDraftRecovery } from '../notes/editorDraftRecovery';
 import { selectBoardAutoColor } from '../../../shared/domain/boardAutoColor';
 import { chooseRandomBoardColorPalette, serializeBoardColorPalette } from '../../../shared/domain/boardDefaultColorPalette';
 
-export function useColumnConversion({ boardScope, stateRef, operationCoordinator, prepareNavigation, isNavigationCurrent, onClose, onNotice, onConverted }) {
-  const editorDraftRecovery = useEditorDraftRecovery();
+export function useColumnConversion({ boardScope, stateRef, operationCoordinator, prepareNavigation, isNavigationCurrent, onClose, onNotice, onConverted }: any) {
+  const editorDraftRecovery: any = useEditorDraftRecovery();
   const guardMessageRef = useRef('');
-  return useCallback(async item => {
+  return useCallback(async (item: any) => {
     const source = stateRef.current;
     if (!source || source.isReadOnly || item?.type !== 'column') return false;
     const { actorIdentity, boardKey } = source;
-    const column = source.allItems?.find(entry => entry.id === item.id && entry.type === 'column');
+    const column = source.allItems?.find((entry: any) => entry.id === item.id && entry.type === 'column');
     if (!column) return false;
     const columnSnapshot = JSON.stringify(column);
-    const checkDraftScopes = liveState => {
+    const checkDraftScopes = (liveState: any) => {
       guardMessageRef.current = '';
       if (hasActiveCommentEditor(liveState)) {
         guardMessageRef.current = 'Close the active comment editor before converting this Column.';
@@ -25,7 +25,7 @@ export function useColumnConversion({ boardScope, stateRef, operationCoordinator
         guardMessageRef.current = 'This Column has comment threads attached to it. Move those threads to a card before converting the Column.';
         return false;
       }
-      const liveColumn = liveState?.allItems?.find(entry => entry.id === item.id && entry.type === 'column');
+      const liveColumn = liveState?.allItems?.find((entry: any) => entry.id === item.id && entry.type === 'column');
       if (!liveColumn || JSON.stringify(liveColumn) !== columnSnapshot) {
         guardMessageRef.current = 'The Column changed before conversion. Reload the board and try again.';
         return false;
@@ -35,7 +35,7 @@ export function useColumnConversion({ boardScope, stateRef, operationCoordinator
         guardMessageRef.current = 'The app could not verify comment draft scopes for this Column. Reload the board and try again.';
         return false;
       }
-      const destinationScopes = [];
+      const destinationScopes: any[] = [];
       for (const card of column.data?.cards || []) {
         const cardScopes = enumerateCommentReplyDraftScopesForItem(card, { boardScope: column.id });
         if (!cardScopes) {
@@ -78,12 +78,12 @@ export function useColumnConversion({ boardScope, stateRef, operationCoordinator
     try {
       const colorSelection = selectBoardAutoColor({ title: column.data.title,
         locale: source.locale, createdAt: source.createdAt, palette: source.defaultColorPalette,
-        items: (source.allItems || source.items).filter(entry => entry.id !== item.id) });
+        items: (source.allItems || source.items).filter((entry: any) => entry.id !== item.id) });
       await operationCoordinator.convertColumn(boardKey, item.id, { isCurrent, colorSelection,
         boardPaletteJson: serializeBoardColorPalette(chooseRandomBoardColorPalette()) });
       if (isViewCurrent()) onConverted(item.id);
       return true;
-    } catch (error) {
+    } catch (error: any) {
       if (ticket && isNavigationCurrent(ticket)) onNotice(guardMessageRef.current || error.message || 'The Column could not be converted.');
       return false;
     }

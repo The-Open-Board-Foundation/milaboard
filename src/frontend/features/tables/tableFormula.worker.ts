@@ -6,7 +6,7 @@ self.addEventListener('message', event => {
   try {
     const results = evaluateTableFormulas(request.table);
     self.postMessage({ requestId: request.requestId, results });
-  } catch (error) {
+  } catch (error: any) {
     self.postMessage({
       requestId: request.requestId,
       error: typeof error?.message === 'string' ? error.message.slice(0, 240) : 'Table formula evaluation failed.'

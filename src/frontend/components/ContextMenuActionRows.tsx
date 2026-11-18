@@ -2,11 +2,11 @@ import { Check } from 'lucide-react';
 import { formatRelativeTime } from '../lib/time';
 import { ContextMenuDivider, ContextMenuRow } from './ContextMenuPrimitives';
 
-export const Kbd = ({ children }) => (
+export const Kbd = ({ children }: any) => (
   <span className="rounded-[calc(2px*var(--mila-ui-scale))] px-[calc(6px*var(--mila-ui-scale))] py-[calc(2px*var(--mila-ui-scale))]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>{children}</span>
 );
 
-export const PasteStylesRow = ({ available, onPasteStyles }) => {
+export const PasteStylesRow = ({ available, onPasteStyles }: any) => {
   if (!available) return null;
   return (
     <ContextMenuRow onClick={onPasteStyles}>
@@ -16,7 +16,7 @@ export const PasteStylesRow = ({ available, onPasteStyles }) => {
   );
 };
 
-export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSyncedCopy = null, onDelete, canPasteStyles, onPasteStyles }) => (
+export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSyncedCopy = null, onDelete, canPasteStyles, onPasteStyles }: any) => (
   <>
     <ContextMenuRow onClick={onCut}><span>Cut</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>X</Kbd></span></ContextMenuRow>
     <ContextMenuRow onClick={onCopy}><span>Copy</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>C</Kbd></span></ContextMenuRow>
@@ -27,17 +27,17 @@ export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSynced
   </>
 );
 
-export const RenameActionRow = ({ item, onRename }) => (
+export const RenameActionRow = ({ item, onRename }: any) => (
   <ContextMenuRow onClick={() => onRename(item)}><span>Rename</span><span className="ml-auto"><Kbd>Return</Kbd></span></ContextMenuRow>
 );
 
-export const LockActionRow = ({ locked, onToggleLock }) => (
+export const LockActionRow = ({ locked, onToggleLock }: any) => (
   <ContextMenuRow role="menuitemcheckbox" aria-checked={Boolean(locked)} onClick={onToggleLock}>
     <span>Lock Position</span>{locked && <Check size={15} className="ml-auto" aria-hidden="true" />}
   </ContextMenuRow>
 );
 
-export const FlatLayerActionRows = ({ selectionHasUnsorted, onSendToFront, onSendToBack }) => {
+export const FlatLayerActionRows = ({ selectionHasUnsorted, onSendToFront, onSendToBack }: any) => {
   if (selectionHasUnsorted) return null;
   return <>
     <ContextMenuDivider margin={4} />
@@ -46,10 +46,10 @@ export const FlatLayerActionRows = ({ selectionHasUnsorted, onSendToFront, onSen
   </>;
 };
 
-/** @param {{data?: Record<string, unknown>}} props */
-export const ItemMetadataFooter = ({ data = {} }) => {
-  /** @param {unknown} value @returns {value is number} */
-  const validTimestamp = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+export const ItemMetadataFooter = ({ data = {} }: {data?: Record<string, unknown>}) => {
+  
+  const validTimestamp = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
   const createdLabel = validTimestamp(data.createdAt) ? `Created ${formatRelativeTime(data.createdAt)}` : null;
   const modifiedLabel = validTimestamp(data.modifiedAt) ? `Last modified ${formatRelativeTime(data.modifiedAt)}` : null;
   if (!createdLabel && !modifiedLabel) return null;

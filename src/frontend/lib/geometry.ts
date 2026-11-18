@@ -1,10 +1,10 @@
 export { getDefaultItemDimensions, getItemDimensions } from '../../shared/domain/itemGeometry';
 
-const sqr = (value) => value * value;
+const sqr = (value: any) => value * value;
 
-export const dist2 = (from, to) => sqr(from.x - to.x) + sqr(from.y - to.y);
+export const dist2 = (from: any, to: any) => sqr(from.x - to.x) + sqr(from.y - to.y);
 
-export const distToSegmentSquared = (point, segmentStart, segmentEnd) => {
+export const distToSegmentSquared = (point: any, segmentStart: any, segmentEnd: any) => {
   const lengthSquared = dist2(segmentStart, segmentEnd);
   if (lengthSquared === 0) return dist2(point, segmentStart);
 

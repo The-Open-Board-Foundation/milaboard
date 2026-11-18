@@ -6,7 +6,7 @@ export default function SelectionContextMenu({
   selectionCanGroup, onGroupIntoColumn, selectionAllLocked, onToggleLock,
   selectionHasUnsorted, onSendToFront, onSendToBack,
   selectionCanConnectWithLines, onConnectWithLines
-}) {
+}: any) {
   return (
     <div className="w-full">
       {canPaste && <ContextMenuRow onClick={onPaste}><span>Paste</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>V</Kbd></span></ContextMenuRow>}

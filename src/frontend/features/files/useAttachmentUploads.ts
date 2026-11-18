@@ -6,48 +6,48 @@ import { detectRasterMime, readRasterDimensions } from './rasterImageUtils';
 const MAX_ACTIVE_UPLOADS = 2;
 const EMPTY_SNAPSHOT = Object.freeze({ uploads: [], pendingAttachments: {} });
 
-function formatBytes(value) {
+function formatBytes(value: any) {
   if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(0)} MB`;
   if (value >= 1024) return `${(value / 1024).toFixed(0)} KB`;
   return `${value} B`;
 }
 
-function createUploadManager(scope) {
-  let options = {};
+function createUploadManager(scope: any) {
+  let options: Record<string, any> = {};
   let snapshot = EMPTY_SNAPSHOT;
   let disposed = false;
-  const listeners = new Set();
-  const queue = [];
-  const active = new Map();
-  const batches = new Set();
+  const listeners = new Set<any>();
+  const queue: any[] = [];
+  const active = new Map<any, any>();
+  const batches = new Set<any>();
 
-  const settleBatch = (batch, attachmentId) => {
+  const settleBatch = (batch: any, attachmentId: any) => {
     if (!batch || batch.settled) return;
     batch.settled = true;
     batches.delete(batch);
     batch.resolve(attachmentId);
   };
-  const waitForBatch = (batch, signal) => new Promise(resolve => {
+  const waitForBatch = (batch: any, signal: any) => new Promise(resolve => {
     if (signal.aborted) return resolve(null);
     const abort = () => { signal.removeEventListener('abort', abort); resolve(null); };
     signal.addEventListener('abort', abort, { once: true });
-    batch.ready.then(value => { signal.removeEventListener('abort', abort); resolve(value); });
+    batch.ready.then((value: any) => { signal.removeEventListener('abort', abort); resolve(value); });
   });
 
   const emit = () => { for (const listener of listeners) listener(); };
-  const setSnapshot = next => { snapshot = next; emit(); };
-  const updateUpload = (id, changes) => setSnapshot({
+  const setSnapshot = (next: any) => { snapshot = next; emit(); };
+  const updateUpload = (id: any, changes: any) => setSnapshot({
     ...snapshot,
-    uploads: snapshot.uploads.map(upload => upload.id === id ? { ...upload, ...changes } : upload)
+    uploads: snapshot.uploads.map((upload: any) => upload.id === id ? { ...upload, ...changes } : upload)
   });
-  const updatePending = (metadata, removeId = null) => {
-    const next = { ...snapshot.pendingAttachments };
+  const updatePending = (metadata: any, removeId: any = null) => {
+    const next: Record<string, any> = { ...snapshot.pendingAttachments };
     if (metadata) next[metadata.id] = metadata;
     if (removeId) delete next[removeId];
     setSnapshot({ ...snapshot, pendingAttachments: next });
   };
 
-  const startUpload = async entry => {
+  const startUpload = async (entry: any) => {
     if (disposed || !scope.canEdit) {
       updateUpload(entry.id, { status: 'cancelled', progress: 0 });
       return;
@@ -60,8 +60,8 @@ function createUploadManager(scope) {
     try {
       const rasterMime = await detectRasterMime(entry.file, controller.signal);
       if (disposed || controller.signal.aborted) throw new DOMException('Upload cancelled.', 'AbortError');
-      const attachment = await uploadAttachment(scope.path, entry.file, entry.uploadKey,
-        progress => updateUpload(entry.id, { progress }), controller.signal, rasterMime);
+      const attachment: any = await uploadAttachment(scope.path, entry.file, entry.uploadKey,
+        (progress: any) => updateUpload(entry.id, { progress }), controller.signal, rasterMime);
       uploaded = attachment;
       const imageDimensions = rasterMime ? await readRasterDimensions(entry.file, controller.signal, rasterMime) : null;
       if (disposed || controller.signal.aborted) {
@@ -93,7 +93,7 @@ function createUploadManager(scope) {
       if (entry.batch && placement.offset === 0) settleBatch(entry.batch, attachment.id);
       updateUpload(entry.id, { status: 'complete', progress: 100, attachment, file: null });
       uploaded = null;
-    } catch (error) {
+    } catch (error: any) {
       if (uploaded && accepted !== true) {
         await deleteUnclaimedAttachment(scope.path, uploaded.id);
         updatePending(null, uploaded.id);
@@ -116,25 +116,25 @@ function createUploadManager(scope) {
 
   const manager = {
     attach() { disposed = false; },
-    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    subscribe(listener: any) { listeners.add(listener); return () => listeners.delete(listener); },
     getSnapshot() { return snapshot; },
-    setOptions(nextOptions) {
+    setOptions(nextOptions: any) {
       options = nextOptions;
-      const confirmed = new Set(Object.keys(nextOptions.confirmedAttachments || {}));
+      const confirmed = new Set<any>(Object.keys(nextOptions.confirmedAttachments || {}));
       if (confirmed.size) {
-        const pending = { ...snapshot.pendingAttachments };
+        const pending: Record<string, any> = { ...snapshot.pendingAttachments };
         for (const id of confirmed) delete pending[id];
         if (Object.keys(pending).length !== Object.keys(snapshot.pendingAttachments).length) {
           setSnapshot({ ...snapshot, pendingAttachments: pending });
         }
       }
     },
-    uploadFiles(fileList, placement = { section: 'unsorted' }) {
+    uploadFiles(fileList: any, placement: any = { section: 'unsorted' }) {
       if (disposed || !scope.canEdit || !scope.path) return [];
-      if (placement.targetId && snapshot.uploads.some(upload => (
+      if (placement.targetId && snapshot.uploads.some((upload: any) => (
         upload.placement?.targetId === placement.targetId && ['queued', 'uploading'].includes(upload.status)
       ))) return [];
-      const files = Array.from(fileList || []).filter(file => file instanceof File);
+      const files = Array.from(fileList || []).filter((file): boolean => file instanceof File);
       let batch = null;
       if (placement.targetId && files.length > 1) {
         let resolve;
@@ -142,7 +142,7 @@ function createUploadManager(scope) {
         batch = { ready, resolve, settled: false };
         batches.add(batch);
       }
-      const entries = files.map((file, index) => {
+      const entries = files.map((file: any, index) => {
         const maxFileBytes = options.maxFileBytes;
         const tooLarge = Number.isSafeInteger(maxFileBytes) && maxFileBytes > 0 && file.size > maxFileBytes;
         return {
@@ -159,7 +159,7 @@ function createUploadManager(scope) {
       pump();
       return entries.map(entry => entry.id);
     },
-    cancelUpload(id) {
+    cancelUpload(id: any) {
       const controller = active.get(id);
       if (controller) controller.abort();
       else {
@@ -171,8 +171,8 @@ function createUploadManager(scope) {
         updateUpload(id, { status: 'cancelled', progress: 0 });
       }
     },
-    retryUpload(id) {
-      const upload = snapshot.uploads.find(entry => entry.id === id);
+    retryUpload(id: any) {
+      const upload: any = snapshot.uploads.find((entry: any) => entry.id === id);
       if (!upload || upload.status !== 'error' || !upload.file || disposed) return;
       const maxFileBytes = options.maxFileBytes;
       if (Number.isSafeInteger(maxFileBytes) && maxFileBytes > 0 && upload.file.size > maxFileBytes) return;
@@ -182,7 +182,7 @@ function createUploadManager(scope) {
       pump();
     },
     dismissUploads() {
-      setSnapshot({ ...snapshot, uploads: snapshot.uploads.filter(upload => ['queued', 'uploading'].includes(upload.status)) });
+      setSnapshot({ ...snapshot, uploads: snapshot.uploads.filter((upload: any) => ['queued', 'uploading'].includes(upload.status)) });
     },
     dispose() {
       disposed = true;
@@ -196,7 +196,7 @@ function createUploadManager(scope) {
   return manager;
 }
 
-export function useAttachmentUploads({ actorKey, boardId, namespace, canEdit, maxFileBytes, confirmedAttachments = {}, onCreateFile }) {
+export function useAttachmentUploads({ actorKey, boardId, namespace, canEdit, maxFileBytes, confirmedAttachments = {}, onCreateFile }: any) {
   const scope = useMemo(() => ({
     key: `${actorKey || ''}\u0000${namespace || 'owner'}\u0000${boardId || ''}`,
     path: boardId ? attachmentBasePath(namespace, boardId) : '',

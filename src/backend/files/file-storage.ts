@@ -6,16 +6,16 @@ import { UPLOAD_IDLE_TIMEOUT_MS, UPLOAD_TOTAL_TIMEOUT_MS } from './file-config';
 
 const TEMP_PREFIX = '.upload-';
 const TEMP_SUFFIX = '.tmp';
-let storageRootPromise;
+let storageRootPromise: any;
 
-export const ownerStorageKey = (ownerId) => createHash('sha256').update(String(ownerId)).digest('hex');
+export const ownerStorageKey = (ownerId: any) => createHash('sha256').update(String(ownerId)).digest('hex');
 
-const isWithin = (parent, child) => {
+const isWithin = (parent: any, child: any) => {
   const path = relative(parent, child);
   return path === '' || (!path.startsWith(`..${sep}`) && path !== '..' && !isAbsolute(path));
 };
 
-export const getStorageRoot = async () => {
+export const getStorageRoot: any = async () => {
   if (!storageRootPromise) {
     storageRootPromise = (async () => {
       const configured = config.fileStoragePath || join(dirname(resolve(config.databasePath)), 'files');
@@ -43,10 +43,10 @@ export const getStorageRoot = async () => {
   return storageRootPromise;
 };
 
-const ownerDirectory = async (ownerId) => join(await getStorageRoot(), ownerStorageKey(ownerId));
-const safeBlobName = (name) => /^[0-9a-f-]{36}$/.test(name);
+const ownerDirectory = async (ownerId: any) => join(await getStorageRoot(), ownerStorageKey(ownerId));
+const safeBlobName = (name: any) => /^[0-9a-f-]{36}$/.test(name);
 
-export const createUploadTemp = async (ownerId, reservationId) => {
+export const createUploadTemp = async (ownerId: any, reservationId: any) => {
   const directory = await ownerDirectory(ownerId);
   await mkdir(directory, { recursive: true, mode: 0o700 });
   if ((await lstat(directory)).isSymbolicLink() || await realpath(directory) !== directory) {
@@ -58,7 +58,7 @@ export const createUploadTemp = async (ownerId, reservationId) => {
   return { path, handle };
 };
 
-export const writeUploadStream = async ({ ownerId, request, maxBytes, expectedBytes, reservationId }) => {
+export const writeUploadStream = async ({ ownerId, request, maxBytes, expectedBytes, reservationId }: any) => {
   if (!request.body) throw Object.assign(new Error('Upload body is required.'), { status: 400 });
   const { path, handle } = await createUploadTemp(ownerId, reservationId);
   const hash = createHash('sha256');
@@ -96,7 +96,7 @@ export const writeUploadStream = async ({ ownerId, request, maxBytes, expectedBy
     }
     await handle.sync();
     return { path, size, sha256: hash.digest('hex') };
-  } catch (error) {
+  } catch (error: any) {
     if (reader) void reader.cancel().catch(() => {});
     await rm(path, { force: true }).catch(() => {});
     throw error;
@@ -106,7 +106,7 @@ export const writeUploadStream = async ({ ownerId, request, maxBytes, expectedBy
   }
 };
 
-export const publishUpload = async (ownerId, tempPath, blobKey) => {
+export const publishUpload = async (ownerId: any, tempPath: any, blobKey: any) => {
   if (!safeBlobName(blobKey)) throw new Error('Invalid attachment storage key.');
   const directory = await ownerDirectory(ownerId);
   const target = join(directory, blobKey);
@@ -120,11 +120,11 @@ export const publishUpload = async (ownerId, tempPath, blobKey) => {
   return target;
 };
 
-export const discardTempUpload = async (path) => {
+export const discardTempUpload = async (path: any) => {
   if (typeof path === 'string') await rm(path, { force: true }).catch(() => {});
 };
 
-export const readBlob = async (ownerId, blobKey) => {
+export const readBlob = async (ownerId: any, blobKey: any) => {
   if (!safeBlobName(blobKey)) return null;
   const root = await getStorageRoot();
   const path = join(root, ownerStorageKey(ownerId), blobKey);
@@ -135,17 +135,17 @@ export const readBlob = async (ownerId, blobKey) => {
   } catch { return null; }
 };
 
-export const removeBlob = async (ownerId, blobKey) => {
+export const removeBlob = async (ownerId: any, blobKey: any) => {
   if (!safeBlobName(blobKey)) return;
   const directory = await ownerDirectory(ownerId);
   await rm(join(directory, blobKey), { force: true });
 };
 
-export const removeOwnerDirectory = async (ownerId) => {
+export const removeOwnerDirectory = async (ownerId: any) => {
   await rm(await ownerDirectory(ownerId), { recursive: true, force: true });
 };
 
-export const cleanupStaleFileRecords = async (db) => {
+export const cleanupStaleFileRecords = async (db: any) => {
   const stale = db.transaction(() => {
     const expiredUploads = db.query('SELECT id, owner_user_id FROM attachment_uploads WHERE expires_at <= ?').all(Date.now());
     for (const row of expiredUploads) {
@@ -172,7 +172,7 @@ export const cleanupStaleFileRecords = async (db) => {
   for (const row of stale.expiredAttachments) await removeBlob(row.owner_user_id, row.blob_key).catch(() => {});
 };
 
-export const processAttachmentCleanupQueue = async (db) => {
+export const processAttachmentCleanupQueue = async (db: any) => {
   const root = await getStorageRoot();
   const queueRows = db.query('SELECT cleanup_id, owner_key, blob_key FROM attachment_cleanup_queue').all();
   for (const row of queueRows) {
@@ -185,7 +185,7 @@ export const processAttachmentCleanupQueue = async (db) => {
   }
 };
 
-export const initializeFileStorage = async (db) => {
+export const initializeFileStorage = async (db: any) => {
   const root = await getStorageRoot();
   // The service runs one backend process per database. No upload stream can
   // survive a process restart, so remove old reservations and their temp files.
@@ -201,9 +201,9 @@ export const initializeFileStorage = async (db) => {
   await processAttachmentCleanupQueue(db);
 
   // Remove orphaned files and owner directories for accounts that no longer exist.
-  const knownBlobs = new Set(db.query('SELECT owner_user_id, blob_key FROM attachments').all()
-    .map((row) => `${ownerStorageKey(row.owner_user_id)}:${row.blob_key}`));
-  const users = new Set(db.query('SELECT id FROM users').all().map((row) => ownerStorageKey(row.id)));
+  const knownBlobs = new Set<any>(db.query('SELECT owner_user_id, blob_key FROM attachments').all()
+    .map((row: any) => `${ownerStorageKey(row.owner_user_id)}:${row.blob_key}`));
+  const users = new Set<any>(db.query('SELECT id FROM users').all().map((row: any) => ownerStorageKey(row.id)));
   for (const entry of await readdir(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || !/^[0-9a-f]{64}$/.test(entry.name)) continue;
     const directory = join(root, entry.name);
@@ -216,7 +216,7 @@ export const initializeFileStorage = async (db) => {
   }
 };
 
-export const startAttachmentCleanup = (db, intervalMs = 60 * 60 * 1000) => {
+export const startAttachmentCleanup = (db: any, intervalMs = 60 * 60 * 1000) => {
   const timer = setInterval(() => {
     void cleanupStaleFileRecords(db).then(() => processAttachmentCleanupQueue(db)).catch(() => {});
   }, intervalMs);

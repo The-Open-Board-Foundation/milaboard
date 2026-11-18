@@ -8,22 +8,22 @@ import { getLinkCaptionText } from './linkContent';
 import { collectItemLabelIds, isValidLabelId } from './itemLabels';
 import { getDocumentText } from './documentContent';
 
-const SEARCHABLE_TYPES = new Set(['note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw', 'arrow']);
+const SEARCHABLE_TYPES = new Set<any>(['note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw', 'arrow']);
 export const MAX_SEARCH_QUERY_LENGTH = 256;
 export const MAX_SEARCH_QUERY_TERMS = 12;
 export const MAX_SEARCH_SNIPPET_LENGTH = 160;
-const asText = value => typeof value === 'string' ? value.trim() : '';
-const itemData = item => item?.data && typeof item.data === 'object' && !Array.isArray(item.data) ? item.data : {};
+const asText = (value: any) => typeof value === 'string' ? value.trim() : '';
+const itemData = (item: any) => item?.data && typeof item.data === 'object' && !Array.isArray(item.data) ? item.data : {};
 
-export function normalizeSearchText(value) {
+export function normalizeSearchText(value: any) {
   return (typeof value === 'string' ? value : '').normalize('NFKC').toLowerCase();
 }
 
-export function normalizeSearchQuery(value) {
+export function normalizeSearchQuery(value: any) {
   const normalized = normalizeSearchText(value).trim();
   const terms = normalized.split(/\s+/).filter(Boolean);
   const hasUnsupportedControl = [...normalized].some(char => {
-    const code = char.codePointAt(0);
+    const code: any = char.codePointAt(0);
     return (code < 0x20 && ![0x09, 0x0a, 0x0d].includes(code)) || (code >= 0x7f && code <= 0x9f);
   });
   const error = hasUnsupportedControl
@@ -36,7 +36,7 @@ export function normalizeSearchQuery(value) {
   return { normalized, terms, error };
 }
 
-const documentText = (item, attachments) => {
+const documentText = (item: any, attachments: any) => {
   if (item.type === 'column') {
     const data = itemData(item);
     return getItemSearchText({ ...item, data: { title: data.title, attachedComments: data.attachedComments } });
@@ -48,19 +48,19 @@ const documentText = (item, attachments) => {
       ? getTableText(data)
       : [asText(data.title), getDocumentText(data), data.showCaption === true ? getNoteText({ content: data.caption }) : ''].filter(Boolean).join(' ');
     const comments = Array.isArray(data.attachedComments)
-      ? data.attachedComments.filter(thread => thread?.type === 'comment').map(thread => getCommentText(thread.data))
+      ? data.attachedComments.filter((thread: any) => thread?.type === 'comment').map((thread: any) => getCommentText(thread.data))
       : [];
     return [content, ...comments].filter(Boolean).join(' ');
   }
   return getItemSearchText(item, { attachments });
 };
 
-const boundedLabel = value => {
+const boundedLabel = (value: any) => {
   const label = asText(value).split(/\r?\n/, 1)[0];
   return label.length <= 200 ? label : `${label.slice(0, 197).trimEnd()}…`;
 };
 
-const documentLabel = (item, attachments) => {
+const documentLabel = (item: any, attachments: any) => {
   const data = itemData(item);
   if (item.type === 'column') return boundedLabel(getColumnTitle(data.title));
   if (item.type === 'board' || item.type === 'shortcut') return boundedLabel(getBoardTitle(data.label));
@@ -76,11 +76,10 @@ const documentLabel = (item, attachments) => {
 };
 
 /** Project one searchable document per item, with nested cards kept distinct. */
-/** @param {unknown} items @param {{attachments?: Map<string, {name?: string}>|Record<string, {name?: string}>}} [options] */
-export function collectSearchDocuments(items, { attachments } = {}) {
+export function collectSearchDocuments(items: unknown, { attachments }: any = {}) {
   if (!Array.isArray(items)) return [];
-  const documents = [];
-  const add = (item, containerId, section) => {
+  const documents: any[] = [];
+  const add = (item: any, containerId: any, section: any) => {
     if (!item || typeof item.id !== 'string' || !SEARCHABLE_TYPES.has(item.type)) return;
     documents.push({
       itemId: item.id,
@@ -105,7 +104,7 @@ export function collectSearchDocuments(items, { attachments } = {}) {
 }
 
 /** Return a short plain-text excerpt that starts near the earliest match. */
-export function getSearchSnippet(value, terms = [], maxLength = MAX_SEARCH_SNIPPET_LENGTH) {
+export function getSearchSnippet(value: any, terms: any[] = [], maxLength = MAX_SEARCH_SNIPPET_LENGTH) {
   const text = asText(value).replace(/\s+/g, ' ');
   const limit = Number.isSafeInteger(maxLength) ? Math.max(24, Math.min(400, maxLength)) : MAX_SEARCH_SNIPPET_LENGTH;
   if (text.length <= limit) return text;

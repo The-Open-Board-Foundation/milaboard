@@ -1,6 +1,6 @@
 import { ContextMenuRow } from './ContextMenuPrimitives';
 
-export default function BoardReferenceMenuRows({ item, available, onOpenInNewTab, onCopyBoardLink, onCreateShortcut = undefined, onFindOriginalBoard = undefined }) {
+export default function BoardReferenceMenuRows({ item, available, onOpenInNewTab, onCopyBoardLink, onCreateShortcut = undefined, onFindOriginalBoard = undefined }: any) {
   return <>
     <ContextMenuRow disabled={!available} onClick={() => onOpenInNewTab(item)}>Open in New Tab</ContextMenuRow>
     {item?.type === 'shortcut' && onFindOriginalBoard && <ContextMenuRow onClick={() => onFindOriginalBoard(item)}>Find Original Board</ContextMenuRow>}

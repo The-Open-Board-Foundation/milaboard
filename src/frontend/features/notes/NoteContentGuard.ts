@@ -22,7 +22,7 @@ export const NoteContentGuard = Extension.create({
   }
 });
 
-export const sanitizePastedNoteHTML = (html) => {
+export const sanitizePastedNoteHTML = (html: any) => {
   if (typeof html !== 'string' || !html || typeof DOMParser === 'undefined') return html;
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   parsed.querySelectorAll('[data-note-mention], [data-mention-user-id], [data-mention-label]')
@@ -36,7 +36,7 @@ export const sanitizePastedNoteHTML = (html) => {
       if (!name.startsWith('language-')) continue;
       const language = name.slice('language-'.length);
       const hasControl = [...language].some((character) => {
-        const code = character.codePointAt(0);
+        const code: any = character.codePointAt(0);
         return code <= 31 || code === 127;
       });
       if (language.length > 64 || hasControl) element.classList.remove(name);

@@ -6,28 +6,28 @@ import { normalizeOwnerPreviewCommentTarget, ownerPreviewCommentTargetMatchesOpe
 const STORAGE_VERSION = 1;
 const MAX_FEEDBACK_RECORD_BYTES = 4 * 1024 * 1024;
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const hasOnlyKeys = (value, allowed) => isObject(value) && Object.keys(value).every(key => allowed.includes(key));
-const byteLength = value => new TextEncoder().encode(value).byteLength;
-const validActor = value => typeof value === 'string' && value.length > 0;
-const validKind = value => value === 'comment' || value === 'draw' || value === 'reply' || value === 'reaction';
-const isScopedKind = kind => kind === 'reply' || kind === 'reaction';
-export const normalizeOwnerPreviewReactionTarget = value => {
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const hasOnlyKeys = (value: any, allowed: any) => isObject(value) && Object.keys(value).every(key => allowed.includes(key));
+const byteLength = (value: any) => new TextEncoder().encode(value).byteLength;
+const validActor = (value: any) => typeof value === 'string' && value.length > 0;
+const validKind = (value: any) => value === 'comment' || value === 'draw' || value === 'reply' || value === 'reaction';
+const isScopedKind = (kind: any) => kind === 'reply' || kind === 'reaction';
+export const normalizeOwnerPreviewReactionTarget = (value: any) => {
   if (!hasOnlyKeys(value, ['itemId', 'cardId']) || !ID_PATTERN.test(value.itemId || '')
       || (value.cardId !== undefined && !ID_PATTERN.test(value.cardId || ''))) return null;
   return { itemId: value.itemId, ...(value.cardId ? { cardId: value.cardId } : {}) };
 };
-const scopeKey = (scopeId, kind) => {
+const scopeKey = (scopeId: any, kind: any) => {
   if (typeof scopeId === 'string') return scopeId;
   const target = kind === 'reply' ? normalizeOwnerPreviewCommentTarget(scopeId)
     : kind === 'reaction' ? normalizeOwnerPreviewReactionTarget(scopeId) : null;
   return target ? `target-${encodeURIComponent(JSON.stringify(target))}` : '';
 };
-const storageKey = (actor, rootId, boardId, kind, scopeId) => `milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:${kind}${isScopedKind(kind) ? `:${encodeURIComponent(scopeKey(scopeId, kind))}` : ''}`;
+const storageKey = (actor: any, rootId: any, boardId: any, kind: any, scopeId: any) => `milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:${kind}${isScopedKind(kind) ? `:${encodeURIComponent(scopeKey(scopeId, kind))}` : ''}`;
 
-const mirrorOwnerPreviewFeedback = input => {
+const mirrorOwnerPreviewFeedback = (input: any) => {
   void import('./ownerPreviewFeedbackArchive')
-    .then(({ queueOwnerPreviewFeedbackArchive }) => queueOwnerPreviewFeedbackArchive(input))
+    .then(({ queueOwnerPreviewFeedbackArchive }: any) => queueOwnerPreviewFeedbackArchive(input))
     .catch(error => {
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('milaboard-owner-preview-feedback-archive-status', {
         detail: { ...input, phase: 'failed', message: error?.message || 'Shared recovery storage is unavailable.' }
@@ -35,7 +35,7 @@ const mirrorOwnerPreviewFeedback = input => {
     });
 };
 
-const validStroke = stroke => hasOnlyKeys(stroke, ['id', 'points', 'color', 'size', 'thinning', 'smoothing', 'streamline', 'hasPressure'])
+const validStroke = (stroke: any) => hasOnlyKeys(stroke, ['id', 'points', 'color', 'size', 'thinning', 'smoothing', 'streamline', 'hasPressure'])
   && (stroke.id === undefined || (typeof stroke.id === 'string' && ID_PATTERN.test(stroke.id)))
   && Array.isArray(stroke.points) && stroke.points.length > 0 && stroke.points.length <= 100_000
   && (stroke.color === undefined || typeof stroke.color === 'string')
@@ -43,11 +43,11 @@ const validStroke = stroke => hasOnlyKeys(stroke, ['id', 'points', 'color', 'siz
   && ['thinning', 'smoothing', 'streamline'].every(key => stroke[key] === undefined
     || (Number.isFinite(stroke[key]) && stroke[key] >= 0 && stroke[key] <= 1))
   && (stroke.hasPressure === undefined || typeof stroke.hasPressure === 'boolean')
-  && stroke.points.every(point => hasOnlyKeys(point, ['x', 'y', 'pressure'])
+  && stroke.points.every((point: any) => hasOnlyKeys(point, ['x', 'y', 'pressure'])
     && Number.isFinite(point.x) && Number.isFinite(point.y)
     && (point.pressure === undefined || (Number.isFinite(point.pressure) && point.pressure >= 0 && point.pressure <= 1)));
 
-export const validOwnerPreviewFeedbackDraft = (kind, draft) => {
+export const validOwnerPreviewFeedbackDraft = (kind: any, draft: any) => {
   if (kind === 'comment') return hasOnlyKeys(draft, ['text', 'position']) && typeof draft.text === 'string'
     && byteLength(draft.text) <= MAX_COMMENT_MESSAGE_TEXT_BYTES
     && (draft.position === undefined || (hasOnlyKeys(draft.position, ['x', 'y'])
@@ -62,13 +62,13 @@ export const validOwnerPreviewFeedbackDraft = (kind, draft) => {
     && byteLength(draft.text) <= MAX_COMMENT_MESSAGE_TEXT_BYTES;
 };
 
-const validCreateItem = (operation, type) => hasOnlyKeys(operation, ['type', 'item'])
+const validCreateItem = (operation: any, type: any) => hasOnlyKeys(operation, ['type', 'item'])
   && operation.type === 'item.create' && hasOnlyKeys(operation.item, ['id', 'type', 'x', 'y', 'data', 'section'])
   && ID_PATTERN.test(operation.item.id || '') && operation.item.type === type
   && Number.isFinite(operation.item.x) && Number.isFinite(operation.item.y)
   && (operation.item.section === undefined || operation.item.section === 'canvas');
 
-const validDrawCreate = operation => {
+const validDrawCreate = (operation: any) => {
   if (!validCreateItem(operation, 'draw')) return false;
   const data = operation.item.data;
   return hasOnlyKeys(data, ['strokes', 'width', 'height', 'originalWidth', 'originalHeight', 'scaleStrokes', 'createdAt'])
@@ -79,7 +79,7 @@ const validDrawCreate = operation => {
     && (data.createdAt === undefined || (Number.isSafeInteger(data.createdAt) && data.createdAt >= 0));
 };
 
-export const validOwnerPreviewFeedbackRequest = (kind, request, scopeId = null) => {
+export const validOwnerPreviewFeedbackRequest = (kind: any, request: any, scopeId: any = null) => {
   if (!hasOnlyKeys(request, ['mutationId', 'baseRevision', 'operations'])
       || typeof request.mutationId !== 'string' || request.mutationId.length < 1 || request.mutationId.length > 200
       || !Number.isSafeInteger(request.baseRevision) || request.baseRevision < 0
@@ -115,9 +115,9 @@ export const validOwnerPreviewFeedbackRequest = (kind, request, scopeId = null) 
     && !validateCommentMessageContent(post.content);
 };
 
-const recordFieldsAreValid = (value, actor, rootId, boardId, kind, scopeId = null) => {
+const recordFieldsAreValid = (value: any, actor: any, rootId: any, boardId: any, kind: any, scopeId: any = null) => {
   const allowed = ['version', 'actor', 'rootId', 'boardId', 'kind', 'request', 'draft', 'timestamp', 'rejected', 'outcomeUnknown', 'target'];
-  const normalizedTarget = kind === 'reply' ? normalizeOwnerPreviewCommentTarget(scopeId)
+  const normalizedTarget: any = kind === 'reply' ? normalizeOwnerPreviewCommentTarget(scopeId)
     : kind === 'reaction' ? normalizeOwnerPreviewReactionTarget(scopeId) : null;
   const targetMatches = !isScopedKind(kind) || typeof scopeId === 'string'
     ? value?.target === undefined
@@ -136,12 +136,12 @@ const recordFieldsAreValid = (value, actor, rootId, boardId, kind, scopeId = nul
     && (value.request !== null || value.rejected === undefined);
 };
 
-const invalidRecord = (raw, error, value = null, kind = null) => {
+const invalidRecord = (raw: any, error: any, value: any = null, kind: any = null) => {
   const safeDraft = validOwnerPreviewFeedbackDraft(kind, value?.draft) ? value.draft : null;
-  return { raw, invalid: true, error, draft: safeDraft, request: null };
+  return { raw, invalid: true, error, draft: safeDraft, request: null as any };
 };
 
-export function readOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, scopeId = null) {
+export function readOwnerPreviewFeedbackFlight(actor: any, rootId: any, boardId: any, kind: any, scopeId: any = null) {
   if (!validActor(actor) || !rootId || !boardId || !validKind(kind)
       || kind === 'reply' && !normalizeOwnerPreviewCommentTarget(scopeId)
       || kind === 'reaction' && !normalizeOwnerPreviewReactionTarget(scopeId)) return null;
@@ -156,7 +156,7 @@ export function readOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, sco
 }
 
 /** Restore one exact validated raw record without changing its bytes or mirroring it. */
-export function restoreOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, scopeId, raw) {
+export function restoreOwnerPreviewFeedbackFlight(actor: any, rootId: any, boardId: any, kind: any, scopeId: any, raw: any) {
   if (!validActor(actor) || !rootId || !boardId || !validKind(kind) || typeof raw !== 'string') return false;
   const parsed = parseOwnerPreviewFeedbackRaw(raw, actor, rootId, boardId, kind, scopeId);
   if (parsed.invalid) return false;
@@ -172,7 +172,7 @@ export function restoreOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, 
   }
 }
 
-export function parseOwnerPreviewFeedbackRaw(raw, actor, rootId, boardId, kind, scopeId = null) {
+export function parseOwnerPreviewFeedbackRaw(raw: any, actor: any, rootId: any, boardId: any, kind: any, scopeId: any = null) {
   if (!validActor(actor) || !rootId || !boardId || !validKind(kind)
       || kind === 'reply' && !normalizeOwnerPreviewCommentTarget(scopeId)
       || kind === 'reaction' && !normalizeOwnerPreviewReactionTarget(scopeId)) {
@@ -193,10 +193,10 @@ export function parseOwnerPreviewFeedbackRaw(raw, actor, rootId, boardId, kind, 
   return { ...value, raw };
 }
 
-export function listOwnerPreviewFeedbackFlights(actor, rootId, boardFilter = null) {
+export function listOwnerPreviewFeedbackFlights(actor: any, rootId: any, boardFilter: any = null) {
   if (!validActor(actor) || !rootId) return [];
   const prefix = `milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:`;
-  const records = [];
+  const records: any[] = [];
   try {
     for (let index = 0; index < sessionStorage.length; index += 1) {
       const key = sessionStorage.key(index);
@@ -204,7 +204,7 @@ export function listOwnerPreviewFeedbackFlights(actor, rootId, boardFilter = nul
       const [encodedBoardId, kind, encodedScopeId, ...rest] = key.slice(prefix.length).split(':');
       if (!encodedBoardId || !validKind(kind) || rest.length || isScopedKind(kind) !== Boolean(encodedScopeId)) continue;
       const boardId = decodeURIComponent(encodedBoardId);
-      let scopeId = isScopedKind(kind) ? decodeURIComponent(encodedScopeId) : null;
+      let scopeId: any = isScopedKind(kind) ? decodeURIComponent(encodedScopeId) : null;
       if (isScopedKind(kind) && scopeId.startsWith('target-')) {
         try { scopeId = JSON.parse(decodeURIComponent(scopeId.slice(7))); } catch { continue; }
       }
@@ -216,8 +216,8 @@ export function listOwnerPreviewFeedbackFlights(actor, rootId, boardFilter = nul
   return records;
 }
 
-export function storeOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, request, draft,
-  { rejected = false, scopeId = null, mirror = true } = {}) {
+export function storeOwnerPreviewFeedbackFlight(actor: any, rootId: any, boardId: any, kind: any, request: any, draft: any,
+  { rejected = false, scopeId = null, mirror = true }: any = {}) {
   if (!validActor(actor) || !rootId || !boardId || !validKind(kind)
       || kind === 'reply' && !normalizeOwnerPreviewCommentTarget(scopeId)
       || kind === 'reaction' && !normalizeOwnerPreviewReactionTarget(scopeId)
@@ -243,8 +243,8 @@ export function storeOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, re
   }
 }
 
-export function replaceRejectedOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, expectedRaw, request, draft,
-  scopeId = null, { mirror = true } = {}) {
+export function replaceRejectedOwnerPreviewFeedbackFlight(actor: any, rootId: any, boardId: any, kind: any, expectedRaw: any, request: any, draft: any,
+  scopeId: any = null, { mirror = true }: any = {}) {
   if (!validActor(actor) || !rootId || !boardId || !validKind(kind) || typeof expectedRaw !== 'string'
       || kind !== 'reaction' || !normalizeOwnerPreviewReactionTarget(scopeId)
       || !validOwnerPreviewFeedbackRequest(kind, request, scopeId) || !validOwnerPreviewFeedbackDraft(kind, draft)) return null;
@@ -264,7 +264,7 @@ export function replaceRejectedOwnerPreviewFeedbackFlight(actor, rootId, boardId
   } catch { return null; }
 }
 
-export function markOwnerPreviewFeedbackFlightRejected(actor, rootId, boardId, kind, expectedRaw, scopeId = null, { mirror = true } = {}) {
+export function markOwnerPreviewFeedbackFlightRejected(actor: any, rootId: any, boardId: any, kind: any, expectedRaw: any, scopeId: any = null, { mirror = true }: any = {}) {
   if (!validActor(actor) || !rootId || !boardId || !validKind(kind) || typeof expectedRaw !== 'string'
       || kind === 'reply' && !normalizeOwnerPreviewCommentTarget(scopeId)
       || kind === 'reaction' && !normalizeOwnerPreviewReactionTarget(scopeId)) return null;
@@ -283,7 +283,7 @@ export function markOwnerPreviewFeedbackFlightRejected(actor, rootId, boardId, k
   }
 }
 
-export function markOwnerPreviewFeedbackFlightUnknown(actor, rootId, boardId, kind, expectedRaw, scopeId = null, { mirror = true } = {}) {
+export function markOwnerPreviewFeedbackFlightUnknown(actor: any, rootId: any, boardId: any, kind: any, expectedRaw: any, scopeId: any = null, { mirror = true }: any = {}) {
   if (!validActor(actor) || !rootId || !boardId || !validKind(kind)
       || kind === 'reply' && !normalizeOwnerPreviewCommentTarget(scopeId)
       || kind === 'reaction' && !normalizeOwnerPreviewReactionTarget(scopeId)
@@ -304,7 +304,7 @@ export function markOwnerPreviewFeedbackFlightUnknown(actor, rootId, boardId, ki
   }
 }
 
-export function clearOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, expectedRaw, scopeId = null) {
+export function clearOwnerPreviewFeedbackFlight(actor: any, rootId: any, boardId: any, kind: any, expectedRaw: any, scopeId: any = null) {
   if (!validActor(actor) || !rootId || !boardId || !validKind(kind) || typeof expectedRaw !== 'string'
       || kind === 'reply' && !normalizeOwnerPreviewCommentTarget(scopeId)
       || kind === 'reaction' && !normalizeOwnerPreviewReactionTarget(scopeId)) return false;
@@ -318,7 +318,7 @@ export function clearOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, ex
   }
 }
 
-export function makeOwnerPreviewFeedbackRequest({ operationEpoch, baseRevision, operations }) {
+export function makeOwnerPreviewFeedbackRequest({ operationEpoch, baseRevision, operations }: any) {
   if (typeof operationEpoch !== 'string' || !operationEpoch || !Number.isSafeInteger(baseRevision)
       || !Array.isArray(operations) || operations.length === 0) return null;
   return { mutationId: `${operationEpoch}:${createId()}`, baseRevision, operations };

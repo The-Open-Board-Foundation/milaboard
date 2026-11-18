@@ -2,18 +2,18 @@ import { normalizeNoteData, validateNoteContent } from './noteContent';
 import { isItemAccentColor, isNoteBackgroundColor } from './itemColor';
 import { MAX_ITEM_DATA_BYTES } from './limits';
 
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const own = (value, key) => Object.hasOwn(value, key);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const own = (value: any, key: any) => Object.hasOwn(value, key);
 const SHARED_FIELDS = Object.freeze(['content', 'color', 'backgroundColor', 'title']);
 const GROUP_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 
 /** Return the normalized shared fields for a note, or null when its shared data is invalid. */
-export const getSyncedNoteSharedData = (data, itemType = 'note') => {
+export const getSyncedNoteSharedData = (data: any, itemType = 'note') => {
   if (!isObject(data) || (own(data, 'text') && own(data, 'content'))) return null;
   const normalized = normalizeNoteData(data);
   if (!normalized) return null;
   const { content } = normalized;
-  const shared = { content };
+  const shared: any = { content };
   if (own(data, 'color')) shared.color = data.color;
   if (own(data, 'backgroundColor')) shared.backgroundColor = data.backgroundColor;
   if (itemType === 'document' && own(data, 'title')) shared.title = data.title;
@@ -21,7 +21,7 @@ export const getSyncedNoteSharedData = (data, itemType = 'note') => {
 };
 
 /** Return an error string for invalid canonical synced-note data, otherwise null. */
-export const validateSyncedNoteSharedData = value => {
+export const validateSyncedNoteSharedData = (value: any) => {
   if (!isObject(value) || Object.keys(value).some(key => !SHARED_FIELDS.includes(key)) || !own(value, 'content')) {
     return 'Synced note shared data is invalid.';
   }
@@ -46,7 +46,7 @@ export const validateSyncedNoteSharedData = value => {
 };
 
 /** Keep local note data and replace its shared fields with canonical group data. */
-export const projectSyncedNoteData = (localData, sharedData) => {
+export const projectSyncedNoteData = (localData: any, sharedData: any) => {
   if (!isObject(localData) || validateSyncedNoteSharedData(sharedData)) return null;
   const projected = { ...localData };
   delete projected.text;
@@ -58,8 +58,8 @@ export const projectSyncedNoteData = (localData, sharedData) => {
 };
 
 /** Check the read-only synced-note membership metadata shape. */
-export const isSyncedNoteMetadata = value => isObject(value)
+export const isSyncedNoteMetadata = (value: any) => isObject(value)
   && Object.keys(value).length === 2
-  && Object.keys(value).every(key => key === 'groupId' || key === 'revision')
+  && Object.keys(value).every((key): boolean => key === 'groupId' || key === 'revision')
   && typeof value.groupId === 'string' && GROUP_ID_PATTERN.test(value.groupId)
   && Number.isSafeInteger(value.revision) && value.revision > 0;

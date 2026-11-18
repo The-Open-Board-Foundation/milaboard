@@ -2,10 +2,10 @@ import { getTableCellFormat, MAX_TABLE_DECIMALS } from '../../../shared/domain/t
 import { tableDateFromSerial } from '../../../shared/domain/tableDate';
 
 const MAX_FORMATTER_CACHE_SIZE = 96;
-const numberFormatters = new Map();
-const dateFormatters = new Map();
+const numberFormatters = new Map<any, any>();
+const dateFormatters = new Map<any, any>();
 
-const cachedFormatter = (cache, key, create) => {
+const cachedFormatter: any = (cache: any, key: any, create: any) => {
   if (cache.has(key)) {
     const formatter = cache.get(key);
     cache.delete(key);
@@ -20,7 +20,7 @@ const cachedFormatter = (cache, key, create) => {
   return formatter;
 };
 
-const numberFormatter = (locale, type, format = {}) => {
+const numberFormatter = (locale: any, type: any, format: Record<string, any> = {}) => {
   const resolved = getTableCellFormat(type, format);
   const currency = resolved.currency;
   const decimals = Number.isInteger(resolved.decimals) && resolved.decimals >= 0 && resolved.decimals <= MAX_TABLE_DECIMALS
@@ -29,8 +29,8 @@ const numberFormatter = (locale, type, format = {}) => {
   const fractionDigits = decimals === null
     ? { minimumFractionDigits: 0, maximumFractionDigits: MAX_TABLE_DECIMALS }
     : { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
-  /** @type {Intl.NumberFormatOptions} */
-  const options = type === 'currency'
+  
+  const options: Intl.NumberFormatOptions = type === 'currency'
     ? {
       style: 'currency', currency, currencyDisplay: resolved.currencyDisplay,
       currencySign: resolved.accountingStyle ? 'accounting' : 'standard',
@@ -40,12 +40,12 @@ const numberFormatter = (locale, type, format = {}) => {
       ? { style: 'percent', ...fractionDigits, useGrouping: resolved.useGrouping }
       : { ...fractionDigits, useGrouping: resolved.useGrouping };
   const key = JSON.stringify([locale, options]);
-  return cachedFormatter(numberFormatters, key, currentLocale => new Intl.NumberFormat(currentLocale || locale, options));
+  return cachedFormatter(numberFormatters, key, (currentLocale: any) => new Intl.NumberFormat(currentLocale || locale, options));
 };
 
-const dateFormatter = (locale, format) => {
-  /** @type {Record<string, Intl.DateTimeFormatOptions>} */
-  const dateOptions = {
+const dateFormatter = (locale: any, format: any) => {
+  
+  const dateOptions: Record<string, Intl.DateTimeFormatOptions> = {
     wordsLong: { dateStyle: 'long' },
     wordsShort: { dateStyle: 'medium' },
     numericLong: { year: 'numeric', month: 'numeric', day: 'numeric' },
@@ -53,8 +53,8 @@ const dateFormatter = (locale, format) => {
     numericDashed: { year: 'numeric', month: 'numeric', day: 'numeric' },
     weekday: { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }
   };
-  /** @type {Record<string, Intl.DateTimeFormatOptions>} */
-  const timeOptions = {
+  
+  const timeOptions: Record<string, Intl.DateTimeFormatOptions> = {
     twelveHourSeconds: { hour: 'numeric', minute: '2-digit', second: '2-digit', hourCycle: 'h12' },
     twelveHour: { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' },
     twentyFourHourSeconds: { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' },
@@ -62,10 +62,10 @@ const dateFormatter = (locale, format) => {
   };
   const options = { ...(dateOptions[format] || {}), ...(timeOptions[format] || {}), calendar: 'gregory', timeZone: 'UTC' };
   const key = JSON.stringify([locale, options]);
-  return cachedFormatter(dateFormatters, key, currentLocale => new Intl.DateTimeFormat(currentLocale || locale, options));
+  return cachedFormatter(dateFormatters, key, (currentLocale: any) => new Intl.DateTimeFormat(currentLocale || locale, options));
 };
 
-const formatDateTimeValue = (date, dateFormat, timeFormat, locale) => {
+const formatDateTimeValue = (date: any, dateFormat: any, timeFormat: any, locale: any) => {
   const dateText = dateFormat === 'none' ? '' : dateFormat === 'numericDashed'
     ? dateFormatter(locale, 'numericLong').format(date).replaceAll('/', '-')
     : dateFormatter(locale, dateFormat).format(date);
@@ -76,7 +76,7 @@ const formatDateTimeValue = (date, dateFormat, timeFormat, locale) => {
 };
 
 /** Format a cell value without importing the formula parser or evaluator. */
-export const formatTableCellValue = (cell, result, locale = 'en-US') => {
+export const formatTableCellValue = (cell: any, result: any, locale = 'en-US') => {
   if (result?.error) return result.error;
   const value = result && Object.hasOwn(result, 'value') ? result.value : result;
   if (value === null || value === undefined) return '';

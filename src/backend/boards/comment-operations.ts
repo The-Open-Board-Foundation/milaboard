@@ -10,45 +10,45 @@ import { walkBoardItemTree } from '../../shared/domain/boardItems';
 import { ITEM_TYPES, supportsAttachedComments } from '../../shared/domain/itemTypes';
 import { itemSection } from '../../shared/domain/itemSections';
 
-const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
+const fail = (message: any, status = 409) => { throw Object.assign(new Error(message), { status }); };
 
-export const resolveCommentOperationTarget = (rows, op) => {
+export const resolveCommentOperationTarget = (rows: any, op: any) => {
   if (typeof op.itemId !== 'string' || !op.itemId) fail('A comment thread is required.', 400);
   if (op.threadId !== undefined) {
-    const root = rows.find(item => item.id === op.itemId);
+    const root = rows.find((item: any) => item.id === op.itemId);
     const host = op.cardId === undefined
       ? supportsAttachedComments(root) ? root : null
       : root?.type === ITEM_TYPES.COLUMN
-        ? root.data?.cards?.find(card => card?.id === op.cardId && supportsAttachedComments(card)) : null;
-    const thread = host?.data?.attachedComments?.find(child => child?.id === op.threadId);
+        ? root.data?.cards?.find((card: any) => card?.id === op.cardId && supportsAttachedComments(card)) : null;
+    const thread = host?.data?.attachedComments?.find((child: any) => child?.id === op.threadId);
     if (!host || !thread || thread.type !== ITEM_TYPES.COMMENT) fail('The attached comment thread was not found.', 404);
     if (Object.hasOwn(op, 'taskId')
         && (host.type !== ITEM_TYPES.TODO || thread.taskId !== op.taskId
-          || !host.data?.tasks?.some(task => task?.id === op.taskId))) {
+          || !host.data?.tasks?.some((task: any) => task?.id === op.taskId))) {
       fail('The task comment thread was not found.', 404);
     }
     return { parent: root, thread, host };
   }
   if (op.cardId !== undefined) {
-    const parent = rows.find(item => item.id === op.itemId && item.type === 'column');
+    const parent = rows.find((item: any) => item.id === op.itemId && item.type === 'column');
     if (!parent || !Array.isArray(parent.data?.cards)) fail('The comment thread was not found.', 404);
-    const thread = parent.data.cards.find(card => card?.id === op.cardId);
+    const thread = parent.data.cards.find((card: any) => card?.id === op.cardId);
     if (!thread || thread.type !== 'comment') fail('The comment thread was not found.', 404);
     return { parent, thread };
   }
-  const thread = rows.find(item => item.id === op.itemId);
+  const thread = rows.find((item: any) => item.id === op.itemId);
   if (!thread || thread.type !== 'comment') fail('The comment thread was not found.', 404);
   return { parent: thread, thread };
 };
 
-const replaceMessages = (target, messages) => {
+const replaceMessages = (target: any, messages: any) => {
   target.thread.data = { ...target.thread.data, messages };
 };
 
-const getBeforeCommentIndex = ctx => {
+const getBeforeCommentIndex = (ctx: any) => {
   if (ctx.beforeCommentIndex) return ctx.beforeCommentIndex;
-  const messagesById = new Map();
-  const itemIds = new Set();
+  const messagesById = new Map<any, any>();
+  const itemIds = new Set<any>();
   for (const beforeRows of ctx.before.values()) {
     for (const { item } of walkBoardItemTree(beforeRows)) {
       if (typeof item?.id === 'string') itemIds.add(item.id);
@@ -60,8 +60,8 @@ const getBeforeCommentIndex = ctx => {
 };
 
 /** Index comment threads separately from board placements. */
-export const indexCommentThreads = itemsByBoard => {
-  const threads = new Map();
+export const indexCommentThreads = (itemsByBoard: any) => {
+  const threads = new Map<any, any>();
   for (const [boardId, rows] of itemsByBoard) {
     for (const entry of walkBoardItemTree(rows)) {
       if (entry.item?.type === 'comment' && typeof entry.item.id === 'string') {
@@ -72,7 +72,7 @@ export const indexCommentThreads = itemsByBoard => {
   return threads;
 };
 
-const messagesMatchTrustedState = (ctx, target) => {
+const messagesMatchTrustedState = (ctx: any, target: any) => {
   const current = target.thread.data?.messages;
   if (validateCommentMessages(current)) return false;
   const authorized = ctx.authorizedCommentMessages.get(target.thread.id);
@@ -87,23 +87,23 @@ const messagesMatchTrustedState = (ctx, target) => {
   return current.length === 0;
 };
 
-const boundedAuthorName = value => {
+const boundedAuthorName = (value: any) => {
   let cleaned = '';
   for (const character of typeof value === 'string' ? value : '') {
-    const code = character.codePointAt(0);
+    const code: any = character.codePointAt(0);
     cleaned += code <= 0x1f || (code >= 0x7f && code <= 0x9f) ? ' ' : character;
   }
   const name = cleaned.replace(/\s+/gu, ' ').trim().slice(0, MAX_COMMENT_AUTHOR_NAME_LENGTH);
   return name || 'Member';
 };
 
-const nextEditTimestamp = message => {
+const nextEditTimestamp = (message: any) => {
   const previousTime = Date.parse(message.editedAt || message.createdAt);
   return new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime : 0)).toISOString();
 };
 
 /** Apply a server-authored comment message operation to an already-touched board. */
-export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, getAuthorName }) => {
+export const applyCommentOperation = (ctx: any, op: any, boardId: any, rows: any, { originalItem, getAuthorName }: any) => {
   const validationError = validateCommentOperation(op);
   if (validationError) fail(validationError, 400);
 
@@ -121,11 +121,11 @@ export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, ge
   if (op.type === 'comment.thread.delete') {
     const messages = target.thread.data?.messages || [];
     const canDeleteEmptyThread = messages.length === 0 && target.thread.data?.creatorId === ctx.actor;
-    const canDeleteAuthoredThread = messages.length > 0 && messages.every(message => message.authorId === ctx.actor);
+    const canDeleteAuthoredThread = messages.length > 0 && messages.every((message: any) => message.authorId === ctx.actor);
     if (!canDeleteEmptyThread && !canDeleteAuthoredThread) fail('This comment thread contains messages you cannot delete.', 403);
     ctx.authorizedAttachedCommentDeletes?.add(target.thread.id);
     target.host.data = { ...target.host.data,
-      attachedComments: target.host.data.attachedComments.filter(child => child.id !== target.thread.id) };
+      attachedComments: target.host.data.attachedComments.filter((child: any) => child.id !== target.thread.id) };
     return;
   }
 
@@ -133,10 +133,10 @@ export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, ge
     if (!target.host || !Array.isArray(target.host.data?.attachedComments)) {
       fail('The attached comment thread was not found.', 404);
     }
-    if (rows.some(row => row.id === target.thread.id)) fail('The comment thread already exists on the board.', 409);
+    if (rows.some((row: any) => row.id === target.thread.id)) fail('The comment thread already exists on the board.', 409);
     ctx.authorizedAttachedCommentDetaches?.add(target.thread.id);
     target.host.data = { ...target.host.data,
-      attachedComments: target.host.data.attachedComments.filter(child => child.id !== target.thread.id) };
+      attachedComments: target.host.data.attachedComments.filter((child: any) => child.id !== target.thread.id) };
     const data = { ...target.thread.data };
     delete data.creatorId;
     const section = op.section || 'canvas';
@@ -148,10 +148,10 @@ export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, ge
       const insertionIndex = op.beforeItemId === null || op.beforeItemId === undefined
         ? (() => {
           let lastUnsorted = -1;
-          rows.forEach((row, index) => { if (itemSection(row) === 'unsorted') lastUnsorted = index; });
+          rows.forEach((row: any, index: any) => { if (itemSection(row) === 'unsorted') lastUnsorted = index; });
           return lastUnsorted < 0 ? rows.length : lastUnsorted + 1;
         })()
-        : rows.findIndex(row => row.id === op.beforeItemId && itemSection(row) === 'unsorted');
+        : rows.findIndex((row: any) => row.id === op.beforeItemId && itemSection(row) === 'unsorted');
       if (insertionIndex < 0) fail('The Unsorted insertion target is no longer available.', 409);
       rows.splice(insertionIndex, 0, detached);
     } else {
@@ -162,7 +162,7 @@ export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, ge
   }
 
   const messages = structuredClone(target.thread.data.messages);
-  const index = messages.findIndex(message => message.id === op.messageId);
+  const index = messages.findIndex((message: any) => message.id === op.messageId);
   if (op.type === 'comment.post') {
     if (index >= 0) fail('This comment message id is already in use.', 409);
     if (messages.length >= MAX_COMMENT_MESSAGES) fail('This comment thread has reached its message limit.', 413);
@@ -179,10 +179,10 @@ export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, ge
     if (op.type === 'comment.react') {
       const message = messages[index];
       const reactions = structuredClone(message.reactions || []);
-      const reactionIndex = reactions.findIndex(reaction => reaction.emoji === op.emoji);
+      const reactionIndex = reactions.findIndex((reaction: any) => reaction.emoji === op.emoji);
       if (reactionIndex < 0) {
         if (reactions.length >= MAX_COMMENT_REACTION_EMOJIS) fail('This comment has reached its reaction limit.', 413);
-        const totalUsers = reactions.reduce((total, reaction) => total + reaction.userIds.length, 0);
+        const totalUsers = reactions.reduce((total: any, reaction: any) => total + reaction.userIds.length, 0);
         if (totalUsers >= MAX_COMMENT_REACTION_ENTRIES) fail('This comment has reached its reaction limit.', 413);
         reactions.push({ emoji: op.emoji, userIds: [ctx.actor] });
       } else {
@@ -192,7 +192,7 @@ export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, ge
           users.splice(actorIndex, 1);
           if (!users.length) reactions.splice(reactionIndex, 1);
         } else {
-          const totalUsers = reactions.reduce((total, reaction) => total + reaction.userIds.length, 0);
+          const totalUsers = reactions.reduce((total: any, reaction: any) => total + reaction.userIds.length, 0);
           if (totalUsers >= MAX_COMMENT_REACTION_ENTRIES) fail('This comment has reached its reaction limit.', 413);
           users.push(ctx.actor);
         }
@@ -214,7 +214,7 @@ export const applyCommentOperation = (ctx, op, boardId, rows, { originalItem, ge
 };
 
 /** Reject author metadata changes through generic item operations. */
-export const validateCommentThreadIntegrity = (ctx, nextIndex, beforeThreads, nextThreads) => {
+export const validateCommentThreadIntegrity = (ctx: any, nextIndex: any, beforeThreads: any, nextThreads: any) => {
   if (ctx.restore) return;
   for (const [id, entry] of nextThreads) {
     if (entry.kind !== 'attached-comment' && entry.item.data?.creatorId !== undefined) {

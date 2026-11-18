@@ -20,11 +20,11 @@ export class BoardNodeTool extends BoardTool {
     return createBoardData();
   }
 
-  onDoubleClick(item, ctx) {
+  onDoubleClick(item: any, ctx: any) {
     ctx.openBoard(item.id);
   }
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     const { isSelected, isEditing, setEditing, updateItemData, onLinkStart, readOnly } = ctx;
     const isColumnCard = Boolean(ctx.isColumnCard);
     const dimensions = getItemDimensions(item);
@@ -72,7 +72,7 @@ export class BoardNodeTool extends BoardTool {
               multiline
               className={`min-w-0 select-text whitespace-pre-wrap border-b border-white/40 bg-transparent text-[15px] font-semibold leading-5 outline-none ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
               style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
-              onCommit={label => updateItemData(item.id, data => ({ ...data, label }))}
+              onCommit={label => updateItemData(item.id, (data: any) => ({ ...data, label }))}
               onFinish={() => setEditing(false)}
             />
           ) : (
@@ -101,14 +101,14 @@ export class ShortcutTool extends BoardNodeTool {
     return { ...createBoardData(), targetBoardId: null, ...getDefaultItemDimensions(this.type) };
   }
 
-  onDoubleClick(item, ctx) {
+  onDoubleClick(item: any, ctx: any) {
     const targetId = getAvailableBoardReferenceId(item, ctx.childCounts);
     if (targetId) ctx.openBoard(targetId);
   }
 
   // Overrides the childCount source (target board's count, not our own id)
   // before delegating to BoardNodeTool's render for the shared markup.
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     const childCount = ctx.isPreview ? ctx.childCounts?.[item.data.targetBoardId] ?? null
       : ctx.childCounts?.[item.data.targetBoardId] || EMPTY_CONTENT_COUNTS;
     return super.render(item, { ...ctx, childCount, referenceUnavailable: !ctx.isPreview && !getAvailableBoardReferenceId(item, ctx.childCounts) });

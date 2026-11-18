@@ -6,27 +6,27 @@ import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { buildArrowEndpointIndex, getArrowBounds } from '../canvas/canvasBounds';
 import { replaceWorkspaceHistoryEntry } from '../../lib/workspaceHistory';
 
-const identity = (namespace, boardId) => `${namespace}:${boardId}`;
+const identity = (namespace: any, boardId: any) => `${namespace}:${boardId}`;
 
-const getSearchResultItem = (items, itemId, containerId) => {
+const getSearchResultItem = (items: any, itemId: any, containerId: any) => {
   if (!Array.isArray(items) || typeof itemId !== 'string') return null;
   if (containerId == null) {
     const item = items.find(candidate => candidate?.id === itemId);
     return item ? { item, container: item, section: itemSection(item) } : null;
   }
   const container = items.find(candidate => candidate?.id === containerId && candidate?.type === 'column');
-  const item = container?.data?.cards?.find(candidate => candidate?.id === itemId) || null;
+  const item = container?.data?.cards?.find((candidate: any) => candidate?.id === itemId) || null;
   return item ? { item, container, section: itemSection(container) } : null;
 };
 
-const getSingleSearchResultItemId = params => {
+const getSingleSearchResultItemId = (params: any) => {
   if (params.getAll('filter_id').length === 1 && !params.has('filter_ids')) return params.get('filter_id');
   if (params.has('filter_id') || params.getAll('filter_ids').length !== 1) return null;
   const ids = params.get('filter_ids').split(',').filter(Boolean);
   return ids.length === 1 ? ids[0] : null;
 };
 
-const isLoadedTodoSearchResult = (items, params) => {
+const isLoadedTodoSearchResult = (items: any, params: any) => {
   if (!params.has('filter_query') || params.has('filter_label')) return false;
   const itemId = getSingleSearchResultItemId(params);
   if (!itemId) return false;
@@ -35,7 +35,7 @@ const isLoadedTodoSearchResult = (items, params) => {
     && (!params.has('filter_section') || params.get('filter_section') === resolved.section);
 };
 
-const resolveMatch = (items, match) => {
+const resolveMatch = (items: any, match: any) => {
   if (!match || typeof match.itemId !== 'string') return null;
   const resolved = getSearchResultItem(items, match.itemId, match.containerId);
   if (!resolved || (match.type && match.type !== resolved.item.type)) return null;
@@ -70,12 +70,12 @@ export function useSearchNavigation({
   isNavigationCurrent,
   setIsSearchOpen,
   loadError
-}) {
-  const currentRef = useRef(null);
+}: any) {
+  const currentRef = useRef<any>(null);
   const requestIdRef = useRef(0);
-  const pendingRef = useRef(null);
-  const focusFrameRef = useRef(null);
-  const [searchContext, setSearchContext] = useState(null);
+  const pendingRef = useRef<any>(null);
+  const focusFrameRef = useRef<any>(null);
+  const [searchContext, setSearchContext] = useState<any>(null);
   const [navigationMessage, setNavigationMessage] = useState('');
   const [locationRevision, setLocationRevision] = useState(0);
   const [initialSearchResultLocation] = useState(() => {
@@ -122,8 +122,8 @@ export function useSearchNavigation({
     };
   }, [actorKey, boardId, namespace, stableBoardId, loadedBoardKey, boardKey, boardLoaded, loadError, allItems]);
 
-  const focusResolvedItem = useCallback((target, match, query, token, labelId = null) => {
-    const current = currentRef.current;
+  const focusResolvedItem = useCallback((target: any, match: any, query: any, token: any, labelId: any = null) => {
+    const current: any = currentRef.current;
     const resolved = resolveMatch(current?.allItems, match);
     if (!resolved) {
       setSearchContext(null);
@@ -146,11 +146,11 @@ export function useSearchNavigation({
       setNestedSelection(null);
       let bounds = null;
       if (resolved.item.type === 'arrow') {
-        const endpoints = new Set([resolved.item.data?.startId, resolved.item.data?.endId]);
+        const endpoints = new Set<any>([resolved.item.data?.startId, resolved.item.data?.endId]);
         for (const column of current.allItems) {
-          if (column.type === 'column' && column.data?.cards?.some(card => endpoints.has(card.id))) revealColumn?.(column.id);
+          if (column.type === 'column' && column.data?.cards?.some((card: any) => endpoints.has(card.id))) revealColumn?.(column.id);
         }
-        const endpointIndex = buildArrowEndpointIndex(current.allItems, new Map(), getItemDimensions, { isColumnCollapsed: () => false });
+        const endpointIndex = buildArrowEndpointIndex(current.allItems, new Map<any, any>(), getItemDimensions, { isColumnCollapsed: () => false });
         bounds = getArrowBounds(resolved.item, endpointIndex, gridSize, getItemDimensions);
       }
       centerOnItem(resolved.item, gridSize, bounds ? { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 } : null);
@@ -169,8 +169,8 @@ export function useSearchNavigation({
     setSearchContext(context);
     setNavigationMessage('');
     if (focusFrameRef.current != null) cancelAnimationFrame(focusFrameRef.current);
-    const focusUnsortedRow = (rowId, attemptsRemaining) => {
-      const live = currentRef.current;
+    const focusUnsortedRow = (rowId: any, attemptsRemaining: any) => {
+      const live: any = currentRef.current;
       if (!live || live.identity !== identity(target.namespace, target.boardId) || requestIdRef.current !== token) return;
       const row = [...document.querySelectorAll('[data-unsorted-item-id]')]
         .find(element => element.getAttribute('data-unsorted-item-id') === rowId);
@@ -186,7 +186,7 @@ export function useSearchNavigation({
     };
     focusFrameRef.current = requestAnimationFrame(() => {
       focusFrameRef.current = null;
-      const live = currentRef.current;
+      const live: any = currentRef.current;
       if (!live || live.identity !== identity(target.namespace, target.boardId) || requestIdRef.current !== token) return;
       if (resolved.section === SECTION_UNSORTED) {
         const rowId = match.containerId || match.itemId;
@@ -203,7 +203,7 @@ export function useSearchNavigation({
         if (viewport && cardRect) {
           const dx = viewport.left + viewport.width / 2 - (cardRect.left + cardRect.width / 2);
           const dy = viewport.top + viewport.height / 2 - (cardRect.top + cardRect.height / 2);
-          setTransform(currentTransform => ({ ...currentTransform, x: currentTransform.x + dx, y: currentTransform.y + dy }));
+          setTransform((currentTransform: any) => ({ ...currentTransform, x: currentTransform.x + dx, y: currentTransform.y + dy }));
         }
       }
     });
@@ -211,8 +211,8 @@ export function useSearchNavigation({
   }, [boardRef, centerOnItem, gridSize, revealColumn, setEditingItemId, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, setTransform]);
 
   const finishPending = useCallback(() => {
-    const pending = pendingRef.current;
-    const current = currentRef.current;
+    const pending: any = pendingRef.current;
+    const current: any = currentRef.current;
     if (!pending || !current || current.identity !== identity(pending.target.namespace, pending.target.boardId)
         || !current.isCurrentBoardLoaded) return false;
     if (pending.expectedUrl && `${window.location.pathname}${window.location.search}${window.location.hash}` !== pending.expectedUrl) {
@@ -234,8 +234,8 @@ export function useSearchNavigation({
   }, [focusResolvedItem, setIsSearchOpen]);
 
   useEffect(() => {
-    const pending = pendingRef.current;
-    const current = currentRef.current;
+    const pending: any = pendingRef.current;
+    const current: any = currentRef.current;
     if (!pending || !current) return;
     if (current.actorKey !== pending.actorKey) {
       pendingRef.current = null;
@@ -247,7 +247,7 @@ export function useSearchNavigation({
       if (loadError) {
         const pendingToken = pending.token;
         queueMicrotask(() => {
-          const latest = currentRef.current;
+          const latest: any = currentRef.current;
           if (pendingRef.current?.token !== pendingToken || !latest
               || latest.identity !== identity(pending.target.namespace, pending.target.boardId)
               || latest.isCurrentBoardLoaded || !latest.loadError) return;
@@ -278,7 +278,7 @@ export function useSearchNavigation({
 
   const restoredLocationRef = useRef('');
   useEffect(() => {
-    const current = currentRef.current;
+    const current: any = currentRef.current;
     if (!current?.isCurrentBoardLoaded || pendingRef.current) return;
     if (!initialSearchResultConsumedRef.current && initialSearchResultLocation) {
       initialSearchResultConsumedRef.current = true;
@@ -317,7 +317,7 @@ export function useSearchNavigation({
     const locationKey = `${current.identity}\u0000${window.location.pathname}\u0000${window.location.search}`;
     if (restoredLocationRef.current === locationKey) return;
     restoredLocationRef.current = locationKey;
-    const normalized = query == null ? { error: null, normalized: '' } : normalizeSearchQuery(query);
+    const normalized = query == null ? { error: null as any, normalized: '' } : normalizeSearchQuery(query);
     if (query != null && (normalized.error || !normalized.normalized)) {
       const invalidMessage = normalized.error || 'This search filter is empty.';
       queueMicrotask(() => setNavigationMessage(invalidMessage));
@@ -346,8 +346,8 @@ export function useSearchNavigation({
   }, [allItems, boardLoaded, boardId, namespace, stableBoardId, loadedBoardKey, focusResolvedItem, initialSearchResultLocation, setIsSearchOpen, locationRevision, searchContext]);
 
   useEffect(() => {
-    const context = searchContext;
-    const current = currentRef.current;
+    const context: any = searchContext;
+    const current: any = currentRef.current;
     if (!context || context.query?.trim() || !context.itemId || !current?.isCurrentBoardLoaded
         || pendingRef.current || context.actorKey !== actorKey
         || identity(context.namespace, context.boardId) !== current.identity) return;
@@ -362,7 +362,7 @@ export function useSearchNavigation({
     const params = new URLSearchParams(window.location.search);
     if (params.get('filter_id') !== context.itemId) return;
     const clearFocusLocation = () => {
-      const live = currentRef.current;
+      const live: any = currentRef.current;
       const url = new URL(window.location.href);
       if (!live?.isCurrentBoardLoaded || live.identity !== current.identity
           || url.searchParams.get('filter_id') !== context.itemId) return;
@@ -373,7 +373,7 @@ export function useSearchNavigation({
       setSearchContext(null);
     };
     if (context.section === SECTION_UNSORTED) {
-      const frames = new Set();
+      const frames = new Set<any>();
       const checkFocusedRow = () => {
         const frame = requestAnimationFrame(() => {
           frames.delete(frame);
@@ -401,7 +401,7 @@ export function useSearchNavigation({
     queueMicrotask(clearFocusLocation);
   }, [actorKey, nestedSelection, searchContext, selectedItemIds]);
 
-  const chooseSearchResult = useCallback(async (boardResult, match, query = '', requestedLabelId = null) => {
+  const chooseSearchResult = useCallback(async (boardResult: any, match: any, query = '', requestedLabelId: any = null) => {
     const labelId = requestedLabelId == null ? null : isValidLabelId(requestedLabelId) ? requestedLabelId : null;
     if (requestedLabelId != null && !labelId) {
       setNavigationMessage('This search result has an invalid label filter.');
@@ -426,11 +426,11 @@ export function useSearchNavigation({
     const token = ++requestIdRef.current;
     pendingRef.current = null;
     if (focusFrameRef.current != null) cancelAnimationFrame(focusFrameRef.current);
-    const current = currentRef.current;
+    const current: any = currentRef.current;
     if (!current || !current.actorKey) return;
     const navigationTicket = prepareNavigation ? await prepareNavigation() : true;
     if (!navigationTicket || (isNavigationCurrent && !isNavigationCurrent(navigationTicket))) return;
-    const afterFinish = currentRef.current;
+    const afterFinish: any = currentRef.current;
     if (requestIdRef.current !== token || !afterFinish || afterFinish.actorKey !== current.actorKey
         || afterFinish.identity !== current.identity) return;
     const targetIdentity = identity(target.namespace, target.boardId);
@@ -453,18 +453,18 @@ export function useSearchNavigation({
     setNavigationMessage('Saving this board before opening the result…');
     try {
       await operationCoordinator.flush();
-    } catch (error) {
+    } catch (error: any) {
       if (requestIdRef.current === token) setNavigationMessage(error?.message || 'This board could not be saved. Your changes are kept.');
       return;
     }
     if (isNavigationCurrent && !isNavigationCurrent(navigationTicket)) return;
-    const latest = currentRef.current;
+    const latest: any = currentRef.current;
     if (requestIdRef.current !== token || !latest || latest.actorKey !== sourceActorKey || latest.identity !== sourceIdentity) return;
     if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
       setNavigationMessage(operationCoordinator.error || 'This board could not be saved. Your changes are kept.');
       return;
     }
-    const afterFinishState = currentRef.current;
+    const afterFinishState: any = currentRef.current;
     if (requestIdRef.current !== token || !afterFinishState || afterFinishState.actorKey !== sourceActorKey
         || afterFinishState.identity !== sourceIdentity) return;
     pendingRef.current = { token, target, match: focusMatch, query, labelId, actorKey: sourceActorKey, sourceIdentity };

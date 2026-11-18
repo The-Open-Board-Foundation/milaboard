@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 
-export const ItemPresentationRegistryContext = createContext(null);
-export const ItemPresentationRevisionContext = createContext(0);
+export const ItemPresentationRegistryContext = createContext<any>(null);
+export const ItemPresentationRevisionContext = createContext<any>(0);
 
 export function useItemPresentationActions() {
   const value = useContext(ItemPresentationRegistryContext);

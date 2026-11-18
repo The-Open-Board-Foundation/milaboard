@@ -15,7 +15,7 @@ export class ColorTool extends BoardTool {
 
   onDoubleClick() {}
 
-  render(item, context) {
+  render(item: any, context: any) {
     return <ColorSwatchCard item={item} ctx={context} />;
   }
 }

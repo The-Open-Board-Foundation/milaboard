@@ -1,9 +1,7 @@
 /**
  * Return the canvas display scale used to fit a table inside a column.
- * @param {number} canonicalWidth
- * @param {{availableWidth?:number,isColumnCard?:boolean}} [context]
  */
-export const getTableColumnScale = (canonicalWidth, { availableWidth, isColumnCard } = {}) => (
+export const getTableColumnScale = (canonicalWidth: number, { availableWidth, isColumnCard }: any = {}) => (
   isColumnCard && Number.isFinite(availableWidth) && canonicalWidth > availableWidth
     ? Math.max(1, availableWidth) / canonicalWidth
     : 1
@@ -11,9 +9,7 @@ export const getTableColumnScale = (canonicalWidth, { availableWidth, isColumnCa
 
 /**
  * Return a table width after the column-only display fit.
- * @param {number} canonicalWidth
- * @param {{availableWidth?:number,isColumnCard?:boolean}} [context]
  */
-export const getTableDisplayWidth = (canonicalWidth, context = {}) => (
+export const getTableDisplayWidth = (canonicalWidth: number, context: {availableWidth?:number,isColumnCard?:boolean} = {}) => (
   canonicalWidth * getTableColumnScale(canonicalWidth, context)
 );

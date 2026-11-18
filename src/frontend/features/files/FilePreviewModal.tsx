@@ -11,9 +11,9 @@ import { useImageViewerChrome } from './useImageViewerChrome';
 
 const PdfCanvasPreview = lazy(() => import('./PdfCanvasPreview'));
 
-export default function FilePreviewModal({ path, attachment, item, title, onClose, onRetry, returnFocusRef, canNavigateImage = false, onNavigateImage = undefined, status = 'open', error = '', scopeKey = '' }) {
-  const [preview, setPreview] = useState(null);
-  const closeRef = useRef(null);
+export default function FilePreviewModal({ path, attachment, item, title, onClose, onRetry, returnFocusRef, canNavigateImage = false, onNavigateImage = undefined, status = 'open', error = '', scopeKey = '' }: any) {
+  const [preview, setPreview] = useState<any>(null);
+  const closeRef = useRef<any>(null);
   const isPdf = isPdfAttachment(attachment);
   const { dialogRef, toolbarRef, zoomed, onZoomChange } = useImageViewerChrome();
   const imageBackgroundClose = useImageBackgroundClose(isRasterImageMime(attachment?.mimeType), onClose);
@@ -27,7 +27,7 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
     const requestKey = `${scopeKey}\u0000${path}\u0000${attachment.id}`;
     fetch(attachmentPreviewUrl(path, attachment.id), { credentials: 'same-origin', signal: controller.signal })
       .then(async response => {
-        const body = await response.json().catch(() => null);
+        const body = await response.json().catch((): any => null);
         if (controller.signal.aborted) return;
         if (!response.ok) throw new Error(body?.error || 'Preview is not available.');
         setPreview({ requestKey, loading: false, text: String(body?.text || ''), supported: body?.supported === true, truncated: body?.truncated === true, error: '' });
@@ -41,7 +41,7 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
 
   useEffect(() => () => returnFocusRef?.current?.focus?.({ preventScroll: true }), [returnFocusRef]);
 
-  const onKeyDown = event => {
+  const onKeyDown = (event: any) => {
     event.stopPropagation();
     if (imageNavigationKey(event, canNavigateImage, onNavigateImage)) return;
     if (event.key === 'Escape') {
@@ -52,7 +52,7 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
     if (event.key === 'Tab' && zoomed) { event.preventDefault(); return; }
     if (event.key !== 'Tab') return;
     const controls = [...(dialogRef.current?.querySelectorAll('a[href], button:not(:disabled)') || [])]
-      .filter(element => element instanceof HTMLElement);
+      .filter((element): boolean => element instanceof HTMLElement);
     if (!controls.length) return;
     const first = controls[0];
     const last = controls.at(-1);

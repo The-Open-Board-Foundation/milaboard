@@ -1,7 +1,7 @@
 import { strokeCenterlinePath, strokePathData, strokePointsString } from '../lib/strokes';
 import { roundDrawingNumber } from '../../shared/domain/drawingStrokes';
 
-export default function DrawingStroke({ stroke, color = stroke.color || '#334155', scaleCompensation = 1, className = '' }) {
+export default function DrawingStroke({ stroke, color = stroke.color || '#334155', scaleCompensation = 1, className = '' }: any) {
   const thinning = stroke.thinning;
   if (thinning === undefined) {
     return (

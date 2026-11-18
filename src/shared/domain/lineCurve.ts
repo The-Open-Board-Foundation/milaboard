@@ -1,11 +1,11 @@
 const EPSILON = 1e-9;
-const finitePoint = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
+const finitePoint = (point: any) => Number.isFinite(point?.x) && Number.isFinite(point?.y);
 
-export const isValidLineCurve = curve => Boolean(curve && typeof curve === 'object' && !Array.isArray(curve)
+export const isValidLineCurve = (curve: any) => Boolean(curve && typeof curve === 'object' && !Array.isArray(curve)
   && Number.isFinite(curve.parallelRatio) && Number.isFinite(curve.perpendicular));
 
 /** Convert a point on the curve to distances relative to its endpoints. */
-export function lineCurveFromPoint(start, end, point) {
+export function lineCurveFromPoint(start: any, end: any, point: any) {
   if (!finitePoint(start) || !finitePoint(end) || !finitePoint(point)) return null;
   const dx = end.x - start.x, dy = end.y - start.y;
   const length = Math.hypot(dx, dy);
@@ -17,7 +17,7 @@ export function lineCurveFromPoint(start, end, point) {
 }
 
 /** Resolve the curve handle. Legacy offsets are quadratic-control offsets. */
-export function getLineControlPoint(data, start, end) {
+export function getLineControlPoint(data: any, start: any, end: any) {
   if (!finitePoint(start) || !finitePoint(end)) return null;
   const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
   if (isValidLineCurve(data?.lineCurve)) {
@@ -35,7 +35,7 @@ export function getLineControlPoint(data, start, end) {
 }
 
 /** Resolve the actual quadratic control point used for rendering and bounds. */
-export function getLineQuadraticControl(data, start, end) {
+export function getLineQuadraticControl(data: any, start: any, end: any) {
   const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
   const handle = getLineControlPoint(data, start, end);
   return handle ? { x: 2 * handle.x - midpoint.x, y: 2 * handle.y - midpoint.y } : midpoint;

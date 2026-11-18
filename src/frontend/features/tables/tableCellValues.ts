@@ -6,9 +6,9 @@ const VALUE_ERROR = '#VALUE!';
 const NUMBER_ERROR = '#NUM!';
 const INVALID_ERROR = '#ERROR!';
 
-const numericError = code => ({ value: null, error: code });
+const numericError = (code: any) => ({ value: null as any, error: code });
 
-const parseNumericCell = value => {
+const parseNumericCell = (value: any) => {
   if (value === '') return { value: null };
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())) return numericError(VALUE_ERROR);
   const number = Number(value);
@@ -16,7 +16,7 @@ const parseNumericCell = value => {
 };
 
 /** Decode a non-formula cell without loading the formula parser or evaluator. */
-export const getTableCellRawValue = cell => {
+export const getTableCellRawValue = (cell: any) => {
   const text = cell?.content ? getNoteText({ content: cell.content }) : '';
   if (!text) return { value: null };
   const type = cell.type || 'auto';
@@ -34,7 +34,7 @@ export const getTableCellRawValue = cell => {
 };
 
 /** Return a lightweight display value for a cell, optionally using its evaluated formula result. */
-export const getTableCellValue = (cell, evaluatedCell) => {
+export const getTableCellValue = (cell: any, evaluatedCell?: any) => {
   const text = cell?.content ? getNoteText({ content: cell.content }) : '';
   if ((cell?.type || 'auto') !== 'text' && text.startsWith('=')) {
     return evaluatedCell || { value: null, error: INVALID_ERROR };

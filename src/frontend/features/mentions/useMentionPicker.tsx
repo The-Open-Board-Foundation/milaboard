@@ -7,17 +7,17 @@ import { getMountedEditorView } from '../notes/getMountedEditorView';
 const MAX_QUERY_LENGTH = 80;
 const MENU_WIDTH = 320;
 const MENU_MAX_HEIGHT = 310;
-const EMPTY_RESULTS = { people: [], hasMore: false, signature: null };
+const EMPTY_RESULTS = { people: [] as any, hasMore: false, signature: null as any };
 
-function getMentionMatch(editor) {
+function getMentionMatch(editor: any) {
   const view = getMountedEditorView(editor);
   if (!editor?.isEditable || !editor.isFocused || !view || !editor.state.selection.empty) return null;
   const { $from } = editor.state.selection;
   const parent = $from.parent;
   if (!parent?.isTextblock || parent.type.name === 'codeBlock') return null;
-  if ($from.marks().some(mark => mark.type.name === 'code')) return null;
+  if ($from.marks().some((mark: any) => mark.type.name === 'code')) return null;
   const previous = $from.nodeBefore;
-  if (previous?.marks?.some(mark => mark.type.name === 'code')) return null;
+  if (previous?.marks?.some((mark: any) => mark.type.name === 'code')) return null;
 
   const before = parent.textBetween(0, $from.parentOffset, '\n', '\ufffc');
   const match = before.match(/(^|[\s([{])@((?:[\p{L}\p{M}\p{N}._+'’ʼ-]+(?: [\p{L}\p{M}\p{N}._+'’ʼ-]+)*)?)$/u);
@@ -39,7 +39,7 @@ function currentScale() {
   return Number.isFinite(value) && value > 0 ? value : 1;
 }
 
-function placeMenu(coords, scale) {
+function placeMenu(coords: any, scale: any) {
   const width = Math.min(MENU_WIDTH * scale, Math.max(0, window.innerWidth - 16));
   const height = Math.min(MENU_MAX_HEIGHT * scale, Math.max(0, window.innerHeight - 16));
   const left = Math.max(8, Math.min(coords.left, window.innerWidth - width - 8));
@@ -50,13 +50,13 @@ function placeMenu(coords, scale) {
   return { left, top, width, maxHeight: height };
 }
 
-function MentionSuggestionPopup({ id, state, people, loading, error, activeIndex, onChoose, onInvite, onMove, hasMore, canInvite }) {
-  const enabled = people.filter(person => person.canMention === true);
-  const notShared = people.filter(person => person.canMention !== true);
+function MentionSuggestionPopup({ id, state, people, loading, error, activeIndex, onChoose, onInvite, onMove, hasMore, canInvite }: any) {
+  const enabled = people.filter((person: any) => person.canMention === true);
+  const notShared = people.filter((person: any) => person.canMention !== true);
   const scale = currentScale();
   const style = placeMenu(state.coords, scale);
   const itemStyle = { minHeight: 50 * scale };
-  const label = person => `${person.firstName || ''} ${person.lastName || ''}`.trim() || 'Board member';
+  const label = (person: any) => `${person.firstName || ''} ${person.lastName || ''}`.trim() || 'Board member';
 
   return createPortal(
     <div
@@ -72,7 +72,7 @@ function MentionSuggestionPopup({ id, state, people, loading, error, activeIndex
     >
       {loading && <div className="px-3 py-2 text-sm text-gray-500" role="status">Searching…</div>}
       {error && <div className="px-3 py-2 text-sm text-gray-500" role="status">Suggestions are unavailable.</div>}
-      {!loading && !error && enabled.map((person, index) => (
+      {!loading && !error && enabled.map((person: any, index: any) => (
         <div
           key={person.userId}
           id={`${id}-option-${person.userId}`}
@@ -92,7 +92,7 @@ function MentionSuggestionPopup({ id, state, people, loading, error, activeIndex
       {!loading && !error && notShared.length > 0 && (
         <div className="border-t border-gray-200 dark:border-gray-700" role="group" aria-label="Not sharing this board">
           <div className="px-3 py-2 text-xs text-gray-500">Not sharing this board</div>
-          {notShared.map(person => (
+          {notShared.map((person: any) => (
             <div key={person.userId} className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500" style={itemStyle} aria-disabled={!canInvite}>
               <span className="min-w-0 flex-1 truncate">{label(person)}</span>
               {canInvite && <button type="button" className="shrink-0 text-xs text-blue-600 hover:underline dark:text-blue-400" onClick={() => onInvite()}>Invite</button>}
@@ -110,15 +110,15 @@ function MentionSuggestionPopup({ id, state, people, loading, error, activeIndex
  * Adds a scoped, cancellable mention suggestion menu to one rich-text editor.
  * The caller must run `handleKeyDown` before editor-specific Enter/Tab handlers.
  */
-export function useMentionPicker({ editor, mode, enabled = true }) {
-  const context = useMentionPickerContext();
+export function useMentionPicker({ editor, mode, enabled = true }: any) {
+  const context: any = useMentionPickerContext();
   const listboxId = `mention-suggestions-${useId().replaceAll(':', '')}`;
-  const contextRef = useRef(context);
+  const contextRef = useRef<any>(context);
   const editorRef = useRef(editor);
   const dismissedRef = useRef(null);
-  const matchRef = useRef(null);
-  const requestRef = useRef(null);
-  const [match, setMatch] = useState(null);
+  const matchRef = useRef<any>(null);
+  const requestRef = useRef<any>(null);
+  const [match, setMatch] = useState<any>(null);
   const [result, setResult] = useState(EMPTY_RESULTS);
   const [errorSignature, setErrorSignature] = useState(null);
   const [activeSelection, setActiveSelection] = useState({ signature: null, index: 0 });
@@ -133,7 +133,7 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
     editorRef.current = editor;
     resultRef.current = result;
   }, [context, editor, result]);
-  const close = useCallback(({ dismissCurrent = false } = {}) => {
+  const close = useCallback(({ dismissCurrent = false }: any = {}) => {
     if (dismissCurrent && matchRef.current) dismissedRef.current = matchRef.current.signature;
     matchRef.current = null;
     setMatch(null);
@@ -146,11 +146,11 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
 
   const readMatch = useCallback(() => {
     const currentEditor = editorRef.current;
-    const currentContext = contextRef.current;
+    const currentContext: any = contextRef.current;
     const ready = enabled && allowedMode && currentContext?.boardLoaded && !currentContext.readOnly
       && currentContext.boardId && currentContext.boardKey && currentEditor?.isEditable;
-    const previous = matchRef.current;
-    const next = ready ? getMentionMatch(currentEditor) : null;
+    const previous: any = matchRef.current;
+    const next: any = ready ? getMentionMatch(currentEditor) : null;
     if (next) {
       next.scopeKey = `${currentContext.actorKey || ''}\u0000${currentContext.boardKey}\u0000${currentContext.boardId}`;
       next.signature = `${next.scopeKey}\u0000${next.from}\u0000${next.to}\u0000${next.query}`;
@@ -161,7 +161,7 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
       setErrorSignature(null);
     }
     matchRef.current = next;
-    setMatch(previous => {
+    setMatch((previous: any) => {
       if (!next || dismissedRef.current === next.signature) return null;
       if (previous?.signature === next.signature && previous.coords.left === next.coords.left
         && previous.coords.top === next.coords.top && previous.coords.bottom === next.coords.bottom) return previous;
@@ -207,7 +207,7 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
     const query = queryText.slice(0, MAX_QUERY_LENGTH);
     const url = `/api/boards/${encodeURIComponent(context?.boardId || '')}/mention-candidates?q=${encodeURIComponent(query)}`;
     const isCurrent = () => {
-      const liveContext = contextRef.current;
+      const liveContext: any = contextRef.current;
       const liveScope = liveContext?.boardLoaded && !liveContext.readOnly && liveContext.boardId && liveContext.boardKey
         ? `${liveContext.actorKey || ''}\u0000${liveContext.boardKey}\u0000${liveContext.boardId}`
         : '';
@@ -219,7 +219,7 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
     api.get(url, { signal: controller.signal, cache: 'no-store' }).then(data => {
       if (!current || controller.signal.aborted || requestRef.current !== controller
         || !isCurrent()) return;
-      const people = Array.isArray(data?.people) ? data.people.filter(person => (
+      const people = Array.isArray(data?.people) ? data.people.filter((person: any) => (
         person && typeof person.userId === 'string'
         && (typeof person.firstName === 'string' || typeof person.lastName === 'string')
       )) : [];
@@ -240,7 +240,7 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
 
   const resultIsCurrent = Boolean(querySignature && result.signature === querySignature);
   const people = resultIsCurrent ? result.people : EMPTY_RESULTS.people;
-  const enabledPeople = useMemo(() => people.filter(person => person.canMention === true), [people]);
+  const enabledPeople = useMemo(() => people.filter((person: any) => person.canMention === true), [people]);
   const requestedActiveIndex = activeSelection.signature === querySignature ? activeSelection.index : 0;
   const activeIndex = Math.max(0, Math.min(requestedActiveIndex, enabledPeople.length - 1));
   const error = querySignature !== null && errorSignature === querySignature;
@@ -285,14 +285,14 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
     };
   }, [activeOptionId, editor, listboxId, popupVisible]);
 
-  const choose = useCallback((person) => {
-    const current = matchRef.current;
+  const choose = useCallback((person: any) => {
+    const current: any = matchRef.current;
     const currentEditor = editorRef.current;
-    const currentContext = contextRef.current;
+    const currentContext: any = contextRef.current;
     if (!current || !currentEditor?.isEditable || current.scopeKey !== `${currentContext?.actorKey || ''}\u0000${currentContext?.boardKey || ''}\u0000${currentContext?.boardId || ''}`
       || !currentContext?.boardLoaded || currentContext.readOnly || person?.canMention !== true
       || resultRef.current.signature !== current.signature
-      || !resultRef.current.people.some(candidate => candidate.userId === person.userId && candidate.canMention === true)
+      || !resultRef.current.people.some((candidate: any) => candidate.userId === person.userId && candidate.canMention === true)
       || !currentEditor.state.selection.empty) return false;
     const latest = getMentionMatch(currentEditor);
     if (!latest || latest.from !== current.from || latest.to !== current.to || latest.query !== current.query) return false;
@@ -304,7 +304,7 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
     return true;
   }, [close]);
 
-  const handleKeyDown = useCallback((event) => {
+  const handleKeyDown = useCallback((event: any) => {
     if (!popupVisible || !match || match.scopeKey !== scopeKey || event.isComposing || event.keyCode === 229) return false;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
     if (event.repeat) {
@@ -352,7 +352,7 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
       hasMore={resultIsCurrent && result.hasMore}
       canInvite={Boolean(context?.onInvite)}
       onChoose={choose}
-      onMove={index => setActiveSelection({ signature: querySignature, index })}
+      onMove={(index: any) => setActiveSelection({ signature: querySignature, index })}
       onInvite={() => {
         close();
         contextRef.current?.onInvite?.();

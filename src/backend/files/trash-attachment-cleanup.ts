@@ -3,24 +3,24 @@ import { collectAttachmentReferences } from '../../shared/domain/attachmentRefer
 import { ownerStorageKey } from './file-storage';
 
 const BATCH_SIZE = 400;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const safeBlobName = value => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const safeBlobName = (value: any) => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
 
-const parseJson = value => {
+const parseJson = (value: any) => {
   if (typeof value !== 'string') return { ok: false, value: null };
   try { return { ok: true, value: JSON.parse(value) }; }
   catch { return { ok: false, value: null }; }
 };
-const isSavedDocument = value => isObject(value) || Array.isArray(value);
+const isSavedDocument = (value: any) => isObject(value) || Array.isArray(value);
 
 // History stores board-item arrays and also embeds trash snapshots as JSON
 // strings. Scan both shapes. If a saved JSON document is malformed, callers
 // must retain every candidate because its references cannot be known safely.
-const collectSavedAttachmentIds = (value, candidates = null) => {
-  const ids = new Set();
-  const seen = new Set();
+const collectSavedAttachmentIds = (value: any, candidates: any = null) => {
+  const ids = new Set<any>();
+  const seen = new Set<any>();
   let malformed = false;
-  const visit = current => {
+  const visit = (current: any) => {
     if (malformed || current === null || typeof current !== 'object' || seen.has(current)) return;
     seen.add(current);
     if (Array.isArray(current)) {
@@ -33,7 +33,7 @@ const collectSavedAttachmentIds = (value, candidates = null) => {
     if (current.type === 'file' && typeof current.data?.attachmentId === 'string') {
       if (!candidates || candidates.has(current.data.attachmentId)) ids.add(current.data.attachmentId);
     }
-    for (const [key, child] of Object.entries(current)) {
+    for (const [key, child] of Object.entries<any>(current)) {
       if (key.endsWith('_json') && typeof child === 'string') {
         const parsed = parseJson(child);
         if (!parsed.ok || !isSavedDocument(parsed.value)) {
@@ -53,9 +53,9 @@ const collectSavedAttachmentIds = (value, candidates = null) => {
 // Read file IDs from a history JSON document before its row is expired. If
 // parsing fails, callers must skip cleanup for the owning account because the
 // document may contain references that cannot be identified safely.
-export const collectAttachmentIdsFromSavedJson = raw => {
+export const collectAttachmentIdsFromSavedJson = (raw: any) => {
   const parsed = parseJson(raw);
-  if (!parsed.ok || !isSavedDocument(parsed.value)) return { ids: new Set(), malformed: true };
+  if (!parsed.ok || !isSavedDocument(parsed.value)) return { ids: new Set<any>(), malformed: true };
   return collectSavedAttachmentIds(parsed.value);
 };
 
@@ -64,21 +64,16 @@ export const collectAttachmentIdsFromSavedJson = raw => {
  * owner data can reference. The caller must run this inside an immediate
  * transaction after removing the tombstones or history in the cleanup scope.
  * Physical blob removal is asynchronous and handled by file-storage.js.
- *
- * @param {import('bun:sqlite').Database} db
- * @param {string} ownerId
- * @param {Iterable<string>} candidateIds
- * @returns {{removedIds: string[], queuedCount: number}}
  */
-export const queueUnreferencedTrashAttachments = (db, ownerId, candidateIds) => {
+export const queueUnreferencedTrashAttachments = (db: import('bun:sqlite').Database, ownerId: string, candidateIds: Iterable<string>): {removedIds: string[], queuedCount: number} => {
   if (typeof ownerId !== 'string' || !ownerId || typeof candidateIds === 'string'
       || !candidateIds || typeof candidateIds[Symbol.iterator] !== 'function') {
     throw new TypeError('Attachment cleanup input is invalid.');
   }
-  const ids = [...new Set([...candidateIds].filter(id => typeof id === 'string' && id.length > 0))];
+  const ids = [...new Set<any>([...candidateIds].filter(id => typeof id === 'string' && id.length > 0))];
   if (!ids.length) return { removedIds: [], queuedCount: 0 };
 
-  const candidates = new Map();
+  const candidates = new Map<any, any>();
   for (let start = 0; start < ids.length; start += BATCH_SIZE) {
     const batch = ids.slice(start, start + BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
@@ -88,7 +83,7 @@ export const queueUnreferencedTrashAttachments = (db, ownerId, candidateIds) => 
   }
   if (!candidates.size) return { removedIds: [], queuedCount: 0 };
 
-  const referenced = new Set();
+  const referenced = new Set<any>();
   const candidateIdsOwned = [...candidates.keys()];
   for (let start = 0; start < candidateIdsOwned.length; start += BATCH_SIZE) {
     const batch = candidateIdsOwned.slice(start, start + BATCH_SIZE);
@@ -99,7 +94,7 @@ export const queueUnreferencedTrashAttachments = (db, ownerId, candidateIds) => 
       .all(ownerId, ...batch)) referenced.add(row.id);
   }
 
-  const inspectJsonRows = (rows, columns) => {
+  const inspectJsonRows = (rows: any, columns: any) => {
     for (const row of rows) {
       for (const column of columns) {
         const raw = row[column];
@@ -134,7 +129,7 @@ export const queueUnreferencedTrashAttachments = (db, ownerId, candidateIds) => 
   }
 
   const removable = candidateIdsOwned.filter(id => !referenced.has(id));
-  const removedIds = [];
+  const removedIds: any[] = [];
   const ownerKey = ownerStorageKey(ownerId);
   for (const id of removable) {
     const blobKey = candidates.get(id);

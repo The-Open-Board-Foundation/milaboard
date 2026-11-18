@@ -3,8 +3,8 @@ import { findBoardReference, getAvailableBoardReferenceId } from '../../lib/boar
 import { getBoardPathForId, getSharedBoardPath } from '../../lib/routes';
 
 /** Link actions share the navigation save barrier and never grant board access. */
-export function useBoardReferenceActions({ stateRef, prepareBoardNavigation, onNotice, onClose }) {
-  const capture = useCallback(item => {
+export function useBoardReferenceActions({ stateRef, prepareBoardNavigation, onNotice, onClose }: any) {
+  const capture = useCallback((item: any) => {
     const state = stateRef.current;
     const live = findBoardReference(state?.allItems, item?.id);
     const targetId = getAvailableBoardReferenceId(live, state?.childCounts);
@@ -15,9 +15,9 @@ export function useBoardReferenceActions({ stateRef, prepareBoardNavigation, onN
     }
     return { itemId: live.id, targetId, boardKey: state.boardKey, actor: state.actorIdentity };
   }, [onClose, onNotice, stateRef]);
-  const isCurrent = useCallback(source => stateRef.current?.boardKey === source.boardKey
+  const isCurrent = useCallback((source: any) => stateRef.current?.boardKey === source.boardKey
     && stateRef.current?.actorIdentity === source.actor, [stateRef]);
-  const prepare = useCallback(async source => {
+  const prepare = useCallback(async (source: any) => {
     const state = await prepareBoardNavigation(source.targetId);
     if (!state || !isCurrent(source)) return null;
     const item = findBoardReference(state.allItems, source.itemId);
@@ -25,7 +25,7 @@ export function useBoardReferenceActions({ stateRef, prepareBoardNavigation, onN
     return { state, item };
   }, [isCurrent, prepareBoardNavigation, stateRef]);
 
-  const openBoardInNewContext = useCallback(async (item, features = '', contextLabel = 'new tab') => {
+  const openBoardInNewContext = useCallback(async (item: any, features = '', contextLabel = 'new tab') => {
     const source = capture(item);
     if (!source) return;
     // Open during the user gesture. Detach the opener before any asynchronous work.
@@ -50,10 +50,10 @@ export function useBoardReferenceActions({ stateRef, prepareBoardNavigation, onN
     }
   }, [capture, isCurrent, onClose, onNotice, prepare]);
 
-  const openBoardInNewTab = useCallback(item => openBoardInNewContext(item), [openBoardInNewContext]);
-  const openBoardInNewWindow = useCallback(item => openBoardInNewContext(item, 'popup=yes', 'window'), [openBoardInNewContext]);
+  const openBoardInNewTab = useCallback((item: any) => openBoardInNewContext(item), [openBoardInNewContext]);
+  const openBoardInNewWindow = useCallback((item: any) => openBoardInNewContext(item, 'popup=yes', 'window'), [openBoardInNewContext]);
 
-  const copyBoardLink = useCallback(async item => {
+  const copyBoardLink = useCallback(async (item: any) => {
     const source = capture(item);
     if (!source) return;
     onClose();

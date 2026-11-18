@@ -1,5 +1,5 @@
 // Three calendar months, preserving UTC time and clamping the day at month end.
-export const trashExpiryTime = timestamp => {
+export const trashExpiryTime = (timestamp: any) => {
   if (typeof timestamp !== 'string' || !timestamp) return null;
   const utc = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp) ? timestamp : `${timestamp.replace(' ', 'T')}Z`;
   const date = new Date(utc);

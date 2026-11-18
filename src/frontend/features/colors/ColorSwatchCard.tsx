@@ -7,9 +7,9 @@ import { useColorSwatchPreview } from './ColorSwatchPreviewContext';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 
-const getContrastColor = color => {
+const getContrastColor = (color: any) => {
   if (!color || ![color.r, color.g, color.b].every(Number.isFinite)) return '#3d4554';
-  const channel = value => {
+  const channel = (value: any) => {
     const normalized = value / 255;
     return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
   };
@@ -21,7 +21,7 @@ const getContrastColor = color => {
   return darkContrast >= lightContrast ? '#3d4554' : '#ffffff';
 };
 
-export default function ColorSwatchCard({ item, ctx }) {
+export default function ColorSwatchCard({ item, ctx }: any) {
   const selectionPreview = useColorSwatchPreview();
   const data = item?.data || {};
   const color = data.color;
@@ -66,9 +66,9 @@ export default function ColorSwatchCard({ item, ctx }) {
   const captionEditorOpen = captionVisible && ctx.isEditing;
   const isSmall = interfaceScale <= 0.8;
 
-  const setColor = useCallback(nextColor => {
+  const setColor = useCallback((nextColor: any) => {
     if (readOnly || !nextColor) return;
-    updateItemData(item.id, current => ({
+    updateItemData(item.id, (current: any) => ({
       ...current,
       color: nextColor,
       ...(!current.captionModified ? { caption: createColorSwatchCaption(nextColor) } : {})
@@ -96,7 +96,7 @@ export default function ColorSwatchCard({ item, ctx }) {
 
   useEffect(() => {
     if (!editingValue) return undefined;
-    const input = valueInputRef.current;
+    const input: any = valueInputRef.current;
     input?.focus();
     input?.select();
     return undefined;
@@ -104,7 +104,7 @@ export default function ColorSwatchCard({ item, ctx }) {
 
   useEffect(() => {
     if (!pickerOpen) return undefined;
-    const finish = event => {
+    const finish = (event: any) => {
       if (event.target === pickerInputRef.current) return;
       commitPickerPreview();
     };
@@ -118,12 +118,12 @@ export default function ColorSwatchCard({ item, ctx }) {
     };
   }, [commitPickerPreview, pickerOpen]);
 
-  const openPicker = event => {
+  const openPicker = (event: any) => {
     if (readOnly) return;
     event.preventDefault();
     event.stopPropagation();
     setPickerOpen(true);
-    const input = pickerInputRef.current;
+    const input: any = pickerInputRef.current;
     try {
       if (typeof input?.showPicker === 'function') input.showPicker();
       else input?.click();
@@ -132,16 +132,16 @@ export default function ColorSwatchCard({ item, ctx }) {
     }
   };
 
-  const updateCaption = useCallback((caption, _height, reason = 'document') => {
+  const updateCaption = useCallback((caption: any, _height: any, reason = 'document') => {
     if (reason === 'measure' || readOnly) return;
-    updateItemData(item.id, current => JSON.stringify(current.caption) === JSON.stringify(caption)
+    updateItemData(item.id, (current: any) => JSON.stringify(current.caption) === JSON.stringify(caption)
       ? current
       : { ...current, caption, captionModified: true });
   }, [item.id, readOnly, updateItemData]);
 
-  const stopPointer = event => event.stopPropagation();
-  /** @type {import('react').CSSProperties} */
-  const rootStyle = {
+  const stopPointer = (event: any) => event.stopPropagation();
+  
+  const rootStyle: import('react').CSSProperties = {
     width: ctx.isUnsorted ? '100%' : constrainedWidth,
     height: 'auto',
     position: 'relative',
@@ -153,8 +153,8 @@ export default function ColorSwatchCard({ item, ctx }) {
       : 'none',
     overflow: 'visible'
   };
-  /** @type {import('react').CSSProperties} */
-  const mediaStyle = {
+  
+  const mediaStyle: import('react').CSSProperties = {
     width: constrainedWidth,
     height: mediaHeight,
     position: 'relative',
@@ -255,11 +255,11 @@ export default function ColorSwatchCard({ item, ctx }) {
       {!readOnly && !ctx.isColumnCard && !ctx.isUnsorted && ctx.onResizeStart && (
         <ResizeGrabber
           cursorClass="cursor-nwse-resize"
-          onPointerDown={event => ctx.onResizeStart(event, item)}
-          onDoubleClick={event => {
+          onPointerDown={(event: any) => ctx.onResizeStart(event, item)}
+          onDoubleClick={(event: any) => {
             event.preventDefault();
             event.stopPropagation();
-            updateItemData(item.id, current => ({
+            updateItemData(item.id, (current: any) => ({
               ...current,
               width: COLOR_SWATCH_DEFAULT_WIDTH_GU,
               media: { width: 170, height: 120 }

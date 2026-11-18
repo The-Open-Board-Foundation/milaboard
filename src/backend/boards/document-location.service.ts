@@ -1,4 +1,4 @@
-const parseObject = (value) => {
+const parseObject = (value: any) => {
   try {
     const parsed = JSON.parse(value);
     return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
@@ -6,12 +6,12 @@ const parseObject = (value) => {
     return null;
   }
 };
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Locate a live document placement from its canonical item identity. Nested
 // placements are stored in a column payload, so use SQLite's JSON indexer and
 // constrain the search to the item owner's boards.
-export const resolveDocumentElementLocation = ({ db, actorId, itemId, getAccess }) => {
+export const resolveDocumentElementLocation = ({ db, actorId, itemId, getAccess }: any) => {
   const identity = db.query(`SELECT owner_user_id FROM entity_ids
     WHERE id = ? AND kind = 'item' AND retired_at IS NULL`).get(itemId);
   if (!identity) return null;
@@ -20,7 +20,7 @@ export const resolveDocumentElementLocation = ({ db, actorId, itemId, getAccess 
     JOIN synced_note_groups g ON g.id = m.group_id WHERE m.note_id = ?`).get(itemId);
   if (group && (group.owner_user_id !== identity.owner_user_id || group.item_type !== 'document')) return null;
 
-  const placements = [];
+  const placements: any[] = [];
   const direct = db.query(`SELECT i.board_id, i.type, i.section, i.data, b.owner_user_id
     FROM board_items_v2 i JOIN boards_v2 b ON b.id = i.board_id
     WHERE i.id = ? AND b.owner_user_id = ?`).all(itemId, identity.owner_user_id);

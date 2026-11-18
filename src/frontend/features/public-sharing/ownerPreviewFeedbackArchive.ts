@@ -9,29 +9,29 @@ const COORDINATION_RECORD_TYPE = 'coordination';
 const COORDINATION_VERSION = 2;
 const ARCHIVE_RECORD_VERSION = 2;
 const COORDINATION_ID_MARKER = 'owner-preview-coordination';
-const KIND_SET = new Set(['comment', 'draw', 'reply', 'reaction', 'edit']);
+const KIND_SET = new Set<any>(['comment', 'draw', 'reply', 'reaction', 'edit']);
 const MAX_ARCHIVE_RECORD_BYTES = 4 * 1024 * 1024;
-const generationBySlot = new Map();
-const operationById = new Map();
-const failedMirrorKeys = new Set();
-const latestLeaseById = new Map();
-let databasePromise = null;
-let runtimeId;
+const generationBySlot = new Map<any, any>();
+const operationById = new Map<any, any>();
+const failedMirrorKeys = new Set<any>();
+const latestLeaseById = new Map<any, any>();
+let databasePromise: any = null;
+let runtimeId: any;
 
 export const OWNER_PREVIEW_FEEDBACK_ARCHIVE_STATUS_EVENT = 'milaboard-owner-preview-feedback-archive-status';
 export const OWNER_PREVIEW_FEEDBACK_ARCHIVE_CHANGE_EVENT = 'milaboard:owner-preview-feedback-archive-change';
 export const OWNER_PREVIEW_COORDINATION_CHANGE_EVENT = 'milaboard:owner-preview-coordination-change';
 
-let coordinationBroadcastChannel = null;
+let coordinationBroadcastChannel: any = null;
 let coordinationSubscribers = 0;
-export const subscribeOwnerPreviewCoordination = listener => {
+export const subscribeOwnerPreviewCoordination: any = (listener: any) => {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return () => {};
   window.addEventListener(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT, listener);
   coordinationSubscribers += 1;
   if (!coordinationBroadcastChannel && typeof globalThis.BroadcastChannel === 'function') {
     try {
       coordinationBroadcastChannel = new BroadcastChannel(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT);
-      coordinationBroadcastChannel.onmessage = event => {
+      coordinationBroadcastChannel.onmessage = (event: any) => {
         window.dispatchEvent(new CustomEvent(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT, { detail: event.data }));
       };
     } catch { coordinationBroadcastChannel = null; }
@@ -46,36 +46,36 @@ export const subscribeOwnerPreviewCoordination = listener => {
   };
 };
 
-const hasId = value => typeof value === 'string' && value.length > 0 && value.length <= 128;
-const isSnapshotSequence = value => Number.isSafeInteger(value) && value > 0;
-const isIntentId = value => typeof value === 'string'
+const hasId = (value: any) => typeof value === 'string' && value.length > 0 && value.length <= 128;
+const isSnapshotSequence = (value: any) => Number.isSafeInteger(value) && value > 0;
+const isIntentId = (value: any) => typeof value === 'string'
   && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-const isPlanFingerprint = value => typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
-const withinArchiveLimit = value => typeof value === 'string'
+const isPlanFingerprint = (value: any) => typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value);
+const withinArchiveLimit = (value: any) => typeof value === 'string'
   && new TextEncoder().encode(value).byteLength <= MAX_ARCHIVE_RECORD_BYTES;
-const isScopedKind = kind => kind === 'reply' || kind === 'reaction';
-const slotKey = (rootId, boardId, kind, scopeId, threadId, messageId) => kind === 'edit'
+const isScopedKind = (kind: any) => kind === 'reply' || kind === 'reaction';
+const slotKey = (rootId: any, boardId: any, kind: any, scopeId: any, threadId: any, messageId: any) => kind === 'edit'
   ? JSON.stringify([rootId, boardId, kind, scopeId, threadId, messageId])
   : JSON.stringify([rootId, boardId, kind, scopeId]);
-const sameFeedbackSlot = (left, right) => left.actorId === right.actorId
+const sameFeedbackSlot = (left: any, right: any) => left.actorId === right.actorId
   && left.rootId === right.rootId && left.boardId === right.boardId && left.kind === right.kind
   && JSON.stringify(left.scopeId ?? null) === JSON.stringify(right.scopeId ?? null)
   && (left.kind !== 'edit' || left.threadId === right.threadId && left.messageId === right.messageId);
-const recordId = (actorId, currentRuntimeId, slot) => JSON.stringify([actorId, currentRuntimeId, slot]);
-const mirrorFailureKey = input => JSON.stringify([input.actorId, getOwnerPreviewFeedbackArchiveRuntimeId(),
+const recordId = (actorId: any, currentRuntimeId: any, slot: any) => JSON.stringify([actorId, currentRuntimeId, slot]);
+const mirrorFailureKey = (input: any) => JSON.stringify([input.actorId, getOwnerPreviewFeedbackArchiveRuntimeId(),
   slotKey(input.rootId, input.boardId, input.kind, input.scopeId ?? null, input.threadId, input.messageId)]);
-const dispatchArchiveStatus = (input, phase, message = '') => {
+const dispatchArchiveStatus = (input: any, phase: any, message = '') => {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
   const { actorId, rootId, boardId, kind, scopeId = null, threadId = null, messageId = null } = input;
   window.dispatchEvent(new CustomEvent(OWNER_PREVIEW_FEEDBACK_ARCHIVE_STATUS_EVENT, {
     detail: { actorId, rootId, boardId, kind, scopeId, threadId, messageId, phase, message }
   }));
 };
-const dispatchArchiveChange = actorId => {
+const dispatchArchiveChange = (actorId: any) => {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
   window.dispatchEvent(new CustomEvent(OWNER_PREVIEW_FEEDBACK_ARCHIVE_CHANGE_EVENT, { detail: { actorId } }));
 };
-const dispatchCoordinationChange = actorId => {
+const dispatchCoordinationChange = (actorId: any) => {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
   window.dispatchEvent(new CustomEvent(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT, { detail: { actorId } }));
   try {
@@ -86,16 +86,16 @@ const dispatchCoordinationChange = actorId => {
     }
   } catch { /* The durable IndexedDB check remains authoritative. */ }
 };
-const markMirrorFailed = (input, error) => {
+const markMirrorFailed = (input: any, error: any) => {
   failedMirrorKeys.add(mirrorFailureKey(input));
   dispatchArchiveStatus(input, 'failed', error?.message || 'Shared recovery storage is unavailable.');
 };
-const clearMirrorFailure = input => {
+const clearMirrorFailure = (input: any) => {
   failedMirrorKeys.delete(mirrorFailureKey(input));
   dispatchArchiveStatus(input, 'saved');
 };
-export const hasOwnerPreviewFeedbackArchiveFailure = input => failedMirrorKeys.has(mirrorFailureKey(input));
-const enqueueForRecord = (id, operation) => {
+export const hasOwnerPreviewFeedbackArchiveFailure = (input: any) => failedMirrorKeys.has(mirrorFailureKey(input));
+const enqueueForRecord = (id: any, operation: any) => {
   const previous = operationById.get(id) || Promise.resolve();
   const current = previous.catch(() => {}).then(operation);
   operationById.set(id, current);
@@ -104,7 +104,7 @@ const enqueueForRecord = (id, operation) => {
   }).catch(() => {});
   return current;
 };
-const archiveKeyActor = record => {
+const archiveKeyActor = (record: any) => {
   try {
     const identity = JSON.parse(record?.id);
     return Array.isArray(identity) && identity.length === 3 && typeof identity[0] === 'string'
@@ -120,12 +120,12 @@ const createRuntimeId = () => {
   return [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
 };
 
-export const getOwnerPreviewFeedbackArchiveRuntimeId = () => {
+export const getOwnerPreviewFeedbackArchiveRuntimeId: any = () => {
   runtimeId ||= createRuntimeId();
   return runtimeId;
 };
 
-const openDatabase = () => {
+const openDatabase: any = () => {
   if (databasePromise) return databasePromise;
   databasePromise = new Promise((resolve, reject) => {
     if (!globalThis.indexedDB) {
@@ -135,7 +135,7 @@ const openDatabase = () => {
     let request;
     let blocked = false;
     try { request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION); }
-    catch (error) { reject(error); return; }
+    catch (error: any) { reject(error); return; }
     request.onupgradeneeded = () => {
       const database = request.result;
       if (!database.objectStoreNames.contains(STORE_NAME)) {
@@ -161,14 +161,14 @@ const openDatabase = () => {
   return databasePromise;
 };
 
-const transactionResult = (transaction, request, onSuccess) => new Promise((resolve, reject) => {
-  let value;
+const transactionResult: any = (transaction: any, request: any, onSuccess: any) => new Promise((resolve, reject) => {
+  let value: any;
   transaction.oncomplete = () => resolve(value);
   transaction.onabort = () => reject(transaction.error || new Error('Preview feedback archive transaction was aborted.'));
   transaction.onerror = () => reject(transaction.error || new Error('Preview feedback archive transaction failed.'));
   request.onsuccess = () => {
     try { value = onSuccess(request.result); }
-    catch (error) {
+    catch (error: any) {
       try { transaction.abort(); }
       catch { reject(error); return; }
       reject(error);
@@ -177,7 +177,7 @@ const transactionResult = (transaction, request, onSuccess) => new Promise((reso
   request.onerror = () => reject(request.error || new Error('Preview feedback archive request failed.'));
 });
 
-const validInput = ({ actorId, rootId, boardId, kind, scopeId, threadId, messageId, raw }) => {
+const validInput = ({ actorId, rootId, boardId, kind, scopeId, threadId, messageId, raw }: any) => {
   if (!hasId(actorId) || !hasId(rootId) || !hasId(boardId) || !KIND_SET.has(kind)
       || !withinArchiveLimit(raw)) return false;
   if (kind === 'edit') {
@@ -189,7 +189,7 @@ const validInput = ({ actorId, rootId, boardId, kind, scopeId, threadId, message
   return !parseOwnerPreviewFeedbackRaw(raw, actorId, rootId, boardId, kind, scopeId).invalid;
 };
 
-const inspectStoredRecord = record => {
+const inspectStoredRecord = (record: any) => {
   let identity;
   try {
     identity = JSON.parse(record?.id);
@@ -217,22 +217,22 @@ const inspectStoredRecord = record => {
       : parseOwnerPreviewFeedbackRaw(record.raw, record.actorId, rootId, boardId, kind, scopeId);
     if (parsed.invalid) throw new Error(parsed.error || 'The saved Preview feedback is invalid.');
     return { ...record, invalid: false };
-  } catch (error) {
+  } catch (error: any) {
     return { ...record, invalid: true, error: error?.message || 'The Preview feedback archive record is invalid.' };
   }
 };
 
-const coordinationId = (actorId, kind, token) => JSON.stringify([actorId, COORDINATION_ID_MARKER, kind, token]);
-const coordinationActorFromId = record => {
+const coordinationId = (actorId: any, kind: any, token: any) => JSON.stringify([actorId, COORDINATION_ID_MARKER, kind, token]);
+const coordinationActorFromId = (record: any) => {
   try {
     const identity = JSON.parse(record?.id);
     return Array.isArray(identity) && identity.length === 4 && identity[1] === COORDINATION_ID_MARKER
       ? identity[0] : null;
   } catch { return null; }
 };
-const isCoordinationCandidate = record => record?.recordType === COORDINATION_RECORD_TYPE
+const isCoordinationCandidate = (record: any) => record?.recordType === COORDINATION_RECORD_TYPE
   || coordinationActorFromId(record) !== null;
-const isCoordinationScope = ({ kind, scopeId, threadId, messageId }) => {
+const isCoordinationScope = ({ kind, scopeId, threadId, messageId }: any) => {
   if (!KIND_SET.has(kind)) return false;
   if (kind === 'edit') return hasId(threadId) && hasId(messageId)
     && (scopeId === null || scopeId === undefined || Boolean(normalizeOwnerPreviewCommentTarget(scopeId)));
@@ -241,9 +241,9 @@ const isCoordinationScope = ({ kind, scopeId, threadId, messageId }) => {
   if (kind === 'reaction') return Boolean(normalizeOwnerPreviewReactionTarget(scopeId));
   return scopeId === null || scopeId === undefined;
 };
-const coordinationTargetIds = (scopeId, kind, targetIds = [], threadId = null) => {
+const coordinationTargetIds = (scopeId: any, kind: any, targetIds: any[] = [], threadId: any = null) => {
   if (!Array.isArray(targetIds) || targetIds.length > 10_000 || targetIds.some(id => !hasId(id))) return null;
-  const result = new Set(targetIds);
+  const result = new Set<any>(targetIds);
   if (kind === 'edit') {
     if (threadId) result.add(threadId);
     const target = normalizeOwnerPreviewCommentTarget(scopeId);
@@ -257,13 +257,13 @@ const coordinationTargetIds = (scopeId, kind, targetIds = [], threadId = null) =
   }
   return [...result].sort();
 };
-const normalizePurgeTargets = targets => {
+const normalizePurgeTargets = (targets: any) => {
   if (!targets || targets.complete !== true || !Array.isArray(targets.roots)
       || !Array.isArray(targets.boardScopes)) return null;
-  const boardScopes = [...new Set(targets.boardScopes)];
+  const boardScopes = [...new Set<any>(targets.boardScopes)];
   if (boardScopes.some(scope => typeof scope !== 'string' || !scope || scope.length > 136
       || !(hasId(scope) || scope.startsWith('shared:') && hasId(scope.slice(7))))) return null;
-  const roots = [];
+  const roots: any[] = [];
   for (const root of targets.roots) {
     if (!root || typeof root !== 'object' || !hasId(root.itemId)
         || typeof root.boardScope !== 'string' || !(hasId(root.boardScope)
@@ -272,17 +272,17 @@ const normalizePurgeTargets = targets => {
   }
   return { complete: true, boardScopes, roots };
 };
-const scopeIntersectsTargets = (scope, targets) => {
-  const boardScopes = new Set([scope.rootId, `shared:${scope.rootId}`, scope.boardId, `shared:${scope.boardId}`]);
-  if (targets.boardScopes.some(value => boardScopes.has(value))) return true;
-  const stableScope = value => value.startsWith('shared:') ? value.slice('shared:'.length) : value;
-  const stableBoards = new Set([...boardScopes].map(stableScope));
+const scopeIntersectsTargets = (scope: any, targets: any) => {
+  const boardScopes = new Set<any>([scope.rootId, `shared:${scope.rootId}`, scope.boardId, `shared:${scope.boardId}`]);
+  if (targets.boardScopes.some((value: any) => boardScopes.has(value))) return true;
+  const stableScope = (value: any) => value.startsWith('shared:') ? value.slice('shared:'.length) : value;
+  const stableBoards = new Set<any>([...boardScopes].map(stableScope));
   const wholeBoard = ['comment', 'draw'].includes(scope.kind) && (scope.scopeId === null || scope.scopeId === undefined);
-  if (wholeBoard && targets.roots.some(root => stableBoards.has(stableScope(root.boardScope)))) return true;
-  const targetIds = new Set(scope.targetIds);
-  return targets.roots.some(root => stableBoards.has(stableScope(root.boardScope)) && targetIds.has(root.itemId));
+  if (wholeBoard && targets.roots.some((root: any) => stableBoards.has(stableScope(root.boardScope)))) return true;
+  const targetIds = new Set<any>(scope.targetIds);
+  return targets.roots.some((root: any) => stableBoards.has(stableScope(root.boardScope)) && targetIds.has(root.itemId));
 };
-const archivedRecordScope = record => {
+const archivedRecordScope = (record: any) => {
   const parsed = record.kind === 'edit'
     ? parseOwnerPreviewEditRaw(record.raw, record.actorId, record.rootId, record.boardId,
       record.threadId, record.messageId, record.scopeId || null)
@@ -290,16 +290,16 @@ const archivedRecordScope = record => {
       record.kind, record.scopeId ?? null);
   if (parsed.invalid) return null;
   const operations = Array.isArray(parsed.request?.operations) ? parsed.request.operations : [];
-  const createdItemIds = operations.filter(operation => operation?.type === 'item.create')
-    .map(operation => operation.item?.id);
-  if (createdItemIds.some(id => !hasId(id))) return null;
+  const createdItemIds = operations.filter((operation: any) => operation?.type === 'item.create')
+    .map((operation: any) => operation.item?.id);
+  if (createdItemIds.some((id: any) => !hasId(id))) return null;
   let scopeId = record.scopeId;
   if (record.kind === 'edit' && !scopeId) scopeId = { itemId: record.threadId };
   return { rootId: record.rootId, boardId: record.boardId, kind: record.kind, scopeId: record.scopeId ?? null,
     targetIds: coordinationTargetIds(scopeId, record.kind, createdItemIds, record.threadId) };
 };
-const actorArchiveRows = (rows, actorId) => {
-  const matching = [];
+const actorArchiveRows = (rows: any, actorId: any) => {
+  const matching: any[] = [];
   for (const record of rows) {
     if (isCoordinationCandidate(record)) continue;
     const keyActor = archiveKeyActor(record);
@@ -313,7 +313,7 @@ const actorArchiveRows = (rows, actorId) => {
   }
   return { complete: true, records: matching };
 };
-const parseCoordinationRecord = record => {
+const parseCoordinationRecord = (record: any) => {
   try {
     const identity = JSON.parse(record?.id);
     if (!Array.isArray(identity) || identity.length !== 4 || !hasId(identity[0])
@@ -360,12 +360,12 @@ const parseCoordinationRecord = record => {
       throw new Error('Invalid purge barrier scope.');
     }
     return { ...record, targets, invalid: false };
-  } catch (error) {
+  } catch (error: any) {
     return { ...record, invalid: true, error: error?.message || 'Invalid Preview coordination record.' };
   }
 };
-const scanCoordinationRecords = (records, actorId) => {
-  const output = [];
+const scanCoordinationRecords = (records: any, actorId: any) => {
+  const output: any[] = [];
   let complete = true;
   for (const record of records) {
     if (!isCoordinationCandidate(record)) continue;
@@ -380,17 +380,17 @@ const scanCoordinationRecords = (records, actorId) => {
   return { complete, records: output };
 };
 /** List durable Preview writer leases and purge barriers for one account. */
-export const listOwnerPreviewCoordination = async actorId => {
-  if (!hasId(actorId)) return { complete: false, records: [], error: 'The account identity is invalid.' };
+export const listOwnerPreviewCoordination = async (actorId: any) => {
+  if (!hasId(actorId)) return { complete: false, records: [] as any, error: 'The account identity is invalid.' };
   const database = await openDatabase();
   const transaction = database.transaction(STORE_NAME, 'readonly');
-  const records = await transactionResult(transaction, transaction.objectStore(STORE_NAME).getAll(), rows => rows || []);
+  const records = await transactionResult(transaction, transaction.objectStore(STORE_NAME).getAll(), (rows: any) => rows || []);
   return scanCoordinationRecords(records, actorId);
 };
 
 /** Atomically reserve a durable writer lease unless a matching purge barrier exists. */
 export const acquireOwnerPreviewFeedbackLease = async ({ actorId, rootId, boardId, kind,
-  scopeId = null, threadId = null, messageId = null } = {}) => ({
+  scopeId = null, threadId = null, messageId = null }: any = {}) => ({
   acquired: false,
   reason: hasId(actorId) && hasId(rootId) && hasId(boardId)
     && isCoordinationScope({ kind, scopeId, threadId, messageId })
@@ -398,7 +398,7 @@ export const acquireOwnerPreviewFeedbackLease = async ({ actorId, rootId, boardI
 });
 
 /** Atomically save the initial exact draft and reserve its writer scope. */
-export const beginOwnerPreviewFeedbackCoordination = async input => {
+export const beginOwnerPreviewFeedbackCoordination = async (input: any) => {
   if (!validInput(input) || !isSnapshotSequence(input.snapshotSequence)) {
     return { begun: false, reason: 'invalid-record' };
   }
@@ -416,8 +416,8 @@ export const beginOwnerPreviewFeedbackCoordination = async input => {
     ? parseOwnerPreviewEditRaw(raw, actorId, rootId, boardId, threadId, messageId, scopeId || null)
     : parseOwnerPreviewFeedbackRaw(raw, actorId, rootId, boardId, kind, scopeId);
   const operations = Array.isArray(parsed.request?.operations) ? parsed.request.operations : [];
-  const createdItemIds = operations.filter(operation => operation?.type === 'item.create')
-    .map(operation => operation.item?.id);
+  const createdItemIds = operations.filter((operation: any) => operation?.type === 'item.create')
+    .map((operation: any) => operation.item?.id);
   const targetIds = coordinationTargetIds(scopeId, kind, createdItemIds, threadId);
   if (!targetIds) return { begun: false, reason: 'invalid-targets' };
   const archive = {
@@ -440,7 +440,7 @@ export const beginOwnerPreviewFeedbackCoordination = async input => {
   const request = store.getAll();
   let outcome;
   try {
-    outcome = await transactionResult(transaction, request, rows => {
+    outcome = await transactionResult(transaction, request, (rows: any) => {
       const allRows = Array.isArray(rows) ? rows : [];
       const scan = scanCoordinationRecords(allRows, actorId);
       if (!scan.complete) return { begun: false, reason: 'invalid-coordination' };
@@ -458,7 +458,7 @@ export const beginOwnerPreviewFeedbackCoordination = async input => {
       store.add(lease);
       return { begun: true, archive: inspectStoredRecord(archive), lease };
     });
-  } catch (error) {
+  } catch (error: any) {
     markMirrorFailed(input, error);
     throw error;
   }
@@ -473,7 +473,7 @@ export const beginOwnerPreviewFeedbackCoordination = async input => {
 };
 
 /** Add target IDs to one exact writer lease without shrinking its protected scope. */
-export const updateOwnerPreviewFeedbackLease = async (lease, targetIds) => {
+export const updateOwnerPreviewFeedbackLease = async (lease: any, targetIds: any) => {
   if (!lease || lease.recordType !== COORDINATION_RECORD_TYPE || lease.coordinationKind !== 'lease'
       || !hasId(lease.actorId) || !hasId(lease.token) || !Number.isSafeInteger(lease.generation)
       || lease.generation < 1) return false;
@@ -483,14 +483,14 @@ export const updateOwnerPreviewFeedbackLease = async (lease, targetIds) => {
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
   const request = store.getAll();
-  const updated = await transactionResult(transaction, request, rows => {
-    const current = (rows || []).find(row => row.id === lease.id);
+  const updated: any = await transactionResult(transaction, request, (rows: any) => {
+    const current = (rows || []).find((row: any) => row.id === lease.id);
     const parsed = current && parseCoordinationRecord(current);
     if (!parsed || parsed.invalid || parsed.actorId !== lease.actorId
         || parsed.runtimeId !== lease.runtimeId || parsed.token !== lease.token
         || parsed.generation !== lease.generation) return false;
     const next = { ...parsed,
-      targetIds: [...new Set([...parsed.targetIds, ...nextTargetIds])].sort(),
+      targetIds: [...new Set<any>([...parsed.targetIds, ...nextTargetIds])].sort(),
       generation: parsed.generation + 1 };
     const scan = scanCoordinationRecords(rows || [], lease.actorId);
     if (!scan.complete || scan.records.some(row => row.coordinationKind === 'barrier'
@@ -506,7 +506,7 @@ export const updateOwnerPreviewFeedbackLease = async (lease, targetIds) => {
 };
 
 /** Resume a same-runtime archived request only when every stored identity and raw byte matches. */
-export const resumeOwnerPreviewFeedbackLeaseWithExactArchive = async (input, archive, lease) => {
+export const resumeOwnerPreviewFeedbackLeaseWithExactArchive = async (input: any, archive: any, lease: any) => {
   if (!validInput(input) || !isSnapshotSequence(input.snapshotSequence)
       || !archive || archive.raw !== input.raw || archive.invalid
       || !lease || !leaseMatchesArchiveInput(lease, input)
@@ -527,7 +527,7 @@ export const resumeOwnerPreviewFeedbackLeaseWithExactArchive = async (input, arc
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
   const request = store.getAll();
-  const outcome = await transactionResult(transaction, request, rows => {
+  const outcome: any = await transactionResult(transaction, request, (rows: any) => {
     const allRows = Array.isArray(rows) ? rows : [];
     const scan = scanCoordinationRecords(allRows, input.actorId);
     if (!scan.complete) return { resumed: false, reason: 'invalid-coordination' };
@@ -561,7 +561,7 @@ export const resumeOwnerPreviewFeedbackLeaseWithExactArchive = async (input, arc
     if (!scope || scan.records.some(row => row.coordinationKind === 'barrier'
         && scopeIntersectsTargets(scope, row.targets))) return { resumed: false, reason: 'purge-in-progress' };
     const nextLease = { ...parsedLease,
-      targetIds: [...new Set([...parsedLease.targetIds, ...scope.targetIds])].sort(),
+      targetIds: [...new Set<any>([...parsedLease.targetIds, ...scope.targetIds!])].sort(),
       generation: parsedLease.generation + 1 };
     store.put(nextLease);
     return { resumed: true, lease: nextLease, archive: inspected };
@@ -574,7 +574,7 @@ export const resumeOwnerPreviewFeedbackLeaseWithExactArchive = async (input, arc
 };
 
 /** Claim one exact archived request and fence its prior writer before returning a new lease. */
-export const claimOwnerPreviewFeedbackRecovery = async ({ archive, raw, lease = null, snapshotSequence } = {}) => {
+export const claimOwnerPreviewFeedbackRecovery = async ({ archive, raw, lease = null, snapshotSequence }: any = {}) => {
   if (!archive || archive.invalid || typeof archive.id !== 'string' || archive.raw !== raw
       || !Number.isSafeInteger(archive.generation) || archive.generation < 1
       || !isSnapshotSequence(snapshotSequence)
@@ -598,7 +598,7 @@ export const claimOwnerPreviewFeedbackRecovery = async ({ archive, raw, lease = 
   const request = store.getAll();
   let outcome;
   try {
-    outcome = await transactionResult(transaction, request, rows => {
+    outcome = await transactionResult(transaction, request, (rows: any) => {
       const allRows = Array.isArray(rows) ? rows : [];
       const scan = scanCoordinationRecords(allRows, input.actorId);
       if (!scan.complete) return { claimed: false, reason: 'invalid-coordination' };
@@ -620,7 +620,7 @@ export const claimOwnerPreviewFeedbackRecovery = async ({ archive, raw, lease = 
       }
       const matchingLeases = scan.records.filter(row => row.coordinationKind === 'lease'
         && sameFeedbackSlot(row, input));
-      let previousLease = null;
+      let previousLease: any = null;
       if (lease) {
         const currentLease = allRows.find(row => row.id === lease.id);
         previousLease = currentLease && parseCoordinationRecord(currentLease);
@@ -656,7 +656,7 @@ export const claimOwnerPreviewFeedbackRecovery = async ({ archive, raw, lease = 
         snapshotSequence,
         rootId: input.rootId, boardId: input.boardId, kind: input.kind, scopeId: input.scopeId,
         ...(input.kind === 'edit' ? { threadId: input.threadId, messageId: input.messageId } : {}),
-        targetIds: [...new Set([...(previousLease?.targetIds || []), ...scope.targetIds])].sort(),
+        targetIds: [...new Set<any>([...(previousLease?.targetIds || []), ...scope.targetIds!])].sort(),
         createdAt: previousLease?.createdAt || new Date().toISOString()
       };
       if (targetId !== archive.id) {
@@ -668,7 +668,7 @@ export const claimOwnerPreviewFeedbackRecovery = async ({ archive, raw, lease = 
       return { claimed: true, archive: inspectStoredRecord(nextArchive), lease: nextLease,
         previousLeaseId: previousLease?.id || null };
     });
-  } catch (error) {
+  } catch (error: any) {
     markMirrorFailed(input, error);
     throw error;
   }
@@ -685,7 +685,7 @@ export const claimOwnerPreviewFeedbackRecovery = async ({ archive, raw, lease = 
 };
 
 /** Release only the exact writer lease returned by an acquire or update call. */
-export const releaseOwnerPreviewFeedbackLease = async lease => {
+export const releaseOwnerPreviewFeedbackLease = async (lease: any) => {
   if (!lease || lease.recordType !== COORDINATION_RECORD_TYPE || lease.coordinationKind !== 'lease'
       || !hasId(lease.actorId) || !hasId(lease.token) || !Number.isSafeInteger(lease.generation)
       || lease.generation < 1) return false;
@@ -693,7 +693,7 @@ export const releaseOwnerPreviewFeedbackLease = async lease => {
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
   const request = store.get(lease.id);
-  const deleted = await transactionResult(transaction, request, current => {
+  const deleted = await transactionResult(transaction, request, (current: any) => {
     const parsed = current && parseCoordinationRecord(current);
     if (!parsed || parsed.invalid || parsed.actorId !== lease.actorId || parsed.runtimeId !== lease.runtimeId
         || parsed.token !== lease.token || parsed.generation !== lease.generation) return false;
@@ -711,7 +711,7 @@ export const releaseOwnerPreviewFeedbackLease = async lease => {
  * Atomically reserve a purge plan. `intentId` is local reconciliation state, not a server
  * idempotency key. An `unknown` phase must be checked against server state before release.
  */
-export const acquireOwnerPreviewPurgeBarrier = async ({ actorId, targets, intentId, planFingerprint } = {}) => {
+export const acquireOwnerPreviewPurgeBarrier = async ({ actorId, targets, intentId, planFingerprint }: any = {}) => {
   const normalizedTargets = normalizePurgeTargets(targets);
   if (!hasId(actorId) || !normalizedTargets || !isIntentId(intentId)
       || !isPlanFingerprint(planFingerprint)) return { acquired: false, reason: 'invalid-scope' };
@@ -728,7 +728,7 @@ export const acquireOwnerPreviewPurgeBarrier = async ({ actorId, targets, intent
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
   const request = store.getAll();
-  const outcome = await transactionResult(transaction, request, rows => {
+  const outcome: any = await transactionResult(transaction, request, (rows: any) => {
     const scan = scanCoordinationRecords(rows || [], actorId);
     if (!scan.complete) return { acquired: false, reason: 'invalid-coordination' };
     const archives = actorArchiveRows(rows || [], actorId);
@@ -751,24 +751,24 @@ export const acquireOwnerPreviewPurgeBarrier = async ({ actorId, targets, intent
   return outcome;
 };
 
-const scopeTargetsOverlap = (left, right) => {
-  const stableScope = value => value.startsWith('shared:') ? value.slice('shared:'.length) : value;
-  const leftBoards = new Set(left.boardScopes.map(stableScope));
-  const rightBoards = new Set(right.boardScopes.map(stableScope));
+const scopeTargetsOverlap = (left: any, right: any) => {
+  const stableScope = (value: any) => value.startsWith('shared:') ? value.slice('shared:'.length) : value;
+  const leftBoards = new Set<any>(left.boardScopes.map(stableScope));
+  const rightBoards = new Set<any>(right.boardScopes.map(stableScope));
   if ([...leftBoards].some(value => rightBoards.has(value))) return true;
-  if (left.roots.some(root => rightBoards.has(stableScope(root.boardScope)))
-      || right.roots.some(root => leftBoards.has(stableScope(root.boardScope)))) return true;
-  const rightByBoard = new Map();
+  if (left.roots.some((root: any) => rightBoards.has(stableScope(root.boardScope)))
+      || right.roots.some((root: any) => leftBoards.has(stableScope(root.boardScope)))) return true;
+  const rightByBoard = new Map<any, any>();
   for (const root of right.roots) {
     const boardScope = stableScope(root.boardScope);
-    if (!rightByBoard.has(boardScope)) rightByBoard.set(boardScope, new Set());
+    if (!rightByBoard.has(boardScope)) rightByBoard.set(boardScope, new Set<any>());
     rightByBoard.get(boardScope).add(root.itemId);
   }
-  return left.roots.some(root => rightByBoard.get(stableScope(root.boardScope))?.has(root.itemId));
+  return left.roots.some((root: any) => rightByBoard.get(stableScope(root.boardScope))?.has(root.itemId));
 };
 
 /** Advance a purge barrier through exact compare-and-swap phases. */
-export const updateOwnerPreviewPurgeBarrierPhase = async (barrier, phase) => {
+export const updateOwnerPreviewPurgeBarrierPhase = async (barrier: any, phase: any) => {
   if (!barrier || barrier.recordType !== COORDINATION_RECORD_TYPE
       || barrier.coordinationKind !== 'barrier' || !hasId(barrier.actorId)
       || !hasId(barrier.token) || !Number.isSafeInteger(barrier.generation)
@@ -778,7 +778,7 @@ export const updateOwnerPreviewPurgeBarrierPhase = async (barrier, phase) => {
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
   const request = store.get(barrier.id);
-  const updated = await transactionResult(transaction, request, current => {
+  const updated = await transactionResult(transaction, request, (current: any) => {
     const parsed = current && parseCoordinationRecord(current);
     if (!parsed || parsed.invalid || parsed.coordinationKind !== 'barrier'
         || parsed.actorId !== barrier.actorId || parsed.runtimeId !== barrier.runtimeId
@@ -798,7 +798,7 @@ export const updateOwnerPreviewPurgeBarrierPhase = async (barrier, phase) => {
 };
 
 /** Release only the exact purge barrier returned by acquisition. */
-export const releaseOwnerPreviewPurgeBarrier = async barrier => {
+export const releaseOwnerPreviewPurgeBarrier = async (barrier: any) => {
   if (!barrier || barrier.recordType !== COORDINATION_RECORD_TYPE || barrier.coordinationKind !== 'barrier'
       || !hasId(barrier.actorId) || !hasId(barrier.token) || !Number.isSafeInteger(barrier.generation)
       || barrier.generation < 1 || !isIntentId(barrier.intentId)
@@ -807,7 +807,7 @@ export const releaseOwnerPreviewPurgeBarrier = async barrier => {
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
   const request = store.get(barrier.id);
-  const deleted = await transactionResult(transaction, request, current => {
+  const deleted = await transactionResult(transaction, request, (current: any) => {
     const parsed = current && parseCoordinationRecord(current);
     if (!parsed || parsed.invalid || parsed.actorId !== barrier.actorId || parsed.runtimeId !== barrier.runtimeId
         || parsed.token !== barrier.token || parsed.generation !== barrier.generation
@@ -822,7 +822,7 @@ export const releaseOwnerPreviewPurgeBarrier = async barrier => {
 };
 
 /** Release a sent or unknown barrier only after checking the exact plan outcome on the server. */
-export const releaseOwnerPreviewPurgeBarrierAfterReconciliation = async (barrier, confirmation) => {
+export const releaseOwnerPreviewPurgeBarrierAfterReconciliation = async (barrier: any, confirmation: any) => {
   if (!barrier || barrier.recordType !== COORDINATION_RECORD_TYPE || barrier.coordinationKind !== 'barrier'
       || !hasId(barrier.actorId) || !hasId(barrier.token) || !Number.isSafeInteger(barrier.generation)
       || barrier.generation < 1 || !['sent', 'unknown'].includes(barrier.phase)
@@ -834,7 +834,7 @@ export const releaseOwnerPreviewPurgeBarrierAfterReconciliation = async (barrier
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
   const request = store.get(barrier.id);
-  const deleted = await transactionResult(transaction, request, current => {
+  const deleted = await transactionResult(transaction, request, (current: any) => {
     const parsed = current && parseCoordinationRecord(current);
     if (!parsed || parsed.invalid || parsed.coordinationKind !== 'barrier'
         || parsed.actorId !== barrier.actorId || parsed.runtimeId !== barrier.runtimeId
@@ -850,7 +850,7 @@ export const releaseOwnerPreviewPurgeBarrierAfterReconciliation = async (barrier
 };
 
 /** Save one exact Preview feedback record. A newer generation wins within this page runtime. */
-export const writeOwnerPreviewFeedbackArchive = async ({ actorId, rootId, boardId, kind, scopeId = null, threadId = null, messageId = null, raw }) => {
+export const writeOwnerPreviewFeedbackArchive = async ({ actorId, rootId, boardId, kind, scopeId = null, threadId = null, messageId = null, raw }: any) => {
   if (!validInput({ actorId, rootId, boardId, kind, scopeId, threadId, messageId, raw })) {
     throw new Error('The Preview feedback archive record is invalid.');
   }
@@ -864,7 +864,7 @@ export const writeOwnerPreviewFeedbackArchive = async ({ actorId, rootId, boardI
     const transaction = database.transaction(STORE_NAME, 'readwrite');
     const store = transaction.objectStore(STORE_NAME);
     const request = store.get(id);
-    return transactionResult(transaction, request, current => {
+    return transactionResult(transaction, request, (current: any) => {
       if (current && (current.id !== id || current.actorId !== actorId || current.runtimeId !== currentRuntimeId
           || !Number.isSafeInteger(current.generation) || typeof current.raw !== 'string'
           || inspectStoredRecord(current).invalid)) {
@@ -887,16 +887,16 @@ export const writeOwnerPreviewFeedbackArchive = async ({ actorId, rootId, boardI
   return saved;
 };
 
-const leaseMatchesArchiveInput = (lease, input) => lease.actorId === input.actorId
+const leaseMatchesArchiveInput = (lease: any, input: any) => lease.actorId === input.actorId
   && lease.rootId === input.rootId && lease.boardId === input.boardId && lease.kind === input.kind
   && JSON.stringify(lease.scopeId ?? null) === JSON.stringify(input.scopeId ?? null)
   && (input.kind !== 'edit' || lease.threadId === input.threadId && lease.messageId === input.messageId);
 
-const exactLeaseFromDatabase = async lease => {
+const exactLeaseFromDatabase = async (lease: any) => {
   const database = await openDatabase();
   const transaction = database.transaction(STORE_NAME, 'readonly');
   const current = await transactionResult(transaction,
-    transaction.objectStore(STORE_NAME).get(lease.id), value => value || null);
+    transaction.objectStore(STORE_NAME).get(lease.id), (value: any) => value || null);
   const parsed = current && parseCoordinationRecord(current);
   if (!parsed || parsed.invalid || parsed.coordinationKind !== 'lease'
       || parsed.actorId !== lease.actorId || parsed.runtimeId !== lease.runtimeId || parsed.token !== lease.token
@@ -905,7 +905,7 @@ const exactLeaseFromDatabase = async lease => {
 };
 
 /** Atomically save exact request data and advance its writer lease before dispatch. */
-export const writeExactOwnerPreviewFeedbackArchiveWithLease = async (input, lease) => {
+export const writeExactOwnerPreviewFeedbackArchiveWithLease = async (input: any, lease: any) => {
   if (!validInput(input) || !isSnapshotSequence(input.snapshotSequence)
       || !lease || lease.recordType !== COORDINATION_RECORD_TYPE
       || lease.coordinationKind !== 'lease' || !leaseMatchesArchiveInput(lease, input)) {
@@ -921,7 +921,7 @@ export const writeExactOwnerPreviewFeedbackArchiveWithLease = async (input, leas
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
   const request = store.getAll();
-  const result = await transactionResult(transaction, request, rows => {
+  const result: any = await transactionResult(transaction, request, (rows: any) => {
     const allRows = Array.isArray(rows) ? rows : [];
     const scan = scanCoordinationRecords(allRows, input.actorId);
     if (!scan.complete) throw new Error('Preview coordination storage is invalid and was left unchanged.');
@@ -947,7 +947,7 @@ export const writeExactOwnerPreviewFeedbackArchiveWithLease = async (input, leas
             : parseOwnerPreviewFeedbackRaw(input.raw, input.actorId, input.rootId, input.boardId,
               input.kind, input.scopeId);
           return Array.isArray(parsed.request?.operations)
-            ? parsed.request.operations.filter(operation => operation?.type === 'item.create').map(operation => operation.item?.id)
+            ? parsed.request.operations.filter((operation: any) => operation?.type === 'item.create').map((operation: any) => operation.item?.id)
             : [];
         })(), input.threadId) };
     if (scan.records.some(row => row.coordinationKind === 'barrier'
@@ -992,7 +992,7 @@ export const writeExactOwnerPreviewFeedbackArchiveWithLease = async (input, leas
     if (sameSnapshot && parsedLease.snapshotSequence === input.snapshotSequence) {
       return { record: archiveRecord, lease: parsedLease };
     }
-    const nextTargetIds = [...new Set([...parsedLease.targetIds, ...archiveScope.targetIds])].sort();
+    const nextTargetIds = [...new Set<any>([...parsedLease.targetIds!, ...archiveScope.targetIds!])].sort();
     const nextLease = { ...parsedLease, archiveId: archiveRecord.id,
       archiveGeneration: archiveRecord.generation, targetIds: nextTargetIds,
       snapshotSequence: input.snapshotSequence,
@@ -1009,7 +1009,7 @@ export const writeExactOwnerPreviewFeedbackArchiveWithLease = async (input, leas
 };
 
 /** Serialize background draft snapshots with exact lease-generation updates. */
-export const queueOwnerPreviewFeedbackArchiveWithLease = (input, lease) => {
+export const queueOwnerPreviewFeedbackArchiveWithLease = (input: any, lease: any) => {
   if (!lease || typeof lease.id !== 'string') return Promise.reject(new Error('The Preview feedback lease is invalid.'));
   return enqueueForRecord(`lease:${lease.id}`, async () => {
     const latest = latestLeaseById.get(lease.id);
@@ -1020,14 +1020,14 @@ export const queueOwnerPreviewFeedbackArchiveWithLease = (input, lease) => {
       throw new Error('The Preview feedback lease changed before the draft could be mirrored.');
     }
     return writeExactOwnerPreviewFeedbackArchiveWithLease(input, currentLease);
-  }).catch(error => {
+  }).catch((error: any) => {
     markMirrorFailed(input, error);
     throw error;
   });
 };
 
 /** Save a raw record and confirm that the committed archive still contains that exact text. */
-export const writeExactOwnerPreviewFeedbackArchive = async input => {
+export const writeExactOwnerPreviewFeedbackArchive = async (input: any) => {
   try {
     const record = await writeOwnerPreviewFeedbackArchive(input);
     if (record.invalid || record.raw !== input.raw) {
@@ -1036,27 +1036,27 @@ export const writeExactOwnerPreviewFeedbackArchive = async input => {
     clearMirrorFailure(input);
     dispatchArchiveChange(input.actorId);
     return record;
-  } catch (error) {
+  } catch (error: any) {
     markMirrorFailed(input, error);
     throw error;
   }
 };
 
 /** Mirror a draft update without changing its existing sessionStorage record. */
-export const queueOwnerPreviewFeedbackArchive = input => writeOwnerPreviewFeedbackArchive(input)
+export const queueOwnerPreviewFeedbackArchive = (input: any) => writeOwnerPreviewFeedbackArchive(input)
   .then(record => {
     if (record.invalid || record.raw !== input.raw) throw new Error('The Preview feedback archive did not keep the latest record.');
     clearMirrorFailure(input);
     dispatchArchiveChange(input.actorId);
     return record;
   })
-  .catch(error => {
+  .catch((error: any): any => {
     markMirrorFailed(input, error);
     return null;
   });
 
 /** List records for one account. Invalid matching records remain visible for safe recovery. */
-export const listOwnerPreviewFeedbackArchives = async actorId => {
+export const listOwnerPreviewFeedbackArchives = async (actorId: any) => {
   if (!hasId(actorId)) return [];
   if ([...failedMirrorKeys].some(key => {
     try { return JSON.parse(key)?.[0] === actorId; }
@@ -1065,7 +1065,7 @@ export const listOwnerPreviewFeedbackArchives = async actorId => {
   const database = await openDatabase();
   const transaction = database.transaction(STORE_NAME, 'readonly');
   const request = transaction.objectStore(STORE_NAME).getAll();
-  return transactionResult(transaction, request, records => (Array.isArray(records) ? records : [])
+  return transactionResult(transaction, request, (records: any) => (Array.isArray(records) ? records : [])
     .flatMap(record => {
       if (isCoordinationCandidate(record)) return [];
       const keyActor = archiveKeyActor(record);
@@ -1078,7 +1078,7 @@ export const listOwnerPreviewFeedbackArchives = async actorId => {
 };
 
 /** Delete only the exact archive record that the user or confirmed save resolved. */
-export const deleteOwnerPreviewFeedbackArchive = async record => {
+export const deleteOwnerPreviewFeedbackArchive = async (record: any) => {
   if (!record || typeof record.id !== 'string' || !hasId(record.actorId)
       || typeof record.runtimeId !== 'string' || !record.runtimeId
       || !Number.isSafeInteger(record.generation) || record.generation < 1
@@ -1088,7 +1088,7 @@ export const deleteOwnerPreviewFeedbackArchive = async record => {
     const transaction = database.transaction(STORE_NAME, 'readwrite');
     const store = transaction.objectStore(STORE_NAME);
     const request = store.getAll();
-    const deleted = await transactionResult(transaction, request, rows => {
+    const deleted = await transactionResult(transaction, request, (rows: any) => {
       const allRows = Array.isArray(rows) ? rows : [];
       const current = allRows.find(row => row.id === record.id);
       const coordination = scanCoordinationRecords(allRows, record.actorId);
@@ -1112,7 +1112,7 @@ export const deleteOwnerPreviewFeedbackArchive = async record => {
 /** Clear an exact coordinated request only after server acceptance and refresh confirmation. */
 export const clearAcknowledgedOwnerPreviewFeedback = async ({
   archive, lease, raw, snapshotSequence, confirmation
-} = {}) => {
+}: any = {}) => {
   if (!archive || archive.invalid || archive.archiveVersion !== ARCHIVE_RECORD_VERSION
       || typeof archive.id !== 'string' || archive.raw !== raw
       || !Number.isSafeInteger(archive.generation) || archive.generation < 1
@@ -1145,7 +1145,7 @@ export const clearAcknowledgedOwnerPreviewFeedback = async ({
   const request = store.getAll();
   let deleted;
   try {
-    deleted = await transactionResult(transaction, request, rows => {
+    deleted = await transactionResult(transaction, request, (rows: any) => {
       const allRows = Array.isArray(rows) ? rows : [];
       const coordination = scanCoordinationRecords(allRows, input.actorId);
       if (!coordination.complete) return false;
@@ -1174,7 +1174,7 @@ export const clearAcknowledgedOwnerPreviewFeedback = async ({
       store.delete(currentLease.id);
       return true;
     });
-  } catch (error) {
+  } catch (error: any) {
     markMirrorFailed(input, error);
     throw error;
   }
@@ -1191,7 +1191,7 @@ export const clearAcknowledgedOwnerPreviewFeedback = async ({
 /** Remove one exact unsent draft and its lease after an explicit user discard. */
 export const discardOwnerPreviewFeedbackDraft = async ({
   archive, lease, raw, snapshotSequence, confirmation
-} = {}) => {
+}: any = {}) => {
   if (!['discard-draft', 'discard-rejected-request'].includes(confirmation?.action) || !archive || archive.invalid
       || archive.archiveVersion !== ARCHIVE_RECORD_VERSION || archive.raw !== raw
       || !Number.isSafeInteger(archive.generation) || archive.generation < 1
@@ -1218,7 +1218,7 @@ export const discardOwnerPreviewFeedbackDraft = async ({
   const transaction = database.transaction(STORE_NAME, 'readwrite');
   const store = transaction.objectStore(STORE_NAME);
   const request = store.getAll();
-  const deleted = await transactionResult(transaction, request, rows => {
+  const deleted = await transactionResult(transaction, request, (rows: any) => {
     const allRows = Array.isArray(rows) ? rows : [];
     const coordination = scanCoordinationRecords(allRows, input.actorId);
     const archives = actorArchiveRows(allRows, input.actorId);

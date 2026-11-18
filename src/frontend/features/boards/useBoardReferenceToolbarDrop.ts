@@ -8,9 +8,9 @@ import { resolveDropSpec, toolRegistry, isSupportedUnsortedToolbarDrop } from '.
 import { isValidColorSwatchData } from '../../../shared/domain/colorSwatch';
 import { selectBoardAutoColor } from '../../../shared/domain/boardAutoColor';
 
-const cloneItems = items => structuredClone(items || []);
+const cloneItems = (items: any) => structuredClone(items || []);
 
-function canEditPayload(payload, boardId) {
+function canEditPayload(payload: any, boardId: any) {
   return Boolean(payload
     && payload.boardId === boardId
     && payload.sharedBoardId === boardId
@@ -21,13 +21,13 @@ function canEditPayload(payload, boardId) {
     && payload.containerMode === 'board');
 }
 
-function sourceCanSave(state) {
+function sourceCanSave(state: any) {
   return Boolean(state?.boardLoaded && state.loadedBoardKey === state.boardKey
     && ['owner', 'editor'].includes(state.accessRole)
     && !state.isReadOnly && !state.boardTrashed);
 }
 
-function currentReference(state, itemId, boardId, containerId = null) {
+function currentReference(state: any, itemId: any, boardId: any, containerId: any = null) {
   let item = null;
   let currentContainerId = null;
   for (const candidate of state?.allItems || []) {
@@ -36,7 +36,7 @@ function currentReference(state, itemId, boardId, containerId = null) {
       break;
     }
     if (candidate?.type === 'column') {
-      const nested = candidate.data?.cards?.find(card => card?.id === itemId);
+      const nested = candidate.data?.cards?.find((card: any) => card?.id === itemId);
       if (nested) {
         item = nested;
         currentContainerId = candidate.id;
@@ -48,20 +48,20 @@ function currentReference(state, itemId, boardId, containerId = null) {
     && getBoardReferenceId(item) === boardId);
 }
 
-function prependUnsorted(items, item) {
-  const firstUnsorted = items.findIndex(candidate => itemSection(candidate) === SECTION_UNSORTED);
+function prependUnsorted(items: any, item: any) {
+  const firstUnsorted = items.findIndex((candidate: any) => itemSection(candidate) === SECTION_UNSORTED);
   const index = firstUnsorted < 0 ? items.length : firstUnsorted;
   return [...items.slice(0, index), item, ...items.slice(index)];
 }
 
-export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, onNotice }) {
-  const permissionCacheRef = useRef(new Map());
+export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, onNotice }: any) {
+  const permissionCacheRef = useRef(new Map<any, any>());
 
   const clearPermissionCache = useCallback(() => {
     permissionCacheRef.current.clear();
   }, []);
 
-  const loadTarget = useCallback((boardId, { cached = false } = {}) => {
+  const loadTarget = useCallback((boardId: any, { cached = false }: any = {}) => {
     const actor = stateRef.current?.actorIdentity;
     const cacheKey = `${actor || ''}\u0000${boardId}`;
     if (cached) {
@@ -78,7 +78,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
     return request;
   }, [stateRef]);
 
-  const canDrop = useCallback(async ({ itemId, boardId, rawType, containerId = null }) => {
+  const canDrop = useCallback(async ({ itemId, boardId, rawType, containerId = null }: any) => {
     const source = stateRef.current;
     if (!sourceCanSave(source) || !isSupportedUnsortedToolbarDrop(rawType)
         || source.stableBoardId === boardId || !currentReference(source, itemId, boardId, containerId)) return false;
@@ -93,7 +93,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
     }
   }, [loadTarget, stateRef]);
 
-  const prepareDropTarget = useCallback(async ({ itemId, boardId, rawType, containerId = null }) => {
+  const prepareDropTarget = useCallback(async ({ itemId, boardId, rawType, containerId = null }: any) => {
     const source = stateRef.current;
     if (!sourceCanSave(source) || !isSupportedUnsortedToolbarDrop(rawType)
         || source.stableBoardId === boardId || !currentReference(source, itemId, boardId, containerId)) {
@@ -126,7 +126,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
         containerId,
         boardId
       };
-    } catch (error) {
+    } catch (error: any) {
       if (error?.status === 403 || error?.status === 404) return { status: 'ineligible' };
       const latest = stateRef.current;
       if (!sourceCanSave(latest) || latest.actorIdentity !== source.actorIdentity
@@ -136,12 +136,12 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
     }
   }, [loadTarget, onNotice, operationCoordinator, stateRef]);
 
-  const prepareDrop = useCallback(async input => (await prepareDropTarget(input)).status,
+  const prepareDrop = useCallback(async (input: any) => (await prepareDropTarget(input)).status,
     [prepareDropTarget]);
 
-  const prepareNavigation = useCallback(input => prepareDropTarget(input), [prepareDropTarget]);
+  const prepareNavigation = useCallback((input: any) => prepareDropTarget(input), [prepareDropTarget]);
 
-  const createOnBoard = useCallback(async ({ itemId, boardId, rawType, containerId = null, creationData = null }) => {
+  const createOnBoard = useCallback(async ({ itemId, boardId, rawType, containerId = null, creationData = null }: any) => {
     const source = stateRef.current;
     if (!sourceCanSave(source) || source.stableBoardId === boardId
         || !currentReference(source, itemId, boardId, containerId)) {
@@ -223,12 +223,12 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
       await operationCoordinator.flush();
       if (!isSourceCurrent()) return false;
       const saved = operationCoordinator.getBoard(targetKey);
-      const created = saved?.payload?.items?.find(candidate => candidate?.id === item.id);
+      const created = saved?.payload?.items?.find((candidate: any) => candidate?.id === item.id);
       if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending || created?.type !== spec.type) {
         throw new Error(operationCoordinator.error || 'The item was not saved to the target board.');
       }
       return true;
-    } catch (error) {
+    } catch (error: any) {
       if (isSourceCurrent()) onNotice?.(error?.message || 'The item could not be added to the target board.');
       return false;
     }

@@ -7,7 +7,7 @@ const args = process.argv.slice(2);
 const apply = args[0] === '--apply';
 const path = apply ? args[1] : args[0];
 if (!path?.startsWith('/') || args.length !== (apply ? 2 : 1)) {
-  console.error('Usage: bun scripts/upgrade-draw-search-documents.js [--apply] /absolute/path/to/milaboard.sqlite');
+  console.error('Usage: bun scripts/upgrade-draw-search-documents.ts [--apply] /absolute/path/to/milaboard.sqlite');
   process.exit(2);
 }
 
@@ -33,7 +33,7 @@ try {
       verifyIntegrity();
       db.exec('COMMIT;');
       console.log('Upgraded schema 20 to 21. Search will rebuild on startup.');
-    } catch (error) {
+    } catch (error: any) {
       db.exec('ROLLBACK;');
       throw error;
     }

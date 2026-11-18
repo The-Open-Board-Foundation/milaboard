@@ -2,16 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 
 const MAX_REVALIDATED_ITEMS = 1000;
-const emptySnapshot = (actorKey, status = 'idle') => ({
+const emptySnapshot = (actorKey: any, status = 'idle') => ({
   actorKey,
-  items: [],
+  items: [] as any,
   unreadCount: 0,
-  nextCursor: null,
-  nextOffset: null,
+  nextCursor: null as any,
+  nextOffset: null as any,
   paginationMode: 'cursor',
   paginationWarning: '',
   newCount: 0,
-  newActivityKeys: [],
+  newActivityKeys: [] as any,
   latestAvailable: false,
   notice: '',
   hasMore: false,
@@ -21,10 +21,10 @@ const emptySnapshot = (actorKey, status = 'idle') => ({
 });
 
 /** Load the signed-in user's notification inbox without carrying data between accounts. */
-export function useNotifications(actorKey) {
+export function useNotifications(actorKey: any) {
   const [snapshot, setSnapshot] = useState(() => emptySnapshot(actorKey));
   const actorRef = useRef(actorKey);
-  const requestRef = useRef(null);
+  const requestRef = useRef<any>(null);
   const requestSerialRef = useRef(0);
   const snapshotRef = useRef(snapshot);
 
@@ -74,7 +74,7 @@ export function useNotifications(actorKey) {
           error: ''
         };
       });
-    } catch (error) {
+    } catch (error: any) {
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return;
       setSnapshot(previous => {
         if (requestSerialRef.current !== serial || actorRef.current !== actorKey) return previous;
@@ -97,15 +97,15 @@ export function useNotifications(actorKey) {
       ? { ...previous, status: 'refreshing', error: '' }
       : previous);
     try {
-      const items = current.items.map(item => ({ id: item.id, type: item.type || 'board-change' }));
+      const items = current.items.map((item: any) => ({ id: item.id, type: item.type || 'board-change' }));
       const response = await api.post('/api/notifications/revalidate', { items }, { signal: controller.signal });
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return false;
-      const notificationKey = item => `${item.type || 'board-change'}:${item.id}`;
-      const byId = new Map((Array.isArray(response?.items) ? response.items : [])
-        .map(item => [notificationKey(item), item]));
-      const latestKeys = new Set(Array.isArray(response?.firstPageKeys) ? response.firstPageKeys : []);
-      const loadedKeys = new Set(current.items.map(notificationKey));
-      const updatedActivityKeys = current.items.filter(item => {
+      const notificationKey = (item: any) => `${item.type || 'board-change'}:${item.id}`;
+      const byId = new Map<any, any>((Array.isArray(response?.items) ? response.items : [])
+        .map((item: any) => [notificationKey(item), item]));
+      const latestKeys = new Set<any>(Array.isArray(response?.firstPageKeys) ? response.firstPageKeys : []);
+      const loadedKeys = new Set<any>(current.items.map(notificationKey));
+      const updatedActivityKeys = current.items.filter((item: any) => {
         if ((item.type || 'board-change') !== 'board-change') return false;
         const latest = byId.get(notificationKey(item));
         return latest && latestKeys.has(notificationKey(item))
@@ -114,18 +114,18 @@ export function useNotifications(actorKey) {
       setSnapshot(previous => {
         if (previous.actorKey !== actorKey || requestSerialRef.current !== serial || actorRef.current !== actorKey) return previous;
         const pendingNewKeys = Array.isArray(response?.firstPageKeys)
-          ? new Set([
-            ...previous.newActivityKeys.filter(key => byId.has(key)),
+          ? new Set<any>([
+            ...previous.newActivityKeys.filter((key: any) => byId.has(key)),
             ...[...latestKeys].filter(key => !loadedKeys.has(key)),
             ...updatedActivityKeys
           ])
-          : new Set(previous.newActivityKeys);
+          : new Set<any>(previous.newActivityKeys);
         const newCount = Array.isArray(response?.firstPageKeys)
           ? pendingNewKeys.size
           : Math.max(pendingNewKeys.size, Number.isFinite(response?.newCount) ? Math.max(0, response.newCount) : 0, updatedActivityKeys.length);
         return {
           ...previous,
-          items: current.items.map(item => byId.get(notificationKey(item))).filter(Boolean),
+          items: current.items.map((item: any) => byId.get(notificationKey(item))).filter(Boolean),
           unreadCount: Number.isFinite(response?.unreadCount) ? Math.max(0, response.unreadCount) : previous.unreadCount,
           newActivityKeys: [...pendingNewKeys],
           newCount,
@@ -135,7 +135,7 @@ export function useNotifications(actorKey) {
         };
       });
       return true;
-    } catch (error) {
+    } catch (error: any) {
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return false;
       setSnapshot(previous => previous.actorKey === actorKey
         && requestSerialRef.current === serial && actorRef.current === actorKey
@@ -168,8 +168,8 @@ export function useNotifications(actorKey) {
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return;
       setSnapshot(previous => {
         if (previous.actorKey !== actorKey || requestSerialRef.current !== serial || actorRef.current !== actorKey) return previous;
-        const notificationKey = item => `${item.type || 'board-change'}:${item.id}`;
-        const byId = new Map(previous.items.map(item => [notificationKey(item), item]));
+        const notificationKey = (item: any) => `${item.type || 'board-change'}:${item.id}`;
+        const byId = new Map<any, any>(previous.items.map((item: any) => [notificationKey(item), item]));
         for (const item of Array.isArray(response?.items) ? response.items : []) byId.set(notificationKey(item), item);
         const orderedItems = [...byId.values()];
         const shifted = orderedItems.length > MAX_REVALIDATED_ITEMS;
@@ -190,7 +190,7 @@ export function useNotifications(actorKey) {
           error: ''
         };
       });
-    } catch (error) {
+    } catch (error: any) {
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return;
       if (error?.status === 410) {
         void refresh('This notification page expired. Showing the latest notifications.');
@@ -205,10 +205,10 @@ export function useNotifications(actorKey) {
     }
   }, [actorKey, cancelRequest, refresh]);
 
-  const markRead = useCallback(async item => {
+  const markRead = useCallback(async (item: any) => {
     if (!actorKey || actorRef.current !== actorKey || !item?.id || !Number.isFinite(item.version)) return false;
     try {
-      const readItem = { id: item.id, version: item.version };
+      const readItem: any = { id: item.id, version: item.version };
       if (item.type === 'task-reminder' || item.type === 'task-assignment' || item.type === 'mention') readItem.type = item.type;
       await api.post('/api/notifications/read', { items: [readItem] });
       if (actorRef.current !== actorKey) return false;

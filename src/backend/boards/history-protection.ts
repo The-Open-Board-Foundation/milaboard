@@ -1,9 +1,9 @@
 import { assertEntityIdsNotRetiredById } from './entity-ids.repository';
 
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const fail = (message, status = 410) => { throw Object.assign(new Error(message), { status }); };
+const object = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const fail = (message: any, status = 410) => { throw Object.assign(new Error(message), { status }); };
 
-const collectItemIds = (items, ids, depth = 0) => {
+const collectItemIds = (items: any, ids: any, depth = 0) => {
   if (depth > 16 || !Array.isArray(items)) return;
   for (const item of items) {
     if (!object(item)) continue;
@@ -12,7 +12,7 @@ const collectItemIds = (items, ids, depth = 0) => {
   }
 };
 
-export const assertHistoryRevisionAvailable = (db, ownerUserId, boardId, revision) => {
+export const assertHistoryRevisionAvailable = (db: any, ownerUserId: any, boardId: any, revision: any) => {
   const board = db.query('SELECT history_floor FROM boards_v2 WHERE id = ? AND owner_user_id = ?')
     .get(boardId, ownerUserId);
   if (board && board.history_floor > 0 && (!Number.isSafeInteger(revision) || revision < board.history_floor)) {
@@ -20,14 +20,14 @@ export const assertHistoryRevisionAvailable = (db, ownerUserId, boardId, revisio
   }
 };
 
-const collectOperationEntityIds = (value, ids, depth = 0, seen = new Set()) => {
+const collectOperationEntityIds = (value: any, ids: any, depth = 0, seen = new Set<any>()) => {
   if (depth > 64 || value === null || typeof value !== 'object' || seen.has(value)) return;
   seen.add(value);
   if (Array.isArray(value)) {
     for (const child of value) collectOperationEntityIds(child, ids, depth + 1, seen);
     return;
   }
-  for (const [key, child] of Object.entries(value)) {
+  for (const [key, child] of Object.entries<any>(value)) {
     // A shortcut may still refer to a removed board. Its own ID remains valid.
     if (['id', 'itemId', 'boardId', 'toBoardId', 'trashItemId'].includes(key) && typeof child === 'string') ids.add(child);
     collectOperationEntityIds(child, ids, depth + 1, seen);
@@ -36,16 +36,16 @@ const collectOperationEntityIds = (value, ids, depth = 0, seen = new Set()) => {
 
 // Check every item and board ID that a saved mutation or inverse can put back
 // into the owner graph, including IDs found in saved trash snapshots.
-export const assertNoRetiredHistoryReferences = (db, ownerUserId, {
+export const assertNoRetiredHistoryReferences = (db: any, ownerUserId: any, {
   boards = [], items = {}, trashRecords = {}, structures = []
-} = {}) => {
-  const ids = new Set();
+}: any = {}) => {
+  const ids = new Set<any>();
   for (const boardId of boards) if (typeof boardId === 'string' && boardId) ids.add(boardId);
-  for (const [boardId, rows] of Object.entries(items)) {
+  for (const [boardId, rows] of Object.entries<any>(items)) {
     ids.add(boardId);
     collectItemIds(rows, ids);
   }
-  for (const [key, record] of Object.entries(trashRecords)) {
+  for (const [key, record] of Object.entries<any>(trashRecords)) {
     const [boardId, itemId] = key.split('\u0000');
     if (boardId) ids.add(boardId);
     if (itemId) ids.add(itemId);

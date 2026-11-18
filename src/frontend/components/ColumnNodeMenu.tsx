@@ -11,7 +11,7 @@ import {
 export default function ColumnNodeMenu({
   item, onCut, onCopy, onDuplicate, onDelete, onRename, onConvertColumn, onToggleLock,
   onSendToFront, onSendToBack, selectionHasUnsorted, canPaste, onPaste, canPasteStyles, onPasteStyles
-}) {
+}: any) {
   return (
     <div className="w-full">
       {canPaste && <ContextMenuRow onClick={onPaste}><span>Paste</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>V</Kbd></span></ContextMenuRow>}

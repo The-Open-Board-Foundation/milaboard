@@ -4,17 +4,16 @@ import { hasValidItemSection, itemSection } from '../../shared/domain/itemSectio
 import { MAX_BOARD_DATA_BYTES, MAX_ITEM_DATA_BYTES } from '../validation';
 import { containerMode, isColumnContainer, isContainerPlacement } from './container-mode';
 
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const asMap = (value) => value instanceof Map ? value : new Map(Object.entries(value || {}));
-const fail = (message) => {
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const asMap = (value: any) => value instanceof Map ? value : new Map<any, any>(Object.entries(value || {}));
+const fail = (message: any) => {
   const error = new Error(message);
-  /** @type {Error & { status?: number }} */
-  const typedError = error;
+  const typedError: any = error;
   typedError.status = 409;
   throw typedError;
 };
 
-const cardsOf = (item) => item.type === 'column' ? (item.data?.cards || []) : [];
+const cardsOf = (item: any) => item.type === 'column' ? (item.data?.cards || []) : [];
 
 /**
  * Validate the complete item graph for the affected account and derive board
@@ -23,20 +22,19 @@ const cardsOf = (item) => item.type === 'column' ? (item.data?.cards || []) : []
  * `boards` contains final board records keyed by id (or an object with id,
  * kind, parentBoardId, and title fields). The returned parent/title values can
  * be applied by the repository in the same transaction as item writes.
- * @param {{itemsByBoard?: Map<string, unknown[]>|Record<string, unknown[]>, boards?: Map<string, Record<string, unknown>>|Record<string, Record<string, unknown>>, shortcutTargets?: Set<string>, externalShortcutTargets?: Set<string>, unavailableShortcutTargets?: Set<string>, unavailableShortcutItemIds?: Set<string>, trashPlacements?: Map<string, {parentBoardId: string, title?: string, containerMode?: string}>|Record<string, {parentBoardId: string, title?: string, containerMode?: string}>}} [input]
  */
-export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new Map(), shortcutTargets = new Set(), externalShortcutTargets = new Set(), unavailableShortcutTargets = new Set(), unavailableShortcutItemIds = new Set(), trashPlacements = new Map() } = {}) => {
+export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boards = new Map<any, any>(), shortcutTargets = new Set<any>(), externalShortcutTargets = new Set<any>(), unavailableShortcutTargets = new Set<any>(), unavailableShortcutItemIds = new Set<any>(), trashPlacements = new Map<any, any>() }: {itemsByBoard?: Map<string, unknown[]>|Record<string, unknown[]>, boards?: Map<string, Record<string, unknown>>|Record<string, Record<string, unknown>>, shortcutTargets?: Set<string>, externalShortcutTargets?: Set<string>, unavailableShortcutTargets?: Set<string>, unavailableShortcutItemIds?: Set<string>, trashPlacements?: Map<string, {parentBoardId: string, title?: string, containerMode?: string}>|Record<string, {parentBoardId: string, title?: string, containerMode?: string}>} = {}) => {
   const itemSets = asMap(itemsByBoard);
   const boardRecords = asMap(boards);
   const trashAnchors = asMap(trashPlacements);
-  const knownBoards = new Set(boardRecords.keys());
-  const globalItems = new Map();
-  const topLevelByBoard = new Map();
-  const sectionByBoardItem = new Map();
-  const boardPlacements = new Map();
-  const derivedBoards = new Map();
-  const dataBytesByBoard = new Map();
-  const unavailableTargets = new Set(unavailableShortcutTargets);
+  const knownBoards = new Set<any>(boardRecords.keys());
+  const globalItems = new Map<any, any>();
+  const topLevelByBoard = new Map<any, any>();
+  const sectionByBoardItem = new Map<any, any>();
+  const boardPlacements = new Map<any, any>();
+  const derivedBoards = new Map<any, any>();
+  const dataBytesByBoard = new Map<any, any>();
+  const unavailableTargets = new Set<any>(unavailableShortcutTargets);
   for (const [id, board] of boardRecords) {
     if (!['board', 'column'].includes(containerMode(board)) || (board.kind === 'home' && isColumnContainer(board))) {
       fail(`Invalid container mode for ${id}.`);
@@ -50,7 +48,7 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
   for (const [boardId, rawItems] of itemSets) {
     if (!knownBoards.has(boardId)) fail(`Board ${boardId} was not found.`);
     if (!Array.isArray(rawItems)) fail(`Items for board ${boardId} must be an array.`);
-    const topLevel = new Set();
+    const topLevel = new Set<any>();
     topLevelByBoard.set(boardId, topLevel);
     for (const item of rawItems) {
       if (!isObject(item) || typeof item.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(item.id)) fail('Invalid board item.');
@@ -122,7 +120,7 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
     });
   }
 
-  const derivedTrashPlacements = new Map();
+  const derivedTrashPlacements = new Map<any, any>();
   for (const [id, anchor] of trashAnchors) {
     const board = boardRecords.get(id);
     if (!board) fail(`Trash anchor board ${id} was not found.`);
@@ -152,11 +150,11 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
     }
   }
 
-  const resolvedParents = new Set();
+  const resolvedParents = new Set<any>();
   for (const [id] of derivedBoards) {
     if (resolvedParents.has(id)) continue;
-    const path = [];
-    const pathSet = new Set();
+    const path: any[] = [];
+    const pathSet = new Set<any>();
     let currentId = id;
     while (currentId && !resolvedParents.has(currentId)) {
       if (pathSet.has(currentId)) fail(`Board move would create a cycle at ${id}.`);
@@ -185,7 +183,7 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
 
   return {
     boards: derivedBoards,
-    itemIds: new Set(globalItems.keys()),
+    itemIds: new Set<any>(globalItems.keys()),
     boardPlacements,
     trashPlacements: derivedTrashPlacements,
     topLevelByBoard

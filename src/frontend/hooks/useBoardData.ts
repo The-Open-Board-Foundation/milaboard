@@ -11,9 +11,9 @@ import {
   validateLiveDrawingSession
 } from '../../shared/domain/liveDrawing';
 
-const HOME_CRUMB = { id: 'home', title: 'Home', color: null, icon: 'home' };
-const coordinatorKey = (shared, id) => shared ? `shared:${id}` : id;
-const drawingBody = payload => {
+const HOME_CRUMB = { id: 'home', title: 'Home', color: null as any, icon: 'home' };
+const coordinatorKey = (shared: any, id: any) => shared ? `shared:${id}` : id;
+const drawingBody = (payload: any) => {
   if (!payload || typeof payload !== 'object') return null;
   const { connectionId, userId, name, ...body } = payload;
   return { connectionId, userId, name, body };
@@ -21,14 +21,14 @@ const drawingBody = payload => {
 
 // Owns the current board's server-backed state. Saves are serialized across
 // boards, so a slow, older snapshot can never overwrite a newer one.
-export function useBoardData({ boardId = 'home', enabled = true, authState, onUnauthorized, onBoardWillLoad, readOnly = false, shared = false, operationCoordinator }) {
+export function useBoardData({ boardId = 'home', enabled = true, authState, onUnauthorized, onBoardWillLoad, readOnly = false, shared = false, operationCoordinator }: any) {
   const currentBoardId = boardId || 'home';
   const [items, setItems] = useState([]);
   const [breadcrumbs, setBreadcrumbs] = useState([HOME_CRUMB]);
   const [breadcrumbDetached, setBreadcrumbDetached] = useState(false);
-  const [childCounts, setChildCounts] = useState({});
+  const [childCounts, setChildCounts] = useState<Record<string, any>>({});
   const [saveStatus, setSaveStatus] = useState('saved');
-  const [loadErrorState, setLoadErrorState] = useState(null);
+  const [loadErrorState, setLoadErrorState] = useState<any>(null);
   const [loadGeneration, setLoadGeneration] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
   const [accessRole, setAccessRole] = useState(shared ? null : 'owner');
@@ -36,8 +36,8 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const [trashed, setTrashed] = useState(false);
   const [loadedIdentity, setLoadedIdentity] = useState(null);
   const [realtimeAttempt, setRealtimeAttempt] = useState(0);
-  const [presence, setPresence] = useState({});
-  const [liveDrawings, setLiveDrawings] = useState({});
+  const [presence, setPresence] = useState<Record<string, any>>({});
+  const [liveDrawings, setLiveDrawings] = useState<Record<string, any>>({});
   const [liveDrawingReady, setLiveDrawingReady] = useState(false);
   const [liveDrawingErrorRevision, setLiveDrawingErrorRevision] = useState(0);
 
@@ -49,18 +49,18 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const serverReadOnlyRef = useRef(false);
   const trashedRef = useRef(false);
   const loadedIdentityRef = useRef(null);
-  const loadedPayloadRef = useRef(null);
+  const loadedPayloadRef = useRef<any>(null);
   const loadGenerationRef = useRef(0);
-  const activeLoadScopeRef = useRef(null);
-  const loadAbortRef = useRef(null);
-  const realtimeRef = useRef(null);
+  const activeLoadScopeRef = useRef<any>(null);
+  const loadAbortRef = useRef<any>(null);
+  const realtimeRef = useRef<any>(null);
   const realtimeRevisionRef = useRef(0);
-  const presenceQueueRef = useRef(null);
-  const presenceTimerRef = useRef(null);
+  const presenceQueueRef = useRef<any>(null);
+  const presenceTimerRef = useRef<any>(null);
   const selfConnectionIdRef = useRef(null);
-  const reconnectTimerRef = useRef(null);
+  const reconnectTimerRef = useRef<any>(null);
   const presenceSentAtRef = useRef(0);
-  const liveDrawingSnapshotsRef = useRef(new Map());
+  const liveDrawingSnapshotsRef = useRef(new Map<any, any>());
   const liveDrawingErrorAtRef = useRef(0);
   const localChangeVersionRef = useRef(0);
   const coordinatorRef = useRef(operationCoordinator);
@@ -81,7 +81,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     setLoadGeneration(next);
     return next;
   }, []);
-  const reportLoadError = useCallback((message, generation = loadGenerationRef.current, scope = activeLoadScope) => {
+  const reportLoadError = useCallback((message: any, generation = loadGenerationRef.current, scope = activeLoadScope) => {
     setLoadErrorState({ message, generation, scope });
   }, [activeLoadScope]);
   const loadErrorIsCurrent = Boolean(enabled && loadErrorState
@@ -123,7 +123,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       && !readOnly && !serverReadOnlyRef.current
       && (accessRoleRef.current === 'editor' || accessRoleRef.current === 'owner');
   }, [readOnly, shared]);
-  const updateAccess = useCallback((role, metadata = {}) => {
+  const updateAccess = useCallback((role: any, metadata: Record<string, any> = {}) => {
     accessRoleRef.current = role;
     setAccessRole(role);
     if (metadata.readOnly !== undefined) {
@@ -193,7 +193,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   useEffect(() => {
     const coordinator = coordinatorRef.current;
     if (!enabled || !coordinator?.subscribe) return undefined;
-    return coordinator.subscribe((event) => {
+    return coordinator.subscribe((event: any) => {
       if (!enabledRef.current) return;
       if (event?.boardId && event.boardId !== currentBoardIdRef.current) return;
       const key = coordinatorKey(shared, currentBoardIdRef.current);
@@ -247,7 +247,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       setLiveDrawingReady(true);
       invalidateWorkspaceSearch();
     };
-    const setRole = (role, metadata = {}) => {
+    const setRole = (role: any, metadata: Record<string, any> = {}) => {
       updateAccess(role, metadata);
       coordinator?.setBoardAccess(boardKey, role, metadata);
     };
@@ -267,7 +267,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       liveDrawingSnapshotsRef.current.clear();
       reportLoadError('This board is no longer available.');
     };
-    socket.onmessage = ({ data }) => {
+    socket.onmessage = ({ data }: any) => {
       if (!isCurrent()) return;
       let message;
       try { message = JSON.parse(data); } catch { return; }
@@ -295,7 +295,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
         } else if (revision < realtimeRevisionRef.current) return;
         realtimeRevisionRef.current = revision;
         setRole(message.payload.accessRole || (shared ? null : 'owner'), message.payload);
-        coordinator?.applyRemotePayload(boardKey, message.payload).catch(error => {
+        coordinator?.applyRemotePayload(boardKey, message.payload).catch((error: any) => {
           if (isCurrent()) reportLoadError(error.message || 'Live update failed. Refresh the board.');
         });
         return;
@@ -308,16 +308,16 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       if (message.type === 'presence.roster') {
         selfConnectionIdRef.current = message.selfConnectionId;
         setPresence(Object.fromEntries((message.users || [])
-          .filter(entry => entry.connectionId !== message.selfConnectionId)
-          .map(entry => [entry.connectionId, { ...entry, ...entry.payload }])));
+          .filter((entry: any) => entry.connectionId !== message.selfConnectionId)
+          .map((entry: any) => [entry.connectionId, { ...entry, ...entry.payload }])));
       } else if (message.type === 'presence.leave') {
         liveDrawingSnapshotsRef.current.forEach((snapshot, key) => {
           if (snapshot.connectionId === message.connectionId) liveDrawingSnapshotsRef.current.delete(key);
         });
         setPresence(current => {
-          const next = { ...current }; delete next[message.connectionId]; return next;
+          const next: Record<string, any> = { ...current }; delete next[message.connectionId]; return next;
         });
-        setLiveDrawings(current => { const next = { ...current }; delete next[message.connectionId]; return next; });
+        setLiveDrawings(current => { const next: Record<string, any> = { ...current }; delete next[message.connectionId]; return next; });
       } else if (message.type === 'presence.join' || message.type === 'presence.update') {
         const id = message.connectionId;
         if (id && id !== selfConnectionIdRef.current) setPresence(current => ({
@@ -374,13 +374,13 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
           const pending = liveDrawingSnapshotsRef.current.get(key);
           if (!pending || validateLiveDrawingSnapshotCommit(body)
             || body.sessionId !== pending.sessionId || body.snapshotId !== pending.snapshotId
-            || pending.received !== pending.byteLength || pending.chunks.some(chunk => !chunk)) {
+            || pending.received !== pending.byteLength || pending.chunks.some((chunk: any) => !chunk)) {
             liveDrawingSnapshotsRef.current.delete(key);
             return;
           }
           const bytes = new Uint8Array(pending.byteLength);
           let offset = 0;
-          pending.chunks.forEach(chunk => { bytes.set(chunk, offset); offset += chunk.byteLength; });
+          pending.chunks.forEach((chunk: any) => { bytes.set(chunk, offset); offset += chunk.byteLength; });
           try {
             const snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
             if (validateLiveDrawingSnapshot(snapshot) || snapshot.editedDrawingId !== pending.targetItemId) return;
@@ -403,8 +403,8 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
             if (!draft || draft.sessionId !== body.sessionId || body.sequence !== draft.sequence + 1) return current;
             return { ...current, [connectionId]: {
               ...draft, sequence: body.sequence,
-              paths: draft.paths.some(path => path.id === body.path.id)
-                ? draft.paths.map(path => path.id === body.path.id ? body.path : path)
+              paths: draft.paths.some((path: any) => path.id === body.path.id)
+                ? draft.paths.map((path: any) => path.id === body.path.id ? body.path : path)
                 : [...draft.paths, body.path]
             } };
           });
@@ -414,14 +414,14 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
             const draft = current[connectionId];
             if (!draft || draft.sessionId !== body.sessionId || body.sequence !== draft.sequence + 1) return current;
             return { ...current, [connectionId]: {
-              ...draft, sequence: body.sequence, paths: draft.paths.filter(path => path.id !== body.pathId)
+              ...draft, sequence: body.sequence, paths: draft.paths.filter((path: any) => path.id !== body.pathId)
             } };
           });
         } else if (message.type === 'drawing.end') {
           if (validateLiveDrawingSession(body)) return;
           setLiveDrawings(current => {
             if (current[connectionId]?.sessionId !== body.sessionId) return current;
-            const next = { ...current }; delete next[connectionId]; return next;
+            const next: Record<string, any> = { ...current }; delete next[connectionId]; return next;
           });
           liveDrawingSnapshotsRef.current.forEach((snapshot, oldKey) => {
             if (snapshot.connectionId === connectionId && snapshot.sessionId === body.sessionId) liveDrawingSnapshotsRef.current.delete(oldKey);
@@ -443,7 +443,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       // endless reconnect loop with editing controls still enabled.
       try {
         await api.get(`/api/${shared ? 'shared-boards' : 'boards'}/${encodeURIComponent(currentBoardId)}`);
-      } catch (error) {
+      } catch (error: any) {
         if (!isCurrent()) return;
         if ([401, 403, 404].includes(error.status)) {
           revoke();
@@ -469,7 +469,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     };
   }, [actorKey, authState, currentBoardId, enabled, isLoaded, loadedIdentity, operationCoordinator, onUnauthorized, readOnly, realtimeAttempt, reportLoadError, shared, updateAccess]);
 
-  const sendPresence = useCallback((payload) => {
+  const sendPresence = useCallback((payload: any) => {
     if (!enabledRef.current || realtimeRef.current?.readyState !== WebSocket.OPEN) return;
     presenceQueueRef.current = { ...presenceQueueRef.current, ...payload };
     if (presenceTimerRef.current !== null) return;
@@ -483,8 +483,8 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       }
     }, Math.max(0, 110 - (Date.now() - presenceSentAtRef.current)));
   }, []);
-  const sendLiveDrawing = useCallback((type, payload) => {
-    const socket = realtimeRef.current;
+  const sendLiveDrawing = useCallback((type: any, payload: any) => {
+    const socket: any = realtimeRef.current;
     if (!enabledRef.current || socket?.readyState !== WebSocket.OPEN || typeof type !== 'string'
       || !type.startsWith('drawing.')) return false;
     try {
@@ -493,7 +493,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     } catch { return false; }
   }, []);
 
-  const loadBoard = useCallback(async (boardId) => {
+  const loadBoard = useCallback(async (boardId: any) => {
     if (!enabledRef.current) return;
     hasLoadedBoardRef.current = false;
     canEditRef.current = false;
@@ -538,7 +538,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       loadedIdentityRef.current = key;
       setIsLoaded(true);
       syncCanEditRef();
-    } catch (error) {
+    } catch (error: any) {
       if (controller.signal.aborted || !enabledRef.current || generation !== loadGenerationRef.current) return;
       if (error instanceof ApiError && error.status === 401) {
         onUnauthorized?.();
@@ -572,7 +572,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     return () => loadAbortRef.current?.abort();
   }, [currentBoardId, enabled, loadBoard, authState]);
 
-  const coordinatedSetItems = useCallback((updater) => {
+  const coordinatedSetItems = useCallback((updater: any) => {
     if (!enabledRef.current || !canEditRef.current || !hasLoadedBoardRef.current
         || coordinatorRef.current?.contentLocked
         || loadedIdentityRef.current !== coordinatorKey(shared, currentBoardIdRef.current)) return false;
@@ -585,7 +585,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     return true;
   }, [shared]);
 
-  const restoreInteractionItems = useCallback((boardKey, token) => {
+  const restoreInteractionItems = useCallback((boardKey: any, token: any) => {
     if (!boardKey) return false;
     const coordinator = operationCoordinator;
     const result = coordinator?.restoreInteractionItems?.(boardKey, token, coordinatorActorIdentity);
@@ -600,7 +600,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     return true;
   }, [coordinatorActorIdentity, operationCoordinator, shared]);
 
-  const extendInteractionRollbackItems = useCallback((boardKey, token, itemIds) => {
+  const extendInteractionRollbackItems = useCallback((boardKey: any, token: any, itemIds: any) => {
     if (!enabledRef.current || !hasLoadedBoardRef.current || !boardKey
         || loadedIdentityRef.current !== boardKey) return false;
     return coordinatorRef.current?.extendInteractionRollbackItems?.(boardKey, token, coordinatorActorIdentity, itemIds) === true;
@@ -631,7 +631,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     let payload;
     try {
       payload = await api.get(endpoint);
-    } catch (error) {
+    } catch (error: any) {
       if (!enabledRef.current) throw new Error('The board is not active. Try again.', { cause: error });
       if (generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinatorAtEntry) {
         throw new Error('The board changed while it was refreshing. Try again.', { cause: error });

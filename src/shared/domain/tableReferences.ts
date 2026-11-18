@@ -4,10 +4,10 @@ const MAX_EXCEL_ROWS = 1_048_576;
 const MAX_EXCEL_COLUMNS = 16_384;
 const IDENTIFIER_CHAR = /[A-Za-z0-9_.]/;
 
-const isLetter = value => value !== undefined && /[A-Za-z]/.test(value);
-const isDigit = value => value !== undefined && /[0-9]/.test(value);
+const isLetter = (value: any) => value !== undefined && /[A-Za-z]/.test(value);
+const isDigit = (value: any) => value !== undefined && /[0-9]/.test(value);
 
-function columnNumber(letters) {
+function columnNumber(letters: any) {
   let result = 0;
   for (const character of letters.toUpperCase()) {
     result = result * 26 + character.charCodeAt(0) - 64;
@@ -16,7 +16,7 @@ function columnNumber(letters) {
   return result > 0 ? result : null;
 }
 
-function columnLetters(number) {
+function columnLetters(number: any) {
   let value = number;
   let result = '';
   while (value > 0) {
@@ -27,7 +27,7 @@ function columnLetters(number) {
   return result;
 }
 
-function parseEndpoint(source, start) {
+function parseEndpoint(source: any, start: any) {
   let index = start;
   let columnAbsolute = false;
   let rowAbsolute = false;
@@ -65,7 +65,7 @@ function parseEndpoint(source, start) {
   return { kind: 'row', row, rowAbsolute, end: index };
 }
 
-function renderEndpoint(endpoint) {
+function renderEndpoint(endpoint: any) {
   const columnPrefix = endpoint.columnAbsolute ? '$' : '';
   const rowPrefix = endpoint.rowAbsolute ? '$' : '';
   if (endpoint.kind === 'column') return `${columnPrefix}${columnLetters(endpoint.column)}`;
@@ -73,17 +73,17 @@ function renderEndpoint(endpoint) {
   return `${columnPrefix}${columnLetters(endpoint.column)}${rowPrefix}${endpoint.row}`;
 }
 
-function hasTokenBoundary(source, start, end) {
+function hasTokenBoundary(source: any, start: any, end: any) {
   const before = start > 0 ? source[start - 1] : '';
   const after = source[end] || '';
   return !IDENTIFIER_CHAR.test(before) && before !== '!' && !IDENTIFIER_CHAR.test(after) && after !== '!' && after !== '(';
 }
 
-function endpointRange(source, first, second) {
+function endpointRange(source: any, first: any, second: any) {
   return first && second && first.kind === second.kind;
 }
 
-function malformedRangeEnd(source, start) {
+function malformedRangeEnd(source: any, start: any) {
   const rest = source.slice(start);
   const patterns = [
     /^\$?[A-Za-z]{1,5}\$?[0-9]+:\$?[A-Za-z]{1,5}\$?[0-9]+/,
@@ -97,7 +97,7 @@ function malformedRangeEnd(source, start) {
   return null;
 }
 
-function shiftedEndpoint(endpoint, rowDelta, colDelta) {
+function shiftedEndpoint(endpoint: any, rowDelta: any, colDelta: any) {
   const next = { ...endpoint };
   if (endpoint.kind === 'cell' || endpoint.kind === 'column') {
     if (!endpoint.columnAbsolute) next.column += colDelta;
@@ -110,7 +110,7 @@ function shiftedEndpoint(endpoint, rowDelta, colDelta) {
   return next;
 }
 
-function adjustedScalar(endpoint, axis, index, count, operation) {
+function adjustedScalar(endpoint: any, axis: any, index: any, count: any, operation: any) {
   const field = axis === 'row' ? 'row' : 'column';
   if (endpoint[field] === undefined) return endpoint;
   const position = endpoint[field] - 1;
@@ -124,12 +124,12 @@ function adjustedScalar(endpoint, axis, index, count, operation) {
   return endpointWithinBounds(next) ? next : null;
 }
 
-function endpointWithinBounds(endpoint) {
+function endpointWithinBounds(endpoint: any) {
   return (endpoint.column === undefined || endpoint.column >= 1 && endpoint.column <= MAX_EXCEL_COLUMNS)
     && (endpoint.row === undefined || endpoint.row >= 1 && endpoint.row <= MAX_EXCEL_ROWS);
 }
 
-function adjustedRange(first, second, axis, index, count, operation) {
+function adjustedRange(first: any, second: any, axis: any, index: any, count: any, operation: any) {
   const field = axis === 'row' ? 'row' : 'column';
   if (first[field] === undefined || second[field] === undefined) return [first, second];
   const reverse = first[field] > second[field];
@@ -171,7 +171,7 @@ function adjustedRange(first, second, axis, index, count, operation) {
   return result.every(endpointWithinBounds) ? result : null;
 }
 
-function skipQuoted(source, start, quote, doubledQuote) {
+function skipQuoted(source: any, start: any, quote: any, doubledQuote: any) {
   let index = start + 1;
   while (index < source.length) {
     if (source[index] === quote) {
@@ -186,7 +186,7 @@ function skipQuoted(source, start, quote, doubledQuote) {
   return source.length;
 }
 
-function formulaExpressionLength(formula) {
+function formulaExpressionLength(formula: any) {
   return formula.startsWith('=') ? formula.length - 1 : formula.length;
 }
 
@@ -195,7 +195,7 @@ function formulaExpressionLength(formula) {
  * non-formulas, and unsupported sheet-qualified references are returned unchanged.
  * There is no formula evaluation. Invalid translated references become `#REF!`.
  */
-function transformFormula(formula, transform) {
+function transformFormula(formula: any, transform: any) {
   if (typeof formula !== 'string' || !formula.startsWith('=')
       || formulaExpressionLength(formula) > MAX_TABLE_FORMULA_LENGTH) return formula;
   let output = '';
@@ -306,10 +306,9 @@ function transformFormula(formula, transform) {
 }
 
 /** Copy a formula while moving only relative A1 reference dimensions. */
-/** @param {string} formula @param {{rowDelta?: number, colDelta?: number}} [options] */
-export function shiftFormulaReferences(formula, { rowDelta = 0, colDelta = 0 } = {}) {
+export function shiftFormulaReferences(formula: string, { rowDelta = 0, colDelta = 0 }: any = {}) {
   if (!Number.isSafeInteger(rowDelta) || !Number.isSafeInteger(colDelta)) return formula;
-  return transformFormula(formula, (first, second) => {
+  return transformFormula(formula, (first: any, second: any) => {
     const nextFirst = shiftedEndpoint(first, rowDelta, colDelta);
     if (!nextFirst) return null;
     if (!second) return [nextFirst];
@@ -322,14 +321,13 @@ export function shiftFormulaReferences(formula, { rowDelta = 0, colDelta = 0 } =
  * Adjust formula references after a structural row or column insertion/deletion.
  * `index` is zero-based. Absolute anchors move with structural edits.
  */
-/** @param {string} formula @param {{axis?: 'row'|'column', index?: number, count?: number, operation?: 'insert'|'delete'}} [options] */
-export function adjustFormulaReferences(formula, { axis, index, count, operation } = {}) {
+export function adjustFormulaReferences(formula: string, { axis, index, count, operation }: any = {}) {
   if (!['row', 'column'].includes(axis)
       || !Number.isSafeInteger(index) || index < 0
       || !Number.isSafeInteger(count) || count < 1
       || !['insert', 'delete'].includes(operation)) return formula;
 
-  return transformFormula(formula, (first, second) => {
+  return transformFormula(formula, (first: any, second: any) => {
     if (!second) {
       const next = adjustedScalar(first, axis, index, count, operation);
       return next ? [next] : null;

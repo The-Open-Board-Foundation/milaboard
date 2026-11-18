@@ -1,8 +1,8 @@
 import { collectItemMentionOccurrences } from '../../../shared/domain/mentionOccurrences';
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-export const isValidMentionCloneId = value => typeof value === 'string' && /^[0-9A-Za-z_-]{1,128}$/.test(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const isValidMentionCloneId = (value: any) => typeof value === 'string' && /^[0-9A-Za-z_-]{1,128}$/.test(value);
 
-export const isValidMentionCloneSource = (value, ownerUserId) => isObject(value)
+export const isValidMentionCloneSource = (value: any, ownerUserId?: any) => isObject(value)
   && Object.keys(value).every(key => ['boardId', 'itemId', 'containerId', 'ownerUserId', 'revision', 'contextMap'].includes(key))
   && ['boardId', 'itemId', 'ownerUserId', 'revision', 'contextMap'].every(key => Object.hasOwn(value, key))
   && isValidMentionCloneId(value.boardId)
@@ -11,7 +11,7 @@ export const isValidMentionCloneSource = (value, ownerUserId) => isObject(value)
   && isValidMentionCloneId(value.ownerUserId)
   && Number.isSafeInteger(value.revision) && value.revision >= 0
   && Array.isArray(value.contextMap) && value.contextMap.length <= 5000
-  && value.contextMap.every(entry => isObject(entry)
+  && value.contextMap.every((entry: any) => isObject(entry)
     && Object.keys(entry).length === 7
     && Object.keys(entry).every(key => ['contextType', 'sourceId', 'targetId', 'sourceThreadId', 'targetThreadId', 'sourceTaskId', 'targetTaskId'].includes(key))
     && ['item', 'task', 'comment'].includes(entry.contextType)
@@ -22,28 +22,28 @@ export const isValidMentionCloneSource = (value, ownerUserId) => isObject(value)
     && (entry.targetTaskId === null || isValidMentionCloneId(entry.targetTaskId)))
   && (ownerUserId === undefined || value.ownerUserId === ownerUserId);
 
-export const pruneMentionCloneSources = (sources, desiredItems, baselineItems) => {
+export const pruneMentionCloneSources = (sources: any, desiredItems: any, baselineItems: any) => {
   const desired = collectMentionCloneIds(desiredItems);
   const baseline = collectMentionCloneIds(baselineItems);
   const next = Object.create(null);
-  for (const [itemId, source] of Object.entries(sources || {})) {
+  for (const [itemId, source] of Object.entries<any>(sources || {})) {
     if (desired.has(itemId) && !baseline.has(itemId)) next[itemId] = source;
   }
   return next;
 };
 
-export const sameMentionCloneSource = (left, right) => left?.boardId === right?.boardId
+export const sameMentionCloneSource = (left: any, right: any) => left?.boardId === right?.boardId
   && left?.itemId === right?.itemId && left?.containerId === right?.containerId
   && left?.ownerUserId === right?.ownerUserId && left?.revision === right?.revision
   && JSON.stringify(left?.contextMap) === JSON.stringify(right?.contextMap);
 
-export const hasMentionOccurrencesInCloneTree = item => collectItemMentionOccurrences(item).length > 0
+export const hasMentionOccurrencesInCloneTree = (item: any) => collectItemMentionOccurrences(item).length > 0
   || (item?.type === 'column' && Array.isArray(item.data?.cards)
     && item.data.cards.some(hasMentionOccurrencesInCloneTree));
 
-export const pairMentionCloneItems = (sources, copies, sourceContainerId = null) => {
-  const pairs = [];
-  (sources || []).forEach((source, index) => {
+export const pairMentionCloneItems = (sources: any, copies: any, sourceContainerId: any = null) => {
+  const pairs: any[] = [];
+  (sources || []).forEach((source: any, index: any) => {
     const copy = copies?.[index];
     if (!source || !copy || source.type !== copy.type) return;
     pairs.push([source, copy, sourceContainerId]);
@@ -54,8 +54,8 @@ export const pairMentionCloneItems = (sources, copies, sourceContainerId = null)
   return pairs;
 };
 
-export const collectMentionCloneIds = items => {
-  const ids = new Set();
+export const collectMentionCloneIds = (items: any) => {
+  const ids = new Set<any>();
   for (const item of Array.isArray(items) ? items : []) {
     if (isValidMentionCloneId(item?.id) && hasMentionOccurrencesInCloneTree(item)) ids.add(item.id);
   }

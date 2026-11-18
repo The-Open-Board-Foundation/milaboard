@@ -6,12 +6,13 @@
     "target": "ES2022",
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "noEmit": true,
-    "strict": false,
+    "strict": true,
+    "noImplicitOverride": false,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "types": ["bun"]
   },
-  "include": ["src", "scripts", "vite.config.ts"]
+  "include": ["src", "scripts", "vite.config.ts", "eslint.config.ts", "tailwind.config.ts"]
 }

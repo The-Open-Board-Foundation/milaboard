@@ -1,9 +1,9 @@
 const EPSILON = 1e-9;
-const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-const pointAt = (start, control, end, t) => mix(mix(start, control, t), mix(control, end, t), t);
-const contains = (rect, p) => rect && p.x >= rect.left && p.x <= rect.right && p.y >= rect.top && p.y <= rect.bottom;
+const mix = (a: any, b: any, t: any) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+const pointAt = (start: any, control: any, end: any, t: any) => mix(mix(start, control, t), mix(control, end, t), t);
+const contains = (rect: any, p: any) => rect && p.x >= rect.left && p.x <= rect.right && p.y >= rect.top && p.y <= rect.bottom;
 
-function roots(a, b, c) {
+function roots(a: any, b: any, c: any) {
   if (Math.abs(a) < EPSILON) return Math.abs(b) < EPSILON ? [] : [-c / b];
   const discriminant = b * b - 4 * a * c;
   if (discriminant < -EPSILON) return [];
@@ -12,9 +12,9 @@ function roots(a, b, c) {
 }
 
 // Find all crossings of an axis-aligned rectangle by the full quadratic curve.
-function intersections(start, control, end, rect) {
+function intersections(start: any, control: any, end: any, rect: any) {
   if (!rect) return [];
-  const result = [];
+  const result: any[] = [];
   for (const [axis, value, otherAxis, min, max] of [
     ['x', rect.left, 'y', rect.top, rect.bottom], ['x', rect.right, 'y', rect.top, rect.bottom],
     ['y', rect.top, 'x', rect.left, rect.right], ['y', rect.bottom, 'x', rect.left, rect.right]
@@ -23,20 +23,20 @@ function intersections(start, control, end, rect) {
     const b = 2 * (control[axis] - start[axis]);
     for (const t of roots(a, b, start[axis] - value)) {
       if (t < -EPSILON || t > 1 + EPSILON) continue;
-      const position = pointAt(start, control, end, Math.max(0, Math.min(1, t)))[otherAxis];
+      const position = (pointAt(start, control, end, Math.max(0, Math.min(1, t))) as any)[otherAxis];
       if (position >= min - EPSILON && position <= max + EPSILON) result.push(Math.max(0, Math.min(1, t)));
     }
   }
   return result;
 }
 
-export const lineTargetRect = (item, size, margin = 1) => item && size ? {
+export const lineTargetRect = (item: any, size: any, margin = 1) => item && size ? {
   left: item.x - margin, right: item.x + size.width + margin,
   top: item.y - margin, bottom: item.y + size.height + margin
 } : null;
 
 /** Return the visible section of a curve without changing its shape. */
-export function getVisibleLineGeometry({ start, end, offset = { x: 0, y: 0 }, lineControl = null, startRect = null, endRect = null, minLength = 0 }) {
+export function getVisibleLineGeometry({ start, end, offset = { x: 0, y: 0 }, lineControl = null, startRect = null, endRect = null, minLength = 0 }: any) {
   const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
   const control = lineControl ? { x: 2 * lineControl.x - midpoint.x, y: 2 * lineControl.y - midpoint.y }
     : { x: midpoint.x + (offset.x || 0), y: midpoint.y + (offset.y || 0) };
@@ -57,7 +57,7 @@ export function getVisibleLineGeometry({ start, end, offset = { x: 0, y: 0 }, li
   const handleInside = contains(startRect, handle) || contains(endRect, handle);
   if (handleInside && (contains(startRect, visibleEnd) || contains(endRect, visibleStart))) return null;
   if (startRect || endRect) {
-    const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const distance = (a: any, b: any) => Math.hypot(a.x - b.x, a.y - b.y);
     const max = Math.max(distance(visibleStart, visibleEnd), handleInside ? 0 : distance(visibleStart, handle), handleInside ? 0 : distance(visibleEnd, handle));
     if (max < minLength) return null;
   }

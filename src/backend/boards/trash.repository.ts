@@ -1,12 +1,12 @@
-export const listActiveOwnerTrash = (db, ownerUserId) => db.query(`
+export const listActiveOwnerTrash = (db: any, ownerUserId: any) => db.query(`
   SELECT t.* FROM item_tombstones t
   JOIN boards_v2 b ON b.id = t.board_id
   WHERE b.owner_user_id = ? AND t.trash_state = 'active'
   ORDER BY t.board_id, t.item_id
 `).all(ownerUserId);
 
-export const listOwnerTrashRecordsForItems = (db, ownerUserId, itemIds) => {
-  const rows = [];
+export const listOwnerTrashRecordsForItems = (db: any, ownerUserId: any, itemIds: any) => {
+  const rows: any[] = [];
   for (let start = 0; start < itemIds.length; start += 400) {
     const batch = itemIds.slice(start, start + 400);
     if (!batch.length) continue;
@@ -20,13 +20,13 @@ export const listOwnerTrashRecordsForItems = (db, ownerUserId, itemIds) => {
   return rows;
 };
 
-export const listActiveTrashRoots = (db, boardId, {
+export const listActiveTrashRoots = (db: any, boardId: any, {
   limit = 50,
   beforeDeletedAt = null,
   beforeItemId = null,
   actorUserId = null,
   deletedBy = null,
-} = {}) => {
+}: any = {}) => {
   const pageSize = Number.isInteger(limit) ? Math.max(1, Math.min(limit, 101)) : 50;
   const hasCursor = typeof beforeDeletedAt === 'string' && typeof beforeItemId === 'string';
   const filter = deletedBy === 'others' ? 'AND (deleted_by IS NULL OR deleted_by <> ?)' : deletedBy === 'me' ? 'AND deleted_by = ?' : '';
@@ -42,7 +42,7 @@ export const listActiveTrashRoots = (db, boardId, {
 `).all(boardId, ...filterArgs, ...(hasCursor ? [beforeDeletedAt, beforeDeletedAt, beforeItemId] : []), pageSize);
 };
 
-export const countActiveTrashRoots = (db, boardId, actorUserId = null, deletedBy = null) => {
+export const countActiveTrashRoots = (db: any, boardId: any, actorUserId: any = null, deletedBy: any = null) => {
   const filter = deletedBy === 'others' ? 'AND (deleted_by IS NULL OR deleted_by <> ?)' : deletedBy === 'me' ? 'AND deleted_by = ?' : '';
   const args = deletedBy === 'others' || deletedBy === 'me' ? [boardId, actorUserId] : [boardId];
   return db.query(`
@@ -53,7 +53,7 @@ export const countActiveTrashRoots = (db, boardId, actorUserId = null, deletedBy
 `).get(...args).count;
 };
 
-export const getActiveTrashRoot = (db, boardId, itemId) => db.query(`
+export const getActiveTrashRoot = (db: any, boardId: any, itemId: any) => db.query(`
   SELECT * FROM item_tombstones
   WHERE board_id = ? AND item_id = ? AND trash_state = 'active'
     AND (deletion_root_id IS NULL OR deletion_root_id = item_id)
@@ -61,7 +61,7 @@ export const getActiveTrashRoot = (db, boardId, itemId) => db.query(`
 `).get(boardId, itemId) || null;
 
 
-export const listPersonalTrashCandidates = (db, userId, { limit = 500, cursor = null } = {}) => {
+export const listPersonalTrashCandidates = (db: any, userId: any, { limit = 500, cursor = null }: any = {}) => {
   const pageSize = Math.max(1, Math.min(Number(limit) || 500, 501));
   return db.query(`SELECT board_id, item_id, deleted_at, deleted_by FROM item_tombstones
     WHERE trash_state = 'active' AND deleted_by = ?
@@ -72,7 +72,7 @@ export const listPersonalTrashCandidates = (db, userId, { limit = 500, cursor = 
       : [userId, pageSize]));
 };
 
-export const loadTrashPayloads = (db, rows) => rows.map(({ board_id, item_id }) => db.query(`
+export const loadTrashPayloads = (db: any, rows: any) => rows.map(({ board_id, item_id }: any) => db.query(`
   SELECT * FROM item_tombstones WHERE board_id = ? AND item_id = ? AND trash_state = 'active'
 `).get(board_id, item_id)).filter(Boolean);
 

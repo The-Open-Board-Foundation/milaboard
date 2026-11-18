@@ -24,28 +24,28 @@ import {
 
 // One process owns the live subscriptions. Reconnect always reads a fresh
 // snapshot; HTTP mutation IDs and results remain durable in SQLite.
-const connections = new Map();
-const connectionsByBoard = new Map();
-const connectionsByUser = new Map();
-const selectableIdsByBoard = new Map();
-const referencesByBoard = new Map();
-const drawingEntries = new Set();
+const connections = new Map<any, any>();
+const connectionsByBoard = new Map<any, any>();
+const connectionsByUser = new Map<any, any>();
+const selectableIdsByBoard = new Map<any, any>();
+const referencesByBoard = new Map<any, any>();
+const drawingEntries = new Set<any>();
 const MAX_CONNECTIONS = 1000;
 const MAX_ACCOUNT_CONNECTIONS = 20;
 
-function accessFor(entry) {
+function accessFor(entry: any) {
   if (!isSessionActive(entry.sessionHash, entry.userId)) return null;
   const access = getBoardAccess(entry.userId, entry.boardId);
   if (!access || (!entry.shared && access.role !== 'owner')) return null;
   return access;
 }
 
-function close(entry, code = 4403, reason = 'Session or board access expired.') {
+function close(entry: any, code = 4403, reason = 'Session or board access expired.') {
   remove(entry.socket);
   try { entry.socket.close(code, reason); } catch { /* Socket already closed. */ }
 }
 
-function send(entry, message) {
+function send(entry: any, message: any) {
   if (!connections.has(entry.socket)) return false;
   if (!accessFor(entry)) { close(entry); return false; }
   try {
@@ -57,12 +57,12 @@ function send(entry, message) {
   return false;
 }
 
-const canPublishDrawing = access => Boolean(access && !access.trashed && !access.readOnly
+const canPublishDrawing = (access: any) => Boolean(access && !access.trashed && !access.readOnly
   && ['owner', 'editor'].includes(access.role));
 
-const drawingIdentity = entry => ({ connectionId: entry.connectionId, userId: entry.userId, name: entry.name });
+const drawingIdentity = (entry: any) => ({ connectionId: entry.connectionId, userId: entry.userId, name: entry.name });
 
-function sendDrawingFrame(recipient, type, entry, payload) {
+function sendDrawingFrame(recipient: any, type: any, entry: any, payload: any) {
   const message = { type, payload: { ...payload, ...drawingIdentity(entry) } };
   let bytes;
   try { bytes = Buffer.byteLength(JSON.stringify(message)); } catch { return false; }
@@ -70,7 +70,7 @@ function sendDrawingFrame(recipient, type, entry, payload) {
   return send(recipient, message);
 }
 
-function publishDrawingFrame(entry, type, payload) {
+function publishDrawingFrame(entry: any, type: any, payload: any) {
   let sent = true;
   for (const peer of peers(entry)) {
     if (!sendDrawingFrame(peer, type, entry, payload)) sent = false;
@@ -78,20 +78,20 @@ function publishDrawingFrame(entry, type, payload) {
   return sent;
 }
 
-function encodeDrawingSnapshot(snapshot) {
+function encodeDrawingSnapshot(snapshot: any) {
   const json = JSON.stringify(snapshot);
   const bytes = Buffer.from(json, 'utf8');
   if (bytes.length > LIVE_DRAWING_MAX_BYTES) return null;
   const chunkCount = Math.ceil(bytes.length / LIVE_DRAWING_CHUNK_BYTES);
   if (chunkCount < 1 || chunkCount > LIVE_DRAWING_MAX_CHUNKS) return null;
-  const chunks = [];
+  const chunks: any[] = [];
   for (let index = 0; index < chunkCount; index += 1) {
     chunks.push(bytes.subarray(index * LIVE_DRAWING_CHUNK_BYTES, (index + 1) * LIVE_DRAWING_CHUNK_BYTES).toString('base64'));
   }
   return { json, byteLength: bytes.length, chunkCount, chunks };
 }
 
-function sendDrawingSnapshot(entry, recipient) {
+function sendDrawingSnapshot(entry: any, recipient: any) {
   const draft = entry.drawingDraft;
   if (!draft) return false;
   const encoded = encodeDrawingSnapshot(draft.snapshot);
@@ -117,7 +117,7 @@ function sendDrawingSnapshot(entry, recipient) {
   });
 }
 
-function clearDrawingDraft(entry, { publish = true } = {}) {
+function clearDrawingDraft(entry: any, { publish = true }: any = {}) {
   const pending = entry.pendingDrawingSnapshot;
   const draft = entry.drawingDraft;
   entry.pendingDrawingSnapshot = null;
@@ -126,11 +126,11 @@ function clearDrawingDraft(entry, { publish = true } = {}) {
   if (publish && draft) publishDrawingFrame(entry, 'drawing.end', { sessionId: draft.sessionId });
 }
 
-function sendDrawingError(entry, code) {
+function sendDrawingError(entry: any, code: any) {
   send(entry, { type: 'drawing.error', payload: { code } });
 }
 
-function validDrawingTarget(boardId, itemId, containerId) {
+function validDrawingTarget(boardId: any, itemId: any, containerId: any) {
   if (itemId === null) return containerId === null;
   if (containerId === null) {
     const row = db.query('SELECT type FROM board_items_v2 WHERE board_id = ? AND id = ?').get(boardId, itemId);
@@ -140,11 +140,11 @@ function validDrawingTarget(boardId, itemId, containerId) {
   if (row?.type !== 'column') return false;
   try {
     const data = JSON.parse(row.data);
-    return Array.isArray(data?.cards) && data.cards.some(card => card?.id === itemId && card.type === 'draw');
+    return Array.isArray(data?.cards) && data.cards.some((card: any) => card?.id === itemId && card.type === 'draw');
   } catch { return false; }
 }
 
-function publishCommittedDrawingSnapshot(entry) {
+function publishCommittedDrawingSnapshot(entry: any) {
   const draft = entry.drawingDraft;
   if (!draft) return;
   const encoded = encodeDrawingSnapshot(draft.snapshot);
@@ -168,7 +168,7 @@ function publishCommittedDrawingSnapshot(entry) {
   }
 }
 
-function startDrawingSnapshot(entry, payload) {
+function startDrawingSnapshot(entry: any, payload: any) {
   const error = validateLiveDrawingSnapshotStart(payload);
   if (error) { sendDrawingError(entry, 'invalid'); return; }
   const access = accessFor(entry);
@@ -188,7 +188,7 @@ function startDrawingSnapshot(entry, payload) {
     expiresAt: Date.now() + LIVE_DRAWING_TTL_MS };
 }
 
-function addDrawingSnapshotChunk(entry, payload) {
+function addDrawingSnapshotChunk(entry: any, payload: any) {
   const error = validateLiveDrawingSnapshotChunk(payload);
   if (error) { sendDrawingError(entry, 'invalid'); return; }
   const pending = entry.pendingDrawingSnapshot;
@@ -210,7 +210,7 @@ function addDrawingSnapshotChunk(entry, payload) {
   pending.expiresAt = Date.now() + LIVE_DRAWING_TTL_MS;
 }
 
-function commitDrawingSnapshot(entry, payload) {
+function commitDrawingSnapshot(entry: any, payload: any) {
   const error = validateLiveDrawingSnapshotCommit(payload);
   if (error) { sendDrawingError(entry, 'invalid'); return; }
   const pending = entry.pendingDrawingSnapshot;
@@ -229,7 +229,7 @@ function commitDrawingSnapshot(entry, payload) {
     if (!entry.drawingDraft) drawingEntries.delete(entry);
     sendDrawingError(entry, 'target'); return;
   }
-  if (pending.received !== pending.byteLength || pending.chunks.some(chunk => !chunk)) {
+  if (pending.received !== pending.byteLength || pending.chunks.some((chunk: any) => !chunk)) {
     entry.pendingDrawingSnapshot = null;
     if (!entry.drawingDraft) drawingEntries.delete(entry);
     sendDrawingError(entry, 'incomplete'); return;
@@ -261,7 +261,7 @@ function commitDrawingSnapshot(entry, payload) {
   publishCommittedDrawingSnapshot(entry);
 }
 
-function updateDrawingPath(entry, payload, remove = false) {
+function updateDrawingPath(entry: any, payload: any, remove = false) {
   const error = remove ? validateLiveDrawingPathRemove(payload) : validateLiveDrawingPathSet(payload);
   if (error) { sendDrawingError(entry, 'invalid'); return; }
   const draft = entry.drawingDraft;
@@ -297,7 +297,7 @@ function updateDrawingPath(entry, payload, remove = false) {
   publishDrawingFrame(entry, type, nextPayload);
 }
 
-function handleDrawingMessage(entry, body) {
+function handleDrawingMessage(entry: any, body: any) {
   const now = Date.now();
   const isChunk = body.type === 'drawing.snapshot.chunk';
   const isMatchingCommit = body.type === 'drawing.snapshot.commit'
@@ -358,7 +358,7 @@ function expireDrawingDrafts() {
   }
 }
 
-function refreshEntryAccess(entry) {
+function refreshEntryAccess(entry: any) {
   const access = accessFor(entry);
   if (!access) { close(entry); return null; }
   const roleChanged = entry.role !== access.role;
@@ -382,7 +382,7 @@ function refreshEntryAccess(entry) {
   return connections.has(entry.socket) ? access : null;
 }
 
-function boardPayload(entry, access) {
+function boardPayload(entry: any, access: any) {
   if (entry.shared) return getSharedBoardPayload(entry.userId, access);
   return {
     ...getBoardPayload(entry.requestId, entry.userId),
@@ -392,42 +392,42 @@ function boardPayload(entry, access) {
 
 // Presence uses canonical item IDs. Only IDs from the subscribed board can be
 // selected.
-function selectionFor(entry, ids) {
+function selectionFor(entry: any, ids: any) {
   if (!ids.length) return ids;
   const valid = selectableIds(entry.boardId);
-  return ids.filter(id => valid.has(id));
+  return ids.filter((id: any) => valid.has(id));
 }
 
-function person(entry, recipient) {
+function person(entry: any, recipient: any) {
   return {
     connectionId: entry.connectionId, userId: entry.userId, name: entry.name, role: entry.role,
     payload: { cursor: entry.presence.cursor, selection: selectionFor(recipient, entry.presence.selection) }
   };
 }
 
-function peers(entry) {
+function peers(entry: any) {
   return [...(connectionsByBoard.get(entry.boardId) || [])].filter(peer => peer !== entry);
 }
 
-function add(entry) {
+function add(entry: any) {
   connections.set(entry.socket, entry);
 
   let boardConnections = connectionsByBoard.get(entry.boardId);
   if (!boardConnections) {
-    boardConnections = new Set();
+    boardConnections = new Set<any>();
     connectionsByBoard.set(entry.boardId, boardConnections);
   }
   boardConnections.add(entry);
 
   let userConnections = connectionsByUser.get(entry.userId);
   if (!userConnections) {
-    userConnections = new Set();
+    userConnections = new Set<any>();
     connectionsByUser.set(entry.userId, userConnections);
   }
   userConnections.add(entry);
 }
 
-function remove(socket) {
+function remove(socket: any) {
   const entry = connections.get(socket);
   if (!entry) return;
   clearDrawingDraft(entry);
@@ -450,7 +450,7 @@ function remove(socket) {
   }
 }
 
-function referenceIds(boardId) {
+function referenceIds(boardId: any) {
   const cached = referencesByBoard.get(boardId);
   if (cached) return cached;
   const items = db.query("SELECT id, type, data FROM board_items_v2 WHERE board_id = ? AND type IN ('board', 'shortcut', 'column')")
@@ -465,13 +465,13 @@ function referenceIds(boardId) {
   return ids;
 }
 
-function selectableIds(boardId) {
+function selectableIds(boardId: any) {
   const board = db.query('SELECT revision FROM boards_v2 WHERE id = ?').get(boardId);
-  if (!board) return new Set();
+  if (!board) return new Set<any>();
   const cached = selectableIdsByBoard.get(boardId);
   if (cached?.revision === board.revision) return cached.ids;
 
-  const ids = new Set();
+  const ids = new Set<any>();
   for (const row of db.query('SELECT id, type, data FROM board_items_v2 WHERE board_id = ?').all(boardId)) {
     ids.add(row.id);
     if (row.type !== 'column') continue;
@@ -493,8 +493,8 @@ export function revalidateConnections() {
   }
 }
 
-export function publishSearchAccessChanges(userIds) {
-  const recipients = new Set(Array.isArray(userIds) ? userIds.filter(userId => typeof userId === 'string' && userId) : []);
+export function publishSearchAccessChanges(userIds: any) {
+  const recipients = new Set<any>(Array.isArray(userIds) ? userIds.filter(userId => typeof userId === 'string' && userId) : []);
   const message = JSON.stringify({ type: 'search.accessChanged' });
   for (const userId of recipients) {
     for (const entry of [...(connectionsByUser.get(userId) || [])]) {
@@ -510,11 +510,11 @@ export function publishSearchAccessChanges(userIds) {
   }
 }
 
-export function collectSearchAccessRecipientsForBoards(boardIds) {
+export function collectSearchAccessRecipientsForBoards(boardIds: any) {
   const ids = Array.isArray(boardIds)
-    ? [...new Set(boardIds.filter(boardId => typeof boardId === 'string' && boardId))]
+    ? [...new Set<any>(boardIds.filter(boardId => typeof boardId === 'string' && boardId))]
     : [];
-  const recipients = new Set();
+  const recipients = new Set<any>();
   if (!ids.length) return [];
   try {
     for (let start = 0; start < ids.length; start += 300) {
@@ -548,19 +548,19 @@ export function collectSearchAccessRecipientsForBoards(boardIds) {
   return [...recipients];
 }
 
-export function publishSearchAccessChangesForBoards(boardIds, previousUserIds = [], previousLookupFailed = false) {
+export function publishSearchAccessChangesForBoards(boardIds: any, previousUserIds: any[] = [], previousLookupFailed = false) {
   const currentUserIds = collectSearchAccessRecipientsForBoards(boardIds);
   if (previousLookupFailed || currentUserIds === null) {
     publishSearchAccessChanges([...connectionsByUser.keys()]);
     return;
   }
-  const recipients = new Set(Array.isArray(previousUserIds)
+  const recipients = new Set<any>(Array.isArray(previousUserIds)
     ? previousUserIds.filter(userId => typeof userId === 'string' && userId) : []);
   for (const userId of currentUserIds) recipients.add(userId);
   publishSearchAccessChanges([...recipients]);
 }
 
-function publishReferenceAccessProjection(entry) {
+function publishReferenceAccessProjection(entry: any) {
   if (!entry.shared || !connections.has(entry.socket)) return;
   const access = accessFor(entry);
   if (!access) { close(entry); return; }
@@ -573,7 +573,7 @@ function publishReferenceAccessProjection(entry) {
   });
 }
 
-export function publishReferenceAccessChanges(userId) {
+export function publishReferenceAccessChanges(userId: any) {
   const userConnections = [...(connectionsByUser.get(userId) || [])];
   publishSearchAccessChanges([userId]);
   for (const entry of userConnections) refreshEntryAccess(entry);
@@ -582,7 +582,7 @@ export function publishReferenceAccessChanges(userId) {
   }
 }
 
-function snapshot(entry) {
+function snapshot(entry: any) {
   const access = accessFor(entry);
   if (!access) { close(entry); return; }
   const payload = boardPayload(entry, access);
@@ -590,7 +590,7 @@ function snapshot(entry) {
   send(entry, { type: 'snapshot', boardId: entry.boardId, revision: payload.revision, payload });
 }
 
-export function handleRealtimeOpen(socket) {
+export function handleRealtimeOpen(socket: any) {
   const data = socket.data;
   const accountCount = connectionsByUser.get(data.userId)?.size || 0;
   if (connections.size >= MAX_CONNECTIONS || accountCount >= MAX_ACCOUNT_CONNECTIONS) {
@@ -615,7 +615,7 @@ export function handleRealtimeOpen(socket) {
   snapshot(entry);
   if (!connections.has(socket)) return;
   const boardPeers = peers(entry);
-  const users = [];
+  const users: any[] = [];
   for (const peer of boardPeers) {
     if (!refreshEntryAccess(peer)) continue;
     if (!connections.has(peer.socket)) continue;
@@ -634,7 +634,7 @@ export function handleRealtimeOpen(socket) {
   }
 }
 
-function updatePresence(entry, value) {
+function updatePresence(entry: any, value: any) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const now = Date.now();
   if (now - entry.presenceAt < 100) return;
@@ -648,14 +648,14 @@ function updatePresence(entry, value) {
     }
   }
   if (Array.isArray(value.selection) && value.selection.length <= 100
-      && value.selection.every(id => typeof id === 'string' && id.length <= 128)) {
+      && value.selection.every((id: any) => typeof id === 'string' && id.length <= 128)) {
     const valid = selectableIds(entry.boardId);
-    entry.presence.selection = value.selection.filter(id => valid.has(id));
+    entry.presence.selection = value.selection.filter((id: any) => valid.has(id));
   }
   for (const peer of peers(entry)) send(peer, { type: 'presence.update', ...person(entry, peer) });
 }
 
-export function handleRealtimeMessage(socket, message) {
+export function handleRealtimeMessage(socket: any, message: any) {
   const entry = connections.get(socket);
   if (!entry) { socket.close(4403, 'Subscription is unavailable.'); return; }
   if (!accessFor(entry)) { close(entry); return; }
@@ -672,13 +672,13 @@ export function handleRealtimeMessage(socket, message) {
   } catch { close(entry, 4400, 'Invalid live message.'); }
 }
 
-export function handleRealtimeClose(socket) { remove(socket); }
+export function handleRealtimeClose(socket: any) { remove(socket); }
 
-export function publishBoardChanges(boardIds, referenceAccessChangedBoardIds = []) {
+export function publishBoardChanges(boardIds: any, referenceAccessChangedBoardIds: any[] = []) {
   // Hierarchy changes can revoke a descendant without changing its revision.
   revalidateConnections();
-  const changed = new Set(boardIds);
-  const accessChanged = new Set(referenceAccessChangedBoardIds);
+  const changed = new Set<any>(boardIds);
+  const accessChanged = new Set<any>(referenceAccessChangedBoardIds);
   for (const boardId of changed) {
     selectableIdsByBoard.delete(boardId);
     referencesByBoard.delete(boardId);
@@ -694,12 +694,12 @@ export function publishBoardChanges(boardIds, referenceAccessChangedBoardIds = [
     }
     if (!changed.has(entry.boardId)) {
       const ids = referenceIds(entry.boardId);
-      if (entry.shared && ids.some(id => accessChanged.has(id))) {
+      if (entry.shared && ids.some((id: any) => accessChanged.has(id))) {
         publishReferenceAccessProjection(entry);
         continue;
       }
-      if (!ids.some(id => changed.has(id))) continue;
-      const visibleIds = entry.shared ? ids.filter(id => getBoardAccess(entry.userId, id)) : ids;
+      if (!ids.some((id: any) => changed.has(id))) continue;
+      const visibleIds = entry.shared ? ids.filter((id: any) => getBoardAccess(entry.userId, id)) : ids;
       // Counts are derived metadata. Do not change this board's content revision
       // or add it to the other board's Undo transaction.
       send(entry, { type: 'board.referencesChanged', boardId: entry.boardId,

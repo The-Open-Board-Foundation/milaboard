@@ -8,8 +8,8 @@ function abortError() {
   return error;
 }
 
-/** @param {{ signal?: AbortSignal }} [options] */
-export function serializeBoardDocumentAsync(documentData, format, options = {}) {
+
+export function serializeBoardDocumentAsync(documentData: any, format: any, options: { signal?: AbortSignal } = {}): Promise<any> {
   const { signal } = options;
   if (typeof Worker !== 'function') return Promise.reject(new Error(WORKER_UNAVAILABLE_MESSAGE));
   if (signal?.aborted) return Promise.reject(abortError());
@@ -33,7 +33,7 @@ export function serializeBoardDocumentAsync(documentData, format, options = {}) 
       worker.onmessageerror = null;
       worker.terminate();
     };
-    const settle = (callback, value) => {
+    const settle = (callback: any, value: any) => {
       if (settled) return;
       settled = true;
       cleanup();

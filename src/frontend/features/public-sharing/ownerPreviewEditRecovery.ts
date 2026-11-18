@@ -5,37 +5,37 @@ import { normalizeOwnerPreviewCommentTarget, ownerPreviewCommentTargetMatchesOpe
 const VERSION = 1;
 const MAX_RECORD_BYTES = 1024 * 1024;
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const onlyKeys = (value, allowed) => isObject(value) && Object.keys(value).every(key => allowed.includes(key));
-const byteLength = value => new TextEncoder().encode(value).byteLength;
-const mirrorOwnerPreviewEdit = input => {
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const onlyKeys = (value: any, allowed: any) => isObject(value) && Object.keys(value).every(key => allowed.includes(key));
+const byteLength = (value: any) => new TextEncoder().encode(value).byteLength;
+const mirrorOwnerPreviewEdit = (input: any) => {
   void import('./ownerPreviewFeedbackArchive')
-    .then(({ queueOwnerPreviewFeedbackArchive }) => queueOwnerPreviewFeedbackArchive(input))
+    .then(({ queueOwnerPreviewFeedbackArchive }: any) => queueOwnerPreviewFeedbackArchive(input))
     .catch(error => {
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('milaboard-owner-preview-feedback-archive-status', {
         detail: { ...input, phase: 'failed', message: error?.message || 'Shared recovery storage is unavailable.' }
       }));
     });
 };
-const targetKey = target => {
+const targetKey = (target: any) => {
   const normalized = normalizeOwnerPreviewCommentTarget(target);
   if (!normalized) return '';
   const legacy = !normalized.cardId && !normalized.threadId && normalized.itemId === target?.itemId;
   return legacy ? '' : `:${encodeURIComponent(JSON.stringify(normalized))}`;
 };
-const recordKey = (actor, rootId, boardId, threadId, messageId, target = null) =>
+const recordKey = (actor: any, rootId: any, boardId: any, threadId: any, messageId: any, target: any = null) =>
   `milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:edit:${encodeURIComponent(threadId)}:${encodeURIComponent(messageId)}${target ? targetKey(target) : ''}`;
 
-const validContent = content => !validateCommentMessageContent(content)
+const validContent = (content: any) => !validateCommentMessageContent(content)
   && byteLength(JSON.stringify(content)) <= MAX_RECORD_BYTES;
 
-export const validOwnerPreviewEditDraft = (draft, threadId, messageId) => onlyKeys(draft,
+export const validOwnerPreviewEditDraft = (draft: any, threadId: any, messageId: any) => onlyKeys(draft,
   ['threadId', 'messageId', 'originalContent', 'content', 'baseItemRevision'])
   && draft.threadId === threadId && draft.messageId === messageId
   && validContent(draft.originalContent) && validContent(draft.content)
   && Number.isSafeInteger(draft.baseItemRevision) && draft.baseItemRevision >= 0;
 
-export const validOwnerPreviewEditRequest = (request, threadId, messageId, target = null) => onlyKeys(request,
+export const validOwnerPreviewEditRequest = (request: any, threadId: any, messageId: any, target: any = null) => onlyKeys(request,
   ['mutationId', 'baseRevision', 'operations'])
   && typeof request.mutationId === 'string' && request.mutationId.length > 0 && request.mutationId.length <= 200
   && Number.isSafeInteger(request.baseRevision) && request.baseRevision >= 0
@@ -49,7 +49,7 @@ export const validOwnerPreviewEditRequest = (request, threadId, messageId, targe
   && request.operations[0].expectedItemRevision >= 0
   && validContent(request.operations[0].content);
 
-const validRecord = (value, actor, rootId, boardId, threadId, messageId, target = null) => onlyKeys(value,
+const validRecord = (value: any, actor: any, rootId: any, boardId: any, threadId: any, messageId: any, target: any = null) => onlyKeys(value,
   ['version', 'actor', 'rootId', 'boardId', 'threadId', 'messageId', 'kind', 'request', 'draft', 'timestamp', 'rejected', 'outcomeUnknown', 'target'])
   && value.version === VERSION && value.actor === actor && value.rootId === rootId && value.boardId === boardId
   && value.threadId === threadId && value.messageId === messageId && value.kind === 'edit'
@@ -63,10 +63,10 @@ const validRecord = (value, actor, rootId, boardId, threadId, messageId, target 
   && !(value.rejected === true && value.outcomeUnknown === true)
   && (value.request !== null || value.rejected === undefined);
 
-const invalidRecord = (raw, error, value, threadId, messageId) => ({ raw, invalid: true, error,
-  draft: validOwnerPreviewEditDraft(value?.draft, threadId, messageId) ? value.draft : null, request: null });
+const invalidRecord = (raw: any, error: any, value: any, threadId: any, messageId: any) => ({ raw, invalid: true, error,
+  draft: validOwnerPreviewEditDraft(value?.draft, threadId, messageId) ? value.draft : null, request: null as any });
 
-export function readOwnerPreviewEditFlight(actor, rootId, boardId, threadId, messageId, target = null) {
+export function readOwnerPreviewEditFlight(actor: any, rootId: any, boardId: any, threadId: any, messageId: any, target: any = null) {
   if (typeof actor !== 'string' || !actor || !ID_PATTERN.test(rootId || '') || !ID_PATTERN.test(boardId || '')
       || !ID_PATTERN.test(threadId || '') || !ID_PATTERN.test(messageId || '')) return null;
   let raw;
@@ -76,7 +76,7 @@ export function readOwnerPreviewEditFlight(actor, rootId, boardId, threadId, mes
   return parseOwnerPreviewEditRaw(raw, actor, rootId, boardId, threadId, messageId, target);
 }
 
-export function parseOwnerPreviewEditRaw(raw, actor, rootId, boardId, threadId, messageId, target = null) {
+export function parseOwnerPreviewEditRaw(raw: any, actor: any, rootId: any, boardId: any, threadId: any, messageId: any, target: any = null) {
   if (typeof actor !== 'string' || !actor || !ID_PATTERN.test(rootId || '') || !ID_PATTERN.test(boardId || '')
       || !ID_PATTERN.test(threadId || '') || !ID_PATTERN.test(messageId || '')) {
     return invalidRecord(raw, 'The saved edit record has an invalid identity.', null, threadId, messageId);
@@ -93,10 +93,10 @@ export function parseOwnerPreviewEditRaw(raw, actor, rootId, boardId, threadId, 
   return { ...value, raw };
 }
 
-export function listOwnerPreviewEditFlights(actor, rootId, boardId) {
+export function listOwnerPreviewEditFlights(actor: any, rootId: any, boardId: any) {
   if (typeof actor !== 'string' || !actor || !ID_PATTERN.test(rootId || '') || !ID_PATTERN.test(boardId || '')) return [];
   const prefix = `milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:edit:`;
-  const records = [];
+  const records: any[] = [];
   try {
     for (let index = 0; index < sessionStorage.length; index += 1) {
       const key = sessionStorage.key(index);
@@ -116,7 +116,7 @@ export function listOwnerPreviewEditFlights(actor, rootId, boardId) {
   return records;
 }
 
-export function storeOwnerPreviewEditFlight(actor, rootId, boardId, threadId, messageId, request, draft, { rejected = false, target = null, mirror = true } = {}) {
+export function storeOwnerPreviewEditFlight(actor: any, rootId: any, boardId: any, threadId: any, messageId: any, request: any, draft: any, { rejected = false, target = null, mirror = true }: any = {}) {
   if (typeof actor !== 'string' || !actor || !ID_PATTERN.test(rootId || '') || !ID_PATTERN.test(boardId || '')
       || !ID_PATTERN.test(threadId || '') || !ID_PATTERN.test(messageId || '')
       || !validOwnerPreviewEditDraft(draft, threadId, messageId)
@@ -137,7 +137,7 @@ export function storeOwnerPreviewEditFlight(actor, rootId, boardId, threadId, me
   } catch { return false; }
 }
 
-export function markOwnerPreviewEditFlightRejected(actor, rootId, boardId, threadId, messageId, expectedRaw, target = null, { mirror = true } = {}) {
+export function markOwnerPreviewEditFlightRejected(actor: any, rootId: any, boardId: any, threadId: any, messageId: any, expectedRaw: any, target: any = null, { mirror = true }: any = {}) {
   if (typeof expectedRaw !== 'string') return null;
   try {
     const key = recordKey(actor, rootId, boardId, threadId, messageId, target);
@@ -153,7 +153,7 @@ export function markOwnerPreviewEditFlightRejected(actor, rootId, boardId, threa
   } catch { return null; }
 }
 
-export function markOwnerPreviewEditFlightUnknown(actor, rootId, boardId, threadId, messageId, expectedRaw, target = null, { mirror = true } = {}) {
+export function markOwnerPreviewEditFlightUnknown(actor: any, rootId: any, boardId: any, threadId: any, messageId: any, expectedRaw: any, target: any = null, { mirror = true }: any = {}) {
   if (typeof expectedRaw !== 'string') return null;
   try {
     const key = recordKey(actor, rootId, boardId, threadId, messageId, target);
@@ -171,7 +171,7 @@ export function markOwnerPreviewEditFlightUnknown(actor, rootId, boardId, thread
   } catch { return null; }
 }
 
-export function recoverOwnerPreviewEditFlight(actor, rootId, boardId, threadId, messageId, expectedRaw, draft, target = null) {
+export function recoverOwnerPreviewEditFlight(actor: any, rootId: any, boardId: any, threadId: any, messageId: any, expectedRaw: any, draft: any, target: any = null) {
   if (typeof expectedRaw !== 'string' || !validOwnerPreviewEditDraft(draft, threadId, messageId)) return null;
   try {
     const key = recordKey(actor, rootId, boardId, threadId, messageId, target);
@@ -180,7 +180,7 @@ export function recoverOwnerPreviewEditFlight(actor, rootId, boardId, threadId, 
     if (validRecord(value, actor, rootId, boardId, threadId, messageId, target)) return null;
     const normalizedTarget = target && normalizeOwnerPreviewCommentTarget(target);
     if (target && !normalizedTarget) return null;
-    const recovered = { version: VERSION, actor, rootId, boardId, threadId, messageId, kind: 'edit', request: null,
+    const recovered = { version: VERSION, actor, rootId, boardId, threadId, messageId, kind: 'edit', request: null as any,
       ...(target ? { target: normalizedTarget } : {}),
       draft, timestamp: new Date().toISOString() };
     const raw = JSON.stringify(recovered);
@@ -192,7 +192,7 @@ export function recoverOwnerPreviewEditFlight(actor, rootId, boardId, threadId, 
   } catch { return null; }
 }
 
-export function clearOwnerPreviewEditFlight(actor, rootId, boardId, threadId, messageId, expectedRaw, target = null) {
+export function clearOwnerPreviewEditFlight(actor: any, rootId: any, boardId: any, threadId: any, messageId: any, expectedRaw: any, target: any = null) {
   if (typeof expectedRaw !== 'string') return false;
   try {
     const key = recordKey(actor, rootId, boardId, threadId, messageId, target);
@@ -202,7 +202,7 @@ export function clearOwnerPreviewEditFlight(actor, rootId, boardId, threadId, me
   } catch { return false; }
 }
 
-export function makeOwnerPreviewEditRequest({ operationEpoch, baseRevision, threadId, messageId, itemRevision, content, target = null }) {
+export function makeOwnerPreviewEditRequest({ operationEpoch, baseRevision, threadId, messageId, itemRevision, content, target = null }: any) {
   if (typeof operationEpoch !== 'string' || !operationEpoch || !Number.isSafeInteger(baseRevision) || baseRevision < 0
       || !Number.isSafeInteger(itemRevision) || itemRevision < 0 || !ID_PATTERN.test(threadId || '')
       || !ID_PATTERN.test(messageId || '') || !validContent(content)) return null;

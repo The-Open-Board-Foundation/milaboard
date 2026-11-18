@@ -18,17 +18,17 @@ export default function TableMetadata({
   updateItemData,
   onEditingChange,
   onBeginEditReady
-}) {
-  const { finishActiveEditor } = useNoteEditing();
+}: any) {
+  const { finishActiveEditor }: any = useNoteEditing();
   const [editingField, setEditingField] = useState(null);
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState('');
   const sessionRef = useRef(0);
-  const beginPromiseRef = useRef(null);
-  const finishPromiseRef = useRef(null);
+  const beginPromiseRef = useRef<any>(null);
+  const finishPromiseRef = useRef<any>(null);
   const latestDraftRef = useRef(null);
   const originalValueRef = useRef(null);
-  const latestRef = useRef(null);
+  const latestRef = useRef<any>(null);
   const mountedRef = useRef(false);
 
   useLayoutEffect(() => {
@@ -41,10 +41,10 @@ export default function TableMetadata({
     return () => { mountedRef.current = false; };
   }, []);
 
-  const beginEdit = useCallback(field => {
-    const pending = beginPromiseRef.current;
+  const beginEdit = useCallback((field: any) => {
+    const pending: any = beginPromiseRef.current;
     if (pending) return pending.field === field ? pending.promise : Promise.resolve(false);
-    const initial = latestRef.current;
+    const initial: any = latestRef.current;
     if (!initial || initial.readOnly || !initial.isSelected || !['title', 'caption'].includes(field)) return false;
     if (initial.editingField === field) return true;
     const ticket = ++sessionRef.current;
@@ -52,7 +52,7 @@ export default function TableMetadata({
     const scopeKey = initial.itemPresentationKey;
     const promise = (async () => {
       if ((await finishActiveEditor()) === false) return false;
-      const current = latestRef.current;
+      const current: any = latestRef.current;
       if (!mountedRef.current || ticket !== sessionRef.current || !current || current.readOnly || !current.isSelected
           || current.item.id !== itemId || current.itemPresentationKey !== scopeKey) return false;
       const next = field === 'title'
@@ -83,7 +83,7 @@ export default function TableMetadata({
 
   const finishEdit = useCallback(() => {
     if (finishPromiseRef.current) return finishPromiseRef.current;
-    const current = latestRef.current;
+    const current: any = latestRef.current;
     if (!current?.editingField) return true;
     if (current.readOnly) {
       setEditingField(null);
@@ -112,8 +112,8 @@ export default function TableMetadata({
     }
 
     const { item: activeItem, itemPresentationKey: scopeKey, updateItemData: update } = current;
-    const result = Promise.resolve().then(() => update(activeItem.id, currentData => {
-      const latest = latestRef.current;
+    const result = Promise.resolve().then(() => update(activeItem.id, (currentData: any) => {
+      const latest: any = latestRef.current;
       if (!mountedRef.current || !latest || latest.readOnly || latest.item.id !== activeItem.id
           || latest.itemPresentationKey !== scopeKey || sessionRef.current !== session) return currentData;
       const storedValue = field === 'title' ? currentData.title || '' : currentData.caption || null;
@@ -123,7 +123,7 @@ export default function TableMetadata({
         ? setTableTitle(currentData, value)
         : setTableCaption(currentData, value);
     })).then(() => new Promise(resolve => requestAnimationFrame(resolve))).then(() => {
-      const latest = latestRef.current;
+      const latest: any = latestRef.current;
       const savedValue = field === 'title' ? latest?.data.title || '' : latest?.data.caption || null;
       if (!mountedRef.current || !latest || latest.item.id !== activeItem.id || latest.itemPresentationKey !== scopeKey) return false;
       if (JSON.stringify(savedValue) !== JSON.stringify(value)) {
@@ -138,7 +138,7 @@ export default function TableMetadata({
       }
       return true;
     }).catch(saveError => {
-      const latest = latestRef.current;
+      const latest: any = latestRef.current;
       if (mountedRef.current && latest?.item.id === activeItem.id && latest?.itemPresentationKey === scopeKey
           && sessionRef.current === session) setError(saveError?.message || 'The table metadata could not be saved.');
       return false;
@@ -153,7 +153,7 @@ export default function TableMetadata({
     if (editingField && readOnly) void finishEdit();
   }, [editingField, finishEdit, readOnly]);
 
-  const changeDraft = useCallback(value => {
+  const changeDraft = useCallback((value: any) => {
     latestDraftRef.current = value;
     setDraft(value);
     setError('');

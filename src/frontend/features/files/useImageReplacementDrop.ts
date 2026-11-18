@@ -7,11 +7,11 @@ import { checkCommentDraftScopeChange, enumerateCommentReplyDraftScopesForItem }
 import { useEditorDraftRecovery } from '../notes/editorDraftRecovery';
 import { restoreCancelledInteraction } from '../canvas/interactions/boardState';
 
-const findFile = (items, id) => {
+const findFile = (items: any, id: any) => {
   for (const item of items || []) {
     if (item.id === id) return { item, container: null };
     if (item.type === 'column') {
-      const card = item.data?.cards?.find(entry => entry.id === id);
+      const card = item.data?.cards?.find((entry: any) => entry.id === id);
       if (card) return { item: card, container: item };
     }
   }
@@ -20,7 +20,7 @@ const findFile = (items, id) => {
 
 // Replacing an image moves the source into the target's position. The target
 // is removed so the board operation records it in Trash and undo restores it.
-function replaceImage(items, sourceId, targetId, expectedSourceAttachment, expectedTargetAttachment, sourcePosition) {
+function replaceImage(items: any, sourceId: any, targetId: any, expectedSourceAttachment: any, expectedTargetAttachment: any, sourcePosition: any) {
   const source = findFile(items, sourceId);
   const target = findFile(items, targetId);
   if (!source || source.container || source.item.type !== 'file' || target?.item.type !== 'file'
@@ -40,14 +40,14 @@ function replaceImage(items, sourceId, targetId, expectedSourceAttachment, expec
   let next;
   if (target.container) {
     delete moved.x; delete moved.y; delete moved.section;
-    next = items.filter(item => item.id !== sourceId).map(item => item.id === target.container.id
-      ? { ...item, data: { ...item.data, cards: item.data.cards.map(card => card.id === targetId ? moved : card) } } : item);
+    next = items.filter((item: any) => item.id !== sourceId).map((item: any) => item.id === target.container.id
+      ? { ...item, data: { ...item.data, cards: item.data.cards.map((card: any) => card.id === targetId ? moved : card) } } : item);
   } else {
     moved.x = target.item.x; moved.y = target.item.y; moved.section = target.item.section;
-    next = items.filter(item => item.id !== sourceId).map(item => item.id === targetId ? moved : item);
+    next = items.filter((item: any) => item.id !== sourceId).map((item: any) => item.id === targetId ? moved : item);
   }
   const destinationSection = itemSection(target.container || moved);
-  next = next.map(item => {
+  next = next.map((item: any) => {
     if (item.type !== 'arrow') return item;
     const data = { ...item.data };
     for (const end of ['start', 'end']) {
@@ -64,13 +64,13 @@ function replaceImage(items, sourceId, targetId, expectedSourceAttachment, expec
   return keepSectionRenderableArrows(next);
 }
 
-export function useImageReplacementDrop({ stateRef, setAllItems, attachments, setSelectedItemIds, setNestedSelection, onNotice }) {
+export function useImageReplacementDrop({ stateRef, setAllItems, attachments, setSelectedItemIds, setNestedSelection, onNotice }: any) {
   const editorDraftRecovery = useEditorDraftRecovery();
-  const hoverRef = useRef(null);
+  const hoverRef = useRef<any>(null);
   const attachmentsRef = useRef(attachments);
   useLayoutEffect(() => { attachmentsRef.current = attachments; }, [attachments]);
   const clear = useCallback(() => {
-    const hover = hoverRef.current;
+    const hover: any = hoverRef.current;
     if (!hover) return;
     clearTimeout(hover.timer);
     hover.node.removeAttribute('data-image-replacement-ready');
@@ -78,7 +78,7 @@ export function useImageReplacementDrop({ stateRef, setAllItems, attachments, se
   }, []);
   useEffect(() => () => clear(), [clear]);
 
-  const findTarget = useCallback((x, y, sourceId, allowReadOnly = false) => {
+  const findTarget = useCallback((x: any, y: any, sourceId: any, allowReadOnly = false) => {
     const live = stateRef.current;
     if (!live || (!allowReadOnly && live.isReadOnly) || !live.boardLoaded || live.loadedBoardKey !== live.boardKey) return null;
     for (const element of document.elementsFromPoint(x, y)) {
@@ -97,21 +97,21 @@ export function useImageReplacementDrop({ stateRef, setAllItems, attachments, se
     return null;
   }, [stateRef]);
 
-  const hover = useCallback((drag, source, x, y) => {
+  const hover = useCallback((drag: any, source: any, x: any, y: any) => {
     const attachmentId = source?.data?.attachmentId;
     if (source?.type !== 'file' || !isRasterImageMime(attachmentsRef.current?.[attachmentId]?.mimeType)) { clear(); return false; }
     const target = findTarget(x, y, source.id);
     if (!target) { clear(); return false; }
-    const previous = hoverRef.current;
+    const previous: any = hoverRef.current;
     if (previous?.drag === drag && previous.node === target.node) {
       if (previous.ready || (previous.x === x && previous.y === y)) return previous.ready;
     }
     clear();
-    const entry = { drag, sourceId: source.id, sourceAttachment: attachmentId, targetId: target.item.id,
+    const entry: any = { drag, sourceId: source.id, sourceAttachment: attachmentId, targetId: target.item.id,
       targetAttachment: target.item.data?.attachmentId, sourceItem: structuredClone(source), targetItem: structuredClone(target.item),
       boardKey: stateRef.current?.boardKey, actorIdentity: stateRef.current?.actorIdentity,
       stableBoardId: stateRef.current?.stableBoardId, namespace: stateRef.current?.namespace,
-      node: target.node, x, y, ready: false, timer: null };
+      node: target.node, x, y, ready: false, timer: null as any };
     hoverRef.current = entry;
     const ready = () => {
       if (hoverRef.current !== entry || !entry.node.isConnected) return;
@@ -122,13 +122,13 @@ export function useImageReplacementDrop({ stateRef, setAllItems, attachments, se
     return entry.ready;
   }, [clear, findTarget, stateRef]);
 
-  const drop = useCallback((drag, x, y) => {
-    const entry = hoverRef.current;
+  const drop = useCallback((drag: any, x: any, y: any) => {
+    const entry: any = hoverRef.current;
     const live = stateRef.current;
-    const target = entry && findTarget(x, y, entry.sourceId, true);
+    const target: any = entry && findTarget(x, y, entry.sourceId, true);
     if (!entry?.ready || entry.drag !== drag || target?.item.id !== entry.targetId || drag.items?.length !== 1
         || drag.items[0].id !== entry.sourceId || !live) { clear(); return false; }
-    const restoreDraggedPosition = () => setAllItems(previous => restoreCancelledInteraction(previous, drag));
+    const restoreDraggedPosition = () => setAllItems((previous: any) => restoreCancelledInteraction(previous, drag));
     if (live.isReadOnly || live.canWriteBoardItems !== true || live.boardKey !== entry.boardKey
         || live.actorIdentity !== entry.actorIdentity || live.stableBoardId !== entry.stableBoardId
         || live.loadedBoardKey !== live.boardKey || !live.boardLoaded) {
@@ -143,7 +143,7 @@ export function useImageReplacementDrop({ stateRef, setAllItems, attachments, se
     const { boardKey, actorIdentity } = live;
     const targetContainerId = target.container?.id;
     const boardScope = `${live.namespace === 'shared' ? 'shared:' : ''}${live.stableBoardId || ''}`;
-    const scopesForReplacement = (items, sourceItem, targetItem) => {
+    const scopesForReplacement = (items: any, sourceItem: any, targetItem: any) => {
       const source = findFile(items, sourceItem.id);
       const targetFile = findFile(items, targetItem.id);
       if (!source || source.container || source.item.type !== 'file' || !targetFile || targetFile.item.type !== 'file') return null;
@@ -174,7 +174,7 @@ export function useImageReplacementDrop({ stateRef, setAllItems, attachments, se
     clear();
     let didApply = false;
     let blockReason = null;
-    setAllItems(previous => {
+    setAllItems((previous: any) => {
       const current = stateRef.current;
       if (!current || current.isReadOnly || !current.boardLoaded || current.boardKey !== boardKey
           || current.loadedBoardKey !== boardKey || current.actorIdentity !== actorIdentity
@@ -219,7 +219,7 @@ export function useImageReplacementDrop({ stateRef, setAllItems, attachments, se
   return { hover, drop, clear };
 }
 
-function commentDraftBlockMessage(reason) {
+function commentDraftBlockMessage(reason: any) {
   if (reason === 'active-editor') return 'Close the active comment editor before replacing this file.';
   if (reason === 'unresolved-draft') return 'Resolve comment reply drafts before replacing this file.';
   if (reason === 'draft-unavailable') return 'Comment reply drafts could not be checked. Restore browser storage access and retry.';

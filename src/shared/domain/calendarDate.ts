@@ -1,7 +1,7 @@
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Strict Gregorian calendar validation for years 0001 through 9999. */
-export const isValidCalendarDate = (year, month, day) => {
+export const isValidCalendarDate = (year: any, month: any, day: any) => {
   if (!Number.isInteger(year) || year < 1 || year > 9999
       || !Number.isInteger(month) || month < 1 || month > 12
       || !Number.isInteger(day) || day < 1 || day > 31) return false;
@@ -12,7 +12,7 @@ export const isValidCalendarDate = (year, month, day) => {
 };
 
 /** Parse a canonical ISO calendar day without applying a timezone. */
-export const parseCalendarDate = value => {
+export const parseCalendarDate = (value: any) => {
   if (typeof value !== 'string') return null;
   const match = DATE_PATTERN.exec(value);
   if (!match) return null;
@@ -23,7 +23,7 @@ export const parseCalendarDate = value => {
 };
 
 /** Construct a UTC date without JavaScript's special handling of years 0-99. */
-export const utcCalendarDate = (year, month, day, hour = 0, minute = 0, second = 0, millisecond = 0) => {
+export const utcCalendarDate = (year: any, month: any, day: any, hour = 0, minute = 0, second = 0, millisecond = 0) => {
   if (!isValidCalendarDate(year, month, day) || !Number.isInteger(hour) || hour < 0 || hour > 23
       || !Number.isInteger(minute) || minute < 0 || minute > 59
       || !Number.isInteger(second) || second < 0 || second > 59

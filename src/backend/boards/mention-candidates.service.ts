@@ -6,31 +6,31 @@ import { countSharedAccessibleBoards, searchPeople } from '../search/search.serv
 
 const MAX_ROSTER_ROWS = 1000;
 const MAX_RESULTS = 5;
-const ROLE_RANK = { viewer: 1, editor: 2, owner: 3 };
-const fail = (message, status) => { throw Object.assign(new Error(message), { status }); };
+const ROLE_RANK: Record<string, any> = { viewer: 1, editor: 2, owner: 3 };
+const fail = (message: any, status: any) => { throw Object.assign(new Error(message), { status }); };
 
-const sortPeople = (a, b) =>
+const sortPeople = (a: any, b: any) =>
   a.firstName.localeCompare(b.firstName) || (a.lastName || '').localeCompare(b.lastName || '') || a.userId.localeCompare(b.userId);
 
-const matchesQuery = (person, terms) => {
+const matchesQuery = (person: any, terms: any) => {
   const name = normalizeSearchText(`${person.firstName} ${person.lastName || ''}`);
-  return terms.every(term => name.includes(term));
+  return terms.every((term: any) => name.includes(term));
 };
 
-const matchScore = (value, query, weight) => {
+const matchScore = (value: any, query: any, weight: any) => {
   const index = normalizeSearchText(value).indexOf(query);
   return index < 0 ? 0 : index === 0 ? 3 * weight : weight;
 };
 
-const mentionNameScore = (person, query) => Math.max(
+const mentionNameScore = (person: any, query: any) => Math.max(
   matchScore(person.firstName, query, 5),
   matchScore(person.lastName || '', query, 5),
   matchScore(`${person.firstName} ${person.lastName || ''}`, query, 2)
 );
 
-const getEmailMatchScores = (candidateIds, query) => {
-  const scores = new Map();
-  const ids = [...new Set(candidateIds)].filter(id => typeof id === 'string' && id.length > 0);
+const getEmailMatchScores = (candidateIds: any, query: any) => {
+  const scores = new Map<any, any>();
+  const ids = [...new Set<any>(candidateIds)].filter(id => typeof id === 'string' && id.length > 0);
   if (!query.normalized || ids.length === 0) return scores;
 
   for (let offset = 0; offset < ids.length; offset += 500) {
@@ -45,16 +45,16 @@ const getEmailMatchScores = (candidateIds, query) => {
   return scores;
 };
 
-const addParticipant = (map, person, role) => {
+const addParticipant = (map: any, person: any, role: any) => {
   const previous = map.get(person.userId);
   if (!previous || (ROLE_RANK[role] || 0) > (ROLE_RANK[previous.role] || 0)) {
     map.set(person.userId, { ...person, role, canMention: true });
   }
 };
 
-function getBoardLineage(boardId, ownerId) {
-  const lineage = [];
-  const visited = new Set();
+function getBoardLineage(boardId: any, ownerId: any) {
+  const lineage: any[] = [];
+  const visited = new Set<any>();
   let currentId = boardId;
   while (currentId) {
     if (visited.has(currentId) || lineage.length > MAX_CLONE_SUBTREE_DEPTH) {
@@ -69,13 +69,13 @@ function getBoardLineage(boardId, ownerId) {
   return lineage;
 }
 
-function participantRows(userId, lineage, query) {
-  const lineageParticipants = new Map();
+function participantRows(userId: any, lineage: any, query: any) {
+  const lineageParticipants = new Map<any, any>();
   let rosterHasMore = false;
   const owner = db.query('SELECT id AS userId, first_name AS firstName, last_name AS lastName FROM users WHERE id = ?').get(lineage[0].owner_user_id);
   if (owner) addParticipant(lineageParticipants, owner, 'owner');
 
-  const boardIds = lineage.filter(board => board.kind === 'board').map(board => board.id);
+  const boardIds = lineage.filter((board: any) => board.kind === 'board').map((board: any) => board.id);
   if (boardIds.length) {
     const placeholders = boardIds.map(() => '?').join(',');
     const rows = db.query(`SELECT u.id AS userId, u.first_name AS firstName, u.last_name AS lastName, m.role
@@ -95,17 +95,17 @@ function participantRows(userId, lineage, query) {
   const workspaceContacts = query.normalized
     ? searchPeople(userId, { q: '' })
     : nameContacts;
-  const contactById = new Map(nameContacts.people.map(person => [person.userId, person]));
+  const contactById = new Map<any, any>(nameContacts.people.map(person => [person.userId, person]));
   workspaceContacts.people.forEach(person => {
     if (!contactById.has(person.userId)) contactById.set(person.userId, person);
   });
   const emailMatchScores = getEmailMatchScores([
     ...lineageParticipants.keys(), ...contactById.keys()
   ], query);
-  const participants = new Map([...lineageParticipants.values()]
+  const participants = new Map<any, any>([...lineageParticipants.values()]
     .filter(person => matchesQuery(person, query.terms) || emailMatchScores.has(person.userId))
     .map(person => [person.userId, person]));
-  const contactCandidates = new Map(nameContacts.people.map(person => [person.userId, person]));
+  const contactCandidates = new Map<any, any>(nameContacts.people.map(person => [person.userId, person]));
   workspaceContacts.people.forEach(person => {
     if (emailMatchScores.has(person.userId)) contactCandidates.set(person.userId, person);
   });
@@ -135,18 +135,18 @@ function participantRows(userId, lineage, query) {
   };
 }
 
-export const getMentionCandidates = (userId, requestedBoardId, rawQuery = '') => {
+export const getMentionCandidates = (userId: any, requestedBoardId: any, rawQuery = '') => {
   const query = normalizeSearchQuery(rawQuery);
   if (query.error) fail(query.error, 400);
 
-  const access = resolveBoardForUser(userId, requestedBoardId);
+  const access: any = resolveBoardForUser(userId, requestedBoardId);
   if (!access || access.trashed) fail('This board is not available.', 404);
   if (access.containerMode === 'column') fail('This board does not support mentions.', 409);
 
   const lineage = getBoardLineage(access.boardId, access.ownerId);
   const { people, emailMatchScores, rosterHasMore, contactsHasMore } = participantRows(userId, lineage, query);
   const sharedBoardCounts = query.normalized
-    ? new Map()
+    ? new Map<any, any>()
     : countSharedAccessibleBoards(userId, people.map(person => person.userId));
   people.sort((a, b) => {
     if (query.normalized) {
@@ -162,7 +162,7 @@ export const getMentionCandidates = (userId, requestedBoardId, rawQuery = '') =>
     return sharedCountDifference || sortPeople(a, b);
   });
   return {
-    people: people.slice(0, MAX_RESULTS).map(({ userId: id, firstName, lastName, canMention }) => ({
+    people: people.slice(0, MAX_RESULTS).map(({ userId: id, firstName, lastName, canMention }: any) => ({
       userId: id,
       firstName,
       lastName,

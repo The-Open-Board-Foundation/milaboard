@@ -26,7 +26,7 @@
 
 // This is the Note download format, not a general plain-text reader or an HTML
 // sanitizer. The reference removes Markdown syntax even inside literal text.
-const stripBlockSyntax = markdown => markdown
+const stripBlockSyntax = (markdown: any) => markdown
   .replace(/^(-\s*?|\*\s*?|_\s*?){3,}\s*$/gm, '')
   .replace(/^([\s\t]*)([*+-]|\d+\.)\s+/gm, '$1')
   .replace(/\n={2,}/g, '\n')
@@ -46,8 +46,8 @@ const stripBlockSyntax = markdown => markdown
 
 // Process whitespace one line at a time. The original combined heading and
 // whitespace expression backtracks heavily on long indented text.
-const normalizePlainLines = value => {
-  const result = [];
+const normalizePlainLines = (value: any) => {
+  const result: any[] = [];
   let blankLines = 0;
   let emptyParagraphs = 0;
   for (const original of value.split('\n')) {
@@ -69,7 +69,7 @@ const normalizePlainLines = value => {
   return result.join('');
 };
 
-export const noteMarkdownToPlainText = markdown => normalizePlainLines(stripBlockSyntax(markdown))
+export const noteMarkdownToPlainText = (markdown: any) => normalizePlainLines(stripBlockSyntax(markdown))
   .replace(/([*_]{1,3})(\S.*?\S{0,1})\1/g, '$2')
   .replace(/([*_]{1,3})(\S.*?\S{0,1})\1/g, '$2')
   .replace(/(`{3,})(.*?)\1/gm, '$2')

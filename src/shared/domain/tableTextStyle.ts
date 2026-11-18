@@ -1,23 +1,23 @@
 import { createNoteContent, getNoteText, NOTE_HIGHLIGHT_COLORS, NOTE_TEXT_COLORS } from './noteContent';
 
-const hasOwn = (value, key) => Object.hasOwn(value, key);
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const isTextColorName = value => typeof value === 'string' && value !== 'default'
-  && hasOwn(NOTE_TEXT_COLORS, value) && NOTE_TEXT_COLORS[value] !== null;
-const isHighlightName = value => typeof value === 'string' && value !== 'none'
-  && hasOwn(NOTE_HIGHLIGHT_COLORS, value) && NOTE_HIGHLIGHT_COLORS[value] !== null;
+const hasOwn = (value: any, key: any) => Object.hasOwn(value, key);
+const isRecord = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isTextColorName = (value: any) => typeof value === 'string' && value !== 'default'
+  && hasOwn(NOTE_TEXT_COLORS, value) && (NOTE_TEXT_COLORS as any)[value] !== null;
+const isHighlightName = (value: any) => typeof value === 'string' && value !== 'none'
+  && hasOwn(NOTE_HIGHLIGHT_COLORS, value) && (NOTE_HIGHLIGHT_COLORS as any)[value] !== null;
 
 /** Normalize a blank-cell typing style without dropping independent valid marks. */
-export const normalizeTableCellTextStyle = style => ({
+export const normalizeTableCellTextStyle = (style: any) => ({
   bold: style?.bold === true,
   textColor: isTextColorName(style?.textColor) ? style.textColor : null,
   highlight: isHighlightName(style?.highlight) ? style.highlight : null
 });
 
-const collectTextMarkValues = (node, markType, values) => {
+const collectTextMarkValues = (node: any, markType: any, values: any) => {
   if (!isRecord(node)) return;
   if (node.type === 'text' && typeof node.text === 'string' && node.text.length > 0) {
-    const mark = Array.isArray(node.marks) ? node.marks.find(entry => entry?.type === markType) : null;
+    const mark = Array.isArray(node.marks) ? node.marks.find((entry: any) => entry?.type === markType) : null;
     const rawValue = typeof mark?.attrs?.color === 'string' ? mark.attrs.color : null;
     const value = rawValue === 'default' || rawValue === 'none' ? null : rawValue;
     values.push(value);
@@ -28,16 +28,16 @@ const collectTextMarkValues = (node, markType, values) => {
   }
 };
 
-const hasReadableText = node => {
+const hasReadableText = (node: any) => {
   if (!isRecord(node)) return false;
   if (node.type === 'text' && typeof node.text === 'string' && node.text.length > 0) return true;
   return Array.isArray(node.content) && node.content.some(hasReadableText);
 };
 
-const collectTextBold = (node, values) => {
+const collectTextBold = (node: any, values: any) => {
   if (!isRecord(node)) return;
   if (node.type === 'text' && typeof node.text === 'string' && node.text.length > 0) {
-    values.push(Array.isArray(node.marks) && node.marks.some(mark => mark?.type === 'bold'));
+    values.push(Array.isArray(node.marks) && node.marks.some((mark: any) => mark?.type === 'bold'));
     return;
   }
   if (Array.isArray(node.content)) {
@@ -45,22 +45,22 @@ const collectTextBold = (node, values) => {
   }
 };
 
-const aggregate = values => {
+const aggregate = (values: any) => {
   if (values.length === 0) return null;
-  return values.every(value => value === values[0]) ? values[0] : 'mixed';
+  return values.every((value: any) => value === values[0]) ? values[0] : 'mixed';
 };
 
 /** Return uniform bold state for text, or the stored typing style for a blank cell. */
-export const getTableCellBold = cell => {
-  const values = [];
+export const getTableCellBold = (cell: any) => {
+  const values: any[] = [];
   collectTextBold(cell?.content, values);
   if (values.length === 0) return cell?.emptyBold === true;
   return aggregate(values);
 };
 
 /** Return uniform text-color palette name, blank typing style, or `mixed`. */
-export const getTableCellTextColor = cell => {
-  const values = [];
+export const getTableCellTextColor = (cell: any) => {
+  const values: any[] = [];
   collectTextMarkValues(cell?.content, 'textColor', values);
   if (values.length === 0) return isTextColorName(cell?.emptyTextColor) ? cell.emptyTextColor : null;
   const value = aggregate(values);
@@ -68,8 +68,8 @@ export const getTableCellTextColor = cell => {
 };
 
 /** Return uniform highlight palette name, blank typing style, or `mixed`. */
-export const getTableCellHighlight = cell => {
-  const values = [];
+export const getTableCellHighlight = (cell: any) => {
+  const values: any[] = [];
   collectTextMarkValues(cell?.content, 'highlight', values);
   if (values.length === 0) return isHighlightName(cell?.emptyHighlight) ? cell.emptyHighlight : null;
   const value = aggregate(values);
@@ -77,21 +77,21 @@ export const getTableCellHighlight = cell => {
 };
 
 /** Read all supported text styles for a table cell. */
-export const getTableCellTextStyle = cell => ({
+export const getTableCellTextStyle = (cell: any) => ({
   bold: getTableCellBold(cell),
   textColor: getTableCellTextColor(cell),
   highlight: getTableCellHighlight(cell)
 });
 
-const updateTextMark = (node, markType, color) => {
+const updateTextMark = (node: any, markType: any, color: any) => {
   if (!isRecord(node)) return node;
   if (node.type === 'text') {
     const marks = Array.isArray(node.marks) ? node.marks : [];
-    const existingIndex = marks.findIndex(mark => mark?.type === markType);
+    const existingIndex = marks.findIndex((mark: any) => mark?.type === markType);
     const existing = existingIndex >= 0 ? marks[existingIndex] : null;
     if (color === null && existingIndex < 0) return node;
     if (color !== null && (markType === 'bold' ? Boolean(existing) : existing?.attrs?.color === color)) return node;
-    const nextMarks = marks.filter(mark => mark?.type !== markType);
+    const nextMarks = marks.filter((mark: any) => mark?.type !== markType);
     if (color !== null) {
       const nextMark = markType === 'bold' ? { type: markType } : { type: markType, attrs: { color } };
       if (existingIndex >= 0) nextMarks.splice(Math.min(existingIndex, nextMarks.length), 0, nextMark);
@@ -104,7 +104,7 @@ const updateTextMark = (node, markType, color) => {
   }
   if (!Array.isArray(node.content)) return node;
   let changed = false;
-  const content = node.content.map(child => {
+  const content = node.content.map((child: any) => {
     const next = updateTextMark(child, markType, color);
     if (next !== child) changed = true;
     return next;
@@ -112,7 +112,7 @@ const updateTextMark = (node, markType, color) => {
   return changed ? { ...node, content } : node;
 };
 
-const removeEmptyFields = cell => {
+const removeEmptyFields = (cell: any) => {
   const next = { ...cell };
   delete next.emptyBold;
   delete next.emptyTextColor;
@@ -120,7 +120,7 @@ const removeEmptyFields = cell => {
   return next;
 };
 
-const setBlankTextStyles = (cell, { bold, textColor, highlight }) => {
+const setBlankTextStyles = (cell: any, { bold, textColor, highlight }: any) => {
   const next = { ...cell };
   if (bold === true) next.emptyBold = true;
   else delete next.emptyBold;
@@ -132,7 +132,7 @@ const setBlankTextStyles = (cell, { bold, textColor, highlight }) => {
 };
 
 /** Set bold on every rich-text node, or set the typing style for a blank cell. */
-export const setTableCellBold = (cell, bold) => {
+export const setTableCellBold = (cell: any, bold: any) => {
   if (typeof bold !== 'boolean') throw new TypeError('Table cell bold state must be boolean.');
   const current = isRecord(cell) ? cell : {};
   if (!hasReadableText(current.content)) {
@@ -148,11 +148,11 @@ export const setTableCellBold = (cell, bold) => {
     ? removeEmptyFields(next) : next;
 };
 
-const requirePaletteName = (value, valid, label) => {
+const requirePaletteName = (value: any, valid: any, label: any) => {
   if (value !== null && !valid(value)) throw new TypeError(`Table cell ${label} is invalid.`);
 };
 
-const setCellColorMark = (cell, markType, value, valid, emptyField, removeOtherMark = null, removeOtherEmpty = null) => {
+const setCellColorMark = (cell: any, markType: any, value: any, valid: any, emptyField: any, removeOtherMark: any = null, removeOtherEmpty: any = null) => {
   requirePaletteName(value, valid, markType === 'textColor' ? 'text color' : 'highlight');
   const current = isRecord(cell) ? cell : {};
   if (!hasReadableText(current.content)) {
@@ -172,18 +172,18 @@ const setCellColorMark = (cell, markType, value, valid, emptyField, removeOtherM
 };
 
 /** Apply text color. Selecting a color removes highlight; null clears both. */
-export const setTableCellTextColor = (cell, value) => {
+export const setTableCellTextColor = (cell: any, value: any) => {
   return setCellColorMark(cell, 'textColor', value, isTextColorName, 'emptyTextColor', 'highlight', 'emptyHighlight');
 };
 
 /** Apply highlight. Selecting a highlight removes text color. */
-export const setTableCellHighlight = (cell, value) => setCellColorMark(
+export const setTableCellHighlight = (cell: any, value: any) => setCellColorMark(
   cell, 'highlight', value, isHighlightName, 'emptyHighlight',
   value === null ? null : 'textColor', value === null ? null : 'emptyTextColor'
 );
 
 /** Replace a scalar/formula value while retaining its uniform text styles. */
-export const replaceTableCellText = (cell, text) => {
+export const replaceTableCellText = (cell: any, text: any) => {
   if (typeof text !== 'string') throw new TypeError('Table cell text must be a string.');
   const current = isRecord(cell) ? cell : {};
   const style = getTableCellTextStyle(current);
@@ -206,13 +206,13 @@ export const replaceTableCellText = (cell, text) => {
 };
 
 /** Replace rich content, retaining typing style only while the new content is blank. */
-export const withTableCellContent = (cell, content, options = {}) => {
+export const withTableCellContent = (cell: any, content: any, options: Record<string, any> = {}) => {
   if (!isRecord(options)) throw new TypeError('Table cell content options are invalid.');
   if (hasOwn(options, 'emptyBold') && typeof options.emptyBold !== 'boolean') {
     throw new TypeError('Table cell empty bold state must be boolean.');
   }
-  if (hasOwn(options, 'emptyTextColor')) requirePaletteName(options.emptyTextColor, value => value === null || isTextColorName(value), 'text color');
-  if (hasOwn(options, 'emptyHighlight')) requirePaletteName(options.emptyHighlight, value => value === null || isHighlightName(value), 'highlight');
+  if (hasOwn(options, 'emptyTextColor')) requirePaletteName(options.emptyTextColor, (value: any) => value === null || isTextColorName(value), 'text color');
+  if (hasOwn(options, 'emptyHighlight')) requirePaletteName(options.emptyHighlight, (value: any) => value === null || isHighlightName(value), 'highlight');
   const current = isRecord(cell) ? cell : {};
   const next = { ...current, content };
   if (hasOwn(next, 'autoValueType')

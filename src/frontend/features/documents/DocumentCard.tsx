@@ -22,21 +22,21 @@ import './document.css';
 
 const DEFAULT_TITLE = 'New Document';
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
-const getContrastLuminance = color => {
+const getContrastLuminance = (color: any) => {
   const channels = [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16) / 255);
   const linear = channels.map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
   return (0.2126 * linear[0]) + (0.7152 * linear[1]) + (0.0722 * linear[2]);
 };
-const isDocumentIconColorLight = color => {
+const isDocumentIconColorLight = (color: any) => {
   const backgroundLuminance = getContrastLuminance(color);
-  const contrast = foreground => {
+  const contrast = (foreground: any) => {
     const luminance = getContrastLuminance(foreground);
     return (Math.max(backgroundLuminance, luminance) + 0.05) / (Math.min(backgroundLuminance, luminance) + 0.05);
   };
   return contrast('#3d4554') > contrast('#ffffff');
 };
-const countWords = value => String(value || '').trim().match(/\S+/gu)?.length || 0;
-const sameCaptionContent = (left, right) => {
+const countWords = (value: any) => String(value || '').trim().match(/\S+/gu)?.length || 0;
+const sameCaptionContent = (left: any, right: any): any => {
   if (Object.is(left, right)) return true;
   if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
   if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right)
@@ -45,16 +45,16 @@ const sameCaptionContent = (left, right) => {
   return keys.length === Object.keys(right).length
     && keys.every(key => Object.hasOwn(right, key) && sameCaptionContent(left[key], right[key]));
 };
-const hasDocumentPreviewText = node => Boolean(node && typeof node === 'object'
+const hasDocumentPreviewText = (node: any) => Boolean(node && typeof node === 'object'
   && (typeof node.text === 'string' && node.text || node.type === 'mention'
     || (Array.isArray(node.content) && node.content.some(hasDocumentPreviewText))));
 
-export default function DocumentCard({ item, ctx }) {
+export default function DocumentCard({ item, ctx }: any) {
   const { isSelected, isEditing, setEditing, updateItemData, readOnly } = ctx;
-  const itemActions = useOptionalItemPresentationActions();
-  const { finishActiveEditor } = useNoteEditing();
+  const itemActions: any = useOptionalItemPresentationActions();
+  const { finishActiveEditor }: any = useNoteEditing();
   const { labels, searchContext } = useLinkLabelContext();
-  const syncedNoteLocations = useSyncedNoteLocations();
+  const syncedNoteLocations: any = useSyncedNoteLocations();
   const canEdit = !readOnly && !ctx.isPreview && !ctx.isTrashPreview;
   const detailView = isDocumentDetailView(item.data);
   const previewContent = useMemo(() => getDocumentPreviewContent(item.data), [item.data]);
@@ -62,19 +62,19 @@ export default function DocumentCard({ item, ctx }) {
   const detailWidth = ctx.isColumnCard || ctx.isUnsorted
     ? '100%'
     : (ctx.getItemDimensions?.(item)?.width ?? getItemDimensions(item).width);
-  const callbacksRef = useRef(null);
-  const captionSessionRef = useRef(null);
+  const callbacksRef = useRef<any>(null);
+  const captionSessionRef = useRef<any>(null);
   const captionSessionIdRef = useRef(0);
   const captionBeginTicketRef = useRef(0);
-  const captionBeginPromiseRef = useRef(null);
+  const captionBeginPromiseRef = useRef<any>(null);
   const captionToggleInFlightRef = useRef(false);
   const captionToggleTicketRef = useRef(0);
-  const pendingCaptionEditRef = useRef(null);
-  const lastCaptionContextRef = useRef(null);
+  const pendingCaptionEditRef = useRef<any>(null);
+  const lastCaptionContextRef = useRef<any>(null);
   const mountedRef = useRef(false);
-  const [captionEditSessionId, setCaptionEditSessionId] = useState(null);
+  const [captionEditSessionId, setCaptionEditSessionId] = useState<any>(null);
   const [accentActionRevision, setAccentActionRevision] = useState(0);
-  const accentActionContextRef = useRef(null);
+  const accentActionContextRef = useRef<any>(null);
   const title = typeof item.data?.title === 'string' && item.data.title.trim() ? item.data.title : DEFAULT_TITLE;
   const matchesPersistedItem = useMemo(() => createCanvasItemSearchMatcher(searchContext, { labels }), [labels, searchContext]);
   const titleSearchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
@@ -97,11 +97,11 @@ export default function DocumentCard({ item, ctx }) {
     && syncedNoteLocations?.active?.groupId === syncedNote?.groupId
     && syncedNoteLocations?.active?.revision === syncedNote?.revision;
   const syncedBadgeStyle = { width: uiPx(22), height: uiPx(22), padding: uiPx(5), color: 'var(--mila-text-secondary)' };
-  const commitTitle = value => {
+  const commitTitle = (value: any) => {
     if (!canEdit) return;
-    updateItemData?.(item.id, data => ({ ...data, title: value.trim() || DEFAULT_TITLE }));
+    updateItemData?.(item.id, (data: any) => ({ ...data, title: value.trim() || DEFAULT_TITLE }));
   };
-  const latestRef = useRef(null);
+  const latestRef = useRef<any>(null);
   useLayoutEffect(() => {
     latestRef.current = { item, canEdit, isSelected, detailView, scopeKey: ctx.itemPresentationKey, updateItemData, captionVisible, accentActionRevision };
   }, [accentActionRevision, canEdit, captionVisible, ctx.itemPresentationKey, detailView, isSelected, item, updateItemData]);
@@ -121,20 +121,20 @@ export default function DocumentCard({ item, ctx }) {
     }
     accentActionContextRef.current = context;
   }, [canEdit, ctx.itemPresentationKey, isSelected, item.id]);
-  const finishCaptionEdit = useCallback(expectedSessionId => {
+  const finishCaptionEdit = useCallback((expectedSessionId: any) => {
     if (expectedSessionId == null || captionSessionRef.current?.id !== expectedSessionId) return;
     captionSessionRef.current = null;
     if (mountedRef.current) setCaptionEditSessionId(null);
   }, []);
   const beginCaptionEdit = useCallback(async () => {
     if (captionBeginPromiseRef.current) return captionBeginPromiseRef.current;
-    const initial = latestRef.current;
+    const initial: any = latestRef.current;
     if (!initial?.canEdit || !initial.isSelected || !initial.detailView || !initial.scopeKey) return false;
     const expected = { itemId: initial.item.id, scopeKey: initial.scopeKey };
     const ticket = ++captionBeginTicketRef.current;
     const promise = (async () => {
       if ((await finishActiveEditor()) === false) return false;
-      const current = latestRef.current;
+      const current: any = latestRef.current;
       if (!mountedRef.current || ticket !== captionBeginTicketRef.current || !current?.canEdit || !current.isSelected || !current.detailView
         || !current.captionVisible || current.item.id !== expected.itemId || current.scopeKey !== expected.scopeKey) return false;
       const id = ++captionSessionIdRef.current;
@@ -148,14 +148,14 @@ export default function DocumentCard({ item, ctx }) {
     try { return await promise; }
     finally { if (captionBeginPromiseRef.current === promise) captionBeginPromiseRef.current = null; }
   }, [finishActiveEditor, itemActions]);
-  const saveCaption = useCallback((value, reason = 'document', expectedSessionId) => {
+  const saveCaption = useCallback((value: any, reason = 'document', expectedSessionId: any) => {
     if (reason === 'measure' || validateNoteContent(value)) return;
-    const session = captionSessionRef.current;
-    const current = latestRef.current;
+    const session: any = captionSessionRef.current;
+    const current: any = latestRef.current;
     if (!mountedRef.current || !session || session.id !== expectedSessionId || !current?.canEdit || !current.isSelected || !current.detailView || !current.captionVisible
       || current.item.id !== session.itemId || current.scopeKey !== session.scopeKey) return;
-    current.updateItemData?.(session.itemId, currentData => {
-      const live = latestRef.current;
+    current.updateItemData?.(session.itemId, (currentData: any) => {
+      const live: any = latestRef.current;
       if (!mountedRef.current || !live?.canEdit || !live.isSelected || !live.detailView || !live.captionVisible || live.item.id !== session.itemId
         || live.scopeKey !== session.scopeKey || captionSessionRef.current !== session) return currentData;
       const stored = currentData.caption || null;
@@ -167,7 +167,7 @@ export default function DocumentCard({ item, ctx }) {
   }, []);
   const toggleCaption = useCallback(async () => {
     if (captionToggleInFlightRef.current) return;
-    const initial = latestRef.current;
+    const initial: any = latestRef.current;
     if (!initial?.canEdit || !initial.isSelected || !initial.detailView || !initial.scopeKey) return;
     const expected = { itemId: initial.item.id, scopeKey: initial.scopeKey };
     const wasVisible = initial.captionVisible;
@@ -175,12 +175,12 @@ export default function DocumentCard({ item, ctx }) {
     captionToggleInFlightRef.current = true;
     try {
       if (await finishActiveEditor() === false) return;
-      const current = latestRef.current;
+      const current: any = latestRef.current;
       if (!mountedRef.current || ticket !== captionToggleTicketRef.current || !current?.canEdit || !current.isSelected || !current.detailView
         || current.item.id !== expected.itemId || current.scopeKey !== expected.scopeKey
         || current.captionVisible !== wasVisible) return;
-      current.updateItemData?.(expected.itemId, data => {
-        const live = latestRef.current;
+      current.updateItemData?.(expected.itemId, (data: any) => {
+        const live: any = latestRef.current;
         if (!mountedRef.current || !live?.canEdit || !live.isSelected || !live.detailView || live.item.id !== expected.itemId
           || live.scopeKey !== expected.scopeKey || (data.showCaption === true) !== wasVisible) return data;
         return { ...data, showCaption: !wasVisible };
@@ -195,7 +195,7 @@ export default function DocumentCard({ item, ctx }) {
   const toggleDisplayMode = useCallback(() => {
     if (!canEdit || !ctx.itemPresentationKey) return;
     itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
-    updateItemData?.(item.id, data => {
+    updateItemData?.(item.id, (data: any) => {
       const nextDetailView = !isDocumentDetailView(data);
       const displayMode = nextDetailView ? DOCUMENT_DISPLAY_MODES.DETAIL_VIEW : DOCUMENT_DISPLAY_MODES.ICON_VIEW;
       const showMedia = nextDetailView;
@@ -203,15 +203,15 @@ export default function DocumentCard({ item, ctx }) {
       return { ...data, displayMode, showMedia };
     });
   }, [canEdit, ctx.itemPresentationKey, item.id, itemActions, updateItemData]);
-  const setAccent = useCallback(value => {
+  const setAccent = useCallback((value: any) => {
     if (value !== null && !isItemAccentColor(value)) return;
-    const initial = latestRef.current;
+    const initial: any = latestRef.current;
     const expectedItemId = item.id;
     const expectedScopeKey = ctx.itemPresentationKey;
     if (!mountedRef.current || !initial?.canEdit || !initial.isSelected || initial.accentActionRevision !== accentActionRevision || !expectedScopeKey
       || initial.item.id !== expectedItemId || initial.scopeKey !== expectedScopeKey) return;
-    initial.updateItemData?.(expectedItemId, currentData => {
-      const live = latestRef.current;
+    initial.updateItemData?.(expectedItemId, (currentData: any) => {
+      const live: any = latestRef.current;
       if (!mountedRef.current || !live?.canEdit || !live.isSelected || live.accentActionRevision !== accentActionRevision
         || live.item.id !== expectedItemId || live.scopeKey !== expectedScopeKey) return currentData;
       if (areItemColorsEqual(currentData.color, value)) return currentData;
@@ -246,20 +246,20 @@ export default function DocumentCard({ item, ctx }) {
       captionBeginTicketRef.current += 1;
       pendingCaptionEditRef.current = null;
     }
-    const session = captionSessionRef.current;
+    const session: any = captionSessionRef.current;
     if (session && (!canEdit || !isSelected || !detailView || session.itemId !== item.id || session.scopeKey !== ctx.itemPresentationKey || !captionVisible)) {
       captionBeginTicketRef.current += 1;
       finishCaptionEdit(session.id);
     }
   }, [canEdit, captionVisible, ctx.itemPresentationKey, detailView, finishCaptionEdit, isSelected, item.id]);
   useLayoutEffect(() => {
-    const pending = pendingCaptionEditRef.current;
+    const pending: any = pendingCaptionEditRef.current;
     if (!pending || !captionVisible || !canEdit || !isSelected || !detailView
       || pending.itemId !== item.id || pending.scopeKey !== ctx.itemPresentationKey) return;
     pendingCaptionEditRef.current = null;
     void beginCaptionEdit();
   }, [beginCaptionEdit, canEdit, captionVisible, ctx.itemPresentationKey, detailView, isSelected, item.id]);
-  const openDocument = event => {
+  const openDocument = (event: any) => {
     event?.stopPropagation?.();
     ctx.onOpenFilePreview?.(item, event);
   };
@@ -323,13 +323,13 @@ export default function DocumentCard({ item, ctx }) {
               placeholder="Add a description" editable emptyBackspaceBehavior="native-caption"
               onChange={(value, _height, reason) => saveCaption(value, reason, captionEditSessionId)}
               onEmptyBackspace={() => {
-                const session = captionSessionRef.current;
-                const latest = latestRef.current;
+                const session: any = captionSessionRef.current;
+                const latest: any = latestRef.current;
                 if (!session || session.id !== captionEditSessionId || !latest?.canEdit || !latest.isSelected || !latest.detailView
                   || latest.item.id !== session.itemId || latest.scopeKey !== session.scopeKey) return;
-                latest.updateItemData?.(session.itemId, data => {
+                latest.updateItemData?.(session.itemId, (data: any) => {
                   const currentSession = captionSessionRef.current;
-                  const live = latestRef.current;
+                  const live: any = latestRef.current;
                   if (!mountedRef.current || currentSession !== session || !live?.canEdit || !live.isSelected || !live.detailView
                     || !live.captionVisible || live.item.id !== session.itemId || live.scopeKey !== session.scopeKey
                     || (!sameCaptionContent(data.caption || null, session.baseline)
@@ -369,7 +369,7 @@ export default function DocumentCard({ item, ctx }) {
         pending={ctx.commentActions?.hasPending === true}
         scopeKey={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
         showAdd={false}
-        onToggleReaction={emoji => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />)}
+        onToggleReaction={(emoji: any) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />)}
     <AttachedComments item={item} ctx={{ ...ctx, attachedCommentsHidden: !detailView }} />
     </>
   );

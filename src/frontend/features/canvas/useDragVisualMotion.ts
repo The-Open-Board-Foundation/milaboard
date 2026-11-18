@@ -2,16 +2,16 @@ import { useLayoutEffect, useRef } from 'react';
 
 const FRAME_MS = 1000 / 60;
 const PERSPECTIVE_LOCAL_PX = 2000;
-const ELIGIBLE_3D_TYPES = new Set(['note', 'todo', 'comment', 'link', 'file', 'table', 'column', 'draw']);
+const ELIGIBLE_3D_TYPES = new Set<any>(['note', 'todo', 'comment', 'link', 'file', 'table', 'column', 'draw']);
 
-export const getDragMotionMode = (items, dragEffects3d) => {
+export const getDragMotionMode = (items: any, dragEffects3d: any) => {
   if (!items.length) return 'none';
-  if (items.some(item => item?.type === 'comment' && item.data?.collapsed === true)) return 'none';
+  if (items.some((item: any) => item?.type === 'comment' && item.data?.collapsed === true)) return 'none';
   if (dragEffects3d && items.length === 1 && ELIGIBLE_3D_TYPES.has(items[0]?.type)) return '3d';
   return '2d';
 };
 
-const maxRotationFor = (maxDimension) => {
+const maxRotationFor = (maxDimension: any) => {
   if (!Number.isFinite(maxDimension) || maxDimension <= 0) return 20;
   const dimension = maxDimension;
   if (dimension > 1000) return 0;
@@ -19,7 +19,7 @@ const maxRotationFor = (maxDimension) => {
   return Math.min((Math.asin(asinInput) * 180) / Math.PI, 25);
 };
 
-const writeMotion = (element, { offsetX = 0, offsetY = 0, rotateX = 0, rotateY = 0, perspective = PERSPECTIVE_LOCAL_PX, shadowIntensity = 0 } = {}) => {
+const writeMotion = (element: any, { offsetX = 0, offsetY = 0, rotateX = 0, rotateY = 0, perspective = PERSPECTIVE_LOCAL_PX, shadowIntensity = 0 }: any = {}) => {
   if (!element) return;
   element.style.setProperty('--mila-drag-lag-x', `${Number.isFinite(offsetX) ? offsetX : 0}px`);
   element.style.setProperty('--mila-drag-lag-y', `${Number.isFinite(offsetY) ? offsetY : 0}px`);
@@ -30,11 +30,11 @@ const writeMotion = (element, { offsetX = 0, offsetY = 0, rotateX = 0, rotateY =
 };
 
 /** Apply shared screen-space lag to the drag group without moving its model layer. */
-export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY, mode, maxDimension, movementX = 0, movementY = 0, isTouch = false }) {
-  const inputRef = useRef(null);
-  const scheduleRef = useRef(null);
-  const membershipKey = items.map(item => item.id).sort().join('\u0000');
-  const anchor = items.reduce((current, item) => (
+export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY, mode, maxDimension, movementX = 0, movementY = 0, isTouch = false }: any) {
+  const inputRef = useRef<any>(null);
+  const scheduleRef = useRef<any>(null);
+  const membershipKey = items.map((item: any) => item.id).sort().join('\u0000');
+  const anchor = items.reduce((current: any, item: any) => (
     !current || item.id.localeCompare(current.id) < 0 ? item : current
   ), null);
   const zoom = Number.isFinite(scale) && scale > 0 ? scale : 1;
@@ -49,7 +49,7 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
     isTouch: Boolean(isTouch)
   };
   useLayoutEffect(() => {
-    const previous = inputRef.current;
+    const previous: any = inputRef.current;
     inputRef.current = nextInput;
     if (previous && (
       previous.targetX !== nextInput.targetX
@@ -71,7 +71,7 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
       return undefined;
     }
 
-    const current = inputRef.current;
+    const current: any = inputRef.current;
     let smoothX = current.targetX;
     let smoothY = current.targetY;
     let rotateX = 0;
@@ -87,10 +87,10 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
     let isReducedMotion = Boolean(reducedMotion?.matches);
     if (isReducedMotion) shadowIntensity = 1;
 
-    const tick = (now) => {
+    const tick = (now: any) => {
       frameId = 0;
       if (disposed) return;
-      const next = inputRef.current;
+      const next: any = inputRef.current;
       if (isReducedMotion) {
         shadowIntensity = 1;
         writeMotion(element, { shadowIntensity: 1 });
@@ -173,7 +173,7 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
       if (!frameId && !disposed && !isReducedMotion) frameId = window.requestAnimationFrame(tick);
     };
     scheduleRef.current = schedule;
-    const onMotionChange = (event) => {
+    const onMotionChange = (event: any) => {
       isReducedMotion = Boolean(event.matches);
       if (isReducedMotion) {
         if (frameId) window.cancelAnimationFrame(frameId);

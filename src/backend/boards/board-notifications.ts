@@ -4,7 +4,7 @@ import { db } from '../database/connection';
 import { getBoardAccess } from './access.service';
 import { listTaskReminderNotifications } from './task-reminder-notifications';
 
-const toDisplayName = (user, fallback = 'Member') => {
+const toDisplayName = (user: any, fallback = 'Member') => {
   const name = [user?.first_name, user?.last_name]
     .filter(part => typeof part === 'string' && part.trim())
     .map(part => part.trim())
@@ -12,7 +12,7 @@ const toDisplayName = (user, fallback = 'Member') => {
   return name || fallback;
 };
 
-function recipientsForBoard(boardId, ownerId, actorId) {
+function recipientsForBoard(boardId: any, ownerId: any, actorId: any) {
   const ancestors = db.query(`WITH RECURSIVE parents(id, parent_board_id) AS (
       SELECT id, parent_board_id FROM boards_v2 WHERE id = ?
       UNION
@@ -21,7 +21,7 @@ function recipientsForBoard(boardId, ownerId, actorId) {
     ) SELECT id FROM parents`).all(boardId).map(row => row.id);
   if (!ancestors.length) return [];
   const placeholders = ancestors.map(() => '?').join(',');
-  const candidates = new Set([ownerId, ...db.query(`SELECT DISTINCT user_id FROM board_members
+  const candidates = new Set<any>([ownerId, ...db.query(`SELECT DISTINCT user_id FROM board_members
     WHERE revoked_at IS NULL AND board_id IN (${placeholders})`).all(...ancestors).map(row => row.user_id)]);
   return [...candidates].filter(userId => {
     if (!userId || userId === actorId) return false;
@@ -33,7 +33,7 @@ function recipientsForBoard(boardId, ownerId, actorId) {
   });
 }
 
-function notificationPreferenceAccess(userId, boardId) {
+function notificationPreferenceAccess(userId: any, boardId: any) {
   const access = getBoardAccess(userId, boardId);
   if (!access || access.trashed || access.containerMode !== 'board') return null;
   const board = db.query('SELECT kind, container_mode, trashed_at FROM boards_v2 WHERE id = ?').get(boardId);
@@ -41,7 +41,7 @@ function notificationPreferenceAccess(userId, boardId) {
   return access;
 }
 
-export function getBoardNotificationPreference(userId, boardId) {
+export function getBoardNotificationPreference(userId: any, boardId: any) {
   return db.transaction(() => {
     if (!notificationPreferenceAccess(userId, boardId)) return null;
     const row = db.query(`SELECT enabled FROM user_board_notification_preferences
@@ -50,7 +50,7 @@ export function getBoardNotificationPreference(userId, boardId) {
   })();
 }
 
-export function setBoardNotificationPreference(userId, boardId, enabled, currentSession = () => true) {
+export function setBoardNotificationPreference(userId: any, boardId: any, enabled: any, currentSession = () => true) {
   return db.transaction(() => {
     if (!currentSession() || !notificationPreferenceAccess(userId, boardId)) return null;
     db.query(`INSERT INTO user_board_notification_preferences(user_id, board_id, enabled)
@@ -63,7 +63,7 @@ export function setBoardNotificationPreference(userId, boardId, enabled, current
 }
 
 /** Store one latest-change alert for each current collaborator and board. */
-export function recordBoardChangeNotifications(actorId, boardIds) {
+export function recordBoardChangeNotifications(actorId: any, boardIds: any) {
   const changedAt = new Date().toISOString();
   const upsert = db.query(`INSERT INTO user_board_notifications(
       id, recipient_user_id, board_id, version, seen_version, actor_user_id, updated_at
@@ -73,7 +73,7 @@ export function recordBoardChangeNotifications(actorId, boardIds) {
       actor_user_id = excluded.actor_user_id,
       updated_at = excluded.updated_at`);
 
-  for (const boardId of new Set(boardIds)) {
+  for (const boardId of new Set<any>(boardIds)) {
     const board = db.query(`SELECT id, owner_user_id, kind, container_mode, title, trashed_at
       FROM boards_v2 WHERE id = ?`).get(boardId);
     if (!board || board.kind !== 'board' || board.container_mode !== 'board' || board.trashed_at) continue;
@@ -84,7 +84,7 @@ export function recordBoardChangeNotifications(actorId, boardIds) {
 }
 
 /** Store direct mention alerts only for new, validated mention occurrences. */
-export function recordMentionNotifications(actorId, mutationId, occurrences) {
+export function recordMentionNotifications(actorId: any, mutationId: any, occurrences: any) {
   const insert = db.query(`INSERT OR IGNORE INTO mention_notifications(
       id, recipient_user_id, board_id, actor_user_id, item_id, container_id,
       context_type, context_id, thread_id, task_id, context_path, mutation_id, updated_at
@@ -104,7 +104,7 @@ export function recordMentionNotifications(actorId, mutationId, occurrences) {
 }
 
 /** Store one direct alert for each newly added assignee in a committed mutation. */
-export function recordTaskAssignmentNotifications(actorId, mutationId, changes) {
+export function recordTaskAssignmentNotifications(actorId: any, mutationId: any, changes: any) {
   const insert = db.query(`INSERT OR IGNORE INTO task_assignment_notifications(
       id, recipient_user_id, board_id, item_id, task_id, actor_user_id, mutation_id, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
@@ -124,7 +124,7 @@ export function recordTaskAssignmentNotifications(actorId, mutationId, changes) 
 }
 
 /** Retarget surviving assignment alerts when their task moves between boards. Caller owns the transaction. */
-export function retargetTaskAssignmentNotifications(moves) {
+export function retargetTaskAssignmentNotifications(moves: any) {
   const find = db.query(`SELECT id, recipient_user_id AS recipientId, mutation_id AS mutationId,
       updated_at AS updatedAt, read_at AS readAt
     FROM task_assignment_notifications
@@ -163,7 +163,7 @@ export function retargetTaskAssignmentNotifications(moves) {
 }
 
 /** Retarget surviving mention alerts when their host item changes boards. Caller owns the transaction. */
-export function retargetMentionNotifications(moves) {
+export function retargetMentionNotifications(moves: any) {
   const find = db.query(`SELECT id, recipient_user_id AS recipientId, mutation_id AS mutationId,
       context_path AS contextPath, updated_at AS updatedAt, read_at AS readAt
     FROM mention_notifications
@@ -207,7 +207,7 @@ export function retargetMentionNotifications(moves) {
 }
 
 /** Retarget existing comment mention alerts when an attached thread changes host or task. */
-export function retargetAttachedCommentMentionNotifications(moves) {
+export function retargetAttachedCommentMentionNotifications(moves: any) {
   const find = db.query(`SELECT id, recipient_user_id AS recipientId, mutation_id AS mutationId,
       context_path AS contextPath, updated_at AS updatedAt, read_at AS readAt
     FROM mention_notifications
@@ -269,7 +269,7 @@ export function retargetAttachedCommentMentionNotifications(moves) {
   }
 }
 
-function visibleNotificationRows(userId) {
+function visibleNotificationRows(userId: any) {
   const rows = db.query(`SELECT notification.id, notification.version, notification.seen_version,
       notification.board_id AS boardId, notification.actor_user_id AS actorId,
       notification.updated_at AS updatedAt, board.title AS boardTitle,
@@ -280,7 +280,7 @@ function visibleNotificationRows(userId) {
     LEFT JOIN users actor ON actor.id = notification.actor_user_id
     WHERE notification.recipient_user_id = ?
     ORDER BY notification.updated_at DESC, notification.id DESC`).all(userId);
-  const visible = [];
+  const visible: any[] = [];
   let unreadCount = 0;
   for (const row of rows) {
     if (row.kind !== 'board' || row.containerMode !== 'board' || row.trashedAt) continue;
@@ -305,7 +305,7 @@ function visibleNotificationRows(userId) {
   return { visible, unreadCount };
 }
 
-export function listBoardNotifications(userId, offset = 0) {
+export function listBoardNotifications(userId: any, offset = 0) {
   return db.transaction(() => {
     const { visible } = visibleNotificationRows(userId);
     const mentions = listMentionNotificationRows(userId);
@@ -331,15 +331,15 @@ const NOTIFICATION_SNAPSHOT_ITEM_LIMIT = 10_000;
 const NOTIFICATION_REVALIDATE_ITEM_LIMIT = 1_000;
 const NOTIFICATION_CURSOR_LIMIT = NOTIFICATION_SNAPSHOT_LIMIT * NOTIFICATION_SNAPSHOT_ITEM_LIMIT / NOTIFICATION_PAGE_SIZE;
 // These snapshots are process-local. A server restart invalidates every cursor.
-/** @type {Map<string, { id: string, userId: string, expiresAt: number, identities: string[] }>} */
-const notificationSnapshots = new Map();
-const notificationCursors = new Map();
 
-function notificationIdentity(item) {
+const notificationSnapshots: Map<string, { id: string, userId: string, expiresAt: number, identities: string[] }> = new Map<any, any>();
+const notificationCursors = new Map<any, any>();
+
+function notificationIdentity(item: any) {
   return `${item.type || 'board-change'}:${item.id}`;
 }
 
-function currentNotificationRows(userId) {
+function currentNotificationRows(userId: any) {
   const visible = visibleNotificationRows(userId).visible;
   const mentions = listMentionNotificationRows(userId);
   const assignments = listTaskAssignmentNotificationRows(userId);
@@ -349,16 +349,16 @@ function currentNotificationRows(userId) {
 }
 
 /** Return current accessible rows for a bounded set of loaded notification identities. */
-export function revalidateBoardNotifications(userId, requestedItems) {
+export function revalidateBoardNotifications(userId: any, requestedItems: any) {
   if (requestedItems.length > NOTIFICATION_REVALIDATE_ITEM_LIMIT) {
     return { error: 'Too many notifications to refresh at once.', status: 400 };
   }
   return db.transaction(() => {
     const current = currentNotificationRows(userId);
-    const byIdentity = new Map(current.map(item => [notificationIdentity(item), item]));
-    const loadedKeys = new Set(requestedItems.map(item => `${item.type}:${item.id}`));
+    const byIdentity = new Map<any, any>(current.map(item => [notificationIdentity(item), item]));
+    const loadedKeys = new Set<any>(requestedItems.map((item: any) => `${item.type}:${item.id}`));
     return {
-      items: requestedItems.map(item => byIdentity.get(`${item.type}:${item.id}`)).filter(Boolean),
+      items: requestedItems.map((item: any) => byIdentity.get(`${item.type}:${item.id}`)).filter(Boolean),
       unreadCount: current.reduce((count, item) => count + (item.unread ? 1 : 0), 0),
       firstPageKeys: current.slice(0, NOTIFICATION_PAGE_SIZE).map(notificationIdentity),
       newCount: current.slice(0, NOTIFICATION_PAGE_SIZE)
@@ -376,23 +376,23 @@ function pruneNotificationSnapshots(now = Date.now()) {
   }
   while (notificationSnapshots.size > NOTIFICATION_SNAPSHOT_LIMIT) {
     const oldestId = notificationSnapshots.keys().next().value;
-    notificationSnapshots.delete(oldestId);
+    notificationSnapshots.delete(oldestId!);
   }
   for (const [token, cursor] of notificationCursors) {
     if (!notificationSnapshots.has(cursor.snapshotId)) notificationCursors.delete(token);
   }
 }
 
-function makeRoomForNotificationSnapshot(userId) {
+function makeRoomForNotificationSnapshot(userId: any) {
   const userSnapshots = [...notificationSnapshots.entries()]
     .filter(([, snapshot]) => snapshot.userId === userId);
   while (userSnapshots.length >= NOTIFICATION_SNAPSHOT_USER_LIMIT) {
-    const [oldestId] = userSnapshots.shift();
+    const [oldestId] = userSnapshots.shift()!;
     notificationSnapshots.delete(oldestId);
   }
 }
 
-function makeNotificationCursor(snapshotId, offset) {
+function makeNotificationCursor(snapshotId: any, offset: any) {
   const token = randomUUID();
   notificationCursors.set(token, { snapshotId, offset });
   while (notificationCursors.size > NOTIFICATION_CURSOR_LIMIT) {
@@ -402,7 +402,7 @@ function makeNotificationCursor(snapshotId, offset) {
 }
 
 /** Cursor pages keep a bounded ordering snapshot while resolving current rows on every request. */
-export function listBoardNotificationsPage(userId, cursor = null) {
+export function listBoardNotificationsPage(userId: any, cursor: any = null) {
   return db.transaction(() => {
     const now = Date.now();
     pruneNotificationSnapshots(now);
@@ -445,8 +445,8 @@ export function listBoardNotificationsPage(userId, cursor = null) {
       notificationSnapshots.set(id, snapshot);
       pruneNotificationSnapshots(now);
     }
-    const byIdentity = new Map(current.map(item => [notificationIdentity(item), item]));
-    const page = [];
+    const byIdentity = new Map<any, any>(current.map(item => [notificationIdentity(item), item]));
+    const page: any[] = [];
     let index = offset;
     while (index < snapshot.identities.length && page.length < NOTIFICATION_PAGE_SIZE) {
       const item = byIdentity.get(snapshot.identities[index++]);
@@ -462,7 +462,7 @@ export function listBoardNotificationsPage(userId, cursor = null) {
   })();
 }
 
-function listTaskAssignmentNotificationRows(userId) {
+function listTaskAssignmentNotificationRows(userId: any) {
   const rows = db.query(`SELECT notification.id, notification.board_id AS boardId,
       notification.item_id AS itemId, notification.task_id AS taskId,
       notification.actor_user_id AS actorId, notification.updated_at AS updatedAt,
@@ -475,17 +475,17 @@ function listTaskAssignmentNotificationRows(userId) {
     WHERE notification.recipient_user_id = ?
     ORDER BY notification.updated_at DESC, notification.id DESC`).all(userId);
   return rows.filter(row => row.kind === 'board' && row.containerMode === 'board' && !row.trashedAt
-    && getBoardAccess(userId, row.boardId) && !getBoardAccess(userId, row.boardId).trashed)
+    && getBoardAccess(userId, row.boardId) && !getBoardAccess(userId, row.boardId)!.trashed)
     .map(row => ({
       id: row.id, version: 1, type: 'task-assignment', boardId: row.boardId,
       itemId: row.itemId, taskId: row.taskId,
       actor: { userId: row.actorId || '', displayName: toDisplayName({ first_name: row.actorFirstName, last_name: row.actorLastName }) },
-      boardTitle: getBoardTitle(row.boardTitle), shared: getBoardAccess(userId, row.boardId).role !== 'owner',
+      boardTitle: getBoardTitle(row.boardTitle), shared: getBoardAccess(userId, row.boardId)!.role !== 'owner',
       updatedAt: row.updatedAt, unread: row.readAt === null
     }));
 }
 
-function listMentionNotificationRows(userId) {
+function listMentionNotificationRows(userId: any) {
   const rows = db.query(`SELECT notification.id, notification.board_id AS boardId,
       notification.item_id AS itemId, notification.container_id AS containerId,
       notification.context_type AS contextType, notification.context_id AS contextId,
@@ -500,18 +500,18 @@ function listMentionNotificationRows(userId) {
     WHERE notification.recipient_user_id = ?
     ORDER BY notification.updated_at DESC, notification.id DESC`).all(userId);
   return rows.filter(row => ['board', 'home'].includes(row.kind) && row.containerMode === 'board' && !row.trashedAt
-    && getBoardAccess(userId, row.boardId) && !getBoardAccess(userId, row.boardId).trashed)
+    && getBoardAccess(userId, row.boardId) && !getBoardAccess(userId, row.boardId)!.trashed)
     .map(row => ({
       id: row.id, version: 1, type: 'mention', boardId: row.boardId, itemId: row.itemId,
       containerId: row.containerId, contextType: row.contextType, contextId: row.contextId,
       threadId: row.threadId, ...(row.taskId ? { taskId: row.taskId } : {}),
       actor: { userId: row.actorId || '', displayName: toDisplayName({ first_name: row.actorFirstName, last_name: row.actorLastName }) },
-      boardTitle: getBoardTitle(row.boardTitle), shared: getBoardAccess(userId, row.boardId).role !== 'owner',
+      boardTitle: getBoardTitle(row.boardTitle), shared: getBoardAccess(userId, row.boardId)!.role !== 'owner',
       updatedAt: row.updatedAt, unread: row.readAt === null
     }));
 }
 
-export function markBoardNotificationsRead(userId, items) {
+export function markBoardNotificationsRead(userId: any, items: any) {
   return db.transaction(() => {
     const update = db.query(`UPDATE user_board_notifications
       SET seen_version = MAX(seen_version, ?)

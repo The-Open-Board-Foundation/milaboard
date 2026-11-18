@@ -34,7 +34,7 @@ controlled first-account setup.
 The Vite frontend runs on `http://localhost:5173` and proxies `/api` calls to
 the Bun backend on `http://localhost:4000` by default. Set `PORT` to change the
 backend port. Set `MILABOARD_FRONTEND_PORT` to change the Vite port. Both tools
-use the shared defaults in `src/shared/config/ports.js`; Vite updates its API
+use the shared defaults in `src/shared/config/ports.ts`; Vite updates its API
 and WebSocket proxy from these values.
 
 The frontend uses Tailwind CSS 4.3.3 with its Vite plugin. The stylesheet
@@ -107,19 +107,19 @@ the steps in [`mention-notifications-upgrade.md`](docs/mention-notifications-upg
 For a schema 22 database, follow [`task-reminders-upgrade.md`](docs/task-reminders-upgrade.md),
 then [`mention-notifications-upgrade.md`](docs/mention-notifications-upgrade.md).
 For a schema 21 database, run
-[`upgrade-line-search-documents.js`](scripts/upgrade-line-search-documents.ts).
+[`upgrade-line-search-documents.ts`](scripts/upgrade-line-search-documents.ts).
 For schema 20, run
-[`upgrade-draw-search-documents.js`](scripts/upgrade-draw-search-documents.ts).
+[`upgrade-draw-search-documents.ts`](scripts/upgrade-draw-search-documents.ts).
 Then run the line search upgrade.
-For schema 19, first run [`upgrade-board-backgrounds.js`](scripts/upgrade-board-backgrounds.ts),
+For schema 19, first run [`upgrade-board-backgrounds.ts`](scripts/upgrade-board-backgrounds.ts),
 then run the sketch and line search upgrades.
 For schema 18, first run
-[`upgrade-document-search-documents.js`](scripts/upgrade-document-search-documents.ts).
+[`upgrade-document-search-documents.ts`](scripts/upgrade-document-search-documents.ts).
 For schema 17, first follow [`label-catalog-upgrade.md`](docs/label-catalog-upgrade.md),
 then run the document search upgrade. Both versions also need the board
 background, sketch search, and line search upgrades afterward.
 For a schema 16 database, first run
-[`upgrade-color-search-documents.js`](scripts/upgrade-color-search-documents.ts),
+[`upgrade-color-search-documents.ts`](scripts/upgrade-color-search-documents.ts),
 then follow the label-catalog, document search, board background, sketch search, and line search procedures. For older databases, use the
 sequential stopped-service procedures in
 [column-container-upgrade.md](docs/column-container-upgrade.md), then

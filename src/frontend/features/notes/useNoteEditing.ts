@@ -7,7 +7,7 @@ export function useNoteEditing() {
   return context;
 }
 
-export function useEditorRevision(editor) {
+export function useEditorRevision(editor: any) {
   const [, setRevision] = useState(0);
   useEffect(() => {
     if (!editor?.on) return undefined;

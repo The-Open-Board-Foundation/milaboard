@@ -11,11 +11,11 @@ import { isContainerPlacement } from './container-mode';
 const fail = (message = 'Saved trash is inconsistent. Reload the board.', status = 409) => {
   throw Object.assign(new Error(message), { status });
 };
-const keyOf = row => `${row.board_id}\0${row.item_id}`;
-const isRoot = row => !row.deletion_root_id || row.deletion_root_id === row.item_id;
-const children = item => item.type === 'column' && Array.isArray(item.data?.cards) ? item.data.cards : [];
-const flatten = item => [item, ...children(item)];
-const parseItem = row => {
+const keyOf = (row: any) => `${row.board_id}\0${row.item_id}`;
+const isRoot = (row: any) => !row.deletion_root_id || row.deletion_root_id === row.item_id;
+const children = (item: any) => item.type === 'column' && Array.isArray(item.data?.cards) ? item.data.cards : [];
+const flatten = (item: any) => [item, ...children(item)];
+const parseItem = (row: any) => {
   let item;
   try { item = JSON.parse(row.payload_json); } catch { fail(); }
   if (!item || item.id !== row.item_id || validateItemData(item, { nested: Boolean(row.container_item_id) })) fail();
@@ -25,10 +25,10 @@ const parseItem = row => {
 const MAX_DRAFT_SCOPE_TARGETS = 10_000;
 // Include every tombstone row that purge deletes. Historical copies may keep
 // an item's prior board and nested-container scope after it moves elsewhere.
-const buildDraftScopeTargets = (actorId, owners, getAccess) => {
-  const targets = { complete: true, roots: [], boardScopes: [] };
-  const boardScopes = new Set();
-  const scopeFor = boardId => {
+const buildDraftScopeTargets = (actorId: any, owners: any, getAccess: any) => {
+  const targets = { complete: true, roots: [] as any, boardScopes: [] as any };
+  const boardScopes = new Set<any>();
+  const scopeFor = (boardId: any) => {
     const access = getAccess(actorId, boardId);
     if (!access || !['owner', 'editor'].includes(access.role) || access.boardId !== boardId) {
       targets.complete = false;
@@ -70,20 +70,20 @@ const buildDraftScopeTargets = (actorId, owners, getAccess) => {
     }
   }
   targets.boardScopes = [...boardScopes].sort();
-  targets.roots.sort((left, right) => left.boardScope.localeCompare(right.boardScope) || left.itemId.localeCompare(right.itemId));
+  targets.roots.sort((left: any, right: any) => left.boardScope.localeCompare(right.boardScope) || left.itemId.localeCompare(right.itemId));
   return targets;
 };
 
 // Keep selection separate from closure. A trashed board owns both live content
 // and saved trash below it; its parent anchor is the authority for that subtree.
-const buildOwnerClosure = (db, ownerId, selected) => {
+const buildOwnerClosure = (db: any, ownerId: any, selected: any) => {
   const { boards, items } = loadOwnerBoardGraph(db, ownerId);
   const rows = db.query(`SELECT t.* FROM item_tombstones t JOIN boards_v2 b ON b.id=t.board_id
     WHERE b.owner_user_id=? ORDER BY t.board_id,t.item_id`).all(ownerId);
-  const active = rows.filter(row => row.trash_state === 'active');
-  const snapshots = new Map();
-  const anchors = new Map();
-  const groups = new Map();
+  const active = rows.filter((row: any) => row.trash_state === 'active');
+  const snapshots = new Map<any, any>();
+  const anchors = new Map<any, any>();
+  const groups = new Map<any, any>();
   for (const row of active) {
     const item = parseItem(row);
     snapshots.set(keyOf(row), item);
@@ -106,15 +106,15 @@ const buildOwnerClosure = (db, ownerId, selected) => {
     if ((derived.parentBoardId || null) !== (boards.get(id).parent_board_id || null)) fail();
   }
 
-  const descendants = new Map();
+  const descendants = new Map<any, any>();
   for (const board of boards.values()) {
     if (!board.parent_board_id) continue;
     if (!boards.has(board.parent_board_id)) fail();
     if (!descendants.has(board.parent_board_id)) descendants.set(board.parent_board_id, []);
     descendants.get(board.parent_board_id).push(board.id);
   }
-  const removed = new Set();
-  const visitBoard = (id, visiting = new Set()) => {
+  const removed = new Set<any>();
+  const visitBoard = (id: any, visiting = new Set<any>()) => {
     if (visiting.has(id)) fail();
     if (removed.has(id)) return;
     const board = boards.get(id);
@@ -130,14 +130,14 @@ const buildOwnerClosure = (db, ownerId, selected) => {
     }
   }
 
-  const entries = new Map();
-  const attachments = new Set();
-  const affected = new Set(selected.map(row => row.board_id));
-  const deletedKeys = new Set();
-  const addAttachments = item => {
+  const entries = new Map<any, any>();
+  const attachments = new Set<any>();
+  const affected = new Set<any>(selected.map((row: any) => row.board_id));
+  const deletedKeys = new Set<any>();
+  const addAttachments = (item: any) => {
     for (const ref of collectAttachmentReferences([item])) attachments.add(ref.attachmentId);
   };
-  const retireItem = item => {
+  const retireItem = (item: any) => {
     for (const card of flatten(item)) {
       const kind = card.type === 'board' || isContainerPlacement(card, boards.get(card.id)) ? 'board' : 'item';
       if (entries.has(card.id) && entries.get(card.id) !== kind) fail();
@@ -150,11 +150,11 @@ const buildOwnerClosure = (db, ownerId, selected) => {
     entries.set(id, 'board');
     for (const item of items.get(id)) retireItem(item);
   }
-  const selectedKeys = new Set(selected.map(keyOf));
+  const selectedKeys = new Set<any>(selected.map(keyOf));
   for (const root of active.filter(isRoot)) {
     if (!selectedKeys.has(keyOf(root)) && !removed.has(root.board_id)) continue;
     const item = snapshots.get(keyOf(root));
-    const groupIds = new Set(flatten(item).map(card => card.id));
+    const groupIds = new Set<any>(flatten(item).map(card => card.id));
     for (const member of groups.get(keyOf(root)) || []) {
       if (!groupIds.has(member.item_id)) fail();
       deletedKeys.add(keyOf(member));
@@ -198,16 +198,16 @@ const buildOwnerClosure = (db, ownerId, selected) => {
     if (removed.has(row.board_id) && !entries.has(row.item_id)) fail();
   }
   for (const id of removed) affected.delete(id);
-  const tombstones = rows.filter(row => deletedKeys.has(keyOf(row)));
-  const boardVersions = [...new Set([...affected, ...removed])].sort().map(id => [id, boards.get(id).revision]);
+  const tombstones = rows.filter((row: any) => deletedKeys.has(keyOf(row)));
+  const boardVersions = [...new Set<any>([...affected, ...removed])].sort().map(id => [id, boards.get(id).revision]);
   return {
     ownerId,
     retiredEntries: [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([id, kind]) => ({ id, kind })),
     removedBoardIds: [...removed].sort(),
     affectedBoardIds: [...affected].sort(),
     attachmentIds: [...attachments].sort(),
-    tombstoneKeys: tombstones.map(row => ({ boardId: row.board_id, itemId: row.item_id })),
-    draftRootTargets: tombstones.map(row => ({
+    tombstoneKeys: tombstones.map((row: any) => ({ boardId: row.board_id, itemId: row.item_id })),
+    draftRootTargets: tombstones.map((row: any) => ({
       boardId: row.board_id, itemId: row.item_id,
       containerId: row.container_item_id === null ? null : row.container_item_id
     })),
@@ -215,7 +215,7 @@ const buildOwnerClosure = (db, ownerId, selected) => {
   };
 };
 
-export const buildTrashPurgePlan = (db, actorId, scope, { getAccess = null } = {}) => {
+export const buildTrashPurgePlan = (db: any, actorId: any, scope: any, { getAccess = null }: any = {}) => {
   if (typeof actorId !== 'string' || typeof getAccess !== 'function') fail('Invalid trash scope.', 400);
   let candidates;
   if (scope?.kind === 'mine') {
@@ -234,23 +234,23 @@ export const buildTrashPurgePlan = (db, actorId, scope, { getAccess = null } = {
       ORDER BY t.board_id,t.item_id`).all(scope.boardId, actorId);
   } else fail('Invalid trash scope.', 400);
 
-  const accessCache = new Map();
-  const selected = [];
-  const blocked = [];
+  const accessCache = new Map<any, any>();
+  const selected: any[] = [];
+  const blocked: any[] = [];
   for (const row of candidates) {
     if (!accessCache.has(row.board_id)) accessCache.set(row.board_id, getAccess(actorId, row.board_id));
     const access = accessCache.get(row.board_id);
     if (!access || !['owner', 'editor'].includes(access.role) || access.ownerId !== row.owner_user_id) continue;
     (access.readOnly ? blocked : selected).push(row);
   }
-  const byOwner = new Map();
+  const byOwner = new Map<any, any>();
   for (const row of selected) {
     if (!byOwner.has(row.owner_user_id)) byOwner.set(row.owner_user_id, []);
     byOwner.get(row.owner_user_id).push(row);
   }
   const owners = [...byOwner].sort(([a], [b]) => a.localeCompare(b))
     .map(([ownerId, roots]) => buildOwnerClosure(db, ownerId, roots));
-  const removed = new Set(owners.flatMap(owner => owner.removedBoardIds));
+  const removed = new Set<any>(owners.flatMap(owner => owner.removedBoardIds));
   const blockedCount = blocked.filter(row => !removed.has(row.board_id)).length;
   const draftScopeTargets = buildDraftScopeTargets(actorId, owners, getAccess);
   const fingerprint = createHash('sha256').update(JSON.stringify({ actorId, scope, selected, blockedCount,
@@ -260,13 +260,13 @@ export const buildTrashPurgePlan = (db, actorId, scope, { getAccess = null } = {
 
 // Internal maintenance only. Public routes cannot select this scope or bypass
 // the writable-origin check used for manual deletion.
-export const buildExpiredTrashPurgePlan = (db, ownerId, now = Date.now()) => {
+export const buildExpiredTrashPurgePlan = (db: any, ownerId: any, now = Date.now()) => {
   if (!Number.isFinite(now)) fail('Invalid retention time.', 400);
   const rows = db.query(`SELECT t.*,b.owner_user_id FROM item_tombstones t JOIN boards_v2 b ON b.id=t.board_id
     WHERE b.owner_user_id=? AND t.trash_state='active'
     AND (t.deletion_root_id IS NULL OR t.deletion_root_id=t.item_id)
     ORDER BY t.board_id,t.item_id`).all(ownerId);
-  const roots = rows.filter(row => {
+  const roots = rows.filter((row: any) => {
     const expires = trashExpiryTime(row.deleted_at);
     return expires !== null && expires <= now;
   });

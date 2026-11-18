@@ -7,7 +7,7 @@ import {
   RenameActionRow
 } from './ContextMenuActionRows';
 
-const FileAccessRows = ({ item, onDownload, onCopyLink }) => <>
+const FileAccessRows = ({ item, onDownload, onCopyLink }: any) => <>
   <ContextMenuRow onClick={() => onDownload?.(item)}>Download</ContextMenuRow>
   <ContextMenuRow onClick={() => onCopyLink?.(item)}>Copy Link to File</ContextMenuRow>
 </>;
@@ -29,7 +29,7 @@ export default function FileContextMenu({
   onPasteStyles,
   onSendToFront,
   onSendToBack
-}) {
+}: any) {
   const hasAttachment = typeof item?.data?.attachmentId === 'string' && Boolean(item.data.attachmentId);
   if (readOnly) {
     return <div className="w-full">

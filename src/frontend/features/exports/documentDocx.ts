@@ -1,18 +1,18 @@
 import { NOTE_TEXT_COLORS, NOTE_HIGHLIGHT_COLORS, isSafeNoteLink } from '../../../shared/domain/noteContent';
 import { getCalloutIcon } from '../../../shared/domain/noteCallout';
 
-const CALLOUT_LABELS = new Map([['ℹ', 'NOTE'], ['💡', 'TIP'], ['❗', 'IMPORTANT'], ['⚠️', 'WARNING'], ['❌', 'CAUTION']]);
-const rgb = key => (NOTE_TEXT_COLORS[key] || '#000000').slice(1).toUpperCase();
-const highlightRgb = key => NOTE_HIGHLIGHT_COLORS[key]?.slice(1).toUpperCase();
-const textContent = nodes => (nodes || []).map(node => node.type === 'text' ? node.text : node.type === 'mention' ? `@${node.attrs?.label || ''}` : node.type === 'hardBreak' ? '\n' : '').join('');
-const asArray = value => Array.isArray(value) ? value : [];
+const CALLOUT_LABELS = new Map<any, any>([['ℹ', 'NOTE'], ['💡', 'TIP'], ['❗', 'IMPORTANT'], ['⚠️', 'WARNING'], ['❌', 'CAUTION']]);
+const rgb = (key: any) => ((NOTE_TEXT_COLORS as any)[key] || '#000000').slice(1).toUpperCase();
+const highlightRgb = (key: any) => (NOTE_HIGHLIGHT_COLORS as any)[key]?.slice(1).toUpperCase();
+const textContent = (nodes: any) => (nodes || []).map((node: any) => node.type === 'text' ? node.text : node.type === 'mention' ? `@${node.attrs?.label || ''}` : node.type === 'hardBreak' ? '\n' : '').join('');
+const asArray = (value: any) => Array.isArray(value) ? value : [];
 
-const docxRuns = (nodes, { ExternalHyperlink, TextRun }) => asArray(nodes).flatMap(node => {
+const docxRuns = (nodes: any, { ExternalHyperlink, TextRun }: any) => asArray(nodes).flatMap(node => {
   if (node.type === 'hardBreak') return [new TextRun({ break: 1 })];
   if (node.type === 'boardLink') return [new ExternalHyperlink({ link: node.attrs.href, children: [new TextRun({ text: node.attrs.label })] })];
   const marks = asArray(node.marks);
   const text = node.type === 'mention' ? `@${node.attrs?.label || ''}` : node.text || '';
-  const options = { text, bold: marks.some(mark => mark.type === 'bold'), italics: marks.some(mark => mark.type === 'italic'), strike: marks.some(mark => mark.type === 'strike') };
+  const options: any = { text, bold: marks.some(mark => mark.type === 'bold'), italics: marks.some(mark => mark.type === 'italic'), strike: marks.some(mark => mark.type === 'strike') };
   if (marks.some(mark => mark.type === 'underline')) options.underline = {};
   if (marks.some(mark => mark.type === 'code')) options.font = 'Roboto Mono';
   const color = marks.find(mark => mark.type === 'textColor');
@@ -24,12 +24,12 @@ const docxRuns = (nodes, { ExternalHyperlink, TextRun }) => asArray(nodes).flatM
   return link ? [new ExternalHyperlink({ link: link.attrs.href, children: [run] })] : [run];
 });
 
-export function buildDocx(content, { Document, ExternalHyperlink, HeadingLevel, LevelFormat, Paragraph, TextRun }, { boardTasks = false } = {}) {
-  const paragraphs = [];
-  const numberingConfig = [];
+export function buildDocx(content: any, { Document, ExternalHyperlink, HeadingLevel, LevelFormat, Paragraph, TextRun }: any, { boardTasks = false }: any = {}) {
+  const paragraphs: any[] = [];
+  const numberingConfig: any[] = [];
   let listIndex = 0;
   let ordinaryParagraphIndex = 0;
-  const pushBlocks = (nodes, depth = 0, quote = false) => {
+  const pushBlocks = (nodes: any, depth = 0, quote = false) => {
     for (const node of asArray(nodes)) {
       if (node.type === 'paragraph' || node.type === 'heading') {
         const ordinaryParagraphIndexForNode = node.type === 'paragraph' ? ordinaryParagraphIndex++ : -1;
@@ -37,8 +37,8 @@ export function buildDocx(content, { Document, ExternalHyperlink, HeadingLevel, 
           : node.type === 'paragraph' && node.attrs?.size === 'small' ? 'Caption'
             : node.type === 'paragraph' ? (ordinaryParagraphIndexForNode === 0 ? 'FirstParagraph' : 'BodyText')
               : undefined;
-        /** @type {import('docx').IParagraphOptions} */
-        const options = {
+        
+        const options: import('docx').IParagraphOptions = {
           children: docxRuns(node.content || [], { ExternalHyperlink, TextRun }),
           ...((node.type === 'heading' || quote || node.attrs?.size === 'small') ? { spacing: { after: 120 } } : {}),
           ...(depth ? { indent: { left: 360 * depth } } : {}),
@@ -54,7 +54,7 @@ export function buildDocx(content, { Document, ExternalHyperlink, HeadingLevel, 
           ...(depth ? { indent: { left: 360 * depth } } : {})
         }));
       } else if (node.type === 'codeBlock') {
-        const runs = textContent(node.content).split('\n').flatMap((line, index) => [
+        const runs = textContent(node.content).split('\n').flatMap((line: any, index: any) => [
           ...(index ? [new TextRun({ break: 1 })] : []),
           new TextRun({ text: line, font: 'Roboto Mono', size: 18 })
         ]);

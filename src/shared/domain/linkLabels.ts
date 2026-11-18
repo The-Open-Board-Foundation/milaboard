@@ -3,16 +3,16 @@ import { walkBoardItemTree } from './boardItems';
 
 const LABEL_ID_PATTERN = /^lbl_[0-9A-Za-z_-]{1,128}$/;
 
-export const isValidLabelId = value => typeof value === 'string' && LABEL_ID_PATTERN.test(value);
+export const isValidLabelId = (value: any) => typeof value === 'string' && LABEL_ID_PATTERN.test(value);
 
-export const isValidLinkLabelIds = value => Array.isArray(value)
+export const isValidLinkLabelIds = (value: any) => Array.isArray(value)
   && value.every(isValidLabelId)
-  && new Set(value).size === value.length;
+  && new Set<any>(value).size === value.length;
 
 // Links can be top-level items or direct cards in Columns. Return their
 // references with enough location data for board-level authorization checks.
-export const collectLinkLabelReferences = items => {
-  const references = [];
+export const collectLinkLabelReferences = (items: any) => {
+  const references: any[] = [];
   for (const entry of walkBoardItemTree(Array.isArray(items) ? items : [])) {
     const item = entry.item;
     if (item.type === ITEM_TYPES.LINK && Array.isArray(item.data?.labels)) {
@@ -24,6 +24,6 @@ export const collectLinkLabelReferences = items => {
   return references;
 };
 
-export const collectLinkLabelIds = items => new Set(
+export const collectLinkLabelIds = (items: any) => new Set<any>(
   collectLinkLabelReferences(items).map(reference => reference.labelId)
 );

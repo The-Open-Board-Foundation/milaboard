@@ -5,7 +5,7 @@ export const MAX_LINE_LABEL_LENGTH = 2000;
 
 // Old lines only stored the end arrow. Missing fields retain their original
 // appearance while all newer controls use the same normalized values.
-export function getLineStyle(data = {}) {
+export function getLineStyle(data: Record<string, any> = {}) {
   return {
     startArrow: data.startArrow === true,
     endArrow: data.endArrow !== false,

@@ -6,6 +6,6 @@ export function useTaskAssigneeRoster() {
     people: [],
     loading: false,
     error: null,
-    loadRoster: async () => []
+    loadRoster: async (): Promise<any> => []
   };
 }

@@ -9,22 +9,22 @@ import { getColorSwatchValueText } from '../../../shared/domain/itemText';
 import { getLinkCaptionContent, hasLinkCaption } from '../../../shared/domain/linkContent';
 import { MAX_EXPORT_OUTPUT_BYTES } from './collectExportBoards';
 
-const clean = value => typeof value === 'string' ? value.trim() : '';
-const boardTitle = board => clean(getBoardTitle(board?.title));
-const itemTitle = item => clean(item?.type === 'column' ? getColumnTitle(item?.data?.title) : getBoardTitle(item?.data?.label));
-const markdownHeading = (title, level) => `${'#'.repeat(Math.min(6, Math.max(1, level)))} ${escapeMarkdownText(title)}`;
-const orderItems = items => (Array.isArray(items) ? items : [])
+const clean = (value: any) => typeof value === 'string' ? value.trim() : '';
+const boardTitle = (board: any) => clean(getBoardTitle(board?.title));
+const itemTitle = (item: any) => clean(item?.type === 'column' ? getColumnTitle(item?.data?.title) : getBoardTitle(item?.data?.label));
+const markdownHeading = (title: any, level: any) => `${'#'.repeat(Math.min(6, Math.max(1, level)))} ${escapeMarkdownText(title)}`;
+const orderItems = (items: any) => (Array.isArray(items) ? items : [])
   .map((item, index) => ({ item, index }))
-  .filter(({ item }) => item && itemSection(item) === SECTION_CANVAS)
+  .filter(({ item }: any) => item && itemSection(item) === SECTION_CANVAS)
   .sort((left, right) => {
     const xDelta = (Number.isFinite(left.item.x) ? left.item.x : 0) - (Number.isFinite(right.item.x) ? right.item.x : 0);
     const yDelta = (Number.isFinite(left.item.y) ? left.item.y : 0) - (Number.isFinite(right.item.y) ? right.item.y : 0);
     return xDelta || yDelta || left.index - right.index;
   })
-  .map(({ item }) => item);
+  .map(({ item }: any) => item);
 
-const listLines = (item, format) => {
-  const lines = [];
+const listLines = (item: any, format: any) => {
+  const lines: any[] = [];
   let bytes = 0;
   for (const task of Array.isArray(item.data?.tasks) ? item.data.tasks : []) {
     const text = format === 'markdown'
@@ -35,7 +35,7 @@ const listLines = (item, format) => {
       : (task?.completed ? '[x] ' : '[ ] ');
     const depth = Number.isSafeInteger(task?.depth) && task.depth > 0 ? '  '.repeat(task.depth) : '';
     const continuation = ' '.repeat(depth.length + marker.length);
-    const line = text.split('\n').map((part, index) => `${index === 0 ? depth + marker : continuation}${part}`).join('\n');
+    const line = text.split('\n').map((part: any, index: any) => `${index === 0 ? depth + marker : continuation}${part}`).join('\n');
     bytes += new TextEncoder().encode(line).byteLength;
     if (bytes > MAX_EXPORT_OUTPUT_BYTES) throw new RangeError('This document exceeds the 10 MiB export limit.');
     lines.push(line);
@@ -43,14 +43,14 @@ const listLines = (item, format) => {
   return lines;
 };
 
-const tableText = (data, format) => {
+const tableText = (data: any, format: any) => {
   const rows = Array.isArray(data?.rows) ? data.rows : [];
   const columns = Array.isArray(data?.columns) ? data.columns : [];
   if (!rows.length || !columns.length) return '';
   let formulas;
   try { formulas = evaluateTableFormulas(data); }
-  catch (error) { throw new TypeError('A table is invalid and cannot be exported.', { cause: error }); }
-  const matrix = rows.map(row => columns.map(column => {
+  catch (error: any) { throw new TypeError('A table is invalid and cannot be exported.', { cause: error }); }
+  const matrix = rows.map((row: any) => columns.map((column: any) => {
     const cell = data.cells?.[row.id]?.[column.id] || {};
     const value = getTableCellValue(cell, formulas?.[row.id]?.[column.id]);
     const text = formatTableCellValue(cell, value);
@@ -58,16 +58,16 @@ const tableText = (data, format) => {
       ? escapeMarkdownText(text).replace(/\r?\n/g, '<br>')
       : text.replace(/\t/g, ' ').replace(/\r?\n/g, ' ');
   }));
-  if (format === 'text') return matrix.map(row => row.join('\t')).join('\n');
+  if (format === 'text') return matrix.map((row: any) => row.join('\t')).join('\n');
   const separator = columns.map(() => '---');
   return [
     `| ${matrix[0].join(' | ')} |`,
     `| ${separator.join(' | ')} |`,
-    ...matrix.slice(1).map(row => `| ${row.join(' | ')} |`)
+    ...matrix.slice(1).map((row: any) => `| ${row.join(' | ')} |`)
   ].join('\n');
 };
 
-const itemBody = (item, format) => {
+const itemBody = (item: any, format: any) => {
   const data = item?.data || {};
   if (item.type === 'note' || item.type === 'document') {
     return format === 'markdown' ? noteToMarkdown(data) : noteToPlainText(data);
@@ -113,13 +113,13 @@ const itemBody = (item, format) => {
   return '';
 };
 
-const ensureOutputSize = value => {
+const ensureOutputSize = (value: any) => {
   if (new TextEncoder().encode(value).byteLength > MAX_EXPORT_OUTPUT_BYTES) {
     throw new RangeError('This document exceeds the 10 MiB export limit.');
   }
   return value;
 };
-const joinWithinLimit = parts => {
+const joinWithinLimit = (parts: any) => {
   let byteCount = 0;
   for (const part of parts) {
     byteCount += new TextEncoder().encode(part).byteLength;
@@ -128,7 +128,7 @@ const joinWithinLimit = parts => {
   return parts.join('\n\n');
 };
 
-const renderBoard = (board, boards, format, state, titleOverride) => {
+const renderBoard = (board: any, boards: any, format: any, state: any, titleOverride?: any) => {
   if (!board) return '';
   const title = clean(titleOverride) || boardTitle(board);
   if (state.active.has(board.boardId) || state.emitted.has(board.boardId)) {
@@ -147,12 +147,12 @@ const renderBoard = (board, boards, format, state, titleOverride) => {
   return ensureOutputSize(joinWithinLimit(parts.filter(Boolean)));
 };
 
-const renderItem = (item, boards, format, headingLevel, state) => {
+const renderItem = (item: any, boards: any, format: any, headingLevel: any, state: any) => {
   if (!item || itemSection(item) !== SECTION_CANVAS || item.type === 'comment' || item.type === 'arrow' || item.type === 'draw') return '';
   if (item.type === 'column') {
     const title = itemTitle(item);
     const children = (Array.isArray(item.data?.cards) ? item.data.cards : [])
-      .map(card => renderItem(card, boards, format, headingLevel, state)).filter(Boolean);
+      .map((card: any) => renderItem(card, boards, format, headingLevel, state)).filter(Boolean);
     return joinWithinLimit([format === 'markdown' ? markdownHeading(title, 2) : title, ...children]);
   }
   if (item.type === 'todo') {
@@ -190,12 +190,12 @@ const renderItem = (item, boards, format, headingLevel, state) => {
 };
 
 /** Serialize a board map using canonical item content. Does not mutate its input. */
-export const serializeBoardDocument = ({ rootBoardId, boards }, format) => {
+export const serializeBoardDocument = ({ rootBoardId, boards }: any, format: any) => {
   if (format !== 'markdown' && format !== 'text') throw new TypeError('Export format must be markdown or text.');
   if (!(boards instanceof Map) || typeof rootBoardId !== 'string') throw new TypeError('Board export data is invalid.');
   const root = boards.get(rootBoardId);
   if (!root) throw new TypeError('The current board is not available for export.');
-  const output = renderBoard(root, boards, format, { active: new Set(), emitted: new Set() }).trim();
+  const output = renderBoard(root, boards, format, { active: new Set<any>(), emitted: new Set<any>() }).trim();
   const document = `${output}\n`;
   return ensureOutputSize(document);
 };

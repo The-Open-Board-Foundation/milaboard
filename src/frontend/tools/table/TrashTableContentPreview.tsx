@@ -9,7 +9,7 @@ import { resolveTableLocale } from '../../../shared/domain/tableLocale';
 const MAX_PREVIEW_ROWS = 24;
 const MAX_PREVIEW_COLUMNS = 12;
 
-export default function TrashTableContentPreview({ item, ctx }) {
+export default function TrashTableContentPreview({ item, ctx }: any) {
   const tableLocale = resolveTableLocale(ctx?.tableLocale);
   const data = item?.data || {};
   const tableError = validateTableContent(data);
@@ -32,11 +32,11 @@ export default function TrashTableContentPreview({ item, ctx }) {
     </div>}
     {clipped && <div className="table-trash-preview-clipped">Preview is limited to {rows.length} rows and {columns.length} columns.</div>}
     <div className="table-grid" role="table" aria-label={data.title || 'Table'} style={{
-      gridTemplateColumns: columns.map(column => `${column.width * columnScale}px`).join(' '),
-      gridTemplateRows: rows.map(row => `${row.height || TABLE_DEFAULT_ROW_HEIGHT}px`).join(' ')
+      gridTemplateColumns: columns.map((column: any) => `${column.width * columnScale}px`).join(' '),
+      gridTemplateRows: rows.map((row: any) => `${row.height || TABLE_DEFAULT_ROW_HEIGHT}px`).join(' ')
     }}>
-      {rows.map(row => <div className="table-grid-row" role="row" key={row.id}>
-        {columns.map(column => {
+      {rows.map((row: any) => <div className="table-grid-row" role="row" key={row.id}>
+        {columns.map((column: any) => {
           const cell = data.cells?.[row.id]?.[column.id] || {};
           const { value, hasScalarValue, textStyleCss, formulaPending } = getTableCellPresentation(
             cell, formulas.values?.[row.id]?.[column.id], formulas.pending

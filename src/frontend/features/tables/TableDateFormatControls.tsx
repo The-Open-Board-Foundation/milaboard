@@ -6,15 +6,15 @@ import { ContextMenuDivider } from '../../components/ContextMenuPrimitives';
 
 const EXAMPLE_VALUE = parseTableDateValue('2016-02-29T13:24:56').value;
 
-const formatExample = (dateFormat, timeFormat, locale) => {
+const formatExample = (dateFormat: any, timeFormat: any, locale: any) => {
   if (EXAMPLE_VALUE === null) return '';
   const text = formatTableCellValue({ type: 'datetime', format: { dateFormat, timeFormat } }, { value: EXAMPLE_VALUE }, locale);
   return timeFormat !== 'none' && dateFormat === 'none' ? text.replace(/^\((.*)\)$/, '$1') : text;
 };
 
-/** @param {{format?:Record<string, any>,mixedFields?:string[],dateFormatEnabled?:boolean,canSetDateFormatNone?:boolean,canSetTimeFormatNone?:boolean,locale?:string,onChange?:(patch:Record<string,string>)=>Promise<boolean|void>|boolean|void}} props */
+
 export default function TableDateFormatControls({ format = {}, mixedFields = [], dateFormatEnabled = true,
-  canSetDateFormatNone = true, canSetTimeFormatNone = true, onChange, locale = 'en-US' }) {
+  canSetDateFormatNone = true, canSetTimeFormatNone = true, onChange, locale = 'en-US' }: {format?:Record<string, any>,mixedFields?:string[],dateFormatEnabled?:boolean,canSetDateFormatNone?:boolean,canSetTimeFormatNone?:boolean,locale?:string,onChange?:(patch:Record<string,string>)=>Promise<boolean|void>|boolean|void}) {
   const resolved = getTableCellFormat('datetime', format);
   const dateOptions = useMemo(() => TABLE_DATE_FORMATS.map(value => ({
     value,
@@ -28,7 +28,7 @@ export default function TableDateFormatControls({ format = {}, mixedFields = [],
 
   const dateMixed = mixedFields.includes('dateFormat');
   const timeMixed = mixedFields.includes('timeFormat');
-  const change = async patch => onChange?.(patch);
+  const change = async (patch: any) => onChange?.(patch);
   return <div className="table-date-format-controls" data-note-toolbar aria-label="Date and time format options"
     onPointerDown={event => event.stopPropagation()}
     onKeyDown={event => {

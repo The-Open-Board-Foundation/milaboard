@@ -5,8 +5,8 @@ let snapshot = {
   minute: Math.floor(Date.now() / 60_000) * 60_000,
   timeZone: resolveTaskTimeZone()
 };
-let timeout = null;
-const subscribers = new Set();
+let timeout: any = null;
+const subscribers = new Set<any>();
 
 const publish = () => {
   const nextMinute = Math.floor(Date.now() / 60_000) * 60_000;
@@ -24,7 +24,7 @@ const refresh = () => {
   subscribers.forEach(listener => listener());
 };
 
-const schedule = () => {
+const schedule: any = () => {
   if (!subscribers.size || timeout !== null) return;
   const delay = 60_000 - (Date.now() % 60_000) + 20;
   timeout = window.setTimeout(() => {
@@ -34,7 +34,7 @@ const schedule = () => {
   }, delay);
 };
 
-function subscribe(listener) {
+function subscribe(listener: any) {
   subscribers.add(listener);
   if (subscribers.size === 1) {
     refresh();

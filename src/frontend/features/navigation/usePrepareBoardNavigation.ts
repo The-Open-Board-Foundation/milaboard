@@ -2,12 +2,12 @@ import { useCallback } from 'react';
 import { findBoardReference } from '../../lib/boardReferences';
 
 /** Commit the active editor and persist a new destination before opening or sharing it. */
-export function usePrepareBoardNavigation({ stateRef, operationCoordinator, prepareEditorNavigationTicket, isEditorNavigationCurrent, onBlocked }) {
-  return useCallback(async boardId => {
+export function usePrepareBoardNavigation({ stateRef, operationCoordinator, prepareEditorNavigationTicket, isEditorNavigationCurrent, onBlocked }: any) {
+  return useCallback(async (boardId: any) => {
     const ticket = await prepareEditorNavigationTicket();
     if (!ticket || !isEditorNavigationCurrent(ticket)) return null;
-    const containsBoard = items => findBoardReference(items, boardId)?.type === 'board';
-    let current = stateRef.current;
+    const containsBoard = (items: any) => findBoardReference(items, boardId)?.type === 'board';
+    const current = stateRef.current;
     if (!current) return null;
     const sourceBoardKey = current.boardKey;
     const sourceActor = current.actorIdentity;

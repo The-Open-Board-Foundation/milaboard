@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../../../shared/domain/settings';
 
-const OPTION_KEYS = new Set(['focusSelected', 'hideComments', 'preventEditing']);
+const OPTION_KEYS = new Set<any>(['focusSelected', 'hideComments', 'preventEditing']);
 // A module-level owner token prevents an unmounted workspace's pending
 // fullscreen promise from exiting a newer workspace's fullscreen request.
-let fullscreenRequestOwner = null;
+let fullscreenRequestOwner: any = null;
 
 /** Presentation mode is local to one authenticated workspace visit. */
-export function useBoardPresentation({ settings, saveSettings, actorIdentity, finishActiveEditor, onBlocked, onCleared, onStopRequested }) {
+export function useBoardPresentation({ settings, saveSettings, actorIdentity, finishActiveEditor, onBlocked, onCleared, onStopRequested }: any) {
   const [active, setActive] = useState(false);
   const activeRef = useRef(false);
   const actorRef = useRef(actorIdentity);
   const mountedRef = useRef(true);
   const intentRef = useRef(0);
   const attemptRef = useRef(null);
-  const stopPromiseRef = useRef(null);
+  const stopPromiseRef = useRef<any>(null);
   const finishRef = useRef(finishActiveEditor);
 
   useEffect(() => { finishRef.current = finishActiveEditor; }, [finishActiveEditor]);
 
-  const updateActive = useCallback((next) => {
+  const updateActive = useCallback((next: any) => {
     activeRef.current = next;
     if (mountedRef.current) setActive(next);
   }, []);
@@ -32,8 +32,8 @@ export function useBoardPresentation({ settings, saveSettings, actorIdentity, fi
     }
   }, []);
 
-  const exitOwnedFullscreen = useCallback(() => {
-    const attempt = attemptRef.current;
+  const exitOwnedFullscreen: any = useCallback(() => {
+    const attempt: any = attemptRef.current;
     if (!attempt) return;
     attempt.cancelled = true;
     if (fullscreenRequestOwner !== attempt) return;
@@ -84,14 +84,14 @@ export function useBoardPresentation({ settings, saveSettings, actorIdentity, fi
     return pending;
   }, [exitOwnedFullscreen, finishEditor, onBlocked, onCleared, onStopRequested, updateActive]);
 
-  const start = useCallback((event) => {
+  const start: any = useCallback((event: any) => {
     // Request fullscreen synchronously in the click event. If it is not
     // available or the browser rejects it, presentation still works in-page.
     event?.preventDefault?.();
     if (activeRef.current) return false;
     const intent = ++intentRef.current;
     const target = document.documentElement;
-    let attempt = attemptRef.current;
+    let attempt: any = attemptRef.current;
 
     if (attempt?.target === target && !attempt.settled
         && (!attempt.observed || document.fullscreenElement === target)) {
@@ -152,7 +152,7 @@ export function useBoardPresentation({ settings, saveSettings, actorIdentity, fi
     return true;
   }, [exitOwnedFullscreen, finishEditor, onBlocked, onCleared, updateActive]);
 
-  const updateOption = useCallback(async (key, value) => {
+  const updateOption = useCallback(async (key: any, value: any) => {
     if (!OPTION_KEYS.has(key) || typeof value !== 'boolean') return false;
     const expectedActor = actorRef.current;
     const expectedIntent = intentRef.current;
@@ -163,7 +163,7 @@ export function useBoardPresentation({ settings, saveSettings, actorIdentity, fi
           || intentRef.current !== expectedIntent) return false;
     }
     if (!mountedRef.current || actorRef.current !== expectedActor) return false;
-    saveSettings?.(current => ({
+    saveSettings?.((current: any) => ({
       ...current,
       presentation: { ...current.presentation, [key]: value }
     }));
@@ -190,7 +190,7 @@ export function useBoardPresentation({ settings, saveSettings, actorIdentity, fi
 
   useEffect(() => {
     const onFullscreenChange = () => {
-      const attempt = attemptRef.current;
+      const attempt: any = attemptRef.current;
       if (!attempt) return;
       if (document.fullscreenElement === attempt.target) {
         attempt.observed = true;
@@ -198,7 +198,7 @@ export function useBoardPresentation({ settings, saveSettings, actorIdentity, fi
       }
       if (attempt.entered || attempt.observed) stop();
     };
-    const onKeyDown = (event) => {
+    const onKeyDown = (event: any) => {
       if (!activeRef.current || event.key !== 'Escape' || event.isComposing) return;
       event.preventDefault();
       if (!event.target?.closest?.('#board-view-menu')) event.stopPropagation();

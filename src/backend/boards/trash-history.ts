@@ -1,5 +1,5 @@
-const isObject = value => value !== null && typeof value === 'object';
-const inspectJsonIds = (value, ids, boardIds, depth = 0, seen = new Set()) => {
+const isObject = (value: any) => value !== null && typeof value === 'object';
+const inspectJsonIds = (value: any, ids: any, boardIds: any, depth = 0, seen = new Set<any>()) => {
   if (depth > 64) return { matched: false, malformed: true };
   if (typeof value === 'string') {
     if (ids.has(value) || boardIds.has(value)) return { matched: true, malformed: false };
@@ -7,7 +7,7 @@ const inspectJsonIds = (value, ids, boardIds, depth = 0, seen = new Set()) => {
   }
   if (value === null || typeof value !== 'object' || seen.has(value)) return { matched: false, malformed: false };
   seen.add(value);
-  const children = Array.isArray(value) ? value.map(child => ['', child]) : Object.entries(value);
+  const children = Array.isArray(value) ? value.map(child => ['', child]) : Object.entries<any>(value);
   let matched = false;
   let malformed = false;
   for (const [key, child] of children) {
@@ -16,21 +16,21 @@ const inspectJsonIds = (value, ids, boardIds, depth = 0, seen = new Set()) => {
     if (key === 'payload_json' && typeof child === 'string') {
       try { parsed = JSON.parse(child); } catch { malformed = true; }
     }
-    const result = inspectJsonIds(parsed, ids, boardIds, depth + 1, seen);
+    const result: any = inspectJsonIds(parsed, ids, boardIds, depth + 1, seen);
     matched ||= result.matched;
     malformed ||= result.malformed;
   }
   return { matched, malformed };
 };
 
-const collectSavedBoardIds = (value, knownBoards, output, depth = 0, seen = new Set()) => {
+const collectSavedBoardIds = (value: any, knownBoards: any, output: any, depth = 0, seen = new Set<any>()) => {
   if (depth > 64 || value === null || typeof value !== 'object' || seen.has(value)) return;
   seen.add(value);
   if (Array.isArray(value)) {
     for (const child of value) collectSavedBoardIds(child, knownBoards, output, depth + 1, seen);
     return;
   }
-  for (const [key, child] of Object.entries(value)) {
+  for (const [key, child] of Object.entries<any>(value)) {
     if (knownBoards.has(key)) output.add(key);
     if (typeof child === 'string' && knownBoards.has(child)) output.add(child);
     else if (key === 'payload_json' && typeof child === 'string') {
@@ -39,16 +39,16 @@ const collectSavedBoardIds = (value, knownBoards, output, depth = 0, seen = new 
   }
 };
 
-export const invalidateTrashHistory = (db, ownerId, retiredIds, affectedBoardIds, removedBoardIds) => {
+export const invalidateTrashHistory = (db: any, ownerId: any, retiredIds: any, affectedBoardIds: any, removedBoardIds: any) => {
   const rows = db.query(`SELECT m.actor_user_id, m.board_id, m.mutation_id, m.result_json, m.inverse_json
     FROM mutation_dedup m JOIN boards_v2 root ON root.id = m.board_id
     WHERE root.owner_user_id = ?`).all(ownerId);
-  const knownBoards = new Set(db.query('SELECT id FROM boards_v2 WHERE owner_user_id = ?').all(ownerId).map(row => row.id));
-  const affected = new Set(affectedBoardIds);
-  const removed = new Set(removedBoardIds);
-  const retired = new Set(retiredIds);
-  const targetBoards = new Set([...affected, ...removed]);
-  const expire = [];
+  const knownBoards = new Set<any>(db.query('SELECT id FROM boards_v2 WHERE owner_user_id = ?').all(ownerId).map((row: any) => row.id));
+  const affected = new Set<any>(affectedBoardIds);
+  const removed = new Set<any>(removedBoardIds);
+  const retired = new Set<any>(retiredIds);
+  const targetBoards = new Set<any>([...affected, ...removed]);
+  const expire: any[] = [];
 
   for (const row of rows) {
     let result;
@@ -65,7 +65,7 @@ export const invalidateTrashHistory = (db, ownerId, retiredIds, affectedBoardIds
     const matches = malformed || targetBoards.has(row.board_id) || checks.some(result => result.matched);
     if (!matches) continue;
 
-    const extraBoardIds = new Set();
+    const extraBoardIds = new Set<any>();
     if (!malformed) for (const value of parsed) collectSavedBoardIds(value, knownBoards, extraBoardIds);
     if (knownBoards.has(row.board_id)) extraBoardIds.add(row.board_id);
     for (const boardId of extraBoardIds) {

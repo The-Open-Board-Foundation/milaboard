@@ -11,13 +11,13 @@ const ACTIONS = [
   ['pasteCells', 'Paste cells', Clipboard]
 ];
 
-export default function TableCellContextMenu({ x, y, sessionKey, presentation, onClose }) {
-  const surfaceRef = useRef(null);
+export default function TableCellContextMenu({ x, y, sessionKey, presentation, onClose }: any) {
+  const surfaceRef = useRef<any>(null);
   const mountedRef = useRef(false);
   const sessionRef = useRef(null);
   usePopupPosition({ popupRef: surfaceRef, x, y });
 
-  const closeMenu = useCallback(({ restoreFocus = false } = {}) => {
+  const closeMenu = useCallback(({ restoreFocus = false }: any = {}) => {
     sessionRef.current = null;
     onClose?.({ restoreFocus });
   }, [onClose]);
@@ -43,10 +43,10 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
   }, [x, y]);
 
   useEffect(() => {
-    const closeOutside = event => {
+    const closeOutside = (event: any) => {
       if (!surfaceRef.current?.contains(event.target)) closeMenu();
     };
-    const closeOnEscape = event => {
+    const closeOnEscape = (event: any) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
@@ -62,7 +62,7 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
 
   if (!presentation || presentation.type !== 'table') return null;
 
-  const run = async (name, ...args) => {
+  const run = async (name: any, ...args: any[]) => {
     const session = sessionRef.current;
     if (!session || !mountedRef.current) return;
     try {
@@ -73,7 +73,7 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
       // Keep the menu open when the requested action fails.
     }
   };
-  const row = (name, label, Icon, unavailable = false, args = []) => (
+  const row = (name: any, label: any, Icon: any, unavailable = false, args: any[] = []) => (
     <ContextMenuRow key={`${name}-${args.join('-')}`} disabled={unavailable || typeof presentation[name] !== 'function'} onClick={() => run(name, ...args)}>
       {Icon && <Icon size={15} />}{label}
     </ContextMenuRow>

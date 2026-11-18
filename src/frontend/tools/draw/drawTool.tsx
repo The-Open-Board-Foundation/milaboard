@@ -21,17 +21,17 @@ export class DrawTool extends BoardTool {
     return { strokes: [], ...dimensions, originalWidth: dimensions.width, originalHeight: dimensions.height };
   }
 
-  onDoubleClick(item, ctx) {
+  onDoubleClick(item: any, ctx: any) {
     const toolData = item.data;
     const dimensions = getItemDimensions(item);
     const originalWidth = getSafeItemDimension(toolData.originalWidth, dimensions.width);
     const originalHeight = getSafeItemDimension(toolData.originalHeight, dimensions.height);
     const annotationScale = toolData.scaleStrokes === true ? getAnnotationInnerScale(toolData, dimensions.width) : null;
     // Annotation paths and widths share the same stored-coordinate scale.
-    const worldStrokes = toolData.strokes.map(s => ({
+    const worldStrokes = toolData.strokes.map((s: any) => ({
       ...s,
       ...(annotationScale !== null ? { size: (s.size || 4) * annotationScale } : {}),
-      points: s.points.map(p => ({
+      points: s.points.map((p: any) => ({
         ...p,
         x: item.x + p.x * (annotationScale ?? (dimensions.width / originalWidth)),
         y: item.y + p.y * (annotationScale ?? (dimensions.height / originalHeight))
@@ -44,7 +44,7 @@ export class DrawTool extends BoardTool {
       }) });
   }
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     const { isSelected, onResizeStart, drawingMode, onLinkStart, theme, isColumnCard, readOnly } = ctx;
     const dimensions = getItemDimensions(item);
     const originalWidth = getSafeItemDimension(item.data.originalWidth, dimensions.width);
@@ -67,7 +67,7 @@ export class DrawTool extends BoardTool {
         style={{ width: dimensions.width, height: dimensions.height }}
       >
         <svg className="w-full h-full overflow-visible pointer-events-none" viewBox={`0 0 ${originalWidth} ${originalHeight}`} preserveAspectRatio="none">
-          {item.data.strokes.map(s => (
+          {item.data.strokes.map((s: any) => (
             <DrawingStroke
               key={s.id}
               stroke={s}
@@ -84,7 +84,7 @@ export class DrawTool extends BoardTool {
         )}
 
         {!drawingMode && !isColumnCard && !readOnly && onResizeStart && (
-          <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e) => onResizeStart(e, item)} />
+          <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(e: any) => onResizeStart(e, item)} />
         )}
       </div>
     );

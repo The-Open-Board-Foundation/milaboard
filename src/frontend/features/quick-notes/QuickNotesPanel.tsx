@@ -4,26 +4,26 @@ import { clientToWorld } from '../canvas/interactions/geometry';
 import { getNoteText } from '../../../shared/domain/noteContent';
 import './quick-notes-panel.css';
 
-const noteText = item => getNoteText({ content: item?.content }).trim() || 'Empty note';
+const noteText = (item: any) => getNoteText({ content: item?.content }).trim() || 'Empty note';
 
 export default function QuickNotesPanel({
   isOpen, items = [], totalCount = 0, loading, error, hasMore, loadingMore,
   onRetry, onLoadMore, onOpenCapture, onTransfer, canTransfer, boardRef, transform, triggerRef, onClose
-}) {
-  const panelRef = useRef(null);
-  const dragRef = useRef(null);
+}: any) {
+  const panelRef = useRef<any>(null);
+  const dragRef = useRef<any>(null);
   const [dragMessage, setDragMessage] = useState('');
   const [busyId, setBusyId] = useState(null);
   const busyRef = useRef(false);
   const [transferError, setTransferError] = useState('');
 
-  const transfer = useCallback(async (item, point) => {
+  const transfer = useCallback(async (item: any, point: any) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusyId(item.id);
     setTransferError('');
     try { await onTransfer?.(item, point); }
-    catch (cause) { setTransferError(cause?.message || 'Quick Note could not be moved.'); }
+    catch (cause: any) { setTransferError(cause?.message || 'Quick Note could not be moved.'); }
     finally { busyRef.current = false; setBusyId(null); }
   }, [onTransfer]);
 
@@ -31,13 +31,13 @@ export default function QuickNotesPanel({
     if (!isOpen) return undefined;
     panelRef.current?.focus({ preventScroll: true });
     const close = (restoreFocus = false) => onClose?.({ restoreFocus });
-    const onKeyDown = event => {
+    const onKeyDown = (event: any) => {
       if (event.key !== 'Escape' || event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
       close(true);
     };
-    const onPointerDown = event => {
+    const onPointerDown = (event: any) => {
       if (panelRef.current?.contains(event.target) || triggerRef?.current?.contains(event.target)) return;
       close(false);
     };
@@ -55,15 +55,15 @@ export default function QuickNotesPanel({
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    const onPointerMove = event => {
-      const drag = dragRef.current;
+    const onPointerMove = (event: any) => {
+      const drag: any = dragRef.current;
       if (!drag || event.pointerId !== drag.pointerId) return;
       const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
       if (distance > 6) drag.moved = true;
       if (drag.moved) setDragMessage(`Move “${drag.label}” onto the board`);
     };
-    const onPointerUp = event => {
-      const drag = dragRef.current;
+    const onPointerUp = (event: any) => {
+      const drag: any = dragRef.current;
       if (!drag || event.pointerId !== drag.pointerId) return;
       dragRef.current = null;
       setDragMessage('');
@@ -76,7 +76,7 @@ export default function QuickNotesPanel({
       const point = clientToWorld({ clientX: event.clientX, clientY: event.clientY }, rect, transform);
       void transfer(drag.item, point);
     };
-    const onPointerCancel = event => {
+    const onPointerCancel = (event: any) => {
       if (dragRef.current?.pointerId !== event.pointerId) return;
       dragRef.current = null;
       setDragMessage('');
@@ -103,7 +103,7 @@ export default function QuickNotesPanel({
         {loading && items.length === 0 ? <p role="status" className="quick-notes-panel-state"><Loader2 size={16} className="animate-spin" /> Loading Quick Notes…</p>
           : error && items.length === 0 ? <div className="quick-notes-panel-state" role="alert"><span>{error}</span><button type="button" onClick={onRetry}>Retry</button></div>
             : items.length === 0 ? <div className="quick-notes-panel-empty"><p>No Quick Notes yet.</p><button type="button" onClick={onOpenCapture}>Capture a note</button></div>
-              : <ul className="quick-notes-panel-list">{items.map(item => <li key={item.id} className="quick-notes-panel-row">
+              : <ul className="quick-notes-panel-list">{items.map((item: any) => <li key={item.id} className="quick-notes-panel-row">
                 <div className="min-w-0 flex-1"><FileText size={15} aria-hidden="true" /><span className="quick-notes-panel-note" title={noteText(item)}>{noteText(item)}</span></div>
                 {canTransfer && <button type="button" className="quick-notes-move" disabled={Boolean(busyId)} onClick={() => {
                   const rect = boardRef?.current?.getBoundingClientRect();

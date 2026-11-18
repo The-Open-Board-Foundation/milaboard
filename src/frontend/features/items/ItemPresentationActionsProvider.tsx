@@ -2,12 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ItemPresentationRegistryContext, ItemPresentationRevisionContext } from './ItemPresentationActionsContext';
 import { useNoteEditing } from '../notes/useNoteEditing';
 
-export function ItemPresentationActionsProvider({ children }) {
-  const { activeEditor, activeEditorActions, finishActiveEditor } = useNoteEditing();
-  const entriesRef = useRef(new Map());
+export function ItemPresentationActionsProvider({ children }: any) {
+  const { activeEditor, activeEditorActions, finishActiveEditor }: any = useNoteEditing();
+  const entriesRef = useRef(new Map<any, any>());
   const activeKeyRef = useRef(null);
-  const finishActiveEditorRef = useRef(finishActiveEditor);
-  const activeEditorRef = useRef(activeEditor);
+  const finishActiveEditorRef = useRef<any>(finishActiveEditor);
+  const activeEditorRef = useRef<any>(activeEditor);
   const activeEditorKeyRef = useRef(activeEditorActions?.itemPresentationKey || null);
   const backdropPointerPendingRef = useRef(false);
   const [revision, setRevision] = useState(0);
@@ -19,7 +19,7 @@ export function ItemPresentationActionsProvider({ children }) {
   }, [activeEditor, activeEditorActions?.itemPresentationKey]);
 
   useEffect(() => {
-    const clearOutsideItem = event => {
+    const clearOutsideItem = (event: any) => {
       const key = activeKeyRef.current;
       if (!key) return;
       const entry = entriesRef.current.get(key);
@@ -60,23 +60,23 @@ export function ItemPresentationActionsProvider({ children }) {
     };
   }, []);
 
-  const registerItemPresentation = useCallback((key, entry) => {
+  const registerItemPresentation = useCallback((key: any, entry: any) => {
     if (!key || !entry) return;
     entriesRef.current.set(key, entry);
     setRevision(value => value + 1);
   }, []);
-  const unregisterItemPresentation = useCallback((key, entry) => {
+  const unregisterItemPresentation = useCallback((key: any, entry: any) => {
     if (!key || entriesRef.current.get(key) !== entry) return;
     entriesRef.current.delete(key);
     if (activeKeyRef.current === key) activeKeyRef.current = null;
     setRevision(value => value + 1);
   }, []);
-  const setActiveItemPresentation = useCallback(key => {
+  const setActiveItemPresentation = useCallback((key: any) => {
     if (activeKeyRef.current === key) return;
     activeKeyRef.current = key || null;
     setRevision(value => value + 1);
   }, []);
-  const getItemPresentation = useCallback(key => entriesRef.current.get(key) || null, []);
+  const getItemPresentation = useCallback((key: any) => entriesRef.current.get(key) || null, []);
   const getActiveItemPresentationKey = useCallback(() => activeKeyRef.current, []);
   const finishActiveEditorFromRegistry = useCallback(() => finishActiveEditorRef.current?.(), []);
   const registry = useMemo(() => ({

@@ -6,19 +6,19 @@ import { NoteEditingProvider } from '../notes/NoteEditingContext';
 import { useQuickNotes } from './useQuickNotes';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
-const encode = content => JSON.stringify(content);
-const friendlyError = error => error?.message || 'Quick Note could not be saved.';
+const encode = (content: any) => JSON.stringify(content);
+const friendlyError = (error: any) => error?.message || 'Quick Note could not be saved.';
 
-function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, onBack }) {
+function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, onBack }: any) {
   useTheme(themeMode);
   const collection = useQuickNotes(userId);
-  const [draft, setDraft] = useState(null);
+  const [draft, setDraft] = useState<any>(null);
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [conflictRemote, setConflictRemote] = useState(null);
+  const [conflictRemote, setConflictRemote] = useState<any>(null);
   const draftCounter = useRef(0);
-  const draftRef = useRef(null);
+  const draftRef = useRef<any>(null);
   const saveLockRef = useRef(false);
 
   const hasUnsaved = Boolean(draft && encode(draft.content) !== draft.savedContent);
@@ -40,7 +40,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
 
   useEffect(() => {
     if (!hasUnsaved) return undefined;
-    const warn = event => {
+    const warn = (event: any) => {
       event.preventDefault();
       event.returnValue = '';
     };
@@ -48,7 +48,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
     return () => window.removeEventListener('beforeunload', warn);
   }, [hasUnsaved]);
 
-  const makeDraft = useCallback((item = null) => {
+  const makeDraft: any = useCallback((item: any = null) => {
     const content = item?.content || createNoteContent('');
     return {
       key: ++draftCounter.current,
@@ -72,7 +72,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
     setDraft(makeDraft());
   }, [canDiscardDraft, deleting, makeDraft, saving]);
 
-  const openItem = useCallback(item => {
+  const openItem = useCallback((item: any) => {
     if (saving || deleting) return;
     if (!canDiscardDraft()) return;
     setSaveError('');
@@ -80,14 +80,14 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
     setDraft(makeDraft(item));
   }, [canDiscardDraft, deleting, makeDraft, saving]);
 
-  const handleChange = useCallback(content => {
-    setDraft(current => current ? { ...current, content } : current);
+  const handleChange = useCallback((content: any) => {
+    setDraft((current: any) => current ? { ...current, content } : current);
     setSaveError('');
     setConflictRemote(null);
   }, []);
 
   const save = useCallback(async () => {
-    const current = draftRef.current;
+    const current: any = draftRef.current;
     if (!current || !hasUnsavedRef.current || saveLockRef.current) return;
     const submittedContent = current.content;
     const submittedKey = current.key;
@@ -99,11 +99,11 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
       const item = current.id
         ? await collection.update(current.id, current.revision, submittedContent)
         : await collection.create(submittedContent, submittedKey);
-      setDraft(latest => latest?.key === submittedKey
+      setDraft((latest: any) => latest?.key === submittedKey
         ? { ...latest, id: item.id, revision: item.revision, savedContent: encode(item.content),
           createdAt: item.createdAt, updatedAt: item.updatedAt }
         : latest);
-    } catch (error) {
+    } catch (error: any) {
       if (error?.name === 'AbortError') return;
       if (draftRef.current?.key === submittedKey) setSaveError(friendlyError(error));
       if (error?.status === 409 && current.id) {
@@ -128,7 +128,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
   }, [canDiscardDraft, conflictRemote, makeDraft]);
 
   const remove = useCallback(async () => {
-    const current = draftRef.current;
+    const current: any = draftRef.current;
     if (!current?.id || deleting) return;
     const submittedKey = current.key;
     if (!window.confirm(hasUnsavedRef.current
@@ -142,7 +142,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
         setDraft(null);
         setConflictRemote(null);
       }
-    } catch (error) {
+    } catch (error: any) {
       if (error?.name === 'AbortError') return;
       if (draftRef.current?.key === submittedKey) setSaveError(friendlyError(error));
       if (error?.status === 409) {
@@ -167,7 +167,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
   }, [onBack, prepareLeave]);
 
   const discardDraft = useCallback(() => {
-    const current = draftRef.current;
+    const current: any = draftRef.current;
     if (!current || !hasUnsavedRef.current || !window.confirm('Discard these unsaved changes?')) return;
     setSaveError('');
     setConflictRemote(null);
@@ -208,7 +208,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
           {collection.loading && collection.items.length === 0 ? <p className="p-2 text-sm opacity-70">Loading…</p>
             : collection.items.length === 0 ? <p className="p-2 text-sm opacity-70">No saved notes yet.</p>
               : <ul className="flex max-h-[35dvh] flex-col gap-1 overflow-y-auto md:max-h-[calc(100dvh-190px)]">
-                {collection.items.map(item => <li key={item.id}>
+                {collection.items.map((item: any) => <li key={item.id}>
                   <button type="button" onClick={() => openItem(item)} disabled={saving || deleting} aria-current={draft?.id === item.id ? 'page' : undefined}
                     className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-black/5 aria-[current=page]:bg-black/10 dark:hover:bg-white/10 dark:aria-[current=page]:bg-white/10">
                     <span className="block truncate font-medium">{getNoteText({ content: item.content }) || 'Empty note'}</span>
@@ -260,6 +260,6 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
   );
 }
 
-export default function QuickNotesCapture(props) {
+export default function QuickNotesCapture(props: any) {
   return <NoteEditingProvider><QuickNotesCaptureBody {...props} /></NoteEditingProvider>;
 }

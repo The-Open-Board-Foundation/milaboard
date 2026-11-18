@@ -33,14 +33,14 @@ export default function BoardHeader({
   onDismissExportError,
   exportDisabled = false,
   presentationActive = false,
-  presentationSettings = /** @type {{focusSelected?: boolean, hideComments?: boolean, preventEditing?: boolean}} */ (DEFAULT_SETTINGS.presentation),
+  presentationSettings = (DEFAULT_SETTINGS.presentation as {focusSelected?: boolean, hideComments?: boolean, preventEditing?: boolean}),
   onStartPresentation = undefined,
   onStopPresentation = undefined,
   onUpdatePresentationSetting = undefined,
   disabled = false
-}) {
-  const triggerRef = useRef(null);
-  const menuRef = useRef(null);
+}: any) {
+  const triggerRef = useRef<any>(null);
+  const menuRef = useRef<any>(null);
   const [isViewOpen, setIsViewOpen] = useState(false);
   usePopupPosition({ open: isViewOpen, popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
   const zoomPercent = `${Math.round(scale * 100)}%`;
@@ -88,7 +88,7 @@ export default function BoardHeader({
 
   useEffect(() => {
     if (!isViewOpen) return undefined;
-    const closeOnOutsidePointer = (event) => {
+    const closeOnOutsidePointer = (event: any) => {
       if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) return;
       closeView();
     };
@@ -96,7 +96,7 @@ export default function BoardHeader({
     return () => document.removeEventListener('pointerdown', closeOnOutsidePointer, true);
   }, [isViewOpen]);
 
-  const menuKeyDown = (event) => handleContextMenuKeyDown(event, menuRef.current, {
+  const menuKeyDown = (event: any) => handleContextMenuKeyDown(event, menuRef.current, {
     onClose: () => closeView(),
     onEscape: () => {
       if (presentationActive) onStopPresentation?.();
@@ -146,7 +146,7 @@ export default function BoardHeader({
           <span className="ml-auto text-[calc(11px*var(--mila-ui-scale))] opacity-60">Esc</span>
         </ContextMenuRow>
       ) : (
-        <ContextMenuRow disabled={disabled || !onStartPresentation} onClick={(event) => {
+        <ContextMenuRow disabled={disabled || !onStartPresentation} onClick={(event: any) => {
           if (disabled || !onStartPresentation) return;
           // Keep this call in the click stack so browser fullscreen retains
           // the user activation required by the platform.
@@ -156,9 +156,9 @@ export default function BoardHeader({
           <span>Present</span>
         </ContextMenuRow>
       )}
-      <PresentationOption label="Focus on selected cards" checked={presentationSettings.focusSelected === true} disabled={disabled || !onUpdatePresentationSetting} onChange={value => onUpdatePresentationSetting?.('focusSelected', value)} />
-      <PresentationOption label="Hide comments" checked={presentationSettings.hideComments === true} disabled={disabled || !onUpdatePresentationSetting} onChange={value => onUpdatePresentationSetting?.('hideComments', value)} />
-      <PresentationOption label="Prevent editing" checked={presentationSettings.preventEditing === true} disabled={disabled || !onUpdatePresentationSetting} onChange={value => onUpdatePresentationSetting?.('preventEditing', value)} />
+      <PresentationOption label="Focus on selected cards" checked={presentationSettings.focusSelected === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('focusSelected', value)} />
+      <PresentationOption label="Hide comments" checked={presentationSettings.hideComments === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('hideComments', value)} />
+      <PresentationOption label="Prevent editing" checked={presentationSettings.preventEditing === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('preventEditing', value)} />
     </ContextMenuSurface>,
     document.body
   ) : null;
@@ -222,18 +222,18 @@ const VIEW_ZOOM_MAX = 300;
 const ZOOM_SLIDER_WIDTH = 159.53125;
 const ZOOM_HANDLE_WIDTH = 62.5;
 
-function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }) {
+function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }: any) {
   const trackRef = useRef(null);
-  const handleRef = useRef(null);
-  const dragRef = useRef(null);
+  const handleRef = useRef<any>(null);
+  const dragRef = useRef<any>(null);
   const position = getZoomSliderPosition(scale, minScale);
   const minPercent = minScale * 100;
   const scalePercent = scale * 100;
   const zoomPercent = Math.round(scalePercent);
 
-  const setFromPointer = (clientX, pointerOffset) => {
-    const track = trackRef.current;
-    const handle = handleRef.current;
+  const setFromPointer = (clientX: any, pointerOffset: any) => {
+    const track: any = trackRef.current;
+    const handle: any = handleRef.current;
     if (!track || !handle || disabled) return;
     const trackRect = track.getBoundingClientRect();
     const handleWidth = handle.getBoundingClientRect().width;
@@ -243,7 +243,7 @@ function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }) {
     onSetZoomPercent(getZoomSliderScale(nextPosition, minScale) * 100);
   };
 
-  const handleTrackPointerDown = (event) => {
+  const handleTrackPointerDown = (event: any) => {
     if (disabled || event.button !== 0 || event.target instanceof Element && event.target.closest('[role="slider"]')) return;
     event.preventDefault();
     const handleWidth = handleRef.current?.getBoundingClientRect().width || 0;
@@ -251,7 +251,7 @@ function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }) {
     handleRef.current?.focus({ preventScroll: true });
   };
 
-  const handlePointerDown = (event) => {
+  const handlePointerDown = (event: any) => {
     if (disabled || event.button !== 0) return;
     event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
@@ -260,17 +260,17 @@ function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }) {
     event.currentTarget.focus({ preventScroll: true });
   };
 
-  const handlePointerMove = (event) => {
-    const drag = dragRef.current;
+  const handlePointerMove = (event: any) => {
+    const drag: any = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     setFromPointer(event.clientX, drag.offset);
   };
 
-  const handlePointerEnd = (event) => {
+  const handlePointerEnd = (event: any) => {
     if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
   };
 
-  const handleKeyDown = (event) => {
+  const handleKeyDown = (event: any) => {
     let nextPercent = null;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') nextPercent = Math.max(minPercent, scalePercent - 1);
     else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') nextPercent = Math.min(VIEW_ZOOM_MAX, scalePercent + 1);
@@ -324,7 +324,7 @@ function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }) {
   );
 }
 
-function PresentationOption({ label, checked, disabled, onChange }) {
+function PresentationOption({ label, checked, disabled, onChange }: any) {
   return (
     <ContextMenuRow
       role="menuitemcheckbox"

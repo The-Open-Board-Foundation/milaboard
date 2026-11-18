@@ -1,7 +1,7 @@
 import { uiPx } from '../lib/uiScale';
 
 /** Passive toggle artwork. The containing control owns input and semantics. */
-export default function ToggleIndicator({ checked, variant = 'orange', compact = false }) {
+export default function ToggleIndicator({ checked, variant = 'orange', compact = false }: any) {
   const shell = compact ? 'h-[calc(15px*var(--mila-ui-scale))] w-[calc(28px*var(--mila-ui-scale))]' : 'h-[calc(20px*var(--mila-ui-scale))] w-[calc(38px*var(--mila-ui-scale))]';
   const knob = compact ? 'h-[calc(11px*var(--mila-ui-scale))] w-[calc(11px*var(--mila-ui-scale))]' : 'h-[calc(16px*var(--mila-ui-scale))] w-[calc(16px*var(--mila-ui-scale))]';
   const travel = compact ? 12 : 18;

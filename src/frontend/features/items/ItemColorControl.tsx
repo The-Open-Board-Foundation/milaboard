@@ -6,20 +6,20 @@ import { isValidBoardColorPalette } from '../../../shared/domain/boardDefaultCol
 import ContextMenuSurface from '../../components/ContextMenuSurface';
 import { useAnchoredPopupPosition } from '../../hooks/useAnchoredPopupPosition';
 
-const isWithin = (element, target) => target instanceof Node && element?.contains(target);
-const stopColorMenuKeyPropagation = event => {
+const isWithin = (element: any, target: any) => target instanceof Node && element?.contains(target);
+const stopColorMenuKeyPropagation = (event: any) => {
   const key = event.key.toLowerCase();
   if ((event.metaKey || event.ctrlKey) && ['z', 'y'].includes(key)) return;
   event.stopPropagation();
 };
 
-export default function ItemColorControl({ type = 'note', supportsBackground = type === 'note', backgroundColor, backgroundMixed = false, accentColor, accentMixed = false, suggestedColors = [], onBackgroundChange, onAccentChange }) {
+export default function ItemColorControl({ type = 'note', supportsBackground = type === 'note', backgroundColor, backgroundMixed = false, accentColor, accentMixed = false, suggestedColors = [], onBackgroundChange, onAccentChange }: any) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState(type === 'todo' ? 'accent' : 'background');
   const openRef = useRef(false);
-  const anchorRef = useRef(null);
+  const anchorRef = useRef<any>(null);
   const surfaceRef = useRef(null);
-  const firstChoiceRef = useRef(null);
+  const firstChoiceRef = useRef<any>(null);
   const safeBackground = getNoteBackgroundColor(backgroundColor);
   const safeAccent = getItemAccentColor(accentColor);
   const safeMode = supportsBackground ? mode : 'accent';
@@ -38,15 +38,15 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
 
   useEffect(() => {
     if (!open) return undefined;
-    const onPointerDown = event => {
+    const onPointerDown = (event: any) => {
       if (isWithin(surfaceRef.current, event.target) || isWithin(anchorRef.current, event.target)) return;
       close();
     };
-    const onFocusIn = event => {
+    const onFocusIn = (event: any) => {
       if (isWithin(surfaceRef.current, event.target) || isWithin(anchorRef.current, event.target)) return;
       close();
     };
-    const onKeyDown = event => {
+    const onKeyDown = (event: any) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
@@ -62,12 +62,12 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
     };
   }, [close, open]);
 
-  const renderColorChoices = (choiceMode) => {
+  const renderColorChoices = (choiceMode: any) => {
     const backgroundMode = choiceMode === 'background';
     const value = backgroundMode ? safeBackground : safeAccent;
     const change = backgroundMode ? onBackgroundChange : onAccentChange;
-    const fillStyle = color => backgroundMode ? { backgroundColor: color || 'var(--mila-card-bg)' } : { backgroundColor: 'var(--mila-ctx-bg)' };
-    const isPresetSelected = color => value?.toLowerCase() === color.toLowerCase();
+    const fillStyle = (color: any) => backgroundMode ? { backgroundColor: color || 'var(--mila-card-bg)' } : { backgroundColor: 'var(--mila-ctx-bg)' };
+    const isPresetSelected = (color: any) => value?.toLowerCase() === color.toLowerCase();
     return (
       <>
         <div className="grid grid-cols-5 gap-2" aria-label={backgroundMode ? 'Note backgrounds' : 'Item accent colors'}>
@@ -100,7 +100,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
         {!backgroundMode && safeSuggestedColors.length > 0 && <>
           <div className="my-3 h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
           <div className="grid grid-cols-5 gap-2" aria-label="Board suggested colors">
-            {safeSuggestedColors.map((color, index) => (
+            {safeSuggestedColors.map((color: any, index: any) => (
               <button key={`${color}-${index}`} type="button" aria-label={`Board color ${color}`} title={color}
                 aria-pressed={isPresetSelected(color)}
                 className={`relative h-5 w-6 overflow-hidden rounded-[calc(2px*var(--mila-ui-scale))] border focus-visible:outline focus-visible:outline-2 ${isPresetSelected(color) ? 'ring-2 ring-inset ring-[var(--mila-ctx-text)]' : ''}`}

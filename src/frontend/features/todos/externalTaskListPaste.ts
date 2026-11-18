@@ -10,10 +10,10 @@ const TASK_LIST_TITLE_SELECTOR = 'h2[data-type="task-list-title"]';
 const TASK_ITEM_ID_SELECTOR = 'ul[data-type="taskList"] li[data-type="taskItem"][data-task-id]';
 const OPTIONAL_TASK_BOOLEAN_ATTRIBUTES = ['data-mn-task-show-due-date', 'data-mn-task-show-assignments'];
 const TASK_COPY_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const byteLength = value => new TextEncoder().encode(value).byteLength;
-const containsHeading = node => node?.type === 'heading' || node?.content?.some(containsHeading);
+const byteLength = (value: any) => new TextEncoder().encode(value).byteLength;
+const containsHeading = (node: any) => node?.type === 'heading' || node?.content?.some(containsHeading);
 
-function taskBooleanAttribute(taskItem, name) {
+function taskBooleanAttribute(taskItem: any, name: any) {
   if (!taskItem?.hasAttribute(name)) return undefined;
   const value = taskItem.getAttribute(name);
   if (value === 'true') return true;
@@ -21,7 +21,7 @@ function taskBooleanAttribute(taskItem, name) {
   return undefined;
 }
 
-function cleanTrailingWhitespaceNodes(body) {
+function cleanTrailingWhitespaceNodes(body: any) {
   const children = [...body.childNodes].reverse();
   for (let index = 0; index < children.length - 1; index += 1) {
     const node = children[index];
@@ -32,7 +32,7 @@ function cleanTrailingWhitespaceNodes(body) {
   }
 }
 
-function taskContentFromParagraph(paragraph) {
+function taskContentFromParagraph(paragraph: any) {
   if (paragraph?.type !== 'paragraph' || (paragraph.content !== undefined && !Array.isArray(paragraph.content))) return null;
   const content = {
     type: 'doc',
@@ -41,7 +41,7 @@ function taskContentFromParagraph(paragraph) {
   return validateNoteContent(content) ? null : content;
 }
 
-function taskDueFromHtml(taskItem) {
+function taskDueFromHtml(taskItem: any) {
   const encoded = taskItem?.getAttribute('data-mn-task-due-date');
   if (!encoded) return null;
   let sourceDue;
@@ -50,8 +50,8 @@ function taskDueFromHtml(taskItem) {
     || !Number.isSafeInteger(sourceDue.timestamp) || typeof sourceDue.hasTime !== 'boolean') return null;
   const date = new Date(sourceDue.timestamp);
   if (!Number.isFinite(date.getTime())) return null;
-  /** @type {{ date?: string, at?: string, reminder?: { type: string, at: string | null } }} */
-  let due;
+  
+  let due: { date?: string, at?: string, reminder?: { type: string, at: string | null } };
   if (sourceDue.hasTime) {
     try { due = { at: date.toISOString() }; } catch { return null; }
   } else {
@@ -76,31 +76,31 @@ function taskDueFromHtml(taskItem) {
   return isValidTaskDue(due) ? due : null;
 }
 
-function directTaskItems(listElement) {
+function directTaskItems(listElement: any) {
   if (!listElement || [...listElement.children].some(child => !child.matches('li[data-type="taskItem"]'))) return null;
   return [...listElement.children];
 }
 
-function taskItemTextMatches(sourceTaskItem, paragraph) {
+function taskItemTextMatches(sourceTaskItem: any, paragraph: any) {
   const sourceCopy = sourceTaskItem?.cloneNode(true);
   if (!sourceCopy) return false;
-  sourceCopy.querySelectorAll('ul[data-type="taskList"]').forEach(list => list.remove());
+  sourceCopy.querySelectorAll('ul[data-type="taskList"]').forEach((list: any) => list.remove());
   const sourceText = (sourceCopy.textContent || '').replace(/\u00a0/g, ' ').trim();
   const parsedText = getNoteText({ content: { type: 'doc', content: [paragraph] } }).replace(/\u00a0/g, ' ').trim();
   return sourceText === parsedText;
 }
 
-function appendTaskList(taskList, sourceList, depth, tasks) {
+function appendTaskList(taskList: any, sourceList: any, depth: any, tasks: any) {
   if (taskList?.type !== 'taskList' || !Array.isArray(taskList.content)) return false;
-  const sourceItems = directTaskItems(sourceList);
+  const sourceItems: any = directTaskItems(sourceList);
   const sourceListAligned = sourceItems?.length === taskList.content.length;
   for (let itemIndex = 0; itemIndex < taskList.content.length; itemIndex += 1) {
     const taskItem = taskList.content[itemIndex];
     if (taskItem?.type !== 'taskItem' || !Array.isArray(taskItem.content)) return false;
-    const paragraphs = taskItem.content.filter(node => node?.type === 'paragraph');
-    const nestedLists = taskItem.content.filter(node => node?.type === 'taskList');
+    const paragraphs = taskItem.content.filter((node: any) => node?.type === 'paragraph');
+    const nestedLists = taskItem.content.filter((node: any) => node?.type === 'taskList');
     if (paragraphs.length !== 1 || paragraphs[0] !== taskItem.content[0]
-      || nestedLists.length > 1 || taskItem.content.some(node => node !== paragraphs[0] && node?.type !== 'taskList')) return false;
+      || nestedLists.length > 1 || taskItem.content.some((node: any) => node !== paragraphs[0] && node?.type !== 'taskList')) return false;
     const content = taskContentFromParagraph(paragraphs[0]);
     if (!content) return false;
     const sourceTaskItem = sourceListAligned ? sourceItems[itemIndex] : null;
@@ -121,7 +121,7 @@ function appendTaskList(taskList, sourceList, depth, tasks) {
 }
 
 /** Read a proven task-list clipboard payload. Return null for ordinary rich-text paste. */
-export function parseExternalHtmlTaskList(html) {
+export function parseExternalHtmlTaskList(html: any) {
   if (typeof html !== 'string' || !html || byteLength(html) > MAX_ITEM_DATA_BYTES
     || typeof DOMParser === 'undefined') return null;
 
@@ -149,7 +149,7 @@ export function parseExternalHtmlTaskList(html) {
   const leadingParagraph = nodes[0]?.type === 'paragraph' ? nodes.shift() : null;
   if (!nodes.length || nodes.some(node => node?.type !== 'taskList' || containsHeading(node))) return null;
 
-  const tasks = [];
+  const tasks: any[] = [];
   if (leadingParagraph) {
     const content = taskContentFromParagraph(leadingParagraph);
     if (!content) return null;
@@ -168,7 +168,7 @@ export function parseExternalHtmlTaskList(html) {
 }
 
 /** Read private row-copy provenance only when it still matches its exact HTML task row. */
-export function parseInternalTodoTaskCopy(html, payload, parsedTaskList) {
+export function parseInternalTodoTaskCopy(html: any, payload: any, parsedTaskList: any) {
   if (typeof html !== 'string' || typeof payload !== 'string' || byteLength(payload) > MAX_ITEM_DATA_BYTES
       || !parsedTaskList || parsedTaskList.tasks?.length !== 1 || typeof DOMParser === 'undefined') return null;
   let source;
@@ -186,8 +186,8 @@ export function parseInternalTodoTaskCopy(html, payload, parsedTaskList) {
       || !TASK_COPY_ID_PATTERN.test(source.sourceTaskId || '')
       || !Array.isArray(source.expectedAssigneeIds) || !source.expectedAssigneeIds.length
       || source.expectedAssigneeIds.length > MAX_TODO_ASSIGNEES
-      || source.expectedAssigneeIds.some(id => !TASK_COPY_ID_PATTERN.test(id || ''))
-      || new Set(source.expectedAssigneeIds).size !== source.expectedAssigneeIds.length
+      || source.expectedAssigneeIds.some((id: any) => !TASK_COPY_ID_PATTERN.test(id || ''))
+      || new Set<any>(source.expectedAssigneeIds).size !== source.expectedAssigneeIds.length
       || typeof source.expectedShowAssignmentsPresent !== 'boolean'
       || (source.expectedShowAssignmentsPresent
         ? typeof source.expectedShowAssignments !== 'boolean'
@@ -217,7 +217,7 @@ export function parseInternalTodoTaskCopy(html, payload, parsedTaskList) {
 }
 
 /** Read an actor-scoped cut reference when it matches the exact copied row. */
-export function parseInternalTodoTaskCut(html, payload, parsedTaskList) {
+export function parseInternalTodoTaskCut(html: any, payload: any, parsedTaskList: any) {
   if (typeof html !== 'string' || typeof payload !== 'string' || byteLength(payload) > MAX_ITEM_DATA_BYTES
       || !parsedTaskList || parsedTaskList.tasks?.length !== 1 || typeof DOMParser === 'undefined') return null;
   let source;

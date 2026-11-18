@@ -3,10 +3,10 @@ import { isItemAccentColor } from '../../shared/domain/itemColor';
 import { collectItemLabelIds, isValidLabelId } from '../../shared/domain/itemLabels';
 import { db } from '../database/connection';
 
-const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
+const fail = (message: any, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const missing = () => fail('Label was not found.', 404);
 
-const toLabel = row => ({
+const toLabel = (row: any) => ({
   id: row.id,
   name: row.name,
   color: row.color,
@@ -16,40 +16,39 @@ const toLabel = row => ({
   readOnly: false
 });
 
-const toReferencedLabel = (row, userId) => row.creator_user_id === userId
+const toReferencedLabel = (row: any, userId: any) => row.creator_user_id === userId
   ? toLabel(row)
   : { id: row.id, name: row.name, color: row.color, readOnly: true };
 
-const cleanName = value => {
+const cleanName = (value: any) => {
   if (typeof value !== 'string') fail('Label name must be text.');
   const name = value.trim();
   if (!name || name.length > 30) fail('Label name must contain 1 to 30 characters.');
   return name;
 };
 
-const cleanColor = value => {
+const cleanColor = (value: any) => {
   if (!isItemAccentColor(value)) fail('Label color must be a six-digit hex color.');
   return value.toLowerCase();
 };
 
-const checkKeys = (value, allowed) => {
+const checkKeys = (value: any, allowed: any) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)
       || Object.keys(value).some(key => !allowed.includes(key))) fail('Label data is invalid.');
 };
 
-const checkId = id => {
+const checkId = (id: any) => {
   if (!isValidLabelId(id)) fail('Label ID is invalid.');
 };
 
-const parseItems = rows => rows.map(row => {
+const parseItems = (rows: any) => rows.map((row: any) => {
   try { return { id: row.id, type: row.type, data: JSON.parse(row.data) }; }
   catch { return null; }
 }).filter(Boolean);
 
-/** @param {string[]} ids @param {{activeOnly?: boolean}} [options] */
-const fetchLabelsByIds = (ids, { activeOnly = true } = {}) => {
-  const found = [];
-  const uniqueIds = [...new Set(ids)].filter(isValidLabelId);
+const fetchLabelsByIds = (ids: string[], { activeOnly = true }: any = {}) => {
+  const found: any[] = [];
+  const uniqueIds = [...new Set<any>(ids)].filter(isValidLabelId);
   for (let start = 0; start < uniqueIds.length; start += 400) {
     const batch = uniqueIds.slice(start, start + 400);
     const where = [`id IN (${batch.map(() => '?').join(',')})`];
@@ -61,8 +60,7 @@ const fetchLabelsByIds = (ids, { activeOnly = true } = {}) => {
   return found;
 };
 
-/** @param {string} userId @param {{boardId?: string}} [options] */
-export const listLabels = (userId, { boardId } = {}) => {
+export const listLabels = (userId: string, { boardId }: any = {}) => {
   const owned = db.query(`
   SELECT id, creator_user_id, name, color, created_at, updated_at
   FROM label_catalog WHERE creator_user_id = ? AND deleted_at IS NULL
@@ -72,7 +70,7 @@ export const listLabels = (userId, { boardId } = {}) => {
 
   const rows = db.query(`SELECT id, type, data FROM board_items_v2 WHERE board_id = ? ORDER BY position`).all(boardId);
   const referencedIds = collectItemLabelIds(parseItems(rows));
-  const ownedIds = new Set(owned.map(row => row.id));
+  const ownedIds = new Set<any>(owned.map(row => row.id));
   const referenced = fetchLabelsByIds([...referencedIds]).filter(row => !ownedIds.has(row.id));
   return [
     ...owned.map(row => toLabel(row)),
@@ -80,17 +78,17 @@ export const listLabels = (userId, { boardId } = {}) => {
   ];
 };
 
-export const getReferencedLabelProjection = items => {
+export const getReferencedLabelProjection = (items: any) => {
   const ids = [...collectItemLabelIds(items)];
   if (!ids.length) return [];
-  const byId = new Map(fetchLabelsByIds(ids).map(row => [row.id, row]));
+  const byId = new Map<any, any>(fetchLabelsByIds(ids).map(row => [row.id, row]));
   return ids.flatMap(id => {
     const label = byId.get(id);
     return label ? [{ id: label.id, name: label.name, color: label.color }] : [];
   });
 };
 
-export const createLabel = (userId, input, reauthorize = () => true) => {
+export const createLabel = (userId: any, input: any, reauthorize = () => true) => {
   checkKeys(input, ['name', 'color']);
   if (!Object.hasOwn(input, 'name') || !Object.hasOwn(input, 'color')) fail('Label name and color are required.');
   const name = cleanName(input.name);
@@ -107,13 +105,13 @@ export const createLabel = (userId, input, reauthorize = () => true) => {
   }).immediate();
 };
 
-const getOwnedLabel = (userId, id) => {
+const getOwnedLabel = (userId: any, id: any) => {
   const row = db.query(`SELECT id, creator_user_id, name, color, created_at, updated_at
     FROM label_catalog WHERE id = ? AND creator_user_id = ? AND deleted_at IS NULL`).get(id, userId);
   return row ? toLabel(row) : null;
 };
 
-export const updateLabel = (userId, id, input, reauthorize = () => true) => {
+export const updateLabel = (userId: any, id: any, input: any, reauthorize = () => true) => {
   checkId(id);
   checkKeys(input, ['name', 'color']);
   const hasName = Object.hasOwn(input, 'name');
@@ -123,7 +121,7 @@ export const updateLabel = (userId, id, input, reauthorize = () => true) => {
   const color = hasColor ? cleanColor(input.color) : undefined;
   return db.transaction(() => {
     if (!reauthorize()) fail('Unauthorized', 401);
-    const current = getOwnedLabel(userId, id);
+    const current: any = getOwnedLabel(userId, id);
     if (!current) missing();
     const nextName = name ?? current.name;
     const nextColor = color ?? current.color;
@@ -134,7 +132,7 @@ export const updateLabel = (userId, id, input, reauthorize = () => true) => {
   }).immediate();
 };
 
-export const deleteLabel = (userId, id, reauthorize = () => true) => {
+export const deleteLabel = (userId: any, id: any, reauthorize = () => true) => {
   checkId(id);
   return db.transaction(() => {
     if (!reauthorize()) fail('Unauthorized', 401);

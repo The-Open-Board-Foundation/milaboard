@@ -54,14 +54,14 @@ import {
 import { prepareServerItemCommand } from '../features/boards/serverItemCommands';
 import { commentReplyDraftScopeKey, enumerateCommentReplyDraftScopes } from '../features/comments/commentReplyDraftScopes';
 
-const clone = (value) => structuredClone(value);
-const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const content = ({ id, type, x, y, data, section }) => ({ id, type, x, y, section: itemSection({ section }), data });
-const sameItems = (a, b) => equal(a.map(content), b.map(content));
-const revision = (item) => item.revision;
-const cloneSourceKey = source => `${source.namespace}\u0000${source.boardId}\u0000${source.ownerUserId}`;
-const startupHistoryResetActors = new Set();
-const requiresDurableOperationStorage = operation => isCommentOperationType(operation?.type)
+const clone = (value: any) => structuredClone(value);
+const equal = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
+const content = ({ id, type, x, y, data, section }: any) => ({ id, type, x, y, section: itemSection({ section }), data });
+const sameItems = (a: any, b: any) => equal(a.map(content), b.map(content));
+const revision = (item: any) => item.revision;
+const cloneSourceKey = (source: any) => `${source.namespace}\u0000${source.boardId}\u0000${source.ownerUserId}`;
+const startupHistoryResetActors = new Set<any>();
+const requiresDurableOperationStorage = (operation: any) => isCommentOperationType(operation?.type)
   || isItemReactionOperationType(operation?.type)
   || isTaskAssignmentOperationType(operation?.type)
   || isTaskCutOperationType(operation?.type)
@@ -72,12 +72,12 @@ const requiresDurableOperationStorage = operation => isCommentOperationType(oper
 
 // Apply only the fields changed after a request was sent. Server fields that
 // the user did not change remain intact. Arrays (including cards) are atomic.
-function overlay(base, desired, confirmed) {
+function overlay(base: any, desired: any, confirmed: any) {
   if (equal(base, desired)) return clone(confirmed);
   if (!base || !desired || !confirmed || Array.isArray(desired)
       || typeof desired !== 'object' || typeof confirmed !== 'object') return clone(desired);
   const result = { ...confirmed };
-  for (const key of new Set([...Object.keys(base), ...Object.keys(desired)])) {
+  for (const key of new Set<any>([...Object.keys(base), ...Object.keys(desired)])) {
     if (key === 'revision' || equal(base[key], desired[key])) continue;
     if (!(key in desired)) delete result[key];
     else result[key] = overlay(base[key], desired[key], confirmed[key]);
@@ -85,10 +85,10 @@ function overlay(base, desired, confirmed) {
   return result;
 }
 
-function rebaseItems(captured, desired, confirmed) {
-  const old = new Map(captured.map(item => [item.id, item]));
-  const local = new Map(desired.map(item => [item.id, item]));
-  const result = new Map(confirmed.map(item => [item.id, clone(item)]));
+function rebaseItems(captured: any, desired: any, confirmed: any) {
+  const old = new Map<any, any>(captured.map((item: any) => [item.id, item]));
+  const local = new Map<any, any>(desired.map((item: any) => [item.id, item]));
+  const result = new Map<any, any>(confirmed.map((item: any) => [item.id, clone(item)]));
   for (const [id, previous] of old) {
     if (!local.has(id)) result.delete(id);
     else if (!equal(content(previous), content(local.get(id)))) {
@@ -97,18 +97,18 @@ function rebaseItems(captured, desired, confirmed) {
     }
   }
   for (const [id, item] of local) if (!old.has(id)) result.set(id, clone(item));
-  const oldOrder = captured.map(item => item.id).filter(id => local.has(id));
-  const newOrder = desired.map(item => item.id).filter(id => old.has(id));
-  const order = equal(oldOrder, newOrder) ? confirmed.map(item => item.id) : desired.map(item => item.id);
-  return [...new Set([...order, ...desired.map(item => item.id), ...result.keys()])]
+  const oldOrder = captured.map((item: any) => item.id).filter((id: any) => local.has(id));
+  const newOrder = desired.map((item: any) => item.id).filter((id: any) => old.has(id));
+  const order = equal(oldOrder, newOrder) ? confirmed.map((item: any) => item.id) : desired.map((item: any) => item.id);
+  return [...new Set<any>([...order, ...desired.map((item: any) => item.id), ...result.keys()])]
     .filter(id => result.has(id)).map(id => result.get(id));
 }
 
-function diffBoard(boardId, board, sharedChangesByGroup = new Map()) {
-  const old = new Map(board.baseline.map(item => [item.id, item]));
-  const next = new Map(board.desired.map(item => [item.id, item]));
-  const operations = [];
-  board.desired.forEach((item, position) => {
+function diffBoard(boardId: any, board: any, sharedChangesByGroup = new Map<any, any>()) {
+  const old = new Map<any, any>(board.baseline.map((item: any) => [item.id, item]));
+  const next = new Map<any, any>(board.desired.map((item: any) => [item.id, item]));
+  const operations: any[] = [];
+  board.desired.forEach((item: any, position: any) => {
     const previous = old.get(item.id);
     if (!previous) {
       operations.push({ type: 'item.create', boardId, itemId: item.id, item: {
@@ -116,7 +116,7 @@ function diffBoard(boardId, board, sharedChangesByGroup = new Map()) {
       }, position });
       return;
     }
-    const changes = {};
+    const changes: Record<string, any> = {};
     for (const key of ['type', 'x', 'y', 'section', 'data']) {
       const previousValue = key === 'section' ? itemSection(previous) : previous[key];
       const nextValue = key === 'section' ? itemSection(item) : item[key];
@@ -136,18 +136,18 @@ function diffBoard(boardId, board, sharedChangesByGroup = new Map()) {
   for (const item of board.baseline) if (!next.has(item.id)) operations.push({
     type: 'item.delete', boardId, itemId: item.id, expectedItemRevision: revision(item)
   });
-  if (!equal(board.baseline.map(item => item.id), board.desired.map(item => item.id))) operations.push({
-    type: 'item.reorder', boardId, itemIds: board.desired.map(item => item.id), expectedBoardRevision: board.revision
+  if (!equal(board.baseline.map((item: any) => item.id), board.desired.map((item: any) => item.id))) operations.push({
+    type: 'item.reorder', boardId, itemIds: board.desired.map((item: any) => item.id), expectedBoardRevision: board.revision
   });
   return operations;
 }
 
-const NOTE_TYPES = new Set(['note', 'document']);
+const NOTE_TYPES = new Set<any>(['note', 'document']);
 const SHARED_NOTE_FIELDS = ['content', 'color', 'backgroundColor'];
-const hasSyncedNote = item => NOTE_TYPES.has(item?.type) && typeof item.data?.syncedNote?.groupId === 'string'
+const hasSyncedNote = (item: any) => NOTE_TYPES.has(item?.type) && typeof item.data?.syncedNote?.groupId === 'string'
   && Number.isSafeInteger(item.data.syncedNote.revision) && item.data.syncedNote.revision > 0;
 
-function stripSyncedItemData(data) {
+function stripSyncedItemData(data: any) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return clone(data);
   const copy = clone(data);
   delete copy.syncedNote;
@@ -155,7 +155,7 @@ function stripSyncedItemData(data) {
   return copy;
 }
 
-function stripSyncedItem(item) {
+function stripSyncedItem(item: any) {
   if (!item || typeof item !== 'object') return item;
   const copy = clone(item);
   if (NOTE_TYPES.has(copy.type) && copy.data) delete copy.data.syncedNote;
@@ -163,7 +163,7 @@ function stripSyncedItem(item) {
   return copy;
 }
 
-function localNoteData(data, type) {
+function localNoteData(data: any, type: any) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return data;
   const copy = { ...data };
   delete copy.syncedNote;
@@ -172,7 +172,7 @@ function localNoteData(data, type) {
   return copy;
 }
 
-function notePlacements(items, containerId = null, parentRevision = null, result = []) {
+function notePlacements(items: any, containerId: any = null, parentRevision: any = null, result: any[] = []) {
   for (const item of items || []) {
     if (NOTE_TYPES.has(item?.type)) result.push({ item, containerId, parentRevision });
     if (item?.type === 'column') notePlacements(item.data?.cards, item.id, revision(item), result);
@@ -180,10 +180,10 @@ function notePlacements(items, containerId = null, parentRevision = null, result
   return result;
 }
 
-function applySyncPromptCancellations(items, cancelledAt) {
+function applySyncPromptCancellations(items: any, cancelledAt: any) {
   if (!Array.isArray(items) || !(cancelledAt instanceof Map) || cancelledAt.size === 0) return items;
   let changed = false;
-  const update = item => {
+  const update = (item: any) => {
     if (!item || typeof item !== 'object') return item;
     let data = item.data;
     const cancellation = NOTE_TYPES.has(item.type) ? cancelledAt.get(item.id) : null;
@@ -197,7 +197,7 @@ function applySyncPromptCancellations(items, cancelledAt) {
     }
     if (item.type === 'column' && Array.isArray(data?.cards)) {
       const cards = data.cards.map(update);
-      if (cards.some((card, index) => card !== data.cards[index])) data = { ...data, cards };
+      if (cards.some((card: any, index: any) => card !== data.cards[index])) data = { ...data, cards };
     }
     if (data === item.data) return item;
     changed = true;
@@ -207,10 +207,10 @@ function applySyncPromptCancellations(items, cancelledAt) {
   return changed ? next : items;
 }
 
-function collectSyncedNoteChanges(changed) {
-  const groups = new Map();
+function collectSyncedNoteChanges(changed: any) {
+  const groups = new Map<any, any>();
   for (const [boardId, board] of changed) {
-    const desiredNotes = new Map(notePlacements(board.desired).map(placement => [placement.item.id, placement]));
+    const desiredNotes = new Map<any, any>(notePlacements(board.desired).map(placement => [placement.item.id, placement]));
     for (const previous of notePlacements(board.baseline)) {
       if (!hasSyncedNote(previous.item)) continue;
       const desired = desiredNotes.get(previous.item.id);
@@ -226,7 +226,7 @@ function collectSyncedNoteChanges(changed) {
       } else if (group.expectedGroupRevision !== previous.item.data.syncedNote.revision) {
         throw new Error('Synced copies have different group revisions. Reload the board and retry.');
       }
-      const changedFields = {};
+      const changedFields: Record<string, any> = {};
       const sharedFields = previous.item.type === 'document' ? [...SHARED_NOTE_FIELDS, 'title'] : SHARED_NOTE_FIELDS;
       for (const field of sharedFields) {
         const oldValue = previous.item.data?.[field];
@@ -251,14 +251,14 @@ function collectSyncedNoteChanges(changed) {
     .map(([groupId, group]) => ({ groupId, ...group }));
 }
 
-function projectSyncedData(item, sharedChangesByGroup) {
+function projectSyncedData(item: any, sharedChangesByGroup: any) {
   const copy = clone(item.data || {});
   if (NOTE_TYPES.has(item.type)) {
     const shared = sharedChangesByGroup.get(item.data?.syncedNote?.groupId);
     if (shared) Object.assign(copy, clone(shared));
   }
   if (item.type === 'column' && Array.isArray(copy.cards)) {
-    copy.cards = copy.cards.map(card => {
+    copy.cards = copy.cards.map((card: any) => {
       const projected = clone(card);
       const shared = sharedChangesByGroup.get(card.data?.syncedNote?.groupId);
       if (shared) projected.data = { ...projected.data, ...clone(shared) };
@@ -268,9 +268,9 @@ function projectSyncedData(item, sharedChangesByGroup) {
   return copy;
 }
 
-function buildSyncedNoteOperations(groups) {
-  const byBoard = new Map();
-  const sharedChangesByGroup = new Map();
+function buildSyncedNoteOperations(groups: any) {
+  const byBoard = new Map<any, any>();
+  const sharedChangesByGroup = new Map<any, any>();
   for (const group of groups) {
     sharedChangesByGroup.set(group.groupId, group.changes);
     const entry = group.placements[0];
@@ -290,40 +290,40 @@ function buildSyncedNoteOperations(groups) {
   return { byBoard, sharedChangesByGroup };
 }
 
-function findNotePlacement(items, itemId) {
+function findNotePlacement(items: any, itemId: any) {
   for (const item of items || []) {
     if (item?.id === itemId && NOTE_TYPES.has(item.type)) return { item, containerId: null };
     if (item?.type !== 'column') continue;
-    const card = (item.data?.cards || []).find(candidate => candidate?.id === itemId && NOTE_TYPES.has(candidate.type));
+    const card = (item.data?.cards || []).find((candidate: any) => candidate?.id === itemId && NOTE_TYPES.has(candidate.type));
     if (card) return { item: card, containerId: item.id };
   }
   return null;
 }
 
-function findTodoPlacement(items, itemId) {
+function findTodoPlacement(items: any, itemId: any) {
   for (const item of items || []) {
     if (item?.type === 'todo' && item.id === itemId) return { item, containerId: null };
     if (item?.type !== 'column') continue;
-    const card = (item.data?.cards || []).find(candidate => candidate?.type === 'todo' && candidate.id === itemId);
+    const card = (item.data?.cards || []).find((candidate: any) => candidate?.type === 'todo' && candidate.id === itemId);
     if (card) return { item: card, containerId: item.id };
   }
   return null;
 }
 
-function findClonePlacement(items, itemId) {
+function findClonePlacement(items: any, itemId: any) {
   for (let index = 0; index < (items || []).length; index += 1) {
     const item = items[index];
     if (item?.id === itemId) return { item, containerId: null, position: index };
     if (item?.type !== 'column') continue;
-    const cardIndex = (item.data?.cards || []).findIndex(card => card?.id === itemId);
+    const cardIndex = (item.data?.cards || []).findIndex((card: any) => card?.id === itemId);
     if (cardIndex >= 0) return { item: item.data.cards[cardIndex], containerId: item.id, position: cardIndex };
   }
   return null;
 }
 
-function pruneSyncedNoteCopies(value, desired, baseline) {
+function pruneSyncedNoteCopies(value: any, desired: any, baseline: any) {
   const next = Object.create(null);
-  for (const [itemId, intent] of Object.entries(value || {})) {
+  for (const [itemId, intent] of Object.entries<any>(value || {})) {
     const source = findNotePlacement(desired, intent?.source?.itemId);
     if (findNotePlacement(desired, itemId) && !findNotePlacement(baseline, itemId)
         && source && source.containerId === (intent.source.containerId || null)) next[itemId] = intent;
@@ -331,10 +331,10 @@ function pruneSyncedNoteCopies(value, desired, baseline) {
   return next;
 }
 
-function compactMoves(operations, boards) {
-  const deletes = new Map(operations.filter(op => op.type === 'item.delete').map(op => [op.itemId, op]));
-  const consumed = new Set();
-  const moves = new Map();
+function compactMoves(operations: any, boards: any) {
+  const deletes = new Map<any, any>(operations.filter((op: any) => op.type === 'item.delete').map((op: any) => [op.itemId, op]));
+  const consumed = new Set<any>();
+  const moves = new Map<any, any>();
   for (const op of operations) {
     const source = deletes.get(op.itemId);
     if (op.type !== 'item.create' || !source || source.boardId === op.boardId) continue;
@@ -346,11 +346,11 @@ function compactMoves(operations, boards) {
       position: op.position, changes: { x: op.item.x, y: op.item.y, section: itemSection(op.item), data: op.item.data }
     });
   }
-  return operations.filter(op => !consumed.has(op)).map(op => moves.get(op) || op)
-    .sort((a, b) => Number(a.type === 'item.reorder') - Number(b.type === 'item.reorder'));
+  return operations.filter((op: any) => !consumed.has(op)).map((op: any) => moves.get(op) || op)
+    .sort((a: any, b: any) => Number(a.type === 'item.reorder') - Number(b.type === 'item.reorder'));
 }
 
-function createCoordinator(actor, onUnauthorized) {
+function createCoordinator(actor: any, onUnauthorized: any) {
   const storageKey = `milaboard.operations.v${RECOVERY_VERSION}:${actor}`;
   const recoveryRuntimeId = globalThis.crypto?.randomUUID?.()
     || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -358,7 +358,7 @@ function createCoordinator(actor, onUnauthorized) {
     { version: 2, key: `milaboard.operations.v2:${actor}` },
     { version: 3, key: `milaboard.operations.v3:${actor}` }
   ] : [];
-  const legacyRecoveryRecords = [];
+  const legacyRecoveryRecords: any[] = [];
   let legacyStorageReadError = '';
   try {
     for (const entry of legacyStorageKeys) {
@@ -375,21 +375,21 @@ function createCoordinator(actor, onUnauthorized) {
     : parseRecoveryEnvelope(rawSaved);
   const saved = parsedSaved.envelope;
   const invalidRecoveryRaw = parsedSaved.error ? rawSaved : null;
-  let recoveryInvalid = Boolean(parsedSaved.error && rawSaved !== null) || legacyRecoveryRecords.length > 0;
+  const recoveryInvalid = Boolean(parsedSaved.error && rawSaved !== null) || legacyRecoveryRecords.length > 0;
   const storageReadable = !storageReadError && !legacyStorageReadError;
   let storageWriteWarning = '';
   let recoveryArchiveError = '';
   let recoveryArchiveRevision = 0;
   let recoveryArchiveGeneration = 0;
   let recoveryArchiveMayExist = false;
-  let recoveryArchiveRecord = null;
-  /** @type {Promise<unknown>} */
-  let recoveryArchiveQueue = Promise.resolve();
-  /** @type {Promise<unknown>} */
-  let recoveryArchiveWrite = Promise.resolve();
+  let recoveryArchiveRecord: any = null;
+  
+  let recoveryArchiveQueue: Promise<unknown> = Promise.resolve();
+  
+  let recoveryArchiveWrite: Promise<unknown> = Promise.resolve();
   let protocolBlocked = Boolean(saved?.protocolBlocked);
   const operationTransport = createOperationTransport();
-  const boards = new Map(saved?.boards || []);
+  const boards = new Map<any, any>(saved?.boards || []);
   for (const board of boards.values()) {
     board.commentCloneSources ||= Object.create(null);
     board.labelCloneSources ||= Object.create(null);
@@ -398,30 +398,30 @@ function createCoordinator(actor, onUnauthorized) {
     board.todoSharedCloneSources ||= Object.create(null);
     board.syncedNoteCopies ||= Object.create(null);
   }
-  const dirtyBoardIds = new Set();
-  const listeners = new Set();
+  const dirtyBoardIds = new Set<any>();
+  const listeners = new Set<any>();
   let flight = saved?.flight || null;
   let status = parsedSaved.error || saved?.status === 'conflict' || protocolBlocked ? 'conflict' : 'saved';
   let error = parsedSaved.error || saved?.error || (protocolBlocked ? 'The app and server versions do not match. Your changes are kept for recovery.' : '');
-  let timer;
-  let running = null;
+  let timer: any;
+  let running: any = null;
   let active = false;
   let version = 0;
   let historyActionVersion = 0;
   let quickNotesVersion = 0;
   let labelCatalogVersion = 0;
   let historyBusy = false;
-  let historyDraftGuard = null;
+  let historyDraftGuard: any = null;
   let historyBlockMessage = '';
   let historyActionBusy = false;
   let preparingConversion = false;
-  const conversionPending = () => preparingConversion || Boolean(flight?.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type)));
+  const conversionPending = () => preparingConversion || Boolean(flight?.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type)));
   let recovering = false;
   let discardingForReload = false;
   let protocolCheckGeneration = 0;
-  const interactionTokens = new Set();
-  const interactionOwners = new Map();
-  let checkpointTimer = null;
+  const interactionTokens = new Set<any>();
+  const interactionOwners = new Map<any, any>();
+  let checkpointTimer: any = null;
   let lastCheckpointAt = 0;
   const past = saved?.past || [];
   const future = saved?.future || [];
@@ -429,32 +429,32 @@ function createCoordinator(actor, onUnauthorized) {
   // have no proof and use the conservative board-wide guard.
   const historyCommentScopeProofs = new WeakMap();
   const MAX_HISTORY_REPLY_SCOPES = 20000;
-  const pendingTaskCutSettlements = new Map();
-  const settleTaskCut = (mutationId, committed) => {
+  const pendingTaskCutSettlements = new Map<any, any>();
+  const settleTaskCut = (mutationId: any, committed: any) => {
     const settlement = pendingTaskCutSettlements.get(mutationId);
     if (!settlement) return;
     pendingTaskCutSettlements.delete(mutationId);
     settlement.resolve(committed);
   };
-  const reconcileTaskCutSettlements = () => {
+  const reconcileTaskCutSettlements: any = () => {
     for (const mutationId of pendingTaskCutSettlements.keys()) {
-      if (past.some(entry => entry.mutationId === mutationId)) settleTaskCut(mutationId, true);
+      if (past.some((entry: any) => entry.mutationId === mutationId)) settleTaskCut(mutationId, true);
       else if (status === 'conflict') settleTaskCut(mutationId, 'conflict');
       else if (!flight && !running && !historyBusy) settleTaskCut(mutationId, false);
     }
   };
 
-  const boardKey = (id) => {
+  const boardKey = (id: any) => {
     if (!actor || String(id).startsWith('shared:')) return id;
     if (id === 'home') return actor;
     return id;
   };
 
-  const refreshDirty = (id, board = boards.get(id)) => {
+  const refreshDirty = (id: any, board = boards.get(id)) => {
     if (board && !sameItems(board.baseline, board.desired)) dirtyBoardIds.add(id);
     else dirtyBoardIds.delete(id);
   };
-  const applyInteractionRollback = (id, board, interaction) => {
+  const applyInteractionRollback = (id: any, board: any, interaction: any) => {
     if (!board || !interaction) return false;
     const next = restoreCancelledInteraction(clone(board.desired), interaction);
     if (!Array.isArray(next) || sameItems(board.desired, next)) return false;
@@ -473,14 +473,13 @@ function createCoordinator(actor, onUnauthorized) {
   const dirty = () => dirtyBoardIds.size > 0;
   const hasUnresolvedRecovery = () => dirty() || Boolean(flight) || status !== 'saved' || Boolean(error)
     || protocolBlocked;
-  /** @template T @param {() => T | Promise<T>} work @returns {Promise<T>} */
-  const queueRecoveryArchiveWork = work => {
+  const queueRecoveryArchiveWork = <T,>(work: () => T | Promise<T>): Promise<T> => {
     const next = recoveryArchiveQueue.catch(() => {}).then(work);
     recoveryArchiveQueue = next.catch(() => {});
     recoveryArchiveWrite = next;
     return next;
   };
-  const saveRecoveryArchive = (record, sessionSaved) => {
+  const saveRecoveryArchive = (record: any, sessionSaved: any) => {
     recoveryArchiveMayExist = true;
     recoveryArchiveRecord = record;
     const pending = queueRecoveryArchiveWork(() => writeRecoveryArchive(record));
@@ -505,11 +504,11 @@ function createCoordinator(actor, onUnauthorized) {
     });
     return pending;
   };
-  const removeRecoveryArchiveAfterCleanState = () => {
+  const removeRecoveryArchiveAfterCleanState: any = () => {
     if (!recoveryArchiveMayExist || !recoveryArchiveRecord) return;
-    const record = recoveryArchiveRecord;
+    const record: any = recoveryArchiveRecord;
     const pending = queueRecoveryArchiveWork(() => deleteRecoveryArchive(record));
-    pending.then(deleted => {
+    pending.then((deleted: any) => {
       if (deleted === true && recoveryArchiveRecord === record) {
         recoveryArchiveMayExist = false;
         recoveryArchiveRecord = null;
@@ -538,7 +537,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (pending === recoveryArchiveWrite) return;
     }
   };
-  const persist = (force = false) => {
+  const persist: any = (force = false) => {
     if (!actor || discardingForReload) return;
     if (recoveryInvalid || !storageReadable) return;
     if (interactionTokens.size > 0 && !force) {
@@ -581,7 +580,7 @@ function createCoordinator(actor, onUnauthorized) {
   };
   const emit = () => { reconcileTaskCutSettlements(); version += 1; for (const listener of listeners) listener(); };
   const update = () => { persist(); emit(); };
-  const pruneHistoryAtFloor = payload => {
+  const pruneHistoryAtFloor = (payload: any) => {
     const boardId = payload?.boardId || payload?.sharedBoardId;
     const floor = payload?.historyFloor;
     if (typeof boardId !== 'string' || !Number.isSafeInteger(floor) || floor <= 0) return false;
@@ -591,13 +590,13 @@ function createCoordinator(actor, onUnauthorized) {
     future.splice(0, future.length, ...pruned.future);
     return true;
   };
-  const pruneHistoryForBoardSet = boardIds => {
+  const pruneHistoryForBoardSet = (boardIds: any) => {
     if (!Array.isArray(boardIds) || boardIds.length === 0) return false;
-    const targets = new Set(boardIds.filter(id => typeof id === 'string' && id));
+    const targets = new Set<any>(boardIds.filter(id => typeof id === 'string' && id));
     for (const [key, board] of boards) {
       if (targets.has(key) || targets.has(board.requestId) || targets.has(board.stableId)) targets.add(board.stableId);
     }
-    const keep = entry => !entry.boardIds.some(id => targets.has(id));
+    const keep = (entry: any) => !entry.boardIds.some((id: any) => targets.has(id));
     const nextPast = past.filter(keep);
     const nextFuture = future.filter(keep);
     if (nextPast.length === past.length && nextFuture.length === future.length) return false;
@@ -611,28 +610,28 @@ function createCoordinator(actor, onUnauthorized) {
     startupHistoryPruned = pruneHistoryAtFloor(board.remotePayload) || startupHistoryPruned;
   }
   if (startupHistoryPruned) update();
-  const byStableId = (id, shared) => [...boards.entries()].find(([, board]) => board.stableId === id && (shared === undefined || board.shared === shared));
-  const boardRole = (board) => {
+  const byStableId = (id: any, shared: any) => [...boards.entries()].find(([, board]) => board.stableId === id && (shared === undefined || board.shared === shared));
+  const boardRole = (board: any) => {
     if (!board) return null;
     if (Object.prototype.hasOwnProperty.call(board, 'accessRole')) return board.accessRole;
     if (Object.prototype.hasOwnProperty.call(board.payload || {}, 'accessRole')) return board.payload.accessRole;
     return board.shared ? null : 'owner';
   };
-  const boardAllowed = (board) => ['owner', 'editor'].includes(boardRole(board))
+  const boardAllowed = (board: any) => ['owner', 'editor'].includes(boardRole(board))
     && !board.payload?.readOnly && !board.payload?.trashed;
-  const getPendingAccess = sent => {
+  const getPendingAccess = (sent: any) => {
     if (!sent) return { requestBoard: null, operations: [], affectedEntries: [], allowCrossNamespace: false, rootOwnerId: null, accessDenied: true };
     const requestBoard = boards.get(sent.root);
     const operations = Array.isArray(sent.body.operations) ? sent.body.operations : [];
     const revisionKeys = Object.keys(sent.body.boardRevisions || {});
     const capturedKeys = sent.kind === 'edit' ? Object.keys(sent.captured || {}) : [];
-    const affected = new Set([
+    const affected = new Set<any>([
       sent.root,
       ...capturedKeys,
       ...revisionKeys,
-      ...operations.flatMap(operation => [operation.boardId, operation.toBoardId].filter(Boolean))
+      ...operations.flatMap((operation: any) => [operation.boardId, operation.toBoardId].filter(Boolean))
     ]);
-    const allowCrossNamespace = operations.some(operation => operation.type === 'item.restoreTo')
+    const allowCrossNamespace = operations.some((operation: any) => operation.type === 'item.restoreTo')
       || sent.kind === 'undo' || sent.kind === 'redo';
     const rootOwnerId = requestBoard?.payload?.ownerUserId;
     const affectedEntries = [...affected].map(key => {
@@ -659,9 +658,9 @@ function createCoordinator(actor, onUnauthorized) {
     }) || (allowCrossNamespace && affectedEntries.some(entry => entry?.[1]?.payload?.ownerUserId !== rootOwnerId));
     return { requestBoard, operations, affectedEntries, allowCrossNamespace, rootOwnerId, accessDenied };
   };
-  const historyAllowed = board => ['owner', 'editor'].includes(boardRole(board))
+  const historyAllowed = (board: any) => ['owner', 'editor'].includes(boardRole(board))
     && !board.payload?.trashed && (!board.payload?.readOnly || board.payload?.containerMode === 'column');
-  const setAccess = (board, role, metadata = {}) => {
+  const setAccess = (board: any, role: any, metadata: Record<string, any> = {}) => {
     const previousRole = boardRole(board);
     const previousMode = board.payload?.containerMode || 'board';
     const containerMode = metadata.containerMode ?? previousMode;
@@ -685,7 +684,7 @@ function createCoordinator(actor, onUnauthorized) {
       accessRole: board.accessRole
     };
   };
-  const markAccess = (id, role, metadata = {}) => {
+  const markAccess = (id: any, role: any, metadata: Record<string, any> = {}) => {
     const key = boardKey(id);
     const board = boards.get(key);
     if (!board) return;
@@ -708,7 +707,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
     update();
   };
-  const projectSharedPayload = (board, source, { refreshEqual = false } = {}) => {
+  const projectSharedPayload = (board: any, source: any, { refreshEqual = false }: any = {}) => {
     if (!board?.shared || !source || !Number.isSafeInteger(source.revision)) {
       return { payload: source, projection: board?.payload?.referenceAccessProjection };
     }
@@ -731,7 +730,7 @@ function createCoordinator(actor, onUnauthorized) {
       projection
     };
   };
-  const schedule = () => {
+  const schedule: any = () => {
     clearTimeout(timer);
     if (active && actor && storageReadable && !recoveryInvalid && !recovering && interactionTokens.size === 0 && status !== 'conflict') timer = setTimeout(() => store.flush(), 350);
   };
@@ -761,7 +760,7 @@ function createCoordinator(actor, onUnauthorized) {
       ...[...syncedOperations.byBoard.values()].flat(),
       ...changed.flatMap(([id, board]) => diffBoard(id, board, syncedOperations.sharedChangesByGroup))
     ], boards)
-      .map((operation) => {
+      .map((operation: any) => {
         const next = { ...operation };
         const source = boards.get(operation.boardId);
         if (source) next.boardId = source.requestId || operation.boardId;
@@ -772,7 +771,7 @@ function createCoordinator(actor, onUnauthorized) {
         return next;
       });
     for (const [, board] of changed) {
-      for (const [targetItemId, intent] of Object.entries(board.syncedNoteCopies || {})) {
+      for (const [targetItemId, intent] of Object.entries<any>(board.syncedNoteCopies || {})) {
         const targetPlacement = findNotePlacement(board.desired, targetItemId);
         const sourcePlacement = findNotePlacement(board.desired, intent.source.itemId);
         if (!targetPlacement || findNotePlacement(board.baseline, targetItemId)
@@ -811,12 +810,12 @@ function createCoordinator(actor, onUnauthorized) {
     if (requestBytes > MAX_BOARD_REQUEST_BYTES) {
       throw new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your changes are kept for recovery.`);
     }
-    const pendingCloneSources = [];
-    const pendingMentionCloneSources = [];
-    const pendingCommentCloneSources = [];
-    const pendingLabelCloneSources = [];
-    const pendingTaskAssignmentCloneSources = [];
-    const pendingTodoSharedCloneSources = [];
+    const pendingCloneSources: any[] = [];
+    const pendingMentionCloneSources: any[] = [];
+    const pendingCommentCloneSources: any[] = [];
+    const pendingLabelCloneSources: any[] = [];
+    const pendingTaskAssignmentCloneSources: any[] = [];
+    const pendingTodoSharedCloneSources: any[] = [];
     const destinationOwnerId = rootBoard.payload?.ownerUserId;
     for (const [destinationBoardKey, board] of changed) {
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
@@ -836,7 +835,7 @@ function createCoordinator(actor, onUnauthorized) {
       const desiredTodoIds = collectTodoTaskIds(board.desired);
       const baselineBoardIds = collectBoardCardIds(board.baseline);
       const desiredBoardIds = collectBoardCardIds(board.desired);
-      for (const [itemId, source] of Object.entries(board.cloneSources)) {
+      for (const [itemId, source] of Object.entries<any>(board.cloneSources)) {
         if (!desiredBoardIds.has(itemId) || baselineBoardIds.has(itemId)) continue;
         if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
             || !isValidBoardCloneSource(source, destinationOwnerId)) {
@@ -844,7 +843,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         pendingCloneSources.push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
       }
-      for (const [threadId, source] of Object.entries(board.commentCloneSources)) {
+      for (const [threadId, source] of Object.entries<any>(board.commentCloneSources)) {
         if (!desiredCommentIds.has(threadId) || baselineCommentIds.has(threadId)) continue;
         if (!isValidCloneEntityId(threadId) || typeof destinationOwnerId !== 'string'
             || !isValidCommentCloneSource(source, destinationOwnerId)) {
@@ -852,7 +851,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         pendingCommentCloneSources.push({ boardKey: destinationBoardKey, itemId: threadId, source: clone(source) });
       }
-      for (const [itemId, source] of Object.entries(board.mentionCloneSources)) {
+      for (const [itemId, source] of Object.entries<any>(board.mentionCloneSources)) {
         if (!desiredMentionIds.has(itemId) || baselineMentionIds.has(itemId)) continue;
         if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
             || !isValidMentionCloneSource(source, destinationOwnerId)) {
@@ -860,7 +859,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         pendingMentionCloneSources.push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
       }
-      for (const [itemId, source] of Object.entries(board.labelCloneSources)) {
+      for (const [itemId, source] of Object.entries<any>(board.labelCloneSources)) {
         if (!desiredLabelLinkIds.has(itemId) || baselineLabelLinkIds.has(itemId)) continue;
         if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
             || !isValidLabelCloneSourceForDestination(source, destinationOwnerId)) {
@@ -868,7 +867,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         pendingLabelCloneSources.push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
       }
-      for (const [itemId, source] of Object.entries(board.taskAssignmentCloneSources)) {
+      for (const [itemId, source] of Object.entries<any>(board.taskAssignmentCloneSources)) {
         if (!desiredTodoIds.has(itemId) || baselineTodoIds.has(itemId)) continue;
         if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
             || !isValidTaskAssignmentCloneSource(source, destinationOwnerId)) {
@@ -876,7 +875,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         pendingTaskAssignmentCloneSources.push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
       }
-      for (const [itemId, source] of Object.entries(board.todoSharedCloneSources || {})) {
+      for (const [itemId, source] of Object.entries<any>(board.todoSharedCloneSources || {})) {
         if (!desiredTodoIds.has(itemId) || baselineTodoIds.has(itemId)) continue;
         if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
             || !isValidTodoSharedCloneSource(source, destinationOwnerId)) {
@@ -901,10 +900,10 @@ function createCoordinator(actor, onUnauthorized) {
     };
   };
 
-  const cloneFlightIsCurrent = sent => {
+  const cloneFlightIsCurrent = (sent: any) => {
     if (!active || !actor || recoveryInvalid || !storageReadable || recovering || status === 'conflict'
         || interactionTokens.size > 0 || flight !== sent) return false;
-    for (const [id, captured] of Object.entries(sent.captured || {})) {
+    for (const [id, captured] of Object.entries<any>(sent.captured || {})) {
       const board = boards.get(id);
       if (!board || !sameItems(captured, board.desired)
           || board.revision !== sent.body.boardRevisions?.[board.stableId]
@@ -939,7 +938,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (!board || !sameTaskAssignmentCloneSource(board.taskAssignmentCloneSources?.[entry.itemId], entry.source)) return false;
       const desiredTasks = collectTodoTaskIds(board.desired).get(entry.itemId);
       const baselineTasks = collectTodoTaskIds(board.baseline).get(entry.itemId);
-      if (!desiredTasks || baselineTasks || entry.source.tasks.some(task => !desiredTasks.has(task.targetTaskId))) return false;
+      if (!desiredTasks || baselineTasks || entry.source.tasks.some((task: any) => !desiredTasks.has(task.targetTaskId))) return false;
     }
     for (const entry of sent.todoSharedCloneSources || []) {
       const board = boards.get(entry.boardKey);
@@ -953,17 +952,17 @@ function createCoordinator(actor, onUnauthorized) {
           || !isSafeCrossOwnerTodoCopyItem(captured.item)
           || desired.containerId !== captured.containerId
           || entry.source.tasks.length !== desired.item.data.tasks.length
-          || entry.source.tasks.some((task, index) => task.targetTaskId !== desired.item.data.tasks[index]?.id)) return false;
+          || entry.source.tasks.some((task: any, index: any) => task.targetTaskId !== desired.item.data.tasks[index]?.id)) return false;
     }
     return true;
   };
 
-  const cloneFlightHasNewerRemote = sent => Object.keys(sent.captured || {}).some(id => {
+  const cloneFlightHasNewerRemote = (sent: any) => Object.keys(sent.captured || {}).some(id => {
     const board = boards.get(id);
     return board?.remotePayload && board.remotePayload.revision > board.revision;
   });
 
-  const completeCloneManifest = async sent => {
+  const completeCloneManifest = async (sent: any) => {
     if (!sent.cloneManifestPending) return true;
     if (!cloneFlightIsCurrent(sent)) {
       if (flight === sent && cloneFlightHasNewerRemote(sent)) {
@@ -990,10 +989,10 @@ function createCoordinator(actor, onUnauthorized) {
     if (!destination || typeof ownerUserId !== 'string' || (!hasBoardSources && !hasCommentSources && !hasLabelSources && !hasMentionSources && !hasTaskAssignmentSources && !hasTodoSharedCloneSources)) {
       throw Object.assign(new Error('The copied board source information is incomplete. Your changes are kept for recovery.'), { status: 409 });
     }
-    const addedOperations = [];
+    const addedOperations: any[] = [];
 
     if (hasBoardSources) {
-      const sourceDescriptors = new Map();
+      const sourceDescriptors = new Map<any, any>();
       for (const entry of sent.cloneSources) {
         if (entry.source.ownerUserId !== ownerUserId) {
           throw Object.assign(new Error('A copied board belongs to another account.'), { status: 403 });
@@ -1026,7 +1025,7 @@ function createCoordinator(actor, onUnauthorized) {
           || !manifest.revisions || typeof manifest.revisions !== 'object' || Array.isArray(manifest.revisions)) {
         throw Object.assign(new Error('The server returned an invalid copy manifest. Your changes are kept for recovery.'), { status: 409 });
       }
-      const sourceByRequest = new Map();
+      const sourceByRequest = new Map<any, any>();
       for (const source of manifest.sources) {
         if (!source || typeof source.requestedBoardId !== 'string'
             || !['owner', 'shared'].includes(source.namespace) || !isValidCloneEntityId(source.boardId)) {
@@ -1040,13 +1039,13 @@ function createCoordinator(actor, onUnauthorized) {
         throw Object.assign(new Error('The server returned an incomplete copy manifest. Your changes are kept for recovery.'), { status: 409 });
       }
       const sourceRevisions = Object.create(null);
-      for (const [id, value] of Object.entries(manifest.revisions)) {
+      for (const [id, value] of Object.entries<any>(manifest.revisions)) {
         if (!isValidCloneEntityId(id) || !Number.isSafeInteger(value) || value < 0) {
           throw Object.assign(new Error('The server returned invalid source revisions. Your changes are kept for recovery.'), { status: 409 });
         }
         sourceRevisions[id] = value;
       }
-      const sources = [];
+      const sources: any[] = [];
       for (const entry of sent.cloneSources) {
         const requestKey = `${entry.source.namespace}\u0000${entry.source.boardId}`;
         const sourceBoardId = sourceByRequest.get(requestKey);
@@ -1059,7 +1058,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
 
     if (hasCommentSources) {
-      const sourceBoards = new Map();
+      const sourceBoards = new Map<any, any>();
       for (const entry of sent.commentCloneSources) {
         if (!isValidCommentCloneSource(entry.source, ownerUserId)) {
           throw Object.assign(new Error('A copied comment belongs to another account or has invalid source data.'), { status: 403 });
@@ -1067,7 +1066,7 @@ function createCoordinator(actor, onUnauthorized) {
         const key = `${entry.source.namespace}\u0000${entry.source.boardId}`;
         if (!sourceBoards.has(key)) sourceBoards.set(key, entry.source);
       }
-      const loadedSources = new Map();
+      const loadedSources = new Map<any, any>();
       await Promise.all([...sourceBoards].map(async ([key, source]) => {
         const route = source.namespace === 'shared' ? 'shared-boards' : 'boards';
         const payload = await api.get(`/api/${route}/${encodeURIComponent(source.boardId)}`);
@@ -1095,7 +1094,7 @@ function createCoordinator(actor, onUnauthorized) {
         return false;
       }
 
-      const operationsByDestination = new Map();
+      const operationsByDestination = new Map<any, any>();
       for (const entry of sent.commentCloneSources) {
         const sourceKey = `${entry.source.namespace}\u0000${entry.source.boardId}`;
         const sourcePayload = loadedSources.get(sourceKey);
@@ -1125,7 +1124,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
 
     if (hasLabelSources) {
-      const sourceBoards = new Map();
+      const sourceBoards = new Map<any, any>();
       for (const entry of sent.labelCloneSources) {
         if (!isValidLabelCloneSourceForDestination(entry.source, ownerUserId)) {
           throw Object.assign(new Error('A copied item has invalid label source information.'), { status: 403 });
@@ -1133,7 +1132,7 @@ function createCoordinator(actor, onUnauthorized) {
         const key = `${entry.source.namespace}\u0000${entry.source.boardId}`;
         if (!sourceBoards.has(key)) sourceBoards.set(key, entry.source);
       }
-      const loadedSources = new Map();
+      const loadedSources = new Map<any, any>();
       await Promise.all([...sourceBoards].map(async ([key, source]) => {
         const route = source.namespace === 'shared' ? 'shared-boards' : 'boards';
         const payload = await api.get(`/api/${route}/${encodeURIComponent(source.boardId)}`);
@@ -1161,7 +1160,7 @@ function createCoordinator(actor, onUnauthorized) {
         return false;
       }
 
-      const operationsByDestination = new Map();
+      const operationsByDestination = new Map<any, any>();
       for (const entry of sent.labelCloneSources) {
         const sourceKey = `${entry.source.namespace}\u0000${entry.source.boardId}`;
         const sourcePayload = loadedSources.get(sourceKey);
@@ -1198,7 +1197,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
 
     if (hasMentionSources) {
-      const operationsByDestination = new Map();
+      const operationsByDestination = new Map<any, any>();
       for (const entry of sent.mentionCloneSources) {
         if (!isValidMentionCloneSource(entry.source, ownerUserId)) {
           throw Object.assign(new Error('A copied mention has invalid source information.'), { status: 403 });
@@ -1230,8 +1229,8 @@ function createCoordinator(actor, onUnauthorized) {
     }
 
     if (hasTaskAssignmentSources) {
-      const operationsByDestination = new Map();
-      const cutOperationsByDestination = new Map();
+      const operationsByDestination = new Map<any, any>();
+      const cutOperationsByDestination = new Map<any, any>();
       for (const entry of sent.taskAssignmentCloneSources) {
         const destinationBoard = boards.get(entry.boardKey);
         if (!destinationBoard || entry.source.ownerUserId !== ownerUserId
@@ -1240,11 +1239,11 @@ function createCoordinator(actor, onUnauthorized) {
         }
         const destinationTasks = collectTodoTaskIds(sent.captured?.[entry.boardKey]).get(entry.itemId);
         const baselineTasks = collectTodoTaskIds(destinationBoard.baseline).get(entry.itemId);
-        if (!destinationTasks || baselineTasks || entry.source.tasks.some(task => !destinationTasks.has(task.targetTaskId))) {
+        if (!destinationTasks || baselineTasks || entry.source.tasks.some((task: any) => !destinationTasks.has(task.targetTaskId))) {
           throw Object.assign(new Error('A copied task changed before its assignments could be saved.'), { status: 409 });
         }
         const destinationId = destinationBoard.stableId;
-        const isCutPaste = entry.source.tasks.some(task => Object.hasOwn(task, 'cutMutationId'));
+        const isCutPaste = entry.source.tasks.some((task: any) => Object.hasOwn(task, 'cutMutationId'));
         let operation = (isCutPaste ? cutOperationsByDestination : operationsByDestination).get(destinationId);
         if (!operation) {
           operation = { boardId: destinationId, targets: [] };
@@ -1300,7 +1299,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
 
     if (hasTodoSharedCloneSources) {
-      const sourceBoards = new Map();
+      const sourceBoards = new Map<any, any>();
       for (const entry of sent.todoSharedCloneSources) {
         const source = entry.source;
         if (!isValidTodoSharedCloneSource(source, ownerUserId)) {
@@ -1308,7 +1307,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         sourceBoards.set(`${source.namespace}\u0000${source.boardId}`, source);
       }
-      const loadedSources = new Map();
+      const loadedSources = new Map<any, any>();
       await Promise.all([...sourceBoards].map(async ([key, source]) => {
         const payload = await api.get(`/api/shared-boards/${encodeURIComponent(source.boardId)}`);
         const sourceBoardId = payload?.sharedBoardId || payload?.boardId;
@@ -1334,7 +1333,7 @@ function createCoordinator(actor, onUnauthorized) {
         return false;
       }
 
-      const operationsByDestination = new Map();
+      const operationsByDestination = new Map<any, any>();
       for (const entry of sent.todoSharedCloneSources) {
         const source = entry.source;
         const sourcePayload = loadedSources.get(`${source.namespace}\u0000${source.boardId}`);
@@ -1388,8 +1387,8 @@ function createCoordinator(actor, onUnauthorized) {
       return false;
     }
     const baseOperations = sent.body.operations.map(clone);
-    const reorderOperations = baseOperations.filter(operation => operation.type === 'item.reorder');
-    const orderedBaseOperations = baseOperations.filter(operation => operation.type !== 'item.reorder');
+    const reorderOperations = baseOperations.filter((operation: any) => operation.type === 'item.reorder');
+    const orderedBaseOperations = baseOperations.filter((operation: any) => operation.type !== 'item.reorder');
     const completedOperations = [...orderedBaseOperations, ...addedOperations, ...reorderOperations];
     if (completedOperations.length > MAX_OPERATIONS) {
       throw Object.assign(new Error(`This edit exceeds the ${MAX_OPERATIONS} operation limit. Your changes are kept for recovery.`), { status: 413 });
@@ -1413,13 +1412,13 @@ function createCoordinator(actor, onUnauthorized) {
     return true;
   };
 
-  const applyPositionList = (items, positions, boardId, { requireRevision = false } = {}) => {
+  const applyPositionList = (items: any, positions: any, boardId: any, { requireRevision = false }: any = {}) => {
     if (!Array.isArray(items) || !Array.isArray(positions) || positions.length === 0
         || positions.length > MAX_OPERATIONS) return null;
     const nextItems = clone(items);
-    const byId = new Map(nextItems.map(item => [item.id, item]));
-    const seen = new Set();
-    const operations = [];
+    const byId = new Map<any, any>(nextItems.map((item: any) => [item.id, item]));
+    const seen = new Set<any>();
+    const operations: any[] = [];
     for (const position of positions) {
       if (!position || !isValidCloneEntityId(position.id) || seen.has(position.id)
           || ![position.expectedX, position.expectedY, position.x, position.y].every(Number.isFinite)
@@ -1439,7 +1438,7 @@ function createCoordinator(actor, onUnauthorized) {
         item.data = translated.data;
         operations.push({ type: 'item.translate', boardId, itemId: item.id, expectedItemRevision: revision(item), dx, dy });
       } else {
-        const changes = {};
+        const changes: Record<string, any> = {};
         if (position.x !== position.expectedX) changes.x = position.x;
         if (position.y !== position.expectedY) changes.y = position.y;
         Object.assign(item, changes);
@@ -1449,16 +1448,16 @@ function createCoordinator(actor, onUnauthorized) {
     return { items: nextItems, operations };
   };
 
-  const deferredPositionSourceIsEligible = (sent, board, root) => Boolean(sent && board
+  const deferredPositionSourceIsEligible = (sent: any, board: any, root: any) => Boolean(sent && board
     && sent.kind === 'edit' && !sent.cloneManifestPending
     && !sent.cloneSources?.length && !sent.commentCloneSources?.length && !sent.labelCloneSources?.length && !sent.mentionCloneSources?.length
     && sent.root === root && board.stableId
-    && !sent.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'mentions.clone', 'labels.createAndAssign'].includes(operation.type))
+    && !sent.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'mentions.clone', 'labels.createAndAssign'].includes(operation.type))
     && sent.body.boardRevisions[board.stableId] !== undefined
     && sent.body.operations?.length > 0
-    && sent.body.operations.some(operation => operation.boardId === board.stableId));
+    && sent.body.operations.some((operation: any) => operation.boardId === board.stableId));
 
-  const makeDeferredPositionFlight = (sent, board) => {
+  const makeDeferredPositionFlight = (sent: any, board: any) => {
     const marker = sent?.deferredPositionFollowup;
     const captured = sent?.captured?.[sent.root];
     if (!marker || !deferredPositionSourceIsEligible(sent, board, sent.root)
@@ -1467,8 +1466,8 @@ function createCoordinator(actor, onUnauthorized) {
         || !boardAllowed(board) || board.payload?.containerMode === 'column') return null;
     const applied = applyPositionList(board.baseline, marker.positions, board.stableId, { requireRevision: true });
     if (!applied || !captured) return null;
-    const capturedById = new Map(captured.map(item => [item.id, item]));
-    if (marker.positions.some(position => {
+    const capturedById = new Map<any, any>(captured.map((item: any) => [item.id, item]));
+    if (marker.positions.some((position: any) => {
       const item = capturedById.get(position.id);
       return !item || item.x !== position.expectedX || item.y !== position.expectedY;
     })) return null;
@@ -1513,17 +1512,17 @@ function createCoordinator(actor, onUnauthorized) {
     };
   };
 
-  const accept = (result, sent) => {
+  const accept = (result: any, sent: any) => {
     // Calculate all overlays before changing any baseline. A failed overlay
     // must leave the complete local recovery state intact.
-    let cancelledAt = new Map();
+    let cancelledAt = new Map<any, any>();
     if (result.cancelledSyncPrompts !== undefined) {
       const cancellations = result.cancelledSyncPrompts;
-      const sentPending = new Map(Object.values(sent.captured || {}).flatMap(items =>
-        notePlacements(items).filter(({ item }) => item.data?.syncDuplicatePrompt?.state === 'pending')
-          .map(({ item }) => [item.id, item])));
-      const authoritative = new Map((result.boards || []).flatMap(payload => notePlacements(payload?.items)
-        .map(({ item }) => [item.id, item])));
+      const sentPending = new Map<any, any>(Object.values<any>(sent.captured || {}).flatMap(items =>
+        notePlacements(items).filter(({ item }: any) => item.data?.syncDuplicatePrompt?.state === 'pending')
+          .map(({ item }: any) => [item.id, item])));
+      const authoritative = new Map<any, any>((result.boards || []).flatMap((payload: any) => notePlacements(payload?.items)
+        .map(({ item }: any) => [item.id, item])));
       if (result.mutationId !== sent.body?.mutationId || !Array.isArray(cancellations) || cancellations.length === 0
           || cancellations.length > MAX_BOARD_ITEMS || cancellations.some(entry => {
             const prior = sentPending.get(entry?.itemId);
@@ -1534,25 +1533,25 @@ function createCoordinator(actor, onUnauthorized) {
               || prior.data.syncDuplicatePrompt.sourceBoardId !== entry.sourceBoardId
               || prior.data.syncDuplicatePrompt.sourceItemId !== entry.sourceItemId
               || confirmed.data?.syncDuplicatePrompt !== undefined;
-          }) || new Set(cancellations.map(entry => entry?.itemId)).size !== cancellations.length) {
+          }) || new Set<any>(cancellations.map(entry => entry?.itemId)).size !== cancellations.length) {
         throw new Error('The saved sync prompt result is invalid. Reload the saved board.');
       }
-      cancelledAt = new Map(cancellations.map(entry => [entry.itemId, {
+      cancelledAt = new Map<any, any>(cancellations.map(entry => [entry.itemId, {
         sourceBoardId: entry.sourceBoardId,
         sourceItemId: entry.sourceItemId,
         modifiedAt: authoritative.get(entry.itemId).data?.modifiedAt,
         expectedModifiedAt: sentPending.get(entry.itemId).data?.modifiedAt
       }]));
     }
-    const updates = [];
-    const newBoards = [];
-    const syncCanonicalAliases = sent.body?.operations?.some(operation => operation.type === 'item.restoreTo')
+    const updates: any[] = [];
+    const newBoards: any[] = [];
+    const syncCanonicalAliases = sent.body?.operations?.some((operation: any) => operation.type === 'item.restoreTo')
       || sent.kind === 'undo' || sent.kind === 'redo';
     for (const sourcePayload of result.boards || []) {
       pruneHistoryAtFloor(sourcePayload);
       const rootBoard = boards.get(sent.root);
       const shared = Boolean(rootBoard?.shared);
-      const entries = [];
+      const entries: any[] = [];
       const namespaceEntry = byStableId(sourcePayload.boardId, shared);
       if (namespaceEntry) entries.push(namespaceEntry);
       if (syncCanonicalAliases && Object.hasOwn(sent.body?.boardRevisions || {}, sourcePayload.boardId)) {
@@ -1599,7 +1598,7 @@ function createCoordinator(actor, onUnauthorized) {
     // A column's cards array is atomic during the normal rebase. Repair only
     // server-owned message arrays by thread ID across all loaded desired
     // boards, and stage every change before mutating coordinator state.
-    const stagedDesired = new Map(updates.map(([alias, , , desired]) => [alias, desired]));
+    const stagedDesired = new Map<any, any>(updates.map(([alias, , , desired]) => [alias, desired]));
     for (const [alias, board] of newBoards) stagedDesired.set(alias, board.desired);
     if (cancelledAt.size > 0) {
       for (const [alias, desired] of stagedDesired) {
@@ -1639,9 +1638,9 @@ function createCoordinator(actor, onUnauthorized) {
     // the scopes their next inverse action can remove.
     let scopeProofCount = 0;
     let scopeProofComplete = true;
-    const scopeProofBefore = new Map();
-    const scopeProofAfter = new Map();
-    const collectHistoryScopes = (items, boardScope, output, writable) => {
+    const scopeProofBefore = new Map<any, any>();
+    const scopeProofAfter = new Map<any, any>();
+    const collectHistoryScopes = (items: any, boardScope: any, output: any, writable: any) => {
       const remaining = MAX_HISTORY_REPLY_SCOPES - scopeProofCount;
       const scopes = enumerateCommentReplyDraftScopes(items, { boardScope, maxScopes: remaining });
       if (!scopes) {
@@ -1652,15 +1651,15 @@ function createCoordinator(actor, onUnauthorized) {
       if (!writable) return;
       for (const scope of scopes) output.set(commentReplyDraftScopeKey(scope), scope);
     };
-    const historyWritableState = (metadata, board) => {
+    const historyWritableState = (metadata: any, board: any) => {
       if (!metadata || metadata.boardId !== board.stableId
           || typeof metadata.ownerUserId !== 'string' || metadata.ownerUserId !== board.payload?.ownerUserId
           || !['owner', 'editor', 'viewer'].includes(metadata.accessRole)
           || typeof metadata.readOnly !== 'boolean' || typeof metadata.trashed !== 'boolean') return null;
       return ['owner', 'editor'].includes(metadata.accessRole) && !metadata.readOnly && !metadata.trashed;
     };
-    const historyProofBoardScopes = new Set();
-    const collectHistoryTransition = (alias, board, payload, mayApplyAccess) => {
+    const historyProofBoardScopes = new Set<any>();
+    const collectHistoryTransition = (alias: any, board: any, payload: any, mayApplyAccess: any) => {
       const boardScope = `${board.shared ? 'shared:' : ''}${board.stableId}`;
       if (historyProofBoardScopes.has(boardScope)) {
         scopeProofComplete = false;
@@ -1698,7 +1697,7 @@ function createCoordinator(actor, onUnauthorized) {
       collectHistoryTransition(alias, board, payload, mayApplyAccess);
     }
     if (sent.kind === 'undo' || sent.kind === 'redo') {
-      const returnedBoardIds = new Set((result.boards || []).map(board => board?.boardId).filter(id => typeof id === 'string'));
+      const returnedBoardIds = new Set<any>((result.boards || []).map((board: any) => board?.boardId).filter((id: any): boolean => typeof id === 'string'));
       if (Object.keys(sent.body?.boardRevisions || {}).some(id => !returnedBoardIds.has(id))) {
         scopeProofComplete = false;
       }
@@ -1709,8 +1708,8 @@ function createCoordinator(actor, onUnauthorized) {
       // be proven from the local snapshot.
       scopeProofComplete = false;
     }
-    const undoRemovedScopes = [];
-    const redoRemovedScopes = [];
+    const undoRemovedScopes: any[] = [];
+    const redoRemovedScopes: any[] = [];
     if (scopeProofComplete) {
       for (const [key, scope] of scopeProofAfter) if (!scopeProofBefore.has(key)) undoRemovedScopes.push(scope);
       for (const [key, scope] of scopeProofBefore) if (!scopeProofAfter.has(key)) redoRemovedScopes.push(scope);
@@ -1743,7 +1742,7 @@ function createCoordinator(actor, onUnauthorized) {
       boards.set(alias, board);
       refreshDirty(alias, board);
     }
-    const updatedAliases = new Set([...updates.map(([alias]) => alias), ...newBoards.map(([alias]) => alias)]);
+    const updatedAliases = new Set<any>([...updates.map(([alias]) => alias), ...newBoards.map(([alias]) => alias)]);
     for (const [alias, desired] of stagedDesired) {
       if (updatedAliases.has(alias)) continue;
       const board = boards.get(alias);
@@ -1753,7 +1752,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
     // Keep newer socket snapshots deferred. Reapplying them here would merge
     // same-field edits without server conflict checks.
-    const history = compactHistory(sent.root, result);
+    const history: any = compactHistory(sent.root, result);
     historyCommentScopeProofs.set(history, {
       complete: scopeProofComplete,
       undoRemovedScopes,
@@ -1766,7 +1765,7 @@ function createCoordinator(actor, onUnauthorized) {
     else if (sent.positionFollowup) {
       const source = past.at(-1);
       const rootBoard = boards.get(sent.root);
-      const resultRoot = (result.boards || []).find(board => board.boardId === rootBoard?.stableId);
+      const resultRoot = (result.boards || []).find((board: any) => board.boardId === rootBoard?.stableId);
       const operations = sent.body?.operations || [];
       const sourceIds = source?.inverseOperations?.[0]?.type === 'mutation.undoGroup'
         ? source.inverseOperations[0].targetMutationIds
@@ -1788,17 +1787,17 @@ function createCoordinator(actor, onUnauthorized) {
         && (source.inverseOperations?.[0]?.type !== 'mutation.undoGroup'
           || isValidMutationUndoGroup(source.inverseOperations[0]))
         && !source.inverseOperations?.[0]?.quickNoteEffects
-        && operations.every(operation => operation.boardId === rootBoard.stableId
+        && operations.every((operation: any) => operation.boardId === rootBoard.stableId
           && (operation.type === 'item.patch'
             ? operation.itemId && operation.changes && Object.keys(operation.changes).length > 0
-              && Object.keys(operation.changes).every(key => key === 'x' || key === 'y')
-              && Object.values(operation.changes).every(Number.isFinite)
+              && Object.keys(operation.changes).every((key): boolean => key === 'x' || key === 'y')
+              && Object.values<any>(operation.changes).every(Number.isFinite)
             : isItemTranslateOperation(operation)))
-        && result.operations.every((operation, index) => equal(operation, operations[index]));
+        && result.operations.every((operation: any, index: any) => equal(operation, operations[index]));
       if (mayMerge) {
         const mergedHistory = {
           ...source,
-          boardIds: [...new Set([...source.boardIds, ...history.boardIds])],
+          boardIds: [...new Set<any>([...source.boardIds, ...history.boardIds])],
           inverseOperations: [{
             type: 'mutation.undoGroup', targetBoardId: rootBoard.stableId,
             targetMutationIds: [sent.body.mutationId, ...sourceIds]
@@ -1816,9 +1815,9 @@ function createCoordinator(actor, onUnauthorized) {
       future.length = 0;
     } else {
       const rootBoard = boards.get(sent.root);
-      const rootResult = (result.boards || []).find(board => board.boardId === rootBoard?.stableId);
+      const rootResult = (result.boards || []).find((board: any) => board.boardId === rootBoard?.stableId);
       const hasQuickNoteEffect = result.quickNoteTransfer
-        || result.inverseOperations?.some(operation => Array.isArray(operation.quickNoteEffects)
+        || result.inverseOperations?.some((operation: any) => Array.isArray(operation.quickNoteEffects)
           && operation.quickNoteEffects.length > 0);
       if (sent.kind === 'edit' && rootResult && !hasQuickNoteEffect
           && (!Number.isSafeInteger(rootBoard?.payload?.historyFloor)
@@ -1851,7 +1850,7 @@ function createCoordinator(actor, onUnauthorized) {
       status = 'conflict';
       error = 'This app can save again. Retry the pending save to send the same saved request.';
       update();
-    } catch (cause) {
+    } catch (cause: any) {
       if (generation !== protocolCheckGeneration || !protocolBlocked) return;
       status = 'conflict';
       error = cause.code === BOARD_OPERATION_PROTOCOL_MISMATCH
@@ -1861,7 +1860,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
   };
 
-  const drainRemote = () => {
+  const drainRemote: any = () => {
     if (interactionTokens.size > 0 || flight || running || historyBusy || recovering || dirty() || status === 'conflict') return false;
     let changed = false;
     for (const [id, board] of boards) {
@@ -1893,9 +1892,9 @@ function createCoordinator(actor, onUnauthorized) {
     return changed;
   };
 
-  const resolveHistoryBoards = entry => {
+  const resolveHistoryBoards = (entry: any) => {
     if (!entry || !Array.isArray(entry.boardIds) || entry.boardIds.length === 0) return null;
-    const resolved = [];
+    const resolved: any[] = [];
     for (const boardId of entry.boardIds) {
       const matches = [...boards.values()].filter(board => board.stableId === boardId);
       if (!matches.length) return null;
@@ -1906,14 +1905,14 @@ function createCoordinator(actor, onUnauthorized) {
     return resolved;
   };
 
-  const checkHistoryDraftGuard = (kind, entry) => {
+  const checkHistoryDraftGuard: any = (kind: any, entry: any) => {
     if (typeof historyDraftGuard !== 'function') {
       return 'Comment reply draft protection is not ready. Try again when the board is ready.';
     }
     const affectedBoards = resolveHistoryBoards(entry);
     if (!affectedBoards) return 'The affected board state is not available. Reload the boards before using history.';
     try {
-      const result = historyDraftGuard({ kind, entry: clone(entry), affectedBoards,
+      const result: any = historyDraftGuard({ kind, entry: clone(entry), affectedBoards,
         scopeProof: historyCommentScopeProofs.get(entry) || null });
       return result === true ? '' : (typeof result === 'string' && result ? result : 'Resolve comment reply drafts on the affected boards before using history.');
     } catch {
@@ -1921,15 +1920,15 @@ function createCoordinator(actor, onUnauthorized) {
     }
   };
 
-  const startHistory = (kind) => {
+  const startHistory = (kind: any) => {
     if (historyBusy || interactionTokens.size > 0 || status === 'conflict' || !(kind === 'undo' ? past.length || dirty() : future.length)) return false;
     const initialEntry = (kind === 'undo' ? past : future).at(-1);
-    const initialBlock = initialEntry
+    const initialBlock: any = initialEntry
       ? checkHistoryDraftGuard(kind, initialEntry)
       : typeof historyDraftGuard === 'function'
         ? (() => {
           try {
-            const result = historyDraftGuard({ kind, entry: null, affectedBoards: [] });
+            const result: any = historyDraftGuard({ kind, entry: null, affectedBoards: [] });
             return result === true ? '' : (typeof result === 'string' && result ? result : 'Resolve comment reply drafts before using history.');
           } catch { return 'Comment reply drafts could not be checked safely. Restore browser storage before using history.'; }
         })()
@@ -1956,7 +1955,7 @@ function createCoordinator(actor, onUnauthorized) {
       }
       const rootBoard = boards.get(entry.root);
       if (!rootBoard) throw new Error('A board needed for this undo is no longer available locally. Download your unsaved work.');
-      const currentCanonicalBoard = boardId => {
+      const currentCanonicalBoard = (boardId: any) => {
         const matches = [...boards.values()].filter(board => board.stableId === boardId);
         if (!matches.length) throw new Error('A board needed for this undo is no longer available locally. Download your unsaved work.');
         const current = matches.reduce((latest, board) => board.revision > latest.revision ? board : latest);
@@ -1965,7 +1964,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         return current;
       };
-      const boardRevisions = Object.fromEntries(entry.boardIds.map(boardId => [boardId, currentCanonicalBoard(boardId).revision]));
+      const boardRevisions = Object.fromEntries(entry.boardIds.map((boardId: any) => [boardId, currentCanonicalBoard(boardId).revision]));
       const currentRoot = currentCanonicalBoard(rootBoard.stableId);
       flight = {
         root: entry.root, kind,
@@ -1984,8 +1983,7 @@ function createCoordinator(actor, onUnauthorized) {
     return true;
   };
 
-  /** @param {string} id @param {Record<string, any>} command @param {{isCurrent?: () => boolean, mutationId?: string}} [options] */
-  async function runItemCommand(id, command, { isCurrent, mutationId: requestedMutationId } = {}) {
+  async function runItemCommand(id: string, command: Record<string, any>, { isCurrent, mutationId: requestedMutationId }: any = {}) {
     const currentView = () => {
       try { return typeof isCurrent === 'function' && isCurrent() === true; }
       catch { return false; }
@@ -2120,7 +2118,7 @@ function createCoordinator(actor, onUnauthorized) {
       }
 
       const isNoteConversion = commandSnapshot.type === 'note.convertType';
-      const targetPlacement = isNoteConversion ? findNotePlacement(rootBoard.desired, commandSnapshot.itemId) : null;
+      const targetPlacement: any = isNoteConversion ? findNotePlacement(rootBoard.desired, commandSnapshot.itemId) : null;
       if (isNoteConversion && (!targetPlacement || targetPlacement.containerId !== (commandSnapshot.containerId || null))) {
         throw new Error('The note changed before conversion. Reload the board and retry.');
       }
@@ -2167,7 +2165,7 @@ function createCoordinator(actor, onUnauthorized) {
       error = '';
       update();
       await store.flush();
-      if (past.some(entry => entry.mutationId === mutationId)) {
+      if (past.some((entry: any) => entry.mutationId === mutationId)) {
         settleTaskCut(mutationId, true);
         return true;
       }
@@ -2181,8 +2179,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
   }
 
-  /** @param {string} id @param {Record<string, any>} command */
-  async function runTodoTaskDeleteCommand(id, { actorId, itemId, columnId, taskIds, expectedTasks, fallbackTask, showTitle = false, isCurrent } = {}) {
+  async function runTodoTaskDeleteCommand(id: string, { actorId, itemId, columnId, taskIds, expectedTasks, fallbackTask, showTitle = false, isCurrent }: any = {}) {
     const currentView = () => {
       try { return typeof isCurrent === 'function' && isCurrent() === true; }
       catch { return false; }
@@ -2195,7 +2192,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
     if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before deleting this task.');
     if (typeof itemId !== 'string' || !Array.isArray(taskIds) || !taskIds.length
-        || taskIds.some(taskId => typeof taskId !== 'string') || new Set(taskIds).size !== taskIds.length
+        || taskIds.some(taskId => typeof taskId !== 'string') || new Set<any>(taskIds).size !== taskIds.length
         || !Array.isArray(expectedTasks) || expectedTasks.length !== taskIds.length
         || (columnId !== undefined && typeof columnId !== 'string')) {
       throw new Error('The task deletion request is invalid.');
@@ -2229,31 +2226,31 @@ function createCoordinator(actor, onUnauthorized) {
       if (!boardAllowed(rootBoard) || !rootBoard.epoch) throw new Error('Board access changed before the task deletion could be sent.');
 
       const hostId = columnId || itemId;
-      const host = rootBoard.desired.find(item => item.id === hostId);
+      const host = rootBoard.desired.find((item: any) => item.id === hostId);
       const target = columnId
-        ? host?.type === 'column' ? host.data?.cards?.find(card => card.id === itemId) : null
+        ? host?.type === 'column' ? host.data?.cards?.find((card: any) => card.id === itemId) : null
         : host;
       if (target?.type !== 'todo') throw new Error('The to-do list is no longer on this board.');
       const expectedItemRevision = host.revision;
       if (!Number.isSafeInteger(expectedItemRevision) || expectedItemRevision < 0) {
         throw new Error('The to-do list has no current revision. Reload the board and retry.');
       }
-      const taskIdSet = new Set(taskIds);
+      const taskIdSet = new Set<any>(taskIds);
       const currentTasks = Array.isArray(target.data?.tasks) ? target.data.tasks : [];
-      if (taskIds.some(taskId => !currentTasks.some(task => task?.id === taskId))) {
+      if (taskIds.some(taskId => !currentTasks.some((task: any) => task?.id === taskId))) {
         throw new Error('A task changed before deletion. Retry from the current board.');
       }
       if (taskIds.some(taskId => {
-        const currentTask = currentTasks.find(task => task.id === taskId);
+        const currentTask = currentTasks.find((task: any) => task.id === taskId);
         const expectedTask = expectedTasks.find(task => task?.id === taskId);
         return !expectedTask || !equal(currentTask, expectedTask);
       })) throw new Error('A task changed before deletion. Retry from the current board.');
       const currentComments = Array.isArray(target.data?.attachedComments) ? target.data.attachedComments : [];
-      const commentsToDelete = currentComments.filter(thread => taskIdSet.has(thread?.taskId));
+      const commentsToDelete = currentComments.filter((thread: any) => taskIdSet.has(thread?.taskId));
       for (const thread of commentsToDelete) {
         const messages = Array.isArray(thread?.data?.messages) ? thread.data.messages : [];
         const canDeleteEmpty = messages.length === 0 && thread.data?.creatorId === actorId;
-        const canDeleteAuthored = messages.length > 0 && messages.every(message => message?.authorId === actorId);
+        const canDeleteAuthored = messages.length > 0 && messages.every((message: any) => message?.authorId === actorId);
         if (!canDeleteEmpty && !canDeleteAuthored) {
           throw new Error('This task has a comment thread that contains another person’s messages or belongs to another person. Keep the task or ask its author to remove the thread.');
         }
@@ -2262,9 +2259,9 @@ function createCoordinator(actor, onUnauthorized) {
         throw new Error('This deletion includes too many comment threads. Delete fewer tasks at one time.');
       }
 
-      let nextTasks = normalizeTodoDepths(currentTasks.filter(task => !taskIdSet.has(task.id)));
+      let nextTasks = normalizeTodoDepths(currentTasks.filter((task: any) => !taskIdSet.has(task.id)));
       if (!nextTasks.length && fallbackTask) nextTasks = [fallbackTask];
-      const nextComments = currentComments.filter(thread => !taskIdSet.has(thread?.taskId));
+      const nextComments = currentComments.filter((thread: any) => !taskIdSet.has(thread?.taskId));
       const nextData = {
         ...target.data,
         tasks: nextTasks,
@@ -2272,7 +2269,7 @@ function createCoordinator(actor, onUnauthorized) {
         ...(showTitle ? { showTitle: true } : {}),
         modifiedAt: Date.now()
       };
-      const operations = commentsToDelete.map(thread => ({
+      const operations = commentsToDelete.map((thread: any) => ({
         type: 'comment.thread.delete',
         boardId: rootBoard.stableId,
         itemId: hostId,
@@ -2306,7 +2303,7 @@ function createCoordinator(actor, onUnauthorized) {
       error = '';
       update();
       await store.flush();
-      if (past.some(entry => entry.mutationId === mutationId)) return true;
+      if (past.some((entry: any) => entry.mutationId === mutationId)) return true;
       throw new Error(error || 'The task deletion is saved for recovery and will retry with the same request ID.');
     } finally {
       historyBusy = false;
@@ -2316,8 +2313,7 @@ function createCoordinator(actor, onUnauthorized) {
     }
   }
 
-  /** @param {string} rootId @param {{name:string,color:string}} label @param {Array<{itemId:string,containerId?:string}>} targets @param {{isCurrent?:()=>boolean}} [options] */
-  async function createAndAssignLinkLabel(rootId, label, targets, { isCurrent } = {}) {
+  async function createAndAssignLinkLabel(rootId: string, label: {name:string,color:string}, targets: Array<{itemId:string,containerId?:string}>, { isCurrent }: any = {}) {
     const currentView = () => {
       try { return typeof isCurrent === 'function' && isCurrent() === true; }
       catch { return false; }
@@ -2347,13 +2343,13 @@ function createCoordinator(actor, onUnauthorized) {
     if (!initialBoard || !boardAllowed(initialBoard) || !initialBoard.epoch
         || targetRefs.some(target => typeof target.itemId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(target.itemId)
           || (target.containerId !== undefined && (typeof target.containerId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(target.containerId))))
-        || new Set(targetKeys).size !== targetKeys.length) {
+        || new Set<any>(targetKeys).size !== targetKeys.length) {
       throw new Error('The selected items cannot accept a new label.');
     }
-    const targetItemsMatch = items => targetRefs.every(target => {
+    const targetItemsMatch = (items: any) => targetRefs.every(target => {
       const item = target.containerId
-        ? items.find(row => row.type === 'column' && row.id === target.containerId)?.data?.cards?.find(card => card.id === target.itemId)
-        : items.find(row => row.id === target.itemId);
+        ? items.find((row: any) => row.type === 'column' && row.id === target.containerId)?.data?.cards?.find((card: any) => card.id === target.itemId)
+        : items.find((row: any) => row.id === target.itemId);
       return isLabelableItemType(item);
     });
     if (!targetItemsMatch(initialBoard.desired)) throw new Error('The selected items changed. Try again.');
@@ -2393,7 +2389,7 @@ function createCoordinator(actor, onUnauthorized) {
       error = '';
       update();
       await store.flush();
-      if (past.some(entry => entry.mutationId === mutationId)) return true;
+      if (past.some((entry: any) => entry.mutationId === mutationId)) return true;
       throw new Error(error || 'The new label request is saved for recovery and will retry with the same request ID.');
     } finally {
       historyBusy = false;
@@ -2403,8 +2399,8 @@ function createCoordinator(actor, onUnauthorized) {
     }
   }
 
-  /** @param {string} rootId */
-  const capturePositionFollowup = rootId => {
+  
+  const capturePositionFollowup: any = (rootId: string) => {
     const key = boardKey(rootId);
     const board = boards.get(key);
     const source = past.at(-1);
@@ -2425,7 +2421,7 @@ function createCoordinator(actor, onUnauthorized) {
       ? [...grouped.targetMutationIds]
       : [source.mutationId];
     if (targetMutationIds.length < 1 || targetMutationIds.length >= 32
-        || new Set(targetMutationIds).size !== targetMutationIds.length) return null;
+        || new Set<any>(targetMutationIds).size !== targetMutationIds.length) return null;
     return {
       root: key,
       rootBoardId: board.stableId,
@@ -2438,11 +2434,8 @@ function createCoordinator(actor, onUnauthorized) {
   /**
    * Save measured position follow-ups. For arrows, x/y are the wrapper origin
    * plus the geometry translation delta, not the arrow endpoint target.
-   * @param {any} capture
-   * @param {Array<{id:string,expectedX:number,expectedY:number,x:number,y:number}>} positions
-   * @param {{isCurrent?: () => boolean}} [options]
    */
-  async function savePositionFollowup(capture, positions, { isCurrent } = {}) {
+  async function savePositionFollowup(capture: any, positions: Array<{id:string,expectedX:number,expectedY:number,x:number,y:number}>, { isCurrent }: any = {}) {
     const currentView = () => {
       try { return typeof isCurrent === 'function' && isCurrent() === true; }
       catch { return false; }
@@ -2462,15 +2455,15 @@ function createCoordinator(actor, onUnauthorized) {
         || latestCapture.sourceMutationId !== capture.sourceMutationId
         || latestCapture.sourceRootRevision !== capture.sourceRootRevision
         || latestCapture.targetMutationIds.length !== capture.targetMutationIds.length
-        || latestCapture.targetMutationIds.some((id, index) => id !== capture.targetMutationIds[index])
+        || latestCapture.targetMutationIds.some((id: any, index: any) => id !== capture.targetMutationIds[index])
         || board.revision !== capture.sourceRootRevision || !boardAllowed(board) || !board.epoch
         || board.payload?.containerMode === 'column' || recoveryInvalid || !storageReadable
         || recovering || protocolBlocked || status !== 'saved' || flight || dirty()
         || running || historyBusy || interactionTokens.size > 0) {
       throw new Error('The source save or board state changed. Keep the items in their current positions and retry.');
     }
-    const seen = new Set();
-    const operations = [];
+    const seen = new Set<any>();
+    const operations: any[] = [];
     const nextDesired = clone(board.desired);
     for (const position of positions) {
       if (!position || !isValidCloneEntityId(position.id) || seen.has(position.id)
@@ -2479,8 +2472,8 @@ function createCoordinator(actor, onUnauthorized) {
         throw new Error('The position follow-up contains an invalid or unchanged item position.');
       }
       seen.add(position.id);
-      const baseline = board.baseline.find(item => item.id === position.id);
-      const desired = nextDesired.find(item => item.id === position.id);
+      const baseline = board.baseline.find((item: any) => item.id === position.id);
+      const desired = nextDesired.find((item: any) => item.id === position.id);
       if (!baseline || !desired || baseline.x !== position.expectedX || baseline.y !== position.expectedY
           || desired.x !== position.expectedX || desired.y !== position.expectedY
           || itemSection(baseline) !== 'canvas'
@@ -2502,7 +2495,7 @@ function createCoordinator(actor, onUnauthorized) {
         });
         continue;
       }
-      const changes = {};
+      const changes: Record<string, any> = {};
       if (position.x !== position.expectedX) changes.x = position.x;
       if (position.y !== position.expectedY) changes.y = position.y;
       Object.assign(desired, changes);
@@ -2543,14 +2536,13 @@ function createCoordinator(actor, onUnauthorized) {
     error = '';
     update();
     await store.flush();
-    if (past.some(history => history.mutationId === mutationId
-        || history.inverseOperations?.some(operation => operation.type === 'mutation.undoGroup'
+    if (past.some((history: any) => history.mutationId === mutationId
+        || history.inverseOperations?.some((operation: any) => operation.type === 'mutation.undoGroup'
           && operation.targetMutationIds.includes(mutationId)))) return true;
     throw new Error(error || 'The position follow-up is saved for recovery and will retry with the same request ID.');
   }
 
-  /** @param {string} targetBoardKey @param {string} sourceNoteId @param {number} sourceRevision @param {{x:number,y:number,section?:string,isCurrent:()=>boolean}} options */
-  async function transferQuickNote(targetBoardKey, sourceNoteId, sourceRevision, { x, y, section = 'canvas', isCurrent }) {
+  async function transferQuickNote(targetBoardKey: string, sourceNoteId: string, sourceRevision: number, { x, y, section = 'canvas', isCurrent }: any) {
     const currentView = () => {
       try { return typeof isCurrent === 'function' && isCurrent() === true; }
       catch { return false; }
@@ -2618,7 +2610,7 @@ function createCoordinator(actor, onUnauthorized) {
       error = '';
       update();
       await store.flush();
-      if (past.some(entry => entry.mutationId === mutationId)) return true;
+      if (past.some((entry: any) => entry.mutationId === mutationId)) return true;
       throw new Error(error || 'The Quick Note transfer is saved for recovery and will retry with the same request ID.');
     } finally {
       historyBusy = false;
@@ -2628,8 +2620,8 @@ function createCoordinator(actor, onUnauthorized) {
     }
   }
 
-  const store = {
-    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+  const store: any = {
+    subscribe(listener: any) { listeners.add(listener); return () => listeners.delete(listener); },
     getSnapshot: () => version,
     get status() { return status; },
     get error() { return error; },
@@ -2661,7 +2653,7 @@ function createCoordinator(actor, onUnauthorized) {
     get canApplyOptimisticPositionChanges() {
       return Boolean(active && actor && status !== 'conflict' && status !== 'error'
         && (!flight ? !running : flight.kind === 'edit' && flight.cloneManifestPending !== true
-          && !flight.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type)))
+          && !flight.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type)))
         && !recovering && !recoveryInvalid && storageReadable && !storageWriteWarning && !protocolBlocked
         && !historyBusy && !historyActionBusy && !preparingConversion && interactionTokens.size === 0);
     },
@@ -2678,8 +2670,7 @@ function createCoordinator(actor, onUnauthorized) {
     capturePositionFollowup,
     savePositionFollowup,
     createAndAssignLinkLabel,
-    /** @param {string} rootId @param {Array<{id:string,expectedX:number,expectedY:number,x:number,y:number}>} positions @param {{isCurrent?: () => boolean}} [options] */
-    applyPositionChanges(rootId, positions, { isCurrent } = {}) {
+    applyPositionChanges(rootId: string, positions: Array<{id:string,expectedX:number,expectedY:number,x:number,y:number}>, { isCurrent }: any = {}) {
       const currentView = () => {
         try { return typeof isCurrent === 'function' && isCurrent() === true; }
         catch { return false; }
@@ -2692,7 +2683,7 @@ function createCoordinator(actor, onUnauthorized) {
           || storageWriteWarning || recovering || protocolBlocked || status === 'conflict' || status === 'error'
           || historyBusy || historyActionBusy || preparingConversion || interactionTokens.size > 0
           || (sent ? sent.kind !== 'edit' || sent.cloneManifestPending === true
-            || sent.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type))
+            || sent.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type))
             : false) || (running && !sent)) {
         return { accepted: false, items: null, deferred: false };
       }
@@ -2713,12 +2704,12 @@ function createCoordinator(actor, onUnauthorized) {
           : sourceCaptured && sameItems(board.desired, sourceCaptured);
         if (existing && !canAggregate) stagedMarker.sealed = true;
         if (canAggregate) {
-          const originalById = new Map(sourceCaptured.map(item => [item.id, item]));
-          const markerById = new Map((existing?.positions || []).map(position => [position.id, { ...position }]));
+          const originalById = new Map<any, any>(sourceCaptured.map((item: any) => [item.id, item]));
+          const markerById = new Map<any, any>((existing?.positions || []).map((position: any) => [position.id, { ...position }]));
           let markerValid = true;
           for (const position of positions) {
             const original = originalById.get(position.id);
-            const current = board.desired.find(item => item.id === position.id);
+            const current = board.desired.find((item: any) => item.id === position.id);
             if (!original || !current || current.x !== position.expectedX || current.y !== position.expectedY) {
               markerValid = false;
               break;
@@ -2776,15 +2767,15 @@ function createCoordinator(actor, onUnauthorized) {
     },
     get canUndo() { return interactionTokens.size === 0 && !historyBusy && status !== 'conflict' && (past.length > 0 || dirty()); },
     get canRedo() { return interactionTokens.size === 0 && !historyBusy && status !== 'conflict' && future.length > 0 && !dirty(); },
-    setHistoryDraftGuard(guard) { historyDraftGuard = typeof guard === 'function' ? guard : null; },
+    setHistoryDraftGuard(guard: any) { historyDraftGuard = typeof guard === 'function' ? guard : null; },
     get historyBlockMessage() { return historyBlockMessage; },
-    invalidateHistoryForBoards(ids) {
+    invalidateHistoryForBoards(ids: any) {
       const changed = pruneHistoryForBoardSet(ids);
       if (changed) update();
       return changed;
     },
     get hasActiveInteraction() { return interactionTokens.size > 0; },
-    beginInteraction(scope) {
+    beginInteraction(scope: any) {
       const token = Symbol('board-content-interaction');
       interactionTokens.add(token);
       if (scope && typeof scope.boardKey === 'string' && scope.actorIdentity === actor
@@ -2798,7 +2789,7 @@ function createCoordinator(actor, onUnauthorized) {
       emit();
       return token;
     },
-    restoreInteractionItems(id, token, actorIdentity) {
+    restoreInteractionItems(id: any, token: any, actorIdentity: any) {
       const key = boardKey(id);
       const owner = interactionOwners.get(token);
       const board = boards.get(key);
@@ -2809,21 +2800,21 @@ function createCoordinator(actor, onUnauthorized) {
       update();
       return { accepted: true, items: clone(board.desired) };
     },
-    extendInteractionRollbackItems(id, token, actorIdentity, itemIds) {
+    extendInteractionRollbackItems(id: any, token: any, actorIdentity: any, itemIds: any) {
       const key = boardKey(id);
       const owner = interactionOwners.get(token);
       if (!owner || owner.actorIdentity !== actor || owner.actorIdentity !== actorIdentity
           || owner.boardKey !== key || !interactionTokens.has(token) || !owner.interaction
           || !Array.isArray(itemIds) || itemIds.length === 0
           || itemIds.some(itemId => typeof itemId !== 'string' || !itemId
-            || owner.interaction.itemsBefore.some(item => item.id === itemId))) return false;
-      const currentIds = new Set(owner.interaction.items.map(item => item.id));
+            || owner.interaction.itemsBefore.some((item: any) => item.id === itemId))) return false;
+      const currentIds = new Set<any>(owner.interaction.items.map((item: any) => item.id));
       for (const itemId of itemIds) currentIds.add(itemId);
       owner.interaction.items = [...currentIds].map(itemId => ({ id: itemId }));
       owner.interaction.cancelDraggedIds = [...currentIds];
       return true;
     },
-    endInteraction(token) {
+    endInteraction(token: any) {
       if (!interactionTokens.delete(token)) return false;
       interactionOwners.delete(token);
       if (interactionTokens.size === 0) {
@@ -2834,8 +2825,8 @@ function createCoordinator(actor, onUnauthorized) {
       } else emit();
       return true;
     },
-    setBoardAccess(id, role, metadata) { markAccess(id, role, metadata); },
-    registerBoardCloneSources(id, entries) {
+    setBoardAccess(id: any, role: any, metadata: any) { markAccess(id, role, metadata); },
+    registerBoardCloneSources(id: any, entries: any) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied boards.');
@@ -2845,7 +2836,7 @@ function createCoordinator(actor, onUnauthorized) {
         ? entries.map(entry => [entry?.itemId, entry?.source || {
           boardId: entry?.boardId, namespace: entry?.namespace, ownerUserId: entry?.ownerUserId
         }])
-        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries(entries) : null;
+        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries<any>(entries) : null;
       if (!records?.length) throw new Error('The copied board source list is empty or invalid.');
       const next = Object.assign(Object.create(null), board.cloneSources);
       for (const [itemId, source] of records) {
@@ -2857,7 +2848,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         next[itemId] = clone(source);
       }
-      const changed = Object.entries(next).some(([itemId, source]) =>
+      const changed = Object.entries<any>(next).some(([itemId, source]) =>
         !sameBoardCloneSource(board.cloneSources?.[itemId], source))
         || Object.keys(board.cloneSources || {}).some(itemId => !Object.hasOwn(next, itemId));
       board.cloneSources = next;
@@ -2869,11 +2860,11 @@ function createCoordinator(actor, onUnauthorized) {
       if (dirty()) schedule();
       return records.length;
     },
-    getBoardCloneSource(id, itemId) {
+    getBoardCloneSource(id: any, itemId: any) {
       const source = boards.get(boardKey(id))?.cloneSources?.[itemId];
       return source ? clone(source) : null;
     },
-    registerCommentCloneSources(id, entries) {
+    registerCommentCloneSources(id: any, entries: any) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied comments.');
@@ -2881,7 +2872,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (typeof ownerUserId !== 'string') throw new Error('The destination board owner is unavailable. Reload the board before copying comments.');
       const records = Array.isArray(entries)
         ? entries.map(entry => [entry?.itemId, entry?.source])
-        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries(entries) : null;
+        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries<any>(entries) : null;
       if (!records?.length) throw new Error('The copied comment source list is empty or invalid.');
       const next = Object.assign(Object.create(null), board.commentCloneSources || {});
       for (const [threadId, source] of records) {
@@ -2893,7 +2884,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         next[threadId] = clone(source);
       }
-      const changed = Object.entries(next).some(([threadId, source]) =>
+      const changed = Object.entries<any>(next).some(([threadId, source]) =>
         !sameCommentCloneSource(board.commentCloneSources?.[threadId], source))
         || Object.keys(board.commentCloneSources || {}).some(threadId => !Object.hasOwn(next, threadId));
       board.commentCloneSources = next;
@@ -2905,11 +2896,11 @@ function createCoordinator(actor, onUnauthorized) {
       if (dirty()) schedule();
       return records.length;
     },
-    getCommentCloneSource(id, threadId) {
+    getCommentCloneSource(id: any, threadId: any) {
       const source = boards.get(boardKey(id))?.commentCloneSources?.[threadId];
       return source ? clone(source) : null;
     },
-    registerTaskAssignmentCloneSources(id, entries) {
+    registerTaskAssignmentCloneSources(id: any, entries: any) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied task assignments.');
@@ -2917,7 +2908,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (typeof ownerUserId !== 'string') throw new Error('The destination board owner is unavailable. Reload the board before copying tasks.');
       const records = Array.isArray(entries)
         ? entries.map(entry => [entry?.itemId, entry?.source])
-        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries(entries) : null;
+        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries<any>(entries) : null;
       if (!records?.length) throw new Error('The copied task assignment source list is empty or invalid.');
       const next = Object.assign(Object.create(null), board.taskAssignmentCloneSources || {});
       for (const [itemId, source] of records) {
@@ -2929,7 +2920,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         next[itemId] = clone(source);
       }
-      const changed = Object.entries(next).some(([itemId, source]) =>
+      const changed = Object.entries<any>(next).some(([itemId, source]) =>
         !sameTaskAssignmentCloneSource(board.taskAssignmentCloneSources?.[itemId], source))
         || Object.keys(board.taskAssignmentCloneSources || {}).some(itemId => !Object.hasOwn(next, itemId));
       board.taskAssignmentCloneSources = next;
@@ -2941,7 +2932,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (dirty()) schedule();
       return records.length;
     },
-    registerTodoSharedCloneSources(id, entries) {
+    registerTodoSharedCloneSources(id: any, entries: any) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !boardAllowed(board) || !Array.isArray(entries) || entries.length === 0) {
@@ -2962,7 +2953,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         next[entry.itemId] = clone(source);
       }
-      const changed = Object.entries(next).some(([itemId, source]) =>
+      const changed = Object.entries<any>(next).some(([itemId, source]) =>
         !sameTodoSharedCloneSource(board.todoSharedCloneSources?.[itemId], source))
         || Object.keys(board.todoSharedCloneSources || {}).some(itemId => !Object.hasOwn(next, itemId));
       board.todoSharedCloneSources = next;
@@ -2974,7 +2965,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (dirty()) schedule();
       return entries.length;
     },
-    registerMentionCloneSources(id, entries) {
+    registerMentionCloneSources(id: any, entries: any) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied mentions.');
@@ -2982,7 +2973,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (typeof ownerUserId !== 'string') throw new Error('The destination board owner is unavailable. Reload the board before copying.');
       const records = Array.isArray(entries)
         ? entries.map(entry => [entry?.itemId, entry?.source])
-        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries(entries) : null;
+        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries<any>(entries) : null;
       if (!records?.length) throw new Error('The copied mention source list is empty or invalid.');
       const next = Object.assign(Object.create(null), board.mentionCloneSources || {});
       for (const [itemId, source] of records) {
@@ -3003,11 +2994,11 @@ function createCoordinator(actor, onUnauthorized) {
       if (dirty()) schedule();
       return records.length;
     },
-    getMentionCloneSource(id, itemId) {
+    getMentionCloneSource(id: any, itemId: any) {
       const source = boards.get(boardKey(id))?.mentionCloneSources?.[itemId];
       return source ? clone(source) : null;
     },
-    registerLabelCloneSources(id, entries) {
+    registerLabelCloneSources(id: any, entries: any) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied item labels.');
@@ -3015,7 +3006,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (typeof ownerUserId !== 'string') throw new Error('The destination board owner is unavailable. Reload the board before copying labels.');
       const records = Array.isArray(entries)
         ? entries.map(entry => [entry?.itemId, entry?.source])
-        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries(entries) : null;
+        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries<any>(entries) : null;
       if (!records?.length) throw new Error('The copied item label source list is empty or invalid.');
       const next = Object.assign(Object.create(null), board.labelCloneSources || {});
       for (const [itemId, source] of records) {
@@ -3028,7 +3019,7 @@ function createCoordinator(actor, onUnauthorized) {
         }
         next[itemId] = clone(source);
       }
-      const changed = Object.entries(next).some(([itemId, source]) =>
+      const changed = Object.entries<any>(next).some(([itemId, source]) =>
         !sameLabelCloneSource(board.labelCloneSources?.[itemId], source))
         || Object.keys(board.labelCloneSources || {}).some(itemId => !Object.hasOwn(next, itemId));
       board.labelCloneSources = next;
@@ -3040,11 +3031,11 @@ function createCoordinator(actor, onUnauthorized) {
       if (dirty()) schedule();
       return records.length;
     },
-    getLabelCloneSource(id, itemId) {
+    getLabelCloneSource(id: any, itemId: any) {
       const source = boards.get(boardKey(id))?.labelCloneSources?.[itemId];
       return source ? clone(source) : null;
     },
-    registerSyncedNoteCopies(id, entries) {
+    registerSyncedNoteCopies(id: any, entries: any) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !boardAllowed(board) || !Array.isArray(entries) || entries.length === 0) {
@@ -3077,7 +3068,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (dirty()) schedule();
       return entries.length;
     },
-    async runNoteSync(id, source, target, options = {}) {
+    async runNoteSync(id: any, source: any, target: any, options: Record<string, any> = {}) {
       const key = boardKey(id);
       const initialActor = actor;
       const initialBoard = boards.get(key);
@@ -3085,7 +3076,7 @@ function createCoordinator(actor, onUnauthorized) {
       const initialRequestId = initialBoard?.requestId;
       const initialAccessGeneration = initialBoard?.accessGeneration || 0;
       const isCurrent = typeof options.isCurrent === 'function' ? options.isCurrent : () => true;
-      const validPlacement = placement => placement && isValidCloneEntityId(placement.itemId)
+      const validPlacement = (placement: any) => placement && isValidCloneEntityId(placement.itemId)
         && (placement.containerId == null || isValidCloneEntityId(placement.containerId));
       if (!initialBoard || !boardAllowed(initialBoard) || !validPlacement(source) || !validPlacement(target)
           || source.itemId === target.itemId
@@ -3157,7 +3148,7 @@ function createCoordinator(actor, onUnauthorized) {
         error = '';
         update();
         await store.flush();
-        if (past.some(entry => entry.mutationId === mutationId)) return true;
+        if (past.some((entry: any) => entry.mutationId === mutationId)) return true;
         throw new Error(error || 'The sync request is saved for recovery and will retry with the same request ID.');
       } finally {
         historyBusy = false;
@@ -3166,50 +3157,50 @@ function createCoordinator(actor, onUnauthorized) {
         emit();
       }
     },
-    runCommentCommand(id, command, options) {
+    runCommentCommand(id: any, command: any, options: any) {
       if (!isCommentOperationType(command?.type)) return Promise.reject(new Error('Invalid comment command.'));
       return runItemCommand(id, command, options);
     },
-    runTodoTaskDeleteCommand(id, command, options) {
+    runTodoTaskDeleteCommand(id: any, command: any, options: any) {
       return runTodoTaskDeleteCommand(id, { ...command, ...options });
     },
-    runItemReactionCommand(id, command, options) {
+    runItemReactionCommand(id: any, command: any, options: any) {
       if (!isItemReactionOperationType(command?.type)) return Promise.reject(new Error('Invalid item reaction command.'));
       return runItemCommand(id, command, options);
     },
-    runTablePasteCommand(id, command, options) {
+    runTablePasteCommand(id: any, command: any, options: any) {
       if (!isTablePasteOperationType(command?.type)) return Promise.reject(new Error('Invalid table paste command.'));
       return runItemCommand(id, command, options);
     },
-    runTaskAssignmentCommand(id, command, options) {
+    runTaskAssignmentCommand(id: any, command: any, options: any) {
       if (!isTaskAssignmentOperationType(command?.type)) return Promise.reject(new Error('Invalid task assignment command.'));
       return runItemCommand(id, command, options);
     },
-    runTaskCutCommand(id, command, options) {
+    runTaskCutCommand(id: any, command: any, options: any) {
       if (!isTaskCutOperationType(command?.type)) return Promise.reject(new Error('Invalid task cut command.'));
       return runItemCommand(id, command, options);
     },
-    waitForTaskCut(mutationId) {
+    waitForTaskCut(mutationId: any) {
       return pendingTaskCutSettlements.get(mutationId)?.promise || null;
     },
-    createTaskCutMutationId(id) {
+    createTaskCutMutationId(id: any) {
       const board = boards.get(boardKey(id));
       if (!actor || !active || !board || !boardAllowed(board) || !board.epoch) return null;
       return `${board.epoch}:${crypto.randomUUID()}`;
     },
-    transferQuickNote(targetBoardKey, sourceNoteId, sourceRevision, options) {
+    transferQuickNote(targetBoardKey: any, sourceNoteId: any, sourceRevision: any, options: any) {
       return transferQuickNote(targetBoardKey, sourceNoteId, sourceRevision, options);
     },
-    convertColumn(id, itemId, options) {
+    convertColumn(id: any, itemId: any, options: any) {
       return runItemCommand(id, { type: COLUMN_CONVERSION_OPERATION, itemId,
         ...(options?.colorSelection ? { colorSelection: options.colorSelection } : {}),
         ...(options?.boardPaletteJson ? { boardPaletteJson: options.boardPaletteJson } : {}) }, options);
     },
-    setBoardBackground(id, background, options) {
+    setBoardBackground(id: any, background: any, options: any) {
       return runItemCommand(id, { type: 'board.background', background }, options);
     },
-    /** @param {string} id @param {string} targetBoardId @param {{isCurrent?: () => boolean}} [options] */
-    async getBoardTemplateState(id, targetBoardId, options = {}) {
+    
+    async getBoardTemplateState(id: string, targetBoardId: string, options: {isCurrent?: () => boolean} = {}) {
       const { isCurrent } = options;
       const currentView = () => {
         try { return typeof isCurrent === 'function' && isCurrent() === true; }
@@ -3225,8 +3216,8 @@ function createCoordinator(actor, onUnauthorized) {
           || (payload?.containerMode || 'board') !== 'board' || payload?.isTemplate === undefined) return null;
       return { isTemplate: payload.isTemplate === true, revision: payload.revision };
     },
-    /** @param {string} id @param {string} targetBoardId @param {boolean} isTemplate @param {{isCurrent?: () => boolean, expectedCurrent?: boolean}} [options] */
-    async setBoardTemplate(id, targetBoardId, isTemplate, options = {}) {
+    
+    async setBoardTemplate(id: string, targetBoardId: string, isTemplate: boolean, options: {isCurrent?: () => boolean, expectedCurrent?: boolean} = {}) {
       const { isCurrent, expectedCurrent } = options;
       const currentView = () => {
         try { return typeof isCurrent === 'function' && isCurrent() === true; }
@@ -3263,8 +3254,8 @@ function createCoordinator(actor, onUnauthorized) {
       }
       return runItemCommand(id, { type: 'board.template', boardId: payload.boardId, isTemplate }, { isCurrent });
     },
-    /** @param {string} id @param {{templateBoardId: string, sourceRevisions: Record<string, number>}} command @param {{isCurrent?: () => boolean}} [options] */
-    async applyBoardTemplate(id, command, options = {}) {
+    
+    async applyBoardTemplate(id: string, command: {templateBoardId: string, sourceRevisions: Record<string, number>}, options: {isCurrent?: () => boolean} = {}) {
       const currentView = () => {
         try { return typeof options.isCurrent === 'function' && options.isCurrent() === true; }
         catch { return false; }
@@ -3300,7 +3291,7 @@ function createCoordinator(actor, onUnauthorized) {
         sourceRevisions: command.sourceRevisions
       }, { isCurrent: options.isCurrent });
     },
-    convertNote(id, itemId, targetType, options = {}) {
+    convertNote(id: any, itemId: any, targetType: any, options: Record<string, any> = {}) {
       const key = boardKey(id);
       const placement = findNotePlacement(boards.get(key)?.desired, itemId);
       return runItemCommand(id, {
@@ -3308,7 +3299,7 @@ function createCoordinator(actor, onUnauthorized) {
         ...(placement?.containerId ? { containerId: placement.containerId } : {}), targetType
       }, options);
     },
-    async restoreTrash(id, trashItemId, options = {}) {
+    async restoreTrash(id: any, trashItemId: any, options: Record<string, any> = {}) {
       const isCurrent = typeof options?.isCurrent === 'function' ? options.isCurrent : () => true;
       if (!isCurrent()) throw new Error('The trash view changed before restore started.');
       if (!actor || !active || recoveryInvalid || !storageReadable || recovering || interactionTokens.size > 0 || historyBusy) {
@@ -3379,7 +3370,7 @@ function createCoordinator(actor, onUnauthorized) {
           : requestedDestination ? [[key, rootBoard], [destinationKey, destinationBoard]]
             : [[key, rootBoard]];
         if (requestedDestination?.containerId
-            && !destinationBoard.desired.some(item => item?.id === requestedDestination.containerId && item.type === 'column')) {
+            && !destinationBoard.desired.some((item: any) => item?.id === requestedDestination.containerId && item.type === 'column')) {
           throw new Error('The destination column is no longer available.');
         }
         const captured = Object.fromEntries(participants.map(([boardKey, board]) => [boardKey, clone(board.desired)]));
@@ -3430,7 +3421,7 @@ function createCoordinator(actor, onUnauthorized) {
         emit();
       }
     },
-    getBoard(id) {
+    getBoard(id: any): any {
       const key = boardKey(id);
       const board = boards.get(key);
       return board ? {
@@ -3440,7 +3431,7 @@ function createCoordinator(actor, onUnauthorized) {
     },
     // Queue remote state behind local durable work. This prevents a socket
     // snapshot from replacing edits that are still waiting for confirmation.
-    async applyRemotePayload(id, payload) {
+    async applyRemotePayload(id: any, payload: any) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board) { store.registerBoard(key, payload); return; }
@@ -3457,7 +3448,7 @@ function createCoordinator(actor, onUnauthorized) {
         store.applyReferenceAccessProjection(key, payload);
         return;
       }
-      const needsFlush = interactionTokens.size > 0 || flight || running || dirty() || historyBusy || recovering || status === 'conflict';
+      const needsFlush: any = interactionTokens.size > 0 || flight || running || dirty() || historyBusy || recovering || status === 'conflict';
       if (!Number.isSafeInteger(payload?.revision) || payload.revision <= board.revision) {
         if (flight && needsFlush && status !== 'conflict') await store.flush();
         if (historyPruned) update();
@@ -3471,7 +3462,7 @@ function createCoordinator(actor, onUnauthorized) {
       }
       drainRemote();
     },
-    registerBoard(id, payload) {
+    registerBoard(id: any, payload: any) {
       const routeKey = boardKey(id);
       const shared = routeKey.startsWith('shared:');
       const stableId = payload.sharedBoardId || payload.boardId || id;
@@ -3492,7 +3483,7 @@ function createCoordinator(actor, onUnauthorized) {
         if (historyPruned) update();
         return existing.desired;
       }
-      const pending = existing && (interactionTokens.size > 0 || flight || running || historyBusy || recovering || dirtyBoardIds.has(key));
+      const pending: any = existing && (interactionTokens.size > 0 || flight || running || historyBusy || recovering || dirtyBoardIds.has(key));
       if (!pending) {
         const board = {
           baseline: clone(payload.items || []), desired: clone(payload.items || []), revision: payload.revision,
@@ -3513,14 +3504,14 @@ function createCoordinator(actor, onUnauthorized) {
       update();
       return boards.get(key).desired;
     },
-    updateBoardMetadata(id, payload) {
+    updateBoardMetadata(id: any, payload: any) {
       const board = boards.get(boardKey(id));
       if (!board) return;
       if (payload.accessRole !== undefined || payload.readOnly !== undefined || payload.trashed !== undefined) {
         markAccess(id, payload.accessRole, payload);
       }
     },
-    updateBoardReferenceCounts(id, childCounts, childRevisions) {
+    updateBoardReferenceCounts(id: any, childCounts: any, childRevisions: any) {
       const board = boards.get(boardKey(id));
       if (!board || !childCounts || typeof childCounts !== 'object' || Array.isArray(childCounts)) return;
       const incoming = { childCounts, childRevisions };
@@ -3535,7 +3526,7 @@ function createCoordinator(actor, onUnauthorized) {
       }
       update();
     },
-    applyReferenceAccessProjection(id, payload) {
+    applyReferenceAccessProjection(id: any, payload: any) {
       const key = boardKey(id);
       let board = boards.get(key);
       if (!board) {
@@ -3577,7 +3568,7 @@ function createCoordinator(actor, onUnauthorized) {
       if (!dirty() && !flight && !running) drainRemote();
       return true;
     },
-    observeBoard(id, items) {
+    observeBoard(id: any, items: any) {
       const key = boardKey(id);
       const board = boards.get(key);
       if (!board || !actor) return;
@@ -3675,7 +3666,7 @@ function createCoordinator(actor, onUnauthorized) {
             if (!result) { rescheduleAfterFlight = true; break; }
             accept(result, sent);
             update();
-          } catch (cause) {
+          } catch (cause: any) {
             if (cause.status === 401) onUnauthorized?.();
             if (cause.code === 'ITEM_COMMAND_RECOVERY_STORAGE_BLOCKED') {
               status = 'conflict';
@@ -3713,7 +3704,7 @@ function createCoordinator(actor, onUnauthorized) {
       const { affectedEntries } = getPendingAccess(sent);
       sent.accessGenerations = {
         ...sent.accessGenerations,
-        ...Object.fromEntries(affectedEntries.map(([key, board]) => [key, board.accessGeneration || 0]))
+        ...Object.fromEntries(affectedEntries.map(([key, board]: any) => [key, board.accessGeneration || 0]))
       };
       clearTimeout(timer);
       status = 'saving';
@@ -3844,8 +3835,8 @@ function createCoordinator(actor, onUnauthorized) {
       try {
         const recoveryVersion = version;
         // Read every affected board before discarding the unresolved mutation.
-        const payloads = [];
-        const fetchedKeys = new Set();
+        const payloads: any[] = [];
+        const fetchedKeys = new Set<any>();
         for (const [id, board] of boards) {
           const key = boardKey(id);
           if (fetchedKeys.has(key)) continue;
@@ -3853,7 +3844,7 @@ function createCoordinator(actor, onUnauthorized) {
           try {
             const payload = await api.get(`/api/${id.startsWith('shared:') ? 'shared-boards' : 'boards'}/${encodeURIComponent(board.requestId || id)}`);
             payloads.push([key, payload]);
-          } catch (cause) {
+          } catch (cause: any) {
             if (id.startsWith('shared:') && (cause.status === 403 || cause.status === 404)) continue;
             throw cause;
           }
@@ -3873,7 +3864,7 @@ function createCoordinator(actor, onUnauthorized) {
           refreshDirty(key, board);
         }
         status = 'saved'; error = ''; update();
-      } catch (cause) { status = 'conflict'; error = cause.message; update(); }
+      } catch (cause: any) { status = 'conflict'; error = cause.message; update(); }
       finally { recovering = false; }
     },
     start() {
@@ -3895,7 +3886,7 @@ function createCoordinator(actor, onUnauthorized) {
       else if (flight || dirty()) schedule();
     },
     stop() { active = false; protocolCheckGeneration += 1; clearTimeout(timer); persist(true); },
-    beforeUnload(event) {
+    beforeUnload(event: any) {
       if (discardingForReload) return;
       if (!flight && !dirty() && interactionTokens.size === 0) return;
       persist(true); event.preventDefault(); event.returnValue = '';
@@ -3904,7 +3895,7 @@ function createCoordinator(actor, onUnauthorized) {
   return store;
 }
 
-export function useOperationCoordinator({ authState, onUnauthorized }) {
+export function useOperationCoordinator({ authState, onUnauthorized }: any) {
   const actor = authState?.homeBoardId || authState?.email || '';
   const coordinator = useMemo(() => createCoordinator(actor, onUnauthorized), [actor, onUnauthorized]);
   useSyncExternalStore(coordinator.subscribe, coordinator.getSnapshot, coordinator.getSnapshot);

@@ -3,8 +3,8 @@ import { createSaveQueue } from './createSaveQueue';
 
 describe('createSaveQueue', () => {
   test('coalesces snapshots by board and serializes saves', async () => {
-    const saved = [];
-    const queue = createSaveQueue({ save: async (key, value) => saved.push([key, value]) });
+    const saved: any[] = [];
+    const queue = createSaveQueue({ save: async (key: any, value: any) => saved.push([key, value]) });
     queue.enqueue('home', [1]);
     queue.enqueue('home', [2]);
     queue.enqueue('other', [3]);

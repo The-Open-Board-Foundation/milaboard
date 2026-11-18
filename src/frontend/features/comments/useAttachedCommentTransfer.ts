@@ -4,26 +4,26 @@ import { canAttachComment, findCommentDropTarget } from './commentDropTarget';
 import { createAttachedCommentReplyDraftScope, createStandaloneCommentReplyDraftScope, hasActiveCommentEditor } from './commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../notes/editorDraftRecovery';
 
-const findHost = (items, target) => {
-  const root = items.find(item => item.id === target.rootItemId);
-  return target.cardId ? root?.type === 'column' ? root.data?.cards?.find(card => card.id === target.cardId) : null : root;
+const findHost = (items: any, target: any) => {
+  const root = items.find((item: any) => item.id === target.rootItemId);
+  return target.cardId ? root?.type === 'column' ? root.data?.cards?.find((card: any) => card.id === target.cardId) : null : root;
 };
 
-const updateHost = (items, target, update) => items.map(item => {
+const updateHost = (items: any, target: any, update: any) => items.map((item: any) => {
   if (item.id !== target.rootItemId) return item;
   if (!target.cardId) return update(item);
   if (item.type !== 'column' || !Array.isArray(item.data?.cards)) return item;
-  const cards = item.data.cards.map(card => card.id === target.cardId ? update(card) : card);
-  return cards.some((card, index) => card !== item.data.cards[index]) ? { ...item, data: { ...item.data, cards } } : item;
+  const cards = item.data.cards.map((card: any) => card.id === target.cardId ? update(card) : card);
+  return cards.some((card: any, index: any) => card !== item.data.cards[index]) ? { ...item, data: { ...item.data, cards } } : item;
 });
 
 /** Move an existing thread between hosts in one board update. */
 export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggingOverUnsorted, setUnsortedItemDropPreview,
-  commentActions, operationCoordinator, onNotice }) {
-  const editorDraftRecovery = useEditorDraftRecovery();
-  const standaloneHoverRef = useRef(null);
+  commentActions, operationCoordinator, onNotice }: any) {
+  const editorDraftRecovery: any = useEditorDraftRecovery();
+  const standaloneHoverRef = useRef<any>(null);
   const attachedUnsortedHoverRef = useRef(null);
-  const clearAttachedUnsortedHover = useCallback(owner => {
+  const clearAttachedUnsortedHover = useCallback((owner?: any) => {
     if (owner && attachedUnsortedHoverRef.current !== owner) return;
     attachedUnsortedHoverRef.current = null;
     setIsDraggingOverUnsorted?.(false);
@@ -31,7 +31,7 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
   }, [setIsDraggingOverUnsorted, setUnsortedItemDropPreview]);
   useEffect(() => () => clearAttachedUnsortedHover(), [clearAttachedUnsortedHover]);
   const clearStandaloneHover = useCallback(() => {
-    const hover = standaloneHoverRef.current;
+    const hover: any = standaloneHoverRef.current;
     if (!hover) return;
     clearTimeout(hover.timer);
     hover.target.node.removeAttribute('data-comment-drop-ready');
@@ -39,7 +39,7 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
   }, []);
   useEffect(() => () => clearStandaloneHover(), [clearStandaloneHover]);
 
-  const locateDropTarget = useCallback((clientX, clientY, excludedItemId = null) => {
+  const locateDropTarget = useCallback((clientX: any, clientY: any, excludedItemId: any = null) => {
     const current = stateRef.current;
     if (!current) return null;
     for (const element of document.elementsFromPoint(clientX, clientY)) {
@@ -64,34 +64,34 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
     return null;
   }, [stateRef]);
 
-  const findDropTarget = useCallback((clientX, clientY, excludedItemId = null) => {
+  const findDropTarget = useCallback((clientX: any, clientY: any, excludedItemId: any = null) => {
     const current = stateRef.current;
     if (!current?.canWriteComments || !commentActions.isCurrent?.()) return null;
     return locateDropTarget(clientX, clientY, excludedItemId);
   }, [commentActions, locateDropTarget, stateRef]);
 
-  const getCurrentAttachedThread = useCallback(target => {
+  const getCurrentAttachedThread = useCallback((target: any) => {
     const current = stateRef.current;
     if (!current?.canWriteComments || !commentActions.isCurrent?.()
         || !target?.rootItemId || !target?.hostItemId || !target?.threadId) return null;
     const liveItems = operationCoordinator.getBoard?.(current.boardKey)?.items || current.allItems || [];
     const host = findHost(liveItems, target);
     if (!host || host.id !== target.hostItemId || (target.cardId && host.id !== target.cardId)) return null;
-    const thread = host.data?.attachedComments?.find(entry => entry?.id === target.threadId && entry.type === 'comment');
+    const thread = host.data?.attachedComments?.find((entry: any) => entry?.id === target.threadId && entry.type === 'comment');
     if (!thread || (thread.taskId || null) !== (target.taskId || null)) return null;
     return thread;
   }, [commentActions, operationCoordinator, stateRef]);
 
-  const hasUnresolvedReplyDraft = useCallback(scope => {
+  const hasUnresolvedReplyDraft = useCallback((scope: any) => {
     if (!editorDraftRecovery?.actor || typeof editorDraftRecovery.hasUnresolvedCommentReplyDraft !== 'function') return true;
     return editorDraftRecovery.hasUnresolvedCommentReplyDraft(scope);
   }, [editorDraftRecovery]);
 
-  const attachedDraftScope = useCallback((rootItemId, hostItemId, threadId, taskId = null, cardId = null) =>
+  const attachedDraftScope = useCallback((rootItemId: any, hostItemId: any, threadId: any, taskId: any = null, cardId: any = null) =>
     createAttachedCommentReplyDraftScope({ boardScope: commentActions.scopeKey, rootItemId, hostItemId, threadId,
       taskId: taskId ?? null, container: cardId != null ? rootItemId : null }), [commentActions.scopeKey]);
 
-  const standaloneDraftScope = useCallback((threadId, drag = null) => {
+  const standaloneDraftScope = useCallback((threadId: any, drag: any = null) => {
     const isNestedColumnCard = drag?.containerType === 'column' && typeof drag.containerId === 'string';
     return createStandaloneCommentReplyDraftScope(commentActions.scopeKey, threadId, {
       rootItemId: isNestedColumnCard ? drag.containerId : threadId,
@@ -106,7 +106,7 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
 
   const isPending = useCallback(() => commentActions.hasPending === true || operationCoordinator?.hasPending === true, [commentActions.hasPending, operationCoordinator]);
 
-  const updateAttachedUnsortedHover = useCallback((owner, target, thread, position) => {
+  const updateAttachedUnsortedHover = useCallback((owner: any, target: any, thread: any, position: any) => {
     const current = stateRef.current;
     const liveThread = getCurrentAttachedThread(target);
     const matches = (() => {
@@ -134,17 +134,17 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
   }, [attachedDraftScope, clearAttachedUnsortedHover, commentActions, getCurrentAttachedThread, hasUnresolvedReplyDraft,
     isPending, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, standaloneDraftScope, stateRef]);
 
-  const hoverStandalone = useCallback((drag, item, clientX, clientY) => {
+  const hoverStandalone = useCallback((drag: any, item: any, clientX: any, clientY: any) => {
     if (!drag || item?.type !== 'comment') { clearStandaloneHover(); return false; }
-    const target = findDropTarget(clientX, clientY, item.id);
+    const target: any = findDropTarget(clientX, clientY, item.id);
     if (!target) { clearStandaloneHover(); return false; }
-    const previous = standaloneHoverRef.current;
+    const previous: any = standaloneHoverRef.current;
     if (previous?.drag === drag && previous.target.item.id === target.item.id && previous.target.columnId === target.columnId
         && previous.target.taskId === target.taskId) {
       if (previous.ready || (previous.x === clientX && previous.y === clientY)) return previous.ready;
     }
     clearStandaloneHover();
-    const hover = { drag, target, x: clientX, y: clientY, ready: item.data?.collapsed === true, timer: null };
+    const hover: any = { drag, target, x: clientX, y: clientY, ready: item.data?.collapsed === true, timer: null as any };
     standaloneHoverRef.current = hover;
     const ready = () => {
       if (standaloneHoverRef.current !== hover || !target.node.isConnected) return;
@@ -156,8 +156,8 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
     return hover.ready;
   }, [clearStandaloneHover, findDropTarget]);
 
-  const dropStandalone = useCallback((drag, clientX, clientY) => {
-    const hover = standaloneHoverRef.current;
+  const dropStandalone = useCallback((drag: any, clientX: any, clientY: any) => {
+    const hover: any = standaloneHoverRef.current;
     const initial = stateRef.current;
     const sourceId = drag?.items?.length === 1 ? drag.items[0].id : null;
     const target = sourceId && locateDropTarget(clientX, clientY, sourceId);
@@ -186,26 +186,26 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
     const destination = { rootItemId: target.columnId || target.item.id, ...(target.columnId ? { cardId: target.item.id } : {}) };
     const { boardKey, actorIdentity, actorId } = initial;
     clearStandaloneHover();
-    setAllItems(previous => {
+    setAllItems((previous: any) => {
       const live = stateRef.current;
       if (!live?.canWriteComments || !commentActions.isCurrent?.() || hasActiveCommentEditor(live) || live.boardKey !== boardKey
           || live.actorIdentity !== actorIdentity || live.actorId !== actorId) return previous;
-      const source = previous.find(item => item.id === sourceId && item.type === 'comment');
+      const source = previous.find((item: any) => item.id === sourceId && item.type === 'comment');
       const host = findHost(previous, destination);
-      if (!source || !canAttachComment(host) || (target.taskId && !host.data?.tasks?.some(task => task.id === target.taskId))
-          || host.data?.attachedComments?.some(entry => entry.id === sourceId)) return previous;
+      if (!source || !canAttachComment(host) || (target.taskId && !host.data?.tasks?.some((task: any) => task.id === target.taskId))
+          || host.data?.attachedComments?.some((entry: any) => entry.id === sourceId)) return previous;
       if (isPending() || !commentActions.isCurrent?.()) return previous;
       if (hasUnresolvedReplyDraft(sourceScope) || hasUnresolvedReplyDraft(destinationScope)) return previous;
       const thread = { ...source, x, y, ...(target.taskId ? { taskId: target.taskId } : {}) };
       delete thread.section;
-      const withoutSource = previous.filter(item => item.id !== sourceId);
-      return keepSectionRenderableArrows(updateHost(withoutSource, destination, item => ({ ...item, data: { ...item.data,
+      const withoutSource = previous.filter((item: any) => item.id !== sourceId);
+      return keepSectionRenderableArrows(updateHost(withoutSource, destination, (item: any) => ({ ...item, data: { ...item.data,
         attachedComments: [...(Array.isArray(item.data?.attachedComments) ? item.data.attachedComments : []), thread] } })));
     });
     return true;
   }, [attachedDraftScope, clearStandaloneHover, commentActions, hasUnresolvedReplyDraft, isPending, locateDropTarget, notifyDraftBlock, onNotice, setAllItems, standaloneDraftScope, stateRef]);
 
-  const transfer = useCallback((source, target, thread, clientX, clientY) => {
+  const transfer = useCallback((source: any, target: any, thread: any, clientX: any, clientY: any) => {
     const initial = stateRef.current;
     const destination = { rootItemId: target.columnId || target.item.id, ...(target.columnId ? { cardId: target.item.id } : {}) };
     const sameHost = source.rootItemId === destination.rootItemId && source.cardId === destination.cardId;
@@ -234,31 +234,31 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
     const x = Math.max(0, Math.min(width, initial.snapToGrid((clientX - rect.left) * width / rect.width)));
     const y = Math.max(0, Math.min(height, initial.snapToGrid((clientY - rect.top) * height / rect.height)));
     const { boardKey, actorIdentity, actorId } = initial;
-    setAllItems(previous => {
+    setAllItems((previous: any) => {
       const live = stateRef.current;
       if (!live?.canWriteComments || !commentActions.isCurrent?.() || hasActiveCommentEditor(live) || live.boardKey !== boardKey
           || live.actorIdentity !== actorIdentity || live.actorId !== actorId) return previous;
       const sourceHost = findHost(previous, source);
       const destinationHost = findHost(previous, destination);
-      const current = sourceHost?.data?.attachedComments?.find(entry => entry.id === thread.id && entry.type === 'comment');
+      const current = sourceHost?.data?.attachedComments?.find((entry: any) => entry.id === thread.id && entry.type === 'comment');
       if (!canAttachComment(sourceHost) || !canAttachComment(destinationHost) || !current
           || current.x !== thread.x || current.y !== thread.y || current.taskId !== thread.taskId
-          || (target.taskId && !destinationHost.data?.tasks?.some(task => task.id === target.taskId))
-          || (!sameHost && destinationHost.data?.attachedComments?.some(entry => entry.id === current.id))) return previous;
+          || (target.taskId && !destinationHost.data?.tasks?.some((task: any) => task.id === target.taskId))
+          || (!sameHost && destinationHost.data?.attachedComments?.some((entry: any) => entry.id === current.id))) return previous;
       if (isPending() || !commentActions.isCurrent?.()) return previous;
       if (hasUnresolvedReplyDraft(sourceScope) || hasUnresolvedReplyDraft(destinationScope)) return previous;
       const moved = { ...current, x, y };
       if (target.taskId) moved.taskId = target.taskId;
       else delete moved.taskId;
-      const removed = updateHost(previous, source, host => ({ ...host, data: { ...host.data,
-        attachedComments: host.data.attachedComments.filter(entry => entry.id !== current.id) } }));
-      return updateHost(removed, destination, host => ({ ...host, data: { ...host.data,
+      const removed = updateHost(previous, source, (host: any) => ({ ...host, data: { ...host.data,
+        attachedComments: host.data.attachedComments.filter((entry: any) => entry.id !== current.id) } }));
+      return updateHost(removed, destination, (host: any) => ({ ...host, data: { ...host.data,
         attachedComments: [...(Array.isArray(host.data?.attachedComments) ? host.data.attachedComments : []), moved] } }));
     });
     return true;
   }, [attachedDraftScope, commentActions, hasUnresolvedReplyDraft, isPending, notifyDraftBlock, onNotice, setAllItems, stateRef]);
 
-  const detach = useCallback(async (source, thread, destination) => {
+  const detach = useCallback(async (source: any, thread: any, destination: any) => {
     const initial = stateRef.current;
     const current = initial && getCurrentAttachedThread(source);
     let matches;
@@ -281,7 +281,7 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
     }
     try {
       return await commentActions.detachAttachedThread?.(source, destination) === true;
-    } catch (cause) {
+    } catch (cause: any) {
       onNotice?.(cause?.message || 'The comment thread could not move. Its saved position was kept. Try again.');
       return false;
     }

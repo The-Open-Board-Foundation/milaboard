@@ -24,16 +24,16 @@ import { getUnsortedDropPosition } from '../features/unsorted/dropPosition';
 
 const COLOR_SWATCH_DRAG_MIME = 'application/x-milaboard-color-swatch+json';
 
-function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClassName, innerStyle, children }) {
+function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClassName, innerStyle, children }: any) {
   const contentRef = useRef(null);
   const [contentHeight, setContentHeight] = useState(initialHeight);
 
   useLayoutEffect(() => {
-    const content = contentRef.current;
+    const content: any = contentRef.current;
     if (!content) return undefined;
     const measure = () => {
       const height = content.offsetHeight;
-      if (height > 0) setContentHeight(current => current === height ? current : height);
+      if (height > 0) setContentHeight((current: any) => current === height ? current : height);
     };
     measure();
     if (typeof ResizeObserver !== 'function') return undefined;
@@ -59,7 +59,7 @@ function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClass
   );
 }
 
-function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, searchContext, attachments, attachmentBasePath, getFileDownloadUrl, showDownloadLinks = true, publicFileDetailNavigation = false, onShowContextMenu, onShowCardContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, onCardDragStart, columnDisplay, nestedSelection, setNestedSelection, drawingMode, deleteCompletedTasks = true, doubleClickNotes = true, isSpacePressed, setDrawingMode, boardRef, transform, commentActions, resizeContext, interfaceScale, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationActive, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null }) {
+function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, searchContext, attachments, attachmentBasePath, getFileDownloadUrl, showDownloadLinks = true, publicFileDetailNavigation = false, onShowContextMenu, onShowCardContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, onCardDragStart, columnDisplay, nestedSelection, setNestedSelection, drawingMode, deleteCompletedTasks = true, doubleClickNotes = true, isSpacePressed, setDrawingMode, boardRef, transform, commentActions, resizeContext, interfaceScale, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationActive, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null }: any) {
   const type = item.type || 'note';
   const data = item.data || {};
   const displayText = getItemDisplayText(item);
@@ -75,7 +75,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       resizeContext: unsortedResizeContext,
       beginContentInteraction,
       endContentInteraction,
-      setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+      setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
       onDelete: () => onDeleteItem?.(item.id),
       itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
@@ -97,7 +97,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       resizeContext: unsortedResizeContext,
       beginContentInteraction,
       endContentInteraction,
-      setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+      setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
       onDelete: () => onDeleteItem?.(item.id),
       itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
@@ -119,7 +119,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       showDownloadLinks,
       publicFileDetailNavigation,
       onOpenFilePreview: presentationFocusEnabled
-        ? (_item, event) => { event?.stopPropagation?.(); onFocusPresentationItem?.(item, null, event); }
+        ? (_item: any, event: any) => { event?.stopPropagation?.(); onFocusPresentationItem?.(item, null, event); }
         : onOpenFilePreview,
       isUnsorted: true,
       onShowContextMenu,
@@ -127,7 +127,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       isSelected,
       isEditing: editingItemId === item.id,
       getItemDimensions,
-      setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+      setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
       commentActions,
       presentationHideComments
@@ -144,13 +144,13 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       availableWidth: 276,
       readOnly,
       getItemDimensions,
-      setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+      setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
       onDelete: () => onDeleteItem?.(item.id),
       onResizeStart: undefined,
       onLinkStart: undefined,
       presentationFocusEnabled,
-      onFocusPresentationItem: (focusedItem, containerId, event) => onFocusPresentationItem?.(focusedItem, containerId, event),
+      onFocusPresentationItem: (focusedItem: any, containerId: any, event: any) => onFocusPresentationItem?.(focusedItem, containerId, event),
       itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
       commentActions,
       presentationHideComments
@@ -161,7 +161,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
     return <TodoCard item={item} ctx={{
       isSelected,
       isEditing: editingItemId === item.id,
-      setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+      setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
       onDelete: () => onDeleteItem?.(item.id),
       readOnly,
@@ -187,7 +187,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
     isUnsorted: true,
     onOpenFilePreview,
     onShowContextMenu: presentationActive ? undefined : onShowContextMenu,
-    setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+    setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
     updateItemData: onUpdateItemData,
     itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
     commentActions,
@@ -199,7 +199,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       isSelected,
       isEditing: editingItemId === item.id,
       isUnsorted: true,
-      setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+      setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
       onDelete: () => onDeleteItem?.(item.id),
       readOnly,
@@ -217,7 +217,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       isUnsorted: true,
       availableWidth: 276,
       interfaceScale,
-      setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+      setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
       onDelete: () => onDeleteItem?.(item.id),
       readOnly,
@@ -232,10 +232,10 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
   }
 
   if (type === 'column') {
-    const editingCardId = editingItemId && (Array.isArray(item.data?.cards) ? item.data.cards : []).some(card => card.id === editingItemId)
+    const editingCardId = editingItemId && (Array.isArray(item.data?.cards) ? item.data.cards : []).some((card: any) => card.id === editingItemId)
       ? editingItemId
       : null;
-    const displayDimensions = (candidate) => {
+    const displayDimensions = (candidate: any) => {
       const dimensions = getItemDimensions(candidate);
       return candidate.id === item.id ? { ...dimensions, width: Math.min(dimensions.width, 272) } : dimensions;
     };
@@ -246,7 +246,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       setEditingItem: readOnly ? undefined : onSetEditingItem,
       isDropTarget: false,
       dropTargetBoardItemId: toolbarDropTargetItemId,
-      setEditing: editing => onSetEditingItem?.(editing ? item.id : null),
+      setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
       updateItemData: onUpdateItemData,
       onResizeStart: undefined,
       onLinkStart: undefined,
@@ -298,7 +298,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
     return (
       <div className="relative p-2 select-none">
         <svg className="w-full max-h-32 pointer-events-none" viewBox={`0 0 ${w} ${h}`} style={{ aspectRatio: `${w} / ${h}` }} preserveAspectRatio="xMidYMid meet">
-          {(data.strokes || []).map((s) => (
+          {(data.strokes || []).map((s: any) => (
             <DrawingStroke
               key={s.id}
               stroke={s}
@@ -383,15 +383,15 @@ export default function UnsortedPanel({
   onShowCardContextMenu,
   commentActions,
   presentationActive = false,
-  presentationSettings = /** @type {{focusSelected?: boolean, hideComments?: boolean}} */ ({}),
+  presentationSettings = ({} as {focusSelected?: boolean, hideComments?: boolean}),
   presentationFocusItem = null,
   onFocusPresentationItem,
   onClearPresentationFocus
-}) {
+}: any) {
   void presentationFocusItem;
   void onClearPresentationFocus;
-  const count = items.filter((item) => item && typeof item === 'object' && item.type !== 'arrow').length;
-  const [toolbarDropPreview, setToolbarDropPreview] = useState(null);
+  const count = items.filter((item: any) => item && typeof item === 'object' && item.type !== 'arrow').length;
+  const [toolbarDropPreview, setToolbarDropPreview] = useState<any>(null);
   const [unsortedListContentWidth, setUnsortedListContentWidth] = useState(0);
   const unsortedListRef = useRef(null);
   const hasSupportedToolbarDrag = !readOnly && isSupportedUnsortedToolbarDrop(activeToolbarDragType);
@@ -400,11 +400,11 @@ export default function UnsortedPanel({
   const focusSourceId = getPresentationFocusSourceId(items, presentationActive, presentationSettings, presentationFocusItem, hiddenItemIds);
   const presentationFocusEnabled = presentationActive && presentationSettings?.focusSelected !== false;
   const presentationHideComments = presentationActive && presentationSettings?.hideComments === true;
-  const visibleItems = items.filter((item) => item && typeof item === 'object' && item.type !== 'arrow' && !hiddenItemIds.has(item.id) && item.id !== focusSourceId);
+  const visibleItems = items.filter((item: any) => item && typeof item === 'object' && item.type !== 'arrow' && !hiddenItemIds.has(item.id) && item.id !== focusSourceId);
 
   useLayoutEffect(() => {
     if (!isOpen || visibleItems.length === 0) return undefined;
-    const list = unsortedListRef.current;
+    const list: any = unsortedListRef.current;
     if (!list) return undefined;
     const measure = () => {
       const style = window.getComputedStyle(list);
@@ -419,14 +419,14 @@ export default function UnsortedPanel({
     return () => observer.disconnect();
   }, [interfaceScale, isOpen, visibleItems.length]);
 
-  const showToolbarDropPreview = isOpen && hasSupportedToolbarDrag
+  const showToolbarDropPreview: any = isOpen && hasSupportedToolbarDrag
     && toolbarDropPreview?.token === activeToolbarDragToken
     && !(toolbarDropTargetItemId && toolbarDropPreview?.targetItemId
       && toolbarDropTargetItemId === toolbarDropPreview.targetItemId)
     ? toolbarDropPreview
     : null;
 
-  const handleDrop = (event) => {
+  const handleDrop = (event: any) => {
     const types = Array.from(event.dataTransfer.types || []);
     setToolbarDropPreview(null);
     onClearBoardToolbarDragHover?.();
@@ -464,7 +464,7 @@ export default function UnsortedPanel({
       }
     }
   };
-  const handleDragOver = (event) => {
+  const handleDragOver = (event: any) => {
     const types = Array.from(event.dataTransfer.types || []);
     const rawBoardType = activeToolbarDragType;
     const targetReference = getBoardReferenceDropTarget(items, event.target);
@@ -490,10 +490,10 @@ export default function UnsortedPanel({
       if (targetReference) onBoardToolbarDragHover?.(targetReference.itemId, rawBoardType, activeToolbarDragToken, targetReference.containerId);
       else onClearBoardToolbarDragHover?.();
       if (isOpen) {
-        const nextPreview = getUnsortedDropPosition(event.currentTarget, event.clientY);
+        const nextPreview: any = getUnsortedDropPosition(event.currentTarget, event.clientY);
         nextPreview.token = activeToolbarDragToken;
         nextPreview.targetItemId = targetReference?.itemId || null;
-        setToolbarDropPreview(current => current?.token === nextPreview.token
+        setToolbarDropPreview((current: any) => current?.token === nextPreview.token
           && current?.index === nextPreview.index
           && current?.lineTop === nextPreview.lineTop
           && current?.lineLeft === nextPreview.lineLeft
@@ -508,7 +508,7 @@ export default function UnsortedPanel({
       setToolbarDropPreview(null);
     }
   };
-  const handleDragLeave = (event) => {
+  const handleDragLeave = (event: any) => {
     const nextTarget = event.relatedTarget;
     if (nextTarget instanceof Node) {
       if (event.currentTarget.contains(nextTarget)) return;
@@ -566,7 +566,7 @@ export default function UnsortedPanel({
     );
   }
 
-  const selectedIdSet = new Set(selectedItemIds);
+  const selectedIdSet = new Set<any>(selectedItemIds);
 
   return (
     <div
@@ -631,7 +631,7 @@ export default function UnsortedPanel({
             rowGap: 'calc(10px * var(--mila-ui-scale) + 2px)'
           }}
         >
-          {visibleItems.map((item, index) => {
+          {visibleItems.map((item: any, index: any) => {
             const surfaceOwnedByTool = item?.type === 'note' || item?.type === 'column' || item?.type === 'table' || item?.type === 'color';
             const isSelected = selectedIdSet.has(item.id);
             return (
@@ -646,7 +646,7 @@ export default function UnsortedPanel({
                 'data-unsorted-item-id': item?.id,
                 tabIndex: -1,
                 'aria-selected': isSelected,
-                onPointerDownCapture: event => {
+                onPointerDownCapture: (event: any) => {
                 const target = event.target instanceof Element ? event.target : null;
                 const boardReferenceTarget = target?.closest('[data-board-reference-item]');
                 const isBoardReference = item.type === 'board' || item.type === 'shortcut';
@@ -658,12 +658,12 @@ export default function UnsortedPanel({
                 onItemPointerDown?.(event, item);
                 event.currentTarget.focus({ preventScroll: true });
                 },
-                onClick: event => {
+                onClick: (event: any) => {
                 if (!presentationActive) return;
                 event.stopPropagation();
                 onFocusPresentationItem?.(item, null, event);
                 },
-                onContextMenu: event => { if (!presentationActive) onShowContextMenu?.(event, item, isSelected); },
+                onContextMenu: (event: any) => { if (!presentationActive) onShowContextMenu?.(event, item, isSelected); },
                 title: readOnly ? 'Items cannot be moved from this read-only board.' : 'Drag onto the board to place on this board.'
               }}
               innerClassName={`${readOnly ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} rounded-[3px] ${surfaceOwnedByTool ? '' : 'shadow-sm'} ${isSelected && !['note', 'todo', 'file', 'column', 'table', 'color'].includes(item?.type) ? 'outline outline-2 outline-white shadow-lg' : ''}`}

@@ -4,15 +4,12 @@ import { getTableDatePickerParts } from './tableDateEditing';
 import { parseTableDateInput } from './tableDateInput';
 import { replaceTableCellText, withTableCellContent } from './tableTextStyle';
 
-const inputText = content => content ? getNoteText({ content }) : '';
+const inputText = (content: any) => content ? getNoteText({ content }) : '';
 
 /**
  * Apply human date input to a table cell without changing unrelated cell fields.
- * @param {object} cell
- * @param {object} content
- * @param {{ today?: string, locale?: string }} [options]
  */
-export const applyTableDateInput = (cell, content, { today, locale } = {}) => {
+export const applyTableDateInput = (cell: Record<string, any>, content: Record<string, any>, { today, locale }: any = {}) => {
   const current = cell && typeof cell === 'object' && !Array.isArray(cell) ? cell : {};
   const text = inputText(content);
   const type = current.type || 'auto';

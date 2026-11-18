@@ -5,11 +5,11 @@ import { compileCanvasSearchQuery, findCanvasSearchRanges } from '../search/canv
 
 export const CANVAS_SEARCH_HIGHLIGHT_KEY = new PluginKey('canvasSearchHighlight');
 
-const findDocumentRanges = (doc, query, mode) => {
+const findDocumentRanges = (doc: any, query: any, mode: any) => {
   const regex = compileCanvasSearchQuery(query, mode, 'gi');
   if (!regex) return [];
-  const ranges = [];
-  let segments = [];
+  const ranges: any[] = [];
+  let segments: any[] = [];
   let segmentText = '';
   const flush = () => {
     if (!segments.length) return;
@@ -24,7 +24,7 @@ const findDocumentRanges = (doc, query, mode) => {
     segmentText = '';
   };
 
-  doc.descendants((node, position) => {
+  doc.descendants((node: any, position: any) => {
     if (!node.isText) {
       flush();
       return true;

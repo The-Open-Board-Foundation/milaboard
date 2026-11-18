@@ -13,33 +13,33 @@ export const ITEM_ACCENT_PRESETS = Object.freeze([
 ]);
 
 export const ITEM_ACCENT_COLORS = Object.freeze(Object.fromEntries(
-  ITEM_ACCENT_PRESETS.map(({ name, value }) => [name, value])
+  ITEM_ACCENT_PRESETS.map(({ name, value }: any) => [name, value])
 ));
 
 const ITEM_ACCENT_COLOR_PATTERN = /^#[\da-f]{6}$/i;
-const NOTE_BACKGROUND_COLOR_VALUES = new Set(['transparent']);
+const NOTE_BACKGROUND_COLOR_VALUES = new Set<any>(['transparent']);
 
-export const areItemColorsEqual = (left, right) => (
+export const areItemColorsEqual = (left: any, right: any) => (
   typeof left === 'string' && typeof right === 'string'
     ? left.toLowerCase() === right.toLowerCase()
     : (left ?? null) === (right ?? null)
 );
 
-export const isItemAccentColor = value => (
+export const isItemAccentColor = (value: any) => (
   typeof value === 'string' && ITEM_ACCENT_COLOR_PATTERN.test(value)
 );
 
 /** Return a safe CSS hex color, or null when the value is not valid. */
-export const getItemAccentColor = value => (
+export const getItemAccentColor = (value: any) => (
   isItemAccentColor(value) ? value : null
 );
 
-export const isNoteBackgroundColor = value => (
+export const isNoteBackgroundColor = (value: any) => (
   value === null || NOTE_BACKGROUND_COLOR_VALUES.has(value) || isItemAccentColor(value)
 );
 
 /** Return a safe note background value, or null when it is not valid. */
-export const getNoteBackgroundColor = value => (
+export const getNoteBackgroundColor = (value: any) => (
   isNoteBackgroundColor(value) ? value : null
 );
 
@@ -47,7 +47,7 @@ export const getNoteBackgroundColor = value => (
  * Select foreground text by sRGB relative luminance. The 0.29 cutoff matches
  * the note-card palette, including the gray boundary swatches.
  */
-export const getNoteForegroundColor = value => {
+export const getNoteForegroundColor = (value: any) => {
   if (!isItemAccentColor(value)) return null;
   const channels = [1, 3, 5].map(index => Number.parseInt(value.slice(index, index + 2), 16) / 255);
   const linear = channels.map(channel => (

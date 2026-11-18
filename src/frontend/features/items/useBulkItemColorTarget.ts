@@ -1,50 +1,50 @@
 import { useCallback, useMemo } from 'react';
 import { areItemColorsEqual, isItemAccentColor, isNoteBackgroundColor } from '../../../shared/domain/itemColor';
 
-const sameSelection = (left, right) => {
+const sameSelection = (left: any, right: any) => {
   if (!Array.isArray(left) || left.length !== right.length || left[0] !== right[0]) return false;
-  const selected = new Set(left);
-  return right.every(id => selected.has(id));
+  const selected = new Set<any>(left);
+  return right.every((id: any) => selected.has(id));
 };
 
-function summarizeColors(items, field) {
-  const values = items.map(item => item.data?.[field] ?? null);
-  const mixed = values.some(value => !areItemColorsEqual(value, values[0]));
+function summarizeColors(items: any, field: any) {
+  const values = items.map((item: any) => item.data?.[field] ?? null);
+  const mixed = values.some((value: any) => !areItemColorsEqual(value, values[0]));
   return { value: values[0], mixed };
 }
 
-export function useBulkItemColorTarget({ selectedIds, nestedSelection, items, setItems, scopeKey, actorKey, isReadOnly, boardReady, liveStateRef }) {
-  const selectedItems = useMemo(() => {
-    if (!Array.isArray(selectedIds) || selectedIds.length < 2 || new Set(selectedIds).size !== selectedIds.length) return null;
-    const byId = new Map((Array.isArray(items) ? items : []).map(item => [item.id, item]));
+export function useBulkItemColorTarget({ selectedIds, nestedSelection, items, setItems, scopeKey, actorKey, isReadOnly, boardReady, liveStateRef }: any) {
+  const selectedItems: any = useMemo(() => {
+    if (!Array.isArray(selectedIds) || selectedIds.length < 2 || new Set<any>(selectedIds).size !== selectedIds.length) return null;
+    const byId = new Map<any, any>((Array.isArray(items) ? items : []).map(item => [item.id, item]));
     const resolved = selectedIds.map(id => byId.get(id));
     if (resolved.some(item => !item || (item.type !== 'note' && item.type !== 'todo' && item.type !== 'link'))) return null;
     return resolved;
   }, [items, selectedIds]);
 
-  const capturedIds = useMemo(() => selectedItems?.map(item => item.id) || [], [selectedItems]);
-  const allNotes = Boolean(selectedItems?.length) && selectedItems.every(item => item.type === 'note');
+  const capturedIds = useMemo(() => selectedItems?.map((item: any) => item.id) || [], [selectedItems]);
+  const allNotes = Boolean(selectedItems?.length) && selectedItems.every((item: any) => item.type === 'note');
   const accent = useMemo(() => selectedItems ? summarizeColors(selectedItems, 'color') : null, [selectedItems]);
   const background = useMemo(() => allNotes && selectedItems ? summarizeColors(selectedItems, 'backgroundColor') : null, [allNotes, selectedItems]);
 
-  const apply = useCallback((field, value) => {
+  const apply = useCallback((field: any, value: any) => {
     if (field === 'backgroundColor' ? !allNotes || !isNoteBackgroundColor(value) : field !== 'color' || (value !== null && !isItemAccentColor(value))) return;
     if (isReadOnly || capturedIds.length < 2) return;
 
     const expectedIds = [...capturedIds];
-    setItems(currentItems => {
+    setItems((currentItems: any) => {
       const current = liveStateRef?.current;
       if (!current || current.boardKey !== scopeKey || current.loadedBoardKey !== scopeKey || current.actorIdentity !== actorKey
         || current.isReadOnly || !current.boardLoaded || current.nestedSelection
         || !sameSelection(current.selectedItemIds, expectedIds)) return currentItems;
       if (!Array.isArray(currentItems)) return currentItems;
-      const byId = new Map(currentItems.map(item => [item.id, item]));
+      const byId = new Map<any, any>(currentItems.map(item => [item.id, item]));
       const selectedNow = expectedIds.map(id => byId.get(id));
       if (selectedNow.some(item => !item || (item.type !== 'note' && item.type !== 'todo' && item.type !== 'link'))
         || (field === 'backgroundColor' && selectedNow.some(item => item.type !== 'note'))) return currentItems;
 
       let changed = false;
-      const selectedSet = new Set(expectedIds);
+      const selectedSet = new Set<any>(expectedIds);
       const nextItems = currentItems.map(item => {
         if (!selectedSet.has(item.id)) return item;
         const previous = item.data?.[field] ?? null;
@@ -56,8 +56,8 @@ export function useBulkItemColorTarget({ selectedIds, nestedSelection, items, se
     });
   }, [actorKey, allNotes, capturedIds, isReadOnly, liveStateRef, scopeKey, setItems]);
 
-  const setBackground = useCallback(value => apply('backgroundColor', value), [apply]);
-  const setAccent = useCallback(value => apply('color', value), [apply]);
+  const setBackground = useCallback((value: any) => apply('backgroundColor', value), [apply]);
+  const setAccent = useCallback((value: any) => apply('color', value), [apply]);
   if (!selectedItems || nestedSelection || isReadOnly || !boardReady) return null;
 
   return {

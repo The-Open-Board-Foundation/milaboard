@@ -1,11 +1,11 @@
 
 import { projectSyncedNoteItems } from './synced-notes.repository';
 
-const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
-const parse = (row) => ({ ...row, data: JSON.parse(row.data) });
-const publicItem = (row) => ({ id: row.id, type: row.type, x: row.x, y: row.y, section: row.section, data: row.data, revision: row.revision ?? 0 });
+const fail = (message: any, status = 409) => { throw Object.assign(new Error(message), { status }); };
+const parse = (row: any) => ({ ...row, data: JSON.parse(row.data) });
+const publicItem = (row: any) => ({ id: row.id, type: row.type, x: row.x, y: row.y, section: row.section, data: row.data, revision: row.revision ?? 0 });
 
-export const resolveOwnedBoard = (db, requestedId, ownerUserId) => {
+export const resolveOwnedBoard = (db: any, requestedId: any, ownerUserId: any) => {
   if (requestedId === 'home') {
     const kind = requestedId;
     return db.query('SELECT * FROM boards_v2 WHERE owner_user_id = ? AND kind = ?').get(ownerUserId, kind) || null;
@@ -13,16 +13,16 @@ export const resolveOwnedBoard = (db, requestedId, ownerUserId) => {
   return db.query('SELECT * FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(requestedId, ownerUserId) || null;
 };
 
-export const createBoardRepository = (db) => {
-  const listBoardItems = (boardId, userId) => {
+export const createBoardRepository = (db: any) => {
+  const listBoardItems = (boardId: any, userId: any) => {
     const board = resolveOwnedBoard(db, boardId, userId);
     if (!board) return [];
     const items = db.query('SELECT * FROM board_items_v2 WHERE board_id = ? ORDER BY position').all(board.id)
-      .map((row) => publicItem(parse(row)));
+      .map((row: any) => publicItem(parse(row)));
     return projectSyncedNoteItems(items, db);
   };
 
-  const getBoardNode = (boardId, userId) => {
+  const getBoardNode = (boardId: any, userId: any) => {
     const board = resolveOwnedBoard(db, boardId, userId);
     if (!board || board.kind !== 'board') return null;
     const parent = board.parent_board_id;
@@ -33,17 +33,17 @@ export const createBoardRepository = (db) => {
       if (row.type !== 'column') continue;
       try {
         const data = JSON.parse(row.data);
-        const card = Array.isArray(data?.cards) ? data.cards.find((entry) => entry?.id === board.id && entry.type === 'board') : null;
+        const card = Array.isArray(data?.cards) ? data.cards.find((entry: any) => entry?.id === board.id && entry.type === 'board') : null;
         if (card) return { id: card.id, data: JSON.stringify(card.data || {}) };
       } catch { /* Malformed stored column data is not trusted for labels. */ }
     }
     return null;
   };
 
-  const getAncestorRows = (boardId, userId) => {
-    const rows = [];
+  const getAncestorRows = (boardId: any, userId: any) => {
+    const rows: any[] = [];
     let current = resolveOwnedBoard(db, boardId, userId);
-    const visited = new Set();
+    const visited = new Set<any>();
     while (current && current.kind === 'board') {
       if (visited.has(current.id)) fail('Board hierarchy contains a cycle.');
       visited.add(current.id);

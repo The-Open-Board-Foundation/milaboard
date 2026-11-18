@@ -2,14 +2,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { uiPx } from '../lib/uiScale';
 
-const initialState = boardId => ({ boardId, enabled: null, loading: true, saving: false, error: '' });
+const initialState = (boardId: any) => ({ boardId, enabled: null as any, loading: true, saving: false, error: '' });
 
-export default function BoardNotificationPreference({ boardId, onUnauthorized }) {
+export default function BoardNotificationPreference({ boardId, onUnauthorized }: any) {
   const labelId = useId();
   const [reloadVersion, setReloadVersion] = useState(0);
   const [state, setState] = useState(() => initialState(boardId));
   const generationRef = useRef(0);
-  const requestControllerRef = useRef(null);
+  const requestControllerRef = useRef<any>(null);
   const currentState = state.boardId === boardId ? state : initialState(boardId);
 
   useEffect(() => {
@@ -55,7 +55,7 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized })
       setState(previous => previous.boardId === boardId
         ? { ...previous, enabled: result.enabled, saving: false, error: '' }
         : previous);
-    } catch (error) {
+    } catch (error: any) {
       if (controller.signal.aborted || generation !== generationRef.current) return;
       if (error.status === 401) onUnauthorized?.();
       setState(previous => previous.boardId === boardId

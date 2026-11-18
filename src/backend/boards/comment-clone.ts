@@ -3,20 +3,20 @@ import { validateCommentCloneOperation } from '../../shared/domain/commentClone'
 import { walkBoardItemTree } from '../../shared/domain/boardItems';
 import { indexCommentThreads } from './comment-operations';
 
-const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
+const fail = (message: any, status = 409) => { throw Object.assign(new Error(message), { status }); };
 
-const findCommentThread = (items, threadId) => {
+const findCommentThread = (items: any, threadId: any) => {
   return [...walkBoardItemTree(items)]
     .map(entry => entry.item)
     .filter(item => item?.type === 'comment' && item.id === threadId);
 };
 
 /** Copy trusted server snapshots into comment threads created in this batch. */
-export const applyCommentCloneOperation = (ctx, operation, destinationBoardId, rows, { beforeIndex, getBoardAccess }) => {
+export const applyCommentCloneOperation = (ctx: any, operation: any, destinationBoardId: any, rows: any, { beforeIndex, getBoardAccess }: any) => {
   const validationError = validateCommentCloneOperation(operation);
   if (validationError) fail(validationError, 400);
   if (!ctx.touched.has(destinationBoardId)) fail('The comment destination board is not part of this operation.', 409);
-  const sourceBoards = new Set(operation.sources.map(source => source.sourceBoardId));
+  const sourceBoards = new Set<any>(operation.sources.map((source: any) => source.sourceBoardId));
   for (const sourceBoardId of sourceBoards) {
     const access = getBoardAccess(ctx.actor, sourceBoardId);
     if (!access || access.ownerId !== ctx.owner || access.trashed) fail('A comment source board is not available.', 403);
@@ -27,11 +27,11 @@ export const applyCommentCloneOperation = (ctx, operation, destinationBoardId, r
     }
   }
 
-  ctx.commentCloneSourceBoardIds ||= new Set();
-  ctx.commentCloneNewIds ||= new Set();
+  ctx.commentCloneSourceBoardIds ||= new Set<any>();
+  ctx.commentCloneNewIds ||= new Set<any>();
   ctx.beforeGraphIndex ||= beforeIndex;
   const beforeThreads = indexCommentThreads(ctx.before);
-  const prepared = [];
+  const prepared: any[] = [];
   for (const source of operation.sources) {
     if (ctx.commentCloneNewIds.has(source.newThreadId) || ctx.beforeBoards.has(source.newThreadId)
         || beforeThreads.has(source.newThreadId)

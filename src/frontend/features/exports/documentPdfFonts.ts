@@ -10,10 +10,10 @@ const FONT_FILES = {
 };
 const CJK_FONT_FILES = ['NotoSansCJKjp-Regular.otf', 'NotoSansCJKjp-Bold.otf'];
 
-let fontPromise;
-let cjkFontPromise;
+let fontPromise: any;
+let cjkFontPromise: any;
 
-async function readFont(response, name, maxBytes = MAX_FONT_BYTES) {
+async function readFont(response: any, name: any, maxBytes = MAX_FONT_BYTES) {
   if (!response.ok) throw new Error(`Could not load PDF font ${name} (${response.status}).`);
   const contentLength = Number(response.headers.get('content-length'));
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
@@ -22,7 +22,7 @@ async function readFont(response, name, maxBytes = MAX_FONT_BYTES) {
   if (!response.body) throw new Error(`PDF font ${name} has no response body.`);
 
   const reader = response.body.getReader();
-  const chunks = [];
+  const chunks: any[] = [];
   let totalBytes = 0;
   try {
     while (true) {
@@ -53,12 +53,12 @@ async function readFont(response, name, maxBytes = MAX_FONT_BYTES) {
   return btoa(binary);
 }
 
-function registerFonts(pdfMake, entries, families) {
+function registerFonts(pdfMake: any, entries: any, families: any) {
   pdfMake.addVirtualFileSystem(entries);
   pdfMake.fonts = { ...(pdfMake.fonts || {}), ...families };
 }
 
-async function loadFonts(pdfMake) {
+async function loadFonts(pdfMake: any) {
   const entries = await Promise.all(Object.keys(FONT_FILES).map(async name => {
     const path = name.startsWith('RobotoMono-') ? `/fonts/roboto-mono/${name}` : `${FONT_DIRECTORY}${name}`;
     const response = await fetch(path, { credentials: 'same-origin' });
@@ -70,7 +70,7 @@ async function loadFonts(pdfMake) {
   });
 }
 
-async function loadCjkFonts(pdfMake) {
+async function loadCjkFonts(pdfMake: any) {
   const entries = await Promise.all(CJK_FONT_FILES.map(async name => {
     const response = await fetch(`/fonts/noto/pdf/${name}`, { credentials: 'same-origin' });
     return [name, await readFont(response, name, MAX_CJK_FONT_BYTES)];
@@ -84,7 +84,7 @@ async function loadCjkFonts(pdfMake) {
 }
 
 /** Load static Inter faces on demand for a browser PDF export. */
-export async function loadDocumentPdfFonts(pdfMake, { includeCjk = false } = {}) {
+export async function loadDocumentPdfFonts(pdfMake: any, { includeCjk = false }: any = {}) {
   if (!fontPromise) {
     fontPromise = loadFonts(pdfMake).catch(error => {
       fontPromise = undefined;

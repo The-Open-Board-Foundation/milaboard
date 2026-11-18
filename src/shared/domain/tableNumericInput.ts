@@ -1,8 +1,8 @@
 const CANONICAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 const MAX_LOCALE_PARTS = 96;
-const localePartsCache = new Map();
+const localePartsCache = new Map<any, any>();
 
-const localeNumberParts = locale => {
+const localeNumberParts = (locale: any) => {
   const key = locale || 'en-US';
   if (localePartsCache.has(key)) {
     const cached = localePartsCache.get(key);
@@ -18,8 +18,8 @@ const localeNumberParts = locale => {
     minus: parts.find(part => part.type === 'minusSign')?.value || '-',
     plus: new Intl.NumberFormat(key, { signDisplay: 'always', useGrouping: false })
       .formatToParts(1).find(part => part.type === 'plusSign')?.value || '+',
-    digits: new Map(),
-    groupSizes: []
+    digits: new Map<any, any>(),
+    groupSizes: [] as any
   };
   for (let digit = 0; digit <= 9; digit += 1) {
     const localized = new Intl.NumberFormat(key, { useGrouping: false }).format(digit);
@@ -33,14 +33,14 @@ const localeNumberParts = locale => {
   return symbols;
 };
 
-const replaceLocaleDigits = (text, symbols) => {
+const replaceLocaleDigits = (text: any, symbols: any) => {
   let output = '';
   for (const character of text) output += symbols.digits.get(character) ?? character;
   return output;
 };
 
 /** Parse one localized table number. Return null when the full input is invalid. */
-export const parseLocalizedTableNumber = (input, locale = 'en-US') => {
+export const parseLocalizedTableNumber = (input: any, locale = 'en-US') => {
   if (typeof input !== 'string' || !input.trim()) return null;
   let symbols;
   try { symbols = localeNumberParts(locale); }
@@ -88,13 +88,13 @@ export const parseLocalizedTableNumber = (input, locale = 'en-US') => {
 };
 
 /** Convert canonical numeric text to an ungrouped localized editor draft without rounding. */
-export const formatTableNumberInput = (canonical, locale = 'en-US') => {
+export const formatTableNumberInput = (canonical: any, locale = 'en-US') => {
   if (typeof canonical !== 'string' || !CANONICAL_NUMBER.test(canonical.trim())) return canonical;
   let symbols;
   try { symbols = localeNumberParts(locale); }
   catch { return canonical; }
   let output = '';
-  const digits = new Map([...symbols.digits].map(([localized, ascii]) => [ascii, localized]));
+  const digits = new Map<any, any>([...symbols.digits].map(([localized, ascii]) => [ascii, localized]));
   for (const character of canonical.trim()) {
     if (character === '.') output += symbols.decimal;
     else if (character === '-') output += symbols.minus;
@@ -104,4 +104,4 @@ export const formatTableNumberInput = (canonical, locale = 'en-US') => {
   return output;
 };
 
-export const isCanonicalTableNumber = value => typeof value === 'string' && CANONICAL_NUMBER.test(value.trim());
+export const isCanonicalTableNumber = (value: any) => typeof value === 'string' && CANONICAL_NUMBER.test(value.trim());

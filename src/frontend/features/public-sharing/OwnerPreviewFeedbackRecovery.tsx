@@ -9,27 +9,27 @@ import { clearAcknowledgedOwnerPreviewFeedback, discardOwnerPreviewFeedbackDraft
 import { claimOwnerPreviewFeedbackWriter, isOwnerPreviewFeedbackLeaseCurrent,
   persistOwnerPreviewFeedbackSnapshot, prepareOwnerPreviewFeedbackWriter } from './ownerPreviewFeedbackCoordination';
 
-const coordinatedKinds = new Set(['comment', 'draw', 'reply', 'reaction']);
-const slotKeyFor = record => `${record.boardId}:${record.kind}:${JSON.stringify(record.scopeId || '')}`;
-const rowKeyFor = record => record.recoveryKey || `session:${slotKeyFor(record)}`;
+const coordinatedKinds = new Set<any>(['comment', 'draw', 'reply', 'reaction']);
+const slotKeyFor = (record: any) => `${record.boardId}:${record.kind}:${JSON.stringify(record.scopeId || '')}`;
+const rowKeyFor = (record: any) => record.recoveryKey || `session:${slotKeyFor(record)}`;
 
-export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records, retryBoardId = null, onSaved }) {
+export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records, retryBoardId = null, onSaved }: any) {
   const [busyKey, setBusyKey] = useState(null);
-  const [notices, setNotices] = useState({});
+  const [notices, setNotices] = useState<Record<string, any>>({});
   const [archivedRecords, setArchivedRecords] = useState([]);
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
-        const result = await listOwnerPreviewFeedbackArchives(actorId);
-        if (active) setArchivedRecords(result.filter(record => record.rootId === rootId));
+        const result: any = await listOwnerPreviewFeedbackArchives(actorId);
+        if (active) setArchivedRecords(result.filter((record: any) => record.rootId === rootId));
       } catch { if (active) setArchivedRecords([]); }
     };
     void load();
-    const unsubscribe = subscribeOwnerPreviewCoordination(event => {
+    const unsubscribe = subscribeOwnerPreviewCoordination((event: any) => {
       if (event?.detail?.actorId === actorId) void load();
     });
-    const handleArchiveChange = event => {
+    const handleArchiveChange = (event: any) => {
       if (event?.detail?.actorId === actorId) void load();
     };
     window.addEventListener(OWNER_PREVIEW_FEEDBACK_ARCHIVE_CHANGE_EVENT, handleArchiveChange);
@@ -39,10 +39,10 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
       window.removeEventListener(OWNER_PREVIEW_FEEDBACK_ARCHIVE_CHANGE_EVENT, handleArchiveChange);
     };
   }, [actorId, rootId]);
-  const sessionRows = records.map(record => ({ ...record,
+  const sessionRows = records.map((record: any) => ({ ...record,
     recoveryKey: `session:${slotKeyFor(record)}`, recoverySource: 'session' }));
-  const archivesBySlot = new Map();
-  archivedRecords.forEach((archive, index) => {
+  const archivesBySlot = new Map<any, any>();
+  archivedRecords.forEach((archive: any, index) => {
     if (!coordinatedKinds.has(archive.kind)) return;
     const slot = slotKeyFor(archive);
     const parsed = archive.invalid ? null : parseOwnerPreviewFeedbackRaw(archive.raw, actorId, rootId,
@@ -67,13 +67,13 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
   for (const archives of archivesBySlot.values()) {
     if (archives.length > 1) for (const archive of archives) archive.slotConflict = true;
     for (const archive of archives) {
-      const sameSession = sessionRows.some(row => slotKeyFor(row) === slotKeyFor(archive) && row.raw === archive.raw);
+      const sameSession = sessionRows.some((row: any) => slotKeyFor(row) === slotKeyFor(archive) && row.raw === archive.raw);
       if (!sameSession || archive.slotConflict) mergedRecords.push(archive);
     }
   }
   if (!mergedRecords.length) return null;
 
-  const getWriter = async (record, { confirmTakeover = true } = {}) => {
+  const getWriter = async (record: any, { confirmTakeover = true }: any = {}) => {
     if (!coordinatedKinds.has(record.kind)) throw new Error('This feedback type cannot use coordinated recovery.');
     const input = { actorId, rootId, boardId: record.boardId, kind: record.kind,
       scopeId: record.scopeId || null, raw: record.raw, snapshotSequence: 1 };
@@ -90,7 +90,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
     return { lease: result.lease, archive: result.archive, sequence: result.snapshotSequence };
   };
 
-  const persistRaw = async (record, writer, raw) => {
+  const persistRaw = async (record: any, writer: any, raw: any) => {
     const current = readOwnerPreviewFeedbackFlight(actorId, rootId, record.boardId, record.kind, record.scopeId || null);
     if (!current || current.invalid || current.raw !== raw) throw new Error('The saved request changed before storage.');
     const sequence = writer.sequence + 1;
@@ -105,7 +105,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
     return updated;
   };
 
-  const retry = async record => {
+  const retry = async (record: any) => {
     const key = rowKeyFor(record);
     if (busyKey || !record.request || record.rejected || record.invalid || record.boardId !== retryBoardId) return;
     let live = readOwnerPreviewFeedbackFlight(actorId, rootId, record.boardId, record.kind, record.scopeId || null);
@@ -142,7 +142,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
           [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
         body: JSON.stringify(exactRecord.request)
       });
-      const data = await response.json().catch(() => null);
+      const data = await response.json().catch((): any => null);
       if (!response.ok) throw Object.assign(new Error(data?.error || 'The saved request could not be confirmed.'),
         { status: response.status, code: data?.code });
       accepted = true;
@@ -155,7 +155,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
         confirmation: { mutationId: exactRecord.request.mutationId, outcome: 'server-accepted', refreshConfirmed: true } });
       if (!cleared) throw new Error('Preview confirmed the request, but its exact shared recovery record could not be cleared. It remains saved.');
       setNotices(current => ({ ...current, [key]: 'The exact request was confirmed and removed from recovery.' }));
-    } catch (error) {
+    } catch (error: any) {
       const unknownOutcome = !accepted && (exactRecord.outcomeUnknown === true || error?.status === 410);
       const feedbackDisabledReaction = !accepted && exactRecord.kind === 'reaction'
         && error?.status === 403 && error?.code === 'OWNER_PREVIEW_FEEDBACK_DISABLED';
@@ -190,7 +190,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
               : targetGoneReaction
                 ? 'The reaction target is no longer available. The saved request is marked rejected. Copy it before you discard it.'
                 : 'The server rejected this request. The exact outcome is saved for review.' }));
-        } catch (updateError) {
+        } catch (updateError: any) {
           setNotices(current => ({ ...current, [key]: updateError?.message
             || 'The request outcome could not be saved. The current recovery record remains unchanged.' }));
         }
@@ -202,7 +202,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
     } finally { setBusyKey(null); }
   };
 
-  const discard = async record => {
+  const discard = async (record: any) => {
     const key = rowKeyFor(record);
     if (busyKey || record.invalid || record.request && record.rejected !== true || record.outcomeUnknown
         || typeof record.raw !== 'string') return;
@@ -231,7 +231,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
         throw new Error('The shared record was cleared, but the tab copy changed. Inspect the current tab before you continue.');
       }
       setNotices(current => ({ ...current, [key]: 'The saved draft was discarded.' }));
-    } catch (error) {
+    } catch (error: any) {
       setNotices(current => ({ ...current, [key]: error?.message || 'The saved draft was not removed.' }));
     } finally { setBusyKey(null); }
   };
@@ -256,7 +256,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
           aria-label="Saved Preview feedback data" className="mt-2 w-full rounded border p-2 font-mono text-[10px]" />
         {record.invalid && <p className="mt-1">The record format is invalid. Copy it before you remove or change browser data.</p>}
         {record.rejected && <p className="mt-1" role="status">This request was rejected. Its exact request remains saved. Use the matching feedback control to reapply it.</p>}
-        {notices[key] && <p role="status" className="mt-1">{notices[key]}</p>}
+        {(notices as any)[key] && <p role="status" className="mt-1">{(notices as any)[key]}</p>}
         <div className="mt-2 flex justify-end gap-2">
           {canRetry && <button type="button" disabled={Boolean(busyKey)} onClick={() => void retry(record)} className="rounded border px-2 py-1">{busyKey === key ? 'Checking…' : `Take over and retry exact ${record.kind === 'reply' ? 'reply' : 'request'}`}</button>}
           {canDiscard && <button type="button" disabled={Boolean(busyKey)} onClick={() => void discard(record)} className="rounded border px-2 py-1">Discard saved draft</button>}

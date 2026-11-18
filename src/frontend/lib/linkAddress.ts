@@ -1,1 +1,1 @@
-export const isCopyableLinkAddress = value => typeof value === 'string' && value.length > 0;
+export const isCopyableLinkAddress = (value: any) => typeof value === 'string' && value.length > 0;

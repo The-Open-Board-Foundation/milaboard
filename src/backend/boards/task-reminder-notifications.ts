@@ -7,10 +7,10 @@ import { getBoardAccess } from './access.service';
 
 const DELIVERY_INTERVAL_MS = 15_000;
 const DELIVERY_BATCH_SIZE = 100;
-const textLimit = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : '';
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const textLimit = (value: any, limit: any) => typeof value === 'string' ? value.slice(0, limit) : '';
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-function visitItems(items, visit) {
+function visitItems(items: any, visit: any) {
   if (!Array.isArray(items)) return;
   for (const item of items) {
     if (!isObject(item)) continue;
@@ -19,9 +19,9 @@ function visitItems(items, visit) {
   }
 }
 
-function boardItems(boardId) {
+function boardItems(boardId: any) {
   const rows = db.query('SELECT id, type, data FROM board_items_v2 WHERE board_id = ? ORDER BY position').all(boardId);
-  const items = [];
+  const items: any[] = [];
   for (const row of rows) {
     let data;
     try { data = JSON.parse(row.data); } catch { continue; }
@@ -30,7 +30,7 @@ function boardItems(boardId) {
   return items;
 }
 
-function activeBoard(boardId) {
+function activeBoard(boardId: any) {
   const board = db.query(`SELECT id, owner_user_id, title, kind, container_mode, trashed_at
     FROM boards_v2 WHERE id = ?`).get(boardId);
   if (!board || !['board', 'home'].includes(board.kind) || board.container_mode !== 'board' || board.trashed_at) return null;
@@ -39,10 +39,10 @@ function activeBoard(boardId) {
   return board;
 }
 
-function reminderRows(board, items) {
-  const result = [];
+function reminderRows(board: any, items: any) {
+  const result: any[] = [];
   const boardTitle = getBoardTitle(board.title);
-  visitItems(items, item => {
+  visitItems(items, (item: any) => {
     if (item.type !== 'todo' || !Array.isArray(item.data?.tasks)) return;
     const listTitle = textLimit(item.data.title, 200);
     for (const task of item.data.tasks) {
@@ -68,7 +68,7 @@ function reminderRows(board, items) {
 }
 
 /** Keep scheduled rows in sync with the current board snapshot. Caller owns the transaction. */
-export function reconcileTaskReminderNotifications(boardId) {
+export function reconcileTaskReminderNotifications(boardId: any) {
   const board = activeBoard(boardId);
   db.query(`DELETE FROM task_reminder_notifications WHERE board_id = ? AND state = 'pending'`).run(boardId);
   if (!board) return;
@@ -85,7 +85,7 @@ export function reconcileTaskReminderNotifications(boardId) {
 }
 
 /** Move delivered reminders with surviving tasks when a todo changes boards. */
-export function retargetDeliveredTaskReminderNotifications(moves) {
+export function retargetDeliveredTaskReminderNotifications(moves: any) {
   const find = db.query(`SELECT id, recipient_user_id AS recipientId, reminder_at AS reminderAt,
       delivered_at AS deliveredAt, read_at AS readAt
     FROM task_reminder_notifications
@@ -128,9 +128,9 @@ function allActiveBoardIds() {
     WHERE kind IN ('board', 'home') AND container_mode = 'board' AND trashed_at IS NULL ORDER BY id`).all().map(row => row.id);
 }
 
-function taskLookup(items) {
-  const result = new Map();
-  visitItems(items, item => {
+function taskLookup(items: any) {
+  const result = new Map<any, any>();
+  visitItems(items, (item: any) => {
     if (item.type !== 'todo' || !Array.isArray(item.data?.tasks)) return;
     for (const task of item.data.tasks) result.set(`${item.id}\u0000${task?.id || ''}`, { item, task });
   });
@@ -153,7 +153,7 @@ function deliverDueTaskReminders(now = new Date()) {
       SET task_text = ?, list_title = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND state = 'pending'`);
 
-    const itemsByBoard = new Map();
+    const itemsByBoard = new Map<any, any>();
     for (const row of dueRows) {
       const board = activeBoard(row.board_id);
       if (!board || board.owner_user_id !== row.recipient_user_id) {
@@ -174,7 +174,7 @@ function deliverDueTaskReminders(now = new Date()) {
   }).immediate();
 }
 
-export function listTaskReminderNotifications(userId) {
+export function listTaskReminderNotifications(userId: any) {
   const rows = db.query(`SELECT notification.id, notification.board_id AS boardId,
       notification.item_id AS itemId, notification.task_id AS taskId,
       notification.task_text AS taskText, notification.list_title AS listTitle,
@@ -204,7 +204,7 @@ export function listTaskReminderNotifications(userId) {
 
 export function startTaskReminderNotifications() {
   let stopped = false;
-  let timer = null;
+  let timer: any = null;
   const reconcileAll = () => {
     db.transaction(() => {
       db.query(`DELETE FROM task_reminder_notifications WHERE state = 'pending'`).run();

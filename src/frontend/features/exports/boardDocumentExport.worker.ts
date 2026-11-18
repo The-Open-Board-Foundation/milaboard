@@ -6,7 +6,7 @@ self.onmessage = event => {
   try {
     const result = serializeBoardDocument(message.documentData, message.format);
     self.postMessage({ type: 'result', result });
-  } catch (error) {
+  } catch (error: any) {
     self.postMessage({
       type: 'error',
       message: typeof error?.message === 'string' && error.message

@@ -4,7 +4,7 @@ import {
   Server, Lock, Heart, Github, Image as ImageIcon
 } from 'lucide-react';
 
-const Logo = ({ size = 36 }) => (
+const Logo = ({ size = 36 }: any) => (
   <div
     className="rounded-full bg-[#2f3a45] flex items-center justify-center shrink-0"
     style={{ width: size, height: size }}
@@ -20,7 +20,7 @@ const Logo = ({ size = 36 }) => (
 
 const serif = { fontFamily: 'Georgia, "Times New Roman", serif' };
 
-const MockTextLines = ({ lines = 3, className = '' }) => (
+const MockTextLines = ({ lines = 3, className = '' }: any) => (
   <div className={`space-y-1.5 ${className}`}>
     {Array.from({ length: lines }).map((_, i) => (
       <div
@@ -32,7 +32,7 @@ const MockTextLines = ({ lines = 3, className = '' }) => (
   </div>
 );
 
-const MockNote = ({ className = '', color = '#fff', lines = 3 }) => (
+const MockNote = ({ className = '', color = '#fff', lines = 3 }: any) => (
   <div
     className={`bg-white rounded-[3px] border border-[#e0e0e0] shadow-sm p-3 ${className}`}
     style={{ backgroundColor: color }}
@@ -41,7 +41,7 @@ const MockNote = ({ className = '', color = '#fff', lines = 3 }) => (
   </div>
 );
 
-const MockColumn = ({ className = '', title = 'To do', items = 2 }) => (
+const MockColumn = ({ className = '', title = 'To do', items = 2 }: any) => (
   <div className={`bg-white/90 rounded-[3px] border border-[#e0e0e0] shadow-sm p-2.5 w-40 ${className}`}>
     <div className="text-[11px] font-semibold text-[#4a545e] mb-2 px-0.5">{title}</div>
     <div className="space-y-1.5">
@@ -54,7 +54,7 @@ const MockColumn = ({ className = '', title = 'To do', items = 2 }) => (
   </div>
 );
 
-const MockChecklist = ({ className = '' }) => (
+const MockChecklist = ({ className = '' }: any) => (
   <div className={`bg-white rounded-[3px] border border-[#e0e0e0] shadow-sm p-3 ${className}`}>
     <div className="space-y-2">
       {[true, true, false, false].map((checked, i) => (
@@ -73,7 +73,7 @@ const MockChecklist = ({ className = '' }) => (
   </div>
 );
 
-const MockImageCard = ({ className = '' }) => (
+const MockImageCard = ({ className = '' }: any) => (
   <div className={`rounded-[3px] border border-[#e0e0e0] shadow-sm overflow-hidden bg-white ${className}`}>
     <div
       className="h-16 flex items-center justify-center"
@@ -87,7 +87,7 @@ const MockImageCard = ({ className = '' }) => (
   </div>
 );
 
-const MockBoardTile = ({ className = '', color = '#d15ce7', label = 'Project' }) => (
+const MockBoardTile = ({ className = '', color = '#d15ce7', label = 'Project' }: any) => (
   <div
     className={`rounded-[3px] shadow-sm p-3 flex flex-col justify-between ${className}`}
     style={{ backgroundColor: color }}
@@ -97,7 +97,7 @@ const MockBoardTile = ({ className = '', color = '#d15ce7', label = 'Project' })
   </div>
 );
 
-const PenStroke = ({ className = '', d = '', color = '#2f3a45' }) => (
+const PenStroke = ({ className = '', d = '', color = '#2f3a45' }: any) => (
   <svg viewBox="0 0 120 60" className={className} fill="none">
     <path
       d={d || 'M4 40 C 20 10, 40 55, 60 25 S 100 5, 116 30'}
@@ -110,7 +110,7 @@ const PenStroke = ({ className = '', d = '', color = '#2f3a45' }) => (
   </svg>
 );
 
-const ConnectorArrow = ({ className = '', width = 160, height = 60, d, markerId }) => (
+const ConnectorArrow = ({ className = '', width = 160, height = 60, d, markerId }: any) => (
   <svg viewBox={`0 0 ${width} ${height}`} className={className} fill="none">
     <defs>
       <marker id={markerId} markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto">
@@ -175,7 +175,7 @@ const HeroBoardMockup = () => (
   </div>
 );
 
-const NavLink = ({ href, children }) => (
+const NavLink = ({ href, children }: any) => (
   <a
     href={href}
     className="text-sm font-medium text-[#4a545e] hover:text-[#2f3a45] transition-colors"
@@ -184,7 +184,7 @@ const NavLink = ({ href, children }) => (
   </a>
 );
 
-const FeatureRow = ({ overline, title, body, reverse = false, visual }) => (
+const FeatureRow = ({ overline, title, body, reverse = false, visual }: any) => (
   <div
     className={`flex flex-col md:flex-row items-center gap-10 md:gap-16 ${
       reverse ? 'md:flex-row-reverse' : ''
@@ -226,8 +226,8 @@ const useCases = [
   { icon: BookOpen, label: 'Personal wiki', blurb: 'Keep notes all in one place' }
 ];
 
-export default function LandingPage({ onNavigate, registrationAllowed = false }) {
-  const go = (path) => (e) => {
+export default function LandingPage({ onNavigate, registrationAllowed = false }: any) {
+  const go = (path: any) => (e: any) => {
     e.preventDefault();
     onNavigate(path);
   };
@@ -344,7 +344,7 @@ export default function LandingPage({ onNavigate, registrationAllowed = false })
             Made for every kind of project
           </h2>
           <div className="mt-14 grid grid-cols-2 md:grid-cols-4 gap-6 text-left">
-            {useCases.map(({ icon: Icon, label, blurb }) => (
+            {useCases.map(({ icon: Icon, label, blurb }: any) => (
               <div
                 key={label}
                 className="p-5 rounded-lg border border-[#eceae5] hover:border-[#d4d8dc] transition-colors"

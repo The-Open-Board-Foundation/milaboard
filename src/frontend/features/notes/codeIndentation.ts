@@ -3,7 +3,7 @@ import { TextSelection } from '@tiptap/pm/state';
 const INDENT_SIZE = 4;
 const TRAILING_INDENT = /[ \t\u00a0\u1680\u180e\u2000-\u200a\u202f\u205f\u3000]*$/u;
 
-export function newlineInNoteCode(state, dispatch) {
+export function newlineInNoteCode(state: any, dispatch: any) {
   const { $from, $to, empty } = state.selection;
   if ($from.parent.type.name !== 'codeBlock' || !$from.sameParent($to)) return false;
   const text = $from.parent.textContent;
@@ -16,8 +16,8 @@ export function newlineInNoteCode(state, dispatch) {
 }
 
 // Count indentation changes. Repeated levels break ties between equally common steps.
-export function detectCodeIndent(text) {
-  const counts = new Map();
+export function detectCodeIndent(text: any) {
+  const counts = new Map<any, any>();
   let previousWidth = 0;
   let previousKind = '';
   let lastStep;
@@ -48,7 +48,7 @@ export function detectCodeIndent(text) {
   return best.amount || INDENT_SIZE;
 }
 
-export function removeNoteCodeIndent(editor, replacement = '') {
+export function removeNoteCodeIndent(editor: any, replacement = '') {
   const { state } = editor;
   const { empty, $head } = state.selection;
   if (!editor.isEditable || !empty || $head.parent.type.name !== 'codeBlock') return false;
@@ -62,13 +62,13 @@ export function removeNoteCodeIndent(editor, replacement = '') {
 }
 
 /** Apply one indentation step to selected note text lines, in one transaction. */
-export function indentNoteText(editor, decrease = false) {
+export function indentNoteText(editor: any, decrease = false) {
   if (!editor.isEditable || editor.isActive('listItem') || editor.isActive('taskItem')) return false;
   const { state } = editor;
   const { from, to, empty, $from } = state.selection;
-  const supported = new Set(['paragraph', 'heading', 'codeBlock']);
+  const supported = new Set<any>(['paragraph', 'heading', 'codeBlock']);
   if (empty && !supported.has($from.parent.type.name)) return false;
-  const edits = [];
+  const edits: any[] = [];
   let eligible = empty;
   if (empty && !decrease) {
     edits.push({ pos: from, count: INDENT_SIZE });
@@ -79,9 +79,9 @@ export function indentNoteText(editor, decrease = false) {
       const count = Math.min(trailing, INDENT_SIZE);
       edits.push({ pos: from - count, count });
     } else {
-      const leadingSpaces = text => text.length - text.trimStart().length;
-      const lines = [];
-      state.doc.nodesBetween(from, to - 1, (node, start) => {
+      const leadingSpaces = (text: any) => text.length - text.trimStart().length;
+      const lines: any[] = [];
+      state.doc.nodesBetween(from, to - 1, (node: any, start: any) => {
         if (!supported.has(node.type.name)) return false;
         eligible = true;
         if (node.type.name === 'codeBlock') {
@@ -96,7 +96,7 @@ export function indentNoteText(editor, decrease = false) {
         // indentation, including on lines that follow a soft break.
         let currentLine = { pos: start, spaces: leadingSpaces(node.firstChild?.textContent || '') };
         const limit = Math.min(start + node.nodeSize - 1, to - 1) - start - 1;
-        node.nodesBetween(0, limit, (child, offset, parent, index) => {
+        node.nodesBetween(0, limit, (child: any, offset: any, parent: any, index: any) => {
           if (child.type.name !== 'hardBreak') return false;
           let followingText;
           for (let next = index; next < node.childCount; next += 1) {

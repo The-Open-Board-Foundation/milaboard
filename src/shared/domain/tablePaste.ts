@@ -2,12 +2,12 @@ import { MAX_ITEM_DATA_BYTES } from './limits';
 import { TABLE_CLIPBOARD_TYPE, TABLE_CLIPBOARD_VERSION } from './tableClipboard';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export const isTablePasteOperationType = type => type === 'table.paste';
+export const isTablePasteOperationType = (type: any) => type === 'table.paste';
 
 /** Validate the transport shape. The table clipboard module validates its content when applying it. */
-export const validateTablePasteOperation = operation => {
+export const validateTablePasteOperation = (operation: any) => {
   if (!isObject(operation) || operation.type !== 'table.paste'
       || Object.keys(operation).some(key => !['type', 'boardId', 'itemId', 'cardId', 'expectedItemRevision', 'destination', 'clipboard'].includes(key))
       || !ID_PATTERN.test(operation.itemId || '')

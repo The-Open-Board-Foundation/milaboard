@@ -1,7 +1,7 @@
 // Human-friendly relative timestamps for the board-item context menu footer
 // ("Created by you 5 minutes ago"). Deliberately coarse; this isn't a
 // countdown, just enough context to place an edit in time.
-export const formatRelativeTime = (ms) => {
+export const formatRelativeTime = (ms: any) => {
   if (!ms) return '';
 
   const diffSeconds = Math.round((Date.now() - ms) / 1000);

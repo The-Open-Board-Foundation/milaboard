@@ -1,7 +1,7 @@
-const isFiniteCoordinate = value => Number.isFinite(value);
+const isFiniteCoordinate = (value: any) => Number.isFinite(value);
 
 /** Snap a flexible line endpoint relative to a fixed endpoint. */
-export function snapLineEndpoint(staticPoint, flexiblePoint, { shiftKey = false, autoSnap = false, gridSize = 10 } = {}) {
+export function snapLineEndpoint(staticPoint: any, flexiblePoint: any, { shiftKey = false, autoSnap = false, gridSize = 10 }: any = {}) {
   const staticX = isFiniteCoordinate(staticPoint?.x) ? staticPoint.x : 0;
   const staticY = isFiniteCoordinate(staticPoint?.y) ? staticPoint.y : 0;
   const flexibleX = isFiniteCoordinate(flexiblePoint?.x) ? flexiblePoint.x : staticX;

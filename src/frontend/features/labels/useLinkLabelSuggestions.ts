@@ -6,69 +6,69 @@ const MAX_RECENT_LABELS = 5;
 const GENERIC_ERROR = 'Could not load label suggestions.';
 const EMPTY_BOARDS = Object.freeze({});
 
-const makeRecentGroup = (labels, actorId) => {
-  const createdTime = value => {
+const makeRecentGroup = (labels: any, actorId: any) => {
+  const createdTime = (value: any) => {
     const numeric = Number(value);
     if (Number.isFinite(numeric)) return numeric;
     const parsed = Date.parse(value);
     return Number.isFinite(parsed) ? parsed : 0;
   };
   const recent = labels
-    .filter(label => label.readOnly !== true && label.creatorId === actorId)
-    .sort((left, right) => createdTime(right.createdAt) - createdTime(left.createdAt))
+    .filter((label: any) => label.readOnly !== true && label.creatorId === actorId)
+    .sort((left: any, right: any) => createdTime(right.createdAt) - createdTime(left.createdAt))
     .slice(0, MAX_RECENT_LABELS);
   return recent.length ? [{ id: 'recent-labels', title: 'Recently created', labels: recent }] : [];
 };
 
-const refreshGroup = (group, labelsById) => ({
+const refreshGroup = (group: any, labelsById: any) => ({
   ...group,
-  labels: group.labels.map(label => labelsById.get(label.id)).filter(Boolean)
+  labels: group.labels.map((label: any) => labelsById.get(label.id)).filter(Boolean)
 });
 
 // Keep rows in their original groups. Add new rows and groups at the end.
-const mergePathGroups = (existing, latest, labelsById) => {
-  const next = existing.map(group => refreshGroup(group, labelsById)).filter(group => group.labels.length);
-  const seen = new Set();
+const mergePathGroups = (existing: any, latest: any, labelsById: any) => {
+  const next = existing.map((group: any) => refreshGroup(group, labelsById)).filter((group: any) => group.labels.length);
+  const seen = new Set<any>();
   for (const group of next) {
-    group.labels = group.labels.filter(label => {
+    group.labels = group.labels.filter((label: any) => {
       if (seen.has(label.id)) return false;
       seen.add(label.id);
       return true;
     });
   }
-  const latestById = new Map(latest.map(group => [group.id, group]));
+  const latestById = new Map<any, any>(latest.map((group: any) => [group.id, group]));
   for (const group of latest) {
-    let target = next.find(candidate => candidate.id === group.id);
+    let target = next.find((candidate: any) => candidate.id === group.id);
     if (target) target.title = group.title;
-    const additions = group.labels.map(label => labelsById.get(label.id)).filter(label => label && !seen.has(label.id));
+    const additions = group.labels.map((label: any) => labelsById.get(label.id)).filter((label: any) => label && !seen.has(label.id));
     if (!target && additions.length) {
       target = { id: group.id, title: group.title, labels: [] };
       next.push(target);
     }
     if (target) {
       target.labels.push(...additions);
-      additions.forEach(label => seen.add(label.id));
+      additions.forEach((label: any) => seen.add(label.id));
     }
   }
   for (const group of next) {
     const latestGroup = latestById.get(group.id);
     if (latestGroup) group.title = latestGroup.title;
   }
-  return next.filter(group => group.labels.length);
+  return next.filter((group: any) => group.labels.length);
 };
 
-const sameGroups = (left = [], right = []) => left.length === right.length && left.every((group, groupIndex) => {
+const sameGroups = (left: any[] = [], right: any[] = []) => left.length === right.length && left.every((group, groupIndex) => {
   const next = right[groupIndex];
   return group.id === next.id && group.title === next.title
     && group.labels.length === next.labels.length
-    && group.labels.every((label, labelIndex) => {
+    && group.labels.every((label: any, labelIndex: any) => {
       const updated = next.labels[labelIndex];
       return label.id === updated.id && label.name === updated.name && label.color === updated.color
         && label.createdAt === updated.createdAt && label.creatorId === updated.creatorId;
     });
 });
 
-const isValidBoardPayload = (payload, boardId, actorId, shared) => Boolean(payload
+const isValidBoardPayload = (payload: any, boardId: any, actorId: any, shared: any) => Boolean(payload
   && payload.boardId === boardId
   && Array.isArray(payload.items)
   && !payload.trashed
@@ -91,7 +91,7 @@ export function useLinkLabelSuggestions({
   catalogLoading = false,
   refreshCatalog,
   onUnauthorized
-}) {
+}: any) {
   const crumbList = useMemo(() => (Array.isArray(breadcrumbs) ? breadcrumbs : [])
     .filter(crumb => typeof crumb?.id === 'string' && crumb.id), [breadcrumbs]);
   const activeScope = `${scopeKey || ''}\u0000${actorId || ''}\u0000${boardKey || ''}\u0000${boardId || ''}`;
@@ -107,7 +107,7 @@ export function useLinkLabelSuggestions({
   const coordinatorChangeVersion = operationCoordinator?.changeVersion;
   // The coordinator's external-store version changes when cached ancestor boards change.
   const localBoards = useMemo(() => {
-    const result = new Map();
+    const result = new Map<any, any>();
     for (const crumb of crumbList) {
       if (crumb.id === boardId) {
         result.set(crumb.id, { items: allItems, title: crumb.title || 'Board' });
@@ -125,7 +125,7 @@ export function useLinkLabelSuggestions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actorId, allItems, boardId, crumbList, coordinatorChangeVersion, operationCoordinator]);
   const localBoardIds = crumbList.filter(crumb => localBoards.has(crumb.id)).map(crumb => crumb.id).join('\u0000');
-  const cachedBoards = boardCache.scope === activeScope ? boardCache.boards : EMPTY_BOARDS;
+  const cachedBoards: Record<string, any> = boardCache.scope === activeScope ? boardCache.boards : EMPTY_BOARDS;
   const cachedBoardsRef = useRef(cachedBoards);
   useLayoutEffect(() => { cachedBoardsRef.current = cachedBoards; }, [cachedBoards]);
 
@@ -136,8 +136,8 @@ export function useLinkLabelSuggestions({
     const controller = new AbortController();
     let active = true;
     const isCurrent = () => active && requestRef.current === requestId && scopeRef.current === requestScope;
-    const localIds = new Set(localBoardIds ? localBoardIds.split('\u0000') : []);
-    const currentCache = cachedBoardsRef.current;
+    const localIds = new Set<any>(localBoardIds ? localBoardIds.split('\u0000') : []);
+    const currentCache: Record<string, any> = cachedBoardsRef.current;
     const needed = crumbList.filter(crumb => crumb.id !== boardId && !localIds.has(crumb.id) && !currentCache[crumb.id]);
 
     if (!needed.length) {
@@ -147,7 +147,7 @@ export function useLinkLabelSuggestions({
 
     setRequestState(current => ({ ...current, scope: requestScope, loading: true, error: false }));
     const namespace = shared ? 'shared-boards' : 'boards';
-    const failedIds = new Set();
+    const failedIds = new Set<any>();
     Promise.all(needed.map(async crumb => {
       try {
         const payload = await api.get(`/api/${namespace}/${encodeURIComponent(crumb.id)}`, { signal: controller.signal, cache: 'no-store' });
@@ -157,7 +157,7 @@ export function useLinkLabelSuggestions({
           scope: requestScope,
           boards: { ...(current.scope === requestScope ? current.boards : {}), [crumb.id]: { items: payload.items, title: crumb.title || 'Board' } }
         }));
-      } catch (error) {
+      } catch (error: any) {
         if (!isCurrent() || controller.signal.aborted) return;
         failedIds.add(crumb.id);
         if (error.status === 401) onUnauthorized?.();
@@ -173,16 +173,16 @@ export function useLinkLabelSuggestions({
     return () => { active = false; controller.abort(); };
   }, [activeScope, actorId, boardId, crumbList, localBoardIds, onUnauthorized, open, requestState.retry, shared]);
 
-  const labelsById = useMemo(() => new Map(labels
-    .filter(label => label?.id && label.readOnly !== true)
-    .map(label => [label.id, label])), [labels]);
+  const labelsById = useMemo(() => new Map<any, any>(labels
+    .filter((label: any) => label?.id && label.readOnly !== true)
+    .map((label: any) => [label.id, label])), [labels]);
   const latestPathGroups = useMemo(() => {
-    const seen = new Set();
-    const result = [];
+    const seen = new Set<any>();
+    const result: any[] = [];
     for (const crumb of crumbList) {
       const board = localBoards.get(crumb.id) || cachedBoards[crumb.id];
       if (!board) continue;
-      const groupLabels = [];
+      const groupLabels: any[] = [];
       for (const id of collectItemLabelIds(board.items)) {
         const label = labelsById.get(id);
         if (!label || seen.has(id)) continue;
@@ -220,13 +220,13 @@ export function useLinkLabelSuggestions({
       let next;
       if (latestPathGroups.length) {
         if (prior.source === 'recent' || prior.source === 'combined') {
-          const oldRecent = prior.groups.find(group => group.id === 'recent-labels');
+          const oldRecent = prior.groups.find((group: any) => group.id === 'recent-labels');
           const refreshedRecent = oldRecent ? refreshGroup(oldRecent, labelsById) : recentGroups[0];
-          const recentIds = new Set((refreshedRecent?.labels || []).map(label => label.id));
+          const recentIds = new Set<any>((refreshedRecent?.labels || []).map((label: any) => label.id));
           const pathLatest = latestPathGroups
-            .map(group => ({ ...group, labels: group.labels.filter(label => !recentIds.has(label.id)) }))
+            .map(group => ({ ...group, labels: group.labels.filter((label: any) => !recentIds.has(label.id)) }))
             .filter(group => group.labels.length);
-          const pathGroups = mergePathGroups(prior.groups.filter(group => group.id !== 'recent-labels'), pathLatest, labelsById);
+          const pathGroups = mergePathGroups(prior.groups.filter((group: any) => group.id !== 'recent-labels'), pathLatest, labelsById);
           const combined = [...pathGroups, ...(refreshedRecent?.labels.length ? [refreshedRecent] : [])];
           next = { scope: activeScope, groups: combined, source: combined.some(group => group.id === 'recent-labels') ? 'combined' : 'current-path' };
         } else if (prior.source === 'current-path') {

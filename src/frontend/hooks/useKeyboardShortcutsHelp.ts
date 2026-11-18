@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 
 const EXCLUDED_TARGETS = 'input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"], [role="dialog"], [role="menu"], [role="menuitem"]';
-const isExcludedTarget = target => target instanceof Element
+const isExcludedTarget = (target: any) => target instanceof Element
   && (Boolean(target.closest(EXCLUDED_TARGETS)) || (target instanceof HTMLElement && target.isContentEditable));
 
-export function useKeyboardShortcutsHelp({ enabled, disabled = false, open, isOpen, drawingMode, dragState }) {
+export function useKeyboardShortcutsHelp({ enabled, disabled = false, open, isOpen, drawingMode, dragState }: any) {
   useEffect(() => {
     if (!enabled) return undefined;
-    const handleKeyDown = event => {
+    const handleKeyDown = (event: any) => {
       if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229
           || event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || isOpen
           || disabled || drawingMode || dragState?.current

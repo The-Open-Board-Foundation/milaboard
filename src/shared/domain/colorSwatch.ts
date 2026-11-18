@@ -6,12 +6,12 @@ export const COLOR_SWATCH_DEFAULT_WIDTH_GU = 17;
 export const COLOR_SWATCH_MIN_WIDTH_GU = 4;
 export const COLOR_SWATCH_MIN_HEIGHT_GU = 4;
 
-const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
-const roundChannel = value => Math.round(clamp(value, 0, 255));
+const clamp = (value: any, minimum: any, maximum: any) => Math.min(maximum, Math.max(minimum, value));
+const roundChannel = (value: any) => Math.round(clamp(value, 0, 255));
 
-const fromRgb = (r, g, b) => ({ r: roundChannel(r), g: roundChannel(g), b: roundChannel(b) });
+const fromRgb = (r: any, g: any, b: any) => ({ r: roundChannel(r), g: roundChannel(g), b: roundChannel(b) });
 
-const hslToRgb = (hue, saturation, lightness) => {
+const hslToRgb = (hue: any, saturation: any, lightness: any) => {
   const h = ((hue % 360) + 360) % 360 / 360;
   const s = clamp(saturation, 0, 100) / 100;
   const l = clamp(lightness, 0, 100) / 100;
@@ -21,7 +21,7 @@ const hslToRgb = (hue, saturation, lightness) => {
   }
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
   const p = 2 * l - q;
-  const channel = t => {
+  const channel = (t: any) => {
     let value = t;
     if (value < 0) value += 1;
     if (value > 1) value -= 1;
@@ -33,7 +33,7 @@ const hslToRgb = (hue, saturation, lightness) => {
   return fromRgb(channel(h + 1 / 3) * 255, channel(h) * 255, channel(h - 1 / 3) * 255);
 };
 
-const rgbToHsl = ({ r, g, b }) => {
+const rgbToHsl = ({ r, g, b }: any) => {
   const red = r / 255;
   const green = g / 255;
   const blue = b / 255;
@@ -57,9 +57,9 @@ const rgbToHsl = ({ r, g, b }) => {
   };
 };
 
-const toHex = ({ r, g, b }) => `#${[r, g, b].map(value => value.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+const toHex = ({ r, g, b }: any) => `#${[r, g, b].map(value => value.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 
-const objectToRgb = value => {
+const objectToRgb = (value: any) => {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !COLOR_SWATCH_SPACES.includes(value.space)) return null;
   if (value.space === 'HEX') {
     if (typeof value.value !== 'string' || !/^#[\da-f]{6}$/i.test(value.value)) return null;
@@ -81,28 +81,28 @@ const objectToRgb = value => {
   return hslToRgb(value.h, value.s, value.l);
 };
 
-const inPreferredSpace = (rgb, preferredSpace = 'HEX') => {
+const inPreferredSpace = (rgb: any, preferredSpace = 'HEX') => {
   if (preferredSpace === 'RGB') return { space: 'RGB', ...rgb };
   if (preferredSpace === 'HSL') return { space: 'HSL', ...rgbToHsl(rgb) };
   return { space: 'HEX', value: toHex(rgb), ...rgb };
 };
 
 // Names mirror the swatch presets accepted by the native color parser.
-const presetColors = Object.freeze({
+const presetColors: Record<string, any> = Object.freeze({
   GREY: '#bbbec3', CYAN: '#62dbc8', GREEN: '#7cd651', BROWN: '#d58558',
   YELLOW: '#ffd14d', ORANGE: '#ff8d48', RED: '#ff5757', PINK: '#ff6ed4',
   PURPLE: '#ad6fff', BLUE: '#4ebafd', DEEP_BLUE: '#5882f8',
   TRANSPARENT: '#000000'
 });
 
-const parseTextRgb = value => {
+const parseTextRgb = (value: any) => {
   const match = value.match(/^(?:rgba?\(\s*)?(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*(?:,\s*|\/\s*)(?:1|0?\.\d+)\s*)?\)?$/i);
   if (!match) return null;
   const channels = match.slice(1, 4).map(Number);
-  return channels.every(channel => channel <= 255) ? fromRgb(...channels) : null;
+  return channels.every((channel: any) => channel <= 255) ? fromRgb(...(channels as [number, number, number])) : null;
 };
 
-const parseTextHsl = value => {
+const parseTextHsl = (value: any) => {
   const match = value.match(/^(?:hsla?\(\s*)?(\d+(?:\.\d*)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*(?:,\s*|\/\s*)(?:1|0?\.\d+)\s*)?\)?$/i);
   if (!match) return null;
   const [, hueText, saturationText, lightnessText] = match;
@@ -114,7 +114,7 @@ const parseTextHsl = value => {
 };
 
 /** Parse supported HEX, RGB, HSL, and named color text to the requested storage space. */
-export function parseColorSwatchValue(input, preferredSpace) {
+export function parseColorSwatchValue(input: any, preferredSpace?: any) {
   if (typeof input === 'object' && input !== null) {
     return normalizeColorSwatchColor(input, preferredSpace || input.space);
   }
@@ -159,7 +159,7 @@ export function parseColorSwatchValue(input, preferredSpace) {
 }
 
 /** Return a canonical color object, or null when its fields are invalid. */
-export const normalizeColorSwatchColor = (value, preferredSpace = value?.space) => {
+export const normalizeColorSwatchColor = (value: any, preferredSpace = value?.space) => {
   if (value?.space === 'HSL'
       && [value.h, value.s, value.l].every(Number.isInteger)
       && value.h >= 0 && value.h <= 360 && value.s >= 0 && value.s <= 100
@@ -172,12 +172,12 @@ export const normalizeColorSwatchColor = (value, preferredSpace = value?.space) 
 };
 
 /** Return the CSS hex value for a valid persisted color. */
-export const getColorSwatchHex = value => {
+export const getColorSwatchHex = (value: any) => {
   const rgb = objectToRgb(value);
   return rgb ? toHex(rgb) : null;
 };
 
-export const getColorSwatchDisplayValue = (value, displaySpace = value?.space) => {
+export const getColorSwatchDisplayValue = (value: any, displaySpace = value?.space) => {
   const color = normalizeColorSwatchColor(value, displaySpace);
   if (!color) return '';
   if (color.space === 'RGB') return `${color.r},${color.g},${color.b}`;
@@ -186,11 +186,11 @@ export const getColorSwatchDisplayValue = (value, displaySpace = value?.space) =
 };
 
 /** Return the closest recognized color name. */
-export const getColorSwatchName = value => {
+export const getColorSwatchName = (value: any) => {
   const hex = getColorSwatchHex(value);
   if (!hex) return '';
   const rawName = ntc.name(hex)[1];
-  const shortNames = {
+  const shortNames: Record<string, any> = {
     'Double Colonial White': 'Double Colonial',
     'Double Spanish White': 'Double Spanish',
     'International Klein Blue': 'International Klein',
@@ -204,7 +204,7 @@ export const getColorSwatchName = value => {
 };
 
 /** Build a plain Tiptap caption from the recognized color name. */
-export const createColorSwatchCaption = value => {
+export const createColorSwatchCaption = (value: any) => {
   const name = getColorSwatchName(value);
   return {
     type: 'doc',
@@ -213,7 +213,7 @@ export const createColorSwatchCaption = value => {
 };
 
 /** Create native-shaped local data for one Color Swatch. */
-export function createColorSwatchData(color, preferredColorDisplay) {
+export function createColorSwatchData(color: any, preferredColorDisplay: any) {
   const display = COLOR_SWATCH_SPACES.includes(preferredColorDisplay) ? preferredColorDisplay : 'HEX';
   const normalizedColor = parseColorSwatchValue(color, display);
   if (!normalizedColor) return null;
@@ -229,7 +229,7 @@ export function createColorSwatchData(color, preferredColorDisplay) {
 }
 
 /** Check the bounded persisted color data shared by the card, editor, and server validator. */
-export function isValidColorSwatchData(data) {
+export function isValidColorSwatchData(data: any) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
   if (!normalizeColorSwatchColor(data.color)) return false;
   if (typeof data.showCaption !== 'boolean' || typeof data.showColorValue !== 'boolean') return false;

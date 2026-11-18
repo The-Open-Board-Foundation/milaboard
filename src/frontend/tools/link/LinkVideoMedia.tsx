@@ -3,7 +3,7 @@ import { getLinkMediaDimensions, getLinkMediaEmbedUrl } from '../../../shared/do
 import { LinkButton, ResizeGrabber } from '../shared';
 import './linkVideoMedia.css';
 
-const getPreviewUrl = image => {
+const getPreviewUrl = (image: any) => {
   const candidate = typeof image === 'string' ? image : image?.regular;
   if (typeof candidate !== 'string' || !candidate.trim()) return '';
   try {
@@ -14,9 +14,9 @@ const getPreviewUrl = image => {
   }
 };
 
-export default function LinkVideoMedia({ media, image, title, url, width, isSelected, isPreview, isTrashPreview, onOpenLink, titleNode, showCaption, renderCaption, onCaptionPointerDown, onCaptionClick, onCaptionDoubleClick, canEdit, isEditing, onEditClick, isColumnCard, onLinkStart, item, onResizeStart, onResizeReset, containerAttributes, headerStyle, headerLinkStyle, captionStyle, bottomSpacer, icon, mediaOnly, colorBar, labelChips, itemReactionControl, attachedComments }) {
-  const embedUrl = getLinkMediaEmbedUrl(media);
-  const mediaDimensions = getLinkMediaDimensions(media);
+export default function LinkVideoMedia({ media, image, title, url, width, isSelected, isPreview, isTrashPreview, onOpenLink, titleNode, showCaption, renderCaption, onCaptionPointerDown, onCaptionClick, onCaptionDoubleClick, canEdit, isEditing, onEditClick, isColumnCard, onLinkStart, item, onResizeStart, onResizeReset, containerAttributes, headerStyle, headerLinkStyle, captionStyle, bottomSpacer, icon, mediaOnly, colorBar, labelChips, itemReactionControl, attachedComments }: any) {
+  const embedUrl: any = getLinkMediaEmbedUrl(media);
+  const mediaDimensions: any = getLinkMediaDimensions(media);
   const previewUrl = getPreviewUrl(image);
   const [activated, setActivated] = useState(false);
   const [frameReady, setFrameReady] = useState(false);
@@ -37,7 +37,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
     window.addEventListener('pointerup', finishResizePreview);
     window.addEventListener('pointercancel', finishResizePreview);
     window.addEventListener('blur', finishResizePreview);
-    const finishOnEscape = event => { if (event.key === 'Escape') finishResizePreview(); };
+    const finishOnEscape = (event: any) => { if (event.key === 'Escape') finishResizePreview(); };
     window.addEventListener('keydown', finishOnEscape);
     return () => {
       window.removeEventListener('pointerup', finishResizePreview);
@@ -87,7 +87,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {canEdit && isSelected && !isEditing && <button type="button" className="absolute right-2 top-2 z-10 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={onEditClick}>Edit</button>}
       {attachedComments}
-      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => { setResizeStartMedia(media); setRawResizePreview(true); onResizeStart(event, item); }} onDoubleClick={onResizeReset} />}
+      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => { setResizeStartMedia(media); setRawResizePreview(true); onResizeStart(event, item); }} onDoubleClick={onResizeReset} />}
     </div>
   );
 }

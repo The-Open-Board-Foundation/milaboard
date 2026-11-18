@@ -19,12 +19,13 @@ const DEFAULT_PREVIEW_LIMIT = 30;
 const PREVIEW_WINDOW_MS = 60_000;
 const MAX_GLOBAL_ACTIVE = 8;
 const MAX_USER_ACTIVE = 2;
-const previewAttempts = new Map();
-const activeByUser = new Map();
+const previewAttempts = new Map<any, any>();
+const activeByUser = new Map<any, any>();
 let activeTotal = 0;
 
 export class LinkPreviewError extends Error {
-  constructor(status, message) {
+  status: any;
+  constructor(status: any, message: any) {
     super(message);
     this.name = 'LinkPreviewError';
     this.status = status;
@@ -34,7 +35,7 @@ export class LinkPreviewError extends Error {
 const invalidUrl = () => new LinkPreviewError(400, 'Enter a public HTTP or HTTPS address.');
 const fetchFailed = () => new LinkPreviewError(422, 'This link preview could not be loaded.');
 
-const isPublicAddress = (rawAddress) => {
+const isPublicAddress = (rawAddress: any) => {
   try {
     const address = ipaddr.process(rawAddress);
     return address.range() === 'unicast';
@@ -43,7 +44,7 @@ const isPublicAddress = (rawAddress) => {
   }
 };
 
-const parsePublicUrl = (value) => {
+const parsePublicUrl = (value: any) => {
   if (typeof value !== 'string' || value.length < 1 || value.length > MAX_URL_LENGTH) throw invalidUrl();
   let parsed;
   try { parsed = new URL(value); } catch { throw invalidUrl(); }
@@ -62,7 +63,7 @@ const parsePublicUrl = (value) => {
   return parsed;
 };
 
-const resolvePublicAddresses = async (hostname, deadline) => {
+const resolvePublicAddresses = async (hostname: any, deadline: any) => {
   const normalizedHost = hostname.startsWith('[') && hostname.endsWith(']')
     ? hostname.slice(1, -1)
     : hostname;
@@ -74,12 +75,12 @@ const resolvePublicAddresses = async (hostname, deadline) => {
 
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw fetchFailed();
-  const resolver = new Resolver({ timeout: Math.min(DNS_TIMEOUT_MS, remaining), tries: 1 });
+  const resolver: Record<string, any> = new Resolver({ timeout: Math.min(DNS_TIMEOUT_MS, remaining), tries: 1 });
   let timer;
   try {
-    const resolveFamily = async (method) => {
+    const resolveFamily = async (method: any) => {
       try { return await resolver[method](normalizedHost); }
-      catch (error) {
+      catch (error: any) {
         if (error?.code === 'ENODATA' || error?.code === 'ENOTFOUND') return [];
         throw error;
       }
@@ -93,7 +94,7 @@ const resolvePublicAddresses = async (hostname, deadline) => {
         }, Math.max(1, Math.min(DNS_TIMEOUT_MS, remaining)));
       })
     ]);
-    const addresses = [...new Set(records)];
+    const addresses = [...new Set<any>(records as any)];
     if (!addresses.length || addresses.some(address => !isPublicAddress(address))) throw invalidUrl();
     return addresses;
   } finally {
@@ -102,17 +103,17 @@ const resolvePublicAddresses = async (hostname, deadline) => {
   }
 };
 
-const remainingTime = (deadline) => {
+const remainingTime = (deadline: any) => {
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw fetchFailed();
   return remaining;
 };
 
-const requestBody = async (url, addresses, deadline, {
+const requestBody = async (url: any, addresses: any, deadline: any, {
   accept = 'text/html,application/xhtml+xml;q=0.9',
   contentTypes = ['text/html', 'application/xhtml+xml'],
   maxBytes = MAX_RESPONSE_BYTES
-} = {}) => {
+}: any = {}) => {
   const requestTimeout = remainingTime(deadline);
   const transport = url.protocol === 'https:' ? https : http;
   const host = url.hostname.startsWith('[') && url.hostname.endsWith(']')
@@ -123,9 +124,9 @@ const requestBody = async (url, addresses, deadline, {
 
   return new Promise((resolve, reject) => {
     let settled = false;
-    let response;
-    let timeout;
-    const fail = (error) => {
+    let response: any;
+    let timeout: ReturnType<typeof setTimeout> | undefined; // eslint-disable-line prefer-const
+    const fail: any = (error: any) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
@@ -180,7 +181,7 @@ const requestBody = async (url, addresses, deadline, {
       const contentLength = Number(incoming.headers['content-length']);
       if (Number.isFinite(contentLength) && contentLength > maxBytes) return fail(fetchFailed());
 
-      const chunks = [];
+      const chunks: any[] = [];
       let byteCount = 0;
       incoming.on('data', (chunk) => {
         byteCount += chunk.length;
@@ -200,12 +201,12 @@ const requestBody = async (url, addresses, deadline, {
   });
 };
 
-const fetchPublicDocument = async (inputUrl, deadline, options = {}) => {
+const fetchPublicDocument = async (inputUrl: any, deadline: any, options: Record<string, any> = {}) => {
   let current = parsePublicUrl(inputUrl);
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
     if (options.allowedHosts && !options.allowedHosts.has(current.hostname.toLowerCase())) throw fetchFailed();
     const addresses = await resolvePublicAddresses(current.hostname, deadline);
-    const response = await requestBody(current, addresses, deadline, options);
+    const response: any = await requestBody(current, addresses, deadline, options);
     if (response.body !== undefined) return { html: response.body, finalUrl: current };
     if (redirect === MAX_REDIRECTS || !response.location) throw fetchFailed();
     let next;
@@ -218,32 +219,32 @@ const fetchPublicDocument = async (inputUrl, deadline, options = {}) => {
   throw fetchFailed();
 };
 
-const fetchHtmlDocument = async (inputUrl, deadline) => fetchPublicDocument(inputUrl, deadline);
+const fetchHtmlDocument = async (inputUrl: any, deadline: any) => fetchPublicDocument(inputUrl, deadline);
 
-const cleanText = (value, maxLength) => Array.from(String(value || ''), character => {
-  const codePoint = character.codePointAt(0);
+const cleanText = (value: any, maxLength: any) => Array.from(String(value || ''), character => {
+  const codePoint: any = character.codePointAt(0);
   return codePoint < 32 || codePoint === 127 ? ' ' : character;
 }).join('').replace(/\s+/g, ' ').trim().slice(0, maxLength);
 
-const getAttr = (node, name) => node.attrs?.find(attribute => attribute.name === name)?.value || '';
+const getAttr = (node: any, name: any) => node.attrs?.find((attribute: any) => attribute.name === name)?.value || '';
 
-const IGNORED_DESCRIPTION_TAGS = new Set(['script', 'style', 'noscript', 'template', 'nav', 'footer', 'header']);
+const IGNORED_DESCRIPTION_TAGS = new Set<any>(['script', 'style', 'noscript', 'template', 'nav', 'footer', 'header']);
 
-const isHiddenNode = (node) => {
-  if (node.attrs?.some(attribute => attribute.name === 'hidden')) return true;
+const isHiddenNode = (node: any) => {
+  if (node.attrs?.some((attribute: any) => attribute.name === 'hidden')) return true;
   if (getAttr(node, 'aria-hidden').trim().toLowerCase() === 'true') return true;
   const style = getAttr(node, 'style').toLowerCase();
   return /(?:^|;)\s*display\s*:\s*none(?:\s*!important)?\s*(?:;|$)/.test(style)
     || /(?:^|;)\s*visibility\s*:\s*(?:hidden|collapse)(?:\s*!important)?\s*(?:;|$)/.test(style);
 };
 
-const paragraphText = (paragraph) => {
+const paragraphText = (paragraph: any) => {
   const stack = [{ node: paragraph, ignored: false, insideLink: false }];
   let text = '';
   let textOutsideLinks = '';
   let visited = 0;
   while (stack.length && visited < 10_000) {
-    const entry = stack.pop();
+    const entry: any = stack.pop()!;
     const node = entry.node;
     visited += 1;
     const tag = node.tagName || '';
@@ -266,11 +267,11 @@ const paragraphText = (paragraph) => {
   return /[\p{L}\p{N}]/u.test(outside) ? clean : '';
 };
 
-const findBodyParagraphDescription = (document) => {
+const findBodyParagraphDescription = (document: any) => {
   const stack = [{ node: document, ignored: false }];
   let visited = 0;
   while (stack.length && visited < 30_000) {
-    const { node, ignored: inheritedIgnored } = stack.pop();
+    const { node, ignored: inheritedIgnored } = stack.pop()!;
     visited += 1;
     const tag = node.tagName || '';
     const ignored = inheritedIgnored || IGNORED_DESCRIPTION_TAGS.has(tag) || isHiddenNode(node);
@@ -288,19 +289,19 @@ const findBodyParagraphDescription = (document) => {
   return '';
 };
 
-const parseMetadata = (html, finalUrl) => {
+const parseMetadata = (html: any, finalUrl: any) => {
   const document = parseHtml(html, { scriptingEnabled: false });
-  const meta = new Map();
-  const ogImages = [];
-  let currentOgImage = null;
-  const icons = [];
+  const meta = new Map<any, any>();
+  const ogImages: any[] = [];
+  let currentOgImage: any = null;
+  const icons: any[] = [];
   let documentTitle = '';
   let baseHref = '';
-  /** @type {Array<any>} */
-  const stack = [document];
+  
+  const stack: Array<any> = [document];
   let visited = 0;
   while (stack.length && visited < 30_000) {
-    const node = stack.pop();
+    const node: any = stack.pop()!;
     visited += 1;
     if (node.tagName === 'meta') {
       const key = (getAttr(node, 'property') || getAttr(node, 'name') || '').toLowerCase();
@@ -317,11 +318,11 @@ const parseMetadata = (html, finalUrl) => {
     } else if (node.tagName === 'link') {
       const rel = getAttr(node, 'rel').toLowerCase().split(/\s+/);
       const href = getAttr(node, 'href');
-      if (href && rel.some(value => ['icon', 'shortcut', 'apple-touch-icon'].includes(value))) icons.push(href);
+      if (href && rel.some((value: any) => ['icon', 'shortcut', 'apple-touch-icon'].includes(value))) icons.push(href);
     } else if (node.tagName === 'base' && !baseHref) {
       baseHref = getAttr(node, 'href');
     } else if (node.tagName === 'title' && !documentTitle) {
-      documentTitle = (node.childNodes || []).map(child => child.value || '').join(' ');
+      documentTitle = (node.childNodes || []).map((child: any) => child.value || '').join(' ');
     }
     const children = node.childNodes || [];
     for (let index = children.length - 1; index >= 0; index -= 1) stack.push(children[index]);
@@ -342,7 +343,7 @@ const parseMetadata = (html, finalUrl) => {
   const imageSize = selectedOgImage && isValidLinkImageSize({ width: selectedOgImage.width, height: selectedOgImage.height })
     ? { width: selectedOgImage.width, height: selectedOgImage.height }
     : null;
-  const resolveAssetAgainstBase = (value) => {
+  const resolveAssetAgainstBase = (value: any) => {
     if (!value) return '';
     try { return new URL(value, baseUrl).href; } catch { return ''; }
   };
@@ -357,8 +358,8 @@ const parseMetadata = (html, finalUrl) => {
 };
 
 // Metadata assets are returned as URLs only; they are never downloaded by this service.
-const resolveMetadataAssets = async (metadata, finalUrl, deadline) => {
-  const validateAsset = async (value) => {
+const resolveMetadataAssets = async (metadata: any, finalUrl: any, deadline: any) => {
+  const validateAsset = async (value: any) => {
     if (typeof value !== 'string' || value.length < 1 || value.length > MAX_URL_LENGTH) return '';
     try {
       const candidate = parsePublicUrl(new URL(value, finalUrl).href);
@@ -375,12 +376,12 @@ const resolveMetadataAssets = async (metadata, finalUrl, deadline) => {
   };
 };
 
-const PROVIDER_CONFIG = Object.freeze({
+const PROVIDER_CONFIG: Record<string, any> = Object.freeze({
   youtube: Object.freeze({ host: 'www.youtube.com', siteName: 'YouTube' }),
   vimeo: Object.freeze({ host: 'vimeo.com', siteName: 'Vimeo' })
 });
 
-const fetchProviderMedia = async (url, providerMedia, deadline) => {
+const fetchProviderMedia = async (url: any, providerMedia: any, deadline: any) => {
   const config = PROVIDER_CONFIG[providerMedia.provider];
   if (!config) return null;
 
@@ -393,7 +394,7 @@ const fetchProviderMedia = async (url, providerMedia, deadline) => {
     accept: 'application/json',
     contentTypes: ['application/json'],
     maxBytes: MAX_PROVIDER_RESPONSE_BYTES,
-    allowedHosts: new Set([config.host])
+    allowedHosts: new Set<any>([config.host])
   });
   let response;
   try { response = JSON.parse(body); }
@@ -426,14 +427,14 @@ const fetchProviderMedia = async (url, providerMedia, deadline) => {
   };
 };
 
-export const reserveLinkPreviewRequest = (userId) => {
+export const reserveLinkPreviewRequest = (userId: any) => {
   const now = Date.now();
   for (const [key, entry] of previewAttempts) {
-    if (entry.timestamps.every(timestamp => now - timestamp >= PREVIEW_WINDOW_MS)) previewAttempts.delete(key);
+    if (entry.timestamps.every((timestamp: any) => now - timestamp >= PREVIEW_WINDOW_MS)) previewAttempts.delete(key);
   }
   if (previewAttempts.size > 10_000 && !previewAttempts.has(userId)) previewAttempts.delete(previewAttempts.keys().next().value);
   const entry = previewAttempts.get(userId) || { timestamps: [] };
-  entry.timestamps = entry.timestamps.filter(timestamp => now - timestamp < PREVIEW_WINDOW_MS);
+  entry.timestamps = entry.timestamps.filter((timestamp: any) => now - timestamp < PREVIEW_WINDOW_MS);
   if (entry.timestamps.length >= DEFAULT_PREVIEW_LIMIT) return false;
   if (activeTotal >= MAX_GLOBAL_ACTIVE || (activeByUser.get(userId) || 0) >= MAX_USER_ACTIVE) return false;
   entry.timestamps.push(now);
@@ -443,14 +444,14 @@ export const reserveLinkPreviewRequest = (userId) => {
   return true;
 };
 
-export const releaseLinkPreviewRequest = (userId) => {
+export const releaseLinkPreviewRequest = (userId: any) => {
   const active = activeByUser.get(userId) || 0;
   if (active <= 1) activeByUser.delete(userId);
   else activeByUser.set(userId, active - 1);
   activeTotal = Math.max(0, activeTotal - 1);
 };
 
-export const fetchLinkPreview = async (inputUrl) => {
+export const fetchLinkPreview = async (inputUrl: any) => {
   const initialUrl = parsePublicUrl(inputUrl);
   const deadline = Date.now() + TOTAL_DEADLINE_MS;
   const providerMedia = parseLinkMediaUrl(initialUrl.href);
@@ -479,6 +480,6 @@ export const fetchLinkPreview = async (inputUrl) => {
     icon: safeMetadata.icon,
     siteName: safeMetadata.siteName || initialUrl.hostname,
     mediaType: safeMetadata.image ? 'IMAGE' : 'NO_MEDIA',
-    media: null
+    media: null as any
   };
 };

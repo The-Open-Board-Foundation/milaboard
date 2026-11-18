@@ -5,7 +5,9 @@
 // auth expiry check `error.status === 401`.
 
 export class ApiError extends Error {
-  constructor(status, message, code = null) {
+  status: any;
+  code: any;
+  constructor(status: any, message: any, code: any = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
@@ -13,11 +15,7 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * @param {string} path
- * @param {{ method?: string, body?: unknown, signal?: AbortSignal, keepalive?: boolean, cache?: RequestCache, headers?: HeadersInit }} [options]
- */
-const request = async (path, { method = 'GET', body, signal, keepalive = false, cache, headers = {} } = {}) => {
+const request = async (path: string, { method = 'GET', body, signal, keepalive = false, cache, headers = {} }: any = {}) => {
   let response;
   try {
     const requestHeaders = new Headers(headers);
@@ -37,7 +35,7 @@ const request = async (path, { method = 'GET', body, signal, keepalive = false, 
     throw new ApiError(0, 'Cannot reach the server. Please check your connection.');
   }
 
-  const data = await response.json().catch(() => null);
+  const data = await response.json().catch((): any => null);
   if (!response.ok) {
     throw new ApiError(response.status, data?.error || `Request failed (${response.status})`, data?.code || null);
   }
@@ -45,9 +43,9 @@ const request = async (path, { method = 'GET', body, signal, keepalive = false, 
 };
 
 export const api = {
-  get: (path, options) => request(path, options),
-  post: (path, body, options) => request(path, { ...options, method: 'POST', body }),
-  put: (path, body, options) => request(path, { ...options, method: 'PUT', body }),
-  patch: (path, body, options) => request(path, { ...options, method: 'PATCH', body }),
-  delete: (path, body, options) => request(path, { ...options, method: 'DELETE', body })
+  get: (path: any, options?: any) => request(path, options),
+  post: (path: any, body?: any, options?: any) => request(path, { ...options, method: 'POST', body }),
+  put: (path: any, body: any, options?: any) => request(path, { ...options, method: 'PUT', body }),
+  patch: (path: any, body: any, options?: any) => request(path, { ...options, method: 'PATCH', body }),
+  delete: (path: any, body?: any, options?: any) => request(path, { ...options, method: 'DELETE', body })
 };

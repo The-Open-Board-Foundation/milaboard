@@ -4,12 +4,12 @@ import { Eraser, MousePointer2, Pen, Redo2, Undo2 } from 'lucide-react';
 const BRUSH_COLORS = ['#334155', '#bbbec3', '#62dbc8', '#7cd651', '#d58558', '#ffd14d', '#ff8d48', '#ff5757', '#ff6ed4', '#ad6fff', '#4ebafd', '#5882f8'];
 const BRUSH_SIZES = [4, 8, 16, 32];
 
-function DrawingOptionPopover({ id, label, disabled, className = '', children, summary, open, setOpen, popoverClassName = '' }) {
-  const triggerRef = useRef(null);
-  const containerRef = useRef(null);
+function DrawingOptionPopover({ id, label, disabled, className = '', children, summary, open, setOpen, popoverClassName = '' }: any) {
+  const triggerRef = useRef<any>(null);
+  const containerRef = useRef<any>(null);
   useEffect(() => {
     if (!open) return;
-    const onOutsidePointerDown = event => {
+    const onOutsidePointerDown = (event: any) => {
       if (!containerRef.current?.contains(event.target)) setOpen(false);
     };
     document.addEventListener('pointerdown', onOutsidePointerDown, true);
@@ -88,15 +88,15 @@ export default function DrawingToolbar({
   onRedo,
   onDiscard,
   onSave
-}) {
-  const customColorInput = useRef(null);
-  const pendingCustomColor = useRef(null);
+}: any) {
+  const customColorInput = useRef<any>(null);
+  const pendingCustomColor = useRef<any>(null);
   const commitCustomColor = useCallback(() => {
     const color = pendingCustomColor.current;
     if (!color) return;
     pendingCustomColor.current = null;
-    setBrushSettings(current => ({ ...current, color, previousColor: current.color }), 'color');
-    setDrawingMode(current => current ? { ...current, customColorPreview: null } : current);
+    setBrushSettings((current: any) => ({ ...current, color, previousColor: current.color }), 'color');
+    setDrawingMode((current: any) => current ? { ...current, customColorPreview: null } : current);
   }, [setBrushSettings, setDrawingMode]);
   useEffect(() => {
     for (const type of ['pointerdown', 'mousedown', 'keydown']) document.addEventListener(type, commitCustomColor, true);
@@ -119,7 +119,7 @@ export default function DrawingToolbar({
         onInput={event => {
           const color = event.currentTarget.value;
           pendingCustomColor.current = color;
-          setDrawingMode(current => current ? { ...current, customColorPreview: color } : current);
+          setDrawingMode((current: any) => current ? { ...current, customColorPreview: color } : current);
         }}
         onChange={() => {}}
         onBlur={commitCustomColor}
@@ -142,7 +142,7 @@ export default function DrawingToolbar({
         label="Brush color"
         popoverClassName="mila-drawing-color-popup"
         open={drawingMode.popup === 'color' && !optionsDisabled}
-        setOpen={open => setDrawingMode(current => current ? { ...current, popup: open ? 'color' : null } : current)}
+        setOpen={(open: any) => setDrawingMode((current: any) => current ? { ...current, popup: open ? 'color' : null } : current)}
         disabled={optionsDisabled}
         className="mila-drawing-toolbar-option"
         summary={<span className="mila-drawing-toolbar-color border border-menu-border" style={{ backgroundColor: getAdaptiveColor(drawingMode.customColorPreview || brushSettings.color) }} />}
@@ -156,8 +156,8 @@ export default function DrawingToolbar({
               aria-pressed={brushSettings.color === color}
               disabled={optionsDisabled}
               onClick={() => {
-                setBrushSettings((current) => ({ ...current, color, previousColor: current.color }), 'color');
-                if (drawingMode.tool === 'select') setDrawingMode(current => current ? { ...current, popup: null } : current);
+                setBrushSettings((current: any) => ({ ...current, color, previousColor: current.color }), 'color');
+                if (drawingMode.tool === 'select') setDrawingMode((current: any) => current ? { ...current, popup: null } : current);
               }}
               className="mila-drawing-color-swatch"
               style={{ backgroundColor: getAdaptiveColor(color) }}
@@ -167,7 +167,7 @@ export default function DrawingToolbar({
         {suggestedColors.length > 0 && <>
           <div className="mila-drawing-color-divider" />
           <div className="mila-drawing-color-options" role="group" aria-label="Suggested colors">
-            {suggestedColors.map(color => <button
+            {suggestedColors.map((color: any) => <button
               key={color}
               type="button"
               aria-label={`Brush color ${color}`}
@@ -176,8 +176,8 @@ export default function DrawingToolbar({
               className="mila-drawing-color-swatch"
               style={{ backgroundColor: getAdaptiveColor(color) }}
               onClick={() => {
-                setBrushSettings(current => ({ ...current, color, previousColor: current.color }), 'color');
-                if (drawingMode.tool === 'select') setDrawingMode(current => current ? { ...current, popup: null } : current);
+                setBrushSettings((current: any) => ({ ...current, color, previousColor: current.color }), 'color');
+                if (drawingMode.tool === 'select') setDrawingMode((current: any) => current ? { ...current, popup: null } : current);
               }}
             />)}
           </div>
@@ -185,7 +185,7 @@ export default function DrawingToolbar({
         <button type="button" className="mila-drawing-custom-color" disabled={optionsDisabled} onClick={() => {
           customColorInput.current?.focus();
           customColorInput.current?.click();
-          setDrawingMode(current => current ? { ...current, popup: null } : current);
+          setDrawingMode((current: any) => current ? { ...current, popup: null } : current);
         }}>
           <span className="whitespace-nowrap">Custom color…</span>
         </button>
@@ -196,7 +196,7 @@ export default function DrawingToolbar({
         label="Brush size"
         popoverClassName="mila-drawing-weight-popup"
         open={drawingMode.popup === 'size' && !weightDisabled}
-        setOpen={open => setDrawingMode(current => current ? { ...current, popup: open ? 'size' : null } : current)}
+        setOpen={(open: any) => setDrawingMode((current: any) => current ? { ...current, popup: open ? 'size' : null } : current)}
         disabled={weightDisabled}
         className="mila-drawing-toolbar-option"
         summary={<span className="rounded-full" style={{ width: Math.min(brushSettings.size, 16), height: Math.min(brushSettings.size, 16), backgroundColor: getAdaptiveColor(brushSettings.color) }} />}
@@ -211,8 +211,8 @@ export default function DrawingToolbar({
               aria-pressed={brushSettings.size === size}
               disabled={weightDisabled}
               onClick={() => {
-                setBrushSettings((current) => ({ ...current, size }), 'size');
-                setDrawingMode(current => current ? { ...current, popup: null } : current);
+                setBrushSettings((current: any) => ({ ...current, size }), 'size');
+                setDrawingMode((current: any) => current ? { ...current, popup: null } : current);
               }}
               className="mila-drawing-toolbar-icon"
             >

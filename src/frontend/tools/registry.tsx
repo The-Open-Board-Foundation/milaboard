@@ -27,7 +27,7 @@ import { DEFAULT_TOOLBAR_VISIBLE_ITEMS } from '../../shared/domain/settings';
 // separately below.
 // ────────────────────────────────────────────────────────────────────────────
 
-const editOnCreateTypes = new Set(['board', 'note', 'link', 'todo', 'column', 'comment', 'table']);
+const editOnCreateTypes = new Set<any>(['board', 'note', 'link', 'todo', 'column', 'comment', 'table']);
 
 export const tools = [
   new BoardNodeTool(),
@@ -41,7 +41,7 @@ export const tools = [
   new DrawTool(),
   new FileTool(),
   new DocumentTool()
-].map((tool) => {
+].map((tool: any) => {
   tool.editOnCreate = editOnCreateTypes.has(tool.type);
   return tool;
 });
@@ -50,17 +50,17 @@ export const tools = [
 // via canvas drag) and shortcuts (created via the board node context menu).
 // Neither gets a sidebar tile, a drag ghost, or a "New X" context-menu entry.
 export const toolRegistry = {
-  ...Object.fromEntries(tools.map((tool) => [tool.type, tool])),
+  ...Object.fromEntries(tools.map((tool: any) => [tool.type, tool])),
   'arrow': new ArrowTool(),
   'shortcut': new ShortcutTool()
 };
 
-export const isToolbarItemVisible = (visibleItems, type) => Array.isArray(visibleItems)
+export const isToolbarItemVisible = (visibleItems: any, type: any) => Array.isArray(visibleItems)
   && visibleItems.includes(type);
 
 // Resolve toolbar aliases to a concrete registered item and its initial data.
 // Heading is a note with a heading block. Audio and Video are link variants.
-export const resolveDropSpec = (type) => type === 'heading'
+export const resolveDropSpec = (type: any) => type === 'heading'
   ? {
     type: 'note',
     dataOverrides: {
@@ -69,11 +69,11 @@ export const resolveDropSpec = (type) => type === 'heading'
     }
   }
   : type === 'audio' || type === 'video'
-    ? { type: 'link', dataOverrides: { linkType: type, url: null, width: 338, widthGU: 34, height: 68, minHeight: 58 } }
+    ? { type: 'link', dataOverrides: { linkType: type, url: null as any, width: 338, widthGU: 34, height: 68, minHeight: 58 } }
     : ({ type, dataOverrides: {} });
 
-const unsortedToolbarDropTypes = new Set(['note', 'link', 'todo', 'board', 'column', 'comment', 'table', 'document', 'heading', 'color', 'audio', 'video']);
-export const isSupportedUnsortedToolbarDrop = (type) => unsortedToolbarDropTypes.has(type)
+const unsortedToolbarDropTypes = new Set<any>(['note', 'link', 'todo', 'board', 'column', 'comment', 'table', 'document', 'heading', 'color', 'audio', 'video']);
+export const isSupportedUnsortedToolbarDrop = (type: any) => unsortedToolbarDropTypes.has(type)
   && Boolean(toolRegistry[resolveDropSpec(type).type]);
 
 // Sidebar toolbar layout. `action` entries trigger app behavior instead of
@@ -106,7 +106,7 @@ export const moreToolbarItems = [
   { type: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-[#8b8b8b]', available: true, draggable: true }
 ];
 
-export const isAvailableToolbarItem = (id) => {
+export const isAvailableToolbarItem = (id: any) => {
   const sidebarItem = sidebarToolbarItems.find((item) => item.type === id);
   if (sidebarItem) return sidebarItem.available !== false && (sidebarItem.draggable || Boolean(sidebarItem.action));
   const moreItem = moreToolbarItems.find((item) => (item.id || item.type) === id);
@@ -139,21 +139,21 @@ const responsiveToolbarDefinitions = [
   { id: 'draw', source: mainByType.draw, height: 'square', priority: 2, behavior: 'hide', action: true }
 ];
 
-const toolbarSizeMetrics = {
+const toolbarSizeMetrics: Record<string, any> = {
   small: { short: 35, square: 43, more: 14, divider: 1, padding: 13, trash: 40 },
   medium: { short: 38, square: 48, more: 16, divider: 1, padding: 18, trash: 45 },
   large: { short: 38, square: 48, more: 16, divider: 1, padding: 18, trash: 50 }
 };
 
 /** Return the native-order main and More lists for the current toolbar height. */
-/** @returns {{ mainItems: any[], moreItems: any[] }} */
-export function getResponsiveToolbarLayout(toolbarSize, visibleHeight, visibleItems) {
+
+export function getResponsiveToolbarLayout(toolbarSize: any, visibleHeight: any, visibleItems: any): { mainItems: any[], moreItems: any[] } {
   const metrics = toolbarSizeMetrics[toolbarSize] || toolbarSizeMetrics.large;
-  const selected = new Set(Array.isArray(visibleItems) ? visibleItems : defaultToolbarVisibleItems);
-  /** @type {any[]} */
-  const entries = responsiveToolbarDefinitions.flatMap((definition, index) => {
-    /** @type {any} */
-    const item = definition.source;
+  const selected = new Set<any>(Array.isArray(visibleItems) ? visibleItems : defaultToolbarVisibleItems);
+  
+  const entries: any[] = responsiveToolbarDefinitions.flatMap((definition, index) => {
+    
+    const item: any = definition.source;
     if (!item) return [];
     if (definition.action && !selected.has(definition.id)) return [];
     const preferred = selected.has(definition.id);
@@ -168,7 +168,7 @@ export function getResponsiveToolbarLayout(toolbarSize, visibleHeight, visibleIt
 
   const initiallyCollapsed = entries.filter(item => item.collapsePriority >= 10000 && item.collapseBehavior === 'collapse');
   let main = entries.filter(item => item.collapsePriority < 10000);
-  let collapsed = [...initiallyCollapsed];
+  const collapsed = [...initiallyCollapsed];
   const collapsible = entries.filter(item => item.collapsePriority > 0)
     .sort((a, b) => b.collapsePriority - a.collapsePriority || b.canonicalIndex - a.canonicalIndex);
   const getRendered = () => {

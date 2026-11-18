@@ -1,7 +1,6 @@
 import { forwardRef } from 'react';
 
-/** @type {import('react').ForwardRefRenderFunction<HTMLDivElement, import('react').HTMLAttributes<HTMLDivElement> & { className?: string; style?: import('react').CSSProperties; children?: import('react').ReactNode }>} */
-const renderContextMenuSurface = ({ children, className = '', style = {}, ...props }, ref) => (
+const renderContextMenuSurface = ({ children, className = '', style = {}, ...props }: React.HTMLAttributes<HTMLDivElement>, ref: React.Ref<HTMLDivElement>) => (
   <div
     ref={ref}
     role="menu"

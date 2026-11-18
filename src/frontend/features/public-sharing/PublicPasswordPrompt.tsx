@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
-export default function PublicPasswordPrompt({ busy = false, message = '', onSubmit }) {
-  const inputRef = useRef(null);
+export default function PublicPasswordPrompt({ busy = false, message = '', onSubmit }: any) {
+  const inputRef = useRef<any>(null);
 
   useEffect(() => {
     if (busy || !message) return undefined;
@@ -9,9 +9,9 @@ export default function PublicPasswordPrompt({ busy = false, message = '', onSub
     return () => cancelAnimationFrame(frame);
   }, [busy, message]);
 
-  const submit = event => {
+  const submit = (event: any) => {
     event.preventDefault();
-    const input = inputRef.current;
+    const input: any = inputRef.current;
     if (!input || !input.value) {
       input?.focus();
       return;

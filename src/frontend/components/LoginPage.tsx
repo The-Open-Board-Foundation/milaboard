@@ -5,20 +5,20 @@ import { hasAuthDestinationInPath } from '../lib/routes';
 import { authFromPayload } from '../lib/authPayload';
 import { getAuthReturnTo, getSafeAuthReturnTo } from '../lib/authNavigation';
 
-const modeFromPath = (pathname, registrationAllowed) =>
+const modeFromPath = (pathname: any, registrationAllowed: any) =>
   registrationAllowed && (pathname === '/register' || pathname === '/register/') ? 'register' : 'login';
 
-const googleCallbackErrorMessage = code => ({
+const googleCallbackErrorMessage = (code: any) => (({
   account_exists: 'An account with this email already exists. Log in with your password, then link Google in account settings.',
   link_conflict: 'This Google account is already linked to another Milaboard account.'
-}[code] || 'Google sign-in could not be completed. Please try again.');
+} as any)[code] || 'Google sign-in could not be completed. Please try again.');
 
-const appleCallbackErrorMessage = code => ({
+const appleCallbackErrorMessage = (code: any) => (({
   account_exists: 'An account with this email already exists. Log in with your password, then link Apple in account settings.',
   link_conflict: 'This Apple account is already linked to another Milaboard account.'
-}[code] || 'Apple sign-in could not be completed. Please try again.');
+} as any)[code] || 'Apple sign-in could not be completed. Please try again.');
 
-export default function LoginPage({ onLogin, registrationAllowed = false, googleLoginEnabled = false, appleLoginEnabled = false }) {
+export default function LoginPage({ onLogin, registrationAllowed = false, googleLoginEnabled = false, appleLoginEnabled = false }: any) {
   const [mode, setMode] = useState(() => modeFromPath(window.location.pathname, registrationAllowed));
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -59,7 +59,7 @@ export default function LoginPage({ onLogin, registrationAllowed = false, google
     return () => window.removeEventListener('popstate', onPopState);
   }, [registrationAllowed]);
 
-  const switchMode = (next) => {
+  const switchMode = (next: any) => {
     if (next === 'register' && !registrationAllowed) return;
     setMode(next);
     setError('');
@@ -71,12 +71,12 @@ export default function LoginPage({ onLogin, registrationAllowed = false, google
     }
   };
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = async (event: any) => {
     event.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const payload = { email: email.trim(), password };
+      const payload: any = { email: email.trim(), password };
       if (mode === 'register') {
         payload.firstName = firstName.trim();
         payload.lastName = lastName.trim();
@@ -88,7 +88,7 @@ export default function LoginPage({ onLogin, registrationAllowed = false, google
         return;
       }
       onLogin(authFromPayload(data));
-    } catch (err) {
+    } catch (err: any) {
       setError(err.message || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);

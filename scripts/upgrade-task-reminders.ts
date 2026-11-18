@@ -14,12 +14,12 @@ const args = process.argv.slice(2);
 const apply = args[0] === '--apply';
 const path = apply ? args[1] : args[0];
 if (!path?.startsWith('/') || args.length !== (apply ? 2 : 1) || SCHEMA_VERSION < TARGET_VERSION) {
-  console.error('Usage: bun scripts/upgrade-task-reminders.js [--apply] /absolute/path/to/milaboard.sqlite');
+  console.error('Usage: bun scripts/upgrade-task-reminders.ts [--apply] /absolute/path/to/milaboard.sqlite');
   process.exit(2);
 }
 
 const db = new Database(path, { readonly: !apply, readwrite: apply, create: false });
-const fail = message => { throw new Error(message); };
+const fail = (message: any) => { throw new Error(message); };
 const verifySource = () => {
   if (db.query('PRAGMA user_version').get()?.user_version !== SOURCE_VERSION) fail('Expected database schema 22.');
   if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_reminder_notifications'").get()) {
@@ -46,7 +46,7 @@ try {
       verifyIntegrity();
       db.exec('COMMIT;');
       console.log('Upgraded schema 22 to 23. The task-reminder notification table starts empty.');
-    } catch (error) {
+    } catch (error: any) {
       db.exec('ROLLBACK;');
       throw error;
     }

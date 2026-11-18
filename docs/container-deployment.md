@@ -34,6 +34,26 @@ reach, such as the server's private network address. Keep firewall rules
 limited to the proxy. Do not publish the Bun port directly to the public
 internet.
 
+## Network rules
+
+Compose puts the app on a bridge named `milaboard0`. Docker publishes the port
+through the forward path, so the host input rules do not cover it.
+`deploy/milaboard-egress.nft` adds two restrictions: the container cannot start
+new outbound connections, and only the reverse proxy and the host can connect
+to it. This includes DNS, so features that need outbound access, such as email
+and sign-in with Google or Apple, do not work until a reviewed exception is
+added. Install the rules with `deploy/milaboard-egress.service`:
+
+```sh
+sudo mkdir -p /etc/milaboard
+sudo cp deploy/milaboard-egress.nft deploy/milaboard-input.nft /etc/milaboard/
+sudo cp deploy/milaboard-egress.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now milaboard-egress
+```
+
+Update the addresses in both `.nft` files to match your proxy and host.
+
 ## Backup
 
 Run this command from the repository directory:
@@ -459,7 +479,7 @@ The disposable schema-32 fixture came from the current schema-33 app. It held a
 synthetic owner, a Board, an active public link, and one uploaded 60-byte file.
 With the app stopped, the feedback column was removed and `user_version` was
 set to 32. SQLite reported `integrity_check=ok`, and the current
-`upgrade-published-feedback.js` dry-run reported that schema 32 and its
+`upgrade-published-feedback.ts` dry-run reported that schema 32 and its
 integrity checks passed. The exact
 `container-upgrade-published-feedback.sh` wrapper then made its locked backup,
 applied the migration, recreated the app, and reported it healthy. The
@@ -547,7 +567,7 @@ Schema 34 adds an account-bound receipt for explicit Trash purge requests that
 include an intent ID. The receipt is stored in the same SQLite transaction as
 the purge. It has no Board foreign key, so a receipt remains after a purged
 Board is removed. The schema-33 migration was checked with a disposable
-schema-33 database. Its dry run passed, and `upgrade-trash-purge-intents.js
+schema-33 database. Its dry run passed, and `upgrade-trash-purge-intents.ts
 --apply` upgraded it to schema 34. The schema-34 validator and SQLite integrity
 check passed.
 

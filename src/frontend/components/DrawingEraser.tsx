@@ -1,24 +1,24 @@
 import { useRef, useState } from 'react';
 import DrawingStroke from './DrawingStroke';
 
-export default function DrawingEraser({ mode, onErase, transform, adapt }) {
-  const pointerId = useRef(null);
-  const erasedIds = useRef(new Set());
+export default function DrawingEraser({ mode, onErase, transform, adapt }: any) {
+  const pointerId = useRef<any>(null);
+  const erasedIds = useRef(new Set<any>());
   const [hoveredId, setHoveredId] = useState(null);
-  const hit = event => {
+  const hit = (event: any) => {
     const node = document.elementsFromPoint(event.clientX, event.clientY)
       .find(element => element.closest('[data-eraser-stroke-id]'));
     const id = node?.closest('[data-eraser-stroke-id]')?.getAttribute('data-eraser-stroke-id');
-    return mode.strokes.find(stroke => stroke.id === id);
+    return mode.strokes.find((stroke: any) => stroke.id === id);
   };
-  const erase = event => {
+  const erase = (event: any) => {
     setHoveredId(null);
     const stroke = hit(event);
     if (!stroke || erasedIds.current.has(stroke.id)) return;
     erasedIds.current.add(stroke.id);
     onErase([stroke]);
   };
-  const finish = event => {
+  const finish = (event: any) => {
     if (pointerId.current !== null && pointerId.current !== event.pointerId) return;
     event.stopPropagation();
     pointerId.current = null;
@@ -51,7 +51,7 @@ export default function DrawingEraser({ mode, onErase, transform, adapt }) {
       onPointerLeave={() => setHoveredId(null)}
     >
       <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.scale})`}>
-        {mode.strokes.map(stroke => <g key={stroke.id}>
+        {mode.strokes.map((stroke: any) => <g key={stroke.id}>
           <g data-eraser-stroke-id={stroke.id}>
             <DrawingStroke stroke={stroke} color={adapt(stroke.color || '#334155')} className={stroke.thinning ? 'mila-drawing-eraser-ink' : 'mila-drawing-eraser-fixed'} />
           </g>

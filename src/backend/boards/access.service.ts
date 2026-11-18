@@ -12,7 +12,7 @@ import { projectSyncedNoteItems } from './synced-notes.repository';
 
 // Return the strongest grant on a board or one of its parents. All board
 // references use canonical IDs.
-export const getBoardAccess = (userId, boardId) => {
+export const getBoardAccess = (userId: any, boardId: any) => {
   const board = db.query('SELECT * FROM boards_v2 WHERE id = ?').get(boardId);
   if (!board) return null;
   if (board.kind !== 'board' && board.owner_user_id !== userId) return null;
@@ -20,8 +20,8 @@ export const getBoardAccess = (userId, boardId) => {
   let current = board;
   let role = isOwner ? 'owner' : null;
   let trashed = false;
-  const rank = { viewer: 1, editor: 2, owner: 3 };
-  const visited = new Set();
+  const rank: Record<string, any> = { viewer: 1, editor: 2, owner: 3 };
+  const visited = new Set<any>();
   while (current) {
     if (visited.has(current.id) || current.owner_user_id !== board.owner_user_id) return null;
     visited.add(current.id);
@@ -36,7 +36,7 @@ export const getBoardAccess = (userId, boardId) => {
     containerMode: containerMode(board), readOnly: trashed || isColumnContainer(board) } : null;
 };
 
-export const resolveBoardForUser = (userId, requestedId) => {
+export const resolveBoardForUser = (userId: any, requestedId: any) => {
   const board = requestedId === 'home'
     ? db.query('SELECT id FROM boards_v2 WHERE owner_user_id = ? AND kind = ?').get(userId, requestedId)
     : db.query('SELECT id FROM boards_v2 WHERE id = ?').get(requestedId);
@@ -44,12 +44,12 @@ export const resolveBoardForUser = (userId, requestedId) => {
 };
 
 /** List active board participants for task assignment without exposing emails. */
-export const listBoardAssignees = (requestingUserId, boardId) => {
+export const listBoardAssignees = (requestingUserId: any, boardId: any) => {
   const requestedAccess = getBoardAccess(requestingUserId, boardId);
   if (!requestedAccess || requestedAccess.trashed) return null;
-  const boardIds = [];
+  const boardIds: any[] = [];
   let board = db.query('SELECT id, parent_board_id AS parentBoardId FROM boards_v2 WHERE id = ?').get(requestedAccess.boardId);
-  const visited = new Set();
+  const visited = new Set<any>();
   while (board && !visited.has(board.id)) {
     visited.add(board.id);
     boardIds.push(board.id);
@@ -59,10 +59,10 @@ export const listBoardAssignees = (requestingUserId, boardId) => {
   }
   if (!boardIds.length) return null;
   const placeholders = boardIds.map(() => '?').join(',');
-  const candidates = new Set([requestedAccess.ownerId]);
+  const candidates = new Set<any>([requestedAccess.ownerId]);
   for (const row of db.query(`SELECT DISTINCT user_id AS userId FROM board_members
     WHERE revoked_at IS NULL AND board_id IN (${placeholders})`).all(...boardIds)) candidates.add(row.userId);
-  const roster = [];
+  const roster: any[] = [];
   for (const userId of candidates) {
     const access = getBoardAccess(userId, requestedAccess.boardId);
     if (!access || access.ownerId !== requestedAccess.ownerId || access.trashed) continue;
@@ -76,12 +76,12 @@ export const listBoardAssignees = (requestingUserId, boardId) => {
 };
 
 /** List people who reach a board only through active grants on its ancestors. */
-export const listInheritedBoardMembers = (requestingUserId, boardId) => {
+export const listInheritedBoardMembers = (requestingUserId: any, boardId: any) => {
   const access = getBoardAccess(requestingUserId, boardId);
   if (!access || access.role !== 'owner' || access.trashed) return null;
 
-  const lineage = [];
-  const visited = new Set();
+  const lineage: any[] = [];
+  const visited = new Set<any>();
   let current = db.query(`SELECT id, title, kind, owner_user_id AS ownerId, parent_board_id AS parentBoardId,
     container_mode AS containerMode, trashed_at AS trashedAt FROM boards_v2 WHERE id = ?`).get(access.boardId);
   while (current) {
@@ -96,7 +96,7 @@ export const listInheritedBoardMembers = (requestingUserId, boardId) => {
 
   const ancestors = lineage.slice(1).filter(board => board.kind === 'board');
   if (!ancestors.length) return [];
-  const candidates = new Set();
+  const candidates = new Set<any>();
   for (const ancestor of ancestors) {
     for (const row of db.query(`SELECT DISTINCT user_id AS userId FROM board_members
       WHERE board_id = ? AND revoked_at IS NULL`).all(ancestor.id)) {
@@ -104,7 +104,7 @@ export const listInheritedBoardMembers = (requestingUserId, boardId) => {
     }
   }
 
-  const inheritedMembers = [];
+  const inheritedMembers: any[] = [];
   for (const userId of candidates) {
     if (userId === access.ownerId) continue;
     const directGrant = db.query(`SELECT 1 FROM board_members
@@ -114,7 +114,7 @@ export const listInheritedBoardMembers = (requestingUserId, boardId) => {
     if (!memberAccess || memberAccess.ownerId !== access.ownerId || memberAccess.trashed) continue;
     const user = db.query(`SELECT email, first_name AS firstName, last_name AS lastName FROM users WHERE id = ?`).get(userId);
     if (!user) continue;
-    const inheritedFrom = [];
+    const inheritedFrom: any[] = [];
     for (const ancestor of ancestors) {
       const grant = db.query(`SELECT role FROM board_members
         WHERE board_id = ? AND user_id = ? AND revoked_at IS NULL`).get(ancestor.id, userId);
@@ -140,36 +140,36 @@ export const listInheritedBoardMembers = (requestingUserId, boardId) => {
   return inheritedMembers;
 };
 
-export const listSharedBoards = (userId) => db.query(`
+export const listSharedBoards = (userId: any) => db.query(`
   SELECT DISTINCT b.id, b.title, m.role
   FROM boards_v2 b JOIN board_members m ON m.board_id = b.id
   WHERE m.user_id = ? AND m.revoked_at IS NULL AND b.container_mode = 'board'
   ORDER BY b.updated_at DESC, b.id
 `).all(userId).map(board => ({ ...board, title: getBoardTitle(board.title) }));
 
-const parse = (value) => { try { return JSON.parse(value); } catch { return {}; } };
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const parse = (value: any) => { try { return JSON.parse(value); } catch { return {}; } };
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const MAX_SHARED_BREADCRUMB_DEPTH = 300;
-const hasAccess = (userId, targetId, accessCache) => {
+const hasAccess = (userId: any, targetId: any, accessCache: any) => {
   if (typeof targetId !== 'string' || !targetId) return false;
   if (!accessCache.has(targetId)) accessCache.set(targetId, getBoardAccess(userId, targetId));
   return Boolean(accessCache.get(targetId));
 };
-const sanitizeShortcut = (userId, item, accessCache) => {
+const sanitizeShortcut = (userId: any, item: any, accessCache: any) => {
   const next = { ...item, data: isObject(item.data) ? { ...item.data } : {} };
   if (next.type === 'shortcut' && !hasAccess(userId, next.data.targetBoardId, accessCache)) delete next.data.targetBoardId;
   return next;
 };
-const sanitizeItem = (userId, item, accessCache) => {
+const sanitizeItem = (userId: any, item: any, accessCache: any) => {
   const clean = sanitizeShortcut(userId, item, accessCache);
   if (clean.type === 'column') {
-    clean.data.cards = (Array.isArray(clean.data.cards) ? clean.data.cards : []).map((card) =>
+    clean.data.cards = (Array.isArray(clean.data.cards) ? clean.data.cards : []).map((card: any) =>
       isObject(card) ? sanitizeShortcut(userId, card, accessCache) : card);
   }
   return clean;
 };
 
-const breadcrumbForBoard = (board, ownerId, canReadPlacement = false) => {
+const breadcrumbForBoard = (board: any, ownerId: any, canReadPlacement = false) => {
   if (board.kind === 'home') return { id: board.id, title: 'Home', color: null, icon: 'home' };
   const column = isColumnContainer(board);
   if (!canReadPlacement) {
@@ -190,7 +190,7 @@ const breadcrumbForBoard = (board, ownerId, canReadPlacement = false) => {
   };
 };
 
-const getSharedBoardBreadcrumbState = (userId, boardId, accessCache = new Map()) => {
+const getSharedBoardBreadcrumbState = (userId: any, boardId: any, accessCache = new Map<any, any>()) => {
   const current = db.query(`SELECT id, parent_board_id, owner_user_id, kind, title, container_mode, trashed_at
     FROM boards_v2 WHERE id = ?`).get(boardId);
   if (!current) return { breadcrumbs: [], breadcrumbDetached: true };
@@ -202,8 +202,8 @@ const getSharedBoardBreadcrumbState = (userId, boardId, accessCache = new Map())
     return { breadcrumbs: [currentCrumb], breadcrumbDetached: true };
   }
 
-  const chain = [];
-  const visited = new Set();
+  const chain: any[] = [];
+  const visited = new Set<any>();
   let row = current;
   while (row) {
     if (visited.has(row.id) || chain.length >= MAX_SHARED_BREADCRUMB_DEPTH) {
@@ -220,14 +220,14 @@ const getSharedBoardBreadcrumbState = (userId, boardId, accessCache = new Map())
     if (!row) return { breadcrumbs: [currentCrumb], breadcrumbDetached: true };
   }
 
-  const readable = [];
+  const readable: any[] = [];
   for (const [index, ancestor] of chain.entries()) {
     const ancestorAccess = index === 0 ? currentAccess : getBoardAccess(userId, ancestor.id);
     if (!ancestorAccess || ancestorAccess.ownerId !== current.owner_user_id || ancestorAccess.trashed) break;
     readable.push(ancestor);
   }
 
-  const readableById = new Set(readable.map(ancestor => ancestor.id));
+  const readableById = new Set<any>(readable.map(ancestor => ancestor.id));
   const breadcrumbs = readable.reverse()
     .filter((ancestor, index, list) => index === list.length - 1 || !isColumnContainer(ancestor))
     .map(ancestor => {
@@ -248,9 +248,9 @@ const getSharedBoardBreadcrumbState = (userId, boardId, accessCache = new Map())
 // Recheck access on stored mutation responses without replacing their
 // acknowledged revisions or item content. A retry can occur after a grant is
 // revoked, so previously visible shortcut targets must be redacted again.
-export const sanitizeSharedPayload = (userId, payload, accessCache = new Map()) => {
+export const sanitizeSharedPayload = (userId: any, payload: any, accessCache = new Map<any, any>()) => {
   const items = Array.isArray(payload?.items)
-    ? payload.items.map((item) => isObject(item) ? sanitizeItem(userId, item, accessCache) : item)
+    ? payload.items.map((item: any) => isObject(item) ? sanitizeItem(userId, item, accessCache) : item)
     : payload?.items;
   const visibleAttachments = collectFileAttachmentIds(items);
   return {
@@ -260,13 +260,13 @@ export const sanitizeSharedPayload = (userId, payload, accessCache = new Map()) 
       : {}),
     items,
     childCounts: isObject(payload?.childCounts)
-      ? Object.fromEntries(Object.entries(payload.childCounts).filter(([id]) => hasAccess(userId, id, accessCache)))
+      ? Object.fromEntries(Object.entries<any>(payload.childCounts).filter(([id]) => hasAccess(userId, id, accessCache)))
       : payload?.childCounts,
     childRevisions: isObject(payload?.childRevisions)
-      ? Object.fromEntries(Object.entries(payload.childRevisions).filter(([id]) => hasAccess(userId, id, accessCache)))
+      ? Object.fromEntries(Object.entries<any>(payload.childRevisions).filter(([id]) => hasAccess(userId, id, accessCache)))
       : payload?.childRevisions,
     attachments: isObject(payload?.attachments)
-      ? Object.fromEntries(Object.entries(payload.attachments).filter(([id]) => visibleAttachments.has(id)))
+      ? Object.fromEntries(Object.entries<any>(payload.attachments).filter(([id]) => visibleAttachments.has(id)))
       : payload?.attachments
   };
 };
@@ -276,10 +276,10 @@ export const sanitizeSharedPayload = (userId, payload, accessCache = new Map()) 
 export const getSharedBoardPayload = db.transaction((userId, access) => {
   const board = db.query('SELECT id, title, kind, container_mode, background_json, default_color_palette_json, revision, history_floor, created_at FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(access.boardId, access.ownerId);
   if (!board) return null;
-  const accessCache = new Map([[access.boardId, access]]);
+  const accessCache = new Map<any, any>([[access.boardId, access]]);
   const rawItems = db.query('SELECT id, type, x, y, section, data, revision FROM board_items_v2 WHERE board_id = ? ORDER BY position').all(access.boardId)
     .map((row) => ({ ...row, data: parse(row.data) }));
-  const items = projectSyncedNoteItems(rawItems).map((item) => sanitizeItem(userId, item, accessCache));
+  const items = projectSyncedNoteItems(rawItems).map((item: any) => sanitizeItem(userId, item, accessCache));
   const attachments = getBoardAttachmentMetadata(db, access.boardId, collectFileItemIds(items));
   const accessibleIds = collectBoardReferenceIds(items).filter((id) => hasAccess(userId, id, accessCache));
   const references = getBoardReferenceMetadata(db, accessibleIds, access.ownerId);
@@ -287,4 +287,4 @@ export const getSharedBoardPayload = db.transaction((userId, access) => {
   return sanitizeSharedPayload(userId, { boardId: access.boardId, createdAt: board.created_at, kind: board.kind, containerMode: containerMode(board), background: parseBoardBackground(board.background_json), defaultColorPalette: getEffectiveBoardColorPalette(board.default_color_palette_json, board.created_at), revision: board.revision, historyFloor: board.history_floor, operationEpoch, ...references, items, attachments, accessRole: access.role, sharedBoardId: access.boardId, ownerUserId: access.ownerId, trashed: Boolean(access.trashed), readOnly: Boolean(access.readOnly) }, accessCache);
 });
 
-export const isShareable = (board) => board && board.kind === 'board' && !isColumnContainer(board);
+export const isShareable = (board: any) => board && board.kind === 'board' && !isColumnContainer(board);

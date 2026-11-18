@@ -1,7 +1,7 @@
 export const TRASH_DRAG_TYPE = 'application/x-milaboard-trash';
 
-const gestures = new Map();
-const sessions = new Set();
+const gestures = new Map<any, any>();
+const sessions = new Set<any>();
 
 const makeToken = () => globalThis.crypto?.randomUUID?.() || null;
 
@@ -11,12 +11,12 @@ export function createTrashDragSession() {
   return token;
 }
 
-export function rotateTrashDragSession(token) {
+export function rotateTrashDragSession(token: any) {
   closeTrashDragSession(token);
   return createTrashDragSession();
 }
 
-export function closeTrashDragSession(token) {
+export function closeTrashDragSession(token: any) {
   if (typeof token !== 'string') return;
   sessions.delete(token);
   for (const [gestureToken, gesture] of gestures) {
@@ -24,11 +24,11 @@ export function closeTrashDragSession(token) {
   }
 }
 
-export function isTrashDragSessionActive(token) {
+export function isTrashDragSessionActive(token: any) {
   return typeof token === 'string' && sessions.has(token);
 }
 
-export function createTrashDragGesture({ entryId, scopeKey, sessionToken, targetBoardKey, targetStableBoardId, targetNamespace, actorIdentity, grabOffsetX, grabOffsetY }) {
+export function createTrashDragGesture({ entryId, scopeKey, sessionToken, targetBoardKey, targetStableBoardId, targetNamespace, actorIdentity, grabOffsetX, grabOffsetY }: any) {
   const token = makeToken();
   if (!token || !isTrashDragSessionActive(sessionToken)) return null;
   gestures.set(token, {
@@ -38,13 +38,13 @@ export function createTrashDragGesture({ entryId, scopeKey, sessionToken, target
   return token;
 }
 
-export function takeTrashDragGesture(token) {
+export function takeTrashDragGesture(token: any) {
   if (typeof token !== 'string') return null;
   const gesture = gestures.get(token) || null;
   gestures.delete(token);
   return gesture;
 }
 
-export function clearTrashDragGesture(token) {
+export function clearTrashDragGesture(token: any) {
   if (typeof token === 'string') gestures.delete(token);
 }

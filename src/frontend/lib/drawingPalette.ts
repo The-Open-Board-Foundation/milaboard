@@ -139,7 +139,7 @@ const PALETTES = [
   ]
 ].map(palette => Object.freeze(palette));
 
-export function getDrawingPalette(createdAt, savedPalette) {
+export function getDrawingPalette(createdAt: any, savedPalette: any) {
   if (isValidBoardColorPalette(savedPalette)) return [...savedPalette];
   // SQLite timestamps have no timezone suffix; accept legacy seconds and the
   // millisecond UTC form used for new board rows.

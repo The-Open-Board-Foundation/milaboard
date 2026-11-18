@@ -14,12 +14,12 @@ const args = process.argv.slice(2);
 const apply = args[0] === '--apply';
 const path = apply ? args[1] : args[0];
 if (!path?.startsWith('/') || args.length !== (apply ? 2 : 1) || SCHEMA_VERSION < TARGET_VERSION) {
-  console.error('Usage: bun scripts/upgrade-public-link-passwords.js [--apply] /absolute/path/to/milaboard.sqlite');
+  console.error('Usage: bun scripts/upgrade-public-link-passwords.ts [--apply] /absolute/path/to/milaboard.sqlite');
   process.exit(2);
 }
 
 const db = new Database(path, { readonly: !apply, readwrite: apply, create: false });
-const fail = message => { throw new Error(message); };
+const fail = (message: any) => { throw new Error(message); };
 const verifySource = () => {
   if (db.query('PRAGMA user_version').get()?.user_version !== SOURCE_VERSION) fail('Expected database schema 15.');
   if (db.query('PRAGMA table_info(public_board_links)').all().some(column => column.name === 'password_hash')
@@ -47,7 +47,7 @@ try {
       verifyIntegrity();
       db.exec('COMMIT;');
       console.log('Upgraded schema 15 to 16. Existing public links remain unchanged and have no password.');
-    } catch (error) {
+    } catch (error: any) {
       db.exec('ROLLBACK;');
       throw error;
     }

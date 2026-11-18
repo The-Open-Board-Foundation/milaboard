@@ -2,16 +2,16 @@ import { createContext, useContext } from 'react';
 import { MAX_COMMENT_MESSAGE_TEXT_BYTES } from '../../../shared/domain/commentContent';
 import { getNoteText, validateNoteContent } from '../../../shared/domain/noteContent';
 
-export const EditorDraftRecoveryContext = createContext(null);
+export const EditorDraftRecoveryContext = createContext<any>(null);
 
 export const COMMENT_REPLY_DRAFT_STORAGE_PREFIX = 'milaboard.comment-reply-draft.v1:';
 export const COMMENT_REPLY_DRAFT_VERSION = 1;
 export const COMMENT_REPLY_DRAFT_MAX_BYTES = 64 * 1024;
 
-const identifier = value => typeof value === 'string' && value.length > 0 && value.trim() === value
+const identifier = (value: any) => typeof value === 'string' && value.length > 0 && value.trim() === value
   && value.length <= 512;
 
-export function validCommentReplyDraftScope(scope) {
+export function validCommentReplyDraftScope(scope: any) {
   const baseKeys = ['boardScope', 'rootItemId', 'hostItemId', 'threadId', 'taskId', 'container'];
   const allowedKeys = [...baseKeys, 'scopeKind'];
   const scopeKeys = Object.keys(scope || {});
@@ -25,11 +25,11 @@ export function validCommentReplyDraftScope(scope) {
     && (scope.container === null || identifier(scope.container)));
 }
 
-export function validCommentReplyDraftMessageId(messageId) {
+export function validCommentReplyDraftMessageId(messageId: any) {
   return typeof messageId === 'string' && /^[0-9A-Za-z_-]{1,128}$/.test(messageId);
 }
 
-export function validCommentReplyDraftOrigin(value) {
+export function validCommentReplyDraftOrigin(value: any) {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value)
     && Object.keys(value).length === 3
     && value.kind === 'archive-comment-post'
@@ -37,7 +37,7 @@ export function validCommentReplyDraftOrigin(value) {
     && Number.isSafeInteger(value.generation) && value.generation >= 1);
 }
 
-export function validCommentReplyContent(content) {
+export function validCommentReplyContent(content: any): any {
   if (!content || typeof content !== 'object' || Array.isArray(content) || validateNoteContent(content)) return false;
   if (new TextEncoder().encode(getNoteText({ content })).length > MAX_COMMENT_MESSAGE_TEXT_BYTES) return false;
   try {
@@ -45,18 +45,18 @@ export function validCommentReplyContent(content) {
     if (!serialized || new TextEncoder().encode(serialized).length > COMMENT_REPLY_DRAFT_MAX_BYTES) return false;
   } catch { return false; }
   let count = 0;
-  const visit = (value, depth) => {
+  const visit = (value: any, depth: any): any => {
     if (depth > 32 || ++count > 10000) return false;
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
     if (typeof value === 'number') return Number.isFinite(value);
     if (Array.isArray(value)) return value.every(child => visit(child, depth + 1));
     if (typeof value !== 'object') return false;
-    return Object.entries(value).every(([key, child]) => key.length <= 256 && visit(child, depth + 1));
+    return Object.entries<any>(value).every(([key, child]) => key.length <= 256 && visit(child, depth + 1));
   };
   return visit(content, 0);
 }
 
-export function hasReadableCommentReplyText(content) {
+export function hasReadableCommentReplyText(content: any) {
   return Boolean(content && typeof content === 'object' && !Array.isArray(content)
     && !validateNoteContent(content) && getNoteText({ content }).trim());
 }

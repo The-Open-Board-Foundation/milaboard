@@ -5,10 +5,10 @@ import { normalizeCommentData } from './commentContent';
 import { validateTableContent } from './tableContent';
 import { canBeColumnCard, supportsAttachedComments } from './itemTypes';
 
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** Normalize note and to-do content once, including supported column cards. */
-const normalizeItem = (item, nested = false) => {
+const normalizeItem = (item: any, nested = false) => {
   if (!isObject(item)) return null;
   if (nested && !canBeColumnCard(item)) return null;
 
@@ -36,7 +36,7 @@ const normalizeItem = (item, nested = false) => {
   }
 
   if (normalized.type === 'column' && Array.isArray(normalized.data?.cards)) {
-    const cards = [];
+    const cards: any[] = [];
     for (const card of normalized.data.cards) {
       const next = normalizeItem(card, true);
       if (!next) return null;
@@ -45,7 +45,7 @@ const normalizeItem = (item, nested = false) => {
     normalized = { ...normalized, data: { ...normalized.data, cards } };
   }
   if (supportsAttachedComments(normalized.type) && Array.isArray(normalized.data?.attachedComments)) {
-    const attachedComments = [];
+    const attachedComments: any[] = [];
     for (const thread of normalized.data.attachedComments) {
       if (!isObject(thread) || thread.type !== 'comment') return null;
       const data = normalizeCommentData(thread.data);
@@ -57,4 +57,4 @@ const normalizeItem = (item, nested = false) => {
   return normalized;
 };
 
-export const normalizeItemContent = item => normalizeItem(item);
+export const normalizeItemContent = (item: any) => normalizeItem(item);

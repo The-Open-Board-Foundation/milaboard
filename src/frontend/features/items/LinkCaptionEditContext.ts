@@ -1,13 +1,13 @@
 import { createContext, useContext } from 'react';
 
-export const LinkCaptionEditContext = createContext(null);
+export const LinkCaptionEditContext = createContext<any>(null);
 const emptyContext = {
-  request: null,
+  request: null as any,
   setContext: () => {},
   getCurrentContext: () => ({ scopeKey: '', selectionKey: '' }),
   setTitleEditing: () => {},
   isTitleEditing: () => false,
-  requestEdit: () => null,
+  requestEdit: (): any => null,
   acknowledge: () => {}
 };
 

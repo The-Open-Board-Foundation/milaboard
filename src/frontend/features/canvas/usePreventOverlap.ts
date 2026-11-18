@@ -11,31 +11,31 @@ const BOARD_IDLE_MS = 1000;
 const PLAN_LIMIT = 15;
 const PLAN_QUIET_MS = 1000;
 const MAX_CANVAS_ITEMS = 150;
-const NEW_SOURCE_TYPES = new Set(['note', 'todo', 'draw']);
+const NEW_SOURCE_TYPES = new Set<any>(['note', 'todo', 'draw']);
 
-const boardItemKey = (actor, board, itemId) => `${actor || ''}\u0000${board || ''}\u0000${itemId}`;
-const itemPositionSignature = item => JSON.stringify([
+const boardItemKey = (actor: any, board: any, itemId: any) => `${actor || ''}\u0000${board || ''}\u0000${itemId}`;
+const itemPositionSignature = (item: any) => JSON.stringify([
   item?.x, item?.y,
   item?.type === 'arrow' ? item.data?.startPoint?.x : null,
   item?.type === 'arrow' ? item.data?.startPoint?.y : null,
   item?.type === 'arrow' ? item.data?.endPoint?.x : null,
   item?.type === 'arrow' ? item.data?.endPoint?.y : null
 ]);
-const itemPlanningSignature = item => JSON.stringify([
+const itemPlanningSignature = (item: any) => JSON.stringify([
   item?.id, item?.type, item?.x, item?.y, itemSection(item), item?.data
 ]);
-const sameItemGeometry = (left, right) => Array.isArray(left) && Array.isArray(right)
+const sameItemGeometry = (left: any, right: any) => Array.isArray(left) && Array.isArray(right)
   && left.length === right.length
   && left.every((item, index) => itemPlanningSignature(item) === itemPlanningSignature(right[index]));
-const validNumber = value => Number.isFinite(value);
+const validNumber = (value: any) => Number.isFinite(value);
 
-const getNewSourceRects = (item, size, gridSize) => {
+const getNewSourceRects = (item: any, size: any, gridSize: any) => {
   if (!NEW_SOURCE_TYPES.has(item?.type) || !Number.isFinite(gridSize) || gridSize <= 0
       || !Number.isFinite(item?.x) || !Number.isFinite(item?.y)
       || !Number.isFinite(size?.width) || size.width <= 0
       || !Number.isFinite(size?.height) || size.height <= 0) return null;
   const beforeTop = item.y - (8 * gridSize);
-  const makeRect = top => ({
+  const makeRect = (top: any) => ({
     left: item.x, top, right: item.x + size.width, bottom: top + size.height,
     width: size.width, height: size.height
   });
@@ -64,20 +64,20 @@ export function usePreventOverlap({
   stateRef,
   setAllItems,
   operationCoordinator
-}) {
+}: any) {
   const [warmupTick, setWarmupTick] = useState(0);
-  const mountAt = useRef(null);
-  const boardLoadedAt = useRef({ key: null, at: 0 });
-  const knownItemIds = useRef(new Set());
-  const originalYByActor = useRef(new Map());
-  const previousPositions = useRef(new Map());
-  const autoTargets = useRef(new Map());
-  const eligibleNewIds = useRef(new Set());
-  const planCounter = useRef({ count: 0, timer: null });
-  const drainTimer = useRef(null);
+  const mountAt = useRef<any>(null);
+  const boardLoadedAt = useRef<any>({ key: null, at: 0 });
+  const knownItemIds = useRef(new Set<any>());
+  const originalYByActor = useRef(new Map<any, any>());
+  const previousPositions = useRef(new Map<any, any>());
+  const autoTargets = useRef(new Map<any, any>());
+  const eligibleNewIds = useRef(new Set<any>());
+  const planCounter = useRef<{ count: number, timer: any }>({ count: 0, timer: null });
+  const drainTimer = useRef<any>(null);
   const lastHistoryActionVersion = useRef(operationCoordinator.historyActionVersion || 0);
   const lastGridSize = useRef(gridSize);
-  const lastScope = useRef(null);
+  const lastScope = useRef<any>(null);
 
   useEffect(() => () => {
     clearTimeout(planCounter.current.timer);
@@ -109,11 +109,11 @@ export function usePreventOverlap({
     if (boardLoadedAt.current.key !== scope) {
       boardLoadedAt.current = { key: scope, at: loaded ? Date.now() : 0 };
       eligibleNewIds.current.clear();
-      knownItemIds.current = new Set((items || []).map(item => item?.id).filter(Boolean));
+      knownItemIds.current = new Set<any>((items || []).map((item: any) => item?.id).filter(Boolean));
       previousPositions.current.clear();
     } else if (loaded && !boardLoadedAt.current.at) {
       boardLoadedAt.current.at = Date.now();
-      knownItemIds.current = new Set((items || []).map(item => item?.id).filter(Boolean));
+      knownItemIds.current = new Set<any>((items || []).map((item: any) => item?.id).filter(Boolean));
       eligibleNewIds.current.clear();
     }
 
@@ -125,7 +125,7 @@ export function usePreventOverlap({
     const gridChanged = lastGridSize.current !== gridSize;
     lastGridSize.current = gridSize;
 
-    const currentPositions = new Map();
+    const currentPositions = new Map<any, any>();
     let manualPositionChanged = false;
     for (const item of items || []) {
       if (!item?.id || !validNumber(item.x) || !validNumber(item.y)) continue;
@@ -150,7 +150,7 @@ export function usePreventOverlap({
     const boardWarm = loaded && boardLoadedAt.current.at > 0
       && Date.now() - boardLoadedAt.current.at >= BOARD_IDLE_MS;
     const interaction = Boolean(dragState?.current || operationCoordinator.hasActiveInteraction);
-    const currentIds = new Set((items || []).map(item => item?.id).filter(Boolean));
+    const currentIds = new Set<any>((items || []).map((item: any) => item?.id).filter(Boolean));
     const newlyAddedIds = [...currentIds].filter(id => !knownItemIds.current.has(id));
     if (pageWarm && boardWarm && enabled && loaded && sameScope && !readOnly
         && !presentationActive && !drawingMode && !interaction && !historyChanged && !gridChanged) {
@@ -169,8 +169,8 @@ export function usePreventOverlap({
 
     const currentItems = live?.items;
     if (!Array.isArray(currentItems) || !sameScope) return;
-    const byId = new Map(currentItems.map(item => [item.id, item]));
-    knownItemIds.current = new Set(currentItems.map(item => item?.id).filter(Boolean));
+    const byId = new Map<any, any>(currentItems.map(item => [item.id, item]));
+    knownItemIds.current = new Set<any>(currentItems.map(item => item?.id).filter(Boolean));
 
     if (blockedByState) return;
     const optimisticPositionChangesReady = operationCoordinator.canApplyOptimisticPositionChanges;
@@ -230,7 +230,7 @@ export function usePreventOverlap({
       discardPendingTransitions();
       return;
     }
-    const measuredCandidates = new Map(sourceEvent.candidateSizes.map(candidate => [candidate.id, candidate]));
+    const measuredCandidates = new Map<any, any>(sourceEvent.candidateSizes.map((candidate: any) => [candidate.id, candidate]));
     const candidates = canvasItems
       .map(candidate => {
         const measured = measuredCandidates.get(candidate.id);
@@ -242,10 +242,10 @@ export function usePreventOverlap({
         return getOverlapCandidate(candidate, size, gridSize);
       })
       .filter(Boolean);
-    const scopedOriginalY = new Map();
+    const scopedOriginalY = new Map<any, any>();
     for (const candidate of candidates) {
-      const value = originalYByActor.current.get(boardItemKey(actor, boardKey, candidate.id));
-      if (Number.isFinite(value)) scopedOriginalY.set(candidate.id, value);
+      const value = originalYByActor.current.get(boardItemKey(actor, boardKey, candidate!.id));
+      if (Number.isFinite(value)) scopedOriginalY.set(candidate!.id, value);
     }
     const plan = solveMeasuredOverlap({
       ...source,
@@ -260,11 +260,11 @@ export function usePreventOverlap({
       return;
     }
 
-    const moveById = new Map(plan.moves.map(move => [move.id, move]));
+    const moveById = new Map<any, any>(plan.moves.map((move: any) => [move.id, move]));
     const plannedGeometry = currentItems.map(item => [item.id, itemPlanningSignature(item)]);
-    const positions = [];
-    const nextItemById = new Map();
-    const stagedOriginals = [];
+    const positions: any[] = [];
+    const nextItemById = new Map<any, any>();
+    const stagedOriginals: any[] = [];
     for (const item of currentItems) {
       const move = moveById.get(item.id);
       if (!move) continue;
@@ -284,7 +284,7 @@ export function usePreventOverlap({
 
     const isCurrentPositionPlan = () => {
       const current = stateRef.current;
-      const currentSource = current?.items?.find(item => item.id === sourceEvent.itemId);
+      const currentSource = current?.items?.find((item: any) => item.id === sourceEvent.itemId);
       return Boolean(current?.boardKey === boardKey && current?.actorIdentity === actorKey
         && current?.boardLoaded && current?.loadedBoardKey === boardKey && !current?.isReadOnly
         && current?.preventOverlap === true && !current?.presentationActive && !current?.drawingMode
@@ -301,7 +301,7 @@ export function usePreventOverlap({
     };
     if (!isCurrentPositionPlan() || stateRef.current?.items !== currentItems) return;
 
-    const counter = planCounter.current;
+    const counter: any = planCounter.current;
     counter.count += 1;
     if (counter.count >= PLAN_LIMIT) {
       discardPendingTransitions();
@@ -319,17 +319,17 @@ export function usePreventOverlap({
     const capture = operationCoordinator.capturePositionFollowup?.(boardKey);
     if (capture) {
       const currentCoordinatorItems = operationCoordinator.getBoard(boardKey)?.items || [];
-      const currentCanvasItems = currentCoordinatorItems.filter(item => itemSection(item) === 'canvas');
+      const currentCanvasItems = currentCoordinatorItems.filter((item: any) => itemSection(item) === 'canvas');
       if (!sameItemGeometry(currentCanvasItems, currentItems)) return;
       let request = null;
       let accepted = false;
-      setAllItems(previous => {
+      setAllItems((previous: any) => {
         if (!Array.isArray(previous) || !isCurrentPositionPlan()) return previous;
         const previousCanvasItems = previous.filter(item => itemSection(item) === 'canvas');
         if (!sameItemGeometry(previousCanvasItems, currentCanvasItems)) return previous;
         request = operationCoordinator.savePositionFollowup(capture, positions, { isCurrent: isCurrentPositionPlan });
         const optimistic = operationCoordinator.getBoard(boardKey)?.items || [];
-        const optimisticById = new Map(optimistic.map(item => [item.id, item]));
+        const optimisticById = new Map<any, any>(optimistic.map((item: any) => [item.id, item]));
         accepted = positions.every(position => {
           const item = optimisticById.get(position.id);
           return item?.x === position.x && item?.y === position.y;
@@ -345,7 +345,7 @@ export function usePreventOverlap({
       return;
     }
     let positionAccepted = false;
-    setAllItems(previous => {
+    setAllItems((previous: any) => {
       if (!Array.isArray(previous) || !isCurrentPositionPlan()) return previous;
       const previousCanvasItems = previous.filter(item => itemSection(item) === 'canvas');
       if (previousCanvasItems.length !== plannedGeometry.length

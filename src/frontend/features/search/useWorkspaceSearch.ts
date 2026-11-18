@@ -6,17 +6,17 @@ import { isValidLabelId } from '../../../shared/domain/linkLabels';
 const PAGE_SIZE = 20;
 const MATCH_PAGE_SIZE = 20;
 
-function resultKey(actorKey, query, sort, currentBoardId, labelId) {
+function resultKey(actorKey: any, query: any, sort: any, currentBoardId: any, labelId: any) {
   return `${actorKey || ''}\u0000${query}\u0000${sort}\u0000${currentBoardId || ''}\u0000${labelId || ''}`;
 }
 
-function boardResultKey(group) {
+function boardResultKey(group: any) {
   return `${group.namespace}:${group.boardId}`;
 }
 
-function mergeMatches(current, next) {
+function mergeMatches(current: any, next: any) {
   const merged = [...current];
-  const seen = new Set(merged.map(match => `${match.itemId}:${match.containerId || ''}`));
+  const seen = new Set<any>(merged.map(match => `${match.itemId}:${match.containerId || ''}`));
   for (const match of next) {
     const key = `${match.itemId}:${match.containerId || ''}`;
     if (!seen.has(key)) {
@@ -27,9 +27,9 @@ function mergeMatches(current, next) {
   return merged;
 }
 
-function mergeGroups(current, next) {
+function mergeGroups(current: any, next: any) {
   const merged = [...current];
-  const positions = new Map(merged.map((group, index) => [`${group.namespace}:${group.boardId}`, index]));
+  const positions = new Map<any, any>(merged.map((group, index) => [`${group.namespace}:${group.boardId}`, index]));
   for (const group of next) {
     const key = `${group.namespace}:${group.boardId}`;
     const index = positions.get(key);
@@ -40,7 +40,7 @@ function mergeGroups(current, next) {
     }
     const previous = merged[index];
     const matches = [...(previous.matches || [])];
-    const seen = new Set(matches.map(match => `${match.itemId}:${match.containerId || ''}`));
+    const seen = new Set<any>(matches.map(match => `${match.itemId}:${match.containerId || ''}`));
     for (const match of group.matches || []) {
       const matchKey = `${match.itemId}:${match.containerId || ''}`;
       if (!seen.has(matchKey)) matches.push(match);
@@ -50,10 +50,10 @@ function mergeGroups(current, next) {
   return merged;
 }
 
-function makeOptimisticGroup(optimisticBoard, actorKey, query, titleEligible, labelId) {
+function makeOptimisticGroup(optimisticBoard: any, actorKey: any, query: any, titleEligible: any, labelId: any) {
   if (!optimisticBoard || optimisticBoard.actorKey !== actorKey || !Array.isArray(optimisticBoard.documents)) return null;
   const parsedQuery = normalizeSearchQuery(query);
-  const itemMatches = parsedQuery.error ? [] : optimisticBoard.documents.filter(document => {
+  const itemMatches = parsedQuery.error ? [] : optimisticBoard.documents.filter((document: any) => {
     if (labelId) return Array.isArray(document.labelIds) && document.labelIds.includes(labelId);
     return parsedQuery.terms.length > 0
       && parsedQuery.terms.every(term => normalizeSearchText(document.text).includes(term));
@@ -62,14 +62,14 @@ function makeOptimisticGroup(optimisticBoard, actorKey, query, titleEligible, la
   const titleMatches = !labelId && titleEligible && parsedQuery.terms.length > 0
     && parsedQuery.terms.every(term => normalizeSearchText(title).includes(term));
   const titleMatch = titleMatches ? [{
-    itemId: null,
-    containerId: null,
-    section: null,
+    itemId: null as any,
+    containerId: null as any,
+    section: null as any,
     type: 'board',
     label: title,
     snippet: getSearchSnippet(title, parsedQuery.terms)
   }] : [];
-  const allMatches = [...titleMatch, ...itemMatches.map(document => ({
+  const allMatches = [...titleMatch, ...itemMatches.map((document: any) => ({
     itemId: document.itemId,
     containerId: document.containerId || null,
     section: document.section,
@@ -98,22 +98,22 @@ function makeOptimisticGroup(optimisticBoard, actorKey, query, titleEligible, la
   };
 }
 
-function overlayCurrentBoard(groups, optimisticGroup, query, labelId) {
+function overlayCurrentBoard(groups: any, optimisticGroup: any, query: any, labelId: any) {
   if (!optimisticGroup) return groups;
   const identity = `${optimisticGroup.namespace}:${optimisticGroup.boardId}`;
-  const index = groups.findIndex(group => `${group.namespace}:${group.boardId}` === identity);
+  const index = groups.findIndex((group: any) => `${group.namespace}:${group.boardId}` === identity);
   if (!query.trim() && !labelId) {
     if (index < 0) return groups;
-    return groups.map((group, groupIndex) => groupIndex === index ? {
+    return groups.map((group: any, groupIndex: any) => groupIndex === index ? {
       ...optimisticGroup,
       pathLabel: optimisticGroup.pathLabel || groups[index].pathLabel,
       lastViewedAt: group.lastViewedAt ?? optimisticGroup.lastViewedAt,
       updatedAt: group.updatedAt ?? optimisticGroup.updatedAt
     } : group);
   }
-  if (optimisticGroup.matchCount === 0) return index < 0 ? groups : groups.filter((_, groupIndex) => groupIndex !== index);
+  if (optimisticGroup.matchCount === 0) return index < 0 ? groups : groups.filter((_: any, groupIndex: any) => groupIndex !== index);
   if (index < 0) return [optimisticGroup, ...groups];
-  return groups.map((group, groupIndex) => groupIndex === index ? {
+  return groups.map((group: any, groupIndex: any) => groupIndex === index ? {
     ...optimisticGroup,
     pathLabel: optimisticGroup.pathLabel || group.pathLabel,
     lastViewedAt: group.lastViewedAt ?? optimisticGroup.lastViewedAt,
@@ -121,9 +121,9 @@ function overlayCurrentBoard(groups, optimisticGroup, query, labelId) {
   } : group);
 }
 
-function getOverlayTotals(groups, optimisticGroup, query, totalMatches, totalBoards, currentBoardEligible, currentBoardMatchCount, labelId) {
+function getOverlayTotals(groups: any, optimisticGroup: any, query: any, totalMatches: any, totalBoards: any, currentBoardEligible: any, currentBoardMatchCount: any, labelId: any) {
   if (!optimisticGroup || (!query.trim() && !labelId)) return { totalMatches, totalBoards };
-  const previous = groups.find(group => group.namespace === optimisticGroup.namespace && group.boardId === optimisticGroup.boardId);
+  const previous = groups.find((group: any) => group.namespace === optimisticGroup.namespace && group.boardId === optimisticGroup.boardId);
   const previousCount = currentBoardEligible === true ? currentBoardMatchCount || 0 : (previous?.matchCount || 0);
   const nextCount = optimisticGroup.matchCount || 0;
   const hadBoard = currentBoardEligible === true ? previousCount > 0 : Boolean(previous);
@@ -134,25 +134,25 @@ function getOverlayTotals(groups, optimisticGroup, query, totalMatches, totalBoa
   };
 }
 
-export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimisticBoard, labelId: requestedLabelId = null }) {
+export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimisticBoard, labelId: requestedLabelId = null }: any) {
   const trimmedQuery = query.trim();
   const labelId = isValidLabelId(requestedLabelId) ? requestedLabelId : null;
   const normalizedQuery = useMemo(() => normalizeSearchQuery(trimmedQuery), [trimmedQuery]);
   const currentBoardId = optimisticBoard?.boardId || '';
   const key = `${resultKey(actorKey, trimmedQuery, sort, currentBoardId, labelId)}\u0000${sharedWith || ''}`;
-  const [searchState, setSearchState] = useState(null);
-  const [matchStates, setMatchStates] = useState({});
+  const [searchState, setSearchState] = useState<any>(null);
+  const [matchStates, setMatchStates] = useState<Record<string, any>>({});
   const [accessRevision, setAccessRevision] = useState(0);
   const generationRef = useRef(0);
-  const searchControllerRef = useRef(null);
-  const loadMoreControllerRef = useRef(null);
-  const matchControllersRef = useRef(new Map());
-  const visibleState = searchState?.key === key
+  const searchControllerRef = useRef<any>(null);
+  const loadMoreControllerRef = useRef<any>(null);
+  const matchControllersRef = useRef(new Map<any, any>());
+  const visibleState: any = searchState?.key === key
     ? searchState
     : { key, loading: true, loadingMore: false, error: '', groups: [], totalMatches: 0, totalBoards: 0, hasMore: false, nextCursor: null };
 
   useEffect(() => {
-    const handleAccessChange = event => {
+    const handleAccessChange = (event: any) => {
       if (event?.detail?.actorKey !== actorKey) return;
       generationRef.current += 1;
       searchControllerRef.current?.abort();
@@ -202,7 +202,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
           hasMore: data?.hasMore === true,
           nextCursor: typeof data?.nextCursor === 'string' ? data.nextCursor : null
         });
-      } catch (error) {
+      } catch (error: any) {
         if (generation !== generationRef.current || controller.signal.aborted) return;
       setSearchState({ key, loading: false, loadingMore: false, error: error?.message || 'Search failed. Try again.', groups: [], totalMatches: 0, totalBoards: 0, hasMore: false, nextCursor: null });
       }
@@ -218,13 +218,13 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
   }, [accessRevision, actorKey, currentBoardId, key, labelId, normalizedQuery, sharedWith, sort]);
 
   const loadMore = useCallback(async () => {
-    const current = searchState;
+    const current: any = searchState;
     if (!current || current.key !== key || !current.nextCursor || current.loadingMore) return;
     const generation = generationRef.current;
     const controller = new AbortController();
     loadMoreControllerRef.current?.abort();
     loadMoreControllerRef.current = controller;
-    setSearchState(value => value?.key === key ? { ...value, loadingMore: true, error: '' } : value);
+    setSearchState((value: any) => value?.key === key ? { ...value, loadingMore: true, error: '' } : value);
     const params = new URLSearchParams({ q: normalizedQuery.normalized, sort, limit: String(PAGE_SIZE), cursor: current.nextCursor });
     if (currentBoardId) params.set('currentBoardId', currentBoardId);
     if (sharedWith) params.set('sharedWith', sharedWith);
@@ -232,7 +232,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     try {
       const data = await api.get(`/api/search?${params}`, { signal: controller.signal });
       if (generation !== generationRef.current || controller.signal.aborted) return;
-      setSearchState(value => value?.key === key ? {
+      setSearchState((value: any) => value?.key === key ? {
         ...value,
         loadingMore: false,
         groups: mergeGroups(value.groups, Array.isArray(data?.boards) ? data.boards : []),
@@ -244,18 +244,18 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
         hasMore: data?.hasMore === true,
         nextCursor: typeof data?.nextCursor === 'string' ? data.nextCursor : null
       } : value);
-    } catch (error) {
+    } catch (error: any) {
       if (generation !== generationRef.current || controller.signal.aborted) return;
-      setSearchState(value => value?.key === key ? labelId && [403, 404].includes(error?.status)
+      setSearchState((value: any) => value?.key === key ? labelId && [403, 404].includes(error?.status)
         ? { ...value, loadingMore: false, error: error?.message || 'This label is no longer available.', groups: [], totalMatches: 0, totalBoards: 0, currentBoardEligible: false, currentBoardTitleEligible: false, hasMore: false, nextCursor: null }
         : { ...value, loadingMore: false, error: error?.message || 'Could not load more results.' } : value);
     }
   }, [currentBoardId, key, labelId, normalizedQuery, searchState, sharedWith, sort]);
 
-  const loadMoreMatches = useCallback(async group => {
+  const loadMoreMatches = useCallback(async (group: any) => {
     if (!group?.boardId || normalizedQuery.error || (!trimmedQuery && !labelId)) return;
     const boardKey = boardResultKey(group);
-    const existing = matchStates[boardKey]?.key === key ? matchStates[boardKey] : null;
+    const existing = (matchStates as any)[boardKey]?.key === key ? (matchStates as any)[boardKey] : null;
     if (existing?.loading || (existing?.hasMore === false && !group.localOverlay)) return;
     if (group.localOverlay && Array.isArray(group.localMatches)) {
       const shownCount = existing?.localShownCount ?? group.matches?.length ?? 0;
@@ -306,10 +306,10 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
           nextCursor: typeof data?.nextCursor === 'string' ? data.nextCursor : null
         }
       } : previous);
-    } catch (error) {
+    } catch (error: any) {
       if (controller.signal.aborted || generationRef.current !== requestGeneration) return;
       if (labelId && [403, 404].includes(error?.status)) {
-        setSearchState(value => value?.key === key ? {
+        setSearchState((value: any) => value?.key === key ? {
           ...value, error: error?.message || 'This label is no longer available.', groups: [], totalMatches: 0,
           totalBoards: 0, currentBoardEligible: false, currentBoardTitleEligible: false, hasMore: false, nextCursor: null
         } : value);
@@ -323,16 +323,16 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     }
   }, [key, labelId, matchStates, normalizedQuery, sharedWith, trimmedQuery]);
 
-  const getMatchState = useCallback(group => {
-    const state = matchStates[boardResultKey(group)];
+  const getMatchState = useCallback((group: any) => {
+    const state = (matchStates as any)[boardResultKey(group)];
     return state?.key === key ? state : null;
   }, [key, matchStates]);
 
   const optimisticGroup = useMemo(() => makeOptimisticGroup(optimisticBoard, actorKey, trimmedQuery, visibleState.currentBoardTitleEligible, labelId), [optimisticBoard, actorKey, trimmedQuery, visibleState.currentBoardTitleEligible, labelId]);
   const eligibleOptimisticGroup = visibleState.currentBoardEligible === true && !visibleState.error ? optimisticGroup : null;
   const baseGroups = useMemo(() => overlayCurrentBoard(visibleState.groups, eligibleOptimisticGroup, trimmedQuery, labelId), [visibleState.groups, eligibleOptimisticGroup, trimmedQuery, labelId]);
-  const groups = useMemo(() => baseGroups.map(group => {
-    const matchState = matchStates[boardResultKey(group)];
+  const groups = useMemo(() => baseGroups.map((group: any) => {
+    const matchState = (matchStates as any)[boardResultKey(group)];
     if (group.localOverlay && Array.isArray(group.localMatches)) {
       const requestedCount = matchState?.key === key && Number.isSafeInteger(matchState.localShownCount)
         ? matchState.localShownCount

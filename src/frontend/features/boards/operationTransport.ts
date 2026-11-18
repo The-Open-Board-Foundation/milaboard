@@ -5,7 +5,7 @@ import {
   BOARD_OPERATION_PROTOCOL_VERSION
 } from '../../../shared/config/boardProtocol';
 
-const mismatchError = serverVersion => new ApiError(426,
+const mismatchError = (serverVersion: any) => new ApiError(426,
   Number.isSafeInteger(serverVersion) && serverVersion > BOARD_OPERATION_PROTOCOL_VERSION
     ? 'This app version cannot save to this server. Reload the app. Your unsaved work is kept for recovery.'
     : 'The server needs an update before this app can save. Your unsaved work is kept for recovery.',
@@ -14,9 +14,9 @@ const mismatchError = serverVersion => new ApiError(426,
 /** One transport per coordinator. A successful protocol check is cached for its lifetime. */
 export const createOperationTransport = () => {
   let compatible = false;
-  let checking = null;
+  let checking: any = null;
 
-  const check = ({ force = false } = {}) => {
+  const check: any = ({ force = false }: any = {}) => {
     if (force) compatible = false;
     if (compatible && !force) return Promise.resolve(true);
     if (checking) return checking;
@@ -36,8 +36,8 @@ export const createOperationTransport = () => {
 
   return {
     check,
-    /** @param {string} path @param {unknown} body @param {() => boolean | Promise<boolean>} [canSend] */
-    async post(path, body, canSend = () => true) {
+    
+    async post(path: string, body: unknown, canSend: () => boolean | Promise<boolean> = () => true) {
       await check();
       if (!(await canSend())) return null;
       return api.post(path, body, {

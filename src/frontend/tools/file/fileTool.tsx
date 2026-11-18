@@ -10,7 +10,7 @@ export class FileTool extends BoardTool {
 
   onDoubleClick() {}
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     const attachment = ctx.attachments instanceof Map
       ? ctx.attachments.get(item.data?.attachmentId)
       : ctx.attachments?.[item.data?.attachmentId];

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 
-export function useWorkspacePeople({ actorKey, query, enabled }) {
+export function useWorkspacePeople({ actorKey, query, enabled }: any) {
   const normalizedQuery = useMemo(() => query.trim(), [query]);
   const [state, setState] = useState({ key: '', loading: false, error: '', people: [], hasMore: false });
   const key = `${actorKey || ''}\u0000${normalizedQuery}`;
@@ -18,7 +18,7 @@ export function useWorkspacePeople({ actorKey, query, enabled }) {
         const data = await api.get(`/api/search/people${queryString ? `?${queryString}` : ''}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         setState({ key, loading: false, error: '', people: Array.isArray(data?.people) ? data.people : [], hasMore: data?.hasMore === true });
-      } catch (error) {
+      } catch (error: any) {
         if (controller.signal.aborted) return;
         setState({ key, loading: false, error: error?.message || 'Could not load collaborators.', people: [], hasMore: false });
       }

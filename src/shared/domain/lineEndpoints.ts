@@ -1,6 +1,6 @@
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export function isValidLineAnchor(anchor) {
+export function isValidLineAnchor(anchor: any) {
   if (!isObject(anchor)) return false;
   for (const axis of ['x', 'y']) {
     const coordinate = anchor[axis];
@@ -11,12 +11,12 @@ export function isValidLineAnchor(anchor) {
   return true;
 }
 
-const resolveCoordinate = (coordinate, size) => coordinate.unit === 'ratio'
+const resolveCoordinate = (coordinate: any, size: any) => coordinate.unit === 'ratio'
   ? coordinate.value * size
   : Math.min(coordinate.value, size);
 
 /** Resolve an attached endpoint in world coordinates. A missing anchor uses the item center. */
-export function resolveLineEndpoint(item, dimensions, anchor, freePoint) {
+export function resolveLineEndpoint(item: any, dimensions: any, anchor: any, freePoint: any) {
   if (!item) return freePoint && Number.isFinite(freePoint.x) && Number.isFinite(freePoint.y) ? freePoint : null;
   const width = dimensions?.width;
   const height = dimensions?.height;
@@ -32,10 +32,10 @@ export function resolveLineEndpoint(item, dimensions, anchor, freePoint) {
 }
 
 /** Create a stable local anchor from a world point and an item's world rectangle. */
-export function createLineAnchor(point, rect, isImage = false, gridSize = 10) {
+export function createLineAnchor(point: any, rect: any, isImage = false, gridSize = 10) {
   if (!point || !rect || ![point.x, point.y, rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)
       || rect.width <= 0 || rect.height <= 0) return null;
-  const makeCoordinate = (value, origin, size) => {
+  const makeCoordinate = (value: any, origin: any, size: any) => {
     const local = Math.max(0, Math.min(size, value - origin));
     const snapSize = Number.isFinite(gridSize) && gridSize > 0 ? gridSize : 10;
     if (local <= snapSize / 2) return { unit: 'ratio', value: 0 };

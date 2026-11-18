@@ -6,7 +6,7 @@ const getSystemTheme = () => (
   typeof window !== 'undefined' && window.matchMedia(mediaQuery).matches ? 'dark' : 'light'
 );
 
-const subscribeToSystemTheme = (notify) => {
+const subscribeToSystemTheme = (notify: any) => {
   if (typeof window === 'undefined') return () => {};
   const query = window.matchMedia(mediaQuery);
   query.addEventListener('change', notify);

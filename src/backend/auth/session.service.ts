@@ -9,13 +9,13 @@ const ACTIVE_SESSION_PREDICATE = `datetime(s.expires_at) > datetime('now')
 
 const sessionExpiryDate = () => new Date(Date.now() + SESSION_DAYS * 86_400_000);
 
-const makeSessionCookie = (token, expires) =>
+const makeSessionCookie = (token: any, expires: any) =>
   `session=${token}; HttpOnly; SameSite=Lax; Path=/; Expires=${expires.toUTCString()}${config.isProduction ? '; Secure' : ''}`;
 
 export const clearSessionCookie = () =>
   `session=; HttpOnly; SameSite=Lax; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT${config.isProduction ? '; Secure' : ''}`;
 
-export const getSessionHash = (request) => {
+export const getSessionHash = (request: any) => {
   const token = parseCookies(request.headers.get('cookie')).session;
   return token ? createHash('sha256').update(token).digest('hex') : '';
 };
@@ -23,13 +23,13 @@ export const getSessionHash = (request) => {
 export const purgeExpiredSessions = () =>
   db.query("DELETE FROM sessions WHERE datetime(expires_at) <= datetime('now')").run();
 
-export const isSessionActive = (sessionHash, userId) => Boolean(db.query(`
+export const isSessionActive = (sessionHash: any, userId: any) => Boolean(db.query(`
   SELECT 1 FROM sessions s
   WHERE s.id = ? AND s.user_id = ? AND ${ACTIVE_SESSION_PREDICATE}
   LIMIT 1
 `).get(sessionHash, userId));
 
-export const createSession = (userId) => {
+export const createSession = (userId: any) => {
   purgeExpiredSessions();
   const token = crypto.randomUUID();
   const tokenHash = createHash('sha256').update(token).digest('hex');
@@ -38,7 +38,7 @@ export const createSession = (userId) => {
   return { token, cookie: makeSessionCookie(token, expires) };
 };
 
-export const getSessionUser = (request) => {
+export const getSessionUser = (request: any) => {
   const sessionHash = getSessionHash(request);
   if (!sessionHash) return null;
   const row = db.query(`
@@ -52,7 +52,7 @@ export const getSessionUser = (request) => {
   return row || null;
 };
 
-export const getCurrentSessionUser = (request, expectedUserId) => {
+export const getCurrentSessionUser = (request: any, expectedUserId: any) => {
   const user = getSessionUser(request);
   return user?.user_id === expectedUserId ? user : null;
 };

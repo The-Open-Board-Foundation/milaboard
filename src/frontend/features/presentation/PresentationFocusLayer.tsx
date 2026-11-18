@@ -6,29 +6,29 @@ import { getPresentationFocusScaleLimit } from './presentationVisibility';
 const readWorkspaceViewport = () => {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  const top = document.querySelector('[data-presentation-topbar]')?.getBoundingClientRect().bottom;
+  const top: any = document.querySelector('[data-presentation-topbar]')?.getBoundingClientRect().bottom;
   return { width, height, top: Number.isFinite(top) ? Math.min(height, Math.max(0, top)) : 0 };
 };
 
 /** A local enlarged view of the focused canonical item. */
-export default function PresentationFocusLayer({ item, dimensions, renderItem, restoreFocusTarget, onClose, onFinishEditing }) {
-  const dialogRef = useRef(null);
-  const focusItemRef = useRef(null);
-  const contentRef = useRef(null);
+export default function PresentationFocusLayer({ item, dimensions, renderItem, restoreFocusTarget, onClose, onFinishEditing }: any) {
+  const dialogRef = useRef<any>(null);
+  const focusItemRef = useRef<any>(null);
+  const contentRef = useRef<any>(null);
   const restoreFocusOnCloseRef = useRef(true);
   const focusExitPendingRef = useRef(false);
-  const backdropEditRef = useRef(null);
-  const recentEditorRef = useRef(null);
+  const backdropEditRef = useRef<any>(null);
+  const recentEditorRef = useRef<any>(null);
   const recentEditorBlurAtRef = useRef(0);
-  const backdropFinishPromiseRef = useRef(null);
+  const backdropFinishPromiseRef = useRef<any>(null);
   const closeAfterBackdropFinishRef = useRef(false);
   const userIntentRef = useRef(0);
-  const lifecycleRef = useRef(null);
+  const lifecycleRef = useRef<any>(null);
   const restoreFocusTargetRef = useRef(restoreFocusTarget);
   const interfaceScale = useInterfaceScale();
   const [viewport, setViewport] = useState(() => (typeof window === 'undefined'
     ? { width: 1024, height: 768, top: 0 } : readWorkspaceViewport()));
-  const [contentMeasurement, setContentMeasurement] = useState(null);
+  const [contentMeasurement, setContentMeasurement] = useState<any>(null);
   const measurementKey = `${item?.id || ''}:${item?.type || ''}:${interfaceScale}:${dimensions?.width || 0}:${dimensions?.height || 0}`;
   const contentDimensions = contentMeasurement?.key === measurementKey ? contentMeasurement.value : dimensions;
   const baseWidth = dimensions?.width;
@@ -37,7 +37,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
     restoreFocusTargetRef.current = restoreFocusTarget;
   }, [restoreFocusTarget]);
   useEffect(() => {
-    const topbar = document.querySelector('[data-presentation-topbar]');
+    const topbar: any = document.querySelector('[data-presentation-topbar]');
     const update = () => setViewport(readWorkspaceViewport());
     window.addEventListener('resize', update);
     document.addEventListener('fullscreenchange', update);
@@ -51,7 +51,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
     };
   }, []);
 
-  const restoreDialogAfterCloseFailure = intent => {
+  const restoreDialogAfterCloseFailure = (intent: any) => {
     if (!dialogRef.current?.isConnected) return;
     focusExitPendingRef.current = false;
     restoreFocusOnCloseRef.current = true;
@@ -59,7 +59,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
   };
 
   useEffect(() => {
-    const recordUserIntent = event => {
+    const recordUserIntent = (event: any) => {
       userIntentRef.current += 1;
       backdropEditRef.current = null;
       if (event.type !== 'pointerdown') {
@@ -91,7 +91,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
         backdropEditRef.current = { editor, intent: userIntentRef.current };
       }
     };
-    const rememberFocusedEditor = event => {
+    const rememberFocusedEditor = (event: any) => {
       const target = event.target;
       const editor = target instanceof HTMLElement ? target.closest('[contenteditable="true"]') : null;
       if (editor instanceof HTMLElement && dialogRef.current?.contains(editor)) {
@@ -104,7 +104,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
         recentEditorBlurAtRef.current = Date.now();
       }
     };
-    const rememberBlurredEditor = event => {
+    const rememberBlurredEditor = (event: any) => {
       const target = event.target;
       const editor = target instanceof HTMLElement ? target.closest('[contenteditable="true"]') : null;
       if (!(editor instanceof HTMLElement) || !dialogRef.current?.contains(editor)) return;
@@ -123,7 +123,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
     };
   }, []);
 
-  const finishBackdropEdit = (pending) => {
+  const finishBackdropEdit = (pending: any) => {
     const restoreEditorIfSafe = () => {
       const active = document.activeElement;
       const focusIsUndisturbed = active === dialogRef.current || active === document.body || active === pending.editor;
@@ -183,7 +183,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
   };
 
   useEffect(() => {
-    const lifecycle = {};
+    const lifecycle: Record<string, any> = {};
     lifecycleRef.current = lifecycle;
     restoreFocusOnCloseRef.current = true;
     focusItemRef.current?.focus({ preventScroll: true });
@@ -210,14 +210,14 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
 
   useLayoutEffect(() => {
     if (!Number.isFinite(baseWidth) || !Number.isFinite(baseHeight)) return undefined;
-    const content = contentRef.current;
+    const content: any = contentRef.current;
     if (!content || typeof ResizeObserver === 'undefined') return undefined;
     const measure = () => {
       const next = {
         width: Math.max(baseWidth, content.offsetWidth),
         height: Math.max(baseHeight, content.scrollHeight, content.offsetHeight)
       };
-      setContentMeasurement(current => current?.key === measurementKey
+      setContentMeasurement((current: any) => current?.key === measurementKey
         && current.value.width === next.width && current.value.height === next.height
         ? current
         : { key: measurementKey, value: next });
@@ -231,7 +231,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
   if (typeof document === 'undefined') return null;
   if (!item || !dimensions || typeof renderItem !== 'function' || !contentDimensions) return null;
   const maxDisplayScale = getPresentationFocusScaleLimit(item.type) ?? 2;
-  const scaleLimits = scale => Math.max(1.5, Math.min(maxDisplayScale, scale));
+  const scaleLimits = (scale: any) => Math.max(1.5, Math.min(maxDisplayScale, scale));
   const workspaceWidth = Math.max(1, viewport.width / interfaceScale);
   const workspaceHeight = Math.max(1, (viewport.height - viewport.top) / interfaceScale);
   const logicalWidth = contentDimensions.width / interfaceScale;

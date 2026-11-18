@@ -11,12 +11,12 @@ export const LIVE_DRAWING_MAX_ACTIVE = 128;
 export const LIVE_DRAWING_MESSAGE_INTERVAL_MS = 20;
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const validId = value => typeof value === 'string' && ID_PATTERN.test(value);
-const boundedNumber = (value, minimum, maximum) => Number.isFinite(value) && value >= minimum && value <= maximum;
-const byteLength = value => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+const object = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const validId = (value: any) => typeof value === 'string' && ID_PATTERN.test(value);
+const boundedNumber = (value: any, minimum: any, maximum: any) => Number.isFinite(value) && value >= minimum && value <= maximum;
+const byteLength = (value: any) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
 
-export function validateLiveDrawingPath(path) {
+export function validateLiveDrawingPath(path: any) {
   if (!object(path) || Object.keys(path).some(key => ![
     'id', 'points', 'color', 'size', 'thinning', 'smoothing', 'streamline', 'hasPressure'
   ].includes(key)) || (Object.hasOwn(path, 'id') && !validId(path.id))
@@ -29,7 +29,7 @@ export function validateLiveDrawingPath(path) {
     if (Object.hasOwn(path, field) && !boundedNumber(path[field], 0, 1)) return `Drawing path ${field} is invalid.`;
   }
   if (Object.hasOwn(path, 'hasPressure') && typeof path.hasPressure !== 'boolean') return 'Drawing path pressure is invalid.';
-  if (!path.points.every(point => object(point) && Object.keys(point).every(key => ['x', 'y', 'pressure'].includes(key))
+  if (!path.points.every((point: any) => object(point) && Object.keys(point).every(key => ['x', 'y', 'pressure'].includes(key))
       && boundedNumber(point.x, -1e7, 1e7)
       && boundedNumber(point.y, -1e7, 1e7)
       && (!Object.hasOwn(point, 'pressure') || boundedNumber(point.pressure, 0, 1)))) {
@@ -38,11 +38,11 @@ export function validateLiveDrawingPath(path) {
   return byteLength(path) <= LIVE_DRAWING_MAX_BYTES ? null : 'Drawing path is too large.';
 }
 
-export function validateLiveDrawingSnapshot(snapshot) {
+export function validateLiveDrawingSnapshot(snapshot: any) {
   if (!object(snapshot) || Object.keys(snapshot).some(key => !['paths', 'editedDrawingId'].includes(key))
       || !Array.isArray(snapshot.paths)
       || !(snapshot.editedDrawingId === null || validId(snapshot.editedDrawingId))) return 'Drawing snapshot is invalid.';
-  const ids = new Set();
+  const ids = new Set<any>();
   for (const path of snapshot.paths) {
     const error = validateLiveDrawingPath(path);
     if (error) return error;
@@ -54,7 +54,7 @@ export function validateLiveDrawingSnapshot(snapshot) {
   return byteLength(snapshot) <= LIVE_DRAWING_MAX_BYTES ? null : 'Drawing snapshot is too large.';
 }
 
-export function validateLiveDrawingSnapshotStart(payload) {
+export function validateLiveDrawingSnapshotStart(payload: any) {
   if (!object(payload) || Object.keys(payload).some(key => ![
     'sessionId', 'snapshotId', 'targetItemId', 'targetContainerId', 'baseRevision', 'byteLength', 'chunkCount', 'sequence'
   ].includes(key)) || !validId(payload.sessionId) || !validId(payload.snapshotId)
@@ -69,7 +69,7 @@ export function validateLiveDrawingSnapshotStart(payload) {
   return null;
 }
 
-export function validateLiveDrawingSnapshotChunk(payload) {
+export function validateLiveDrawingSnapshotChunk(payload: any) {
   if (!object(payload) || Object.keys(payload).some(key => !['sessionId', 'snapshotId', 'index', 'data'].includes(key))
       || !validId(payload.sessionId) || !validId(payload.snapshotId)
       || !Number.isSafeInteger(payload.index) || payload.index < 0
@@ -81,13 +81,13 @@ export function validateLiveDrawingSnapshotChunk(payload) {
   return null;
 }
 
-export function validateLiveDrawingSnapshotCommit(payload) {
+export function validateLiveDrawingSnapshotCommit(payload: any) {
   if (!object(payload) || Object.keys(payload).some(key => !['sessionId', 'snapshotId'].includes(key))
       || !validId(payload.sessionId) || !validId(payload.snapshotId)) return 'Drawing snapshot commit is invalid.';
   return null;
 }
 
-export function validateLiveDrawingPathSet(payload) {
+export function validateLiveDrawingPathSet(payload: any) {
   if (!object(payload) || Object.keys(payload).some(key => !['sessionId', 'sequence', 'path'].includes(key))
       || !validId(payload.sessionId) || !Number.isSafeInteger(payload.sequence) || payload.sequence < 1) {
     return 'Drawing path update is invalid.';
@@ -97,14 +97,14 @@ export function validateLiveDrawingPathSet(payload) {
       ? null : 'Drawing path update is too large; send a snapshot instead.');
 }
 
-export function validateLiveDrawingPathRemove(payload) {
+export function validateLiveDrawingPathRemove(payload: any) {
   if (!object(payload) || Object.keys(payload).some(key => !['sessionId', 'sequence', 'pathId'].includes(key))
       || !validId(payload.sessionId) || !Number.isSafeInteger(payload.sequence) || payload.sequence < 1
       || !validId(payload.pathId)) return 'Drawing path removal is invalid.';
   return null;
 }
 
-export function validateLiveDrawingSession(payload) {
+export function validateLiveDrawingSession(payload: any) {
   if (!object(payload) || Object.keys(payload).some(key => !['sessionId'].includes(key))
       || !validId(payload.sessionId)) return 'Drawing session is invalid.';
   return null;

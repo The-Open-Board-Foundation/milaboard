@@ -1,17 +1,17 @@
 import { MAX_OPERATIONS } from './limits';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export const validateLabelCloneOperation = operation => {
+export const validateLabelCloneOperation = (operation: any) => {
   if (!isObject(operation) || operation.type !== 'labels.clone'
       || typeof operation.boardId !== 'string' || !ID_PATTERN.test(operation.boardId)
       || !Array.isArray(operation.sources) || !operation.sources.length
       || operation.sources.length > MAX_OPERATIONS || !isObject(operation.sourceRevisions)) {
     return 'Invalid label-copy operation.';
   }
-  const sourceBoards = new Set();
-  const newItems = new Set();
+  const sourceBoards = new Set<any>();
+  const newItems = new Set<any>();
   for (const source of operation.sources) {
     if (!isObject(source) || Object.keys(source).some(key => !['sourceBoardId', 'sourceItemId', 'newItemId', 'sourceContainerId'].includes(key))
         || typeof source.sourceBoardId !== 'string' || !ID_PATTERN.test(source.sourceBoardId)

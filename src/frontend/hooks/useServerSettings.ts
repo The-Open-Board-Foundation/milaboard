@@ -2,10 +2,10 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/domain/settings';
 
-const ownerOf = authState => authState?.homeBoardId || authState?.email || null;
-const newQueue = (owner, generation) => ({ owner, generation, pending: null, latest: null, running: false, controller: null, error: false });
+const ownerOf = (authState: any) => authState?.homeBoardId || authState?.email || null;
+const newQueue = (owner: any, generation: any) => ({ owner, generation, pending: null as any, latest: null as any, running: false, controller: null as any, error: false });
 
-export function useServerSettings(authState, onUnauthorized) {
+export function useServerSettings(authState: any, onUnauthorized: any) {
   const owner = ownerOf(authState);
   const normalized = useMemo(() => normalizeSettings(authState?.settings || DEFAULT_SETTINGS), [authState?.settings]);
   const ownerRef = useRef({ owner, generation: 0 });
@@ -31,7 +31,7 @@ export function useServerSettings(authState, onUnauthorized) {
     }
   }, [owner, authState?.settings, normalized]);
 
-  const runQueue = useCallback(async (queue) => {
+  const runQueue = useCallback(async (queue: any) => {
     if (queue.running) return;
     queue.running = true;
     try {
@@ -52,7 +52,7 @@ export function useServerSettings(authState, onUnauthorized) {
             : current);
           queue.error = false;
           if (!queue.pending) queue.latest = null;
-        } catch (error) {
+        } catch (error: any) {
           if (ownerRef.current.owner !== job.owner || ownerRef.current.generation !== job.generation
             || queueRef.current !== queue) break;
           queue.pending ||= queue.latest;
@@ -72,7 +72,7 @@ export function useServerSettings(authState, onUnauthorized) {
     }
   }, [onUnauthorized]);
 
-  const saveSettings = useCallback((nextOrUpdater) => {
+  const saveSettings = useCallback((nextOrUpdater: any) => {
     const token = ownerRef.current;
     if (!token.owner || token.owner !== owner) return;
     const current = settingsRef.current.owner === owner ? settingsRef.current.value : normalized;

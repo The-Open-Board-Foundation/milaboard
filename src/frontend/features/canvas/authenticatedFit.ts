@@ -4,10 +4,10 @@ const CONTENT_MARGIN_FACTOR = 1.4;
 const CONTENT_MARGIN_LIMIT = 300;
 const SMALL_CONTENT_PADDING = 40;
 
-const finiteSize = (size) => Number.isFinite(size) && size >= 0;
+const finiteSize = (size: any) => Number.isFinite(size) && size >= 0;
 
 /** Keep the authenticated canvas document at least as large as the viewport. */
-export function getAuthenticatedCanvasDocumentSize(bounds, viewport, interfaceScale = 1, previousSize = null, zoomScale = 1) {
+export function getAuthenticatedCanvasDocumentSize(bounds: any, viewport: any, interfaceScale = 1, previousSize: any = null, zoomScale = 1) {
   const unitScale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
   const nativeGridUnit = 10 * unitScale;
   const previousWidth = finiteSize(previousSize?.width) ? previousSize.width : 0;
@@ -32,7 +32,7 @@ export function getAuthenticatedCanvasDocumentSize(bounds, viewport, interfaceSc
   };
 }
 
-const getCenteredZoomAnchor = ({ currentScale, targetScale, initialTranslation, padding, scroll, documentSize, viewportSize }) => {
+const getCenteredZoomAnchor = ({ currentScale, targetScale, initialTranslation, padding, scroll, documentSize, viewportSize }: any) => {
   const scaleRatio = targetScale / currentScale;
   if (!Number.isFinite(scaleRatio) || scaleRatio === 1) return initialTranslation;
 
@@ -49,7 +49,7 @@ const getCenteredZoomAnchor = ({ currentScale, targetScale, initialTranslation, 
   return (1 - scrollRatio) * startAnchor + scrollRatio * endAnchor;
 };
 
-const getTargetPadding = (viewportSize, contentSize, targetScale) => {
+const getTargetPadding = (viewportSize: any, contentSize: any, targetScale: any) => {
   return Math.max((viewportSize - contentSize * targetScale) / 2, 0);
 };
 
@@ -63,7 +63,7 @@ export function getAuthenticatedFitTranslation({
   canvasScroll = null,
   targetScale,
   interfaceScale = 1
-}) {
+}: any) {
   const unitScale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
   const currentScale = currentTransform.scale / unitScale;
   if (!Number.isFinite(currentScale) || currentScale <= 0
@@ -130,9 +130,9 @@ export function getAuthenticatedFitTranslation({
     : null;
 }
 
-const clamp = (value, minimum, maximum) => Math.max(minimum, Math.min(maximum, value));
+const clamp = (value: any, minimum: any, maximum: any) => Math.max(minimum, Math.min(maximum, value));
 
-const getTransformBoundary = ({ scale, translation, scroll, documentSize, viewport }) => {
+const getTransformBoundary = ({ scale, translation, scroll, documentSize, viewport }: any) => {
   const visiblePadding = {
     left: translation.x - scroll.x,
     top: translation.y - scroll.y,
@@ -157,7 +157,7 @@ const getTransformBoundary = ({ scale, translation, scroll, documentSize, viewpo
   };
 };
 
-const clampCachedResetPoint = (point, props) => {
+const clampCachedResetPoint = (point: any, props: any) => {
   const boundary = getTransformBoundary(props);
   return {
     x: clamp(point.x, boundary.left, boundary.right),
@@ -165,7 +165,7 @@ const clampCachedResetPoint = (point, props) => {
   };
 };
 
-const getLimitedEventResetPoint = (eventPosition, props) => {
+const getLimitedEventResetPoint = (eventPosition: any, props: any) => {
   const transformedBounds = {
     left: props.translation.x,
     top: props.translation.y,
@@ -198,7 +198,7 @@ export function getAuthenticatedFitReset({
   useCachedTransformationPoint = false,
   eventPosition = { x: 0, y: 0 },
   roundingQuantum = 1
-}) {
+}: any) {
   if (!Number.isFinite(currentScale) || currentScale <= 0
     || !Number.isFinite(roundingQuantum) || roundingQuantum <= 0) return null;
   if (currentScale === 1) {
@@ -248,14 +248,14 @@ export function getAuthenticatedFitReset({
   };
 }
 
-export function areAuthenticatedFitRectsEqual(first, second) {
+export function areAuthenticatedFitRectsEqual(first: any, second: any) {
   return !!first && !!second
     && first.x === second.x && first.y === second.y
     && first.width === second.width && first.height === second.height;
 }
 
 /** Return the authenticated fit rectangle and zoom ratio in 100% CSS units. */
-export function getAuthenticatedFitGeometry(bounds, viewport, interfaceScale = 1) {
+export function getAuthenticatedFitGeometry(bounds: any, viewport: any, interfaceScale = 1) {
   const unitScale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
   const left = (bounds?.minX ?? 0) * unitScale;
   const top = (bounds?.minY ?? 0) * unitScale;
@@ -294,7 +294,7 @@ export function getAuthenticatedFitGeometry(bounds, viewport, interfaceScale = 1
 }
 
 /** Match the native Z action: fit, or return to 100% when fit is already reached. */
-export function getAuthenticatedFitToggleScale(currentScale, fitScale) {
+export function getAuthenticatedFitToggleScale(currentScale: any, fitScale: any) {
   const tolerance = Math.min(0.01, Math.abs(fitScale) * 0.1);
   if (Math.abs(currentScale - fitScale) < tolerance) return 1;
   if (currentScale < 1 && currentScale < fitScale && fitScale < 1) return 1;

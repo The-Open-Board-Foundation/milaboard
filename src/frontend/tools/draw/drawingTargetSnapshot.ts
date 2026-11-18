@@ -1,4 +1,4 @@
-const drawingDataSignature = data => JSON.stringify([
+const drawingDataSignature = (data: any) => JSON.stringify([
   Array.isArray(data?.strokes) ? data.strokes : [],
   data?.width ?? null,
   data?.height ?? null,
@@ -7,9 +7,9 @@ const drawingDataSignature = data => JSON.stringify([
   data?.scaleStrokes === true
 ]);
 
-const validPoint = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
+const validPoint = (point: any) => Number.isFinite(point?.x) && Number.isFinite(point?.y);
 
-export function createDrawingTargetSnapshot(item, { containerId = null, origin, size }) {
+export function createDrawingTargetSnapshot(item: any, { containerId = null, origin, size }: any) {
   return {
     itemId: item.id,
     containerId,
@@ -25,9 +25,9 @@ export function createDrawingTargetSnapshot(item, { containerId = null, origin, 
   };
 }
 
-/** @param {{ containerId?: string | null, size?: { width: number, height: number } }} options */
-export function matchesDrawingTargetSnapshot(snapshot, item, options = {}) {
-  const { containerId = null, size } = options;
+
+export function matchesDrawingTargetSnapshot(snapshot: any, item: any, options: { containerId?: string | null, size?: { width: number, height: number } } = {}) {
+  const { containerId = null, size }: any = options;
   return Boolean(snapshot && item && snapshot.itemId === item.id
     && snapshot.containerId === containerId
     && snapshot.dataSignature === drawingDataSignature(item.data)
@@ -36,11 +36,11 @@ export function matchesDrawingTargetSnapshot(snapshot, item, options = {}) {
     && Math.abs(snapshot.size.height - size.height) < 0.5);
 }
 
-export function translateDrawingStrokes(strokes, dx, dy) {
+export function translateDrawingStrokes(strokes: any, dx: any, dy: any) {
   if (!Array.isArray(strokes) || (!dx && !dy)) return strokes;
   return strokes.map(stroke => ({
     ...stroke,
-    points: Array.isArray(stroke.points) ? stroke.points.map(point => validPoint(point)
+    points: Array.isArray(stroke.points) ? stroke.points.map((point: any) => validPoint(point)
       ? { ...point, x: point.x + dx, y: point.y + dy }
       : point) : stroke.points
   }));

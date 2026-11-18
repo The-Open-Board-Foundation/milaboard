@@ -2,6 +2,28 @@ services:
   app:
     build: .
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 128
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - |
+          const host = new URL(Bun.env.MILABOARD_PUBLIC_ORIGIN || 'http://localhost').host;
+          const response = await fetch('http://127.0.0.1:4000/api/health', { headers: { host } });
+          process.exit(response.ok ? 0 : 1);
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     environment:
       NODE_ENV: production
       MILABOARD_HOST: 0.0.0.0
@@ -29,3 +51,9 @@ services:
     volumes:
       - ./data:/data
     stop_grace_period: 30s
+networks:
+  default:
+    name: milaboard
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: milaboard0

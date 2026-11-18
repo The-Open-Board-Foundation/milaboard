@@ -22,14 +22,14 @@ const VALUE_ERROR = '#VALUE!';
 const REF_ERROR = '#REF!';
 const NUMBER_ERROR = '#NUM!';
 const CELL_KEY_SEPARATOR = '\u0000';
-const isFormulaError = value => value instanceof FormulaParser.FormulaError;
-const errorValue = code => new FormulaParser.FormulaError(code);
-const utf8Size = value => new TextEncoder().encode(value).byteLength;
+const isFormulaError = (value: any) => value instanceof FormulaParser.FormulaError;
+const errorValue = (code: any) => new FormulaParser.FormulaError(code);
+const utf8Size = (value: any) => new TextEncoder().encode(value).byteLength;
 
-const cellKey = (rowId, columnId) => `${rowId}${CELL_KEY_SEPARATOR}${columnId}`;
-const resultError = code => ({ value: null, error: code });
+const cellKey = (rowId: any, columnId: any) => `${rowId}${CELL_KEY_SEPARATOR}${columnId}`;
+const resultError = (code: any) => ({ value: null as any, error: code });
 
-const isDirectDateFormula = formula => {
+const isDirectDateFormula = (formula: any) => {
   const match = /^\s*DATE\s*\(/i.exec(formula);
   if (!match) return false;
   const openIndex = formula.indexOf('(', match.index);
@@ -55,7 +55,7 @@ const isDirectDateFormula = formula => {
   return false;
 };
 
-const removeFormulaStringLiterals = formula => {
+const removeFormulaStringLiterals = (formula: any) => {
   let output = '';
   for (let index = 0; index < formula.length; index += 1) {
     if (formula[index] !== '"') {
@@ -79,7 +79,7 @@ const removeFormulaStringLiterals = formula => {
   return output;
 };
 
-const prohibitedFormulaError = formula => {
+const prohibitedFormulaError = (formula: any) => {
   const outsideStrings = removeFormulaStringLiterals(formula);
   if (outsideStrings.includes('[') || outsideStrings.includes(']')) return REF_ERROR;
   if (/(?:^|[^A-Z0-9_.])(?:INDIRECT|OFFSET|WEBSERVICE|FILTERXML)\s*\(/i.test(outsideStrings)) return '#NAME?';
@@ -94,23 +94,23 @@ const prohibitedFormulaError = formula => {
   return null;
 };
 
-const acceptErrorFunctionResult = argument => (
+const acceptErrorFunctionResult = (argument: any) => (
   argument?.isCellRef && argument.value == null
     ? 0
     : FormulaParser.FormulaHelpers.accept(argument)
 );
 
 const makeParserFunctions = () => ({
-  IFERROR: (value, valueIfError) => {
+  IFERROR: (value: any, valueIfError: any) => {
     const selected = value?.value instanceof FormulaParser.FormulaError ? valueIfError : value;
     return acceptErrorFunctionResult(selected);
   },
-  IFNA: function (value, valueIfNa) {
+  IFNA: function (value: any, valueIfNa: any) {
     if (arguments.length > 2) throw FormulaParser.FormulaError.TOO_MANY_ARGS('IFNA');
     const selected = FormulaParser.FormulaError.NA.equals(value?.value) ? valueIfNa : value;
     return acceptErrorFunctionResult(selected);
   },
-  REPT: (text, count) => {
+  REPT: (text: any, count: any) => {
     try {
       const value = FormulaParser.FormulaHelpers.accept(text, FormulaParser.Types.STRING);
       const number = FormulaParser.FormulaHelpers.accept(count, FormulaParser.Types.NUMBER);
@@ -122,7 +122,7 @@ const makeParserFunctions = () => ({
       return errorValue(VALUE_ERROR);
     }
   },
-  MUNIT: dimension => {
+  MUNIT: (dimension: any) => {
     try {
       const size = FormulaParser.FormulaHelpers.accept(dimension, FormulaParser.Types.NUMBER);
       if (!Number.isSafeInteger(size) || size < 1 || size > 100) return errorValue(LIMIT_ERROR);
@@ -135,7 +135,7 @@ const makeParserFunctions = () => ({
   FILTERXML: () => errorValue('#NAME?')
 });
 
-const getRangeBounds = (reference, rowCount, columnCount) => {
+const getRangeBounds = (reference: any, rowCount: any, columnCount: any) => {
   if (reference?.row != null && reference?.col != null) {
     return { startRow: reference.row, endRow: reference.row, startColumn: reference.col, endColumn: reference.col };
   }
@@ -150,9 +150,9 @@ const getRangeBounds = (reference, rowCount, columnCount) => {
   };
 };
 
-const getSheetError = refs => refs.some(reference => reference.sheet && reference.sheet !== TABLE_SHEET);
+const getSheetError = (refs: any) => refs.some((reference: any) => reference.sheet && reference.sheet !== TABLE_SHEET);
 
-const boundedReferenceCells = (refs, rowCount, columnCount, visitState, onCell) => {
+const boundedReferenceCells = (refs: any, rowCount: any, columnCount: any, visitState: any, onCell: any) => {
   for (const reference of refs) {
     const bounds = getRangeBounds(reference, rowCount, columnCount);
     if (!bounds) return REF_ERROR;
@@ -172,11 +172,11 @@ const boundedReferenceCells = (refs, rowCount, columnCount, visitState, onCell) 
   return null;
 };
 
-const indexTable = table => {
-  const rowIndex = new Map(table.rows.map((row, index) => [index + 1, row.id]));
-  const columnIndex = new Map(table.columns.map((column, index) => [index + 1, column.id]));
-  const formulas = new Map();
-  const values = new Map();
+const indexTable = (table: any) => {
+  const rowIndex = new Map<any, any>(table.rows.map((row: any, index: any) => [index + 1, row.id]));
+  const columnIndex = new Map<any, any>(table.columns.map((column: any, index: any) => [index + 1, column.id]));
+  const formulas = new Map<any, any>();
+  const values = new Map<any, any>();
   for (let row = 1; row <= table.rows.length; row += 1) {
     const rowId = rowIndex.get(row);
     for (let column = 1; column <= table.columns.length; column += 1) {
@@ -192,7 +192,7 @@ const indexTable = table => {
           inferredType: isDirectDateFormula(formula) ? 'datetime' : null
         });
       } else {
-        const decoded = getTableCellRawValue(cell);
+        const decoded: any = getTableCellRawValue(cell);
         values.set(key, decoded.error ? errorValue(decoded.error) : decoded.value);
       }
     }
@@ -201,18 +201,18 @@ const indexTable = table => {
 };
 
 /** Evaluate bounded formulas in one canonical table. Only formula cells appear in the result. */
-export const evaluateTableFormulas = table => {
+export const evaluateTableFormulas = (table: any) => {
   const validationError = validateTableContent(table);
   if (validationError) throw new TypeError(validationError);
   if (table.rows.length * table.columns.length > MAX_TABLE_CELLS) throw new RangeError('Table formula matrix is too large.');
 
   const { rowIndex, columnIndex, formulas, values } = indexTable(table);
-  const rowIds = table.rows.map(row => row.id);
-  const columnIds = table.columns.map(column => column.id);
-  const formulaKeysByAddress = new Map();
+  const rowIds = table.rows.map((row: any) => row.id);
+  const columnIds = table.columns.map((column: any) => column.id);
+  const formulaKeysByAddress = new Map<any, any>();
   for (const [key, formula] of formulas) formulaKeysByAddress.set(`${formula.row}:${formula.column}`, key);
 
-  const dependencyParser = new FormulaParser.DepParser({ onVariable: () => null });
+  const dependencyParser = new FormulaParser.DepParser({ onVariable: (): any => null });
   const referenceBudget = { count: 0 };
   for (const [key, entry] of formulas) {
     if (entry.error) continue;
@@ -226,8 +226,8 @@ export const evaluateTableFormulas = table => {
         entry.error = REF_ERROR;
         continue;
       }
-      const dependencyKeys = new Set();
-      const error = boundedReferenceCells(references, rowIds.length, columnIds.length, referenceBudget, (row, column) => {
+      const dependencyKeys = new Set<any>();
+      const error = boundedReferenceCells(references, rowIds.length, columnIds.length, referenceBudget, (row: any, column: any): any => {
         const dependency = formulaKeysByAddress.get(`${row}:${column}`);
         if (dependency) dependencyKeys.add(dependency);
         return null;
@@ -240,12 +240,12 @@ export const evaluateTableFormulas = table => {
     formulas.set(key, entry);
   }
 
-  const state = new Map();
-  const stack = [];
+  const state = new Map<any, any>();
+  const stack: any[] = [];
   const results = Object.create(null);
   let totalResultBytes = 0;
 
-  const setError = (key, code) => {
+  const setError = (key: any, code: any) => {
     const entry = formulas.get(key);
     if (entry) entry.error = code;
     state.set(key, 2);
@@ -255,7 +255,7 @@ export const evaluateTableFormulas = table => {
     results[entry.rowId][entry.columnId] = resultError(code);
   };
 
-  const readPosition = (row, column) => {
+  const readPosition = (row: any, column: any) => {
     if (!Number.isSafeInteger(row) || !Number.isSafeInteger(column)) return null;
     const rowId = rowIndex.get(row);
     const columnId = columnIndex.get(column);
@@ -264,8 +264,8 @@ export const evaluateTableFormulas = table => {
 
   const parser = new FormulaParser({
     functions: makeParserFunctions(),
-    onCell: ({ row, col }) => readPosition(row, col),
-    onRange: reference => {
+    onCell: ({ row, col }: any) => readPosition(row, col),
+    onRange: (reference: any) => {
       const bounds = getRangeBounds(reference, rowIds.length, columnIds.length);
       if (!bounds) return [[null]];
       const startRow = Math.max(1, bounds.startRow);
@@ -281,7 +281,7 @@ export const evaluateTableFormulas = table => {
     }
   });
 
-  const evaluate = (key, depth) => {
+  const evaluate = (key: any, depth: any) => {
     const entry = formulas.get(key);
     if (!entry) return values.get(key) ?? null;
     if (state.get(key) === 2) return values.get(key);
@@ -347,7 +347,7 @@ export const evaluateTableFormulas = table => {
       };
       state.set(key, 2);
       return result;
-    } catch (error) {
+    } catch (error: any) {
       const code = typeof error?.details?._error === 'string'
         ? error.details._error
         : typeof error?.error === 'string' ? error.error : INVALID_ERROR;

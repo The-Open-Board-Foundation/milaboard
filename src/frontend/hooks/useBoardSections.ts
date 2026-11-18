@@ -6,12 +6,12 @@ import {
   selectSectionItems
 } from '../../shared/domain/itemSections';
 
-export function useBoardSections({ items, setItems }) {
+export function useBoardSections({ items, setItems }: any) {
   const canvasItems = useMemo(() => selectSectionItems(items, SECTION_CANVAS), [items]);
   const unsortedItems = useMemo(() => selectSectionItems(items, SECTION_UNSORTED), [items]);
 
-  const replaceSection = useCallback((section, update) => {
-    setItems((currentItems) => {
+  const replaceSection = useCallback((section: any, update: any) => {
+    setItems((currentItems: any) => {
       const canonicalItems = Array.isArray(currentItems) ? currentItems : [];
       const currentSectionItems = selectSectionItems(canonicalItems, section);
       const nextSectionItems = typeof update === 'function'
@@ -21,8 +21,8 @@ export function useBoardSections({ items, setItems }) {
     });
   }, [setItems]);
 
-  const setCanvasItems = useCallback((update) => replaceSection(SECTION_CANVAS, update), [replaceSection]);
-  const setUnsortedItems = useCallback((update) => replaceSection(SECTION_UNSORTED, update), [replaceSection]);
+  const setCanvasItems = useCallback((update: any) => replaceSection(SECTION_CANVAS, update), [replaceSection]);
+  const setUnsortedItems = useCallback((update: any) => replaceSection(SECTION_UNSORTED, update), [replaceSection]);
 
   return { canvasItems, unsortedItems, setCanvasItems, setUnsortedItems };
 }

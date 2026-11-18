@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 
-export const ResizeGrabber = ({ cursorClass, onPointerDown, onDoubleClick = undefined }) => (
+export const ResizeGrabber = ({ cursorClass, onPointerDown, onDoubleClick = undefined }: any) => (
   <div className={`absolute bottom-0 right-0 w-6 h-6 ${cursorClass} flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-200 z-20 text-gray-400 dark:text-zinc-500 pointer-events-auto`} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
       <line x1="12" y1="0" x2="0" y2="12" />
@@ -11,7 +11,7 @@ export const ResizeGrabber = ({ cursorClass, onPointerDown, onDoubleClick = unde
   </div>
 );
 
-export const LinkButton = ({ onPointerDown, item }) => {
+export const LinkButton = ({ onPointerDown, item }: any) => {
   const [isHovered, setIsHovered] = useState(false);
   return (
     <div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/2 w-6 h-6 flex items-center justify-center z-30 cursor-crosshair pointer-events-auto" onMouseEnter={() => setIsHovered(true)} onMouseLeave={() => setIsHovered(false)} onPointerDown={(event) => { event.stopPropagation(); onPointerDown(event, item); }}>

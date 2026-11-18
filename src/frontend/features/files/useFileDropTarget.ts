@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
-export function useFileDropTarget({ enabled, delay = 0, onFiles }) {
+export function useFileDropTarget({ enabled, delay = 0, onFiles }: any) {
   const [ready, setReady] = useState(false);
   const readyRef = useRef(false);
-  const timerRef = useRef(null);
-  const positionRef = useRef(null);
+  const timerRef = useRef<any>(null);
+  const positionRef = useRef<any>(null);
   useEffect(() => {
     if (!enabled) return undefined;
     const clear = () => {
@@ -35,11 +35,11 @@ export function useFileDropTarget({ enabled, delay = 0, onFiles }) {
     setReady(false);
   };
   const handlers = {
-    onDragOver(event) {
+    onDragOver(event: any) {
       if (!enabled || !event.dataTransfer.types.includes('Files')) return;
       event.preventDefault();
       if (readyRef.current) { event.stopPropagation(); return; }
-      const position = positionRef.current;
+      const position: any = positionRef.current;
       if (position && position.x === event.clientX && position.y === event.clientY) return;
       positionRef.current = { x: event.clientX, y: event.clientY };
       clearTimeout(timerRef.current);
@@ -51,11 +51,11 @@ export function useFileDropTarget({ enabled, delay = 0, onFiles }) {
         timerRef.current = setTimeout(() => { timerRef.current = null; readyRef.current = true; setReady(true); }, delay);
       }
     },
-    onDragLeave(event) {
+    onDragLeave(event: any) {
       if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
       clear();
     },
-    onDrop(event) {
+    onDrop(event: any) {
       const accept = enabled && readyRef.current && event.dataTransfer.files.length > 0;
       clear();
       if (!accept) return;

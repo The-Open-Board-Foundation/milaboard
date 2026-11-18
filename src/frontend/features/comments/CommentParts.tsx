@@ -9,22 +9,22 @@ import ReactionPillTooltip from '../items/ReactionPillTooltip';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 
-function keepEditorFocus(event) {
+function keepEditorFocus(event: any) {
   event.preventDefault();
   event.stopPropagation();
 }
 
-function getInitials(name) {
+function getInitials(name: any) {
   const words = String(name || '').trim().split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? `${words[0][0]}${words.at(-1)[0]}` : words[0]?.slice(0, 2) || '?').toUpperCase();
+  return (words.length > 1 ? `${words[0][0]}${words.at(-1)![0]}` : words[0]?.slice(0, 2) || '?').toUpperCase();
 }
 
-function relativeTime(value) {
+function relativeTime(value: any) {
   const timestamp = typeof value === 'string' ? Date.parse(value) : Number(value);
   return Number.isFinite(timestamp) ? formatRelativeTime(timestamp) : '';
 }
 
-export function CommentAvatar({ name }) {
+export function CommentAvatar({ name }: any) {
   return (
     <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold" style={{ background: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }}>
       {getInitials(name)}
@@ -32,7 +32,7 @@ export function CommentAvatar({ name }) {
   );
 }
 
-function CommentEditor({ content, pending, presentationKey, activeRecoveryScopeKey = null, onChange, onCompositionDraft = undefined, onFinish, onSubmit, onEscape, onEmptyBackspace, emptyBackspaceBehavior, autoFocus = true }) {
+function CommentEditor({ content, pending, presentationKey, activeRecoveryScopeKey = null, onChange, onCompositionDraft = undefined, onFinish, onSubmit, onEscape, onEmptyBackspace, emptyBackspaceBehavior, autoFocus = true }: any) {
   return (
     <Suspense fallback={<div className="min-h-10 rounded border p-2 text-sm" style={{ borderColor: 'var(--mila-card-border)' }}>Loading editor…</div>}>
       <NoteRichEditor
@@ -74,11 +74,11 @@ export function CommentMessage({
   onEmptyBackspace,
   onEscape,
   emptyBackspaceBehavior
-}) {
+}: any) {
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
-  const [emojiAnchor, setEmojiAnchor] = useState(null);
+  const [emojiAnchor, setEmojiAnchor] = useState<any>(null);
   const [emojiPickerScope, setEmojiPickerScope] = useState(null);
-  const [focusRestoreRequest, setFocusRestoreRequest] = useState(null);
+  const [focusRestoreRequest, setFocusRestoreRequest] = useState<any>(null);
   const currentReactionScopeRef = useRef(reactionScope);
   const mountedRef = useRef(false);
   const focusChangeRef = useRef(0);
@@ -89,7 +89,7 @@ export function CommentMessage({
   }, []);
   useEffect(() => {
     if (!emojiPickerOpen && !focusRestoreRequest) return undefined;
-    const handleUserIntent = event => {
+    const handleUserIntent = (event: any) => {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('[role="dialog"][aria-label="Add a reaction"]')) return;
       focusChangeRef.current += 1;
@@ -109,23 +109,23 @@ export function CommentMessage({
   const validationError = editing ? validateCommentMessageContent(content) : '';
   const isOwn = message.authorId === actorId;
   const reactions = (Array.isArray(message.reactions) ? message.reactions : [])
-    .filter(reaction => typeof reaction?.emoji === 'string')
-    .map(reaction => ({
+    .filter((reaction: any) => typeof reaction?.emoji === 'string')
+    .map((reaction: any) => ({
       emoji: reaction.emoji,
       count: Number.isSafeInteger(reaction.count) ? reaction.count
         : Array.isArray(reaction.userIds) ? reaction.userIds.length : 0,
       userIds: Array.isArray(reaction.userIds) ? reaction.userIds : [],
       selected: Array.isArray(reaction.userIds) && actorId ? reaction.userIds.includes(actorId) : false
     }))
-    .filter(reaction => reaction.count > 0);
-  const toggleReaction = async emoji => {
+    .filter((reaction: any) => reaction.count > 0);
+  const toggleReaction = async (emoji: any) => {
     if (!canReact || pending || reactionPending || typeof onReact !== 'function') return;
     setReactionPending(true);
     setReactionError('');
     try {
       const accepted = await onReact(message, emoji);
       if (!accepted) setReactionError('The reaction was not confirmed. Try again.');
-    } catch (error) {
+    } catch (error: any) {
       setReactionError(error?.message || 'The reaction could not be saved.');
     } finally {
       setReactionPending(false);
@@ -139,7 +139,7 @@ export function CommentMessage({
       const focusIsUnclaimed = activeElement === document.body || activeElement === document.documentElement || activeElement === trigger;
       if (focusVersion === focusChangeRef.current && focusIsUnclaimed && trigger?.isConnected
           && !trigger.disabled && scope === currentReactionScopeRef.current && mountedRef.current) trigger.focus();
-      setFocusRestoreRequest(current => current === focusRestoreRequest ? null : current);
+      setFocusRestoreRequest((current: any) => current === focusRestoreRequest ? null : current);
     });
     return () => cancelAnimationFrame(frame);
   }, [focusRestoreRequest, pending, reactionPending, reactionScope]);
@@ -190,7 +190,7 @@ export function CommentMessage({
           </div>
         )}
         {(reactions.length > 0 || canReact) && <div className="mt-1 flex flex-wrap items-center gap-1" data-note-toolbar>
-          {reactions.map(reaction => <ReactionPillTooltip key={reaction.emoji} userIds={reaction.userIds} count={reaction.count} actorId={actorId}>
+          {reactions.map((reaction: any) => <ReactionPillTooltip key={reaction.emoji} userIds={reaction.userIds} count={reaction.count} actorId={actorId}>
             <button type="button"
             className="inline-flex min-h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] disabled:opacity-60"
             style={{ borderColor: 'var(--mila-card-border)', background: reaction.selected ? 'var(--mila-sidebar-icon-bg)' : 'transparent', color: 'var(--mila-card-text)' }}
@@ -215,11 +215,11 @@ export function CommentMessage({
             }}><Plus size={12} aria-hidden="true" /></button>}
           {emojiPickerOpen && canReact && emojiAnchor && emojiPickerScope === reactionScope && <EmojiPicker anchor={emojiAnchor} selectedIcon={null}
             ariaLabel="Add a reaction" storagePrefix="mila:comment-reaction-emoji" variant="compact"
-            onSelect={emoji => {
+            onSelect={(emoji: any) => {
               closeReactionPicker(true);
               void toggleReaction(emoji);
             }}
-            onClose={reason => closeReactionPicker(reason === 'escape')} />}
+            onClose={(reason: any) => closeReactionPicker(reason === 'escape')} />}
         </div>}
         {reactionError && <p role="alert" className="mt-1 text-[10px] text-red-700">{reactionError}</p>}
       </div>
@@ -227,7 +227,7 @@ export function CommentMessage({
   );
 }
 
-export function CommentComposer({ session, authorName, pending, error, onChange, onCompositionDraft = undefined, onSubmit, onFinish, onEscape, onEmptyBackspace, emptyBackspaceBehavior, presentationKey, activeRecoveryScopeKey = null, autoFocus = true, submitLabel = 'Send' }) {
+export function CommentComposer({ session, authorName, pending, error, onChange, onCompositionDraft = undefined, onSubmit, onFinish, onEscape, onEmptyBackspace, emptyBackspaceBehavior, presentationKey, activeRecoveryScopeKey = null, autoFocus = true, submitLabel = 'Send' }: any) {
   if (!session) return null;
   const validationError = validateCommentMessageContent(session.content);
   const visibleError = error || (getNoteText({ content: session.content }).trim() ? validationError : '');

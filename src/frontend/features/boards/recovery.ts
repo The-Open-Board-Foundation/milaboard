@@ -36,14 +36,14 @@ import { isSafeCrossOwnerTodoCopyItem, validateTodoSharedCloneOperation } from '
 
 export const RECOVERY_VERSION = 4;
 
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const validId = isValidCloneEntityId;
-const validSyncDuplicatePrompt = value => isObject(value)
+const validSyncDuplicatePrompt = (value: any) => isObject(value)
   && Object.keys(value).length === 3
   && Object.keys(value).every(key => ['state', 'sourceBoardId', 'sourceItemId'].includes(key))
   && ['pending', 'dismissed'].includes(value.state)
   && validId(value.sourceBoardId) && validId(value.sourceItemId);
-const validTaskData = (data, { nested = false, type = null } = {}) => {
+const validTaskData = (data: any, { nested = false, type = null }: any = {}) => {
   if (!isObject(data)) return false;
   if (Object.hasOwn(data, 'syncDuplicatePrompt')
       && (!['note', 'document'].includes(type) || !validSyncDuplicatePrompt(data.syncDuplicatePrompt))) return false;
@@ -58,10 +58,10 @@ const validTaskData = (data, { nested = false, type = null } = {}) => {
   if (type && !supportsAttachedComments(type) && Object.hasOwn(data, 'attachedComments')) return false;
   if ((type === null || supportsAttachedComments(type)) && Object.hasOwn(data, 'attachedComments')) {
     if (!Array.isArray(data.attachedComments) || data.attachedComments.length > MAX_BOARD_ITEMS
-        || !data.attachedComments.every(thread => isObject(thread) && validId(thread.id)
+        || !data.attachedComments.every((thread: any) => isObject(thread) && validId(thread.id)
           && thread.type === 'comment' && isObject(thread.data) && !Object.hasOwn(thread, 'section')
           && (thread.taskId === undefined || ((type === null || type === 'todo') && validId(thread.taskId)
-            && Array.isArray(data.tasks) && data.tasks.some(task => task.id === thread.taskId)))
+            && Array.isArray(data.tasks) && data.tasks.some((task: any) => task.id === thread.taskId)))
           && ((thread.x === undefined && thread.y === undefined)
             || (Number.isFinite(thread.x) && Number.isFinite(thread.y)))
           && validTaskData(thread.data, { nested: true, type: 'comment' }))) return false;
@@ -72,64 +72,64 @@ const validTaskData = (data, { nested = false, type = null } = {}) => {
   if (type && type !== 'column' && Object.hasOwn(data, 'cards')) return false;
   if (!Object.hasOwn(data, 'cards')) return true;
   if (nested || !Array.isArray(data.cards)) return false;
-  return data.cards.every(card => isObject(card) && BOARD_ITEM_TYPE_SET.has(card.type)
+  return data.cards.every((card: any) => isObject(card) && BOARD_ITEM_TYPE_SET.has(card.type)
     && canBeColumnCard(card) && isObject(card.data)
     && !Object.hasOwn(card, 'section') && validTaskData(card.data, { nested: true, type: card.type }));
 };
-const validItemTaskData = item => isObject(item) && validTaskData(item.data, { type: item.type });
-const validItems = value => Array.isArray(value) && value.every(item => isObject(item)
+const validItemTaskData = (item: any) => isObject(item) && validTaskData(item.data, { type: item.type });
+const validItems = (value: any) => Array.isArray(value) && value.every(item => isObject(item)
   && typeof item.id === 'string' && typeof item.type === 'string'
   && Number.isFinite(item.x) && Number.isFinite(item.y) && isObject(item.data)
   && hasValidItemSection(item) && validItemTaskData(item))
-  && new Set([...walkBoardItemTree(value)].map(entry => entry.item.id)).size
+  && new Set<any>([...walkBoardItemTree(value)].map(entry => entry.item.id)).size
     === [...walkBoardItemTree(value)].length;
-const validReferenceAccessProjection = value => hasOnlyKeys(value,
+const validReferenceAccessProjection = (value: any) => hasOnlyKeys(value,
   ['revision', 'shortcutTargets', 'visibleReferenceIds'])
   && Number.isSafeInteger(value.revision) && value.revision >= 0
   && isObject(value.shortcutTargets)
   && Object.keys(value.shortcutTargets).length <= MAX_CLONE_SUBTREE_ITEMS
-  && Object.entries(value.shortcutTargets).every(([id, targetId]) => validId(id)
+  && Object.entries<any>(value.shortcutTargets).every(([id, targetId]) => validId(id)
     && (targetId === null || validId(targetId)))
   && Array.isArray(value.visibleReferenceIds)
   && value.visibleReferenceIds.length <= MAX_CLONE_SUBTREE_ITEMS
   && value.visibleReferenceIds.every(validId)
-  && new Set(value.visibleReferenceIds).size === value.visibleReferenceIds.length;
-const validPayload = value => isObject(value)
+  && new Set<any>(value.visibleReferenceIds).size === value.visibleReferenceIds.length;
+const validPayload = (value: any) => isObject(value)
   && (value.background === undefined || isValidBoardBackground(value.background))
   && (value.isTemplate === undefined || typeof value.isTemplate === 'boolean')
   && (value.kind === 'board' || value.kind === 'home')
   && (value.containerMode === undefined || value.containerMode === 'board' || (value.containerMode === 'column' && value.kind === 'board'))
   && (value.childRevisions === undefined || (isObject(value.childRevisions)
-    && Object.entries(value.childRevisions).every(([id, revision]) => validId(id)
+    && Object.entries<any>(value.childRevisions).every(([id, revision]) => validId(id)
       && (revision === null || (Number.isSafeInteger(revision) && revision >= 0)))))
   && (value.referenceAccessProjection === undefined || validReferenceAccessProjection(value.referenceAccessProjection))
   && typeof value.boardId === 'string' && value.boardId.length > 0
   && (value.items === undefined || validItems(value.items))
   && (value.revision === undefined || (Number.isSafeInteger(value.revision) && value.revision >= 0))
   && (value.historyFloor === undefined || (Number.isSafeInteger(value.historyFloor) && value.historyFloor >= 0));
-const hasOnlyKeys = (value, required, optional = []) => isObject(value)
-  && required.every(key => Object.prototype.hasOwnProperty.call(value, key))
+const hasOnlyKeys = (value: any, required: any, optional: any[] = []) => isObject(value)
+  && required.every((key: any) => Object.prototype.hasOwnProperty.call(value, key))
   && Object.keys(value).every(key => required.includes(key) || optional.includes(key));
-const findNotePlacement = (items, itemId) => {
+const findNotePlacement = (items: any, itemId: any) => {
   for (const item of items || []) {
     if (['note', 'document'].includes(item?.type) && item.id === itemId) return { item, containerId: null };
     if (item?.type !== 'column') continue;
-    const card = (item.data?.cards || []).find(candidate => ['note', 'document'].includes(candidate?.type) && candidate.id === itemId);
+    const card = (item.data?.cards || []).find((candidate: any) => ['note', 'document'].includes(candidate?.type) && candidate.id === itemId);
     if (card) return { item: card, containerId: item.id };
   }
   return null;
 };
-const findTaskHost = (items, hostId, cardId) => {
-  const host = (items || []).find(item => item?.id === hostId);
+const findTaskHost = (items: any, hostId: any, cardId: any) => {
+  const host = (items || []).find((item: any) => item?.id === hostId);
   if (!host) return null;
   if (cardId === undefined) return { host, target: host };
   if (host.type !== 'column') return null;
-  const target = (host.data?.cards || []).find(card => card?.id === cardId);
+  const target = (host.data?.cards || []).find((card: any) => card?.id === cardId);
   return target ? { host, target } : null;
 };
-const collectTaskIds = tasks => {
-  const ids = new Set();
-  const visit = entries => {
+const collectTaskIds = (tasks: any) => {
+  const ids = new Set<any>();
+  const visit = (entries: any) => {
     for (const task of entries || []) {
       if (validId(task?.id)) ids.add(task.id);
       visit(task?.children);
@@ -138,12 +138,12 @@ const collectTaskIds = tasks => {
   visit(tasks);
   return ids;
 };
-const validSyncedNoteCopies = (value, board, boardKey) => isObject(value)
-  && Object.entries(value).every(([targetId, intent]) => {
+const validSyncedNoteCopies = (value: any, board: any, boardKey: any) => isObject(value)
+  && Object.entries<any>(value).every(([targetId, intent]) => {
     const source = intent?.source;
-    const target = findNotePlacement(board.desired, targetId);
+    const target: any = findNotePlacement(board.desired, targetId);
     const baselineTarget = findNotePlacement(board.baseline, targetId);
-    const sourcePlacement = findNotePlacement(board.desired, source?.itemId);
+    const sourcePlacement: any = findNotePlacement(board.desired, source?.itemId);
     return validId(targetId) && targetId !== source?.itemId && !baselineTarget && Boolean(target) && Boolean(sourcePlacement)
       && !target.item.data?.syncedNote
       && hasOnlyKeys(intent, ['source'], ['expectedGroupRevision'])
@@ -155,37 +155,37 @@ const validSyncedNoteCopies = (value, board, boardKey) => isObject(value)
       && (intent.expectedGroupRevision === undefined
         || (Number.isSafeInteger(intent.expectedGroupRevision) && intent.expectedGroupRevision > 0));
   });
-const validSavedBoardLabelSources = value => {
+const validSavedBoardLabelSources = (value: any) => {
   if (value.labelCloneSources === undefined) return true;
   if (!isObject(value.labelCloneSources)) return false;
   const ownerUserId = value.payload?.ownerUserId;
   if (typeof ownerUserId !== 'string') return Object.keys(value.labelCloneSources).length === 0;
-  return Object.entries(value.labelCloneSources).every(([itemId, source]) =>
+  return Object.entries<any>(value.labelCloneSources).every(([itemId, source]) =>
     isValidLabelCloneSourceForDestination(source, ownerUserId)
     && (source.ownerUserId === ownerUserId || (source.namespace === 'shared'
       && isSafeCrossOwnerLabelCopyItem(findLabeledItem(value.desired, itemId)))));
 };
-const findTodoItem = (items, itemId) => {
+const findTodoItem = (items: any, itemId: any) => {
   for (const item of items || []) {
     if (item?.id === itemId) return item;
     if (item?.type === 'column') {
-      const nested = (item.data?.cards || []).find(card => card?.id === itemId);
+      const nested = (item.data?.cards || []).find((card: any) => card?.id === itemId);
       if (nested) return nested;
     }
   }
   return null;
 };
-const validSavedTodoSharedCloneSources = value => {
+const validSavedTodoSharedCloneSources = (value: any) => {
   if (value.todoSharedCloneSources === undefined) return true;
   if (!isObject(value.todoSharedCloneSources)) return false;
-  return Object.entries(value.todoSharedCloneSources).every(([itemId, source]) => {
+  return Object.entries<any>(value.todoSharedCloneSources).every(([itemId, source]) => {
     const target = findTodoItem(value.desired, itemId);
     return isValidTodoSharedCloneSource(source, value.payload?.ownerUserId)
       && isSafeCrossOwnerTodoCopyItem(target)
       && source.tasks.length === target.data.tasks.length;
   });
 };
-const validBoard = value => hasOnlyKeys(value,
+const validBoard = (value: any) => hasOnlyKeys(value,
   ['baseline', 'desired', 'revision', 'shared', 'stableId', 'requestId', 'payload', 'cloneSources'],
   ['commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'syncedNoteCopies',
    'taskAssignmentCloneSources', 'todoSharedCloneSources', 'epoch', 'accessRole', 'remotePayload', 'accessGeneration'])
@@ -210,20 +210,20 @@ const validBoard = value => hasOnlyKeys(value,
   && (value.mentionCloneSources === undefined
     || (isObject(value.mentionCloneSources) && (!Object.keys(value.mentionCloneSources).length
       || (typeof value.payload?.ownerUserId === 'string'
-        && Object.values(value.mentionCloneSources).every(source => isValidMentionCloneSource(source, value.payload.ownerUserId))))))
+        && Object.values<any>(value.mentionCloneSources).every(source => isValidMentionCloneSource(source, value.payload.ownerUserId))))))
   && (value.syncedNoteCopies === undefined
     || validSyncedNoteCopies(value.syncedNoteCopies, value, value.shared ? `shared:${value.stableId}` : value.stableId))
   && (value.taskAssignmentCloneSources === undefined
     || isValidTaskAssignmentCloneSources(value.taskAssignmentCloneSources, value.payload?.ownerUserId))
   && validSavedTodoSharedCloneSources(value);
-const validSyncedPlacement = value => hasOnlyKeys(value, ['boardId', 'itemId'], ['containerId'])
+const validSyncedPlacement = (value: any) => hasOnlyKeys(value, ['boardId', 'itemId'], ['containerId'])
   && validId(value.boardId) && validId(value.itemId)
   && (value.containerId === undefined || validId(value.containerId));
-const validNoteSyncOperation = operation => hasOnlyKeys(operation, ['type', 'source', 'target'], ['expectedGroupRevision'])
+const validNoteSyncOperation = (operation: any) => hasOnlyKeys(operation, ['type', 'source', 'target'], ['expectedGroupRevision'])
   && validSyncedPlacement(operation.source) && validSyncedPlacement(operation.target)
   && (operation.expectedGroupRevision === undefined
     || (Number.isSafeInteger(operation.expectedGroupRevision) && operation.expectedGroupRevision > 0));
-const validNoteSharedPatchOperation = operation => hasOnlyKeys(operation,
+const validNoteSharedPatchOperation = (operation: any) => hasOnlyKeys(operation,
   ['type', 'boardId', 'id', 'expectedItemRevision', 'expectedGroupRevision', 'changes'], ['containerId'])
   && validId(operation.boardId) && validId(operation.id)
   && (operation.containerId === undefined || validId(operation.containerId))
@@ -236,7 +236,7 @@ const validNoteSharedPatchOperation = operation => hasOnlyKeys(operation,
   && (!Object.hasOwn(operation.changes, 'backgroundColor') || isNoteBackgroundColor(operation.changes.backgroundColor))
   && (!Object.hasOwn(operation.changes, 'title') || (typeof operation.changes.title === 'string'
     && new TextEncoder().encode(operation.changes.title).byteLength <= MAX_ITEM_DATA_BYTES));
-const validNoteConversionOperation = operation => hasOnlyKeys(operation,
+const validNoteConversionOperation = (operation: any) => hasOnlyKeys(operation,
   ['type', 'boardId', 'id', 'expectedItemRevision', 'targetType'], ['containerId', 'expectedGroupRevision'])
   && operation.type === 'note.convertType' && validId(operation.boardId) && validId(operation.id)
   && (operation.containerId === undefined || validId(operation.containerId))
@@ -244,7 +244,7 @@ const validNoteConversionOperation = operation => hasOnlyKeys(operation,
   && ['note', 'document'].includes(operation.targetType)
   && (operation.expectedGroupRevision === undefined
     || (Number.isSafeInteger(operation.expectedGroupRevision) && operation.expectedGroupRevision > 0));
-const validLabelCreateAndAssignOperation = operation => hasOnlyKeys(operation,
+const validLabelCreateAndAssignOperation = (operation: any) => hasOnlyKeys(operation,
   ['type', 'boardId', 'label', 'targets'])
   && operation.type === 'labels.createAndAssign' && validId(operation.boardId)
   && hasOnlyKeys(operation.label, ['name', 'color'])
@@ -253,10 +253,10 @@ const validLabelCreateAndAssignOperation = operation => hasOnlyKeys(operation,
   && isItemAccentColor(operation.label.color)
   && Array.isArray(operation.targets) && operation.targets.length > 0
   && operation.targets.length <= MAX_BOARD_ITEMS
-  && operation.targets.every(target => hasOnlyKeys(target, ['itemId'], ['containerId'])
+  && operation.targets.every((target: any) => hasOnlyKeys(target, ['itemId'], ['containerId'])
     && validId(target.itemId) && (target.containerId === undefined || validId(target.containerId)))
-  && new Set(operation.targets.map(target => target.itemId)).size === operation.targets.length;
-const validOperation = operation => isObject(operation) && typeof operation.type === 'string'
+  && new Set<any>(operation.targets.map((target: any) => target.itemId)).size === operation.targets.length;
+const validOperation = (operation: any) => isObject(operation) && typeof operation.type === 'string'
   && ['expectedItemRevision', 'expectedBoardRevision', 'expectedDestinationRevision'].every(field => (
     operation[field] === undefined || (Number.isSafeInteger(operation[field]) && operation[field] >= 0)
   ))
@@ -274,16 +274,16 @@ const validOperation = operation => isObject(operation) && typeof operation.type
     && validId(operation.templateBoardId) && isObject(operation.sourceRevisions)
     && Object.keys(operation.sourceRevisions).length > 0
     && Object.keys(operation.sourceRevisions).length <= MAX_CLONE_SUBTREE_BOARDS
-    && Object.entries(operation.sourceRevisions).every(([id, revision]) => validId(id)
+    && Object.entries<any>(operation.sourceRevisions).every(([id, revision]) => validId(id)
       && Number.isSafeInteger(revision) && revision >= 0)
     && Object.hasOwn(operation.sourceRevisions, operation.templateBoardId)))
   && (operation.type !== 'labels.createAndAssign' || validLabelCreateAndAssignOperation(operation))
   && (operation.type !== 'boards.clone' || (Array.isArray(operation.sources) && operation.sources.length > 0
-    && operation.sources.every(source => isObject(source) && validId(source.sourceBoardId) && validId(source.newBoardId))
-    && new Set(operation.sources.map(source => source.newBoardId)).size === operation.sources.length
+    && operation.sources.every((source: any) => isObject(source) && validId(source.sourceBoardId) && validId(source.newBoardId))
+    && new Set<any>(operation.sources.map((source: any) => source.newBoardId)).size === operation.sources.length
     && isObject(operation.sourceRevisions) && Object.keys(operation.sourceRevisions).length > 0
-    && Object.entries(operation.sourceRevisions).every(([id, revision]) => validId(id) && Number.isSafeInteger(revision) && revision >= 0)
-    && operation.sources.every(source => Object.hasOwn(operation.sourceRevisions, source.sourceBoardId))))
+    && Object.entries<any>(operation.sourceRevisions).every(([id, revision]) => validId(id) && Number.isSafeInteger(revision) && revision >= 0)
+    && operation.sources.every((source: any) => Object.hasOwn(operation.sourceRevisions, source.sourceBoardId))))
   && (operation.type !== 'comments.clone' || !validateCommentCloneOperation(operation))
   && (operation.type !== 'labels.clone' || !validateLabelCloneOperation(operation))
   && (operation.type !== 'mentions.clone' || !validateMentionCloneOperation(operation))
@@ -301,10 +301,10 @@ const validOperation = operation => isObject(operation) && typeof operation.type
   && (!Object.hasOwn(operation, 'item') || validItemTaskData(operation.item))
   && (!isObject(operation.changes) || !Object.hasOwn(operation.changes, 'data')
     || validTaskData(operation.changes.data, { type: operation.changes.type || null }));
-const validOperations = value => Array.isArray(value) && value.every(operation => (
+const validOperations = (value: any) => Array.isArray(value) && value.every(operation => (
   operation?.type === 'mutation.undoGroup' ? isValidMutationUndoGroup(operation) : validOperation(operation)
 )) && (!value.some(operation => operation?.type === 'mutation.undoGroup') || value.length === 1);
-const validDurableRequestMarker = (value, boards = []) => {
+const validDurableRequestMarker = (value: any, boards: any[] = []) => {
   if (value.durableRequest === undefined) return true;
   if (value.durableRequest !== 'todo-task-delete' || value.kind !== 'edit') return false;
   const operations = value.body?.operations;
@@ -324,7 +324,7 @@ const validDurableRequestMarker = (value, boards = []) => {
       || placement.target.type !== 'todo' || !Array.isArray(placement.target.data?.tasks)) return false;
   const beforeIds = collectTaskIds(placement.target.data.tasks);
   const afterIds = collectTaskIds(patch.changes.data.tasks);
-  const removedIds = new Set([...beforeIds].filter(id => !afterIds.has(id)));
+  const removedIds = new Set<any>([...beforeIds].filter(id => !afterIds.has(id)));
   const addedIds = [...afterIds].filter(id => !beforeIds.has(id));
   const fallback = addedIds.length === 1 && beforeIds.size === removedIds.size
     && patch.changes.data.tasks.length === 1 && patch.changes.data.tasks[0]?.id === addedIds[0]
@@ -334,56 +334,56 @@ const validDurableRequestMarker = (value, boards = []) => {
       type: 'doc', content: [{ type: 'paragraph' }]
     });
   if (removedIds.size === 0 || (addedIds.length > 0 && !fallback)) return false;
-  const threadIds = new Set();
+  const threadIds = new Set<any>();
   for (const operation of operations.slice(0, -1)) {
     if (operation.boardId !== patch.boardId || operation.itemId !== patch.itemId
         || (operation.cardId ?? undefined) !== (patch.cardId ?? undefined)
         || operation.expectedItemRevision !== patch.expectedItemRevision
         || !validId(operation.threadId) || threadIds.has(operation.threadId)) return false;
     threadIds.add(operation.threadId);
-    const thread = (placement.target.data.attachedComments || []).find(entry => entry?.id === operation.threadId);
+    const thread = (placement.target.data.attachedComments || []).find((entry: any) => entry?.id === operation.threadId);
     if (!thread || !removedIds.has(thread.taskId)) return false;
   }
   const removedTaskThreads = (placement.target.data.attachedComments || [])
-    .filter(thread => removedIds.has(thread?.taskId));
+    .filter((thread: any) => removedIds.has(thread?.taskId));
   if (removedTaskThreads.length !== threadIds.size
-      || removedTaskThreads.some(thread => !threadIds.has(thread.id))) return false;
+      || removedTaskThreads.some((thread: any) => !threadIds.has(thread.id))) return false;
   if (Array.isArray(placement.target.data.attachedComments)
       && (!Array.isArray(patch.changes.data.attachedComments)
-        || patch.changes.data.attachedComments.some(thread => removedIds.has(thread?.taskId)))) return false;
+        || patch.changes.data.attachedComments.some((thread: any) => removedIds.has(thread?.taskId)))) return false;
   return true;
 };
-const validFlightHeader = value => hasOnlyKeys(value,
+const validFlightHeader = (value: any) => hasOnlyKeys(value,
   ['root', 'kind', 'captured', 'accessGenerations', 'body'],
   ['cloneManifestPending', 'cloneSources', 'commentCloneSources', 'labelCloneSources', 'mentionCloneSources', 'taskAssignmentCloneSources', 'todoSharedCloneSources', 'quickNoteSourceId', 'positionFollowup',
     'deferredPositionFollowup', 'durablePositionOnly', 'durableRequest'])
   && typeof value.root === 'string' && isObject(value.captured) && Object.hasOwn(value.captured, value.root)
-  && Object.values(value.captured).every(validItems)
-  && isObject(value.accessGenerations) && Object.values(value.accessGenerations).every(generation => Number.isSafeInteger(generation) && generation >= 0);
-const validCrossOwnerLabelCopies = (entries, boardForKey, itemsForKey) => entries.every(entry => {
+  && Object.values<any>(value.captured).every(validItems)
+  && isObject(value.accessGenerations) && Object.values<any>(value.accessGenerations).every((generation: any) => Number.isSafeInteger(generation) && generation >= 0);
+const validCrossOwnerLabelCopies = (entries: any, boardForKey: any, itemsForKey: any) => entries.every((entry: any) => {
   const board = boardForKey(entry.boardKey);
   return Boolean(board && isValidLabelCloneSourceForDestination(entry.source, board.payload?.ownerUserId)
     && (entry.source.ownerUserId === board.payload?.ownerUserId
       || (entry.source.namespace === 'shared'
         && isSafeCrossOwnerLabelCopyItem(findLabeledItem(itemsForKey(entry.boardKey), entry.itemId)))));
 });
-const validOperationFlight = (value, boards) => ['edit', 'undo', 'redo'].includes(value.kind)
+const validOperationFlight = (value: any, boards: any) => ['edit', 'undo', 'redo'].includes(value.kind)
   && !Object.hasOwn(value, 'quickNoteSourceId')
   && hasOnlyKeys(value.body, ['mutationId', 'baseRevision', 'boardRevisions', 'operations'])
   && typeof value.body.mutationId === 'string' && value.body.mutationId.length > 0
   && Number.isSafeInteger(value.body.baseRevision) && value.body.baseRevision >= 0
-  && isObject(value.body.boardRevisions) && Object.values(value.body.boardRevisions).every(revision => Number.isSafeInteger(revision) && revision >= 0)
+  && isObject(value.body.boardRevisions) && Object.values<any>(value.body.boardRevisions).every((revision: any) => Number.isSafeInteger(revision) && revision >= 0)
   && validOperations(value.body.operations) && value.body.operations.length > 0
   && validDurableRequestMarker(value, boards)
-  && (!value.body.operations.some(operation => ['note.convertType', 'labels.createAndAssign', 'board.background', 'board.template', 'board.applyTemplate', 'table.paste'].includes(operation.type))
+  && (!value.body.operations.some((operation: any) => ['note.convertType', 'labels.createAndAssign', 'board.background', 'board.template', 'board.applyTemplate', 'table.paste'].includes(operation.type))
     || (value.kind === 'edit' && value.body.operations.length === 1))
   && (value.durablePositionOnly === undefined || (value.durablePositionOnly === true
-    && value.kind === 'edit' && value.body.operations.every(operation => (
+    && value.kind === 'edit' && value.body.operations.every((operation: any) => (
       operation.type === 'item.translate' ? isItemTranslateOperation(operation)
         : operation.type === 'item.patch' && validId(operation.itemId)
           && isObject(operation.changes) && Object.keys(operation.changes).length > 0
-          && Object.keys(operation.changes).every(key => key === 'x' || key === 'y')
-          && Object.values(operation.changes).every(Number.isFinite)
+          && Object.keys(operation.changes).every((key): boolean => key === 'x' || key === 'y')
+          && Object.values<any>(operation.changes).every(Number.isFinite)
     ))))
   && (value.deferredPositionFollowup === undefined || (value.kind === 'edit'
     && !value.cloneManifestPending && value.cloneSources === undefined && value.commentCloneSources === undefined && value.labelCloneSources === undefined && value.mentionCloneSources === undefined && value.taskAssignmentCloneSources === undefined && value.todoSharedCloneSources === undefined
@@ -395,12 +395,12 @@ const validOperationFlight = (value, boards) => ['edit', 'undo', 'redo'].include
     && Array.isArray(value.deferredPositionFollowup.positions)
     && value.deferredPositionFollowup.positions.length > 0
     && value.deferredPositionFollowup.positions.length <= MAX_OPERATIONS
-    && value.deferredPositionFollowup.positions.every(position => hasOnlyKeys(position,
+    && value.deferredPositionFollowup.positions.every((position: any) => hasOnlyKeys(position,
       ['id', 'expectedX', 'expectedY', 'x', 'y'])
       && validId(position.id)
       && [position.expectedX, position.expectedY, position.x, position.y].every(Number.isFinite)
       && (position.x !== position.expectedX || position.y !== position.expectedY))
-    && new Set(value.deferredPositionFollowup.positions.map(position => position.id)).size
+    && new Set<any>(value.deferredPositionFollowup.positions.map((position: any) => position.id)).size
       === value.deferredPositionFollowup.positions.length))
   && (value.positionFollowup === undefined || (value.kind === 'edit'
     && hasOnlyKeys(value.positionFollowup, ['sourceMutationId', 'sourceRootRevision'])
@@ -413,48 +413,48 @@ const validOperationFlight = (value, boards) => ['edit', 'undo', 'redo'].include
     && value.body.operations.length > 0
     && Object.keys(value.body.boardRevisions).length === 1
     && value.body.boardRevisions[value.body.operations[0]?.boardId] === value.positionFollowup.sourceRootRevision
-    && value.body.operations.every(operation => operation.boardId === value.body.operations[0]?.boardId
+    && value.body.operations.every((operation: any) => operation.boardId === value.body.operations[0]?.boardId
       && (operation.type === 'item.patch'
         ? validId(operation.itemId)
           && isObject(operation.changes) && Object.keys(operation.changes).length > 0
-          && Object.keys(operation.changes).every(key => key === 'x' || key === 'y')
-          && Object.values(operation.changes).every(Number.isFinite)
+          && Object.keys(operation.changes).every((key): boolean => key === 'x' || key === 'y')
+          && Object.values<any>(operation.changes).every(Number.isFinite)
         : isItemTranslateOperation(operation)))))
-  && (!value.body.operations.some(operation => operation.type === 'mutation.undoGroup')
+  && (!value.body.operations.some((operation: any) => operation.type === 'mutation.undoGroup')
     || value.kind === 'undo' || value.kind === 'redo')
   && (value.cloneManifestPending === undefined || typeof value.cloneManifestPending === 'boolean')
   && (value.cloneSources === undefined || (Array.isArray(value.cloneSources) && value.cloneSources.length > 0
-    && value.cloneSources.every(entry => isObject(entry) && Object.keys(entry).length === 3
+    && value.cloneSources.every((entry: any) => isObject(entry) && Object.keys(entry).length === 3
       && typeof entry.boardKey === 'string' && entry.boardKey.length > 0 && validId(entry.itemId)
       && isValidBoardCloneSource(entry.source))))
   && (value.commentCloneSources === undefined || (Array.isArray(value.commentCloneSources) && value.commentCloneSources.length > 0
-    && value.commentCloneSources.every(entry => isObject(entry) && Object.keys(entry).length === 3
+    && value.commentCloneSources.every((entry: any) => isObject(entry) && Object.keys(entry).length === 3
       && typeof entry.boardKey === 'string' && entry.boardKey.length > 0 && validId(entry.itemId)
       && isValidCommentCloneSource(entry.source))))
   && (value.labelCloneSources === undefined || (Array.isArray(value.labelCloneSources) && value.labelCloneSources.length > 0
-    && value.labelCloneSources.every(entry => isObject(entry) && Object.keys(entry).length === 3
+    && value.labelCloneSources.every((entry: any) => isObject(entry) && Object.keys(entry).length === 3
       && typeof entry.boardKey === 'string' && entry.boardKey.length > 0 && validId(entry.itemId)
       && entry.itemId !== entry.source?.itemId && isValidLabelCloneSource(entry.source))
     && validCrossOwnerLabelCopies(value.labelCloneSources,
-      key => boards.find(([boardKey]) => boardKey === key)?.[1], key => value.captured[key])))
+      (key: any) => boards.find(([boardKey]: any) => boardKey === key)?.[1], (key: any) => value.captured[key])))
   && (value.mentionCloneSources === undefined || (Array.isArray(value.mentionCloneSources) && value.mentionCloneSources.length > 0
-    && value.mentionCloneSources.every(entry => isObject(entry) && Object.keys(entry).length === 3
+    && value.mentionCloneSources.every((entry: any) => isObject(entry) && Object.keys(entry).length === 3
       && typeof entry.boardKey === 'string' && entry.boardKey.length > 0 && validId(entry.itemId)
       && isValidMentionCloneSource(entry.source))))
   && (value.taskAssignmentCloneSources === undefined || (Array.isArray(value.taskAssignmentCloneSources) && value.taskAssignmentCloneSources.length > 0
-    && value.taskAssignmentCloneSources.every(entry => isObject(entry) && Object.keys(entry).length === 3
+    && value.taskAssignmentCloneSources.every((entry: any) => isObject(entry) && Object.keys(entry).length === 3
       && typeof entry.boardKey === 'string' && entry.boardKey.length > 0 && validId(entry.itemId)
       && isValidTaskAssignmentCloneSource(entry.source))))
   && (value.todoSharedCloneSources === undefined || (Array.isArray(value.todoSharedCloneSources) && value.todoSharedCloneSources.length > 0
-    && value.todoSharedCloneSources.every(entry => isObject(entry) && Object.keys(entry).length === 3
+    && value.todoSharedCloneSources.every((entry: any) => isObject(entry) && Object.keys(entry).length === 3
       && typeof entry.boardKey === 'string' && entry.boardKey.length > 0 && validId(entry.itemId)
-      && isValidTodoSharedCloneSource(entry.source, boards.find(([key]) => key === entry.boardKey)?.[1]?.payload?.ownerUserId)
-      && entry.source.tasks.every(task => task.sourceTaskId !== task.targetTaskId))))
+      && isValidTodoSharedCloneSource(entry.source, boards.find(([key]: any) => key === entry.boardKey)?.[1]?.payload?.ownerUserId)
+      && entry.source.tasks.every((task: any) => task.sourceTaskId !== task.targetTaskId))))
   && (value.cloneManifestPending
     ? ((value.cloneSources?.length > 0 || value.commentCloneSources?.length > 0 || value.labelCloneSources?.length > 0 || value.mentionCloneSources?.length > 0 || value.taskAssignmentCloneSources?.length > 0 || value.todoSharedCloneSources?.length > 0)
-      && !value.body.operations.some(operation => ['boards.clone', 'comments.clone', 'labels.clone', 'mentions.clone', 'tasks.cloneAssignments', 'tasks.pasteCutAssignments', 'todos.cloneShared'].includes(operation.type)))
+      && !value.body.operations.some((operation: any) => ['boards.clone', 'comments.clone', 'labels.clone', 'mentions.clone', 'tasks.cloneAssignments', 'tasks.pasteCutAssignments', 'todos.cloneShared'].includes(operation.type)))
     : value.cloneSources === undefined && value.commentCloneSources === undefined && value.labelCloneSources === undefined && value.mentionCloneSources === undefined && value.taskAssignmentCloneSources === undefined && value.todoSharedCloneSources === undefined);
-const validQuickNoteTransferFlight = value => value.kind === 'quick-note-transfer'
+const validQuickNoteTransferFlight = (value: any) => value.kind === 'quick-note-transfer'
   && hasOnlyKeys(value, ['root', 'kind', 'captured', 'accessGenerations', 'body', 'quickNoteSourceId'])
   && validId(value.quickNoteSourceId)
   && hasOnlyKeys(value.body, ['sourceRevision', 'targetBoardId', 'baseRevision', 'mutationId', 'x', 'y', 'section'])
@@ -467,24 +467,24 @@ const validQuickNoteTransferFlight = value => value.kind === 'quick-note-transfe
     section: value.body.section, data: {} })
   && Object.keys(value.captured).length === 1 && Object.keys(value.accessGenerations).length === 1
   && Object.hasOwn(value.accessGenerations, value.root);
-const validFlight = (value, boards) => value === null || (validFlightHeader(value)
+const validFlight = (value: any, boards: any) => value === null || (validFlightHeader(value)
   && (validOperationFlight(value, boards) || validQuickNoteTransferFlight(value)));
-const validCompactHistory = value => Array.isArray(value) && value.every(entry => isObject(entry)
+const validCompactHistory = (value: any) => Array.isArray(value) && value.every(entry => isObject(entry)
   && Object.keys(entry).length >= 4 && Object.keys(entry).length <= 6
   && ['root', 'mutationId', 'boardIds', 'inverseOperations'].every(key => Object.prototype.hasOwnProperty.call(entry, key))
   && Object.keys(entry).every(key => ['root', 'mutationId', 'boardIds', 'inverseOperations', 'boardRevisions', 'positionFollowupRevision'].includes(key))
   && typeof entry.root === 'string'
   && typeof entry.mutationId === 'string' && entry.mutationId.length > 0
   && Array.isArray(entry.boardIds)
-  && entry.boardIds.every(id => typeof id === 'string' && id.length > 0)
-  && new Set(entry.boardIds).size === entry.boardIds.length
+  && entry.boardIds.every((id: any) => typeof id === 'string' && id.length > 0)
+  && new Set<any>(entry.boardIds).size === entry.boardIds.length
   && (entry.boardRevisions === undefined || isObject(entry.boardRevisions)
-    && Object.entries(entry.boardRevisions).every(([id, revision]) => entry.boardIds.includes(id)
+    && Object.entries<any>(entry.boardRevisions).every(([id, revision]) => entry.boardIds.includes(id)
       && Number.isSafeInteger(revision) && revision >= 0))
   && (entry.positionFollowupRevision === undefined
     || (Number.isSafeInteger(entry.positionFollowupRevision) && entry.positionFollowupRevision >= 0
       && isObject(entry.boardRevisions) && Object.keys(entry.boardRevisions).length === entry.boardIds.length
-      && entry.boardIds.every(id => Object.hasOwn(entry.boardRevisions, id))
+      && entry.boardIds.every((id: any) => Object.hasOwn(entry.boardRevisions, id))
       && Array.isArray(entry.inverseOperations) && entry.inverseOperations.length === 1
       && ['mutation.undo', 'mutation.undoGroup'].includes(entry.inverseOperations[0]?.type)
       && !Object.hasOwn(entry.inverseOperations[0], 'quickNoteEffects')
@@ -495,19 +495,19 @@ const validCompactHistory = value => Array.isArray(value) && value.every(entry =
   && validOperations(entry.inverseOperations));
 
 /** Keep only the data that a later undo or redo needs from an accepted result. */
-export const compactHistory = (root, result) => ({
+export const compactHistory = (root: any, result: any) => ({
   root,
   mutationId: result.mutationId,
-  boardIds: [...new Set((result.boards || []).map(board => board.boardId))],
+  boardIds: [...new Set<any>((result.boards || []).map((board: any) => board.boardId))],
   boardRevisions: Object.fromEntries((result.boards || [])
-    .filter(board => typeof board?.boardId === 'string' && Number.isSafeInteger(board.revision) && board.revision >= 0)
-    .map(board => [board.boardId, board.revision])),
+    .filter((board: any) => typeof board?.boardId === 'string' && Number.isSafeInteger(board.revision) && board.revision >= 0)
+    .map((board: any) => [board.boardId, board.revision])),
   inverseOperations: structuredClone(result.inverseOperations || [])
 });
 
 /** Drop undo/redo entries that predate a board's permanent history floor. */
-export const pruneHistoryForFloors = (past, future, floors) => {
-  const survives = entry => !entry.boardIds.some(boardId => {
+export const pruneHistoryForFloors = (past: any, future: any, floors: any) => {
+  const survives = (entry: any) => !entry.boardIds.some((boardId: any) => {
     const floor = floors instanceof Map ? floors.get(boardId) : floors?.[boardId];
     if (!Number.isSafeInteger(floor) || floor <= 0) return false;
     const revision = entry.boardRevisions?.[boardId];
@@ -519,33 +519,33 @@ export const pruneHistoryForFloors = (past, future, floors) => {
 };
 
 /** Parse and validate the whole stored envelope before the caller builds Maps. */
-export const parseRecoveryEnvelope = raw => {
+export const parseRecoveryEnvelope = (raw: any) => {
   if (raw === null || raw === undefined) return { envelope: null, error: null };
   let value;
-  try { value = JSON.parse(raw); } catch { return { envelope: null, error: 'Saved recovery data is not valid JSON.' }; }
+  try { value = JSON.parse(raw); } catch { return { envelope: null as any, error: 'Saved recovery data is not valid JSON.' }; }
   if (!isObject(value)) return { envelope: null, error: 'Saved recovery data has an invalid format.' };
   if (value.version !== RECOVERY_VERSION) return { envelope: null, error: 'Saved recovery data uses an unsupported version.' };
   if (!hasOnlyKeys(value, ['version', 'protocolVersion', 'boards', 'flight', 'status', 'error', 'past', 'future'], ['protocolBlocked'])) {
     return { envelope: null, error: 'Saved recovery data has an invalid format.' };
   }
-  if (!Array.isArray(value.boards) || !value.boards.every(entry => Array.isArray(entry) && entry.length === 2
+  if (!Array.isArray(value.boards) || !value.boards.every((entry: any) => Array.isArray(entry) && entry.length === 2
     && typeof entry[0] === 'string' && validBoard(entry[1]))) return { envelope: null, error: 'Saved recovery data has invalid board entries.' };
-  if (value.boards.some(([id, board]) => id !== (board.shared ? `shared:${board.stableId}` : board.stableId)
+  if (value.boards.some(([id, board]: any) => id !== (board.shared ? `shared:${board.stableId}` : board.stableId)
       || board.requestId !== board.stableId || board.payload.boardId !== board.stableId)) {
     return { envelope: null, error: 'Saved recovery data has inconsistent board identities.' };
   }
-  if (new Set(value.boards.map(([id]) => id)).size !== value.boards.length) return { envelope: null, error: 'Saved recovery data has duplicate board entries.' };
-  const boardIdentities = value.boards.map(([, board]) => `${board.shared ? 'shared' : 'owner'}\u0000${board.stableId}`);
-  if (new Set(boardIdentities).size !== boardIdentities.length) return { envelope: null, error: 'Saved recovery data has duplicate board identities.' };
+  if (new Set<any>(value.boards.map(([id]: any) => id)).size !== value.boards.length) return { envelope: null, error: 'Saved recovery data has duplicate board entries.' };
+  const boardIdentities = value.boards.map(([, board]: any) => `${board.shared ? 'shared' : 'owner'}\u0000${board.stableId}`);
+  if (new Set<any>(boardIdentities).size !== boardIdentities.length) return { envelope: null, error: 'Saved recovery data has duplicate board identities.' };
   if (!validFlight(value.flight, value.boards) || !validCompactHistory(value.past) || !validCompactHistory(value.future)) {
     return { envelope: null, error: 'Saved recovery data has invalid pending changes or history.' };
   }
-  const hasBoardKey = id => value.boards.some(([key]) => key === id);
-  const savedBoards = new Map(value.boards);
+  const hasBoardKey = (id: any) => value.boards.some(([key]: any) => key === id);
+  const savedBoards = new Map<any, any>(value.boards);
   for (const [boardKey, board] of savedBoards) {
     const desiredComments = collectNonemptyCommentIds(board.desired);
     const baselineComments = collectNonemptyCommentIds(board.baseline);
-    for (const [threadId, source] of Object.entries(board.commentCloneSources || {})) {
+    for (const [threadId, source] of Object.entries<any>(board.commentCloneSources || {})) {
       if (!desiredComments.has(threadId) || baselineComments.has(threadId)
           || !isValidCommentCloneSource(source, board.payload?.ownerUserId)) {
         return { envelope: null, error: `Saved comment copies on ${boardKey} are invalid.` };
@@ -553,7 +553,7 @@ export const parseRecoveryEnvelope = raw => {
     }
     const desiredLabelLinks = collectLabelCloneTargetIds(board.desired);
     const baselineLabelLinks = collectLabelCloneTargetIds(board.baseline);
-    for (const [itemId, source] of Object.entries(board.labelCloneSources || {})) {
+    for (const [itemId, source] of Object.entries<any>(board.labelCloneSources || {})) {
       if (!desiredLabelLinks.has(itemId) || baselineLabelLinks.has(itemId)
           || !isValidLabelCloneSourceForDestination(source, board.payload?.ownerUserId)
           || (source.ownerUserId !== board.payload?.ownerUserId
@@ -564,7 +564,7 @@ export const parseRecoveryEnvelope = raw => {
     }
     const desiredMentionIds = collectMentionCloneIds(board.desired);
     const baselineMentionIds = collectMentionCloneIds(board.baseline);
-    for (const [itemId, source] of Object.entries(board.mentionCloneSources || {})) {
+    for (const [itemId, source] of Object.entries<any>(board.mentionCloneSources || {})) {
       if (!desiredMentionIds.has(itemId) || baselineMentionIds.has(itemId)
           || !isValidMentionCloneSource(source, board.payload?.ownerUserId)) {
         return { envelope: null, error: `Saved mention copies on ${boardKey} are invalid.` };
@@ -572,14 +572,14 @@ export const parseRecoveryEnvelope = raw => {
     }
     const desiredTodos = collectTodoTaskIds(board.desired);
     const baselineTodos = collectTodoTaskIds(board.baseline);
-    for (const [itemId, source] of Object.entries(board.taskAssignmentCloneSources || {})) {
+    for (const [itemId, source] of Object.entries<any>(board.taskAssignmentCloneSources || {})) {
       const tasks = desiredTodos.get(itemId);
       if (!tasks || baselineTodos.has(itemId) || !isValidTaskAssignmentCloneSource(source, board.payload?.ownerUserId)
-          || source.tasks.some(task => !tasks.has(task.targetTaskId))) {
+          || source.tasks.some((task: any) => !tasks.has(task.targetTaskId))) {
         return { envelope: null, error: `Saved task assignment copies on ${boardKey} are invalid.` };
       }
     }
-    for (const [itemId, source] of Object.entries(board.todoSharedCloneSources || {})) {
+    for (const [itemId, source] of Object.entries<any>(board.todoSharedCloneSources || {})) {
       const target = findTodoItem(board.desired, itemId);
       if (!target || findTodoItem(board.baseline, itemId)
           || !isValidTodoSharedCloneSource(source, board.payload?.ownerUserId)
@@ -589,13 +589,13 @@ export const parseRecoveryEnvelope = raw => {
       }
     }
   }
-  const identifiesBoard = (id, shared) => value.boards.some(([key, board]) => board.shared === shared
+  const identifiesBoard = (id: any, shared: any) => value.boards.some(([key, board]: any) => board.shared === shared
     && (key === id || board.requestId === id || board.stableId === id));
-  const capturedBoard = (id, rootBoard) => Object.entries(value.flight.captured).map(([key, items]) => ({
+  const capturedBoard = (id: any, rootBoard: any) => Object.entries<any>(value.flight.captured).map(([key, items]) => ({
     key, items, board: savedBoards.get(key)
   })).find(entry => entry.board?.shared === rootBoard?.shared
     && (entry.key === id || entry.board.requestId === id || entry.board.stableId === id));
-  const identifiesRestoreBoard = (id, rootBoard, restoreOperation, captured) => {
+  const identifiesRestoreBoard = (id: any, rootBoard: any, restoreOperation: any, captured: any) => {
     if (identifiesBoard(id, rootBoard.shared)) return true;
     if (!restoreOperation || restoreOperation.destination.boardId !== id
         || typeof rootBoard.payload?.ownerUserId !== 'string') return false;
@@ -604,14 +604,14 @@ export const parseRecoveryEnvelope = raw => {
       return board?.stableId === id && board.payload?.ownerUserId === rootBoard.payload.ownerUserId;
     });
   };
-  const historyBoardIds = entry => entry.boardIds;
+  const historyBoardIds = (entry: any) => entry.boardIds;
   if (value.flight) {
     const rootBoard = savedBoards.get(value.flight.root);
     const operations = Array.isArray(value.flight.body.operations) ? value.flight.body.operations : [];
     const transferFlight = value.flight.kind === 'quick-note-transfer';
-    const restoreOperation = operations.find(operation => operation.type === 'item.restoreTo');
-    const undoGroup = operations.find(operation => operation.type === 'mutation.undoGroup');
-    const invalidSyncedOperation = operations.some(operation => {
+    const restoreOperation = operations.find((operation: any) => operation.type === 'item.restoreTo');
+    const undoGroup = operations.find((operation: any) => operation.type === 'mutation.undoGroup');
+    const invalidSyncedOperation = operations.some((operation: any) => {
       if (operation.type === 'board.background') {
         return operation.boardId !== rootBoard?.stableId
           || operation.expectedBoardRevision !== value.flight.body.baseRevision;
@@ -666,10 +666,10 @@ export const parseRecoveryEnvelope = raw => {
           || (Object.hasOwn(operation.changes, 'title') && placement.item.type !== 'document');
       }
       if (operation.type === 'note.convertType') {
-        const target = capturedBoard(operation.boardId, rootBoard);
+        const target: any = capturedBoard(operation.boardId, rootBoard);
         const placement = target && findNotePlacement(target.items, operation.id);
         const parent = placement?.containerId
-          ? target.items.find(item => item.id === placement.containerId) : placement?.item;
+          ? target.items.find((item: any) => item.id === placement.containerId) : placement?.item;
         const groupRevision = placement?.item.data?.syncedNote?.revision;
         return !placement || placement.containerId !== (operation.containerId || null)
           || !parent || parent.revision !== operation.expectedItemRevision
@@ -681,26 +681,26 @@ export const parseRecoveryEnvelope = raw => {
       if (operation.type === 'labels.createAndAssign') {
         if (operation.boardId !== rootBoard?.stableId) return true;
         const capturedItems = value.flight.captured[value.flight.root];
-        const placements = new Map([...walkBoardItemTree(capturedItems)]
+        const placements = new Map<any, any>([...walkBoardItemTree(capturedItems)]
           .filter(entry => entry.kind !== 'attached-comment')
           .map(entry => [`${entry.containerId || ''}\u0000${entry.item.id}`, entry.item]));
-        return operation.targets.some(targetRef => placements.get(`${targetRef.containerId || ''}\u0000${targetRef.itemId}`)?.type !== 'link');
+        return operation.targets.some((targetRef: any) => placements.get(`${targetRef.containerId || ''}\u0000${targetRef.itemId}`)?.type !== 'link');
       }
       return false;
     });
     const deferredPositionFollowup = value.flight.deferredPositionFollowup;
     if (deferredPositionFollowup) {
       const captured = value.flight.captured[value.flight.root];
-      const capturedById = new Map(captured.map(item => [item.id, item]));
+      const capturedById = new Map<any, any>(captured.map((item: any) => [item.id, item]));
       if (!rootBoard || value.flight.root !== (rootBoard.shared ? `shared:${rootBoard.stableId}` : rootBoard.stableId)
           || deferredPositionFollowup.rootBoardId !== rootBoard.stableId
           || deferredPositionFollowup.sourceMutationId !== value.flight.body.mutationId
           || value.flight.kind !== 'edit' || value.flight.cloneManifestPending
           || value.flight.cloneSources || value.flight.commentCloneSources || value.flight.labelCloneSources
-          || value.flight.body.operations.some(operation => [COLUMN_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'labels.createAndAssign'].includes(operation.type))
+          || value.flight.body.operations.some((operation: any) => [COLUMN_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'labels.createAndAssign'].includes(operation.type))
           || value.flight.body.boardRevisions[rootBoard.stableId] === undefined
-          || !value.flight.body.operations.some(operation => operation.boardId === rootBoard.stableId)
-          || deferredPositionFollowup.positions.some(position => {
+          || !value.flight.body.operations.some((operation: any) => operation.boardId === rootBoard.stableId)
+          || deferredPositionFollowup.positions.some((position: any) => {
             const item = capturedById.get(position.id);
             if (!item || item.x !== position.expectedX || item.y !== position.expectedY
                 || itemSection(item) !== 'canvas' || item.data?.locked === true
@@ -714,7 +714,7 @@ export const parseRecoveryEnvelope = raw => {
     }
     if (value.flight.positionFollowup || value.flight.durablePositionOnly) {
       const matchingSources = value.flight.positionFollowup
-        ? value.past.filter(entry => entry.mutationId === value.flight.positionFollowup.sourceMutationId)
+        ? value.past.filter((entry: any) => entry.mutationId === value.flight.positionFollowup.sourceMutationId)
         : [];
       const source = matchingSources[0];
       const followupOperations = operations;
@@ -722,7 +722,7 @@ export const parseRecoveryEnvelope = raw => {
           || value.flight.body.baseRevision !== rootBoard.revision
           || Object.keys(value.flight.body.boardRevisions).length !== 1
           || value.flight.body.boardRevisions[rootBoard.stableId] !== rootBoard.revision
-          || followupOperations.some(operation => operation.boardId !== rootBoard.stableId)
+          || followupOperations.some((operation: any) => operation.boardId !== rootBoard.stableId)
           || (value.flight.positionFollowup && (rootBoard.revision !== value.flight.positionFollowup.sourceRootRevision
             || matchingSources.length > 1
             || (source && (value.past.at(-1) !== source || source.root !== value.flight.root
@@ -731,16 +731,16 @@ export const parseRecoveryEnvelope = raw => {
       }
       const captured = value.flight.captured[value.flight.root];
       const baseline = rootBoard.baseline;
-      const baselineById = new Map(baseline.map(item => [item.id, item]));
-      const byId = new Map(captured.map(item => [item.id, item]));
+      const baselineById = new Map<any, any>(baseline.map((item: any) => [item.id, item]));
+      const byId = new Map<any, any>(captured.map((item: any) => [item.id, item]));
       if (Object.keys(value.flight.captured).length !== 1
           || captured.length !== baseline.length
-          || captured.some((item, index) => item.id !== baseline[index]?.id)) {
+          || captured.some((item: any, index: any) => item.id !== baseline[index]?.id)) {
         return { envelope: null, error: 'Saved position follow-up contains unrelated captured changes.' };
       }
-      const operatedIds = new Set();
-      const expected = baseline.map(item => structuredClone(item));
-      const expectedById = new Map(expected.map(item => [item.id, item]));
+      const operatedIds = new Set<any>();
+      const expected = baseline.map((item: any) => structuredClone(item));
+      const expectedById = new Map<any, any>(expected.map((item: any) => [item.id, item]));
       for (const operation of operations) {
         const before = baselineById.get(operation.itemId);
         const after = byId.get(operation.itemId);
@@ -765,7 +765,7 @@ export const parseRecoveryEnvelope = raw => {
           if (operation.type !== 'item.patch' || !isObject(operation.changes)
               || Object.keys(operation.changes).length === 0
               || Object.keys(operation.changes).some(key => key !== 'x' && key !== 'y')
-              || Object.values(operation.changes).some(value => !Number.isFinite(value))) {
+              || Object.values<any>(operation.changes).some(value => !Number.isFinite(value))) {
             return { envelope: null, error: 'Saved position follow-up has an invalid item position.' };
           }
           if (Object.hasOwn(operation.changes, 'x')) expectedItem.x = operation.changes.x;
@@ -776,7 +776,7 @@ export const parseRecoveryEnvelope = raw => {
         }
         operatedIds.add(operation.itemId);
       }
-      if (expected.some((item, index) => JSON.stringify(item) !== JSON.stringify(captured[index]))) {
+      if (expected.some((item: any, index: any) => JSON.stringify(item) !== JSON.stringify(captured[index]))) {
         return { envelope: null, error: 'Saved position follow-up contains unrelated captured changes.' };
       }
     }
@@ -785,40 +785,40 @@ export const parseRecoveryEnvelope = raw => {
       return board?.stableId === restoreOperation.destination.boardId
         && board.payload?.ownerUserId === rootBoard?.payload?.ownerUserId;
     });
-    const pendingCloneTargets = new Set((value.flight.cloneSources || []).map(entry => `${entry.boardKey}\u0000${entry.itemId}`));
-    const pendingCommentCloneTargetList = (value.flight.commentCloneSources || []).map(entry => `${entry.boardKey}\u0000${entry.itemId}`);
-    const pendingCommentCloneTargets = new Set(pendingCommentCloneTargetList);
-    const pendingLabelCloneTargetList = (value.flight.labelCloneSources || []).map(entry => `${entry.boardKey}\u0000${entry.itemId}`);
-    const pendingLabelCloneTargets = new Set(pendingLabelCloneTargetList);
-    const pendingMentionCloneTargetList = (value.flight.mentionCloneSources || []).map(entry => `${entry.boardKey}\u0000${entry.itemId}`);
-    const pendingMentionCloneTargets = new Set(pendingMentionCloneTargetList);
-    const pendingTaskAssignmentCloneTargetList = (value.flight.taskAssignmentCloneSources || []).map(entry => `${entry.boardKey}\u0000${entry.itemId}`);
-    const pendingTaskAssignmentCloneTargets = new Set(pendingTaskAssignmentCloneTargetList);
-    const pendingTodoSharedCloneTargetList = (value.flight.todoSharedCloneSources || []).map(entry => `${entry.boardKey}\u0000${entry.itemId}`);
-    const pendingTodoSharedCloneTargets = new Set(pendingTodoSharedCloneTargetList);
-    const completedCloneTargets = new Set(operations
-      .filter(operation => operation.type === 'boards.clone')
-      .flatMap(operation => operation.sources.map(source => source.newBoardId)));
-    const completedCommentCloneTargets = new Set(operations
-      .filter(operation => operation.type === 'comments.clone')
-      .flatMap(operation => operation.sources.map(source => source.newThreadId)));
-    const completedLabelCloneTargets = new Set(operations
-      .filter(operation => operation.type === 'labels.clone')
-      .flatMap(operation => operation.sources.map(source => source.newItemId)));
-    const completedMentionCloneTargets = new Set(operations
-      .filter(operation => operation.type === 'mentions.clone')
-      .flatMap(operation => operation.sources.map(source => source.targetItemId)));
-    const completedTaskAssignmentCloneTargets = new Set(operations
-      .filter(operation => ['tasks.cloneAssignments', 'tasks.pasteCutAssignments'].includes(operation.type))
-      .flatMap(operation => {
+    const pendingCloneTargets = new Set<any>((value.flight.cloneSources || []).map((entry: any) => `${entry.boardKey}\u0000${entry.itemId}`));
+    const pendingCommentCloneTargetList = (value.flight.commentCloneSources || []).map((entry: any) => `${entry.boardKey}\u0000${entry.itemId}`);
+    const pendingCommentCloneTargets = new Set<any>(pendingCommentCloneTargetList);
+    const pendingLabelCloneTargetList = (value.flight.labelCloneSources || []).map((entry: any) => `${entry.boardKey}\u0000${entry.itemId}`);
+    const pendingLabelCloneTargets = new Set<any>(pendingLabelCloneTargetList);
+    const pendingMentionCloneTargetList = (value.flight.mentionCloneSources || []).map((entry: any) => `${entry.boardKey}\u0000${entry.itemId}`);
+    const pendingMentionCloneTargets = new Set<any>(pendingMentionCloneTargetList);
+    const pendingTaskAssignmentCloneTargetList = (value.flight.taskAssignmentCloneSources || []).map((entry: any) => `${entry.boardKey}\u0000${entry.itemId}`);
+    const pendingTaskAssignmentCloneTargets = new Set<any>(pendingTaskAssignmentCloneTargetList);
+    const pendingTodoSharedCloneTargetList = (value.flight.todoSharedCloneSources || []).map((entry: any) => `${entry.boardKey}\u0000${entry.itemId}`);
+    const pendingTodoSharedCloneTargets = new Set<any>(pendingTodoSharedCloneTargetList);
+    const completedCloneTargets = new Set<any>(operations
+      .filter((operation: any) => operation.type === 'boards.clone')
+      .flatMap((operation: any) => operation.sources.map((source: any) => source.newBoardId)));
+    const completedCommentCloneTargets = new Set<any>(operations
+      .filter((operation: any) => operation.type === 'comments.clone')
+      .flatMap((operation: any) => operation.sources.map((source: any) => source.newThreadId)));
+    const completedLabelCloneTargets = new Set<any>(operations
+      .filter((operation: any) => operation.type === 'labels.clone')
+      .flatMap((operation: any) => operation.sources.map((source: any) => source.newItemId)));
+    const completedMentionCloneTargets = new Set<any>(operations
+      .filter((operation: any) => operation.type === 'mentions.clone')
+      .flatMap((operation: any) => operation.sources.map((source: any) => source.targetItemId)));
+    const completedTaskAssignmentCloneTargets = new Set<any>(operations
+      .filter((operation: any) => ['tasks.cloneAssignments', 'tasks.pasteCutAssignments'].includes(operation.type))
+      .flatMap((operation: any) => {
         const board = [...savedBoards].find(([, candidate]) => candidate.stableId === operation.boardId);
-        return board ? operation.targets.map(target => `${board[0]}\u0000${target.targetItemId}`) : [];
+        return board ? operation.targets.map((target: any) => `${board[0]}\u0000${target.targetItemId}`) : [];
       }));
-    const completedTodoSharedCloneTargets = new Set(operations
-      .filter(operation => operation.type === 'todos.cloneShared')
-      .flatMap(operation => {
+    const completedTodoSharedCloneTargets = new Set<any>(operations
+      .filter((operation: any) => operation.type === 'todos.cloneShared')
+      .flatMap((operation: any) => {
         const board = [...savedBoards].find(([, candidate]) => candidate.stableId === operation.boardId);
-        return board ? operation.sources.map(source => `${board[0]}\u0000${source.newItemId}`) : [];
+        return board ? operation.sources.map((source: any) => `${board[0]}\u0000${source.newItemId}`) : [];
       }));
     const invalidTransferRoot = transferFlight && (!rootBoard
       || Object.keys(value.flight.captured).length !== 1
@@ -841,7 +841,7 @@ export const parseRecoveryEnvelope = raw => {
       || pendingLabelCloneTargets.size !== pendingLabelCloneTargetList.length
       || pendingTaskAssignmentCloneTargets.size !== pendingTaskAssignmentCloneTargetList.length
       || pendingTodoSharedCloneTargets.size !== pendingTodoSharedCloneTargetList.length
-      || (value.flight.commentCloneSources || []).some(entry => {
+      || (value.flight.commentCloneSources || []).some((entry: any) => {
         const destination = savedBoards.get(entry.boardKey);
         return !destination || !hasBoardKey(entry.boardKey)
           || !sameCommentCloneSource(destination.commentCloneSources?.[entry.itemId], entry.source)
@@ -850,7 +850,7 @@ export const parseRecoveryEnvelope = raw => {
           || collectNonemptyCommentIds(destination.baseline).has(entry.itemId)
           || !collectNonemptyCommentIds(value.flight.captured[entry.boardKey]).has(entry.itemId);
       })
-      || (value.flight.labelCloneSources || []).some(entry => {
+      || (value.flight.labelCloneSources || []).some((entry: any) => {
         const destination = savedBoards.get(entry.boardKey);
         return !destination || !hasBoardKey(entry.boardKey)
           || !sameLabelCloneSource(destination.labelCloneSources?.[entry.itemId], entry.source)
@@ -860,7 +860,7 @@ export const parseRecoveryEnvelope = raw => {
           || !collectLabelCloneTargetIds(value.flight.captured[entry.boardKey]).has(entry.itemId);
       })
       || pendingMentionCloneTargets.size !== pendingMentionCloneTargetList.length
-      || (value.flight.mentionCloneSources || []).some(entry => {
+      || (value.flight.mentionCloneSources || []).some((entry: any) => {
         const destination = savedBoards.get(entry.boardKey);
         return !destination || !hasBoardKey(entry.boardKey)
           || !sameMentionCloneSource(destination.mentionCloneSources?.[entry.itemId], entry.source)
@@ -869,7 +869,7 @@ export const parseRecoveryEnvelope = raw => {
           || collectMentionCloneIds(destination.baseline).has(entry.itemId)
           || !collectMentionCloneIds(value.flight.captured[entry.boardKey]).has(entry.itemId);
       })
-      || (value.flight.taskAssignmentCloneSources || []).some(entry => {
+      || (value.flight.taskAssignmentCloneSources || []).some((entry: any) => {
         const destination = savedBoards.get(entry.boardKey);
         const desiredTasks = destination && collectTodoTaskIds(destination.desired).get(entry.itemId);
         const capturedTasks = collectTodoTaskIds(value.flight.captured[entry.boardKey]).get(entry.itemId);
@@ -879,9 +879,9 @@ export const parseRecoveryEnvelope = raw => {
           || !Object.hasOwn(value.flight.captured, entry.boardKey)
           || !isValidTaskAssignmentCloneSource(entry.source, destination.payload?.ownerUserId)
           || !desiredTasks || baselineTasks
-          || entry.source.tasks.some(task => !desiredTasks.has(task.targetTaskId) || !capturedTasks?.has(task.targetTaskId));
+          || entry.source.tasks.some((task: any) => !desiredTasks.has(task.targetTaskId) || !capturedTasks?.has(task.targetTaskId));
       })
-      || (value.flight.todoSharedCloneSources || []).some(entry => {
+      || (value.flight.todoSharedCloneSources || []).some((entry: any) => {
         const destination = savedBoards.get(entry.boardKey);
         const desired = destination && findTodoItem(destination.desired, entry.itemId);
         const captured = findTodoItem(value.flight.captured[entry.boardKey], entry.itemId);
@@ -892,7 +892,7 @@ export const parseRecoveryEnvelope = raw => {
           || !isSafeCrossOwnerTodoCopyItem(desired) || !isSafeCrossOwnerTodoCopyItem(captured)
           || entry.source.tasks.length !== desired.data.tasks.length;
       })
-      || (value.flight.cloneSources || []).some(entry => {
+      || (value.flight.cloneSources || []).some((entry: any) => {
         const destination = savedBoards.get(entry.boardKey);
         return !destination || !hasBoardKey(entry.boardKey)
           || !sameBoardCloneSource(destination.cloneSources?.[entry.itemId], entry.source)
@@ -941,8 +941,8 @@ export const parseRecoveryEnvelope = raw => {
   }
   for (const history of [...(value.past || []), ...(value.future || [])]) {
     const rootBoard = savedBoards.get(history.root);
-    const undoGroup = history.inverseOperations.find(operation => operation.type === 'mutation.undoGroup');
-    const sameOwnerBoard = id => typeof rootBoard?.payload?.ownerUserId === 'string'
+    const undoGroup = history.inverseOperations.find((operation: any) => operation.type === 'mutation.undoGroup');
+    const sameOwnerBoard = (id: any) => typeof rootBoard?.payload?.ownerUserId === 'string'
       && [...savedBoards.values()].some(board => board.stableId === id
         && board.payload?.ownerUserId === rootBoard.payload.ownerUserId);
     if (!rootBoard || (undoGroup && undoGroup.targetBoardId !== rootBoard.stableId)
@@ -950,11 +950,11 @@ export const parseRecoveryEnvelope = raw => {
           && (!history.boardIds.includes(rootBoard.stableId)
             || history.boardRevisions[rootBoard.stableId] > history.positionFollowupRevision
             || history.inverseOperations[0].targetBoardId !== rootBoard.stableId))
-        || historyBoardIds(history).some(id => !identifiesBoard(id, rootBoard.shared) && !sameOwnerBoard(id))) {
+        || historyBoardIds(history).some((id: any) => !identifiesBoard(id, rootBoard.shared) && !sameOwnerBoard(id))) {
       return { envelope: null, error: 'Saved history refers to missing boards.' };
     }
   }
-  const historyFloors = new Map();
+  const historyFloors = new Map<any, any>();
   for (const board of savedBoards.values()) {
     for (const payload of [board.payload, board.remotePayload]) {
       const floor = payload?.historyFloor;
@@ -1003,7 +1003,7 @@ export const parseRecoveryEnvelope = raw => {
       && value.error === ''
       && value.protocolBlocked !== true
       && value.flight === null
-      && value.boards.every(([, board]) => JSON.stringify(board.baseline) === JSON.stringify(board.desired)
+      && value.boards.every(([, board]: any) => JSON.stringify(board.baseline) === JSON.stringify(board.desired)
         && Object.keys(board.cloneSources || {}).length === 0
         && Object.keys(board.commentCloneSources || {}).length === 0
         && Object.keys(board.labelCloneSources || {}).length === 0

@@ -3,13 +3,13 @@ import { createPortal } from 'react-dom';
 import { useTaskAssigneeRoster } from '../todos/useTaskAssigneeRoster';
 import { formatReactionNames, getReactionTooltipParts } from './reactionTooltipText';
 
-export default function ReactionPillTooltip({ userIds, count, actorId, children }) {
-  const anchorRef = useRef(null);
-  const tooltipRef = useRef(null);
-  const timerRef = useRef(null);
+export default function ReactionPillTooltip({ userIds, count, actorId, children }: any) {
+  const anchorRef = useRef<any>(null);
+  const tooltipRef = useRef<any>(null);
+  const timerRef = useRef<any>(null);
   const { people, loadRoster } = useTaskAssigneeRoster();
   const [visible, setVisible] = useState(false);
-  const [position, setPosition] = useState(null);
+  const [position, setPosition] = useState<any>(null);
   const tooltipId = `reaction-tooltip-${useId().replaceAll(':', '')}`;
   const { names, suffix } = getReactionTooltipParts(userIds, people, actorId, count);
   const text = `${formatReactionNames(names)} ${suffix}`;
@@ -60,8 +60,8 @@ export default function ReactionPillTooltip({ userIds, count, actorId, children 
 
   const hasUsers = Array.isArray(userIds) && userIds.length > 0;
   const describedChild = isValidElement(children) && hasUsers
-    ? cloneElement(children, {
-      'aria-describedby': [children.props['aria-describedby'], tooltipId].filter(Boolean).join(' ')
+    ? cloneElement(children as any, {
+      'aria-describedby': [(children as any).props['aria-describedby'], tooltipId].filter(Boolean).join(' ')
     })
     : children;
 

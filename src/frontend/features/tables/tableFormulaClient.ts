@@ -3,17 +3,17 @@ import { validateTableContent } from '../../../shared/domain/tableContent';
 export const TABLE_FORMULA_WORKER_READY_TIMEOUT_MS = 2_000;
 export const TABLE_FORMULA_CALCULATION_TIMEOUT_MS = 250;
 
-const makeError = (code, message) => Object.assign(new Error(message), { code });
+const makeError = (code: any, message: any) => Object.assign(new Error(message), { code });
 
 /** Create a one-worker client. A timed-out or superseded request terminates its worker. */
-/** @param {{ workerFactory?: () => Worker }} [options] */
-export const createTableFormulaClient = ({ workerFactory } = {}) => {
-  let workerRecord = null;
-  let pending = null;
+
+export const createTableFormulaClient = ({ workerFactory }: { workerFactory?: () => Worker } = {}) => {
+  let workerRecord: any = null;
+  let pending: any = null;
   let nextRequestId = 0;
   let disposed = false;
 
-  const terminateWorker = record => {
+  const terminateWorker: any = (record: any) => {
     if (!record) return;
     if (workerRecord === record) workerRecord = null;
     if (record.readyState === 'pending') {
@@ -27,8 +27,8 @@ export const createTableFormulaClient = ({ workerFactory } = {}) => {
     record.worker.terminate();
   };
 
-  const rejectPending = (code, message, terminate = true) => {
-    const request = pending;
+  const rejectPending: any = (code: any, message: any, terminate = true) => {
+    const request: any = pending;
     if (!request) return;
     pending = null;
     clearTimeout(request.timeout);
@@ -36,7 +36,7 @@ export const createTableFormulaClient = ({ workerFactory } = {}) => {
     request.reject(makeError(code, message));
   };
 
-  const ensureWorker = () => {
+  const ensureWorker: any = () => {
     if (disposed) return Promise.reject(makeError('CLIENT_DISPOSED', 'The formula worker is closed.'));
     if (workerRecord) return workerRecord.ready;
 
@@ -49,13 +49,13 @@ export const createTableFormulaClient = ({ workerFactory } = {}) => {
       return Promise.reject(makeError('WORKER_UNAVAILABLE', 'The formula worker could not start.'));
     }
 
-    let resolveReady;
-    let rejectReady;
+    let resolveReady: any;
+    let rejectReady: any;
     const ready = new Promise((resolve, reject) => {
       resolveReady = resolve;
       rejectReady = reject;
     });
-    const record = { worker, ready, readyTimer: null, readyState: 'pending', rejectReady };
+    const record = { worker, ready, readyTimer: null as any, readyState: 'pending', rejectReady };
     workerRecord = record;
     record.readyTimer = setTimeout(() => {
       if (workerRecord !== record || record.readyState !== 'pending') return;
@@ -75,7 +75,7 @@ export const createTableFormulaClient = ({ workerFactory } = {}) => {
         return;
       }
       if (!pending || message?.requestId !== pending.requestId) return;
-      const request = pending;
+      const request: any = pending;
       pending = null;
       clearTimeout(request.timeout);
       if (typeof message.error === 'string') request.reject(makeError('FORMULA_REQUEST_INVALID', message.error));
@@ -98,11 +98,11 @@ export const createTableFormulaClient = ({ workerFactory } = {}) => {
     return ready;
   };
 
-  const cancel = () => {
+  const cancel: any = () => {
     if (pending) rejectPending('REQUEST_CANCELLED', 'Formula evaluation was canceled.');
   };
 
-  const calculate = table => {
+  const calculate: any = (table: any) => {
     if (disposed) return Promise.reject(makeError('CLIENT_DISPOSED', 'The formula worker is closed.'));
     let snapshot;
     try { snapshot = JSON.parse(JSON.stringify(table)); }
@@ -113,7 +113,7 @@ export const createTableFormulaClient = ({ workerFactory } = {}) => {
     if (pending) rejectPending('REQUEST_SUPERSEDED', 'A newer formula request replaced this one.');
     const requestId = ++nextRequestId;
     return new Promise((resolve, reject) => {
-      const request = { requestId, resolve, reject, timeout: null };
+      const request = { requestId, resolve, reject, timeout: null as any };
       pending = request;
       void ensureWorker().then(() => {
         if (pending !== request || disposed || !workerRecord) return;
@@ -125,14 +125,14 @@ export const createTableFormulaClient = ({ workerFactory } = {}) => {
         catch {
           rejectPending('WORKER_SEND_FAILED', 'The table could not be sent to the formula worker.');
         }
-      }).catch(error => {
+      }).catch((error: any) => {
         if (pending !== request) return;
         rejectPending(error?.code || 'WORKER_START_FAILED', error?.message || 'The formula worker could not start.');
       });
     });
   };
 
-  const dispose = () => {
+  const dispose: any = () => {
     if (disposed) return;
     disposed = true;
     if (pending) rejectPending('CLIENT_DISPOSED', 'The formula worker is closed.');

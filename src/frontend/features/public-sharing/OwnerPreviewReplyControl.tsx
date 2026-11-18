@@ -19,10 +19,10 @@ import { claimOwnerPreviewReplyWriter, persistOwnerPreviewReplySnapshot,
   subscribeOwnerPreviewReplyCoordination } from './ownerPreviewReplyCoordination';
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
 
-const emptyState = { open: false, text: '', flight: null, error: '', invalidRaw: null, canRecover: false, storageBlocked: false };
-const volatileReplyDrafts = new Map();
+const emptyState = { open: false, text: '', flight: null as any, error: '', invalidRaw: null as any, canRecover: false, storageBlocked: false };
+const volatileReplyDrafts = new Map<any, any>();
 
-export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, operationEpoch, revision, item, target = null, canWrite, onSaved }) {
+export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, operationEpoch, revision, item, target = null, canWrite, onSaved }: any) {
   const threadId = item?.id;
   const locator = target?.locator || { itemId: threadId };
   const locatorKey = ownerPreviewCommentTargetKey(locator);
@@ -37,10 +37,10 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
   const archiveWarning = useOwnerPreviewArchiveWarning({ actorId, rootId, boardId, kind: 'reply', scopeId });
   const scope = `${actorId || ''}\u0000${rootId || ''}\u0000${boardId || ''}\u0000${locatorKey}`;
   const [state, setState] = useState({ ...emptyState });
-  const [coordination, setCoordination] = useState({ status: 'idle', message: '' });
+  const [coordination, setCoordination] = useState<any>({ status: 'idle', message: '' });
   const scopeRef = useRef(scope);
-  const flightRef = useRef({ scope, flight: null });
-  const writerRef = useRef({ scope, lease: null, archive: null, sequence: 0, starting: false });
+  const flightRef = useRef<any>({ scope, flight: null });
+  const writerRef = useRef<any>({ scope, lease: null, archive: null, sequence: 0, starting: false });
   const openingRef = useRef(false);
   const mountedRef = useRef(true);
   const [busy, setBusy] = useState(false);
@@ -94,7 +94,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     return () => { active = false; mountedRef.current = false; };
   }, [actorId, boardId, rootId, scope, scopeId, threadId]);
 
-  useEffect(() => subscribeOwnerPreviewReplyCoordination(changedActor => {
+  useEffect(() => subscribeOwnerPreviewReplyCoordination((changedActor: any) => {
     if (changedActor !== actorId) return;
     const checkTimer = setTimeout(async () => {
       const writer = writerRef.current;
@@ -102,7 +102,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       const observedLease = { ...writer.lease };
       const observedSequence = writer.sequence;
       const current = await isOwnerPreviewReplyLeaseCurrent(observedLease).catch(() => false);
-      const latestWriter = writerRef.current;
+      const latestWriter: any = writerRef.current;
       if (latestWriter.scope !== scope || latestWriter.sequence !== observedSequence
           || latestWriter.lease?.id !== observedLease.id
           || latestWriter.lease?.token !== observedLease.token
@@ -119,7 +119,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
   const hasSavedRecovery = Boolean(state.invalidRaw || state.flight?.request || state.text || state.open);
   if (!scopeId || !threadId || (!canWrite && !hasSavedRecovery)) return null;
 
-  const persistSnapshot = async raw => {
+  const persistSnapshot = async (raw: any) => {
     const writer = writerRef.current;
     if (writer.scope !== scope || !writer.lease) throw new Error('The Reply writer is not ready.');
     const sequence = writer.sequence + 1;
@@ -129,15 +129,15 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     if (scopeRef.current !== scope || !mountedRef.current) throw new Error('The Reply scope changed before storage completed.');
     const latest = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
     if (!latest || latest.invalid || latest.raw !== raw) throw new Error('The saved Reply changed before storage completed.');
-    const currentWriter = writerRef.current;
+    const currentWriter: any = writerRef.current;
     const isNewer = !currentWriter.archive || saved.record.snapshotSequence >= currentWriter.archive.snapshotSequence;
     writerRef.current = { ...currentWriter,
       ...(isNewer ? { lease: saved.lease, archive: saved.record } : {}),
       sequence: Math.max(currentWriter.sequence, sequence) };
-    const leaseToCheck = writerRef.current.lease;
+    const leaseToCheck: any = writerRef.current.lease;
     const sequenceToCheck = writerRef.current.sequence;
     const leaseIsCurrent = await isOwnerPreviewReplyLeaseCurrent(leaseToCheck);
-    const afterCheck = writerRef.current;
+    const afterCheck: any = writerRef.current;
     if (afterCheck.sequence !== sequenceToCheck || afterCheck.lease?.id !== leaseToCheck?.id
         || afterCheck.lease?.token !== leaseToCheck?.token
         || afterCheck.lease?.generation !== leaseToCheck?.generation) return saved;
@@ -147,7 +147,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     return saved;
   };
 
-  const prepareWriter = async (raw, text) => {
+  const prepareWriter = async (raw: any, text: any) => {
     if (writerRef.current.scope === scope && writerRef.current.lease) return true;
     if (writerRef.current.scope === scope && writerRef.current.starting) return false;
     writerRef.current = { scope, lease: null, archive: null, sequence: 0, starting: true };
@@ -227,7 +227,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       setState(current => ({ ...current, open: true, error: 'Browser storage could not save this Reply draft.' }));
       return;
     }
-    const flight = { raw, request: null, draft: { threadId, text: '' } };
+    const flight = { raw, request: null as any, draft: { threadId, text: '' } };
     flightRef.current = { scope, flight };
     setState(current => ({ ...current, open: true, text: '', flight, error: '' }));
     const ready = await prepareWriter(raw, '');
@@ -275,7 +275,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     }
   };
 
-  const saveDraft = async text => {
+  const saveDraft = async (text: any) => {
     if (state.storageBlocked) return false;
     if (coordination.status !== 'ready' || !writerRef.current.lease) {
       setState(current => ({ ...current, error: coordination.message || 'Shared Reply storage is preparing. The draft was not changed.' }));
@@ -310,7 +310,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     try {
       await persistSnapshot(raw);
       return true;
-    } catch (error) {
+    } catch (error: any) {
       const message = error?.message || 'Shared Reply storage could not confirm the draft.';
       setCoordination({ status: 'blocked', reason: 'writer-save-failed', message });
       setState(current => ({ ...current, error: message }));
@@ -327,16 +327,16 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       await persistSnapshot(current.raw);
       setCoordination({ status: 'ready', message: '' });
       setState(value => ({ ...value, error: '' }));
-    } catch (error) {
+    } catch (error: any) {
       const message = error?.message || 'Shared Reply storage is still unavailable. The session copy remains.';
       setCoordination({ status: 'blocked', reason: 'lease-lost', message });
       setState(value => ({ ...value, error: message }));
     }
   };
 
-  const send = async (request, flight, { rebaseRejectedRaw = null } = {}) => {
+  const send = async (request: any, flight: any, { rebaseRejectedRaw = null }: any = {}) => {
     const current = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
-    const scopedFlight = flightRef.current.scope === scope ? flightRef.current.flight : null;
+    const scopedFlight: any = flightRef.current.scope === scope ? flightRef.current.flight : null;
     const exactStoredRetry = Boolean(flight?.request && !flight.rejected && current?.request
       && current.raw === flight.raw && JSON.stringify(current.request) === JSON.stringify(request));
     if (busy || coordination.status !== 'ready' || !writerRef.current.lease || (!canWrite && !exactStoredRetry)) return;
@@ -398,7 +398,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
         body: JSON.stringify(request)
       });
-      const data = await response.json().catch(() => null);
+      const data = await response.json().catch((): any => null);
       if (scopeRef.current !== scope || !mountedRef.current) return;
       if (!response.ok) throw Object.assign(new Error(data?.error || 'The reply could not be confirmed.'), { status: response.status, code: data?.code });
       accepted = true;
@@ -427,7 +427,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       writerRef.current = { scope, lease: null, archive: null, sequence: 0, starting: false };
       setCoordination({ status: 'idle', message: '' });
       setState({ ...emptyState });
-    } catch (error) {
+    } catch (error: any) {
       if (scopeRef.current !== scope || !mountedRef.current) return;
       if (!accepted && error?.status === 410) {
         try {
@@ -477,7 +477,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
           setState(current => ({ ...current, flight: { ...exactFlight, raw: rejectedRaw, rejected: true },
             error: 'The server rejected this reply. Your draft is saved. Send it as a new reply after the board refreshes.' }));
           flightRef.current = { scope, flight: { ...exactFlight, raw: rejectedRaw, rejected: true } };
-        } catch (refreshError) {
+        } catch (refreshError: any) {
           setState(current => ({ ...current, error: refreshError?.message || 'The reply was rejected. The exact request remains saved.' }));
         }
       } else if (!requestDispatched) {
@@ -500,7 +500,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     }
   };
 
-  const submit = event => {
+  const submit = (event: any) => {
     event.preventDefault();
     if (!canWrite || busy || state.storageBlocked || coordination.status !== 'ready') return;
     if (state.flight?.request && !state.flight.rejected) {
@@ -560,7 +560,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       writerRef.current = { scope, lease: null, archive: null, sequence: 0, starting: false };
       setCoordination({ status: 'idle', message: '' });
       if (scopeRef.current === scope && mountedRef.current) setState({ ...emptyState });
-    } catch (error) {
+    } catch (error: any) {
       if (scopeRef.current === scope && mountedRef.current) setState(value => ({ ...value,
         error: error?.message || 'The Reply draft was left unchanged.' }));
     } finally {

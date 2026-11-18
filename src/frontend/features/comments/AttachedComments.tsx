@@ -8,7 +8,7 @@ import { getUnsortedDropPosition } from '../unsorted/dropPosition';
 const CLUSTER_PAGE_SIZE = 50;
 const EMPTY_TASKS = Object.freeze([]);
 
-const isBlankCanvasDrop = (ctx, clientX, clientY) => {
+const isBlankCanvasDrop = (ctx: any, clientX: any, clientY: any) => {
   if (ctx.presentationActive || ctx.isPresentationFocus || ctx.isPreview || ctx.isTrashPreview || ctx.isUnsorted) return false;
   const board = ctx.boardRef?.current;
   if (!(board instanceof HTMLElement) || board.getAttribute('data-board-surface') === null) return false;
@@ -24,7 +24,7 @@ const isBlankCanvasDrop = (ctx, clientX, clientY) => {
   return elements.some(element => element === board || element instanceof Element && element.closest('[data-board-surface]') === board);
 };
 
-const findUnsortedDropDestination = (clientX, clientY) => {
+const findUnsortedDropDestination = (clientX: any, clientY: any) => {
   for (const element of document.elementsFromPoint(clientX, clientY)) {
     if (!(element instanceof Element) || element.closest('[data-attached-comment-drag-pin]')) continue;
     if (element.closest('[role="dialog"], [role="menu"], [data-toolbar-size]')) return null;
@@ -37,8 +37,8 @@ const findUnsortedDropDestination = (clientX, clientY) => {
   return null;
 };
 
-function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, placementOnly = false, restoreFocusTarget = null }) {
-  const dragCleanupRef = useRef(null);
+function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, placementOnly = false, restoreFocusTarget = null }: any) {
+  const dragCleanupRef = useRef<any>(null);
   useEffect(() => () => dragCleanupRef.current?.(), []);
   const target = {
     rootItemId: ctx.columnId || hostItem.id,
@@ -47,11 +47,11 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
     ...(ctx.taskCommentId ? { taskId: ctx.taskCommentId } : {}),
     threadId: thread.id
   };
-  const updateItemData = (_threadId, updater) => {
-    ctx.updateItemData?.(hostItem.id, currentHostData => {
+  const updateItemData = (_threadId: any, updater: any) => {
+    ctx.updateItemData?.(hostItem.id, (currentHostData: any) => {
       const comments = Array.isArray(currentHostData.attachedComments) ? currentHostData.attachedComments : [];
       let changed = false;
-      const attachedComments = comments.map(current => {
+      const attachedComments = comments.map((current: any) => {
         if (current?.id !== thread.id || current.type !== 'comment') return current;
         const data = typeof updater === 'function' ? updater(current.data || {}) : updater;
         if (data === current.data) return current;
@@ -82,7 +82,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
   const placementPinHeight = interfaceScale <= 0.95 ? 23 : 29;
   const placementLocalWidth = placementPinWidth / canvasScale;
   const placementLocalHeight = placementPinHeight / canvasScale;
-  const onPointerDown = event => {
+  const onPointerDown = (event: any) => {
     event.stopPropagation();
     if (event.button !== 0 || ctx.readOnly || ctx.commentActions?.canWrite !== true
         || ctx.commentActions?.hasPending === true || !ctx.commentActions?.isCurrent?.() || typeof ctx.updateItemData !== 'function'
@@ -92,7 +92,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
     let sourceSnapshot = null;
     try { sourceSnapshot = JSON.stringify(thread); } catch { sourceSnapshot = null; }
     if (!sourceSnapshot) return;
-    const matchesSourceSnapshot = value => {
+    const matchesSourceSnapshot = (value: any) => {
       try { return JSON.stringify(value) === sourceSnapshot; } catch { return false; }
     };
     const pin = event.currentTarget;
@@ -110,7 +110,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
     const startY = placementOnly && !Number.isFinite(thread.y) ? Math.max(0, Math.min(20, height - placementLocalHeight)) : y;
     const gesture = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
       grabOffsetX: event.clientX - pinRect.left, grabOffsetY: event.clientY - pinRect.top,
-      moved: false, dropTarget: null, canvasDrop: false };
+      moved: false, dropTarget: null as any, canvasDrop: false };
     const cleanup = () => {
       window.removeEventListener('pointermove', move, true);
       window.removeEventListener('pointerup', finish, true);
@@ -121,7 +121,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
       pin.style.transform = '';
       if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
     };
-    const move = next => {
+    const move = (next: any) => {
       if (next.pointerId !== gesture.pointerId) return;
       const dx = next.clientX - gesture.clientX;
       const dy = next.clientY - gesture.clientY;
@@ -155,7 +155,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
         gesture.canvasDrop = canvasDrop;
       }
     };
-    const finish = next => {
+    const finish = (next: any) => {
       if (next.pointerId !== gesture.pointerId) return;
       const moved = gesture.moved;
       const destination = !placementOnly
@@ -207,7 +207,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
           clientX: next.clientX - gesture.grabOffsetX,
           clientY: next.clientY - gesture.grabOffsetY
         }, board.getBoundingClientRect(), transform);
-        const snap = typeof ctx.resizeContext?.snapDelta === 'function' ? ctx.resizeContext.snapDelta : value => value;
+        const snap = typeof ctx.resizeContext?.snapDelta === 'function' ? ctx.resizeContext.snapDelta : (value: any) => value;
         const point = { x: snap(world.x), y: snap(world.y) };
         void ctx.commentActions?.detachAttachedThread?.(target, currentThread, point);
         return;
@@ -217,15 +217,15 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
         : false;
       if (transferResult === true || transferResult?.handled === true) return;
       if (!insideHost || !ctx.commentActions?.isCurrent?.()) return;
-      const snap = typeof ctx.resizeContext?.snapDelta === 'function' ? ctx.resizeContext.snapDelta : value => value;
+      const snap = typeof ctx.resizeContext?.snapDelta === 'function' ? ctx.resizeContext.snapDelta : (value: any) => value;
       const maxX = Math.max(0, width - (placementOnly ? placementLocalWidth : 0));
       const maxY = Math.max(0, height - (placementOnly ? placementLocalHeight : 0));
       const newX = Math.max(0, Math.min(maxX, snap(startX + (next.clientX - gesture.clientX) / scaleX)));
       const newY = Math.max(0, Math.min(maxY, snap(startY + (next.clientY - gesture.clientY) / scaleY)));
-      ctx.updateItemData(hostItem.id, data => {
+      ctx.updateItemData(hostItem.id, (data: any) => {
         if (!ctx.commentActions?.isCurrent?.() || !Array.isArray(data?.attachedComments)) return data;
         let changed = false;
-        const attachedComments = data.attachedComments.map(current => {
+        const attachedComments = data.attachedComments.map((current: any) => {
           if (current?.id !== thread.id || current.type !== 'comment') return current;
           if (placementOnly) {
             if (!matchesSourceSnapshot(current) || Number.isFinite(current.x) || Number.isFinite(current.y)) return current;
@@ -245,7 +245,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
         });
       }
     };
-    const cancel = next => { if (next.pointerId === gesture.pointerId) cleanup(); };
+    const cancel = (next: any) => { if (next.pointerId === gesture.pointerId) cleanup(); };
     dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', move, true);
     window.addEventListener('pointerup', finish, true);
@@ -276,16 +276,16 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
   );
 }
 
-function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }) {
+function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }: any) {
   const [isOpen, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [selectedThreadId, setSelectedThreadId] = useState(null);
   const [placingThreadId, setPlacingThreadId] = useState(null);
   const [openError, setOpenError] = useState('');
-  const triggerRef = useRef(null);
-  const dialogRef = useRef(null);
-  const firstRowRef = useRef(null);
-  const cancelPlacementRef = useRef(null);
+  const triggerRef = useRef<any>(null);
+  const dialogRef = useRef<any>(null);
+  const firstRowRef = useRef<any>(null);
+  const cancelPlacementRef = useRef<any>(null);
   const handledOpenRequestRef = useRef(null);
   const id = useId();
   const pageCount = Math.max(1, Math.ceil(threads.length / CLUSTER_PAGE_SIZE));
@@ -297,8 +297,8 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx })
   const physicalPin = interfaceScale <= 0.85 ? { width: 19, height: 23, left: -10 }
     : interfaceScale <= 0.95 ? { width: 20, height: 23, left: -11 }
       : { width: 24, height: 29, left: -12 };
-  /** @type {import('react').CSSProperties} */
-  const clusterTriggerStyle = {
+  
+  const clusterTriggerStyle: import('react').CSSProperties = {
     position: 'absolute',
     left: `${physicalPin.left / canvasScale}px`,
     top: `${(2 - physicalPin.height) / canvasScale}px`,
@@ -350,7 +350,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx })
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    const outside = event => {
+    const outside = (event: any) => {
       const target = event.target;
       if (triggerRef.current?.contains(target) || dialogRef.current?.contains(target)) return;
       if (placingThreadId && target instanceof Element && target.closest('[data-attached-comment-drag-pin]')) return;
@@ -362,7 +362,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx })
   }, [close, isOpen, placingThreadId]);
 
   useEffect(() => {
-    const placed = threads.find(thread => thread.id === placingThreadId);
+    const placed = threads.find((thread: any) => thread.id === placingThreadId);
     const completed = placed && Number.isFinite(placed.x) && Number.isFinite(placed.y);
     const unavailable = ctx.readOnly || ctx.attachedCommentsHidden === true
       || ctx.commentActions?.canWrite !== true || ctx.commentActions?.hasPending === true
@@ -384,14 +384,14 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx })
         || request.hostItemId !== item.id
         || (request.cardId || null) !== (ctx.columnId ? item.id : null)
         || (request.taskId && request.taskId !== (ctx.taskCommentId || null))
-        || !threads.some(thread => thread.id === request.threadId)
+        || !threads.some((thread: any) => thread.id === request.threadId)
         || handledOpenRequestRef.current === request.token) return;
     handledOpenRequestRef.current = request.token;
     setSelectedThreadId(request.threadId);
     close(false);
   }, [close, ctx.commentActions, ctx.columnId, ctx.taskCommentId, item.id, threads]);
 
-  const openThread = thread => {
+  const openThread = (thread: any) => {
     const target = {
       rootItemId: ctx.columnId || item.id,
       ...(ctx.columnId ? { cardId: item.id } : {}),
@@ -408,7 +408,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx })
   };
 
   const taskList = Array.isArray(item.data?.tasks) ? item.data.tasks : EMPTY_TASKS;
-  const taskMap = new Map(taskList.map(task => [task.id, task]));
+  const taskMap = new Map<any, any>(taskList.map((task: any) => [task.id, task]));
 
   return (
     <>
@@ -439,7 +439,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx })
               onClick={cancelPlacement}>Cancel</button>
           </div>}
           <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-0" aria-label="Comment thread choices">
-            {pageThreads.map((thread, offset) => {
+            {pageThreads.map((thread: any, offset: any) => {
               const ordinal = pageStart + offset + 1;
               const messages = Array.isArray(thread.data?.messages) ? thread.data.messages : [];
               const task = thread.taskId ? taskMap.get(thread.taskId) : null;
@@ -477,12 +477,12 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx })
           </div>
         </section>, document.body)}
       {selectedThreadId && (() => {
-        const selected = threads.find(thread => thread.id === selectedThreadId);
+        const selected = threads.find((thread: any) => thread.id === selectedThreadId);
         return selected && coordinateFreeIds.has(selected.id) ? <AttachedCommentPin key={`cluster-anchor:${selected.id}`} thread={selected} hostItem={item} ctx={ctx}
           hiddenAnchor restoreFocusTarget={() => triggerRef.current?.focus()} /> : null;
       })()}
       {placingThreadId && (() => {
-        const placing = threads.find(thread => thread.id === placingThreadId);
+        const placing = threads.find((thread: any) => thread.id === placingThreadId);
         return placing && coordinateFreeIds.has(placing.id) ? <AttachedCommentPin key={`cluster-placement:${placing.id}`} thread={placing} hostItem={item} ctx={ctx}
           placementOnly restoreFocusTarget={() => triggerRef.current?.focus()} /> : null;
       })()}
@@ -499,21 +499,21 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx })
   );
 }
 
-function AttachedCommentLayer({ item, ctx }) {
+function AttachedCommentLayer({ item, ctx }: any) {
   const comments = Array.isArray(item.data?.attachedComments) ? item.data.attachedComments : [];
-  const threads = comments.filter(thread => thread?.type === 'comment' && typeof thread.id === 'string'
+  const threads = comments.filter((thread: any) => thread?.type === 'comment' && typeof thread.id === 'string'
     && (thread.taskId || null) === (ctx.taskCommentId || null));
   if (threads.length === 0) return null;
-  const coordinateFree = threads.filter(thread => !Number.isFinite(thread.x) && !Number.isFinite(thread.y))
-    .slice().sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+  const coordinateFree = threads.filter((thread: any) => !Number.isFinite(thread.x) && !Number.isFinite(thread.y))
+    .slice().sort((left: any, right: any) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
   const clustered = coordinateFree.length > 1;
-  const coordinateFreeIds = clustered ? new Set(coordinateFree.map(thread => thread.id)) : null;
-  const visibleThreads = clustered ? threads.filter(thread => !coordinateFreeIds.has(thread.id)) : threads;
-  const clusterThreads = clustered ? threads.slice().sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0) : null;
+  const coordinateFreeIds: any = clustered ? new Set<any>(coordinateFree.map((thread: any) => thread.id)) : null;
+  const visibleThreads = clustered ? threads.filter((thread: any) => !coordinateFreeIds.has(thread.id)) : threads;
+  const clusterThreads = clustered ? threads.slice().sort((left: any, right: any) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0) : null;
   const key = JSON.stringify([ctx.commentActions?.scopeKey || '', ctx.commentActions?.scopeToken || '', ctx.columnId || null,
     item.id, ctx.taskCommentId || null]);
   return <div hidden={ctx.attachedCommentsHidden === true} className="pointer-events-none absolute inset-0 z-20" aria-label="Attached comments">
-    {visibleThreads.map(thread => <div key={thread.id} className="pointer-events-auto">
+    {visibleThreads.map((thread: any) => <div key={thread.id} className="pointer-events-auto">
       <AttachedCommentPin thread={thread} hostItem={item} ctx={ctx} />
     </div>)}
     {clustered && <div className="pointer-events-auto">
@@ -522,7 +522,7 @@ function AttachedCommentLayer({ item, ctx }) {
   </div>;
 }
 
-export default function AttachedComments({ item, ctx }) {
+export default function AttachedComments({ item, ctx }: any) {
   if (ctx.isPreview || ctx.isTrashPreview || ctx.presentationHideComments) return null;
   const key = JSON.stringify([ctx.commentActions?.scopeKey || '', ctx.commentActions?.scopeToken || '', ctx.columnId || null,
     item.id, ctx.taskCommentId || null]);

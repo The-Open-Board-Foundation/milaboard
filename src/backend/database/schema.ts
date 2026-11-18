@@ -704,70 +704,70 @@ export const SCHEMA_DDL = `
   ${TRASH_PURGE_RECEIPT_SCHEMA_DDL}
 `;
 
-const validateDatabase = (db, expectedVersion) => {
+const validateDatabase = (db: any, expectedVersion: any) => {
   const version = db.query('PRAGMA user_version').get()?.user_version;
   if (version !== expectedVersion) {
     const upgradeHint = expectedVersion === SCHEMA_VERSION && version === 33
       ? ''
       : expectedVersion === SCHEMA_VERSION && version === 7
-      ? ' Run scripts/upgrade-column-containers.js, scripts/upgrade-board-notifications.js, scripts/upgrade-quick-notes.js, scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-column-containers.ts, scripts/upgrade-board-notifications.ts, scripts/upgrade-quick-notes.ts, scripts/upgrade-profile-photos.ts, scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 8
-      ? ' Run scripts/upgrade-board-notifications.js, scripts/upgrade-quick-notes.js, scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-board-notifications.ts, scripts/upgrade-quick-notes.ts, scripts/upgrade-profile-photos.ts, scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 9
-      ? ' Run scripts/upgrade-quick-notes.js, scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-quick-notes.ts, scripts/upgrade-profile-photos.ts, scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 10
-      ? ' Run scripts/upgrade-profile-photos.js, scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-profile-photos.ts, scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 11
-      ? ' Run scripts/upgrade-synced-notes.js, scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 12
-      ? ' Run scripts/upgrade-document-types.js, scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 13
-      ? ' Run scripts/upgrade-public-links.js, scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 14
-      ? ' Run scripts/upgrade-board-notification-preferences.js, scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js in order while the service is stopped.'
+      ? ' Run scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 15
-      ? ' Run scripts/upgrade-public-link-passwords.js, scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js while the service is stopped.'
+      ? ' Run scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 16
-      ? ' Run scripts/upgrade-color-search-documents.js, scripts/upgrade-label-catalog.js, and scripts/upgrade-document-search-documents.js while the service is stopped.'
+      ? ' Run scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 17
-      ? ' Run scripts/upgrade-label-catalog.js and scripts/upgrade-document-search-documents.js while the service is stopped.'
+      ? ' Run scripts/upgrade-label-catalog.ts and scripts/upgrade-document-search-documents.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 19
-      ? ' Run scripts/upgrade-board-backgrounds.js, then scripts/upgrade-draw-search-documents.js while the service is stopped.'
+      ? ' Run scripts/upgrade-board-backgrounds.ts, then scripts/upgrade-draw-search-documents.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 20
-      ? ' Run scripts/upgrade-draw-search-documents.js, then scripts/upgrade-line-search-documents.js while the service is stopped.'
+      ? ' Run scripts/upgrade-draw-search-documents.ts, then scripts/upgrade-line-search-documents.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 21
-      ? ' Run scripts/upgrade-line-search-documents.js while the service is stopped.'
+      ? ' Run scripts/upgrade-line-search-documents.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 22
-      ? ' Run scripts/upgrade-task-reminders.js, then scripts/upgrade-mention-notifications.js while the service is stopped.'
+      ? ' Run scripts/upgrade-task-reminders.ts, then scripts/upgrade-mention-notifications.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 24
-      ? ' Run scripts/upgrade-board-editor-links.js while the service is stopped.'
+      ? ' Run scripts/upgrade-board-editor-links.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 25
-      ? ' Run scripts/upgrade-public-link-downloads.js while the service is stopped.'
+      ? ' Run scripts/upgrade-public-link-downloads.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 26
-      ? ' Run scripts/upgrade-password-resets.js while the service is stopped.'
+      ? ' Run scripts/upgrade-password-resets.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 27
-      ? ' Run scripts/upgrade-google-auth.js while the service is stopped.'
+      ? ' Run scripts/upgrade-google-auth.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 28
-      ? ' Run scripts/upgrade-apple-auth.js while the service is stopped.'
+      ? ' Run scripts/upgrade-apple-auth.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 29
-      ? ' Run scripts/upgrade-task-assignment-notifications.js while the service is stopped.'
+      ? ' Run scripts/upgrade-task-assignment-notifications.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 23
-      ? ' Run scripts/upgrade-mention-notifications.js while the service is stopped.'
+      ? ' Run scripts/upgrade-mention-notifications.ts while the service is stopped.'
       : expectedVersion === SCHEMA_VERSION && version === 18
-      ? ' Run scripts/upgrade-document-search-documents.js while the service is stopped.'
+      ? ' Run scripts/upgrade-document-search-documents.ts while the service is stopped.'
       : ' Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.';
     const backgroundHint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < 18
-      ? ' Then run scripts/upgrade-board-backgrounds.js and scripts/upgrade-draw-search-documents.js.' : '';
+      ? ' Then run scripts/upgrade-board-backgrounds.ts and scripts/upgrade-draw-search-documents.ts.' : '';
     const lineSearchHint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < 20
-      ? ' Then run scripts/upgrade-line-search-documents.js.' : '';
+      ? ' Then run scripts/upgrade-line-search-documents.ts.' : '';
     const drawSearchHint = expectedVersion === SCHEMA_VERSION && version === 18
-      ? ' Then run scripts/upgrade-board-backgrounds.js and scripts/upgrade-draw-search-documents.js.' : '';
+      ? ' Then run scripts/upgrade-board-backgrounds.ts and scripts/upgrade-draw-search-documents.ts.' : '';
     const taskReminderHint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < 22
-      ? ' Then run scripts/upgrade-task-reminders.js after the listed upgrades.' : '';
+      ? ' Then run scripts/upgrade-task-reminders.ts after the listed upgrades.' : '';
     const mentionNotificationHint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < 22
-      ? ' Then run scripts/upgrade-mention-notifications.js after the task-reminder upgrade.' : '';
+      ? ' Then run scripts/upgrade-mention-notifications.ts after the task-reminder upgrade.' : '';
     const downloadHint = expectedVersion === SCHEMA_VERSION && version < 25
-      ? ' Then run scripts/upgrade-public-link-downloads.js while the service is stopped.' : '';
+      ? ' Then run scripts/upgrade-public-link-downloads.ts while the service is stopped.' : '';
     const laterUpgradeScripts = expectedVersion === SCHEMA_VERSION && Number.isSafeInteger(version) && version < 32
       ? [
         ...(version < 27 ? ['scripts/upgrade-google-auth.ts'] : []),
@@ -814,13 +814,13 @@ const validateDatabase = (db, expectedVersion) => {
   if (rows.length !== required.length) {
     throw new Error('This build requires a complete current database schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
   }
-  const itemColumns = new Set(db.query('PRAGMA table_info(board_items_v2)').all().map(column => column.name));
+  const itemColumns = new Set<any>(db.query('PRAGMA table_info(board_items_v2)').all().map((column: any) => column.name));
   if (!itemColumns.has('section')) {
     throw new Error('This build requires board_items_v2.section. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
   }
-  const boardColumns = new Set(db.query('PRAGMA table_info(boards_v2)').all().map(column => column.name));
+  const boardColumns = new Set<any>(db.query('PRAGMA table_info(boards_v2)').all().map((column: any) => column.name));
   if (expectedVersion >= 20 && !boardColumns.has('background_json')) {
-    throw new Error('This database is missing board backgrounds. Run scripts/upgrade-board-backgrounds.js while the service is stopped.');
+    throw new Error('This database is missing board backgrounds. Run scripts/upgrade-board-backgrounds.ts while the service is stopped.');
   }
   if (expectedVersion >= 20) {
     for (const row of db.query('SELECT background_json FROM boards_v2 WHERE background_json IS NOT NULL').iterate()) {
@@ -829,18 +829,18 @@ const validateDatabase = (db, expectedVersion) => {
       if (!isValidBoardBackground(background)) throw new Error('This database has invalid board background data.');
     }
   }
-  const entityColumns = new Set(db.query('PRAGMA table_info(entity_ids)').all().map(column => column.name));
+  const entityColumns = new Set<any>(db.query('PRAGMA table_info(entity_ids)').all().map((column: any) => column.name));
   if (!boardColumns.has('container_mode') || db.query(`SELECT 1 FROM boards_v2
       WHERE container_mode NOT IN ('board', 'column') OR (kind = 'home' AND container_mode != 'board') LIMIT 1`).get()) {
-    throw new Error('This build requires schema 8 container modes. Run scripts/upgrade-column-containers.js while the service is stopped.');
+    throw new Error('This build requires schema 8 container modes. Run scripts/upgrade-column-containers.ts while the service is stopped.');
   }
   if (expectedVersion >= 31 && (!boardColumns.has('is_template') || db.query(`SELECT 1 FROM boards_v2
       WHERE typeof(is_template) != 'integer' OR is_template NOT IN (0, 1)
         OR (kind = 'home' AND is_template != 0) LIMIT 1`).get())) {
-    throw new Error('This database is missing valid board template status. Run scripts/upgrade-board-templates.js while the service is stopped.');
+    throw new Error('This database is missing valid board template status. Run scripts/upgrade-board-templates.ts while the service is stopped.');
   }
   if (expectedVersion >= 32 && !boardColumns.has('default_color_palette_json')) {
-    throw new Error('This database is missing board color palettes. Run scripts/upgrade-board-default-color-palettes.js while the service is stopped.');
+    throw new Error('This database is missing board color palettes. Run scripts/upgrade-board-default-color-palettes.ts while the service is stopped.');
   }
   if (expectedVersion >= 32) {
     for (const row of db.query('SELECT default_color_palette_json FROM boards_v2 WHERE default_color_palette_json IS NOT NULL').iterate()) {
@@ -849,13 +849,13 @@ const validateDatabase = (db, expectedVersion) => {
   }
   if (expectedVersion >= 33) {
     const feedbackColumn = boardColumns.has('published_feedback_enabled')
-      ? db.query('PRAGMA table_info(boards_v2)').all().find(column => column.name === 'published_feedback_enabled')
+      ? db.query('PRAGMA table_info(boards_v2)').all().find((column: any) => column.name === 'published_feedback_enabled')
       : null;
     const boardsSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'boards_v2'").get()?.sql || '';
     if (!feedbackColumn?.notnull || Number(feedbackColumn.dflt_value) !== 1
         || !boardsSql.includes('CHECK (published_feedback_enabled IN (0, 1))')
         || db.query("SELECT 1 FROM boards_v2 WHERE typeof(published_feedback_enabled) != 'integer' OR published_feedback_enabled NOT IN (0, 1) LIMIT 1").get()) {
-      throw new Error('This database is missing valid published feedback settings. Run scripts/upgrade-published-feedback.js while the service is stopped.');
+      throw new Error('This database is missing valid published feedback settings. Run scripts/upgrade-published-feedback.ts while the service is stopped.');
     }
   }
   if (!boardColumns.has('history_floor') || !entityColumns.has('retired_at')
@@ -863,43 +863,43 @@ const validateDatabase = (db, expectedVersion) => {
         OR history_floor < 0 OR history_floor > revision LIMIT 1`).get()) {
     throw new Error('This database is missing required trash history protection. Use a complete schema 7 database for the column-container upgrade, or a new empty database path.');
   }
-  const searchColumns = new Set(db.query('PRAGMA table_info(search_documents)').all().map(column => column.name));
+  const searchColumns = new Set<any>(db.query('PRAGMA table_info(search_documents)').all().map((column: any) => column.name));
   if (!['id', 'board_id', 'item_id', 'container_id', 'section', 'type', 'label', 'text', 'search_text'].every(column => searchColumns.has(column))) {
     throw new Error('This build requires the current search document schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
   }
-  const viewColumns = new Set(db.query('PRAGMA table_info(user_board_views)').all().map(column => column.name));
-  const indexStateColumns = new Set(db.query('PRAGMA table_info(search_index_state)').all().map(column => column.name));
+  const viewColumns = new Set<any>(db.query('PRAGMA table_info(user_board_views)').all().map((column: any) => column.name));
+  const indexStateColumns = new Set<any>(db.query('PRAGMA table_info(search_index_state)').all().map((column: any) => column.name));
   if (!['user_id', 'board_id', 'last_viewed_at'].every(column => viewColumns.has(column))
       || !['id', 'projection_version'].every(column => indexStateColumns.has(column))) {
     throw new Error('This build requires the current search and board-view schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
   }
   if (expectedVersion >= 9) {
-    const notificationColumns = new Set(db.query('PRAGMA table_info(user_board_notifications)').all().map(column => column.name));
+    const notificationColumns = new Set<any>(db.query('PRAGMA table_info(user_board_notifications)').all().map((column: any) => column.name));
     const notificationIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'user_board_notifications_recent'").get();
     if (!['id', 'recipient_user_id', 'board_id', 'version', 'seen_version', 'actor_user_id', 'updated_at'].every(column => notificationColumns.has(column))
         || !notificationIndex) {
-      throw new Error('This build requires the current board-notification schema. Run scripts/upgrade-board-notifications.js while the service is stopped.');
+      throw new Error('This build requires the current board-notification schema. Run scripts/upgrade-board-notifications.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 10) {
-    const columns = new Set(db.query('PRAGMA table_info(quick_notes)').all().map(column => column.name));
+    const columns = new Set<any>(db.query('PRAGMA table_info(quick_notes)').all().map((column: any) => column.name));
     const index = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'quick_notes_active_page'").get();
     if (!['id', 'user_id', 'create_key', 'create_hash', 'content_json', 'revision', 'state', 'created_at', 'updated_at'].every(column => columns.has(column)) || !index) {
-      throw new Error('This build requires the current Quick Notes schema. Run scripts/upgrade-quick-notes.js while the service is stopped.');
+      throw new Error('This build requires the current Quick Notes schema. Run scripts/upgrade-quick-notes.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 11) {
-    const columns = new Set(db.query('PRAGMA table_info(user_profile_photos)').all().map(column => column.name));
+    const columns = new Set<any>(db.query('PRAGMA table_info(user_profile_photos)').all().map((column: any) => column.name));
     if (!['user_id', 'revision', 'content', 'content_type', 'sha256', 'updated_at'].every(column => columns.has(column))) {
-      throw new Error('This build requires the current profile-photo schema. Run scripts/upgrade-profile-photos.js while the service is stopped.');
+      throw new Error('This build requires the current profile-photo schema. Run scripts/upgrade-profile-photos.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 12) {
-    const groupColumns = new Set(db.query('PRAGMA table_info(synced_note_groups)').all().map(column => column.name));
-    const memberColumns = new Set(db.query('PRAGMA table_info(synced_note_members)').all().map(column => column.name));
-    const undoColumns = new Set(db.query('PRAGMA table_info(synced_note_undo_revision_links)').all().map(column => column.name));
+    const groupColumns = new Set<any>(db.query('PRAGMA table_info(synced_note_groups)').all().map((column: any) => column.name));
+    const memberColumns = new Set<any>(db.query('PRAGMA table_info(synced_note_members)').all().map((column: any) => column.name));
+    const undoColumns = new Set<any>(db.query('PRAGMA table_info(synced_note_undo_revision_links)').all().map((column: any) => column.name));
     const undoInfo = db.query('PRAGMA table_info(synced_note_undo_revision_links)').all();
-    const objects = new Map(db.query("SELECT name, type, sql FROM sqlite_master WHERE name IN ('synced_note_groups_owner', 'synced_note_members_group', 'synced_note_undo_revision_links_group')").all().map(row => [row.name, row]));
+    const objects = new Map<any, any>(db.query("SELECT name, type, sql FROM sqlite_master WHERE name IN ('synced_note_groups_owner', 'synced_note_members_group', 'synced_note_undo_revision_links_group')").all().map((row: any) => [row.name, row]));
     const groupSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'synced_note_groups'").get()?.sql || '';
     const memberSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'synced_note_members'").get()?.sql || '';
     const undoSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'synced_note_undo_revision_links'").get()?.sql || '';
@@ -922,21 +922,21 @@ const validateDatabase = (db, expectedVersion) => {
         || !undoSql.includes('CHECK (from_revision >= 0)')
         || !undoSql.includes('CHECK (to_revision > from_revision)')
         || !undoSql.includes('PRIMARY KEY (actor_user_id, group_id, from_revision)')
-        || !['actor_user_id', 'group_id', 'from_revision'].every(column => undoInfo.find(row => row.name === column)?.pk)
+        || !['actor_user_id', 'group_id', 'from_revision'].every(column => undoInfo.find((row: any) => row.name === column)?.pk)
         || !objects.has('synced_note_groups_owner') || !objects.has('synced_note_members_group')
         || !objects.has('synced_note_undo_revision_links_group')
         || objects.size !== 3 || [...objects.values()].some(row => row.type !== 'index')
         || !objects.get('synced_note_groups_owner').sql.includes('ON synced_note_groups(owner_user_id, id)')
         || !objects.get('synced_note_members_group').sql.includes('ON synced_note_members(group_id, note_id)')
         || !objects.get('synced_note_undo_revision_links_group').sql.includes('ON synced_note_undo_revision_links(group_id, actor_user_id, from_revision)')) {
-      throw new Error('This build requires the current synced-note schema. Run scripts/upgrade-synced-notes.js while the service is stopped.');
+      throw new Error('This build requires the current synced-note schema. Run scripts/upgrade-synced-notes.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 14) {
-    const columns = new Set(db.query('PRAGMA table_info(public_board_links)').all().map(column => column.name));
+    const columns = new Set<any>(db.query('PRAGMA table_info(public_board_links)').all().map((column: any) => column.name));
     const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'public_board_links'").get()?.sql || '';
     const foreignKeys = db.query('PRAGMA foreign_key_list(public_board_links)').all();
-    const boardColumn = db.query('PRAGMA table_info(public_board_links)').all().find(column => column.name === 'board_id');
+    const boardColumn = db.query('PRAGMA table_info(public_board_links)').all().find((column: any) => column.name === 'board_id');
     if (!['board_id', 'token', 'created_at', 'updated_at', 'revoked_at'].every(column => columns.has(column))
         || !boardColumn?.pk || !boardColumn.notnull
         || !tableSql.includes('token TEXT NOT NULL UNIQUE')
@@ -947,15 +947,15 @@ const validateDatabase = (db, expectedVersion) => {
         || foreignKeys[0].table !== 'boards_v2' || foreignKeys[0].from !== 'board_id'
         || foreignKeys[0].to !== 'id' || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
         || db.query(`SELECT 1 FROM public_board_links WHERE board_id IS NULL OR token IS NULL LIMIT 1`).get()) {
-      throw new Error('This build requires the current public-board-link schema. Run scripts/upgrade-public-links.js while the service is stopped.');
+      throw new Error('This build requires the current public-board-link schema. Run scripts/upgrade-public-links.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 15) {
-    const columns = new Set(db.query('PRAGMA table_info(user_board_notification_preferences)').all().map(column => column.name));
+    const columns = new Set<any>(db.query('PRAGMA table_info(user_board_notification_preferences)').all().map((column: any) => column.name));
     const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_board_notification_preferences'").get()?.sql || '';
     const foreignKeys = db.query('PRAGMA foreign_key_list(user_board_notification_preferences)').all();
     const primaryKey = db.query('PRAGMA table_info(user_board_notification_preferences)').all()
-      .filter(column => column.pk > 0).sort((a, b) => a.pk - b.pk).map(column => column.name);
+      .filter((column: any) => column.pk > 0).sort((a: any, b: any) => a.pk - b.pk).map((column: any) => column.name);
     const index = db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'user_board_notification_preferences_board'").get();
     if (!['user_id', 'board_id', 'enabled', 'updated_at'].every(column => columns.has(column))
         || primaryKey.join(',') !== 'user_id,board_id'
@@ -964,16 +964,16 @@ const validateDatabase = (db, expectedVersion) => {
         || !tableSql.includes('REFERENCES boards_v2(id) ON DELETE CASCADE')
         || !tableSql.includes('updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')
         || foreignKeys.length !== 2
-        || !foreignKeys.some(key => key.table === 'users' && key.from === 'user_id' && key.to === 'id' && key.on_delete.toUpperCase() === 'CASCADE')
-        || !foreignKeys.some(key => key.table === 'boards_v2' && key.from === 'board_id' && key.to === 'id' && key.on_delete.toUpperCase() === 'CASCADE')
+        || !foreignKeys.some((key: any) => key.table === 'users' && key.from === 'user_id' && key.to === 'id' && key.on_delete.toUpperCase() === 'CASCADE')
+        || !foreignKeys.some((key: any) => key.table === 'boards_v2' && key.from === 'board_id' && key.to === 'id' && key.on_delete.toUpperCase() === 'CASCADE')
         || !index?.sql?.includes('ON user_board_notification_preferences(board_id, user_id)')
         || db.query('SELECT 1 FROM user_board_notification_preferences WHERE enabled NOT IN (0, 1) LIMIT 1').get()) {
-      throw new Error('This build requires the current board-notification-preference schema. Run scripts/upgrade-board-notification-preferences.js while the service is stopped.');
+      throw new Error('This build requires the current board-notification-preference schema. Run scripts/upgrade-board-notification-preferences.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 16) {
-    const linkColumns = new Set(db.query('PRAGMA table_info(public_board_links)').all().map(column => column.name));
-    const sessionColumns = new Set(db.query('PRAGMA table_info(public_link_sessions)').all().map(column => column.name));
+    const linkColumns = new Set<any>(db.query('PRAGMA table_info(public_board_links)').all().map((column: any) => column.name));
+    const sessionColumns = new Set<any>(db.query('PRAGMA table_info(public_link_sessions)').all().map((column: any) => column.name));
     const foreignKeys = db.query('PRAGMA foreign_key_list(public_link_sessions)').all();
     const index = db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'public_link_sessions_board_expiry'").get();
     if (!linkColumns.has('password_hash')
@@ -983,23 +983,23 @@ const validateDatabase = (db, expectedVersion) => {
         || foreignKeys[0].from !== 'board_id' || foreignKeys[0].to !== 'board_id'
         || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
         || !index?.sql?.includes('ON public_link_sessions(board_id, expires_at)')) {
-      throw new Error('This build requires the current public-link-password schema. Run scripts/upgrade-public-link-passwords.js while the service is stopped.');
+      throw new Error('This build requires the current public-link-password schema. Run scripts/upgrade-public-link-passwords.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 26) {
-    const columns = new Set(db.query('PRAGMA table_info(public_board_links)').all().map(column => column.name));
-    const downloadColumn = db.query('PRAGMA table_info(public_board_links)').all().find(column => column.name === 'show_download_links');
+    const columns = new Set<any>(db.query('PRAGMA table_info(public_board_links)').all().map((column: any) => column.name));
+    const downloadColumn = db.query('PRAGMA table_info(public_board_links)').all().find((column: any) => column.name === 'show_download_links');
     const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'public_board_links'").get()?.sql || '';
     if (!columns.has('show_download_links') || !downloadColumn?.notnull
         || String(downloadColumn.dflt_value) !== '1'
         || !tableSql.includes('CHECK (show_download_links IN (0, 1))')
         || db.query('SELECT 1 FROM public_board_links WHERE show_download_links NOT IN (0, 1) LIMIT 1').get()) {
-      throw new Error('This build requires the current public-link-download schema. Run scripts/upgrade-public-link-downloads.js while the service is stopped.');
+      throw new Error('This build requires the current public-link-download schema. Run scripts/upgrade-public-link-downloads.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 27) {
-    const tokenColumns = new Set(db.query('PRAGMA table_info(password_reset_tokens)').all().map(column => column.name));
-    const cooldownColumns = new Set(db.query('PRAGMA table_info(password_reset_cooldowns)').all().map(column => column.name));
+    const tokenColumns = new Set<any>(db.query('PRAGMA table_info(password_reset_tokens)').all().map((column: any) => column.name));
+    const cooldownColumns = new Set<any>(db.query('PRAGMA table_info(password_reset_cooldowns)').all().map((column: any) => column.name));
     const tokenTableColumns = db.query('PRAGMA table_info(password_reset_tokens)').all();
     const cooldownTableColumns = db.query('PRAGMA table_info(password_reset_cooldowns)').all();
     const tokenIndex = db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'password_reset_tokens_user_expiry'").get();
@@ -1007,8 +1007,8 @@ const validateDatabase = (db, expectedVersion) => {
     const cooldownForeignKeys = db.query('PRAGMA foreign_key_list(password_reset_cooldowns)').all();
     if (!['token_hash', 'user_id', 'created_at', 'expires_at', 'consumed_at'].every(column => tokenColumns.has(column))
         || !['user_id', 'next_allowed_at'].every(column => cooldownColumns.has(column))
-        || tokenTableColumns.find(column => column.name === 'token_hash')?.pk !== 1
-        || cooldownTableColumns.find(column => column.name === 'user_id')?.pk !== 1
+        || tokenTableColumns.find((column: any) => column.name === 'token_hash')?.pk !== 1
+        || cooldownTableColumns.find((column: any) => column.name === 'user_id')?.pk !== 1
         || !tokenIndex?.sql?.includes('ON password_reset_tokens(user_id, expires_at)')
         || tokenForeignKeys.length !== 1 || tokenForeignKeys[0].table !== 'users'
         || tokenForeignKeys[0].from !== 'user_id' || tokenForeignKeys[0].to !== 'id'
@@ -1016,54 +1016,54 @@ const validateDatabase = (db, expectedVersion) => {
         || cooldownForeignKeys.length !== 1 || cooldownForeignKeys[0].table !== 'users'
         || cooldownForeignKeys[0].from !== 'user_id' || cooldownForeignKeys[0].to !== 'id'
         || cooldownForeignKeys[0].on_delete.toUpperCase() !== 'CASCADE') {
-      throw new Error('This build requires the current password-reset schema. Run scripts/upgrade-password-resets.js while the service is stopped.');
+      throw new Error('This build requires the current password-reset schema. Run scripts/upgrade-password-resets.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 18) {
-    const columns = new Set(db.query('PRAGMA table_info(label_catalog)').all().map(column => column.name));
+    const columns = new Set<any>(db.query('PRAGMA table_info(label_catalog)').all().map((column: any) => column.name));
     const index = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'label_catalog_creator_active'").get();
-    const indexColumns = db.query('PRAGMA index_info(label_catalog_creator_active)').all().map(column => column.name);
+    const indexColumns = db.query('PRAGMA index_info(label_catalog_creator_active)').all().map((column: any) => column.name);
     const sql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'label_catalog'").get()?.sql || '';
     if (!['id', 'creator_user_id', 'name', 'color', 'created_at', 'updated_at', 'deleted_at'].every(column => columns.has(column))
         || !index || indexColumns.join(',') !== 'creator_user_id,deleted_at,updated_at,id'
         || !sql.includes('creator_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE')
         || !sql.includes('CHECK (length(name) BETWEEN 1 AND 30)') || !sql.includes('CHECK (length(color) = 7)')) {
-      throw new Error('This build requires the current label-catalog schema. Run scripts/upgrade-label-catalog.js while the service is stopped.');
+      throw new Error('This build requires the current label-catalog schema. Run scripts/upgrade-label-catalog.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 23) {
-    const columns = new Set(db.query('PRAGMA table_info(task_reminder_notifications)').all().map(column => column.name));
+    const columns = new Set<any>(db.query('PRAGMA table_info(task_reminder_notifications)').all().map((column: any) => column.name));
     const dueIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_reminder_notifications_due'").get();
     const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_reminder_notifications_inbox'").get();
     if (!['id', 'recipient_user_id', 'board_id', 'item_id', 'task_id', 'reminder_at', 'reminder_type', 'task_text', 'list_title', 'state', 'delivered_at', 'read_at', 'created_at', 'updated_at'].every(column => columns.has(column))
         || !dueIndex || !inboxIndex
         || db.query("SELECT 1 FROM task_reminder_notifications WHERE reminder_type NOT IN ('9am', '9am_-1_day', '0', '-10', '-60') OR state NOT IN ('pending', 'delivered') LIMIT 1").get()) {
-      throw new Error('This build requires the current task-reminder notification schema. Run scripts/upgrade-task-reminders.js while the service is stopped.');
+      throw new Error('This build requires the current task-reminder notification schema. Run scripts/upgrade-task-reminders.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 24) {
-    const columns = new Set(db.query('PRAGMA table_info(mention_notifications)').all().map(column => column.name));
+    const columns = new Set<any>(db.query('PRAGMA table_info(mention_notifications)').all().map((column: any) => column.name));
     const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'mention_notifications_inbox'").get();
     if (!['id', 'recipient_user_id', 'board_id', 'actor_user_id', 'item_id', 'container_id', 'context_type', 'context_id', 'thread_id', 'task_id', 'context_path', 'mutation_id', 'updated_at', 'read_at'].every(column => columns.has(column))
         || !inboxIndex
         || db.query("SELECT 1 FROM mention_notifications WHERE context_type NOT IN ('item', 'task', 'comment') LIMIT 1").get()) {
-      throw new Error('This build requires the current mention-notification schema. Run scripts/upgrade-mention-notifications.js while the service is stopped.');
+      throw new Error('This build requires the current mention-notification schema. Run scripts/upgrade-mention-notifications.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 30) {
-    const columns = new Set(db.query('PRAGMA table_info(task_assignment_notifications)').all().map(column => column.name));
+    const columns = new Set<any>(db.query('PRAGMA table_info(task_assignment_notifications)').all().map((column: any) => column.name));
     const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_assignment_notifications_inbox'").get();
     if (!['id', 'recipient_user_id', 'board_id', 'item_id', 'task_id', 'actor_user_id', 'mutation_id', 'updated_at', 'read_at'].every(column => columns.has(column))
         || !inboxIndex) {
-      throw new Error('This build requires the current task-assignment notification schema. Run scripts/upgrade-task-assignment-notifications.js while the service is stopped.');
+      throw new Error('This build requires the current task-assignment notification schema. Run scripts/upgrade-task-assignment-notifications.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 34) {
     const columns = db.query('PRAGMA table_info(trash_purge_receipts)').all();
-    const columnNames = new Set(columns.map(column => column.name));
+    const columnNames = new Set<any>(columns.map((column: any) => column.name));
     const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'trash_purge_receipts'").get()?.sql || '';
     const foreignKeys = db.query('PRAGMA foreign_key_list(trash_purge_receipts)').all();
-    const primaryKey = columns.filter(column => column.pk > 0).sort((a, b) => a.pk - b.pk).map(column => column.name);
+    const primaryKey = columns.filter((column: any) => column.pk > 0).sort((a: any, b: any) => a.pk - b.pk).map((column: any) => column.name);
     const receiptIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'trash_purge_receipts_created'").get();
     if (!['actor_user_id', 'intent_id', 'scope_key', 'fingerprint', 'result_json', 'created_at'].every(column => columnNames.has(column))
         || JSON.stringify(primaryKey) !== JSON.stringify(['actor_user_id', 'intent_id'])
@@ -1071,7 +1071,7 @@ const validateDatabase = (db, expectedVersion) => {
         || foreignKeys[0].to !== 'id' || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
         || !tableSql.includes('scope_key TEXT NOT NULL') || !tableSql.includes('fingerprint TEXT NOT NULL')
         || !tableSql.includes('result_json TEXT NOT NULL') || !receiptIndex) {
-      throw new Error('This build requires the current Trash purge receipt schema. Run scripts/upgrade-trash-purge-intents.js while the service is stopped.');
+      throw new Error('This build requires the current Trash purge receipt schema. Run scripts/upgrade-trash-purge-intents.ts while the service is stopped.');
     }
     for (const row of db.query('SELECT intent_id, scope_key, fingerprint, result_json FROM trash_purge_receipts').iterate()) {
       let scope;
@@ -1085,25 +1085,25 @@ const validateDatabase = (db, expectedVersion) => {
           || !/^[0-9a-f]{64}$/i.test(row.fingerprint)
           || !result || !Number.isSafeInteger(result.purgedCount) || result.purgedCount < 0
           || !Number.isSafeInteger(result.blockedCount) || result.blockedCount < 0
-          || !Array.isArray(result.affectedBoardIds) || result.affectedBoardIds.some(id => typeof id !== 'string')
-          || !Array.isArray(result.removedBoardIds) || result.removedBoardIds.some(id => typeof id !== 'string')) {
+          || !Array.isArray(result.affectedBoardIds) || result.affectedBoardIds.some((id: any) => typeof id !== 'string')
+          || !Array.isArray(result.removedBoardIds) || result.removedBoardIds.some((id: any) => typeof id !== 'string')) {
         throw new Error('This database has an invalid Trash purge receipt.');
       }
     }
   }
   if (expectedVersion >= 25) {
-    const columns = new Set(db.query('PRAGMA table_info(board_editor_links)').all().map(column => column.name));
+    const columns = new Set<any>(db.query('PRAGMA table_info(board_editor_links)').all().map((column: any) => column.name));
     const sql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'board_editor_links'").get()?.sql || '';
     const tokenIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'sqlite_autoindex_board_editor_links_2'").get();
     if (!['board_id', 'token', 'created_at', 'updated_at', 'revoked_at'].every(column => columns.has(column))
         || !sql.includes('board_id TEXT NOT NULL PRIMARY KEY REFERENCES boards_v2(id) ON DELETE CASCADE')
         || !sql.includes('token TEXT NOT NULL UNIQUE') || !tokenIndex) {
-      throw new Error('This build requires the current board editor-link schema. Run scripts/upgrade-board-editor-links.js while the service is stopped.');
+      throw new Error('This build requires the current board editor-link schema. Run scripts/upgrade-board-editor-links.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 28) {
-    const identityColumns = new Set(db.query('PRAGMA table_info(auth_identities)').all().map(column => column.name));
-    const stateColumns = new Set(db.query('PRAGMA table_info(google_auth_states)').all().map(column => column.name));
+    const identityColumns = new Set<any>(db.query('PRAGMA table_info(auth_identities)').all().map((column: any) => column.name));
+    const stateColumns = new Set<any>(db.query('PRAGMA table_info(google_auth_states)').all().map((column: any) => column.name));
     const identityIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'auth_identities_user'").get();
     const stateIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'google_auth_states_expiry'").get();
     const identitySql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_identities'").get()?.sql || '';
@@ -1113,17 +1113,17 @@ const validateDatabase = (db, expectedVersion) => {
         || !identityIndex || !stateIndex
         || (expectedVersion === 28 && !identitySql.includes("CHECK (provider = 'google')"))
         || !stateSql.includes("CHECK (purpose IN ('login', 'link'))")) {
-      throw new Error('This build requires the current Google sign-in schema. Run scripts/upgrade-google-auth.js while the service is stopped.');
+      throw new Error('This build requires the current Google sign-in schema. Run scripts/upgrade-google-auth.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 29) {
-    const identityColumns = new Set(db.query('PRAGMA table_info(auth_identities)').all().map(column => column.name));
-    const stateColumns = new Set(db.query('PRAGMA table_info(google_auth_states)').all().map(column => column.name));
+    const identityColumns = new Set<any>(db.query('PRAGMA table_info(auth_identities)').all().map((column: any) => column.name));
+    const stateColumns = new Set<any>(db.query('PRAGMA table_info(google_auth_states)').all().map((column: any) => column.name));
     const identitySql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_identities'").get()?.sql || '';
     const identityIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'auth_identities_user'").get();
     const googleStateIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'google_auth_states_expiry'").get();
-    const appleStateColumns = new Set(db.query('PRAGMA table_info(apple_auth_states)').all().map(column => column.name));
-    const appleCompletionColumns = new Set(db.query('PRAGMA table_info(apple_link_completions)').all().map(column => column.name));
+    const appleStateColumns = new Set<any>(db.query('PRAGMA table_info(apple_auth_states)').all().map((column: any) => column.name));
+    const appleCompletionColumns = new Set<any>(db.query('PRAGMA table_info(apple_link_completions)').all().map((column: any) => column.name));
     const appleStateIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'apple_auth_states_expiry'").get();
     const appleCompletionIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'apple_link_completions_expiry'").get();
     const appleStateSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'apple_auth_states'").get()?.sql || '';
@@ -1137,24 +1137,24 @@ const validateDatabase = (db, expectedVersion) => {
         || !identitySql.includes("CHECK (provider IN ('google', 'apple'))")
         || !appleStateSql.includes("CHECK (purpose IN ('login', 'link'))")
         || !appleCompletionSql.includes('credential_hash TEXT NOT NULL')) {
-      throw new Error('This build requires the current Apple sign-in schema. Run scripts/upgrade-apple-auth.js while the service is stopped.');
+      throw new Error('This build requires the current Apple sign-in schema. Run scripts/upgrade-apple-auth.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 17 && expectedVersion < 19) {
     const searchSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_documents'").get()?.sql || '';
-    const triggerNames = new Set(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
-      AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map(row => row.name));
+    const triggerNames = new Set<any>(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
+      AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map((row: any) => row.name));
     if (!searchSql.includes("'color'" )
         || db.query(`SELECT 1 FROM search_documents
           WHERE type NOT IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color') LIMIT 1`).get()
         || triggerNames.size !== 3) {
-      throw new Error('This build requires the current Color Swatch search schema. Run scripts/upgrade-color-search-documents.js while the service is stopped.');
+      throw new Error('This build requires the current Color Swatch search schema. Run scripts/upgrade-color-search-documents.ts while the service is stopped.');
     }
   }
   if (expectedVersion >= 19) {
     const searchSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_documents'").get()?.sql || '';
-    const triggerNames = new Set(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
-      AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map(row => row.name));
+    const triggerNames = new Set<any>(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
+      AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map((row: any) => row.name));
     const types = expectedVersion >= 22
       ? "'note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw', 'arrow'"
       : expectedVersion >= 21
@@ -1164,21 +1164,21 @@ const validateDatabase = (db, expectedVersion) => {
         || db.query(`SELECT 1 FROM search_documents WHERE type NOT IN (${types}) LIMIT 1`).get()
         || triggerNames.size !== 3) {
       throw new Error(expectedVersion >= 22
-        ? 'This build requires the current line search schema. Run scripts/upgrade-line-search-documents.js while the service is stopped.'
+        ? 'This build requires the current line search schema. Run scripts/upgrade-line-search-documents.ts while the service is stopped.'
         : expectedVersion >= 21
-        ? 'This build requires the current sketch search schema. Run scripts/upgrade-draw-search-documents.js while the service is stopped.'
-        : 'This build requires the current Document search schema. Run scripts/upgrade-document-search-documents.js while the service is stopped.');
+        ? 'This build requires the current sketch search schema. Run scripts/upgrade-draw-search-documents.ts while the service is stopped.'
+        : 'This build requires the current Document search schema. Run scripts/upgrade-document-search-documents.ts while the service is stopped.');
     }
   }
-  const attachmentColumns = new Set(db.query('PRAGMA table_info(attachments)').all().map(column => column.name));
-  const refColumns = new Set(db.query('PRAGMA table_info(attachment_refs)').all().map(column => column.name));
-  const uploadColumns = new Set(db.query('PRAGMA table_info(attachment_uploads)').all().map(column => column.name));
-  const cleanupColumns = new Set(db.query('PRAGMA table_info(attachment_cleanup_queue)').all().map(column => column.name));
-  const attachmentObjects = new Set(db.query(`SELECT name FROM sqlite_master
+  const attachmentColumns = new Set<any>(db.query('PRAGMA table_info(attachments)').all().map((column: any) => column.name));
+  const refColumns = new Set<any>(db.query('PRAGMA table_info(attachment_refs)').all().map((column: any) => column.name));
+  const uploadColumns = new Set<any>(db.query('PRAGMA table_info(attachment_uploads)').all().map((column: any) => column.name));
+  const cleanupColumns = new Set<any>(db.query('PRAGMA table_info(attachment_cleanup_queue)').all().map((column: any) => column.name));
+  const attachmentObjects = new Set<any>(db.query(`SELECT name FROM sqlite_master
     WHERE name IN ('attachments_owner_quota', 'attachments_creator', 'attachments_origin_board', 'attachments_immutable',
       'attachment_refs_attachment', 'attachment_refs_item', 'attachment_refs_identity',
       'attachment_uploads_owner_quota', 'attachment_uploads_board', 'attachment_uploads_actor_active', 'attachment_uploads_expiry',
-      'attachment_cleanup_owner')`).all().map((row) => row.name));
+      'attachment_cleanup_owner')`).all().map((row: any) => row.name));
   if (!['id', 'owner_user_id', 'origin_board_id', 'created_by', 'upload_key', 'blob_key', 'original_name', 'size_bytes', 'media_type', 'sha256', 'created_at', 'claimed_at'].every(column => attachmentColumns.has(column))
       || !['board_id', 'item_id', 'container_id', 'attachment_id'].every(column => refColumns.has(column))
       || !['id', 'owner_user_id', 'actor_user_id', 'board_id', 'upload_key', 'reserved_bytes', 'created_at', 'expires_at'].every(column => uploadColumns.has(column))
@@ -1188,31 +1188,31 @@ const validateDatabase = (db, expectedVersion) => {
   }
 };
 
-export const validateSchema8Database = db => validateDatabase(db, 8);
-export const validateSchema9Database = db => validateDatabase(db, 9);
-export const validateSchema10Database = db => validateDatabase(db, 10);
-export const validateSchema11Database = db => validateDatabase(db, 11);
-export const validateSchema12Database = db => validateDatabase(db, 12);
-export const validateSchema13Database = db => validateDatabase(db, 13);
-export const validateSchema14Database = db => validateDatabase(db, 14);
-export const validateSchema15Database = db => validateDatabase(db, 15);
-export const validateSchema16Database = db => validateDatabase(db, 16);
-export const validateSchema17Database = db => validateDatabase(db, 17);
-export const validateSchema18Database = db => validateDatabase(db, 18);
-export const validateSchema19Database = db => validateDatabase(db, 19);
-export const validateSchema20Database = db => validateDatabase(db, 20);
-export const validateSchema21Database = db => validateDatabase(db, 21);
-export const validateSchema22Database = db => validateDatabase(db, 22);
-export const validateSchema23Database = db => validateDatabase(db, 23);
-export const validateSchema24Database = db => validateDatabase(db, 24);
-export const validateSchema25Database = db => validateDatabase(db, 25);
-export const validateSchema26Database = db => validateDatabase(db, 26);
-export const validateSchema27Database = db => validateDatabase(db, 27);
-export const validateSchema28Database = db => validateDatabase(db, 28);
-export const validateSchema29Database = db => validateDatabase(db, 29);
-export const validateSchema30Database = db => validateDatabase(db, 30);
-export const validateSchema31Database = db => validateDatabase(db, 31);
-export const validateSchema32Database = db => validateDatabase(db, 32);
-export const validateSchema33Database = db => validateDatabase(db, 33);
-export const validateSchema34Database = db => validateDatabase(db, 34);
-export const validateCurrentDatabase = db => validateDatabase(db, SCHEMA_VERSION);
+export const validateSchema8Database = (db: any) => validateDatabase(db, 8);
+export const validateSchema9Database = (db: any) => validateDatabase(db, 9);
+export const validateSchema10Database = (db: any) => validateDatabase(db, 10);
+export const validateSchema11Database = (db: any) => validateDatabase(db, 11);
+export const validateSchema12Database = (db: any) => validateDatabase(db, 12);
+export const validateSchema13Database = (db: any) => validateDatabase(db, 13);
+export const validateSchema14Database = (db: any) => validateDatabase(db, 14);
+export const validateSchema15Database = (db: any) => validateDatabase(db, 15);
+export const validateSchema16Database = (db: any) => validateDatabase(db, 16);
+export const validateSchema17Database = (db: any) => validateDatabase(db, 17);
+export const validateSchema18Database = (db: any) => validateDatabase(db, 18);
+export const validateSchema19Database = (db: any) => validateDatabase(db, 19);
+export const validateSchema20Database = (db: any) => validateDatabase(db, 20);
+export const validateSchema21Database = (db: any) => validateDatabase(db, 21);
+export const validateSchema22Database = (db: any) => validateDatabase(db, 22);
+export const validateSchema23Database = (db: any) => validateDatabase(db, 23);
+export const validateSchema24Database = (db: any) => validateDatabase(db, 24);
+export const validateSchema25Database = (db: any) => validateDatabase(db, 25);
+export const validateSchema26Database = (db: any) => validateDatabase(db, 26);
+export const validateSchema27Database = (db: any) => validateDatabase(db, 27);
+export const validateSchema28Database = (db: any) => validateDatabase(db, 28);
+export const validateSchema29Database = (db: any) => validateDatabase(db, 29);
+export const validateSchema30Database = (db: any) => validateDatabase(db, 30);
+export const validateSchema31Database = (db: any) => validateDatabase(db, 31);
+export const validateSchema32Database = (db: any) => validateDatabase(db, 32);
+export const validateSchema33Database = (db: any) => validateDatabase(db, 33);
+export const validateSchema34Database = (db: any) => validateDatabase(db, 34);
+export const validateCurrentDatabase = (db: any) => validateDatabase(db, SCHEMA_VERSION);

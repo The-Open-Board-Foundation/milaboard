@@ -1,6 +1,6 @@
 import { getInvitationFromPath, hasAuthDestinationInPath } from './routes';
 
-export function getSafeAuthReturnTo(value) {
+export function getSafeAuthReturnTo(value: any) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '';
   try {
     const target = new URL(value, window.location.origin);

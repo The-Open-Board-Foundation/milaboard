@@ -40,7 +40,7 @@ const MAX_TEMPLATE_CARDS = 16;
 const MAX_TEMPLATE_TASKS = 12;
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 
-const definitions = Object.freeze({
+const definitions: Record<string, any> = Object.freeze({
   'project-plan': Object.freeze({
     kind: 'columns',
     columns: [
@@ -117,9 +117,9 @@ const definitions = Object.freeze({
   })
 });
 
-const makeIdFactory = idFactory => {
+const makeIdFactory = (idFactory: any) => {
   if (typeof idFactory !== 'function') throw new TypeError('Template idFactory must be a function.');
-  const used = new Set();
+  const used = new Set<any>();
   return () => {
     const id = idFactory();
     if (typeof id !== 'string' || !ID_PATTERN.test(id) || used.has(id)) {
@@ -130,7 +130,7 @@ const makeIdFactory = idFactory => {
   };
 };
 
-const makeNoteCard = (id, text) => ({
+const makeNoteCard = (id: any, text: any) => ({
   id,
   type: 'note',
   data: {
@@ -142,36 +142,36 @@ const makeNoteCard = (id, text) => ({
   }
 });
 
-const estimateNoteHeight = text => {
+const estimateNoteHeight = (text: any) => {
   const lines = String(text).split('\n').reduce((total, line) => (
     total + Math.max(1, Math.ceil(line.length / 38))
   ), 0);
   return getDefaultItemDimensions('note').height + Math.max(0, lines - 1) * 24;
 };
 
-const estimateTemplateColumnHeight = (column, keepExampleContent) => {
+const estimateTemplateColumnHeight = (column: any, keepExampleContent: any) => {
   const examples = keepExampleContent ? column.examples : [];
   // These catalog notes are short and bounded. Reserve conservative space for
   // their text and card spacing; this is a template layout estimate, not a
   // general column geometry calculation.
-  const cardStackHeight = examples.reduce((total, text) => total + estimateNoteHeight(text), 0)
+  const cardStackHeight = examples.reduce((total: any, text: any) => total + estimateNoteHeight(text), 0)
     + Math.max(0, examples.length - 1) * 16;
   const contentHeight = COLUMN_HEADER_HEIGHT + 24 + cardStackHeight + 16;
   return Math.max(COLUMN_HEIGHT, contentHeight);
 };
 
-const getTemplateRowY = (columns, index, keepExampleContent) => {
+const getTemplateRowY = (columns: any, index: any, keepExampleContent: any) => {
   const rowIndex = Math.floor(index / MAX_COLUMNS_PER_ROW);
   let y = FIRST_Y;
   for (let row = 0; row < rowIndex; row += 1) {
     const rowColumns = columns.slice(row * MAX_COLUMNS_PER_ROW, (row + 1) * MAX_COLUMNS_PER_ROW);
-    const rowHeight = Math.max(...rowColumns.map(column => estimateTemplateColumnHeight(column, keepExampleContent)));
+    const rowHeight = Math.max(...rowColumns.map((column: any) => estimateTemplateColumnHeight(column, keepExampleContent)));
     y += rowHeight + ROW_GAP;
   }
   return y;
 };
 
-const makeColumn = (id, title, cards, index, rowY) => ({
+const makeColumn = (id: any, title: any, cards: any, index: any, rowY: any) => ({
   id,
   type: 'column',
   x: FIRST_X + (index % MAX_COLUMNS_PER_ROW) * (COLUMN_WIDTH + COLUMN_GAP),
@@ -185,7 +185,7 @@ const makeColumn = (id, title, cards, index, rowY) => ({
   }
 });
 
-const makeTodo = (id, definition, taskId, keepExampleContent) => ({
+const makeTodo = (id: any, definition: any, taskId: any, keepExampleContent: any) => ({
   id,
   type: 'todo',
   x: FIRST_X,
@@ -196,7 +196,7 @@ const makeTodo = (id, definition, taskId, keepExampleContent) => ({
     showTitle: true,
     titlePromptDismissed: true,
     tasks: keepExampleContent
-      ? definition.examples.map(text => createTodoTask({ id: taskId(), text }))
+      ? definition.examples.map((text: any) => createTodoTask({ id: taskId(), text }))
       : []
   }
 });
@@ -204,11 +204,8 @@ const makeTodo = (id, definition, taskId, keepExampleContent) => ({
 /**
  * Create fresh board items from a built-in, text-only template.
  * The caller must apply the returned array as one guarded board operation.
- * @param {string} templateId
- * @param {{keepExampleContent?: boolean, idFactory?: () => string}} [options]
- * @returns {Array<object>}
- */
-export const createBoardTemplateItems = (templateId, options = {}) => {
+*/
+export const createBoardTemplateItems = (templateId: string, options: {keepExampleContent?: boolean, idFactory?: () => string} = {}): Array<Record<string, any>> => {
   if (options === null || typeof options !== 'object' || Array.isArray(options)) {
     throw new TypeError('Template options are invalid.');
   }
@@ -224,10 +221,10 @@ export const createBoardTemplateItems = (templateId, options = {}) => {
   if (definition.kind === 'columns') {
     if (definition.columns.length > MAX_TEMPLATE_ITEMS) throw new RangeError('Template has too many items.');
     let cardCount = 0;
-    items = definition.columns.map((column, index) => {
+    items = definition.columns.map((column: any, index: any) => {
       const examples = keepExampleContent ? column.examples : [];
       cardCount += examples.length;
-      const cards = examples.map(text => makeNoteCard(allocateId(), text));
+      const cards = examples.map((text: any) => makeNoteCard(allocateId(), text));
       return makeColumn(allocateId(), column.title, cards, index, getTemplateRowY(definition.columns, index, keepExampleContent));
     });
     if (cardCount > MAX_TEMPLATE_CARDS) throw new RangeError('Template has too many example cards.');

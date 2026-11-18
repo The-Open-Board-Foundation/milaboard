@@ -4,26 +4,26 @@ import {
   isNoteBackgroundColor
 } from './itemColor';
 
-const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const safeAccent = value => value == null ? null : isItemAccentColor(value) ? value : undefined;
+const isRecord = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const safeAccent = (value: any) => value == null ? null : isItemAccentColor(value) ? value : undefined;
 
-export function isValidItemPasteStyle(style) {
+export function isValidItemPasteStyle(style: any) {
   if (!isRecord(style)) return false;
   const keys = Object.keys(style);
   if (style.type === 'note') {
-    return keys.every(key => key === 'type' || key === 'backgroundColor' || key === 'color')
+    return keys.every((key): boolean => key === 'type' || key === 'backgroundColor' || key === 'color')
       && Object.hasOwn(style, 'backgroundColor') && isNoteBackgroundColor(style.backgroundColor)
       && Object.hasOwn(style, 'color') && (style.color === null || isItemAccentColor(style.color));
   }
   if (style.type === 'todo') {
-    return keys.every(key => key === 'type' || key === 'color')
+    return keys.every((key): boolean => key === 'type' || key === 'color')
       && Object.hasOwn(style, 'color') && (style.color === null || isItemAccentColor(style.color));
   }
   return false;
 }
 
 /** Return the supported style fields for the first copied item. */
-export function getItemPasteStyle(item) {
+export function getItemPasteStyle(item: any) {
   const data = item?.data;
   if (!isRecord(data)) return null;
 
@@ -43,7 +43,7 @@ export function getItemPasteStyle(item) {
 }
 
 /** Return the type-specific style patch, or null when the pair is unsupported. */
-export function getPasteStylePatch(sourceStyle, target) {
+export function getPasteStylePatch(sourceStyle: any, target: any) {
   if (!isValidItemPasteStyle(sourceStyle) || !isRecord(target?.data)) return null;
 
   if (sourceStyle.type === 'note' && target.type === 'note') {
@@ -65,7 +65,7 @@ export function getPasteStylePatch(sourceStyle, target) {
   return null;
 }
 
-export function hasPasteStyleChange(target, sourceStyle) {
+export function hasPasteStyleChange(target: any, sourceStyle: any) {
   const patch = getPasteStylePatch(sourceStyle, target);
   return Boolean(patch && Object.entries(patch).some(([field, value]) => (
     !areItemColorsEqual(target.data[field] ?? null, value ?? null)
@@ -73,7 +73,7 @@ export function hasPasteStyleChange(target, sourceStyle) {
 }
 
 /** Apply a supported style patch without replacing item identity or content. */
-export function applyPasteStyle(target, sourceStyle, now = Date.now()) {
+export function applyPasteStyle(target: any, sourceStyle: any, now = Date.now()) {
   const patch = getPasteStylePatch(sourceStyle, target);
   if (!patch || !hasPasteStyleChange(target, sourceStyle)) return target;
 

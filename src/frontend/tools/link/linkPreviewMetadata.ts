@@ -5,7 +5,7 @@ import { isValidLinkMedia } from '../../../shared/domain/linkMedia';
 const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
 
 /** Normalize a response from the authenticated link-preview endpoint. */
-export function normalizeLinkPreviewResult(result) {
+export function normalizeLinkPreviewResult(result: any) {
   if (!result || typeof result !== 'object' || typeof result.url !== 'string' || !result.url.trim()) {
     throw new Error('The link preview did not return link details.');
   }
@@ -36,7 +36,7 @@ export function normalizeLinkPreviewResult(result) {
 }
 
 /** Apply normalized preview fields and the LinkTool caption defaults. */
-export function applyLinkPreviewMetadata(currentData, metadata) {
+export function applyLinkPreviewMetadata(currentData: any, metadata: any) {
   const next = { ...currentData, ...metadata };
   if (metadata.mediaType === 'RICH') delete next.imageFrameSize;
   else next.imageFrameSize = null;

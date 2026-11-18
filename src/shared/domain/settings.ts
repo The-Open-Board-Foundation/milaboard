@@ -17,7 +17,7 @@ export const LOCALIZATION_TIME_FORMATS = Object.freeze([
   '12 hour e.g. 10:10pm',
   '24 hour e.g. 22:10'
 ]);
-export const is24HourTime = value => value === LOCALIZATION_TIME_FORMATS[1];
+export const is24HourTime = (value: any) => value === LOCALIZATION_TIME_FORMATS[1];
 export const DEFAULT_LOCALIZATION = Object.freeze({
   language: 'English',
   numbersDates: '',
@@ -25,10 +25,10 @@ export const DEFAULT_LOCALIZATION = Object.freeze({
   time: LOCALIZATION_TIME_FORMATS[0]
 });
 
-export const normalizeLocalization = (value = {}) => {
-  /** @type {Record<string, unknown>} */
-  const source = value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? /** @type {Record<string, unknown>} */ (value)
+export const normalizeLocalization = (value: Record<string, any> = {}) => {
+  
+  const source: Record<string, unknown> = value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
     : {};
   return {
     ...DEFAULT_LOCALIZATION,
@@ -41,15 +41,15 @@ export const normalizeLocalization = (value = {}) => {
   };
 };
 
-const INTERFACE_SCALE = Object.freeze({ small: 0.8, medium: 0.9, large: 1 });
+const INTERFACE_SCALE: Record<string, any> = Object.freeze({ small: 0.8, medium: 0.9, large: 1 });
 
-export const normalizeInterfaceSize = (value) => (
+export const normalizeInterfaceSize = (value: any) => (
   INTERFACE_SIZES.includes(value) ? value : DEFAULT_INTERFACE_SIZE
 );
 
-export const getInterfaceScale = (value) => INTERFACE_SCALE[normalizeInterfaceSize(value)];
+export const getInterfaceScale = (value: any) => INTERFACE_SCALE[normalizeInterfaceSize(value)];
 
-export const nextInterfaceSize = (value, direction) => {
+export const nextInterfaceSize = (value: any, direction: any) => {
   const sizes = INTERFACE_SIZES;
   const index = sizes.indexOf(normalizeInterfaceSize(value));
   const step = direction < 0 ? -1 : direction > 0 ? 1 : 0;
@@ -89,9 +89,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   themeMode: 'system'
 });
 
-const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export const normalizeSettings = (value = {}) => {
+export const normalizeSettings = (value: Record<string, any> = {}) => {
   const source = isObject(value) ? value : {};
   const sourceCanvas = isObject(source.canvas) ? source.canvas : {};
   const sourcePresentation = isObject(source.presentation) ? source.presentation : {};
@@ -102,7 +102,7 @@ export const normalizeSettings = (value = {}) => {
   const sourceUser = isObject(source.user) ? source.user : {};
   const requestedToolbarItems = sourceUser.toolbarVisibleItems;
   const toolbarVisibleItems = Array.isArray(requestedToolbarItems)
-    ? [...new Set(requestedToolbarItems.filter(id => TOOLBAR_ITEM_IDS.includes(id)))]
+    ? [...new Set<any>(requestedToolbarItems.filter(id => TOOLBAR_ITEM_IDS.includes(id)))]
     : [...DEFAULT_TOOLBAR_VISIBLE_ITEMS];
   return {
     ...source,

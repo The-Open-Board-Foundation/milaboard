@@ -5,7 +5,7 @@ import { api } from '../lib/api';
 const inputClass = 'w-full h-10 px-3 bg-white border border-[#c8cdd2] rounded-[3px] text-[#343c45] text-sm outline-none transition focus:border-[#8d969f] focus:ring-1 focus:ring-[#8d969f]/20';
 
 export default function ResetPasswordPage() {
-  const tokenRef = useRef(null);
+  const tokenRef = useRef<any>(null);
   const tokenReadRef = useRef(false);
   const [tokenReady, setTokenReady] = useState(false);
   const [tokenAvailable, setTokenAvailable] = useState(false);
@@ -28,7 +28,7 @@ export default function ResetPasswordPage() {
     setTokenReady(true);
   }, []);
 
-  const handleSubmit = async event => {
+  const handleSubmit = async (event: any) => {
     event.preventDefault();
     setError('');
     if (password !== confirmPassword) {
@@ -46,7 +46,7 @@ export default function ResetPasswordPage() {
       setSubmitted(true);
       setPassword('');
       setConfirmPassword('');
-    } catch (err) {
+    } catch (err: any) {
       if (err.status === 400) {
         tokenRef.current = null;
         setTokenAvailable(false);

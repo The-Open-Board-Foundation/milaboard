@@ -5,7 +5,7 @@ import { smtpEnabled, smtpMailer } from '../mail/smtp';
 
 const TOKEN_TTL_MS = 30 * 60_000;
 const ACCOUNT_COOLDOWN_MS = 5 * 60_000;
-const tokenHash = token => createHash('sha256').update(token).digest('hex');
+const tokenHash = (token: any) => createHash('sha256').update(token).digest('hex');
 export const passwordResetEnabled = smtpEnabled;
 
 const createResetRequestTransaction = db.transaction((email, rawToken, now, expiresAt, nextAllowedAt) => {
@@ -24,7 +24,7 @@ const createResetRequestTransaction = db.transaction((email, rawToken, now, expi
   return { userId: user.id, email: user.email, tokenHash: hash };
 });
 
-export const requestPasswordReset = (email) => {
+export const requestPasswordReset = (email: any) => {
   if (!smtpEnabled) return null;
   const nowMs = Date.now();
   const now = new Date(nowMs).toISOString();
@@ -36,7 +36,7 @@ export const requestPasswordReset = (email) => {
   return { ...created, rawToken };
 };
 
-export const sendPasswordResetEmail = async ({ email, rawToken, tokenHash: hash }) => {
+export const sendPasswordResetEmail = async ({ email, rawToken, tokenHash: hash }: any) => {
   if (!smtpMailer) return;
   const resetUrl = `${config.publicOrigin}/reset-password#token=${encodeURIComponent(rawToken)}`;
   try {
@@ -54,7 +54,7 @@ export const sendPasswordResetEmail = async ({ email, rawToken, tokenHash: hash 
   }
 };
 
-export const isPasswordResetTokenValid = token => {
+export const isPasswordResetTokenValid = (token: any) => {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
   return Boolean(db.query(`SELECT 1 FROM password_reset_tokens
     WHERE token_hash = ? AND consumed_at IS NULL AND datetime(expires_at) > datetime('now') LIMIT 1`).get(tokenHash(token)));
@@ -71,7 +71,7 @@ const redeemPasswordResetTransaction = db.transaction((hash, passwordHash) => {
   return token.user_id;
 });
 
-export const confirmPasswordReset = async (token, password) => {
+export const confirmPasswordReset = async (token: any, password: any) => {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)
       || typeof password !== 'string' || password.length < 12 || password.length > 128
       || !isPasswordResetTokenValid(token)) return false;

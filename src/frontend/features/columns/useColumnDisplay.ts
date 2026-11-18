@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 const createOverrideStore = () => {
-  let snapshot = { scopeKey: null, values: {} };
-  const listeners = new Set();
+  let snapshot = { scopeKey: null as any, values: {} };
+  const listeners = new Set<any>();
   const notify = () => listeners.forEach(listener => listener());
 
   return {
     getSnapshot: () => snapshot,
-    subscribe: listener => {
+    subscribe: (listener: any) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    sync: (scopeKey, columns) => {
-      const values = snapshot.scopeKey === scopeKey ? snapshot.values : {};
-      const nextValues = {};
-      for (const [id, override] of Object.entries(values)) {
+    sync: (scopeKey: any, columns: any) => {
+      const values: Record<string, any> = snapshot.scopeKey === scopeKey ? snapshot.values : {};
+      const nextValues: Record<string, any> = {};
+      for (const [id, override] of Object.entries<any>(values)) {
         const column = columns.get(id);
         if (column && (column.data?.collapsed === true) === override.savedCollapsed) nextValues[id] = override;
       }
@@ -24,16 +24,16 @@ const createOverrideStore = () => {
       snapshot = { scopeKey, values: nextValues };
       notify();
     },
-    set: (scopeKey, id, value) => {
-      const values = snapshot.scopeKey === scopeKey ? snapshot.values : {};
+    set: (scopeKey: any, id: any, value: any) => {
+      const values: Record<string, any> = snapshot.scopeKey === scopeKey ? snapshot.values : {};
       if (snapshot.scopeKey === scopeKey && values[id]?.collapsed === value.collapsed
           && values[id]?.savedCollapsed === value.savedCollapsed) return;
       snapshot = { scopeKey, values: { ...values, [id]: value } };
       notify();
     },
-    clear: (scopeKey, id) => {
+    clear: (scopeKey: any, id: any) => {
       if (snapshot.scopeKey === scopeKey && !Object.hasOwn(snapshot.values, id)) return;
-      const values = snapshot.scopeKey === scopeKey ? { ...snapshot.values } : {};
+      const values: Record<string, any> = snapshot.scopeKey === scopeKey ? { ...snapshot.values } : {};
       delete values[id];
       snapshot = { scopeKey, values };
       notify();
@@ -51,18 +51,18 @@ export function useColumnDisplay({
   setEditingItemId,
   nestedSelection,
   setNestedSelection
-}) {
+}: any) {
   const [overrideStore] = useState(createOverrideStore);
   const overrideState = useSyncExternalStore(overrideStore.subscribe, overrideStore.getSnapshot, overrideStore.getSnapshot);
-  const columns = useMemo(() => new Map(
+  const columns = useMemo(() => new Map<any, any>(
     (Array.isArray(items) ? items : [])
       .filter(item => item?.type === 'column' && typeof item.id === 'string')
       .map(item => [item.id, item])
   ), [items]);
   useEffect(() => overrideStore.sync(scopeKey, columns), [columns, overrideStore, scopeKey]);
-  const overrides = useMemo(() => overrideState.scopeKey === scopeKey ? overrideState.values : {}, [overrideState, scopeKey]);
+  const overrides: Record<string, any> = useMemo(() => overrideState.scopeKey === scopeKey ? overrideState.values : {}, [overrideState, scopeKey]);
 
-  const getCollapsed = useCallback((item) => {
+  const getCollapsed = useCallback((item: any) => {
     const savedCollapsed = item?.data?.collapsed === true;
     const override = item?.id ? overrides[item.id] : null;
     return override && override.savedCollapsed === savedCollapsed
@@ -70,7 +70,7 @@ export function useColumnDisplay({
       : savedCollapsed;
   }, [overrides]);
 
-  const setLocalCollapsed = useCallback((id, collapsed) => {
+  const setLocalCollapsed = useCallback((id: any, collapsed: any) => {
     const column = columns.get(id);
     if (!column) return;
     const savedCollapsed = column.data?.collapsed === true;
@@ -78,12 +78,12 @@ export function useColumnDisplay({
     else overrideStore.set(scopeKey, id, { collapsed, savedCollapsed });
   }, [columns, overrideStore, scopeKey]);
 
-  const setCollapsed = useCallback((item, collapsed) => {
+  const setCollapsed = useCallback((item: any, collapsed: any) => {
     if (!item?.id) return;
     const currentColumn = columns.get(item.id);
     if (!currentColumn) return;
     if (collapsed) {
-      const childIds = new Set((currentColumn.data?.cards || []).map(card => card?.id).filter(Boolean));
+      const childIds = new Set<any>((currentColumn.data?.cards || []).map((card: any) => card?.id).filter(Boolean));
       if (editingItemId && childIds.has(editingItemId)) setEditingItemId?.(null);
       if (nestedSelection?.columnId === item.id) setNestedSelection?.(null);
     }
@@ -93,10 +93,10 @@ export function useColumnDisplay({
     }
     overrideStore.clear(scopeKey, item.id);
     if ((currentColumn.data?.collapsed === true) === Boolean(collapsed)) return;
-    updateItemData?.(item.id, data => ({ ...data, collapsed: Boolean(collapsed) }));
+    updateItemData?.(item.id, (data: any) => ({ ...data, collapsed: Boolean(collapsed) }));
   }, [columns, editingItemId, nestedSelection, overrideStore, readOnly, scopeKey, setEditingItemId, setLocalCollapsed, setNestedSelection, updateItemData]);
 
-  const revealColumn = useCallback((id) => {
+  const revealColumn = useCallback((id: any) => {
     if (typeof id !== 'string') return;
     setLocalCollapsed(id, false);
   }, [setLocalCollapsed]);

@@ -2,28 +2,28 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const endpoint = '/api/account/profile-photo';
 const maxBytes = 2 * 1024 * 1024;
-const allowedTypes = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-const initialState = userId => ({ userId, metadata: null, loading: Boolean(userId), busy: false, error: '' });
-const validMetadata = value => value && Number.isSafeInteger(value.revision) && value.revision >= 0
+const allowedTypes = new Set<any>(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const initialState = (userId: any) => ({ userId, metadata: null as any, loading: Boolean(userId), busy: false, error: '' });
+const validMetadata = (value: any) => value && Number.isSafeInteger(value.revision) && value.revision >= 0
   && typeof value.hasPhoto === 'boolean'
   && (value.contentType === null || typeof value.contentType === 'string')
   && Number.isSafeInteger(value.size) && value.size >= 0;
 
-async function readError(response) {
-  const payload = await response.json().catch(() => null);
+async function readError(response: any) {
+  const payload = await response.json().catch((): any => null);
   return payload?.error || `Profile photo request failed (${response.status}).`;
 }
 
-export function useProfilePhoto(userId) {
+export function useProfilePhoto(userId: any) {
   const [snapshot, setSnapshot] = useState(() => initialState(userId));
   const state = snapshot.userId === userId ? snapshot : initialState(userId);
   const epochRef = useRef(0);
   const revisionRef = useRef(null);
-  const metadataRequestRef = useRef(null);
+  const metadataRequestRef = useRef<any>(null);
   const metadataRequestIdRef = useRef(0);
-  const mutationRequestRef = useRef(null);
+  const mutationRequestRef = useRef<any>(null);
   const mutationLockRef = useRef(false);
-  const setCurrent = useCallback((update, epoch = epochRef.current) => {
+  const setCurrent = useCallback((update: any, epoch = epochRef.current) => {
     if (epoch !== epochRef.current) return;
     setSnapshot(current => {
       const base = current.userId === userId ? current : initialState(userId);
@@ -46,7 +46,7 @@ export function useProfilePhoto(userId) {
       revisionRef.current = metadata.revision;
       setCurrent({ metadata, loading: false, error: '' }, epoch);
       return metadata;
-    } catch (error) {
+    } catch (error: any) {
       if (error.name !== 'AbortError' && epoch === epochRef.current && requestId === metadataRequestIdRef.current) setCurrent({ loading: false, error: error.message || 'Profile photo could not be loaded.' }, epoch);
       return null;
     }
@@ -65,7 +65,7 @@ export function useProfilePhoto(userId) {
     };
   }, [refresh, userId]);
 
-  const mutate = useCallback(async (method, file = null) => {
+  const mutate = useCallback(async (method: any, file: any = null) => {
     const epoch = epochRef.current;
     const revision = revisionRef.current;
     if (!userId || revision === null || mutationLockRef.current) return false;
@@ -103,7 +103,7 @@ export function useProfilePhoto(userId) {
       revisionRef.current = metadata.revision;
       setCurrent({ metadata, error: '' }, epoch);
       return true;
-    } catch (error) {
+    } catch (error: any) {
       if (error.name !== 'AbortError' && epoch === epochRef.current) setCurrent({ error: error.message || 'Profile photo could not be saved.' }, epoch);
       return false;
     } finally {
@@ -115,7 +115,7 @@ export function useProfilePhoto(userId) {
     }
   }, [refresh, setCurrent, userId]);
 
-  const upload = useCallback(file => mutate('PUT', file), [mutate]);
+  const upload = useCallback((file: any) => mutate('PUT', file), [mutate]);
   const remove = useCallback(() => mutate('DELETE'), [mutate]);
   const photoUrl = state.metadata?.hasPhoto && Number.isInteger(state.metadata.revision)
     ? `${endpoint}?revision=${encodeURIComponent(state.metadata.revision)}`

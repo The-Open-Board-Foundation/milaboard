@@ -4,10 +4,10 @@ import { isValidTaskDue } from './taskDueDate';
 
 const TASK_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 export const MAX_TODO_ASSIGNEES = 20;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const keysOnly = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const keysOnly = (value: any, allowed: any) => Object.keys(value).every(key => allowed.includes(key));
 
-export const validateTodoContent = content => {
+export const validateTodoContent = (content: any) => {
   if (validateNoteContent(content)) return 'To-do task content is invalid.';
   if (!Array.isArray(content.content) || content.content.length !== 1) return 'To-do task content must contain one paragraph.';
   const [paragraph] = content.content;
@@ -21,7 +21,7 @@ export const validateTodoContent = content => {
 
 export const createTodoContent = (text = '') => {
   const value = typeof text === 'string' ? text.replace(/\r\n?/g, '\n') : '';
-  const content = [];
+  const content: any[] = [];
   const lines = value.split('\n');
   lines.forEach((line, index) => {
     if (line) content.push({ type: 'text', text: line });
@@ -33,10 +33,8 @@ export const createTodoContent = (text = '') => {
   };
 };
 
-/** @param {{id: string, text?: string, completed?: boolean, depth?: number}} task
- * @returns {{id: string, content: object, completed: boolean, depth: number, due?: {date: string, reminder?: {type: string, at: string|null}}|{at: string, reminder?: {type: string, at: string|null}}, assigneeIds?: string[], showAssignments?: boolean, showDueDate?: boolean}}
- */
-export const createTodoTask = ({ id, text = '', completed = false, depth = 0 }) => ({
+
+export const createTodoTask = ({ id, text = '', completed = false, depth = 0 }: {id: string, text?: string, completed?: boolean, depth?: number}): {id: string, content: Record<string, any>, completed: boolean, depth: number, due?: {date: string, reminder?: {type: string, at: string|null}}|{at: string, reminder?: {type: string, at: string|null}}, assigneeIds?: string[], showAssignments?: boolean, showDueDate?: boolean} => ({
   id,
   content: createTodoContent(text),
   completed,
@@ -44,33 +42,33 @@ export const createTodoTask = ({ id, text = '', completed = false, depth = 0 }) 
 });
 
 /** Missing assignment visibility follows the native empty-task default. */
-export const getTodoTaskShowAssignments = task => task?.showAssignments === undefined
+export const getTodoTaskShowAssignments = (task: any) => task?.showAssignments === undefined
   ? (Array.isArray(task?.assigneeIds) && task.assigneeIds.length > 0)
   : task.showAssignments === true;
 
 /** Missing due-date visibility follows the existing due value. */
-export const getTodoTaskShowDueDate = task => task?.showDueDate === undefined
+export const getTodoTaskShowDueDate = (task: any) => task?.showDueDate === undefined
   ? Boolean(task?.due)
   : task.showDueDate === true;
 
-export const getTodoTaskContent = task => (
+export const getTodoTaskContent = (task: any) => (
   isObject(task) && !validateTodoContent(task.content) ? task.content : null
 );
 
-export const getTodoTaskText = task => {
+export const getTodoTaskText = (task: any) => {
   const content = getTodoTaskContent(task);
   if (content) {
     const inline = content.content[0].content || [];
-    return inline.map(node => node.type === 'text' ? node.text
+    return inline.map((node: any) => node.type === 'text' ? node.text
       : node.type === 'mention' ? `@${node.attrs?.label || ''}`
         : '\n').join('');
   }
   return isObject(task) && !Object.hasOwn(task, 'content') && typeof task.text === 'string' ? task.text : '';
 };
 
-export const validateTodoTasks = tasks => {
+export const validateTodoTasks = (tasks: any) => {
   if (!Array.isArray(tasks)) return 'To-do tasks must be an array.';
-  const taskIds = new Set();
+  const taskIds = new Set<any>();
   let previousDepth = -1;
   for (const task of tasks) {
     if (!isObject(task) || !keysOnly(task, ['id', 'content', 'completed', 'depth', 'due', 'assigneeIds', 'showAssignments', 'showDueDate'])
@@ -94,8 +92,8 @@ export const validateTodoTasks = tasks => {
     }
     if (task.assigneeIds !== undefined && (!Array.isArray(task.assigneeIds)
         || task.assigneeIds.length > MAX_TODO_ASSIGNEES
-        || task.assigneeIds.some(id => typeof id !== 'string' || !TASK_ID_PATTERN.test(id))
-        || new Set(task.assigneeIds).size !== task.assigneeIds.length)) {
+        || task.assigneeIds.some((id: any) => typeof id !== 'string' || !TASK_ID_PATTERN.test(id))
+        || new Set<any>(task.assigneeIds).size !== task.assigneeIds.length)) {
       return `To-do task ${task.id} has invalid assignees.`;
     }
     previousDepth = task.depth;
@@ -104,10 +102,9 @@ export const validateTodoTasks = tasks => {
 };
 
 /** Convert authoring input into the one persisted task representation. */
-/** @returns {Array<{id: string, content: object, completed: boolean, depth: number, due?: {date: string, reminder?: {type: string, at: string|null}}|{at: string, reminder?: {type: string, at: string|null}}, assigneeIds?: string[], showAssignments?: boolean, showDueDate?: boolean}>|null} */
-export const normalizeTodoTasks = tasks => {
+export const normalizeTodoTasks = (tasks: any) => {
   if (!Array.isArray(tasks)) return null;
-  const normalized = [];
+  const normalized: any[] = [];
   let tasksBytes = 2;
   for (const task of tasks) {
     if (!isObject(task) || !keysOnly(task, ['id', 'text', 'content', 'completed', 'depth', 'due', 'assigneeIds', 'showAssignments', 'showDueDate'])
@@ -118,8 +115,8 @@ export const normalizeTodoTasks = tasks => {
     if (task.showDueDate !== undefined && typeof task.showDueDate !== 'boolean') return null;
     if (task.assigneeIds !== undefined && (!Array.isArray(task.assigneeIds)
         || task.assigneeIds.length > MAX_TODO_ASSIGNEES
-        || task.assigneeIds.some(id => typeof id !== 'string' || !TASK_ID_PATTERN.test(id))
-        || new Set(task.assigneeIds).size !== task.assigneeIds.length)) return null;
+        || task.assigneeIds.some((id: any) => typeof id !== 'string' || !TASK_ID_PATTERN.test(id))
+        || new Set<any>(task.assigneeIds).size !== task.assigneeIds.length)) return null;
     const normalizedTask = {
       id: task.id,
       content: Object.hasOwn(task, 'text') ? createTodoContent(task.text) : task.content,
@@ -147,7 +144,7 @@ export const normalizeTodoTasks = tasks => {
 };
 
 /** Clamp indentation after a local reorder, removal, or move. */
-export const normalizeTodoDepths = tasks => {
+export const normalizeTodoDepths = (tasks: any) => {
   if (!Array.isArray(tasks)) return [];
   let previousDepth = -1;
   return tasks.map(task => {

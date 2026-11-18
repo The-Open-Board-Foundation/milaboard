@@ -4,7 +4,7 @@ import { DOCUMENT_DETAIL_FALLBACK_HEIGHT, isDocumentDetailView } from './documen
 
 const DEFAULT_TABLE_DIMENSIONS = Object.freeze(getTableDimensions(undefined));
 
-export const DEFAULT_ITEM_DIMENSIONS = Object.freeze({
+export const DEFAULT_ITEM_DIMENSIONS: Record<string, any> = Object.freeze({
   arrow: Object.freeze({ width: 120, height: 120 }),
   board: Object.freeze({ width: 98, height: 139 }),
   column: Object.freeze({ width: 337.5, height: 157.25 }),
@@ -28,9 +28,9 @@ export const COLUMN_COLLAPSED_HEIGHT = COLUMN_HEADER_HEIGHT + COLUMN_BORDER_WIDT
 
 // These are renderer minimums, not limits on saved data. Keep hit testing and
 // culling aligned with CSS min-height while preserving the stored dimensions.
-const RENDER_MIN_DIMENSIONS = Object.freeze({ todo: Object.freeze({ height: 72 }) });
+const RENDER_MIN_DIMENSIONS: Record<string, any> = Object.freeze({ todo: Object.freeze({ height: 72 }) });
 
-export const getDefaultItemDimensions = (type) => ({
+export const getDefaultItemDimensions = (type: any) => ({
   ...(DEFAULT_ITEM_DIMENSIONS[type] || DEFAULT_ITEM_DIMENSIONS.note)
 });
 
@@ -45,7 +45,7 @@ export const LINK_DEFAULT_MIN_HEIGHT_GU = 5.8;
 export const IMAGE_MIN_DIMENSION = 40;
 export const IMAGE_CAPTION_MIN_WIDTH = 80;
 
-export const getNoteHeightConstraints = (data = {}) => {
+export const getNoteHeightConstraints = (data: Record<string, any> = {}) => {
   const isModelNote = typeof data.autoHeight === 'boolean';
   return {
     isModelNote,
@@ -59,23 +59,23 @@ export const getNoteHeightConstraints = (data = {}) => {
   };
 };
 
-export const getNoteWidthFromGridUnits = (widthGU, interfaceScale = 1) => {
+export const getNoteWidthFromGridUnits = (widthGU: any, interfaceScale = 1) => {
   const scale = getSafeItemDimension(interfaceScale, 1);
   return (getSafeItemDimension(widthGU, NOTE_DEFAULT_WIDTH_GU) * 10 * scale - 2) / scale;
 };
 
-export const getNoteGridUnitsFromWidth = (width, interfaceScale = 1) => {
+export const getNoteGridUnitsFromWidth = (width: any, interfaceScale = 1) => {
   const scale = getSafeItemDimension(interfaceScale, 1);
   return (getSafeItemDimension(width, DEFAULT_ITEM_DIMENSIONS.note.width) * scale + 2) / (10 * scale);
 };
 
-export const getSafeItemDimension = (value, fallback) => (
+export const getSafeItemDimension = (value: any, fallback: any) => (
   typeof value === 'number' && Number.isFinite(value) && value > 0
     ? value
     : fallback
 );
 
-export const getItemDimensions = (item, fallbackSize = 120, interfaceScale = 1) => {
+export const getItemDimensions = (item: any, fallbackSize = 120, interfaceScale = 1) => {
   const type = typeof item === 'string' ? item : item?.type;
   const data = typeof item === 'object' && item !== null ? (item.data || item) : {};
   const safeFallbackSize = getSafeItemDimension(fallbackSize, 120);

@@ -1,5 +1,5 @@
-export const parseCookies = (cookieHeader) => {
-  const cookies = {};
+export const parseCookies = (cookieHeader: any) => {
+  const cookies: Record<string, any> = {};
   for (const part of cookieHeader?.split(';') || []) {
     const [key, ...rest] = part.trim().split('=');
     if (key) cookies[key] = rest.join('=').trim();

@@ -6,10 +6,10 @@ import { canAttachComment, findCommentDropTarget } from './commentDropTarget';
 
 const ATTACH_HOVER_DELAY = 500;
 /** Attach a dragged toolbar comment after the pointer rests over a card. */
-export function useCommentToolbarDrop({ stateRef, setAllItems, commentActions }) {
+export function useCommentToolbarDrop({ stateRef, setAllItems, commentActions }: any) {
   const hoverRef = useRef(null);
   const clear = useCallback(() => {
-    const hover = hoverRef.current;
+    const hover: any = hoverRef.current;
     if (!hover) return;
     clearTimeout(hover.timer);
     hover.node.removeAttribute('data-comment-drop-ready');
@@ -21,16 +21,16 @@ export function useCommentToolbarDrop({ stateRef, setAllItems, commentActions })
     return () => { document.removeEventListener('dragend', clear); clear(); };
   }, [clear]);
 
-  const hover = useCallback((event, token) => {
+  const hover = useCallback((event: any, token: any) => {
     const current = stateRef.current;
     const target = token && current?.canWriteComments && findCommentDropTarget(current.allItems, event.target);
     if (!target) { clear(); return false; }
-    const previous = hoverRef.current;
+    const previous: any = hoverRef.current;
     if (previous?.token === token && previous.itemId === target.item.id && previous.columnId === target.columnId && previous.taskId === target.taskId
         && previous.x === event.clientX && previous.y === event.clientY) return previous.ready;
     if (previous?.ready && previous.token === token && previous.itemId === target.item.id && previous.columnId === target.columnId && previous.taskId === target.taskId) return true;
     clear();
-    const entry = { token, itemId: target.item.id, columnId: target.columnId, taskId: target.taskId, node: target.node,
+    const entry: any = { token, itemId: target.item.id, columnId: target.columnId, taskId: target.taskId, node: target.node,
       x: event.clientX, y: event.clientY, boardKey: current.boardKey, actorIdentity: current.actorIdentity,
       actorId: current.actorId, ready: false };
     hoverRef.current = entry;
@@ -42,8 +42,8 @@ export function useCommentToolbarDrop({ stateRef, setAllItems, commentActions })
     return false;
   }, [clear, stateRef]);
 
-  const drop = useCallback((event, token) => {
-    const entry = hoverRef.current;
+  const drop = useCallback((event: any, token: any) => {
+    const entry: any = hoverRef.current;
     const current = stateRef.current;
     const target = current && findCommentDropTarget(current.allItems, event.target);
     const accepted = entry?.ready && token && entry.token === token && current?.canWriteComments
@@ -63,19 +63,19 @@ export function useCommentToolbarDrop({ stateRef, setAllItems, commentActions })
     const boardKey = entry.boardKey;
     const actorIdentity = entry.actorIdentity;
     clear();
-    setAllItems(previous => {
+    setAllItems((previous: any) => {
       const live = stateRef.current;
       if (!live?.canWriteComments || live.boardKey !== boardKey || live.loadedBoardKey !== boardKey
           || live.actorIdentity !== actorIdentity || live.actorId !== entry.actorId) return previous;
-      const add = item => canAttachComment(item) && item.id === entry.itemId
-        && (!entry.taskId || item.data?.tasks?.some(task => task.id === entry.taskId))
+      const add = (item: any) => canAttachComment(item) && item.id === entry.itemId
+        && (!entry.taskId || item.data?.tasks?.some((task: any) => task.id === entry.taskId))
         ? { ...item, data: { ...item.data, attachedComments: [...(Array.isArray(item.data?.attachedComments) ? item.data.attachedComments : []), thread] } }
         : item;
-      return previous.map(item => {
+      return previous.map((item: any) => {
         if (!entry.columnId) return add(item);
         if (item.id !== entry.columnId || item.type !== 'column' || !Array.isArray(item.data?.cards)) return item;
         const cards = item.data.cards.map(add);
-        return cards.some((card, index) => card !== item.data.cards[index]) ? { ...item, data: { ...item.data, cards } } : item;
+        return cards.some((card: any, index: any) => card !== item.data.cards[index]) ? { ...item, data: { ...item.data, cards } } : item;
       });
     });
     commentActions.requestAttachedThread?.({ rootItemId: entry.columnId || entry.itemId,

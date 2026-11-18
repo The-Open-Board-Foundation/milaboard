@@ -4,12 +4,12 @@ import { authFromPayload } from '../lib/authPayload';
 
 // authState: null = checking, false = not logged in, { username } = logged in
 export function useAuth() {
-  const [authState, setStoredAuthState] = useState(null);
+  const [authState, setStoredAuthState] = useState<any>(null);
   const [authError, setAuthError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const requestId = useRef(0);
 
-  const setAuthState = useCallback((next) => {
+  const setAuthState = useCallback((next: any) => {
     requestId.current += 1;
     setStoredAuthState(next);
     setAuthError('');
@@ -50,7 +50,7 @@ export function useAuth() {
       await api.post('/api/auth/logout');
       window.location.href = '/';
       return true;
-    } catch (error) {
+    } catch (error: any) {
       setAuthError(error.message || 'Could not log out. Try again.');
       return false;
     }

@@ -22,7 +22,7 @@ export const createDatabase = (path = config.databasePath) => {
       initializeSearchIndex(database);
       initializeTrashIndexes(database);
       return database;
-    } catch (error) {
+    } catch (error: any) {
       database.close();
       throw error;
     }
@@ -36,7 +36,7 @@ export const createDatabase = (path = config.databasePath) => {
     database.exec(SCHEMA_DDL);
     database.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
     database.exec('COMMIT;');
-  } catch (error) {
+  } catch (error: any) {
     database.exec('ROLLBACK;');
     database.close();
     throw error;
@@ -45,7 +45,7 @@ export const createDatabase = (path = config.databasePath) => {
     validateCurrentDatabase(database);
     initializeSearchIndex(database);
     initializeTrashIndexes(database);
-  } catch (error) {
+  } catch (error: any) {
     database.close();
     throw error;
   }

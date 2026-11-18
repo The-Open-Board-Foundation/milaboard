@@ -8,7 +8,7 @@ export const LINK_MEDIA_ONLY_DISPLAY = Object.freeze({
 });
 
 /** Remove an explicit resized frame on the first native-style double-click. */
-export const getLinkMediaResetPatch = media => {
+export const getLinkMediaResetPatch = (media: any) => {
   if (!isValidLinkMedia(media) || !Number.isFinite(media.width) || !Number.isFinite(media.height)) return null;
   const { width, height, ...rest } = media;
   return {
@@ -22,7 +22,7 @@ export const getLinkMediaResetPatch = media => {
 };
 
 /** Toggle between the native 34 GU default and the original media width. */
-export const getLinkMediaToggledDefaultWidthGU = (widthGU, media, gridSizePx) => {
+export const getLinkMediaToggledDefaultWidthGU = (widthGU: any, media: any, gridSizePx: any) => {
   if (!Number.isFinite(widthGU) || !isValidLinkMedia(media) || !Number.isFinite(gridSizePx) || gridSizePx <= 0) return null;
   const defaultMediaWidth = Number.isFinite(media.originalWidth) ? media.originalWidth : media.width;
   if (!Number.isFinite(defaultMediaWidth)) return null;
@@ -30,7 +30,7 @@ export const getLinkMediaToggledDefaultWidthGU = (widthGU, media, gridSizePx) =>
 };
 
 /** Shared numeric frame geometry. Provider and image data remain separate schemas. */
-/** @param {any} options */
+
 export const getLinkFrameResizeGeometry = ({
   requestedWidthGU,
   requestedHeightGU,
@@ -43,7 +43,7 @@ export const getLinkFrameResizeGeometry = ({
   mediaOnlyDisplay,
   allowMediaOnlyTooSmall = true,
   commit = true
-} = {}) => {
+}: any = {}) => {
   if (!isValidLinkImageSize(sourceDimensions)
       || !Number.isFinite(requestedWidthGU) || requestedWidthGU <= 0
       || !Number.isFinite(requestedHeightGU) || requestedHeightGU <= 0
@@ -80,7 +80,7 @@ export const getLinkFrameResizeGeometry = ({
 };
 
 /** Keep generic link image frame data separate from the provider media schema. */
-export const getLinkImageFrameResizePatch = options => {
+export const getLinkImageFrameResizePatch = (options: any) => {
   const geometry = getLinkFrameResizeGeometry({
     ...options,
     sourceDimensions: options?.sourceDimensions || options?.imageSize
@@ -99,8 +99,7 @@ export const getLinkImageFrameResizePatch = options => {
  * Convert a free-aspect RICH media resize into saved item and frame fields.
  * Requested outer size is in GU. Grid and measured non-media height are CSS px.
  * Call this with the latest measured non-media height for each resize update.
- * @param {any} options
- */
+*/
 export const getLinkMediaResizePatch = ({
   requestedWidthGU,
   requestedHeightGU,
@@ -113,7 +112,7 @@ export const getLinkMediaResizePatch = ({
   mediaOnlyDisplay,
   allowMediaOnlyTooSmall,
   commit = true
-} = {}) => {
+}: any = {}) => {
   if (!isValidLinkMedia(media)) return null;
   const currentDimensions = getLinkMediaDimensions(media);
   const geometry = getLinkFrameResizeGeometry({

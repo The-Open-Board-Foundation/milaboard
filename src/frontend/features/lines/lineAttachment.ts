@@ -6,7 +6,7 @@ import { snapLineEndpoint } from './lineSnap';
 
 // Use painted DOM order so a column card wins over its column and overlays
 // cannot accidentally connect a line to a card behind them.
-export function findLineAttachmentTarget(event, board, itemById, excludedId) {
+export function findLineAttachmentTarget(event: any, board: any, itemById: any, excludedId: any) {
   if (!board) return null;
   for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
     if (element.closest('[role="dialog"], [role="menu"], [data-toolbar-size]')) return null;
@@ -16,7 +16,7 @@ export function findLineAttachmentTarget(event, board, itemById, excludedId) {
     if (!item || item.type === 'arrow' || itemSection(item) !== SECTION_CANVAS) continue;
     const cardNode = element.closest('[data-column-card-id]');
     const card = item.type === 'column' && cardNode && owner.contains(cardNode)
-      ? item.data?.cards?.find(entry => entry.id === cardNode.getAttribute('data-column-card-id')) : null;
+      ? item.data?.cards?.find((entry: any) => entry.id === cardNode.getAttribute('data-column-card-id')) : null;
     const target = card || item;
     if (target.id === excludedId) return null;
     const locked = item.data?.locked === true || target.data?.locked === true;
@@ -33,7 +33,7 @@ export function findLineAttachmentTarget(event, board, itemById, excludedId) {
   return null;
 }
 
-export function clearLineAttachmentHover(drag) {
+export function clearLineAttachmentHover(drag: any) {
   const hover = drag?.lineAttachmentHover;
   if (!hover) return;
   clearTimeout(hover.timer);
@@ -41,7 +41,7 @@ export function clearLineAttachmentHover(drag) {
   delete drag.lineAttachmentHover;
 }
 
-export function updateLineAttachmentHover(drag, target, event, isCurrent, onReady) {
+export function updateLineAttachmentHover(drag: any, target: any, event: any, isCurrent: any, onReady: any) {
   if (target?.blocked || target?.fixedPointDisabled) target = null;
   let hover = drag.lineAttachmentHover;
   if (!target || hover?.itemId !== target.item.id || hover.node !== target.node) {
@@ -60,7 +60,7 @@ export function updateLineAttachmentHover(drag, target, event, isCurrent, onRead
   }, 500);
 }
 
-export function lineAttachmentRect(node, board, transform) {
+export function lineAttachmentRect(node: any, board: any, transform: any) {
   const rect = node.getBoundingClientRect();
   const boardRect = board.getBoundingClientRect();
   const scale = transform.scale || 1;
@@ -70,7 +70,7 @@ export function lineAttachmentRect(node, board, transform) {
 }
 
 /** Return the anchor and its resolved world position for a fixed endpoint. */
-export function getFixedLineAttachment(target, board, transform, worldPointer, options = {}) {
+export function getFixedLineAttachment(target: any, board: any, transform: any, worldPointer: any, options: Record<string, any> = {}) {
   if (!target?.node || !board || target.blocked || target.fixedPointDisabled) return null;
   const rect = lineAttachmentRect(target.node, board, transform);
   const gridSize = options.gridSize || 10;

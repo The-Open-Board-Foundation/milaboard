@@ -5,8 +5,8 @@ import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
 import ToggleIndicator from '../../components/ToggleIndicator';
 
-export default function BoardExportMenuPanel({ onExport, busy = false, error = '', onDismissError, disabled = false, attachmentCount = 0, includeSubboards, onIncludeSubboardsChange, triggerRef, onClose }) {
-  const menuRef = useRef(null);
+export default function BoardExportMenuPanel({ onExport, busy = false, error = '', onDismissError, disabled = false, attachmentCount = 0, includeSubboards, onIncludeSubboardsChange, triggerRef, onClose }: any) {
+  const menuRef = useRef<any>(null);
   usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
 
   useLayoutEffect(() => {
@@ -14,7 +14,7 @@ export default function BoardExportMenuPanel({ onExport, busy = false, error = '
   }, []);
 
   useEffect(() => {
-    const outside = event => {
+    const outside = (event: any) => {
       if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) return;
       onClose();
     };
@@ -34,7 +34,7 @@ export default function BoardExportMenuPanel({ onExport, busy = false, error = '
       onPointerDown={event => event.stopPropagation()}
     >
       <div className="px-[calc(16px*var(--mila-ui-scale))] pb-1 pt-2 text-[calc(11px*var(--mila-ui-scale))] font-semibold uppercase tracking-wide opacity-65">Convert to a linear document</div>
-      <ContextMenuRow role="menuitemcheckbox" aria-checked={includeSubboards} disabled={disabled || busy} onClick={() => onIncludeSubboardsChange(value => !value)} className="justify-between">
+      <ContextMenuRow role="menuitemcheckbox" aria-checked={includeSubboards} disabled={disabled || busy} onClick={() => onIncludeSubboardsChange((value: any) => !value)} className="justify-between">
         <span>Include sub-boards</span>
         <ToggleIndicator checked={includeSubboards} compact />
       </ContextMenuRow>

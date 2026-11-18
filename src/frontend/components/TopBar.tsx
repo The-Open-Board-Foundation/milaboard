@@ -34,20 +34,20 @@ export default function TopBar({
   onToggleQuickNotes,
   quickNotesTriggerRef,
   onOpenShared
-}) {
-  const { activeEditor } = useNoteEditing();
+}: any) {
+  const { activeEditor }: any = useNoteEditing();
   const firstCrumb = breadcrumbs?.[0];
   const breadcrumbTrail = firstCrumb && (firstCrumb.id === 'home' || (homeBoardId && firstCrumb.id === homeBoardId))
     ? breadcrumbs
     : [{ id: 'home', title: 'Home', icon: 'home' }, ...(breadcrumbs || [])];
   const breadcrumbsRef = useRef(null);
-  const breadcrumbPathKey = JSON.stringify(breadcrumbTrail.map(crumb => [crumb.id, crumb.title]));
+  const breadcrumbPathKey = JSON.stringify(breadcrumbTrail.map((crumb: any) => [crumb.id, crumb.title]));
   useLayoutEffect(() => {
-    const container = breadcrumbsRef.current;
+    const container: any = breadcrumbsRef.current;
     if (container) container.scrollLeft = container.scrollWidth;
   }, [breadcrumbPathKey]);
   useLayoutEffect(() => {
-    const container = breadcrumbsRef.current;
+    const container: any = breadcrumbsRef.current;
     if (!container || typeof ResizeObserver === 'undefined') return undefined;
     let previousWidth = container.getBoundingClientRect().width;
     const observer = new ResizeObserver(([entry]) => {
@@ -74,7 +74,7 @@ export default function TopBar({
         aria-label="Board breadcrumbs"
         className="mila-topbar-breadcrumbs flex min-w-[40px] max-w-[45vw] flex-1 items-center overflow-x-auto overflow-y-hidden overscroll-x-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-current [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {breadcrumbTrail.map((crumb, index) => {
+        {breadcrumbTrail.map((crumb: any, index: any) => {
           const isHomeCrumb = crumb.id === 'home' || (homeBoardId && crumb.id === homeBoardId);
           const Icon = getBoardIcon(isHomeCrumb ? 'home' : crumb.icon);
           return (

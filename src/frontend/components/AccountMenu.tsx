@@ -11,18 +11,18 @@ export default function AccountMenu({
   onOpenSettings,
   onLogout,
   onClose
-}) {
+}: any) {
   const displayName = accountName || username || userSettings?.name || 'Milaboard User';
-  const initials = displayName.split(/\s+/).filter(Boolean).map(part => part[0]).join('').slice(0, 2).toUpperCase() || 'MU';
+  const initials = displayName.split(/\s+/).filter(Boolean).map((part: any) => part[0]).join('').slice(0, 2).toUpperCase() || 'MU';
   const email = accountEmail || userSettings?.email || (username ? `${username}@milaboard.local` : '');
-  const menuRef = useRef(null);
-  const fileInputRef = useRef(null);
-  const [failedPhotoUrl, setFailedPhotoUrl] = useState(null);
+  const menuRef = useRef<any>(null);
+  const fileInputRef = useRef<any>(null);
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<any>(null);
   const photo = useProfilePhoto(userId);
 
   useEffect(() => {
     menuRef.current?.focus({ preventScroll: true });
-    const onKeyDown = event => {
+    const onKeyDown = (event: any) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -33,7 +33,7 @@ export default function AccountMenu({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
 
-  const selectPhoto = async event => {
+  const selectPhoto = async (event: any) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;

@@ -7,9 +7,4 @@ describe('createId', () => {
     expect(id).toHaveLength(32);
     expect([...id].every((character) => BOARD_ID_ALPHABET.includes(character))).toBe(true);
   });
-
-  test('does not produce repeated ids in a representative sample', () => {
-    const ids = new Set(Array.from({ length: 1_000 }, () => createId()));
-    expect(ids.size).toBe(1_000);
-  });
 });

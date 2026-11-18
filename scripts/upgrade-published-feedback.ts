@@ -14,12 +14,12 @@ const args = process.argv.slice(2);
 const apply = args[0] === '--apply';
 const path = apply ? args[1] : args[0];
 if (!path?.startsWith('/') || args.length !== (apply ? 2 : 1) || SCHEMA_VERSION < TARGET_VERSION) {
-  console.error('Usage: bun scripts/upgrade-published-feedback.js [--apply] /absolute/path/to/milaboard.sqlite');
+  console.error('Usage: bun scripts/upgrade-published-feedback.ts [--apply] /absolute/path/to/milaboard.sqlite');
   process.exit(2);
 }
 
 const db = new Database(path, { readonly: !apply, readwrite: apply, create: false });
-const fail = message => { throw new Error(message); };
+const fail = (message: any) => { throw new Error(message); };
 const verifySource = () => {
   if (db.query('PRAGMA user_version').get()?.user_version !== SOURCE_VERSION) fail('Expected database schema 32.');
   if (db.query('PRAGMA table_info(boards_v2)').all().some(column => column.name === 'published_feedback_enabled')) {
@@ -46,7 +46,7 @@ try {
       verifyIntegrity();
       db.exec('COMMIT;');
       console.log('Upgraded schema 32 to 33. Boards default to preview feedback enabled; existing Board and public-link data is unchanged.');
-    } catch (error) {
+    } catch (error: any) {
       db.exec('ROLLBACK;');
       throw error;
     }

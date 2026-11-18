@@ -1,5 +1,5 @@
 /** Keep login and session-reload auth state in the same shape. */
-export const authFromPayload = data => ({
+export const authFromPayload = (data: any) => ({
   userId: data.userId,
   username: data.username,
   firstName: data.firstName,

@@ -24,7 +24,7 @@ const loadingView = <div className="flex min-h-screen w-full items-center justif
   <Loader2 size={28} className="animate-spin text-violet-400" />
 </div>;
 
-function PublicRoutes({ registrationAllowed, passwordResetEnabled, googleLoginEnabled, appleLoginEnabled, onLogin }) {
+function PublicRoutes({ registrationAllowed, passwordResetEnabled, googleLoginEnabled, appleLoginEnabled, onLogin }: any) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
 
   useEffect(() => {
@@ -33,7 +33,7 @@ function PublicRoutes({ registrationAllowed, passwordResetEnabled, googleLoginEn
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const navigate = path => {
+  const navigate = (path: any) => {
     window.history.pushState({}, '', path);
     setPathname(window.location.pathname);
   };
@@ -47,7 +47,7 @@ function PublicRoutes({ registrationAllowed, passwordResetEnabled, googleLoginEn
 
 function AuthenticatedApp() {
   const { authState, setAuthState, logout, retryAuth, authError } = useAuth();
-  const [registrationAllowed, setRegistrationAllowed] = useState(null);
+  const [registrationAllowed, setRegistrationAllowed] = useState<any>(null);
   const [passwordResetEnabled, setPasswordResetEnabled] = useState(false);
   const [googleLoginEnabled, setGoogleLoginEnabled] = useState(false);
   const [appleLoginEnabled, setAppleLoginEnabled] = useState(false);

@@ -1,7 +1,7 @@
 const STORAGE_KEY = 'milaboard-editor-link-invitation';
 const MAX_AGE_MS = 60 * 60 * 1000;
 
-const parseEditorLinkLocation = (pathname, token) => {
+const parseEditorLinkLocation = (pathname: any, token: any) => {
   if (typeof token !== 'string' || !token.startsWith('ed1_')) return null;
   const match = pathname.match(/^\/([^/]+)$/);
   if (!match || ['account', 'shared', 'login', 'register'].includes(match[1])) return null;

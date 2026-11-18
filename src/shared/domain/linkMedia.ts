@@ -2,11 +2,11 @@ const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 const VIMEO_ID_PATTERN = /^[0-9]{1,20}$/;
 const VIMEO_HASH_PATTERN = /^[A-Za-z0-9]{1,64}$/;
 const MAX_MEDIA_DIMENSION = 16_384;
-const ALLOWED_MEDIA_KEYS = new Set(['provider', 'videoId', 'width', 'height', 'originalWidth', 'originalHeight', 'hash']);
+const ALLOWED_MEDIA_KEYS = new Set<any>(['provider', 'videoId', 'width', 'height', 'originalWidth', 'originalHeight', 'hash']);
 
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-const readVimeoHash = url => {
+const readVimeoHash = (url: any) => {
   const queryHashes = url.searchParams.getAll('h');
   if (queryHashes.length > 1) return { valid: false };
   let pathHash;
@@ -21,7 +21,7 @@ const readVimeoHash = url => {
 };
 
 /** Parse only supported public video URL shapes. Embed URLs are always generated separately. */
-export const parseLinkMediaUrl = value => {
+export const parseLinkMediaUrl = (value: any) => {
   if (typeof value !== 'string' || value.length < 1 || value.length > 4096) return null;
   let url;
   try { url = new URL(value); } catch { return null; }
@@ -64,7 +64,7 @@ export const parseLinkMediaUrl = value => {
   return null;
 };
 
-export const isValidLinkMedia = media => {
+export const isValidLinkMedia = (media: any) => {
   if (!isObject(media)) return false;
   const keys = Object.keys(media);
   if (keys.some(key => !ALLOWED_MEDIA_KEYS.has(key))) return false;
@@ -89,7 +89,7 @@ export const isValidLinkMedia = media => {
 };
 
 /** Return the current frame size, or the original size after native reset removes it. */
-export const getLinkMediaDimensions = media => {
+export const getLinkMediaDimensions = (media: any) => {
   if (!isValidLinkMedia(media)) return null;
   if (Number.isFinite(media.width) && Number.isFinite(media.height)) {
     return { width: media.width, height: media.height };
@@ -101,7 +101,7 @@ export const getLinkMediaDimensions = media => {
 };
 
 /** Build an embed URL only from a validated provider descriptor. */
-export const getLinkMediaEmbedUrl = media => {
+export const getLinkMediaEmbedUrl = (media: any) => {
   if (!isValidLinkMedia(media)) return null;
   if (media.provider === 'youtube') return `https://www.youtube.com/embed/${media.videoId}`;
   const hash = media.hash ? `?h=${encodeURIComponent(media.hash)}` : '';

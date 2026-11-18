@@ -3,11 +3,11 @@ import { api } from '../../lib/api';
 
 const EMPTY_METADATA = Object.freeze(Object.create(null));
 const editorStores = new WeakMap();
-export const BoardLinkPresentationContext = createContext(null);
+export const BoardLinkPresentationContext = createContext<any>(null);
 
-export function collectBoardLinkIds(value) {
-  const ids = new Set();
-  const visit = node => {
+export function collectBoardLinkIds(value: any) {
+  const ids = new Set<any>();
+  const visit = (node: any) => {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'boardLink' && typeof node.attrs?.boardId === 'string' && node.attrs.boardId) {
       ids.add(node.attrs.boardId);
@@ -18,9 +18,9 @@ export function collectBoardLinkIds(value) {
   return [...ids].sort();
 }
 
-async function fetchMetadata(ids, signal) {
+async function fetchMetadata(ids: any, signal: any) {
   const metadata = Object.create(null);
-  const chunks = [];
+  const chunks: any[] = [];
   for (let index = 0; index < ids.length; index += 100) chunks.push(ids.slice(index, index + 100));
   const results = await Promise.allSettled(chunks.map(async chunk => {
     const params = new URLSearchParams({ ids: chunk.join(',') });
@@ -38,28 +38,28 @@ async function fetchMetadata(ids, signal) {
     }
   }));
   if (signal.aborted) return metadata;
-  return results.some(result => result.status === 'fulfilled') ? metadata : EMPTY_METADATA;
+  return results.some((result): boolean => result.status === 'fulfilled') ? metadata : EMPTY_METADATA;
 }
 
 class EditorMetadataStore {
-  listeners = new Set();
+  listeners = new Set<any>();
   metadata = EMPTY_METADATA;
   signature = '';
-  controller = null;
+  controller: any = null;
   generation = 0;
 
-  subscribe = listener => {
+  subscribe = (listener: any) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
 
-  getBoard = boardId => this.metadata[boardId];
+  getBoard = (boardId: any) => this.metadata[boardId];
 
   publish() {
     for (const listener of this.listeners) listener();
   }
 
-  setIds(ids, force = false) {
+  setIds(ids: any, force = false) {
     const signature = ids.join('\u0000');
     if (signature === this.signature && !force) return;
     this.signature = signature;
@@ -85,7 +85,7 @@ class EditorMetadataStore {
   }
 }
 
-export function getEditorBoardLinkMetadataStore(editor) {
+export function getEditorBoardLinkMetadataStore(editor: any) {
   let store = editorStores.get(editor);
   if (!store) {
     store = new EditorMetadataStore();
@@ -94,14 +94,14 @@ export function getEditorBoardLinkMetadataStore(editor) {
   return store;
 }
 
-export function disposeEditorBoardLinkMetadataStore(editor) {
+export function disposeEditorBoardLinkMetadataStore(editor: any) {
   const store = editorStores.get(editor);
   if (!store) return;
   store.dispose();
   editorStores.delete(editor);
 }
 
-export function useBoardLinkMetadata(ids, disabled = false) {
+export function useBoardLinkMetadata(ids: any, disabled = false) {
   const publicPresentation = useContext(BoardLinkPresentationContext);
   const isDisabled = disabled || Boolean(publicPresentation);
   const safeIds = isDisabled ? [] : ids;

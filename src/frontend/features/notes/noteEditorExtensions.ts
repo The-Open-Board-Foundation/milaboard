@@ -11,9 +11,9 @@ import { CALLOUT_INPUT_PATTERN, DEFAULT_CALLOUT_ICON, getCalloutIcon, getCallout
 
 export const NOTE_CALLOUT_ICON_EVENT = 'milaboard:note-callout-icon';
 
-export const NoteCodeBlock = CodeBlock.extend({
+export const NoteCodeBlock: any = CodeBlock.extend({
   marks: 'textColor highlight bold italic underline strike link',
-  renderHTML({ node, HTMLAttributes }) {
+  renderHTML({ node, HTMLAttributes }: any) {
     return [
       'pre',
       mergeAttributes(this.options.HTMLAttributes, HTMLAttributes),
@@ -62,13 +62,13 @@ export const NoteCodeBlock = CodeBlock.extend({
   addCommands() {
     return {
       ...this.parent?.(),
-      setCodeBlock: attributes => ({ commands, tr, dispatch }) => {
+      setCodeBlock: attributes => ({ commands, tr, dispatch }: any) => {
         const changed = commands.setNode(this.name, attributes);
         if (!changed || !dispatch) return changed;
-        const boundaries = [];
-        let previousEnd = null;
+        const boundaries: any[] = [];
+        let previousEnd: any = null;
         const { from, to } = tr.selection;
-        tr.doc.forEach((node, pos) => {
+        tr.doc.forEach((node: any, pos: any) => {
           if (pos >= to || pos + node.nodeSize <= from || node.type.name !== this.name) {
             previousEnd = null;
             return;
@@ -79,7 +79,7 @@ export const NoteCodeBlock = CodeBlock.extend({
         for (const pos of boundaries.reverse()) tr.insertText('\n', pos - 1, pos + 1);
         return true;
       },
-      toggleCodeBlock: attributes => ({ commands, editor, state }) => {
+      toggleCodeBlock: attributes => ({ commands, editor, state }: any) => {
         const { $from, $to, empty } = state.selection;
         const partialText = !empty && $from.parent === $to.parent
           && ($from.parentOffset > 0 || $to.parentOffset < $from.parent.content.size);
@@ -92,9 +92,9 @@ export const NoteCodeBlock = CodeBlock.extend({
   }
 });
 
-/** @typedef {'normal'|'small'|'heading1'|'heading2'|'codeBlock'|'callout'|'blockquote'} NoteTextStyle */
+export type NoteTextStyle = 'normal'|'small'|'heading1'|'heading2'|'codeBlock'|'callout'|'blockquote';
 
-const liftQuoteWrappers = chain => {
+const liftQuoteWrappers = (chain: any) => {
   let changed = false;
   for (const type of ['blockquote', 'callout']) {
     for (let depth = 0; depth < 32; depth += 1) {
@@ -128,16 +128,15 @@ export const NoteParagraphStyle = Extension.create({
   addCommands() {
     return {
       ...(this.options.toggleCodeBlockShortcuts ? {
-        newlineInCode: () => ({ state, dispatch }) => newlineInNoteCode(state, dispatch)
+        newlineInCode: () => ({ state, dispatch }: any) => newlineInNoteCode(state, dispatch)
       } : {}),
-      toggleSmallText: () => ({ chain, state }) => {
+      toggleSmallText: () => ({ chain, state }: any) => {
         const parent = state.selection.$from.parent;
         const current = parent.type.name === 'paragraph' ? (parent.attrs.size || 'normal') : 'normal';
         liftQuoteWrappers(chain);
         return chain().setParagraph().updateAttributes('paragraph', { size: current === 'small' ? 'normal' : 'small' }).run();
       },
-      /** @param {NoteTextStyle} style */
-      setNoteTextStyle: (style) => ({ chain, editor }) => {
+      setNoteTextStyle: (style) => ({ chain, editor }: any) => {
         if (style === 'normal' || style === 'small') {
           liftQuoteWrappers(chain);
           return chain().setParagraph().updateAttributes('paragraph', { size: style }).run();
@@ -219,9 +218,9 @@ export const NoteCallout = TiptapNode.create({
     tag: 'div[data-note-callout]',
     contentElement: element => element.querySelector(':scope > .note-callout-content') || element
   }],
-  renderHTML: ({ node }) => ['div', { 'data-note-callout': '', 'data-callout-icon': getCalloutIcon(node.attrs.icon), class: 'note-callout' }, ['div', { class: 'note-callout-content' }, 0]],
+  renderHTML: ({ node }: any) => ['div', { 'data-note-callout': '', 'data-callout-icon': getCalloutIcon(node.attrs.icon), class: 'note-callout' }, ['div', { class: 'note-callout-content' }, 0]],
   addNodeView() {
-    return ({ node, view, getPos }) => {
+    return ({ node, view, getPos }: any) => {
       const dom = document.createElement('div');
       dom.className = 'note-callout';
       dom.setAttribute('data-note-callout', '');
@@ -235,7 +234,7 @@ export const NoteCallout = TiptapNode.create({
       contentDOM.className = 'note-callout-content';
       dom.append(iconControl, contentDOM);
 
-      const renderIcon = current => {
+      const renderIcon = (current: any) => {
         const icon = getCalloutIcon(current.attrs.icon);
         dom.setAttribute('data-callout-icon', icon);
         iconControl.textContent = icon;
@@ -244,11 +243,11 @@ export const NoteCallout = TiptapNode.create({
           iconControl.disabled = !view.editable;
         }
       };
-      const onPointerDown = event => {
+      const onPointerDown = (event: any) => {
         event.preventDefault();
         event.stopPropagation();
       };
-      const onClick = event => {
+      const onClick = (event: any) => {
         event.preventDefault();
         event.stopPropagation();
         if (!view.editable) return;
@@ -294,13 +293,13 @@ export const NoteCallout = TiptapNode.create({
         return match ? { index: 0, text, data: { icon: getCalloutInputIcon(match[1]) } } : null;
       },
       type: this.type,
-      getAttributes: match => ({ icon: match.data.icon }),
+      getAttributes: (match: any) => ({ icon: match.data.icon }),
       joinPredicate: () => false
     })];
   },
   addCommands() {
     return {
-      toggleCallout: () => ({ commands }) => commands.setNoteTextStyle('callout')
+      toggleCallout: () => ({ commands }: any) => commands.setNoteTextStyle('callout')
     };
   }
 });
@@ -328,7 +327,7 @@ export const NoteMention = TiptapNode.create({
       return isValidNoteMentionAttrs(attrs) ? attrs : false;
     } }];
   },
-  renderHTML({ node }) {
+  renderHTML({ node }: any) {
     return ['span', {
       'data-note-mention': '',
       'data-mention-user-id': node.attrs.userId,
@@ -337,12 +336,12 @@ export const NoteMention = TiptapNode.create({
       style: 'color:var(--mila-accent);font-weight:500'
     }, `@${node.attrs.label}`];
   },
-  renderText({ node }) {
+  renderText({ node }: any) {
     return `@${node.attrs.label}`;
   },
   addCommands() {
     return {
-      insertMention: (attrs, range) => ({ commands }) => {
+      insertMention: (attrs, range) => ({ commands }: any) => {
         if (!isValidNoteMentionAttrs(attrs) || !Number.isSafeInteger(range?.from)
             || !Number.isSafeInteger(range?.to) || range.from < 0 || range.to < range.from) return false;
         return commands.insertContentAt(range, [
@@ -360,16 +359,16 @@ export const NoteTextColor = Mark.create({
     return { color: {
       default: null,
       parseHTML: element => {
-        const color = element.getAttribute('data-note-color');
+        const color: any = element.getAttribute('data-note-color');
         return Object.hasOwn(NOTE_TEXT_COLORS, color) ? color : null;
       }
     } };
   },
   parseHTML: () => [{ tag: 'span[data-note-color]', getAttrs: element => {
-    const color = element.getAttribute('data-note-color');
+    const color: any = element.getAttribute('data-note-color');
     return Object.hasOwn(NOTE_TEXT_COLORS, color) ? { color } : false;
   } }],
-  renderHTML: ({ HTMLAttributes }) => ['span', { 'data-note-color': HTMLAttributes.color, style: `color:${NOTE_TEXT_COLORS[HTMLAttributes.color] || 'inherit'}` }, 0]
+  renderHTML: ({ HTMLAttributes }: any) => ['span', { 'data-note-color': HTMLAttributes.color, style: `color:${(NOTE_TEXT_COLORS as any)[HTMLAttributes.color] || 'inherit'}` }, 0]
 });
 
 export const NoteHighlight = Mark.create({
@@ -378,16 +377,16 @@ export const NoteHighlight = Mark.create({
     return { color: {
       default: null,
       parseHTML: element => {
-        const color = element.getAttribute('data-note-highlight');
+        const color: any = element.getAttribute('data-note-highlight');
         return Object.hasOwn(NOTE_HIGHLIGHT_COLORS, color) ? color : null;
       }
     } };
   },
   parseHTML: () => [{ tag: 'span[data-note-highlight]', getAttrs: element => {
-    const color = element.getAttribute('data-note-highlight');
+    const color: any = element.getAttribute('data-note-highlight');
     return Object.hasOwn(NOTE_HIGHLIGHT_COLORS, color) ? { color } : false;
   } }],
-  renderHTML: ({ HTMLAttributes }) => ['span', { 'data-note-highlight': HTMLAttributes.color, style: `background-color:${NOTE_HIGHLIGHT_COLORS[HTMLAttributes.color] || 'transparent'};color:${getNoteMarkForeground(null, HTMLAttributes.color) || 'inherit'}` }, 0]
+  renderHTML: ({ HTMLAttributes }: any) => ['span', { 'data-note-highlight': HTMLAttributes.color, style: `background-color:${(NOTE_HIGHLIGHT_COLORS as any)[HTMLAttributes.color] || 'transparent'};color:${getNoteMarkForeground(null, HTMLAttributes.color) || 'inherit'}` }, 0]
 });
 
 export const SafeNoteLink = Link.extend({
@@ -400,7 +399,7 @@ export const SafeNoteLink = Link.extend({
   parseHTML() {
     return [{ tag: 'a[href]', getAttrs: element => isSafeNoteLink(element.getAttribute('href')) ? null : false }];
   },
-  renderHTML({ HTMLAttributes }) {
+  renderHTML({ HTMLAttributes }: any) {
     return ['a', { href: isSafeNoteLink(HTMLAttributes.href) ? HTMLAttributes.href : null, target: '_blank', rel: 'noopener noreferrer' }, 0];
   }
 }).configure({

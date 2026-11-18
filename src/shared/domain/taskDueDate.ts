@@ -3,18 +3,18 @@ import { parseCalendarDate as parseDate } from './calendarDate';
 const INSTANT_PATTERN = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
 const TIME_PATTERN = /^(\d{2}):(\d{2})$/;
 export const TASK_DUE_REMINDER_TYPES = Object.freeze(['none', '9am', '9am_-1_day', '0', '-10', '-60']);
-const REMINDER_TYPES = new Set(TASK_DUE_REMINDER_TYPES);
-const FORMATTER_CACHE = new Map();
+const REMINDER_TYPES = new Set<any>(TASK_DUE_REMINDER_TYPES);
+const FORMATTER_CACHE = new Map<any, any>();
 
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const dateString = ({ year, month, day }) => `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-const utcCalendarTime = ({ year, month, day }, hour = 0, minute = 0, second = 0) => {
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const dateString = ({ year, month, day }: any) => `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+const utcCalendarTime = ({ year, month, day }: any, hour = 0, minute = 0, second = 0) => {
   const date = new Date(0);
   date.setUTCHours(hour, minute, second, 0);
   date.setUTCFullYear(year, month - 1, day);
   return date.getTime();
 };
-const getFormatter = (locale, timeZone, options) => {
+const getFormatter = (locale: any, timeZone: any, options: any) => {
   const key = JSON.stringify([locale, timeZone, options]);
   let formatter = FORMATTER_CACHE.get(key);
   if (!formatter) {
@@ -24,28 +24,28 @@ const getFormatter = (locale, timeZone, options) => {
   }
   return formatter;
 };
-const partsFor = (timestamp, timeZone) => {
+const partsFor = (timestamp: any, timeZone: any) => {
   const parts = getFormatter('en-GB', timeZone, {
     era: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
   }).formatToParts(new Date(timestamp));
-  const values = Object.fromEntries(parts.filter(part => part.type !== 'literal').map(part => [
+  const values = Object.fromEntries(parts.filter((part: any) => part.type !== 'literal').map((part: any) => [
     part.type, part.type === 'era' ? part.value : Number(part.value)
   ]));
   if (values.era !== 'AD' || values.year < 1 || values.year > 9999) throw new RangeError('Local date is outside the supported range.');
   return { year: values.year, month: values.month, day: values.day, hour: values.hour, minute: values.minute, second: values.second };
 };
-const sameLocalParts = (left, right) => left.year === right.year && left.month === right.month
+const sameLocalParts = (left: any, right: any) => left.year === right.year && left.month === right.month
   && left.day === right.day && left.hour === right.hour && left.minute === right.minute && left.second === 0;
-const zoneOffsetAt = (timestamp, timeZone) => {
+const zoneOffsetAt = (timestamp: any, timeZone: any) => {
   const wholeSecond = Math.floor(timestamp / 1000) * 1000;
   const local = partsFor(wholeSecond, timeZone);
   return utcCalendarTime(local, local.hour, local.minute, local.second) - wholeSecond;
 };
 
-export const resolveTaskTimeZone = timeZone => timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+export const resolveTaskTimeZone = (timeZone?: any) => timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-const isValidInstant = value => {
+const isValidInstant = (value: any) => {
   if (typeof value !== 'string') return false;
   const match = INSTANT_PATTERN.exec(value);
   if (!match || !parseDate(value.slice(0, 10))) return false;
@@ -53,7 +53,7 @@ const isValidInstant = value => {
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
 };
 
-export const isValidTaskDueReminder = reminder => {
+export const isValidTaskDueReminder = (reminder: any) => {
   if (!isObject(reminder)) return false;
   const keys = Reflect.ownKeys(reminder);
   if (keys.length !== 2 || keys.some(key => typeof key !== 'string' || !['type', 'at'].includes(key))
@@ -63,23 +63,23 @@ export const isValidTaskDueReminder = reminder => {
 };
 
 /** Return the reminder types supported by this due date shape. */
-export const getTaskDueReminderTypes = due => {
+export const getTaskDueReminderTypes = (due: any) => {
   if (!isValidTaskDue(due)) return [];
   return Object.hasOwn(due, 'at')
     ? ['none', '0', '-10', '-60', '9am', '9am_-1_day']
     : ['none', '9am', '9am_-1_day'];
 };
 
-const localInstant = (date, hour, minute, timeZone) => {
+const localInstant = (date: any, hour: any, minute: any, timeZone: any) => {
   let naive;
   try { naive = utcCalendarTime(date, hour, minute); } catch { return null; }
-  const offsets = new Set();
+  const offsets = new Set<any>();
   for (const delta of [-36, -12, 0, 12, 36]) {
     try { offsets.add(zoneOffsetAt(naive + delta * 60 * 60 * 1000, timeZone)); }
     catch { /* Samples outside years 0001..9999 do not define a usable offset. */ }
   }
   if (!offsets.size) return null;
-  const candidates = [];
+  const candidates: any[] = [];
   for (const offset of offsets) {
     const candidate = naive - offset;
     try {
@@ -91,7 +91,7 @@ const localInstant = (date, hour, minute, timeZone) => {
   return candidates.length ? Math.min(...candidates) : null;
 };
 
-const shiftCalendarDate = (date, amount) => {
+const shiftCalendarDate = (date: any, amount: any) => {
   const timestamp = utcCalendarTime(date);
   const shifted = new Date(timestamp);
   shifted.setUTCDate(shifted.getUTCDate() + amount);
@@ -100,7 +100,7 @@ const shiftCalendarDate = (date, amount) => {
 };
 
 /** Compute a reminder instant from a due date in the user's local timezone. */
-export const getTaskDueReminderTimestamp = (due, reminderType, timeZone) => {
+export const getTaskDueReminderTimestamp = (due: any, reminderType: any, timeZone: any) => {
   if (!isValidTaskDue(due) || !REMINDER_TYPES.has(reminderType)) return null;
   if (reminderType === 'none') return null;
 
@@ -122,11 +122,11 @@ export const getTaskDueReminderTimestamp = (due, reminderType, timeZone) => {
     timestamp = localInstant(reminderDate, 9, 0, zone);
   }
 
-  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+  return Number.isFinite(timestamp) ? new Date(timestamp as number).toISOString() : null;
 };
 
 /** Attach a validated reminder selection to a due date. */
-export const withTaskDueReminder = (due, reminderType, timeZone) => {
+export const withTaskDueReminder = (due: any, reminderType: any, timeZone: any) => {
   const availableTypes = getTaskDueReminderTypes(due);
   if (!availableTypes.includes(reminderType)) return null;
   const reminderAt = getTaskDueReminderTimestamp(due, reminderType, timeZone);
@@ -135,7 +135,7 @@ export const withTaskDueReminder = (due, reminderType, timeZone) => {
   return isValidTaskDue(result) ? result : null;
 };
 
-export const isValidTaskDue = due => {
+export const isValidTaskDue = (due: any) => {
   if (!isObject(due)) return false;
   const keys = Reflect.ownKeys(due);
   if (keys.some(key => typeof key !== 'string' || !['date', 'at', 'reminder'].includes(key))
@@ -145,7 +145,7 @@ export const isValidTaskDue = due => {
   return isValidTaskDueReminder(due.reminder);
 };
 
-export const createTaskDue = (dateValue, time = '', timeZone) => {
+export const createTaskDue = (dateValue: any, time = '', timeZone: any) => {
   const date = parseDate(dateValue);
   if (!date) return null;
   if (time === '' || time === null || time === undefined) return { date: dateString(date) };
@@ -162,13 +162,13 @@ export const createTaskDue = (dateValue, time = '', timeZone) => {
   return isValidTaskDue(result) ? result : null;
 };
 
-export const getLocalTaskDate = (now = new Date(), timeZone) => {
+export const getLocalTaskDate = (now = new Date(), timeZone: any) => {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
   try { return dateString(partsFor(now.getTime(), resolveTaskTimeZone(timeZone))); }
   catch { return null; }
 };
 
-export const getTaskDuePickerParts = (due, timeZone) => {
+export const getTaskDuePickerParts = (due: any, timeZone: any) => {
   if (!isValidTaskDue(due)) return null;
   if (Object.hasOwn(due, 'date')) return { date: due.date, time: '' };
   try {
@@ -177,8 +177,8 @@ export const getTaskDuePickerParts = (due, timeZone) => {
   } catch { return null; }
 };
 
-const calendarOrdinal = date => Math.floor(utcCalendarTime(date) / 86_400_000);
-const relativeDateLabel = (date, nowDate) => {
+const calendarOrdinal = (date: any) => Math.floor(utcCalendarTime(date) / 86_400_000);
+const relativeDateLabel = (date: any, nowDate: any) => {
   const difference = calendarOrdinal(date) - calendarOrdinal(nowDate);
   if (difference === 0) return 'Due today';
   if (difference === 1) return 'Due tomorrow';
@@ -190,23 +190,23 @@ const relativeDateLabel = (date, nowDate) => {
   }).format(dateValue);
   return `Due ${formatted}`;
 };
-const timeLabel = (timestamp, timeZone, use24HourTime = false) => {
+const timeLabel = (timestamp: any, timeZone: any, use24HourTime = false) => {
   if (use24HourTime) {
     return getFormatter('en-GB', timeZone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .format(new Date(timestamp));
   }
   const parts = getFormatter('en-US', timeZone, { hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(new Date(timestamp));
-  const hour = parts.find(part => part.type === 'hour')?.value;
-  const minute = parts.find(part => part.type === 'minute')?.value;
-  const dayPeriod = parts.find(part => part.type === 'dayPeriod')?.value?.toLowerCase();
+  const hour = parts.find((part: any) => part.type === 'hour')?.value;
+  const minute = parts.find((part: any) => part.type === 'minute')?.value;
+  const dayPeriod = parts.find((part: any) => part.type === 'dayPeriod')?.value?.toLowerCase();
   return `${hour}${minute && minute !== '00' ? `:${minute}` : ''}${dayPeriod || ''}`;
 };
 
-export const formatTaskDue = (due, now = new Date(), timeZone, use24HourTime = false) => {
+export const formatTaskDue = (due: any, now = new Date(), timeZone: any, use24HourTime = false) => {
   if (!isValidTaskDue(due) || !(now instanceof Date) || !Number.isFinite(now.getTime())) return '';
   try {
     timeZone = resolveTaskTimeZone(timeZone);
-    const dueDate = Object.hasOwn(due, 'date') ? parseDate(due.date) : partsFor(Date.parse(due.at), timeZone);
+    const dueDate: any = Object.hasOwn(due, 'date') ? parseDate(due.date) : partsFor(Date.parse(due.at), timeZone);
     const nowDate = partsFor(now.getTime(), timeZone);
     if (Object.hasOwn(due, 'at') && Date.parse(due.at) < now.getTime()
         && dueDate.year === nowDate.year && dueDate.month === nowDate.month && dueDate.day === nowDate.day) {
@@ -220,7 +220,7 @@ export const formatTaskDue = (due, now = new Date(), timeZone, use24HourTime = f
   } catch { return ''; }
 };
 
-export const getTaskDueStatus = (due, now = new Date(), timeZone) => {
+export const getTaskDueStatus = (due: any, now = new Date(), timeZone: any) => {
   if (!isValidTaskDue(due) || !(now instanceof Date) || !Number.isFinite(now.getTime())) return null;
   try {
     timeZone = resolveTaskTimeZone(timeZone);

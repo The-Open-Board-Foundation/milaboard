@@ -17,11 +17,11 @@ import { claimOwnerPreviewFeedbackWriter, inspectOwnerPreviewFeedbackSlot, prepa
   subscribeOwnerPreviewFeedbackCoordination } from './ownerPreviewFeedbackCoordination';
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
 
-const clone = value => JSON.parse(JSON.stringify(value));
-const sameContent = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-const initial = { open: false, draft: null, flight: null, raw: null, error: '', invalidRaw: null, canRecover: false, storageBlocked: false };
+const clone = (value: any) => JSON.parse(JSON.stringify(value));
+const sameContent = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);
+const initial = { open: false, draft: null as any, flight: null as any, raw: null as any, error: '', invalidRaw: null as any, canRecover: false, storageBlocked: false };
 
-export default function OwnerPreviewEditControl({ actorId, rootId, boardId, operationEpoch, revision, item, message, target = null, canWrite, onSaved }) {
+export default function OwnerPreviewEditControl({ actorId, rootId, boardId, operationEpoch, revision, item, message, target = null, canWrite, onSaved }: any) {
   const messageId = message?.id;
   const threadId = item?.id;
   const locator = target?.locator || { itemId: threadId };
@@ -41,12 +41,12 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
     scopeId: storageTarget, threadId, messageId });
   const [state, setState] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [coordination, setCoordination] = useState({ status: 'idle', message: '' });
-  const [hydratedScope, setHydratedScope] = useState(null);
+  const [coordination, setCoordination] = useState<any>({ status: 'idle', message: '' });
+  const [hydratedScope, setHydratedScope] = useState<any>(null);
   const scopeRef = useRef(scope);
   const mountedRef = useRef(true);
-  const flightRef = useRef(null);
-  const writerRef = useRef({ scope: null, lease: null, sequence: 0 });
+  const flightRef = useRef<any>(null);
+  const writerRef = useRef<any>({ scope: null, lease: null, sequence: 0 });
   const persistQueueRef = useRef(Promise.resolve());
   const isHydrated = hydratedScope === scope;
   const canEdit = Boolean(isHydrated && coordination.status === 'ready' && canWrite && message?.ownerPreviewCanEdit === true);
@@ -89,7 +89,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
     return () => { active = false; mountedRef.current = false; };
   }, [actorId, boardId, messageId, rootId, scope, storageTarget, threadId]);
 
-  useEffect(() => subscribeOwnerPreviewFeedbackCoordination(changedActor => {
+  useEffect(() => subscribeOwnerPreviewFeedbackCoordination((changedActor: any) => {
     if (changedActor !== actorId) return;
     const writer = writerRef.current;
     if (writer.scope !== scope || !writer.lease) return;
@@ -110,7 +110,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
   if (!isHydrated) return null;
   if (!canEdit && !state.draft && !state.flight?.request && !state.invalidRaw) return null;
 
-  const persistSnapshot = raw => {
+  const persistSnapshot = (raw: any) => {
     const task = async () => {
       const writer = writerRef.current;
       if (writer.scope !== scope || !writer.lease) throw new Error('The Edit writer is not ready.');
@@ -133,9 +133,9 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
     return pending;
   };
 
-  const saveDraft = async draft => {
+  const saveDraft = async (draft: any) => {
     if (state.storageBlocked || !canEdit) return false;
-    const pendingFlight = flightRef.current;
+    const pendingFlight: any = flightRef.current;
     // A stored request may have committed even when its response was lost. Keep
     // its payload and mutation ID unchanged until the server confirms the result.
     if (pendingFlight?.scope === scope && pendingFlight.request && !pendingFlight.rejected) return false;
@@ -163,7 +163,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
     try {
       await persistSnapshot(raw);
       return true;
-    } catch (error) {
+    } catch (error: any) {
       const latest = readOwnerPreviewEditFlight(actorId, rootId, boardId, threadId, messageId, storageTarget);
       if (!latest || latest.invalid || latest.raw !== raw) return false;
       setCoordination({ status: 'blocked', reason: 'writer-save-failed', message: error?.message || 'Shared Edit storage could not confirm this edit.' });
@@ -172,7 +172,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
     }
   };
 
-  const send = async (request, flight) => {
+  const send = async (request: any, flight: any) => {
     if (busy) return;
     const raw = flight?.request ? flight.raw
       : storeOwnerPreviewEditFlight(actorId, rootId, boardId, threadId, messageId, request, flight.draft,
@@ -205,7 +205,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
         body: JSON.stringify(request)
       });
-      const data = await response.json().catch(() => null);
+      const data = await response.json().catch((): any => null);
       if (scopeRef.current !== scope || !mountedRef.current) return;
       if (!response.ok) throw Object.assign(new Error(data?.error || 'The edit could not be confirmed.'), { status: response.status, code: data?.code });
       accepted = true;
@@ -224,7 +224,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
       if (archiveCleared) writerRef.current = { scope, lease: null, archive: null, sequence: 0 };
       setState(archiveCleared ? initial : { ...initial, open: true, draft: exact.draft,
         error: 'The edit was saved. A shared recovery copy remains because it could not be cleared safely. Inspect it before you remove it.' });
-    } catch (error) {
+    } catch (error: any) {
       if (scopeRef.current !== scope || !mountedRef.current) return;
       if (!accepted && error?.status === 410) {
         try {
@@ -267,7 +267,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
           flightRef.current = { scope, request, rejected: true };
           setState(current => ({ ...current, raw: rejectedRaw, flight: { ...exact, raw: rejectedRaw, rejected: true },
             error: 'The edit was rejected. Your draft is saved. You can send it again only if the original message is unchanged.' }));
-        } catch (refreshError) {
+        } catch (refreshError: any) {
           setState(current => ({ ...current, error: refreshError?.message || 'The edit was rejected. The exact request remains saved.' }));
         }
       } else if (!requestDispatched) {
@@ -333,7 +333,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
     setState(current => ({ ...current, open: true, draft, error: '' }));
   };
 
-  const submit = async event => {
+  const submit = async (event: any) => {
     event?.preventDefault?.();
     if (busy || state.storageBlocked || !state.draft) return;
     if (state.flight?.request && !state.flight.rejected) {
@@ -440,7 +440,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
         <textarea aria-label="Saved rich edit content" readOnly rows={4} value={JSON.stringify(state.draft.content, null, 2)} className="w-full rounded border p-2 font-mono text-[10px]" />
       </div>}
       {state.draft && canEdit && <CommentComposer session={{ content: state.draft.content }} authorName="You" pending={busy || state.storageBlocked || Boolean(state.flight?.request && !state.flight.rejected)} error={state.error}
-        onChange={content => saveDraft({ ...state.draft, content })} onSubmit={submit} submitLabel="Save" autoFocus={false} />}
+        onChange={(content: any) => saveDraft({ ...state.draft, content })} onSubmit={submit} submitLabel="Save" autoFocus={false} />}
       {state.error && <p role="status" className="mt-2 text-xs">{state.error}</p>}
       {coordination.status === 'blocked' && state.raw && <button type="button" className="mt-2 rounded border px-2 py-1 text-xs"
         disabled={busy} onClick={() => void takeOverSavedEdit()}>Take over exact saved edit</button>}

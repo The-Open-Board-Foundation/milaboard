@@ -1,9 +1,9 @@
 /** A board's content revision does not order changes to its shortcut targets. */
-export function mergeBoardReferenceMetadata(current, incoming) {
+export function mergeBoardReferenceMetadata(current: any, incoming: any) {
   if (!incoming?.childCounts || !incoming?.childRevisions) return incoming;
   const childCounts = Object.assign(Object.create(null), incoming.childCounts);
   const childRevisions = Object.assign(Object.create(null), incoming.childRevisions);
-  for (const [id, revision] of Object.entries(childRevisions)) {
+  for (const [id, revision] of Object.entries<any>(childRevisions)) {
     if (!Object.hasOwn(current?.childRevisions || {}, id)) continue;
     const previous = current.childRevisions[id];
     // A missing, reserved identity cannot reappear. Existing containers keep
@@ -16,9 +16,9 @@ export function mergeBoardReferenceMetadata(current, incoming) {
   return { ...incoming, childCounts, childRevisions };
 }
 
-const collectShortcutTargets = items => {
-  const targets = [];
-  const add = item => {
+const collectShortcutTargets = (items: any) => {
+  const targets: any[] = [];
+  const add = (item: any) => {
     if (item?.type !== 'shortcut' || typeof item.id !== 'string') return;
     targets.push([item.id, typeof item.data?.targetBoardId === 'string' ? item.data.targetBoardId : null]);
   };
@@ -29,7 +29,7 @@ const collectShortcutTargets = items => {
   return targets;
 };
 
-export function createBoardReferenceAccessProjection(payload) {
+export function createBoardReferenceAccessProjection(payload: any) {
   if (!Number.isSafeInteger(payload?.revision) || !Array.isArray(payload?.items)) return null;
   return {
     revision: payload.revision,
@@ -38,9 +38,9 @@ export function createBoardReferenceAccessProjection(payload) {
   };
 }
 
-const findShortcuts = items => {
-  const result = new Map();
-  const add = item => {
+const findShortcuts = (items: any) => {
+  const result = new Map<any, any>();
+  const add = (item: any) => {
     if (item?.type === 'shortcut' && typeof item.id === 'string') result.set(item.id, item);
   };
   for (const item of Array.isArray(items) ? items : []) {
@@ -52,11 +52,11 @@ const findShortcuts = items => {
 
 // Apply only server-owned access projection fields. A local target edit is
 // detectable when desired differs from its prior confirmed baseline.
-export function applyBoardReferenceAccessProjection(items, projection, priorBaseline = null) {
+export function applyBoardReferenceAccessProjection(items: any, projection: any, priorBaseline: any = null) {
   if (!Array.isArray(items) || !projection?.shortcutTargets) return items;
   const prior = findShortcuts(priorBaseline);
   const projected = findShortcuts(items);
-  for (const [id, targetId] of Object.entries(projection.shortcutTargets)) {
+  for (const [id, targetId] of Object.entries<any>(projection.shortcutTargets)) {
     const item = projected.get(id);
     if (!item) continue;
     const oldTarget = prior.get(id)?.data?.targetBoardId;
@@ -70,10 +70,10 @@ export function applyBoardReferenceAccessProjection(items, projection, priorBase
   return items;
 }
 
-export function mergeProjectedBoardReferenceMetadata(current, incoming, projection) {
+export function mergeProjectedBoardReferenceMetadata(current: any, incoming: any, projection: any) {
   const merged = mergeBoardReferenceMetadata(current, incoming);
   if (!projection?.visibleReferenceIds) return merged;
-  const visible = new Set(projection.visibleReferenceIds);
+  const visible = new Set<any>(projection.visibleReferenceIds);
   const incomingRevisions = incoming?.childRevisions || {};
   const childCounts = Object.assign(Object.create(null), merged.childCounts || {});
   const childRevisions = Object.assign(Object.create(null), merged.childRevisions || {});
@@ -84,8 +84,8 @@ export function mergeProjectedBoardReferenceMetadata(current, incoming, projecti
   }
   const visibleCounts = Object.create(null);
   const visibleRevisions = Object.create(null);
-  for (const [id, count] of Object.entries(childCounts)) if (visible.has(id)) visibleCounts[id] = count;
-  for (const [id, revision] of Object.entries(childRevisions)) if (visible.has(id)) visibleRevisions[id] = revision;
+  for (const [id, count] of Object.entries<any>(childCounts)) if (visible.has(id)) visibleCounts[id] = count;
+  for (const [id, revision] of Object.entries<any>(childRevisions)) if (visible.has(id)) visibleRevisions[id] = revision;
   return {
     ...merged,
     childCounts: visibleCounts,

@@ -1,14 +1,14 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { LinkCaptionEditContext } from './LinkCaptionEditContext';
 
-export function LinkCaptionEditProvider({ children }) {
+export function LinkCaptionEditProvider({ children }: any) {
   const sequenceRef = useRef(0);
   const currentContextRef = useRef({ scopeKey: '', selectionKey: '' });
-  const titleEditingRef = useRef(null);
+  const titleEditingRef = useRef<any>(null);
   const [titleEditingKey, setTitleEditingKey] = useState('');
-  const [request, setRequest] = useState(null);
+  const [request, setRequest] = useState<any>(null);
 
-  const setContext = useCallback((scopeKey, selectionKey) => {
+  const setContext = useCallback((scopeKey: any, selectionKey: any) => {
     const next = {
       scopeKey: typeof scopeKey === 'string' ? scopeKey : '',
       selectionKey: typeof selectionKey === 'string' ? selectionKey : ''
@@ -18,10 +18,10 @@ export function LinkCaptionEditProvider({ children }) {
     currentContextRef.current = next;
     titleEditingRef.current = null;
     setTitleEditingKey('');
-    setRequest(active => active && (active.scopeKey !== next.scopeKey || active.selectionKey !== next.selectionKey) ? null : active);
+    setRequest((active: any) => active && (active.scopeKey !== next.scopeKey || active.selectionKey !== next.selectionKey) ? null : active);
   }, []);
   const getCurrentContext = useCallback(() => currentContextRef.current, []);
-  const setTitleEditing = useCallback((scopeKey, selectionKey, presentationKey, active) => {
+  const setTitleEditing = useCallback((scopeKey: any, selectionKey: any, presentationKey: any, active: any) => {
     const current = currentContextRef.current;
     if (scopeKey !== current.scopeKey || selectionKey !== current.selectionKey || !presentationKey) return;
     const next = active ? `${scopeKey}\u0000${selectionKey}\u0000${presentationKey}` : null;
@@ -29,10 +29,10 @@ export function LinkCaptionEditProvider({ children }) {
     titleEditingRef.current = next;
     setTitleEditingKey(next || '');
   }, []);
-  const isTitleEditing = useCallback((scopeKey, selectionKey) => (
+  const isTitleEditing = useCallback((scopeKey: any, selectionKey: any) => (
     titleEditingRef.current?.startsWith(`${scopeKey}\u0000${selectionKey}\u0000`) || false
   ), []);
-  const requestEdit = useCallback(({ scopeKey, selectionKey, presentationKey, action }) => {
+  const requestEdit = useCallback(({ scopeKey, selectionKey, presentationKey, action }: any) => {
     const current = currentContextRef.current;
     if (!scopeKey || !selectionKey || !presentationKey || !['edit', 'finish', 'title-edit'].includes(action)
         || scopeKey !== current.scopeKey || selectionKey !== current.selectionKey) return null;
@@ -40,8 +40,8 @@ export function LinkCaptionEditProvider({ children }) {
     setRequest(next);
     return next.id;
   }, []);
-  const acknowledge = useCallback(id => {
-    setRequest(current => current?.id === id ? null : current);
+  const acknowledge = useCallback((id: any) => {
+    setRequest((current: any) => current?.id === id ? null : current);
   }, []);
   const value = useMemo(() => ({ request, setContext, getCurrentContext, setTitleEditing, isTitleEditing, titleEditingKey, requestEdit, acknowledge }),
     [request, setContext, getCurrentContext, setTitleEditing, isTitleEditing, titleEditingKey, requestEdit, acknowledge]);

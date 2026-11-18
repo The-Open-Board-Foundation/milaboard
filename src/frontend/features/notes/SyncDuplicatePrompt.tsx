@@ -1,12 +1,12 @@
 import { useLayoutEffect, useState } from 'react';
 
-export default function SyncDuplicatePrompt({ targetIds = [], onChoose }) {
-  const [position, setPosition] = useState(null);
+export default function SyncDuplicatePrompt({ targetIds = [], onChoose }: any) {
+  const [position, setPosition] = useState<any>(null);
   useLayoutEffect(() => {
     if (!targetIds.length || typeof document === 'undefined') return undefined;
     const selectors = ['data-board-item-id', 'data-column-card-id', 'data-unsorted-item-id'];
     const update = () => {
-      const anchors = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(selectors.map(attribute => `[${attribute}]`).join(','))]);
+      const anchors = ([...document.querySelectorAll(selectors.map(attribute => `[${attribute}]`).join(','))] as HTMLElement[]);
       let targetId = null;
       let anchor = null;
       for (const candidateId of targetIds) {
@@ -29,7 +29,7 @@ export default function SyncDuplicatePrompt({ targetIds = [], onChoose }) {
       const height = 40 * visualScale;
       const top = rect.bottom < window.innerHeight - height
         ? rect.bottom : Math.max(8, rect.top - (38 * visualScale));
-      setPosition(previous => previous?.left === left && previous?.top === top && previous?.width === width
+      setPosition((previous: any) => previous?.left === left && previous?.top === top && previous?.width === width
         && previous?.visualScale === visualScale && previous?.targetId === targetId
         ? previous : { left, top, width, visualScale, targetId });
     };
@@ -51,7 +51,7 @@ export default function SyncDuplicatePrompt({ targetIds = [], onChoose }) {
   }, [targetIds]);
 
   if (!position || !targetIds.includes(position.targetId)) return null;
-  const promptPx = value => `calc(${value}px * ${position.visualScale})`;
+  const promptPx = (value: any) => `calc(${value}px * ${position.visualScale})`;
   return (
     <div role="group" aria-label="Synced note choice" className="fixed z-[70] flex items-start whitespace-nowrap"
       style={{ left: position.left, top: position.top, width: position.width, height: promptPx(40), marginTop: promptPx(-2), paddingTop: promptPx(2),

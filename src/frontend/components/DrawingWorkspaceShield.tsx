@@ -2,8 +2,8 @@ import { useLayoutEffect, useState } from 'react';
 
 // The canvas owns stroke input. These four regions cover workspace controls
 // outside it, without changing canvas layout or its world-coordinate origin.
-export default function DrawingWorkspaceShield({ boardRef }) {
-  const [regions, setRegions] = useState([]);
+export default function DrawingWorkspaceShield({ boardRef }: any) {
+  const [regions, setRegions] = useState<any>([]);
   useLayoutEffect(() => {
     const board = boardRef.current;
     if (!board) return;
@@ -32,7 +32,7 @@ export default function DrawingWorkspaceShield({ boardRef }) {
       window.removeEventListener('scroll', measure, true);
     };
   }, [boardRef]);
-  return regions.filter(region => region.width > 0 && region.height > 0).map(({ id, ...style }) => (
+  return regions.filter((region: any) => region.width > 0 && region.height > 0).map(({ id, ...style }: any) => (
     <div
       key={id}
       data-drawing-shield={id}

@@ -6,13 +6,13 @@ import { commentReplyDraftScopeKey, enumerateCommentReplyDraftScopes } from '../
 import { validCommentReplyDraftScope } from './editorDraftRecovery';
 import { useNoteEditing } from './useNoteEditing';
 
-export default function EditorDraftRecoveryPanel({ boardScope, items = [], boardLoaded = false }) {
-  const recovery = useEditorDraftRecovery();
-  const noteEditing = useNoteEditing();
+export default function EditorDraftRecoveryPanel({ boardScope, items = [], boardLoaded = false }: any) {
+  const recovery: any = useEditorDraftRecovery();
+  const noteEditing: any = useNoteEditing();
   const activeReplyEditorScopeKeys = noteEditing.commentRecoveryEditorScopeKeys || [];
   const activeReplySessionScopes = noteEditing.commentRecoverySessionScopes || [];
   const hasUnscopedCommentEditor = noteEditing.hasUnscopedCommentEditor === true;
-  const drafts = (recovery?.drafts || []).filter(draft => draft.actor === recovery.actor);
+  const drafts = (recovery?.drafts || []).filter((draft: any) => draft.actor === recovery.actor);
   const [replyInventory, setReplyInventory] = useState({ complete: true, records: [] });
   const [replyNotice, setReplyNotice] = useState('');
   const [showReplyDrafts, setShowReplyDrafts] = useState(false);
@@ -33,12 +33,12 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
   const currentReplyScopeKeys = useMemo(() => {
     if (!boardLoaded || typeof boardScope !== 'string') return null;
     const scopes = enumerateCommentReplyDraftScopes(items, { boardScope });
-    return scopes ? new Set(scopes.map(commentReplyDraftScopeKey)) : null;
+    return scopes ? new Set<any>(scopes.map(commentReplyDraftScopeKey)) : null;
   }, [boardLoaded, boardScope, items]);
-  const replyDrafts = replyInventory.records.filter(record => record.actor === recovery?.actor);
-  const volatileReplyCount = replyDrafts.filter(record => record.volatile && !record.invalid).length;
+  const replyDrafts = replyInventory.records.filter((record: any) => record.actor === recovery?.actor);
+  const volatileReplyCount = replyDrafts.filter((record: any) => record.volatile && !record.invalid).length;
   if (!recovery || (!drafts.length && !replyDrafts.length && !recovery.storageError && replyInventory.complete)) return null;
-  const download = draft => {
+  const download = (draft: any) => {
     if (draft.invalid) {
       const blob = new Blob([draft.raw || ''], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
@@ -69,7 +69,7 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const downloadReply = draft => {
+  const downloadReply = (draft: any) => {
     const payload = draft.invalid
       ? draft.storageRaw || ''
       : JSON.stringify({
@@ -92,7 +92,7 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const copyReply = async draft => {
+  const copyReply = async (draft: any) => {
     const text = draft.content ? getNoteText({ content: draft.content }) : '';
     if (!text) {
       setReplyNotice('This reply draft has no readable text to copy. Download the rich draft to keep its content.');
@@ -106,7 +106,7 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
       setReplyNotice('Reply text could not be copied. Download the draft instead.');
     }
   };
-  const getReplyDraftGuard = draft => {
+  const getReplyDraftGuard = (draft: any) => {
     if (draft.foreignActor || draft.actor !== recovery?.actor) return null;
     if (hasUnscopedCommentEditor) return 'unknown';
     const scope = {
@@ -122,11 +122,11 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
     const scopeKey = commentReplyDraftScopeKey(scope);
     const actorScopeKey = JSON.stringify([draft.actor, scopeKey]);
     if (activeReplyEditorScopeKeys.includes(actorScopeKey)) return 'editor';
-    const session = activeReplySessionScopes.find(entry => entry.scopeKey === actorScopeKey);
+    const session = activeReplySessionScopes.find((entry: any) => entry.scopeKey === actorScopeKey);
     if (session) return session.canWrite ? 'parked' : 'read-only';
     return null;
   };
-  const replyDraftGuardMessage = guard => guard === 'unknown'
+  const replyDraftGuardMessage = (guard: any) => guard === 'unknown'
     ? 'Close the open comment editors before discarding reply drafts. Their draft scopes are not available.'
     : guard === 'editor'
       ? 'Close this comment editor before discarding its reply draft.'
@@ -135,7 +135,7 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
         : guard === 'read-only'
           ? 'This board is read-only and still holds this reply in memory. Navigate to another board to close the session. The local draft will remain in this tab.'
           : '';
-  const discardReply = draft => {
+  const discardReply = (draft: any) => {
     const guard = getReplyDraftGuard(draft);
     if (guard) {
       setReplyNotice(replyDraftGuardMessage(guard));
@@ -151,7 +151,7 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
       setReplyInventory(recovery.listAllCommentReplyDrafts());
     }
   };
-  const replyLocation = draft => {
+  const replyLocation = (draft: any) => {
     if (draft.invalid) return 'Invalid local record. Its saved value was not changed.';
     if (!currentReplyScopeKeys) return 'The current board is not ready. This reply is stored in this tab only.';
     const key = commentReplyDraftScopeKey({
@@ -167,19 +167,19 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
       <div className="min-w-0 flex-1">
         <p className="font-semibold">Local composing drafts. They are not restored automatically.</p>
         {recovery.storageError && <div role="alert" className="flex flex-wrap items-center gap-2"><span>{recovery.storageError}</span><button type="button" onClick={recovery.acknowledgeStorageError} className="underline underline-offset-2">Dismiss warning</button></div>}
-        {drafts.map(draft => {
+        {drafts.map((draft: any) => {
           if (draft.invalid) return <div key={draft.key} className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>Invalid local editor draft record. It was left unchanged.</span>
             <button type="button" onClick={() => download(draft)} className="inline-flex items-center gap-1 underline underline-offset-2"><Download size={13} />Download raw</button>
             <button type="button" onClick={() => recovery.discardDraft(draft.key, draft.raw)} className="inline-flex items-center gap-1 underline underline-offset-2"><Trash2 size={13} />Discard</button>
           </div>;
           const container = draft.containerId
-            ? items.find(item => item.id === draft.containerId)
+            ? items.find((item: any) => item.id === draft.containerId)
             : null;
           const current = draft.boardScope === boardScope && boardLoaded
             ? draft.containerId
-              ? container?.data?.cards?.find(card => card.id === draft.itemId)
-              : items.find(item => item.id === draft.itemId)
+              ? container?.data?.cards?.find((card: any) => card.id === draft.itemId)
+              : items.find((item: any) => item.id === draft.itemId)
             : null;
           const currentDataCandidates = current?.type === 'document'
             ? [current.data, { content: current.data?.content }]
@@ -203,7 +203,7 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
           <p className="mt-1">These drafts are local to this tab. They are not sent automatically. A thread may be unavailable because it was deleted or your access changed.</p>
           {!replyInventory.complete && <p role="alert" className="mt-1">The reply draft list may be incomplete because browser storage could not be checked safely. Do not discard entries that you cannot identify.</p>}
           {replyNotice && <p role="status" className="mt-1">{replyNotice}</p>}
-          {replyDrafts.map((draft, index) => {
+          {replyDrafts.map((draft: any, index) => {
             const draftGuard = getReplyDraftGuard(draft);
             return <div key={draft.key || `opaque-reply-draft-${index}`} className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="min-w-0">{draft.foreignActor

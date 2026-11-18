@@ -34,20 +34,20 @@ import { pairTodoAssignmentClones } from './taskAssignmentCloneIntents';
 import { enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../comments/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../notes/editorDraftRecovery';
 
-const clone = value => structuredClone(value);
-const isNoteType = type => ['note', 'document'].includes(type);
-const findNotePlacement = (items, itemId) => {
+const clone = (value: any) => structuredClone(value);
+const isNoteType = (type: any) => ['note', 'document'].includes(type);
+const findNotePlacement = (items: any, itemId: any) => {
   for (const item of items || []) {
     if (isNoteType(item?.type) && item.id === itemId) return { item, containerId: null };
     if (item?.type !== 'column') continue;
-    const card = (item.data?.cards || []).find(candidate => isNoteType(candidate?.type) && candidate.id === itemId);
+    const card = (item.data?.cards || []).find((candidate: any) => isNoteType(candidate?.type) && candidate.id === itemId);
     if (card) return { item: card, containerId: item.id };
   }
   return null;
 };
-const mapNotePlacement = (items, itemId, update) => {
+const mapNotePlacement = (items: any, itemId: any, update: any) => {
   let changed = false;
-  const next = (items || []).map(item => {
+  const next = (items || []).map((item: any) => {
     if (isNoteType(item?.type) && item.id === itemId) {
       const replacement = update(item);
       changed ||= replacement !== item;
@@ -55,7 +55,7 @@ const mapNotePlacement = (items, itemId, update) => {
     }
     if (item?.type !== 'column' || !Array.isArray(item.data?.cards)) return item;
     let cardsChanged = false;
-    const cards = item.data.cards.map(card => {
+    const cards = item.data.cards.map((card: any) => {
       if (!isNoteType(card?.type) || card.id !== itemId) return card;
       const replacement = update(card);
       cardsChanged ||= replacement !== card;
@@ -67,22 +67,22 @@ const mapNotePlacement = (items, itemId, update) => {
   });
   return changed ? next : items;
 };
-const validSyncPromptMarker = marker => marker && typeof marker === 'object' && !Array.isArray(marker)
+const validSyncPromptMarker = (marker: any) => marker && typeof marker === 'object' && !Array.isArray(marker)
   && Object.keys(marker).length === 3
   && ['state', 'sourceBoardId', 'sourceItemId'].every(key => Object.hasOwn(marker, key))
   && ['pending', 'dismissed'].includes(marker.state)
   && typeof marker.sourceBoardId === 'string' && marker.sourceBoardId.length > 0
   && CLIPBOARD_ID_PATTERN.test(marker.sourceItemId);
-const findPendingSyncPrompts = (current, { enabled, readOnly, operationCoordinator }) => {
+const findPendingSyncPrompts = (current: any, { enabled, readOnly, operationCoordinator }: any) => {
   if (!current || enabled !== true || readOnly || current.isReadOnly || !current.boardLoaded
       || current.loadedBoardKey !== current.boardKey || current.stableBoardId == null
       || operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) return [];
-  const prompts = [];
+  const prompts: any[] = [];
   for (const item of getAllItems(current)) {
     const placements = isNoteType(item?.type)
       ? [{ item, containerId: null }]
       : item?.type === 'column'
-        ? (item.data?.cards || []).filter(card => isNoteType(card?.type)).map(card => ({ item: card, containerId: item.id }))
+        ? (item.data?.cards || []).filter((card: any) => isNoteType(card?.type)).map((card: any) => ({ item: card, containerId: item.id }))
         : [];
     for (const target of placements) {
       const marker = target.item.data?.syncDuplicatePrompt;
@@ -97,7 +97,7 @@ const findPendingSyncPrompts = (current, { enabled, readOnly, operationCoordinat
   }
   return prompts;
 };
-const stripSyncedNoteMetadata = item => {
+const stripSyncedNoteMetadata = (item: any) => {
   if (!item || typeof item !== 'object') return item;
   const copy = { ...item };
   if (['note', 'document'].includes(copy.type) && copy.data && typeof copy.data === 'object') {
@@ -108,11 +108,11 @@ const stripSyncedNoteMetadata = item => {
   if (Array.isArray(copy.data?.cards)) copy.data = { ...copy.data, cards: copy.data.cards.map(stripSyncedNoteMetadata) };
   return copy;
 };
-const restoreTodoTaskAssignments = (source, target) => {
+const restoreTodoTaskAssignments = (source: any, target: any) => {
   if (source?.type !== 'todo' || target?.type !== 'todo'
       || !Array.isArray(source.data?.tasks) || !Array.isArray(target.data?.tasks)
       || source.data.tasks.length !== target.data.tasks.length) return target;
-  return { ...target, data: { ...target.data, tasks: target.data.tasks.map((task, index) => {
+  return { ...target, data: { ...target.data, tasks: target.data.tasks.map((task: any, index: any) => {
     const sourceTask = source.data.tasks[index];
     if (!sourceTask || !task) return task;
     const restored = { ...task };
@@ -121,58 +121,58 @@ const restoreTodoTaskAssignments = (source, target) => {
     return restored;
   }) } };
 };
-const stripSyncedNoteMetadataFromItems = items => items.map(stripSyncedNoteMetadata);
-const isSupportedCrossOwnerLabelCopy = (packet, destination) => packet?.intent === 'copy'
+const stripSyncedNoteMetadataFromItems = (items: any) => items.map(stripSyncedNoteMetadata);
+const isSupportedCrossOwnerLabelCopy = (packet: any, destination: any) => packet?.intent === 'copy'
   && packet?.source?.namespace === 'shared'
   && destination?.namespace === 'owner'
   && typeof destination?.actorId === 'string'
   && destination.actorId === destination.ownerUserId
   && Array.isArray(packet.entries) && packet.entries.length > 0
-  && packet.entries.every(entry => (entry?.containerId == null || isClipboardEntityId(entry.containerId))
+  && packet.entries.every((entry: any) => (entry?.containerId == null || isClipboardEntityId(entry.containerId))
     && (isSafeCrossOwnerLabelCopyItem(entry.item) || isSafeCrossOwnerTodoCopyItem(entry.item)));
-const comparable = value => {
+const comparable = (value: any) => {
   const result = clone(value);
   if (result && typeof result === 'object') delete result.revision;
   return result;
 };
-const same = (a, b) => JSON.stringify(comparable(a)) === JSON.stringify(comparable(b));
-const hasRedactedShortcut = items => (items || []).some(item =>
+const same = (a: any, b: any) => JSON.stringify(comparable(a)) === JSON.stringify(comparable(b));
+const hasRedactedShortcut = (items: any) => (items || []).some((item: any) =>
   item?.type === 'shortcut' && (typeof item.data?.targetBoardId !== 'string' || !item.data.targetBoardId)
   || item?.type === 'column' && hasRedactedShortcut(item.data?.cards));
-const requestIdFor = source => source.namespace === 'shared' ? source.stableBoardId : source.boardKey;
-const loadFreshBoard = source => api.get(`/api/${source.namespace === 'shared' ? 'shared-boards' : 'boards'}/${encodeURIComponent(requestIdFor(source))}`);
-const getAllItems = state => Array.isArray(state?.allItems) ? state.allItems : [];
-const hasColumnTarget = (items, columnId) => Array.isArray(items)
+const requestIdFor = (source: any) => source.namespace === 'shared' ? source.stableBoardId : source.boardKey;
+const loadFreshBoard = (source: any) => api.get(`/api/${source.namespace === 'shared' ? 'shared-boards' : 'boards'}/${encodeURIComponent(requestIdFor(source))}`);
+const getAllItems = (state: any) => Array.isArray(state?.allItems) ? state.allItems : [];
+const hasColumnTarget = (items: any, columnId: any) => Array.isArray(items)
   && items.some(item => item?.id === columnId && item.type === 'column');
 const CLIPBOARD_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isClipboardEntityId = value => typeof value === 'string' && CLIPBOARD_ID_PATTERN.test(value);
+const isClipboardEntityId = (value: any) => typeof value === 'string' && CLIPBOARD_ID_PATTERN.test(value);
 
-function findClipboardEntry(items, itemId, containerId) {
+function findClipboardEntry(items: any, itemId: any, containerId: any) {
   if (containerId === null) {
-    const matches = (items || []).filter(item => item?.id === itemId);
+    const matches = (items || []).filter((item: any) => item?.id === itemId);
     return matches.length === 1 ? matches[0] : null;
   }
-  const containers = (items || []).filter(item => item?.id === containerId && item.type === 'column');
+  const containers = (items || []).filter((item: any) => item?.id === containerId && item.type === 'column');
   if (containers.length !== 1) return null;
-  const cards = (containers[0].data?.cards || []).filter(item => item?.id === itemId);
+  const cards = (containers[0].data?.cards || []).filter((item: any) => item?.id === itemId);
   return cards.length === 1 ? cards[0] : null;
 }
 
-function findClipboardContainer(items, containerId) {
-  const matches = (items || []).filter(item => item?.id === containerId && item.type === 'column');
+function findClipboardContainer(items: any, containerId: any) {
+  const matches = (items || []).filter((item: any) => item?.id === containerId && item.type === 'column');
   return matches.length === 1 ? matches[0] : null;
 }
 
-function extractClipboardHtmlText(html) {
+function extractClipboardHtmlText(html: any) {
   if (typeof html !== 'string' || !html || typeof DOMParser === 'undefined') return '';
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   parsed.querySelectorAll('script, style, noscript, template, iframe, object, embed, svg, math')
     .forEach(node => node.remove());
-  const blocks = new Set(['ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'DIV', 'DL', 'FIELDSET', 'FIGCAPTION',
+  const blocks = new Set<any>(['ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'DIV', 'DL', 'FIELDSET', 'FIGCAPTION',
     'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'LI', 'MAIN', 'NAV', 'OL',
     'P', 'PRE', 'SECTION', 'TABLE', 'TR', 'UL']);
   let text = '';
-  const visit = node => {
+  const visit = (node: any) => {
     if (node.nodeType === Node.TEXT_NODE) { text += node.nodeValue || ''; return; }
     if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_FRAGMENT_NODE
       && node.nodeType !== Node.DOCUMENT_NODE) return;
@@ -186,7 +186,7 @@ function extractClipboardHtmlText(html) {
   return text.replace(/\u00a0/g, ' ').replace(/[\t ]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-function parseExternalHttpUrl(value) {
+function parseExternalHttpUrl(value: any) {
   if (typeof value !== 'string' || !value) return null;
   value = value.trim();
   if (!value || /\s/u.test(value)) return null;
@@ -197,29 +197,29 @@ function parseExternalHttpUrl(value) {
   } catch { return null; }
 }
 
-function placeCanvasItems(items, state, getItemDimensions, anchor = null) {
+function placeCanvasItems(items: any, state: any, getItemDimensions: any, anchor: any = null) {
   if (!items.length) return items;
   const rect = state.boardRef?.current?.getBoundingClientRect();
   const scale = state.transform?.scale || 1;
   const x = Number.isFinite(anchor?.x) ? anchor.x : rect ? (rect.width / 2 - (state.transform?.x || 0)) / scale : 72;
   const y = Number.isFinite(anchor?.y) ? anchor.y : rect ? (rect.height / 2 - (state.transform?.y || 0)) / scale : 72;
   return placeItemsAtCenter(items, x, y, state.gridSize || 24,
-    item => getItemSize(item, state.gridSize || 24, getItemDimensions), state.snapToGrid);
+    (item: any) => getItemSize(item, state.gridSize || 24, getItemDimensions), state.snapToGrid);
 }
 
-function getPasteGroupBounds(items, contextItems, state, getItemDimensions) {
+function getPasteGroupBounds(items: any, contextItems: any, state: any, getItemDimensions: any) {
   const gridSize = state.gridSize || 24;
   const combined = [...(contextItems || []), ...items];
-  const itemById = buildArrowEndpointIndex(combined, new Map(), getItemDimensions);
-  let bounds = null;
-  const include = point => {
+  const itemById = buildArrowEndpointIndex(combined, new Map<any, any>(), getItemDimensions);
+  let bounds: any = null;
+  const include: any = (point: any) => {
     if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return;
     bounds = bounds ? {
       minX: Math.min(bounds.minX, point.x), minY: Math.min(bounds.minY, point.y),
       maxX: Math.max(bounds.maxX, point.x), maxY: Math.max(bounds.maxY, point.y)
     } : { minX: point.x, minY: point.y, maxX: point.x, maxY: point.y };
   };
-  items.forEach((item, index) => {
+  items.forEach((item: any, index: any) => {
     if (item.type === 'arrow') {
       const arrowBounds = getArrowBounds(item, itemById, gridSize, getItemDimensions);
       if (arrowBounds) { include({ x: arrowBounds.minX, y: arrowBounds.minY }); include({ x: arrowBounds.maxX, y: arrowBounds.maxY }); }
@@ -234,24 +234,24 @@ function getPasteGroupBounds(items, contextItems, state, getItemDimensions) {
   return bounds;
 }
 
-function ensureItemPositions(items, fallbackX = 72, fallbackY = 72, gridSize = 24) {
-  return items.map((item, index) => ({
+function ensureItemPositions(items: any, fallbackX = 72, fallbackY = 72, gridSize = 24) {
+  return items.map((item: any, index: any) => ({
     ...item,
     x: Number.isFinite(item.x) ? item.x : fallbackX + index * gridSize,
     y: Number.isFinite(item.y) ? item.y : fallbackY + index * gridSize
   }));
 }
 
-function prependSectionItems(items, section, incomingItems) {
+function prependSectionItems(items: any, section: any, incomingItems: any) {
   if (!incomingItems.length) return items;
-  const firstIndex = items.findIndex(item => itemSection(item) === section);
+  const firstIndex = items.findIndex((item: any) => itemSection(item) === section);
   if (firstIndex < 0) return [...items, ...incomingItems];
   return [...items.slice(0, firstIndex), ...incomingItems, ...items.slice(firstIndex)];
 }
 
-function insertCopiesAfterSources(items, sources, copies) {
-  const copiesBySourceId = new Map(sources.map((source, index) => [source.id, copies[index]]));
-  const result = [];
+function insertCopiesAfterSources(items: any, sources: any, copies: any) {
+  const copiesBySourceId = new Map<any, any>(sources.map((source: any, index: any) => [source.id, copies[index]]));
+  const result: any[] = [];
   for (const item of items) {
     result.push(item);
     const copy = copiesBySourceId.get(item.id);
@@ -260,7 +260,7 @@ function insertCopiesAfterSources(items, sources, copies) {
   return result;
 }
 
-function pairBoardCards(sources, copies, pairs = []) {
+function pairBoardCards(sources: any, copies: any, pairs: any[] = []) {
   for (let i = 0; i < Math.min(sources.length, copies.length); i += 1) {
     const source = sources[i]; const copy = copies[i];
     if (source?.type === 'board' && copy?.type === 'board') pairs.push([source, copy]);
@@ -271,37 +271,37 @@ function pairBoardCards(sources, copies, pairs = []) {
   return pairs;
 }
 
-function topItemsWithNested(items, selection) {
-  const column = items.find(item => item.id === selection?.columnId && item.type === 'column');
-  const card = column?.data?.cards?.find(item => item.id === selection?.cardId);
+function topItemsWithNested(items: any, selection: any) {
+  const column = items.find((item: any) => item.id === selection?.columnId && item.type === 'column');
+  const card = column?.data?.cards?.find((item: any) => item.id === selection?.cardId);
   return card ? [{ item: card, containerId: column.id }] : [];
 }
 
-const attachmentFrom = (attachments, id) => attachments instanceof Map
+const attachmentFrom = (attachments: any, id: any) => attachments instanceof Map
   ? attachments.get(id)
   : attachments?.[id] || null;
 
-function isCaptionTarget(item, attachments) {
+function isCaptionTarget(item: any, attachments: any) {
   if (item?.type === 'link') return true;
   if (item?.type !== 'file') return false;
   const mimeType = attachmentFrom(attachments, item.data?.attachmentId)?.mimeType;
   return isRasterImageMime(mimeType);
 }
 
-function selectedCaptionTargets(items, selectedItemIds, nestedSelection, attachments) {
+function selectedCaptionTargets(items: any, selectedItemIds: any, nestedSelection: any, attachments: any) {
   if (nestedSelection) {
-    const column = items.find(item => item.id === nestedSelection.columnId && item.type === 'column');
-    const card = column?.data?.cards?.find(item => item.id === nestedSelection.cardId);
+    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
+    const card = column?.data?.cards?.find((item: any) => item.id === nestedSelection.cardId);
     return isCaptionTarget(card, attachments)
       ? [{ type: 'nested', columnId: column.id, itemId: card.id, item: card }]
       : [];
   }
-  const byId = new Map(items.map(item => [item.id, item]));
-  return (selectedItemIds || []).map(id => byId.get(id)).filter(item => isCaptionTarget(item, attachments))
-    .map(item => ({ type: 'top-level', itemId: item.id, item }));
+  const byId = new Map<any, any>(items.map((item: any) => [item.id, item]));
+  return (selectedItemIds || []).map((id: any) => byId.get(id)).filter((item: any) => isCaptionTarget(item, attachments))
+    .map((item: any) => ({ type: 'top-level', itemId: item.id, item }));
 }
 
-function isCaptionVisible(item) {
+function isCaptionVisible(item: any) {
   if (item.type === 'link') {
     const text = getLinkCaptionText(item.data).trim();
     return item.data?.showCaption === true
@@ -310,19 +310,19 @@ function isCaptionVisible(item) {
   return item.data?.showCaption === true;
 }
 
-function replaceCaptionTarget(items, target, content, modifiedAt, attachments) {
+function replaceCaptionTarget(items: any, target: any, content: any, modifiedAt: any, attachments: any) {
   let changed = false;
-  const update = item => {
+  const update = (item: any) => {
     if (!isCaptionTarget(item, attachments) || isCaptionVisible(item)) return item;
     if (item.type !== 'link' && item.type !== 'file') return item;
     changed = true;
     return { ...item, data: { ...item.data, caption: content, showCaption: true, modifiedAt } };
   };
-  const next = items.map(item => {
+  const next = items.map((item: any) => {
     if (target.type === 'top-level' && item.id === target.itemId) return update(item);
     if (target.type !== 'nested' || item.id !== target.columnId || item.type !== 'column') return item;
     let cardsChanged = false;
-    const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+    const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
       if (card.id !== target.itemId) return card;
       const nextCard = update(card);
       if (nextCard !== card) cardsChanged = true;
@@ -335,29 +335,29 @@ function replaceCaptionTarget(items, target, content, modifiedAt, attachments) {
   return changed ? next : items;
 }
 
-function styleTargets(items, selectedItemIds, nestedSelection) {
+function styleTargets(items: any, selectedItemIds: any, nestedSelection: any) {
   if (nestedSelection) {
-    const column = items.find(item => item.id === nestedSelection.columnId && item.type === 'column');
-    const card = column?.data?.cards?.find(item => item.id === nestedSelection.cardId);
+    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
+    const card = column?.data?.cards?.find((item: any) => item.id === nestedSelection.cardId);
     return card ? [{ item: card, columnId: column.id }] : null;
   }
   if (!Array.isArray(selectedItemIds) || selectedItemIds.length === 0
-    || new Set(selectedItemIds).size !== selectedItemIds.length) return null;
-  const byId = new Map(items.map(item => [item.id, item]));
+    || new Set<any>(selectedItemIds).size !== selectedItemIds.length) return null;
+  const byId = new Map<any, any>(items.map((item: any) => [item.id, item]));
   const targets = selectedItemIds.map(id => byId.get(id));
   return targets.some(item => !item || (item.type !== 'note' && item.type !== 'todo'))
     ? null
-    : targets.map(item => ({ item, columnId: null }));
+    : targets.map(item => ({ item, columnId: null as any }));
 }
 
-export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uploadFilesRef, setAllItems, setSelectedItemIds, setNestedSelection, closeContextMenu, operationCoordinator, readOnly, getItemDimensions, renderState, syncDuplicateNotes = true }) {
-  const editorDraftRecovery = useEditorDraftRecovery();
+export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uploadFilesRef, setAllItems, setSelectedItemIds, setNestedSelection, closeContextMenu, operationCoordinator, readOnly, getItemDimensions, renderState, syncDuplicateNotes = true }: any) {
+  const editorDraftRecovery: any = useEditorDraftRecovery();
   const [commandError, setCommandError] = useState('');
   const [clipboardRevision, setClipboardRevision] = useState(0);
-  const pasteExternalClipboardRef = useRef(null);
-  const fail = useCallback(error => { setCommandError(error?.message || String(error)); }, []);
+  const pasteExternalClipboardRef = useRef<any>(null);
+  const fail = useCallback((error: any) => { setCommandError(error?.message || String(error)); }, []);
   const snapshot = useCallback(() => stateRef.current, [stateRef]);
-  const commentScopesForEntry = useCallback((entry, boardScope, destinationContainerId = entry.containerId) => {
+  const commentScopesForEntry = useCallback((entry: any, boardScope: any, destinationContainerId = entry.containerId) => {
     const scopes = enumerateCommentReplyDraftScopesForItem(entry.item, {
       boardScope,
       rootItemId: destinationContainerId || entry.item.id,
@@ -369,16 +369,16 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       ? { ...scope, rootItemId: destinationContainerId, container: destinationContainerId }
       : scope);
   }, []);
-  const commentMoveIsSafe = useCallback((state, entries, sourceBoardScope, destinationBoardScope, destinationContainerId) => {
-    const sourceScopes = entries.flatMap(entry => commentScopesForEntry(entry, sourceBoardScope, entry.containerId) || []);
-    if (entries.some(entry => !commentScopesForEntry(entry, sourceBoardScope, entry.containerId))) return false;
-    const destinationScopes = entries.flatMap(entry => commentScopesForEntry(entry, destinationBoardScope, destinationContainerId) || []);
-    if (entries.some(entry => !commentScopesForEntry(entry, destinationBoardScope, destinationContainerId))) return false;
-    const key = scope => JSON.stringify(scope);
+  const commentMoveIsSafe = useCallback((state: any, entries: any, sourceBoardScope: any, destinationBoardScope: any, destinationContainerId: any) => {
+    const sourceScopes = entries.flatMap((entry: any) => commentScopesForEntry(entry, sourceBoardScope, entry.containerId) || []);
+    if (entries.some((entry: any) => !commentScopesForEntry(entry, sourceBoardScope, entry.containerId))) return false;
+    const destinationScopes = entries.flatMap((entry: any) => commentScopesForEntry(entry, destinationBoardScope, destinationContainerId) || []);
+    if (entries.some((entry: any) => !commentScopesForEntry(entry, destinationBoardScope, destinationContainerId))) return false;
+    const key = (scope: any) => JSON.stringify(scope);
     const sourceKeys = sourceScopes.map(key).sort();
     const destinationKeys = destinationScopes.map(key).sort();
     const changesScope = sourceKeys.length !== destinationKeys.length
-      || sourceKeys.some((scope, index) => scope !== destinationKeys[index]);
+      || sourceKeys.some((scope: any, index: any) => scope !== destinationKeys[index]);
     if (!changesScope) return true;
     if (hasActiveCommentEditor(state)) return false;
     if (!editorDraftRecovery?.actor || typeof editorDraftRecovery.hasUnresolvedCommentReplyDraft !== 'function') return false;
@@ -392,7 +392,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
   });
   const syncPromptTargetIds = pendingSyncPrompts.map(prompt => prompt.target.item.id);
   const syncPromptOpen = pendingSyncPrompts.length > 0;
-  const resolveSyncPreference = useCallback(async (shouldSync, targetItemId) => {
+  const resolveSyncPreference = useCallback(async (shouldSync: any, targetItemId: any) => {
     const prompt = getPendingSyncPrompts().find(candidate => candidate.target.item.id === targetItemId);
     if (!prompt) return;
     const { current, source, target, marker } = prompt;
@@ -414,12 +414,12 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       }
       const expectedTargetData = clone(target.item.data);
       const nextMarker = { ...marker, state: 'dismissed' };
-      const updated = setAllItems(previous => {
+      const updated = setAllItems((previous: any) => {
         if (!isCurrent()) return previous;
         const liveTarget = findNotePlacement(previous, target.item.id);
         if (!liveTarget || JSON.stringify(liveTarget.item.data) !== JSON.stringify(expectedTargetData)
             || liveTarget.item.data?.syncDuplicatePrompt?.state !== 'pending') return previous;
-        return mapNotePlacement(previous, target.item.id, item => ({
+        return mapNotePlacement(previous, target.item.id, (item: any) => ({
           ...item,
           data: { ...item.data, syncDuplicatePrompt: nextMarker, modifiedAt: Date.now() }
         }));
@@ -429,12 +429,12 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
         throw new Error(operationCoordinator.error || 'The choice is still waiting for the server.');
       }
-    } catch (error) {
+    } catch (error: any) {
       fail(error);
     }
   }, [fail, getPendingSyncPrompts, operationCoordinator, readOnly, setAllItems, snapshot, syncDuplicateNotes]);
 
-  const registerClones = useCallback((sourceItems, cloneItems, sourceState, sourceContainerId = null) => {
+  const registerClones = useCallback((sourceItems: any, cloneItems: any, sourceState: any, sourceContainerId: any = null) => {
     const taskAssignmentEntries = pairTodoAssignmentClones(sourceItems, cloneItems, {
       sourceBoardId: sourceState.stableBoardId, namespace: sourceState.namespace,
       ownerUserId: sourceState.ownerUserId, sourceContainerId, targetContainerId: sourceContainerId
@@ -477,7 +477,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     if (labelEntries.length) operationCoordinator.registerLabelCloneSources(sourceState.boardKey, labelEntries);
   }, [operationCoordinator]);
 
-  const cloneForDrag = useCallback((sources) => {
+  const cloneForDrag = useCallback((sources: any) => {
     const current = snapshot();
     if (hasRedactedShortcut(sources)) {
       fail(new Error('This shortcut target is hidden. It cannot be copied.'));
@@ -492,21 +492,21 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     }
     const copies = stripSyncedNoteMetadataFromItems(cloneBoardItems(sources));
     try { registerClones(sources, copies, current); }
-    catch (error) { fail(error); return null; }
+    catch (error: any) { fail(error); return null; }
     return copies;
   }, [fail, operationCoordinator, registerClones, snapshot]);
 
-  const makeClipboard = useCallback((entries, intent, sourceState = snapshot(), copyId = crypto.randomUUID()) => {
+  const makeClipboard = useCallback((entries: any, intent: any, sourceState = snapshot(), copyId = crypto.randomUUID()) => {
     const current = sourceState;
-    const items = entries.map(entry => ({ item: clone(entry.item), containerId: entry.containerId,
-      containerSnapshot: entry.containerId ? clone(getAllItems(current).find(item => item.id === entry.containerId)
-        || current.items?.find(item => item.id === entry.containerId)) : null }));
+    const items = entries.map((entry: any) => ({ item: clone(entry.item), containerId: entry.containerId,
+      containerSnapshot: entry.containerId ? clone(getAllItems(current).find((item: any) => item.id === entry.containerId)
+        || current.items?.find((item: any) => item.id === entry.containerId)) : null }));
     const boardSources = Object.create(null);
     const commentSources = Object.create(null);
     const labelSources = Object.create(null);
     const mentionSources = Object.create(null);
     for (const entry of entries) {
-      const visit = (item, containerId = null) => {
+      const visit = (item: any, containerId: any = null) => {
         if (item?.type !== 'board' && hasMentionOccurrencesInCloneTree(item)) {
           if (Number.isSafeInteger(current.revision)) {
             mentionSources[item.id] = { boardId: current.stableBoardId, itemId: item.id, containerId,
@@ -524,7 +524,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
           labelSources[item.id] = { boardId: current.stableBoardId, itemId: item.id,
             namespace: current.namespace, ownerUserId: current.ownerUserId, containerId };
         }
-        if (item?.type === 'column') (item.data?.cards || []).forEach(card => visit(card, item.id));
+        if (item?.type === 'column') (item.data?.cards || []).forEach((card: any) => visit(card, item.id));
         if (supportsAttachedComments(item)) (item.data?.attachedComments || []).forEach(visit);
       };
       visit(entry.item, entry.containerId);
@@ -537,10 +537,10 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     setClipboardRevision(value => value + 1);
   }, [clipboardRef, operationCoordinator, snapshot]);
 
-  const importClipboardDescriptor = useCallback(async descriptor => {
+  const importClipboardDescriptor = useCallback(async (descriptor: any) => {
     const before = snapshot();
     const clipboardBeforeImport = clipboardRef.current;
-    const failImport = message => { throw new Error(message); };
+    const failImport = (message: any) => { throw new Error(message); };
     if (!descriptor || typeof descriptor !== 'object' || Array.isArray(descriptor)
       || Object.keys(descriptor).some(key => !['version', 'intent', 'copyId', 'source', 'entries'].includes(key))
       || descriptor.version !== 1 || !['copy', 'cut'].includes(descriptor.intent)
@@ -572,7 +572,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       || operationCoordinator.hasActiveInteraction) {
       failImport('Load an editable board before pasting.');
     }
-    const seen = new Set();
+    const seen = new Set<any>();
     for (const entry of descriptor.entries) {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)
         || Object.keys(entry).some(key => !['itemId', 'containerId', 'itemFingerprint', 'containerFingerprint'].includes(key))
@@ -616,7 +616,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       failImport('The source board is no longer available. Copy the items again.');
     }
     if (!scopeIsCurrent()) failImport('The board changed while clipboard access was checked. Retry paste.');
-    const entries = descriptor.entries.map(entry => {
+    const entries = descriptor.entries.map((entry: any) => {
       const item = findClipboardEntry(payload.items, entry.itemId, entry.containerId);
       if (!item) failImport('A copied item changed or is no longer available. Copy the items again.');
       if (descriptor.intent === 'cut') {
@@ -636,7 +636,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         && !isSupportedCrossOwnerLabelCopy({ intent: descriptor.intent, source, entries }, before)) {
       failImport('Cross-owner copy supports Notes, Documents, Links, and To-do cards without mentions, Board links, or attached comments. Every task assignee must have access to the destination Board.');
     }
-    if (hasRedactedShortcut(entries.map(entry => entry.item))) {
+    if (hasRedactedShortcut(entries.map((entry: any) => entry.item))) {
       failImport('A shortcut target is hidden. It cannot be copied.');
     }
     if (descriptor.intent === 'cut') {
@@ -671,13 +671,13 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     if (!descriptor) return false;
     const sourceBoard = operationCoordinator.getBoard(packet.source.boardKey);
     const attachments = sourceBoard?.payload?.attachments;
-    const plainText = packet.entries.map(({ item }) =>
+    const plainText = packet.entries.map(({ item }: any) =>
       getItemDisplayText(item, { attachments }) || getItemSearchText(item, { attachments }) || item?.type || 'Item'
     ).join('\n');
     return writeBoardClipboard(descriptor, plainText);
   }, [clipboardRef, operationCoordinator]);
 
-  const loadPastedLinkPreview = useCallback(async (itemId, originalUrl, scope) => {
+  const loadPastedLinkPreview = useCallback(async (itemId: any, originalUrl: any, scope: any) => {
     try {
       const result = await api.post('/api/link-preview', { url: originalUrl });
       const live = snapshot();
@@ -685,14 +685,14 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         || live.actorIdentity !== scope.actorIdentity || live.ownerUserId !== scope.ownerUserId
         || live.boardKey !== scope.boardKey || live.stableBoardId !== scope.stableBoardId || live.isReadOnly || readOnly) return;
       const metadata = normalizeLinkPreviewResult(result);
-      setAllItems(previous => previous.map(item => {
+      setAllItems((previous: any) => previous.map((item: any) => {
         if (item.id !== itemId || item.type !== 'link' || item.data?.url !== originalUrl) return item;
         return { ...item, data: applyLinkPreviewMetadata(item.data, metadata) };
       }));
     } catch { /* Keep the pasted URL as a usable link when preview lookup fails. */ }
   }, [readOnly, setAllItems, snapshot]);
 
-  const pasteExternalClipboard = useCallback((transfer, options = {}) => {
+  const pasteExternalClipboard = useCallback((transfer: any, options: Record<string, any> = {}) => {
     const current = snapshot();
     if (!transfer || !current?.actorIdentity || !current.ownerUserId || !current.boardLoaded
       || current.loadedBoardKey !== current.boardKey || current.isReadOnly || readOnly
@@ -717,14 +717,14 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     try { todoTaskCopyPayload = transfer.getData?.(TODO_TASK_COPY_MIME) || ''; } catch { /* Use the task HTML without assignment provenance. */ }
     try { todoTaskCutPayload = transfer.getData?.(TODO_TASK_CUT_MIME) || ''; } catch { /* Use the task HTML without cut provenance. */ }
 
-    const insertItem = (sourceItem, url = null, taskAssignmentCloneSource = null) => {
-      let item = section === SECTION_UNSORTED
+    const insertItem = (sourceItem: any, url: any = null, taskAssignmentCloneSource: any = null) => {
+      const item = section === SECTION_UNSORTED
         ? { ...sourceItem, section, x: 0, y: 0 }
         : placeCanvasItems([sourceItem], current, getItemDimensions, pasteAnchor)[0];
       const allItems = getAllItems(current);
-      const addToItems = items => section === SECTION_UNSORTED
+      const addToItems = (items: any) => section === SECTION_UNSORTED
         ? prependSectionItems(items, SECTION_UNSORTED, [item]) : [...items, item];
-      const validateNextItems = nextItems => {
+      const validateNextItems = (nextItems: any) => {
         if (nextItems.length > MAX_BOARD_ITEMS) return `A board may contain at most ${MAX_BOARD_ITEMS} items.`;
         const error = validateImportedItems(nextItems);
         if (error) return error;
@@ -740,7 +740,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
           operationCoordinator.registerTaskAssignmentCloneSources(current.boardKey, [{ itemId: item.id, source: taskAssignmentCloneSource }]);
         } catch { /* Keep a usable text and chip paste when private provenance is stale or unavailable. */ }
       }
-      setAllItems(previous => {
+      setAllItems((previous: any) => {
         const nextItems = addToItems(Array.isArray(previous) ? previous : []);
         return validateNextItems(nextItems) ? previous : nextItems;
       });
@@ -756,11 +756,11 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     const tableData = parseExternalHtmlTable(html);
     if (tableData) return insertItem({ id: createId(), type: 'table', data: tableData });
 
-    const files = [];
+    const files: any[] = [];
     try {
       for (const file of Array.from(transfer.files || [])) if (typeof File !== 'undefined' && file instanceof File) files.push(file);
       if (!files.length) {
-        for (const item of Array.from(transfer.items || [])) {
+        for (const item of Array.from<any>(transfer.items || [])) {
           if (item?.kind !== 'file') continue;
           const file = item.getAsFile?.();
           if (typeof File !== 'undefined' && file instanceof File) files.push(file);
@@ -783,7 +783,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
 
     if (!plainText.trim() && !html.trim()) return false;
     const captionTargets = selectedCaptionTargets(getAllItems(current), current.selectedItemIds,
-      current.nestedSelection, current.attachments).filter(({ item }) => !isCaptionVisible(item));
+      current.nestedSelection, current.attachments).filter(({ item }: any) => !isCaptionVisible(item));
     if (captionTargets.length) {
       if (new TextEncoder().encode(plainText).byteLength > MAX_ITEM_DATA_BYTES) {
         throw new Error('Pasted text is larger than the item limit.');
@@ -812,7 +812,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         selectedItemIds: current.selectedItemIds,
         nestedSelection: current.nestedSelection
       };
-      setAllItems(previous => {
+      setAllItems((previous: any) => {
         const live = snapshot();
         if (!live || live.actorIdentity !== expected.actorIdentity
           || live.ownerUserId !== expected.ownerUserId || live.boardKey !== expected.boardKey
@@ -851,7 +851,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
           html,
           cutPayload: todoTaskCutPayload
         };
-        void pendingCut.then(committed => {
+        void pendingCut.then((committed: any) => {
           if (committed === 'conflict') {
             setCommandError('The cut paste was not applied. Resolve the board conflict, then paste again from the clipboard.');
             return;
@@ -861,20 +861,20 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
             || live.boardKey !== captured.boardKey || live.stableBoardId !== captured.stableBoardId
             || live.loadedBoardKey !== captured.loadedBoardKey || !live.boardLoaded || live.isReadOnly || readOnly) return;
           const replayTransfer = {
-            getData(type) {
+            getData(type: any) {
               if (type === 'text/plain') return captured.plainText;
               if (type === 'text/html') return captured.html;
               if (type === TODO_TASK_CUT_MIME) return committed ? captured.cutPayload : '';
               return '';
             },
-            files: [],
-            items: []
+            files: [] as any,
+            items: [] as any
           };
           pasteExternalClipboardRef.current?.(replayTransfer, { section: captured.section, placementAnchor: captured.pasteAnchor });
         }).catch(() => { /* Leave the captured clipboard contents available for normal paste. */ });
         return true;
       }
-      const copySource = cutSource ? null : parseInternalTodoTaskCopy(html, todoTaskCopyPayload, taskListData);
+      const copySource: any = cutSource ? null : parseInternalTodoTaskCopy(html, todoTaskCopyPayload, taskListData);
       const targetTask = taskListData.tasks.length === 1 ? taskListData.tasks[0] : null;
       const taskAssignmentCloneSource = (copySource || cutSource) && targetTask ? {
         boardId: (cutSource || copySource).sourceBoardId,
@@ -882,7 +882,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         ownerUserId: (cutSource || copySource).sourceOwnerUserId,
         sourceItemId: (cutSource || copySource).sourceItemId,
         sourceContainerId: (cutSource || copySource).sourceContainerId,
-        targetContainerId: null,
+        targetContainerId: null as any,
         tasks: [cutSource ? {
           sourceTaskId: cutSource.sourceTaskId,
           targetTaskId: targetTask.id,
@@ -937,7 +937,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
 
   useEffect(() => { pasteExternalClipboardRef.current = pasteExternalClipboard; }, [pasteExternalClipboard]);
 
-  const canPasteStyles = useCallback((stateOverride = null) => {
+  const canPasteStyles = useCallback((stateOverride: any = null) => {
     const current = stateOverride || snapshot();
     const packet = clipboardRef.current;
     const boardKey = current?.boardKey;
@@ -952,10 +952,10 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       || packet.source.ownerUserId !== ownerUserId
       || operationCoordinator.hasActiveInteraction) return false;
     const targets = styleTargets(allItems, current.selectedItemIds, current.nestedSelection);
-    return Boolean(targets?.some(({ item }) => hasPasteStyleChange(item, packet.style)));
+    return Boolean(targets?.some(({ item }: any) => hasPasteStyleChange(item, packet.style)));
   }, [clipboardRef, operationCoordinator, readOnly, snapshot]);
 
-  const canPasteItems = useCallback((stateOverride = null) => {
+  const canPasteItems = useCallback((stateOverride: any = null) => {
     const current = stateOverride || snapshot();
     const packet = clipboardRef.current;
     if (packet?.version !== 1 || !packet.entries?.length || !packet.source
@@ -987,7 +987,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     }
     if (operationCoordinator.hasActiveInteraction) return false;
     const targets = styleTargets(getAllItems(before), before.selectedItemIds, before.nestedSelection);
-    if (!targets?.some(({ item }) => hasPasteStyleChange(item, packet.style))) return false;
+    if (!targets?.some(({ item }: any) => hasPasteStyleChange(item, packet.style))) return false;
 
     const expected = {
       actorIdentity: before.actorIdentity,
@@ -998,7 +998,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       nestedSelection: before.nestedSelection
     };
     const now = Date.now();
-    setAllItems(previous => {
+    setAllItems((previous: any) => {
       const current = stateRef.current;
       if (!current || current.actorIdentity !== expected.actorIdentity
         || current.ownerUserId !== expected.ownerUserId || current.boardKey !== expected.boardKey
@@ -1010,15 +1010,15 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
 
       const currentTargets = styleTargets(previous, current.selectedItemIds, current.nestedSelection);
       if (!currentTargets) return previous;
-      if (!currentTargets.some(({ item }) => hasPasteStyleChange(item, packet.style))) return previous;
+      if (!currentTargets.some(({ item }: any) => hasPasteStyleChange(item, packet.style))) return previous;
 
       if (currentTargets[0]?.columnId) {
         const { columnId } = currentTargets[0];
         const nestedCardId = currentTargets[0].item.id;
-        return previous.map(column => {
+        return previous.map((column: any) => {
           if (column.id !== columnId || column.type !== 'column') return column;
           let changed = false;
-          const cards = (column.data?.cards || []).map(card => {
+          const cards = (column.data?.cards || []).map((card: any) => {
             if (card.id !== nestedCardId) return card;
             const updated = applyPasteStyle(card, packet.style, now);
             if (updated !== card) changed = true;
@@ -1028,40 +1028,40 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         });
       }
 
-      const targetIds = new Set(currentTargets.map(({ item }) => item.id));
-      return previous.map(item => targetIds.has(item.id) ? applyPasteStyle(item, packet.style, now) : item);
+      const targetIds = new Set<any>(currentTargets.map(({ item }: any) => item.id));
+      return previous.map((item: any) => targetIds.has(item.id) ? applyPasteStyle(item, packet.style, now) : item);
     });
     return true;
   }, [clipboardRef, operationCoordinator, readOnly, renderState, setAllItems, snapshot, stateRef]);
 
-  const copy = useCallback((entries = null) => {
+  const copy = useCallback((entries: any = null) => {
     const current = snapshot();
     const selectedEntries = entries || (current.nestedSelection
       ? topItemsWithNested(getAllItems(current), current.nestedSelection)
       : (current.selectedItemIds || []).length
-        ? getAllItems(current).filter(item => current.selectedItemIds.includes(item.id)).map(item => ({ item, containerId: null }))
+        ? getAllItems(current).filter((item: any) => current.selectedItemIds.includes(item.id)).map((item: any) => ({ item, containerId: null as any }))
         : []);
     if (!selectedEntries.length) return false;
     makeClipboard(selectedEntries, 'copy'); closeContextMenu?.(); return true;
   }, [closeContextMenu, makeClipboard, snapshot]);
 
-  const cut = useCallback((entries = null) => {
+  const cut = useCallback((entries: any = null) => {
     const current = snapshot();
     const selectedEntries = entries || (current.nestedSelection
       ? topItemsWithNested(getAllItems(current), current.nestedSelection)
       : (current.selectedItemIds || []).length
-        ? getAllItems(current).filter(item => current.selectedItemIds.includes(item.id)).map(item => ({ item, containerId: null }))
+        ? getAllItems(current).filter((item: any) => current.selectedItemIds.includes(item.id)).map((item: any) => ({ item, containerId: null as any }))
         : []);
     if (!selectedEntries.length) return false;
     makeClipboard(selectedEntries, 'cut'); closeContextMenu?.(); return true;
   }, [closeContextMenu, makeClipboard, snapshot]);
 
-  const duplicate = useCallback(async (entries = null, { forceSync = false } = {}) => {
+  const duplicate = useCallback(async (entries: any = null, { forceSync = false }: any = {}) => {
     const before = snapshot();
     if (readOnly) throw new Error('This board is read only.');
     const sourceEntries = entries || (before.nestedSelection
       ? topItemsWithNested(getAllItems(before), before.nestedSelection)
-      : getAllItems(before).filter(item => before.selectedItemIds.includes(item.id)).map(item => ({ item, containerId: null })));
+      : getAllItems(before).filter((item: any) => before.selectedItemIds.includes(item.id)).map((item: any) => ({ item, containerId: null as any })));
     if (!sourceEntries.length) return;
     await operationCoordinator.flush();
     const current = snapshot();
@@ -1071,25 +1071,25 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     if (operationCoordinator.hasActiveInteraction) throw new Error('Finish the current board action before duplicating.');
     for (const entry of sourceEntries) {
       const currentItem = entry.containerId
-        ? getAllItems(current).find(item => item.id === entry.containerId)?.data?.cards?.find(card => card.id === entry.item.id)
-        : getAllItems(current).find(item => item.id === entry.item.id);
+        ? getAllItems(current).find((item: any) => item.id === entry.containerId)?.data?.cards?.find((card: any) => card.id === entry.item.id)
+        : getAllItems(current).find((item: any) => item.id === entry.item.id);
       if (!currentItem || !same(currentItem, entry.item)) throw new Error('A selected item changed before the duplicate could be saved.');
     }
-    if (hasRedactedShortcut(sourceEntries.map(entry => entry.item))) throw new Error('This shortcut target is hidden. It cannot be copied.');
+    if (hasRedactedShortcut(sourceEntries.map((entry: any) => entry.item))) throw new Error('This shortcut target is hidden. It cannot be copied.');
     const eligibleSyncPrompt = !forceSync && syncDuplicateNotes === true && sourceEntries.length === 1
       && isNoteType(sourceEntries[0].item?.type);
     if (eligibleSyncPrompt && getPendingSyncPrompts(current).length > 0) throw new Error('Finish the open sync prompt before duplicating another item.');
-    const addSyncPromptMarker = (copy, source) => eligibleSyncPrompt && isNoteType(source?.type)
+    const addSyncPromptMarker = (copy: any, source: any) => eligibleSyncPrompt && isNoteType(source?.type)
       ? { ...copy, data: { ...copy.data, syncDuplicatePrompt: {
         state: 'pending', sourceBoardId: current.stableBoardId, sourceItemId: source.id
       } } }
       : copy;
-    if (sourceEntries.some(entry => entry.containerId)) {
+    if (sourceEntries.some((entry: any) => entry.containerId)) {
       if (sourceEntries.length !== 1) throw new Error('Duplicate nested cards one at a time.');
       const { item: source, containerId } = sourceEntries[0];
       const copy = addSyncPromptMarker(stripSyncedNoteMetadata(cloneColumnCard(source)), source);
       registerClones([source], [copy], current, containerId);
-      const updated = setAllItems(previous => previous.map(item => item.id === containerId && item.type === 'column'
+      const updated = setAllItems((previous: any) => previous.map((item: any) => item.id === containerId && item.type === 'column'
         ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), copy] } } : item));
       if (forceSync && !updated) throw new Error('The board changed before the synced copy could be prepared.');
       if (forceSync && ['note', 'document'].includes(source.type)) operationCoordinator.registerSyncedNoteCopies(current.boardKey, [{
@@ -1100,21 +1100,21 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       }]);
       setNestedSelection?.({ columnId: containerId, cardId: copy.id });
     } else {
-      const sources = sourceEntries.map(entry => entry.item);
+      const sources = sourceEntries.map((entry: any) => entry.item);
       const copyOffset = forceSync && sources.length === 1 && ['note', 'document'].includes(sources[0].type)
         && itemSection(sources[0]) !== SECTION_UNSORTED
         ? 20
         : current.gridSize || 24;
-      const copies = stripSyncedNoteMetadataFromItems(cloneBoardItems(sources, copyOffset)).map((copy, index) => (
+      const copies = stripSyncedNoteMetadataFromItems(cloneBoardItems(sources, copyOffset)).map((copy: any, index: any) => (
         itemSection(sources[index]) === SECTION_UNSORTED
           ? { ...copy, x: sources[index].x, y: sources[index].y }
           : copy
-      )).map((copy, index) => addSyncPromptMarker(copy, sources[index]));
+      )).map((copy: any, index: any) => addSyncPromptMarker(copy, sources[index]));
       registerClones(sources, copies, current);
-      const unsortedSources = sources.filter(item => itemSection(item) === SECTION_UNSORTED);
-      const unsortedCopies = copies.filter(item => itemSection(item) === SECTION_UNSORTED);
-      const canvasCopies = copies.filter(item => itemSection(item) === SECTION_CANVAS);
-      const updated = setAllItems(previous => keepSectionRenderableArrows(insertCopiesAfterSources([...previous, ...canvasCopies], unsortedSources, unsortedCopies)));
+      const unsortedSources = sources.filter((item: any) => itemSection(item) === SECTION_UNSORTED);
+      const unsortedCopies = copies.filter((item: any) => itemSection(item) === SECTION_UNSORTED);
+      const canvasCopies = copies.filter((item: any) => itemSection(item) === SECTION_CANVAS);
+      const updated = setAllItems((previous: any) => keepSectionRenderableArrows(insertCopiesAfterSources([...previous, ...canvasCopies], unsortedSources, unsortedCopies)));
       if (forceSync && !updated) throw new Error('The board changed before the synced copy could be prepared.');
       if (forceSync && sources.length === 1 && ['note', 'document'].includes(sources[0].type)) operationCoordinator.registerSyncedNoteCopies(current.boardKey, [{
         itemId: copies[0].id,
@@ -1122,7 +1122,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         ...(Number.isSafeInteger(sources[0].data?.syncedNote?.revision)
           ? { expectedGroupRevision: sources[0].data.syncedNote.revision } : {})
       }]);
-      setSelectedItemIds(copies.map(item => item.id));
+      setSelectedItemIds(copies.map((item: any) => item.id));
     }
     closeContextMenu?.();
     await operationCoordinator.flush();
@@ -1131,13 +1131,12 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     }
   }, [closeContextMenu, getPendingSyncPrompts, operationCoordinator, readOnly, registerClones, setAllItems, setNestedSelection, setSelectedItemIds, snapshot, syncDuplicateNotes]);
 
-  const createSyncedCopy = useCallback((item, containerId = null) => {
+  const createSyncedCopy = useCallback((item: any, containerId: any = null) => {
     if (!['note', 'document'].includes(item?.type)) return Promise.reject(new Error('Only notes and documents can have a synced copy.'));
     return duplicate([{ item, containerId }], { forceSync: true });
   }, [duplicate]);
 
-  /** @param {{ section?: 'canvas'|'unsorted', point?: { x: number, y: number }, forceCanvas?: boolean }} [options] */
-  const paste = useCallback(async (options = {}) => {
+  const paste = useCallback(async (options: Record<string, any> = {}) => {
     const requestedSection = options.section;
     const forceCanvas = options.forceCanvas === true;
     if (options.point != null && (!Number.isFinite(options.point?.x) || !Number.isFinite(options.point?.y))) {
@@ -1167,7 +1166,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     const nestedAtAccessCheck = current.nestedSelection;
     const itemsAtAccessCheck = getAllItems(current);
     if (requestedSection != null && requestedSection !== SECTION_CANVAS && requestedSection !== SECTION_UNSORTED) throw new Error('This paste destination is not available.');
-    const freshSourceContainerSnapshots = new Map();
+    const freshSourceContainerSnapshots = new Map<any, any>();
     if (crossOwnerCopy) {
       if (packet.source.namespace !== 'shared') throw new Error('Cross-owner copy requires a readable shared source Board.');
       const sourcePayload = await loadFreshBoard(packet.source);
@@ -1208,16 +1207,16 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     const explicitUnsorted = requestedSection === SECTION_UNSORTED;
     const destinationItems = getAllItems(current);
     const selectedColumnId = current.selectedItemIds.length === 1
-      && getAllItems(current).find(item => item.id === current.selectedItemIds[0])?.type === 'column'
+      && getAllItems(current).find((item: any) => item.id === current.selectedItemIds[0])?.type === 'column'
       ? current.selectedItemIds[0] : null;
     const selectedColumnCanReceive = selectedColumnId
-      && packet.entries.every(entry => canBeColumnCard(entry.item));
+      && packet.entries.every((entry: any) => canBeColumnCard(entry.item));
     const targetColumnId = forceCanvas ? null : current.nestedSelection?.columnId
       || (selectedColumnCanReceive ? selectedColumnId : null);
     if (targetColumnId && !explicitUnsorted && !hasColumnTarget(destinationItems, targetColumnId)) {
       throw new Error('The selected Column is no longer available. Select a destination and try again.');
     }
-    if (targetColumnId && !explicitUnsorted && packet.entries.some(entry => !canBeColumnCard(entry.item))) throw new Error('This selection contains items that cannot be placed in a column.');
+    if (targetColumnId && !explicitUnsorted && packet.entries.some((entry: any) => !canBeColumnCard(entry.item))) throw new Error('This selection contains items that cannot be placed in a column.');
     if (packet.intent === 'cut') {
       if (packet.source.ownerUserId !== current.ownerUserId) throw new Error('This clipboard belongs to another account.');
       const source = operationCoordinator.getBoard(packet.source.boardKey);
@@ -1241,11 +1240,11 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       const sourceItems = freshSource.items || [];
       for (const entry of packet.entries) {
         const found = entry.containerId
-          ? sourceItems.find(item => item.id === entry.containerId)?.data?.cards?.find(card => card.id === entry.item.id)
-          : sourceItems.find(item => item.id === entry.item.id);
+          ? sourceItems.find((item: any) => item.id === entry.containerId)?.data?.cards?.find((card: any) => card.id === entry.item.id)
+          : sourceItems.find((item: any) => item.id === entry.item.id);
         if (!found || !same(found, entry.item)) throw new Error('A cut item changed on its source board. Copy it again before moving.');
         if (entry.containerId) {
-          const container = sourceItems.find(item => item.id === entry.containerId);
+          const container = sourceItems.find((item: any) => item.id === entry.containerId);
           if (!container || !same(container, entry.containerSnapshot)) throw new Error('The source column changed. Copy the item again before moving.');
         }
       }
@@ -1258,10 +1257,10 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         || afterAccessCheck.nestedSelection !== nestedAtAccessCheck) {
         throw new Error('The board changed while move access was checked.');
       }
-      const moved = packet.entries.map((entry, index) => {
+      const moved = packet.entries.map((entry: any, index: any) => {
         const item = entry.item;
         if (!options.point) return item;
-        const container = entry.containerId && sourceItems.find(candidate => candidate.id === entry.containerId);
+        const container = entry.containerId && sourceItems.find((candidate: any) => candidate.id === entry.containerId);
         const staged = (index + 1) * (current.gridSize || 24);
         return {
           ...item,
@@ -1269,23 +1268,23 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
           y: Number.isFinite(item.y) ? item.y : (Number.isFinite(container?.y) ? container.y : 72) + staged
         };
       });
-      if (explicitUnsorted && moved.some(item => item.type === 'arrow')) throw new Error('Arrows cannot be moved into Unsorted.');
+      if (explicitUnsorted && moved.some((item: any) => item.type === 'arrow')) throw new Error('Arrows cannot be moved into Unsorted.');
       const movedForDestination = (requestedSection || forceCanvas)
-        ? moved.map(item => ({ ...item, section: requestedSection || SECTION_CANVAS }))
+        ? moved.map((item: any) => ({ ...item, section: requestedSection || SECTION_CANVAS }))
         : moved;
       const dest = destinationItems;
-      const canvasDestinationIds = new Set(selectSectionItems(dest, SECTION_CANVAS).map(item => item.id));
-      if (moved.some(item => item.type === 'arrow' && [item.data?.startId, item.data?.endId].some(id => id && !moved.some(candidate => candidate.id === id) && !canvasDestinationIds.has(id)))) {
+      const canvasDestinationIds = new Set<any>(selectSectionItems(dest, SECTION_CANVAS).map(item => item.id));
+      if (moved.some((item: any) => item.type === 'arrow' && [item.data?.startId, item.data?.endId].some(id => id && !moved.some((candidate: any) => candidate.id === id) && !canvasDestinationIds.has(id)))) {
         throw new Error('This arrow points to an item that is not available on the destination board.');
       }
       let nextDest;
       if (targetColumnId && !explicitUnsorted) {
-        const cards = movedForDestination.map(item => { const card = clone(item); delete card.x; delete card.y; delete card.section; return card; });
-        nextDest = dest.map(item => item.id === targetColumnId ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...cards] } } : item);
+        const cards = movedForDestination.map((item: any) => { const card = clone(item); delete card.x; delete card.y; delete card.section; return card; });
+        nextDest = dest.map((item: any) => item.id === targetColumnId ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...cards] } } : item);
         setNestedSelection?.({ columnId: targetColumnId, cardId: cards[cards.length - 1]?.id });
       } else {
-        const movedToCanvas = movedForDestination.filter(item => itemSection(item) === SECTION_CANVAS);
-        const movedToUnsorted = movedForDestination.filter(item => itemSection(item) === SECTION_UNSORTED);
+        const movedToCanvas = movedForDestination.filter((item: any) => itemSection(item) === SECTION_CANVAS);
+        const movedToUnsorted = movedForDestination.filter((item: any) => itemSection(item) === SECTION_UNSORTED);
         const placedCanvas = options.point
           ? placeItemsAtPoint(movedToCanvas, options.point, current.snapToGrid, current.gridSize || 24,
             getPasteGroupBounds(moved, sourceItems, current, getItemDimensions))
@@ -1294,23 +1293,23 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         nextDest = keepSectionRenderableArrows(prependSectionItems(
           withCanvas, SECTION_UNSORTED, ensureItemPositions(movedToUnsorted, 72, 72, current.gridSize || 24)
         ));
-        setSelectedItemIds(moved.map(item => item.id)); setNestedSelection?.(null);
+        setSelectedItemIds(moved.map((item: any) => item.id)); setNestedSelection?.(null);
       }
-      const nextSource = sourceItems.map(item => {
-        if (entryContainerIdSet(packet.entries).has(item.id)) return { ...item, data: { ...item.data, cards: (item.data.cards || []).filter(card => !packet.entries.some(entry => entry.containerId === item.id && entry.item.id === card.id)) } };
+      const nextSource = sourceItems.map((item: any) => {
+        if (entryContainerIdSet(packet.entries).has(item.id)) return { ...item, data: { ...item.data, cards: (item.data.cards || []).filter((card: any) => !packet.entries.some((entry: any) => entry.containerId === item.id && entry.item.id === card.id)) } };
         return item;
       });
-      const topIds = new Set(packet.entries.filter(entry => !entry.containerId).map(entry => entry.item.id));
-      const sourceWithoutMoved = nextSource.filter(item => !topIds.has(item.id));
+      const topIds = new Set<any>(packet.entries.filter((entry: any) => !entry.containerId).map((entry: any) => entry.item.id));
+      const sourceWithoutMoved = nextSource.filter((item: any) => !topIds.has(item.id));
       const filteredSource = keepSectionRenderableArrows(sourceWithoutMoved);
       if (sameBoard) {
         if (targetColumnId && !explicitUnsorted) {
-          const cards = movedForDestination.map(item => { const card = clone(item); delete card.x; delete card.y; delete card.section; return card; });
-          nextDest = keepSectionRenderableArrows(filteredSource.map(item => item.id === targetColumnId
+          const cards = movedForDestination.map((item: any) => { const card = clone(item); delete card.x; delete card.y; delete card.section; return card; });
+          nextDest = keepSectionRenderableArrows(filteredSource.map((item: any) => item.id === targetColumnId
             ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...cards] } } : item));
         } else {
-          const canvasMoved = movedForDestination.filter(item => itemSection(item) === SECTION_CANVAS);
-          const unsortedMoved = movedForDestination.filter(item => itemSection(item) === SECTION_UNSORTED);
+          const canvasMoved = movedForDestination.filter((item: any) => itemSection(item) === SECTION_CANVAS);
+          const unsortedMoved = movedForDestination.filter((item: any) => itemSection(item) === SECTION_UNSORTED);
           const placedCanvas = options.point
             ? placeItemsAtPoint(canvasMoved, options.point, current.snapToGrid, current.gridSize || 24,
               getPasteGroupBounds(moved, sourceItems, current, getItemDimensions))
@@ -1325,8 +1324,8 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       const destinationCommentBoardScope = `${current.namespace === 'shared' ? 'shared:' : ''}${current.stableBoardId || ''}`;
       const commentScopesSafe = () => commentMoveIsSafe(snapshot(), packet.entries,
         sourceCommentBoardScope, destinationCommentBoardScope, targetColumnId && !explicitUnsorted ? targetColumnId : null);
-      let ownedInteractionVersion = null;
-      const liveMoveAllowed = (allowOwnedInteraction = false) => {
+      let ownedInteractionVersion: any = null;
+      const liveMoveAllowed: any = (allowOwnedInteraction = false) => {
         const live = snapshot();
         const liveSource = operationCoordinator.getBoard(packet.source.boardKey);
         const liveDestination = operationCoordinator.getBoard(current.boardKey);
@@ -1356,7 +1355,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       ownedInteractionVersion = operationCoordinator.changeVersion;
       try {
         let destinationApplied = false;
-        setAllItems(previous => {
+        setAllItems((previous: any) => {
           if (!liveMoveAllowed(true)) return previous;
           destinationApplied = true;
           return nextDest;
@@ -1368,7 +1367,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) throw new Error(operationCoordinator.error || 'The move is still waiting for the server. The cut items remain in the clipboard.');
       if (clipboardRef.current === packet) {
         const consumedCutDescriptor = createBoardClipboardDescriptor(packet);
-        const movedIds = new Set(packet.entries.map(entry => entry.item.id));
+        const movedIds = new Set<any>(packet.entries.map((entry: any) => entry.item.id));
         const afterMove = snapshot();
         const savedDestination = operationCoordinator.getBoard(current.boardKey);
         const canRebuild = afterMove?.actorIdentity === current.actorIdentity
@@ -1379,10 +1378,10 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
           && savedDestination.payload?.ownerUserId === current.ownerUserId
           && !savedDestination.payload?.readOnly && !savedDestination.payload?.trashed
           && (savedDestination.accessRole || savedDestination.payload?.accessRole || 'owner') !== 'viewer';
-        const rebuiltEntries = [];
+        const rebuiltEntries: any[] = [];
         if (canRebuild) {
           for (const id of movedIds) {
-            const placements = [];
+            const placements: any[] = [];
             for (const item of savedDestination.items || []) {
               if (item.id === id) placements.push({ item, containerId: null });
               if (item.type === 'column') {
@@ -1406,7 +1405,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       }
       closeContextMenu?.(); return;
     }
-    const sources = packet.entries.map((entry, index) => {
+    const sources = packet.entries.map((entry: any, index: any) => {
       const item = entry.item;
       if (!options.point || (Number.isFinite(item.x) && Number.isFinite(item.y))) return item;
       const container = freshSourceContainerSnapshots.get(entry.containerId) || entry.containerSnapshot;
@@ -1417,7 +1416,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     if (hasRedactedShortcut(sources)) throw new Error('This shortcut target is hidden. It cannot be copied.');
     const clonedCopies = stripSyncedNoteMetadataFromItems(cloneBoardItems(sources, options.point ? 0 : current.gridSize || 24));
     const copies = crossOwnerCopy
-      ? clonedCopies.map((copy, index) => restoreTodoTaskAssignments(sources[index], copy))
+      ? clonedCopies.map((copy: any, index: any) => restoreTodoTaskAssignments(sources[index], copy))
       : clonedCopies;
     const clonePairs = pairBoardCards(sources, copies);
     if (clonePairs.some(([source]) => !packet.boardSources?.[source.id])) throw new Error('A copied board is missing its source. Copy it again before pasting.');
@@ -1447,8 +1446,8 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     }
     const labelCloneEntries = labelClonePairs.map(([source, copy]) => ({ itemId: copy.id, source: packet.labelSources?.[source.id] }));
     if (packet.source.ownerUserId !== current.ownerUserId) {
-      const tracked = new Set(labelCloneEntries.map(entry => entry.itemId));
-      sources.forEach((source, index) => {
+      const tracked = new Set<any>(labelCloneEntries.map(entry => entry.itemId));
+      sources.forEach((source: any, index: any) => {
         if (!['note', 'document', 'link'].includes(source?.type) || tracked.has(copies[index]?.id)
             || !isSafeCrossOwnerLabelCopyItem(source)) return;
         labelCloneEntries.push({ itemId: copies[index].id, source: {
@@ -1460,7 +1459,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         } });
       });
     }
-    const todoSharedCloneEntries = crossOwnerCopy ? sources.flatMap((source, index) => {
+    const todoSharedCloneEntries = crossOwnerCopy ? sources.flatMap((source: any, index: any) => {
       if (source?.type !== 'todo') return [];
       const copy = copies[index];
       if (!isSafeCrossOwnerTodoCopyItem(source) || !isSafeCrossOwnerTodoCopyItem(copy)
@@ -1474,7 +1473,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
         ownerUserId: packet.source.ownerUserId,
         sourceItemId: source.id,
         sourceContainerId: packet.entries[index]?.containerId || null,
-        tasks: source.data.tasks.map((task, taskIndex) => ({
+        tasks: source.data.tasks.map((task: any, taskIndex: any) => ({
           sourceTaskId: task.id, targetTaskId: copy.data.tasks[taskIndex]?.id
         }))
       };
@@ -1483,13 +1482,13 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
       }
       return [{ itemId: copy.id, source: intent }];
     }) : [];
-    if (explicitUnsorted && copies.some(item => item.type === 'arrow')) throw new Error('Arrows cannot be pasted into Unsorted.');
-    const destinationIds = new Set(selectSectionItems(destinationItems, SECTION_CANVAS).map(item => item.id));
-    const copiedIds = new Set(copies.map(item => item.id));
-    if (!targetColumnId && copies.some(item => item.type === 'arrow' && [item.data?.startId, item.data?.endId].some(id => id && !destinationIds.has(id) && !copiedIds.has(id)))) {
+    if (explicitUnsorted && copies.some((item: any) => item.type === 'arrow')) throw new Error('Arrows cannot be pasted into Unsorted.');
+    const destinationIds = new Set<any>(selectSectionItems(destinationItems, SECTION_CANVAS).map(item => item.id));
+    const copiedIds = new Set<any>(copies.map((item: any) => item.id));
+    if (!targetColumnId && copies.some((item: any) => item.type === 'arrow' && [item.data?.startId, item.data?.endId].some(id => id && !destinationIds.has(id) && !copiedIds.has(id)))) {
       throw new Error('This arrow points to an item that is not available on the destination board.');
     }
-    const taskAssignmentCloneEntries = crossOwnerCopy ? [] : sources.flatMap((source, index) => pairTodoAssignmentClones([source], [copies[index]], {
+    const taskAssignmentCloneEntries = crossOwnerCopy ? [] : sources.flatMap((source: any, index: any) => pairTodoAssignmentClones([source], [copies[index]], {
       sourceBoardId: packet.source.stableBoardId,
       namespace: packet.source.namespace,
       ownerUserId: packet.source.ownerUserId,
@@ -1500,20 +1499,20 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     if (todoSharedCloneEntries.length) operationCoordinator.registerTodoSharedCloneSources(current.boardKey, todoSharedCloneEntries);
     if (targetColumnId && !explicitUnsorted) {
       const cards = copies;
-      if (cards.some(item => !canBeColumnCard(item))) throw new Error('This selection contains items that cannot be placed in a column.');
-      cards.forEach(item => { delete item.x; delete item.y; delete item.section; });
+      if (cards.some((item: any) => !canBeColumnCard(item))) throw new Error('This selection contains items that cannot be placed in a column.');
+      cards.forEach((item: any) => { delete item.x; delete item.y; delete item.section; });
       if (boardCloneEntries.length) operationCoordinator.registerBoardCloneSources(current.boardKey, boardCloneEntries);
       if (commentCloneEntries.length) operationCoordinator.registerCommentCloneSources(current.boardKey, commentCloneEntries);
       if (labelCloneEntries.length) operationCoordinator.registerLabelCloneSources(current.boardKey, labelCloneEntries);
       if (mentionCloneEntries.length) operationCoordinator.registerMentionCloneSources(current.boardKey, mentionCloneEntries);
-      setAllItems(previous => previous.map(item => item.id === targetColumnId ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...cards] } } : item));
+      setAllItems((previous: any) => previous.map((item: any) => item.id === targetColumnId ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...cards] } } : item));
       setNestedSelection?.({ columnId: targetColumnId, cardId: cards[cards.length - 1]?.id });
     } else {
       if (boardCloneEntries.length) operationCoordinator.registerBoardCloneSources(current.boardKey, boardCloneEntries);
       if (commentCloneEntries.length) operationCoordinator.registerCommentCloneSources(current.boardKey, commentCloneEntries);
       if (labelCloneEntries.length) operationCoordinator.registerLabelCloneSources(current.boardKey, labelCloneEntries);
       if (mentionCloneEntries.length) operationCoordinator.registerMentionCloneSources(current.boardKey, mentionCloneEntries);
-      const copiesBySection = copies.map((item, index) => {
+      const copiesBySection = copies.map((item: any, index: any) => {
         const entry = packet.entries[index];
         const container = freshSourceContainerSnapshots.get(entry?.containerId) || entry?.containerSnapshot;
         return {
@@ -1525,15 +1524,15 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
           } : {})
         };
       });
-      const canvasCopies = copiesBySection.filter(item => itemSection(item) === SECTION_CANVAS);
-      const unsortedCopies = copiesBySection.filter(item => itemSection(item) === SECTION_UNSORTED);
+      const canvasCopies = copiesBySection.filter((item: any) => itemSection(item) === SECTION_CANVAS);
+      const unsortedCopies = copiesBySection.filter((item: any) => itemSection(item) === SECTION_UNSORTED);
       const positionedCanvas = options.point
         ? placeItemsAtPoint(canvasCopies, options.point, current.snapToGrid, current.gridSize || 24,
           getPasteGroupBounds(canvasCopies, current.allItems || current.items || [], current, getItemDimensions))
         : placeCanvasItems(canvasCopies, current, getItemDimensions);
       const positionedUnsorted = ensureItemPositions(unsortedCopies, 72, 72, current.gridSize || 24);
       const positioned = [...positionedCanvas, ...positionedUnsorted];
-      setAllItems(previous => {
+      setAllItems((previous: any) => {
         const next = [...previous, ...positionedCanvas];
         return positionedUnsorted.length
           ? keepSectionRenderableArrows(prependSectionItems(next, SECTION_UNSORTED, positionedUnsorted))
@@ -1544,7 +1543,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     closeContextMenu?.();
   }, [clipboardRef, closeContextMenu, commentMoveIsSafe, getItemDimensions, makeClipboard, operationCoordinator, readOnly, setAllItems, setNestedSelection, setSelectedItemIds, snapshot]);
 
-  const run = useCallback(promise => Promise.resolve(promise).catch(fail), [fail]);
+  const run = useCallback((promise: any) => Promise.resolve(promise).catch(fail), [fail]);
   return {
     copy, cut, duplicate, createSyncedCopy, paste, importClipboardDescriptor, writeClipboardToSystem,
     pasteExternalClipboard, pasteStyles, canPasteStyles, canPasteItems, clipboardRevision,
@@ -1553,4 +1552,4 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
   };
 }
 
-function entryContainerIdSet(entries) { return new Set(entries.map(entry => entry.containerId).filter(Boolean)); }
+function entryContainerIdSet(entries: any) { return new Set<any>(entries.map((entry: any) => entry.containerId).filter(Boolean)); }

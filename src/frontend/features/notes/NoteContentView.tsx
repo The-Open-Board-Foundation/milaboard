@@ -6,13 +6,13 @@ import { hasAuthoredQuoteMarks } from '../../../shared/domain/noteQuotes';
 import { getCalloutIcon } from '../../../shared/domain/noteCallout';
 import { compileCanvasSearchQuery, findCanvasSearchRanges } from '../search/canvasSearchQuery';
 
-const nodeText = node => node?.type === 'text' ? node.text || '' : (node?.content || []).map(nodeText).join('');
+const nodeText = (node: any) => node?.type === 'text' ? node.text || '' : (node?.content || []).map(nodeText).join('');
 
-const findInlineRanges = (nodes, searchQuery) => {
+const findInlineRanges = (nodes: any, searchQuery: any) => {
   const regex = compileCanvasSearchQuery(searchQuery, 'word', 'gi');
-  const rangesByIndex = new Map();
+  const rangesByIndex = new Map<any, any>();
   if (!regex) return rangesByIndex;
-  let run = [];
+  let run: any[] = [];
   let runText = '';
   const flush = () => {
     if (!run.length) return;
@@ -44,11 +44,11 @@ const findInlineRanges = (nodes, searchQuery) => {
   return rangesByIndex;
 };
 
-const renderMatchedText = (value, ranges, key) => {
+const renderMatchedText = (value: any, ranges: any, key: any) => {
   if (!ranges?.length) return value;
-  const parts = [];
+  const parts: any[] = [];
   let cursor = 0;
-  ranges.forEach((range, index) => {
+  ranges.forEach((range: any, index: any) => {
     if (range.from > cursor) parts.push(value.slice(cursor, range.from));
     parts.push(<span key={`${key}-search-${index}`} className="mila-search-text-match">{value.slice(range.from, range.to)}</span>);
     cursor = range.to;
@@ -57,9 +57,9 @@ const renderMatchedText = (value, ranges, key) => {
   return parts;
 };
 
-const renderInline = (nodes, keyPrefix = 'inline', boardLinkMetadata = {}, publicPresentation = null, searchQuery = null) => {
+const renderInline = (nodes: any, keyPrefix = 'inline', boardLinkMetadata: Record<string, any> = {}, publicPresentation: any = null, searchQuery: any = null) => {
   const inlineRanges = findInlineRanges(nodes, searchQuery);
-  return (nodes || []).map((node, index) => {
+  return (nodes || []).map((node: any, index: any) => {
   const key = `${keyPrefix}-${index}`;
   if (node?.type === 'hardBreak') return <br key={key} />;
   if (node?.type === 'boardLink' && isValidNoteBoardLinkAttrs(node.attrs)) {
@@ -97,10 +97,10 @@ const renderInline = (nodes, keyPrefix = 'inline', boardLinkMetadata = {}, publi
     else if (mark.type === 'underline') child = <u key={`${key}-underline`}>{child}</u>;
     else if (mark.type === 'code') child = <code key={`${key}-code`} className="note-inline-code">{child}</code>;
     else if (mark.type === 'textColor') {
-      const color = NOTE_TEXT_COLORS[mark.attrs?.color];
+      const color = (NOTE_TEXT_COLORS as any)[mark.attrs?.color];
       if (color) child = <span key={`${key}-color`} style={{ color }}>{child}</span>;
     } else if (mark.type === 'highlight') {
-      const color = NOTE_HIGHLIGHT_COLORS[mark.attrs?.color];
+      const color = (NOTE_HIGHLIGHT_COLORS as any)[mark.attrs?.color];
       if (color) child = <span key={`${key}-highlight`} style={{ backgroundColor: color, color: getNoteMarkForeground(null, mark.attrs?.color) }}>{child}</span>;
     } else if (mark.type === 'link' && isSafeNoteLink(mark.attrs?.href)) {
       child = <a key={`${key}-link`} href={mark.attrs.href} target="_blank" rel="noopener noreferrer">{child}</a>;
@@ -110,7 +110,7 @@ const renderInline = (nodes, keyPrefix = 'inline', boardLinkMetadata = {}, publi
   });
 };
 
-const renderBlock = (node, key, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery) => {
+const renderBlock = (node: any, key: any, calloutIconRequest: any, calloutOrdinal: any, boardLinkMetadata: any, publicPresentation: any, searchQuery: any) => {
   const children = Array.isArray(node?.content) ? node.content : [];
   if (node?.type === 'paragraph') {
     return <p key={key} className={node.attrs?.size === 'small' ? 'note-small-text' : undefined} style={{ textAlign: node.attrs?.textAlign === 'center' ? 'center' : undefined }}>{renderInline(children, key, boardLinkMetadata, publicPresentation, searchQuery)}</p>;
@@ -120,31 +120,31 @@ const renderBlock = (node, key, calloutIconRequest, calloutOrdinal, boardLinkMet
     return <Tag key={key} style={{ textAlign: node.attrs?.textAlign === 'center' ? 'center' : undefined }}>{renderInline(children, key, boardLinkMetadata, publicPresentation, searchQuery)}</Tag>;
   }
   if (node?.type === 'horizontalRule') return <hr key={key} className="note-horizontal-rule" />;
-  if (node?.type === 'blockquote') return <blockquote key={key} className={hasAuthoredQuoteMarks(nodeText(children[0]), nodeText(children.at(-1))) ? 'note-authored-quotes' : undefined}>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</blockquote>;
+  if (node?.type === 'blockquote') return <blockquote key={key} className={hasAuthoredQuoteMarks(nodeText(children[0]), nodeText(children.at(-1))) ? 'note-authored-quotes' : undefined}>{children.map((child: any, index: any) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</blockquote>;
   if (node?.type === 'callout') {
     const ordinal = calloutOrdinal.current++;
     const icon = getCalloutIcon(node.attrs?.icon);
     const iconElement = calloutIconRequest
       ? <button type="button" className="note-callout-icon" aria-label={`Change callout icon ${icon}`} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={event => { event.preventDefault(); event.stopPropagation(); calloutIconRequest(ordinal); }}>{icon}</button>
       : <span className="note-callout-icon" aria-hidden="true">{icon}</span>;
-    return <aside key={key} className="note-callout" data-callout-icon={icon}>{iconElement}<div className="note-callout-content">{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</div></aside>;
+    return <aside key={key} className="note-callout" data-callout-icon={icon}>{iconElement}<div className="note-callout-content">{children.map((child: any, index: any) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</div></aside>;
   }
   if (node?.type === 'bulletList' || node?.type === 'orderedList') {
     const Tag = node.type === 'bulletList' ? 'ul' : 'ol';
-    return <Tag key={key} start={node.type === 'orderedList' && node.attrs?.start !== 1 ? node.attrs?.start : undefined}>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</Tag>;
+    return <Tag key={key} start={node.type === 'orderedList' && node.attrs?.start !== 1 ? node.attrs?.start : undefined}>{children.map((child: any, index: any) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</Tag>;
   }
-  if (node?.type === 'listItem') return <li key={key}>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</li>;
-  if (node?.type === 'taskList') return <ul key={key} className="note-task-list">{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</ul>;
-  if (node?.type === 'taskItem') return <li key={key} className="note-task-item"><span aria-hidden="true">{node.attrs?.checked ? '☑' : '□'}</span><div>{children.map((child, index) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</div></li>;
+  if (node?.type === 'listItem') return <li key={key}>{children.map((child: any, index: any) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</li>;
+  if (node?.type === 'taskList') return <ul key={key} className="note-task-list">{children.map((child: any, index: any) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</ul>;
+  if (node?.type === 'taskItem') return <li key={key} className="note-task-item"><span aria-hidden="true">{node.attrs?.checked ? '☑' : '□'}</span><div>{children.map((child: any, index: any) => renderBlock(child, `${key}-${index}`, calloutIconRequest, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</div></li>;
   if (node?.type === 'codeBlock') return <pre key={key}><code dir="auto"><span className="code-content">{renderInline(children, key, boardLinkMetadata, publicPresentation, searchQuery)}</span></code></pre>;
   return null;
 };
 
-export default function NoteContentView({ data, className = '', onCalloutIconClick = null, disableBoardLinkMetadata = false, searchQuery = null }) {
+export default function NoteContentView({ data, className = '', onCalloutIconClick = null, disableBoardLinkMetadata = false, searchQuery = null }: any) {
   const doc = getNoteContent(data);
   const publicPresentation = useContext(BoardLinkPresentationContext);
   const boardLinkMetadata = useBoardLinkMetadata(disableBoardLinkMetadata ? [] : collectBoardLinkIds(doc));
   if (!doc) return null;
   const calloutOrdinal = { current: 0 };
-  return <div className={`note-rich-content ${className}`}>{doc.content.map((node, index) => renderBlock(node, `block-${index}`, onCalloutIconClick, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</div>;
+  return <div className={`note-rich-content ${className}`}>{doc.content.map((node: any, index: any) => renderBlock(node, `block-${index}`, onCalloutIconClick, calloutOrdinal, boardLinkMetadata, publicPresentation, searchQuery))}</div>;
 }

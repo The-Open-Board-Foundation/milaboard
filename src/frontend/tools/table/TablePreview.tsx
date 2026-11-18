@@ -5,7 +5,7 @@ import '../../features/tables/tables.css';
 
 const TrashTableContentPreview = lazy(() => import('./TrashTableContentPreview'));
 
-function TableShapePreview({ item, ctx, ghost }) {
+function TableShapePreview({ item, ctx, ghost }: any) {
   const data = item?.data || {};
   const dimensions = getTableDimensions(data);
   const displayWidth = getTableDisplayWidth(dimensions.width, ctx);
@@ -16,11 +16,11 @@ function TableShapePreview({ item, ctx, ghost }) {
   return <div aria-hidden={ghost ? 'true' : undefined} role={ghost ? undefined : 'status'} aria-label={ghost ? undefined : 'Loading table'} aria-busy={ghost ? undefined : true}
     className="table-card table-preview" style={{ width: displayWidth, minHeight: dimensions.height, pointerEvents: 'none' }}>
     {ghost && rows.length > 0 && columns.length > 0 && <div className="table-grid" style={{
-      gridTemplateColumns: columns.map(column => `${column.width * columnScale}px`).join(' '),
-      gridTemplateRows: rows.map(row => `${row.height}px`).join(' ')
+      gridTemplateColumns: columns.map((column: any) => `${column.width * columnScale}px`).join(' '),
+      gridTemplateRows: rows.map((row: any) => `${row.height}px`).join(' ')
     }}>
-      {rows.map(row => <div className="table-grid-row" key={row.id}>
-        {columns.map(column => {
+      {rows.map((row: any) => <div className="table-grid-row" key={row.id}>
+        {columns.map((column: any) => {
           const cell = data.cells?.[row.id]?.[column.id] || {};
           return <div key={column.id} className="table-cell table-preview-cell" style={{
             width: column.width * columnScale,
@@ -34,7 +34,7 @@ function TableShapePreview({ item, ctx, ghost }) {
 }
 
 /** Lightweight shape for drag ghosts and the lazy table loading fallback. */
-export default function TablePreview({ item, ctx, ghost = false }) {
+export default function TablePreview({ item, ctx, ghost = false }: any) {
   if (ctx?.isTrashPreview && !ghost) {
     return <Suspense fallback={<TableShapePreview item={item} ctx={ctx} ghost={false} />}>
       <TrashTableContentPreview item={item} ctx={ctx} />

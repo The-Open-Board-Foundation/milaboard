@@ -7,10 +7,10 @@ import { publishBoardChanges } from './realtime';
 import { retireEntityIds } from './entity-ids.repository';
 import { invalidateTrashHistory } from './trash-history';
 
-const fail = (message, status) => { throw Object.assign(new Error(message), { status }); };
-const validIntentId = value => typeof value === 'string'
+const fail = (message: any, status: any) => { throw Object.assign(new Error(message), { status }); };
+const validIntentId = (value: any) => typeof value === 'string'
   && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-const canonicalPurgeScope = scope => {
+const canonicalPurgeScope = (scope: any) => {
   if (scope?.kind === 'mine') return { kind: 'mine' };
   if (scope?.kind === 'others' && typeof scope.boardId === 'string' && scope.boardId
       && typeof scope.shared === 'boolean') {
@@ -18,32 +18,32 @@ const canonicalPurgeScope = scope => {
   }
   fail('Invalid trash scope.', 400);
 };
-const parseReceiptResult = value => {
+const parseReceiptResult = (value: any) => {
   let result;
   try { result = JSON.parse(value); } catch { fail('The saved Trash purge result is invalid.', 409); }
   if (!result || !Number.isSafeInteger(result.purgedCount) || result.purgedCount < 0
       || !Number.isSafeInteger(result.blockedCount) || result.blockedCount < 0
-      || !Array.isArray(result.affectedBoardIds) || result.affectedBoardIds.some(id => typeof id !== 'string')
-      || !Array.isArray(result.removedBoardIds) || result.removedBoardIds.some(id => typeof id !== 'string')) {
+      || !Array.isArray(result.affectedBoardIds) || result.affectedBoardIds.some((id: any) => typeof id !== 'string')
+      || !Array.isArray(result.removedBoardIds) || result.removedBoardIds.some((id: any) => typeof id !== 'string')) {
     fail('The saved Trash purge result is invalid.', 409);
   }
   return result;
 };
-const authorizeManualPurge = (actorUserId, scope) => {
+const authorizeManualPurge = (actorUserId: any, scope: any) => {
   if (scope.kind === 'mine') return;
-  const access = getBoardAccess(actorUserId, scope.boardId);
+  const access: any = getBoardAccess(actorUserId, scope.boardId);
   if (!access || (!scope.shared && access.role !== 'owner')) fail('Board was not found.', 404);
   if (!['owner', 'editor'].includes(access.role)) fail('Forbidden', 403);
   if (access.readOnly) fail('This board is read-only.', 403);
 };
-const childFirst = (ownerId, boardIds) => {
-  const remaining = new Set(boardIds);
+const childFirst = (ownerId: any, boardIds: any) => {
+  const remaining = new Set<any>(boardIds);
   const rows = db.query('SELECT id, parent_board_id FROM boards_v2 WHERE owner_user_id = ?').all(ownerId);
-  const parents = new Map(rows.map(row => [row.id, row.parent_board_id]));
-  const depth = id => {
+  const parents = new Map<any, any>(rows.map(row => [row.id, row.parent_board_id]));
+  const depth = (id: any) => {
     let value = 0;
     let parent = parents.get(id);
-    const seen = new Set([id]);
+    const seen = new Set<any>([id]);
     while (parent && remaining.has(parent) && !seen.has(parent)) {
       value += 1;
       seen.add(parent);
@@ -54,12 +54,12 @@ const childFirst = (ownerId, boardIds) => {
   return [...remaining].sort((a, b) => depth(b) - depth(a));
 };
 
-const purgeOwner = (actorUserId, ownerPlan) => {
+const purgeOwner = (actorUserId: any, ownerPlan: any) => {
   const ownerId = ownerPlan.ownerId;
   const retiredEntries = ownerPlan.retiredEntries || [];
   const removedBoardIds = ownerPlan.removedBoardIds || [];
-  const retiredIds = retiredEntries.map(entry => entry.id).filter(id => typeof id === 'string');
-  const beforeAccess = new Map();
+  const retiredIds = retiredEntries.map((entry: any) => entry.id).filter((id: any): boolean => typeof id === 'string');
+  const beforeAccess = new Map<any, any>();
   for (const boardId of [...(ownerPlan.affectedBoardIds || []), ...removedBoardIds]) {
     if (!beforeAccess.has(boardId)) beforeAccess.set(boardId, getBoardAccess(actorUserId, boardId));
   }
@@ -107,15 +107,15 @@ const purgeOwner = (actorUserId, ownerPlan) => {
   };
 };
 
-const publicPlan = plan => ({ fingerprint: plan.fingerprint, count: plan.count, blockedCount: plan.blockedCount,
+const publicPlan = (plan: any) => ({ fingerprint: plan.fingerprint, count: plan.count, blockedCount: plan.blockedCount,
   draftScopeTargets: plan.draftScopeTargets || { complete: false, roots: [], boardScopes: [] } });
 
-export const getTrashPurgePlan = (actorUserId, scope) => db.transaction(() => {
+export const getTrashPurgePlan = (actorUserId: any, scope: any) => db.transaction(() => {
   const plan = buildTrashPurgePlan(db, actorUserId, scope, { getAccess: getBoardAccess });
   return publicPlan(plan);
 })();
 
-const commitTrashPurge = (actorUserId, makePlan, receipt = null) => {
+const commitTrashPurge = (actorUserId: any, makePlan: any, receipt: any = null) => {
   const committed = db.transaction(() => {
     if (receipt) {
       authorizeManualPurge(actorUserId, receipt.scope);
@@ -129,11 +129,11 @@ const commitTrashPurge = (actorUserId, makePlan, receipt = null) => {
       }
     }
     const plan = makePlan();
-    const changedBoards = new Set();
-    const removedBoards = new Set();
-    const visibleChangedBoards = new Set();
-    const visibleRemovedBoards = new Set();
-    const cleanupResults = [];
+    const changedBoards = new Set<any>();
+    const removedBoards = new Set<any>();
+    const visibleChangedBoards = new Set<any>();
+    const visibleRemovedBoards = new Set<any>();
+    const cleanupResults: any[] = [];
     for (const ownerPlan of plan.owners || []) {
       const result = purgeOwner(actorUserId, ownerPlan);
       result.internalAffectedBoardIds.forEach(id => changedBoards.add(id));
@@ -174,7 +174,7 @@ const commitTrashPurge = (actorUserId, makePlan, receipt = null) => {
   };
 };
 
-export const emptyTrash = (actorUserId, scope, fingerprint, intentId = null) => {
+export const emptyTrash = (actorUserId: any, scope: any, fingerprint: any, intentId: any = null) => {
   if (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)) {
     fail('Invalid trash review fingerprint.', 400);
   }
@@ -190,5 +190,5 @@ export const emptyTrash = (actorUserId, scope, fingerprint, intentId = null) => 
   }, receipt);
 };
 
-export const purgeExpiredTrash = (ownerId, now = Date.now()) =>
+export const purgeExpiredTrash = (ownerId: any, now = Date.now()) =>
   commitTrashPurge(ownerId, () => buildExpiredTrashPurgePlan(db, ownerId, now));

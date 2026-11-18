@@ -4,13 +4,13 @@ import { TaskAssigneeRosterContext } from './taskAssigneeRosterContext';
 
 const CACHE_TTL_MS = 30_000;
 
-export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardLoaded = false, children }) {
+export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardLoaded = false, children }: any) {
   const scope = boardLoaded && boardId && boardKey
     ? `${actorKey || ''}\u0000${boardKey}\u0000${boardId}` : '';
   const scopeRef = useRef(scope);
-  const requestRef = useRef(null);
+  const requestRef = useRef<any>(null);
   const mountedRef = useRef(false);
-  const [state, setState] = useState({ scope: '', people: [], loading: false, error: null, loadedAt: 0 });
+  const [state, setState] = useState<any>({ scope: '', people: [], loading: false, error: null, loadedAt: 0 });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -29,7 +29,7 @@ export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardL
     }
   }, [scope]);
 
-  const loadRoster = useCallback(({ force = false } = {}) => {
+  const loadRoster = useCallback(({ force = false }: any = {}) => {
     if (!scope) return Promise.resolve([]);
     if (!force && state.scope === scope && state.loadedAt && Date.now() - state.loadedAt < CACHE_TTL_MS) {
       return Promise.resolve(state.people);
@@ -38,8 +38,8 @@ export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardL
     requestRef.current?.controller.abort();
     const controller = new AbortController();
     const requestedScope = scope;
-    const request = { scope: requestedScope, controller, promise: null };
-    setState(previous => ({
+    const request = { scope: requestedScope, controller, promise: null as any };
+    setState((previous: any) => ({
       scope: requestedScope,
       people: previous.scope === requestedScope ? previous.people : [],
       loading: true,
@@ -50,7 +50,7 @@ export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardL
       signal: controller.signal,
       cache: 'no-store'
     }).then(data => {
-      const people = Array.isArray(data?.assignees) ? data.assignees.filter(person => (
+      const people = Array.isArray(data?.assignees) ? data.assignees.filter((person: any) => (
         person && typeof person.userId === 'string'
         && (typeof person.firstName === 'string' || typeof person.lastName === 'string')
       )) : [];
@@ -58,7 +58,7 @@ export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardL
         setState({ scope: requestedScope, people, loading: false, error: null, loadedAt: Date.now() });
       }
       return people;
-    }).catch(() => {
+    }).catch((): any => {
       if (mountedRef.current && scopeRef.current === requestedScope && !controller.signal.aborted) {
         setState({
           scope: requestedScope,

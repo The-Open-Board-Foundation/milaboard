@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getTableCellFormat, isTableNumericCellType, MAX_TABLE_DECIMALS } from '../../../shared/domain/tableCellFormat';
 import { ContextMenuDivider } from '../../components/ContextMenuPrimitives';
 
-function getCurrencyOptions(selectedCode) {
-  let codes = [];
+function getCurrencyOptions(selectedCode: any) {
+  let codes: any[] = [];
   try {
     if (typeof Intl.supportedValuesOf === 'function') codes = Intl.supportedValuesOf('currency');
   } catch {
@@ -21,12 +21,12 @@ function getCurrencyOptions(selectedCode) {
   }).sort((left, right) => collator.compare(left.label, right.label));
 }
 
-function getCurrencyExample(format, locale) {
+function getCurrencyExample(format: any, locale: any) {
   const resolved = getTableCellFormat('currency', format);
   const currency = resolved.currency;
   const display = resolved.currencyDisplay;
-  /** @type {Intl.NumberFormatOptions} */
-  const options = {
+  
+  const options: Intl.NumberFormatOptions = {
     style: 'currency', currency, currencyDisplay: display,
     minimumFractionDigits: 2, maximumFractionDigits: 2,
     useGrouping: true,
@@ -36,7 +36,7 @@ function getCurrencyExample(format, locale) {
   catch { return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(12345); }
 }
 
-function getCurrencyDisplayLabel(currency, display, locale) {
+function getCurrencyDisplayLabel(currency: any, display: any, locale: any) {
   try {
     return `${new Intl.NumberFormat(locale, {
       style: 'currency', currency, currencyDisplay: display,
@@ -47,9 +47,9 @@ function getCurrencyDisplayLabel(currency, display, locale) {
   }
 }
 
-function MixedCheckbox({ label, checked, mixed, onChange }) {
+function MixedCheckbox({ label, checked, mixed, onChange }: any) {
   const controlName = label.toLowerCase().replaceAll(' ', '-');
-  const inputRef = useRef(null);
+  const inputRef = useRef<any>(null);
   useEffect(() => {
     if (inputRef.current) inputRef.current.indeterminate = mixed;
   }, [mixed]);
@@ -60,21 +60,21 @@ function MixedCheckbox({ label, checked, mixed, onChange }) {
   </label>;
 }
 
-/** @param {{type:string,format?:Record<string, any>,numberFormatMixed?:boolean,mixedFields?:string[],currencyFormatEnabled?:boolean,locale?:string,onChange?:(patch:Record<string, any>)=>Promise<boolean|void>|boolean|void}} props */
+
 export default function TableNumberFormatControls({ type, format = {}, numberFormatMixed = false,
-  mixedFields = [], currencyFormatEnabled = type === 'currency', onChange, locale = 'en-US' }) {
+  mixedFields = [], currencyFormatEnabled = type === 'currency', onChange, locale = 'en-US' }: {type:string,format?:Record<string, any>,numberFormatMixed?:boolean,mixedFields?:string[],currencyFormatEnabled?:boolean,locale?:string,onChange?:(patch:Record<string, any>)=>Promise<boolean|void>|boolean|void}) {
   const decimalsMixed = numberFormatMixed && mixedFields.includes('decimals');
   const [decimalDraft, setDecimalDraft] = useState(() => decimalsMixed || format.decimals == null ? '' : String(format.decimals));
   const [decimalDirty, setDecimalDirty] = useState(false);
   const [error, setError] = useState('');
   const decimalDirtyRef = useRef(false);
-  const decimalCommitRef = useRef(null);
+  const decimalCommitRef = useRef<any>(null);
   const decimalRevisionRef = useRef(0);
   const currencies = useMemo(() => getCurrencyOptions(format.currency), [format.currency]);
 
   if (!isTableNumericCellType(type)) return null;
 
-  const commitDecimals = async nextValue => {
+  const commitDecimals = async (nextValue: any) => {
     if (!decimalDirtyRef.current) return true;
     if (decimalCommitRef.current) return decimalCommitRef.current;
     const trimmed = String(nextValue ?? '').trim();
@@ -103,7 +103,7 @@ export default function TableNumberFormatControls({ type, format = {}, numberFor
     finally { if (decimalCommitRef.current === commit) decimalCommitRef.current = null; }
   };
 
-  const changeFormat = async patch => {
+  const changeFormat = async (patch: any) => {
     if (decimalDirtyRef.current && !(await commitDecimals(decimalDraft))) return false;
     const accepted = await onChange?.(patch);
     if (accepted === false) setError('This format could not be applied.');
@@ -150,10 +150,10 @@ export default function TableNumberFormatControls({ type, format = {}, numberFor
         }} />
     </label>
     <MixedCheckbox label="Thousands separator" checked={format.useGrouping !== false} mixed={mixed && mixedFields.includes('useGrouping')}
-      onChange={useGrouping => { void changeFormat({ useGrouping }); }} />
+      onChange={(useGrouping: any) => { void changeFormat({ useGrouping }); }} />
     {type === 'currency' && currencyFormatEnabled && <>
       <MixedCheckbox label="Accounting style" checked={format.accountingStyle === true} mixed={mixed && mixedFields.includes('accountingStyle')}
-        onChange={accountingStyle => { void changeFormat({ accountingStyle }); }} />
+        onChange={(accountingStyle: any) => { void changeFormat({ accountingStyle }); }} />
       <label className="flex flex-col gap-1 px-3 py-1.5 text-xs">
         <span>Currency</span>
         <select data-table-format-control="currency" aria-label="Currency" className="h-7 rounded border px-2 text-xs" value={mixedFields.includes('currency') ? '' : (format.currency || 'USD')}

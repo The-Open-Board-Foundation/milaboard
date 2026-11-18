@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 /** A local chooser. Selecting an entry only changes the canvas preview. */
-/** @param {{ open: boolean, templates?: readonly any[], categories?: readonly any[], selectedTemplateId?: string|null, onSelectTemplate?: (id: string|null) => void, keepExampleContent?: boolean, onKeepExampleContentChange?: (value: boolean) => void, onApply?: () => void, onClose?: () => void, applying?: boolean, disabled?: boolean, error?: string, customTemplatesLoading?: boolean, customTemplatesError?: string, customPreviewLoading?: boolean, customPreviewError?: string, onRetryCustomTemplates?: () => void, onRetryCustomPreview?: () => void }} props */
+
 export default function BoardTemplateChooser({
   open,
   templates = [],
@@ -21,7 +21,7 @@ export default function BoardTemplateChooser({
   customPreviewError = '',
   onRetryCustomTemplates,
   onRetryCustomPreview
-}) {
+}: { open: boolean, templates?: readonly any[], categories?: readonly any[], selectedTemplateId?: string|null, onSelectTemplate?: (id: string|null) => void, keepExampleContent?: boolean, onKeepExampleContentChange?: (value: boolean) => void, onApply?: () => void, onClose?: () => void, applying?: boolean, disabled?: boolean, error?: string, customTemplatesLoading?: boolean, customTemplatesError?: string, customPreviewLoading?: boolean, customPreviewError?: string, onRetryCustomTemplates?: () => void, onRetryCustomPreview?: () => void }) {
   const [showMore, setShowMore] = useState(false);
   const [activeCategory, setActiveCategory] = useState(null);
   const quickTemplates = useMemo(() => templates.filter(template => template.quick), [templates]);
@@ -129,7 +129,7 @@ export default function BoardTemplateChooser({
   );
 }
 
-function TemplateChoice({ template, selected, onSelect, disabled = false }) {
+function TemplateChoice({ template, selected, onSelect, disabled = false }: any) {
   return (
     <button
       type="button"

@@ -2,7 +2,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { config } from '../config';
 
-const resolvePublicFile = (filePath) => {
+const resolvePublicFile = (filePath: any) => {
   if (!existsSync(filePath)) return null;
   if (!statSync(filePath).isFile()) return null;
   const publicRoot = realpathSync(config.publicRoot);
@@ -15,20 +15,20 @@ const resolvePublicFile = (filePath) => {
   return resolvedPath;
 };
 
-const isReservedPath = (pathname) => {
+const isReservedPath = (pathname: any) => {
   const pathParts = pathname.split('/').filter(Boolean);
   const basename = pathParts.at(-1) || '';
-  return pathParts.some((part) => /^(?:src|@vite|@fs|node_modules)$/i.test(part))
-    || pathParts.some((part) => part.startsWith('.'))
+  return pathParts.some((part: any) => /^(?:src|@vite|@fs|node_modules)$/i.test(part))
+    || pathParts.some((part: any) => part.startsWith('.'))
     || /^(?:vite\.config|config|server|connection|validation)(?:\.[^/]*)?$/i.test(basename)
     || /(?:\.sqlite(?:[-.]|$)|\.sqlite-wal$|\.sqlite-shm$|\.db(?:[-.]|$)|\.db-wal$|\.db-shm$|\.sqlite3(?:[-.]|$)|\.map$|\.pem$|\.crt$|\.key$|\.bak$|\.backup$)/i.test(basename);
 };
 
-export const serveStatic = async (pathname, { sensitive = false } = {}) => {
+export const serveStatic = async (pathname: any, { sensitive = false }: any = {}) => {
   const requestedPath = pathname === '/' ? '/index.html' : pathname;
   const filePath = normalize(join(config.publicRoot, requestedPath));
   const relativePath = relative(config.publicRoot, filePath);
-  const headers = {
+  const headers: Record<string, any> = {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin',

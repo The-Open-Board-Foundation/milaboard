@@ -4,10 +4,10 @@ import { CARD_PICKUP_THRESHOLD } from '../canvas/interactions/constants';
 const CLICK_TIMEOUT_MS = 500;
 
 /** Route a completed nested-card click after board drag handling has seen it. */
-export function usePresentationClick({ enabled, onFocus, containerId }) {
+export function usePresentationClick({ enabled, onFocus, containerId }: any) {
   const optionsRef = useRef({ enabled, onFocus, containerId });
-  const pendingRef = useRef(null);
-  const cleanupRef = useRef(null);
+  const pendingRef = useRef<any>(null);
+  const cleanupRef = useRef<any>(null);
 
   useLayoutEffect(() => {
     optionsRef.current = { enabled, onFocus, containerId };
@@ -24,11 +24,11 @@ export function usePresentationClick({ enabled, onFocus, containerId }) {
   }, [clearPending, enabled]);
   useEffect(() => () => clearPending(), [clearPending]);
 
-  const begin = useCallback((event, cardId) => {
+  const begin = useCallback((event: any, cardId: any) => {
     clearPending();
     if (!optionsRef.current.enabled || event.button !== 0 || event.isPrimary === false || !cardId) return;
 
-    const pending = {
+    const pending: any = {
       cardId,
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -36,7 +36,7 @@ export function usePresentationClick({ enabled, onFocus, containerId }) {
       endX: event.clientX,
       endY: event.clientY,
       released: false,
-      timeout: null
+      timeout: null as any
     };
     pendingRef.current = pending;
 
@@ -49,21 +49,21 @@ export function usePresentationClick({ enabled, onFocus, containerId }) {
       if (pending.timeout !== null) window.clearTimeout(pending.timeout);
     };
     const cancelOnNextPointerDown = () => clearPending();
-    const cancelOnDrag = moveEvent => {
+    const cancelOnDrag = (moveEvent: any) => {
       if (moveEvent.pointerId !== pending.pointerId) return;
       if (Math.abs(moveEvent.clientX - pending.startX) + Math.abs(moveEvent.clientY - pending.startY) >= CARD_PICKUP_THRESHOLD) clearPending();
     };
-    const markReleased = upEvent => {
+    const markReleased = (upEvent: any) => {
       if (upEvent.pointerId !== pending.pointerId || pendingRef.current !== pending) return;
       pending.released = true;
       pending.endX = upEvent.clientX;
       pending.endY = upEvent.clientY;
       pending.timeout = window.setTimeout(clearPending, CLICK_TIMEOUT_MS);
     };
-    const cancelOnPointerCancel = cancelEvent => {
+    const cancelOnPointerCancel = (cancelEvent: any) => {
       if (cancelEvent.pointerId === pending.pointerId) clearPending();
     };
-    const routeClick = clickEvent => {
+    const routeClick = (clickEvent: any) => {
       if (pendingRef.current !== pending || !pending.released || clickEvent.detail < 1) return;
       if (Math.abs(clickEvent.clientX - pending.endX) > 3 || Math.abs(clickEvent.clientY - pending.endY) > 3) return;
       const hit = document.elementFromPoint(clickEvent.clientX, clickEvent.clientY);

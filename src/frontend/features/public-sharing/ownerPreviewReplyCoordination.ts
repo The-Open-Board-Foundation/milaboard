@@ -7,12 +7,12 @@ import {
   subscribeOwnerPreviewFeedbackCoordination
 } from './ownerPreviewFeedbackCoordination';
 
-const replyInput = input => ({ ...input, kind: 'reply' });
+const replyInput = (input: any) => ({ ...input, kind: 'reply' });
 
-export const prepareOwnerPreviewReplyWriter = input => prepareOwnerPreviewFeedbackWriter(replyInput(input));
-export const inspectOwnerPreviewReplySlot = input => inspectOwnerPreviewFeedbackSlot(replyInput(input));
-export const claimOwnerPreviewReplyWriter = input => claimOwnerPreviewFeedbackWriter(replyInput(input));
-export const persistOwnerPreviewReplySnapshot = (input, lease) =>
+export const prepareOwnerPreviewReplyWriter = (input: any) => prepareOwnerPreviewFeedbackWriter(replyInput(input));
+export const inspectOwnerPreviewReplySlot = (input: any) => inspectOwnerPreviewFeedbackSlot(replyInput(input));
+export const claimOwnerPreviewReplyWriter = (input: any) => claimOwnerPreviewFeedbackWriter(replyInput(input));
+export const persistOwnerPreviewReplySnapshot = (input: any, lease: any) =>
   persistOwnerPreviewFeedbackSnapshot(replyInput(input), lease);
-export const isOwnerPreviewReplyLeaseCurrent = lease => isOwnerPreviewFeedbackLeaseCurrent(lease);
-export const subscribeOwnerPreviewReplyCoordination = listener => subscribeOwnerPreviewFeedbackCoordination(listener);
+export const isOwnerPreviewReplyLeaseCurrent = (lease: any) => isOwnerPreviewFeedbackLeaseCurrent(lease);
+export const subscribeOwnerPreviewReplyCoordination = (listener: any) => subscribeOwnerPreviewFeedbackCoordination(listener);

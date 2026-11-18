@@ -13,7 +13,7 @@ if (!dbPath || !existsSync(dbPath) || !email) {
   process.exit(2);
 }
 
-const readSecret = async (label) => {
+const readSecret = async (label: any) => {
   process.stdout.write(label);
   const stdin = process.stdin;
   if (!stdin.isTTY) throw new Error('Password input requires a TTY.');
@@ -21,7 +21,7 @@ const readSecret = async (label) => {
   stdin.resume();
   let value = '';
   return new Promise((resolve, reject) => {
-    const onData = (chunk) => {
+    const onData = (chunk: any) => {
       for (const code of chunk.toString()) {
         if (code === '\u0003') { stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData); reject(new Error('Cancelled.')); return; }
         if (code === '\r' || code === '\n') {
@@ -38,12 +38,12 @@ const readSecret = async (label) => {
   });
 };
 
-let database = null;
+let database: any = null;
 try {
   database = new Database(dbPath, { strict: true, create: false });
   validateCurrentDatabase(database);
 
-  const password = await readSecret('New password: ');
+  const password: any = await readSecret('New password: ');
   const confirm = await readSecret('Confirm password: ');
   if (password.length < 12 || password.length > 128) throw new Error('Password must be 12 to 128 characters.');
   if (password !== confirm) throw new Error('Passwords do not match.');
@@ -61,7 +61,7 @@ try {
   database.close();
   database = null;
   console.log('Password reset complete.');
-} catch (error) {
+} catch (error: any) {
   database?.close();
   console.error(error.message || 'Password reset failed.');
   process.exit(1);

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 /** Keep the active board mounted until its current inline edit has finished. */
-export function useEditorNavigationGuard({ finishActiveEditor, getScope, getFinishScope, onBlocked }) {
+export function useEditorNavigationGuard({ finishActiveEditor, getScope, getFinishScope, onBlocked }: any) {
   const requestRef = useRef(0);
 
   useEffect(() => () => { requestRef.current += 1; }, []);
 
-  const isCurrent = useCallback((ticket) => Boolean(ticket
+  const isCurrent = useCallback((ticket: any) => Boolean(ticket
     && ticket.requestId === requestRef.current
     && ticket.scope === getScope()), [getScope]);
 
@@ -20,7 +20,7 @@ export function useEditorNavigationGuard({ finishActiveEditor, getScope, getFini
         return null;
       }
       return ticket;
-    } catch (error) {
+    } catch (error: any) {
       if (isCurrent(ticket)) onBlocked?.(error?.message || 'The current edit could not be saved. Your draft is still open.');
       return null;
     }

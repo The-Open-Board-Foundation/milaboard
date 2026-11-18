@@ -148,7 +148,7 @@ const DocumentEditor = lazy(() => import('./features/documents/DocumentEditor'))
 const BoardTemplateChooser = lazy(() => import('./features/templates/BoardTemplateChooser'));
 const SyncDuplicatePrompt = lazy(() => import('./features/notes/SyncDuplicatePrompt'));
 
-const updateItemDataInList = (items, id, newData) => {
+const updateItemDataInList = (items: any, id: any, newData: any) => {
   if (!Array.isArray(items)) return items;
   let changed = false;
   const nextItems = items.map(item => {
@@ -162,104 +162,104 @@ const updateItemDataInList = (items, id, newData) => {
 };
 
 const COLOR_SWATCH_DRAG_MIME = 'application/x-milaboard-color-swatch+json';
-const colorTargetsKey = targets => targets.map(target => `${target.type}:${target.type === 'nested' ? target.columnId : ''}:${target.itemId}`).join('|');
-const getSelectedColorTargets = (items, selectedIds, nestedSelection) => {
+const colorTargetsKey = (targets: any) => targets.map((target: any) => `${target.type}:${target.type === 'nested' ? target.columnId : ''}:${target.itemId}`).join('|');
+const getSelectedColorTargets = (items: any, selectedIds: any, nestedSelection: any) => {
   if (nestedSelection) {
-    const column = items.find(item => item.id === nestedSelection.columnId && item.type === 'column');
+    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
     const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
-      .find(entry => entry?.id === nestedSelection.cardId && entry.type === 'color');
+      .find((entry: any) => entry?.id === nestedSelection.cardId && entry.type === 'color');
     return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
   }
   if (selectedIds.length === 0) return [];
-  const selectedItems = selectedIds.map(id => items.find(entry => entry.id === id));
-  if (selectedItems.some(item => item?.type !== 'color')) return [];
-  return selectedItems.filter(Boolean).map(item => ({ type: 'top-level', itemId: item.id }));
+  const selectedItems = selectedIds.map((id: any) => items.find((entry: any) => entry.id === id));
+  if (selectedItems.some((item: any) => item?.type !== 'color')) return [];
+  return selectedItems.filter(Boolean).map((item: any) => ({ type: 'top-level', itemId: item.id }));
 };
-const getSelectedLinkTargets = (items, selectedIds, nestedSelection) => {
+const getSelectedLinkTargets = (items: any, selectedIds: any, nestedSelection: any) => {
   if (nestedSelection) {
-    const column = items.find(item => item.id === nestedSelection.columnId && item.type === 'column');
+    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
     const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
-      .find(entry => entry?.id === nestedSelection.cardId && entry.type === 'link');
+      .find((entry: any) => entry?.id === nestedSelection.cardId && entry.type === 'link');
     return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
   }
   if (selectedIds.length === 0) return [];
-  const selectedItems = selectedIds.map(id => items.find(entry => entry.id === id));
-  if (selectedItems.some(item => item?.type !== 'link')) return [];
-  return selectedItems.filter(Boolean).map(item => ({ type: 'top-level', itemId: item.id }));
+  const selectedItems = selectedIds.map((id: any) => items.find((entry: any) => entry.id === id));
+  if (selectedItems.some((item: any) => item?.type !== 'link')) return [];
+  return selectedItems.filter(Boolean).map((item: any) => ({ type: 'top-level', itemId: item.id }));
 };
-const getSelectedLabelTargets = (items, selectedIds, nestedSelection, activePresentation = null) => {
-  const canLabel = item => isLabelableItemType(item)
+const getSelectedLabelTargets = (items: any, selectedIds: any, nestedSelection: any, activePresentation: any = null) => {
+  const canLabel = (item: any) => isLabelableItemType(item)
     && (item.type !== 'document' || isDocumentDetailView(item.data));
   if (nestedSelection) {
-    const column = items.find(item => item.id === nestedSelection.columnId && item.type === 'column');
+    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
     const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
-      .find(entry => entry?.id === nestedSelection.cardId && canLabel(entry));
+      .find((entry: any) => entry?.id === nestedSelection.cardId && canLabel(entry));
     return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
   }
   if (selectedIds.length === 0 && activePresentation) {
     if (activePresentation.containerId) {
-      const column = items.find(item => item.id === activePresentation.containerId && item.type === 'column');
-      const card = column?.data?.cards?.find(entry => entry?.id === activePresentation.itemId
+      const column = items.find((item: any) => item.id === activePresentation.containerId && item.type === 'column');
+      const card = column?.data?.cards?.find((entry: any) => entry?.id === activePresentation.itemId
         && entry.type === activePresentation.type && canLabel(entry));
       return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
     }
-    const item = items.find(entry => entry.id === activePresentation.itemId
+    const item = items.find((entry: any) => entry.id === activePresentation.itemId
       && entry.type === activePresentation.type && canLabel(entry));
     return item ? [{ type: 'top-level', itemId: item.id }] : [];
   }
   if (selectedIds.length === 0) return [];
-  const selectedItems = selectedIds.map(id => items.find(entry => entry.id === id));
-  if (selectedItems.some(item => !canLabel(item))) return [];
-  return selectedItems.filter(Boolean).map(item => ({ type: 'top-level', itemId: item.id }));
+  const selectedItems = selectedIds.map((id: any) => items.find((entry: any) => entry.id === id));
+  if (selectedItems.some((item: any) => !canLabel(item))) return [];
+  return selectedItems.filter(Boolean).map((item: any) => ({ type: 'top-level', itemId: item.id }));
 };
-const getActiveItemPresentation = (actions, boardIdentity) => {
+const getActiveItemPresentation = (actions: any, boardIdentity: any) => {
   const key = actions?.getActiveItemPresentationKey?.();
   if (!key || !itemPresentationKeyMatchesScope(key, boardIdentity)) return null;
   const presentation = actions.getItemPresentation?.(key);
   return presentation ? { ...presentation, registryKey: key } : null;
 };
-const getCurrentSelectedLabelTargets = current => getSelectedLabelTargets(current?.allItems,
+const getCurrentSelectedLabelTargets = (current: any) => getSelectedLabelTargets(current?.allItems,
   current?.selectedItemIds, current?.nestedSelection,
   getActiveItemPresentation(current?.itemPresentationActions, current?.boardIdentity));
-const getLinkTargetData = (items, target) => !target ? null : target.type === 'nested'
-  ? items.find(item => item.id === target.columnId && item.type === 'column')?.data?.cards?.find(card => card?.id === target.itemId && card.type === 'link')?.data
-  : items.find(item => item.id === target.itemId && item.type === 'link')?.data;
-const getLabelTargetData = (items, target) => !target ? null : target.type === 'nested'
-  ? items.find(item => item.id === target.columnId && item.type === 'column')?.data?.cards?.find(card => card?.id === target.itemId && isLabelableItemType(card))?.data
-  : items.find(item => item.id === target.itemId && isLabelableItemType(item))?.data;
-const isSelectedCommentHost = item => supportsAttachedComments(item)
+const getLinkTargetData = (items: any, target: any) => !target ? null : target.type === 'nested'
+  ? items.find((item: any) => item.id === target.columnId && item.type === 'column')?.data?.cards?.find((card: any) => card?.id === target.itemId && card.type === 'link')?.data
+  : items.find((item: any) => item.id === target.itemId && item.type === 'link')?.data;
+const getLabelTargetData = (items: any, target: any) => !target ? null : target.type === 'nested'
+  ? items.find((item: any) => item.id === target.columnId && item.type === 'column')?.data?.cards?.find((card: any) => card?.id === target.itemId && isLabelableItemType(card))?.data
+  : items.find((item: any) => item.id === target.itemId && isLabelableItemType(item))?.data;
+const isSelectedCommentHost = (item: any) => supportsAttachedComments(item)
   && (item.type === 'link' || item.type === 'note' || item.type === 'file' || item.type === 'table' || item.type === 'color' || item.type === 'draw'
     || (item.type === 'document' && isDocumentDetailView(item.data)));
-const getSelectedCommentTargets = (items, selectedIds, nestedSelection) => {
+const getSelectedCommentTargets = (items: any, selectedIds: any, nestedSelection: any) => {
   if (nestedSelection) {
-    const column = items.find(item => item.id === nestedSelection.columnId && item.type === 'column');
+    const column = items.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
     const card = (Array.isArray(column?.data?.cards) ? column.data.cards : [])
-      .find(entry => entry?.id === nestedSelection.cardId && isSelectedCommentHost(entry));
+      .find((entry: any) => entry?.id === nestedSelection.cardId && isSelectedCommentHost(entry));
     return card ? [{ type: 'nested', columnId: column.id, itemId: card.id }] : [];
   }
   if (selectedIds.length !== 1) return [];
-  const item = items.find(entry => entry.id === selectedIds[0] && isSelectedCommentHost(entry));
+  const item = items.find((entry: any) => entry.id === selectedIds[0] && isSelectedCommentHost(entry));
   return item ? [{ type: 'top-level', itemId: item.id }] : [];
 };
-const getCommentTargetData = (items, target) => {
+const getCommentTargetData = (items: any, target: any) => {
   const item = target?.type === 'nested'
-    ? items.find(entry => entry.id === target.columnId && entry.type === 'column')?.data?.cards?.find(card => card?.id === target.itemId)
-    : items.find(entry => entry.id === target?.itemId);
+    ? items.find((entry: any) => entry.id === target.columnId && entry.type === 'column')?.data?.cards?.find((card: any) => card?.id === target.itemId)
+    : items.find((entry: any) => entry.id === target?.itemId);
   return isSelectedCommentHost(item) ? item.data : null;
 };
-const findAttachedThread = (items, target) => {
+const findAttachedThread = (items: any, target: any) => {
   if (!target?.rootItemId || !target?.hostItemId || !target?.threadId) return null;
-  const root = items.find(item => item?.id === target.rootItemId);
+  const root = items.find((item: any) => item?.id === target.rootItemId);
   const host = target.cardId
-    ? root?.type === 'column' ? root.data?.cards?.find(card => card?.id === target.cardId) : null
+    ? root?.type === 'column' ? root.data?.cards?.find((card: any) => card?.id === target.cardId) : null
     : root?.id === target.hostItemId ? root : null;
   if (!host || host.id !== target.hostItemId || !supportsAttachedComments(host)) return null;
-  return host.data?.attachedComments?.find(thread => thread?.type === 'comment'
+  return host.data?.attachedComments?.find((thread: any) => thread?.type === 'comment'
     && thread.id === target.threadId && (thread.taskId || null) === (target.taskId || null)) || null;
 };
-const getLinkTargetWidthGU = (items, target, data, interfaceScale = 1) => {
+const getLinkTargetWidthGU = (items: any, target: any, data: any, interfaceScale = 1) => {
   if (target?.type === 'nested') {
-    const column = items.find(item => item.id === target.columnId && item.type === 'column');
+    const column = items.find((item: any) => item.id === target.columnId && item.type === 'column');
     const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
     const width = getSavedItemDimensions(column || { type: 'column', data: {} }, 120, scale).width;
     return (width * scale + 2) / (10 * scale);
@@ -269,25 +269,25 @@ const getLinkTargetWidthGU = (items, target, data, interfaceScale = 1) => {
   const width = getSavedItemDimensions({ type: 'link', data: data || {} }, 120, scale).width;
   return (width * scale + 2) / (10 * scale);
 };
-const isLinkCaptionAvailable = (data, widthGU) => {
+const isLinkCaptionAvailable = (data: any, widthGU: any) => {
   return isLinkDetailsVisible(data, widthGU);
 };
-const isLinkDetailsVisible = (data, widthGU) => {
+const isLinkDetailsVisible = (data: any, widthGU: any) => {
   return !shouldShowLinkMediaOnly(data, widthGU);
 };
-const isLinkCaptionVisible = data => data?.showCaption === true
+const isLinkCaptionVisible = (data: any) => data?.showCaption === true
   || (data?.showCaption !== false && Boolean(getLinkCaptionText(data)));
-const canToggleRichLinkInfo = (items, target, interfaceScale) => {
+const canToggleRichLinkInfo = (items: any, target: any, interfaceScale: any) => {
   const data = getLinkTargetData(items, target);
   return isLinkMediaVisible(data)
     && getLinkTargetWidthGU(items, target, data, interfaceScale) >= 12;
 };
-const makeColorPickerScopeKey = (actor, boardKey, loaded, readOnly, selectionKey) =>
+const makeColorPickerScopeKey = (actor: any, boardKey: any, loaded: any, readOnly: any, selectionKey: any) =>
   `${actor || ''}\u0000${boardKey}\u0000${loaded ? 'loaded' : 'loading'}\u0000${readOnly ? 'readonly' : 'writable'}\u0000${selectionKey}`;
-const getColorTargetData = (items, target) => !target ? null : target.type === 'nested'
-  ? items.find(item => item.id === target.columnId && item.type === 'column')?.data?.cards?.find(card => card?.id === target.itemId && card.type === 'color')?.data
-  : items.find(item => item.id === target.itemId && item.type === 'color')?.data;
-const readColorSwatchDragData = (event, session) => {
+const getColorTargetData = (items: any, target: any) => !target ? null : target.type === 'nested'
+  ? items.find((item: any) => item.id === target.columnId && item.type === 'column')?.data?.cards?.find((card: any) => card?.id === target.itemId && card.type === 'color')?.data
+  : items.find((item: any) => item.id === target.itemId && item.type === 'color')?.data;
+const readColorSwatchDragData = (event: any, session: any) => {
   try {
     const serialized = event?.dataTransfer?.getData?.(COLOR_SWATCH_DRAG_MIME);
     const data = serialized ? JSON.parse(serialized) : session?.type === 'color' ? session.creationData : null;
@@ -297,34 +297,34 @@ const readColorSwatchDragData = (event, session) => {
   }
 };
 
-const findWorkspaceItem = (items, id) => {
+const findWorkspaceItem = (items: any, id: any) => {
   for (const item of items || []) {
     if (item?.id === id) return item;
     if (item?.type === 'column') {
-      const nested = item.data?.cards?.find((card) => card?.id === id);
+      const nested = item.data?.cards?.find((card: any) => card?.id === id);
       if (nested) return nested;
     }
   }
   return null;
 };
 
-const captureDropSourceScope = state => ({
+const captureDropSourceScope = (state: any) => ({
   actorIdentity: state?.actorIdentity,
   boardKey: state?.boardKey,
   stableBoardId: state?.stableBoardId
 });
 
-const isDropSourceScopeCurrent = (state, scope) => Boolean(state
+const isDropSourceScopeCurrent = (state: any, scope: any) => Boolean(state
   && state.actorIdentity === scope.actorIdentity
   && state.boardKey === scope.boardKey
   && state.stableBoardId === scope.stableBoardId
   && state.boardLoaded && state.loadedBoardKey === state.boardKey
   && !state.isReadOnly);
 
-function WorkspaceContent({ authState, setAuthState, logout, authError }) {
-  const editorDraftRecovery = useEditorDraftRecovery();
-  const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor } = useNoteEditing();
-  const itemPresentationActions = useItemPresentationActions();
+function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
+  const editorDraftRecovery: any = useEditorDraftRecovery();
+  const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor }: any = useNoteEditing();
+  const itemPresentationActions: any = useItemPresentationActions();
   const linkCaptionEdit = useLinkCaptionEdit();
   const itemPresentationRevision = useItemPresentationRevision();
   const [attachmentLimitState, setAttachmentLimitState] = useState({ actorKey: null, value: null });
@@ -352,19 +352,19 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const canvasSettings = settings.canvas;
   const presentationSettings = settings.presentation;
   const themeMode = settings.themeMode;
-  const saveUserSettings = useCallback((user) => saveSettings(current => ({
+  const saveUserSettings = useCallback((user: any) => saveSettings((current: any) => ({
     ...current,
     user: typeof user === 'function' ? user(current.user) : user
   })), [saveSettings]);
-  const setPreferredColorDisplay = useCallback((preferredColorDisplay) => saveUserSettings(current => ({
+  const setPreferredColorDisplay = useCallback((preferredColorDisplay: any) => saveUserSettings((current: any) => ({
     ...current,
     preferredColorDisplay
   })), [saveUserSettings]);
-  const saveCanvasSettings = useCallback((canvas) => saveSettings(current => ({
+  const saveCanvasSettings = useCallback((canvas: any) => saveSettings((current: any) => ({
     ...current,
     canvas: typeof canvas === 'function' ? canvas(current.canvas) : canvas
   })), [saveSettings]);
-  const setThemeMode = useCallback((nextThemeMode) => saveSettings(current => ({
+  const setThemeMode = useCallback((nextThemeMode: any) => saveSettings((current: any) => ({
     ...current,
     themeMode: typeof nextThemeMode === 'function' ? nextThemeMode(current.themeMode) : nextThemeMode
   })), [saveSettings]);
@@ -372,7 +372,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   useHeadingAppearance(userSettings.stylizedHeadings);
   const interfaceScale = useInterfaceSize(userSettings.interfaceSize);
   const toggleTheme = useCallback(() => setThemeMode(theme === 'dark' ? 'light' : 'dark'), [setThemeMode, theme]);
-  const changeInterfaceSize = useCallback((direction) => saveUserSettings(current => ({
+  const changeInterfaceSize = useCallback((direction: any) => saveUserSettings((current: any) => ({
     ...current,
     interfaceSize: nextInterfaceSize(current.interfaceSize, direction)
   })), [saveUserSettings]);
@@ -406,7 +406,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const updatePresentationSetting = presentation.updateOption;
   const stopPresentationHook = presentation.stop;
   const [sharingModalMode, setSharingModalMode] = useState('shared');
-  const [trashOpenIdentity, setTrashOpenIdentity] = useState(null);
+  const [trashOpenIdentity, setTrashOpenIdentity] = useState<any>(null);
   const [sharedBoardMode, setSharedBoardMode] = useState(() => Boolean(getSharedBoardIdFromPath() || getInvitationFromPath()));
   const [currentBoardId, setCurrentBoardId] = useState(() => getBoardIdFromPath());
   const [boardDataEnabled, setBoardDataEnabled] = useState(() => !isFilePreviewPath());
@@ -420,39 +420,39 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const accountName = authState && [authState.firstName, authState.lastName]
     .filter(Boolean)
     .join(' ');
-  const updateAccount = useCallback(async (changes) => {
+  const updateAccount = useCallback(async (changes: any) => {
     const profile = await api.put('/api/account/profile', changes);
-    setAuthState((current) => ({ ...current, ...profile }));
+    setAuthState((current: any) => ({ ...current, ...profile }));
     return profile;
   }, [setAuthState]);
-  const deleteAccount = useCallback(async ({ email, currentPassword }) => {
+  const deleteAccount = useCallback(async ({ email, currentPassword }: any) => {
     await api.delete('/api/account', { email, currentPassword });
     // Reloading discards all in-memory board/settings state after the server
     // has removed the account and cleared its session cookie.
     window.location.href = '/';
   }, []);
 
-  const adapt = useCallback((c) => getDrawingColor(c, theme), [theme]);
+  const adapt = useCallback((c: any) => getDrawingColor(c, theme), [theme]);
 
   const geometryDimensionsRef = useRef(getSavedItemDimensions);
-  const resolveCurrentDimensions = useCallback((item, fallback) => geometryDimensionsRef.current(item, fallback), []);
+  const resolveCurrentDimensions = useCallback((item: any, fallback: any) => geometryDimensionsRef.current(item, fallback), []);
   const { boardRef, transform, setTransform, viewMode, viewportSize, resetViewport, centerOnItem, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
 
   const [isDraggingOverTrash, setIsDraggingOverTrash] = useState(false);
   const [isDraggingOverUnsorted, setIsDraggingOverUnsorted] = useState(false);
   const [unsortedItemDropPreview, setUnsortedItemDropPreview] = useState(null);
-  const [toolbarDragState, setToolbarDragState] = useState(null);
-  const toolbarDragStateRef = useRef(toolbarDragState);
-  const colorPaletteCycleRef = useRef({ boardKey: null, index: 0 });
-  const toolbarDwellCancelRef = useRef(null);
-  const toolbarDwellScheduleRef = useRef(null);
-  const setToolbarDragSession = useCallback((next) => {
+  const [toolbarDragState, setToolbarDragState] = useState<any>(null);
+  const toolbarDragStateRef = useRef<any>(toolbarDragState);
+  const colorPaletteCycleRef = useRef<any>({ boardKey: null, index: 0 });
+  const toolbarDwellCancelRef = useRef<any>(null);
+  const toolbarDwellScheduleRef = useRef<any>(null);
+  const setToolbarDragSession = useCallback((next: any) => {
     const resolved = typeof next === 'function' ? next(toolbarDragStateRef.current) : next;
     toolbarDragStateRef.current = resolved;
     setToolbarDragState(resolved);
   }, []);
   const clearToolbarDrag = useCallback(() => {
-    const session = toolbarDragStateRef.current;
+    const session: any = toolbarDragStateRef.current;
     if (session?.type === 'color' && session.colorCycleAdvanced !== true) {
       const cycle = colorPaletteCycleRef.current;
       if (cycle.boardKey === session.colorCycleKey) colorPaletteCycleRef.current = { ...cycle, index: cycle.index + 1 };
@@ -463,32 +463,32 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, []);
   const [dropTargetColumnId, setDropTargetColumnId] = useState(null);
   const [dropTargetBoardItemId, setDropTargetBoardItemId] = useState(null);
-  const boardDropHoverRef = useRef({ request: 0, itemId: null, containerId: null, targetId: null, token: null });
+  const boardDropHoverRef = useRef<any>({ request: 0, itemId: null, containerId: null, targetId: null, token: null });
   const [draggedIds, setDraggedIds] = useState(null);
-  const [dragVisualInput, setDragVisualInput] = useState(null);
+  const [dragVisualInput, setDragVisualInput] = useState<any>(null);
   const clearDraggedIds = useCallback(() => {
     setDraggedIds(null);
     setDragVisualInput(null);
   }, []);
 
   // Selection & Interaction States
-  const [selectedItemIds, setSelectedItemIds] = useState([]);
-  const [nestedSelection, setNestedSelection] = useState(null); // { columnId, cardId }
-  const [attachedThreadSelection, setAttachedThreadSelection] = useState(null);
-  const [pendingTaskNotification, setPendingTaskNotification] = useState(null);
+  const [selectedItemIds, setSelectedItemIds] = useState<any>([]);
+  const [nestedSelection, setNestedSelection] = useState<any>(null); // { columnId, cardId }
+  const [attachedThreadSelection, setAttachedThreadSelection] = useState<any>(null);
+  const [pendingTaskNotification, setPendingTaskNotification] = useState<any>(null);
   const [pendingMentionNotification, setPendingMentionNotification] = useState(null);
   const taskNotificationNavigationRef = useRef(0);
   const handledTaskNotificationRef = useRef(0);
   const mentionNotificationNavigationRef = useRef(0);
   const handledMentionNotificationRef = useRef(0);
-  const [presentationFocusTarget, setPresentationFocusTarget] = useState(null);
+  const [presentationFocusTarget, setPresentationFocusTarget] = useState<any>(null);
   const workspaceMountedRef = useRef(true);
   useEffect(() => {
     workspaceMountedRef.current = true;
     return () => { workspaceMountedRef.current = false; presentationFocusIntentRef.current += 1; };
   }, []);
   const [selectionBox, setSelectionBox] = useState(null); // Marquee Box
-  const [editingItemId, setEditingItemId] = useState(null);
+  const [editingItemId, setEditingItemId] = useState<any>(null);
 
   // Drawing Tool State
   const drawingScopeKey = `${authState?.userId || authState?.homeBoardId || authState?.email || ''}\u0000${sharedBoardMode ? 'shared' : 'owner'}\u0000${currentBoardId}`;
@@ -508,21 +508,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const changeDrawingBrush = useDrawingSelectionSettings({ mode: drawingMode, setMode: setDrawingMode, brushSettings, setBrushSettings, inkEffect: userSettings.inkEffect === true });
 
   const [cursorMode, setCursorMode] = useState('auto'); // auto, grabbing, nwse-resize, crosshair
-  /** @type {[Record<string, any>, import('react').Dispatch<import('react').SetStateAction<Record<string, any>>>]} */
-  const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0, itemId: null, columnId: null });
+  const [contextMenu, setContextMenu] = useState<any>({ visible: false, x: 0, y: 0, itemId: null, columnId: null });
   const [isMoreToolbarOpen, setIsMoreToolbarOpen] = useState(false);
   const [isMoreToolbarDragging, setIsMoreToolbarDragging] = useState(false);
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isQuickNotesOpen, setIsQuickNotesOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [searchLaunch, setSearchLaunch] = useState(null);
+  const [searchLaunch, setSearchLaunch] = useState<any>(null);
   const searchLabelFilterClearedRef = useRef(false);
   const [isKeyboardShortcutsOpen, setIsKeyboardShortcutsOpen] = useState(false);
-  const searchTriggerRef = useRef(null);
-  const notificationTriggerRef = useRef(null);
-  const quickNotesTriggerRef = useRef(null);
-  const accountTriggerRef = useRef(null);
+  const searchTriggerRef = useRef<any>(null);
+  const notificationTriggerRef = useRef<any>(null);
+  const quickNotesTriggerRef = useRef<any>(null);
+  const accountTriggerRef = useRef<any>(null);
   const quickNotesOpenRef = useRef(false);
   const notificationActorKey = authState && authState !== false
     ? (authState.userId || authState.homeBoardId || authState.email || authState.username || null)
@@ -534,15 +533,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const quickNotesStateRef = useRef(quickNotes);
   useLayoutEffect(() => { quickNotesOpenRef.current = isQuickNotesOpen; }, [isQuickNotesOpen]);
   useLayoutEffect(() => { quickNotesStateRef.current = quickNotes; }, [quickNotes]);
-  const closeNotifications = useCallback(({ restoreFocus = false } = {}) => {
+  const closeNotifications = useCallback(({ restoreFocus = false }: any = {}) => {
     setIsNotificationsOpen(false);
     if (restoreFocus) requestAnimationFrame(() => notificationTriggerRef.current?.focus({ preventScroll: true }));
   }, []);
-  const closeQuickNotes = useCallback(({ restoreFocus = false } = {}) => {
+  const closeQuickNotes = useCallback(({ restoreFocus = false }: any = {}) => {
     setIsQuickNotesOpen(false);
     if (restoreFocus) requestAnimationFrame(() => quickNotesTriggerRef.current?.focus({ preventScroll: true }));
   }, []);
-  const closeAccountMenu = useCallback(({ restoreFocus = false } = {}) => {
+  const closeAccountMenu = useCallback(({ restoreFocus = false }: any = {}) => {
     setIsAccountMenuOpen(false);
     if (restoreFocus) requestAnimationFrame(() => accountTriggerRef.current?.focus({ preventScroll: true }));
   }, []);
@@ -556,32 +555,32 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     setIsAccountMenuOpen(false);
     setIsNotificationsOpen(previous => !previous);
   }, []);
-  const [itemActionNotice, setItemActionNotice] = useState(/** @type {string | {message: string, url: string}} */ (''));
+  const [itemActionNotice, setItemActionNotice] = useState<any>(('' as string | {message: string, url: string}));
 
   // Settings States
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => Boolean(getSettingsTabFromPath()));
-  const [boardBackgroundDraft, setBoardBackgroundDraft] = useState(null);
+  const [boardBackgroundDraft, setBoardBackgroundDraft] = useState<any>(null);
   const [settingsTab, setSettingsTab] = useState(() => getSettingsTabFromPath() || 'account');
   const closeContextMenu = useCallback(() => setContextMenu({ visible: false, x: 0, y: 0, itemId: null, columnId: null }), []);
 
   // Refs
   const dragState = useRef(null); // active pointer interaction (also read by autosave)
   const clipboardRef = useRef(null);
-  const uploadFilesRef = useRef(null);
+  const uploadFilesRef = useRef<any>(null);
   const liveStrokeRef = useRef(null);
   const liveLinkRef = useRef(null);
   const livePointsRef = useRef([]);
-  const stateRef = useRef(null);
-  const backgroundQueueRef = useRef(null);
+  const stateRef = useRef<any>(null);
+  const backgroundQueueRef = useRef<any>(null);
   const boardReferenceToolbarDrop = useBoardReferenceToolbarDrop({
     stateRef,
     operationCoordinator,
     onNotice: setItemActionNotice
   });
   const keyboardStateRef = useRef(null);
-  const filePreviewNavigationRef = useRef(null);
+  const filePreviewNavigationRef = useRef<any>(null);
   const popStateRequestRef = useRef(0);
-  const pendingHistoryRollbackRef = useRef(null);
+  const pendingHistoryRollbackRef = useRef<any>(null);
   const workspaceHistoryInitializedRef = useRef(false);
   if (!workspaceHistoryInitializedRef.current) {
     initializeWorkspaceHistoryEntry();
@@ -594,15 +593,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     marker: getWorkspaceHistoryMarker()
   });
   const navigationScope = useCallback(() => {
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     return `${current?.actorIdentity || ''}\u0000${current?.boardKey || ''}`;
   }, []);
   const navigationEditorScope = useCallback(() => {
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (!current?.stableBoardId) return null;
     return current.namespace === 'shared' ? `shared:${current.stableBoardId}` : current.stableBoardId;
   }, []);
-  const reportNavigationBlocked = useCallback((message) => setRefreshMessage(message), []);
+  const reportNavigationBlocked = useCallback((message: any) => setRefreshMessage(message), []);
   const clearNavigationMessage = useCallback(() => setRefreshMessage(''), []);
   const editorNavigation = useEditorNavigationGuard({
     finishActiveEditor,
@@ -643,7 +642,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     liveDrawingReady,
     liveDrawingErrorRevision,
     sendLiveDrawing
-  } = useBoardData({
+  }: any = useBoardData({
     boardId: currentBoardId,
     enabled: boardDataEnabled && (!isFilePreviewPath() || fileRouteActorKey === attachmentActorKey),
     authState,
@@ -672,7 +671,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   });
   const serverReadOnly = !boardCanEdit || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.recoveryUnavailable;
   const isReadOnly = serverReadOnly || operationCoordinator.contentLocked || (presentationActive && presentationSettings.preventEditing === true);
-  const setAllItems = useCallback((updater) => isReadOnly ? false : rawSetItems(updater), [rawSetItems, isReadOnly]);
+  const setAllItems = useCallback((updater: any) => isReadOnly ? false : rawSetItems(updater), [rawSetItems, isReadOnly]);
   const { canvasItems: items, unsortedItems, setCanvasItems: setItems } = useBoardSections({
     items: allItems,
     setItems: setAllItems
@@ -693,15 +692,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     boardDropHoverRef.current = { request: boardDropHoverRef.current.request + 1, itemId: null, containerId: null, targetId: null, token: null };
     setDropTargetBoardItemId(null);
   }, []);
-  const updateBoardDropHover = useCallback((itemId, rawType, token, containerId = null, isCanvasTarget = false) => {
-    const source = stateRef.current;
+  const updateBoardDropHover = useCallback((itemId: any, rawType: any, token: any, containerId: any = null, isCanvasTarget = false) => {
+    const source: any = stateRef.current;
     const reference = findWorkspaceItem(source?.allItems, itemId);
     const targetId = getBoardReferenceId(reference);
     if (!source || !reference || !targetId || !isSupportedUnsortedToolbarDrop(rawType)
         || source.stableBoardId === targetId) {
       clearBoardDropHover();
-      const isCurrentNestedCard = containerId && source?.allItems?.some(item => item?.id === containerId
-        && item.type === 'column' && item.data?.cards?.some(card => card?.id === itemId));
+      const isCurrentNestedCard = containerId && source?.allItems?.some((item: any) => item?.id === containerId
+        && item.type === 'column' && item.data?.cards?.some((card: any) => card?.id === itemId));
       const writableSource = source?.boardLoaded && source.loadedBoardKey === source.boardKey
         && ['owner', 'editor'].includes(source.accessRole) && !source.isReadOnly && !source.boardTrashed;
       if (isCanvasTarget && writableSource && isSupportedUnsortedToolbarDrop(rawType) && isCurrentNestedCard) {
@@ -723,8 +722,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       if (current.request !== request || current.itemId !== itemId || current.containerId !== containerId
           || current.targetId !== targetId || current.token !== token) return;
       setDropTargetBoardItemId(allowed ? itemId : null);
-      const isCurrentNestedCard = containerId && stateRef.current?.allItems?.some(item => item?.id === containerId
-        && item.type === 'column' && item.data?.cards?.some(card => card?.id === itemId));
+      const isCurrentNestedCard = containerId && stateRef.current?.allItems?.some((item: any) => item?.id === containerId
+        && item.type === 'column' && item.data?.cards?.some((card: any) => card?.id === itemId));
       setDropTargetColumnId(!allowed && isCanvasTarget && isCurrentNestedCard ? containerId : null);
     });
   }, [boardReferenceToolbarDrop, clearBoardDropHover, stateRef]);
@@ -735,7 +734,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const changed = previous.boardKey !== coordinatorBoardKey || previous.actorIdentity !== toolbarActorIdentity
       || previous.authUserId !== toolbarAuthUserId;
     if (changed) {
-      const session = toolbarDragStateRef.current;
+      const session: any = toolbarDragStateRef.current;
       const authorizedTransition = previous.actorIdentity === toolbarActorIdentity
         && previous.authUserId === toolbarAuthUserId
         && session?.actorIdentity === toolbarActorIdentity
@@ -762,7 +761,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       clearBoardDropHover();
       boardReferenceToolbarDrop.clearPermissionCache();
     };
-    const clearOnEscape = event => {
+    const clearOnEscape = (event: any) => {
       if (event.key === 'Escape') clear();
     };
     window.addEventListener('dragend', clear, true);
@@ -780,12 +779,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [toolbarDragState?.token, boardReferenceToolbarDrop, clearBoardDropHover, clearToolbarDrag]);
   useEffect(() => {
     if (!editingItemId || !boardLoaded || loadedBoardKey !== coordinatorBoardKey) return undefined;
-    const exists = !isReadOnly && allItems.some(item => item.id === editingItemId
-      || item.type === 'column' && Array.isArray(item.data?.cards) && item.data.cards.some(card => card?.id === editingItemId));
+    const exists = !isReadOnly && allItems.some((item: any) => item.id === editingItemId
+      || item.type === 'column' && Array.isArray(item.data?.cards) && item.data.cards.some((card: any) => card?.id === editingItemId));
     if (exists) return undefined;
     let active = true;
     queueMicrotask(() => {
-      if (active) setEditingItemId(current => current === editingItemId ? null : current);
+      if (active) setEditingItemId((current: any) => current === editingItemId ? null : current);
     });
     return () => { active = false; };
   }, [allItems, boardLoaded, coordinatorBoardKey, editingItemId, isReadOnly, loadedBoardKey]);
@@ -814,9 +813,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     ownerUserId: coordinatorBoard?.payload?.ownerUserId
   };
   const itemPresentationActorIdentity = homeBoardId || authState?.email || authState?.username || null;
-  const columnLineCache = useMemo(() => ({ boardIdentity, actor: itemPresentationActorIdentity, entries: new Map() }),
+  const columnLineCache = useMemo(() => ({ boardIdentity, actor: itemPresentationActorIdentity, entries: new Map<any, any>() }),
     [boardIdentity, itemPresentationActorIdentity]).entries;
-  const exportContextRef = useRef(null);
+  const exportContextRef = useRef<any>(null);
   useLayoutEffect(() => {
     exportContextRef.current = {
       actorIdentity: itemPresentationActorIdentity,
@@ -832,14 +831,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const { actorIdentity, boardKey, stableBoardId: id, namespace } = exportContextRef.current || {};
     return { actorIdentity, boardKey, stableBoardId: id, namespace };
   }, []);
-  const getExportSnapshot = useCallback((scope) => {
-    const current = exportContextRef.current;
+  const getExportSnapshot = useCallback((scope: any) => {
+    const current: any = exportContextRef.current;
     if (!current || current.actorIdentity !== scope.actorIdentity || current.boardKey !== scope.boardKey
       || current.stableBoardId !== scope.stableBoardId || current.namespace !== scope.namespace) return null;
     return { ...current, coordinator: operationCoordinator };
   }, [operationCoordinator]);
-  const isExportCurrent = useCallback((scope) => {
-    const current = exportContextRef.current;
+  const isExportCurrent = useCallback((scope: any) => {
+    const current: any = exportContextRef.current;
     return Boolean(current && current.actorIdentity === scope.actorIdentity && current.boardKey === scope.boardKey
       && current.stableBoardId === scope.stableBoardId && current.namespace === scope.namespace
       && current.boardLoaded && current.loadedBoardKey === scope.boardKey);
@@ -872,31 +871,31 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     if (presentationHiddenItemIds.size === 0) return;
     // Keep hidden comments out of selection before browser input can act on it.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelectedItemIds(previous => {
-      const visible = previous.filter(id => !presentationHiddenItemIds.has(id));
+    setSelectedItemIds((previous: any) => {
+      const visible = previous.filter((id: any) => !presentationHiddenItemIds.has(id));
       return visible.length === previous.length ? previous : visible;
     });
-    setNestedSelection(previous => previous && presentationHiddenItemIds.has(previous.cardId) ? null : previous);
+    setNestedSelection((previous: any) => previous && presentationHiddenItemIds.has(previous.cardId) ? null : previous);
   }, [presentationHiddenItemIds]);
   const presentationPointerItems = useMemo(() => presentationHiddenItemIds.size
     ? items.filter(item => !presentationHiddenItemIds.has(item.id))
     : items,
   [items, presentationHiddenItemIds]);
   const presentationFocusItem = useMemo(() => {
-    const target = presentationFocusTarget;
+    const target: any = presentationFocusTarget;
     if (!presentationActive || !presentationSettings.focusSelected || !canResolvePresentationFocus
         || !boardLoaded || loadedBoardKey !== coordinatorBoardKey
         || target?.actorIdentity !== itemPresentationActorIdentity
         || target?.boardKey !== coordinatorBoardKey || target?.stableBoardId !== stableBoardId
         || presentationHiddenItemIds.has(target.itemId)) return null;
     if (target.containerId) {
-      const column = allItems.find(item => item.id === target.containerId && item.type === 'column');
+      const column: any = allItems.find((item: any) => item.id === target.containerId && item.type === 'column');
       const child = Array.isArray(column?.data?.cards)
-        ? column.data.cards.find(item => item?.id === target.itemId)
+        ? column.data.cards.find((item: any) => item?.id === target.itemId)
         : null;
       return child ? { item: child, containerId: column.id } : null;
     }
-    const selected = allItems.find(item => item.id === target.itemId);
+    const selected = allItems.find((item: any) => item.id === target.itemId);
     return selected ? { item: selected, containerId: null } : null;
   }, [allItems, boardLoaded, canResolvePresentationFocus, coordinatorBoardKey, itemPresentationActorIdentity, loadedBoardKey, presentationActive, presentationFocusTarget, presentationSettings.focusSelected, presentationHiddenItemIds, stableBoardId]);
   useEffect(() => {
@@ -911,7 +910,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       setPresentationFocusTarget(null);
     }
   }, [canResolvePresentationFocus, coordinatorBoardKey, itemPresentationActorIdentity, presentationActive, presentationFocusItem, presentationFocusTarget, presentationSettings.focusSelected, stableBoardId]);
-  const onFocusPresentationItem = useCallback((item, containerId = null, event = null) => {
+  const onFocusPresentationItem = useCallback((item: any, containerId: any = null, event: any = null) => {
     if (!presentationActive || !canSelectItems || !item?.id) return;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
@@ -922,12 +921,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     void (async () => {
       if ((await finishActiveEditor?.()) === false) return;
       if (!workspaceMountedRef.current || intent !== presentationFocusIntentRef.current) return;
-      const current = stateRef.current;
+      const current: any = stateRef.current;
       if (!current?.presentationActive || current.boardKey !== expectedBoardKey
           || current.actorIdentity !== expectedActor || !current.canSelectItems) return;
       const currentItem = containerId
-        ? current.allItems?.find(entry => entry.id === containerId)?.data?.cards?.find(entry => entry?.id === item.id)
-        : current.allItems?.find(entry => entry.id === item.id);
+        ? current.allItems?.find((entry: any) => entry.id === containerId)?.data?.cards?.find((entry: any) => entry?.id === item.id)
+        : current.allItems?.find((entry: any) => entry.id === item.id);
       if (!currentItem) return;
       setEditingItemId(null);
       const focusEnabled = current.presentationSettings?.focusSelected === true;
@@ -945,8 +944,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         setSelectedItemIds([]);
       } else {
         setNestedSelection(null);
-        setSelectedItemIds(previous => {
-          if (toggleSelection && previous.includes(item.id)) return previous.filter(id => id !== item.id);
+        setSelectedItemIds((previous: any) => {
+          if (toggleSelection && previous.includes(item.id)) return previous.filter((id: any) => id !== item.id);
           if (extendSelection || toggleSelection) return previous.includes(item.id) ? previous : [...previous, item.id];
           return [item.id];
         });
@@ -954,24 +953,24 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     })();
   }, [canSelectItems, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, presentationActive]);
   const finishPresentationFocusEdit = useCallback(async (intent = ++presentationFocusIntentRef.current) => {
-    const target = presentationFocusTarget;
+    const target: any = presentationFocusTarget;
     if (!target) return true;
     const expectedScope = `${target.actorIdentity}\u0000${target.boardKey}`;
     if ((await finishActiveEditor?.()) === false) {
       setPresentationMessage('Finish or save the current edit before closing the focused item. Your draft is still open.');
       return false;
     }
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (!workspaceMountedRef.current || intent !== presentationFocusIntentRef.current
         || `${current?.actorIdentity || ''}\u0000${current?.boardKey || ''}` !== expectedScope) return false;
     return true;
   }, [finishActiveEditor, presentationFocusTarget]);
   const onClearPresentationFocus = useCallback(async () => {
-    const target = presentationFocusTarget;
+    const target: any = presentationFocusTarget;
     if (!target) return true;
     const intent = ++presentationFocusIntentRef.current;
     if (!(await finishPresentationFocusEdit(intent))) return false;
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     const expectedScope = `${target.actorIdentity}\u0000${target.boardKey}`;
     if (!workspaceMountedRef.current || intent !== presentationFocusIntentRef.current
         || `${current?.actorIdentity || ''}\u0000${current?.boardKey || ''}` !== expectedScope) return false;
@@ -984,7 +983,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     if (stopped) setPresentationFocusTarget(null);
     return stopped;
   }, [stopPresentationHook]);
-  const updatePresentationOption = useCallback(async (key, value) => {
+  const updatePresentationOption = useCallback(async (key: any, value: any) => {
     return updatePresentationSetting(key, value);
   }, [updatePresentationSetting]);
   useEffect(() => {
@@ -1027,7 +1026,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     setRefreshMessage('');
     try {
       await refreshBoard();
-    } catch (error) {
+    } catch (error: any) {
       setRefreshMessage(error?.message || 'Refresh failed.');
     } finally {
       setRefreshBusy(false);
@@ -1081,10 +1080,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     return started;
   }, [coordinatorRedo, drawingMode, historyReadOnly, operationCoordinator, setItemActionNotice]);
   const operationActorIdentity = authState?.homeBoardId || authState?.email || '';
-  const beginContentInteraction = useCallback(interaction => operationCoordinator.beginInteraction({
+  const beginContentInteraction = useCallback((interaction: any) => operationCoordinator.beginInteraction({
     boardKey: coordinatorBoardKey, actorIdentity: operationActorIdentity, interaction
   }), [coordinatorBoardKey, operationActorIdentity, operationCoordinator]);
-  const endContentInteraction = useCallback((token) => operationCoordinator.endInteraction(token), [operationCoordinator]);
+  const endContentInteraction = useCallback((token: any) => operationCoordinator.endInteraction(token), [operationCoordinator]);
 
   useEffect(() => {
     const boardTitle = getBoardTitle(breadcrumbs[breadcrumbs.length - 1]?.title);
@@ -1113,11 +1112,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     updateCanvasDocumentSize(items, gridSize);
   }, [boardLoaded, geometryVersion, gridSize, items, transform.scale, updateCanvasDocumentSize, viewportSize.height, viewportSize.width]);
 
-  const previousZoomViewportSizeRef = useRef(null);
+  const previousZoomViewportSizeRef = useRef<any>(null);
   useLayoutEffect(() => {
     const { width, height } = viewportSize;
     if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) return;
-    const previousSize = previousZoomViewportSizeRef.current;
+    const previousSize: any = previousZoomViewportSizeRef.current;
     previousZoomViewportSizeRef.current = { width, height };
     if (!previousSize || (previousSize.width === width && previousSize.height === height)) return;
     clampToManualMinScale(items, gridSize);
@@ -1127,7 +1126,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     [geometryVersion, getItemDimensions, getManualMinScale, gridSize, items, viewportSize.height, viewportSize.width]
   );
 
-  const snapToGrid = useCallback((value) => {
+  const snapToGrid = useCallback((value: any) => {
     if (!canvasSettings.snapToGrid) return value;
     return Math.round(value / gridSize) * gridSize;
   }, [canvasSettings.snapToGrid, gridSize]);
@@ -1149,18 +1148,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       canWriteBoardItems: !isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey && ['owner', 'editor'].includes(accessRole),
       canSelectItems, presentationSettings,
       confirmedItems: selectSectionItems(confirmedItems, SECTION_CANVAS), confirmedAllItems: confirmedItems };
-    const keyboardAllItems = presentationHiddenItemIds.size === 0 ? allItems : allItems.flatMap(item => {
+    const keyboardAllItems = presentationHiddenItemIds.size === 0 ? allItems : allItems.flatMap((item: any) => {
       if (presentationHiddenItemIds.has(item.id)) return [];
       if (item.type !== 'column' || !Array.isArray(item.data?.cards)) return [item];
-      const cards = item.data.cards.filter(card => !presentationHiddenItemIds.has(card?.id));
+      const cards = item.data.cards.filter((card: any) => !presentationHiddenItemIds.has(card?.id));
       return cards.length === item.data.cards.length ? [item] : [{ ...item, data: { ...item.data, cards } }];
     });
     keyboardStateRef.current = { ...stateRef.current, items: presentationPointerItems, allItems: keyboardAllItems };
   }, [items, allItems, childCounts, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity, attachedThreadSelection, drawingMode, gridSize, breadcrumbs, breadcrumbDetached, homeBoardId, editingItemId, boardRef, transform, snapToGrid, boardLoaded, loadedBoardKey, authState, activeEditorMode, coordinatorBoard?.revision, coordinatorBoard?.payload?.ownerUserId, coordinatorBoard?.payload?.items, coordinatorBoard?.payload?.attachments, coordinatorBoard?.payload?.createdAt, coordinatorBoard?.payload?.defaultColorPalette, coordinatorBoardKey, stableBoardId, sharedBoardMode, accessRole, isReadOnly, serverReadOnly, boardTrashed, userSettings.templateSuggestions, userSettings.preventOverlap, userSettings.localization.language, canSelectItems, presentationActive, presentationSettings, presentationHiddenItemIds, presentationPointerItems]);
-  const historyDraftGuard = useCallback(({ kind, affectedBoards, scopeProof }) => {
-    const block = message => { setItemActionNotice(message); return message; };
+  const historyDraftGuard = useCallback(({ kind, affectedBoards, scopeProof }: any) => {
+    const block = (message: any) => { setItemActionNotice(message); return message; };
     const expectedActor = authState?.homeBoardId || authState?.email || '';
-    const live = stateRef.current;
+    const live: any = stateRef.current;
     if (!expectedActor || editorDraftRecovery?.actor !== expectedActor
         || live?.actorIdentity !== expectedActor || !Array.isArray(affectedBoards)
         || typeof editorDraftRecovery?.hasUnresolvedCommentReplyDraft !== 'function'
@@ -1176,11 +1175,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           return block('Comment reply scopes for this history action could not be checked safely. Resolve drafts or reload the board.');
         }
         const removedScopes = scopeProof[kind === 'undo' ? 'undoRemovedScopes' : 'redoRemovedScopes'];
-        if (removedScopes.some(scope => !validCommentReplyDraftScope(scope))) {
+        if (removedScopes.some((scope: any) => !validCommentReplyDraftScope(scope))) {
           return block('Comment reply scopes for this history action could not be checked safely. Reload the board before using Undo or Redo.');
         }
         try {
-          if (removedScopes.some(scope => editorDraftRecovery.hasUnresolvedCommentReplyDraft(scope))) {
+          if (removedScopes.some((scope: any) => editorDraftRecovery.hasUnresolvedCommentReplyDraft(scope))) {
             return block('Resolve the comment reply draft affected by this history action before using Undo or Redo.');
           }
         } catch {
@@ -1208,7 +1207,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [historyDraftGuard, operationCoordinator]);
   useEffect(() => {
     if (!attachedThreadSelection) return;
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (!current?.boardLoaded || current.loadedBoardKey !== current.boardKey
         || attachedThreadSelection.boardKey !== current.boardKey
         || attachedThreadSelection.actorIdentity !== current.actorIdentity
@@ -1273,8 +1272,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   // Keep search and modal shortcuts available while a template is previewed.
   // Canvas navigation and zoom stay fixed to the preview viewport.
   const canNavigateCanvas = canNavigateCanvasBase && boardTemplates.previewItems === null;
-  const selectAttachedThread = useCallback((target) => {
-    const current = stateRef.current;
+  const selectAttachedThread = useCallback((target: any) => {
+    const current: any = stateRef.current;
     if (!current?.boardLoaded || current.loadedBoardKey !== current.boardKey || !target?.threadId) return false;
     setAttachedThreadSelection({ ...target, boardKey: current.boardKey, actorIdentity: current.actorIdentity, scopeKey: boardIdentity });
     return true;
@@ -1297,7 +1296,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     commentActions: baseCommentActions, operationCoordinator, onNotice: setItemActionNotice });
   const commentToolbarDrop = useCommentToolbarDrop({ stateRef, setAllItems, commentActions });
   const deleteSelectedAttachedThread = useCallback(async () => {
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     const target = current?.attachedThreadSelection;
     if (!current || !target || target.boardKey !== current.boardKey || target.actorIdentity !== current.actorIdentity
         || target.scopeKey !== boardIdentity || current.isReadOnly || !current.canWriteComments
@@ -1307,7 +1306,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const messages = Array.isArray(thread.data?.messages) ? thread.data.messages : [];
     const canDelete = messages.length === 0
       ? thread.data?.creatorId === current.actorId
-      : messages.every(message => message?.authorId === current.actorId);
+      : messages.every((message: any) => message?.authorId === current.actorId);
     if (!canDelete) {
       setItemActionNotice('You can delete an empty thread only if you created it. You can delete a thread with messages only if you wrote every message.');
       return false;
@@ -1319,7 +1318,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       }
       if (!accepted) setItemActionNotice('The comment thread could not be deleted. Retry after the board finishes saving.');
       return accepted === true;
-    } catch (error) {
+    } catch (error: any) {
       setItemActionNotice(error?.message || 'The comment thread could not be deleted.');
       return false;
     }
@@ -1367,12 +1366,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     : false;
 
   // O(1) selection lookups for the render path
-  const selectedIdSet = useMemo(() => new Set(selectedItemIds), [selectedItemIds]);
+  const selectedIdSet = useMemo(() => new Set<any>(selectedItemIds), [selectedItemIds]);
   useLayoutEffect(() => {
     itemPresentationActions.setActiveItemPresentation(null);
   }, [itemPresentationActorIdentity, boardIdentity, itemPresentationActions]);
-  /** @type {Array<{type: 'top-level', itemId: string} | {type: 'nested', columnId: string, itemId: string}>} */
-  const selectedColorTargets = useMemo(
+  
+  const selectedColorTargets: Array<{type: 'top-level', itemId: string} | {type: 'nested', columnId: string, itemId: string}> = useMemo(
     () => getSelectedColorTargets(allItems, selectedItemIds, nestedSelection),
     [allItems, nestedSelection, selectedItemIds]
   );
@@ -1400,10 +1399,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     onUnauthorized: handleUnauthorized
   });
   const selectedItemLabelStates = useMemo(() => {
-    const dataList = selectedItemLabelTargets.map(target => getLabelTargetData(allItems, target)).filter(Boolean);
+    const dataList = selectedItemLabelTargets.map((target: any) => getLabelTargetData(allItems, target)).filter(Boolean);
     if (!dataList.length) return {};
-    return Object.fromEntries(linkLabelCatalog.labels.map(label => {
-      const count = dataList.reduce((total, data) => total + (Array.isArray(data.labels) && data.labels.includes(label.id) ? 1 : 0), 0);
+    return Object.fromEntries(linkLabelCatalog.labels.map((label: any) => {
+      const count = dataList.reduce((total: any, data: any) => total + (Array.isArray(data.labels) && data.labels.includes(label.id) ? 1 : 0), 0);
       return [label.id, count === dataList.length ? 'all' : count ? 'some' : 'none'];
     }));
   }, [allItems, linkLabelCatalog.labels, selectedItemLabelTargets]);
@@ -1437,39 +1436,39 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const selectedColorSelectionKey = colorTargetsKey(selectedColorTargets);
   const colorPickerScopeKey = makeColorPickerScopeKey(itemPresentationActorIdentity, coordinatorBoardKey,
     boardLoaded && loadedBoardKey === coordinatorBoardKey, isReadOnly, selectedColorSelectionKey);
-  const handleSelectedLinkAccentChange = useCallback(async value => {
+  const handleSelectedLinkAccentChange = useCallback(async (value: any) => {
     if (isReadOnly || !selectedLinkColorTarget || value !== null && !isItemAccentColor(value)) return;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
     const expectedSelectionKey = selectedLinkCaptionSelectionKey;
     const target = selectedLinkColorTarget;
-    const initial = stateRef.current;
+    const initial: any = stateRef.current;
     if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
         || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
         || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey) return;
     const initialData = getLinkTargetData(initial.allItems, target);
     if (!initialData || areItemColorsEqual(initialData.color, value)) return;
     if (await finishActiveEditor(boardIdentity) === false) return;
-    const live = stateRef.current;
+    const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
         || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
     const currentData = getLinkTargetData(live.allItems, target);
     if (!currentData || !areItemColorsEqual(currentData.color, initialData.color)) return;
     const modifiedAt = Date.now();
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
           || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
           || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
-      return previous.map(item => {
+      return previous.map((item: any) => {
         if (target.type === 'top-level' && item.type === 'link' && item.id === target.itemId) {
           if (!areItemColorsEqual(item.data?.color, initialData.color)) return item;
           return { ...item, data: { ...item.data, color: value, modifiedAt } };
         }
         if (target.type !== 'nested' || item.type !== 'column' || item.id !== target.columnId) return item;
         let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
           if (card?.id !== target.itemId || card.type !== 'link' || !areItemColorsEqual(card.data?.color, initialData.color)) return card;
           changed = true;
           return { ...card, data: { ...card.data, color: value, modifiedAt } };
@@ -1478,40 +1477,40 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       });
     });
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, selectedLinkCaptionSelectionKey, selectedLinkColorTarget, setAllItems, stateRef]);
-  const commitSelectedLinkLabel = useCallback(async (label, { addOnly = false } = {}) => {
+  const commitSelectedLinkLabel = useCallback(async (label: any, { addOnly = false }: any = {}) => {
     if (!selectedItemLabelsAvailable || !label?.id || label.readOnly === true) return false;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedBoardId = stableBoardId;
     const expectedActor = itemPresentationActorIdentity;
     const expectedSelectionKey = selectedItemLabelSelectionKey;
-    const isCurrent = current => Boolean(current && current.boardKey === expectedBoardKey
+    const isCurrent = (current: any) => Boolean(current && current.boardKey === expectedBoardKey
       && current.loadedBoardKey === expectedBoardKey && current.stableBoardId === expectedBoardId
       && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
       && ['owner', 'editor'].includes(current.accessRole)
       && colorTargetsKey(getCurrentSelectedLabelTargets(current)) === expectedSelectionKey);
-    const initial = stateRef.current;
+    const initial: any = stateRef.current;
     if (!isCurrent(initial)) return false;
     const initialData = getCurrentSelectedLabelTargets(initial)
-      .map(target => getLabelTargetData(initial.allItems, target)).filter(Boolean);
+      .map((target: any) => getLabelTargetData(initial.allItems, target)).filter(Boolean);
     if (!initialData.length) return false;
-    const removeFromAll = !addOnly && initialData.every(data => Array.isArray(data.labels) && data.labels.includes(label.id));
+    const removeFromAll = !addOnly && initialData.every((data: any) => Array.isArray(data.labels) && data.labels.includes(label.id));
     if (await finishActiveEditor(boardIdentity) === false) return false;
     const live = stateRef.current;
     if (!isCurrent(live)) return false;
     const targets = getCurrentSelectedLabelTargets(live);
     const modifiedAt = Date.now();
-    setAllItems(previous => {
+    setAllItems((previous: any) => {
       const current = stateRef.current;
       if (!isCurrent(current)) return previous;
-      const targetIds = new Map(targets.map(target => [`${target.type}:${target.type === 'nested' ? target.columnId : ''}:${target.itemId}`, target]));
-      return previous.map(item => {
+      const targetIds = new Map<any, any>(targets.map((target: any) => [`${target.type}:${target.type === 'nested' ? target.columnId : ''}:${target.itemId}`, target]));
+      return previous.map((item: any) => {
         if (isLabelableItemType(item)) {
           const target = targetIds.get(`top-level::${item.id}`);
           if (!target) return item;
           const currentLabels = Array.isArray(item.data?.labels) ? item.data.labels : [];
-          const nextLabels = removeFromAll ? currentLabels.filter(id => id !== label.id)
+          const nextLabels = removeFromAll ? currentLabels.filter((id: any) => id !== label.id)
             : currentLabels.includes(label.id) ? currentLabels : [...currentLabels, label.id];
-          if (nextLabels.length === currentLabels.length && nextLabels.every((id, index) => id === currentLabels[index])) return item;
+          if (nextLabels.length === currentLabels.length && nextLabels.every((id: any, index: any) => id === currentLabels[index])) return item;
           const nextData = { ...item.data, modifiedAt };
           if (nextLabels.length) nextData.labels = nextLabels;
           else delete nextData.labels;
@@ -1519,12 +1518,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         }
         if (item.type !== 'column') return item;
         let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
           if (!isLabelableItemType(card) || !targetIds.has(`nested:${item.id}:${card.id}`)) return card;
           const currentLabels = Array.isArray(card.data?.labels) ? card.data.labels : [];
-          const nextLabels = removeFromAll ? currentLabels.filter(id => id !== label.id)
+          const nextLabels = removeFromAll ? currentLabels.filter((id: any) => id !== label.id)
             : currentLabels.includes(label.id) ? currentLabels : [...currentLabels, label.id];
-          if (nextLabels.length === currentLabels.length && nextLabels.every((id, index) => id === currentLabels[index])) return card;
+          if (nextLabels.length === currentLabels.length && nextLabels.every((id: any, index: any) => id === currentLabels[index])) return card;
           changed = true;
           const nextData = { ...card.data, modifiedAt };
           if (nextLabels.length) nextData.labels = nextLabels;
@@ -1536,8 +1535,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     });
     return true;
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, selectedItemLabelSelectionKey, selectedItemLabelsAvailable, setAllItems, stableBoardId, stateRef]);
-  const handleToggleLinkLabel = useCallback(label => commitSelectedLinkLabel(label), [commitSelectedLinkLabel]);
-  const handleSubmitLinkLabel = useCallback(async (matchOrDraft, rawValue) => {
+  const handleToggleLinkLabel = useCallback((label: any) => commitSelectedLinkLabel(label), [commitSelectedLinkLabel]);
+  const handleSubmitLinkLabel = useCallback(async (matchOrDraft: any, rawValue: any) => {
     if (!selectedItemLabelsAvailable) return false;
     if (matchOrDraft?.id) {
       if (matchOrDraft.readOnly === true) return false;
@@ -1548,7 +1547,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const expectedBoardId = stableBoardId;
     const expectedActor = itemPresentationActorIdentity;
     const expectedSelectionKey = selectedItemLabelSelectionKey;
-    const isCurrent = current => Boolean(current && current.boardKey === expectedBoardKey
+    const isCurrent = (current: any) => Boolean(current && current.boardKey === expectedBoardKey
       && current.loadedBoardKey === expectedBoardKey && current.stableBoardId === expectedBoardId
       && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
       && ['owner', 'editor'].includes(current.accessRole)
@@ -1558,18 +1557,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     if (!isCurrent(stateRef.current)) return false;
     void rawValue;
     const targets = getCurrentSelectedLabelTargets(stateRef.current)
-      .map(target => ({ itemId: target.itemId, ...(target.type === 'nested' ? { containerId: target.columnId } : {}) }));
+      .map((target: any) => ({ itemId: target.itemId, ...(target.type === 'nested' ? { containerId: target.columnId } : {}) }));
     return operationCoordinator.createAndAssignLinkLabel(coordinatorBoardKey, matchOrDraft, targets, {
       isCurrent: () => isCurrent(stateRef.current)
     });
   }, [boardIdentity, commitSelectedLinkLabel, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, operationCoordinator, selectedItemLabelSelectionKey, selectedItemLabelsAvailable, stableBoardId, stateRef]);
-  const runLabelRecordAction = useCallback(async (label, action) => {
+  const runLabelRecordAction = useCallback(async (label: any, action: any) => {
     if (!label || label.readOnly === true || !selectedItemLabelsAvailable) return;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedBoardId = stableBoardId;
     const expectedActor = itemPresentationActorIdentity;
     const expectedSelectionKey = selectedItemLabelSelectionKey;
-    const isCurrent = current => Boolean(current && current.boardKey === expectedBoardKey
+    const isCurrent = (current: any) => Boolean(current && current.boardKey === expectedBoardKey
       && current.loadedBoardKey === expectedBoardKey && current.stableBoardId === expectedBoardId
       && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
       && ['owner', 'editor'].includes(current.accessRole)
@@ -1577,15 +1576,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     if (!isCurrent(stateRef.current) || await finishActiveEditor(boardIdentity) === false || !isCurrent(stateRef.current)) return false;
     return action();
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity, selectedItemLabelSelectionKey, selectedItemLabelsAvailable, stableBoardId, stateRef]);
-  const handleRenameLinkLabel = useCallback((label, name) => runLabelRecordAction(label, () => linkLabelCatalog.rename(label.id, name)), [linkLabelCatalog, runLabelRecordAction]);
-  const handleRecolorLinkLabel = useCallback((label, color) => runLabelRecordAction(label, () => linkLabelCatalog.recolor(label.id, color)), [linkLabelCatalog, runLabelRecordAction]);
-  const handleDeleteLinkLabel = useCallback((label) => runLabelRecordAction(label, () => linkLabelCatalog.remove(label.id)), [linkLabelCatalog, runLabelRecordAction]);
-  const handleInlineRenameLinkLabel = useCallback(async (label, name) => {
+  const handleRenameLinkLabel = useCallback((label: any, name: any) => runLabelRecordAction(label, () => linkLabelCatalog.rename(label.id, name)), [linkLabelCatalog, runLabelRecordAction]);
+  const handleRecolorLinkLabel = useCallback((label: any, color: any) => runLabelRecordAction(label, () => linkLabelCatalog.recolor(label.id, color)), [linkLabelCatalog, runLabelRecordAction]);
+  const handleDeleteLinkLabel = useCallback((label: any) => runLabelRecordAction(label, () => linkLabelCatalog.remove(label.id)), [linkLabelCatalog, runLabelRecordAction]);
+  const handleInlineRenameLinkLabel = useCallback(async (label: any, name: any) => {
     if (!label || label.readOnly === true || !labelCatalogCanWrite) return false;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedBoardId = stableBoardId;
     const expectedActor = itemPresentationActorIdentity;
-    const isCurrent = current => Boolean(current && current.boardKey === expectedBoardKey
+    const isCurrent = (current: any) => Boolean(current && current.boardKey === expectedBoardKey
       && current.loadedBoardKey === expectedBoardKey && current.stableBoardId === expectedBoardId
       && current.actorIdentity === expectedActor && current.boardLoaded && !current.isReadOnly
       && ['owner', 'editor'].includes(current.accessRole));
@@ -1600,9 +1599,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     if (selectedLinkColorTarget?.type === 'nested') return nestedItemPresentationKey(boardIdentity, selectedLinkColorTarget.columnId, selectedLinkColorTarget.itemId);
     if (selectedLinkColorTarget?.type === 'top-level') return itemPresentationKey(boardIdentity, selectedLinkColorTarget.itemId);
     if (nestedSelection) {
-      const column = allItems.find(item => item.id === nestedSelection.columnId && item.type === 'column');
+      const column: any = allItems.find((item: any) => item.id === nestedSelection.columnId && item.type === 'column');
       const cards = Array.isArray(column?.data?.cards) ? column.data.cards : [];
-      const card = cards.find(entry => entry?.id === nestedSelection.cardId);
+      const card = cards.find((entry: any) => entry?.id === nestedSelection.cardId);
       if (card?.type === 'todo' || card?.type === 'note' || card?.type === 'comment' || card?.type === 'table' || card?.type === 'document' || card?.type === 'file') return nestedItemPresentationKey(boardIdentity, column.id, card.id);
       return null;
     }
@@ -1612,7 +1611,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     if (itemPresentationKeyMatchesScope(editorKey, boardIdentity) && itemPresentationActions.getItemPresentation(editorKey)) return editorKey;
     if (selectedItemIds.length > 0) {
       if (selectedItemIds.length !== 1) return null;
-      const selected = allItems.find(item => item.id === selectedItemIds[0]);
+      const selected: any = allItems.find((item: any) => item.id === selectedItemIds[0]);
       return selected?.type === 'todo' || selected?.type === 'note' || selected?.type === 'comment' || selected?.type === 'table' || selected?.type === 'document' || selected?.type === 'file' ? itemPresentationKey(boardIdentity, selected.id) : null;
     }
     return null;
@@ -1634,10 +1633,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const selectedItemPresentationData = selectedItemPresentation
     ? selectedItemPresentation.containerId
       ? (() => {
-        const cards = allItems.find(item => item.id === selectedItemPresentation.containerId)?.data?.cards;
+        const cards = allItems.find((item: any) => item.id === selectedItemPresentation.containerId)?.data?.cards;
         return Array.isArray(cards) ? cards.find(card => card?.id === selectedItemPresentation.itemId)?.data : null;
       })()
-      : allItems.find(item => item.id === selectedItemPresentation.itemId && item.type === selectedItemPresentation.type)?.data
+      : allItems.find((item: any) => item.id === selectedItemPresentation.itemId && item.type === selectedItemPresentation.type)?.data
     : null;
   const selectedColorDisplay = selectedItemPresentation?.type === 'color'
     ? selectedItemPresentationData?.showColorValue === false
@@ -1652,11 +1651,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const firstSelectedLinkCaptionData = getLinkTargetData(allItems, selectedLinkCaptionTargets[0]);
   const selectedLinkCaptionVisible = isLinkCaptionVisible(firstSelectedLinkCaptionData);
   const selectedLinkCaptionAvailable = selectedLinkCaptionTargets.length > 0
-    && selectedLinkCaptionTargets.every(target => {
+    && selectedLinkCaptionTargets.every((target: any) => {
       const data = getLinkTargetData(allItems, target);
       return isLinkCaptionAvailable(data, getLinkTargetWidthGU(allItems, target, data, interfaceScale));
     });
-  const selectedLinkDisplayInfoTargets = selectedLinkCaptionTargets.filter(target => canToggleRichLinkInfo(allItems, target, interfaceScale));
+  const selectedLinkDisplayInfoTargets = selectedLinkCaptionTargets.filter((target: any) => canToggleRichLinkInfo(allItems, target, interfaceScale));
   const selectedLinkDisplayInfoAvailable = selectedLinkCaptionTargets.length > 0
     && selectedLinkDisplayInfoTargets.length === selectedLinkCaptionTargets.length;
   const selectedLinkMediaOnlyPreferred = isLinkMediaOnlyPreferred(firstSelectedLinkCaptionData);
@@ -1680,23 +1679,23 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     if (!selectedCommentAvailable || selectedCommentTargets.length !== 1 || isReadOnly || commentActionInFlightRef.current) return;
     commentActionInFlightRef.current = true;
     try {
-      const target = selectedCommentTargets[0];
+      const target: any = selectedCommentTargets[0];
       const expectedBoardKey = coordinatorBoardKey;
       const expectedActor = itemPresentationActorIdentity;
       const expectedSelectionKey = selectedCommentSelectionKey;
-      const initial = stateRef.current;
-      const eligible = state => Boolean(state && state.boardKey === expectedBoardKey
+      const initial: any = stateRef.current;
+      const eligible = (state: any) => Boolean(state && state.boardKey === expectedBoardKey
         && state.loadedBoardKey === expectedBoardKey && state.actorIdentity === expectedActor
         && state.boardLoaded && !state.isReadOnly && state.canWriteComments === true
         && colorTargetsKey(getSelectedCommentTargets(state.allItems, state.selectedItemIds, state.nestedSelection)) === expectedSelectionKey);
       if (!eligible(initial) || !getCommentTargetData(initial.allItems, target)) return;
       if (await finishActiveEditor(boardIdentity) === false) return;
-      const live = stateRef.current;
+      const live: any = stateRef.current;
       if (!eligible(live)) return;
       const liveData = getCommentTargetData(live.allItems, target);
       if (!liveData) return;
       const firstThread = Array.isArray(liveData.attachedComments)
-        ? liveData.attachedComments.find(thread => thread?.type === 'comment' && typeof thread.id === 'string')
+        ? liveData.attachedComments.find((thread: any) => thread?.type === 'comment' && typeof thread.id === 'string')
         : null;
       const thread = firstThread || {
         id: createId(),
@@ -1704,23 +1703,23 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         data: { ...createCommentContent(), ...getDefaultItemDimensions('comment'), creatorId: commentActions.actorId }
       };
       if (!firstThread) {
-        const created = setAllItems(previous => {
+        const created = setAllItems((previous: any) => {
           const current = stateRef.current;
           if (!eligible(current)) return previous;
           let updated = false;
-          const next = previous.map(item => {
+          const next = previous.map((item: any) => {
             if (target.type === 'top-level' && isSelectedCommentHost(item) && item.id === target.itemId) {
               const attachedComments = Array.isArray(item.data?.attachedComments) ? item.data.attachedComments : [];
-              if (attachedComments.some(entry => entry?.type === 'comment')) return item;
+              if (attachedComments.some((entry: any) => entry?.type === 'comment')) return item;
               updated = true;
               return { ...item, data: { ...item.data, attachedComments: [...attachedComments, thread] } };
             }
             if (target.type !== 'nested' || item.type !== 'column' || item.id !== target.columnId) return item;
             let changed = false;
-            const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+            const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
               if (card?.id !== target.itemId || !isSelectedCommentHost(card)) return card;
               const attachedComments = Array.isArray(card.data?.attachedComments) ? card.data.attachedComments : [];
-              if (attachedComments.some(entry => entry?.type === 'comment')) return card;
+              if (attachedComments.some((entry: any) => entry?.type === 'comment')) return card;
               changed = true;
               updated = true;
               return { ...card, data: { ...card.data, attachedComments: [...attachedComments, thread] } };
@@ -1749,9 +1748,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const expectedSelectionKey = selectedLinkCaptionSelectionKey;
     const target = selectedLinkCaptionTargets[0];
     if (linkCaptionEdit.isTitleEditing(expectedScopeKey, expectedSelectionKey)) return;
-    const initial = stateRef.current;
+    const initial: any = stateRef.current;
     const initialData = getLinkTargetData(initial?.allItems || [], target);
-    const targetIsEligible = (items, data) => Boolean(data?.url)
+    const targetIsEligible = (items: any, data: any) => Boolean(data?.url)
       && isLinkDetailsVisible(data, getLinkTargetWidthGU(items, target, data, interfaceScale));
     if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
         || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
@@ -1760,7 +1759,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         || !targetIsEligible(initial.allItems, initialData)) return;
     const finished = await finishActiveEditor(boardIdentity);
     if (finished === false) return;
-    const live = stateRef.current;
+    const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
         || live.editingItemId === target.itemId
@@ -1775,13 +1774,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     linkCaptionEdit.requestEdit({ scopeKey: expectedScopeKey, selectionKey: expectedSelectionKey, presentationKey, action: 'title-edit' });
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, interfaceScale, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, selectedLinkRenameAvailable, stateRef]);
   useEffect(() => {
-    const openSearch = (event) => {
+    const openSearch = (event: any) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey
           || !canNavigateCanvasBase || isSearchOpen || dragState.current
           || !(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
       if (key !== 'f') return;
-      const isBoardTextEditor = (target) => {
+      const isBoardTextEditor = (target: any) => {
         if (!(target instanceof Element)) return false;
         const editor = target.closest('[contenteditable="true"], [contenteditable="plaintext-only"]');
         return Boolean(editor && (boardRef.current?.contains(editor) || editor.closest('#unsorted-dropzone')));
@@ -1801,7 +1800,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [boardRef, canNavigateCanvasBase, isSearchOpen]);
 
   useEffect(() => {
-    const handleCanvasKeys = (event) => {
+    const handleCanvasKeys = (event: any) => {
       if (event.defaultPrevented || event.altKey || !canNavigateCanvas || dragState.current
           || isCanvasNavigationEditorOrOverlayTarget(document.activeElement)
           || isCanvasNavigationEditorOrOverlayTarget(event.target)) return;
@@ -1821,45 +1820,45 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     return () => window.removeEventListener('keydown', handleCanvasKeys);
   }, [canNavigateCanvas, gridSize, items, toggleFitContent, zoomByStep]);
 
-  const handleBoardWheel = useCallback((event) => {
+  const handleBoardWheel = useCallback((event: any) => {
     if (!canNavigateCanvas || dragState.current || isCanvasNavigationTargetExcluded(event.target)) return;
     handleWheel(event, items, gridSize);
   }, [canNavigateCanvas, gridSize, handleWheel, items]);
 
   // Removes selected items from both board sections and any dangling arrows.
-  const deleteItems = useCallback((ids) => {
+  const deleteItems = useCallback((ids: any) => {
     if (isReadOnly || !boardLoaded || !Array.isArray(ids) || ids.length === 0) return;
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
     if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
       || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return;
-    const targetIds = new Set(ids);
-    setAllItems(prev => {
-      const live = stateRef.current;
+    const targetIds = new Set<any>(ids);
+    setAllItems((prev: any) => {
+      const live: any = stateRef.current;
       if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded) return prev;
       return removeItems(prev, targetIds);
     });
-    setSelectedItemIds(selected => selected.filter(id => !targetIds.has(id)));
-    setEditingItemId(editing => targetIds.has(editing) ? null : editing);
-    setNestedSelection(selection => selection && targetIds.has(selection.columnId) ? null : selection);
+    setSelectedItemIds((selected: any) => selected.filter((id: any) => !targetIds.has(id)));
+    setEditingItemId((editing: any) => targetIds.has(editing) ? null : editing);
+    setNestedSelection((selection: any) => selection && targetIds.has(selection.columnId) ? null : selection);
     closeContextMenu();
   }, [boardLoaded, closeContextMenu, coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, setAllItems]);
-  const deleteItem = useCallback((id) => {
+  const deleteItem = useCallback((id: any) => {
     if (isReadOnly) return;
     deleteItems([id]);
   }, [deleteItems, isReadOnly]);
 
-  const updateAllItemsForCurrentScope = useCallback((updater) => {
+  const updateAllItemsForCurrentScope = useCallback((updater: any) => {
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (isReadOnly || !boardLoaded || !current || current.boardKey !== expectedBoardKey
       || current.loadedBoardKey !== expectedBoardKey || current.actorIdentity !== expectedActor
       || current.isReadOnly || !current.boardLoaded) return false;
-    setAllItems(prev => {
-      const live = stateRef.current;
+    setAllItems((prev: any) => {
+      const live: any = stateRef.current;
       if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded) return prev;
       return updater(prev);
@@ -1871,7 +1870,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     updateAllItemsForCurrentScope, stateRef, isReadOnly, setNestedSelection, setSelectedItemIds
   });
 
-  const showCardContextMenu = useCallback((e, column, card, onRenameNested) => {
+  const showCardContextMenu = useCallback((e: any, column: any, card: any, onRenameNested: any) => {
     if (isReadOnly && !['file', 'board', 'shortcut'].includes(card?.type)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -1892,59 +1891,59 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
 
   // Moves the given board items into the unsorted area (arrows are positional
   // links, so they stay behind and get cleaned up if left dangling).
-  const moveItemsToUnsorted = useCallback((ids, beforeId = undefined) => {
+  const moveItemsToUnsorted = useCallback((ids: any, beforeId: any = undefined) => {
     if (isReadOnly || !boardLoaded) return;
-    const idSet = new Set(ids);
+    const idSet = new Set<any>(ids);
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
       || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return;
-    const moved = current.allItems.filter(i => idSet.has(i.id) && i.type !== 'arrow'
+    const moved = current.allItems.filter((i: any) => idSet.has(i.id) && i.type !== 'arrow'
       && !i.data?.locked && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(i)));
     if (moved.length === 0) return;
-    const movedIds = new Set(moved.map(i => i.id));
-    setAllItems(prev => {
-      const live = stateRef.current;
+    const movedIds = new Set<any>(moved.map((i: any) => i.id));
+    setAllItems((prev: any) => {
+      const live: any = stateRef.current;
       if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded) return prev;
-      const liveMoved = prev.filter(item => movedIds.has(item.id) && item.type !== 'arrow'
+      const liveMoved = prev.filter((item: any) => movedIds.has(item.id) && item.type !== 'arrow'
         && !item.data?.locked && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item)));
       if (liveMoved.length !== movedIds.size) return prev;
       if (beforeId === undefined) {
-        if (liveMoved.every(item => itemSection(item) === SECTION_UNSORTED)) return prev;
-        return keepSectionRenderableArrows(prev.map(item => movedIds.has(item.id)
+        if (liveMoved.every((item: any) => itemSection(item) === SECTION_UNSORTED)) return prev;
+        return keepSectionRenderableArrows(prev.map((item: any) => movedIds.has(item.id)
           ? itemSection(item) === SECTION_UNSORTED ? item : { ...item, section: SECTION_UNSORTED }
           : item));
       }
       if (beforeId !== undefined && beforeId !== null
-          && !prev.some(item => item.id === beforeId && itemSection(item) === SECTION_UNSORTED && !movedIds.has(item.id))) return prev;
-      const orderedMoved = liveMoved.map(item => itemSection(item) === SECTION_UNSORTED
+          && !prev.some((item: any) => item.id === beforeId && itemSection(item) === SECTION_UNSORTED && !movedIds.has(item.id))) return prev;
+      const orderedMoved = liveMoved.map((item: any) => itemSection(item) === SECTION_UNSORTED
         ? item
         : { ...item, section: SECTION_UNSORTED });
-      const remaining = prev.filter(item => !movedIds.has(item.id));
+      const remaining = prev.filter((item: any) => !movedIds.has(item.id));
       const beforeIndex = beforeId == null
         ? -1
-        : remaining.findIndex(item => item.id === beforeId && itemSection(item) === SECTION_UNSORTED);
-      const unsortedIndexes = [];
-      const remainingUnsortedIds = [];
-      remaining.forEach((item, index) => {
+        : remaining.findIndex((item: any) => item.id === beforeId && itemSection(item) === SECTION_UNSORTED);
+      const unsortedIndexes: any[] = [];
+      const remainingUnsortedIds: any[] = [];
+      remaining.forEach((item: any, index: any) => {
         if (itemSection(item) === SECTION_UNSORTED) {
           unsortedIndexes.push(index);
           remainingUnsortedIds.push(item.id);
         }
       });
-      if (liveMoved.every(item => itemSection(item) === SECTION_UNSORTED)) {
+      if (liveMoved.every((item: any) => itemSection(item) === SECTION_UNSORTED)) {
         const remainingBeforeIndex = beforeId == null
           ? -1
           : remainingUnsortedIds.indexOf(beforeId);
         const unsortedInsertIndex = remainingBeforeIndex >= 0 ? remainingBeforeIndex : remainingUnsortedIds.length;
         const nextUnsortedIds = [
           ...remainingUnsortedIds.slice(0, unsortedInsertIndex),
-          ...orderedMoved.map(item => item.id),
+          ...orderedMoved.map((item: any) => item.id),
           ...remainingUnsortedIds.slice(unsortedInsertIndex)
         ];
-        const currentUnsortedIds = prev.filter(item => itemSection(item) === SECTION_UNSORTED).map(item => item.id);
+        const currentUnsortedIds = prev.filter((item: any) => itemSection(item) === SECTION_UNSORTED).map((item: any) => item.id);
         if (nextUnsortedIds.length === currentUnsortedIds.length
             && nextUnsortedIds.every((id, index) => id === currentUnsortedIds[index])) return prev;
       }
@@ -1953,19 +1952,19 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         : unsortedIndexes.length ? unsortedIndexes[unsortedIndexes.length - 1] + 1 : 0;
       const next = [...remaining.slice(0, insertAt), ...orderedMoved, ...remaining.slice(insertAt)];
       if (next.every((item, index) => item === prev[index])) return prev;
-      return liveMoved.some(item => itemSection(item) === SECTION_CANVAS)
+      return liveMoved.some((item: any) => itemSection(item) === SECTION_CANVAS)
         ? keepSectionRenderableArrows(next)
         : next;
     });
     setSelectedItemIds([]);
   }, [boardLoaded, coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, setAllItems]);
 
-  const updateItemData = useCallback((id, newData) => {
+  const updateItemData = useCallback((id: any, newData: any) => {
     if (isReadOnly) return;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
-    setAllItems(prev => {
-      const current = stateRef.current;
+    setAllItems((prev: any) => {
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
         || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return prev;
       return updateItemDataInList(prev, id, newData);
@@ -1973,44 +1972,44 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, setAllItems]);
   const selectedLines = useMemo(() => {
     if (nestedSelection || !selectedItemIds.length) return [];
-    const selected = selectedItemIds.map(id => allItems.find(item => item.id === id));
-    return selected.every(item => item?.type === 'arrow') ? selected : [];
+    const selected = selectedItemIds.map((id: any) => allItems.find((item: any) => item.id === id));
+    return selected.every((item: any) => item?.type === 'arrow') ? selected : [];
   }, [allItems, nestedSelection, selectedItemIds]);
-  const handleLineChange = useCallback(patch => {
-    const ids = selectedLines.map(item => item.id);
+  const handleLineChange = useCallback((patch: any) => {
+    const ids = selectedLines.map((item: any) => item.id);
     const expectedKey = coordinatorBoardKey, expectedActor = itemPresentationActorIdentity;
     if (!ids.length || isReadOnly) return;
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.isReadOnly || !current.boardLoaded || current.boardKey !== expectedKey
           || current.loadedBoardKey !== expectedKey || current.actorIdentity !== expectedActor || current.nestedSelection
-          || current.selectedItemIds.length !== ids.length || ids.some(id => !current.selectedItemIds.includes(id))) return previous;
-      return previous.map(item => ids.includes(item.id) && item.type === 'arrow'
+          || current.selectedItemIds.length !== ids.length || ids.some((id: any) => !current.selectedItemIds.includes(id))) return previous;
+      return previous.map((item: any) => ids.includes(item.id) && item.type === 'arrow'
         ? { ...item, data: { ...item.data, ...patch, modifiedAt: Date.now() } } : item);
     });
   }, [coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, selectedLines, setAllItems, stateRef]);
   const handleLineLabel = useCallback(() => {
     if (selectedLines.length !== 1 || isReadOnly) return;
-    const line = selectedLines[0];
+    const line: any = selectedLines[0];
     if (getLineStyle(line.data).labelVisible || editingItemId === line.id) {
       handleLineChange({ lineLabelEnabled: false });
       setEditingItemId(null);
     } else setEditingItemId(line.id);
   }, [editingItemId, handleLineChange, isReadOnly, selectedLines]);
 
-  const handleColorDisplayChange = useCallback((preferredColorDisplay) => {
+  const handleColorDisplayChange = useCallback((preferredColorDisplay: any) => {
     if (selectedColorTargets.length === 0 || !['HEX', 'RGB', 'HSL', 'Off'].includes(preferredColorDisplay) || isReadOnly) return;
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (!current || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
         || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return;
     setPreferredColorDisplay(preferredColorDisplay);
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
           || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return previous;
-      const updateData = data => {
+      const updateData = (data: any) => {
         const color = preferredColorDisplay === 'Off'
           ? data?.color
           : normalizeColorSwatchColor(data?.color, preferredColorDisplay);
@@ -2019,9 +2018,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         if (JSON.stringify(color) === JSON.stringify(data.color) && data.showColorValue === showColorValue) return data;
         return { ...data, color, showColorValue, modifiedAt: Date.now() };
       };
-      const topLevelTargets = new Set(selectedColorTargets.filter(target => target.type === 'top-level').map(target => target.itemId));
-      const nestedTargets = new Map(selectedColorTargets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
-      return previous.map(item => {
+      const topLevelTargets = new Set<any>(selectedColorTargets.filter(target => target.type === 'top-level').map(target => target.itemId));
+      const nestedTargets = new Map<any, any>(selectedColorTargets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
+      return previous.map((item: any) => {
         if (item.type === 'color' && topLevelTargets.has(item.id)) {
           const data = updateData(item.data || {});
           return data === item.data ? item : { ...item, data };
@@ -2029,7 +2028,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
         if (!nestedItemId) return item;
         let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
           if (card?.id !== nestedItemId || card.type !== 'color') return card;
           const data = updateData(card.data || {});
           if (data === card.data) return card;
@@ -2040,10 +2039,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       });
     });
   }, [coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, selectedColorTargets, setAllItems, setPreferredColorDisplay, stateRef]);
-  const handleSelectedColorPickerCommit = useCallback((hex, expectedScopeKey, expectedSelectionKey) => {
+  const handleSelectedColorPickerCommit = useCallback((hex: any, expectedScopeKey: any, expectedSelectionKey: any) => {
     if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex) || isReadOnly
         || expectedSelectionKey !== selectedColorSelectionKey || expectedScopeKey !== colorPickerScopeKey) return;
-    const live = stateRef.current;
+    const live: any = stateRef.current;
     if (!live || live.boardKey !== coordinatorBoardKey || live.loadedBoardKey !== coordinatorBoardKey
         || live.actorIdentity !== itemPresentationActorIdentity || live.isReadOnly || !live.boardLoaded
         || colorTargetsKey(getSelectedColorTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
@@ -2051,14 +2050,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const expectedActor = itemPresentationActorIdentity;
     const parsed = parseColorSwatchValue(hex, 'HEX');
     if (!parsed || selectedColorTargets.length === 0) return;
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
           || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
           || colorTargetsKey(getSelectedColorTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey
           || makeColorPickerScopeKey(current.actorIdentity, current.boardKey,
             current.boardLoaded && current.loadedBoardKey === current.boardKey, current.isReadOnly, expectedSelectionKey) !== expectedScopeKey) return previous;
-      const updateData = data => {
+      const updateData = (data: any) => {
         const color = normalizeColorSwatchColor(parsed, data?.color?.space || 'HEX');
         if (!color) return data;
         const next = { ...data, color, ...(!data.captionModified ? { caption: createColorSwatchCaption(color) } : {}) };
@@ -2067,9 +2066,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         next.modifiedAt = Date.now();
         return next;
       };
-      const topLevelTargets = new Set(selectedColorTargets.filter(target => target.type === 'top-level').map(target => target.itemId));
-      const nestedTargets = new Map(selectedColorTargets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
-      return previous.map(item => {
+      const topLevelTargets = new Set<any>(selectedColorTargets.filter(target => target.type === 'top-level').map(target => target.itemId));
+      const nestedTargets = new Map<any, any>(selectedColorTargets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
+      return previous.map((item: any) => {
         if (item.type === 'color' && topLevelTargets.has(item.id)) {
           const data = updateData(item.data || {});
           return data === item.data ? item : { ...item, data };
@@ -2077,7 +2076,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
         if (!nestedItemId) return item;
         let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
           if (card?.id !== nestedItemId || card.type !== 'color') return card;
           const data = updateData(card.data || {});
           if (data === card.data) return card;
@@ -2091,7 +2090,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const handleToggleColorCaption = useCallback(async () => {
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
-    const initial = stateRef.current;
+    const initial: any = stateRef.current;
     if (isReadOnly || !initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
         || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded) return;
     const targets = getSelectedColorTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection);
@@ -2103,24 +2102,24 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
 
     if ((await finishActiveEditor(boardIdentity)) === false) return;
 
-    const live = stateRef.current;
+    const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
         || colorTargetsKey(getSelectedColorTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
     const currentFirstData = getColorTargetData(live.allItems, targets[0]);
     if (!currentFirstData || (currentFirstData.showCaption !== false) === showCaption) return;
 
-    const topLevelTargets = new Set(targets.filter(target => target.type === 'top-level').map(target => target.itemId));
-    const nestedTargets = new Map(targets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
+    const topLevelTargets = new Set<any>(targets.filter((target: any) => target.type === 'top-level').map((target: any) => target.itemId));
+    const nestedTargets = new Map<any, any>(targets.filter((target: any) => target.type === 'nested').map((target: any) => [target.columnId, target.itemId]));
     const modifiedAt = Date.now();
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
           || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
           || colorTargetsKey(getSelectedColorTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
       const previousFirstData = getColorTargetData(previous, targets[0]);
       if (!previousFirstData || (previousFirstData.showCaption !== false) === showCaption) return previous;
-      return previous.map(item => {
+      return previous.map((item: any) => {
         if (item.type === 'color' && topLevelTargets.has(item.id)) {
           if ((item.data?.showCaption !== false) === showCaption) return item;
           return { ...item, data: { ...item.data, showCaption, modifiedAt } };
@@ -2128,7 +2127,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
         if (!nestedItemId) return item;
         let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
           if (card?.id !== nestedItemId || card.type !== 'color' || (card.data?.showCaption !== false) === showCaption) return card;
           changed = true;
           return { ...card, data: { ...card.data, showCaption, modifiedAt } };
@@ -2138,15 +2137,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     });
 
     if (showCaption && targets.length === 1 && !getColorSwatchCaptionText(currentFirstData)) {
-      const latest = stateRef.current;
+      const latest: any = stateRef.current;
       if (latest && latest.boardKey === expectedBoardKey && latest.loadedBoardKey === expectedBoardKey
           && latest.actorIdentity === expectedActor && !latest.isReadOnly && latest.boardLoaded
           && colorTargetsKey(getSelectedColorTargets(latest.allItems, latest.selectedItemIds, latest.nestedSelection)) === expectedSelectionKey) {
         setEditingItemId(targets[0].itemId);
       }
     } else if (!showCaption) {
-      const selectedIds = new Set(targets.map(target => target.itemId));
-      setEditingItemId(editing => selectedIds.has(editing) ? null : editing);
+      const selectedIds = new Set<any>(targets.map((target: any) => target.itemId));
+      setEditingItemId((editing: any) => selectedIds.has(editing) ? null : editing);
     }
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, setAllItems, setEditingItemId, stateRef]);
   const handleToggleLinkCaption = useCallback(async () => {
@@ -2155,7 +2154,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const expectedActor = itemPresentationActorIdentity;
     const expectedScopeKey = linkCaptionScopeKey;
     const expectedSelectionKey = selectedLinkCaptionSelectionKey;
-    const initialState = stateRef.current;
+    const initialState: any = stateRef.current;
     if (!initialState || initialState.boardKey !== expectedBoardKey || initialState.loadedBoardKey !== expectedBoardKey
         || initialState.actorIdentity !== expectedActor || initialState.isReadOnly || !initialState.boardLoaded
         || colorTargetsKey(getSelectedLinkTargets(initialState.allItems, initialState.selectedItemIds, initialState.nestedSelection)) !== expectedSelectionKey) return;
@@ -2165,7 +2164,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const showCaption = !isLinkCaptionVisible(firstData);
     const finished = await finishActiveEditor(boardIdentity);
     if (finished === false) return;
-    const live = stateRef.current;
+    const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
         || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
@@ -2173,15 +2172,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey) return;
     const currentFirstData = getLinkTargetData(live.allItems, targets[0]);
     if (!currentFirstData || isLinkCaptionVisible(currentFirstData) === showCaption) return;
-    const topLevelTargets = new Set(targets.filter(target => target.type === 'top-level').map(target => target.itemId));
-    const nestedTargets = new Map(targets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
+    const topLevelTargets = new Set<any>(targets.filter((target: any) => target.type === 'top-level').map((target: any) => target.itemId));
+    const nestedTargets = new Map<any, any>(targets.filter((target: any) => target.type === 'nested').map((target: any) => [target.columnId, target.itemId]));
     const modifiedAt = Date.now();
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
           || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
           || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
-      return previous.map(item => {
+      return previous.map((item: any) => {
         if (item.type === 'link' && topLevelTargets.has(item.id)) {
           if (isLinkCaptionVisible(item.data) === showCaption) return item;
           return { ...item, data: { ...item.data, showCaption, modifiedAt } };
@@ -2189,7 +2188,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
         if (!nestedItemId) return item;
         let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
           if (card?.id !== nestedItemId || card.type !== 'link' || isLinkCaptionVisible(card.data) === showCaption) return card;
           changed = true;
           return { ...card, data: { ...card.data, showCaption, modifiedAt } };
@@ -2212,35 +2211,35 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
     const expectedSelectionKey = selectedLinkCaptionSelectionKey;
-    const initial = stateRef.current;
+    const initial: any = stateRef.current;
     if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
         || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
         || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
-        || !selectedLinkCaptionTargets.every(target => canToggleRichLinkInfo(initial.allItems, target, interfaceScale))) return;
+        || !selectedLinkCaptionTargets.every((target: any) => canToggleRichLinkInfo(initial.allItems, target, interfaceScale))) return;
     const targets = selectedLinkCaptionTargets;
     const firstData = getLinkTargetData(initial.allItems, targets[0]);
     const mediaOnlyDisplay = isLinkMediaOnlyPreferred(firstData) ? 'showAll' : 'mediaOnly-preference';
     const finished = await finishActiveEditor(boardIdentity);
     if (finished === false) return;
-    const live = stateRef.current;
+    const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
         || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
         || linkCaptionEdit.getCurrentContext().scopeKey !== linkCaptionScopeKey
         || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey
-        || !targets.every(target => canToggleRichLinkInfo(live.allItems, target, interfaceScale))) return;
+        || !targets.every((target: any) => canToggleRichLinkInfo(live.allItems, target, interfaceScale))) return;
     const liveFirst = getLinkTargetData(live.allItems, targets[0]);
     if (!liveFirst || isLinkMediaOnlyPreferred(liveFirst) !== isLinkMediaOnlyPreferred(firstData)) return;
-    const topLevelTargets = new Set(targets.filter(target => target.type === 'top-level').map(target => target.itemId));
-    const nestedTargets = new Map(targets.filter(target => target.type === 'nested').map(target => [target.columnId, target.itemId]));
+    const topLevelTargets = new Set<any>(targets.filter((target: any) => target.type === 'top-level').map((target: any) => target.itemId));
+    const nestedTargets = new Map<any, any>(targets.filter((target: any) => target.type === 'nested').map((target: any) => [target.columnId, target.itemId]));
     const modifiedAt = Date.now();
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
           || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
           || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey
-          || !targets.every(target => canToggleRichLinkInfo(current.allItems, target, interfaceScale))) return previous;
-      return previous.map(item => {
+          || !targets.every((target: any) => canToggleRichLinkInfo(current.allItems, target, interfaceScale))) return previous;
+      return previous.map((item: any) => {
         if (item.type === 'link' && topLevelTargets.has(item.id)) {
           const data = item.data || {};
           if (!canToggleRichLinkInfo(current.allItems, { type: 'top-level', itemId: item.id }, interfaceScale)) return item;
@@ -2249,7 +2248,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         const nestedItemId = item.type === 'column' ? nestedTargets.get(item.id) : null;
         if (!nestedItemId) return item;
         let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
           if (card?.id !== nestedItemId || card.type !== 'link') return card;
           const data = card.data || {};
           if (!canToggleRichLinkInfo(current.allItems, { type: 'nested', columnId: item.id, itemId: nestedItemId }, interfaceScale)) return card;
@@ -2266,7 +2265,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const expectedActor = itemPresentationActorIdentity;
     const expectedSelectionKey = selectedLinkCaptionSelectionKey;
     const targets = selectedLinkCaptionTargets;
-    const initial = stateRef.current;
+    const initial: any = stateRef.current;
     if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
         || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
         || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
@@ -2275,7 +2274,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const showMedia = firstData.showMedia === false;
     const finished = await finishActiveEditor(boardIdentity);
     if (finished === false) return;
-    const live = stateRef.current;
+    const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
         || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
         || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
@@ -2286,19 +2285,19 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         || currentData.showMedia !== firstData.showMedia) return;
     const target = targets[0];
     const modifiedAt = Date.now();
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
           || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
           || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
-      return previous.map(item => {
+      return previous.map((item: any) => {
         if (target.type === 'top-level' && item.type === 'link' && item.id === target.itemId) {
           if (!canToggleLinkPreview(item.data) || item.data.showMedia !== firstData.showMedia) return item;
           return { ...item, data: { ...item.data, showMedia, mediaOnlyDisplay: 'showAll', modifiedAt } };
         }
         if (target.type !== 'nested' || item.type !== 'column' || item.id !== target.columnId) return item;
         let changed = false;
-        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map(card => {
+        const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
           if (card?.id !== target.itemId || card.type !== 'link'
               || !canToggleLinkPreview(card.data) || card.data.showMedia !== firstData.showMedia) return card;
           changed = true;
@@ -2309,12 +2308,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     });
   }, [boardIdentity, coordinatorBoardKey, finishActiveEditor, isReadOnly, itemPresentationActorIdentity, linkCaptionEdit, linkCaptionScopeKey, selectedLinkCaptionSelectionKey, selectedLinkCaptionTargets, selectedLinkPreviewAvailable, setAllItems, stateRef]);
   const updateAnyItemData = updateItemData;
-  const updateDocumentData = useCallback((id, dataPatch) => {
+  const updateDocumentData = useCallback((id: any, dataPatch: any) => {
     if (isReadOnly || !boardLoaded || typeof id !== 'string' || !id) return;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
-    setAllItems(prev => {
-      const current = stateRef.current;
+    setAllItems((prev: any) => {
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
           || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return prev;
       const itemInState = findWorkspaceItem(prev, id);
@@ -2322,18 +2321,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       const itemInCoordinator = findWorkspaceItem(coordinatorItems, id);
       if (itemInState?.type !== 'document' || (coordinatorItems && itemInCoordinator?.type !== 'document')) return prev;
       let changed = false;
-      const next = prev.map(item => {
+      const next = prev.map((item: any) => {
         if (item.id === id) {
           changed = true;
           return { ...item, data: { ...item.data, ...dataPatch, modifiedAt: Date.now() } };
         }
         if (item.type !== 'column' || !Array.isArray(item.data?.cards)) return item;
-        const cards = item.data.cards.map(card => {
+        const cards = item.data.cards.map((card: any) => {
           if (card.id !== id) return card;
           changed = true;
           return { ...card, data: { ...card.data, ...dataPatch, modifiedAt: Date.now() } };
         });
-        return cards.some((card, index) => card !== item.data.cards[index])
+        return cards.some((card: any, index: any) => card !== item.data.cards[index])
           ? { ...item, data: { ...item.data, cards } }
           : item;
       });
@@ -2350,11 +2349,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     nestedSelection,
     setNestedSelection
   });
-  const createUploadedFileItem = useCallback((attachment, placement, uploadScope, imageDimensions) => {
+  const createUploadedFileItem = useCallback((attachment: any, placement: any, uploadScope: any, imageDimensions: any) => {
     if (uploadScope !== fileUploadScopeKey || isReadOnly || !boardLoaded) return false;
-    const imageAspectRatio = imageDimensions?.width > 0 && imageDimensions?.height > 0
+    const imageAspectRatio: any = imageDimensions?.width > 0 && imageDimensions?.height > 0
       ? imageDimensions.width / imageDimensions.height : null;
-    const withImageLayout = (data, fitNaturalWidth) => {
+    const withImageLayout = (data: any, fitNaturalWidth: any) => {
       const next = { ...data };
       delete next.imageAspectRatio;
       if (!Number.isFinite(imageAspectRatio) || imageAspectRatio <= 0) return next;
@@ -2362,26 +2361,26 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       const width = fitNaturalWidth ? Math.min(currentWidth, imageDimensions.width) : currentWidth;
       return { ...next, width, height: width / imageAspectRatio, imageAspectRatio };
     };
-    const findTarget = items => Boolean(placement?.targetId) && items.some(item => (
+    const findTarget = (items: any) => Boolean(placement?.targetId) && items.some((item: any) => (
       item.id === placement.targetId && item.type === 'file' && item.data?.attachmentId === placement.expectedAttachmentId
-    ) || (item.type === 'column' && (item.data?.cards || []).some(card => (
+    ) || (item.type === 'column' && (item.data?.cards || []).some((card: any) => (
       card.id === placement.targetId && card.type === 'file' && card.data?.attachmentId === placement.expectedAttachmentId
     ))));
     if (placement?.targetId) {
-      const current = stateRef.current;
+      const current: any = stateRef.current;
       if (!current || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
           || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return false;
-      if (placement.offset === 0) return setAllItems(previous => {
+      if (placement.offset === 0) return setAllItems((previous: any) => {
         let changed = false;
-        const replace = card => {
+        const replace = (card: any) => {
           if (card.id !== placement.targetId || card.type !== 'file' || card.data?.attachmentId !== placement.expectedAttachmentId) return card;
           changed = true;
           return { ...card, data: withImageLayout({ ...card.data, attachmentId: attachment.id }, false) };
         };
-        const next = previous.map(item => {
+        const next = previous.map((item: any) => {
           if (item.type !== 'column' || !Array.isArray(item.data?.cards)) return replace(item);
           const cards = item.data.cards.map(replace);
-          return cards.some((card, index) => card !== item.data.cards[index])
+          return cards.some((card: any, index: any) => card !== item.data.cards[index])
             ? { ...item, data: { ...item.data, cards } } : item;
         });
         return changed ? next : previous;
@@ -2399,7 +2398,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       y: section === SECTION_CANVAS ? Math.round((placement?.y || 0) - defaults.height / 2 + offset) : 0,
       data: { ...defaults, attachmentId: attachment.id, title: '' }
     };
-    const accepted = setAllItems(current => placement?.targetId && !findTarget(current)
+    const accepted = setAllItems((current: any) => placement?.targetId && !findTarget(current)
       ? current
       : section === SECTION_UNSORTED ? [item, ...current] : [...current, item]);
     if (accepted === false) return false;
@@ -2420,13 +2419,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     uploadFilesRef.current = uploadFiles;
     return () => { if (uploadFilesRef.current === uploadFiles) uploadFilesRef.current = null; };
   }, [uploadFiles]);
-  const uploadToFileCard = useCallback((targetId, expectedAttachmentId, files) => {
-    const current = stateRef.current;
+  const uploadToFileCard = useCallback((targetId: any, expectedAttachmentId: any, files: any) => {
+    const current: any = stateRef.current;
     if (!current || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
         || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return;
-    const container = current.allItems.find(item => item.id === targetId || (item.type === 'column'
-      && (item.data?.cards || []).some(card => card.id === targetId && card.type === 'file')));
-    const target = container?.id === targetId ? container : container?.data?.cards?.find(card => card.id === targetId);
+    const container = current.allItems.find((item: any) => item.id === targetId || (item.type === 'column'
+      && (item.data?.cards || []).some((card: any) => card.id === targetId && card.type === 'file')));
+    const target = container?.id === targetId ? container : container?.data?.cards?.find((card: any) => card.id === targetId);
     if (!target || target.type !== 'file' || target.data?.attachmentId !== expectedAttachmentId) return;
     const dimensions = getItemDimensions(container);
     uploadFiles(files, {
@@ -2438,8 +2437,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     });
   }, [coordinatorBoardKey, getItemDimensions, itemPresentationActorIdentity, uploadFiles]);
   const fileCardActions = useMemo(() => ({
-    uploadPlaceholder: (id, files) => uploadToFileCard(id, null, files),
-    replaceImage: (id, attachmentId, files) => uploadToFileCard(id, attachmentId, files)
+    uploadPlaceholder: (id: any, files: any) => uploadToFileCard(id, null, files),
+    replaceImage: (id: any, attachmentId: any, files: any) => uploadToFileCard(id, attachmentId, files)
   }), [uploadToFileCard]);
   const boardAttachments = useMemo(() => ({ ...pendingAttachments, ...(coordinatorBoard?.payload?.attachments || {}) }), [coordinatorBoard?.payload?.attachments, pendingAttachments]);
   const filePreviewNavigation = useFilePreviewNavigation({
@@ -2479,7 +2478,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     if (filePreviewNavigation.containerId) columnDisplay.revealColumn(filePreviewNavigation.containerId);
   }, [columnDisplay, filePreviewNavigation.containerId, filePreviewNavigation.isOpen, filePreviewNavigation.request?.phase]);
   const boardAttachmentPath = attachmentBasePath(sharedBoardMode ? 'shared' : 'owner', stableBoardId);
-  const downloadFile = useCallback((item) => {
+  const downloadFile = useCallback((item: any) => {
     const attachmentId = item?.data?.attachmentId;
     if (!attachmentId) return;
     const link = document.createElement('a');
@@ -2491,7 +2490,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     link.remove();
     closeContextMenu();
   }, [boardAttachmentPath, boardAttachments, closeContextMenu]);
-  const copyFileLink = useCallback(async (item) => {
+  const copyFileLink = useCallback(async (item: any) => {
     if (item?.type !== 'file' || !item.id || !item.data?.attachmentId) return;
     const previewPath = getFilePreviewPath(item.id);
     if (!previewPath) return;
@@ -2504,9 +2503,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     }
     closeContextMenu();
   }, [closeContextMenu]);
-  const copyLinkAddress = useCallback(async (item) => {
+  const copyLinkAddress = useCallback(async (item: any) => {
     const sourceUrl = item?.data?.url;
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (item?.type !== 'link' || !item.id || !current?.boardLoaded
         || current.loadedBoardKey !== current.boardKey || current.actorIdentity !== itemPresentationActorIdentity) return;
     const liveItem = findWorkspaceItem(current.allItems, item.id);
@@ -2529,15 +2528,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       }
     }
   }, [closeContextMenu, itemPresentationActorIdentity]);
-  const setAnyEditingItem = useCallback((id) => {
+  const setAnyEditingItem = useCallback((id: any) => {
     if (!isReadOnly || id == null) setEditingItemId(id);
   }, [isReadOnly]);
-  const prepareUnsortedItemPointerDown = useCallback((event, item) => {
+  const prepareUnsortedItemPointerDown = useCallback((event: any, item: any) => {
     if (!canSelectItems) return false;
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (!current || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
       || current.actorIdentity !== itemPresentationActorIdentity || !current.canSelectItems || !current.boardLoaded
-      || !current.allItems.some(candidate => candidate.id === item.id && itemSection(candidate) === SECTION_UNSORTED)) return false;
+      || !current.allItems.some((candidate: any) => candidate.id === item.id && itemSection(candidate) === SECTION_UNSORTED)) return false;
 
     finishActiveEditor?.();
     setEditingItemId(null);
@@ -2548,7 +2547,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [canSelectItems, clearAttachedThreadSelection, closeContextMenu, contextMenu.visible, coordinatorBoardKey, finishActiveEditor, itemPresentationActorIdentity]);
   const clearUnsortedSelection = useCallback(() => {
     if (!canSelectItems) return false;
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (!current || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
       || current.actorIdentity !== itemPresentationActorIdentity || !current.canSelectItems || !current.boardLoaded) return false;
     finishActiveEditor?.();
@@ -2580,7 +2579,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [homeBoardId, recordCommittedLocation]);
 
   useEffect(() => {
-    const handlePopState = (event) => {
+    const handlePopState = (event: any) => {
       const requested = {
         url: `${window.location.pathname}${window.location.search}${window.location.hash}`,
         state: event.state,
@@ -2595,7 +2594,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         catch { return false; }
       };
       const pendingRollbacks = pendingHistoryRollbackRef.current || [];
-      const rollbackIndex = pendingRollbacks.findIndex((rollback) => requested.url === rollback.url
+      const rollbackIndex = pendingRollbacks.findIndex((rollback: any) => requested.url === rollback.url
         && requested.marker?.sessionId === rollback.marker?.sessionId
         && requested.marker?.index === rollback.marker?.index);
       if (rollbackIndex >= 0) {
@@ -2673,14 +2672,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     stateRef, operationCoordinator, prepareEditorNavigationTicket, isEditorNavigationCurrent,
     onBlocked: setRefreshMessage
   });
-  const openBoard = useCallback(async (boardId) => {
+  const openBoard = useCallback(async (boardId: any) => {
     const current = await prepareBoardNavigation(boardId);
     if (!current) return false;
     const boardTitle = boardId === 'home'
       ? 'Home'
-      : current.allItems.find((item) => item.id === boardId && item.type === 'board')?.data?.label
-        || current.allItems.find((item) => item.type === 'shortcut' && item.data.targetBoardId === boardId)?.data?.label
-        || current.breadcrumbs.find((crumb) => crumb.id === boardId)?.title
+      : current.allItems.find((item: any) => item.id === boardId && item.type === 'board')?.data?.label
+        || current.allItems.find((item: any) => item.type === 'shortcut' && item.data.targetBoardId === boardId)?.data?.label
+        || current.breadcrumbs.find((crumb: any) => crumb.id === boardId)?.title
         || 'Board';
     const nextPath = sharedBoardMode ? getSharedBoardPath(boardId) : getBoardPathForId(boardId, boardTitle, current.homeBoardId);
     dismissFilePreviewForNavigation();
@@ -2707,15 +2706,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     setCurrentBoardId('home');
     return true;
   }, [dismissFilePreviewForNavigation, homeBoardId, isEditorNavigationCurrent, prepareEditorNavigationTicket, recordCommittedLocation, setCurrentBoardId, setRefreshMessage, setSharedBoardMode]);
-  const openWorkspaceBoard = useCallback(boardId => {
+  const openWorkspaceBoard = useCallback((boardId: any) => {
     if (sharedBoardMode && (boardId === 'home' || boardId === homeBoardId)) return openHomeBoard();
     return openBoard(boardId);
   }, [homeBoardId, openBoard, openHomeBoard, sharedBoardMode]);
 
-  const prepareToolbarDwellTarget = useCallback(target => boardReferenceToolbarDrop.prepareNavigation(target), [boardReferenceToolbarDrop]);
-  const navigateToolbarDwellTarget = useCallback(async (target, prepared, isDwellCurrent) => {
+  const prepareToolbarDwellTarget = useCallback((target: any) => boardReferenceToolbarDrop.prepareNavigation(target), [boardReferenceToolbarDrop]);
+  const navigateToolbarDwellTarget = useCallback(async (target: any, prepared: any, isDwellCurrent: any) => {
     if (!isDwellCurrent()) return false;
-    const beforeNavigation = stateRef.current;
+    const beforeNavigation: any = stateRef.current;
     const hover = boardDropHoverRef.current;
     if (!beforeNavigation || hover.token !== target.token || hover.itemId !== target.itemId
         || hover.containerId !== target.containerId || hover.targetId !== target.boardId
@@ -2728,13 +2727,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         || freshTarget.targetAccessRole !== prepared.targetAccessRole) return false;
     const current = await prepareBoardNavigation(target.boardId);
     if (!current || !isDwellCurrent()) return false;
-    const latest = stateRef.current;
+    const latest: any = stateRef.current;
     const latestHover = boardDropHoverRef.current;
     const reference = findWorkspaceItem(latest?.allItems, target.itemId);
     const containerMatches = target.containerId
-      ? latest?.allItems?.some(item => item?.id === target.containerId && item.type === 'column'
-        && item.data?.cards?.some(card => card?.id === target.itemId))
-      : !latest?.allItems?.some(item => item?.type === 'column' && item.data?.cards?.some(card => card?.id === target.itemId));
+      ? latest?.allItems?.some((item: any) => item?.id === target.containerId && item.type === 'column'
+        && item.data?.cards?.some((card: any) => card?.id === target.itemId))
+      : !latest?.allItems?.some((item: any) => item?.type === 'column' && item.data?.cards?.some((card: any) => card?.id === target.itemId));
     if (!latest || latest.actorIdentity !== prepared.actorIdentity || latest.actorId !== toolbarAuthUserId || latest.boardKey !== prepared.sourceBoardKey
         || latest.stableBoardId !== prepared.sourceStableBoardId || !containerMatches
         || !latest.boardLoaded || latest.loadedBoardKey !== latest.boardKey
@@ -2748,10 +2747,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         || !isDwellCurrent()) return false;
 
     const targetIsShared = prepared.targetAccessRole !== 'owner';
-    const title = reference.data?.label || latest.breadcrumbs.find(crumb => crumb.id === target.boardId)?.title || 'Board';
+    const title = reference.data?.label || latest.breadcrumbs.find((crumb: any) => crumb.id === target.boardId)?.title || 'Board';
     const nextPath = targetIsShared ? getSharedBoardPath(target.boardId)
       : getBoardPathForId(target.boardId, title, latest.homeBoardId);
-    setToolbarDragSession(session => session?.token === target.token
+    setToolbarDragSession((session: any) => session?.token === target.token
       ? {
         ...session,
         boardKey: prepared.targetBoardKey,
@@ -2777,9 +2776,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     toolbarDwellScheduleRef.current = toolbarDwell.schedule;
   }, [toolbarDwell.cancel, toolbarDwell.schedule]);
   useEffect(() => {
-    const target = toolbarDwell.feedbackTarget;
+    const target: any = toolbarDwell.feedbackTarget;
     if (!target) return undefined;
-    const escape = value => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
+    const escape = (value: any) => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
     const selector = target.containerId
       ? `[data-column-card-id="${escape(target.itemId)}"]`
       : `[data-board-item-id="${escape(target.itemId)}"], [data-unsorted-item-id="${escape(target.itemId)}"]`;
@@ -2793,14 +2792,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const openQuickNotesCapture = useCallback(async () => {
     const ticket = await prepareEditorNavigationTicket();
     if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
-    const initial = stateRef.current;
+    const initial: any = stateRef.current;
     if (!initial || initial.actorId !== authState?.userId || !initial.boardLoaded) return false;
     const actor = initial.actorId;
     const sourceBoardKey = initial.boardKey;
     const sourceStableId = initial.stableBoardId;
     const sourceRequestId = operationCoordinator.getBoard(sourceBoardKey)?.requestId;
     await operationCoordinator.flush();
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     if (!workspaceMountedRef.current || !isEditorNavigationCurrent(ticket)
         || current?.actorId !== actor || current?.boardKey !== sourceBoardKey
         || current?.stableBoardId !== sourceStableId || !current?.boardLoaded || current?.loadedBoardKey !== sourceBoardKey
@@ -2816,18 +2815,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     return true;
   }, [authState?.userId, homeBoardId, isEditorNavigationCurrent, operationCoordinator, prepareEditorNavigationTicket]);
 
-  const transferQuickNote = useCallback(async (item, point) => {
+  const transferQuickNote = useCallback(async (item: any, point: any) => {
     const ticket = await prepareEditorNavigationTicket();
     if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
-    const initial = stateRef.current;
+    const initial: any = stateRef.current;
     if (!initial || initial.actorId !== authState?.userId || !initial.boardLoaded || !quickNotesOpenRef.current) return false;
     const actor = initial.actorId;
     const boardKey = initial.boardKey;
     const stableId = initial.stableBoardId;
     const requestId = operationCoordinator.getBoard(boardKey)?.requestId;
     const isCurrent = () => {
-      const live = stateRef.current;
-      const source = quickNotesStateRef.current.items.find(candidate => candidate.id === item.id);
+      const live: any = stateRef.current;
+      const source = quickNotesStateRef.current.items.find((candidate: any) => candidate.id === item.id);
       return Boolean(workspaceMountedRef.current && quickNotesOpenRef.current && live?.actorId === actor
         && live?.boardKey === boardKey && live?.stableBoardId === stableId && live?.boardLoaded
         && live?.loadedBoardKey === boardKey && source?.revision === item.revision
@@ -2865,7 +2864,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     void refreshQuickNotes();
   }, [operationCoordinator.quickNotesVersion, refreshQuickNotes]);
 
-  const openNotificationBoard = useCallback(async notification => {
+  const openNotificationBoard = useCallback(async (notification: any) => {
     const boardId = notification?.boardId;
     if (typeof boardId !== 'string' || !boardId) return false;
     if (notification?.type === 'mention') {
@@ -2906,17 +2905,17 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [dismissFilePreviewForNavigation, prepareBoardNavigation, recordCommittedLocation, setCurrentBoardId]);
 
   useEffect(() => {
-    const target = pendingTaskNotification;
+    const target: any = pendingTaskNotification;
     if (!target || handledTaskNotificationRef.current === target.requestId
         || !boardLoaded || loadedBoardKey !== coordinatorBoardKey || stableBoardId !== target.boardId) return;
     // A missing todo or task is terminal only after this board's data has loaded.
     // Until then, keep the request pending so the next committed board snapshot can retry it.
     handledTaskNotificationRef.current = target.requestId;
-    const topLevelTodo = allItems.find(item => item?.id === target.itemId && item.type === 'todo');
-    const containingColumn = topLevelTodo ? null : allItems.find(item => item?.type === 'column'
-      && item.data?.cards?.some(card => card?.id === target.itemId && card.type === 'todo'));
-    const todo = topLevelTodo || containingColumn?.data?.cards?.find(card => card?.id === target.itemId && card.type === 'todo');
-    const task = todo?.data?.tasks?.find(entry => entry?.id === target.taskId);
+    const topLevelTodo = allItems.find((item: any) => item?.id === target.itemId && item.type === 'todo');
+    const containingColumn: any = topLevelTodo ? null : allItems.find((item: any) => item?.type === 'column'
+      && item.data?.cards?.some((card: any) => card?.id === target.itemId && card.type === 'todo'));
+    const todo = topLevelTodo || containingColumn?.data?.cards?.find((card: any) => card?.id === target.itemId && card.type === 'todo');
+    const task = todo?.data?.tasks?.find((entry: any) => entry?.id === target.taskId);
     if (!todo || !task) return;
     const section = containingColumn?.section || todo.section;
     requestAnimationFrame(() => {
@@ -2936,7 +2935,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         centerOnItem(todo, gridSize);
       }
       requestAnimationFrame(() => {
-        const escape = value => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
+        const escape = (value: any) => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
         const row = document.querySelector(`[data-todo-owner-id="${escape(todo.id)}"][data-todo-task-id="${escape(task.id)}"]`);
         row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       });
@@ -2945,35 +2944,35 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     pendingTaskNotification, setEditingItemId, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, stableBoardId]);
 
   useEffect(() => {
-    const target = pendingMentionNotification;
+    const target: any = pendingMentionNotification;
     if (!target || handledMentionNotificationRef.current === target.requestId
         || !boardLoaded || loadedBoardKey !== coordinatorBoardKey || stableBoardId !== target.boardId) return;
     handledMentionNotificationRef.current = target.requestId;
-    const requestedColumn = typeof target.containerId === 'string'
-      ? allItems.find(item => item?.id === target.containerId && item.type === 'column')
+    const requestedColumn: any = typeof target.containerId === 'string'
+      ? allItems.find((item: any) => item?.id === target.containerId && item.type === 'column')
       : null;
-    const matchingColumn = requestedColumn?.data?.cards?.some(card => card?.id === target.itemId)
+    const matchingColumn: any = requestedColumn?.data?.cards?.some((card: any) => card?.id === target.itemId)
       ? requestedColumn
-      : allItems.find(item => item?.type === 'column' && item.data?.cards?.some(card => card?.id === target.itemId));
-    const nestedHost = matchingColumn?.data?.cards?.find(card => card?.id === target.itemId);
-    const topLevelHost = allItems.find(item => item?.id === target.itemId);
+      : allItems.find((item: any) => item?.type === 'column' && item.data?.cards?.some((card: any) => card?.id === target.itemId));
+    const nestedHost = matchingColumn?.data?.cards?.find((card: any) => card?.id === target.itemId);
+    const topLevelHost = allItems.find((item: any) => item?.id === target.itemId);
     const host = nestedHost || topLevelHost;
-    const containingColumn = nestedHost ? matchingColumn : null;
+    const containingColumn: any = nestedHost ? matchingColumn : null;
     if (!host) return;
 
     const taskId = target.contextType === 'task' ? target.contextId : target.taskId;
     const task = taskId && host.type === 'todo'
-      ? host.data?.tasks?.find(entry => entry?.id === taskId)
+      ? host.data?.tasks?.find((entry: any) => entry?.id === taskId)
       : null;
     if (target.contextType === 'item' && target.contextId !== host.id) return;
     if ((target.contextType === 'task' || target.taskId) && !task) return;
     if (target.contextType === 'comment') {
-      const isMessageInThread = thread => thread?.id === target.threadId
+      const isMessageInThread = (thread: any) => thread?.id === target.threadId
         && Array.isArray(thread.data?.messages)
-        && thread.data.messages.some(message => message?.id === target.contextId);
+        && thread.data.messages.some((message: any) => message?.id === target.contextId);
       const isCommentCard = host.type === 'comment' && isMessageInThread(host);
       const isAttachedComment = Array.isArray(host.data?.attachedComments)
-        && host.data.attachedComments.some(thread => isMessageInThread(thread)
+        && host.data.attachedComments.some((thread: any) => isMessageInThread(thread)
           && (target.taskId ? thread.taskId === target.taskId : !thread.taskId));
       if (!isCommentCard && !isAttachedComment) return;
     }
@@ -2996,12 +2995,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
 
       requestAnimationFrame(() => {
         if (task) {
-          const escape = value => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
+          const escape = (value: any) => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
           document.querySelector(`[data-todo-owner-id="${escape(host.id)}"][data-todo-task-id="${escape(task.id)}"]`)
             ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
         }
         if (target.contextType !== 'comment') return;
-        const escape = value => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
+        const escape = (value: any) => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
         const thread = document.querySelector(`[data-comment-thread-id="${escape(target.threadId)}"]`);
         const trigger = thread?.querySelector('[data-comment-pin-trigger]');
         if (trigger instanceof HTMLElement && trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
@@ -3014,7 +3013,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [allItems, boardLoaded, centerOnItem, columnDisplay, coordinatorBoardKey, gridSize, loadedBoardKey,
     pendingMentionNotification, setEditingItemId, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, stableBoardId]);
 
-  const markNotificationRead = useCallback(async item => {
+  const markNotificationRead = useCallback(async (item: any) => {
     const marked = await markNotificationAsRead(item);
     if (!marked && notificationActorKey) setRefreshMessage('The notification could not be marked as read.');
     return marked;
@@ -3046,8 +3045,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [drawingMode, isAccountMenuOpen, isKeyboardShortcutsOpen, isNotificationsOpen, isSearchOpen, isSettingsOpen,
     isTrashOpen, presentationActive, presentationFocusItem, sharedModalOpen]);
 
-  /** @type {(target: { boardId: string, namespace: string, title?: string }, options?: { query?: string, labelId?: string | null, context?: string | null, match?: { itemId?: string, containerId?: string | null, section?: string } | null }) => void} */
-  const navigateToSearchBoard = useCallback((target, options = {}) => {
+  
+  const navigateToSearchBoard: (target: { boardId: string, namespace: string, title?: string }, options?: { query?: string, labelId?: string | null, context?: string | null, match?: { itemId?: string, containerId?: string | null, section?: string } | null }) => void = useCallback((target, options: Record<string, any> = {}) => {
     const { query, match, labelId, context } = options;
     const params = new URLSearchParams();
     if (query?.trim()) {
@@ -3097,7 +3096,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [dismissFilePreviewForNavigation, homeBoardId, recordCommittedLocation, setAttachedThreadSelection, setCurrentBoardId,
     setEditingItemId, setNestedSelection, setRefreshMessage, setSelectedItemIds, sharedBoardMode, stableBoardId]);
 
-  const searchNavigation = useSearchNavigation({
+  const searchNavigation: any = useSearchNavigation({
     actorKey: authState?.homeBoardId || authState?.email || authState?.username,
     boardId: currentBoardId,
     namespace: sharedBoardMode ? 'shared' : 'owner',
@@ -3125,21 +3124,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     isNavigationCurrent: isEditorNavigationCurrent
   });
   const chooseSearchResult = searchNavigation.chooseSearchResult;
-  const findOriginalBoard = useCallback(async shortcut => {
-    const source = stateRef.current;
+  const findOriginalBoard = useCallback(async (shortcut: any) => {
+    const source: any = stateRef.current;
     const targetBoardId = shortcut?.data?.targetBoardId;
     const currentShortcut = findWorkspaceItem(source?.allItems, shortcut?.id);
-    const sourceIsCurrent = current => Boolean(current && source
+    const sourceIsCurrent = (current: any) => Boolean(current && source
       && current.actorIdentity === source.actorIdentity
       && current.boardKey === source.boardKey
       && current.stableBoardId === source.stableBoardId
       && current.namespace === source.namespace
       && current.boardLoaded && current.loadedBoardKey === source.loadedBoardKey);
-    const shortcutIsCurrent = current => {
+    const shortcutIsCurrent = (current: any) => {
       const latestShortcut = findWorkspaceItem(current?.allItems, shortcut?.id);
       return latestShortcut?.type === 'shortcut' && latestShortcut.data?.targetBoardId === targetBoardId;
     };
-    const unavailable = (ticket = null) => {
+    const unavailable = (ticket: any = null) => {
       if (!sourceIsCurrent(stateRef.current) || (ticket && !isEditorNavigationCurrent(ticket))) return false;
       closeContextMenu();
       setItemActionNotice('The original board is not available.');
@@ -3158,7 +3157,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       if (!ticket || !isEditorNavigationCurrent(ticket) || !sourceIsCurrent(stateRef.current)) return false;
       try {
         await operationCoordinator.flush();
-      } catch (error) {
+      } catch (error: any) {
         if (isEditorNavigationCurrent(ticket) && sourceIsCurrent(stateRef.current)) {
           setItemActionNotice(error?.message || 'Board changes could not be saved. The original board was not opened.');
         }
@@ -3171,7 +3170,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         return false;
       }
 
-      let location;
+      let location: any;
       let parentPayload;
       let stableLookup = false;
       for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -3194,7 +3193,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         ticket = refreshedTicket;
         try {
           await operationCoordinator.flush();
-        } catch (error) {
+        } catch (error: any) {
           if (isEditorNavigationCurrent(ticket) && sourceIsCurrent(stateRef.current)) {
             setItemActionNotice(error?.message || 'Board changes could not be saved. The original board was not opened.');
           }
@@ -3217,12 +3216,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         return false;
       }
 
-      const container = location.containerId
-        ? parentPayload.items?.find(item => item?.id === location.containerId && item.type === 'column')
+      const container: any = location.containerId
+        ? parentPayload.items?.find((item: any) => item?.id === location.containerId && item.type === 'column')
         : null;
       const original = container
-        ? container.data?.cards?.find(card => card?.id === targetBoardId && card.type === 'board')
-        : parentPayload.items?.find(item => item?.id === targetBoardId && item.type === 'board');
+        ? container.data?.cards?.find((card: any) => card?.id === targetBoardId && card.type === 'board')
+        : parentPayload.items?.find((item: any) => item?.id === targetBoardId && item.type === 'board');
       const containingItem = container || original;
       if (!original || itemSection(containingItem) !== location.section) return unavailable(ticket);
       if (!shortcutIsCurrent(stateRef.current)) return false;
@@ -3253,14 +3252,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     boardId: stableBoardId,
     namespace: sharedBoardMode ? 'shared' : 'owner',
     title: getBoardTitle(breadcrumbs[breadcrumbs.length - 1]?.title),
-    pathLabel: breadcrumbs.map(crumb => getBoardTitle(crumb.title)).filter(Boolean).join(' / '),
+    pathLabel: breadcrumbs.map((crumb: any) => getBoardTitle(crumb.title)).filter(Boolean).join(' / '),
     icon: breadcrumbs[breadcrumbs.length - 1]?.icon,
     color: breadcrumbs[breadcrumbs.length - 1]?.color,
     ...getContentCounts(allItems),
     documents: collectSearchDocuments(allItems, { attachments: boardAttachments })
   } : null, [allItems, authState, boardAttachments, boardLoaded, breadcrumbs, isSearchOpen, sharedBoardMode, stableBoardId]);
   const workspaceSearchActorKey = authState?.homeBoardId || authState?.email || authState?.username;
-  const activeSearchLaunch = searchLaunch
+  const activeSearchLaunch: any = searchLaunch
     && searchLaunch.actorKey === workspaceSearchActorKey
     && searchLaunch.boardId === stableBoardId
     && searchLaunch.boardKey === coordinatorBoardKey
@@ -3294,7 +3293,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   useEffect(() => {
     if (!isSearchOpen) return undefined;
     searchTriggerRef.current?.focus({ preventScroll: true });
-    const onEscape = event => {
+    const onEscape = (event: any) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
@@ -3320,7 +3319,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     }
 
     dismissFilePreviewForNavigation();
-    const nextPath = settingsTabToPath[tab] || settingsTabToPath.account;
+    const nextPath = (settingsTabToPath as any)[tab] || settingsTabToPath.account;
     pushWorkspaceHistoryEntry(nextPath);
     recordCommittedLocation();
     setRefreshMessage('');
@@ -3330,10 +3329,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     return true;
   }, [breadcrumbs, currentBoardId, dismissFilePreviewForNavigation, filePreviewReturnPath, homeBoardId, isEditorNavigationCurrent, prepareEditorNavigationTicket, recordCommittedLocation, setRefreshMessage, sharedBoardMode]);
 
-  const changeSettingsTab = useCallback(async (tab) => {
+  const changeSettingsTab = useCallback(async (tab: any) => {
     const ticket = await prepareEditorNavigationTicket();
     if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
-    const nextPath = settingsTabToPath[tab] || settingsTabToPath.account;
+    const nextPath = (settingsTabToPath as any)[tab] || settingsTabToPath.account;
     pushWorkspaceHistoryEntry(nextPath);
     recordCommittedLocation();
     setSettingsTab(tab);
@@ -3382,7 +3381,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     };
     const getCurrentTargetGeometry = () => {
       if (!drawingMode.columnId) return null;
-      const board = boardRef.current;
+      const board: any = boardRef.current;
       if (!board) return null;
       const cardElement = [...board.querySelectorAll('[data-column-card-id]')]
         .find(element => element.getAttribute('data-column-card-id') === drawingMode.itemId);
@@ -3405,12 +3404,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       let conflict = false;
       let invalid = false;
       let applied = false;
-      const mutateTarget = (previous, target, drawingStrokes) => {
+      const mutateTarget = (previous: any, target: any, drawingStrokes: any) => {
         if (drawingStrokes.length === 0) {
           if (drawingMode.columnId) {
             applied = true;
-            return keepSectionRenderableArrows(previous.map(item => item.id === drawingMode.columnId
-              ? { ...item, data: { ...item.data, cards: (item.data.cards || []).filter(card => card.id !== drawingMode.itemId) } }
+            return keepSectionRenderableArrows(previous.map((item: any) => item.id === drawingMode.columnId
+              ? { ...item, data: { ...item.data, cards: (item.data.cards || []).filter((card: any) => card.id !== drawingMode.itemId) } }
               : item));
           }
           applied = true;
@@ -3421,21 +3420,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         if (!crop) { invalid = true; return previous; }
         applied = true;
         if (drawingMode.columnId) {
-          return previous.map(item => item.id === drawingMode.columnId
-            ? { ...item, data: { ...item.data, cards: (item.data.cards || []).map(card => card.id === drawingMode.itemId
+          return previous.map((item: any) => item.id === drawingMode.columnId
+            ? { ...item, data: { ...item.data, cards: (item.data.cards || []).map((card: any) => card.id === drawingMode.itemId
                 ? { ...card, type: 'draw', data: createAnnotationData(drawingStrokes, crop, target.data) }
                 : card) } }
             : item);
         }
-        return previous.map(item => item.id === drawingMode.itemId
+        return previous.map((item: any) => item.id === drawingMode.itemId
           ? { ...item, x: crop.left, y: crop.top, data: createAnnotationData(drawingStrokes, crop, target.data) }
           : item);
       };
 
       if (drawingMode.columnId) {
-        updateAllItemsForCurrentScope(previous => {
-          const column = previous.find(item => item.id === drawingMode.columnId && item.type === 'column');
-          const target = column?.data?.cards?.find(card => card.id === drawingMode.itemId && card.type === 'draw');
+        updateAllItemsForCurrentScope((previous: any) => {
+          const column = previous.find((item: any) => item.id === drawingMode.columnId && item.type === 'column');
+          const target = column?.data?.cards?.find((card: any) => card.id === drawingMode.itemId && card.type === 'draw');
           if (!target || !nestedGeometry || !matchesDrawingTargetSnapshot(targetSnapshot, target, {
             containerId: drawingMode.columnId,
             size: nestedGeometry.size
@@ -3448,8 +3447,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           return mutateTarget(previous, target, translateDrawingStrokes(drawingMode.strokes, dx, dy));
         });
       } else {
-        setAllItems(previous => {
-          const target = previous.find(item => item.id === drawingMode.itemId && item.type === 'draw');
+        setAllItems((previous: any) => {
+          const target = previous.find((item: any) => item.id === drawingMode.itemId && item.type === 'draw');
           if (!target || !matchesDrawingTargetSnapshot(targetSnapshot, target, {
             size: getSavedItemDimensions(target)
           })) {
@@ -3475,12 +3474,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       }
     } else if (drawingMode.strokes.length > 0) {
       const createdAt = Date.now();
-      const newItems = groupAnnotationStrokes(drawingMode.strokes, gridSize).map(({ strokes, crop }) => ({
+      const newItems = groupAnnotationStrokes(drawingMode.strokes, gridSize).map(({ strokes, crop }: any) => ({
         id: createId(), type: 'draw', x: crop.left, y: crop.top,
         data: createAnnotationData(strokes, crop, { createdAt })
       }));
       if (newItems.length) {
-        setItems(prev => [...prev, ...newItems]);
+        setItems((prev: any) => [...prev, ...newItems]);
         setSelectedItemIds(newItems.map(item => item.id));
       }
     }
@@ -3489,7 +3488,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
 
   useEffect(() => {
     if (!drawingMode || isTrashOpen) return;
-    const handleDrawKeys = (e) => {
+    const handleDrawKeys = (e: any) => {
       if (isKeyboardShortcutsOpen || e.defaultPrevented || (e.repeat && !(drawingMode.tool === 'select' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key))) || e.isComposing || e.keyCode === 229) return;
       if (isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen || isFilePreviewPath()
           || filePreviewOverlayOpen || boardTemplates.open || isAccountMenuOpen || isMoreToolbarOpen
@@ -3516,8 +3515,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       }
       if (cancelOnEscape) {
         e.preventDefault();
-        if (drawingMode.tool === 'select' && drawingMode.selectedStrokeIds?.length) setDrawingMode(current => current ? { ...current, selectedStrokeIds: [] } : current);
-        else if (drawingMode.popup) setDrawingMode(current => current ? { ...current, popup: null } : current);
+        if (drawingMode.tool === 'select' && drawingMode.selectedStrokeIds?.length) setDrawingMode((current: any) => current ? { ...current, selectedStrokeIds: [] } : current);
+        else if (drawingMode.popup) setDrawingMode((current: any) => current ? { ...current, popup: null } : current);
         else discardDrawing();
         return;
       }
@@ -3525,18 +3524,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         const ids = drawingMode.selectedStrokeIds || [];
         if (modifier && e.key.toLowerCase() === 'a') {
           e.preventDefault();
-          setDrawingMode(current => current ? { ...current, selectedStrokeIds: current.strokes.map(stroke => stroke.id) } : current);
+          setDrawingMode((current: any) => current ? { ...current, selectedStrokeIds: current.strokes.map((stroke: any) => stroke.id) } : current);
           return;
         }
         if (e.key === 'Delete' || e.key === 'Backspace') {
           e.preventDefault();
-          setDrawingMode(current => current ? { ...current, strokes: current.strokes.filter(stroke => !ids.includes(stroke.id)), selectedStrokeIds: [] } : current);
+          setDrawingMode((current: any) => current ? { ...current, strokes: current.strokes.filter((stroke: any) => !ids.includes(stroke.id)), selectedStrokeIds: [] } : current);
           return;
         }
-        const offsets = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+        const offsets: Record<string, any> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
         if (offsets[e.key]) {
           e.preventDefault();
-          if (ids.length) setDrawingMode(current => {
+          if (ids.length) setDrawingMode((current: any) => {
             if (!current) return current;
             const [dx, dy] = offsets[e.key];
             const amount = e.shiftKey ? 10 : 1;
@@ -3552,20 +3551,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       const key = e.key.toLowerCase();
       if (key === 'c' && drawingMode.tool === 'pen') {
         e.preventDefault();
-        setDrawingMode(current => current ? { ...current, popup: current.popup === 'color' ? null : 'color' } : current);
+        setDrawingMode((current: any) => current ? { ...current, popup: current.popup === 'color' ? null : 'color' } : current);
         return;
       }
       if (key === 'x') {
         e.preventDefault();
-        changeDrawingBrush(current => ({ ...current, color: current.previousColor, previousColor: current.color }), 'color');
+        changeDrawingBrush((current: any) => ({ ...current, color: current.previousColor, previousColor: current.color }), 'color');
         return;
       }
-      const size = { 1: 4, 2: 8, 3: 16, 4: 32 }[key];
+      const size = ({ 1: 4, 2: 8, 3: 16, 4: 32 } as any)[key];
       const tool = ['s', 'v'].includes(key) ? 'select' : key === 'e' ? 'eraser' : size || ['d', 'm', 'b'].includes(key) ? 'pen' : null;
       if (tool) {
         e.preventDefault();
-        if (size) changeDrawingBrush(current => ({ ...current, size }), 'size');
-        setDrawingMode(current => current ? { ...current, tool, popup: null, selectedStrokeIds: [], selectionMarquee: false } : current);
+        if (size) changeDrawingBrush((current: any) => ({ ...current, size }), 'size');
+        setDrawingMode((current: any) => current ? { ...current, tool, popup: null, selectedStrokeIds: [], selectionMarquee: false } : current);
       }
     };
     window.addEventListener('keydown', handleDrawKeys);
@@ -3673,7 +3672,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     cancelDrawingPathRef.current = cancelCurrentDrawingPath;
   }, [cancelCurrentDrawingPath]);
 
-  const handleLivePointerMove = useCallback((event) => {
+  const handleLivePointerMove = useCallback((event: any) => {
     handlePointerMove(event);
     if (!boardRef.current || !sendPresence) return;
     const rect = boardRef.current.getBoundingClientRect();
@@ -3682,7 +3681,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       y: (event.clientY - rect.top - transform.y) / transform.scale
     } });
   }, [handlePointerMove, boardRef, sendPresence, transform]);
-  const handleLivePointerLeave = useCallback((event) => {
+  const handleLivePointerLeave = useCallback((event: any) => {
     handlePointerLeave(event);
     sendPresence?.({ cursor: null });
   }, [handlePointerLeave, sendPresence]);
@@ -3693,7 +3692,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   }, [selectedItemIds, sendPresence]);
 
   // Selecting just-clicked items before opening the item context menu
-  const showItemContextMenu = useCallback((e, item, isSelected) => {
+  const showItemContextMenu = useCallback((e: any, item: any, isSelected: any) => {
     if (isReadOnly && !['file', 'board', 'shortcut'].includes(item?.type)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -3821,7 +3820,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const { openBoardInNewTab, openBoardInNewWindow, copyBoardLink } = useBoardReferenceActions({
     stateRef, prepareBoardNavigation, onNotice: setItemActionNotice, onClose: closeContextMenu
   });
-  const handleBoardReferenceGesture = useCallback((item, event, phase) => {
+  const handleBoardReferenceGesture = useCallback((item: any, event: any, phase: any) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target || target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], [data-board-reference-ignore], button:not([data-board-reference-item])')) return false;
     const command = event.ctrlKey || event.metaKey;
@@ -3845,14 +3844,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   const convertColumn = useColumnConversion({
     boardScope: boardIdentity, stateRef, operationCoordinator, prepareNavigation: prepareEditorNavigationTicket,
     isNavigationCurrent: isEditorNavigationCurrent, onClose: closeContextMenu, onNotice: setItemActionNotice,
-    onConverted: useCallback(id => {
+    onConverted: useCallback((id: any) => {
       setSelectedItemIds([id]);
       setEditingItemId(null);
       setNestedSelection(null);
     }, [])
   });
-  const convertNoteOrDocument = useCallback(async (item) => {
-    const source = stateRef.current;
+  const convertNoteOrDocument = useCallback(async (item: any) => {
+    const source: any = stateRef.current;
     if (!source || source.isReadOnly || !['note', 'document'].includes(item?.type) || !item.id) return false;
     const { actorIdentity, boardKey } = source;
     const targetType = item.type === 'note' ? 'document' : 'note';
@@ -3871,14 +3870,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         if (converted?.type === 'document') void filePreviewNavigationRef.current?.openFile(converted);
       }
       return true;
-    } catch (error) {
+    } catch (error: any) {
       if (isCurrent()) setItemActionNotice(error.message || 'The item could not be converted.');
       return false;
     }
   }, [closeContextMenu, isEditorNavigationCurrent, operationCoordinator, prepareEditorNavigationTicket, stateRef]);
 
-  const getBoardTemplateState = useCallback(async (targetBoardId) => {
-    const source = stateRef.current;
+  const getBoardTemplateState = useCallback(async (targetBoardId: any) => {
+    const source: any = stateRef.current;
     if (!source || source.namespace !== 'owner' || source.accessRole !== 'owner' || source.isReadOnly
         || typeof targetBoardId !== 'string') return null;
     const { actorIdentity, boardKey } = source;
@@ -3889,8 +3888,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     catch { return null; }
   }, [operationCoordinator, stateRef]);
 
-  const setBoardTemplate = useCallback(async (targetBoardId, isTemplate, expectedCurrent) => {
-    const source = stateRef.current;
+  const setBoardTemplate = useCallback(async (targetBoardId: any, isTemplate: any, expectedCurrent: any) => {
+    const source: any = stateRef.current;
     if (!source || source.namespace !== 'owner' || source.accessRole !== 'owner' || source.isReadOnly
         || typeof targetBoardId !== 'string') return false;
     const { actorIdentity, boardKey } = source;
@@ -3904,14 +3903,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     try {
       await operationCoordinator.setBoardTemplate(boardKey, targetBoardId, isTemplate, { isCurrent, expectedCurrent });
       return true;
-    } catch (error) {
+    } catch (error: any) {
       if (isCurrent()) setItemActionNotice(error.message || 'The board template status could not be changed.');
       return false;
     }
   }, [closeContextMenu, isEditorNavigationCurrent, operationCoordinator, prepareEditorNavigationTicket, setItemActionNotice, stateRef]);
 
   const createDocumentFromSidebar = useCallback(async () => {
-    const source = stateRef.current;
+    const source: any = stateRef.current;
     if (!source || source.isReadOnly || isReadOnly || !boardLoaded || !source.boardLoaded
         || source.loadedBoardKey !== source.boardKey) return false;
     const { actorIdentity, boardKey } = source;
@@ -3932,8 +3931,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       y: 0,
       data: { ...toolRegistry.document.getInitialData(), createdAt: Date.now() }
     };
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.actorIdentity !== actorIdentity || current.boardKey !== boardKey
           || current.loadedBoardKey !== boardKey || current.isReadOnly || !current.boardLoaded) return previous;
       return [item, ...previous];
@@ -3951,19 +3950,19 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         throw new Error(operationCoordinator.error || 'Save the new document before opening it.');
       }
       return await (filePreviewNavigationRef.current?.openFile(savedItem) || false);
-    } catch (error) {
+    } catch (error: any) {
       if (isCurrent()) setItemActionNotice(error?.message || 'The new document could not be opened.');
       return false;
     }
   }, [boardLoaded, isEditorNavigationCurrent, isReadOnly, operationCoordinator, prepareEditorNavigationTicket, setAllItems, setIsUnsortedOpen, stateRef]);
 
-  const createUnsortedItemFromToolbar = useCallback((rawType, beforeId = null, suppliedColorData = null) => {
+  const createUnsortedItemFromToolbar = useCallback((rawType: any, beforeId: any = null, suppliedColorData: any = null) => {
     if (!isSupportedUnsortedToolbarDrop(rawType)) return false;
 
-    const source = stateRef.current;
+    const source: any = stateRef.current;
     if (!source || source.isReadOnly || isReadOnly || !boardLoaded || !source.boardLoaded
         || source.loadedBoardKey !== source.boardKey) return false;
-    const dragSession = toolbarDragStateRef.current;
+    const dragSession: any = toolbarDragStateRef.current;
     const colorData = rawType === 'color' && isValidColorSwatchData(suppliedColorData)
       ? suppliedColorData
       : rawType === 'color' && dragSession?.type === 'color' && isValidColorSwatchData(dragSession.creationData)
@@ -3989,16 +3988,16 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       locale: source.locale, createdAt: source.createdAt, palette: source.defaultColorPalette,
       items: source.allItems || source.items }));
 
-    setAllItems(previous => {
-      const current = stateRef.current;
+    setAllItems((previous: any) => {
+      const current: any = stateRef.current;
       if (!current || current.actorIdentity !== actorIdentity || current.boardKey !== boardKey
           || current.loadedBoardKey !== boardKey || current.isReadOnly || !current.boardLoaded) return previous;
-      const unsortedIndexes = [];
-      previous.forEach((candidate, index) => {
+      const unsortedIndexes: any[] = [];
+      previous.forEach((candidate: any, index: any) => {
         if (itemSection(candidate) === SECTION_UNSORTED) unsortedIndexes.push(index);
       });
       const beforeIndex = beforeId
-        ? previous.findIndex(candidate => candidate.id === beforeId && itemSection(candidate) === SECTION_UNSORTED)
+        ? previous.findIndex((candidate: any) => candidate.id === beforeId && itemSection(candidate) === SECTION_UNSORTED)
         : -1;
       const insertAt = beforeIndex >= 0
         ? beforeIndex
@@ -4012,8 +4011,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     return true;
   }, [boardLoaded, clearToolbarDrag, isReadOnly, setAllItems, setIsUnsortedOpen, setNestedSelection, setSelectedItemIds, stateRef]);
 
-  const handleUnsortedBoardToolbarDrop = useCallback((itemId, rawType, beforeId = null, containerId = null, suppliedColorData = null) => {
-    const initial = stateRef.current;
+  const handleUnsortedBoardToolbarDrop = useCallback((itemId: any, rawType: any, beforeId: any = null, containerId: any = null, suppliedColorData: any = null) => {
+    const initial: any = stateRef.current;
     const creationData = rawType === 'color' && isValidColorSwatchData(suppliedColorData)
       ? suppliedColorData
       : rawType === 'color' ? readColorSwatchDragData(null, toolbarDragStateRef.current) : null;
@@ -4033,15 +4032,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     })();
   }, [boardReferenceToolbarDrop, clearBoardDropHover, createUnsortedItemFromToolbar, stateRef]);
 
-  const placeCanvasToolbarItem = (dragType, worldX, worldY, createdAt, suppliedColorData = null) => {
-    const current = stateRef.current;
+  const placeCanvasToolbarItem = (dragType: any, worldX: any, worldY: any, createdAt: any, suppliedColorData: any = null) => {
+    const current: any = stateRef.current;
     if (isReadOnly || !boardLoaded || !current?.boardLoaded
         || current.loadedBoardKey !== current.boardKey || current.isReadOnly) return;
     const dropSpec = resolveDropSpec(dragType);
     const type = dropSpec.type;
     if (!toolRegistry[type]) return;
     const tool = toolRegistry[type];
-    const dragSession = toolbarDragStateRef.current;
+    const dragSession: any = toolbarDragStateRef.current;
     const colorData = dragType === 'color' && isValidColorSwatchData(suppliedColorData)
       ? suppliedColorData
       : dragType === 'color' && dragSession?.type === 'color' && isValidColorSwatchData(dragSession.creationData)
@@ -4057,7 +4056,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       const { x, y, startPoint, endPoint } = createDefaultLineGeometry({ x: worldX, y: worldY }, 10, snapToGrid);
       const arrowId = createId();
       setDrawingMode(null);
-      setItems(prev => [...prev, {
+      setItems((prev: any) => [...prev, {
         id: arrowId,
         type: 'arrow',
         x,
@@ -4075,10 +4074,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     }
 
     if (type !== 'column') {
-      const targetColumn = findItemAt(worldX, worldY, item => item.type === 'column');
+      const targetColumn = findItemAt(worldX, worldY, (item: any) => item.type === 'column');
       if (targetColumn) {
         const newCard = { id: createId(), type, data: { ...initialData, createdAt } };
-        setItems(prev => prev.map(item => item.id === targetColumn.id
+        setItems((prev: any) => prev.map((item: any) => item.id === targetColumn.id
           ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), newCard] } }
           : item));
         if (tool.selectOnCreate && ['heading', 'audio', 'video'].includes(dragType) && !columnDisplay.getCollapsed(targetColumn)) {
@@ -4100,13 +4099,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     const rawX = snapToGrid(worldX - itemWidth / 2);
     const rawY = snapToGrid(worldY - itemHeight / 2);
     const newItem = { id: createId(), type, x: rawX, y: rawY, data: { ...initialData, createdAt } };
-    setItems(prev => [...prev, newItem]);
+    setItems((prev: any) => [...prev, newItem]);
     setSelectedItemIds(tool.selectOnCreate ? [newItem.id] : []);
     setEditingItemId(tool.selectOnCreate && tool.editOnCreate ? newItem.id : null);
   };
 
   // --- DRAG & DROP FROM SIDEBAR ---
-  const handleDragStart = (e, type) => {
+  const handleDragStart = (e: any, type: any) => {
     boardReferenceToolbarDrop.clearPermissionCache();
     clearBoardDropHover();
     e.dataTransfer.setData('application/board-item', type);
@@ -4152,7 +4151,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     boardReferenceToolbarDrop.clearPermissionCache();
   };
 
-  const handleDrop = (e) => {
+  const handleDrop = (e: any) => {
     e.preventDefault();
     setDropTargetColumnId(null);
     clearBoardDropHover();
@@ -4196,13 +4195,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     placeCanvasToolbarItem(dragType, worldX, worldY, createdAt, creationData);
   };
 
-  const handleTrashRestoreDrop = async (event, section) => {
+  const handleTrashRestoreDrop = async (event: any, section: any) => {
     event.preventDefault();
     event.stopPropagation();
     const gesture = takeTrashDragGesture(event.dataTransfer.getData(TRASH_DRAG_TYPE));
     if (!gesture || !isTrashDragSessionActive(gesture.sessionToken)) return false;
-    const initial = stateRef.current;
-    const matchesScope = (current) => Boolean(current
+    const initial: any = stateRef.current;
+    const matchesScope = (current: any) => Boolean(current
       && current.actorIdentity === gesture.actorIdentity
       && current.boardKey === gesture.targetBoardKey
       && current.stableBoardId === gesture.targetStableBoardId
@@ -4213,16 +4212,16 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       && gesture.scopeKey === trashIdentity
       && isTrashOpen && canAccessTrash);
     if (!matchesScope(initial)) return false;
-    const initialEntry = trashPanel.entries.find(entry => entry?.id === gesture.entryId && entry.canDragRestore === true);
+    const initialEntry: any = trashPanel.entries.find((entry: any) => entry?.id === gesture.entryId && entry.canDragRestore === true);
     if (!initialEntry || initialEntry.item?.type === 'arrow' || typeof trashPanel.onRestoreAt !== 'function') return false;
 
     const pointerWorld = toWorld(event);
     const scale = Math.max(0.01, initial.transform?.scale || 1);
     const dropX = initial.snapToGrid(pointerWorld.x - gesture.grabOffsetX / scale);
     const dropY = initial.snapToGrid(pointerWorld.y - gesture.grabOffsetY / scale);
-    let target = { boardId: initial.stableBoardId, namespace: initial.namespace, section, x: dropX, y: dropY };
+    let target: any = { boardId: initial.stableBoardId, namespace: initial.namespace, section, x: dropX, y: dropY };
     if (section === SECTION_CANVAS && canBeColumnCard(initialEntry.item)) {
-      const column = findItemAt(pointerWorld.x, pointerWorld.y, item => item.type === 'column');
+      const column = findItemAt(pointerWorld.x, pointerWorld.y, (item: any) => item.type === 'column');
       if (column) target = {
         ...target,
         containerId: column.id,
@@ -4232,12 +4231,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
 
     const ticket = await prepareEditorNavigationTicket();
     if (!ticket || !isEditorNavigationCurrent(ticket) || !matchesScope(stateRef.current)) return false;
-    const selectedEntry = trashPanel.entries.find(entry => entry?.id === gesture.entryId && entry.canDragRestore === true);
+    const selectedEntry: any = trashPanel.entries.find((entry: any) => entry?.id === gesture.entryId && entry.canDragRestore === true);
     if (!selectedEntry || selectedEntry.item?.type === 'arrow') return false;
     return trashPanel.onRestoreAt(selectedEntry.id, target);
   };
 
-  const handleTrashRestoreDragOver = (event) => {
+  const handleTrashRestoreDragOver = (event: any) => {
     if (!Array.from(event.dataTransfer.types || []).includes(TRASH_DRAG_TYPE) || isReadOnly || !boardLoaded) return false;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
@@ -4245,7 +4244,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     return true;
   };
 
-  const handleCanvasDragOver = (event) => {
+  const handleCanvasDragOver = (event: any) => {
     if (handleTrashRestoreDragOver(event)) { commentToolbarDrop.clear(); return; }
     if (Array.from(event.dataTransfer.types || []).includes('Files')) {
       commentToolbarDrop.clear();
@@ -4274,11 +4273,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     }
     clearBoardDropHover();
     // Highlight the column under a sidebar-tool drag too.
-    const hoverColumn = findItemAt(worldX, worldY, item => item.type === 'column');
+    const hoverColumn = findItemAt(worldX, worldY, (item: any) => item.type === 'column');
     setDropTargetColumnId(hoverColumn ? hoverColumn.id : null);
   };
 
-  const handleCanvasDragLeave = (event) => {
+  const handleCanvasDragLeave = (event: any) => {
     const nextTarget = event.relatedTarget;
     if (nextTarget instanceof Node) {
       if (event.currentTarget.contains(nextTarget)) return;
@@ -4298,7 +4297,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     clearBoardDropHover();
   };
 
-  const handleDoubleClick = (e) => {
+  const handleDoubleClick = (e: any) => {
     if (userSettings.doubleClickNotes === false) return;
     if (drawingMode) return;
     if (e.button !== 0) return;
@@ -4322,24 +4321,24 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       data: { ...initialData, createdAt: Date.now() }
     };
 
-    setItems(prev => [...prev, newNote]);
+    setItems((prev: any) => [...prev, newNote]);
     setSelectedItemIds([newNoteId]);
     setEditingItemId(noteTool.editOnCreate ? newNoteId : null);
   };
 
-  const queueBoardBackground = (change) => {
+  const queueBoardBackground = (change: any) => {
     const scope = backgroundScope;
     const expectedActor = itemPresentationActorIdentity;
     const expectedKey = coordinatorBoardKey;
     const expectedId = stableBoardId;
     const isCurrent = () => {
-      const current = stateRef.current;
+      const current: any = stateRef.current;
       return Boolean(current && current.actorIdentity === expectedActor && current.boardKey === expectedKey
         && current.loadedBoardKey === expectedKey && current.stableBoardId === expectedId
         && current.boardLoaded);
     };
     if (!isCurrent() || stateRef.current?.isReadOnly) return;
-    let queue = backgroundQueueRef.current;
+    let queue: any = backgroundQueueRef.current;
     if (!queue || queue.scope !== scope || !queue.running) {
       queue = { scope, running: false, pending: false, background: coordinatorBoard?.payload?.background ?? null };
       backgroundQueueRef.current = queue;
@@ -4357,7 +4356,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           await operationCoordinator.setBoardBackground(expectedKey, background, { isCurrent });
         }
         if (backgroundQueueRef.current === queue) setBoardBackgroundDraft(null);
-      } catch (error) {
+      } catch (error: any) {
         if (backgroundQueueRef.current === queue && isCurrent()) {
           setBoardBackgroundDraft(null);
           setItemActionNotice(error?.message || 'The board background could not be saved.');
@@ -4368,26 +4367,26 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     })();
   };
 
-  const setBoardBackgroundColor = color => queueBoardBackground(current => ({ ...(current || {}), color }));
-  const toggleDotGrid = () => queueBoardBackground(current => {
+  const setBoardBackgroundColor = (color: any) => queueBoardBackground((current: any) => ({ ...(current || {}), color }));
+  const toggleDotGrid = () => queueBoardBackground((current: any) => {
     const resolved = resolveBoardBackground(current, { gridStyle: canvasSettings.gridStyle, color: null });
     return { ...(current || {}), showGrid: resolved.gridStyle === 'none' };
   });
-  const resetBoardBackground = () => queueBoardBackground(() => null);
+  const resetBoardBackground = () => queueBoardBackground((): any => null);
 
   const contextItem = contextMenu.itemId
     ? (contextMenu.columnId
-      ? allItems.find(item => item.id === contextMenu.columnId)?.data?.cards?.find(card => card.id === contextMenu.itemId)
-      : allItems.find(item => item.id === contextMenu.itemId))
+      ? allItems.find((item: any) => item.id === contextMenu.columnId)?.data?.cards?.find((card: any) => card.id === contextMenu.itemId)
+      : allItems.find((item: any) => item.id === contextMenu.itemId))
     : null;
   const contextSelection = useMemo(() => {
-    const itemById = new Map(allItems.map(item => [item.id, item]));
-    const selected = selectedItemIds.map(id => itemById.get(id));
+    const itemById = new Map<any, any>(allItems.map((item: any) => [item.id, item]));
+    const selected = selectedItemIds.map((id: any) => itemById.get(id));
     return selected.length > 0 && selected.every(Boolean) ? selected : [];
   }, [allItems, selectedItemIds]);
-  const contextSelectionHasUnsorted = contextSelection.some(item => itemSection(item) === SECTION_UNSORTED);
+  const contextSelectionHasUnsorted = contextSelection.some((item: any) => itemSection(item) === SECTION_UNSORTED);
   const contextSelectionCanGroup = contextSelection.length > 0
-    && contextSelection.every(item => canBeColumnCard(item));
+    && contextSelection.every((item: any) => canBeColumnCard(item));
   const contextSelectionCanConnectWithLines = useMemo(() => (
     contextMenu.visible && Boolean(contextMenu.itemId) && !contextMenu.columnId
       && selectedItemIds.length > 1
@@ -4395,7 +4394,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
       : false
   ), [allItems, contextMenu.columnId, contextMenu.itemId, contextMenu.visible, selectedItemIds]);
   const contextSelectionAllLocked = contextSelection.length > 0
-    && contextSelection.every(item => item.data?.locked === true);
+    && contextSelection.every((item: any) => item.data?.locked === true);
   const dragPointerType = dragVisualInput?.pointerType || null;
   const dragMovementX = dragVisualInput
     ? (dragVisualInput.pointerClientX - dragVisualInput.originClientX) - (transform.x - dragVisualInput.originCameraX)
@@ -4405,7 +4404,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     : 0;
 
   const getRecoveryArchiveRestoreContext = useCallback(() => {
-    const current = stateRef.current;
+    const current: any = stateRef.current;
     const boardKey = current?.boardKey;
     const board = boardKey ? operationCoordinator.getBoard(boardKey) : null;
     return {
@@ -4449,11 +4448,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
     <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${isReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel, searchContext: searchNavigation.searchContext, canvasSearchFormulaValues, previewScopeKey: linkLabelScopeKey }}>
     <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-blue-500/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
 
-      <AttachmentUploadQueue uploads={uploads.filter(upload => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
+      <AttachmentUploadQueue uploads={uploads.filter((upload: any) => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
       {filePreviewNavigation.isOpen && filePreviewNavigation.isDocument && <Suspense fallback={null}><DocumentEditor
         item={filePreviewNavigation.document}
         readOnly={isReadOnly}
-        onUpdateData={(dataPatch) => updateDocumentData(filePreviewNavigation.document?.id, dataPatch)}
+        onUpdateData={(dataPatch: any) => updateDocumentData(filePreviewNavigation.document?.id, dataPatch)}
         onClose={() => {
           if (!filePreviewNavigation.request?.returnPath) {
             lastBoardPathRef.current = filePreviewNavigation.request?.location?.namespace === 'shared'
@@ -4513,7 +4512,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
 
       {/* OFF-SCREEN GHOST RENDERER FOR DRAG PREVIEWS */}
       <div className="mila-world-content absolute top-[-9999px] left-[-9999px] pointer-events-none" aria-hidden="true" inert={true}>
-        {tools.map(tool => {
+        {tools.map((tool: any) => {
           const mockItem = { id: `ghost-${tool.type}`, type: tool.type, x: 0, y: 0, data: tool.getInitialData() };
           return <div id={`ghost-${tool.type}`} key={tool.type} className="opacity-70 scale-100">{tool.render(mockItem, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}</div>;
         })}
@@ -4654,7 +4653,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         viewMode={viewMode}
         onZoomIn={() => zoomByStep(1, items, gridSize)}
         onZoomOut={() => zoomByStep(-1, items, gridSize)}
-        onSetZoomPercent={(percent) => setZoomPercent(percent, items, gridSize)}
+        onSetZoomPercent={(percent: any) => setZoomPercent(percent, items, gridSize)}
         onFitContent={() => toggleFitContent(items, gridSize)}
         onShare={canShareBoard && !presentationActive ? () => { setSharingModalMode('share'); setSharedModalOpen(true); } : undefined}
         onExport={!presentationActive ? boardExport.exportBoard : undefined}
@@ -4739,7 +4738,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         />
       )}
 
-      {sharedModalOpen && <SharingModal key={isReadOnly || sharingModalMode !== 'share' ? 'shared' : currentBoardId} boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onUnauthorized={handleUnauthorized} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={async (id) => {
+      {sharedModalOpen && <SharingModal key={isReadOnly || sharingModalMode !== 'share' ? 'shared' : currentBoardId} boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onUnauthorized={handleUnauthorized} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={async (id: any) => {
         const ticket = await prepareEditorNavigationTicket();
         if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
         dismissFilePreviewForNavigation();
@@ -4774,7 +4773,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
         {serverReadOnly && <div className="absolute left-1/2 top-2 z-10 -translate-x-1/2 rounded-full bg-slate-800/80 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Legacy recovery data is present · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Recovery storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Recovery data is invalid · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>}
         {Object.keys(presence || {}).length > 0 && (
           <div className="absolute right-3 top-2 z-10 rounded-full px-3 py-1 text-[11px] shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} title="People viewing this board">
-            {new Set(Object.values(presence).map(member => member.userId)).size} online
+            {new Set<any>(Object.values<any>(presence).map((member: any) => member.userId)).size} online
           </div>
         )}
         {isReadOnly && loadError && <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">{sharedBoardMode ? 'This shared board is no longer available.' : 'This board is no longer available.'}</p><p className="mt-2 text-sm opacity-70">{sharedBoardMode ? 'Access may have been removed.' : 'Check the board link or return to Home.'}</p><button className="mt-4 rounded bg-orange-500 px-4 py-2 text-sm text-white" onClick={async () => { const ticket = await prepareEditorNavigationTicket(); if (!ticket || !isEditorNavigationCurrent(ticket)) return; dismissFilePreviewForNavigation(); setSharedBoardMode(false); pushWorkspaceHistoryEntry(getBoardPathForId('home', undefined, homeBoardId)); recordCommittedLocation(); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
@@ -4810,7 +4809,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           itemReactionCanWrite={commentActions.canWriteItems}
           itemReactionPending={commentActions.hasPending}
           itemReactionScope={commentActions.scopeToken}
-          onToggleItemReaction={emoji => selectedItemPresentation && commentActions.sendItemReaction?.({
+          onToggleItemReaction={(emoji: any) => selectedItemPresentation && commentActions.sendItemReaction?.({
             itemId: selectedItemPresentation.containerId || selectedItemPresentation.itemId,
             ...(selectedItemPresentation.containerId ? { cardId: selectedItemPresentation.itemId } : {}),
             emoji
@@ -4854,8 +4853,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           onRenameLinkLabel={handleRenameLinkLabel}
           onRecolorLinkLabel={handleRecolorLinkLabel}
           onDeleteLinkLabel={handleDeleteLinkLabel}
-          onSearchLinkLabel={label => {
-            const currentLabel = linkLabelCatalog.labels.find(item => item.id === label?.id && item.readOnly !== true);
+          onSearchLinkLabel={(label: any) => {
+            const currentLabel: any = linkLabelCatalog.labels.find((item: any) => item.id === label?.id && item.readOnly !== true);
             if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !authState?.userId
                 || !isValidLabelId(currentLabel?.id)) return;
             searchLabelFilterClearedRef.current = false;
@@ -4879,7 +4878,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           onToolDragStart={handleDragStart}
           onToolDragEnd={handleToolbarDragEnd}
           onCreateDocument={createDocumentFromSidebar}
-          onUploadFiles={(files) => uploadFiles(files, { section: SECTION_UNSORTED })}
+          onUploadFiles={(files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
           onStartDrawing={isReadOnly ? () => {} : startDrawing}
           isMoreToolbarOpen={isMoreToolbarOpen}
           onToggleMoreToolbar={() => setIsMoreToolbarOpen(prev => !prev)}
@@ -4888,7 +4887,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           selectedCount={selectedItemIds.length}
           isDraggingOverTrash={isDraggingOverTrash}
           isTrashOpen={isTrashOpen}
-          onTrashClick={() => { if (canAccessTrash) setTrashOpenIdentity(current => current === trashIdentity ? null : trashIdentity); }}
+          onTrashClick={() => { if (canAccessTrash) setTrashOpenIdentity((current: any) => current === trashIdentity ? null : trashIdentity); }}
           onPointerDown={() => { if (contextMenu.visible) closeContextMenu(); }}
         />
       </div>}
@@ -4961,7 +4960,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           onDragLeave={isReadOnly ? undefined : handleCanvasDragLeave}
           onDrop={isReadOnly ? undefined : handleDrop}
           onDoubleClick={isReadOnly ? undefined : handleDoubleClick}
-          onContextMenu={isReadOnly ? undefined : (e) => {
+          onContextMenu={isReadOnly ? undefined : (e: any) => {
             e.preventDefault();
             if (drawingMode) return;
             setNestedSelection(null);
@@ -5037,8 +5036,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
           onBoardReferenceGesture={handleBoardReferenceGesture}
           theme={theme}
           readOnly={isReadOnly}
-          onFilesDrop={isReadOnly ? undefined : (files) => uploadFiles(files, { section: SECTION_UNSORTED })}
-          onTrashRestoreDrop={isReadOnly ? undefined : (event) => { void handleTrashRestoreDrop(event, SECTION_UNSORTED); }}
+          onFilesDrop={isReadOnly ? undefined : (files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
+          onTrashRestoreDrop={isReadOnly ? undefined : (event: any) => { void handleTrashRestoreDrop(event, SECTION_UNSORTED); }}
           onToolDrop={isReadOnly ? undefined : createUnsortedItemFromToolbar}
           onBoardToolbarDrop={isReadOnly ? undefined : handleUnsortedBoardToolbarDrop}
           onBoardToolbarDragHover={isReadOnly ? undefined : updateBoardDropHover}
@@ -5205,7 +5204,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }) {
   );
 }
 
-export default function AuthenticatedWorkspace(props) {
+export default function AuthenticatedWorkspace(props: any) {
   const recoveryActor = props.authState?.homeBoardId || props.authState?.email || '';
   return (
     <NoteEditingProvider>

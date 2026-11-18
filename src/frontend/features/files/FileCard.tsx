@@ -10,15 +10,15 @@ import { isRasterImageMime } from './rasterImageUtils';
 import { useFileDropTarget } from './useFileDropTarget';
 import AttachedComments from '../comments/AttachedComments';
 
-const formatSize = size => {
+const formatSize = (size: any) => {
   if (!Number.isFinite(size) || size < 0) return '';
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-export function FileCard({ item, ctx, attachment }) {
-  const fileActions = useContext(FileCardActionsContext);
+export function FileCard({ item, ctx, attachment }: any) {
+  const fileActions: any = useContext(FileCardActionsContext);
   const uploadPlaceholder = fileActions?.uploadPlaceholder;
   const { readOnly, isSelected, isEditing, updateItemData, setEditing } = ctx;
   const title = item.data?.title || attachment?.name || 'File';
@@ -32,22 +32,22 @@ export function FileCard({ item, ctx, attachment }) {
   const editing = Boolean(canEdit && isEditing);
   const placeholderDrop = useFileDropTarget({
     enabled: canEdit && item.data?.attachmentId === null && Boolean(uploadPlaceholder),
-    onFiles: files => uploadPlaceholder?.(item.id, files)
+    onFiles: (files: any) => uploadPlaceholder?.(item.id, files)
   });
 
-  const openPreview = event => {
+  const openPreview = (event: any) => {
     event?.stopPropagation?.();
     ctx.onOpenFilePreview?.(ctx.columnId ? { ...item, columnId: ctx.columnId } : item, event);
   };
 
-  const commitTitle = value => {
+  const commitTitle = (value: any) => {
     if (!canEdit) return;
-    updateItemData?.(item.id, current => ({ ...current, title: value.trim() || undefined }));
+    updateItemData?.(item.id, (current: any) => ({ ...current, title: value.trim() || undefined }));
   };
 
   if (item.data?.attachmentId === null) {
     const canUpload = canEdit && Boolean(uploadPlaceholder);
-    const sendFiles = files => {
+    const sendFiles = (files: any) => {
       if (canUpload && files?.length) uploadPlaceholder(item.id, files);
     };
     return (
@@ -63,7 +63,7 @@ export function FileCard({ item, ctx, attachment }) {
             onChange={event => { sendFiles(event.target.files); event.target.value = ''; }} />}
         </div>
         <AttachedComments item={item} ctx={ctx} />
-        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart(event, item)} />}
+        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => ctx.onResizeStart(event, item)} />}
       </div>
     );
   }
@@ -111,7 +111,7 @@ export function FileCard({ item, ctx, attachment }) {
             onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}><Download size={17} /></a>}
         </div>
         <AttachedComments item={item} ctx={ctx} />
-        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart(event, item)} />}
+        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => ctx.onResizeStart(event, item)} />}
       </div>
     </>
   );

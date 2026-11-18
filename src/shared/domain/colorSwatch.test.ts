@@ -1,0 +1,15 @@
+import { describe, expect, test } from 'bun:test';
+import { getColorSwatchHex, parseColorSwatchValue } from './colorSwatch';
+
+describe('color swatch parsing', () => {
+  test('parses hex and rgb text to the same color', () => {
+    const hex = parseColorSwatchValue('#ff0000');
+    const rgb = parseColorSwatchValue('rgb(255, 0, 0)');
+    expect(getColorSwatchHex(rgb)).toBe(getColorSwatchHex(hex));
+  });
+
+  test('rejects rgb channels above 255 and unknown text', () => {
+    expect(parseColorSwatchValue('rgb(300, 0, 0)')).toBeNull();
+    expect(parseColorSwatchValue('not a color')).toBeNull();
+  });
+});

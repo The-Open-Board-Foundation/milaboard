@@ -3,7 +3,7 @@ import { itemSection } from './itemSections';
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 
 /** Validate the exact, additive server-side translation operation shape. */
-export const isItemTranslateOperation = operation => Boolean(operation)
+export const isItemTranslateOperation = (operation: any) => Boolean(operation)
   && typeof operation === 'object' && !Array.isArray(operation)
   && Object.keys(operation).length === 6
   && operation.type === 'item.translate'
@@ -13,11 +13,11 @@ export const isItemTranslateOperation = operation => Boolean(operation)
   && Number.isFinite(operation.dx) && Number.isFinite(operation.dy)
   && (operation.dx !== 0 || operation.dy !== 0);
 
-const finitePoint = point => point && typeof point === 'object' && !Array.isArray(point)
+const finitePoint = (point: any) => point && typeof point === 'object' && !Array.isArray(point)
   && Number.isFinite(point.x) && Number.isFinite(point.y);
 
 /** Return a translated canvas item, or null when its geometry is not movable. */
-export const translateItemPosition = (item, dx, dy) => {
+export const translateItemPosition = (item: any, dx: any, dy: any) => {
   if (!item || typeof item !== 'object' || !Number.isFinite(dx) || !Number.isFinite(dy)
       || (dx === 0 && dy === 0) || itemSection(item) !== 'canvas' || item.data?.locked === true
       || !Number.isFinite(item.x) || !Number.isFinite(item.y)) return null;

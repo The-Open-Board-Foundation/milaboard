@@ -6,8 +6,8 @@ import { MAX_EXPORT_OUTPUT_BYTES } from './collectExportBoards';
 import { loadDocumentPdfFonts } from './documentPdfFonts';
 import { buildDocx } from './documentDocx';
 
-let pdfRuntime;
-const loadPdfRuntime = async () => {
+let pdfRuntime: any;
+const loadPdfRuntime: any = async () => {
   if (!pdfRuntime) pdfRuntime = Promise.all([
     import('pdfmake/build/pdfmake.js')
   ]).then(([module]) => {
@@ -17,42 +17,41 @@ const loadPdfRuntime = async () => {
   return pdfRuntime;
 };
 
-const CALLOUT_LABELS = new Map([['ℹ', 'NOTE'], ['💡', 'TIP'], ['❗', 'IMPORTANT'], ['⚠️', 'WARNING'], ['❌', 'CAUTION']]);
-const cleanTitle = value => typeof value === 'string' && value.trim() ? value.trim() : 'New Document';
-const safeFilename = (title, date = new Date()) => {
+const CALLOUT_LABELS = new Map<any, any>([['ℹ', 'NOTE'], ['💡', 'TIP'], ['❗', 'IMPORTANT'], ['⚠️', 'WARNING'], ['❌', 'CAUTION']]);
+const cleanTitle = (value: any) => typeof value === 'string' && value.trim() ? value.trim() : 'New Document';
+const safeFilename = (title: any, date = new Date()) => {
   const base = Array.from(cleanTitle(title).normalize('NFC'), character => {
     const code = character.charCodeAt(0);
     return code < 32 || code === 127 ? '-' : character;
   }).join('').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().replace(/[. ]+$/g, '') || 'New Document';
-  const pad = value => String(value).padStart(2, '0');
+  const pad = (value: any) => String(value).padStart(2, '0');
   const timestamp = `${pad(date.getUTCFullYear() % 100)}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}_${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}`;
   return `${Array.from(base).slice(0, 120).join('')}-${timestamp}`;
 };
-const checkBytes = value => {
+const checkBytes = (value: any) => {
   if (new TextEncoder().encode(value).byteLength > MAX_EXPORT_OUTPUT_BYTES) throw new RangeError('This document exceeds the 10 MiB export limit.');
 };
-const textContent = nodes => (nodes || []).map(node => node.type === 'text' ? node.text : node.type === 'mention' ? `@${node.attrs?.label || ''}` : node.type === 'hardBreak' ? '\n' : '').join('');
-const asArray = value => Array.isArray(value) ? value : [];
+const textContent = (nodes: any) => (nodes || []).map((node: any) => node.type === 'text' ? node.text : node.type === 'mention' ? `@${node.attrs?.label || ''}` : node.type === 'hardBreak' ? '\n' : '').join('');
+const asArray = (value: any) => Array.isArray(value) ? value : [];
 
 const cjkCharacter = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}\u3000-\u303f\uff00-\uffef]/u;
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-const hasCjkText = nodes => asArray(nodes).some(node => {
+const hasCjkText = (nodes: any): any => asArray(nodes).some(node => {
   if (node.type === 'text' && cjkCharacter.test(node.text || '')) return true;
   if (node.type === 'mention' && cjkCharacter.test(`@${node.attrs?.label || ''}`)) return true;
   if (node.type === 'boardLink' && cjkCharacter.test(node.attrs?.label || '')) return true;
   return hasCjkText(node.content);
 });
 
-const sameRunStyle = (left, right) => {
+const sameRunStyle = (left: any, right: any) => {
   const leftKeys = Object.keys(left).filter(key => key !== 'text');
   const rightKeys = Object.keys(right).filter(key => key !== 'text');
   return leftKeys.length === rightKeys.length && leftKeys.every(key => JSON.stringify(left[key]) === JSON.stringify(right[key]));
 };
 
-const appendPdfTextRuns = (output, text, properties = {}) => {
+const appendPdfTextRuns = (output: any, text: any, properties: Record<string, any> = {}) => {
   for (const { segment } of graphemeSegmenter.segment(text)) {
-    /** @type {Record<string, any>} */
-    const run = { ...properties, text: segment };
+    const run: any = { ...properties, text: segment };
     if (cjkCharacter.test(segment)) run.font = 'NotoSansCJKjp';
     const previous = output.at(-1);
     if (previous && sameRunStyle(previous, run)) previous.text += segment;
@@ -61,8 +60,8 @@ const appendPdfTextRuns = (output, text, properties = {}) => {
   return output;
 };
 
-const pdfInline = nodes => {
-  const output = [];
+const pdfInline = (nodes: any) => {
+  const output: any[] = [];
   for (const node of asArray(nodes)) {
     if (node.type === 'hardBreak') { output.push({ text: '\n' }); continue; }
     if (node.type === 'boardLink') {
@@ -72,24 +71,24 @@ const pdfInline = nodes => {
     const marks = asArray(node.marks);
     const link = marks.find(mark => mark.type === 'link' && isSafeNoteLink(mark.attrs?.href));
     const text = node.type === 'mention' ? `@${node.attrs?.label || ''}` : node.text || '';
-    const result = {};
+    const result: Record<string, any> = {};
     if (marks.some(mark => mark.type === 'bold')) result.bold = true;
     if (marks.some(mark => mark.type === 'italic')) result.italics = true;
     if (marks.some(mark => mark.type === 'strike')) result.decoration = 'lineThrough';
     if (marks.some(mark => mark.type === 'underline')) result.decoration = result.decoration ? ['underline', 'lineThrough'] : 'underline';
     if (marks.some(mark => mark.type === 'code')) { result.font = 'Code'; result.fontSize = 9; }
     const color = marks.find(mark => mark.type === 'textColor');
-    if (color) result.color = NOTE_TEXT_COLORS[color.attrs?.color] || undefined;
+    if (color) result.color = (NOTE_TEXT_COLORS as any)[color.attrs?.color] || undefined;
     const highlight = marks.find(mark => mark.type === 'highlight');
-    if (highlight) result.background = NOTE_HIGHLIGHT_COLORS[highlight.attrs?.color] || undefined;
+    if (highlight) result.background = (NOTE_HIGHLIGHT_COLORS as any)[highlight.attrs?.color] || undefined;
     if (link) result.link = link.attrs.href;
     appendPdfTextRuns(output, text, result);
   }
   return output;
 };
 
-function pdfBlocks(nodes, depth = 0) {
-  const output = [];
+function pdfBlocks(nodes: any, depth = 0) {
+  const output: any[] = [];
   for (const node of asArray(nodes)) {
     if (node.type === 'paragraph') {
       const small = node.attrs?.size === 'small';
@@ -126,14 +125,14 @@ function pdfBlocks(nodes, depth = 0) {
       const label = icon ? CALLOUT_LABELS.get(icon) : '';
       const stack = [...(icon ? [{ text: label || 'CALLOUT', bold: true, margin: [0, 0, 0, 3] }] : []), ...pdfBlocks(node.content, depth + 1)];
       const borderColor = icon ? '#718096' : '#cbd5e0';
-      output.push({ table: { widths: ['*'], body: [[{ stack, margin: [8, 2, 0, 4], color: '#4a5568' }]] }, layout: { hLineWidth: () => 0, vLineWidth: index => index === 0 ? 2 : 0, vLineColor: () => borderColor, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 3, 0, 8] });
+      output.push({ table: { widths: ['*'], body: [[{ stack, margin: [8, 2, 0, 4], color: '#4a5568' }]] }, layout: { hLineWidth: () => 0, vLineWidth: (index: any) => index === 0 ? 2 : 0, vLineColor: () => borderColor, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 3, 0, 8] });
     }
   }
   return output;
 }
 
 /** Create a downloadable single-document file from validated note-compatible content. */
-export async function createDocumentExport({ title, content }, format) {
+export async function createDocumentExport({ title, content }: any, format: any) {
   if (!['pdf', 'docx', 'markdown', 'text'].includes(format)) throw new TypeError('Choose PDF, Word, Markdown, or plain text.');
   const normalized = normalizeNoteData({ content });
   if (!normalized) throw new TypeError('This document contains invalid rich text and cannot be exported.');

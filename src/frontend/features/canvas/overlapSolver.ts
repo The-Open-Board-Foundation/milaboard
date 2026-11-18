@@ -1,26 +1,26 @@
 const MAX_CANDIDATES = 150;
 
-const validRect = rect => Boolean(rect)
+const validRect = (rect: any) => Boolean(rect)
   && [rect.top, rect.left, rect.right, rect.bottom, rect.width, rect.height].every(Number.isFinite)
   && rect.right > rect.left && rect.bottom > rect.top
   && rect.width > 0 && rect.height > 0
   && Number.isFinite(rect.width * rect.height);
 
-const areaIsZero = rect => !validRect(rect) || rect.width * rect.height === 0;
+const areaIsZero = (rect: any) => !validRect(rect) || rect.width * rect.height === 0;
 
-const intersects = (left, right) => left.left < right.right && left.right > right.left
+const intersects = (left: any, right: any) => left.left < right.right && left.right > right.left
   && left.top < right.bottom && left.bottom > right.top;
 
-const extendBottom = (rect, amount) => ({ ...rect, bottom: rect.bottom + amount });
+const extendBottom = (rect: any, amount: any) => ({ ...rect, bottom: rect.bottom + amount });
 
-const sourceRectOrNull = rect => validRect(rect) ? rect : null;
+const sourceRectOrNull = (rect: any) => validRect(rect) ? rect : null;
 
-const getSavedOriginalY = (originalYById, id) => {
+const getSavedOriginalY = (originalYById: any, id: any) => {
   if (originalYById instanceof Map) return originalYById.get(id);
   return undefined;
 };
 
-const getShrinkObstacleDelta = ({ sourceDelta, sourceRect, candidates, originalCandidateRects, visitedIds, gridSize }) => {
+const getShrinkObstacleDelta = ({ sourceDelta, sourceRect, candidates, originalCandidateRects, visitedIds, gridSize }: any) => {
   if (sourceDelta > 0) return 0;
 
   const strip = {
@@ -49,9 +49,8 @@ const getShrinkObstacleDelta = ({ sourceDelta, sourceRect, candidates, originalC
  * measured rectangle and is used when that line becomes a recursive source.
  * locationY, originY, and saved original Y values use grid rows. The caller
  * owns item eligibility, measurement capture, persistence, and applying moves.
- * @param {any} input
- */
-export const solveMeasuredOverlap = (input = {}) => {
+*/
+export const solveMeasuredOverlap = (input: any = {}) => {
   const {
     sourceId,
     beforeSourceRect,
@@ -60,7 +59,7 @@ export const solveMeasuredOverlap = (input = {}) => {
     candidates,
     gridSize,
     originY = 0,
-    originalYById = new Map(),
+    originalYById = new Map<any, any>(),
     allowLargeCandidateSet = false
   } = input;
   const before = sourceRectOrNull(beforeSourceRect);
@@ -68,10 +67,10 @@ export const solveMeasuredOverlap = (input = {}) => {
   if (typeof sourceId !== 'string' || !sourceId || !before || !after
       || !Number.isFinite(gridSize) || gridSize <= 0 || !Number.isFinite(originY)
       || !Array.isArray(candidates) || !(originalYById instanceof Map)) {
-    return { moves: [], aborted: true, reason: 'invalid-input' };
+    return { moves: [] as any, aborted: true, reason: 'invalid-input' };
   }
-  const candidateRects = new Map();
-  const measurementRects = new Map();
+  const candidateRects = new Map<any, any>();
+  const measurementRects = new Map<any, any>();
   for (const candidate of candidates) {
     const measurementRect = candidate && Object.hasOwn(candidate, 'measurementRect')
       ? candidate.measurementRect
@@ -89,17 +88,17 @@ export const solveMeasuredOverlap = (input = {}) => {
     return { moves: [], aborted: true, reason: 'candidate-limit' };
   }
 
-  const visitedIds = new Set([sourceId]);
+  const visitedIds = new Set<any>([sourceId]);
 
-  const plan = (currentSourceId, oldSourceRect, newSourceRect, loopCandidates, currentSourceIsNew) => {
+  const plan = (currentSourceId: any, oldSourceRect: any, newSourceRect: any, loopCandidates: any, currentSourceIsNew: any) => {
     const sourceDelta = newSourceRect.bottom - oldSourceRect.bottom;
     if (sourceDelta === 0) return { moves: [], aborted: false };
 
     const oldPlusFour = extendBottom(oldSourceRect, 4 * gridSize);
     const newPlusThree = extendBottom(newSourceRect, 3 * gridSize);
     const newPlusFour = extendBottom(newSourceRect, 4 * gridSize);
-    const recursiveCandidates = [];
-    const plannedMoves = [];
+    const recursiveCandidates: any[] = [];
+    const plannedMoves: any[] = [];
     let shouldAbort = false;
 
     for (const candidate of loopCandidates) {
@@ -158,8 +157,7 @@ export const solveMeasuredOverlap = (input = {}) => {
       const savedOriginalY = Number.isFinite(savedY) ? savedY : undefined;
       const shrinkFloor = (isShrinkMove && savedOriginalY) || originY;
       const toY = Math.max(Math.round(rect.top / gridSize) + moveDelta + originY, shrinkFloor);
-      /** @type {any} */
-      const move = {
+      const move: any = {
         id: candidate.id,
         fromY: candidate.locationY,
         toY,
@@ -183,7 +181,7 @@ export const solveMeasuredOverlap = (input = {}) => {
 
     if (shouldAbort) return { moves: [], aborted: true };
 
-    const descendantMoves = [];
+    const descendantMoves: any[] = [];
     for (const move of plannedMoves) {
       if (!move.recursiveSource) continue;
       const { id, before: oldRect, after: newRect } = move.recursiveSource;
@@ -201,7 +199,7 @@ export const solveMeasuredOverlap = (input = {}) => {
   const result = plan(sourceId, before, after, candidates, isNew === true);
   if (result.aborted) return { moves: [], aborted: true, reason: 'pre-existing-overlap' };
 
-  const deduplicated = new Map();
+  const deduplicated = new Map<any, any>();
   for (const move of result.moves) {
     const existing = deduplicated.get(move.id);
     if (!existing || existing.toY <= move.toY) deduplicated.set(move.id, move);

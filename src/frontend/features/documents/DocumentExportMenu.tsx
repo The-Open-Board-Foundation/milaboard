@@ -11,15 +11,15 @@ const FORMATS = [
   ['text', 'Plain text']
 ];
 
-function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error, onDismissError }) {
-  const menuRef = useRef(null);
+function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error, onDismissError }: any) {
+  const menuRef = useRef<any>(null);
   usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
 
   useLayoutEffect(() => {
     menuRef.current?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    const outside = event => {
+    const outside = (event: any) => {
       if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) return;
       onClose(false);
     };
@@ -27,7 +27,7 @@ function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error
     return () => document.removeEventListener('pointerdown', outside, true);
   }, [onClose, triggerRef]);
 
-  const onKeyDown = event => {
+  const onKeyDown = (event: any) => {
     event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -89,10 +89,10 @@ function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error
   );
 }
 
-export default function DocumentExportMenu({ onExport, busy = false, busyPhase = '', error = '', onDismissError, disabled = false }) {
-  const triggerRef = useRef(null);
+export default function DocumentExportMenu({ onExport, busy = false, busyPhase = '', error = '', onDismissError, disabled = false }: any) {
+  const triggerRef = useRef<any>(null);
   const [open, setOpen] = useState(false);
-  const close = focusTrigger => {
+  const close = (focusTrigger: any) => {
     setOpen(false);
     if (focusTrigger) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   };

@@ -4,7 +4,7 @@ import { getBoardAccess } from './access.service';
 import { revokePendingMemberInvites } from './invite-lifecycle.service';
 
 const tokenPattern = /^ed1_[A-Za-z0-9_-]{43}$/;
-const boardForOwner = (userId, boardId) => {
+const boardForOwner = (userId: any, boardId: any) => {
   const access = getBoardAccess(userId, boardId);
   if (!access || access.role !== 'owner' || access.trashed || access.readOnly) return null;
   const board = db.query('SELECT id, owner_user_id, kind FROM boards_v2 WHERE id = ?').get(boardId);
@@ -30,11 +30,11 @@ const ownerAction = db.transaction((userId, boardId, action) => {
   return { enabled: true, token, boardId: board.id };
 });
 
-export const getOwnerEditorLink = (userId, boardId) => ownerAction.immediate(userId, boardId, 'read');
-export const enableOwnerEditorLink = (userId, boardId) => ownerAction.immediate(userId, boardId, 'enable');
-export const disableOwnerEditorLink = (userId, boardId) => ownerAction.immediate(userId, boardId, 'disable');
+export const getOwnerEditorLink = (userId: any, boardId: any) => ownerAction.immediate(userId, boardId, 'read');
+export const enableOwnerEditorLink = (userId: any, boardId: any) => ownerAction.immediate(userId, boardId, 'enable');
+export const disableOwnerEditorLink = (userId: any, boardId: any) => ownerAction.immediate(userId, boardId, 'disable');
 
-export const acceptEditorLink = (userId, token, requestedBoardId, currentSession) => {
+export const acceptEditorLink = (userId: any, token: any, requestedBoardId: any, currentSession: any) => {
   if (typeof token !== 'string' || !tokenPattern.test(token)) return { status: 'invalid' };
   let boardId;
   const result = db.transaction(() => {

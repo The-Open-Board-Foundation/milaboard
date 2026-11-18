@@ -3,23 +3,23 @@ import { createId } from '../../shared/id';
 
 const HISTORY_LIMIT = 100;
 
-const targetKey = (mode) => mode
+const targetKey = (mode: any) => mode
   ? `${mode.itemId ?? ''}\u0000${mode.columnId ?? ''}`
   : null;
 
-const sameStrokes = (left, right) => Array.isArray(left) && Array.isArray(right)
+const sameStrokes = (left: any, right: any) => Array.isArray(left) && Array.isArray(right)
   && left.length === right.length
   && left.every((stroke, index) => stroke === right[index]);
 
-const resetState = (mode, scopeKey) => ({
+const resetState = (mode: any, scopeKey: any) => ({
   mode,
-  past: [],
-  future: [],
+  past: [] as any,
+  future: [] as any,
   scopeKey,
   targetKey: targetKey(mode)
 });
 
-export function drawingStateReducer(state, action) {
+export function drawingStateReducer(state: any, action: any) {
   if (action.type === 'reset') return resetState(null, action.scopeKey);
   if (action.type === 'set') {
     const scopeKey = action.scopeKey;
@@ -29,7 +29,7 @@ export function drawingStateReducer(state, action) {
 
     const nextTargetKey = targetKey(nextMode);
     if (!current.mode || current.targetKey !== nextTargetKey) {
-      return resetState({ ...nextMode, strokes: nextMode.strokes.map(stroke => stroke.id ? stroke : { ...stroke, id: createId() }) }, scopeKey);
+      return resetState({ ...nextMode, strokes: nextMode.strokes.map((stroke: any) => stroke.id ? stroke : { ...stroke, id: createId() }) }, scopeKey);
     }
 
     if (sameStrokes(current.mode.strokes, nextMode.strokes)) {
@@ -61,11 +61,11 @@ export function drawingStateReducer(state, action) {
   if (action.type === 'erase') {
     if (state.scopeKey !== action.scopeKey || !state.mode || action.strokes.length === 0) return state;
     let current = state;
-    action.strokes.forEach((stroke) => {
+    action.strokes.forEach((stroke: any) => {
       if (!current.mode.strokes.includes(stroke)) return;
       current = {
         ...current,
-        mode: { ...current.mode, strokes: current.mode.strokes.filter((candidate) => candidate !== stroke) },
+        mode: { ...current.mode, strokes: current.mode.strokes.filter((candidate: any) => candidate !== stroke) },
         past: [...current.past, current.mode.strokes].slice(-HISTORY_LIMIT),
         future: []
       };
@@ -89,13 +89,13 @@ export function drawingStateReducer(state, action) {
   return state;
 }
 
-export function useDrawingState(scopeKey) {
+export function useDrawingState(scopeKey: any) {
   const [state, dispatch] = useReducer(drawingStateReducer, null, () => resetState(null, scopeKey));
   if (state.scopeKey !== scopeKey) dispatch({ type: 'reset', scopeKey });
-  const setDrawingMode = useCallback((value) => dispatch({ type: 'set', value, scopeKey }), [scopeKey]);
+  const setDrawingMode = useCallback((value: any) => dispatch({ type: 'set', value, scopeKey }), [scopeKey]);
   const undoDrawing = useCallback(() => dispatch({ type: 'undo', scopeKey }), [scopeKey]);
   const redoDrawing = useCallback(() => dispatch({ type: 'redo', scopeKey }), [scopeKey]);
-  const removeDrawingStrokes = useCallback((strokes) => dispatch({ type: 'erase', strokes, scopeKey }), [scopeKey]);
+  const removeDrawingStrokes = useCallback((strokes: any) => dispatch({ type: 'erase', strokes, scopeKey }), [scopeKey]);
   const captureDrawingHistory = useCallback(() => ({
     mode: state.mode,
     past: state.past,
@@ -103,7 +103,7 @@ export function useDrawingState(scopeKey) {
     scopeKey: state.scopeKey,
     targetKey: state.targetKey
   }), [state]);
-  const restoreDrawingHistory = useCallback((snapshot) => {
+  const restoreDrawingHistory = useCallback((snapshot: any) => {
     dispatch({ type: 'restore', snapshot, scopeKey });
   }, [scopeKey]);
 

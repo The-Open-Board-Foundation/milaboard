@@ -11,12 +11,12 @@ import { useInterfaceScale } from '../../hooks/useInterfaceSize';
 
 const EMPTY_ATTACHMENTS = Object.freeze({});
 const EMPTY_COUNTS = Object.freeze({});
-const EMPTY_ITEM_MAP = new Map();
+const EMPTY_ITEM_MAP = new Map<any, any>();
 const MAX_ITEM_DIMENSION = 10_000;
 const MAX_PREVIEW_HEIGHT = 260;
 const NEAR_VIEWPORT_MARGIN = '240px 0px';
 
-const getPreviewKey = (entry, scopeKey) => JSON.stringify([
+const getPreviewKey = (entry: any, scopeKey: any) => JSON.stringify([
   scopeKey,
   entry?.namespace,
   entry?.boardId,
@@ -25,7 +25,7 @@ const getPreviewKey = (entry, scopeKey) => JSON.stringify([
 
 // This copy only removes remote image references from the preview. It does not
 // change the trash entry or any data sent to the restore operation.
-const withoutExternalLinkImages = (item) => {
+const withoutExternalLinkImages = (item: any) => {
   if (!item || typeof item !== 'object') return item;
   if (item.type === 'link') {
     return { ...item, data: { ...(item.data || {}), image: '', icon: '' } };
@@ -35,25 +35,25 @@ const withoutExternalLinkImages = (item) => {
       ...item,
       data: {
         ...item.data,
-        cards: item.data.cards.map(card => withoutExternalLinkImages(card))
+        cards: item.data.cards.map((card: any) => withoutExternalLinkImages(card))
       }
     };
   }
   return item;
 };
 
-const getSummary = (entry) => {
+const getSummary = (entry: any) => {
   if (typeof entry?.summary === 'string' && entry.summary.trim()) return entry.summary.trim();
   const fallback = getItemDisplayText(entry?.item || {});
   return typeof fallback === 'string' && fallback.trim() ? fallback.trim() : 'Preview unavailable';
 };
 
-const hasTableCard = item => item?.type === 'table'
+const hasTableCard = (item: any) => item?.type === 'table'
   || (item?.type === 'column' && Array.isArray(item.data?.cards) && item.data.cards.some(hasTableCard));
 
-export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale = 'en-US' }) {
-  const viewportRef = useRef(null);
-  const contentRef = useRef(null);
+export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale = 'en-US' }: any) {
+  const viewportRef = useRef<any>(null);
+  const contentRef = useRef<any>(null);
   const requestKeyRef = useRef('');
   const visibleKeyRef = useRef('');
   const [visibleKey, setVisibleKey] = useState('');
@@ -84,7 +84,7 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
   }, [requestKey]);
 
   useEffect(() => {
-    const viewport = viewportRef.current;
+    const viewport: any = viewportRef.current;
     if (!viewport || !validOrigin || unsupportedType) return undefined;
     const root = viewport.closest('[role="tabpanel"]');
     if (typeof IntersectionObserver !== 'function') {
@@ -128,7 +128,7 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
       const allowedIds = collectFileAttachmentIds([item]);
       const attachments = Object.create(null);
       if (payload.attachments && typeof payload.attachments === 'object' && !Array.isArray(payload.attachments)) {
-        for (const [id, value] of Object.entries(payload.attachments)) {
+        for (const [id, value] of Object.entries<any>(payload.attachments)) {
           if (!allowedIds.has(id) || !value || typeof value !== 'object' || value.id !== id
               || typeof value.name !== 'string' || value.name.length > MAX_FILE_CARD_TITLE_LENGTH
               || !Number.isSafeInteger(value.size) || value.size < 0
@@ -152,7 +152,7 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
   }, [endpointKind, entry?.boardId, entry?.id, entry?.namespace, itemType, requestKey, unsupportedType, validOrigin, visibleKey]);
 
   useLayoutEffect(() => {
-    const viewport = viewportRef.current;
+    const viewport: any = viewportRef.current;
     if (!viewport) return undefined;
     const updateWidth = () => {
       const width = viewport.clientWidth;

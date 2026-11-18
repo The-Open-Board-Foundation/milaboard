@@ -4,16 +4,16 @@ const LINE_WRAPPER_WIDTH = 12;
 const LINE_WRAPPER_HEIGHT = 13;
 const LINE_COLLISION_HEIGHT = 12;
 
-const validSize = size => Boolean(size)
+const validSize = (size: any) => Boolean(size)
   && Number.isFinite(size.width) && size.width > 0
   && Number.isFinite(size.height) && size.height > 0;
 
-const validRect = rect => Boolean(rect)
+const validRect = (rect: any) => Boolean(rect)
   && [rect.left, rect.top, rect.right, rect.bottom, rect.width, rect.height].every(Number.isFinite)
   && rect.right > rect.left && rect.bottom > rect.top
   && rect.width > 0 && rect.height > 0;
 
-const makeRect = (left, top, width, height) => ({
+const makeRect = (left: any, top: any, width: any, height: any) => ({
   left,
   top,
   right: left + width,
@@ -22,7 +22,7 @@ const makeRect = (left, top, width, height) => ({
   height
 });
 
-const getLineCollisionRect = (item) => {
+const getLineCollisionRect = (item: any) => {
   const { data } = item;
   if (data?.startId || data?.endId) return null;
   const start = data?.startPoint;
@@ -39,7 +39,7 @@ const getLineCollisionRect = (item) => {
  * Item positions and measured dimensions are canvas-world CSS pixels. The
  * solver stores item Y positions in grid rows, so locationY is converted here.
  */
-export const getOverlapCandidate = (item, measuredSize, gridSize) => {
+export const getOverlapCandidate = (item: any, measuredSize: any, gridSize: any) => {
   if (!item || typeof item.id !== 'string' || !item.id
       || !Number.isFinite(item.x) || !Number.isFinite(item.y)
       || !Number.isFinite(gridSize) || gridSize <= 0) return null;
@@ -70,7 +70,7 @@ export const getOverlapCandidate = (item, measuredSize, gridSize) => {
  * Convert one stable measured size transition into solver source rectangles.
  * A move, section change, or stale measurement cannot become a resize source.
  */
-export const getOverlapSourceTransition = (item, transition, gridSize) => {
+export const getOverlapSourceTransition = (item: any, transition: any, gridSize: any) => {
   const previous = transition?.previous;
   const current = transition?.current;
   if (!item || !previous || !current || !Number.isFinite(gridSize) || gridSize <= 0

@@ -1,5 +1,5 @@
 /** Create the default free-standing line around a snapped canvas point. */
-export function createDefaultLineGeometry(point, gridSize, snapToGrid = value => value) {
+export function createDefaultLineGeometry(point: any, gridSize: any, snapToGrid = (value: any) => value) {
   const centerX = snapToGrid(point.x);
   const centerY = snapToGrid(point.y);
   const halfSize = gridSize * 8.5;

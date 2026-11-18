@@ -9,7 +9,7 @@ import { itemSection } from '../../../shared/domain/itemSections';
 
 const GLOBAL_MINE = 'mine';
 const CURRENT_OTHERS = 'others';
-const recoveryItemContent = item => ({
+const recoveryItemContent = (item: any) => ({
   id: item.id,
   type: item.type,
   x: item.x,
@@ -17,26 +17,26 @@ const recoveryItemContent = item => ({
   section: itemSection({ section: item.section }),
   data: item.data
 });
-const recoveryBoardHasPendingChanges = (envelope, boardKey, board) => {
+const recoveryBoardHasPendingChanges = (envelope: any, boardKey: any, board: any) => {
   if (JSON.stringify(board.baseline.map(recoveryItemContent))
       !== JSON.stringify(board.desired.map(recoveryItemContent))) return true;
   const flight = envelope.flight;
   return Boolean(flight && (Object.hasOwn(flight.captured, boardKey)
     || Object.hasOwn(flight.body?.boardRevisions || {}, board.stableId)));
 };
-const archiveTouchesPurgeTargets = (envelope, affectedBoardIds) => envelope.boards.some(([boardKey, board]) => (
+const archiveTouchesPurgeTargets = (envelope: any, affectedBoardIds: any) => envelope.boards.some(([boardKey, board]: any) => (
   affectedBoardIds.has(board.stableId) && recoveryBoardHasPendingChanges(envelope, boardKey, board)
 ));
 const recoveryArchiveBlockMessage = 'Saved board recovery could not be checked safely. Review or export the recovery archive before emptying Trash.';
-const stableBoardIdForScope = scope => {
+const stableBoardIdForScope = (scope: any) => {
   const stableBoardId = scope.startsWith('shared:') ? scope.slice('shared:'.length) : scope;
   return /^[0-9A-Za-z_-]{1,128}$/.test(stableBoardId) ? stableBoardId : null;
 };
 const PREVIEW_ARCHIVE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const PREVIEW_ARCHIVE_KINDS = new Set(['comment', 'draw', 'reply', 'reaction', 'edit']);
-const getOwnerPreviewArchivePurgeRecords = (records, actorId) => {
+const PREVIEW_ARCHIVE_KINDS = new Set<any>(['comment', 'draw', 'reply', 'reaction', 'edit']);
+const getOwnerPreviewArchivePurgeRecords = (records: any, actorId: any) => {
   if (!Array.isArray(records)) return null;
-  const output = [];
+  const output: any[] = [];
   for (const record of records) {
     if (!record || record.invalid !== false || record.actorId !== actorId
         || !PREVIEW_ARCHIVE_ID_PATTERN.test(record.rootId || '') || !PREVIEW_ARCHIVE_ID_PATTERN.test(record.boardId || '')
@@ -49,8 +49,8 @@ const getOwnerPreviewArchivePurgeRecords = (records, actorId) => {
       : parseOwnerPreviewFeedbackRaw(record.raw, actorId, record.rootId, record.boardId, record.kind, record.scopeId ?? null);
     if (parsed.invalid) return null;
     const operations = Array.isArray(parsed.request?.operations) ? parsed.request.operations : [];
-    const createdItemIds = operations.filter(operation => operation?.type === 'item.create').map(operation => operation.item?.id);
-    if (createdItemIds.some(id => !PREVIEW_ARCHIVE_ID_PATTERN.test(id || ''))) return null;
+    const createdItemIds = operations.filter((operation: any) => operation?.type === 'item.create').map((operation: any) => operation.item?.id);
+    if (createdItemIds.some((id: any) => !PREVIEW_ARCHIVE_ID_PATTERN.test(id || ''))) return null;
     let target = null;
     if (record.kind === 'reply') {
       target = typeof record.scopeId === 'string' ? { itemId: parsed.draft?.threadId || record.scopeId } : record.scopeId;
@@ -62,16 +62,16 @@ const getOwnerPreviewArchivePurgeRecords = (records, actorId) => {
 };
 
 export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = false, enabled = false, operationCoordinator,
-  editorDraftRecovery, commentDraftActor, previewActorId, isCommentEditorActive, onUnauthorized }) {
+  editorDraftRecovery, commentDraftActor, previewActorId, isCommentEditorActive, onUnauthorized }: any) {
   const [tab, setTab] = useState(GLOBAL_MINE);
   const [entries, setEntries] = useState([]);
   const [totalCount, setTotalCount] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState('');
-  const [busyId, setBusyId] = useState(null);
+  const [busyId, setBusyId] = useState<any>(null);
   const [nextCursor, setNextCursor] = useState(null);
-  const [purgePlan, setPurgePlan] = useState(null);
+  const [purgePlan, setPurgePlan] = useState<any>(null);
   const [isPurging, setIsPurging] = useState(false);
   const [purgeError, setPurgeError] = useState('');
   const generationRef = useRef(0);
@@ -79,18 +79,18 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
   const enabledRef = useRef(enabled);
   const tabRef = useRef(tab);
   const cursorRef = useRef(null);
-  const busyIdRef = useRef(null);
+  const busyIdRef = useRef<any>(null);
   const loadMorePendingRef = useRef(false);
   const restoreTokenRef = useRef(0);
-  const busyTokenRef = useRef(null);
-  const requestControllerRef = useRef(null);
-  const restoreControllerRef = useRef(null);
-  const purgeControllerRef = useRef(null);
+  const busyTokenRef = useRef<any>(null);
+  const requestControllerRef = useRef<any>(null);
+  const restoreControllerRef = useRef<any>(null);
+  const purgeControllerRef = useRef<any>(null);
   const purgeTokenRef = useRef(0);
   const purgingRef = useRef(false);
   const purgeCommitDispatchedRef = useRef(false);
   const purgeInteractionRef = useRef(null);
-  const purgePlanRef = useRef(null);
+  const purgePlanRef = useRef<any>(null);
   const boardRouteId = shared ? stableBoardId || boardId : boardId;
   const currentBoardEndpoint = `/api/${shared ? 'shared-boards' : 'boards'}/${encodeURIComponent(boardRouteId)}/trash`;
 
@@ -100,14 +100,14 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     tabRef.current = tab;
   }, [identityKey, enabled, tab]);
 
-  const isCurrent = useCallback((generation, identity, requestTab) =>
+  const isCurrent = useCallback((generation: any, identity: any, requestTab: any) =>
     generationRef.current === generation
       && currentIdentityRef.current === identity
       && tabRef.current === requestTab
       && enabledRef.current,
   []);
 
-  const fetchPage = useCallback(async ({ generation, identity, requestTab, cursor = null, append = false }) => {
+  const fetchPage = useCallback(async ({ generation, identity, requestTab, cursor = null, append = false }: any) => {
     if (append) setIsLoadingMore(true);
     else setIsLoading(true);
     setError('');
@@ -126,14 +126,14 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
       const page = Array.isArray(payload?.entries) ? payload.entries : [];
       setEntries(current => {
         if (!append) return page;
-        const seen = new Set(current.map(entry => entry?.id).filter(id => typeof id === 'string'));
-        return [...current, ...page.filter(entry => typeof entry?.id !== 'string' || !seen.has(entry.id) && seen.add(entry.id))];
+        const seen = new Set<any>(current.map((entry: any) => entry?.id).filter((id): boolean => typeof id === 'string'));
+        return [...current, ...page.filter((entry: any) => typeof entry?.id !== 'string' || !seen.has(entry.id) && seen.add(entry.id))];
       });
       setTotalCount(Number.isSafeInteger(payload?.totalCount) ? payload.totalCount : null);
       cursorRef.current = typeof payload?.nextCursor === 'string' && payload.nextCursor ? payload.nextCursor : null;
       setNextCursor(cursorRef.current);
       return true;
-    } catch (cause) {
+    } catch (cause: any) {
       if (!isCurrent(generation, identity, requestTab) || controller.signal.aborted || cause?.name === 'AbortError') return false;
       if (cause.status === 401) onUnauthorized?.();
       setError(cause?.message || 'Trash could not be loaded.');
@@ -190,7 +190,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     };
   }, [enabled, fetchPage, identityKey, tab]);
 
-  const onSelectTab = useCallback((nextTab) => {
+  const onSelectTab = useCallback((nextTab: any) => {
     if (nextTab !== GLOBAL_MINE && nextTab !== CURRENT_OTHERS || nextTab === tabRef.current) return;
     generationRef.current += 1;
     tabRef.current = nextTab;
@@ -227,7 +227,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     return fetchPage({ generation, identity, requestTab });
   }, [fetchPage]);
 
-  const purgePath = useCallback((requestTab, action) => {
+  const purgePath = useCallback((requestTab: any, action: any) => {
     const base = requestTab === GLOBAL_MINE ? '/api/trash' : currentBoardEndpoint;
     const params = new URLSearchParams();
     if (requestTab === CURRENT_OTHERS) params.set('deletedBy', 'others');
@@ -235,7 +235,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     return `${base}/${action}${query}`;
   }, [currentBoardEndpoint]);
 
-  const canStartPurge = useCallback(async (coordinator) => {
+  const canStartPurge = useCallback(async (coordinator: any) => {
     if (!coordinator || typeof coordinator.flush !== 'function') throw new Error('Trash cannot be emptied while board changes are unavailable.');
     if (coordinator.status === 'conflict') throw new Error(coordinator.error || 'Resolve the board conflict before emptying trash.');
     if (coordinator.status !== 'saved' || coordinator.hasPending) await coordinator.flush();
@@ -244,7 +244,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     }
   }, []);
 
-  const getPurgeDraftBlock = useCallback(async targets => {
+  const getPurgeDraftBlock = useCallback(async (targets: any) => {
     if (typeof isCommentEditorActive !== 'function' || isCommentEditorActive()) {
       return 'Finish or save the active comment reply before emptying Trash.';
     }
@@ -310,16 +310,16 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     if (!latestPreviewInventory.complete || !Array.isArray(latestPreviewInventory.records)) {
       return 'Saved Preview feedback could not be checked safely. Restore browser storage or resolve the invalid feedback record before emptying Trash.';
     }
-    const affectedBoardIds = new Set();
+    const affectedBoardIds = new Set<any>();
     if (!targets || targets.complete !== true || !Array.isArray(targets.roots) || !Array.isArray(targets.boardScopes)
-        || targets.roots.some(root => !root || typeof root.boardScope !== 'string' || !root.boardScope
+        || targets.roots.some((root: any) => !root || typeof root.boardScope !== 'string' || !root.boardScope
           || typeof root.itemId !== 'string' || !root.itemId
           || !(root.containerId === null || typeof root.containerId === 'string' && root.containerId))
-        || targets.boardScopes.some(scope => typeof scope !== 'string' || !scope)) {
+        || targets.boardScopes.some((scope: any) => typeof scope !== 'string' || !scope)) {
       if (recoveryArchives.length || inventory.scopes.length || latestPreviewInventory.records.length || freshPreviewArchiveRecords.length) return recoveryArchiveBlockMessage;
       return '';
     }
-    for (const scope of [...targets.boardScopes, ...targets.roots.map(root => root.boardScope)]) {
+    for (const scope of [...targets.boardScopes, ...targets.roots.map((root: any) => root.boardScope)]) {
       const stableBoardId = stableBoardIdForScope(scope);
       if (!stableBoardId) return recoveryArchiveBlockMessage;
       affectedBoardIds.add(stableBoardId);
@@ -335,15 +335,15 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
         return 'Empty Trash is blocked because a board recovery copy may contain changes for an entry selected for deletion. Open Board recovery archives, inspect the copy, and compare it with the current board. The check covers supported text changes only. Download the copy if you are unsure. Delete it only after you confirm you do not need its contents.';
       }
     }
-    const topLevelRootKeys = new Set(targets.roots.filter(root => root.containerId === null)
-      .map(root => `${root.boardScope}\u0000${root.itemId}`));
-    const nestedHostKeys = new Set(targets.roots.filter(root => root.containerId !== null)
-      .map(root => `${root.boardScope}\u0000${root.itemId}`));
-    const removedBoards = new Set(targets.boardScopes);
-    const affected = inventory.scopes.filter(scope => removedBoards.has(scope.boardScope)
+    const topLevelRootKeys = new Set<any>(targets.roots.filter((root: any) => root.containerId === null)
+      .map((root: any) => `${root.boardScope}\u0000${root.itemId}`));
+    const nestedHostKeys = new Set<any>(targets.roots.filter((root: any) => root.containerId !== null)
+      .map((root: any) => `${root.boardScope}\u0000${root.itemId}`));
+    const removedBoards = new Set<any>(targets.boardScopes);
+    const affected = inventory.scopes.filter((scope: any) => removedBoards.has(scope.boardScope)
       || topLevelRootKeys.has(`${scope.boardScope}\u0000${scope.rootItemId}`)
       || nestedHostKeys.has(`${scope.boardScope}\u0000${scope.hostItemId}`));
-    const affectsPreviewPurge = record => ownerPreviewRecordAffectedByPurge(record, targets)
+    const affectsPreviewPurge = (record: any) => ownerPreviewRecordAffectedByPurge(record, targets)
       || targets.boardScopes.includes(record.rootId);
     const affectedPreview = [
       ...latestPreviewInventory.records.filter(affectsPreviewPurge),
@@ -382,7 +382,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
       purgePlanRef.current = plan;
       setPurgePlan(plan);
       return true;
-    } catch (cause) {
+    } catch (cause: any) {
       if (!isPlanCurrent() || controller.signal.aborted || cause?.name === 'AbortError') return false;
       if (cause.status === 401) onUnauthorized?.();
       setPurgeError(cause?.message || 'The trash plan could not be read.');
@@ -406,7 +406,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
   }, [onReload]);
 
   const confirmPurge = useCallback(async () => {
-    const shownPlan = purgePlanRef.current;
+    const shownPlan: any = purgePlanRef.current;
     if (!shownPlan || !enabledRef.current || busyIdRef.current || purgingRef.current) return false;
     const generation = generationRef.current;
     const identity = currentIdentityRef.current;
@@ -472,9 +472,9 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
       }
       purgeCommitDispatchedRef.current = true;
       const result = await api.post(purgePath(requestTab, 'empty'), { fingerprint: shownPlan.fingerprint }, { signal: controller.signal });
-      const affected = Array.isArray(result?.affectedBoardIds) ? result.affectedBoardIds.filter(id => typeof id === 'string' && id) : [];
-      const removed = new Set(Array.isArray(result?.removedBoardIds) ? result.removedBoardIds.filter(id => typeof id === 'string' && id) : []);
-      const invalidated = [...new Set([...affected, ...removed])];
+      const affected = Array.isArray(result?.affectedBoardIds) ? result.affectedBoardIds.filter((id: any) => typeof id === 'string' && id) : [];
+      const removed = new Set<any>(Array.isArray(result?.removedBoardIds) ? result.removedBoardIds.filter((id: any) => typeof id === 'string' && id) : []);
+      const invalidated = [...new Set<any>([...affected, ...removed])];
       capturedCoordinator?.invalidateHistoryForBoards?.(invalidated);
       for (const id of invalidated) {
         for (const key of [id, `shared:${id}`]) {
@@ -490,7 +490,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
               const returnedId = namespace === 'shared' ? fresh?.sharedBoardId || fresh?.boardId : fresh?.boardId;
               if (returnedId === id && !fresh?.trashed) await capturedCoordinator.applyRemotePayload?.(key, fresh);
               else capturedCoordinator.setBoardAccess?.(key, null, { readOnly: true, trashed: true });
-            } catch (cause) {
+            } catch (cause: any) {
               if (cause.status === 401 && isPurgeCurrent()) onUnauthorized?.();
               if (cause.status === 403 || cause.status === 404) capturedCoordinator.setBoardAccess?.(key, null, { readOnly: true, trashed: true });
             }
@@ -504,7 +504,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
       purgingRef.current = false;
       setIsPurging(false);
       return await onReload();
-    } catch (cause) {
+    } catch (cause: any) {
       if (!isPurgeCurrent() || controller.signal.aborted || cause?.name === 'AbortError') return false;
       if (cause.status === 401) onUnauthorized?.();
       if (cause.status === 409) {
@@ -567,9 +567,9 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     });
   }, [enabled, identityKey, onReload, operationCoordinator, tab]);
 
-  const restoreEntry = useCallback(async (trashItemId, destination = null) => {
+  const restoreEntry = useCallback(async (trashItemId: any, destination: any = null) => {
     if (!enabledRef.current || busyIdRef.current || purgingRef.current || purgePlanRef.current || typeof trashItemId !== 'string') return false;
-    const selected = entries.find(entry => entry?.id === trashItemId
+    const selected: any = entries.find((entry: any) => entry?.id === trashItemId
       && (destination ? entry.canDragRestore === true : entry.canRestore === true));
     if (!selected || typeof selected.boardId !== 'string' || !selected.boardId
       || (selected.namespace !== 'owner' && selected.namespace !== 'shared')) return false;
@@ -595,7 +595,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     restoreControllerRef.current = controller;
     try {
       if (typeof operationCoordinator?.restoreTrash !== 'function') throw new Error('Trash restore is not available.');
-      const loadAuthorizedBoard = async (namespace, boardId) => {
+      const loadAuthorizedBoard = async (namespace: any, boardId: any) => {
         if (!isRestoreCurrent()) return null;
         const route = namespace === 'shared' ? 'shared-boards' : 'boards';
         const fresh = await api.get(`/api/${route}/${encodeURIComponent(boardId)}`, {
@@ -629,7 +629,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
         destinationBoard = await loadAuthorizedBoard(destinationNamespace, destinationBoardId);
         if (!destinationBoard || !isRestoreCurrent()) return false;
       }
-      const restoreOptions = { isCurrent: isRestoreCurrent };
+      const restoreOptions: any = { isCurrent: isRestoreCurrent };
       if (destination && destinationBoard) {
         restoreOptions.destination = {
           key: destinationBoard.key,
@@ -651,7 +651,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
         setBusyId(null);
       }
       return await onReload();
-    } catch (cause) {
+    } catch (cause: any) {
       if (!isRestoreCurrent() || controller.signal.aborted || cause?.name === 'AbortError') return false;
       if (cause.status === 401) onUnauthorized?.();
       setError(cause?.message || 'The item could not be restored.');
@@ -666,8 +666,8 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     }
   }, [boardRouteId, entries, isCurrent, onReload, onUnauthorized, operationCoordinator, shared, stableBoardId]);
 
-  const onRestore = useCallback((trashItemId) => restoreEntry(trashItemId), [restoreEntry]);
-  const onRestoreAt = useCallback((trashItemId, destination) => restoreEntry(trashItemId, destination), [restoreEntry]);
+  const onRestore = useCallback((trashItemId: any) => restoreEntry(trashItemId), [restoreEntry]);
+  const onRestoreAt = useCallback((trashItemId: any, destination: any) => restoreEntry(trashItemId, destination), [restoreEntry]);
 
   return {
     tab, onSelectTab, entries, totalCount, isLoading, error, busyId, onRestore, onRestoreAt, onReload,

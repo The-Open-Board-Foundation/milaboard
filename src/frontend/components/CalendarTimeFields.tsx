@@ -1,19 +1,19 @@
-const pad = value => String(value).padStart(2, '0');
+const pad = (value: any) => String(value).padStart(2, '0');
 
 /** Time selectors for a 24-hour HH:mm value. */
-export default function CalendarTimeFields({ value = '00:00', onChange, onClear, idPrefix, compact = false, use24HourTime = false }) {
+export default function CalendarTimeFields({ value = '00:00', onChange, onClear, idPrefix, compact = false, use24HourTime = false }: any) {
   const [rawHour, rawMinute] = String(value || '00:00').split(':').map(Number);
   const hour = Number.isInteger(rawHour) && rawHour >= 0 && rawHour <= 23 ? rawHour : 0;
   const minute = Number.isInteger(rawMinute) && rawMinute >= 0 && rawMinute <= 59 ? rawMinute : 0;
   const hour12 = hour % 12 || 12;
   const period = hour < 12 ? 'AM' : 'PM';
-  const minuteChoices = [...new Set([...Array.from({ length: 12 }, (_, index) => index * 5), minute])]
+  const minuteChoices = [...new Set<any>([...Array.from({ length: 12 }, (_, index) => index * 5), minute])]
     .sort((left, right) => left - right);
-  const update = (nextHour, nextMinute, nextPeriod) => {
+  const update = (nextHour: any, nextMinute: any, nextPeriod: any) => {
     const valueHour = (Number(nextHour) % 12) + (nextPeriod === 'PM' ? 12 : 0);
     onChange?.(`${pad(valueHour)}:${pad(Number(nextMinute))}`);
   };
-  const update24Hour = (nextHour, nextMinute) => onChange?.(`${pad(Number(nextHour))}:${pad(Number(nextMinute))}`);
+  const update24Hour = (nextHour: any, nextMinute: any) => onChange?.(`${pad(Number(nextHour))}:${pad(Number(nextMinute))}`);
 
   return <div className="flex items-center gap-1 border-t pt-3" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
     <label className="sr-only" htmlFor={`${idPrefix}-hour`}>Hour</label>

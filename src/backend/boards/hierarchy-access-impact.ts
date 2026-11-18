@@ -1,27 +1,27 @@
 // Return boards whose inherited access can change after parent links change.
 // Keep this separate from content changes: descendants keep their revisions.
-export const hierarchyAccessImpact = (beforeBoards, afterBoards) => {
-  const roots = [];
+export const hierarchyAccessImpact = (beforeBoards: any, afterBoards: any) => {
+  const roots: any[] = [];
   for (const [id, after] of afterBoards) {
     const before = beforeBoards.get(id);
     if (before && (before.parentBoardId || null) !== (after.parentBoardId || null)) roots.push(id);
   }
   if (!roots.length) return [];
 
-  const children = new Map();
-  const addGraph = (boards) => {
+  const children = new Map<any, any>();
+  const addGraph = (boards: any) => {
     for (const [id, board] of boards) {
       const parentId = board.parentBoardId || null;
       if (!parentId) continue;
       let childIds = children.get(parentId);
-      if (!childIds) children.set(parentId, childIds = new Set());
+      if (!childIds) children.set(parentId, childIds = new Set<any>());
       childIds.add(id);
     }
   };
   addGraph(beforeBoards);
   addGraph(afterBoards);
 
-  const affected = new Set();
+  const affected = new Set<any>();
   const pending = [...roots];
   while (pending.length) {
     const id = pending.pop();

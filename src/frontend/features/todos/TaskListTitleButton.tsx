@@ -1,6 +1,6 @@
 import { Type } from 'lucide-react';
 
-export default function TaskListTitleButton({ visible = false, onClick }) {
+export default function TaskListTitleButton({ visible = false, onClick }: any) {
   return (
     <button type="button" data-note-toolbar aria-label="Title" aria-pressed={visible} title="Title"
       className="flex h-[calc(44px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] flex-col items-center justify-center gap-[calc(1px*var(--mila-ui-scale))] rounded text-[calc(11px*var(--mila-ui-scale))] leading-3 hover:bg-black/5 focus-visible:outline focus-visible:outline-2"

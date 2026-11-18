@@ -14,10 +14,10 @@ import './document.css';
 
 const DEFAULT_TITLE = 'New Document';
 
-export default function DocumentEditor({ item, readOnly = false, onUpdateData, onClose, scopeKey = '', status = 'open', error = '', onRetry, returnFocusRef }) {
-  const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor } = useNoteEditing();
-  const dialogRef = useRef(null);
-  const closeButtonRef = useRef(null);
+export default function DocumentEditor({ item, readOnly = false, onUpdateData, onClose, scopeKey = '', status = 'open', error = '', onRetry, returnFocusRef }: any) {
+  const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor }: any = useNoteEditing();
+  const dialogRef = useRef<any>(null);
+  const closeButtonRef = useRef<any>(null);
   const closingRef = useRef(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const canEdit = !readOnly && status === 'open' && !error && Boolean(item?.data);
@@ -48,7 +48,7 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
     return () => focusTarget?.focus?.({ preventScroll: true });
   }, [returnFocusRef]);
 
-  const onKeyDown = event => {
+  const onKeyDown = (event: any) => {
     if (event.target instanceof Element && event.target.closest('[data-note-toolbar-menu]')) return;
     if (event.target instanceof Element && event.target.closest('[data-document-export-menu]')) return;
     if (event.target instanceof Element && event.target.closest('[data-document-insert-menu]')) return;
@@ -74,11 +74,11 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
 
-  const updateBody = (nextContent, _height, reason = 'document') => {
+  const updateBody = (nextContent: any, _height: any, reason = 'document') => {
     if (reason === 'measure') return;
     onUpdateData?.({ content: nextContent });
   };
-  const updateTitle = nextTitle => onUpdateData?.({ title: nextTitle.trim() || DEFAULT_TITLE });
+  const updateTitle = (nextTitle: any) => onUpdateData?.({ title: nextTitle.trim() || DEFAULT_TITLE });
 
   return createPortal(
     <div className="mila-document-overlay" role="presentation"

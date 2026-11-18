@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-/** @param {{value?: string, defaultTitle: string, ariaLabel: string, className?: string, style?: any, maxLength?: number, addAnotherType?: string, itemId?: string, containerId?: string, multiline?: boolean, shiftEnterInsertsNewline?: boolean, preserveOnRenameBlur?: boolean, onCommit: (value: string) => void, onFinish: () => void}} props */
-export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, className, style, maxLength, addAnotherType, itemId, containerId, multiline = false, shiftEnterInsertsNewline = false, preserveOnRenameBlur = false, onCommit, onFinish }) {
+
+export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, className, style, maxLength, addAnotherType, itemId, containerId, multiline = false, shiftEnterInsertsNewline = false, preserveOnRenameBlur = false, onCommit, onFinish }: {value?: string, defaultTitle: string, ariaLabel: string, className?: string, style?: any, maxLength?: number, addAnotherType?: string, itemId?: string, containerId?: string, multiline?: boolean, shiftEnterInsertsNewline?: boolean, preserveOnRenameBlur?: boolean, onCommit: (value: string) => void, onFinish: () => void}) {
   const initialValue = value || defaultTitle;
   const [draft, setDraft] = useState(initialValue);
   const inputRef = useRef(null);
@@ -11,11 +11,11 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
   const finishedRef = useRef(false);
   const preserveOnRenameBlurRef = useRef(false);
   const preservedAfterRenameRef = useRef(false);
-  const finishRef = useRef(null);
+  const finishRef = useRef<any>(null);
 
   useEffect(() => {
-    const blurBeforeOutsidePointer = event => {
-      const input = inputRef.current;
+    const blurBeforeOutsidePointer = (event: any) => {
+      const input: any = inputRef.current;
       if (!input) return;
       if (event.target instanceof Node && input.contains(event.target)) return;
       const isRenamePointer = preserveOnRenameBlur && event.target instanceof Element
@@ -38,7 +38,7 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
   }, [preserveOnRenameBlur]);
 
   useLayoutEffect(() => {
-    const input = inputRef.current;
+    const input: any = inputRef.current;
     if (!multiline || !(input instanceof HTMLTextAreaElement)) return;
     const resize = () => {
       input.style.height = 'auto';
@@ -61,7 +61,7 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
     return () => observer.disconnect();
   }, [draft, multiline]);
 
-  const finish = useCallback(nextValue => {
+  const finish = useCallback((nextValue: any) => {
     if (finishedRef.current) return;
     finishedRef.current = true;
     if (dirtyRef.current && nextValue.trim()) onCommit(nextValue);

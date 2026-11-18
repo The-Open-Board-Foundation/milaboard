@@ -5,14 +5,14 @@ import { createTableFormulaClient } from './tableFormulaClient';
 
 const EMPTY_RESULT_MAP = Object.freeze({});
 
-const hasFormula = data => Array.isArray(data?.rows) && Array.isArray(data?.columns)
-  && data.rows.some(row => data.columns.some(column => {
+const hasFormula = (data: any) => Array.isArray(data?.rows) && Array.isArray(data?.columns)
+  && data.rows.some((row: any) => data.columns.some((column: any) => {
     const cell = data.cells?.[row?.id]?.[column?.id];
     return cell?.type !== 'text' && (cell?.content ? getNoteText({ content: cell.content }) : '').startsWith('=');
   }));
 
-const collectDirectColumnTables = items => {
-  const targets = [];
+const collectDirectColumnTables = (items: any) => {
+  const targets: any[] = [];
   for (const column of Array.isArray(items) ? items : []) {
     if (column?.type !== 'column') continue;
     for (const table of Array.isArray(column.data?.cards) ? column.data.cards : []) {
@@ -27,15 +27,15 @@ const collectDirectColumnTables = items => {
 };
 
 /** Evaluate formulas in direct Column child Tables for the active canvas query. */
-export default function useCanvasSearchFormulaValues({ items, enabled, scopeKey }) {
+export default function useCanvasSearchFormulaValues({ items, enabled, scopeKey }: any) {
   const targets = useMemo(() => enabled ? collectDirectColumnTables(items) : [], [enabled, items]);
   const targetSignature = targets.map(target => target.key).join('\u0001');
   const identity = enabled ? `${scopeKey || ''}\u0000${targetSignature}` : '';
   const currentIdentityRef = useRef(identity);
-  const requestRef = useRef(null);
-  const cacheRef = useRef({ scopeKey: '', entries: new Map() });
+  const requestRef = useRef<any>(null);
+  const cacheRef = useRef({ scopeKey: '', entries: new Map<any, any>() });
   const targetsRef = useRef(targets);
-  const [formulaState, setFormulaState] = useState({ scopeKey: '', entries: new Map() });
+  const [formulaState, setFormulaState] = useState({ scopeKey: '', entries: new Map<any, any>() });
 
   useLayoutEffect(() => {
     currentIdentityRef.current = identity;
@@ -46,19 +46,19 @@ export default function useCanvasSearchFormulaValues({ items, enabled, scopeKey 
 
   useEffect(() => {
     if (!enabled || !scopeKey) {
-      cacheRef.current = { scopeKey: '', entries: new Map() };
+      cacheRef.current = { scopeKey: '', entries: new Map<any, any>() };
       return undefined;
     }
 
     if (cacheRef.current.scopeKey !== scopeKey) {
-      const entries = new Map();
+      const entries = new Map<any, any>();
       cacheRef.current = { scopeKey, entries };
     }
     const currentTargets = targetsRef.current;
-    const currentKeys = new Set(currentTargets.map(target => target.key));
+    const currentKeys = new Set<any>(currentTargets.map(target => target.key));
     let currentEntries = cacheRef.current.entries;
     if ([...currentEntries.keys()].some(key => !currentKeys.has(key))) {
-      currentEntries = new Map([...currentEntries].filter(([key]) => currentKeys.has(key)));
+      currentEntries = new Map<any, any>([...currentEntries].filter(([key]) => currentKeys.has(key)));
       cacheRef.current = { scopeKey, entries: currentEntries };
     }
     const missingTargets = currentTargets.filter(target => !currentEntries.has(target.key));
@@ -77,7 +77,7 @@ export default function useCanvasSearchFormulaValues({ items, enabled, scopeKey 
           const table = JSON.parse(target.snapshot);
           const values = await client.calculate(table);
           if (!isCurrent()) return;
-          const entries = new Map(cacheRef.current.entries);
+          const entries = new Map<any, any>(cacheRef.current.entries);
           entries.set(target.key, values);
           cacheRef.current = { scopeKey, entries };
           setFormulaState({ scopeKey, entries });

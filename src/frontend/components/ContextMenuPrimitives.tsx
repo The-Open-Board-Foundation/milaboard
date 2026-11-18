@@ -2,7 +2,7 @@ import ContextMenuSurface from './ContextMenuSurface';
 import { uiPx } from '../lib/uiScale';
 export { ContextMenuSurface };
 
-export const ContextMenuRow = ({ children, className = '', ...props }) => (
+export const ContextMenuRow = ({ children, className = '', ...props }: any) => (
   <button
     type="button"
     role="menuitem"
@@ -14,7 +14,7 @@ export const ContextMenuRow = ({ children, className = '', ...props }) => (
   </button>
 );
 
-export const ContextMenuDivider = ({ margin = 5 }) => (
+export const ContextMenuDivider = ({ margin = 5 }: any) => (
   <div role="separator" className="h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)', margin: `${uiPx(margin)} 0` }} />
 );
 

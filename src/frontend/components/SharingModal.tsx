@@ -7,11 +7,11 @@ import BoardNotificationPreference from './BoardNotificationPreference';
 
 const focusableSelector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
-function SharedBoardList({ boards, onOpenShared, openingSharedBoardId }) {
+function SharedBoardList({ boards, onOpenShared, openingSharedBoardId }: any) {
   return <div className="min-h-0 flex-1 overflow-y-auto" style={{ padding: uiPx(32) }}>
     {!boards.length && <p className="text-sm" style={{ color: 'var(--mila-text-secondary)' }}>No shared boards yet.</p>}
     <div className="space-y-2">
-      {boards.map((board, index) => {
+      {boards.map((board: any, index: any) => {
         const id = typeof board.id === 'string' ? board.id : typeof board.boardId === 'string' ? board.boardId : '';
         const validId = /^[a-zA-Z0-9_-]{1,128}$/.test(id);
         return validId
@@ -25,7 +25,7 @@ function SharedBoardList({ boards, onOpenShared, openingSharedBoardId }) {
   </div>;
 }
 
-export default function SharingModal({ boardId, boardTitle, onClose, onOpenShared, onUnauthorized, initialTab, notice }) {
+export default function SharingModal({ boardId, boardTitle, onClose, onOpenShared, onUnauthorized, initialTab, notice }: any) {
   const [email, setEmail] = useState('');
   const [members, setMembers] = useState([]);
   const [inheritedMembers, setInheritedMembers] = useState([]);
@@ -36,10 +36,10 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
   const [tab, setTab] = useState(initialTab || (boardId ? 'share' : 'shared'));
   const [message, setMessage] = useState('');
   const [messageKind, setMessageKind] = useState('status');
-  const [busyState, setBusyState] = useState(null);
+  const [busyState, setBusyState] = useState<any>(null);
   const [inviteRole, setInviteRole] = useState('editor');
   const [inviteLink, setInviteLink] = useState('');
-  const [recipientInvite, setRecipientInvite] = useState(null);
+  const [recipientInvite, setRecipientInvite] = useState<any>(null);
   const [sendingInviteEmail, setSendingInviteEmail] = useState(false);
   const [editorLinkEnabled, setEditorLinkEnabled] = useState(false);
   const [editorLinkToken, setEditorLinkToken] = useState('');
@@ -48,17 +48,17 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
   const [editorLinkLoadFailedForBoardId, setEditorLinkLoadFailedForBoardId] = useState('');
   const [editorLinkLoadAttempt, setEditorLinkLoadAttempt] = useState(0);
   const [editorLinkBusy, setEditorLinkBusy] = useState(false);
-  const dialogRef = useRef(null);
+  const dialogRef = useRef<any>(null);
   const closeRef = useRef(null);
-  const inviteEmailRef = useRef(null);
-  const sharedBoardsRef = useRef(null);
-  const priorFocusRef = useRef(null);
+  const inviteEmailRef = useRef<any>(null);
+  const sharedBoardsRef = useRef<any>(null);
+  const priorFocusRef = useRef<any>(null);
   const mountedRef = useRef(false);
   const tabFocusFrameRef = useRef(0);
   const editorLinkScopeRef = useRef(0);
   const recipientInviteScopeRef = useRef(0);
   const recipientInviteGenerationRef = useRef(0);
-  const sendingInviteEmailRef = useRef(new Set());
+  const sendingInviteEmailRef = useRef(new Set<any>());
   const openingSharedBoardRef = useRef(false);
   const memberRosterScopeRef = useRef(0);
   const memberRosterRequestRef = useRef(0);
@@ -66,7 +66,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
   const memberRosterLoadedForBoardIdRef = useRef('');
   const memberRosterAccessLostRef = useRef(false);
   const busy = busyState?.boardId === boardId && busyState.active;
-  const setBusy = active => setBusyState({
+  const setBusy = (active: any) => setBusyState({
     boardId: memberRosterBoardIdRef.current,
     active
   });
@@ -79,7 +79,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     return () => { memberRosterScopeRef.current += 1; };
   }, [boardId]);
 
-  const rosterScopeIsCurrent = useCallback((scope, requestedBoardId) => (
+  const rosterScopeIsCurrent = useCallback((scope: any, requestedBoardId: any) => (
     scope === memberRosterScopeRef.current && memberRosterBoardIdRef.current === requestedBoardId
   ), []);
 
@@ -98,7 +98,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       memberRosterLoadedForBoardIdRef.current = requestedBoardId;
       setMemberRosterLoadedForBoardId(requestedBoardId);
       return data;
-    } catch (error) {
+    } catch (error: any) {
       if (scope === memberRosterScopeRef.current && request === memberRosterRequestRef.current
           && memberRosterBoardIdRef.current === requestedBoardId
           && (error.status === 401 || error.status === 403)) {
@@ -135,7 +135,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     return () => cancelAnimationFrame(tabFocusFrameRef.current);
   }, [tab]);
 
-  const handleDialogKeyDown = event => {
+  const handleDialogKeyDown = (event: any) => {
     event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -226,7 +226,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
   const editorLinkSettingsReady = Boolean(boardId) && editorLinkLoadedForBoardId === boardId;
   const editorLinkLoadFailed = Boolean(boardId) && editorLinkLoadFailedForBoardId === boardId;
 
-  const setEditorLink = async enabled => {
+  const setEditorLink = async (enabled: any) => {
     if (editorLinkBusy || !editorLinkSettingsReady || editorLinkLoadFailed || !boardId) return;
     const scope = editorLinkScopeRef.current;
     setEditorLinkBusy(true);
@@ -248,7 +248,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       if (editorLinkScopeRef.current !== scope) return;
       setMessageKind('status');
       setMessage(enabled ? 'Editor link enabled.' : 'Editor link disabled.');
-    } catch (error) {
+    } catch (error: any) {
       if (editorLinkScopeRef.current !== scope) return;
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
@@ -273,7 +273,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     }
   };
 
-  const invite = async event => {
+  const invite = async (event: any) => {
     event.preventDefault();
     const scope = recipientInviteScopeRef.current;
     const inviteBoardId = boardId;
@@ -293,7 +293,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       setMessageKind('status');
       setMessage(`${inviteRole === 'editor' ? 'Editor' : 'Viewer'} invite created. Share the link with the recipient.`);
       await loadMembers();
-    } catch (error) {
+    } catch (error: any) {
       if (scope !== recipientInviteScopeRef.current) return;
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
@@ -302,7 +302,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
   };
 
   const sendInviteEmail = async () => {
-    const current = recipientInvite;
+    const current: any = recipientInvite;
     if (!current || current.boardId !== boardId || current.scope !== recipientInviteScopeRef.current || sendingInviteEmailRef.current.has(current.inviteId)) return;
     sendingInviteEmailRef.current.add(current.inviteId);
     setSendingInviteEmail(true);
@@ -312,7 +312,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       if (current.scope !== recipientInviteScopeRef.current || current.generation !== recipientInviteGenerationRef.current) return;
       setMessageKind('status');
       setMessage(`Email request accepted for ${current.email}. This confirms server acceptance, not delivery to the recipient's inbox. The invite link remains available below.`);
-    } catch (error) {
+    } catch (error: any) {
       if (current.scope !== recipientInviteScopeRef.current || current.generation !== recipientInviteGenerationRef.current) return;
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
@@ -325,7 +325,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     }
   };
 
-  const changeRole = async (member, role) => {
+  const changeRole = async (member: any, role: any) => {
     if (member.role === role || memberRosterLoadedForBoardIdRef.current !== boardId) return;
     const requestedBoardId = boardId;
     const scope = memberRosterScopeRef.current;
@@ -342,7 +342,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
         ? `${member.email}: direct role is ${directLabel}, but effective access is ${effectiveLabel} through a parent board.`
         : `${member.email} now has ${effectiveLabel} access.`);
       await loadMembers();
-    } catch (error) {
+    } catch (error: any) {
       if (!isCurrent() || memberRosterAccessLostRef.current) return;
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
@@ -351,7 +351,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     } finally { if (isCurrent()) setBusy(false); }
   };
 
-  const revoke = async (kind, id) => {
+  const revoke = async (kind: any, id: any) => {
     if (memberRosterLoadedForBoardIdRef.current !== boardId) return;
     const requestedBoardId = boardId;
     const scope = memberRosterScopeRef.current;
@@ -369,7 +369,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       } else if (result.removed) setMessage('Member removed. This member no longer has access to this board.');
       else setMessage('This member has no direct access to this board.');
       await loadMembers();
-    } catch (error) {
+    } catch (error: any) {
       if (!isCurrent() || memberRosterAccessLostRef.current) return;
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
@@ -391,7 +391,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     }
   };
 
-  const openSharedBoard = async id => {
+  const openSharedBoard = async (id: any) => {
     if (openingSharedBoardRef.current || !onOpenShared) return;
     openingSharedBoardRef.current = true;
     setOpeningSharedBoardId(id);
@@ -407,7 +407,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       }
       setMessageKind('error');
       setMessage('Could not open this shared board. Finish the current edit and try again.');
-    } catch (error) {
+    } catch (error: any) {
       if (!mountedRef.current) return;
       setMessageKind('error');
       setMessage(error.message || 'Could not open this shared board.');
@@ -468,7 +468,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
 
             {memberRosterLoadedForBoardId === boardId && (members.length > 0 || pendingInvites.length > 0 || inheritedMembers.length > 0) && <div className="mt-6 space-y-3">
               {members.length > 0 && <><h3 className="font-medium" style={{ fontSize: uiPx(14) }}>Members</h3>
-              {members.map(member => <div key={member.userId} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(36), padding: `0 ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
+              {members.map((member: any) => <div key={member.userId} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(36), padding: `0 ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
                 <span className="min-w-0 truncate" style={{ fontSize: uiPx(12) }}>{member.email}</span>
                 <div className="flex shrink-0 items-center gap-1">
                   <select value={member.role} onChange={event => changeRole(member, event.target.value)} disabled={busy} aria-label={`Direct role for ${member.email}`} className="rounded border px-1.5 disabled:opacity-50" style={{ height: uiPx(28), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}><option value="viewer">Direct: Viewer</option><option value="editor">Direct: Editor</option></select>
@@ -477,17 +477,17 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
                 </div>
               </div>)}</>}
               {pendingInvites.length > 0 && <><h3 className="pt-2 font-medium" style={{ fontSize: uiPx(14) }}>Pending invitations</h3>
-              {pendingInvites.map(inviteItem => <div key={inviteItem.id} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(36), padding: `0 ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
+              {pendingInvites.map((inviteItem: any) => <div key={inviteItem.id} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(36), padding: `0 ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
                 <span className="min-w-0 truncate" style={{ fontSize: uiPx(11) }}>{inviteItem.email} · pending {inviteItem.role || 'viewer'}</span>
                 <button type="button" disabled={busy} onClick={() => revoke('invites', inviteItem.id)} aria-label={`Revoke invitation for ${inviteItem.email}`} className="rounded p-1 disabled:opacity-50"><Trash2 size={14} /></button>
               </div>)}</>}
               {inheritedMembers.length > 0 && <><h3 className="pt-2 font-medium" style={{ fontSize: uiPx(14) }}>Inherited access</h3>
               <p style={{ ...bodyStyle, fontSize: uiPx(12) }}>These people have access through a parent board. Their access is managed on the source board.</p>
-              {inheritedMembers.map(member => <div key={member.userId} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(40), padding: `${uiPx(5)} ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
+              {inheritedMembers.map((member: any) => <div key={member.userId} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(40), padding: `${uiPx(5)} ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
                 <div className="min-w-0">
                   <div className="truncate" style={{ fontSize: uiPx(12) }}>{`${member.firstName} ${member.lastName}`.trim() || member.email}</div>
                   <div className="truncate" style={{ fontSize: uiPx(10), color: 'var(--mila-text-secondary)' }}>{member.email}</div>
-                  <div className="truncate" style={{ fontSize: uiPx(10), color: 'var(--mila-text-secondary)' }}>From {member.inheritedFrom.map(source => `${source.title} (${source.role})`).join(', ')}</div>
+                  <div className="truncate" style={{ fontSize: uiPx(10), color: 'var(--mila-text-secondary)' }}>From {member.inheritedFrom.map((source: any) => `${source.title} (${source.role})`).join(', ')}</div>
                 </div>
                 <span className="shrink-0" style={{ fontSize: uiPx(10), whiteSpace: 'nowrap' }}>Effective: {member.effectiveRole === 'editor' ? 'Editor' : 'Viewer'}</span>
               </div>)}</>}

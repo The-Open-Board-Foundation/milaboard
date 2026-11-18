@@ -5,11 +5,11 @@ import ItemRenderBoundary from './ItemRenderBoundary';
 import { itemPresentationKey } from '../features/items/itemPresentationKeys';
 import { isMeasuredItemType } from '../features/canvas/useMeasuredItemGeometry';
 
-const isReferenceControlTarget = (target) => target instanceof Element
+const isReferenceControlTarget = (target: any) => target instanceof Element
   && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
-const DRAG_SHADOW_CARD_TYPES = new Set(['note', 'todo', 'comment', 'link', 'file', 'table', 'column']);
+const DRAG_SHADOW_CARD_TYPES = new Set<any>(['note', 'todo', 'comment', 'link', 'file', 'table', 'column']);
 
-function ItemToolRender({ tool, item, renderProps }) {
+function ItemToolRender({ tool, item, renderProps }: any) {
   return tool.render(item, renderProps);
 }
 
@@ -18,11 +18,11 @@ function ItemToolRender({ tool, item, renderProps }) {
 // must be identity-stable, and `itemById` must be a stable empty map for
 // everything except arrows (the only tool that reads it).
 const BoardItem = React.memo(
-  /** @param {Record<string, any>} props */
+  
   function BoardItem({
   item,
   measurementItem = item,
-  liveDrawingTargetCardKeys = new Set(),
+  liveDrawingTargetCardKeys = new Set<any>(),
   itemPresentationScope,
   use24HourTime = false,
   tableLocale,
@@ -97,15 +97,15 @@ const BoardItem = React.memo(
   isPresentationFocus = false,
   focusNestedCardId = null,
   presentationUnsorted = false
-}) {
+}: Record<string, any>) {
   const isMeasuredType = !isPreview && !isPresentationFocus && isMeasuredItemType(item.type);
   const isThreeDimensionalDrag = dragEffects3d && draggedItemCount === 1 && dragMotionMode === '3d';
   const dragVisualClass = isBeingDragged
     ? `mila-drag-visual ${isThreeDimensionalDrag ? 'mila-drag-visual-3d' : ''} ${DRAG_SHADOW_CARD_TYPES.has(item.type) ? 'mila-drag-preview-shadow' : ''}`
     : '';
   const contentRef = useRef(null);
-  const measuredItemRef = useRef(null);
-  const measuredSizeRef = useRef(null);
+  const measuredItemRef = useRef<any>(null);
+  const measuredSizeRef = useRef<any>(null);
   useLayoutEffect(() => {
     measuredItemRef.current = {
       id: measurementItem.id,
@@ -119,11 +119,11 @@ const BoardItem = React.memo(
 
   useLayoutEffect(() => {
     if (!isMeasuredType) return undefined;
-    const content = contentRef.current;
+    const content: any = contentRef.current;
     if (!content || !reportItemSize) return undefined;
     let active = true;
 
-    const report = (entry) => {
+    const report = (entry?: any) => {
       if (!active) return;
       const box = entry?.borderBoxSize;
       const borderBox = Array.isArray(box) ? box[0] : box;
@@ -146,7 +146,7 @@ const BoardItem = React.memo(
   }, [isMeasuredType, item.data, item.id, item.type, reportItemSize]);
 
   useLayoutEffect(() => {
-    const measured = measuredSizeRef.current;
+    const measured: any = measuredSizeRef.current;
     if (!isMeasuredType || !measured || measured.itemId !== item.id || measured.type !== item.type) return;
     reportItemSize?.(measuredItemRef.current, measured.size);
   }, [isMeasuredType, item.id, item.type, item.x, item.y, item.section, reportItemSize]);
@@ -161,7 +161,7 @@ const BoardItem = React.memo(
   // background copy is unmounted while focus is open, so this copy can own
   // the live editor and its single presentation-registry entry.
   const presentationReadOnly = readOnly;
-  const setEditing = (state) => { if (!presentationReadOnly && !isPreview) setEditingItem(state ? item.id : null); };
+  const setEditing = (state: any) => { if (!presentationReadOnly && !isPreview) setEditingItem(state ? item.id : null); };
   const renderedTool = (
     <ItemRenderBoundary resetType={item.type} resetKey={item.data}>
       <ItemToolRender tool={tool} item={item} renderProps={{
@@ -232,7 +232,7 @@ const BoardItem = React.memo(
       showDownloadLinks,
       publicFileDetailNavigation,
       onOpenFilePreview: isPreview || isPresentationFocus ? undefined : presentationFocusEnabled
-        ? (_item, event) => { event?.stopPropagation?.(); onFocusPresentationItem?.(item, presentationContainerId, event); }
+        ? (_item: any, event: any) => { event?.stopPropagation?.(); onFocusPresentationItem?.(item, presentationContainerId, event); }
         : onOpenFilePreview
       }} />
     </ItemRenderBoundary>

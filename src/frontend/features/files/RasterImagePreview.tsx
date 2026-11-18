@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { RASTER_MIME_TYPES, sniffRasterMime } from './rasterImageUtils';
 
-export default function RasterImagePreview({ url, mimeType, identity, alt, onPasswordRequired = null, onImageLoad = null, variant = 'dialog', fallbackHeight = 0 }) {
-  const [imageState, setImageState] = useState(null);
+export default function RasterImagePreview({ url, mimeType, identity, alt, onPasswordRequired = null, onImageLoad = null, variant = 'dialog', fallbackHeight = 0 }: any) {
+  const [imageState, setImageState] = useState<any>(null);
   const passwordHandlerRef = useRef(onPasswordRequired);
   useEffect(() => { passwordHandlerRef.current = onPasswordRequired; }, [onPasswordRequired]);
   const safeMimeType = typeof mimeType === 'string' ? mimeType.split(';', 1)[0].trim().toLowerCase() : '';
@@ -20,7 +20,7 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
       headers: { Accept: [...RASTER_MIME_TYPES].join(', ') }
     }).then(async response => {
       if (!response.ok) {
-        const data = await response.json().catch(() => null);
+        const data = await response.json().catch((): any => null);
         throw Object.assign(new Error(data?.error || 'This image is not available.'), {
           status: response.status,
           code: data?.code
@@ -52,7 +52,7 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
     };
   }, [requestIdentity, safeMimeType, url]);
 
-  const currentState = imageState?.identity === requestIdentity ? imageState : null;
+  const currentState: any = imageState?.identity === requestIdentity ? imageState : null;
   let content;
   if (!currentState || (currentState.status === 'loading' && !currentState.src)) content = <p role="status">Loading image…</p>;
   else if (currentState.status === 'error') content = <p role="alert" className="text-red-500">{currentState.error}</p>;
@@ -64,10 +64,10 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
     className={variant === 'card' ? 'block h-auto w-full' : 'block max-h-full max-w-full object-contain'}
     style={variant === 'card' ? undefined : { maxHeight: '100%' }}
     onLoad={event => {
-      setImageState(state => state?.identity === requestIdentity ? { ...state, status: 'loaded' } : state);
+      setImageState((state: any) => state?.identity === requestIdentity ? { ...state, status: 'loaded' } : state);
       onImageLoad?.(event.currentTarget);
     }}
-    onError={() => setImageState(state => state?.identity === requestIdentity
+    onError={() => setImageState((state: any) => state?.identity === requestIdentity
       ? { ...state, status: 'error', src: '', error: 'This image could not be decoded.' }
       : state)}
   />;

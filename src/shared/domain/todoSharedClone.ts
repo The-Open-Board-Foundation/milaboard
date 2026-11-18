@@ -2,37 +2,37 @@ import { MAX_BOARD_ITEMS } from './limits';
 import { collectItemMentionOccurrences } from './mentionOccurrences';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const hasOnlyKeys = (value, keys) => Object.keys(value).every(key => keys.has(key));
-const validId = value => typeof value === 'string' && ID_PATTERN.test(value);
-const hasBoardLinkNode = value => {
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const hasOnlyKeys = (value: any, keys: any) => Object.keys(value).every(key => keys.has(key));
+const validId = (value: any) => typeof value === 'string' && ID_PATTERN.test(value);
+const hasBoardLinkNode = (value: any) => {
   if (!value || typeof value !== 'object') return false;
   if (Array.isArray(value)) return value.some(hasBoardLinkNode);
-  return value.type === 'boardLink' || Object.values(value).some(hasBoardLinkNode);
+  return value.type === 'boardLink' || Object.values<any>(value).some(hasBoardLinkNode);
 };
-const hasCloneOrSyncKey = value => {
+const hasCloneOrSyncKey = (value: any): any => {
   if (!value || typeof value !== 'object') return false;
   if (Array.isArray(value)) return value.some(hasCloneOrSyncKey);
   return Object.keys(value).some(key => /clone|sync/i.test(key) || hasCloneOrSyncKey(value[key]));
 };
-const stableValue = value => {
+const stableValue = (value: any): any => {
   if (Array.isArray(value)) return value.map(stableValue);
   if (!isObject(value)) return value;
   return Object.fromEntries(Object.keys(value).sort().map(key => [key, stableValue(value[key])]));
 };
 
 /** Validate the server-trusted cross-owner To-do clone command. */
-export const validateTodoSharedCloneOperation = operation => {
+export const validateTodoSharedCloneOperation = (operation: any) => {
   if (!isObject(operation) || operation.type !== 'todos.cloneShared'
-      || !hasOnlyKeys(operation, new Set(['type', 'boardId', 'sources', 'sourceRevisions']))
+      || !hasOnlyKeys(operation, new Set<any>(['type', 'boardId', 'sources', 'sourceRevisions']))
       || !validId(operation.boardId) || !Array.isArray(operation.sources)
       || operation.sources.length < 1 || operation.sources.length > MAX_BOARD_ITEMS
       || !isObject(operation.sourceRevisions)) return 'Invalid shared To-do clone operation.';
 
-  const sourceBoards = new Set();
-  const newItems = new Set();
+  const sourceBoards = new Set<any>();
+  const newItems = new Set<any>();
   for (const source of operation.sources) {
-    if (!isObject(source) || !hasOnlyKeys(source, new Set([
+    if (!isObject(source) || !hasOnlyKeys(source, new Set<any>([
       'sourceBoardId', 'sourceItemId', 'sourceContainerId', 'newItemId', 'tasks'
     ])) || !validId(source.sourceBoardId) || !validId(source.sourceItemId)
         || !(source.sourceContainerId === undefined || source.sourceContainerId === null
@@ -40,10 +40,10 @@ export const validateTodoSharedCloneOperation = operation => {
         || !validId(source.newItemId) || source.newItemId === source.sourceItemId
         || newItems.has(source.newItemId) || !Array.isArray(source.tasks)
         || source.tasks.length > MAX_BOARD_ITEMS) return 'Invalid shared To-do clone source.';
-    const sourceTaskIds = new Set();
-    const targetTaskIds = new Set();
+    const sourceTaskIds = new Set<any>();
+    const targetTaskIds = new Set<any>();
     for (const task of source.tasks) {
-      if (!isObject(task) || !hasOnlyKeys(task, new Set(['sourceTaskId', 'targetTaskId']))
+      if (!isObject(task) || !hasOnlyKeys(task, new Set<any>(['sourceTaskId', 'targetTaskId']))
           || !validId(task.sourceTaskId) || !validId(task.targetTaskId)
           || task.sourceTaskId === task.targetTaskId
           || sourceTaskIds.has(task.sourceTaskId) || targetTaskIds.has(task.targetTaskId)) {
@@ -65,7 +65,7 @@ export const validateTodoSharedCloneOperation = operation => {
 };
 
 /** Return whether an item contains only non-collaborative To-do content. */
-export const isSafeCrossOwnerTodoCopyItem = item => {
+export const isSafeCrossOwnerTodoCopyItem = (item: any) => {
   if (item?.type !== 'todo' || !isObject(item.data)) return false;
   if (hasCloneOrSyncKey(item.data)) return false;
   if (item.data.attachedComments !== undefined
@@ -75,15 +75,15 @@ export const isSafeCrossOwnerTodoCopyItem = item => {
 };
 
 /** Compare copied To-do snapshots after applying the supplied task ID map. */
-export const matchesCrossOwnerTodoCopySnapshot = (source, target, taskMappings) => {
+export const matchesCrossOwnerTodoCopySnapshot = (source: any, target: any, taskMappings: any) => {
   if (!isSafeCrossOwnerTodoCopyItem(source) || !isSafeCrossOwnerTodoCopyItem(target)
       || source.type !== target.type || !Array.isArray(taskMappings)
       || !Array.isArray(source.data.tasks) || !Array.isArray(target.data.tasks)
       || source.data.tasks.length !== target.data.tasks.length
       || taskMappings.length !== source.data.tasks.length) return false;
 
-  const sourceToTarget = new Map();
-  const targetIds = new Set();
+  const sourceToTarget = new Map<any, any>();
+  const targetIds = new Set<any>();
   for (const mapping of taskMappings) {
     if (!isObject(mapping) || !validId(mapping.sourceTaskId) || !validId(mapping.targetTaskId)
         || sourceToTarget.has(mapping.sourceTaskId) || targetIds.has(mapping.targetTaskId)) return false;
@@ -99,7 +99,7 @@ export const matchesCrossOwnerTodoCopySnapshot = (source, target, taskMappings) 
         || sourceToTarget.get(sourceTask.id) !== targetTask.id) return false;
   }
 
-  const canonical = item => {
+  const canonical = (item: any) => {
     const copy = { ...item };
     delete copy.id;
     delete copy.createdAt;
@@ -110,7 +110,7 @@ export const matchesCrossOwnerTodoCopySnapshot = (source, target, taskMappings) 
     const data = { ...item.data };
     delete data.createdAt;
     delete data.reactions;
-    data.tasks = data.tasks.map(task => {
+    data.tasks = data.tasks.map((task: any) => {
       const taskCopy = { ...task };
       delete taskCopy.id;
       return taskCopy;

@@ -1,7 +1,7 @@
 import { RotateCw, X } from 'lucide-react';
 
-export default function AttachmentUploadQueue({ uploads, onCancel, onRetry, onDismiss }) {
-  const visible = uploads.filter(upload => upload.status !== 'cancelled');
+export default function AttachmentUploadQueue({ uploads, onCancel, onRetry, onDismiss }: any) {
+  const visible = uploads.filter((upload: any) => upload.status !== 'cancelled');
   if (!visible.length) return null;
   return (
     <section aria-label="File uploads" className="fixed bottom-4 right-4 z-[70] w-[min(calc(360px*var(--mila-ui-scale)),calc(100vw-32px))] rounded border p-3 shadow-xl" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)', borderColor: 'var(--mila-border)' }}>
@@ -10,7 +10,7 @@ export default function AttachmentUploadQueue({ uploads, onCancel, onRetry, onDi
         <button type="button" aria-label="Dismiss upload list" onClick={onDismiss} className="rounded p-1 hover:bg-black/5"><X size={15} /></button>
       </header>
       <ul className="max-h-64 space-y-2 overflow-y-auto">
-        {visible.map(upload => (
+        {visible.map((upload: any) => (
           <li key={upload.id} className="min-w-0 text-xs">
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate" title={upload.name || upload.attachment?.name}>{upload.name || upload.attachment?.name || 'File'}</span>

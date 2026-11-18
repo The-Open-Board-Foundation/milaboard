@@ -11,14 +11,14 @@ import {
 
 const STORAGE_PREFIX = 'milaboard.editor-draft.v1:';
 const VERSION = 1;
-const volatileDraftsByActor = new Map();
-/** @type {Map<string, Map<string, {record: any, raw: string, previousRaw: string | null | undefined, acceptedMessageId?: string, acceptedExpectedRaw?: string | null, acceptedContent?: any, conflict?: boolean}>>} */
-const volatileCommentReplyDraftsByActor = new Map();
-/** @type {Map<string, Map<string, {record: any, raw: string}>>} */
-const volatileCommentReplyConflictCopiesByActor = new Map();
+const volatileDraftsByActor = new Map<any, any>();
+
+const volatileCommentReplyDraftsByActor: Map<string, Map<string, {record: any, raw: string, previousRaw: string | null | undefined, acceptedMessageId?: string, acceptedExpectedRaw?: string | null, acceptedContent?: any, conflict?: boolean}>> = new Map<any, any>();
+
+const volatileCommentReplyConflictCopiesByActor: Map<string, Map<string, {record: any, raw: string}>> = new Map<any, any>();
 let volatileCommentReplyConflictCopyCounter = 0;
 let unloadProtectionEnabled = false;
-const warnBeforeUnload = event => {
+const warnBeforeUnload = (event: any) => {
   event.preventDefault();
   event.returnValue = '';
 };
@@ -34,7 +34,7 @@ const protectVolatileDrafts = () => {
   unloadProtectionEnabled = needed;
 };
 
-const validRecord = value => value && typeof value === 'object'
+const validRecord = (value: any) => value && typeof value === 'object'
   && value.version === VERSION && typeof value.actor === 'string'
   && typeof value.boardScope === 'string' && typeof value.itemId === 'string'
   && typeof value.draftId === 'string'
@@ -48,13 +48,13 @@ const validRecord = value => value && typeof value === 'object'
     || (value.editorKind === 'table' && typeof value.rowId === 'string' && value.rowId.length > 0
       && typeof value.columnId === 'string' && value.columnId.length > 0 && value.taskId === undefined));
 
-const actorPrefix = actor => `${STORAGE_PREFIX}${encodeURIComponent(actor)}:`;
-const recordKey = ({ actor, boardScope, containerId = null, itemId, draftId }) => `${actorPrefix(actor)}${encodeURIComponent(JSON.stringify([boardScope, containerId, itemId, draftId]))}`;
-const commentReplyDraftPrefix = actor => `${COMMENT_REPLY_DRAFT_STORAGE_PREFIX}${encodeURIComponent(actor)}:`;
-const commentReplyDraftKey = (actor, scope) => `${commentReplyDraftPrefix(actor)}${encodeURIComponent(JSON.stringify(scope.scopeKind === 'standalone'
+const actorPrefix = (actor: any) => `${STORAGE_PREFIX}${encodeURIComponent(actor)}:`;
+const recordKey = ({ actor, boardScope, containerId = null, itemId, draftId }: any) => `${actorPrefix(actor)}${encodeURIComponent(JSON.stringify([boardScope, containerId, itemId, draftId]))}`;
+const commentReplyDraftPrefix = (actor: any) => `${COMMENT_REPLY_DRAFT_STORAGE_PREFIX}${encodeURIComponent(actor)}:`;
+const commentReplyDraftKey = (actor: any, scope: any) => `${commentReplyDraftPrefix(actor)}${encodeURIComponent(JSON.stringify(scope.scopeKind === 'standalone'
   ? ['standalone', scope.boardScope, scope.rootItemId, scope.hostItemId, scope.threadId, scope.taskId, scope.container]
   : [scope.boardScope, scope.rootItemId, scope.hostItemId, scope.threadId, scope.taskId, scope.container]))}`;
-const parseCommentReplyDraftKey = (actor, key) => {
+const parseCommentReplyDraftKey = (actor: any, key: any) => {
   const prefix = commentReplyDraftPrefix(actor);
   if (typeof key !== 'string' || !key.startsWith(prefix)) return null;
   try {
@@ -72,7 +72,7 @@ const parseCommentReplyDraftKey = (actor, key) => {
     return null;
   }
 };
-const storedCommentReplyDraftScope = value => ({
+const storedCommentReplyDraftScope = (value: any) => ({
   ...(value?.scopeKind ? { scopeKind: value.scopeKind } : {}),
   boardScope: value?.boardScope,
   rootItemId: value?.rootItemId,
@@ -81,24 +81,24 @@ const storedCommentReplyDraftScope = value => ({
   taskId: value?.taskId,
   container: value?.container
 });
-const sameCommentDraftOrigin = (left, right) => left?.kind === right?.kind
+const sameCommentDraftOrigin = (left: any, right: any) => left?.kind === right?.kind
   && left?.archiveId === right?.archiveId && left?.generation === right?.generation;
-const validStoredCommentReplyDraft = value => value && typeof value === 'object'
+const validStoredCommentReplyDraft = (value: any) => value && typeof value === 'object'
   && value.version === COMMENT_REPLY_DRAFT_VERSION && typeof value.actor === 'string'
   && validCommentReplyDraftScope(storedCommentReplyDraftScope(value)) && validCommentReplyContent(value.content)
   && validCommentReplyDraftMessageId(value.messageId)
   && typeof value.timestamp === 'string'
   && (value.recoverySource === undefined || validCommentReplyDraftOrigin(value.recoverySource));
 
-export function EditorDraftRecoveryProvider({ actor, children }) {
+export function EditorDraftRecoveryProvider({ actor, children }: any) {
   const [revision, setRevision] = useState(0);
   const [writeError, setWriteError] = useState('');
   const [scanError, setScanError] = useState('');
-  const [drafts, setDrafts] = useState([]);
+  const [drafts, setDrafts] = useState<any[]>([]);
   const [volatileDrafts, setVolatileDrafts] = useState(() => volatileDraftsByActor.get(actor) || []);
   const refresh = useCallback(() => setRevision(value => value + 1), []);
 
-  const saveDraft = useCallback(record => {
+  const saveDraft = useCallback((record: any) => {
     if (!actor || !record?.boardScope || !record?.itemId) {
       setWriteError('A composing editor draft could not be stored because its account scope is unavailable.');
       refresh();
@@ -130,14 +130,14 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
     }
   }, [actor, refresh]);
 
-  const listCommentReplyDrafts = useCallback(scope => {
+  const listCommentReplyDrafts = useCallback((scope: any) => {
     if (!actor || !validCommentReplyDraftScope(scope)) {
       setScanError('Comment reply drafts could not be listed because their account or thread scope is invalid.');
       return [];
     }
     try {
       const key = commentReplyDraftKey(actor, scope);
-      let volatile = volatileCommentReplyDraftsByActor.get(actor)?.get(key);
+      let volatile: any = volatileCommentReplyDraftsByActor.get(actor)?.get(key);
       const raw = sessionStorage.getItem(key);
       if (volatile?.acceptedMessageId) {
         if (raw === null) {
@@ -232,7 +232,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
     }
   }, [actor]);
 
-  const hasUnresolvedCommentReplyDraft = useCallback(scope => {
+  const hasUnresolvedCommentReplyDraft = useCallback((scope: any) => {
     if (!actor || !validCommentReplyDraftScope(scope)) {
       return true;
     }
@@ -248,13 +248,13 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
     }
   }, [actor]);
 
-  const preserveCommentReplyDraftCopy = useCallback((scope, content, messageId) => {
+  const preserveCommentReplyDraftCopy = useCallback((scope: any, content: any, messageId: any) => {
     if (!actor || !validCommentReplyDraftScope(scope) || !validCommentReplyContent(content)
         || !validCommentReplyDraftMessageId(messageId)) return false;
     const record = { ...scope, version: COMMENT_REPLY_DRAFT_VERSION, actor, content,
       messageId, timestamp: new Date().toISOString() };
     const raw = JSON.stringify(record);
-    const records = volatileCommentReplyConflictCopiesByActor.get(actor) || new Map();
+    const records = volatileCommentReplyConflictCopiesByActor.get(actor) || new Map<any, any>();
     const canonicalKey = commentReplyDraftKey(actor, scope);
     const sameScopeCount = [...records.values()].filter(entry => (
       validStoredCommentReplyDraft(entry.record) && commentReplyDraftKey(actor, entry.record) === canonicalKey
@@ -272,10 +272,10 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
     return { copyId, raw, messageId };
   }, [actor, refresh]);
 
-  const updateCommentReplyDraftCopy = useCallback((scope, copyId, content, messageId, expectedRaw) => {
+  const updateCommentReplyDraftCopy = useCallback((scope: any, copyId: any, content: any, messageId: any, expectedRaw: any) => {
     if (!actor || !validCommentReplyDraftScope(scope) || !validCommentReplyContent(content)
         || !validCommentReplyDraftMessageId(messageId) || typeof copyId !== 'string') return false;
-    const records = volatileCommentReplyConflictCopiesByActor.get(actor);
+    const records: any = volatileCommentReplyConflictCopiesByActor.get(actor);
     const current = records?.get(copyId);
     const key = commentReplyDraftKey(actor, scope);
     if (!current || current.raw !== expectedRaw || current.record.actor !== actor
@@ -292,10 +292,10 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
     return { copyId, raw, messageId };
   }, [actor, refresh]);
 
-  const clearCommentReplyDraftCopy = useCallback((scope, copyId, messageId, expectedRaw, acceptedContent) => {
+  const clearCommentReplyDraftCopy = useCallback((scope: any, copyId: any, messageId: any, expectedRaw: any, acceptedContent: any) => {
     if (!actor || !validCommentReplyDraftScope(scope) || typeof copyId !== 'string'
         || !validCommentReplyDraftMessageId(messageId) || !validCommentReplyContent(acceptedContent)) return false;
-    const records = volatileCommentReplyConflictCopiesByActor.get(actor);
+    const records: any = volatileCommentReplyConflictCopiesByActor.get(actor);
     const current = records?.get(copyId);
     if (!current || current.raw !== expectedRaw || current.record.actor !== actor
         || current.record.messageId !== messageId || commentReplyDraftKey(actor, current.record) !== commentReplyDraftKey(actor, scope)
@@ -310,9 +310,9 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
   const getCommentReplyDraftInventory = useCallback(() => {
     if (!actor) return { complete: false, scopes: [] };
     const prefix = commentReplyDraftPrefix(actor);
-    const scopes = new Map();
+    const scopes = new Map<any, any>();
     let complete = true;
-    const addScope = scope => {
+    const addScope = (scope: any) => {
       if (!validCommentReplyDraftScope(scope)) {
         complete = false;
         return;
@@ -370,11 +370,11 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
   const listAllCommentReplyDrafts = useCallback(() => {
     if (!actor) return { complete: false, records: [] };
     const inventory = getCommentReplyDraftInventory();
-    const records = [];
-    const seen = new Set();
+    const records: any[] = [];
+    const seen = new Set<any>();
     const prefix = commentReplyDraftPrefix(actor);
     let complete = inventory.complete === true;
-    const addScope = scope => {
+    const addScope = (scope: any) => {
       if (!validCommentReplyDraftScope(scope)) {
         complete = false;
         return;
@@ -446,7 +446,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
     }
   }, [actor]);
 
-  const upsertCommentReplyDraft = useCallback((scope, content, messageId, expectedRaw, metadata = null) => {
+  const upsertCommentReplyDraft = useCallback((scope: any, content: any, messageId: any, expectedRaw: any, metadata: any = null) => {
     if (!actor || !validCommentReplyDraftScope(scope) || !validCommentReplyContent(content)
       || !validCommentReplyDraftMessageId(messageId)
       || (metadata !== null && (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)
@@ -475,7 +475,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
       }
       const record = createRecord();
       const raw = JSON.stringify(record);
-      const records = volatileCommentReplyDraftsByActor.get(actor) || new Map();
+      const records = volatileCommentReplyDraftsByActor.get(actor) || new Map<any, any>();
       records.set(key, { record, raw, previousRaw, conflict: true });
       volatileCommentReplyDraftsByActor.set(actor, records);
       protectVolatileDrafts();
@@ -534,7 +534,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
       if (existingVolatile) return preserveRejectedDraft();
       const record = createRecord();
       const raw = JSON.stringify(record);
-      const records = volatileCommentReplyDraftsByActor.get(actor) || new Map();
+      const records = volatileCommentReplyDraftsByActor.get(actor) || new Map<any, any>();
       records.set(key, { record, raw, previousRaw });
       volatileCommentReplyDraftsByActor.set(actor, records);
       protectVolatileDrafts();
@@ -545,7 +545,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
 
   const saveCommentReplyDraft = upsertCommentReplyDraft;
 
-  const clearCommentReplyDraft = useCallback((scope, expectedRaw, { acceptedMessageId, acceptedContent, discardVolatileOnly = false, expectedMessageId } = /** @type {{acceptedMessageId?: string, acceptedContent?: any, discardVolatileOnly?: boolean, expectedMessageId?: string}} */ ({})) => {
+  const clearCommentReplyDraft = useCallback((scope: any, expectedRaw: any, { acceptedMessageId, acceptedContent, discardVolatileOnly = false, expectedMessageId }: any = ({} as {acceptedMessageId?: string, acceptedContent?: any, discardVolatileOnly?: boolean, expectedMessageId?: string})) => {
     if (!actor || !validCommentReplyDraftScope(scope)) {
       setWriteError('The comment reply draft could not be cleared because its account or thread scope is invalid.');
       return false;
@@ -554,10 +554,10 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
         || !validCommentReplyContent(acceptedContent))) return false;
     try {
       const key = commentReplyDraftKey(actor, scope);
-      const volatile = volatileCommentReplyDraftsByActor.get(actor);
+      const volatile: any = volatileCommentReplyDraftsByActor.get(actor);
       const volatileRecord = volatile?.get(key);
       if (acceptedMessageId) {
-        const exactContent = entry => validStoredCommentReplyDraft(entry)
+        const exactContent = (entry: any) => validStoredCommentReplyDraft(entry)
           && entry.actor === actor && commentReplyDraftKey(entry.actor, entry) === key
           && entry.messageId === acceptedMessageId
           && JSON.stringify(entry.content) === JSON.stringify(acceptedContent);
@@ -666,7 +666,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
       return true;
     } catch {
       const key = commentReplyDraftKey(actor, scope);
-      const volatile = volatileCommentReplyDraftsByActor.get(actor);
+      const volatile: any = volatileCommentReplyDraftsByActor.get(actor);
       const volatileRecord = volatile?.get(key);
       if (acceptedMessageId) {
         if (volatileRecord) {
@@ -681,7 +681,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
           volatileRecord.acceptedContent = acceptedContent;
           volatile.set(key, volatileRecord);
         } else {
-          const records = volatileCommentReplyDraftsByActor.get(actor) || new Map();
+          const records = volatileCommentReplyDraftsByActor.get(actor) || new Map<any, any>();
           records.set(key, {
             record: { ...scope, version: COMMENT_REPLY_DRAFT_VERSION, actor,
               content: acceptedContent, messageId: acceptedMessageId, timestamp: new Date().toISOString() },
@@ -700,11 +700,11 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
     }
   }, [actor, refresh]);
 
-  const discardCommentReplyDraftRecord = useCallback(record => {
+  const discardCommentReplyDraftRecord = useCallback((record: any) => {
     if (!actor || record?.actor !== actor || typeof record.key !== 'string') return false;
     const prefix = commentReplyDraftPrefix(actor);
     if (record.preservedCopy === true && typeof record.copyId === 'string') {
-      const copies = volatileCommentReplyConflictCopiesByActor.get(actor);
+      const copies: any = volatileCommentReplyConflictCopiesByActor.get(actor);
       const current = copies?.get(record.copyId);
       if (!current || current.raw !== record.storageRaw || current.record.actor !== actor
           || commentReplyDraftKey(actor, current.record) !== commentReplyDraftKey(actor, record)) {
@@ -751,7 +751,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
       if (!active) return;
       if (!actor) { setDrafts([]); return; }
       const prefix = actorPrefix(actor);
-      const records = [];
+      const records: any[] = [];
       let malformedFound = false;
       let otherActorFound = false;
       try {
@@ -775,7 +775,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
           } else otherActorFound = true;
         }
         if (active) {
-          const warnings = [];
+          const warnings: any[] = [];
           if (malformedFound) warnings.push('Some local editor draft records are invalid. Download or discard them explicitly; they were not changed.');
           if (otherActorFound) warnings.push('A draft record under this account key names a different account. It was hidden and left unchanged.');
           setScanError(warnings.join(' '));
@@ -791,15 +791,15 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
     return () => { active = false; };
   }, [actor, revision]);
 
-  const discardDraft = useCallback((key, expectedRaw) => {
+  const discardDraft = useCallback((key: any, expectedRaw: any) => {
     if (typeof key === 'string' && key.startsWith('volatile:')) {
       const current = volatileDraftsByActor.get(actor) || [];
-      const target = current.find(draft => draft.key === key);
+      const target = current.find((draft: any) => draft.key === key);
       if (!target || target.actor !== actor) {
         setScanError('The editor draft belongs to a different account or is no longer available. It was left unchanged.');
         return false;
       }
-      const next = current.filter(draft => draft.key !== key);
+      const next = current.filter((draft: any) => draft.key !== key);
       volatileDraftsByActor.set(actor, next);
       protectVolatileDrafts();
       setVolatileDrafts(next);
@@ -835,7 +835,7 @@ export function EditorDraftRecoveryProvider({ actor, children }) {
 
   const storageError = writeError || scanError;
   const value = useMemo(() => ({
-    actor, saveDraft, drafts: [...drafts, ...volatileDrafts.filter(draft => draft.actor === actor)],
+    actor, saveDraft, drafts: [...drafts, ...volatileDrafts.filter((draft: any) => draft.actor === actor)],
     discardDraft, listCommentReplyDrafts, listAllCommentReplyDrafts, discardCommentReplyDraftRecord,
     hasUnresolvedCommentReplyDraft, preserveCommentReplyDraftCopy, updateCommentReplyDraftCopy, clearCommentReplyDraftCopy, saveCommentReplyDraft, upsertCommentReplyDraft,
     clearCommentReplyDraft, canReadCommentReplyDraftStorage, getCommentReplyDraftInventory,

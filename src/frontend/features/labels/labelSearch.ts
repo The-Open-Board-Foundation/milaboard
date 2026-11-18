@@ -6,20 +6,20 @@ import { formatTableCellValue } from '../tables/tableCellFormatting';
 import { compileCanvasSearchQuery } from '../search/canvasSearchQuery';
 import { isLabelableItemType } from '../../../shared/domain/itemLabels';
 
-const text = value => typeof value === 'string' ? value : '';
-const richTextBlockFields = content => {
+const text = (value: any) => typeof value === 'string' ? value : '';
+const richTextBlockFields = (content: any) => {
   const document = typeof content === 'string'
     ? getNoteContent({ text: content })
     : getNoteContent({ content });
   if (!document) return [];
-  const inlineText = nodes => (Array.isArray(nodes) ? nodes : []).map(node => (
+  const inlineText = (nodes: any) => (Array.isArray(nodes) ? nodes : []).map(node => (
     node?.type === 'text' ? text(node.text)
       : node?.type === 'hardBreak' ? '\n'
         : node?.type === 'mention' ? `@${text(node.attrs?.label)}`
           : node?.type === 'boardLink' ? text(node.attrs?.label)
             : ''
   )).join('');
-  const visitBlock = node => {
+  const visitBlock = (node: any) => {
     if (['paragraph', 'heading', 'codeBlock'].includes(node?.type)) return [inlineText(node.content)];
     if (node?.type === 'text') return [text(node.text)];
     if (node?.type === 'hardBreak') return ['\n'];
@@ -28,22 +28,22 @@ const richTextBlockFields = content => {
   return document.content.flatMap(visitBlock).filter(Boolean);
 };
 
-const noteFields = data => {
+const noteFields = (data: any) => {
   const document = getNoteContent(data);
   return document ? richTextBlockFields(document) : [];
 };
 
-const attachmentName = (attachments, id) => {
+const attachmentName = (attachments: any, id: any) => {
   const entry = attachments instanceof Map ? attachments.get(id) : attachments?.[id];
   return text(entry?.name);
 };
 
-const visibleItemFields = (item, options = {}) => {
+const visibleItemFields = (item: any, options: Record<string, any> = {}) => {
   const { attachments, labelsById, tableLocale } = options;
   const data = item?.data && typeof item.data === 'object' && !Array.isArray(item.data) ? item.data : {};
-  const fields = [];
-  const add = value => { if (typeof value === 'string' && value.length) fields.push(value); };
-  const addRichText = content => fields.push(...richTextBlockFields(content));
+  const fields: any[] = [];
+  const add = (value: any) => { if (typeof value === 'string' && value.length) fields.push(value); };
+  const addRichText = (content: any) => fields.push(...richTextBlockFields(content));
 
   if (isLabelableItemType(item)) {
     for (const labelId of Array.isArray(data.labels) ? data.labels : []) add(labelsById.get(labelId));
@@ -137,34 +137,34 @@ const visibleItemFields = (item, options = {}) => {
 };
 
 /** Return true when a Column has a direct labeled Link or Note child. */
-export const columnHasDirectLabelItem = (item, labelId) => typeof labelId === 'string'
+export const columnHasDirectLabelItem = (item: any, labelId: any) => typeof labelId === 'string'
   && labelId.length > 0
   && item?.type === 'column'
   && Array.isArray(item.data?.cards)
-  && item.data.cards.some(card => isLabelableItemType(card)
+  && item.data.cards.some((card: any) => isLabelableItemType(card)
     && Array.isArray(card.data?.labels)
     && card.data.labels.includes(labelId));
 
 export const columnHasDirectLabelLink = columnHasDirectLabelItem;
 
 /** Build a visible-text matcher for one canvas item. Exact label scopes are handled by their dedicated matchers. */
-export const createCanvasItemSearchMatcher = (searchContext, options = {}) => {
+export const createCanvasItemSearchMatcher = (searchContext: any, options: Record<string, any> = {}) => {
   if (typeof searchContext?.labelId === 'string' && searchContext.labelId) return () => false;
   const query = compileCanvasSearchQuery(searchContext?.query);
   if (!query) return () => false;
-  const labelsById = new Map((Array.isArray(options.labels) ? options.labels : [])
+  const labelsById = new Map<any, any>((Array.isArray(options.labels) ? options.labels : [])
     .filter(label => typeof label?.id === 'string' && typeof label.name === 'string')
     .map(label => [label.id, label.name]));
   const itemOptions = { ...options, labelsById };
-  return item => visibleItemFields(item, itemOptions).some(field => query.test(field));
+  return (item: any) => visibleItemFields(item, itemOptions).some(field => query.test(field));
 };
 
 /** Build one exact-scope or visible-text matcher for direct Column children. */
-export const createColumnSearchMatcher = (searchContext, options = {}) => {
+export const createColumnSearchMatcher = (searchContext: any, options: Record<string, any> = {}) => {
   if (typeof searchContext?.labelId === 'string' && searchContext.labelId) {
-    return item => columnHasDirectLabelItem(item, searchContext.labelId);
+    return (item: any) => columnHasDirectLabelItem(item, searchContext.labelId);
   }
   const matchesCanvasItem = createCanvasItemSearchMatcher(searchContext, options);
-  return item => item?.type === 'column' && Array.isArray(item.data?.cards)
+  return (item: any) => item?.type === 'column' && Array.isArray(item.data?.cards)
     && item.data.cards.some(matchesCanvasItem);
 };

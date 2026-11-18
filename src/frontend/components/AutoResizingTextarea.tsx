@@ -2,8 +2,8 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 
 // Auto-growing textarea used for editing note text. Pass `compact` for the
 // smaller padding/rows used by cards nested inside a column.
-export const AutoResizingTextarea = ({ value, onChange, onBlur, compact = false, autoGrow = true, centerSingleLine = false, onContentHeightChange = null }) => {
-  const ref = useRef(null);
+export const AutoResizingTextarea = ({ value, onChange, onBlur, compact = false, autoGrow = true, centerSingleLine = false, onContentHeightChange = null }: any) => {
+  const ref = useRef<any>(null);
 
   const resize = useCallback(() => {
     if (!ref.current || !autoGrow) return;
@@ -17,7 +17,7 @@ export const AutoResizingTextarea = ({ value, onChange, onBlur, compact = false,
     resize();
   }, [resize, value, centerSingleLine]);
 
-  const handleChange = (event) => {
+  const handleChange = (event: any) => {
     onChange(event.target.value);
     if (!autoGrow) return;
     event.target.style.height = 'auto';

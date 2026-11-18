@@ -1,13 +1,13 @@
 import localeOptions from './localeOptions.json';
 
 export const TABLE_LOCALE_OPTIONS = Object.freeze(localeOptions.map(option => Object.freeze(option)));
-const tableLocaleValues = new Set(TABLE_LOCALE_OPTIONS.map(option => option.value));
-export const isTableLocale = value => typeof value === 'string' && tableLocaleValues.has(value);
+const tableLocaleValues = new Set<any>(TABLE_LOCALE_OPTIONS.map(option => option.value));
+export const isTableLocale = (value: any) => typeof value === 'string' && tableLocaleValues.has(value);
 
-export const normalizeTableLocale = value => {
+export const normalizeTableLocale = (value: any) => {
   if (typeof value !== 'string') return '';
   if (value === '') return '';
-  const legacy = {
+  const legacy: Record<string, any> = {
     'Use browser language en-US': '',
     'English (United States)': 'en-US',
     'Deutsch (Deutschland)': 'de-DE',
@@ -25,7 +25,7 @@ export const normalizeTableLocale = value => {
 };
 
 export const getBrowserLocale = () => {
-  const canonicalize = value => {
+  const canonicalize = (value: any) => {
     try { return Intl.getCanonicalLocales(value)[0] || null; }
     catch { return null; }
   };
@@ -39,7 +39,7 @@ export const getBrowserLocale = () => {
   return canonicalize(resolvedLocale) || 'en-US';
 };
 
-export const resolveTableLocale = (selection, browserLocale) => {
+export const resolveTableLocale = (selection: any, browserLocale?: any) => {
   const selected = normalizeTableLocale(selection);
   if (selected) return selected;
   if (typeof selection === 'string' && selection) {

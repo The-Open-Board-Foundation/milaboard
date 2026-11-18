@@ -5,18 +5,18 @@ import { getBoardPathForId, getSharedBoardPath } from '../../lib/routes';
 import { getBoardIcon } from '../../lib/boardOptions';
 import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON } from '../../../shared/domain/containerContent';
 
-const description = count => count === 1
+const description = (count: any) => count === 1
   ? 'There is 1 synced copy of this card'
   : `There are ${count} synced copies of this card`;
 
-export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, sharedBoardMode, homeBoardId }) {
-  const popupRef = useRef(null);
+export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, sharedBoardMode, homeBoardId }: any) {
+  const popupRef = useRef<any>(null);
   const [position, setPosition] = useState({ left: 0, top: 0, arrowLeft: 0, arrowSide: 'top', ready: false });
 
   useLayoutEffect(() => {
     const place = () => {
       const anchor = entry.anchor;
-      const popup = popupRef.current;
+      const popup: any = popupRef.current;
       if (!anchor?.isConnected || !popup) {
         onClose();
         return;
@@ -52,11 +52,11 @@ export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, 
   }, [entry.anchor, entry.status, entry.locations, entry.hasInaccessibleCopies, onClose]);
 
   useEffect(() => {
-    const closeOutside = event => {
+    const closeOutside = (event: any) => {
       if (popupRef.current?.contains(event.target) || entry.anchor?.contains(event.target)) return;
       onClose('outside');
     };
-    const closeOnEscape = event => {
+    const closeOnEscape = (event: any) => {
       if (event.key !== 'Escape' || event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
@@ -72,10 +72,10 @@ export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, 
   }, [entry.anchor, onClose]);
 
   const locations = entry.locations || [];
-  const otherBoards = [...new Map(locations
-    .filter(location => location.boardId !== entry.boardId)
-    .map(location => [location.boardId, location])).values()];
-  const visibleBoardCount = new Set(locations.map(location => location.boardId)).size;
+  const otherBoards = [...new Map<any, any>(locations
+    .filter((location: any) => location.boardId !== entry.boardId)
+    .map((location: any) => [location.boardId, location])).values()];
+  const visibleBoardCount = new Set<any>(locations.map((location: any) => location.boardId)).size;
   const privateOnly = entry.status === 'ready' && visibleBoardCount === 1 && entry.hasInaccessibleCopies;
   const removed = entry.status === 'ready' && locations.length === 1 && !entry.hasInaccessibleCopies;
   const currentBoardOnly = entry.status === 'ready' && visibleBoardCount === 1 && !privateOnly && !removed;
@@ -92,7 +92,7 @@ export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, 
             ? `${description(locations.length)} on the current board`
             : null;
 
-  const openLocation = (event, location) => {
+  const openLocation = (event: any, location: any) => {
     event.preventDefault();
     event.stopPropagation();
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button === 1) {

@@ -1,12 +1,12 @@
 import { parseCalendarDate, utcCalendarDate } from './calendarDate';
 import { MAX_TABLE_CELL_TEXT_BYTES } from './tableContent';
 
-const MONTHS = Object.freeze({
+const MONTHS: Record<string, any> = Object.freeze({
   jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
   may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9,
   september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12
 });
-const SHORT_MONTHS = new Set(['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec']);
+const SHORT_MONTHS = new Set<any>(['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec']);
 const WEEKDAYS = '(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)';
 const TIME_PART = '(\\d{1,2}):(\\d{2})(?::(\\d{2}))?';
 const PAREN_SUFFIX = /^(.+?)\s+\(\s*(.*?)\s*\)$/;
@@ -16,12 +16,12 @@ const TIME_VALUE = new RegExp(`^${TIME_PART}(?:\\s*([AaPp][Mm]))?$`);
 const WEEKDAY_PREFIX = new RegExp(`^${WEEKDAYS}\\s*,\\s*(.+)$`, 'i');
 const BIDI_CONTROLS = /[\u061c\u200c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const LOCALE_CACHE_LIMIT = 96;
-const localeCache = new Map();
+const localeCache = new Map<any, any>();
 
-const utf8Length = value => new TextEncoder().encode(value).byteLength;
-const isoDate = (year, month, day) => `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+const utf8Length = (value: any) => new TextEncoder().encode(value).byteLength;
+const isoDate = (year: any, month: any, day: any) => `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 
-const overflowDate = (year, month, day) => {
+const overflowDate = (year: any, month: any, day: any) => {
   if (!Number.isInteger(year) || year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   const first = utcCalendarDate(year, month, 1);
   if (!first) return null;
@@ -31,8 +31,8 @@ const overflowDate = (year, month, day) => {
   return isoDate(normalizedYear, first.getUTCMonth() + 1, first.getUTCDate());
 };
 
-const monthNumber = value => MONTHS[value.toLocaleLowerCase('en-US')] || null;
-const parseDateFields = value => {
+const monthNumber = (value: any) => MONTHS[value.toLocaleLowerCase('en-US')] || null;
+const parseDateFields = (value: any) => {
   const text = value.trim();
   let match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(text);
   if (match) return { date: overflowDate(Number(match[3]), Number(match[1]), Number(match[2])), format: 'numericLong' };
@@ -56,13 +56,13 @@ const parseDateFields = value => {
   return null;
 };
 
-const partsFieldOrder = parts => parts.filter(part => ['year', 'month', 'day'].includes(part.type)).map(part => part.type);
+const partsFieldOrder = (parts: any) => parts.filter((part: any) => ['year', 'month', 'day'].includes(part.type)).map((part: any) => part.type);
 
-const stripBidi = value => value.replace(BIDI_CONTROLS, '');
-const normalizeLocaleText = (value, locale) => stripBidi(value.normalize('NFC')).toLocaleLowerCase(locale);
-const regexEscape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const stripBidi = (value: any) => value.replace(BIDI_CONTROLS, '');
+const normalizeLocaleText = (value: any, locale: any) => stripBidi(value.normalize('NFC')).toLocaleLowerCase(locale);
+const regexEscape = (value: any) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const localeLiteralPattern = value => {
+const localeLiteralPattern = (value: any) => {
   let result = '';
   let flexible = false;
   const flush = () => {
@@ -77,7 +77,7 @@ const localeLiteralPattern = value => {
   return result;
 };
 
-const addMonthName = (names, value, month, locale) => {
+const addMonthName = (names: any, value: any, month: any, locale: any) => {
   const normalized = normalizeLocaleText(value, locale);
   if (!normalized) return;
   names.set(normalized, month);
@@ -85,27 +85,27 @@ const addMonthName = (names, value, month, locale) => {
   if (withoutTrailingPunctuation) names.set(withoutTrailingPunctuation, month);
 };
 
-const monthAlternation = (names, locale) => {
+const monthAlternation = (names: any, locale: any) => {
   const alternatives = [...names.keys()].sort((left, right) => right.length - left.length)
     .map(value => regexEscape(normalizeLocaleText(value, locale)));
   return alternatives.length ? `(?:${alternatives.join('|')})` : '(?!)';
 };
 
-const weekdayAlternation = weekdays => {
+const weekdayAlternation = (weekdays: any) => {
   const alternatives = [...weekdays].sort((left, right) => right.length - left.length).map(regexEscape);
   return alternatives.length ? `(?:${alternatives.join('|')})` : '(?!)';
 };
 
-const makeDatePattern = (locale, formatter, monthNames, weekdays = null, format = null) => {
+const makeDatePattern: any = (locale: any, formatter: any, monthNames: any, weekdays: any = null, format: any = null) => {
   const sample = utcCalendarDate(2024, 7, 17);
   if (!sample) return null;
-  const monthPart = formatter.formatToParts(sample).find(part => part.type === 'month')?.value || '';
+  const monthPart = formatter.formatToParts(sample).find((part: any) => part.type === 'month')?.value || '';
   const monthPattern = monthAlternation(monthNames, locale)
     + (/^[\p{N}]+$/u.test(monthPart) ? '|[0-9]{1,2}' : '');
   const weekdayPattern = weekdayAlternation(weekdays || []);
   const parts = formatter.formatToParts(sample);
-  const lastDateField = parts.reduce((last, part, index) => ['year', 'day', 'month'].includes(part.type) ? index : last, -1);
-  const pattern = parts.map((part, index) => {
+  const lastDateField = parts.reduce((last: any, part: any, index: any) => ['year', 'day', 'month'].includes(part.type) ? index : last, -1);
+  const pattern = parts.map((part: any, index: any) => {
     if (part.type === 'year') return '(?<year>[0-9]{1,4})';
     if (part.type === 'day') return '(?<day>[0-9]{1,2})';
     if (part.type === 'month') return `(?<month>${monthPattern})`;
@@ -117,26 +117,25 @@ const makeDatePattern = (locale, formatter, monthNames, weekdays = null, format 
   return { regex: new RegExp(`^${pattern}$`, 'iu'), monthNames, format };
 };
 
-const makeNamedDatePattern = (locale, width, monthNames, weekdays = null) => {
-  /** @type {Intl.DateTimeFormatOptions} */
-  const options = { calendar: 'gregory', year: 'numeric', month: width, day: 'numeric', timeZone: 'UTC' };
+const makeNamedDatePattern = (locale: any, width: any, monthNames: any, weekdays: any = null) => {
+  const options: any = { calendar: 'gregory', year: 'numeric', month: width, day: 'numeric', timeZone: 'UTC' };
   if (weekdays) options.weekday = 'long';
   return makeDatePattern(locale, new Intl.DateTimeFormat(locale, options), monthNames, weekdays);
 };
 
-const makeDateStylePattern = (locale, style, monthNames) => {
-  /** @type {Intl.DateTimeFormatOptions} */
-  const options = { calendar: 'gregory', dateStyle: style, timeZone: 'UTC' };
+const makeDateStylePattern = (locale: any, style: any, monthNames: any) => {
+  
+  const options: Intl.DateTimeFormatOptions = { calendar: 'gregory', dateStyle: style, timeZone: 'UTC' };
   return makeDatePattern(locale, new Intl.DateTimeFormat(locale, options), monthNames, null, style === 'long' ? 'wordsLong' : 'wordsShort');
 };
 
-const literalRegex = value => [...stripBidi(value.normalize('NFC'))].map(character =>
+const literalRegex = (value: any) => [...stripBidi(value.normalize('NFC'))].map(character =>
   /\s/u.test(character) ? '\\s+' : regexEscape(character)
 ).join('');
 
-const makeTimePattern = (locale, options, hour, format) => {
+const makeTimePattern = (locale: any, options: any, hour: any, format: any) => {
   const formatter = new Intl.DateTimeFormat(locale, { ...options, calendar: 'gregory', timeZone: 'UTC' });
-  const parts = formatter.formatToParts(utcCalendarDate(2024, 1, 1, hour, 24, 56));
+  const parts = formatter.formatToParts(utcCalendarDate(2024, 1, 1, hour, 24, 56)!);
   const pieces = parts.map(part => {
     if (part.type === 'hour') return '(?<hour>[0-9]{1,2})';
     if (part.type === 'minute') return '(?<minute>[0-9]{2})';
@@ -148,7 +147,7 @@ const makeTimePattern = (locale, options, hour, format) => {
   return { regex: new RegExp(`^${pieces}$`, 'iu'), format, hasPeriod: periodParts.length > 0 };
 };
 
-const localeDateData = rawLocale => {
+const localeDateData = (rawLocale: any) => {
   if (typeof rawLocale !== 'string' || !rawLocale.trim() || rawLocale.length > 128) return null;
   const key = rawLocale.trim();
   if (localeCache.has(key)) {
@@ -163,36 +162,36 @@ const localeDateData = rawLocale => {
     const resolved = base.resolvedOptions();
     const locale = resolved.locale;
     const numberSystem = resolved.numberingSystem;
-    const digits = new Map();
+    const digits = new Map<any, any>();
     const digitFormatter = new Intl.NumberFormat(locale, { useGrouping: false });
     for (let digit = 0; digit <= 9; digit += 1) digits.set(digitFormatter.format(digit), String(digit));
-    const numericSample = utcCalendarDate(2024, 11, 23);
-    /** @type {Intl.DateTimeFormatOptions} */
-    const numericOptions = {
+    const numericSample: any = utcCalendarDate(2024, 11, 23);
+    
+    const numericOptions: Intl.DateTimeFormatOptions = {
       calendar: 'gregory', year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC'
     };
-    /** @type {Intl.DateTimeFormatOptions} */
-    const shortNumericOptions = { ...numericOptions, year: '2-digit' };
+    
+    const shortNumericOptions: Intl.DateTimeFormatOptions = { ...numericOptions, year: '2-digit' };
     const numberOrder = partsFieldOrder(new Intl.DateTimeFormat(locale, numericOptions).formatToParts(numericSample));
     const shortNumberOrder = partsFieldOrder(new Intl.DateTimeFormat(locale, shortNumericOptions).formatToParts(numericSample));
-    if (numberOrder.length !== 3 || new Set(numberOrder).size !== 3
-        || shortNumberOrder.length !== 3 || new Set(shortNumberOrder).size !== 3) return null;
+    if (numberOrder.length !== 3 || new Set<any>(numberOrder).size !== 3
+        || shortNumberOrder.length !== 3 || new Set<any>(shortNumberOrder).size !== 3) return null;
     const numericPatterns = {
-      long: makeDatePattern(locale, new Intl.DateTimeFormat(locale, numericOptions), new Map()),
-      short: makeDatePattern(locale, new Intl.DateTimeFormat(locale, shortNumericOptions), new Map())
+      long: makeDatePattern(locale, new Intl.DateTimeFormat(locale, numericOptions), new Map<any, any>()),
+      short: makeDatePattern(locale, new Intl.DateTimeFormat(locale, shortNumericOptions), new Map<any, any>())
     };
     numericPatterns.short.regex = new RegExp(
       numericPatterns.short.regex.source.replace('(?<year>[0-9]{1,4})', '(?<year>[0-9]{1,2})'), 'iu'
     );
 
-    const monthNames = { long: new Map(), short: new Map() };
-    for (const width of /** @type {const} */ (['long', 'short'])) {
+    const monthNames: Record<string, any> = { long: new Map<any, any>(), short: new Map<any, any>() };
+    for (const width of (['long', 'short'] as const)) {
       const standalone = new Intl.DateTimeFormat(locale, { calendar: 'gregory', month: width, timeZone: 'UTC' });
       const contextual = new Intl.DateTimeFormat(locale, {
         calendar: 'gregory', year: 'numeric', month: width, day: 'numeric', timeZone: 'UTC'
       });
       for (let month = 1; month <= 12; month += 1) {
-        const date = utcCalendarDate(2024, month, 17);
+        const date: any = utcCalendarDate(2024, month, 17);
         addMonthName(monthNames[width], standalone.formatToParts(date).find(part => part.type === 'month')?.value || '', month, locale);
         addMonthName(monthNames[width], contextual.formatToParts(date).find(part => part.type === 'month')?.value || '', month, locale);
       }
@@ -202,8 +201,8 @@ const localeDateData = rawLocale => {
     const contextualWeekdayFormatter = new Intl.DateTimeFormat(locale, {
       calendar: 'gregory', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'
     });
-    const weekdays = new Set();
-    const weekdayStart = utcCalendarDate(2024, 1, 7);
+    const weekdays = new Set<any>();
+    const weekdayStart: any = utcCalendarDate(2024, 1, 7);
     for (let offset = 0; offset < 7; offset += 1) {
       const date = new Date(weekdayStart.getTime() + offset * 86_400_000);
       weekdays.add(normalizeLocaleText(weekdayFormatter.format(date), locale));
@@ -211,18 +210,18 @@ const localeDateData = rawLocale => {
       if (contextualName) weekdays.add(normalizeLocaleText(contextualName, locale));
     }
 
-    const words = {};
+    const words: Record<string, any> = {};
     for (const width of ['long', 'short']) {
       words[width] = {
         plain: makeNamedDatePattern(locale, width, monthNames[width]),
         weekday: makeNamedDatePattern(locale, width, monthNames[width], weekdays)
       };
     }
-    const allMonthNames = new Map([...monthNames.long, ...monthNames.short]);
+    const allMonthNames = new Map<any, any>([...monthNames.long, ...monthNames.short]);
     words.longStyle = makeDateStylePattern(locale, 'long', allMonthNames);
     words.mediumStyle = makeDateStylePattern(locale, 'medium', allMonthNames);
-    /** @type {Intl.DateTimeFormatOptions} */
-    const weekdayStyleOptions = {
+    
+    const weekdayStyleOptions: Intl.DateTimeFormatOptions = {
       calendar: 'gregory', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'
     };
     words.weekdayStyle = makeDatePattern(locale,
@@ -231,16 +230,16 @@ const localeDateData = rawLocale => {
     const dayPeriodFormatter = new Intl.DateTimeFormat(locale, {
       calendar: 'gregory', hour: 'numeric', minute: '2-digit', hourCycle: 'h12', timeZone: 'UTC'
     });
-    const dayPeriods = { am: new Set(), pm: new Set() };
-    const timeSeparators = new Set([':']);
-    const readLocaleTimeParts = (formatter, hour, periodKey) => {
+    const dayPeriods: Record<string, any> = { am: new Set<any>(), pm: new Set<any>() };
+    const timeSeparators = new Set<any>([':']);
+    const readLocaleTimeParts = (formatter: any, hour: any, periodKey: any) => {
       const parts = formatter.formatToParts(utcCalendarDate(2024, 1, 1, hour, 30));
-      const hourIndex = parts.findIndex(part => part.type === 'hour');
-      const minuteIndex = parts.findIndex(part => part.type === 'minute');
+      const hourIndex = parts.findIndex((part: any) => part.type === 'hour');
+      const minuteIndex = parts.findIndex((part: any) => part.type === 'minute');
       if (hourIndex >= 0 && minuteIndex > hourIndex) {
-        timeSeparators.add(stripBidi(parts.slice(hourIndex + 1, minuteIndex).map(part => part.value).join('')));
+        timeSeparators.add(stripBidi(parts.slice(hourIndex + 1, minuteIndex).map((part: any) => part.value).join('')));
       }
-      const periodIndex = parts.findIndex(part => part.type === 'dayPeriod');
+      const periodIndex = parts.findIndex((part: any) => part.type === 'dayPeriod');
       if (periodIndex < 0) return;
       const period = parts[periodIndex].value;
       const before = parts[periodIndex - 1]?.type === 'literal' ? parts[periodIndex - 1].value : '';
@@ -252,18 +251,18 @@ const localeDateData = rawLocale => {
     };
     readLocaleTimeParts(dayPeriodFormatter, 1, 'am');
     readLocaleTimeParts(dayPeriodFormatter, 13, 'pm');
-    for (const hourCycle of /** @type {const} */ (['h12', 'h23'])) {
-      /** @type {Intl.DateTimeFormatOptions} */
-      const timeOptions = { calendar: 'gregory', hour: 'numeric', minute: '2-digit', hourCycle, timeZone: 'UTC' };
+    for (const hourCycle of (['h12', 'h23'] as const)) {
+      
+      const timeOptions: Intl.DateTimeFormatOptions = { calendar: 'gregory', hour: 'numeric', minute: '2-digit', hourCycle, timeZone: 'UTC' };
       const formatter = new Intl.DateTimeFormat(locale, timeOptions);
       readLocaleTimeParts(formatter, 20, 'pm');
     }
 
-    const timePatterns = [];
-    for (const hourCycle of /** @type {const} */ (['h12', 'h23'])) {
+    const timePatterns: any[] = [];
+    for (const hourCycle of (['h12', 'h23'] as const)) {
       for (const withSeconds of [false, true]) {
-        /** @type {Intl.DateTimeFormatOptions} */
-        const options = {
+        
+        const options: Intl.DateTimeFormatOptions = {
           calendar: 'gregory', hour: 'numeric', minute: '2-digit',
           ...(withSeconds ? { second: '2-digit' } : {}), hourCycle, timeZone: 'UTC'
         };
@@ -271,7 +270,7 @@ const localeDateData = rawLocale => {
         timePatterns.push(makeTimePattern(locale, options, 20, format));
         if (hourCycle === 'h12') {
           for (const hour of [1, 13]) {
-            const period = new Intl.DateTimeFormat(locale, options).formatToParts(utcCalendarDate(2024, 1, 1, hour, 24, 56))
+            const period = new Intl.DateTimeFormat(locale, options).formatToParts(utcCalendarDate(2024, 1, 1, hour, 24, 56)!)
               .find(part => part.type === 'dayPeriod')?.value;
             if (period) {
               const normalized = normalizeDayPeriod(period, locale);
@@ -307,7 +306,7 @@ const localeDateData = rawLocale => {
   return data;
 };
 
-const normalizeLocaleDigits = (value, localeData) => {
+const normalizeLocaleDigits = (value: any, localeData: any) => {
   if (!localeData) return value;
   const parts = [...localeData.digits.entries()].filter(([digit]) => digit !== String(Number(digit)))
     .sort(([left], [right]) => right.length - left.length);
@@ -331,10 +330,10 @@ const normalizeLocaleDigits = (value, localeData) => {
   return normalized;
 };
 
-const normalizeDayPeriod = (value, locale) => normalizeLocaleText(stripBidi(value).trim(), locale)
+const normalizeDayPeriod = (value: any, locale: any) => normalizeLocaleText(stripBidi(value).trim(), locale)
   .replace(/[\s\p{P}\p{S}]/gu, '');
 
-const parseTime = (value, localeData = null, referenceTime = null) => {
+const parseTime = (value: any, localeData: any = null, referenceTime: any = null) => {
   const trimmed = localeData ? normalizeLocaleDigits(stripBidi(value), localeData).trim() : value.trim();
   let match;
   if (localeData) {
@@ -362,9 +361,9 @@ const parseTime = (value, localeData = null, referenceTime = null) => {
       const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}`;
       return { time, format: pattern.format };
     }
-    const separators = [...new Set(localeData.timeSeparators)].sort((left, right) => right.length - left.length)
+    const separators = [...new Set<any>(localeData.timeSeparators)].sort((left, right) => right.length - left.length)
       .map(separator => regexEscape(separator));
-    const separatorPattern = [...new Set([...separators, ':'])].join('|');
+    const separatorPattern = [...new Set<any>([...separators, ':'])].join('|');
     const marker = '[\\p{L}\\p{M}\\p{P}]+(?:\\s+[\\p{L}\\p{M}\\p{P}]+)*';
     match = new RegExp(`^(?:(${marker})\\s*)?(\\d{1,2})(?:${separatorPattern})(\\d{2})(?::(\\d{2}))?(?:\\s*(${marker}))?$`, 'iu').exec(trimmed);
   } else {
@@ -409,7 +408,7 @@ const parseTime = (value, localeData = null, referenceTime = null) => {
     : (hasSeconds ? 'twentyFourHourSeconds' : 'twentyFourHour') };
 };
 
-const localizedNumericDate = (value, localeData) => {
+const localizedNumericDate = (value: any, localeData: any) => {
   const normalized = normalizeLocaleDigits(stripBidi(value), localeData).trim();
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalized);
   if (iso && parseCalendarDate(normalized)) return { date: normalized, format: 'numericDashed' };
@@ -418,7 +417,7 @@ const localizedNumericDate = (value, localeData) => {
   if (!numeric) return null;
   const numberMatches = [numeric[1], numeric[3], numeric[5]];
   if (numberMatches.some(part => part.length > 4)) return null;
-  const fields = {};
+  const fields: Record<string, any> = {};
   const longYearIndex = localeData.numberOrder.indexOf('year');
   const shortYearIndex = localeData.shortNumberOrder.indexOf('year');
   const fieldOrder = numberMatches[longYearIndex]?.length > 2
@@ -441,7 +440,7 @@ const localizedNumericDate = (value, localeData) => {
   return { date, format };
 };
 
-const getDateFromNamedMatch = (match, pattern, format) => {
+const getDateFromNamedMatch = (match: any, pattern: any, format: any) => {
   if (!match?.groups || !pattern) return null;
   const monthName = match.groups.month;
   const month = pattern.monthNames.get(monthName)
@@ -456,14 +455,14 @@ const getDateFromNamedMatch = (match, pattern, format) => {
   return date ? { date, format } : null;
 };
 
-const parseLocaleNumericPattern = (value, pattern, format, localeData) => {
+const parseLocaleNumericPattern = (value: any, pattern: any, format: any, localeData: any) => {
   if (!pattern) return null;
   const normalized = normalizeLocaleText(normalizeLocaleDigits(stripBidi(value), localeData), localeData.locale).trim();
   const match = pattern.regex.exec(normalized);
   return getDateFromNamedMatch(match, pattern, format);
 };
 
-const parseLocalizedWords = (value, localeData) => {
+const parseLocalizedWords = (value: any, localeData: any) => {
   const normalized = normalizeLocaleText(normalizeLocaleDigits(stripBidi(value), localeData), localeData.locale).trim();
   for (const [pattern, format] of [
     [localeData.words.weekdayStyle, 'weekday'],
@@ -484,7 +483,7 @@ const parseLocalizedWords = (value, localeData) => {
   return null;
 };
 
-const parseLocaleDateFields = (value, localeData) => {
+const parseLocaleDateFields = (value: any, localeData: any) => {
   if (localeData.baseLocale === 'en-US' && localeData.numberSystem === 'latn') {
     const legacy = parseDateFields(value);
     if (legacy) return legacy;
@@ -496,8 +495,8 @@ const parseLocaleDateFields = (value, localeData) => {
   return localizedNumericDate(value, localeData) || parseLocalizedWords(value, localeData);
 };
 
-const findLocalizedTimeSuffix = (text, localeData, referenceHour = null) => {
-  const starts = [];
+const findLocalizedTimeSuffix = (text: any, localeData: any, referenceHour: any = null) => {
+  const starts: any[] = [];
   const whitespace = /\s+/g;
   let match;
   while ((match = whitespace.exec(text))) starts.push(match.index + match[0].length);
@@ -511,8 +510,7 @@ const findLocalizedTimeSuffix = (text, localeData, referenceHour = null) => {
 };
 
 /** Parse bounded human date input without changing canonical stored dates. */
-/** @param {unknown} input @param {{today?: string, locale?: string, referenceHour?: number}} [options] */
-export const parseTableDateInput = (input, { today, locale, referenceHour } = {}) => {
+export const parseTableDateInput = (input: unknown, { today, locale, referenceHour }: any = {}) => {
   if (typeof input !== 'string' || utf8Length(input) > MAX_TABLE_CELL_TEXT_BYTES) return null;
   if (/[\r\n\u2028\u2029]/.test(input)) return null;
   const text = input.trim().replace(/\s+/g, ' ');

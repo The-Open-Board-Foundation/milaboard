@@ -13,11 +13,11 @@ export class CommentTool extends BoardTool {
     return { ...createCommentContent(), ...getDefaultItemDimensions(this.type) };
   }
 
-  onDoubleClick(item, ctx) {
+  onDoubleClick(item: any, ctx: any) {
     if (!Array.isArray(item.data?.messages) || item.data.messages.length === 0) ctx.setEditing?.(true);
   }
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     return <CommentCard item={item} ctx={ctx} />;
   }
 }

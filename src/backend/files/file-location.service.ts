@@ -1,4 +1,4 @@
-const parseObject = (value) => {
+const parseObject = (value: any) => {
   try {
     const parsed = JSON.parse(value);
     return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
@@ -7,7 +7,7 @@ const parseObject = (value) => {
   }
 };
 
-const matchesFileCard = (item, itemId, attachmentId) => (
+const matchesFileCard = (item: any, itemId: any, attachmentId: any) => (
   item?.id === itemId && item?.type === 'file'
   && item.data !== null && typeof item.data === 'object' && !Array.isArray(item.data)
   && item.data.attachmentId === attachmentId
@@ -15,7 +15,7 @@ const matchesFileCard = (item, itemId, attachmentId) => (
 
 // Resolve only a live file card. The attachment reference is an index, so its
 // row is checked against the current top-level item or column payload.
-export const resolveFileElementLocation = ({ db, actorId, itemId, getAccess }) => {
+export const resolveFileElementLocation = ({ db, actorId, itemId, getAccess }: any) => {
   const refs = db.query(`SELECT r.board_id, r.item_id, r.container_id, r.attachment_id,
       a.owner_user_id AS attachment_owner_id, b.owner_user_id AS board_owner_id
     FROM attachment_refs r
@@ -51,7 +51,7 @@ export const resolveFileElementLocation = ({ db, actorId, itemId, getAccess }) =
   if (!parent || parent.type !== 'column' || !['canvas', 'unsorted'].includes(parent.section)) return null;
   const parentData = parseObject(parent.data);
   if (!Array.isArray(parentData?.cards)) return null;
-  const matches = parentData.cards.filter((card) => matchesFileCard(card, itemId, ref.attachment_id));
+  const matches = parentData.cards.filter((card: any) => matchesFileCard(card, itemId, ref.attachment_id));
   if (matches.length !== 1) return null;
 
   return {

@@ -5,7 +5,7 @@
 export const BOARD_ID_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 
 export const createId = (length = 14) => {
-  const result = [];
+  const result: any[] = [];
   const limit = 256 - (256 % BOARD_ID_ALPHABET.length);
   while (result.length < length) {
     const bytes = new Uint8Array(Math.max(16, length - result.length));

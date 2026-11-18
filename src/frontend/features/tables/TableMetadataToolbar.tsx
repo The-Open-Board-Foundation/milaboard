@@ -1,6 +1,6 @@
 import { Captions, Type } from 'lucide-react';
 
-function MetadataButton({ label, visible, onClick, Icon }) {
+function MetadataButton({ label, visible, onClick, Icon }: any) {
   return (
     <button type="button" data-note-toolbar aria-label={label} aria-pressed={visible} title={label} disabled={typeof onClick !== 'function'}
       className="flex h-[calc(44px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] flex-col items-center justify-center gap-[calc(1px*var(--mila-ui-scale))] rounded text-[calc(11px*var(--mila-ui-scale))] leading-3 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-40"
@@ -13,7 +13,7 @@ function MetadataButton({ label, visible, onClick, Icon }) {
   );
 }
 
-export default function TableMetadataToolbar({ presentation }) {
+export default function TableMetadataToolbar({ presentation }: any) {
   if (presentation?.type !== 'table') return null;
   return (
     <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]" data-note-toolbar aria-label="Table title and caption tools">

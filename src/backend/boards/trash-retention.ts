@@ -1,10 +1,10 @@
 import { db } from '../database/connection';
 import { purgeExpiredTrash } from './trash-purge.service';
 
-export const startTrashRetention = () => {
+export const startTrashRetention: any = () => {
   let stopped = false;
-  let timer;
-  const schedule = (work, delay) => {
+  let timer: any;
+  const schedule = (work: any, delay: any) => {
     timer = setTimeout(work, delay);
     timer.unref?.();
   };

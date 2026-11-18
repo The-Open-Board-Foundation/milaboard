@@ -1,10 +1,10 @@
 import { MAX_BOARD_ITEMS } from './limits';
 
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const validId = value => typeof value === 'string' && /^[0-9A-Za-z_-]{1,128}$/.test(value);
-const hasOnly = (value, keys) => isObject(value) && Object.keys(value).every(key => keys.includes(key));
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const validId = (value: any) => typeof value === 'string' && /^[0-9A-Za-z_-]{1,128}$/.test(value);
+const hasOnly = (value: any, keys: any) => isObject(value) && Object.keys(value).every(key => keys.includes(key));
 
-export const validateTrashRestoreOperation = operation => {
+export const validateTrashRestoreOperation = (operation: any) => {
   if (!isObject(operation) || operation.type !== 'item.restoreTo') return 'The trash restore operation is invalid.';
   if (!hasOnly(operation, ['type', 'trashItemId', 'boardId', 'destination'])) return 'The trash restore operation has unknown fields.';
   if (!validId(operation.trashItemId)) return 'The trash item id is invalid.';

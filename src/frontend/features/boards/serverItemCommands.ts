@@ -7,7 +7,7 @@ import { isTablePasteOperationType, validateTablePasteOperation } from '../../..
 import { isTaskAssignmentOperationType, isTaskCutOperationType, validateTaskAssignmentOperation, validateTaskCutOperation } from '../../../shared/domain/taskAssignments';
 
 const NOTE_CONVERSION_OPERATION = 'note.convertType';
-const validateNoteConversion = operation => {
+const validateNoteConversion = (operation: any) => {
   if (!operation || operation.type !== NOTE_CONVERSION_OPERATION
       || Object.keys(operation).some(key => !['type', 'boardId', 'id', 'containerId', 'expectedItemRevision', 'expectedGroupRevision', 'targetType'].includes(key))
       || typeof operation.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(operation.id)
@@ -20,7 +20,7 @@ const validateNoteConversion = operation => {
   }
   return null;
 };
-const validateBoardTemplate = operation => {
+const validateBoardTemplate = (operation: any) => {
   const keys = Object.keys(operation || {});
   if (operation?.type !== 'board.template'
       || keys.some(key => !['type', 'boardId', 'expectedBoardRevision', 'isTemplate'].includes(key))
@@ -29,20 +29,20 @@ const validateBoardTemplate = operation => {
       || typeof operation.isTemplate !== 'boolean') return 'Invalid board template change.';
   return null;
 };
-const validateBoardApplyTemplate = operation => {
+const validateBoardApplyTemplate = (operation: any) => {
   if (operation?.type !== 'board.applyTemplate'
       || Object.keys(operation).some(key => !['type', 'templateBoardId', 'sourceRevisions'].includes(key))
       || typeof operation.templateBoardId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(operation.templateBoardId)
       || !operation.sourceRevisions || typeof operation.sourceRevisions !== 'object' || Array.isArray(operation.sourceRevisions)
       || !Object.keys(operation.sourceRevisions).length
-      || Object.entries(operation.sourceRevisions).some(([id, revision]) => !/^[0-9A-Za-z_-]{1,128}$/.test(id)
+      || Object.entries<any>(operation.sourceRevisions).some(([id, revision]) => !/^[0-9A-Za-z_-]{1,128}$/.test(id)
         || !Number.isSafeInteger(revision) || revision < 0)
       || !Object.hasOwn(operation.sourceRevisions, operation.templateBoardId)) return 'Invalid board template application.';
   return null;
 };
 
 /** Server-owned changes use the same save queue and exact-request recovery. */
-export function prepareServerItemCommand(command) {
+export function prepareServerItemCommand(command: any) {
   const conversion = command?.type === COLUMN_CONVERSION_OPERATION;
   const noteConversion = command?.type === NOTE_CONVERSION_OPERATION;
   const background = command?.type === 'board.background';
@@ -72,7 +72,7 @@ export function prepareServerItemCommand(command) {
   if (boardApplyTemplate && validateBoardApplyTemplate(command)) throw new Error('Invalid board template application.');
   const snapshot = structuredClone(command);
   const validate = boardTemplate ? validateBoardTemplate : boardApplyTemplate ? validateBoardApplyTemplate
-    : background ? operation => isValidBoardBackgroundOperation(operation) ? null : 'Invalid board background.'
+    : background ? (operation: any) => isValidBoardBackgroundOperation(operation) ? null : 'Invalid board background.'
     : conversion ? validateColumnConversion : noteConversion ? validateNoteConversion
       : tablePaste ? validateTablePasteOperation
       : itemReaction ? validateItemReactionOperation
@@ -91,34 +91,34 @@ export function prepareServerItemCommand(command) {
     snapshot,
     validate,
     locksBoard: conversion || noteConversion || boardTemplate || boardApplyTemplate,
-    target(items, boardRevision) {
+    target(items: any, boardRevision: any) {
       if (background || boardTemplate || boardApplyTemplate) return { revision: boardRevision };
-      const parent = items.find(item => item.id === (noteConversion && snapshot.containerId ? snapshot.containerId : snapshot.itemId));
+      const parent = items.find((item: any) => item.id === (noteConversion && snapshot.containerId ? snapshot.containerId : snapshot.itemId));
       if (itemReaction) {
         const target = snapshot.cardId === undefined ? parent
-          : parent?.type === 'column' ? parent.data?.cards?.find(card => card.id === snapshot.cardId) : null;
+          : parent?.type === 'column' ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
         if (!supportsItemReactions(target)) throw new Error('The item is no longer available for reactions.');
         return parent;
       }
       if (tablePaste) {
         const target = snapshot.cardId === undefined ? parent
-          : parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find(card => card.id === snapshot.cardId) : null;
+          : parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
         if (target?.type !== 'table') throw new Error('The table is no longer on this board.');
         return parent;
       }
       if (taskAssignment) {
         const target = snapshot.cardId === undefined ? parent
-          : parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find(card => card.id === snapshot.cardId) : null;
-        if (target?.type !== ITEM_TYPES.TODO || !target.data?.tasks?.some(task => task.id === snapshot.taskId)) {
+          : parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
+        if (target?.type !== ITEM_TYPES.TODO || !target.data?.tasks?.some((task: any) => task.id === snapshot.taskId)) {
           throw new Error('The task is no longer on this board.');
         }
         return parent;
       }
       if (taskCut) {
         const target = snapshot.cardId === undefined ? parent
-          : parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find(card => card.id === snapshot.cardId) : null;
+          : parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
         const task = target?.type === ITEM_TYPES.TODO
-          ? target.data?.tasks?.find(entry => entry.id === snapshot.taskId) : null;
+          ? target.data?.tasks?.find((entry: any) => entry.id === snapshot.taskId) : null;
         if (!task || JSON.stringify(task.content) !== JSON.stringify(snapshot.expectedTask.content)) {
           throw new Error('The task changed before the cut could be saved.');
         }
@@ -133,7 +133,7 @@ export function prepareServerItemCommand(command) {
       }
       if (noteConversion) {
         const target = snapshot.containerId === undefined ? parent
-          : parent?.type === 'column' ? parent.data?.cards?.find(card => card.id === snapshot.itemId) : null;
+          : parent?.type === 'column' ? parent.data?.cards?.find((card: any) => card.id === snapshot.itemId) : null;
         if (!target || !['note', 'document'].includes(target.type)) throw new Error('The note is no longer on this board.');
         return snapshot.containerId === undefined ? target : parent;
       }
@@ -141,13 +141,13 @@ export function prepareServerItemCommand(command) {
         const host = snapshot.cardId === undefined
           ? supportsAttachedComments(parent) ? parent : null
           : parent?.type === ITEM_TYPES.COLUMN
-            ? parent.data?.cards?.find(card => card.id === snapshot.cardId && supportsAttachedComments(card)) : null;
-        const threadExists = host?.data?.attachedComments?.some(thread => thread.type === ITEM_TYPES.COMMENT && thread.id === snapshot.threadId);
+            ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId && supportsAttachedComments(card)) : null;
+        const threadExists = host?.data?.attachedComments?.some((thread: any) => thread.type === ITEM_TYPES.COMMENT && thread.id === snapshot.threadId);
         if (threadExists) return parent;
         throw new Error('The comment thread is no longer on this board.');
       }
       const target = snapshot.cardId === undefined ? parent
-        : parent?.type === 'column' ? parent.data?.cards?.find(card => card.id === snapshot.cardId) : null;
+        : parent?.type === 'column' ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
       if (target?.type !== (conversion ? 'column' : 'comment')) {
         throw new Error(conversion ? 'The column is no longer on this board.' : 'The comment thread is no longer on this board.');
       }

@@ -8,10 +8,10 @@ import { getTableCellValue } from './tableCellValues';
 import { formatTableCellValue } from './tableCellFormatting';
 import { useNoteEditing } from '../notes/useNoteEditing';
 
-const snapshotCell = cell => {
+const snapshotCell = (cell: any) => {
   try { return JSON.stringify(cell || {}); } catch { return null; }
 };
-const applyDatePatch = (cell, patch) => {
+const applyDatePatch = (cell: any, patch: any) => {
   const updated = changeTableDateCell(cell, patch);
   if (updated.format && Object.keys(updated.format).length === 0) delete updated.format;
   return updated;
@@ -20,15 +20,15 @@ export const getLocalTableToday = () => {
   const now = new Date();
   return `${String(now.getFullYear()).padStart(4, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
-const formatDateCell = (cell, locale) => formatTableCellValue(cell, getTableCellValue(cell), locale);
+const formatDateCell = (cell: any, locale: any) => formatTableCellValue(cell, getTableCellValue(cell), locale);
 
 /** Owns one scoped, draft-only datetime cell edit. */
-export function useTableDateEditing({ item, itemPresentationKey, readOnly, updateItemData, setItemEditing, finishActiveEditor, tableLocale = 'en-US' }) {
-  const { registerEditor, unregisterEditor } = useNoteEditing();
-  const [active, setActive] = useState(null);
+export function useTableDateEditing({ item, itemPresentationKey, readOnly, updateItemData, setItemEditing, finishActiveEditor, tableLocale = 'en-US' }: any) {
+  const { registerEditor, unregisterEditor }: any = useNoteEditing();
+  const [active, setActive] = useState<any>(null);
   const [error, setError] = useState('');
-  const activeRef = useRef(null);
-  const latestRef = useRef(null);
+  const activeRef = useRef<any>(null);
+  const latestRef = useRef<any>(null);
   const tokenRef = useRef({});
   const finishPromiseRef = useRef(null);
   const lifecycleRef = useRef(0);
@@ -45,9 +45,9 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
 
   const finish = useCallback(() => {
     if (finishPromiseRef.current) return finishPromiseRef.current;
-    const draft = activeRef.current;
+    const draft: any = activeRef.current;
     if (!draft) return true;
-    const current = latestRef.current;
+    const current: any = latestRef.current;
     if (!mountedRef.current || !current || current.readOnly || current.item.id !== draft.itemId
         || current.itemPresentationKey !== draft.scopeKey) return false;
     if (!draft.changed) {
@@ -59,15 +59,15 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
     }
 
     let applied = false;
-    let applyError = null;
+    let applyError: any = null;
     savingRef.current = true;
-    const result = Promise.resolve().then(() => current.updateItemData(draft.itemId, currentData => {
-      const latest = latestRef.current;
+    const result: any = Promise.resolve().then(() => current.updateItemData(draft.itemId, (currentData: any) => {
+      const latest: any = latestRef.current;
       if (!mountedRef.current || activeRef.current !== draft || draft.lifecycle !== lifecycleRef.current
           || !latest || latest.readOnly || latest.item.id !== draft.itemId
           || latest.itemPresentationKey !== draft.scopeKey) return currentData;
-      const rowExists = currentData?.rows?.some(row => row?.id === draft.rowId);
-      const columnExists = currentData?.columns?.some(column => column?.id === draft.columnId);
+      const rowExists = currentData?.rows?.some((row: any) => row?.id === draft.rowId);
+      const columnExists = currentData?.columns?.some((column: any) => column?.id === draft.columnId);
       if (!rowExists || !columnExists) return currentData;
       const currentCell = currentData.cells?.[draft.rowId]?.[draft.columnId] || {};
       if (snapshotCell(currentCell) !== draft.baseline) return currentData;
@@ -76,7 +76,7 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
         const nextData = patchTableCells(currentData, [{ rowId: draft.rowId, columnId: draft.columnId, replace: true, patch: updatedCell }]);
         applied = true;
         return nextData;
-      } catch (saveError) {
+      } catch (saveError: any) {
         applyError = saveError;
         return currentData;
       }
@@ -107,8 +107,8 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
 
   const cancel = useCallback(() => {
     if (savingRef.current) return false;
-    const draft = activeRef.current;
-    const current = latestRef.current;
+    const draft: any = activeRef.current;
+    const current: any = latestRef.current;
     activeRef.current = null;
     setActive(null);
     setError('');
@@ -125,8 +125,8 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
     latestRef.current?.setItemEditing(false);
   }, [readOnly]);
 
-  const begin = useCallback(async (rowId, columnId, anchor) => {
-    const initial = latestRef.current;
+  const begin = useCallback(async (rowId: any, columnId: any, anchor: any) => {
+    const initial: any = latestRef.current;
     if (!mountedRef.current || !initial || initial.readOnly || !initial.itemPresentationKey) return false;
     const lifecycle = lifecycleRef.current;
     const itemId = initial.item.id;
@@ -135,11 +135,11 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
       if (!(await finish())) return false;
     } else if (finishActiveEditor && (await finishActiveEditor()) === false) return false;
 
-    const current = latestRef.current;
+    const current: any = latestRef.current;
     if (!mountedRef.current || lifecycleRef.current !== lifecycle || !current || current.readOnly
         || current.item.id !== itemId || current.itemPresentationKey !== scopeKey) return false;
-    const row = current.item.data?.rows?.find(entry => entry?.id === rowId);
-    const column = current.item.data?.columns?.find(entry => entry?.id === columnId);
+    const row = current.item.data?.rows?.find((entry: any) => entry?.id === rowId);
+    const column = current.item.data?.columns?.find((entry: any) => entry?.id === columnId);
     if (!row || !column) return false;
     const cell = current.item.data.cells?.[rowId]?.[columnId] || {};
     if ((cell.type || 'auto') !== 'datetime') return false;
@@ -176,15 +176,15 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
     return true;
   }, [finish, finishActiveEditor]);
 
-  const updateParts = useCallback(patch => {
-    const current = activeRef.current;
+  const updateParts = useCallback((patch: any) => {
+    const current: any = activeRef.current;
     if (!current || savingRef.current) return;
     const baseCell = current.previewCell?.type === 'datetime' ? current.previewCell : current.originalCell;
     const nextPatch = { ...patch };
     if (!getTableDatePickerParts(baseCell)?.date && !Object.hasOwn(nextPatch, 'date')) nextPatch.date = current.parts.date;
     let previewCell;
     try { previewCell = applyDatePatch(baseCell, nextPatch); }
-    catch (updateError) { setError(updateError?.message || 'This date is invalid.'); return; }
+    catch (updateError: any) { setError(updateError?.message || 'This date is invalid.'); return; }
     const parts = getTableDatePickerParts(previewCell) || current.parts;
     const text = formatDateCell(previewCell, current.locale);
     const changed = snapshotCell(previewCell) !== current.baseline;
@@ -194,8 +194,8 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
     setError('');
   }, []);
 
-  const updateText = useCallback(text => {
-    const current = activeRef.current;
+  const updateText = useCallback((text: any) => {
+    const current: any = activeRef.current;
     if (!current || savingRef.current || typeof text !== 'string') return;
     if (text === current.initialText) {
       const originalParts = getTableDatePickerParts(current.originalCell);
@@ -216,7 +216,7 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
     try {
       const content = replaceTableCellText(current.originalCell, text).content;
       previewCell = applyTableDateInput(current.originalCell, content, { today: current.today, locale: current.locale });
-    } catch (updateError) {
+    } catch (updateError: any) {
       setError(updateError?.message || 'This date is invalid.');
       return;
     }
@@ -237,7 +237,7 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
   useEffect(() => {
     const token = tokenRef.current;
     if (!registrationIdentity) return undefined;
-    const registration = activeRef.current;
+    const registration: any = activeRef.current;
     if (!registration) return undefined;
     registerEditor(token, {
       mode: 'table',

@@ -4,7 +4,7 @@ import { MAX_BOARD_DATA_BYTES, MAX_BOARD_ITEMS, MAX_ITEM_DATA_BYTES } from '../s
 export { MAX_BOARD_DATA_BYTES, MAX_BOARD_ITEMS, MAX_ITEM_DATA_BYTES };
 export const MAX_BOARD_ID_LENGTH = 128;
 
-export const validateEmail = (value) => {
+export const validateEmail = (value: any) => {
   const email = String(value || '').trim();
   if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return 'Enter a valid email address.';
@@ -12,18 +12,18 @@ export const validateEmail = (value) => {
   return null;
 };
 
-export const validateFirstName = (value) => {
+export const validateFirstName = (value: any) => {
   const firstName = String(value || '').trim();
   if (!firstName) return 'First name is required.';
   if (firstName.length > 50) return 'First name must be 50 characters or fewer.';
   return null;
 };
 
-const isPlainObject = (value) => (
+const isPlainObject = (value: any) => (
   value !== null && typeof value === 'object' && !Array.isArray(value)
 );
 
-export const validateBoardId = (boardId) => {
+export const validateBoardId = (boardId: any) => {
   if (typeof boardId !== 'string' || !boardId || boardId.length > MAX_BOARD_ID_LENGTH) return 'Invalid board id.';
   for (let index = 0; index < boardId.length; index += 1) {
     if (boardId.charCodeAt(index) <= 0x1f) return 'Invalid board id.';
@@ -31,11 +31,11 @@ export const validateBoardId = (boardId) => {
   return null;
 };
 
-export const validateBoardItems = (items) => {
+export const validateBoardItems = (items: any) => {
   if (!Array.isArray(items)) return 'Expected { items: [...] }';
   if (items.length > MAX_BOARD_ITEMS) return `A board may contain at most ${MAX_BOARD_ITEMS} items.`;
 
-  const ids = new Set();
+  const ids = new Set<any>();
   let totalDataBytes = 0;
   for (const item of items) {
     if (!isPlainObject(item)) return 'Every item must be an object.';

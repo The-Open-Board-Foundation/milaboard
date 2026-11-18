@@ -7,10 +7,10 @@ import { toolRegistry } from '../tools/registry';
 import { getDefaultItemDimensions } from '../../shared/domain/itemGeometry';
 import { selectBoardAutoColor } from '../../shared/domain/boardAutoColor';
 
-const SUPPORTED_TYPES = new Set(['note', 'board', 'column']);
-const isDisabled = value => typeof value === 'function' ? value() : Boolean(value);
+const SUPPORTED_TYPES = new Set<any>(['note', 'board', 'column']);
+const isDisabled = (value: any) => typeof value === 'function' ? value() : Boolean(value);
 
-function getActiveNoteSource(options, target) {
+function getActiveNoteSource(options: any, target: any) {
   const { activeEditor, activeEditorMode, activeEditorActions } = options;
   const element = target instanceof Element ? target : null;
   if (activeEditorMode !== 'note' || !element || !activeEditor?.view?.dom?.contains(element)) return null;
@@ -33,7 +33,7 @@ function getActiveNoteSource(options, target) {
   return null;
 }
 
-function getTitleTarget(element) {
+function getTitleTarget(element: any) {
   if (!(element instanceof Element)) return null;
   const marker = element.closest('[data-add-another-item-id][data-add-another-item-type]');
   if (!marker) return null;
@@ -45,28 +45,28 @@ function getTitleTarget(element) {
     : null;
 }
 
-function isEditableTarget(element) {
+function isEditableTarget(element: any) {
   if (!(element instanceof Element)) return false;
   return Boolean(element.closest('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]'))
     || (element instanceof HTMLElement && element.isContentEditable);
 }
 
-function findSource(keyboardState, source) {
+function findSource(keyboardState: any, source: any) {
   const items = keyboardState?.allItems || keyboardState?.items;
   if (source.containerId) {
-    const column = items?.find(item => item.id === source.containerId && item.type === 'column');
-    const card = column?.data?.cards?.find(item => item.id === source.id && item.type === source.type);
+    const column = items?.find((item: any) => item.id === source.containerId && item.type === 'column');
+    const card = column?.data?.cards?.find((item: any) => item.id === source.id && item.type === source.type);
     return column && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(column)) && card
       ? { item: card, column, section: itemSection(column) }
       : null;
   }
-  const item = items?.find(candidate => candidate.id === source.id && candidate.type === source.type);
+  const item = items?.find((candidate: any) => candidate.id === source.id && candidate.type === source.type);
   return item && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item))
     ? { item, column: null, section: itemSection(item) }
     : null;
 }
 
-export function useAddAnotherItem(options) {
+export function useAddAnotherItem(options: any) {
   const optionsRef = useRef(options);
   const inFlightRef = useRef(false);
   const intentRef = useRef(0);
@@ -76,7 +76,7 @@ export function useAddAnotherItem(options) {
 
   useEffect(() => {
     mountedRef.current = true;
-    const handleKeyDown = async (event) => {
+    const handleKeyDown = async (event: any) => {
       if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229
           || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey
           || inFlightRef.current) return;
@@ -93,14 +93,14 @@ export function useAddAnotherItem(options) {
           const current = initial.keyboardStateRef.current;
           if (current?.nestedSelection) {
             const { columnId, cardId } = current.nestedSelection;
-            const nestedCard = (current.allItems || []).find(item => item.id === columnId && item.type === 'column')
-              ?.data?.cards?.find(item => item.id === cardId && ['note', 'board'].includes(item.type));
+            const nestedCard = (current.allItems || []).find((item: any) => item.id === columnId && item.type === 'column')
+              ?.data?.cards?.find((item: any) => item.id === cardId && ['note', 'board'].includes(item.type));
             if (!nestedCard) return;
             source = { id: nestedCard.id, type: nestedCard.type, kind: 'nested-selection', containerId: columnId };
           } else {
             const ids = current?.selectedItemIds;
             if (!Array.isArray(ids) || ids.length !== 1) return;
-            const item = (current.allItems || current.items)?.find(candidate => candidate.id === ids[0]);
+            const item = (current.allItems || current.items)?.find((candidate: any) => candidate.id === ids[0]);
             if (!item || !SUPPORTED_TYPES.has(item.type)) return;
             source = { id: item.id, type: item.type, kind: 'selection' };
           }
@@ -156,7 +156,7 @@ export function useAddAnotherItem(options) {
         const committedSource = findSource(optionsRef.current.keyboardStateRef.current, source);
         if (!committedSource) return;
         const sourceData = committedSource.item.data || {};
-        const defaultData = toolRegistry[expectedType].getInitialData();
+        const defaultData = (toolRegistry as any)[expectedType!].getInitialData();
         const copiedStyle = expectedType === 'note' ? {
           width: Number.isFinite(sourceData.width) && sourceData.width > 0
             ? sourceData.width
@@ -189,14 +189,14 @@ export function useAddAnotherItem(options) {
         }
 
         if (nested) {
-          const accepted = optionsRef.current.setAllItems(previous => {
-            const column = previous.find(item => item.id === source.containerId && item.type === 'column');
+          const accepted = optionsRef.current.setAllItems((previous: any) => {
+            const column = previous.find((item: any) => item.id === source.containerId && item.type === 'column');
             const cards = column?.data?.cards;
-            const sourceIndex = cards?.findIndex(item => item.id === source.id && item.type === expectedType) ?? -1;
+            const sourceIndex = cards?.findIndex((item: any) => item.id === source.id && item.type === expectedType) ?? -1;
             if (!column || itemSection(column) !== sourceSection || !Array.isArray(cards) || sourceIndex < 0) return previous;
             const nextCards = [...cards];
             nextCards.splice(sourceIndex + 1, 0, { id: itemId, type: expectedType, data: { ...insertedItem.data } });
-            return previous.map(item => item.id === source.containerId
+            return previous.map((item: any) => item.id === source.containerId
               ? { ...item, data: { ...item.data, cards: nextCards } }
               : item);
           });
@@ -208,7 +208,7 @@ export function useAddAnotherItem(options) {
           return;
         }
 
-        const liveSource = optionsRef.current.stateRef.current?.allItems?.find(item => item.id === source.id);
+        const liveSource = optionsRef.current.stateRef.current?.allItems?.find((item: any) => item.id === source.id);
         if (!liveSource || !isLive()) return;
         if (expectedType === 'note') {
           const sourceSize = optionsRef.current.getItemSize(liveSource);
@@ -235,8 +235,8 @@ export function useAddAnotherItem(options) {
             insertedItem.y = liveSource.y;
           }
         }
-        const accepted = optionsRef.current.setAllItems(previous => {
-          const sourceIndex = previous.findIndex(item => item.id === source.id && item.type === expectedType
+        const accepted = optionsRef.current.setAllItems((previous: any) => {
+          const sourceIndex = previous.findIndex((item: any) => item.id === source.id && item.type === expectedType
             && itemSection(item) === sourceSection);
           if (sourceIndex < 0) return previous;
           const next = [...previous];
@@ -253,7 +253,7 @@ export function useAddAnotherItem(options) {
         optionsRef.current.setNestedSelection(null);
         optionsRef.current.setSelectedItemIds([itemId]);
         optionsRef.current.setEditingItemId(expectedType === 'column' && sourceSection === SECTION_CANVAS ? null : itemId);
-      } catch (error) {
+      } catch (error: any) {
         optionsRef.current.onNotice?.(error?.message || 'The new item could not be created.');
       } finally {
         if (mountedRef.current && intentRef.current === intent) inFlightRef.current = false;

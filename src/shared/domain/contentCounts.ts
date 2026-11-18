@@ -2,7 +2,7 @@ import { ITEM_TYPES } from './itemTypes';
 
 export const EMPTY_CONTENT_COUNTS = Object.freeze({ boardCount: 0, cardCount: 0, fileCount: 0 });
 
-const CARD_TYPES = new Set([
+const CARD_TYPES = new Set<any>([
   ITEM_TYPES.DRAW,
   ITEM_TYPES.COLOR,
   ITEM_TYPES.DOCUMENT,
@@ -12,21 +12,21 @@ const CARD_TYPES = new Set([
   ITEM_TYPES.TODO
 ]);
 
-export const getContentTypeCounts = (type) => {
+export const getContentTypeCounts = (type: any) => {
   if (type === ITEM_TYPES.BOARD || type === ITEM_TYPES.SHORTCUT) return { boardCount: 1, cardCount: 0, fileCount: 0 };
   if (type === ITEM_TYPES.FILE) return { boardCount: 0, cardCount: 0, fileCount: 1 };
   if (CARD_TYPES.has(type)) return { boardCount: 0, cardCount: 1, fileCount: 0 };
   return EMPTY_CONTENT_COUNTS;
 };
 
-const add = (counts, type) => {
+const add = (counts: any, type: any) => {
   const contribution = getContentTypeCounts(type);
   counts.boardCount += contribution.boardCount;
   counts.cardCount += contribution.cardCount;
   counts.fileCount += contribution.fileCount;
 };
 
-export const getContentCounts = (items) => {
+export const getContentCounts = (items: any) => {
   const counts = { boardCount: 0, cardCount: 0, fileCount: 0 };
   if (!Array.isArray(items)) return counts;
   for (const item of items) {
@@ -41,14 +41,14 @@ export const getContentCounts = (items) => {
   return counts;
 };
 
-const countPhrase = (count, singular, plural) => `${count} ${count === 1 ? singular : plural}`;
+const countPhrase = (count: any, singular: any, plural: any) => `${count} ${count === 1 ? singular : plural}`;
 
-/** @param {{boardCount?: number, cardCount?: number, fileCount?: number}|null} [counts] */
-export const formatContentCounts = (counts = EMPTY_CONTENT_COUNTS) => {
-  const boardCount = Number.isSafeInteger(counts?.boardCount) && counts.boardCount >= 0 ? counts.boardCount : 0;
-  const cardCount = Number.isSafeInteger(counts?.cardCount) && counts.cardCount >= 0 ? counts.cardCount : 0;
-  const fileCount = Number.isSafeInteger(counts?.fileCount) && counts.fileCount >= 0 ? counts.fileCount : 0;
-  const parts = [];
+
+export const formatContentCounts = (counts: {boardCount?: number, cardCount?: number, fileCount?: number}|null = EMPTY_CONTENT_COUNTS) => {
+  const boardCount = Number.isSafeInteger(counts?.boardCount) && counts!.boardCount! >= 0 ? counts!.boardCount : 0;
+  const cardCount = Number.isSafeInteger(counts?.cardCount) && counts!.cardCount! >= 0 ? counts!.cardCount : 0;
+  const fileCount = Number.isSafeInteger(counts?.fileCount) && counts!.fileCount! >= 0 ? counts!.fileCount : 0;
+  const parts: any[] = [];
   if (boardCount) parts.push(countPhrase(boardCount, 'board', 'boards'));
   if (cardCount) parts.push(countPhrase(cardCount, 'card', 'cards'));
   if (fileCount) parts.push(countPhrase(fileCount, 'file', 'files'));

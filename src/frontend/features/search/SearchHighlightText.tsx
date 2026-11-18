@@ -1,12 +1,12 @@
 import { compileCanvasSearchQuery, findCanvasSearchRanges } from './canvasSearchQuery';
 
-export default function SearchHighlightText({ value, query, mode = 'phrase' }) {
+export default function SearchHighlightText({ value, query, mode = 'phrase' }: any) {
   const text = typeof value === 'string' ? value : '';
   const regex = compileCanvasSearchQuery(query, mode, 'gi');
   const ranges = findCanvasSearchRanges(text, regex);
   if (!ranges.length) return text;
 
-  const parts = [];
+  const parts: any[] = [];
   let cursor = 0;
   ranges.forEach((range, index) => {
     if (range.from > cursor) parts.push(text.slice(cursor, range.from));

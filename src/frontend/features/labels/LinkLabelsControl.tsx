@@ -6,9 +6,9 @@ import { getDefaultLabelColor } from './labelDefaultColor';
 import { useLinkLabelContext } from './LabelContext';
 import LabelRowActions from './LabelRowActions';
 
-const cleanSearch = value => value.trim().toLowerCase();
+const cleanSearch = (value: any) => value.trim().toLowerCase();
 
-function stopEvent(event) {
+function stopEvent(event: any) {
   event.stopPropagation();
 }
 
@@ -31,33 +31,33 @@ export default function LinkLabelsControl({
   onDeleteLabel,
   usageScopeKey = '',
   onSearchLabel
-}) {
+}: any) {
   const { getLabelColor } = useLinkLabelContext();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [position, setPosition] = useState(null);
+  const [position, setPosition] = useState<any>(null);
   const [editingId, setEditingId] = useState(null);
   const [draftName, setDraftName] = useState('');
   const [activeActionLabelId, setActiveActionLabelId] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState('');
-  const triggerRef = useRef(null);
-  const popupRef = useRef(null);
-  const actionPopupRef = useRef(null);
+  const triggerRef = useRef<any>(null);
+  const popupRef = useRef<any>(null);
+  const actionPopupRef = useRef<any>(null);
   const actionColorDraftCommitRef = useRef(null);
-  const inputRef = useRef(null);
+  const inputRef = useRef<any>(null);
   const submitLockRef = useRef(false);
-  const renameCommitRef = useRef(null);
-  const renameSessionRef = useRef(null);
-  const renameCommitHandlerRef = useRef(null);
+  const renameCommitRef = useRef<any>(null);
+  const renameSessionRef = useRef<any>(null);
+  const renameCommitHandlerRef = useRef<any>(null);
   const usableLabels = useMemo(() => (Array.isArray(labels) ? labels : []).filter(label => label.readOnly !== true), [labels]);
   const filtered = useMemo(() => {
     const needle = cleanSearch(query);
     return needle ? usableLabels.filter(label => String(label.name || '').toLowerCase().includes(needle)) : [];
   }, [query, usableLabels]);
   const suggestionRows = useMemo(() => (Array.isArray(suggestionGroups) ? suggestionGroups : [])
-    .map(group => ({ ...group, labels: (Array.isArray(group.labels) ? group.labels : []).filter(label => label.readOnly !== true) }))
+    .map(group => ({ ...group, labels: (Array.isArray(group.labels) ? group.labels : []).filter((label: any) => label.readOnly !== true) }))
     .filter(group => group.labels.length), [suggestionGroups]);
   const exactMatch = usableLabels.find(label => label.name.toLowerCase() === query.toLowerCase());
 
@@ -76,9 +76,9 @@ export default function LinkLabelsControl({
     };
     updatePosition();
     inputRef.current?.focus({ preventScroll: true });
-    const closeOutside = event => {
+    const closeOutside = (event: any) => {
       if (popupRef.current?.contains(event.target) || actionPopupRef.current?.contains(event.target)) return;
-      const actionColorDraftCommit = actionColorDraftCommitRef.current;
+      const actionColorDraftCommit: any = actionColorDraftCommitRef.current;
       if (actionColorDraftCommit) {
         event.preventDefault();
         event.stopPropagation();
@@ -90,7 +90,7 @@ export default function LinkLabelsControl({
         });
         return;
       }
-      const renameSession = renameSessionRef.current;
+      const renameSession: any = renameSessionRef.current;
       if (triggerRef.current?.contains(event.target) && !renameSession) return;
       if (renameSession) {
         event.preventDefault();
@@ -112,15 +112,15 @@ export default function LinkLabelsControl({
     };
   }, [open]);
 
-  const run = useCallback(async (id, action) => {
+  const run = useCallback(async (id: any, action: any) => {
     setBusyId(id);
     setActionError('');
     try { return await action(); }
-    catch (error) { setActionError(error?.message || 'Could not update label.'); return false; }
+    catch (error: any) { setActionError(error?.message || 'Could not update label.'); return false; }
     finally { setBusyId(null); }
   }, []);
-  const toggleLabel = label => { void run(label.id, () => onToggleLabel?.(label)); };
-  const submit = async event => {
+  const toggleLabel = (label: any) => { void run(label.id, () => onToggleLabel?.(label)); };
+  const submit = async (event: any) => {
     event?.preventDefault?.();
     event?.stopPropagation?.();
     if (disabled || submitting || submitLockRef.current || !query.trim()) return;
@@ -134,11 +134,11 @@ export default function LinkLabelsControl({
         : await onSubmitLabel?.({ name: value.trim(), color: getDefaultLabelColor(value, locale) }, value);
       if (result === false) setActionError('This label could not be added. Check the board and try again.');
       else setQuery('');
-    } catch (error) {
+    } catch (error: any) {
       setActionError(error?.message || 'Could not create or add this label.');
     } finally { submitLockRef.current = false; setSubmitting(false); }
   };
-  const beginRename = label => {
+  const beginRename = (label: any) => {
     if (renameCommitRef.current) return;
     renameCommitRef.current = null;
     renameSessionRef.current = { label, value: label.name };
@@ -146,8 +146,8 @@ export default function LinkLabelsControl({
     setEditingId(label.id);
     setDraftName(label.name);
   };
-  const commitRename = useCallback(async label => {
-    const session = renameSessionRef.current;
+  const commitRename = useCallback(async (label: any) => {
+    const session: any = renameSessionRef.current;
     if (!session || session.label.id !== label.id) return true;
     if (renameCommitRef.current?.id === label.id) return renameCommitRef.current.promise;
     const name = session.value.trim();
@@ -156,8 +156,7 @@ export default function LinkLabelsControl({
       setEditingId(null);
       return true;
     }
-    let promise;
-    promise = Promise.resolve().then(() => run(label.id, () => onRenameLabel?.(label, name))).then(result => {
+    const promise: Promise<any> = Promise.resolve().then(() => run(label.id, () => onRenameLabel?.(label, name))).then(result => {
       if (result !== false) {
         if (renameSessionRef.current === session) {
           renameSessionRef.current = null;
@@ -173,7 +172,7 @@ export default function LinkLabelsControl({
     return promise;
   }, [onRenameLabel, run]);
   useEffect(() => { renameCommitHandlerRef.current = commitRename; }, [commitRename]);
-  const renderLabelRow = label => {
+  const renderLabelRow = (label: any) => {
     const readOnly = disabled || label.readOnly === true;
     const selection = selectedLabelStates[label.id];
     const editing = editingId === label.id && !readOnly;
@@ -196,11 +195,11 @@ export default function LinkLabelsControl({
         colorDraftCommitRef={actionColorDraftCommitRef}
         suggestedColors={suggestedColors}
         usageScopeKey={usageScopeKey}
-        onOpenChange={nextOpen => setActiveActionLabelId(nextOpen ? label.id : null)}
+        onOpenChange={(nextOpen: any) => setActiveActionLabelId(nextOpen ? label.id : null)}
         onRename={beginRename}
-        onRecolor={(target, color) => run(target.id, () => onRecolorLabel?.(target, color))}
-        onDelete={target => run(target.id, () => onDeleteLabel?.(target))}
-        onSearchLabel={target => {
+        onRecolor={(target: any, color: any) => run(target.id, () => onRecolorLabel?.(target, color))}
+        onDelete={(target: any) => run(target.id, () => onDeleteLabel?.(target))}
+        onSearchLabel={(target: any) => {
           setActiveActionLabelId(null);
           setOpen(false);
           setQuery('');

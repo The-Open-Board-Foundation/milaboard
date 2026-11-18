@@ -1,12 +1,12 @@
-const dayStamp = date => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+const dayStamp = (date: any) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 
-const localDayOffset = (date, today) => {
+const localDayOffset = (date: any, today: any) => {
   const current = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   const target = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   return (current - target) / 86400000;
 };
 
-export function getTrashDateGroupLabel(value, now = new Date()) {
+export function getTrashDateGroupLabel(value: any, now = new Date()) {
   const date = typeof value === 'string' || value instanceof Date ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return 'Date unavailable';
   const offset = localDayOffset(date, now);
@@ -15,8 +15,8 @@ export function getTrashDateGroupLabel(value, now = new Date()) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(date);
 }
 
-export function groupTrashEntriesByDate(entries = [], now = new Date()) {
-  const groups = [];
+export function groupTrashEntriesByDate(entries: any[] = [], now = new Date()) {
+  const groups: any[] = [];
   for (const [index, entry] of entries.entries()) {
     const value = entry?.deletedAt;
     const date = typeof value === 'string' || value instanceof Date ? new Date(value) : null;

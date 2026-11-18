@@ -4,15 +4,15 @@ import { getNoteMarkForeground } from '../notes/noteMarkStyles';
 import { getTableCellValue } from './tableCellValues';
 
 /** Shared display rules for editable table cells and read-only previews. */
-export const getTableCellPresentation = (cell, evaluatedValue, formulaPending = false) => {
+export const getTableCellPresentation = (cell: any, evaluatedValue: any, formulaPending = false) => {
   const value = getTableCellValue(cell, evaluatedValue);
   const rawText = cell?.content ? getNoteText({ content: cell.content }) : '';
   const isFormula = rawText.startsWith('=') && (cell?.type || 'auto') !== 'text';
   const hasScalarValue = isFormula || ['number', 'currency', 'percentage', 'datetime'].includes(cell?.type)
     || typeof value.value === 'number' || typeof value.value === 'boolean';
   const textStyle = normalizeTableCellTextStyle(getTableCellTextStyle(cell));
-  const textColor = textStyle.textColor ? NOTE_TEXT_COLORS[textStyle.textColor] : null;
-  const highlight = textStyle.highlight ? NOTE_HIGHLIGHT_COLORS[textStyle.highlight] : null;
+  const textColor = textStyle.textColor ? (NOTE_TEXT_COLORS as any)[textStyle.textColor] : null;
+  const highlight = textStyle.highlight ? (NOTE_HIGHLIGHT_COLORS as any)[textStyle.highlight] : null;
   return {
     value,
     isFormula,

@@ -39,13 +39,13 @@ export default function TrashPanel({
   onCancelPurge,
   onConfirmPurge,
   onClose,
-}) {
-  const dialogRef = useRef(null);
+}: any) {
+  const dialogRef = useRef<any>(null);
   const anchorRef = useRef(typeof document === 'undefined' ? null : document.getElementById('sidebar-trash'));
   const previousFocusRef = useRef(typeof document === 'undefined' ? null : document.activeElement);
   const activeDragRef = useRef(false);
-  const dragTokenRef = useRef(null);
-  const dragSessionRef = useRef(null);
+  const dragTokenRef = useRef<any>(null);
+  const dragSessionRef = useRef<any>(null);
   const onCloseRef = useRef(onClose);
   const shortcutStateRef = useRef({ busyId, canUndo, canRedo, onUndo, onRedo, purgeLocked, isPurging });
   const [calendarNow, setCalendarNow] = useState(() => new Date());
@@ -60,7 +60,7 @@ export default function TrashPanel({
   useAnchoredPopupPosition(true, anchorRef, dialogRef);
 
   useEffect(() => {
-    let timer;
+    let timer: any;
     const scheduleMidnightRefresh = () => {
       const now = new Date();
       const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
@@ -96,23 +96,23 @@ export default function TrashPanel({
   useEffect(() => {
     dragSessionRef.current = createTrashDragSession();
     document.getElementById(`trash-tab-${tab}`)?.focus({ preventScroll: true });
-    const closeOnOutsidePointer = (event) => {
+    const closeOnOutsidePointer = (event: any) => {
       if (activeDragRef.current || dialogRef.current?.contains(event.target) || anchorRef.current?.contains(event.target)) return;
       onCloseRef.current?.();
     };
-    const closeOnEscape = (event) => {
+    const closeOnEscape = (event: any) => {
       if (event.key !== 'Escape' || activeDragRef.current) return;
       event.preventDefault();
       event.stopPropagation();
       onCloseRef.current?.();
       restoreFocus();
     };
-    const handleDocumentShortcut = (event) => {
+    const handleDocumentShortcut = (event: any) => {
       const shortcutState = shortcutStateRef.current;
       if (!(event.ctrlKey || event.metaKey) || event.altKey || shortcutState.busyId !== null || shortcutState.purgeLocked || shortcutState.isPurging || activeDragRef.current) return;
       const target = event.target instanceof Element ? event.target : null;
       const active = document.activeElement instanceof Element ? document.activeElement : null;
-      const isEditable = element => element?.matches('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]') || element?.isContentEditable;
+      const isEditable = (element: any) => element?.matches('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]') || element?.isContentEditable;
       if (isEditable(target) || isEditable(active)) return;
       const key = event.key.toLowerCase();
       if (key === 'z' && event.shiftKey && shortcutState.canRedo) {
@@ -141,7 +141,7 @@ export default function TrashPanel({
     };
   }, [clearActiveDrag, restoreFocus, tab]);
 
-  const handleTabChange = useCallback((nextTab) => {
+  const handleTabChange = useCallback((nextTab: any) => {
     clearActiveDrag();
     dragSessionRef.current = rotateTrashDragSession(dragSessionRef.current);
     onCancelPurge?.();
@@ -150,7 +150,7 @@ export default function TrashPanel({
 
   const trashBusy = Boolean(isLoading || isLoadingMore || busyId !== null || isPurging);
 
-  const handleRowDragStart = useCallback((event, entry) => {
+  const handleRowDragStart = useCallback((event: any, entry: any) => {
     const canDrag = entry?.canDragRestore === true && entry?.item?.type !== 'arrow'
       && dragScope?.actorIdentity && dragScope?.targetBoardKey && dragScope?.targetStableBoardId;
     if (!canDrag) {
@@ -269,7 +269,7 @@ export default function TrashPanel({
                 <section key={group.key} aria-label={group.label}>
                   <h3 className="sticky top-0 z-[1] mb-2 px-0.5 py-1 text-[calc(11px*var(--mila-ui-scale))] font-medium" style={{ color: 'var(--mila-text-muted)', backgroundColor: 'var(--mila-ctx-bg)' }}>{group.label}</h3>
                   <ul className="space-y-2.5">
-              {group.entries.map((entry) => {
+              {group.entries.map((entry: any) => {
                 const item = entry?.item && typeof entry.item === 'object' ? entry.item : {};
                 const type = typeof item.type === 'string' ? item.type : 'item';
                 const summary = typeof entry.summary === 'string' && entry.summary ? entry.summary : type;

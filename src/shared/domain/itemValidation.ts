@@ -18,8 +18,8 @@ import { isValidLineAnchor } from './lineEndpoints';
 import { validateItemReactions } from './itemReactions';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-export const isValidSyncDuplicatePrompt = value => isObject(value)
+const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const isValidSyncDuplicatePrompt = (value: any) => isObject(value)
   && Object.keys(value).length === 3
   && Object.keys(value).every(key => ['state', 'sourceBoardId', 'sourceItemId'].includes(key))
   && ['pending', 'dismissed'].includes(value.state)
@@ -27,20 +27,20 @@ export const isValidSyncDuplicatePrompt = value => isObject(value)
   && typeof value.sourceItemId === 'string' && ID_PATTERN.test(value.sourceItemId);
 export const MAX_FILE_CARD_TITLE_LENGTH = 255;
 const ATTACHMENT_ID_PATTERN = /^att_[0-9A-Za-z_-]{16,128}$/;
-const isFinitePoint = point => isObject(point) && Number.isFinite(point.x) && Number.isFinite(point.y);
-const validOptionalString = (data, field) => data[field] === undefined || typeof data[field] === 'string';
-const validOptionalBoolean = (data, field) => data[field] === undefined || typeof data[field] === 'boolean';
-const validDimension = (data, field) => data[field] === undefined || (Number.isFinite(data[field]) && data[field] > 0);
-const defaultRegisterId = id => (typeof id === 'string' ? null : 'Invalid entity id.');
+const isFinitePoint = (point: any) => isObject(point) && Number.isFinite(point.x) && Number.isFinite(point.y);
+const validOptionalString = (data: any, field: any) => data[field] === undefined || typeof data[field] === 'string';
+const validOptionalBoolean = (data: any, field: any) => data[field] === undefined || typeof data[field] === 'boolean';
+const validDimension = (data: any, field: any) => data[field] === undefined || (Number.isFinite(data[field]) && data[field] > 0);
+const defaultRegisterId = (id: any) => (typeof id === 'string' ? null : 'Invalid entity id.');
 
-const validateArrowEndpoint = (data, idField, pointField) => {
+const validateArrowEndpoint = (data: any, idField: any, pointField: any) => {
   const id = data[idField];
   const point = data[pointField];
   if (id !== undefined && id !== null) return typeof id === 'string' && id.length > 0 && (point === undefined || point === null);
   return isFinitePoint(point);
 };
 
-const validateCard = (card, registerId, options) => {
+const validateCard = (card: any, registerId: any, options: any) => {
   if (!isObject(card) || typeof card.id !== 'string' || !ID_PATTERN.test(card.id)) return 'Every column card must have a valid id.';
   if (!BOARD_ITEM_TYPE_SET.has(card.type) || !canBeColumnCard(card) || !isObject(card.data)) return `Column card ${card.id} has an unsupported type or data.`;
   const idError = registerId(card.id);
@@ -48,7 +48,7 @@ const validateCard = (card, registerId, options) => {
   return validateItemDataInternal(card, { ...options, nested: true, registerId });
 };
 
-const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut = false, registerId = defaultRegisterId } = {}) => {
+const validateItemDataInternal = (item: any, { nested = false, allowRedactedShortcut = false, registerId = defaultRegisterId }: any = {}) => {
   if (!isObject(item) || !BOARD_ITEM_TYPE_SET.has(item.type) || !isObject(item.data)) return 'Item type or data is invalid.';
   if (nested && Object.hasOwn(item, 'section')) return `Nested item ${item.id || ''} cannot have a section.`;
   if (!nested && !hasValidItemSection(item)) return `Item ${item.id || ''} has an invalid section.`;
@@ -168,14 +168,14 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
       if (!isObject(thread) || typeof thread.id !== 'string' || !ID_PATTERN.test(thread.id)
           || thread.type !== ITEM_TYPES.COMMENT || !isObject(thread.data) || Object.hasOwn(thread, 'section')
           || (thread.taskId !== undefined && (item.type !== ITEM_TYPES.TODO || typeof thread.taskId !== 'string'
-            || !Array.isArray(data.tasks) || !data.tasks.some(task => task?.id === thread.taskId)))
+            || !Array.isArray(data.tasks) || !data.tasks.some((task: any) => task?.id === thread.taskId)))
           || ((thread.x !== undefined || thread.y !== undefined)
             && (!Number.isFinite(thread.x) || !Number.isFinite(thread.y)))) {
         return `${item.type} ${item.id || ''} has an invalid attached comment.`;
       }
       const idError = registerId(thread.id);
       if (idError) return idError;
-      const threadError = validateItemDataInternal(thread, { nested: true, allowRedactedShortcut, registerId });
+      const threadError: any = validateItemDataInternal(thread, { nested: true, allowRedactedShortcut, registerId });
       if (threadError) return `Attached comment ${thread.id} is invalid: ${threadError}`;
     }
   }
@@ -243,7 +243,7 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
   if (item.type === ITEM_TYPES.COLUMN) {
     if (data.cards !== undefined && !Array.isArray(data.cards)) return `Column ${item.id || ''} cards must be an array.`;
     for (const card of data.cards || []) {
-      const cardError = validateCard(card, registerId, { allowRedactedShortcut });
+      const cardError: any = validateCard(card, registerId, { allowRedactedShortcut });
       if (cardError) return cardError;
     }
     if (!validOptionalString(data, 'title')) return `Column ${item.id || ''} has invalid title.`;
@@ -268,7 +268,7 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
           return `Drawing ${item.id || ''} has invalid ${field} settings.`;
         }
       }
-      if (!stroke.points.every(point => isFinitePoint(point)
+      if (!stroke.points.every((point: any) => isFinitePoint(point)
         && (point.pressure === undefined || (Number.isFinite(point.pressure) && point.pressure >= 0 && point.pressure <= 1)))) {
         return `Drawing ${item.id || ''} has invalid stroke points.`;
       }
@@ -278,20 +278,20 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
 };
 
 /** Return an error string when known item fields are invalid, otherwise null. */
-export const validateItemData = (item, { nested = false, allowRedactedShortcut = false } = {}) => (
+export const validateItemData = (item: any, { nested = false, allowRedactedShortcut = false }: any = {}) => (
   validateItemDataInternal(item, { nested, allowRedactedShortcut })
 );
 
 /** Validate a complete imported board, including nested ids and arrow targets. */
-export const validateImportedItems = (items) => {
+export const validateImportedItems = (items: any) => {
   if (!Array.isArray(items)) return 'Board items must be an array.';
-  const ids = new Set();
-  const registerId = id => {
+  const ids = new Set<any>();
+  const registerId = (id: any) => {
     if (ids.has(id)) return `Duplicate item id: ${id}.`;
     ids.add(id);
     return null;
   };
-  const placements = new Map();
+  const placements = new Map<any, any>();
   if (items.length > MAX_BOARD_ITEMS) return `A board may contain at most ${MAX_BOARD_ITEMS} items.`;
   let totalDataBytes = 0;
   for (const item of items) {

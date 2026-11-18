@@ -55,10 +55,10 @@ export const mentionEditorExtensions = [...editorExtensions, NoteMention];
 export const noteEditorExtensions = mentionEditorExtensions.map(extension => extension.name === 'noteParagraphStyle'
   ? extension.configure({ toggleCodeBlockShortcuts: true })
   : extension.name === 'callout' ? extension.configure({ typingShortcuts: true, iconPicker: true })
-    : extension.name === 'starterKit' ? extension.configure({ codeBlock: false, horizontalRule: true }) : extension).concat(NoteCodeBlock, NoteBoardLink);
+    : extension.name === 'starterKit' ? extension.configure({ codeBlock: false, horizontalRule: true } as any) : extension).concat(NoteCodeBlock, NoteBoardLink);
 
 /** Parse untrusted clipboard HTML with the same schema used by note editors. */
-export function parsePastedNoteHTML(html) {
+export function parsePastedNoteHTML(html: any) {
   if (typeof html !== 'string' || !html || typeof DOMParser === 'undefined') return null;
   try {
     const sanitized = sanitizePastedNoteHTML(html);

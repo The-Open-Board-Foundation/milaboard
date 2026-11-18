@@ -5,13 +5,13 @@ import { db } from '../database/connection';
 
 const GOOGLE_ISSUER = new URL('https://accounts.google.com');
 const STATE_TTL_MS = 10 * 60_000;
-let clientConfigurationPromise;
+let clientConfigurationPromise: any;
 
-const hash = value => createHash('sha256').update(value).digest('hex');
+const hash = (value: any) => createHash('sha256').update(value).digest('hex');
 
 export const googleSignInEnabled = Boolean(config.googleClientId && config.googleClientSecret && config.googleRedirectUri);
 
-const clientConfiguration = async () => {
+const clientConfiguration: any = async () => {
   if (!googleSignInEnabled) return null;
   if (!clientConfigurationPromise) {
     clientConfigurationPromise = oidc.discovery(
@@ -28,7 +28,7 @@ const clientConfiguration = async () => {
   return clientConfigurationPromise;
 };
 
-export const safeAuthReturnTo = value => {
+export const safeAuthReturnTo = (value: any) => {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
   try {
     const origin = new URL(config.googleRedirectUri).origin;
@@ -41,7 +41,7 @@ export const safeAuthReturnTo = value => {
   }
 };
 
-const stateCookie = (state, maxAge) =>
+const stateCookie = (state: any, maxAge: any) =>
   `google_oauth_state=${state}; HttpOnly; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=${maxAge}${config.isProduction ? '; Secure' : ''}`;
 
 export const clearGoogleStateCookie = () => stateCookie('', 0);
@@ -57,7 +57,7 @@ const createState = db.transaction((row, now) => {
   return true;
 }).immediate;
 
-export const startGoogleAuthorization = async ({ purpose = 'login', returnTo = '/', userId = null, sessionHash = null, credentialHash = null } = {}) => {
+export const startGoogleAuthorization = async ({ purpose = 'login', returnTo = '/', userId = null, sessionHash = null, credentialHash = null }: any = {}) => {
   const client = await clientConfiguration();
   if (!client) throw new Error('Google sign-in is disabled.');
   const state = oidc.randomState();
@@ -100,10 +100,10 @@ const consumeState = db.transaction((stateHash, now) => {
   return row;
 }).immediate;
 
-export const finishGoogleAuthorization = async request => {
+export const finishGoogleAuthorization = async (request: any) => {
   const requestUrl = new URL(request.url);
   const returnedState = requestUrl.searchParams.get('state') || '';
-  const cookieState = request.headers.get('cookie')?.split(';').map(part => part.trim()).find(part => part.startsWith('google_oauth_state='))?.slice('google_oauth_state='.length) || '';
+  const cookieState = request.headers.get('cookie')?.split(';').map((part: any) => part.trim()).find((part: any) => part.startsWith('google_oauth_state='))?.slice('google_oauth_state='.length) || '';
   if (!returnedState || !cookieState || returnedState !== cookieState) return { error: 'invalid_state' };
   const state = consumeState(hash(returnedState), new Date().toISOString());
   if (!state) return { error: 'invalid_state' };

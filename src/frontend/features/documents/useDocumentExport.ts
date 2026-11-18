@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getDocumentContent } from '../../../shared/domain/documentContent';
 
-function documentSignature({ item, scopeKey, status, error, readOnly }) {
+function documentSignature({ item, scopeKey, status, error, readOnly }: any) {
   try {
     return JSON.stringify([scopeKey, item?.id, item?.type, item?.data, status, error, readOnly]);
   } catch {
@@ -9,11 +9,11 @@ function documentSignature({ item, scopeKey, status, error, readOnly }) {
   }
 }
 
-function lifecycleSignature({ item, scopeKey, status, error, readOnly }) {
+function lifecycleSignature({ item, scopeKey, status, error, readOnly }: any) {
   return JSON.stringify([scopeKey, item?.id, item?.type, status, error, readOnly]);
 }
 
-function downloadBlob(blob, filename) {
+function downloadBlob(blob: any, filename: any) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -24,10 +24,10 @@ function downloadBlob(blob, filename) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function useDocumentExport({ item, scopeKey, status, error, readOnly, finishActiveEditor }) {
-  const [busyState, setBusyState] = useState(null);
-  const [errorState, setErrorState] = useState(null);
-  const currentRef = useRef(null);
+export function useDocumentExport({ item, scopeKey, status, error, readOnly, finishActiveEditor }: any) {
+  const [busyState, setBusyState] = useState<any>(null);
+  const [errorState, setErrorState] = useState<any>(null);
+  const currentRef = useRef<any>(null);
   const generationRef = useRef(0);
   const mountedRef = useRef(true);
   const busyRef = useRef(false);
@@ -60,9 +60,9 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
   const busy = busyState?.lifecycle === lifecycle;
   const busyPhase = busy ? busyState.phase : '';
   const errorMessage = errorState?.lifecycle === lifecycle ? errorState.message : '';
-  const exportDocument = useCallback(async format => {
+  const exportDocument = useCallback(async (format: any) => {
     if (busyRef.current) return false;
-    const initial = currentRef.current;
+    const initial: any = currentRef.current;
     const valid = initial?.status === 'open' && !initial.error && initial.item?.type === 'document'
       && initial.item?.data && getDocumentContent(initial.item.data);
     if (!valid || typeof initial.signature !== 'string') {
@@ -76,11 +76,11 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
 
     const generation = ++generationRef.current;
     const snapshotLifecycle = initial.lifecycle;
-    let snapshotSignature = null;
+    let snapshotSignature: any = null;
     const isLifecycleCurrent = () => mountedRef.current
       && generationRef.current === generation
       && currentRef.current?.lifecycle === snapshotLifecycle;
-    const isCurrent = () => isLifecycleCurrent()
+    const isCurrent: any = () => isLifecycleCurrent()
       && (snapshotSignature === null || currentRef.current?.signature === snapshotSignature);
     busyRef.current = true;
     setBusyState({ lifecycle });
@@ -95,7 +95,7 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
       await Promise.resolve();
       await new Promise(resolve => window.requestAnimationFrame(resolve));
       if (!isCurrent()) return false;
-      const latest = currentRef.current;
+      const latest: any = currentRef.current;
       if (latest?.status !== 'open' || latest.error || latest.item?.type !== 'document' || !latest.item?.data) {
         throw new Error('This document is not available for export. Try again when it has loaded.');
       }
@@ -117,7 +117,7 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
       if (!isCurrent()) return false;
       downloadBlob(result.blob, result.filename);
       return true;
-    } catch (caught) {
+    } catch (caught: any) {
       if (isCurrent() && caught?.name !== 'AbortError') {
         setErrorState({ lifecycle, message: caught?.message || 'Could not export this document. Try again.' });
       }

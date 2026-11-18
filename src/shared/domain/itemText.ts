@@ -8,18 +8,18 @@ import { getColorSwatchHex, getColorSwatchName } from './colorSwatch';
 import { getLinkCaptionText } from './linkContent';
 import { getLineStyle } from './lineStyle';
 
-const text = value => typeof value === 'string' ? value.trim() : '';
-const dataOf = item => item && typeof item === 'object' && item.data && typeof item.data === 'object' && !Array.isArray(item.data)
+const text = (value: any) => typeof value === 'string' ? value.trim() : '';
+const dataOf = (item: any) => item && typeof item === 'object' && item.data && typeof item.data === 'object' && !Array.isArray(item.data)
   ? item.data
   : {};
-const attachmentOf = (attachments, attachmentId) => {
+const attachmentOf = (attachments: any, attachmentId: any) => {
   if (!attachmentId || !attachments) return null;
   return attachments instanceof Map ? attachments.get(attachmentId) : attachments[attachmentId] || null;
 };
 
-export const getColorSwatchCaptionText = data => getNoteText({ content: data?.caption });
+export const getColorSwatchCaptionText = (data: any) => getNoteText({ content: data?.caption });
 
-export const getColorSwatchValueText = data => {
+export const getColorSwatchValueText = (data: any) => {
   if (!data || data.showColorValue === false || !data.color) return '';
   if (data.color.space === 'HEX' && typeof data.color.value === 'string') return data.color.value.toUpperCase();
   if (data.color.space === 'RGB') return `${data.color.r},${data.color.g},${data.color.b}`;
@@ -27,12 +27,12 @@ export const getColorSwatchValueText = data => {
   return getColorSwatchHex(data.color) || '';
 };
 
-export const getColorSwatchDisplayText = data => [
+export const getColorSwatchDisplayText = (data: any) => [
   data?.showCaption === false ? '' : getColorSwatchCaptionText(data),
   getColorSwatchValueText(data)
 ].filter(Boolean).join(' · ');
 
-const collectText = (item, depth, seen, attachments) => {
+const collectText = (item: any, depth: any, seen: any, attachments: any) => {
   if (!item || typeof item !== 'object' || depth > 4 || seen.has(item)) return [];
   seen.add(item);
   const data = dataOf(item);
@@ -64,14 +64,11 @@ const collectText = (item, depth, seen, attachments) => {
 };
 
 /** Collect only known text fields. Malformed records and media payloads are ignored.
- * @param {object} item
- * @param {{attachments?: Map<string, {name?: string}>|Record<string, {name?: string}>}} [options]
  */
-export const getItemSearchText = (item, { attachments } = {}) => collectText(item, 0, new Set(), attachments).filter(Boolean).join(' ');
+export const getItemSearchText = (item: Record<string, any>, { attachments }: any = {}) => collectText(item, 0, new Set<any>(), attachments).filter(Boolean).join(' ');
 
 /** Return a short, type-aware Unsorted summary without exposing raw item data. */
-/** @param {object} item @param {{attachments?: Map<string, {name?: string}>|Record<string, {name?: string}>}} [options] */
-export const getItemDisplayText = (item, { attachments } = {}) => {
+export const getItemDisplayText = (item: Record<string, any>, { attachments }: any = {}) => {
   const data = dataOf(item);
   if (item?.type === 'board' || item?.type === 'shortcut') return getBoardTitle(data.label);
   if (item?.type === 'column') return getColumnTitle(data.title);
@@ -94,7 +91,7 @@ export const getItemDisplayText = (item, { attachments } = {}) => {
   if (Array.isArray(data.cards)) {
     for (const card of data.cards.slice(0, MAX_BOARD_ITEMS)) {
       if (card?.type === 'todo' || card?.type === 'link' || card?.type === 'comment') {
-        const childText = getItemDisplayText(card, { attachments });
+        const childText: any = getItemDisplayText(card, { attachments });
         if (childText) return childText;
       }
     }

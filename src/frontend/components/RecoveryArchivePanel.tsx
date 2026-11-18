@@ -15,7 +15,7 @@ const MAX_INSPECTED_TEXT_CHARS = 100_000;
 const MAX_INSPECTED_ITEMS = 5_000;
 const MAX_INSPECTED_BOARDS = 50;
 
-const appendItemText = (item, output, state, depth = 0) => {
+const appendItemText = (item: any, output: any, state: any, depth = 0) => {
   if (!item) return;
   if (depth > 64 || state.items >= MAX_INSPECTED_ITEMS || state.chars >= MAX_INSPECTED_TEXT_CHARS) {
     state.truncated = true;
@@ -31,7 +31,7 @@ const appendItemText = (item, output, state, depth = 0) => {
   if (safeData.tasks.length < tasks.length) state.truncated = true;
   state.items += safeData.tasks.length;
   const text = getItemSearchText({ ...item, data: safeData });
-  const labels = Array.isArray(data.labels) ? data.labels.filter(value => typeof value === 'string').join(', ') : '';
+  const labels = Array.isArray(data.labels) ? data.labels.filter((value: any): boolean => typeof value === 'string').join(', ') : '';
   const fileName = item.type === 'file' ? [data.name, data.filename].find(value => typeof value === 'string' && value.trim()) : '';
   const parts = [text, labels ? `Label IDs: ${labels}` : '', fileName || ''].filter(Boolean);
   let firstPart = output.length === 0;
@@ -56,20 +56,20 @@ const appendItemText = (item, output, state, depth = 0) => {
   }
 };
 
-const inspectArchive = record => {
+const inspectArchive = (record: any) => {
   if (typeof record?.raw !== 'string' || new TextEncoder().encode(record.raw).byteLength > MAX_BOARD_REQUEST_BYTES) {
     return { error: 'This archive is too large to inspect here. Download a copy to review it.' };
   }
   const parsed = parseRecoveryEnvelope(record.raw);
   if (parsed.error || !parsed.envelope) return { error: parsed.error || 'This archive cannot be inspected.' };
   const state = { chars: 0, items: 0, truncated: false };
-  const boards = [];
+  const boards: any[] = [];
   for (const [key, board] of parsed.envelope.boards) {
     if (boards.length >= MAX_INSPECTED_BOARDS || state.items >= MAX_INSPECTED_ITEMS || state.chars >= MAX_INSPECTED_TEXT_CHARS) {
       state.truncated = true;
       break;
     }
-    const output = [];
+    const output: any[] = [];
     const titleValue = typeof board.payload.title === 'string' ? board.payload.title : board.stableId;
     const title = titleValue.slice(0, Math.min(256, MAX_INSPECTED_TEXT_CHARS - state.chars));
     state.chars += title.length;
@@ -86,12 +86,12 @@ const inspectArchive = record => {
   return { boards, truncated: state.truncated || boards.length < parsed.envelope.boards.length, flight: Boolean(parsed.envelope.flight) };
 };
 
-const archiveDate = value => {
+const archiveDate = (value: any) => {
   const timestamp = typeof value === 'string' ? Date.parse(value) : NaN;
   return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : 'Unknown date';
 };
 
-const downloadArchive = record => {
+const downloadArchive = (record: any) => {
   if (typeof record?.raw !== 'string') return false;
   const timestamp = typeof record.updatedAt === 'string' && Number.isFinite(Date.parse(record.updatedAt))
     ? new Date(record.updatedAt).toISOString().replace(/[:.]/g, '-')
@@ -105,13 +105,13 @@ const downloadArchive = record => {
   return true;
 };
 
-const sameScope = (left, right) => Boolean(left && right
+const sameScope = (left: any, right: any) => Boolean(left && right
   && left.actorId === right.actorId && left.authUserId === right.authUserId
   && left.boardKey === right.boardKey && left.stableBoardId === right.stableBoardId
   && left.namespace === right.namespace);
-const sameJson = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+const sameJson = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);
 
-const restoreBlockReason = context => {
+const restoreBlockReason = (context: any) => {
   if (!context?.actorId || !context.boardLoaded || context.loadedBoardKey !== context.boardKey) return 'Open the archived board in this account before restoring content.';
   const role = context.namespace === 'shared' ? context.board?.payload?.accessRole : context.accessRole;
   if (!context.canEdit || context.isReadOnly || !['owner', 'editor'].includes(role)
@@ -129,22 +129,22 @@ const restoreBlockReason = context => {
   return '';
 };
 
-const archiveStillMatches = async (actorId, record) => {
-  const currentRecords = await listRecoveryArchives(actorId);
-  return currentRecords.some(current => current.id === record.id && current.actorId === record.actorId
+const archiveStillMatches = async (actorId: any, record: any) => {
+  const currentRecords: any = await listRecoveryArchives(actorId);
+  return currentRecords.some((current: any) => current.id === record.id && current.actorId === record.actorId
     && current.generation === record.generation && current.raw === record.raw);
 };
 
-const archiveBoardForScope = (envelope, context) => envelope?.boards?.find(([, board]) => (
+const archiveBoardForScope = (envelope: any, context: any) => envelope?.boards?.find(([, board]: any) => (
   board.shared === (context.namespace === 'shared') && board.stableId === context.stableBoardId
 ))?.[1] || null;
 
-const fetchFreshRestoreBoard = async (initialContext, expectedScope, getRestoreContext) => {
+const fetchFreshRestoreBoard = async (initialContext: any, expectedScope: any, getRestoreContext: any) => {
   const route = initialContext.namespace === 'shared' ? 'shared-boards' : 'boards';
   let payload;
   try {
     payload = await api.get(`/api/${route}/${encodeURIComponent(initialContext.stableBoardId)}`);
-  } catch (error) {
+  } catch (error: any) {
     if (error?.status === 401) initialContext.onUnauthorized?.();
     throw error;
   }
@@ -179,13 +179,13 @@ const fetchFreshRestoreBoard = async (initialContext, expectedScope, getRestoreC
   return latestContext;
 };
 
-export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavailable = false, archiveError = '', getRestoreContext }) {
-  const editorDraftRecovery = useEditorDraftRecovery();
-  const [archiveState, setArchiveState] = useState({ actorId: '', records: [], loadError: '' });
+export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavailable = false, archiveError = '', getRestoreContext }: any) {
+  const editorDraftRecovery: any = useEditorDraftRecovery();
+  const [archiveState, setArchiveState] = useState<any>({ actorId: '', records: [], loadError: '' });
   const [message, setMessage] = useState('');
   const [busyId, setBusyId] = useState('');
-  const [inspection, setInspection] = useState({ actorId: '', id: '', generation: null, raw: null, result: null });
-  const [restorePlan, setRestorePlan] = useState(null);
+  const [inspection, setInspection] = useState<any>({ actorId: '', id: '', generation: null, raw: null, result: null });
+  const [restorePlan, setRestorePlan] = useState<any>(null);
 
   useEffect(() => {
     let current = true;
@@ -204,7 +204,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
 
   const currentRestoreContext = typeof getRestoreContext === 'function' ? getRestoreContext() : null;
 
-  const makeRestorePlan = async (record, expectedScope = null) => {
+  const makeRestorePlan = async (record: any, expectedScope: any = null) => {
     if (!record || record.actorId !== actorId || !await archiveStillMatches(actorId, record)) {
       throw new Error('This archive changed. Refresh the recovery list and inspect it again.');
     }
@@ -240,7 +240,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
     };
   };
 
-  const checkRestore = async record => {
+  const checkRestore = async (record: any) => {
     setBusyId(record.id);
     setMessage('Checking current board access and supported content…');
     setRestorePlan(null);
@@ -250,18 +250,18 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
       setMessage(nextPlan.changes.length || nextPlan.commentDraft?.state === 'safe'
         ? 'Review the current content before restoring. No archive request was replayed.'
         : 'No supported content changes were found for this board.');
-    } catch (error) {
+    } catch (error: any) {
       setMessage(error?.message || 'The current board could not be checked. The archive was left unchanged.');
     } finally { setBusyId(''); }
   };
 
-  const applyRestore = async (record, change) => {
+  const applyRestore = async (record: any, change: any) => {
     setBusyId(record.id);
     const changeLabel = change.kind === 'todo-task' ? 'To-do task text'
       : change.kind === 'document-body' ? 'Document body' : 'Note content';
     setMessage(`Rechecking the board before applying this ${changeLabel.toLowerCase()}…`);
     try {
-      const plan = restorePlan;
+      const plan: any = restorePlan;
       if (!plan || plan.actorId !== record.actorId || plan.archiveId !== record.id
           || plan.generation !== record.generation || plan.raw !== record.raw
           || !sameScope(currentRestoreContext, plan.scope)) {
@@ -286,7 +286,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
       const reason = restoreBlockReason(context);
       if (reason || !sameScope(context, plan.scope)) throw new Error(reason || 'The active account or board changed.');
       let changed = false;
-      const accepted = context.setItems(currentItems => {
+      const accepted = context.setItems((currentItems: any) => {
         const latest = getRestoreContext?.();
         const latestBoard = latest?.coordinator?.getBoard(latest.boardKey);
         if (restoreBlockReason(latest) || !sameScope(latest, plan.scope)
@@ -313,9 +313,9 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
         throw new Error('The content or board changed before the restore could be applied. Check the archive again.');
       }
       const queuedBoard = context.coordinator.getBoard(context.boardKey);
-      const queuedItem = queuedBoard?.items?.find(item => item?.id === change.id);
+      const queuedItem = queuedBoard?.items?.find((item: any) => item?.id === change.id);
       const acceptedContent = refreshedChange.kind === 'todo-task'
-        ? queuedItem?.type === 'todo' && queuedItem.data?.tasks?.find(task => task.id === refreshedChange.taskId)?.content
+        ? queuedItem?.type === 'todo' && queuedItem.data?.tasks?.find((task: any) => task.id === refreshedChange.taskId)?.content
         : refreshedChange.kind === 'document-body'
           ? queuedItem?.type === 'document' && queuedItem.data?.content
         : queuedItem?.type === 'note' && queuedItem.data?.content;
@@ -326,14 +326,14 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
       setMessage(refreshedChange.kind === 'new'
         ? 'The new Note was submitted as a new save. The archive remains unchanged. Check the save status before deleting it.'
         : `The ${refreshedChange.kind === 'todo-task' ? 'To-do task text' : refreshedChange.kind === 'document-body' ? 'Document body' : 'Note content'} was submitted as a new save. The archive remains unchanged. Check the save status before deleting it.`);
-    } catch (error) {
+    } catch (error: any) {
       setRestorePlan(null);
       setMessage(error?.message || 'The content was not restored. The archive was left unchanged.');
     } finally { setBusyId(''); }
   };
 
-  const continueArchivedCommentAsDraft = async record => {
-    const plan = restorePlan;
+  const continueArchivedCommentAsDraft = async (record: any) => {
+    const plan: any = restorePlan;
     setBusyId(record.id);
     setMessage('Checking the archived comment target and current access…');
     try {
@@ -370,10 +370,10 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
         throw new Error('Comment draft storage is unavailable. The archive was left unchanged.');
       }
       const existing = editorDraftRecovery.listCommentReplyDrafts(candidate.scope);
-      if (existing.some(entry => entry.unavailable || entry.invalid || entry.foreignActor)) {
+      if (existing.some((entry: any) => entry.unavailable || entry.invalid || entry.foreignActor)) {
         throw new Error('The saved reply draft could not be checked safely. The archive was left unchanged.');
       }
-      const sameArchiveDraft = existing.find(entry => validCommentReplyDraftOrigin(entry.recoverySource)
+      const sameArchiveDraft = existing.find((entry: any) => validCommentReplyDraftOrigin(entry.recoverySource)
         && entry.recoverySource.archiveId === record.id
         && entry.recoverySource.generation === record.generation
         && entry.messageId === candidate.messageId && sameJson(entry.content, candidate.content));
@@ -388,7 +388,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
       }
       const recoverySource = { kind: 'archive-comment-post', archiveId: record.id, generation: record.generation };
       editorDraftRecovery.upsertCommentReplyDraft(candidate.scope, candidate.content, candidate.messageId, null, { recoverySource });
-      const stored = editorDraftRecovery.listCommentReplyDrafts(candidate.scope).find(entry => (
+      const stored = editorDraftRecovery.listCommentReplyDrafts(candidate.scope).find((entry: any) => (
         validCommentReplyDraftOrigin(entry.recoverySource)
         && entry.recoverySource.archiveId === record.id
         && entry.recoverySource.generation === record.generation
@@ -399,12 +399,12 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
       setMessage(stored.volatile
         ? 'The comment is an editable draft in this tab only. Nothing was sent. Download it before leaving or reloading.'
         : 'The comment is now an editable reply draft. Open the thread and choose Continue draft. Nothing was sent; the archive remains unchanged.');
-    } catch (error) {
+    } catch (error: any) {
       setMessage(error?.message || 'The archived comment was not added as a draft. The archive was left unchanged.');
     } finally { setBusyId(''); }
   };
 
-  const removeArchive = async record => {
+  const removeArchive = async (record: any) => {
     if (!window.confirm('Delete this browser recovery copy? It may be the only durable copy. The tab may still have a separate session copy.')) return;
     setBusyId(record.id);
     setMessage('');
@@ -414,7 +414,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
         setMessage('This archive changed and was not deleted. Refresh the page and check it again.');
         return;
       }
-      setArchiveState(current => ({ ...current, records: current.records.filter(entry => entry.id !== record.id) }));
+      setArchiveState((current: any) => ({ ...current, records: current.records.filter((entry: any) => entry.id !== record.id) }));
     } catch {
       setMessage('This archive could not be deleted. It was left unchanged.');
     } finally {
@@ -435,7 +435,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
       {message && <p role="status" className="mt-2 text-xs">{message}</p>}
       {records.length > 0 && (
         <ul className="mt-2 space-y-2">
-          {records.map((record, index) => {
+          {records.map((record: any, index: any) => {
             const parsed = typeof record.raw === 'string' ? parseRecoveryEnvelope(record.raw) : { envelope: null, error: 'Archive data is missing.' };
             const valid = !parsed.error && Boolean(parsed.envelope);
             const envelope = parsed.envelope;
@@ -445,12 +445,12 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
               : 'Format is not verified; the archive will be kept unchanged.';
             const isInspected = inspection.actorId === actorId && inspection.id === record.id
               && inspection.generation === record.generation && inspection.raw === record.raw;
-            const selected = isInspected ? inspection.result : null;
+            const selected: any = isInspected ? inspection.result : null;
             const hasRestorePlan = restorePlan?.actorId === record.actorId && restorePlan.archiveId === record.id
               && restorePlan.generation === record.generation && restorePlan.raw === record.raw
               && sameScope(currentRestoreContext, restorePlan.scope);
             const isRestorePlanCurrent = hasRestorePlan && currentRestoreContext?.board?.revision === restorePlan.revision;
-            const selectedRestorePlan = hasRestorePlan ? restorePlan : null;
+            const selectedRestorePlan: any = hasRestorePlan ? restorePlan : null;
             return (
               <li key={record.id || `${record.updatedAt || 'archive'}-${index}`} className="border-t border-amber-400/20 pt-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -487,7 +487,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
                         </button>
                       </>}
                     </article>}
-                    {selectedRestorePlan.changes.map(change => (
+                    {selectedRestorePlan.changes.map((change: any) => (
                       <article key={`${change.id}:${change.taskId || ''}`} className="border-t border-amber-400/20 pt-2">
                         <h3 className="font-semibold">{change.title}</h3>
                         <p className="text-xs">{change.state === 'safe'
@@ -508,7 +508,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
                       </article>
                     ))}
                   </div>}
-                  {selected.boards.map(board => <section key={board.key} aria-label={`Archived text for ${board.title}`}>
+                  {selected.boards.map((board: any) => <section key={board.key} aria-label={`Archived text for ${board.title}`}>
                     <h3 className="font-semibold">{board.title}</h3>
                     {board.text ? <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-xs">{board.text}</pre> : <p className="mt-1 text-xs">No supported text content was found.</p>}
                   </section>)}

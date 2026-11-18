@@ -2,29 +2,29 @@ import { storedContainerTitle } from '../../shared/domain/containerContent';
 import { walkBoardItemTree } from '../../shared/domain/boardItems';
 import { containerMode, isColumnContainer, isContainerPlacement } from './container-mode';
 
-const keyOf = (boardId, itemId) => `${boardId}\u0000${itemId}`;
-const parse = value => {
+const keyOf = (boardId: any, itemId: any) => `${boardId}\u0000${itemId}`;
+const parse = (value: any) => {
   try { return JSON.parse(value); } catch { return null; }
 };
 
-export const mapTrashRows = rows => new Map(rows.map(row => [keyOf(row.board_id, row.item_id), row]));
+export const mapTrashRows = (rows: any) => new Map<any, any>(rows.map((row: any) => [keyOf(row.board_id, row.item_id), row]));
 
 // A thread can move to another card in the same operation that removes its
 // old host. The Trash copy must not claim a thread that is still active.
-const withoutTransferredComments = (item, activeThreadIds) => {
+const withoutTransferredComments = (item: any, activeThreadIds: any) => {
   if (!item?.data || typeof item.data !== 'object') return item;
   const data = { ...item.data };
   if (Array.isArray(data.attachedComments)) {
-    data.attachedComments = data.attachedComments.filter(thread => !activeThreadIds.has(thread.id));
+    data.attachedComments = data.attachedComments.filter((thread: any) => !activeThreadIds.has(thread.id));
   }
-  if (Array.isArray(data.cards)) data.cards = data.cards.map(card => withoutTransferredComments(card, activeThreadIds));
+  if (Array.isArray(data.cards)) data.cards = data.cards.map((card: any) => withoutTransferredComments(card, activeThreadIds));
   return { ...item, data };
 };
 
-export const deriveTrashLifecycle = (ctx, beforeIndex, nextIndex) => {
-  const desired = new Map(ctx.trashRecords);
-  const changed = new Set();
-  const add = record => {
+export const deriveTrashLifecycle = (ctx: any, beforeIndex: any, nextIndex: any) => {
+  const desired = new Map<any, any>(ctx.trashRecords);
+  const changed = new Set<any>();
+  const add = (record: any) => {
     const key = keyOf(record.board_id, record.item_id);
     desired.set(key, record);
     changed.add(key);
@@ -34,8 +34,8 @@ export const deriveTrashLifecycle = (ctx, beforeIndex, nextIndex) => {
   // original active tombstone on another board. In that case, the inverse
   // record is the authoritative trash location. Do not create a second active
   // tombstone at the destination.
-  const restoredActiveItemIds = new Set();
-  const attachedThreadIds = new Set();
+  const restoredActiveItemIds = new Set<any>();
+  const attachedThreadIds = new Set<any>();
   for (const rows of ctx.items.values()) {
     for (const entry of walkBoardItemTree(rows)) {
       if (entry.kind === 'attached-comment' && entry.item?.type === 'comment') attachedThreadIds.add(entry.item.id);
@@ -54,8 +54,8 @@ export const deriveTrashLifecycle = (ctx, beforeIndex, nextIndex) => {
     const parentRemoved = previous.containerId && !nextIndex.has(previous.containerId);
     const deletionRootId = parentRemoved ? previous.containerId : id;
     const position = previous.containerId
-      ? (ctx.before.get(previous.boardId)?.find(row => row.id === previous.containerId)?.data?.cards || []).findIndex(card => card.id === id)
-      : ctx.before.get(previous.boardId)?.findIndex(row => row.id === id);
+      ? (ctx.before.get(previous.boardId)?.find((row: any) => row.id === previous.containerId)?.data?.cards || []).findIndex((card: any) => card.id === id)
+      : ctx.before.get(previous.boardId)?.findIndex((row: any) => row.id === id);
     const prior = desired.get(keyOf(previous.boardId, id));
     add({
       ...(prior || {}), board_id: previous.boardId, item_id: id,
@@ -67,7 +67,7 @@ export const deriveTrashLifecycle = (ctx, beforeIndex, nextIndex) => {
     });
   }
 
-  const restoreGroups = ctx.restoredTrashRoots || new Set();
+  const restoreGroups = ctx.restoredTrashRoots || new Set<any>();
   for (const member of desired.values()) {
     if (member.trash_state !== 'active'
         || !restoreGroups.has(keyOf(member.board_id, member.deletion_root_id || member.item_id))) continue;
@@ -90,12 +90,12 @@ export const deriveTrashLifecycle = (ctx, beforeIndex, nextIndex) => {
   return { desired, changed };
 };
 
-export const buildTrashPlacements = (records, boards) => {
-  const placements = new Map();
+export const buildTrashPlacements = (records: any, boards: any) => {
+  const placements = new Map<any, any>();
   for (const record of records.values()) {
     if (record.trash_state !== 'active' || (record.deletion_root_id && record.deletion_root_id !== record.item_id)) continue;
     const item = parse(record.payload_json);
-    const place = candidate => {
+    const place = (candidate: any) => {
       const board = candidate && boards.get(candidate.id);
       if (!isContainerPlacement(candidate, board)) return;
       placements.set(candidate.id, {
@@ -111,7 +111,7 @@ export const buildTrashPlacements = (records, boards) => {
   return placements;
 };
 
-export const inverseTrashRecords = (before, changed) => Object.fromEntries([...changed].map(key => [
+export const inverseTrashRecords = (before: any, changed: any) => Object.fromEntries([...changed].map(key => [
   key,
   before.has(key) ? before.get(key) : null
 ]));

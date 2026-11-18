@@ -19,9 +19,9 @@ const PRESENTATION_FOCUS_TRANSFORM = Object.freeze({ x: 0, y: 0, scale: 1 });
 
 // Stable empty map so non-arrow items get an unchanging lookup prop and
 // their React.memo comparison holds during drags.
-const EMPTY_ITEM_MAP = new Map();
+const EMPTY_ITEM_MAP = new Map<any, any>();
 
-const arrowIntersectsRect = (arrow, itemById, rect, gridSize, getItemDimensions) => {
+const arrowIntersectsRect = (arrow: any, itemById: any, rect: any, gridSize: any, getItemDimensions: any) => {
   const bounds = getArrowBounds(arrow, itemById, gridSize, getItemDimensions);
   if (!bounds) return false;
   return !(bounds.minX > rect.maxX || bounds.maxX < rect.minX || bounds.minY > rect.maxY || bounds.maxY < rect.minY);
@@ -115,7 +115,7 @@ export default function BoardCanvas({
   endContentInteraction,
   reportItemSize,
   geometryVersion = 0,
-  hasCurrentMeasurement = (item) => { void item; return true; },
+  hasCurrentMeasurement = (item: any) => { void item; return true; },
   presence = {},
   liveDrawings = {},
   attachments = {},
@@ -126,12 +126,12 @@ export default function BoardCanvas({
   publicFileDetailNavigation = false,
   onOpenFilePreview,
   presentationActive = false,
-  presentationSettings = /** @type {{focusSelected?: boolean, hideComments?: boolean}} */ ({}),
+  presentationSettings = ({} as {focusSelected?: boolean, hideComments?: boolean}),
   presentationFocusItem = null,
   onFocusPresentationItem,
   onClearPresentationFocus,
   onFinishPresentationFocusEdit
-}) {
+}: any) {
   const interfaceScale = useInterfaceScale();
   const { searchContext, labels, canvasSearchFormulaValues } = useLinkLabelContext();
   const isPreview = Array.isArray(previewItems);
@@ -147,13 +147,13 @@ export default function BoardCanvas({
     formulaValuesByTableId: canvasSearchFormulaValues,
     tableLocale
   }), [attachments, canvasSearchFormulaValues, isPreview, labels, searchLabelId, searchQuery, tableLocale]);
-  const expandedSearchColumns = useMemo(() => new Map(
+  const expandedSearchColumns = useMemo(() => new Map<any, any>(
     !isPreview
       ? sourceItems.filter(matchesColumnSearch)
-        .map(item => [item.id, { ...item, data: { ...item.data, collapsed: false } }])
+        .map((item: any) => [item.id, { ...item, data: { ...item.data, collapsed: false } }])
       : []
   ), [isPreview, matchesColumnSearch, sourceItems]);
-  const getRenderItemDimensions = useCallback((item, fallbackSize) => {
+  const getRenderItemDimensions = useCallback((item: any, fallbackSize: any) => {
     const dimensionsItem = expandedSearchColumns.get(item?.id) || item;
     return item?.connectionDimensions || getItemDimensions(dimensionsItem, fallbackSize);
   }, [expandedSearchColumns, getItemDimensions]);
@@ -163,13 +163,13 @@ export default function BoardCanvas({
   const focusKey = focusSourceId && presentationFocusItem?.item?.id
     ? `${presentationFocusItem.containerId || ''}\u0000${presentationFocusItem.item.id}`
     : null;
-  const liveDrawingTargetItemIds = useMemo(() => new Set(Object.values(liveDrawings)
-    .filter(draft => draft.targetItemId && !draft.targetContainerId)
-    .map(draft => draft.targetItemId)), [liveDrawings]);
-  const liveDrawingTargetCardKeys = useMemo(() => new Set(Object.values(liveDrawings)
-    .filter(draft => draft.targetItemId && draft.targetContainerId)
-    .map(draft => `${draft.targetContainerId}\u0000${draft.targetItemId}`)), [liveDrawings]);
-  const visibleItems = useMemo(() => sourceItems.filter(item => !hiddenItemIds.has(item.id)
+  const liveDrawingTargetItemIds = useMemo(() => new Set<any>(Object.values<any>(liveDrawings)
+    .filter((draft: any) => draft.targetItemId && !draft.targetContainerId)
+    .map((draft: any) => draft.targetItemId)), [liveDrawings]);
+  const liveDrawingTargetCardKeys = useMemo(() => new Set<any>(Object.values<any>(liveDrawings)
+    .filter((draft: any) => draft.targetItemId && draft.targetContainerId)
+    .map((draft: any) => `${draft.targetContainerId}\u0000${draft.targetItemId}`)), [liveDrawings]);
+  const visibleItems = useMemo(() => sourceItems.filter((item: any) => !hiddenItemIds.has(item.id)
     && item.id !== focusSourceId && (isPreview || !liveDrawingTargetItemIds.has(item.id))),
   [focusSourceId, hiddenItemIds, isPreview, liveDrawingTargetItemIds, sourceItems]);
   // Lock Position also lowers an item in the visual stack. Keep this derived
@@ -177,17 +177,17 @@ export default function BoardCanvas({
   // changing board data or creating a history entry. Preserve saved order
   // within both groups.
   const renderedItems = useMemo(() => visibleItems
-    .map((item, index) => ({ item, index }))
-    .sort((a, b) => Number(a.item.data?.locked !== true) - Number(b.item.data?.locked !== true) || a.index - b.index)
-    .map(entry => entry.item), [visibleItems]);
+    .map((item: any, index: any) => ({ item, index }))
+    .sort((a: any, b: any) => Number(a.item.data?.locked !== true) - Number(b.item.data?.locked !== true) || a.index - b.index)
+    .map((entry: any) => entry.item), [visibleItems]);
   // Zoom needs a non-passive wheel listener (preventDefault), so it's attached
   // manually here, where the board element is guaranteed to be mounted,
   // instead of through React's onWheel.
   useEffect(() => {
     const boardEl = boardRef.current;
     if (!boardEl) return;
-    const wheelHandler = isPreview ? (event) => event.preventDefault() : onWheel;
-    const preventMiddleScroll = (e) => {
+    const wheelHandler = isPreview ? (event: any) => event.preventDefault() : onWheel;
+    const preventMiddleScroll = (e: any) => {
       if (e.button === 1) e.preventDefault();
     };
     boardEl.addEventListener('mousedown', preventMiddleScroll);
@@ -199,7 +199,7 @@ export default function BoardCanvas({
   }, [boardRef, isPreview, onWheel]);
 
   // --- VIEWPORT CULLING ---
-  const [viewport, setViewport] = useState(null);
+  const [viewport, setViewport] = useState<any>(null);
 
   useEffect(() => {
     const el = boardRef.current;
@@ -235,7 +235,7 @@ export default function BoardCanvas({
   // presentation render. Their endpoint data remains valid and unchanged.
   const previewTransform = useMemo(() => {
     if (!isPreview || !viewport || visibleItems.length === 0) return transform;
-    const bounds = visibleItems.reduce((result, item) => {
+    const bounds = visibleItems.reduce((result: any, item: any) => {
       const { width, height } = getRenderItemDimensions(item, gridSize * 5);
       result.left = Math.min(result.left, item.x);
       result.top = Math.min(result.top, item.y);
@@ -258,17 +258,17 @@ export default function BoardCanvas({
     };
   }, [getRenderItemDimensions, gridSize, interfaceScale, isPreview, transform, viewport, visibleItems]);
   const activeTransform = isPreview ? previewTransform : transform;
-  const localColumnLineCache = useMemo(() => ({ scope: itemPresentationScope, entries: new Map() }), [itemPresentationScope]).entries;
+  const localColumnLineCache = useMemo(() => ({ scope: itemPresentationScope, entries: new Map<any, any>() }), [itemPresentationScope]).entries;
   const activeColumnLineCache = columnLineCache || localColumnLineCache;
   const columnLineGeometry = useColumnLineGeometry(boardRef, sourceItems, activeTransform, activeColumnLineCache, interfaceScale);
-  const isColumnCollapsed = useCallback(column => !expandedSearchColumns.has(column.id)
+  const isColumnCollapsed = useCallback((column: any) => !expandedSearchColumns.has(column.id)
     && (columnDisplay?.getCollapsed?.(column) ?? column.data?.collapsed === true), [columnDisplay, expandedSearchColumns]);
   const itemById = useMemo(() => buildArrowEndpointIndex(sourceItems, columnLineGeometry, getRenderItemDimensions,
     { isColumnCollapsed, hideUnmeasured: !isPreview }),
   [sourceItems, columnLineGeometry, getRenderItemDimensions, isColumnCollapsed, isPreview]);
   const dragVisualRef = useRef(null);
   const draggedVisibleItems = useMemo(() => !isPreview && draggedIds
-    ? renderedItems.filter(item => draggedIds.has(item.id))
+    ? renderedItems.filter((item: any) => draggedIds.has(item.id))
     : [], [draggedIds, isPreview, renderedItems]);
   const dragMotionMode = getDragMotionMode(draggedVisibleItems, dragEffects3d);
   const dragAnchorDimensions = draggedVisibleItems.length === 1
@@ -315,14 +315,14 @@ export default function BoardCanvas({
     return 'none';
   }, [activeTransform.scale, gridStyle]);
 
-  const getEditingCardId = item => {
+  const getEditingCardId = (item: any) => {
     if (isPreview || !editingItemId || item.type !== 'column') return null;
-    return (Array.isArray(item.data?.cards) ? item.data.cards : []).some(card => card.id === editingItemId)
+    return (Array.isArray(item.data?.cards) ? item.data.cards : []).some((card: any) => card.id === editingItemId)
       ? editingItemId
       : null;
   };
 
-  const renderItem = (item, focusOptions = {}) => (
+  const renderItem = (item: any, focusOptions: Record<string, any> = {}) => (
     <BoardItem
       key={item.id}
       item={item}
@@ -407,11 +407,11 @@ export default function BoardCanvas({
   // covers Unsorted items, which are not part of the canvas item list.
   const focusDescriptor = focusSourceId ? presentationFocusItem : null;
   let focusItem = focusDescriptor?.item || null;
-  let focusOptions = {};
+  let focusOptions: Record<string, any> = {};
   let focusDimensions = focusItem ? getRenderItemDimensions(focusItem, gridSize * 5) : null;
   if (focusDescriptor?.containerId) {
-    const focusContainer = canonicalPresentationItems.find(item => item.id === focusDescriptor.containerId && item.type === 'column') || null;
-    const nestedCard = focusContainer?.data?.cards?.find(card => card.id === focusItem.id) || null;
+    const focusContainer = canonicalPresentationItems.find((item: any) => item.id === focusDescriptor.containerId && item.type === 'column') || null;
+    const nestedCard = focusContainer?.data?.cards?.find((card: any) => card.id === focusItem.id) || null;
     if (!nestedCard || nestedCard.type === 'comment' && hiddenItemIds.has(nestedCard.id)) {
       focusItem = null;
       focusDimensions = null;
@@ -500,7 +500,7 @@ export default function BoardCanvas({
         inert={focusKey ? true : undefined}
         style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
       >
-      {renderedItems.map(item => {
+      {renderedItems.map((item: any) => {
           // Actively dragged items render in the elevated drag layer below
           if (!isPreview && draggedIds?.has(item.id)) return null;
 
@@ -519,7 +519,7 @@ export default function BoardCanvas({
           const rendered = renderItem(item);
           return isPreview ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider> : rendered;
         })}
-      {!isPreview && Object.entries(presence).flatMap(([userId, state]) => (Array.isArray(state?.selection) ? state.selection : []).map((id) => {
+      {!isPreview && Object.entries<any>(presence).flatMap(([userId, state]) => (Array.isArray(state?.selection) ? state.selection : []).map((id: any) => {
           if (hiddenItemIds.has(id)) return null;
           const item = itemById.get(id);
           if (!item) return null;
@@ -528,7 +528,7 @@ export default function BoardCanvas({
         }))}
       </div>
       {!isPreview && <div inert={focusKey ? true : undefined}>
-        {Object.entries(presence).map(([userId, state]) => state?.cursor && (
+        {Object.entries<any>(presence).map(([userId, state]) => state?.cursor && (
           <div key={userId} className="pointer-events-none absolute z-20" style={{ left: transform.x + state.cursor.x * transform.scale, top: transform.y + state.cursor.y * transform.scale }}>
             <div className="h-3 w-3 rotate-[-20deg] border-l-2 border-t-2 border-violet-400" />
             <span className="ml-2 rounded bg-violet-500 px-1.5 py-0.5 text-[10px] text-white shadow">{state.name || userId.slice(0, 8)}</span>
@@ -547,7 +547,7 @@ export default function BoardCanvas({
           inert={focusKey ? true : undefined}
           style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
         >
-          {renderedItems.filter(item => draggedIds.has(item.id)).map(renderItem)}
+          {renderedItems.filter((item: any) => draggedIds.has(item.id)).map(renderItem)}
         </div>
       )}
 
@@ -564,10 +564,10 @@ export default function BoardCanvas({
       >
         {previewDrawingVisible && previewDrawingStrokes.length > 0 && (
           <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
-            {previewDrawingStrokes.map(stroke => <DrawingStroke key={stroke.id} stroke={stroke} color={stroke.color || '#334155'} />)}
+            {previewDrawingStrokes.map((stroke: any) => <DrawingStroke key={stroke.id} stroke={stroke} color={stroke.color || '#334155'} />)}
           </svg>
         )}
-        {!isPreview && Object.values(liveDrawings).flatMap(draft => (draft.paths || []).map(path => (
+        {!isPreview && Object.values<any>(liveDrawings).flatMap((draft: any) => (draft.paths || []).map((path: any) => (
           <svg key={`live-drawing-${draft.connectionId}-${draft.sessionId}-${path.id}`} className="absolute top-0 left-0 overflow-visible pointer-events-none z-40">
             <DrawingStroke stroke={path} color={adapt(path.color || '#334155')} />
           </svg>
@@ -606,7 +606,7 @@ export default function BoardCanvas({
         {/* Drawing Mode Stroke Renderer */}
         {!isPreview && drawingMode && drawingMode.tool === 'pen' && (
           <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
-            {drawingMode.strokes.map(s => (
+            {drawingMode.strokes.map((s: any) => (
               <DrawingStroke
                 key={s.id}
                 stroke={s}

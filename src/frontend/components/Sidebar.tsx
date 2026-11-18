@@ -17,28 +17,28 @@ import LineToolbar from '../features/lines/LineToolbar';
 import ItemReactionControl from '../features/items/ItemReactionControl';
 import { supportsItemReactions } from '../../shared/domain/itemTypes';
 
-const mediumHeightToolbarIds = new Set(['note', 'link', 'todo', 'arrow', 'sketch', 'table', 'heading', 'draw']);
-const getToolbarIconShapeClass = (id) => {
+const mediumHeightToolbarIds = new Set<any>(['note', 'link', 'todo', 'arrow', 'sketch', 'table', 'heading', 'draw']);
+const getToolbarIconShapeClass = (id: any) => {
   if (id === 'comment') return 'mila-toolbar-symbol-comment';
   if (id === 'document') return 'mila-toolbar-symbol-document';
   if (mediumHeightToolbarIds.has(id)) return 'mila-toolbar-icon-medium-height';
   return '';
 };
 
-function ColorPresentationControls({ selectionKey, initialColorHex, selectedColorDisplay, captionVisible, disabled, onDisplayChange, onCaptionToggle, onColorCommit }) {
-  const formatTriggerRef = useRef(null);
-  const popupRef = useRef(null);
+function ColorPresentationControls({ selectionKey, initialColorHex, selectedColorDisplay, captionVisible, disabled, onDisplayChange, onCaptionToggle, onColorCommit }: any) {
+  const formatTriggerRef = useRef<any>(null);
+  const popupRef = useRef<any>(null);
   const colorInputRef = useRef(null);
   const pendingHexRef = useRef(null);
   const initialHexRef = useRef(initialColorHex);
-  const previewFrameRef = useRef(null);
+  const previewFrameRef = useRef<any>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [pickerValue, setPickerValue] = useState(initialColorHex || '#000000');
   const { setPreviewHex, scopeKey } = useColorSwatchPreview();
   useAnchoredPopupPosition(isOpen, formatTriggerRef, popupRef, 8, 0);
 
   const finishColorInput = useCallback(() => {
-    const nextHex = pendingHexRef.current;
+    const nextHex: any = pendingHexRef.current;
     if (!nextHex) return;
     pendingHexRef.current = null;
     if (previewFrameRef.current !== null) {
@@ -53,7 +53,7 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
     initialHexRef.current = initialColorHex;
   }, [initialColorHex, onColorCommit, scopeKey, selectionKey, setPreviewHex]);
 
-  const handleColorInput = event => {
+  const handleColorInput = (event: any) => {
     const value = event.currentTarget.value;
     if (!/^#[0-9a-f]{6}$/i.test(value)) return;
     pendingHexRef.current = value.toUpperCase();
@@ -73,7 +73,7 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
   useEffect(() => {
     const input = colorInputRef.current;
     if (!input) return undefined;
-    const finishPointer = event => {
+    const finishPointer = (event: any) => {
       if (event.target === input) return;
       finishColorInput();
     };
@@ -90,11 +90,11 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    const closeOnPointerDown = event => {
+    const closeOnPointerDown = (event: any) => {
       if (formatTriggerRef.current?.contains(event.target) || popupRef.current?.contains(event.target)) return;
       setIsOpen(false);
     };
-    const closeOnKeyDown = event => {
+    const closeOnKeyDown = (event: any) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       setIsOpen(false);
@@ -119,7 +119,7 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
         if (disabled) return;
         initialHexRef.current = initialColorHex || '#000000';
         setPickerValue(initialColorHex || '#000000');
-        const input = colorInputRef.current;
+        const input: any = colorInputRef.current;
         input?.focus({ preventScroll: true });
         try {
           if (typeof input?.showPicker === 'function') input.showPicker();
@@ -185,7 +185,7 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
   </>;
 }
 
-function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle, dataLinkRename = false, dataDocumentModeToggle = false, dataAttachedCommentRequest = false, title = '' }) {
+function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle, dataLinkRename = false, dataDocumentModeToggle = false, dataAttachedCommentRequest = false, title = '' }: any) {
   return <button
     type="button"
     data-note-toolbar
@@ -278,24 +278,24 @@ export default function Sidebar({
   bulkItemColorTarget = null,
   multiSelectionActive = false,
   disabled = false
-}) {
+}: any) {
   const interfaceScale = useInterfaceScale();
   const sidebarRef = useRef(null);
   const { toolbarSize, visibleHeight } = useResponsiveToolbarSize(sidebarRef, interfaceScale);
   const sidebarWidth = toolbarSize === 'large' ? 72 : 63;
-  const { activeEditor, activeEditorMode, activeEditorActions } = useNoteEditing();
-  const moreTriggerRef = useRef(null);
-  const moreFlyoutRef = useRef(null);
+  const { activeEditor, activeEditorMode, activeEditorActions }: any = useNoteEditing();
+  const moreTriggerRef = useRef<any>(null);
+  const moreFlyoutRef = useRef<any>(null);
   const moreDragActiveRef = useRef(false);
-  const headingNudgeTimerRef = useRef(null);
-  const headingTooltipDelayTimerRef = useRef(null);
-  const headingAnchorRef = useRef(null);
+  const headingNudgeTimerRef = useRef<any>(null);
+  const headingTooltipDelayTimerRef = useRef<any>(null);
+  const headingAnchorRef = useRef<any>(null);
   const headingTooltipRef = useRef(null);
   const [isHeadingTooltipOpen, setIsHeadingTooltipOpen] = useState(false);
   const [isHeadingTooltipPending, setIsHeadingTooltipPending] = useState(false);
   const hasColorSelection = selectedItemPresentation?.type === 'color';
-  const uploadInputRef = useRef(null);
-  const previousMoreItemsKeyRef = useRef(null);
+  const uploadInputRef = useRef<any>(null);
+  const previousMoreItemsKeyRef = useRef<any>(null);
   const toolbarVisibility = Array.isArray(visibleToolbarItems) ? visibleToolbarItems : defaultToolbarVisibleItems;
   const { mainItems, moreItems } = useMemo(
     () => getResponsiveToolbarLayout(toolbarSize, visibleHeight, toolbarVisibility),
@@ -306,7 +306,7 @@ export default function Sidebar({
     onCloseMoreToolbar?.();
     if (restoreFocus) requestAnimationFrame(() => moreTriggerRef.current?.focus({ preventScroll: true }));
   };
-  const nudgeHeading = (event) => {
+  const nudgeHeading = (event: any) => {
     event?.currentTarget?.animate?.([
       { transform: 'translateX(0)', offset: 0 },
       { transform: `translateX(${10 * interfaceScale}px)`, offset: 0.4 },
@@ -335,7 +335,7 @@ export default function Sidebar({
     setIsHeadingTooltipPending(false);
     setIsHeadingTooltipOpen(false);
   }, []);
-  const handleItemClick = (item, event) => {
+  const handleItemClick = (item: any, event: any) => {
     if (item.type === 'heading' || item.type === 'color' || item.type === 'audio' || item.type === 'video') {
       nudgeHeading(event);
       return;
@@ -377,7 +377,7 @@ export default function Sidebar({
   useAnchoredPopupPosition(isMoreToolbarOpen, moreTriggerRef, moreFlyoutRef, 8, -88);
   useAnchoredPopupPosition(isHeadingTooltipOpen, headingAnchorRef, headingTooltipRef, 12, 0);
 
-  const closeMoreToolbarOnBlur = (event) => {
+  const closeMoreToolbarOnBlur = (event: any) => {
     if (moreDragActiveRef.current) return;
     const nextTarget = event.relatedTarget;
     if (moreTriggerRef.current?.contains(nextTarget) || moreFlyoutRef.current?.contains(nextTarget)) return;
@@ -441,7 +441,7 @@ export default function Sidebar({
         <input ref={uploadInputRef} type="file" multiple className="hidden" aria-label="Choose files to upload"
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <div className="mila-toolbar-list flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain">
-          {selectedLines?.length ? <LineToolbar key={selectedLines.map(item => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
+          {selectedLines?.length ? <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
             onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} />
           : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{colorControls}</div>
           : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
@@ -538,7 +538,7 @@ export default function Sidebar({
               className="flex h-8 w-8 items-center justify-center rounded text-sm hover:bg-white/10"
               onClick={() => selectedItemPresentation.setCollapsed(!selectedItemPresentation.collapsed)}
             >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
-          </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkToolbarControls}</div> : mainItems.map((item) => {
+          </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkToolbarControls}</div> : mainItems.map((item: any) => {
             if (item.id === 'divider') {
               return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
             }
@@ -690,7 +690,7 @@ export default function Sidebar({
             columnGap: 'calc(16px * var(--mila-ui-scale))',
             rowGap: 'calc(8px * var(--mila-ui-scale))'
           }}>
-            {moreItems.map((moreItem) => {
+            {moreItems.map((moreItem: any) => {
               const MoreIcon = moreItem.icon;
               const moreAvailable = moreItem.available !== false;
               const moreDraggable = Boolean(moreItem.draggable) && moreAvailable && !disabled;

@@ -4,10 +4,10 @@ import { validateTaskAssignmentCloneOperation, validateTaskAssignmentOperation, 
 import { getBoardAccess } from './access.service';
 import { db } from '../database/connection';
 
-const fail = (message, status = 409) => { throw Object.assign(new Error(message), { status }); };
-const same = (left, right) => JSON.stringify(left || []) === JSON.stringify(right || []);
-const taskAssignees = task => Array.isArray(task?.assigneeIds) ? task.assigneeIds : [];
-const accessibleAssignees = (userIds, boardId, ownerId, cache) => userIds.filter(userId => {
+const fail = (message: any, status = 409) => { throw Object.assign(new Error(message), { status }); };
+const same = (left: any, right: any) => JSON.stringify(left || []) === JSON.stringify(right || []);
+const taskAssignees = (task: any) => Array.isArray(task?.assigneeIds) ? task.assigneeIds : [];
+const accessibleAssignees = (userIds: any, boardId: any, ownerId: any, cache: any) => userIds.filter((userId: any) => {
   const key = `${boardId}\u0000${userId}`;
   if (!cache.has(key)) cache.set(key, getBoardAccess(userId, boardId));
   const access = cache.get(key);
@@ -15,22 +15,22 @@ const accessibleAssignees = (userIds, boardId, ownerId, cache) => userIds.filter
 });
 // Item IDs are unique across the owner graph; task IDs are only list-local.
 // Keep the identity stable when the same Todo moves to another board/container.
-const taskKey = (itemId, taskId) => `${itemId}\u0000${taskId}`;
+const taskKey = (itemId: any, taskId: any) => `${itemId}\u0000${taskId}`;
 
-const findTodo = (rows, itemId, cardId) => {
-  if (cardId === undefined) return rows.find(item => item.id === itemId && item.type === 'todo') || null;
-  const column = rows.find(item => item.id === itemId && item.type === 'column');
-  return column?.data?.cards?.find(card => card?.id === cardId && card.type === 'todo') || null;
+const findTodo = (rows: any, itemId: any, cardId: any) => {
+  if (cardId === undefined) return rows.find((item: any) => item.id === itemId && item.type === 'todo') || null;
+  const column = rows.find((item: any) => item.id === itemId && item.type === 'column');
+  return column?.data?.cards?.find((card: any) => card?.id === cardId && card.type === 'todo') || null;
 };
 
 /** Clear one fully selected task row and its chips as one undoable operation. */
-export const applyTaskCutOperation = (ctx, operation, boardId, rows, { originalItem }) => {
+export const applyTaskCutOperation = (ctx: any, operation: any, boardId: any, rows: any, { originalItem }: any) => {
   const validationError = validateTaskCutOperation(operation);
   if (validationError) fail(validationError, 400);
   const todo = findTodo(rows, operation.itemId, operation.cardId);
   if (!todo) fail('The to-do list was not found.', 404);
   originalItem(ctx, boardId, operation.itemId, operation.expectedItemRevision);
-  const task = todo.data?.tasks?.find(candidate => candidate?.id === operation.taskId);
+  const task = todo.data?.tasks?.find((candidate: any) => candidate?.id === operation.taskId);
   if (!task) fail('The task was not found.', 404);
   const expected = operation.expectedTask;
   for (const field of ['content', ...(Object.hasOwn(expected, 'completed') ? ['completed'] : []), 'due', 'assigneeIds', 'showAssignments', 'showDueDate']) {
@@ -49,7 +49,7 @@ export const applyTaskCutOperation = (ctx, operation, boardId, rows, { originalI
   ctx.authorizedTaskAssignmentVisibility.set(key, false);
 };
 
-const taskCutSnapshotFor = (ctx, target) => {
+const taskCutSnapshotFor = (ctx: any, target: any) => {
   const sourceAccess = getBoardAccess(ctx.actor, target.sourceBoardId);
   if (!sourceAccess || sourceAccess.ownerId !== ctx.owner || sourceAccess.trashed || sourceAccess.readOnly
       || !['owner', 'editor'].includes(sourceAccess.role)) return null;
@@ -81,7 +81,7 @@ const taskCutSnapshotFor = (ctx, target) => {
       || !Number.isSafeInteger(inverse?.revisions?.[target.sourceBoardId])) return null;
   const sourceTodo = findTodo(inverse.items[target.sourceBoardId], target.sourceContainerId || target.sourceItemId,
     target.sourceContainerId ? target.sourceItemId : undefined);
-  const sourceTask = sourceTodo?.data?.tasks?.find(task => task?.id === target.sourceTaskId);
+  const sourceTask = sourceTodo?.data?.tasks?.find((task: any) => task?.id === target.sourceTaskId);
   const expected = operation.expectedTask;
   if (!sourceTask || !expected || typeof expected !== 'object' || Array.isArray(expected)) return null;
   for (const field of ['content', 'completed', 'due', 'assigneeIds', 'showAssignments', 'showDueDate']) {
@@ -92,15 +92,15 @@ const taskCutSnapshotFor = (ctx, target) => {
 };
 
 /** Restore assignments from a saved task.cut inverse, without client IDs. */
-export const applyTaskCutPasteOperation = (ctx, operation, destinationBoardId, rows) => {
+export const applyTaskCutPasteOperation = (ctx: any, operation: any, destinationBoardId: any, rows: any) => {
   const validationError = validateTaskCutPasteOperation(operation);
   if (validationError) fail(validationError, 400);
   const beforeTaskIndex = getTaskIndex(ctx.before);
-  const accessCache = new Map();
+  const accessCache = new Map<any, any>();
   for (const target of operation.targets) {
     const targetPlacement = findUniqueTodo(rows, target.targetItemId);
     const targetTodo = targetPlacement?.todo;
-    const targetTask = targetTodo?.data?.tasks?.find(task => task?.id === target.targetTaskId);
+    const targetTask = targetTodo?.data?.tasks?.find((task: any) => task?.id === target.targetTaskId);
     const previousTarget = findUniqueTodo(ctx.before.get(destinationBoardId) || [], target.targetItemId)?.todo;
     if (!targetTodo || !targetTask || previousTarget || beforeTaskIndex.has(taskKey(targetTodo.id, targetTask.id))) {
       fail('A cut task paste target is not a new task.', 409);
@@ -110,7 +110,7 @@ export const applyTaskCutPasteOperation = (ctx, operation, destinationBoardId, r
     if (!sourceTask || !same(sourceTask.content, target.expectedContent)
         || sourceTask.completed !== target.expectedCompleted
         || !getTodoTaskShowAssignments(sourceTask) || targetTask.showAssignments === false) continue;
-    const assigned = taskAssignees(sourceTask).filter(userId => {
+    const assigned = taskAssignees(sourceTask).filter((userId: any) => {
       const key = `${destinationBoardId}\u0000${userId}`;
       if (!accessCache.has(key)) accessCache.set(key, getBoardAccess(userId, destinationBoardId));
       const access = accessCache.get(key);
@@ -123,8 +123,8 @@ export const applyTaskCutPasteOperation = (ctx, operation, destinationBoardId, r
   }
 };
 
-const findUniqueTodo = (rows, itemId) => {
-  const matches = [];
+const findUniqueTodo = (rows: any, itemId: any) => {
+  const matches: any[] = [];
   for (const item of rows || []) {
     if (item?.type === 'todo' && item.id === itemId) matches.push({ todo: item, containerId: null });
     if (item?.type === 'column') {
@@ -136,8 +136,8 @@ const findUniqueTodo = (rows, itemId) => {
   return matches.length === 1 ? matches[0] : null;
 };
 
-const getTaskIndex = rowsByBoard => {
-  const index = new Map();
+const getTaskIndex = (rowsByBoard: any) => {
+  const index = new Map<any, any>();
   for (const [boardId, rows] of rowsByBoard) {
     for (const entry of walkBoardItemTree(rows)) {
       if (entry.item.type !== 'todo') continue;
@@ -150,26 +150,26 @@ const getTaskIndex = rowsByBoard => {
 };
 
 /** Return assignees added by direct task.assign operations in the final batch state. */
-export const collectTaskAssignmentNotificationChanges = ctx => {
+export const collectTaskAssignmentNotificationChanges = (ctx: any) => {
   const targets = ctx.taskAssignmentNotificationTargets;
   if (!targets?.size) return [];
   const before = getTaskIndex(ctx.before);
   const next = getTaskIndex(ctx.items);
-  const changes = [];
+  const changes: any[] = [];
   for (const key of targets) {
     const current = next.get(key);
     if (!current) continue;
     const previous = before.get(key);
-    const previousAssignees = new Set(taskAssignees(previous?.task));
-    const assigneeIds = taskAssignees(current.task).filter(userId => !previousAssignees.has(userId));
+    const previousAssignees = new Set<any>(taskAssignees(previous?.task));
+    const assigneeIds = taskAssignees(current.task).filter((userId: any) => !previousAssignees.has(userId));
     if (assigneeIds.length) changes.push({ boardId: current.boardId, itemId: current.item.id,
       taskId: current.task.id, assigneeIds });
   }
   return changes;
 };
 
-const getTaskEntriesById = index => {
-  const entries = new Map();
+const getTaskEntriesById = (index: any) => {
+  const entries = new Map<any, any>();
   for (const entry of index.values()) {
     const taskId = entry.task.id;
     if (!entries.has(taskId)) entries.set(taskId, []);
@@ -178,7 +178,7 @@ const getTaskEntriesById = index => {
   return entries;
 };
 
-const uniqueMovedTaskSource = (entry, key, beforeByTaskId, nextByTaskId) => {
+const uniqueMovedTaskSource = (entry: any, key: any, beforeByTaskId: any, nextByTaskId: any) => {
   const sources = beforeByTaskId.get(entry.task.id) || [];
   const destinations = nextByTaskId.get(entry.task.id) || [];
   if (sources.length !== 1 || destinations.length !== 1) return null;
@@ -186,37 +186,37 @@ const uniqueMovedTaskSource = (entry, key, beforeByTaskId, nextByTaskId) => {
   return taskKey(source.item.id, source.task.id) === key ? null : source;
 };
 
-const restoredAssignees = (ctx, itemId, taskId) => {
-  const findItem = item => {
+const restoredAssignees = (ctx: any, itemId: any, taskId: any) => {
+  const findItem = (item: any) => {
     if (item?.id === itemId && item.type === 'todo') return item;
     if (item?.type === 'column') return (item.data?.cards || []).map(findItem).find(Boolean) || null;
     return null;
   };
   for (const snapshot of ctx.restoredItemSnapshots.values()) {
     const item = findItem(snapshot);
-    const task = item?.data?.tasks?.find(candidate => candidate?.id === taskId);
+    const task = item?.data?.tasks?.find((candidate: any) => candidate?.id === taskId);
     if (task) return taskAssignees(task);
   }
   return undefined;
 };
 
-const trustedCloneTask = (ctx, itemId, taskId) => {
+const trustedCloneTask = (ctx: any, itemId: any, taskId: any) => {
   const snapshot = ctx.trustedCloneSnapshots.get(itemId);
   if (snapshot?.type !== 'todo' || !Array.isArray(snapshot.data?.tasks)) return null;
-  return snapshot.data.tasks.find(task => task?.id === taskId) || null;
+  return snapshot.data.tasks.find((task: any) => task?.id === taskId) || null;
 };
 
 /** Replace assignees on one task row, after checking current board access. */
-export const applyTaskAssignmentOperation = (ctx, operation, boardId, rows, { originalItem }) => {
+export const applyTaskAssignmentOperation = (ctx: any, operation: any, boardId: any, rows: any, { originalItem }: any) => {
   const validationError = validateTaskAssignmentOperation(operation);
   if (validationError) fail(validationError, 400);
   const todo = findTodo(rows, operation.itemId, operation.cardId);
   if (!todo) fail('The to-do list was not found.', 404);
   originalItem(ctx, boardId, operation.itemId, operation.expectedItemRevision);
-  const task = todo.data?.tasks?.find(candidate => candidate?.id === operation.taskId);
+  const task = todo.data?.tasks?.find((candidate: any) => candidate?.id === operation.taskId);
   if (!task) fail('The task was not found.', 404);
 
-  ctx.taskAssignmentNotificationTargets ||= new Set();
+  ctx.taskAssignmentNotificationTargets ||= new Set<any>();
   ctx.taskAssignmentNotificationTargets.add(taskKey(todo.id, task.id));
 
   if (operation.showAssignments === undefined && task.showAssignments === false && operation.assigneeIds.length) {
@@ -241,17 +241,17 @@ export const applyTaskAssignmentOperation = (ctx, operation, boardId, rows, { or
 };
 
 /** Copy task assignments through a server-checked source-to-target mapping. */
-export const applyTaskAssignmentCloneOperation = (ctx, operation, destinationBoardId, rows) => {
+export const applyTaskAssignmentCloneOperation = (ctx: any, operation: any, destinationBoardId: any, rows: any) => {
   const validationError = validateTaskAssignmentCloneOperation(operation);
   if (validationError) fail(validationError, 400);
   const beforeTaskIndex = getTaskIndex(ctx.before);
-  const accessCache = new Map();
+  const accessCache = new Map<any, any>();
   for (const target of operation.targets) {
     // A row-copy target is still required to be a new task even when its
     // source has gone stale and assignment restoration will be skipped.
     const targetPlacement = findUniqueTodo(rows, target.targetItemId);
     const targetTodo = targetPlacement?.todo;
-    const targetTask = targetTodo?.data?.tasks?.find(task => task?.id === target.targetTaskId);
+    const targetTask = targetTodo?.data?.tasks?.find((task: any) => task?.id === target.targetTaskId);
     const previousTarget = findUniqueTodo(ctx.before.get(destinationBoardId) || [], target.targetItemId)?.todo;
     if (!targetTodo || !targetTask || previousTarget || beforeTaskIndex.has(taskKey(targetTodo.id, targetTask.id))) {
       fail('A copied task target is not a new task.', 409);
@@ -274,7 +274,7 @@ export const applyTaskAssignmentCloneOperation = (ctx, operation, destinationBoa
       fail('The copied task source moved before its assignments could be saved.', 409);
     }
     const sourceTodo = sourcePlacement?.todo;
-    const sourceTask = sourceTodo?.data?.tasks?.find(task => task?.id === target.sourceTaskId);
+    const sourceTask = sourceTodo?.data?.tasks?.find((task: any) => task?.id === target.sourceTaskId);
     if (sourceAssignmentAuthorization && !same(sourceAssignmentAuthorization, target.expectedAssigneeIds)) {
       if (target.fallbackOnStale === true) continue;
       fail('A copied task assignment does not match its authorized source operation.', 409);
@@ -298,7 +298,7 @@ export const applyTaskAssignmentCloneOperation = (ctx, operation, destinationBoa
     const shouldShowAssignments = getTodoTaskShowAssignments(sourceTask);
     const keepAssignments = shouldShowAssignments && targetTask.showAssignments !== false;
     const assigned = keepAssignments
-      ? taskAssignees(sourceTask).filter(userId => {
+      ? taskAssignees(sourceTask).filter((userId: any) => {
         const accessKey = `${destinationBoardId}\u0000${userId}`;
         if (!accessCache.has(accessKey)) accessCache.set(accessKey, getBoardAccess(userId, destinationBoardId));
         const access = accessCache.get(accessKey);
@@ -315,13 +315,13 @@ export const applyTaskAssignmentCloneOperation = (ctx, operation, destinationBoa
 };
 
 /** Guard task assignment metadata from generic item patches and copies. */
-export const validateTaskAssignmentIntegrity = ctx => {
+export const validateTaskAssignmentIntegrity = (ctx: any) => {
   if (ctx.restore) return null;
   const before = getTaskIndex(ctx.before);
   const next = getTaskIndex(ctx.items);
   const beforeByTaskId = getTaskEntriesById(before);
   const nextByTaskId = getTaskEntriesById(next);
-  const accessCache = new Map();
+  const accessCache = new Map<any, any>();
 
   for (const [key, assigned] of ctx.authorizedTaskAssignments) {
     const actual = next.get(key);

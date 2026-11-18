@@ -24,26 +24,26 @@ import useOwnerPreviewFeedback from './OwnerPreviewFeedback';
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const BOARD_ID = /^[0-9A-Za-z_-]{1,128}$/;
-const EMPTY_SET = new Set();
+const EMPTY_SET = new Set<any>();
 const errorText = 'This public board is unavailable. Its link may be invalid or disabled.';
 const PASSWORD_REQUIRED = 'PUBLIC_LINK_PASSWORD_REQUIRED';
 const PASSWORD_INCORRECT = 'PUBLIC_LINK_PASSWORD_INCORRECT';
 const PdfCanvasPreview = lazy(() => import('../files/PdfCanvasPreview'));
-const findFileItem = (items, itemId) => {
+const findFileItem = (items: any, itemId: any) => {
   for (const item of Array.isArray(items) ? items : []) {
     if (item?.id === itemId && item.type === 'file') return item;
     if (item?.type === 'column') {
       const directNested = (Array.isArray(item.data?.cards) ? item.data.cards : [])
-        .find(card => card?.id === itemId && card.type === 'file');
+        .find((card: any) => card?.id === itemId && card.type === 'file');
       if (directNested) return { ...directNested, columnId: item.id };
-      const nested = findFileItem(item.data?.cards, itemId);
+      const nested: any = findFileItem(item.data?.cards, itemId);
       if (nested) return nested;
     }
   }
   return null;
 };
 
-function routeInfo(pathname, mode) {
+function routeInfo(pathname: any, mode: any) {
   const detailMatch = mode === 'public' ? pathname.match(/^\/publish\/([^/]+)\/e\/([^/]+)\/([^/]+)\/?$/) : null;
   if (detailMatch) {
     if (!TOKEN.test(detailMatch[1]) || !BOARD_ID.test(detailMatch[2]) || !BOARD_ID.test(detailMatch[3])) return null;
@@ -58,18 +58,18 @@ function routeInfo(pathname, mode) {
     : { mode, token: match[1], boardId: match[2] || null, path: pathname.replace(/\/$/, '') };
 }
 
-const boardPath = (route, boardId = null) => route.mode === 'preview'
+const boardPath = (route: any, boardId: any = null) => route.mode === 'preview'
   ? `/publish-preview/${encodeURIComponent(route.rootId)}${boardId && boardId !== route.rootId ? `/${encodeURIComponent(boardId)}` : ''}`
   : `/publish/${encodeURIComponent(route.token)}${boardId ? `/${encodeURIComponent(boardId)}` : ''}`;
-const fileDetailPath = (route, boardId, itemId) => `/publish/${encodeURIComponent(route.token)}/e/${encodeURIComponent(boardId)}/${encodeURIComponent(itemId)}`;
-const requestJson = async (path, signal) => {
+const fileDetailPath = (route: any, boardId: any, itemId: any) => `/publish/${encodeURIComponent(route.token)}/e/${encodeURIComponent(boardId)}/${encodeURIComponent(itemId)}`;
+const requestJson = async (path: any, signal: any) => {
   const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', signal, headers: { Accept: 'application/json' } });
-  const data = await response.json().catch(() => null);
+  const data = await response.json().catch((): any => null);
   if (!response.ok) throw Object.assign(new Error(data?.error || 'unavailable'), { status: response.status, code: data?.code });
   return data;
 };
 
-const fetchRoutePayload = async (route, signal) => {
+const fetchRoutePayload = async (route: any, signal?: any) => {
   const root = await requestJson(route.mode === 'preview'
     ? `/api/boards/${encodeURIComponent(route.rootId)}/publish-preview`
     : `/api/public/${encodeURIComponent(route.token)}`, signal);
@@ -83,7 +83,7 @@ const fetchRoutePayload = async (route, signal) => {
   return { root, payload };
 };
 
-const requestPublicUnlock = async (token, password, signal) => {
+const requestPublicUnlock = async (token: any, password: any, signal: any) => {
   const response = await fetch(`/api/public/${encodeURIComponent(token)}/unlock`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -92,14 +92,14 @@ const requestPublicUnlock = async (token, password, signal) => {
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ password })
   });
-  const data = await response.json().catch(() => null);
+  const data = await response.json().catch((): any => null);
   if (!response.ok) throw Object.assign(new Error(data?.error || 'Could not unlock this board.'), { status: response.status, code: data?.code });
   return data;
 };
 
-function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired, returnFocusRef, canNavigateImage = false, onNavigateImage = undefined, showDownloadLinks = true }) {
-  const [preview, setPreview] = useState(null);
-  const closeRef = useRef(null);
+function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired, returnFocusRef, canNavigateImage = false, onNavigateImage = undefined, showDownloadLinks = true }: any) {
+  const [preview, setPreview] = useState<any>(null);
+  const closeRef = useRef<any>(null);
   const { dialogRef, toolbarRef, zoomed, onZoomChange } = useImageViewerChrome();
   const isRaster = isRasterImageMime(attachment?.mimeType);
   const isPdf = isPdfAttachment(attachment);
@@ -111,7 +111,7 @@ function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired,
     const path = `${route.mode === 'preview' ? `/api/boards/${encodeURIComponent(route.rootId)}/publish-preview/files` : `/api/public/${encodeURIComponent(route.token)}/files`}/${encodeURIComponent(item.id)}/preview`;
     fetch(path, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal, headers: { Accept: 'application/json' } })
       .then(async response => {
-        const data = await response.json().catch(() => null);
+        const data = await response.json().catch((): any => null);
         if (!response.ok) throw Object.assign(new Error(data?.error || 'This file is unavailable.'), { status: response.status, code: data?.code });
         if (!controller.signal.aborted) setPreview(data);
       })
@@ -126,14 +126,14 @@ function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired,
     return () => controller.abort();
   }, [item?.id, item?.type, isRaster, isPdf, onPasswordRequired, route]);
   useEffect(() => () => { returnFocusRef?.current?.focus?.({ preventScroll: true }); }, [returnFocusRef]);
-  const onKeyDown = event => {
+  const onKeyDown = (event: any) => {
     event.stopPropagation();
     if (imageNavigationKey(event, canNavigateImage, onNavigateImage)) return;
     if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
     if (event.key === 'Tab' && zoomed) { event.preventDefault(); return; }
     if (event.key !== 'Tab') return;
     const controls = [...(dialogRef.current?.querySelectorAll('a[href], button:not(:disabled)') || [])]
-      .filter(element => element instanceof HTMLElement);
+      .filter((element): boolean => element instanceof HTMLElement);
     if (!controls.length) return;
     const first = controls[0];
     const last = controls.at(-1);
@@ -175,26 +175,26 @@ function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired,
   </div>;
 }
 
-function PublicBoardViewerContent({ mode = 'public', authState = false }) {
+function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
-  const route = useMemo(() => routeInfo(pathname, mode), [pathname, mode]);
+  const route: any = useMemo(() => routeInfo(pathname, mode), [pathname, mode]);
   const currentRouteRef = useRef(route);
-  const [result, setResult] = useState(null);
-  const [previewItem, setPreviewItem] = useState(null);
+  const [result, setResult] = useState<any>(null);
+  const [previewItem, setPreviewItem] = useState<any>(null);
   const [selectedFileId, setSelectedFileId] = useState(null);
-  const selectedIdSet = useMemo(() => selectedFileId ? new Set([selectedFileId]) : EMPTY_SET, [selectedFileId]);
-  const [nestedSelection, setNestedSelection] = useState(null);
+  const selectedIdSet = useMemo(() => selectedFileId ? new Set<any>([selectedFileId]) : EMPTY_SET, [selectedFileId]);
+  const [nestedSelection, setNestedSelection] = useState<any>(null);
   const [unlockBusy, setUnlockBusy] = useState(false);
   const [unlockMessage, setUnlockMessage] = useState('');
-  const unlockControllerRef = useRef(null);
-  const ownerPreviewFlushRef = useRef(null);
+  const unlockControllerRef = useRef<any>(null);
+  const ownerPreviewFlushRef = useRef<any>(null);
   const pendingDetailFocusId = useRef(null);
   const [unsortedOpenPath, setUnsortedOpenPath] = useState(null);
   const previewReturnFocus = useRef(null);
-  const [dragging, setDragging] = useState(null);
+  const [dragging, setDragging] = useState<any>(null);
   const { boardRef, transform, setTransform, fitContent } = useCanvasViewport();
   const { theme } = useTheme('system');
-  const loadedPath = result?.path === route?.path && result?.mode === route?.mode ? result : null;
+  const loadedPath: any = result?.path === route?.path && result?.mode === route?.mode ? result : null;
   const payload = loadedPath?.payload || null;
   const detailItem = route?.detailItemId && payload?.boardId === route.boardId
     ? findFileItem(payload.items, route.detailItemId)
@@ -212,7 +212,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
     token: route?.token,
     rootId,
     basePath,
-    boardIds: new Set([rootId, payload.boardId, ...(payload.breadcrumbs || []).map(board => board.id), ...(payload.publicBoardIds || []), ...Object.keys(payload.childRevisions || {}), ...Object.keys(payload.childCounts || {})])
+    boardIds: new Set<any>([rootId, payload.boardId, ...(payload.breadcrumbs || []).map((board: any) => board.id), ...(payload.publicBoardIds || []), ...Object.keys(payload.childRevisions || {}), ...Object.keys(payload.childCounts || {})])
   }) : null, [payload, rootId, route, basePath]);
   const gridSize = 24;
   const previewActorId = route?.mode === 'preview' && authState && authState !== false
@@ -276,15 +276,15 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
 
   useEffect(() => {
     const prior = document.querySelector('meta[name="referrer"]');
-    /** @type {HTMLMetaElement | null} */
-    const metaPrior = prior instanceof HTMLMetaElement ? prior : null;
+    
+    const metaPrior: HTMLMetaElement | null = prior instanceof HTMLMetaElement ? prior : null;
     const oldValue = metaPrior?.content;
     const meta = metaPrior || document.createElement('meta');
     meta.name = 'referrer';
     meta.content = 'no-referrer';
     if (!metaPrior) document.head.appendChild(meta);
     return () => {
-      if (metaPrior) metaPrior.content = oldValue;
+      if (metaPrior) metaPrior.content = oldValue!;
       else meta.remove();
     };
   }, []);
@@ -299,7 +299,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
         const { root, payload } = await fetchRoutePayload(route, controller.signal);
         if (controller.signal.aborted) return;
         setResult({ path: route.path, mode: route.mode, root, payload });
-      } catch (error) {
+      } catch (error: any) {
         if (controller.signal.aborted) return;
         if (route.mode === 'public' && error.code === PASSWORD_REQUIRED) {
           setResult({ path: route.path, mode: route.mode, locked: true });
@@ -316,7 +316,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
     };
   }, [route]);
 
-  const unlockPublicBoard = useCallback(async password => {
+  const unlockPublicBoard = useCallback(async (password: any) => {
     if (!route || route.mode !== 'public' || unlockControllerRef.current) return;
     const attemptRoute = route;
     const controller = new AbortController();
@@ -329,7 +329,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
       const { root, payload } = await fetchRoutePayload(attemptRoute, controller.signal);
       if (controller.signal.aborted || currentRouteRef.current?.path !== attemptRoute.path) return;
       setResult({ path: attemptRoute.path, mode: attemptRoute.mode, root, payload });
-    } catch (error) {
+    } catch (error: any) {
       if (controller.signal.aborted || currentRouteRef.current?.path !== attemptRoute.path) return;
       if (error.status === 404) {
         setResult({ path: attemptRoute.path, mode: attemptRoute.mode, status: 404, error: true });
@@ -341,7 +341,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
           if (controller.signal.aborted || currentRouteRef.current?.path !== attemptRoute.path) return;
           setResult({ path: attemptRoute.path, mode: attemptRoute.mode, root, payload });
           return;
-        } catch (retryError) {
+        } catch (retryError: any) {
           if (controller.signal.aborted || currentRouteRef.current?.path !== attemptRoute.path) return;
           if (retryError.status === 404) {
             setResult({ path: attemptRoute.path, mode: attemptRoute.mode, status: 404, error: true });
@@ -377,7 +377,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
   }, [route?.mode, route?.token, route?.rootId, route?.boardId, setTransform]);
 
   useEffect(() => {
-    const onKeyDown = event => {
+    const onKeyDown = (event: any) => {
       if (event.key.toLowerCase() !== 'z' || event.altKey || event.ctrlKey || event.metaKey
           || event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       event.preventDefault();
@@ -387,10 +387,10 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [fitContent, items]);
 
-  const navigate = useCallback(boardId => {
+  const navigate = useCallback((boardId: any) => {
     if (!route || !payload) return;
     const inScope = boardId === loadedPath.root?.boardId || boardId === route.rootId
-      || payload.breadcrumbs?.some(board => board.id === boardId)
+      || payload.breadcrumbs?.some((board: any) => board.id === boardId)
       || payload.publicBoardIds?.includes(boardId)
       || Object.hasOwn(payload.childRevisions || {}, boardId)
       || Object.hasOwn(payload.childCounts || {}, boardId);
@@ -417,7 +417,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
     setUnlockMessage('');
   };
 
-  const openFileDetail = (item, event) => {
+  const openFileDetail = (item: any, event: any) => {
     if (route?.mode !== 'public' || item?.type !== 'file' || !payload) return;
     event?.preventDefault?.();
     event?.stopPropagation?.();
@@ -434,7 +434,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
     if (!route?.detailItemId) return;
     pendingDetailFocusId.current = route.detailItemId;
     const marker = window.history.state?.milaboardPublicFileDetail;
-    const source = typeof marker?.sourcePath === 'string' ? routeInfo(marker.sourcePath, 'public') : null;
+    const source: any = typeof marker?.sourcePath === 'string' ? routeInfo(marker.sourcePath, 'public') : null;
     if (marker?.detailPath === route.path && source?.token === route.token && !source.detailItemId) {
       if (marker.openedFromBoard === true && Number.isSafeInteger(marker.detailDepth) && marker.detailDepth >= 0) {
         window.history.go(-(marker.detailDepth + 1));
@@ -456,16 +456,16 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
     setPathname(nextPath);
   };
 
-  const onReferenceGesture = useCallback((item, event, gesture) => {
+  const onReferenceGesture = useCallback((item: any, event: any, gesture: any) => {
     if (gesture !== 'doubleClick') return true;
     const childId = item.type === 'board' ? item.id : item.data?.targetBoardId;
-    if (!childId || (!payload?.publicBoardIds?.includes(childId) && !Object.hasOwn(payload?.childRevisions || {}, childId) && !Object.hasOwn(payload?.childCounts || {}, childId) && !payload?.breadcrumbs?.some(board => board.id === childId))) return true;
+    if (!childId || (!payload?.publicBoardIds?.includes(childId) && !Object.hasOwn(payload?.childRevisions || {}, childId) && !Object.hasOwn(payload?.childCounts || {}, childId) && !payload?.breadcrumbs?.some((board: any) => board.id === childId))) return true;
     event?.stopPropagation?.();
     navigate(childId);
     return true;
   }, [navigate, payload]);
 
-  const onWheel = event => {
+  const onWheel = (event: any) => {
     event.preventDefault();
     const rect = boardRef.current?.getBoundingClientRect();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect?.height || 800 : 1;
@@ -473,26 +473,26 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
       const pointX = event.clientX - (rect?.left || 0);
       const pointY = event.clientY - (rect?.top || 0);
       const factor = Math.exp(-event.deltaY * unit * 0.002);
-      setTransform(current => {
+      setTransform((current: any) => {
         const scale = Math.max(0.1, Math.min(4, current.scale * factor));
         const ratio = scale / current.scale;
         return { scale, x: pointX - (pointX - current.x) * ratio, y: pointY - (pointY - current.y) * ratio };
       });
-    } else setTransform(current => ({ ...current, x: current.x - event.deltaX * unit, y: current.y - event.deltaY * unit }));
+    } else setTransform((current: any) => ({ ...current, x: current.x - event.deltaX * unit, y: current.y - event.deltaY * unit }));
   };
-  const onPointerDown = event => {
+  const onPointerDown = (event: any) => {
     if (event.button !== 0 || event.target.closest('a, button, input, textarea, [contenteditable="true"], [data-board-item-id]')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging({ id: event.pointerId, x: event.clientX, y: event.clientY });
   };
-  const onPointerMove = event => {
+  const onPointerMove = (event: any) => {
     if (!dragging || dragging.id !== event.pointerId) return;
     const dx = event.clientX - dragging.x;
     const dy = event.clientY - dragging.y;
     setDragging({ ...dragging, x: event.clientX, y: event.clientY });
-    setTransform(current => ({ ...current, x: current.x + dx, y: current.y + dy }));
+    setTransform((current: any) => ({ ...current, x: current.x + dx, y: current.y + dy }));
   };
-  const onPointerUp = event => { if (dragging?.id === event.pointerId) setDragging(null); };
+  const onPointerUp = (event: any) => { if (dragging?.id === event.pointerId) setDragging(null); };
 
   if (!route || loadedPath?.error) return <main className="relative flex min-h-screen items-center justify-center bg-zinc-950 px-6 text-center text-white"><div className="space-y-3"><h1 className="text-xl font-semibold">{mode === 'preview' ? 'Preview unavailable' : 'Public board unavailable'}</h1><p className="max-w-md text-sm text-zinc-300">{mode === 'preview' ? 'This board preview is unavailable.' : errorText}</p>{mode === 'preview' && loadedPath?.status === 401 && <a href="/login" className="inline-block underline">Sign in</a>}</div>{mode === 'preview' && ownerPreviewFeedback.recoveryToolbar}</main>;
   if (loadedPath?.locked && route.mode === 'public') return <PublicPasswordPrompt
@@ -509,7 +509,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
   const childCounts = payload.childCounts || {};
   const activePreviewItem = route?.detailItemId ? detailItem : previewItem?.path === route?.path ? previewItem.item : null;
   const canNavigateImage = Boolean(activePreviewItem && getAdjacentImage(previewImages, activePreviewItem.id, 1));
-  const navigateImage = direction => {
+  const navigateImage = (direction: any) => {
     if (!activePreviewItem) return;
     const target = getAdjacentImage(previewImages, activePreviewItem.id, direction);
     if (!target) return;
@@ -517,7 +517,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
       const detailPath = fileDetailPath(route, payload.boardId, target.id);
       const sourcePath = boardPath(route, payload.boardId === rootId ? null : payload.boardId);
       const marker = window.history.state?.milaboardPublicFileDetail;
-      const markerSource = typeof marker?.sourcePath === 'string' ? routeInfo(marker.sourcePath, 'public') : null;
+      const markerSource: any = typeof marker?.sourcePath === 'string' ? routeInfo(marker.sourcePath, 'public') : null;
       const markerIsCurrent = marker?.detailPath === route.path && markerSource?.token === route.token && !markerSource.detailItemId;
       const detailDepth = markerIsCurrent && Number.isSafeInteger(marker.detailDepth) ? marker.detailDepth + 1 : 0;
       const openedFromBoard = markerIsCurrent ? marker.openedFromBoard === true : false;
@@ -528,7 +528,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
     }
     setPreviewItem({ item: target, attachment: attachments[target.data.attachmentId] || null, path: route.path });
   };
-  const openPreview = (item, event) => {
+  const openPreview = (item: any, event: any) => {
     if (item?.type !== 'file' && item?.type !== 'document') return;
     if (route.mode === 'public' && item.type === 'file') {
       if (event?.type === 'click') {
@@ -543,7 +543,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
     previewReturnFocus.current = event?.currentTarget || document.activeElement;
     setPreviewItem({ item, attachment: attachments[item.data?.attachmentId] || null, path: route.path });
   };
-  const selectFileItem = (_event, item) => {
+  const selectFileItem = (_event: any, item: any) => {
     if (item?.type === 'file') {
       setSelectedFileId(item.id);
       setNestedSelection(item.columnId ? { columnId: item.columnId, cardId: item.id } : null);
@@ -555,18 +555,18 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
   const filePath = route.mode === 'preview'
     ? `/api/boards/${encodeURIComponent(route.rootId)}/publish-preview/files`
     : `/api/public/${encodeURIComponent(route.token)}/files`;
-  const getFileDownloadUrl = item => `${filePath}/${encodeURIComponent(item.id)}`;
+  const getFileDownloadUrl = (item: any) => `${filePath}/${encodeURIComponent(item.id)}`;
 
   // The board remains read-only. Owner Preview receives separate Comment and
   // Draw creation controls plus a reply control for existing Comment threads.
   const boardBackground = resolveBoardBackground(payload.background, { gridStyle: 'dots', color: 'var(--mila-board-bg)' });
-  const boardCanvasProps = /** @type {any} */ ({
+  const boardCanvasProps = ({
     boardRef, transform, items, itemPresentationScope: `${route.mode}:${route.token || route.rootId}:${payload.boardId}`,
     gridSize, gridStyle: boardBackground.gridStyle, boardBackgroundColor: boardBackground.color, cursorMode: 'pointer', selectedIdSet,
     ownerPreviewReply: ownerPreviewFeedback.replyActions,
     ownerPreviewEdit: ownerPreviewFeedback.editActions,
     ownerPreviewReaction: ownerPreviewFeedback.reactionActions,
-    editingItemId: null, draggedIds: EMPTY_SET, drawingMode: null, adapt: value => value, theme,
+    editingItemId: null, draggedIds: EMPTY_SET, drawingMode: null, adapt: (value: any) => value, theme,
     ownerPreviewDrawing: ownerPreviewFeedback.drawActive,
     previewDrawingVisible: ownerPreviewFeedback.canWrite,
     previewDrawingStrokes: ownerPreviewFeedback.drawStrokes,
@@ -580,14 +580,14 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }) {
     publicFileDetailNavigation: route.mode === 'public', onItemPointerDown: selectFileItem, nestedSelection, setNestedSelection,
     onOpenFilePreview: openPreview, onBoardReferenceGesture: onReferenceGesture, readOnly: true,
     onWheel, onPointerDown, onPointerMove, onPointerUp, onPointerLeave: onPointerUp
-  });
-  const unsortedPanelProps = /** @type {any} */ ({
+  } as any);
+  const unsortedPanelProps = ({
     interfaceScale: 1, isOpen: isUnsortedOpen, onOpen: () => setUnsortedOpenPath(route.path), onClose: () => setUnsortedOpenPath(null),
     items: unsortedItems, selectedItemIds: selectedFileId ? [selectedFileId] : [], canSelectItems: route.mode === 'public', onItemPointerDown: selectFileItem, readOnly: true, childCounts,
-    openBoard: boardId => navigate(boardId), onBoardReferenceGesture: onReferenceGesture, theme,
+    openBoard: (boardId: any) => navigate(boardId), onBoardReferenceGesture: onReferenceGesture, theme,
     attachments, attachmentBasePath: filePath, getFileDownloadUrl, showDownloadLinks, publicFileDetailNavigation: route.mode === 'public', onOpenFilePreview: openPreview,
     itemPresentationScope: `${route.mode}:${route.token || route.rootId}:${payload.boardId}`, boardRef, transform
-  });
+  } as any);
   const currentTitle = payload.breadcrumbs?.at(-1)?.title || 'Shared board';
   const parentBoard = payload.breadcrumbs?.at(-2);
   return <NoteEditingProvider><BoardLinkPresentationContext.Provider value={publicPresentation}><FileCardActionsContext.Provider value={{ onPasswordRequired }}><main className="relative flex h-screen min-h-[480px] flex-col" style={{ backgroundColor: 'var(--mila-board-bg)', color: 'var(--mila-note-text)' }} data-public-board-viewer="true">
@@ -617,6 +617,6 @@ function OwnerPreviewViewer() {
   return <PublicBoardViewerContent mode="preview" authState={authState} />;
 }
 
-export default function PublicBoardViewer({ mode = 'public' }) {
+export default function PublicBoardViewer({ mode = 'public' }: any) {
   return mode === 'preview' ? <OwnerPreviewViewer /> : <PublicBoardViewerContent mode="public" />;
 }

@@ -6,12 +6,12 @@ import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKe
 import { usePopupPosition } from '../hooks/usePopupPosition';
 
 /** A side menu stays outside the parent's scroll area and flips at screen edges. */
-export default function ContextMenuDisclosure({ children, label, id, className = '' }) {
+export default function ContextMenuDisclosure({ children, label, id, className = '' }: any) {
   const generatedId = useId();
   const menuId = id || generatedId;
-  const triggerRef = useRef(null);
-  const popupRef = useRef(null);
-  const closeTimer = useRef(null);
+  const triggerRef = useRef<any>(null);
+  const popupRef = useRef<any>(null);
+  const closeTimer = useRef<any>(null);
   const focusOnOpen = useRef(false);
   const [open, setOpen] = useState(false);
   usePopupPosition({ open, popupRef, anchorRef: triggerRef, gap: 6, topOffset: -6 });
@@ -32,7 +32,7 @@ export default function ContextMenuDisclosure({ children, label, id, className =
     setOpen(true);
     if (open && focus) focusFirstMenuControl(popupRef.current);
   };
-  const onBlur = event => {
+  const onBlur = (event: any) => {
     if (triggerRef.current?.contains(event.relatedTarget) || popupRef.current?.contains(event.relatedTarget)) return;
     close();
   };
@@ -57,8 +57,8 @@ export default function ContextMenuDisclosure({ children, label, id, className =
         onPointerEnter={() => openMenu()}
         onPointerLeave={scheduleClose}
         onBlur={onBlur}
-        onClick={event => openMenu(event.detail === 0)}
-        onKeyDown={event => {
+        onClick={(event: any) => openMenu(event.detail === 0)}
+        onKeyDown={(event: any) => {
           if (event.key !== 'ArrowRight') return;
           event.preventDefault();
           event.stopPropagation();

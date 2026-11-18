@@ -5,7 +5,7 @@ import { getSafeAuthReturnTo } from '../lib/authNavigation';
 
 const inputClass = 'w-full h-10 px-3 bg-white border border-[#c8cdd2] rounded-[3px] text-[#343c45] text-sm outline-none transition focus:border-[#8d969f] focus:ring-1 focus:ring-[#8d969f]/20';
 
-export default function ForgotPasswordPage({ passwordResetEnabled = false }) {
+export default function ForgotPasswordPage({ passwordResetEnabled = false }: any) {
   const returnTo = getSafeAuthReturnTo(new URLSearchParams(window.location.search).get('returnTo'));
   const loginHref = returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login';
   const [email, setEmail] = useState('');
@@ -13,7 +13,7 @@ export default function ForgotPasswordPage({ passwordResetEnabled = false }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async event => {
+  const handleSubmit = async (event: any) => {
     event.preventDefault();
     setError('');
     setLoading(true);

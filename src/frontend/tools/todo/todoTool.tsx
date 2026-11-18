@@ -19,7 +19,7 @@ export class TodoTool extends BoardTool {
     };
   }
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     return <TodoCard item={item} ctx={ctx} />;
   }
 }

@@ -6,18 +6,18 @@ browser APIs, Bun, HTTP, or SQLite.
 
 ## Code boundaries
 
-- `src/backend/server.js` connects HTTP routes to backend services.
-- `src/backend/auth/session.service.js` owns session hashing, creation, lookup,
+- `src/backend/server.ts` connects HTTP routes to backend services.
+- `src/backend/auth/session.service.ts` owns session hashing, creation, lookup,
  expiry, and the active-session predicate used by HTTP and realtime.
 - Backend services apply account, board, trash, sharing, and operation rules.
  Repositories own database queries.
-- `src/frontend/App.jsx` owns the public authentication shell and routes.
+- `src/frontend/App.tsx` owns the public authentication shell and routes.
 - `AuthenticatedWorkspace` loads board state, workspace providers, and hooks
  after sign-in. Its actor key is the stable `homeBoardId`.
-- `src/frontend/hooks/useOperationCoordinator.js` owns board saves, revisions,
+- `src/frontend/hooks/useOperationCoordinator.ts` owns board saves, revisions,
  retry, undo, and browser recovery state.
 - `src/shared/domain` contains item, settings, validation, and board rules.
-- `src/shared/config/ports.js` contains the development port defaults used by
+- `src/shared/config/ports.ts` contains the development port defaults used by
  Bun and Vite.
 
 ## Authentication shell and workspace loading
@@ -29,7 +29,7 @@ import failures use a shared explicit reload fallback. This keeps workspace
 and note-editor code out of the signed-out page. Public bundle measurements do
 not describe the total signed-in bundle.
 
-Rich notes use one shared ProseMirror JSON model. `src/shared/domain/noteContent.js`
+Rich notes use one shared ProseMirror JSON model. `src/shared/domain/noteContent.ts`
 owns note creation, plaintext extraction, strict node and mark validation, safe
 links, and the named color palettes. New writes store `data.content` only.
 `data.text` is accepted at import and write boundaries and is converted to a
@@ -39,7 +39,7 @@ CSS is stored in note documents. The editor extensions, toolbar, and read-only
 renderer live under `src/frontend/features/notes`.
 
 To-do tasks use one shared rich-text model in
-`src/shared/domain/todoContent.js`. Each task stores `{id, content, completed,
+`src/shared/domain/todoContent.ts`. Each task stores `{id, content, completed,
 depth}`, with optional `due`, `assigneeIds`, `showAssignments`, and
 `showDueDate`. Missing `showAssignments` means visible when assignees exist and
 hidden when none exist. Missing `showDueDate` means visible when a due value
@@ -95,7 +95,7 @@ through the coordinator. Arrow cleanup uses section-aware rules. Same-board
 section moves and cross-board cuts are single undoable operations.
 
 Paste Styles uses a separate `style` snapshot in the existing clipboard
-packet. `src/shared/domain/itemStyle.js` validates and maps only note and
+packet. `src/shared/domain/itemStyle.ts` validates and maps only note and
 to-do colors. Note-to-note copies background and accent; note-to-to-do uses
 the note background when it is a hex color, otherwise its accent. To-do-to-note
 sets the background only when the source has a color. To-do-to-to-do copies
@@ -203,7 +203,7 @@ accepted, an eligible marker is materialized as a position-only follow-up
 before newer edits are saved.
 
 HTTP board-operation writes use the shared protocol version in
-`src/shared/config/boardProtocol.js`. `/api/config` advertises the version.
+`src/shared/config/boardProtocol.ts`. `/api/config` advertises the version.
 Authenticated owner and shared operation posts must send the exact version
 header; a mismatch returns `426` before the server reads the JSON body or
 applies a write. Internal service calls are trusted and do not use this HTTP
@@ -286,7 +286,7 @@ step with projection inserts, updates, and deletes. Accepted board operations
 refresh the affected board's documents in the operation transaction. Startup
 rebuilds the projection when its stored projection version changes.
 
-`src/backend/search/search.service.js` checks the caller's current board
+`src/backend/search/search.service.ts` checks the caller's current board
 access before it returns results. It returns board metadata and up to five
 short snippets per board, not full board payloads. The frontend adds a local,
 actor-scoped overlay for unsaved items on the active board. The overlay is not
@@ -324,8 +324,8 @@ schema 7 databases use the sequential stopped-service procedure in
 [`profile-photos-upgrade.md`](profile-photos-upgrade.md); schema 8 uses the
 latter three in order, schema 9 uses Quick Notes and profile photos, and
 schema 10 uses only profile photos. The schema and startup checks
-are in `src/backend/database/schema.js` and
-`src/backend/database/connection.js`.
+are in `src/backend/database/schema.ts` and
+`src/backend/database/connection.ts`.
 
 The `entity_ids` table reserves canonical board and item IDs globally across
 accounts. Each ID is reserved under its owner and is not reused during that
@@ -334,8 +334,8 @@ route access.
 
 File bytes are stored under the private path in
 `MILABOARD_FILE_STORAGE_PATH`, outside `dist`. The default is a `files`
-directory beside the database. `src/backend/files/file-storage.js` streams and
-stores bytes under opaque names. `src/backend/files/attachment.service.js`
+directory beside the database. `src/backend/files/file-storage.ts` streams and
+stores bytes under opaque names. `src/backend/files/attachment.service.ts`
 checks upload quota, current board references, and owner access. SQLite stores
 the immutable file metadata and the live board-reference projection. Board
 operations update that projection in their transaction. They do not store file
@@ -363,7 +363,7 @@ path.
 ## Development ports
 
 `PORT` sets the Bun backend port. `MILABOARD_FRONTEND_PORT` sets the Vite port.
-Both use `src/shared/config/ports.js`. Vite proxies API and WebSocket requests
+Both use `src/shared/config/ports.ts`. Vite proxies API and WebSocket requests
 to the backend.
 
 ### Board references and navigation

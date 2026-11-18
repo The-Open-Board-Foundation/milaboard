@@ -17,10 +17,10 @@ export class ArrowTool extends BoardTool {
   }
 
   getInitialData() {
-    return { startId: null, startPoint: null, endId: null, endPoint: null, cpOffset: { x: 0, y: 0 } };
+    return { startId: null as any, startPoint: null as any, endId: null as any, endPoint: null as any, cpOffset: { x: 0, y: 0 } };
   }
 
-  render(item, ctx) {
+  render(item: any, ctx: any) {
     const { itemById, getItemDimensions = getSavedItemDimensions, isSelected, isEditing, setEditing, updateItemData, interfaceScale = 1, transform, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, readOnly } = ctx;
     const locked = item.data?.locked === true;
     const line = getLineStyle(item.data);
@@ -99,7 +99,7 @@ export class ArrowTool extends BoardTool {
             onPointerDown={canMoveLine && !readOnly && !locked ? (e) => onArrowMoveStart(e, item) : undefined}
             onDoubleClick={event => {
               event.stopPropagation();
-              if (!readOnly && !item.data?.locked) updateItemData?.(item.id, data => { const next = { ...data, cpOffset: { x: 0, y: 0 } }; delete next.lineCurve; return next; });
+              if (!readOnly && !item.data?.locked) updateItemData?.(item.id, (data: any) => { const next = { ...data, cpOffset: { x: 0, y: 0 } }; delete next.lineCurve; return next; });
             }}
           />
           <path
@@ -116,13 +116,13 @@ export class ArrowTool extends BoardTool {
 
         <LineLabel key={`${item.id}:${isEditing ? 'editing' : 'view'}`} line={line} item={item} locked={locked} x={curveHandle.x - ox} y={curveHandle.y - oy}
           editing={isEditing} selected={isSelected} readOnly={readOnly} onEdit={setEditing} onFinish={() => setEditing?.(false)}
-          onChange={updateItemData} onDrag={(event, draggedItem) => onArrowCurveStart?.(event, draggedItem, curveDrag)} />
+          onChange={updateItemData} onDrag={(event: any, draggedItem: any) => onArrowCurveStart?.(event, draggedItem, curveDrag)} />
         {isSelected && !readOnly && (
           <>
             {[
               { edge: 'start', point: startHandle },
               { edge: 'end', point: endHandle }
-            ].map(({ edge, point }) => (
+            ].map(({ edge, point }: any) => (
               <div key={edge} className="absolute z-50" style={{
                 left: point.x - ox, top: point.y - oy, width: 0, height: 0,
                 transform: `scale(${inverseCanvasScale})`, transformOrigin: 'top left'

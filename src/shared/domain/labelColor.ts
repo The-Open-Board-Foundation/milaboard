@@ -18,13 +18,13 @@ const LABEL_PALETTE = Object.freeze([
 const BOARD_TITLE_COLOR_NAMES = Object.freeze([
   'GREY', 'CYAN', 'GREEN', 'BROWN', 'YELLOW', 'ORANGE', 'RED', 'PINK', 'PURPLE', 'BLUE', 'DEEP_BLUE'
 ]);
-const boardTitleColor = name => LABEL_PALETTE.find(([candidate]) => candidate === name)?.[1] || null;
-const sentimentWords = new Map(Object.entries(LABEL_SENTIMENT_WORDS).map(([locale, words]) => [locale, {
-  positive: new Set(words.positive),
-  negative: new Set(words.negative)
+const boardTitleColor = (name: any) => LABEL_PALETTE.find(([candidate]) => candidate === name)?.[1] || null;
+const sentimentWords = new Map<any, any>(Object.entries(LABEL_SENTIMENT_WORDS).map(([locale, words]) => [locale, {
+  positive: new Set<any>(words.positive),
+  negative: new Set<any>(words.negative)
 }]));
 
-const normalizeName = name => String(name || '')
+const normalizeName = (name: any) => String(name || '')
   .toLowerCase()
   .normalize('NFD')
   .replace(/\p{Diacritic}/gu, '')
@@ -36,23 +36,23 @@ const normalizeName = name => String(name || '')
   .filter(Boolean)
   .slice(0, 12);
 
-const getLocaleWords = locale => {
+const getLocaleWords = (locale: any) => {
   const normalizedLocale = String(locale || 'en').toLowerCase();
   return sentimentWords.get(normalizedLocale)
     || sentimentWords.get(normalizedLocale.split('-')[0])
     || sentimentWords.get('en');
 };
 
-const tokenVariants = token => {
+const tokenVariants = (token: any) => {
   if (!/s$/u.test(token) || !/^\p{Script=Latin}+$/u.test(token)) return [token];
   if (token.endsWith('ies')) return [token, `${token.slice(0, -3)}y`];
   if (token.endsWith('es')) return [token, token.slice(0, -2), token.slice(0, -1)];
   return [token, token.slice(0, -1)];
 };
 
-const containsWord = (tokens, words) => tokens.some(token => tokenVariants(token).some(variant => words.has(variant)));
+const containsWord = (tokens: any, words: any) => tokens.some((token: any) => tokenVariants(token).some(variant => words.has(variant)));
 
-export const getKeywordSentiment = (name, locale = 'en') => {
+export const getKeywordSentiment = (name: any, locale = 'en') => {
   if (!name) return 'neutral';
   const tokens = normalizeName(name);
   const words = getLocaleWords(locale);
@@ -71,7 +71,7 @@ const randomHexColor = () => {
   return `#${[...bytes].map(value => value.toString(16).padStart(2, '0')).join('')}`;
 };
 
-export const getDefaultLabelColor = (name, locale = 'en') => {
+export const getDefaultLabelColor = (name: any, locale = 'en') => {
   const upperName = String(name || '').toUpperCase();
   const matchingPaletteColor = LABEL_PALETTE.find(([word]) => upperName.includes(word));
   if (matchingPaletteColor) return matchingPaletteColor[1];
@@ -84,7 +84,7 @@ export const getDefaultLabelColor = (name, locale = 'en') => {
 
 // Board conversion uses the native Board token order, which excludes WHITE.
 // A null result means the caller must keep its current fallback color.
-export const getBoardTitleColor = (title, locale = 'en') => {
+export const getBoardTitleColor = (title: any, locale = 'en') => {
   if (typeof title !== 'string' || !title.trim()) return null;
   const upperName = title.toUpperCase();
   for (const name of BOARD_TITLE_COLOR_NAMES) {
@@ -96,14 +96,14 @@ export const getBoardTitleColor = (title, locale = 'en') => {
   return null;
 };
 
-const LABEL_LOCALE_BY_LANGUAGE = Object.freeze({
+const LABEL_LOCALE_BY_LANGUAGE: Record<string, any> = Object.freeze({
   english: 'en',
   deutsch: 'de',
   français: 'fr',
   español: 'es'
 });
 
-export const resolveLabelLocale = language => {
+export const resolveLabelLocale = (language: any) => {
   const normalized = String(language || '').toLowerCase();
   const mapped = LABEL_LOCALE_BY_LANGUAGE[normalized] || normalized;
   if (sentimentWords.has(mapped)) return mapped;
@@ -111,5 +111,5 @@ export const resolveLabelLocale = language => {
   return sentimentWords.has(baseLanguage) ? baseLanguage : 'en';
 };
 
-export const BOARD_TITLE_COLOR_VALUES = Object.freeze([...new Set(BOARD_TITLE_COLOR_NAMES
+export const BOARD_TITLE_COLOR_VALUES = Object.freeze([...new Set<any>(BOARD_TITLE_COLOR_NAMES
   .map(boardTitleColor).filter(Boolean))]);
