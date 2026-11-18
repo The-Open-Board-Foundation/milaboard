@@ -56,16 +56,7 @@ use `task.assign`, which checks active board access on the server. Generic
 item patches cannot change assignments or visibility, clones clear assignments,
 and cross-board moves retain only assignees with destination access. Toggling
 visibility clears only that task's assignees in the same operation. Reminders still go to the
-board owner. Due dates are not included in indexed task text. The current workspace uses schema 26 and
-search projection version 15. Schema 7 databases require sequential offline
-upgrades in [column-container-upgrade.md](column-container-upgrade.md), then
-[the notification upgrade](board-notifications-upgrade.md) and
-[the Quick Notes upgrade](quick-notes-upgrade.md), then
-[the profile-photo upgrade](profile-photos-upgrade.md), then synced notes,
-document types, public links, board-notification preferences, public-link
-passwords, editor links, and public-link download settings. See
-[Persistence](persistence.md#database-setup-and-limits) for the full sequence.
-The server does not migrate them at startup. Reminder delivery to
+board owner. Due dates are not included in indexed task text. The current workspace uses schema 34 and search projection 16. See [upgrading.md](upgrading.md) for database upgrades. Reminder delivery to
 assignees is not supported.
 
 TODO items can also store optional `data.color` as `null` or a six-digit hex
@@ -294,11 +285,11 @@ sent to the server. Search reads do not update board data or revisions.
 
 ## SQLite storage
 
-The current workspace schema version is 26. `board_items_v2.section` stores
+The current workspace schema version is 34. `board_items_v2.section` stores
 each item's section and defaults to `canvas`. Schema 6 adds `table` to the
 allowed search-document types. Schema 17 adds `color` to the derived search
-documents. The current build uses schema 26, projection 15,
-and protocol 34. Protocol 12 adds the optional Auto-cell text marker for localized
+documents. The current build uses schema 34, projection 16,
+and protocol 47. Protocol 12 adds the optional Auto-cell text marker for localized
 numeric input. Schema 8 adds container mode for reversible column conversion.
 Schema 9 adds grouped per-recipient board change alerts. Schema 10 adds private
 account-scoped Quick Notes. Each note stores validated rich-text content; the
@@ -316,14 +307,7 @@ application.
 Schema 7 adds retired
 IDs and a per-board history floor for permanent Trash deletion. Startup
 creates a schema atomically only at an empty database path. It rejects an older
-or incomplete non-empty database and does not migrate at startup. Existing
-schema 7 databases use the sequential stopped-service procedure in
-[`column-container-upgrade.md`](column-container-upgrade.md), followed by
-[`board-notifications-upgrade.md`](board-notifications-upgrade.md) and
-[`quick-notes-upgrade.md`](quick-notes-upgrade.md) and
-[`profile-photos-upgrade.md`](profile-photos-upgrade.md); schema 8 uses the
-latter three in order, schema 9 uses Quick Notes and profile photos, and
-schema 10 uses only profile photos. The schema and startup checks
+or incomplete non-empty database and does not migrate at startup. To upgrade an older database, see [upgrading.md](upgrading.md). The schema and startup checks
 are in `src/backend/database/schema.ts` and
 `src/backend/database/connection.ts`.
 

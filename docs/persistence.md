@@ -1,84 +1,46 @@
 # Persistence
 
-Milaboard stores accounts, sessions, boards, sharing records, operation
-results, attachment metadata, grouped board notification state, per-user board
-notification preferences, scheduled and delivered task reminders, mention
-notifications, reusable editor links, Quick Notes,
-profile-photo bytes, synced-note groups, public-link password sessions, per-link
-file download-link settings, and per-Board published feedback settings in
-SQLite. The current workspace schema is version 33, with search
-projection 16 and board-operation protocol 47. Notes and Links can use catalog
-labels. The search projection rebuilds on startup for Note label filters. This
-change does not need a SQLite migration. Comment messages and board items
-support up to 20 emoji groups and 200 actor-to-emoji entries per message or
-item. The server derives each actor from the authenticated session. Reactions
-use the existing board-item JSON and
-do not need a database migration. Lines can reference cards in canvas columns and store fixed local anchors for their endpoints. Ratio anchors scale with the card size; offset anchors keep a fixed local distance from the card's top or left edge. Older clients must not rewrite these connections. Todo data stores the optional `deleteTasksDismissed` boolean used to persist the completed-task suggestion dismissal. Tasks can store optional `showAssignments` and `showDueDate` fields. Protocol 28 validates assignment visibility and its atomic clearing operation; protocol 29 validates due-date visibility; protocol 30 validates server-checked task assignment copying; protocol 31 validates atomic full-row task cuts; protocol 32 binds copied task assignment metadata to its source content snapshot; protocol 33 restores cut-row assignments from the actor-scoped saved inverse; protocol 34 adds revision-checked attached-thread deletion; protocol 35 validates and persists ordinary duplicate sync-prompt state in note item data. These features use existing item JSON and need no SQLite migration. The schema
-definition is in
-`src/backend/database/schema.ts`.
+Milaboard stores these records in SQLite: accounts, sessions, boards, sharing
+records, operation results, attachment metadata, board notification state and
+preferences, task reminders, mention notifications, editor links, Quick Notes,
+profile photos, synced-note groups, public-link password sessions, public-link
+download settings and the published feedback setting for each board.
+
+The current build uses schema 35, search projection 16 and board-operation
+protocol 47. The schema is defined in `src/backend/database/schema.ts`.
+
+Some features need no schema change, because they use the existing board item
+JSON. The server validates them in the board-operation protocol:
+
+- Comment messages and board items can hold up to 20 emoji groups and 200
+ actor-to-emoji entries. The server takes the actor from the session.
+- Lines can attach to cards in canvas columns. They store fixed local anchors.
+ Ratio anchors scale with the card size. Offset anchors keep a fixed distance
+ from the top or left edge of the card. Older clients must not rewrite these lines.
+- To-do items store the `deleteTasksDismissed` flag. Tasks can store
+ `showAssignments` and `showDueDate`.
+- Notes store the state of the duplicate sync prompt.
+- Notes and Links can use catalog labels. The search projection rebuilds on
+ startup to support label filters.
 
 ## Database setup and limits
 
-Startup creates the schema for an empty database in one transaction. It checks
-the schema version and required tables on every later start. This build rejects
-an older or incomplete non-empty database. It does not migrate databases at
-startup. Older databases must run each applicable upgrade in order while the
-service is stopped. Schema 7 follows the stopped-service upgrades in
-[`column-container-upgrade.md`](column-container-upgrade.md),
-[`board-notifications-upgrade.md`](board-notifications-upgrade.md),
-[`quick-notes-upgrade.md`](quick-notes-upgrade.md),
-[`profile-photos-upgrade.md`](profile-photos-upgrade.md), the
-[`synced-notes upgrade`](synced-notes-design.md#schema-upgrade),
-[`upgrade-document-types.ts`](../scripts/upgrade-document-types.ts), the
-[`public-links upgrade`](public-links-design.md#schema-upgrade),
-[`board-notification-preferences-upgrade.md`](board-notification-preferences-upgrade.md),
-[`public-link-password-upgrade.md`](public-link-password-upgrade.md),
-[`upgrade-color-search-documents.ts`](../scripts/upgrade-color-search-documents.ts),
-[`upgrade-label-catalog.ts`](../scripts/upgrade-label-catalog.ts), and
-[`upgrade-document-search-documents.ts`](../scripts/upgrade-document-search-documents.ts), and
-[`upgrade-board-backgrounds.ts`](../scripts/upgrade-board-backgrounds.ts), then
-[`upgrade-draw-search-documents.ts`](../scripts/upgrade-draw-search-documents.ts), then
-[`upgrade-line-search-documents.ts`](../scripts/upgrade-line-search-documents.ts).
-All schemas below 31 also need the
-[`upgrade-board-templates.ts`](../scripts/upgrade-board-templates.ts).
-All schemas below 32 also need the
-[`upgrade-board-default-color-palettes.ts`](../scripts/upgrade-board-default-color-palettes.ts).
-All schemas below 33 also need the
-[`published feedback setting upgrade`](published-feedback-setting.md#schema-upgrade)
-after the schema 32 board-palette upgrade.
-All schemas below 22 also need the line search upgrade. All schemas below 23
-also need the task-reminder upgrade in
-[`task-reminders-upgrade.md`](task-reminders-upgrade.md). All schemas below 24
-also need the mention-notification upgrade in
-[`mention-notifications-upgrade.md`](mention-notifications-upgrade.md), after
-the task-reminder upgrade. All schemas below 25 also need the
-[`editor-link upgrade`](editor-links-design.md#schema-upgrade), after the
-mention-notification upgrade. All schemas below 26 also need the
-[`upgrade-public-link-downloads.ts`](../scripts/upgrade-public-link-downloads.ts)
-upgrade after the editor-link upgrade. Schema 24 needs both upgrades, in that
-order. Schema 25 needs only the public-link-downloads upgrade.
-Schema 16 needs the Color search, label-catalog, Document search, board
-background, and sketch search upgrades.
-Schema 17 needs the label-catalog, Document search, board background, and sketch search upgrades.
-Schema 18 needs the Document search, board background, and sketch search upgrades. Schema 19
-needs the board background and sketch search upgrades. Schema 20 needs the sketch search upgrade.
-The Document, sketch, and line search scripts change only the derived
-`search_documents` table constraint. It preserves existing rows and triggers;
-the next service start rebuilds the search projection. Do not treat an old
-deployment version as current without checking that database directly.
-Keep the pre-upgrade code with the verified database and file backup. For a
-rollback, use code and database versions that are compatible. This build
-requires schema 33 and board-operation protocol 47. Do not restore old data
-after the new service has accepted writes. Current deployment details are in
-the codebase sweep.
+Startup creates the schema for an empty database in one transaction. On every
+later start it checks the schema version and the required tables. The server
+rejects an older or incomplete database. It does not upgrade a database at
+startup.
 
-Use a new empty `MILABOARD_DATABASE_PATH` for a new installation. Do not run
-an older project's migration command. Databases older than schema 7 have no
-supported import path to this schema.
+To upgrade an older database, stop the service and run `scripts/upgrade-db.ts`.
+See [upgrading.md](upgrading.md). Keep the old code with a verified backup of
+the database and the uploads. This build needs schema 35 and protocol 47. Do not
+restore old data after the new service accepts writes.
 
-To reset only disposable data, stop every Milaboard process, check the exact
-database path, then remove that database and its matching `-wal` and `-shm`
-files. A new path is safer. Never use this reset step on data that you need.
+Use a new empty `MILABOARD_DATABASE_PATH` for a new installation. Databases
+older than schema 7 have no supported upgrade path.
+
+To reset disposable data, stop every Milaboard process, check the exact
+database path, and remove the database and its `-wal` and `-shm` files. A new
+path is safer. Never reset data that you need.
 
 ## Board IDs and writes
 
@@ -115,70 +77,12 @@ source `desired` state does not invalidate the pending request. Access changes
 such as read-only, Trash, or a viewer role also do not discard it. The retry
 path checks current access and access generations before it sends the request.
 
-An isolated browser check confirmed that a storage write failure blocks both
-request types before send, and that a retry after storage returns uses the same
-mutation ID. Isolated parser checks covered top-level and nested task deletion,
-the generated empty fallback task, attached-thread scope, missing or mismatched
-template source data, changed access state, and older unmarked recovery data.
-
-On 2026-11-08, a full-app check used a temporary database, one synthetic owner,
-and a top-level To-do with one completed task and no attached comments. The
-browser injected a failure into writes to the coordinator's version-4
-session-storage key, then used the task Delete control. The app showed the
-storage warning and Retry control. No deletion request was sent, and the
-server still had the completed task. After storage writes were restored, Retry
-sent one operation request with the same mutation ID as the failed in-memory
-flight. The request replaced the deleted final task with a fresh empty task.
-The server retained that result after page reload.
-
-A separate full-app check applied a custom template with a Note to an empty
-destination while writes to the coordinator's version-4 session-storage key
-failed. The app captured the complete `board.applyTemplate` flight, showed the
-storage warning, and sent no apply request. After storage writes were restored,
-Retry sent exactly one apply request with the same mutation ID. The destination
-GET showed the copied Note at revision 2 before and after page reload. Reload
-while storage remained blocked was not tested. The temporary app and database
-were removed after the check.
-
 The durable storage gate also covers board background changes, item reactions,
 task assignment and cut operations, Note sync, and six clone operations:
 `boards.clone`, `comments.clone`, `labels.clone`, `mentions.clone`,
 `tasks.cloneAssignments`, and `tasks.pasteCutAssignments`. It also covers
 comment operations, table paste, label creation and assignment, board template
 changes, and Note or Column conversion.
-
-An isolated coordinator-hook check injected a session-storage write failure
-while preparing Note sync and clone requests. It observed no POST for either
-request. After storage writes were restored, retry used the original mutation
-ID. The mocked transport then returned HTTP 503, so this check did not verify
-that the server accepted either request or saved the result. It did not test
-these commands in the full app or test reload while storage remained blocked.
-
-On 2026-11-08, a full-app Note sync check used two synthetic Notes seeded in a
-temporary database. After moving the second Note away, Duplicate and the
-confirmation prompt created a pending sync flight. Injected failure on writes
-to the recovery key blocked the sync POST. After storage writes were restored,
-Retry sent one `note.sync` request with the flight's original mutation ID. The
-server accepted it. After reload, API readback showed three items; the source
-and its synced duplicate shared one sync group at revision 1 and retained the
-synthetic source text. This check covers Duplicate with the sync prompt. It
-does not verify the separate Create Synced Copy action. It did not reload while
-storage remained blocked. The storage failure was injected, not a real quota
-condition.
-
-A full-app `boards.clone` check used a synthetic Board card whose child Board
-contained one synthetic Note. With recovery-key writes blocked before using
-Duplicate, the app captured the complete clone flight and sent no operations
-POST. It did send one `clone-manifest` POST; that endpoint returns a source
-manifest and revision map and did not copy board data. API readback showed no
-duplicate before retry. After storage writes were restored, Retry sent exactly
-one operations POST with the same mutation ID. The server created one copied
-Board card and its child Note. After page reload, API readback of the copied
-child Board still showed the same Note content. An earlier attempt had the
-storage fault disabled and created a separate copy in the temporary database.
-The corrected check used a distinct source Board. Both temporary databases
-were removed after their checks. The storage failure was injected, not a real
-quota condition. Reload while storage remained blocked was not tested.
 
 ## File attachments
 
@@ -329,40 +233,12 @@ coordinator keeps a rejected edit as a conflict. The archive is not
 deleted after restore. Inspection text may already be on the server, and a
 board may now be inaccessible. Use the downloaded archive for a complete copy.
 
-Before IndexedDB archive support, an isolated Chromium check on 2026-11-08 used a fresh database, one synthetic
-owner, and one board with a saved baseline Note. The check blocked writes to
-the v4 session-storage key before editing the Note, then returned a synthetic
-503 for the `item.patch` request. The workspace showed the storage warning and
-save error. The recovery Download action remained available; its JSON contained
-both the baseline and updated Note text. The v4 key stayed at its earlier
-saved value, with no flight or updated text. The database still contained the
-baseline Note only.
-
-A separate concurrent-edit check used an isolated database, an owner, and an
-invited editor in separate Chromium contexts. Both opened the same saved Note.
-The editor's delayed `item.patch` used board base revision 2 and expected item
-revision 1. The owner saved first, which advanced the board to revision 3. The
-delayed shared-operation request returned HTTP 409 with
-`The board has changed. Download your work, then reload the saved boards.` The
-server kept the owner's content. The editor showed the conflict banner and
-kept its draft. Before and after reloading that same editor tab, the
-actor-scoped `milaboard.operations.v4:<editor home board ID>` key contained a
-version-4, protocol-35 envelope with status `conflict`. Its baseline held the
-previous Note text, its desired snapshot held `EDITOR UNSAVED RECOVERY DRAFT`,
-and its edit flight remained present with base revision 2 and one operation.
-The Download action produced `milaboard-unsaved-work.json` (8,573 bytes) with
-the same draft and flight. The conflict banner and draft remained visible after
-the same-tab reload. Session storage is scoped to a browser tab; a fresh
-context does not share this recovery envelope. A fresh-context reload only
-checks the server-saved content, so it does not show whether the original
-editor's recovery survives its own reload.
-
 `protocolVersion` is a top-level field in this same v4 recovery envelope. The
 client reads `/api/config` once before its first write and sends
 the exact shared protocol header on each owner or shared operation post. The
 server returns `426` for a missing or different header before it reads the
-request JSON or applies a write. The protocol gate is deployed; selected
-verification is in the codebase sweep.
+request JSON or applies a write. The protocol gate is on.
+
 On a mismatch, the coordinator keeps the in-flight body for recovery and blocks
 blind retry. Reload keeps the recovery data. A protocol-33 recovery envelope is
 accepted by protocol 34 after current validation. Other mismatched or
@@ -432,25 +308,6 @@ thread and continue the new draft, then use the normal Send control. A fresh
 message-ID collision is checked before Send. If another accepted message uses
 the ID after that check, the server rejects the duplicate and the draft stays
 available. No duplicate message is sent under a new ID.
-
-This recovery path has passed scoped lint and type checking. A local Chromium
-run used an API-seeded thread and a synthetic failed-flight archive. The app
-previewed and staged the reply with no operation request. The user then sent
-it through the normal composer; the server returned HTTP 200, and the message
-was present after reload. A second check found the exact message already on
-the thread and offered no draft. In a separate run, an existing reply draft
-remained unchanged when staging was attempted. An accepted original operation
-after staging was not sent again after reload. Reusing its message ID with
-different content produced a conflict and no draft. These runs used synthetic
-archives and did not simulate a real 503 or session-storage failure. Viewer,
-revoked, and trashed access were also checked on an isolated shared board. A
-viewer saw that the board was not editable; no draft action or operation was
-available, and the archive remained listed. After the owner revoked membership,
-the shared-board API returned HTTP 404. The app showed no restore action, sent
-no operation, and kept the archive listed. The owner then removed the board
-from its parent. The API response marked the child board trashed and read-only;
-the viewer shared-board API returned HTTP 404, and the app offered no draft
-action. This trashed-board browser check did not capture archive-list text.
 
 ## Search index
 
@@ -540,146 +397,3 @@ does not exist in the backup, do not copy one from another set.
 `PORT` sets the Bun backend port. `MILABOARD_FRONTEND_PORT` sets the Vite port.
 The defaults and parser are in `src/shared/config/ports.ts`. Vite uses a strict
 port and proxies API and WebSocket traffic to the backend.
-
-## Cross-owner Note copy and retry evidence
-
-The current source sets board-operation protocol 47 in
-`src/shared/config/boardProtocol.ts`. The coordinator writes that value and its
-current flight to the v4 session recovery envelope. For a copied Note, a
-pending `labelCloneSources` entry records the source board ID, item ID,
-namespace, and owner ID. The copy flight keeps this source record with its
-captured destination items and operation body. Recovery can therefore retry
-the same mutation with the same source provenance instead of treating the
-copied Note as an unrelated new item.
-
-The 2026-11-09 isolated protocol-38 API check recorded in
-[`link-labels-parity.md`](link-labels-parity.md#cross-owner-copy-scope) used a
-disposable SQLite database, a Viewer, a shared source Board, and an unlabeled
-Note. The initial `item.create` plus `labels.clone` request returned 200 at
-revision 1. Replaying that exact request after revoking source access returned
-the stored result at revision 1 and left one copied item. Reusing its mutation
-ID with a changed position returned 409. A new copy request after revocation
-returned 403, and reading the shared source returned 404. This establishes
-API idempotent retry and denial for a new request after revocation. Browser
-reload recovery is covered by the protocol-39 check below.
-
-The server checks source access and the saved source revision inside label
-copy validation, before it accepts the copy. The frontend also loads the
-source again while completing the copy manifest, then checks the copied Note's
-labels against that saved source. A revoke before this source read blocks
-completion. A revoke after the first request commits does not duplicate the
-copy when the exact request is replayed.
-
-On 2026-11-09, an isolated Chromium run used protocol 39, disposable owner
-and Viewer accounts, and a fresh SQLite database. The browser used the
-`dist` build timestamped 17:12. The shared source Board held one labeled Note.
-The Viewer copied it from `/shared/{boardId}` with Ctrl+C and pasted it into
-Home with Ctrl+V. A route interceptor forwarded the first
-Home operations POST to the server. The server returned 200, then the
-interceptor aborted the browser response to model a lost response after commit.
-A fresh Home GET returned 200 with one copied Note and its source label ID.
-
-Before reload, the v4 session envelope recorded protocol 39 and an error flight.
-It retained the mutation ID, exact operation body (`item.create`, `labels.clone`,
-and `item.reorder`), and the source provenance under the destination Board's
-`labelCloneSources` map. The provenance named the shared source Board, source
-Note, `shared` namespace, and source owner ID. Reloading the same browser tab
-replayed the request. The retry used the same mutation ID and identical JSON
-body. The server returned 200, and recovery state changed to `saved` with no
-flight. A fresh Home GET still showed exactly one copied Note with its label.
-The retry occurred automatically after reload; no Retry button was clicked.
-
-After recovery, the source grant was revoked in the disposable database. The
-Viewer's shared Board GET then returned 404. This confirms source access was
-removed after the retry. It does not test revocation between the first commit
-and retry, a new browser copy attempt after revocation, undo/redo, or native
-runtime behavior. The temporary database, file store, browser contexts, and
-server processes were removed after the checks.
-
-## Attached comment detach retry and access checks
-
-On 2026-11-09, protocol-42 API checks used a fresh temporary SQLite database,
-two disposable accounts, and a local server. The Owner created a Note with an
-attached comment, added a message and a ✅ reaction, then detached the thread
-to canvas coordinates `(440, 512)`. The first response body was discarded to
-simulate a lost response after commit. A fresh GET showed one standalone
-Comment with the same thread and message IDs, content, author data, and
-reaction. Replaying the exact request with the same mutation ID returned the
-stored revision 5 result. The Comment still appeared once after retry.
-
-A detach request with a stale root item revision returned 409. A separate
-child Board was shared with a disposable Editor. The Editor could read it
-before revocation. After the grant was revoked, an operation request using the
-Editor session returned 403. The Owner's fresh Board read showed the attached
-thread still in the Note and the Board revision unchanged.
-
-This check used direct API requests. It confirms commit retry, message and
-reaction retention, stale revision rejection, and access revalidation at the
-server. It does not verify browser session recovery or pointer drag behavior.
-The temporary database, file store, and server process were removed after the
-check.
-
-## Unsorted attached comment detach verification
-
-On 2026-11-09, a protocol-43 API check used a fresh temporary SQLite database,
-one Owner, one Viewer, one Editor, and a local server on port 4197. The Owner
-created a child Board, a Note, and three Unsorted anchor Notes through the API.
-The attached comment threads and their messages were seeded directly in this
-temporary database. One thread had a message with a 👍 reaction.
-
-The Owner detached that thread to Unsorted before the second anchor. The
-request returned HTTP 200 at revision 4. A fresh Board read showed the Unsorted
-order `AnchorA43`, `ThreadUnsorted43`, `AnchorB43`. The Note remained on canvas
-with its other threads. The standalone Comment kept the same thread ID, message
-ID, content, author fields, and reaction. It had section `unsorted` and
-coordinates `(0, 0)`.
-
-Replaying the exact request with the same mutation ID returned HTTP 200 at the
-same revision. Reusing that mutation ID with a different anchor returned HTTP
-409. An anchor that had moved to canvas and a missing anchor each returned HTTP
-409. The Viewer received HTTP 403. The Editor first had access, then the Owner
-revoked that grant; the Editor's later detach request returned HTTP 403.
-
-An API undo returned HTTP 200 and restored the thread to the Note. A new detach
-request with a new mutation ID returned HTTP 200 and restored the same Unsorted
-order. This checks server undo and operation replay. It does not check the
-browser Undo and Redo controls. A canvas detach request with the older command
-shape, no `section` and finite `x` and `y`, returned HTTP 200 and saved the
-Comment on canvas at `(432, 560)` with its message and reaction.
-
-The check used direct API requests after directly seeding the attached-thread
-fixture in the disposable database. It verifies server validation,
-permissions, insertion order, retry, undo, and message/reaction retention. It
-does not verify pointer hit testing, hover feedback, or browser recovery. A
-separate browser check verifies the open-panel append drop in
-[`comment detach parity`](comment-detach-parity.md#isolated-browser-unsorted-drop-order-reload-and-canvas-regression).
-The temporary database, file store, and server process were removed.
-
-## Unsorted detach lost-response recovery
-
-On 2026-11-09, a fresh protocol-43 Chromium fixture used a temporary database,
-one Owner, one canvas Note, one Unsorted anchor, and one attached thread with a
-message and 👍 reaction. The Owner opened Unsorted and dragged the pin below
-the anchor. The request contained one `comment.thread.detach` operation with
-the Note ID, thread ID, `section: "unsorted"`, and `beforeItemId: null`.
-
-The route forwarded the first request to the server. The server returned HTTP
-200 at revision 1 and stored the Comment after the anchor. The route then
-returned a synthetic HTTP 502 to Chromium. Before reload, the operation
-coordinator stored the exact request flight with status `error`. Its automatic
-retry was intercepted and aborted before it reached the server.
-
-Reloading the same tab sent the same request body with the same mutation ID.
-The server returned HTTP 200 with the original revision 1 result. The recovery
-envelope changed to `saved` and cleared the flight. A fresh Board read showed
-one standalone Comment after the anchor, with the original thread and message
-IDs, text, and 👍 reaction. The source Note had no attached thread. The saved
-state remained after reload, with no duplicate Comment.
-
-This verifies a lost response after commit, the pending recovery flight, an
-exact replay triggered by reload, and no duplicate Unsorted Comment. It does
-not cover source-access revocation during recovery, undo and redo, another
-browser tab, or native runtime behavior. The synthetic 502 was injected after
-the real server response; the follow-up automatic retry was aborted before
-reaching the server. The temporary database, file storage, browser profile,
-and server process were removed.

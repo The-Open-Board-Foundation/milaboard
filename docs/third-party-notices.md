@@ -8,7 +8,7 @@ Color swatch captions use `ntcjs` for nearest-name lookup. `ntcjs` is an MIT-lic
 
 The wrapper license is included in the `ntcjs` package. The upstream Name That Color attribution is:
 
-> Created by Chirag Mehta — http://chir.ag/projects/ntc/
+> Created by Chirag Mehta, http://chir.ag/projects/ntc/
 
 See the [Name That Color project](https://chir.ag/projects/ntc/) and its [Creative Commons Attribution 2.5 license](https://creativecommons.org/licenses/by/2.5/).
 
