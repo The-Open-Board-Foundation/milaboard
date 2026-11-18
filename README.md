@@ -31,7 +31,7 @@ Copy `.env.example` to `.env` to configure the backend locally. Registration
 is disabled by default; set `MILABOARD_ALLOW_REGISTRATION=true` only during a
 controlled first-account setup.
 
-The Vite frontend runs on `http://localhost:5173` and proxies `/api` calls to
+The Vite frontend runs on `http://localhost:6452` and proxies `/api` calls to
 the Bun backend on `http://localhost:4000` by default. Set `PORT` to change the
 backend port. Set `MILABOARD_FRONTEND_PORT` to change the Vite port. Both tools
 use the shared defaults in `src/shared/config/ports.ts`; Vite updates its API

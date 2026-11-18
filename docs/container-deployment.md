@@ -26,7 +26,7 @@ docker compose up -d --build
 ```
 
 The service listens on port 4000 inside the container. Compose binds it to
-`127.0.0.1:4000` by default. Set `MILABOARD_HTTP_PORT` in `.env` to change the
+`127.0.0.1:6452` by default. Set `MILABOARD_HTTP_PORT` in `.env` to change the
 host port. A reverse proxy on the same host can connect to this loopback
 address. If the reverse proxy runs on another host or in another container
 network, set `MILABOARD_HTTP_BIND_ADDRESS` to an address that the proxy can
