@@ -30,7 +30,9 @@ async function fetchMetadata(ids, signal) {
       if (typeof board?.boardId === 'string' && typeof board.title === 'string') {
         metadata[board.boardId] = {
           title: board.title,
-          color: typeof board.color === 'string' ? board.color : null
+          color: typeof board.color === 'string' ? board.color : null,
+          secondaryColor: typeof board.secondaryColor === 'string' && /^#[0-9a-f]{6}$/i.test(board.secondaryColor)
+            ? board.secondaryColor : null
         };
       }
     }

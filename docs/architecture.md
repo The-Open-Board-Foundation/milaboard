@@ -40,26 +40,33 @@ renderer live under `src/frontend/features/notes`.
 
 To-do tasks use one shared rich-text model in
 `src/shared/domain/todoContent.js`. Each task stores `{id, content, completed,
-depth}` and an optional `due`. A due value is either `{date: "YYYY-MM-DD"}`
+depth}`, with optional `due`, `assigneeIds`, `showAssignments`, and
+`showDueDate`. Missing `showAssignments` means visible when assignees exist and
+hidden when none exist. Missing `showDueDate` means visible when a due value
+exists and hidden when none exists.
+A due value is either `{date: "YYYY-MM-DD"}`
 or `{at: "YYYY-MM-DDTHH:mm:ss.sssZ"}`. Validation checks the real calendar
 date or exact UTC instant. A date-only value keeps the same calendar day in
 every timezone. A timed value is one absolute instant, shown in each viewer's
 local timezone. Local times that fall in a daylight-saving gap are rejected;
 a repeated fall-back time uses the earlier instant. Labels and status are
 derived from the due value and clock; they are not stored as a second time
-source. Moves, clones, imports, and recovery keep the due value. Due dates are
-not included in indexed task text. The current workspace uses schema 17 and
-search projection version 8. Schema 7 databases require sequential offline
+source. Moves, clones, imports, and recovery keep the due value. Assignments
+use `task.assign`, which checks active board access on the server. Generic
+item patches cannot change assignments or visibility, clones clear assignments,
+and cross-board moves retain only assignees with destination access. Toggling
+visibility clears only that task's assignees in the same operation. Reminders still go to the
+board owner. Due dates are not included in indexed task text. The current workspace uses schema 26 and
+search projection version 15. Schema 7 databases require sequential offline
 upgrades in [column-container-upgrade.md](column-container-upgrade.md), then
 [the notification upgrade](board-notifications-upgrade.md) and
 [the Quick Notes upgrade](quick-notes-upgrade.md), then
 [the profile-photo upgrade](profile-photos-upgrade.md), then synced notes,
-document types, public links, board-notification preferences, and public-link
-passwords. See
+document types, public links, board-notification preferences, public-link
+passwords, editor links, and public-link download settings. See
 [Persistence](persistence.md#database-setup-and-limits) for the full sequence.
-The server does not migrate them at startup. The picker and live clock
-have selected browser verification; complete keyboard and canceled-picker
-parity remain open. Reminders and assignees are not supported.
+The server does not migrate them at startup. Reminder delivery to
+assignees is not supported.
 
 TODO items can also store optional `data.color` as `null` or a six-digit hex
 color. Shared validation owns this rule. The sidebar picker and list controls
@@ -135,6 +142,8 @@ board graph and stores each accepted batch in one SQLite transaction.
 Cross-board moves are atomic. The server stores mutation results so an exact
 retry can receive the original acknowledgement. Undo and redo use the same
 operation path and current revision checks.
+Active cross-board cuts and moves require the owner role. Editors can still
+edit items on the same board and restore trashed items to boards they can edit.
 
 The backend also accepts an additive `mutation.undoGroup` operation. It must
 be the only operation in its request and has the shape
@@ -204,18 +213,49 @@ interpretation becomes incompatible.
 The coordinator keeps a confirmed baseline and current desired state for each
 loaded board. It serializes writes, retains an in-flight request for exact
 retry, and keeps undo history. Browser recovery uses version 4 in
-`sessionStorage`. Old recovery formats are not imported. The prior version-3
-key is left untouched and is not read. Invalid current data remains available
-for download and blocks edits. A storage quota warning does not block valid
-server saves. `protocolVersion` is a top-level field in the same v4 recovery
-envelope. The coordinator checks server configuration once before its first
-write and sends the protocol header on each operation post. A mismatch keeps
-the in-flight operation for recovery and blocks blind retry. Reload keeps the
-recovery data. Envelopes with a missing or different `protocolVersion` stay
-available as raw export, are not converted, and cannot be retried. After reload,
-exact-flight retry is available only when the recovery version matches the
-confirmed server version. Unknown recovery requires explicit discard before a
-fresh load. The client does not convert it automatically.
+`sessionStorage`. Version-2 and version-3 recovery keys are detected but not
+validated, imported, or replayed. If either key has data, editing is blocked
+until the user downloads or discards that version's data. The app handles one
+legacy key at a time and removes only the selected key. It preserves any other
+legacy key and the version-4 key for later handling. Invalid current data
+remains available for download and blocks edits. A storage quota warning does
+not block valid server saves. `protocolVersion` is a top-level field in the
+same v4 recovery envelope. The coordinator checks server configuration once
+before its first write and sends the protocol header on each operation post. A
+mismatch keeps the in-flight operation for recovery and blocks blind retry.
+Reload keeps the recovery data. Protocol-33 recovery is accepted by protocol 34
+after current validation. Other envelopes with a missing or different
+`protocolVersion` stay available as raw export, are not converted, and cannot be
+retried. After reload, exact-flight retry is available only when the recovery
+version matches the confirmed server version or passes this explicit
+predecessor rule. Unknown recovery requires explicit discard before a fresh
+load. The client does not convert it automatically.
+
+On startup, the coordinator clears persisted `past` and `future` only when the
+recovery envelope has no flight, every board has matching baseline and desired
+items, status is `saved`, the saved error is empty, and there is no conflict or
+protocol block. It preserves boards and every other recovery field. Dirty or
+blocked recovery keeps both history arrays. This reset changes local undo and
+redo history only. It does not delete server history or modify saved boards.
+The check runs once per actor during one document lifetime, so an
+authentication or session remount in the same page does not run it again. A
+full page reload starts a new document lifetime.
+
+Generic editor-draft recovery checks a parsed record's actor before schema
+validity. It hides any record that names another actor, even when its schema is
+invalid. The panel does not offer raw download or discard for that record.
+Discard checks the actor before it removes a saved value.
+
+### Pointer interaction rollback
+
+An active drag keeps a rollback descriptor tied to its board, actor, and
+interaction token. If write access is removed or the view changes, the
+coordinator restores only that interaction's provisional changes. It does not
+send a write or update the newly loaded board. The rollback also removes
+Alt-drag clones created during the interaction.
+
+A full-page navigation during a held top-level card drag runs the normal
+rollback path on `pagehide`.
 
 ## Column collapse
 
@@ -254,11 +294,11 @@ sent to the server. Search reads do not update board data or revisions.
 
 ## SQLite storage
 
-The current workspace schema version is 17. `board_items_v2.section` stores
+The current workspace schema version is 26. `board_items_v2.section` stores
 each item's section and defaults to `canvas`. Schema 6 adds `table` to the
 allowed search-document types. Schema 17 adds `color` to the derived search
-documents. The current build uses schema 17, projection 8,
-and protocol 12. Protocol 12 adds the optional Auto-cell text marker for localized
+documents. The current build uses schema 26, projection 15,
+and protocol 34. Protocol 12 adds the optional Auto-cell text marker for localized
 numeric input. Schema 8 adds container mode for reversible column conversion.
 Schema 9 adds grouped per-recipient board change alerts. Schema 10 adds private
 account-scoped Quick Notes. Each note stores validated rich-text content; the
@@ -267,7 +307,9 @@ Schema 11 adds private account-scoped profile photo bytes in
 `user_profile_photos`. Schema 14 adds owner-controlled public links. Schema
 15 adds per-user, per-board notification preferences. Missing preference
 rows mean notifications remain enabled. Schema 16 adds Argon2id hashes for
-optional public-link passwords and short-lived hashed unlock sessions.
+optional public-link passwords and short-lived hashed unlock sessions. Schema
+26 adds a per-public-link setting for visible file download links. It defaults
+to enabled for existing links and does not restrict direct file requests.
 Photo writes use revision checks. The server does not
 resize or transform uploaded photo bytes and does not provide a native mobile
 application.
@@ -331,6 +373,8 @@ The access-filtered `childCounts` map contains existing destinations only;
 empty boards have zero counts, while missing boards have no entry. Canvas,
 column, Unsorted, and menu actions use the same reference check. New board
 cards can enter the navigation save check before their first server response.
+Malformed non-object entries in a column's card array do not contribute to
+search results or board content counts.
 
 `usePrepareBoardNavigation` commits editors and saves a new destination before
 navigation. `useBoardReferenceActions` uses that check for links and new tabs.

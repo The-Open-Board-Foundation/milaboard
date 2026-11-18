@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
 import { getDefaultItemDimensions, getItemDimensions, getNoteHeightConstraints, NOTE_OVERFLOW_PADDING_GU, NOTE_RESIZE_PADDING_GU } from '../../../shared/domain/itemGeometry.js';
 import { createNoteContent, getNoteContent, getNoteText } from '../../../shared/domain/noteContent.js';
@@ -6,13 +6,15 @@ import { areItemColorsEqual, getNoteBackgroundColor, getNoteForegroundColor, get
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext.js';
 import { useLinkLabelContext } from '../labels/LabelContext.js';
 import NoteContentView from './NoteContentView.jsx';
+import NoteRichEditor from './NoteRichEditor.jsx';
+import LinkLabelChips from '../labels/LinkLabelChips.jsx';
 import AttachedComments from '../comments/AttachedComments.jsx';
+import ItemReactionControl from '../items/ItemReactionControl.jsx';
+import OwnerPreviewItemReactionControl from '../public-sharing/OwnerPreviewItemReactionControl.jsx';
 import { useSyncedNoteLocations } from './SyncedNoteLocationsContext.js';
 import { LinkButton, ResizeGrabber } from '../../tools/shared.jsx';
 import { uiPx } from '../../lib/uiScale.js';
 import { useInterfaceScale } from '../../hooks/useInterfaceSize.js';
-
-const NoteRichEditor = lazy(() => import('./NoteRichEditor.jsx'));
 
 const hasCallout = node => node?.type === 'callout' || (node?.content || []).some(hasCallout);
 
@@ -201,13 +203,12 @@ export default function NoteCard({ item, ctx }) {
         </span>)}
       {isEditing && !readOnly ? (
         <div className={`w-full min-w-0 flex items-center ${isCanvasNote ? '' : isUnsorted ? 'p-3' : 'px-6 py-[21px]'}`} onPointerDown={event => event.stopPropagation()}>
-          <Suspense fallback={<NoteContentView data={item.data} className="w-full" searchQuery={searchQuery} />}>
-            <NoteRichEditor itemPresentationKey={ctx.itemPresentationKey} data={item.data}
-              placeholder={isEmptyHeading ? 'Start typing...' : undefined}
-              searchQuery={searchQuery} searchMode="word"
-              onChange={updateContentAndHeight} onFinish={finishEditing} onEmptyBackspace={onDelete}
-              calloutPickerRequest={calloutPickerRequest} onCalloutPickerRequestHandled={() => setCalloutPickerRequest(null)} />
-          </Suspense>
+          <NoteRichEditor itemPresentationKey={ctx.itemPresentationKey}
+            data={item.data}
+            placeholder={isEmptyHeading ? 'Start typing...' : undefined}
+            searchQuery={searchQuery} searchMode="word"
+            onChange={updateContentAndHeight} onFinish={finishEditing} onEmptyBackspace={onDelete}
+            calloutPickerRequest={calloutPickerRequest} onCalloutPickerRequestHandled={() => setCalloutPickerRequest(null)} />
         </div>
       ) : (
         <div className={`w-full min-w-0 flex items-center ${isCanvasNote ? '' : isUnsorted ? 'p-3' : 'px-6 py-[21px]'} cursor-pointer overflow-hidden select-none`}
@@ -225,9 +226,20 @@ export default function NoteCard({ item, ctx }) {
                 : <span className="w-full" style={{ color: 'var(--mila-card-placeholder)' }}>Start typing...</span>}
         </div>
       )}
+      <LinkLabelChips item={item} className="mila-note-label-chips" style={{ margin: '0 24px 12px' }}
+        searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />
       {isSelected && !isEditing && !isUnsorted && onLinkStart && !readOnly && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {!readOnly && !isColumnCard && !isUnsorted && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => onResizeStart(event, item)} onDoubleClick={isNewHeightModel ? handleResizeDoubleClick : undefined} />}
     </div>
+    {ctx.ownerPreviewReaction ? <OwnerPreviewItemReactionControl key={`owner-preview:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+      item={item} containerId={ctx.columnId || null} actions={ctx.ownerPreviewReaction} /> : <ItemReactionControl key={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+      itemId={item.id} containerId={ctx.columnId || null} reactions={item.data?.reactions}
+      actorId={ctx.commentActions?.actorId}
+      canReact={!readOnly && !ctx.isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true}
+      pending={ctx.commentActions?.hasPending === true}
+      scopeKey={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+      showAdd={false}
+      onToggleReaction={emoji => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />}
     <AttachedComments item={item} ctx={ctx} />
     </>
   );

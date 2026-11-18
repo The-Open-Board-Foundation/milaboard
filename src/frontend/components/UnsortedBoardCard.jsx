@@ -104,7 +104,7 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
         style={{ backgroundColor: data.color || DEFAULT_BOARD_COLOR }}
       >
         <span className="mila-board-reference-symbol flex h-9 w-9 items-center justify-center rounded-[5px] bg-white/15 text-white/90">
-          {React.createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90' })}
+          {React.createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(data.secondaryColor || '') ? data.secondaryColor : undefined } })}
         </span>
         {isShortcut && (
           <span className="absolute -bottom-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full shadow-sm" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}>

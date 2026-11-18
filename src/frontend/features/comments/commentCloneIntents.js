@@ -47,11 +47,11 @@ export const pairNonemptyCommentClones = (sources, copies, pairs = []) => {
     if (source?.type === 'comment' && copy?.type === 'comment'
         && Array.isArray(source.data?.messages) && source.data.messages.length > 0) {
       pairs.push([source, copy]);
-    } else if (source?.type === 'column' && copy?.type === 'column') {
-      pairNonemptyCommentClones(source.data?.cards || [], copy.data?.cards || [], pairs);
-    } else if (supportsAttachedComments(source) && supportsAttachedComments(copy)
-        && source.type === copy.type) {
+    } else if (source?.type === copy?.type && supportsAttachedComments(source) && supportsAttachedComments(copy)) {
       pairNonemptyCommentClones(source.data?.attachedComments || [], copy.data?.attachedComments || [], pairs);
+    }
+    if (source?.type === 'column' && copy?.type === 'column') {
+      pairNonemptyCommentClones(source.data?.cards || [], copy.data?.cards || [], pairs);
     }
   }
   return pairs;

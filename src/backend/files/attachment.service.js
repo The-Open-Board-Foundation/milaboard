@@ -10,6 +10,7 @@ import {
 export const MAX_ATTACHMENT_NAME_LENGTH = MAX_FILE_CARD_TITLE_LENGTH;
 export const MAX_UPLOAD_KEY_LENGTH = 128;
 export const MAX_ATTACHMENT_PREVIEW_BYTES = 64 * 1024;
+export const MAX_PDF_PREVIEW_BYTES = 25 * 1024 * 1024;
 const UPLOAD_RESERVATION_MS = 2 * 60 * 60 * 1000;
 const ACTIVE_UPLOADS_PER_ACTOR = 4;
 const ACTIVE_UPLOADS_GLOBAL = 8;
@@ -307,6 +308,25 @@ export const getAttachmentPreview = async ({ db, actorId, boardId, attachmentId,
     const truncated = attachment.size > bytes.byteLength;
     return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: truncated }), truncated, supported: true };
   } catch { return { text: '', truncated: false, supported: false }; }
+};
+
+export const getAttachmentPdfPreview = async ({ db, actorId, boardId, attachmentId, reauthorize }) => {
+  const { attachment, file } = await getAttachmentForDownload({ db, actorId, boardId, attachmentId, reauthorize });
+  if (attachment.size > MAX_PDF_PREVIEW_BYTES) fail('This PDF is too large to preview.', 413);
+  if (!attachment.name.toLowerCase().endsWith('.pdf') || attachment.mimeType !== 'application/pdf') {
+    fail('File was not found.', 404);
+  }
+  const signature = new Uint8Array(await file.slice(0, 5).arrayBuffer());
+  if (signature.length !== 5 || signature[0] !== 0x25 || signature[1] !== 0x50
+      || signature[2] !== 0x44 || signature[3] !== 0x46 || signature[4] !== 0x2d) {
+    fail('File was not found.', 404);
+  }
+  const currentAccess = requireReadableAccess(reauthorize(actorId, boardId));
+  const currentOwner = db.query('SELECT owner_user_id FROM attachments WHERE id = ?').get(attachmentId)?.owner_user_id;
+  const stillReferenced = db.query(`SELECT 1 FROM attachment_refs
+    WHERE board_id = ? AND attachment_id = ?`).get(boardId, attachmentId);
+  if (!currentOwner || currentAccess.ownerId !== currentOwner || !stillReferenced) fail('File was not found.', 404);
+  return { attachment, file };
 };
 
 export const queueOwnerAttachmentCleanup = (db, ownerId) => {

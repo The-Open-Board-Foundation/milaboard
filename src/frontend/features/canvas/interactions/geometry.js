@@ -19,3 +19,12 @@ export const findTopItemAt = (items, worldX, worldY, gridSize, predicate = (item
   }
   return undefined;
 };
+
+export const getVerticalInsertionIndex = (elements, clientY) => {
+  const rows = [...(elements || [])]
+    .map(element => ({ element, rect: element.getBoundingClientRect() }))
+    .filter(({ rect }) => Number.isFinite(rect.top) && Number.isFinite(rect.height))
+    .sort((a, b) => a.rect.top - b.rect.top);
+  const beforeIndex = rows.findIndex(({ rect }) => clientY < rect.top + rect.height / 2);
+  return beforeIndex < 0 ? rows.length : beforeIndex;
+};

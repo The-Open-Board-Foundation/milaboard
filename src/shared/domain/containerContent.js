@@ -1,4 +1,5 @@
 import { getDefaultItemDimensions } from './itemGeometry.js';
+import { BOARD_TITLE_COLOR_VALUES } from './labelColor.js';
 
 export const DEFAULT_BOARD_TITLE = 'New Board';
 export const DEFAULT_COLUMN_TITLE = 'New Column';
@@ -8,6 +9,7 @@ export const DEFAULT_BOARD_ICON = 'pen';
 export const BOARD_COLOR_OPTIONS = Object.freeze([
   DEFAULT_BOARD_COLOR, '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'
 ]);
+export const BOARD_COLOR_VALUES = Object.freeze([...new Set([...BOARD_COLOR_OPTIONS, ...BOARD_TITLE_COLOR_VALUES])]);
 export const BOARD_ICON_OPTIONS = Object.freeze([
   Object.freeze({ value: 'pen', label: 'Sketch' }),
   Object.freeze({ value: 'folder', label: 'Folder' }),

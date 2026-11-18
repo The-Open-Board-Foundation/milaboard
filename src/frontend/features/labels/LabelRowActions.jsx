@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, ChevronRight, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
 import { ITEM_ACCENT_PRESETS } from '../../../shared/domain/itemColor.js';
+import { isValidBoardColorPalette } from '../../../shared/domain/boardDefaultColorPalette.js';
 import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives.jsx';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard.js';
 import { usePopupPosition } from '../../hooks/usePopupPosition.js';
@@ -11,7 +12,7 @@ import { useLinkLabelContext } from './LabelContext.js';
 
 const LABEL_COLORS = [{ name: 'White', value: '#ffffff' }, ...ITEM_ACCENT_PRESETS];
 
-export default function LabelRowActions({ label, open, disabled = false, busy = false, onOpenChange, onRename, onRecolor, onDelete, onSearchLabel, usageScopeKey = '', popupRef, colorDraftCommitRef }) {
+export default function LabelRowActions({ label, open, disabled = false, busy = false, onOpenChange, onRename, onRecolor, onDelete, onSearchLabel, suggestedColors = [], usageScopeKey = '', popupRef, colorDraftCommitRef }) {
   const { createColorPreviewToken, updateColorPreview, clearColorPreview, getLabelColor } = useLinkLabelContext();
   const triggerRef = useRef(null);
   const colorCommitRef = useRef(false);
@@ -38,6 +39,7 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
   const usageRequestRef = useRef(0);
   const usageIdentity = `${usageScopeKey}\u0000${label.id}`;
   const currentUsageState = open && usageState?.identity === usageIdentity ? usageState : null;
+  const boardSuggestedColors = isValidBoardColorPalette(suggestedColors) ? suggestedColors : [];
   const clearPreviewToken = useCallback(token => {
     if (!token) return;
     clearColorPreview?.(token);
@@ -337,6 +339,19 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
               {displayedColor?.toLowerCase() === color.value.toLowerCase() && <Check size={13} className="absolute inset-0 m-auto" style={{ color: color.value.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
             </button>)}
           </div>
+          {boardSuggestedColors.length > 0 && <>
+            <ContextMenuDivider margin={4} />
+            <div className="grid grid-cols-4 gap-2 px-2 py-2" aria-label="Board suggested colors">
+              {boardSuggestedColors.map((color, index) => <button key={`suggested-${index}-${color}`} type="button" aria-label={`Suggested color ${index + 1} ${color}`} title={`Suggested color ${index + 1} ${color}`}
+                aria-pressed={displayedColor?.toLowerCase() === color.toLowerCase()}
+                className="relative h-6 w-6 rounded-full border focus-visible:outline focus-visible:outline-2"
+                style={{ backgroundColor: color, borderColor: 'var(--mila-ctx-border)' }}
+                disabled={disabled || menuBusy}
+                onClick={() => { void runAfterColorCommit(() => chooseColor(color)); }}>
+                {displayedColor?.toLowerCase() === color.toLowerCase() && <Check size={13} className="absolute inset-0 m-auto" style={{ color: color.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
+              </button>)}
+            </div>
+          </>}
           <ContextMenuDivider margin={4} />
           <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs">
             <span className="relative h-5 w-5 shrink-0 rounded-full border" style={{ backgroundColor: customColorDraft || displayedColor, borderColor: 'var(--mila-ctx-border)' }}>

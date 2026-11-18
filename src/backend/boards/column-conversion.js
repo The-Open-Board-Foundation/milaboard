@@ -1,6 +1,10 @@
 import { createBoardData, storedContainerTitle } from '../../shared/domain/containerContent.js';
 import { validateColumnConversion } from '../../shared/domain/columnConversion.js';
 import { SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections.js';
+import { resolveLabelLocale } from '../../shared/domain/labelColor.js';
+import { selectBoardAutoColor } from '../../shared/domain/boardAutoColor.js';
+import { normalizeSettings } from '../../shared/domain/settings.js';
+import { getEffectiveBoardColorPalette, getRandomStoredBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette.js';
 import { isColumnContainer } from './container-mode.js';
 import { promoteColumnIdentity } from './entity-ids.repository.js';
 
@@ -32,6 +36,21 @@ export const applyColumnConversion = (db, ctx, operation, boardId, rows, { origi
 
   const label = storedContainerTitle(column.data.title);
   const data = { ...createBoardData(), label };
+  const user = db.query('SELECT settings_json FROM users WHERE id = ?').get(ctx.actor);
+  let settings;
+  try { settings = JSON.parse(user?.settings_json || '{}'); } catch {
+    // Use normalized default settings when stored settings are invalid.
+  }
+  const locale = resolveLabelLocale(normalizeSettings(settings).user.localization.language);
+  const visibleItems = rows.filter(item => item.id !== column.id);
+  const selection = operation.colorSelection || selectBoardAutoColor({
+    title: label, locale, createdAt: ctx.boards.get(boardId)?.created_at,
+    palette: getEffectiveBoardColorPalette(ctx.boards.get(boardId)?.default_color_palette_json, ctx.boards.get(boardId)?.created_at),
+    items: visibleItems
+  });
+  data.color = selection.color;
+  data.autoColorIndex = selection.autoColorIndex;
+  if (selection.secondaryColor) data.secondaryColor = selection.secondaryColor;
   // Keep identity metadata and the position lock, but not column dimensions.
   for (const key of ['createdAt', 'locked']) {
     if (Object.hasOwn(column.data, key)) data[key] = column.data[key];
@@ -39,7 +58,9 @@ export const applyColumnConversion = (db, ctx, operation, boardId, rows, { origi
   rows[index] = { id: column.id, type: 'board', x: column.x, y: column.y,
     section: itemSection(column), data };
   ctx.boards.set(column.id, { ...previousContainer, id: column.id, kind: 'board', container_mode: 'board',
-    title: label, parentBoardId: boardId, revision: previousContainer?.revision ?? 0, trashed_at: null });
+    title: label, parentBoardId: boardId, revision: previousContainer?.revision ?? 0, trashed_at: null,
+    default_color_palette_json: previousContainer?.default_color_palette_json
+      ?? operation.boardPaletteJson ?? getRandomStoredBoardColorPalette() });
   ctx.items.set(column.id, (column.data.cards || []).map(card => ({
     ...structuredClone(card), x: 0, y: 0, section: SECTION_UNSORTED
   })));

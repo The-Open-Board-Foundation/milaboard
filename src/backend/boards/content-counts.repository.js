@@ -16,7 +16,7 @@ export const getBoardReferenceMetadata = (db, boardIds, ownerUserId) => {
         FROM board_items_v2 i JOIN requested_boards b ON b.id = i.board_id
         WHERE i.type != 'column' AND b.container_mode = 'board'
         UNION ALL
-        SELECT i.board_id, json_extract(card.value, '$.type')
+        SELECT i.board_id, json_extract(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.type')
         FROM board_items_v2 i JOIN requested_boards b ON b.id = i.board_id,
           json_each(CASE WHEN json_valid(i.data) THEN
             CASE WHEN json_type(i.data, '$.cards') = 'array' THEN i.data ELSE '{"cards":[]}' END

@@ -19,11 +19,14 @@ import { useTableRowLayout } from './useTableRowLayout.js';
 import { resolveTableSelection, tableSelectionSignature } from '../../../shared/domain/tableSelection.js';
 import TableCellContextMenu from './TableCellContextMenu.jsx';
 import NoteContentView from '../notes/NoteContentView.jsx';
+import AttachedComments from '../comments/AttachedComments.jsx';
 import TableMetadata from './TableMetadata.jsx';
 import { getTableColumnScale } from './tableDisplayGeometry.js';
 import './tables.css';
 import { resolveTableLocale } from '../../../shared/domain/tableLocale.js';
 import { formatTableNumberInput, isCanonicalTableNumber, parseLocalizedTableNumber } from '../../../shared/domain/tableNumericInput.js';
+import ItemReactionControl from '../items/ItemReactionControl.jsx';
+import OwnerPreviewItemReactionControl from '../public-sharing/OwnerPreviewItemReactionControl.jsx';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor.jsx'));
 const TableDateEditor = lazy(() => import('./TableDateEditor.jsx'));
@@ -409,13 +412,17 @@ export function TableCard({ item, ctx }) {
     readOnly,
     updateItemData,
     finishActiveEditor,
+    commentActions: ctx.commentActions,
+    containerId: ctx.columnId || null,
     onError: setError
   });
-  const selectionRowIndex = selectedBounds?.anchorRow ?? -1;
-  const selectionColumnIndex = selectedBounds?.anchorColumn ?? -1;
+  const selectionRowIndex = selectedBounds?.focusRow ?? -1;
+  const selectionColumnIndex = selectedBounds?.focusColumn ?? -1;
+  const selectionRowId = data.rows[selectionRowIndex]?.id;
+  const selectionColumnId = data.columns[selectionColumnIndex]?.id;
   const selectedCell = useMemo(() => selectionRowIndex >= 0 && selectionColumnIndex >= 0
-    ? data.cells?.[selected.rowId]?.[selected.columnId] || {}
-    : null, [data.cells, selected, selectionColumnIndex, selectionRowIndex]);
+    ? data.cells?.[selectionRowId]?.[selectionColumnId] || {}
+    : null, [data.cells, selectionColumnId, selectionColumnIndex, selectionRowId, selectionRowIndex]);
   const selectedCellBold = useMemo(() => {
     if (!selectedBounds) return false;
     let first;
@@ -524,8 +531,8 @@ export function TableCard({ item, ctx }) {
     const current = latestRef.current;
     if (!current || current.readOnly || current.item.id !== itemId || current.itemPresentationKey !== scope) return false;
     const currentBounds = resolveTableSelection(current.data, current.selected);
-    const rowIndex = currentBounds?.anchorRow ?? -1;
-    const columnIndex = currentBounds?.anchorColumn ?? -1;
+    const rowIndex = currentBounds?.focusRow ?? -1;
+    const columnIndex = currentBounds?.focusColumn ?? -1;
     if (rowIndex < 0 || columnIndex < 0) return false;
     const rowId = current.data.rows[rowIndex]?.id;
     const columnId = current.data.columns[columnIndex]?.id;
@@ -714,6 +721,15 @@ export function TableCard({ item, ctx }) {
       <TableMetadata key={`${item.id}:title`} field="title" item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
         setItemEditing={setItemEditing} updateItemData={updateItemData} onEditingChange={setEditingMetadata}
         onBeginEditReady={onMetadataBeginEditReady} />
+      {ctx.ownerPreviewReaction ? <OwnerPreviewItemReactionControl key={`owner-preview:${itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+        item={item} containerId={ctx.columnId || null} actions={ctx.ownerPreviewReaction} /> : <ItemReactionControl key={`${ctx.commentActions?.scopeToken || ''}:${itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+        itemId={item.id} containerId={ctx.columnId || null} reactions={data.reactions}
+        actorId={ctx.commentActions?.actorId}
+        canReact={!readOnly && ctx.commentActions?.canWriteItems === true}
+        pending={ctx.commentActions?.hasPending === true}
+        scopeKey={`${ctx.commentActions?.scopeToken || ''}:${itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+        showAdd={false}
+        onToggleReaction={emoji => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />}
       <div ref={gridRef} className="table-grid-frame">
         <div className="table-grid" role="grid" aria-label="Table" style={{ gridTemplateColumns: displayColumnWidths.map(width => `${width}px`).join(' '), gridTemplateRows: rows.map(row => `minmax(${row.height || TABLE_DEFAULT_ROW_HEIGHT}px, max-content)`).join(' ') }}>
         {rows.map((row, rowIndex) => (
@@ -782,13 +798,13 @@ export function TableCard({ item, ctx }) {
                       readOnly,
                       isActive,
                       onEnter: () => {
-                        const anchorRow = selectedBounds?.anchorRow ?? rowIndex;
-                        const anchorColumn = selectedBounds?.anchorColumn ?? columnIndex;
-                        const anchor = rows[anchorRow];
-                        const anchorCol = columns[anchorColumn];
-                        const anchorElement = rootRef.current?.querySelector(`[aria-rowindex="${anchorRow + 1}"][aria-colindex="${anchorColumn + 1}"]`);
-                        if (anchor && anchorCol) void openCellEditor(anchorRow, anchorColumn, anchor.id, anchorCol.id,
-                          anchorElement instanceof HTMLElement ? anchorElement : event.currentTarget);
+                        const focusRow = selectedBounds?.focusRow ?? rowIndex;
+                        const focusColumn = selectedBounds?.focusColumn ?? columnIndex;
+                        const focusCellRow = rows[focusRow];
+                        const focusCellColumn = columns[focusColumn];
+                        const focusElement = rootRef.current?.querySelector(`[aria-rowindex="${focusRow + 1}"][aria-colindex="${focusColumn + 1}"]`);
+                        if (focusCellRow && focusCellColumn) void openCellEditor(focusRow, focusColumn, focusCellRow.id, focusCellColumn.id,
+                          focusElement instanceof HTMLElement ? focusElement : event.currentTarget);
                       },
                       onDelete: () => cellActions.clearCells?.(),
                       onInsertRow: where => cellActions.insertRow?.(where),
@@ -812,7 +828,7 @@ export function TableCard({ item, ctx }) {
                     }} />
                     : isActive && !readOnly ? (
                     <Suspense fallback={<NoteContentView data={{ content: draft }} />}>
-                      <NoteRichEditor key={cellKey(row.id, column.id)} mode="table" itemPresentationKey={itemPresentationKey}
+                      <NoteRichEditor key={cellKey(row.id, column.id)} mode="table" itemPresentationKey={itemPresentationKey} recoveryRowId={row.id} recoveryColumnId={column.id} recoverySourceData={item.data}
                         content={draft} editable emptyTextStyle={draftEmptyTextStyle}
                         onEmptyTextStyleChange={style => {
                           const normalized = normalizeTableCellTextStyle(style);
@@ -905,6 +921,7 @@ export function TableCard({ item, ctx }) {
         </button>}
       </div>}
       {menuPoint && <TableCellContextMenu x={menuPoint.x} y={menuPoint.y} sessionKey={menuPoint} presentation={cellPresentation} onClose={closeContextMenu} />}
+      <AttachedComments item={item} ctx={ctx} />
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { uiPx } from '../lib/uiScale.js';
 
 export default function BoardHeader({
   title,
+  isTemplate = false,
   backgroundColor = 'var(--mila-topbar-bg)',
   scale = 1,
   zoomMinimum = 0.4,
@@ -150,7 +151,6 @@ export default function BoardHeader({
           // Keep this call in the click stack so browser fullscreen retains
           // the user activation required by the platform.
           onStartPresentation(event);
-          closeView(true);
         }} aria-label="Present">
           <span className="w-4 text-center" aria-hidden="true">▶</span>
           <span>Present</span>
@@ -169,8 +169,9 @@ export default function BoardHeader({
       style={{ height: uiPx(50), backgroundColor, color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
     >
       <div aria-hidden="true" className="hidden min-[700px]:col-start-1 min-[700px]:row-start-1 min-[700px]:block" />
-      <h1 className="mila-board-header-title col-start-1 row-start-1 min-w-0 truncate text-left text-[calc(15px*var(--mila-ui-scale))] font-semibold min-[700px]:col-start-2 min-[700px]:text-center" title={title}>
-        {title}
+      <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-[calc(15px*var(--mila-ui-scale))] font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center" title={title}>
+        <span className="truncate">{title}</span>
+        {isTemplate && <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 text-[calc(10px*var(--mila-ui-scale))] font-medium opacity-70">Template</span>}
       </h1>
 
       <div className="col-start-2 row-start-1 flex min-w-max items-center justify-self-end gap-1.5 min-[700px]:col-start-3">

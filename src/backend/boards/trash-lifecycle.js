@@ -1,4 +1,5 @@
 import { storedContainerTitle } from '../../shared/domain/containerContent.js';
+import { walkBoardItemTree } from '../../shared/domain/boardItems.js';
 import { containerMode, isColumnContainer, isContainerPlacement } from './container-mode.js';
 
 const keyOf = (boardId, itemId) => `${boardId}\u0000${itemId}`;
@@ -7,6 +8,18 @@ const parse = value => {
 };
 
 export const mapTrashRows = rows => new Map(rows.map(row => [keyOf(row.board_id, row.item_id), row]));
+
+// A thread can move to another card in the same operation that removes its
+// old host. The Trash copy must not claim a thread that is still active.
+const withoutTransferredComments = (item, activeThreadIds) => {
+  if (!item?.data || typeof item.data !== 'object') return item;
+  const data = { ...item.data };
+  if (Array.isArray(data.attachedComments)) {
+    data.attachedComments = data.attachedComments.filter(thread => !activeThreadIds.has(thread.id));
+  }
+  if (Array.isArray(data.cards)) data.cards = data.cards.map(card => withoutTransferredComments(card, activeThreadIds));
+  return { ...item, data };
+};
 
 export const deriveTrashLifecycle = (ctx, beforeIndex, nextIndex) => {
   const desired = new Map(ctx.trashRecords);
@@ -22,6 +35,12 @@ export const deriveTrashLifecycle = (ctx, beforeIndex, nextIndex) => {
   // record is the authoritative trash location. Do not create a second active
   // tombstone at the destination.
   const restoredActiveItemIds = new Set();
+  const attachedThreadIds = new Set();
+  for (const rows of ctx.items.values()) {
+    for (const entry of walkBoardItemTree(rows)) {
+      if (entry.kind === 'attached-comment' && entry.item?.type === 'comment') attachedThreadIds.add(entry.item.id);
+    }
+  }
   if (ctx.restoreTrashRecords) {
     for (const snapshot of ctx.restoreTrashRecords.values()) {
       if (snapshot?.trash_state === 'active') restoredActiveItemIds.add(snapshot.item_id);
@@ -30,6 +49,7 @@ export const deriveTrashLifecycle = (ctx, beforeIndex, nextIndex) => {
 
   for (const [id, previous] of beforeIndex) {
     if (nextIndex.has(id)) continue;
+    if (previous.item.type === 'comment' && attachedThreadIds.has(id)) continue;
     if (restoredActiveItemIds.has(id)) continue;
     const parentRemoved = previous.containerId && !nextIndex.has(previous.containerId);
     const deletionRootId = parentRemoved ? previous.containerId : id;
@@ -41,7 +61,7 @@ export const deriveTrashLifecycle = (ctx, beforeIndex, nextIndex) => {
       ...(prior || {}), board_id: previous.boardId, item_id: id,
       trash_state: 'active', container_item_id: previous.containerId || null,
       position: Math.max(0, position ?? 0), deletion_root_id: deletionRootId,
-      payload_json: JSON.stringify(previous.item), deleted_by: ctx.actor,
+      payload_json: JSON.stringify(withoutTransferredComments(previous.item, attachedThreadIds)), deleted_by: ctx.actor,
       deleted_at: new Date().toISOString(),
       deleted_revision: Math.max(prior?.deleted_revision || 0, previous.revision || 0) + 1
     });

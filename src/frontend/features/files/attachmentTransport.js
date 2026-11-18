@@ -3,7 +3,7 @@ const encode = value => encodeURIComponent(String(value));
 export const attachmentBasePath = (namespace, boardId) =>
   `/api/${namespace === 'shared' ? 'shared-boards' : 'boards'}/${encode(boardId)}/attachments`;
 
-export function uploadAttachment(path, file, uploadKey, onProgress, signal) {
+export function uploadAttachment(path, file, uploadKey, onProgress, signal, verifiedMimeType = '') {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const abort = () => xhr.abort();
@@ -13,8 +13,9 @@ export function uploadAttachment(path, file, uploadKey, onProgress, signal) {
     xhr.withCredentials = true;
     xhr.setRequestHeader('X-Upload-Id', uploadKey);
     xhr.setRequestHeader('X-File-Name', encode(file.name));
-    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-    xhr.setRequestHeader('X-File-Media-Type', file.type || 'application/octet-stream');
+    const mediaType = verifiedMimeType || file.type || 'application/octet-stream';
+    xhr.setRequestHeader('Content-Type', mediaType);
+    xhr.setRequestHeader('X-File-Media-Type', mediaType);
     xhr.upload.onprogress = event => {
       if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
     };
@@ -42,3 +43,10 @@ export async function deleteUnclaimedAttachment(path, attachmentId) {
 
 export const attachmentDownloadUrl = (path, attachmentId) => `${path}/${encode(attachmentId)}`;
 export const attachmentPreviewUrl = (path, attachmentId) => `${path}/${encode(attachmentId)}/preview`;
+export const attachmentPdfPreviewUrl = (path, itemOrAttachmentId) => `${path}/${encode(itemOrAttachmentId)}/preview/pdf`;
+
+export const isPdfAttachment = attachment => {
+  const name = typeof attachment?.name === 'string' ? attachment.name : '';
+  const mimeType = typeof attachment?.mimeType === 'string' ? attachment.mimeType.toLowerCase() : '';
+  return name.toLowerCase().endsWith('.pdf') || mimeType === 'application/pdf';
+};

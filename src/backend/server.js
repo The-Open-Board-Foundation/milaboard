@@ -1,6 +1,7 @@
 import { createId } from '../shared/id.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../shared/domain/settings.js';
+import { getRandomStoredBoardColorPalette } from '../shared/domain/boardDefaultColorPalette.js';
 import { validateBoardId, validateEmail, validateFirstName } from './validation.js';
 import { config } from './config.js';
 import { db } from './database/connection.js';
@@ -22,17 +23,47 @@ import {
   purgeExpiredSessions
 } from './auth/session.service.js';
 import { buildAuthPayload } from './auth/auth-payload.js';
+import {
+  attachIdentity,
+  getIdentityForSubject,
+  isIdentityLinked,
+  isIdentityUserLocked,
+  loginWithIdentity
+} from './auth/identity.service.js';
+import {
+  clearGoogleStateCookie,
+  finishGoogleAuthorization,
+  googleSignInEnabled,
+  safeAuthReturnTo,
+  startGoogleAuthorization
+} from './auth/google-oauth.js';
+import {
+  appleLinkTicketCookie,
+  appleSignInEnabled,
+  clearAppleLinkTicketCookie,
+  clearAppleStateCookie,
+  consumeAppleLinkCompletion,
+  createAppleLinkCompletion,
+  finishAppleAuthorization,
+  readAppleFormPost,
+  safeAppleReturnTo,
+  startAppleAuthorization
+} from './auth/apple-oauth.js';
+import { confirmPasswordReset, isPasswordResetTokenValid, passwordResetEnabled, requestPasswordReset, sendPasswordResetEmail } from './auth/password-reset.service.js';
 import { getBoardPayload } from './boards/board.service.js';
 import { createCloneManifest } from './boards/board-clone.service.js';
+import { createBoardTemplatesService } from './boards/board-templates.service.js';
 import { getOwnerBoardTrash, getPersonalTrash, getSharedBoardTrash, getTrashItemPreview } from './boards/trash.service.js';
 import { emptyTrash, getTrashPurgePlan } from './boards/trash-purge.service.js';
 import { startTrashRetention } from './boards/trash-retention.js';
+import { startTaskReminderNotifications } from './boards/task-reminder-notifications.js';
 import { getBoardLinkMetadata, getLabelUsage, searchBoardLinkCandidates, searchBoardMatches, searchPeople, searchWorkspace } from './search/search.service.js';
 import { getMentionCandidates } from './boards/mention-candidates.service.js';
 import { createLabel, deleteLabel, listLabels, updateLabel } from './labels/label-catalog.service.js';
 import { getSyncedNoteLocations } from './boards/synced-note-locations.service.js';
+import { resolveBoardReferenceLocation } from './boards/board-reference-location.service.js';
 import {
-  getBoardNotificationPreference, listBoardNotifications,
+  getBoardNotificationPreference, listBoardNotifications, listBoardNotificationsPage, revalidateBoardNotifications,
   markBoardNotificationsRead, setBoardNotificationPreference
 } from './boards/board-notifications.js';
 import { createQuickNote, deleteQuickNote, getQuickNote, listQuickNotes, updateQuickNote } from './quick-notes/quick-notes.service.js';
@@ -48,6 +79,7 @@ import {
   deleteUnclaimedAttachment,
   attachmentDisposition,
   getAttachmentForDownload,
+  getAttachmentPdfPreview,
   getAttachmentPreview,
   queueOwnerAttachmentCleanup,
   removeOwnerAttachmentFiles,
@@ -55,22 +87,28 @@ import {
 } from './files/attachment.service.js';
 import { resolveFileElementLocation } from './files/file-location.service.js';
 import { resolveDocumentElementLocation } from './boards/document-location.service.js';
-import { applyBoardOperations, ensureOperationEpoch, transferQuickNoteToBoard } from './boards/operation.service.js';
-import { getBoardAccess, getSharedBoardPayload, listSharedBoards, resolveBoardForUser, isShareable } from './boards/access.service.js';
+import { applyBoardOperations, applyOwnerPreviewFeedbackOperations, ensureOperationEpoch, transferQuickNoteToBoard } from './boards/operation.service.js';
+import { getBoardAccess, getSharedBoardPayload, listBoardAssignees, listInheritedBoardMembers, listSharedBoards, resolveBoardForUser, isShareable } from './boards/access.service.js';
 import {
-  getOwnerPublicLink, setOwnerPublicLink, setOwnerPublicLinkPassword, getPublicBoardPayload,
+  getOwnerPublicLink, setOwnerPublicLink, setOwnerPublicLinkShowDownloadLinks, setOwnerPublishedFeedbackEnabled,
+  setOwnerPublicLinkPassword, getPublicBoardPayload,
   getPublicFileForDownload, getPublicFilePreview, publicTokenIsValid,
   publicLinkCookieName, hashPublicLinkSessionToken, publicLinkPasswordStatus, publicLinkSessionIsValid, unlockPublicLink,
   publicBoardIsInScope, publicFileIsInScope,
   getOwnerPublishPreviewPayload, getOwnerPublishPreviewFileForDownload,
-  getOwnerPublishPreviewFilePreview
+  getOwnerPublishPreviewFilePreview, getOwnerPublishPreviewPdf, getPublicPdfPreview
 } from './boards/public-links.service.js';
+import { getOwnerEditorLink, enableOwnerEditorLink, disableOwnerEditorLink, acceptEditorLink } from './boards/editor-links.service.js';
+import { revokePendingMemberInvites, revokePendingUnboundInvitesForEmail } from './boards/invite-lifecycle.service.js';
+import { inviteEmailEnabled, sendBoardInviteEmail } from './boards/invite-email.service.js';
 import { reserveEntityIds } from './boards/entity-ids.repository.js';
+import { currentUtcTimestamp } from './database/timestamp.js';
 import {
   handleRealtimeOpen,
   handleRealtimeMessage,
   handleRealtimeClose,
   publishReferenceAccessChanges,
+  publishSearchAccessChanges,
   revalidateConnections
 } from './boards/realtime.js';
 import {
@@ -82,6 +120,7 @@ import {
 
 const { port, frontendPort, host, isProduction, allowRegistration, publicOrigin } = config;
 const MAX_REQUEST_BYTES = config.maxBoardRequestBytes;
+const { listOwnerBoardTemplates } = createBoardTemplatesService(db);
 
 if (isProduction && !publicOrigin) {
   throw new Error('MILABOARD_PUBLIC_ORIGIN is required in production.');
@@ -117,6 +156,12 @@ const requestIsAllowed = (request, url) => {
     }
   }
   if (!mutatingMethods.has(request.method) || !url.pathname.startsWith('/api/')) return true;
+  const appleFormCallback = request.method === 'POST' && url.pathname === '/api/auth/apple/callback';
+  if (appleFormCallback) {
+    const origin = request.headers.get('origin');
+    const fetchSite = request.headers.get('sec-fetch-site');
+    return (!origin || origin === 'https://appleid.apple.com') && (!fetchSite || fetchSite === 'cross-site');
+  }
   const origin = request.headers.get('origin');
   const fetchSite = request.headers.get('sec-fetch-site');
   if (isProduction) {
@@ -142,6 +187,7 @@ const websocketOriginAllowed = (request) => {
 purgeExpiredSessions();
 ensureOperationEpoch();
 startTrashRetention();
+startTaskReminderNotifications();
 
 const parseSettings = (value) => {
   try {
@@ -177,6 +223,20 @@ const isRateLimited = (key) => {
 
 const clearRateLimit = (key) => authAttempts.delete(key);
 const boundedString = (value, max = 128) => typeof value === 'string' && value.length <= max ? value : null;
+const PDF_PREVIEW_SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'private, no-store',
+  'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'; sandbox"
+};
+const pdfPreviewError = (message, status, extra = {}) => json({ error: message, ...extra }, status, PDF_PREVIEW_SECURITY_HEADERS);
+const pdfPreviewResponse = (result, { head = false } = {}) => new Response(head ? null : result.file, { status: 200, headers: {
+  'Content-Type': 'application/pdf',
+  'Content-Length': String(result.attachment.size),
+  'Content-Disposition': 'inline',
+  ...PDF_PREVIEW_SECURITY_HEADERS
+} });
 const verifyPassword = async (userId, password) => {
   const account = db.query('SELECT password_hash FROM users WHERE id = ? LIMIT 1').get(userId);
   if (!account || typeof password !== 'string' || !await Bun.password.verify(password, account.password_hash)) return null;
@@ -189,12 +249,60 @@ const verifyPassword = async (userId, password) => {
 
 // Keep account and dependent data removal in one atomic transaction.
 const deleteAccountData = db.transaction((userId, guard) => {
-  if (guard && !guard()) return false;
+  if (guard && !guard()) return null;
+  const user = db.query('SELECT email FROM users WHERE id = ?').get(userId);
+  const searchRecipients = db.query(`SELECT DISTINCT member.user_id
+    FROM board_members member
+    JOIN boards_v2 board ON board.id = member.board_id
+    WHERE board.owner_user_id = ? AND member.revoked_at IS NULL AND member.user_id != ?`)
+    .all(userId, userId).map(row => row.user_id);
+  if (user) revokePendingUnboundInvitesForEmail(user.email);
   queueOwnerAttachmentCleanup(db, userId);
   db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
   db.query('DELETE FROM users WHERE id = ?').run(userId);
-  return true;
+  return { searchRecipients };
 });
+
+const googleCallbackDestination = (state, error = '', fallbackOrigin = 'http://localhost') => {
+  const origin = config.googleRedirectUri ? new URL(config.googleRedirectUri).origin
+    : config.publicOrigin || fallbackOrigin;
+  const destination = new URL(state?.return_to ? safeAuthReturnTo(state.return_to) : '/login', origin);
+  if (error) {
+    if (state?.purpose === 'link') destination.searchParams.set('googleLinkResult', error);
+    else {
+      destination.pathname = '/login';
+      destination.search = '';
+      destination.hash = '';
+      destination.searchParams.set('googleError', error);
+      if (state?.return_to && state.return_to !== '/') destination.searchParams.set('returnTo', state.return_to);
+    }
+  }
+  return destination.href;
+};
+
+const appleCallbackDestination = (state, error = '', fallbackOrigin = 'http://localhost') => {
+  const origin = config.appleRedirectUri ? new URL(config.appleRedirectUri).origin
+    : config.publicOrigin || fallbackOrigin;
+  const destination = new URL(state?.return_to ? safeAppleReturnTo(state.return_to) : '/login', origin);
+  if (error) {
+    if (state?.purpose === 'link') destination.searchParams.set('appleLinkResult', error);
+    else {
+      destination.pathname = '/login';
+      destination.search = '';
+      destination.hash = '';
+      destination.searchParams.set('appleError', error);
+      if (state?.return_to && state.return_to !== '/') destination.searchParams.set('returnTo', state.return_to);
+    }
+  }
+  return destination.href;
+};
+
+const appleLinkCompletionDestination = (returnTo, result) => {
+  const origin = new URL(config.appleRedirectUri).origin;
+  const destination = new URL(safeAppleReturnTo(returnTo), origin);
+  destination.searchParams.set('appleLinkResult', result);
+  return destination.href;
+};
 
 const resolveWebsocketSubscription = (user, requestedBoardId, requestedNamespace, requestedId) => {
   if (!user || !requestedBoardId || validateBoardId(requestedBoardId)) return null;
@@ -344,12 +452,41 @@ Bun.serve({
     if (url.pathname === '/api/notifications' && request.method === 'GET') {
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (url.searchParams.has('cursor') || url.searchParams.has('limit')) {
+        const cursor = url.searchParams.get('cursor');
+        const limit = url.searchParams.get('limit');
+        if ((cursor !== null && (cursor.length < 1 || cursor.length > 128))
+            || (limit !== null && limit !== '100')) {
+          return json({ error: 'Notification cursor is invalid.' }, 400);
+        }
+        const page = listBoardNotificationsPage(user.user_id, cursor);
+        if (page.error) return json({ error: page.error }, page.status);
+        return json(page);
+      }
       const rawOffset = url.searchParams.get('offset');
       const offset = rawOffset === null ? 0 : Number(rawOffset);
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
         return json({ error: 'Notification offset is invalid.' }, 400);
       }
       return json(listBoardNotifications(user.user_id, offset));
+    }
+
+    if (url.pathname === '/api/notifications/revalidate' && request.method === 'POST') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const parsed = await readJson(request, 256 * 1024);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const items = parsed.body?.items;
+      const allowedTypes = ['board-change', 'task-reminder', 'mention', 'task-assignment'];
+      if (!Array.isArray(items) || items.length > 1_000
+          || items.some(item => !item || typeof item !== 'object' || Array.isArray(item)
+            || Object.keys(item).some(key => !['id', 'type'].includes(key))
+            || typeof item.id !== 'string' || item.id.length < 1 || item.id.length > 128
+            || !allowedTypes.includes(item.type))) {
+        return json({ error: 'Notification revalidation items are invalid.' }, 400);
+      }
+      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      return json(revalidateBoardNotifications(user.user_id, items));
     }
 
     if (url.pathname === '/api/notifications/read' && request.method === 'POST') {
@@ -361,9 +498,11 @@ Bun.serve({
       const items = parsed.body?.items;
       if (!Array.isArray(items) || items.length > 100
           || items.some(item => !item || typeof item !== 'object' || Array.isArray(item)
-            || Object.keys(item).some(key => !['id', 'version'].includes(key))
+            || Object.keys(item).some(key => !['id', 'version', 'type'].includes(key))
             || typeof item.id !== 'string' || item.id.length < 1 || item.id.length > 128
-            || !Number.isSafeInteger(item.version) || item.version < 1)) {
+            || !Number.isSafeInteger(item.version) || item.version < 1
+            || (item.type !== undefined && !['task-reminder', 'mention', 'task-assignment'].includes(item.type))
+            || (['task-reminder', 'mention', 'task-assignment'].includes(item.type) && item.version !== 1))) {
         return json({ error: 'Notification read items are invalid.' }, 400);
       }
       return json(markBoardNotificationsRead(user.user_id, items));
@@ -505,8 +644,46 @@ Bun.serve({
         appName: 'Milaboard',
         selfHosted: true,
         allowRegistration,
-        boardOperationProtocol: BOARD_OPERATION_PROTOCOL_VERSION
+        googleLoginEnabled: googleSignInEnabled,
+        appleLoginEnabled: appleSignInEnabled,
+        boardOperationProtocol: BOARD_OPERATION_PROTOCOL_VERSION,
+        passwordResetEnabled
       });
+    }
+
+    if (url.pathname === '/api/auth/password-reset/request' && request.method === 'POST') {
+      const ip = server.requestIP(request)?.address || 'unknown';
+      const limited = isRateLimited(`password-reset:${ip}`);
+      const parsed = await readJson(request, 8 * 1024);
+      const email = parsed.error ? '' : boundedString(parsed.body?.email, 254)?.trim().toLowerCase() || '';
+      if (!limited && passwordResetEnabled && validateEmail(email) === null) {
+        setTimeout(() => {
+          try {
+            const reset = requestPasswordReset(email);
+            if (reset) void sendPasswordResetEmail({ email: reset.email, rawToken: reset.rawToken, tokenHash: reset.tokenHash }).catch(() => {});
+          } catch {
+            // Keep request behavior independent of account and mail state.
+          }
+        }, 0);
+      }
+      return json({ ok: true }, 202, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+    }
+
+    if (url.pathname === '/api/auth/password-reset/confirm' && request.method === 'POST') {
+      const limited = isRateLimited(`password-reset-confirm:${server.requestIP(request)?.address || 'unknown'}`);
+      if (limited) return json({ ok: false }, 429, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      const parsed = await readJson(request, 8 * 1024);
+      if (parsed.error) return json({ ok: false }, 400, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      const token = boundedString(parsed.body?.token, 64) || '';
+      const password = boundedString(parsed.body?.password, 128) || '';
+      if (!passwordResetEnabled || !isPasswordResetTokenValid(token)
+          || password.length < 12 || password.length > 128) {
+        return json({ ok: false }, 400, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      }
+      const resetUserId = await confirmPasswordReset(token, password);
+      if (!resetUserId) return json({ ok: false }, 400, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+      revalidateConnections();
+      return json({ ok: true }, 200, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     }
 
     if (url.pathname === '/api/link-preview') {
@@ -541,6 +718,305 @@ Bun.serve({
     }
 
     // ── Auth routes ─────────────────────────────────────────────────────────
+
+    if (url.pathname === '/api/auth/apple/start' && request.method === 'GET') {
+      if (!appleSignInEnabled) return Response.redirect(new URL('/login?appleError=unavailable', config.publicOrigin || url.origin), 302);
+      const rateLimitKey = `apple-start:${server.requestIP(request)?.address || 'unknown'}`;
+      if (isRateLimited(rateLimitKey)) return Response.redirect(new URL('/login?appleError=rate_limited', config.publicOrigin || url.origin), 302);
+      try {
+        const authorization = await startAppleAuthorization({
+          returnTo: safeAppleReturnTo(url.searchParams.get('returnTo') || '/')
+        });
+        return new Response(null, { status: 302, headers: {
+          Location: authorization.authorizationUrl,
+          'Set-Cookie': authorization.cookie,
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer'
+        } });
+      } catch {
+        return Response.redirect(new URL('/login?appleError=unavailable', config.publicOrigin || url.origin), 302);
+      }
+    }
+
+    if (url.pathname === '/api/auth/apple/callback') {
+      if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+      const parsedForm = await readAppleFormPost(request);
+      const stateCookie = parseCookies(request.headers.get('cookie')).apple_oauth_state || '';
+      const result = parsedForm.error
+        ? { error: parsedForm.error }
+        : await finishAppleAuthorization(parsedForm, stateCookie);
+      if (!result.state || result.error) {
+        const destination = appleCallbackDestination(result.state, result.error || 'invalid_response', url.origin);
+        const headers = new Headers({
+          Location: destination,
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+          'X-Frame-Options': 'DENY'
+        });
+        if (result.state) headers.append('Set-Cookie', clearAppleStateCookie());
+        return new Response(null, { status: 303, headers });
+      }
+
+      const identity = result.identity;
+      if (identity.email && validateEmail(identity.email)) {
+        return new Response(null, { status: 303, headers: {
+          Location: appleCallbackDestination(result.state, 'invalid_identity', url.origin),
+          'Set-Cookie': clearAppleStateCookie(),
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+          'X-Frame-Options': 'DENY'
+        } });
+      }
+
+      if (result.state.purpose === 'link') {
+        const completion = createAppleLinkCompletion({ state: result.state, identity });
+        if (!completion) {
+          return new Response(null, { status: 303, headers: {
+            Location: appleCallbackDestination(result.state, 'unavailable', url.origin),
+            'Set-Cookie': clearAppleStateCookie(),
+            'Cache-Control': 'no-store',
+            'Referrer-Policy': 'no-referrer',
+            'X-Frame-Options': 'DENY'
+          } });
+        }
+        const headers = new Headers({
+          Location: new URL('/api/auth/apple/link/complete', new URL(config.appleRedirectUri).origin).href,
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+          'X-Frame-Options': 'DENY'
+        });
+        headers.append('Set-Cookie', appleLinkTicketCookie(completion.ticket, completion.maxAge));
+        headers.append('Set-Cookie', clearAppleStateCookie());
+        return new Response(null, { status: 303, headers });
+      }
+
+      let outcome;
+      try {
+        const passwordHash = !identity.email || !allowRegistration || getIdentityForSubject('apple', identity.subject)
+          ? null
+          : await Bun.password.hash(randomBytes(32).toString('base64url'), { algorithm: 'argon2id' });
+        outcome = loginWithIdentity({ provider: 'apple', identity, passwordHash, registrationAllowed: allowRegistration });
+      } catch {
+        outcome = { kind: 'unavailable' };
+      }
+      if (outcome.kind !== 'login') {
+        return new Response(null, { status: 303, headers: {
+          Location: appleCallbackDestination(result.state, outcome.kind, url.origin),
+          'Set-Cookie': clearAppleStateCookie(),
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+          'X-Frame-Options': 'DENY'
+        } });
+      }
+      const headers = new Headers({
+        Location: appleCallbackDestination(result.state, '', url.origin),
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'X-Frame-Options': 'DENY'
+      });
+      headers.append('Set-Cookie', outcome.session.cookie);
+      headers.append('Set-Cookie', clearAppleStateCookie());
+      return new Response(null, { status: 303, headers });
+    }
+
+    if (url.pathname === '/api/auth/apple/link/complete' && request.method === 'GET') {
+      const ticket = parseCookies(request.headers.get('cookie')).apple_link_ticket || '';
+      const completion = consumeAppleLinkCompletion(ticket, new Date().toISOString());
+      let linkResult = 'reauth_required';
+      if (completion) {
+        const sessionHash = getSessionHash(request);
+        const sessionUser = getCurrentSessionUser(request, completion.user_id);
+        const account = db.query('SELECT password_hash FROM users WHERE id = ?').get(completion.user_id);
+        if (sessionUser && sessionHash === completion.session_hash && account
+            && account.password_hash === completion.credential_hash && !isIdentityUserLocked(completion.user_id)) {
+          const emailOwner = completion.email
+            ? db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(completion.email)
+            : null;
+          if (emailOwner && emailOwner.id !== completion.user_id) linkResult = 'link_conflict';
+          else {
+            const attached = attachIdentity({ userId: completion.user_id, provider: 'apple', subject: completion.subject,
+              now: currentUtcTimestamp(), sessionHash: completion.session_hash, credentialHash: completion.credential_hash });
+            linkResult = attached === 'linked' || attached === 'already-linked' ? 'linked'
+              : attached === 'reauth-required' ? 'reauth_required' : 'link_conflict';
+          }
+        }
+      }
+      const destination = appleLinkCompletionDestination(completion?.return_to || '/', linkResult);
+      return new Response(null, { status: 303, headers: {
+        Location: destination,
+        'Set-Cookie': clearAppleLinkTicketCookie(),
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'X-Frame-Options': 'DENY'
+      } });
+    }
+
+    if (url.pathname === '/api/account/apple' && request.method === 'GET') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      return json({ appleLinked: isIdentityLinked(user.user_id, 'apple') });
+    }
+
+    if (url.pathname === '/api/account/apple/link/start' && request.method === 'POST') {
+      const user = getSessionUser(request);
+      if (!user || !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      if (!appleSignInEnabled) return json({ error: 'Apple sign-in is unavailable.' }, 503);
+      if (isIdentityUserLocked(user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      const rateLimitKey = `apple-link:${user.user_id}`;
+      if (isRateLimited(rateLimitKey)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const currentPassword = boundedString(parsed.body?.currentPassword) || '';
+      if (!currentPassword) return json({ error: 'Current password is required.' }, 400);
+      const account = db.query('SELECT password_hash FROM users WHERE id = ?').get(user.user_id);
+      if (!account || !await Bun.password.verify(currentPassword, account.password_hash)) {
+        return json({ error: 'Current password is incorrect.' }, 401);
+      }
+      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      const current = db.query('SELECT password_hash FROM users WHERE id = ?').get(user.user_id);
+      if (!current || current.password_hash !== account.password_hash) return json({ error: 'Current password is incorrect.' }, 401);
+      try {
+        const authorization = await startAppleAuthorization({
+          purpose: 'link',
+          returnTo: safeAppleReturnTo(parsed.body?.returnTo || '/'),
+          userId: user.user_id,
+          sessionHash: getSessionHash(request),
+          credentialHash: account.password_hash
+        });
+        return json({ authorizationUrl: authorization.authorizationUrl }, 200, { 'Set-Cookie': authorization.cookie });
+      } catch {
+        return json({ error: 'Apple sign-in is unavailable.' }, 503);
+      }
+    }
+
+    if (url.pathname === '/api/auth/google/start' && request.method === 'GET') {
+      if (!googleSignInEnabled) return Response.redirect(new URL('/login?googleError=unavailable', config.publicOrigin || url.origin), 302);
+      const rateLimitKey = `google-start:${server.requestIP(request)?.address || 'unknown'}`;
+      if (isRateLimited(rateLimitKey)) return Response.redirect(new URL('/login?googleError=rate_limited', config.publicOrigin || url.origin), 302);
+      try {
+        const authorization = await startGoogleAuthorization({
+          returnTo: safeAuthReturnTo(url.searchParams.get('returnTo') || '/')
+        });
+        return new Response(null, { status: 302, headers: {
+          Location: authorization.authorizationUrl,
+          'Set-Cookie': authorization.cookie,
+          'Cache-Control': 'no-store'
+        } });
+      } catch {
+        return Response.redirect(new URL('/login?googleError=unavailable', config.publicOrigin || url.origin), 302);
+      }
+    }
+
+    if (url.pathname === '/api/auth/google/callback' && request.method === 'GET') {
+      const result = await finishGoogleAuthorization(request);
+      if (!result.state || result.error) {
+        const error = result.error || 'invalid_response';
+        const destination = googleCallbackDestination(result.state, error, url.origin);
+        return new Response(null, { status: 302, headers: {
+          Location: destination,
+          'Set-Cookie': clearGoogleStateCookie(),
+          'Cache-Control': 'no-store'
+        } });
+      }
+
+      const identity = result.identity;
+      const emailError = validateEmail(identity.email);
+      const firstNameError = validateFirstName(identity.firstName);
+      if (emailError || firstNameError) {
+        return new Response(null, { status: 302, headers: {
+          Location: googleCallbackDestination(result.state, 'invalid_identity', url.origin),
+          'Set-Cookie': clearGoogleStateCookie(),
+          'Cache-Control': 'no-store'
+        } });
+      }
+
+      if (result.state.purpose === 'link') {
+        const linkedUser = getCurrentSessionUser(request, result.state.user_id);
+        const sessionHash = getSessionHash(request);
+        const account = db.query('SELECT password_hash, email FROM users WHERE id = ?').get(result.state.user_id);
+        let linkResult = 'reauth_required';
+        if (linkedUser && sessionHash === result.state.session_hash && account
+            && account.password_hash === result.state.credential_hash && !isIdentityUserLocked(result.state.user_id)) {
+          const emailOwner = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(identity.email);
+          if (emailOwner && emailOwner.id !== result.state.user_id) linkResult = 'link_conflict';
+          else {
+            const attached = attachIdentity({ userId: result.state.user_id, provider: 'google', subject: identity.subject,
+              now: currentUtcTimestamp(), sessionHash: result.state.session_hash, credentialHash: result.state.credential_hash });
+            linkResult = attached === 'linked' || attached === 'already-linked' ? 'linked'
+              : attached === 'reauth-required' ? 'reauth_required' : 'link_conflict';
+          }
+        }
+        return new Response(null, { status: 302, headers: {
+          Location: googleCallbackDestination(result.state, linkResult, url.origin),
+          'Set-Cookie': clearGoogleStateCookie(),
+          'Cache-Control': 'no-store'
+        } });
+      }
+
+      let outcome;
+      try {
+        const passwordHash = !allowRegistration || getIdentityForSubject('google', identity.subject)
+          ? null
+          : await Bun.password.hash(randomBytes(32).toString('base64url'), { algorithm: 'argon2id' });
+        outcome = loginWithIdentity({ provider: 'google', identity, passwordHash, registrationAllowed: allowRegistration });
+      } catch {
+        outcome = { kind: 'unavailable' };
+      }
+      if (outcome.kind !== 'login') {
+        return new Response(null, { status: 302, headers: {
+          Location: googleCallbackDestination(result.state, outcome.kind, url.origin),
+          'Set-Cookie': clearGoogleStateCookie(),
+          'Cache-Control': 'no-store'
+        } });
+      }
+      const headers = new Headers({
+        Location: googleCallbackDestination(result.state, '', url.origin),
+        'Cache-Control': 'no-store'
+      });
+      headers.append('Set-Cookie', outcome.session.cookie);
+      headers.append('Set-Cookie', clearGoogleStateCookie());
+      return new Response(null, { status: 302, headers });
+    }
+
+    if (url.pathname === '/api/account/google' && request.method === 'GET') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      return json({ googleLinked: isIdentityLinked(user.user_id, 'google') });
+    }
+
+    if (url.pathname === '/api/account/google/link/start' && request.method === 'POST') {
+      const user = getSessionUser(request);
+      if (!user || !getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      if (!googleSignInEnabled) return json({ error: 'Google sign-in is unavailable.' }, 503);
+      if (isIdentityUserLocked(user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      const rateLimitKey = `google-link:${user.user_id}`;
+      if (isRateLimited(rateLimitKey)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const currentPassword = boundedString(parsed.body?.currentPassword) || '';
+      if (!currentPassword) return json({ error: 'Current password is required.' }, 400);
+      const account = db.query('SELECT password_hash FROM users WHERE id = ?').get(user.user_id);
+      if (!account || !await Bun.password.verify(currentPassword, account.password_hash)) {
+        return json({ error: 'Current password is incorrect.' }, 401);
+      }
+      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      const current = db.query('SELECT password_hash FROM users WHERE id = ?').get(user.user_id);
+      if (!current || current.password_hash !== account.password_hash) return json({ error: 'Current password is incorrect.' }, 401);
+      try {
+        const authorization = await startGoogleAuthorization({
+          purpose: 'link',
+          returnTo: safeAuthReturnTo(parsed.body?.returnTo || '/'),
+          userId: user.user_id,
+          sessionHash: getSessionHash(request),
+          credentialHash: account.password_hash
+        });
+        return json({ authorizationUrl: authorization.authorizationUrl }, 200, { 'Set-Cookie': authorization.cookie });
+      } catch {
+        return json({ error: 'Google sign-in is unavailable.' }, 503);
+      }
+    }
 
     // GET /api/auth/me
     if (url.pathname === '/api/auth/me' && request.method === 'GET') {
@@ -677,7 +1153,11 @@ Bun.serve({
         const emailChanged = email !== String(current.email).trim().toLowerCase();
         db.query('UPDATE users SET first_name = ?, last_name = ?, email = ? WHERE id = ?')
           .run(firstName, lastName || null, email, user.user_id);
-        if (emailChanged) db.query('UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE invited_user_id = ? AND accepted_at IS NULL AND revoked_at IS NULL').run(user.user_id);
+        if (emailChanged) {
+          db.query('DELETE FROM password_reset_tokens WHERE user_id = ?').run(user.user_id);
+          db.query('UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE invited_user_id = ? AND accepted_at IS NULL AND revoked_at IS NULL').run(user.user_id);
+          revokePendingUnboundInvitesForEmail(current.email);
+        }
         return true;
       }).immediate();
       if (!saved) return saveError === 'email-exists'
@@ -723,6 +1203,7 @@ Bun.serve({
         const updated = db.query('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?')
           .run(passwordHash, sessionUser.user_id, account.password_hash);
         if (updated.changes !== 1) return 'credential-changed';
+        db.query('DELETE FROM password_reset_tokens WHERE user_id = ?').run(sessionUser.user_id);
         db.query('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(sessionUser.user_id, currentSessionHash);
         return 'ok';
       }).immediate();
@@ -801,6 +1282,11 @@ Bun.serve({
           && current.password_hash === verifiedPasswordHash);
       });
       if (!deleted) return json({ error: 'Unauthorized' }, 401);
+      try {
+        publishSearchAccessChanges(deleted.searchRecipients);
+      } catch {
+        console.warn('Account deletion search refresh could not be published.');
+      }
       await removeOwnerAttachmentFiles(sessionUser.user_id).catch(() => {});
       clearRateLimit(rateLimitKey);
       revalidateConnections();
@@ -845,8 +1331,9 @@ Bun.serve({
         if (duplicate) return null;
         db.query('INSERT INTO users (id, email, first_name, last_name, password_hash) VALUES (?, ?, ?, ?, ?)').run(userId, email, firstName, lastName || null, hash);
         reserveEntityIds(db, userId, [{ id: homeBoardId, kind: 'board' }]);
-        db.query("INSERT INTO boards_v2 (id, owner_user_id, kind, title) VALUES (?, ?, 'home', 'Home')")
-          .run(homeBoardId, userId);
+        const createdAt = currentUtcTimestamp();
+        db.query("INSERT INTO boards_v2 (id, owner_user_id, kind, title, created_at, default_color_palette_json) VALUES (?, ?, 'home', 'Home', ?, ?)")
+          .run(homeBoardId, userId, createdAt, getRandomStoredBoardColorPalette());
         return createSession(userId);
       }).immediate();
       if (!registration) return json({ error: 'An account with this email already exists.' }, 409);
@@ -941,7 +1428,7 @@ Bun.serve({
       return location ? json(location) : json({ error: 'Element was not found.' }, 404);
     }
 
-    const attachmentRoute = url.pathname.match(/^\/api\/(boards|shared-boards)\/([^/]+)\/attachments(?:\/([^/]+)(\/preview)?)?$/);
+    const attachmentRoute = url.pathname.match(/^\/api\/(boards|shared-boards)\/([^/]+)\/attachments(?:\/([^/]+)(\/preview(?:\/pdf)?)?)?$/);
     if (attachmentRoute) {
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
@@ -953,7 +1440,8 @@ Bun.serve({
       if (hasAttachmentSegment && (decodedAttachmentId === null || !/^att_[0-9A-Za-z_-]{16,128}$/.test(decodedAttachmentId))) {
         return json({ error: 'File was not found.' }, 404);
       }
-      const isPreview = attachmentRoute[4] === '/preview';
+      const isPdfPreview = attachmentRoute[4] === '/preview/pdf';
+      const isPreview = attachmentRoute[4] === '/preview' || isPdfPreview;
       const authorize = (actorId, boardId = decodedBoardId, writable = false) => {
         if (!getCurrentSessionUser(request, actorId)) return null;
         const access = namespace === 'owner'
@@ -996,6 +1484,11 @@ Bun.serve({
       if ((request.method === 'GET' || request.method === 'HEAD') && decodedAttachmentId !== null) {
         const reauthorize = (actorId, boardId) => authorize(actorId, boardId, false);
         try {
+          if (isPdfPreview) {
+            const result = await getAttachmentPdfPreview({ db, actorId: user.user_id, boardId: decodedBoardId,
+              attachmentId: decodedAttachmentId, reauthorize });
+            return pdfPreviewResponse(result, { head: request.method === 'HEAD' });
+          }
           if (isPreview) {
             if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
             const text = await getAttachmentPreview({ db, actorId: user.user_id, boardId: decodedBoardId,
@@ -1013,7 +1506,9 @@ Bun.serve({
           };
           return new Response(request.method === 'HEAD' ? null : file, { status: 200, headers });
         } catch (error) {
-          if (error?.status) return json({ error: error.message }, error.status);
+          if (error?.status) return isPdfPreview
+            ? pdfPreviewError(error.message, error.status)
+            : json({ error: error.message }, error.status);
           throw error;
         }
       }
@@ -1026,10 +1521,44 @@ Bun.serve({
       return json({ boards: listSharedBoards(user.user_id) });
     }
 
-    const publishPreviewMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/publish-preview(?:\/boards\/([^/]+)|\/files\/([^/]+)(\/preview)?)?$/);
-    if (publishPreviewMatch) {
+    const previewFeedbackOperationsMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/publish-preview\/boards\/([^/]+)\/feedback-operations$/);
+    if (previewFeedbackOperationsMatch) {
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401, { 'Referrer-Policy': 'no-referrer' });
+      if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, { 'Referrer-Policy': 'no-referrer' });
+      if (request.headers.get(BOARD_OPERATION_PROTOCOL_HEADER) !== String(BOARD_OPERATION_PROTOCOL_VERSION)) {
+        return json({
+          code: BOARD_OPERATION_PROTOCOL_MISMATCH,
+          error: 'This app version cannot save to this server. Reload the app. Your unsaved work is kept for recovery.',
+          boardOperationProtocol: BOARD_OPERATION_PROTOCOL_VERSION
+        }, 426, { 'Referrer-Policy': 'no-referrer' });
+      }
+      const rootId = safeDecodeURIComponent(previewFeedbackOperationsMatch[1]);
+      const boardId = safeDecodeURIComponent(previewFeedbackOperationsMatch[2]);
+      if (!rootId || validateBoardId(rootId) || !boardId || validateBoardId(boardId)) {
+        return json({ error: 'Board was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
+      }
+      const parsed = await readJson(request, MAX_REQUEST_BYTES);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status, { 'Referrer-Policy': 'no-referrer' });
+      const currentSession = () => Boolean(getCurrentSessionUser(request, user.user_id));
+      if (!currentSession()) return json({ error: 'Unauthorized' }, 401, { 'Referrer-Policy': 'no-referrer' });
+      try {
+        const result = applyOwnerPreviewFeedbackOperations(user.user_id, rootId, boardId, parsed.body, currentSession);
+        return json(result, 200, { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
+      } catch (error) {
+        if (error?.status) return json({ error: error.message, details: error.details,
+          ...(typeof error.code === 'string' ? { code: error.code } : {}) }, error.status,
+          { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
+        throw error;
+      }
+    }
+
+    const publishPreviewMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/publish-preview(?:\/boards\/([^/]+)|\/files\/([^/]+)(\/preview(?:\/pdf)?)?)?$/);
+    if (publishPreviewMatch) {
+      const user = getSessionUser(request);
+      if (!user) return publishPreviewMatch[4] === '/preview/pdf'
+        ? pdfPreviewError('Unauthorized', 401)
+        : json({ error: 'Unauthorized' }, 401, { 'Referrer-Policy': 'no-referrer' });
       if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { 'Referrer-Policy': 'no-referrer' });
       const rootId = safeDecodeURIComponent(publishPreviewMatch[1]);
       const boardId = publishPreviewMatch[2] ? safeDecodeURIComponent(publishPreviewMatch[2]) : undefined;
@@ -1041,6 +1570,10 @@ Bun.serve({
       const currentSession = () => Boolean(getCurrentSessionUser(request, user.user_id));
       try {
         if (itemId) {
+          if (publishPreviewMatch[4] === '/preview/pdf') {
+            const result = await getOwnerPublishPreviewPdf(user.user_id, rootId, itemId, currentSession);
+            return result ? pdfPreviewResponse(result) : pdfPreviewError('File was not found.', 404);
+          }
           if (publishPreviewMatch[4] === '/preview') {
             const preview = await getOwnerPublishPreviewFilePreview(user.user_id, rootId, itemId, currentSession);
             return preview ? json(preview, 200, { 'Referrer-Policy': 'no-referrer' })
@@ -1062,7 +1595,10 @@ Bun.serve({
         return payload ? json(payload, 200, { 'Referrer-Policy': 'no-referrer' })
           : json({ error: 'Board was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
       } catch (error) {
-        if (error?.status === 404 || error?.status === 401) return json({ error: error.message }, error.status, { 'Referrer-Policy': 'no-referrer' });
+        if ([401, 404, 413].includes(error?.status)) return publishPreviewMatch[4] === '/preview/pdf'
+          ? pdfPreviewError(error.message, error.status)
+          : json({ error: error.message }, error.status,
+            { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         throw error;
       }
     }
@@ -1093,26 +1629,45 @@ Bun.serve({
       return response;
     }
 
-    const publicReadMatch = url.pathname.match(/^\/api\/public\/([^/]+)(?:\/boards\/([^/]+)|\/files\/([^/]+)(\/preview)?)?$/);
+    const publicReadMatch = url.pathname.match(/^\/api\/public\/([^/]+)(?:\/boards\/([^/]+)|\/files\/([^/]+)(\/preview(?:\/pdf)?)?)?$/);
     if (publicReadMatch) {
       const token = safeDecodeURIComponent(publicReadMatch[1]);
-      if (!publicTokenIsValid(token)) return json({ error: 'Link was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
+      if (!publicTokenIsValid(token)) return publicReadMatch[4] === '/preview/pdf'
+        ? pdfPreviewError('Link was not found.', 404)
+        : json({ error: 'Link was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
       if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { 'Referrer-Policy': 'no-referrer' });
       const cookieToken = parseCookies(request.headers.get('cookie'))[publicLinkCookieName(token)];
       const sessionHash = cookieToken ? hashPublicLinkSessionToken(cookieToken) : null;
       const passwordStatus = publicLinkPasswordStatus(token);
-      if (passwordStatus.status === 'invalid') return json({ error: 'Link was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
+      if (passwordStatus.status === 'invalid') return publicReadMatch[4] === '/preview/pdf'
+        ? pdfPreviewError('Link was not found.', 404)
+        : json({ error: 'Link was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
+      if (passwordStatus.status === 'protected' && !publicLinkSessionIsValid(token, sessionHash)) {
+        return publicReadMatch[4] === '/preview/pdf'
+          ? pdfPreviewError('A password is required.', 401, { code: 'PUBLIC_LINK_PASSWORD_REQUIRED' })
+          : json({ error: 'A password is required.', code: 'PUBLIC_LINK_PASSWORD_REQUIRED' }, 401, { 'Referrer-Policy': 'no-referrer' });
+      }
       const boardId = publicReadMatch[2] ? safeDecodeURIComponent(publicReadMatch[2]) : undefined;
       const itemId = publicReadMatch[3] ? safeDecodeURIComponent(publicReadMatch[3]) : undefined;
       if ((publicReadMatch[2] && (!boardId || !publicBoardIsInScope(token, boardId)))
           || (publicReadMatch[3] && (!itemId || !publicFileIsInScope(token, itemId)))) {
-        return json({ error: publicReadMatch[2] ? 'Board was not found.' : 'File was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
-      }
-      if (passwordStatus.status === 'protected' && !publicLinkSessionIsValid(token, sessionHash)) {
-        return json({ error: 'A password is required.', code: 'PUBLIC_LINK_PASSWORD_REQUIRED' }, 401, { 'Referrer-Policy': 'no-referrer' });
+        return publicReadMatch[4] === '/preview/pdf'
+          ? pdfPreviewError('File was not found.', 404)
+          : json({ error: publicReadMatch[2] ? 'Board was not found.' : 'File was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
       }
       try {
         if (publicReadMatch[3]) {
+          if (publicReadMatch[4] === '/preview/pdf') {
+            const result = await getPublicPdfPreview(token, itemId, sessionHash);
+            if (!result) {
+              if (publicFileIsInScope(token, itemId) && publicLinkPasswordStatus(token).status === 'protected'
+                  && !publicLinkSessionIsValid(token, sessionHash)) {
+                return pdfPreviewError('A password is required.', 401, { code: 'PUBLIC_LINK_PASSWORD_REQUIRED' });
+              }
+              return pdfPreviewError('File was not found.', 404);
+            }
+            return pdfPreviewResponse(result);
+          }
           if (publicReadMatch[4] === '/preview') {
             const preview = await getPublicFilePreview(token, itemId, sessionHash);
             if (!preview) {
@@ -1146,11 +1701,20 @@ Bun.serve({
         return payload ? json(payload, 200, { 'Referrer-Policy': 'no-referrer' })
           : json({ error: 'Board was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
       } catch (error) {
+        if (error?.status === 413) return publicReadMatch[4] === '/preview/pdf'
+          ? pdfPreviewError(error.message, 413)
+          : json({ error: error.message }, 413,
+            { 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
         if (itemId && (error?.status === 404 || error?.status === 401)
             && publicFileIsInScope(token, itemId)
             && publicLinkPasswordStatus(token).status === 'protected'
             && !publicLinkSessionIsValid(token, sessionHash)) {
-          return json({ error: 'A password is required.', code: 'PUBLIC_LINK_PASSWORD_REQUIRED' }, 401, { 'Referrer-Policy': 'no-referrer' });
+          return publicReadMatch[4] === '/preview/pdf'
+            ? pdfPreviewError('A password is required.', 401, { code: 'PUBLIC_LINK_PASSWORD_REQUIRED' })
+            : json({ error: 'A password is required.', code: 'PUBLIC_LINK_PASSWORD_REQUIRED' }, 401, { 'Referrer-Policy': 'no-referrer' });
+        }
+        if (publicReadMatch[4] === '/preview/pdf' && error?.status === 404) {
+          return pdfPreviewError('File was not found.', 404);
         }
         if (error?.status === 404) return json({ error: 'Board was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
         throw error;
@@ -1190,6 +1754,13 @@ Bun.serve({
       }
     }
 
+    if (url.pathname === '/api/board-templates') {
+      if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405, { 'Cache-Control': 'no-store' });
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401, { 'Cache-Control': 'no-store' });
+      return json({ templates: listOwnerBoardTemplates(user.user_id) }, 200, { 'Cache-Control': 'no-store' });
+    }
+
     if (url.pathname === '/api/trash' && request.method === 'GET') {
       const user = getSessionUser(request);
       if (!user) return json({ error: 'Unauthorized' }, 401);
@@ -1218,11 +1789,14 @@ Bun.serve({
       if (parsed.error) return json({ error: parsed.error }, parsed.status, { 'Cache-Control': 'no-store' });
       if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401, { 'Cache-Control': 'no-store' });
       if (!parsed.body || typeof parsed.body !== 'object' || Array.isArray(parsed.body)
-          || Object.keys(parsed.body).length !== 1 || typeof parsed.body.fingerprint !== 'string') {
+          || Object.keys(parsed.body).some(key => !['fingerprint', 'intentId'].includes(key))
+          || !Object.hasOwn(parsed.body, 'fingerprint') || typeof parsed.body.fingerprint !== 'string'
+          || Object.hasOwn(parsed.body, 'intentId') && typeof parsed.body.intentId !== 'string') {
         return json({ error: 'Invalid trash purge request.' }, 400, { 'Cache-Control': 'no-store' });
       }
       try {
-        return json(emptyTrash(user.user_id, { kind: 'mine' }, parsed.body.fingerprint), 200, { 'Cache-Control': 'no-store' });
+        return json(emptyTrash(user.user_id, { kind: 'mine' }, parsed.body.fingerprint,
+          parsed.body.intentId ?? null), 200, { 'Cache-Control': 'no-store' });
       } catch (error) {
         if (error?.status) return json({ error: error.message }, error.status, { 'Cache-Control': 'no-store' });
         throw error;
@@ -1265,11 +1839,14 @@ Bun.serve({
       if (parsed.error) return json({ error: parsed.error }, parsed.status, { 'Cache-Control': 'no-store' });
       if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401, { 'Cache-Control': 'no-store' });
       if (!parsed.body || typeof parsed.body !== 'object' || Array.isArray(parsed.body)
-          || Object.keys(parsed.body).length !== 1 || typeof parsed.body.fingerprint !== 'string') {
+          || Object.keys(parsed.body).some(key => !['fingerprint', 'intentId'].includes(key))
+          || !Object.hasOwn(parsed.body, 'fingerprint') || typeof parsed.body.fingerprint !== 'string'
+          || Object.hasOwn(parsed.body, 'intentId') && typeof parsed.body.intentId !== 'string') {
         return json({ error: 'Invalid trash purge request.' }, 400, { 'Cache-Control': 'no-store' });
       }
       try {
-        return json(emptyTrash(user.user_id, scope, parsed.body.fingerprint), 200, { 'Cache-Control': 'no-store' });
+        return json(emptyTrash(user.user_id, scope, parsed.body.fingerprint,
+          parsed.body.intentId ?? null), 200, { 'Cache-Control': 'no-store' });
       } catch (error) {
         if (error?.status) return json({ error: error.message }, error.status, { 'Cache-Control': 'no-store' });
         throw error;
@@ -1362,6 +1939,57 @@ Bun.serve({
       return json(result);
     }
 
+    const editorLinkMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/editor-link$/);
+    if (editorLinkMatch) {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const boardKey = safeDecodeURIComponent(editorLinkMatch[1]);
+      if (!boardKey || validateBoardId(boardKey)) return json({ error: 'Board was not found.' }, 404);
+      const boardId = boardKey === 'home'
+        ? db.query("SELECT id FROM boards_v2 WHERE owner_user_id = ? AND kind = 'home'").get(user.user_id)?.id
+        : boardKey;
+      if (!boardId) return json({ error: 'Board was not found.' }, 404);
+      if (request.method === 'GET') {
+        if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+        const result = getOwnerEditorLink(user.user_id, boardId);
+        return result ? json(result, 200, { 'Cache-Control': 'no-store' }) : json({ error: 'Board was not found.' }, 404);
+      }
+      if (request.method === 'PUT') {
+        const parsed = await readJson(request);
+        if (parsed.error) return json({ error: parsed.error }, parsed.status);
+        if (!parsed.body || Array.isArray(parsed.body) || Object.keys(parsed.body).length !== 1
+            || parsed.body.enabled !== true) return json({ error: 'A boolean enabled value is required.' }, 400);
+        if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+        const result = enableOwnerEditorLink(user.user_id, boardId);
+        return result ? json(result, 200, { 'Cache-Control': 'no-store' }) : json({ error: 'Board was not found.' }, 404);
+      }
+      if (request.method === 'DELETE') {
+        if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+        const result = disableOwnerEditorLink(user.user_id, boardId);
+        return result ? json(result, 200, { 'Cache-Control': 'no-store' }) : json({ error: 'Board was not found.' }, 404);
+      }
+      return json({ error: 'Method not allowed.' }, 405);
+    }
+
+    if (url.pathname === '/api/editor-links/accept' && request.method === 'POST') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (isRateLimited(`accept-editor-link:${user.user_id}`)) return json({ error: 'Too many attempts. Try again later.' }, 429);
+      const parsed = await readJson(request, 1024);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      const token = typeof parsed.body?.token === 'string' ? parsed.body.token : '';
+      const requestedBoardId = parsed.body?.boardId === undefined ? null : boundedString(parsed.body.boardId, 128);
+      if (parsed.body?.boardId !== undefined && !requestedBoardId) return json({ error: 'Editor link is invalid or disabled.' }, 400);
+      if (Object.keys(parsed.body || {}).some(key => !['token', 'boardId'].includes(key))) return json({ error: 'Invalid request.' }, 400);
+      const result = acceptEditorLink(user.user_id, token, requestedBoardId,
+        () => Boolean(getCurrentSessionUser(request, user.user_id)));
+      if (result.status === 'unauthorized') return json({ error: 'Unauthorized' }, 401);
+      if (result.status === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
+      if (result.status !== 'ok') return json({ error: 'Editor link is invalid or disabled.' }, 400);
+      publishReferenceAccessChanges(user.user_id);
+      return json({ ok: true, boardId: result.boardId });
+    }
+
     const publicLinkMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/public-link$/);
     if (publicLinkMatch) {
       const user = getSessionUser(request);
@@ -1375,11 +2003,18 @@ Bun.serve({
       if (request.method === 'PUT') {
         const parsed = await readJson(request);
         if (parsed.error) return json({ error: parsed.error }, parsed.status);
-        if (typeof parsed.body?.enabled !== 'boolean' || Object.keys(parsed.body).some(key => key !== 'enabled')) {
-          return json({ error: 'A boolean enabled value is required.' }, 400);
-        }
+        const body = parsed.body;
+        const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
+        const updateEnabled = keys.length === 1 && keys[0] === 'enabled' && typeof body.enabled === 'boolean';
+        const updateDownloadLinks = keys.length === 1 && keys[0] === 'showDownloadLinks' && typeof body.showDownloadLinks === 'boolean';
+        const updateFeedback = keys.length === 1 && keys[0] === 'publishedFeedbackEnabled' && typeof body.publishedFeedbackEnabled === 'boolean';
+        if (!updateEnabled && !updateDownloadLinks && !updateFeedback) return json({ error: 'A boolean enabled, showDownloadLinks, or publishedFeedbackEnabled value is required.' }, 400);
         if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-        const result = setOwnerPublicLink(user.user_id, decoded, parsed.body.enabled);
+        const result = updateEnabled
+          ? setOwnerPublicLink(user.user_id, decoded, body.enabled)
+          : updateDownloadLinks
+            ? setOwnerPublicLinkShowDownloadLinks(user.user_id, decoded, body.showDownloadLinks)
+            : setOwnerPublishedFeedbackEnabled(user.user_id, decoded, body.publishedFeedbackEnabled);
         return result ? json(result) : json({ error: 'Board was not found.' }, 404);
       }
       return json({ error: 'Method not allowed.' }, 405);
@@ -1434,6 +2069,35 @@ Bun.serve({
       return preference ? json(preference) : json({ error: 'Board was not found.' }, 404);
     }
 
+    const originalBoardLocationMatch = url.pathname.match(/^\/api\/board-references\/([^/]+)\/original-location$/);
+    if (originalBoardLocationMatch) {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+      const targetBoardId = safeDecodeURIComponent(originalBoardLocationMatch[1]);
+      if (!targetBoardId || validateBoardId(targetBoardId)) {
+        return json({ error: 'The original board is not available.' }, 404, { 'Cache-Control': 'no-store' });
+      }
+      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      const location = resolveBoardReferenceLocation({ db, actorId: user.user_id, targetBoardId, getAccess: getBoardAccess });
+      return location
+        ? json(location, 200, { 'Cache-Control': 'no-store' })
+        : json({ error: 'The original board is not available.' }, 404, { 'Cache-Control': 'no-store' });
+    }
+
+    const assigneesMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/assignees$/);
+    if (assigneesMatch && request.method === 'GET') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const decoded = safeDecodeURIComponent(assigneesMatch[1]);
+      if (decoded === null) return json({ error: 'Invalid board id encoding.' }, 400);
+      const boardIdError = validateBoardId(decoded);
+      if (boardIdError) return json({ error: boardIdError }, 400);
+      const assignees = listBoardAssignees(user.user_id, decoded);
+      if (!assignees) return json({ error: 'Board was not found.' }, 404);
+      return json({ assignees }, 200, { 'Cache-Control': 'no-store' });
+    }
+
     const membersMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/members$/);
     if (membersMatch && request.method === 'GET') {
       const user = getSessionUser(request);
@@ -1443,9 +2107,14 @@ Bun.serve({
       if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
       const rows = db.query(`SELECT m.user_id AS userId, u.email, u.first_name AS firstName, u.last_name AS lastName, m.role, m.created_at AS createdAt
         FROM board_members m JOIN users u ON u.id = m.user_id WHERE m.board_id = ? AND m.revoked_at IS NULL ORDER BY m.created_at`).all(access.boardId);
+      const members = rows.map(member => ({
+        ...member,
+        effectiveRole: getBoardAccess(member.userId, access.boardId)?.role || null
+      }));
       const pending = db.query(`SELECT id, email, role, expires_at AS expiresAt, created_at AS createdAt FROM board_invites
         WHERE board_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND datetime(expires_at) > datetime('now') ORDER BY created_at`).all(access.boardId);
-      return json({ members: rows, pendingInvites: pending });
+      const inheritedMembers = listInheritedBoardMembers(user.user_id, access.boardId);
+      return json({ members, pendingInvites: pending, inheritedMembers: inheritedMembers || [] }, 200, { 'Cache-Control': 'no-store' });
     }
 
     if (membersMatch && request.method === 'POST') {
@@ -1467,7 +2136,6 @@ Bun.serve({
       const role = parsed.body?.role === undefined ? 'viewer' : parsed.body.role;
       if (!['viewer', 'editor'].includes(role)) return json({ error: 'Role must be viewer or editor.' }, 400);
       if (validateEmail(email)) return json({ error: 'A valid email is required.' }, 400);
-      const inviteUser = db.query('SELECT id, email FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
       const token = randomBytes(16).toString('base64url');
       const tokenHash = createHash('sha256').update(token).digest('hex');
       const inviteId = createId();
@@ -1475,6 +2143,7 @@ Bun.serve({
         const currentAccess = resolveBoardForUser(user.user_id, decoded);
         if (!currentAccess || currentAccess.role !== 'owner') return 'forbidden';
         if (currentAccess.readOnly) return 'readonly';
+        const inviteUser = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
         db.query("UPDATE board_invites SET revoked_at = CURRENT_TIMESTAMP WHERE board_id = ? AND email = ? AND accepted_at IS NULL AND revoked_at IS NULL").run(access.boardId, email);
         db.query(`INSERT INTO board_invites (id, board_id, email, invited_user_id, role, token_hash, invited_by, expires_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+7 days'))`).run(inviteId, access.boardId, email, inviteUser?.id || null, role, tokenHash, user.user_id);
@@ -1483,6 +2152,83 @@ Bun.serve({
       if (created === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
       if (created !== 'ok') return json({ error: 'Forbidden' }, 403);
       return json({ ok: true, inviteId, inviteToken: token, sharedBoardId: access.boardId });
+    }
+
+    const invitationEmailMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/invitations\/([^/]+)\/send-email$/);
+    if (invitationEmailMatch && request.method === 'POST') {
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      const boardKey = safeDecodeURIComponent(invitationEmailMatch[1]);
+      const inviteId = safeDecodeURIComponent(invitationEmailMatch[2]);
+      if (!boardKey || !inviteId) return json({ error: 'Invitation is invalid or expired.' }, 404);
+      let access = resolveBoardForUser(user.user_id, boardKey);
+      if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
+      if (access.readOnly) return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
+      const parsed = await readJson(request);
+      if (parsed.error) return json({ error: parsed.error }, parsed.status);
+      if (!parsed.body || typeof parsed.body !== 'object' || Array.isArray(parsed.body)
+          || Object.keys(parsed.body).some(key => key !== 'token')) {
+        return json({ error: 'Invalid request.' }, 400);
+      }
+      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      access = resolveBoardForUser(user.user_id, boardKey);
+      if (!access || access.role !== 'owner') return json({ error: 'Forbidden' }, 403);
+      if (access.readOnly) return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
+      if (isRateLimited(`invite-email-owner:${user.user_id}`)) {
+        return json({ error: 'Too many invitation email attempts. Try again later.' }, 429);
+      }
+      const rawToken = parsed.body?.token;
+      if (typeof rawToken !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(rawToken)) {
+        return json({ error: 'Invitation is invalid or expired.' }, 404);
+      }
+      const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+      const invitation = db.query(`SELECT id, board_id AS boardId, email, role
+        FROM board_invites
+        WHERE id = ? AND board_id = ? AND token_hash = ? AND accepted_at IS NULL
+          AND revoked_at IS NULL AND datetime(expires_at) > datetime('now')`)
+        .get(inviteId, access.boardId, tokenHash);
+      if (!invitation) return json({ error: 'Invitation is invalid or expired.' }, 404);
+      if (isRateLimited(`invite-email-invitation:${inviteId}`)) {
+        return json({ error: 'Too many invitation email attempts. Try again later.' }, 429);
+      }
+      if (!inviteEmailEnabled) {
+        return json({ error: 'Invitation email is not configured.' }, 503);
+      }
+      const board = db.query('SELECT title FROM boards_v2 WHERE id = ?').get(access.boardId);
+      const inviter = db.query('SELECT email, first_name AS firstName, last_name AS lastName FROM users WHERE id = ?').get(user.user_id);
+      const inviterName = [inviter?.firstName, inviter?.lastName].filter(Boolean).join(' ').trim() || inviter?.email || 'A Milaboard user';
+      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+      const currentAccess = resolveBoardForUser(user.user_id, boardKey);
+      if (!currentAccess || currentAccess.role !== 'owner') return json({ error: 'Forbidden' }, 403);
+      if (currentAccess.readOnly) return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
+      const currentInvitation = db.query(`SELECT email, role
+        FROM board_invites
+        WHERE id = ? AND board_id = ? AND token_hash = ? AND accepted_at IS NULL
+          AND revoked_at IS NULL AND datetime(expires_at) > datetime('now')`)
+        .get(inviteId, currentAccess.boardId, tokenHash);
+      if (!currentInvitation) return json({ error: 'Invitation is invalid or expired.' }, 404);
+      let submitted = false;
+      try {
+        submitted = await sendBoardInviteEmail({
+          email: currentInvitation.email,
+          token: rawToken,
+          boardId: currentAccess.boardId,
+          boardTitle: board?.title,
+          role: currentInvitation.role,
+          inviterName
+        });
+      } catch {
+        // Keep transport details out of the response.
+      }
+      const stillPending = db.query(`SELECT 1 FROM board_invites
+        WHERE id = ? AND board_id = ? AND token_hash = ? AND accepted_at IS NULL
+          AND revoked_at IS NULL AND datetime(expires_at) > datetime('now')`)
+        .get(inviteId, currentAccess.boardId, tokenHash);
+      if (!stillPending) {
+        return json({ error: 'The invitation changed during email delivery. The email may have been sent.' }, 409);
+      }
+      if (!submitted) return json({ error: 'Email delivery could not be confirmed. Check the invitation status before you retry.' }, 502);
+      return json({ ok: true, emailSubmitted: true });
     }
 
     const memberAction = url.pathname.match(/^\/api\/boards\/([^/]+)\/members\/([^/]+)$/);
@@ -1494,15 +2240,22 @@ Bun.serve({
       if (access.readOnly) return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
       const revoked = db.transaction(() => {
         const currentAccess = boardKey && resolveBoardForUser(user.user_id, boardKey);
-        if (!currentAccess || currentAccess.role !== 'owner') return 'forbidden';
-        if (currentAccess.readOnly) return 'readonly';
-        db.query('UPDATE board_members SET revoked_at = CURRENT_TIMESTAMP WHERE board_id = ? AND user_id = ?').run(currentAccess.boardId, memberId);
-        return 'ok';
+        if (!currentAccess || currentAccess.role !== 'owner') return { status: 'forbidden' };
+        if (currentAccess.readOnly) return { status: 'readonly' };
+        const removed = db.query(`UPDATE board_members SET revoked_at = CURRENT_TIMESTAMP
+          WHERE board_id = ? AND user_id = ? AND revoked_at IS NULL`).run(currentAccess.boardId, memberId);
+        if (!removed.changes) return { status: 'ok', removed: false, effectiveRole: null };
+        revokePendingMemberInvites(currentAccess.boardId, memberId);
+        return {
+          status: 'ok',
+          removed: true,
+          effectiveRole: getBoardAccess(memberId, currentAccess.boardId)?.role || null
+        };
       }).immediate();
-      if (revoked === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
-      if (revoked !== 'ok') return json({ error: 'Forbidden' }, 403);
-      publishReferenceAccessChanges(memberId);
-      return json({ ok: true });
+      if (revoked.status === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
+      if (revoked.status !== 'ok') return json({ error: 'Forbidden' }, 403);
+      if (revoked.removed) publishReferenceAccessChanges(memberId);
+      return json({ ok: true, removed: revoked.removed, effectiveRole: revoked.effectiveRole });
     }
 
     const inviteAction = url.pathname.match(/^\/api\/boards\/([^/]+)\/invites\/([^/]+)$/);
@@ -1542,13 +2295,20 @@ Bun.serve({
         if (!currentAccess || currentAccess.role !== 'owner') return { status: 'forbidden' };
         if (currentAccess.readOnly) return { status: 'readonly' };
         const updated = db.query('UPDATE board_members SET role = ?, revoked_at = NULL WHERE board_id = ? AND user_id = ?').run(role, currentAccess.boardId, memberId);
-        return updated.changes ? { status: 'ok' } : { status: 'missing' };
+        if (updated.changes) {
+          revokePendingMemberInvites(currentAccess.boardId, memberId);
+        }
+        return updated.changes ? {
+          status: 'ok',
+          directRole: role,
+          effectiveRole: getBoardAccess(memberId, currentAccess.boardId)?.role || null
+        } : { status: 'missing' };
       }).immediate();
       if (result.status === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
       if (result.status === 'forbidden') return json({ error: 'Forbidden' }, 403);
       if (result.status === 'missing') return json({ error: 'Member was not found.' }, 404);
       publishReferenceAccessChanges(memberId);
-      return json({ ok: true });
+      return json({ ok: true, directRole: result.directRole, effectiveRole: result.effectiveRole });
     }
 
     if (url.pathname === '/api/invites/accept' && request.method === 'POST') {
@@ -1645,7 +2405,7 @@ Bun.serve({
 
     if (url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
 
-    return serveStatic(url.pathname);
+    return serveStatic(url.pathname, { sensitive: url.searchParams.has('p') });
   },
   websocket: {
     maxPayloadLength: MAX_WEBSOCKET_MESSAGE_BYTES,

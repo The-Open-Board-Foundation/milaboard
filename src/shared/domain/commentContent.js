@@ -7,6 +7,14 @@ export const MAX_COMMENT_AUTHOR_NAME_LENGTH = 160;
 export const MAX_COMMENT_AUTHOR_ID_LENGTH = 128;
 export const MAX_COMMENT_CREATOR_ID_LENGTH = 128;
 export const MAX_COMMENT_MESSAGE_ID_LENGTH = 128;
+export const MAX_COMMENT_REACTION_EMOJIS = 20;
+export const MAX_COMMENT_REACTION_ENTRIES = 200;
+
+const COMMENT_REACTION_EMOJI_PATTERN = /^(?:(?:\p{Regional_Indicator}{2})|(?:[0-9#*]\uFE0F?\u20E3)|(?:\p{Extended_Pictographic}\uFE0F?(?:[\u{E0020}-\u{E007E}])+\u{E007F})|(?:\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*))$/u;
+const MAX_COMMENT_REACTION_EMOJI_LENGTH = 32;
+export const isValidCommentReactionEmoji = emoji => typeof emoji === 'string'
+  && emoji.length <= MAX_COMMENT_REACTION_EMOJI_LENGTH
+  && COMMENT_REACTION_EMOJI_PATTERN.test(emoji);
 
 const MESSAGE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -38,6 +46,15 @@ export const isValidCommentCreatorId = value => (
 
 /** Create a new, empty comment thread. */
 export const createCommentContent = () => ({ messages: [] });
+
+/** Clone messages without copying reactions from the source thread. */
+export const stripCommentMessageReactions = messages => (Array.isArray(messages) ? messages : [])
+  .map(message => {
+    if (!isObject(message) || !own(message, 'reactions')) return message;
+    const copy = { ...message };
+    delete copy.reactions;
+    return copy;
+  });
 
 /** Validate message rich text before a server-authorized create or edit. */
 export const validateCommentMessageContent = content => {
@@ -75,7 +92,7 @@ export const validateCommentMessages = messages => {
   for (const message of messages) {
     if (!isObject(message)) return 'A comment message is invalid.';
     const keys = Object.keys(message);
-    if (keys.some(key => !['id', 'content', 'authorId', 'authorName', 'createdAt', 'editedAt'].includes(key))) {
+    if (keys.some(key => !['id', 'content', 'authorId', 'authorName', 'createdAt', 'editedAt', 'reactions'].includes(key))) {
       return 'A comment message has unsupported fields.';
     }
     if (typeof message.id !== 'string' || !MESSAGE_ID_PATTERN.test(message.id) || ids.has(message.id)) {
@@ -93,6 +110,27 @@ export const validateCommentMessages = messages => {
     if (!own(message, 'content')) return 'A comment message has invalid rich text.';
     const contentError = validateCommentMessageContent(message.content);
     if (contentError) return contentError;
+    if (own(message, 'reactions')) {
+      const reactions = message.reactions;
+      if (!Array.isArray(reactions) || reactions.length === 0 || reactions.length > MAX_COMMENT_REACTION_EMOJIS) {
+        return 'A comment message has invalid reactions.';
+      }
+      const emojiValues = new Set();
+      let userCount = 0;
+      for (const reaction of reactions) {
+        if (!isObject(reaction) || Object.keys(reaction).some(key => !['emoji', 'userIds'].includes(key))
+            || !isValidCommentReactionEmoji(reaction.emoji)
+            || emojiValues.has(reaction.emoji) || !Array.isArray(reaction.userIds)
+            || reaction.userIds.length === 0 || reaction.userIds.some(userId => typeof userId !== 'string'
+              || userId.trim().length === 0 || userId.length > MAX_COMMENT_AUTHOR_ID_LENGTH || hasControlCharacters(userId))
+            || new Set(reaction.userIds).size !== reaction.userIds.length) {
+          return 'A comment message has invalid reactions.';
+        }
+        emojiValues.add(reaction.emoji);
+        userCount += reaction.userIds.length;
+        if (userCount > MAX_COMMENT_REACTION_ENTRIES) return 'A comment message has too many reactions.';
+      }
+    }
     if (!isValidTimestamp(message.createdAt)
       || (own(message, 'editedAt') && !isValidTimestamp(message.editedAt))) {
       return 'A comment message has an invalid timestamp.';

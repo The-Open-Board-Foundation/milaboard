@@ -58,7 +58,10 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
   const currentTransformRef = useRef(transform);
   const fitPositionRef = useRef(null);
   const manualZoomEventPositionRef = useRef(null);
-  currentTransformRef.current = transform;
+
+  useLayoutEffect(() => {
+    currentTransformRef.current = transform;
+  }, [transform]);
 
   const setTransform = useCallback((updater, mode = 'preserve', metadata = null) => {
     setViewport(currentViewport => {
@@ -337,14 +340,14 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     }, 'fit-reset');
   }, [effectiveInterfaceScale, setTransform, transform]);
 
-  const centerOnItem = useCallback((item, gridSize) => {
+  const centerOnItem = useCallback((item, gridSize, point = null) => {
     const rect = boardRef.current?.getBoundingClientRect();
     if (!rect) return;
     const { w: width, h: height } = getItemSize(item, gridSize, resolveDimensions);
     setTransform((current) => ({
       ...current,
-      x: rect.width / 2 - (item.x + width / 2) * current.scale,
-      y: rect.height / 2 - (item.y + height / 2) * current.scale
+      x: rect.width / 2 - (point?.x ?? (item.x + width / 2)) * current.scale,
+      y: rect.height / 2 - (point?.y ?? (item.y + height / 2)) * current.scale
     }));
   }, [resolveDimensions, setTransform]);
 

@@ -1,16 +1,24 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
-export default function SyncDuplicatePrompt({ targetId, onChoose }) {
+export default function SyncDuplicatePrompt({ targetIds = [], onChoose }) {
   const [position, setPosition] = useState(null);
   useLayoutEffect(() => {
-    if (!targetId) return undefined;
+    if (!targetIds.length || typeof document === 'undefined') return undefined;
+    const selectors = ['data-board-item-id', 'data-column-card-id', 'data-unsorted-item-id'];
     const update = () => {
-      const selectors = ['data-board-item-id', 'data-column-card-id', 'data-unsorted-item-id'];
-      const anchor = /** @type {HTMLElement | undefined} */ ([...document.querySelectorAll(selectors.map(attribute => `[${attribute}]`).join(','))]
-        .find(element => selectors.some(attribute => element.getAttribute(attribute) === targetId)));
-      if (!anchor) {
+      const anchors = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(selectors.map(attribute => `[${attribute}]`).join(','))]);
+      let targetId = null;
+      let anchor = null;
+      for (const candidateId of targetIds) {
+        const candidate = anchors.find(element => selectors.some(attribute => element.getAttribute(attribute) === candidateId));
+        if (candidate?.isConnected && candidate.getClientRects().length > 0) {
+          targetId = candidateId;
+          anchor = candidate;
+          break;
+        }
+      }
+      if (!anchor || !targetId) {
         setPosition(null);
-        onChoose(false);
         return;
       }
       const rect = anchor.getBoundingClientRect();
@@ -22,39 +30,37 @@ export default function SyncDuplicatePrompt({ targetId, onChoose }) {
       const top = rect.bottom < window.innerHeight - height
         ? rect.bottom : Math.max(8, rect.top - (38 * visualScale));
       setPosition(previous => previous?.left === left && previous?.top === top && previous?.width === width
-        && previous?.visualScale === visualScale ? previous : { left, top, width, visualScale });
+        && previous?.visualScale === visualScale && previous?.targetId === targetId
+        ? previous : { left, top, width, visualScale, targetId });
     };
     update();
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, true);
     window.addEventListener('pointermove', update);
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(update);
+    observer?.observe(document.body || document.documentElement, {
+      attributes: true, childList: true, subtree: true,
+      attributeFilter: ['class', 'style', 'data-board-item-id', 'data-column-card-id', 'data-unsorted-item-id']
+    });
     return () => {
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('pointermove', update);
+      observer?.disconnect();
     };
-  }, [onChoose, targetId]);
-  useEffect(() => {
-    const onEscape = event => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      onChoose(false);
-    };
-    window.addEventListener('keydown', onEscape);
-    return () => window.removeEventListener('keydown', onEscape);
-  }, [onChoose]);
+  }, [targetIds]);
 
-  if (!position) return null;
+  if (!position || !targetIds.includes(position.targetId)) return null;
   const promptPx = value => `calc(${value}px * ${position.visualScale})`;
   return (
     <div role="group" aria-label="Synced note choice" className="fixed z-[70] flex items-start whitespace-nowrap"
       style={{ left: position.left, top: position.top, width: position.width, height: promptPx(40), marginTop: promptPx(-2), paddingTop: promptPx(2),
         fontSize: promptPx(12), lineHeight: 1.2, color: 'rgb(95, 102, 114)', background: 'transparent' }}>
       <span>Keep this copy in sync?</span>
-      <button type="button" style={{ marginLeft: promptPx(10), padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }} onClick={() => onChoose(true)}>
+      <button type="button" style={{ marginLeft: promptPx(10), padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }} onClick={() => onChoose(true, position.targetId)}>
         Yes
       </button>
-      <button type="button" style={{ marginLeft: promptPx(10), padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }} onClick={() => onChoose(false)}>
+      <button type="button" style={{ marginLeft: promptPx(10), padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }} onClick={() => onChoose(false, position.targetId)}>
         No thanks
       </button>
     </div>

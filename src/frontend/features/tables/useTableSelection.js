@@ -165,8 +165,11 @@ export function useTableSelection(data, rootRef) {
       event.preventDefault();
       event.stopPropagation();
       const currentData = dataRef.current;
-      const next = selectAllTableCells(currentData);
-      commitSelection(next, currentData.rows.length - 1, currentData.columns.length - 1);
+      const currentBounds = resolveTableSelection(currentData, selectionRef.current);
+      const focusRow = currentBounds?.focusRow ?? row;
+      const focusColumn = currentBounds?.focusColumn ?? column;
+      const next = selectAllTableCells(currentData, focusRow, focusColumn);
+      commitSelection(next, focusRow, focusColumn);
       return;
     }
     if (command && ['c', 'x', 'v'].includes(event.key.toLowerCase())) {

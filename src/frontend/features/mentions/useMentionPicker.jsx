@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { api } from '../../lib/api.js';
 import { useMentionPickerContext } from './MentionPickerContext.jsx';
+import { getMountedEditorView } from '../notes/getMountedEditorView.js';
 
 const MAX_QUERY_LENGTH = 80;
 const MENU_WIDTH = 320;
@@ -9,7 +10,8 @@ const MENU_MAX_HEIGHT = 310;
 const EMPTY_RESULTS = { people: [], hasMore: false, signature: null };
 
 function getMentionMatch(editor) {
-  if (!editor?.isEditable || !editor.isFocused || !editor.view || !editor.state.selection.empty) return null;
+  const view = getMountedEditorView(editor);
+  if (!editor?.isEditable || !editor.isFocused || !view || !editor.state.selection.empty) return null;
   const { $from } = editor.state.selection;
   const parent = $from.parent;
   if (!parent?.isTextblock || parent.type.name === 'codeBlock') return null;
@@ -26,7 +28,7 @@ function getMentionMatch(editor) {
   const to = $from.pos;
   if (from < 0 || to <= from) return null;
   let coords;
-  try { coords = editor.view.coordsAtPos(to); }
+  try { coords = view.coordsAtPos(to); }
   catch { return null; }
   return { query: query.trim(), from, to, coords };
 }
@@ -258,7 +260,7 @@ export function useMentionPicker({ editor, mode, enabled = true }) {
     else if (optionRect.bottom > menuRect.bottom) menu.scrollTop += optionRect.bottom - menuRect.bottom;
   }, [activeOptionId, listboxId, popupVisible]);
   useLayoutEffect(() => {
-    const element = editor?.view?.dom;
+    const element = getMountedEditorView(editor)?.dom;
     if (!element) return undefined;
     if (popupVisible) {
       element.setAttribute('aria-controls', listboxId);

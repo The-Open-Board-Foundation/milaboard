@@ -3,7 +3,7 @@ import { canBeColumnCard, ITEM_TYPES, supportsAttachedComments } from './itemTyp
 import { SECTION_CANVAS, SECTION_UNSORTED, selectSectionItems } from './itemSections.js';
 
 export const keepRenderableArrows = (items) => {
-  const itemIds = new Set(items.map((item) => item.id));
+  const itemIds = new Set(items.flatMap(item => [item.id, ...(item.type === ITEM_TYPES.COLUMN ? (item.data?.cards || []).map(card => card.id) : [])]));
   return items.filter((item) => {
     if (item.type !== ITEM_TYPES.ARROW) return true;
     const hasStart = item.data.startId ? itemIds.has(item.data.startId) : Boolean(item.data.startPoint);
@@ -25,27 +25,34 @@ export const removeItems = (items, ids) => {
   return keepRenderableArrows(items.filter((item) => !removedIds.has(item.id)));
 };
 
-const cloneNestedEntity = (entity, boardIdMap) => {
+const cloneNestedEntity = (entity, boardIdMap, itemIdMap = new Map()) => {
   if (!entity || typeof entity !== 'object') return entity;
   const id = entity.id ? createId() : entity.id;
+  if (entity.id) itemIdMap.set(entity.id, id);
   if (entity.id && entity.type === ITEM_TYPES.BOARD) boardIdMap.set(entity.id, id);
   const copy = structuredClone(entity);
   if (entity.id) copy.id = id;
   if (copy.type === ITEM_TYPES.NOTE && copy.data) delete copy.data.syncedNote;
   if (Array.isArray(entity.data?.cards)) {
-    copy.data.cards = entity.data.cards.map(card => cloneNestedEntity(card, boardIdMap));
+    copy.data.cards = entity.data.cards.map(card => cloneNestedEntity(card, boardIdMap, itemIdMap));
   }
   if (Array.isArray(entity.data?.attachedComments)) {
-    copy.data.attachedComments = entity.data.attachedComments.map(thread => cloneNestedEntity(thread, boardIdMap));
+    copy.data.attachedComments = entity.data.attachedComments.map(thread => cloneNestedEntity(thread, boardIdMap, itemIdMap));
   }
   if (Array.isArray(entity.data?.tasks)) {
-    copy.data.tasks = entity.data.tasks.map(task => cloneNestedEntity(task, boardIdMap));
+    copy.data.tasks = entity.data.tasks.map(task => cloneNestedEntity(task, boardIdMap, itemIdMap));
+    for (const task of copy.data.tasks) if (task && typeof task === 'object') delete task.assigneeIds;
+    if (Array.isArray(copy.data.attachedComments)) {
+      const taskIds = new Map(entity.data.tasks.map((task, index) => [task.id, copy.data.tasks[index]?.id]));
+      copy.data.attachedComments = copy.data.attachedComments.map(thread => thread.taskId
+        ? { ...thread, taskId: taskIds.get(thread.taskId) || thread.taskId } : thread);
+    }
   }
   if (Array.isArray(entity.cards)) {
-    copy.cards = entity.cards.map(card => cloneNestedEntity(card, boardIdMap));
+    copy.cards = entity.cards.map(card => cloneNestedEntity(card, boardIdMap, itemIdMap));
   }
   if (Array.isArray(entity.tasks)) {
-    copy.tasks = entity.tasks.map(task => cloneNestedEntity(task, boardIdMap));
+    copy.tasks = entity.tasks.map(task => cloneNestedEntity(task, boardIdMap, itemIdMap));
   }
   return copy;
 };
@@ -59,11 +66,10 @@ const remapClonedShortcuts = (entity, boardIdMap) => {
 };
 
 export const cloneBoardItems = (items, offset = 0) => {
-  const topLevelIdMap = new Map();
+  const itemIdMap = new Map();
   const boardIdMap = new Map();
   const clones = items.map(item => {
-    const clone = cloneNestedEntity(item, boardIdMap);
-    if (item.id) topLevelIdMap.set(item.id, clone.id);
+    const clone = cloneNestedEntity(item, boardIdMap, itemIdMap);
     return { ...clone, x: typeof item.x === 'number' ? item.x + offset : item.x, y: typeof item.y === 'number' ? item.y + offset : item.y,
       data: { ...clone.data, createdAt: Date.now() } };
   });
@@ -72,8 +78,8 @@ export const cloneBoardItems = (items, offset = 0) => {
     ...item,
     data: {
       ...item.data,
-      startId: topLevelIdMap.get(item.data.startId) || item.data.startId,
-      endId: topLevelIdMap.get(item.data.endId) || item.data.endId,
+      startId: itemIdMap.get(item.data.startId) || item.data.startId,
+      endId: itemIdMap.get(item.data.endId) || item.data.endId,
       startPoint: item.data.startPoint && { x: item.data.startPoint.x + offset, y: item.data.startPoint.y + offset },
       endPoint: item.data.endPoint && { x: item.data.endPoint.x + offset, y: item.data.endPoint.y + offset }
     }

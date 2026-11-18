@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from 'react';
+
+export function useFileDropTarget({ enabled, delay = 0, onFiles }) {
+  const [ready, setReady] = useState(false);
+  const readyRef = useRef(false);
+  const timerRef = useRef(null);
+  const positionRef = useRef(null);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const clear = () => {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+      positionRef.current = null;
+      readyRef.current = false;
+      setReady(false);
+    };
+    document.addEventListener('dragend', clear);
+    document.addEventListener('drop', clear);
+    return () => {
+      document.removeEventListener('dragend', clear);
+      document.removeEventListener('drop', clear);
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+      positionRef.current = null;
+      readyRef.current = false;
+      setReady(false);
+    };
+  }, [enabled]);
+
+  const clear = () => {
+    clearTimeout(timerRef.current);
+    timerRef.current = null;
+    positionRef.current = null;
+    readyRef.current = false;
+    setReady(false);
+  };
+  const handlers = {
+    onDragOver(event) {
+      if (!enabled || !event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      if (readyRef.current) { event.stopPropagation(); return; }
+      const position = positionRef.current;
+      if (position && position.x === event.clientX && position.y === event.clientY) return;
+      positionRef.current = { x: event.clientX, y: event.clientY };
+      clearTimeout(timerRef.current);
+      if (delay <= 0) {
+        readyRef.current = true;
+        setReady(true);
+        event.stopPropagation();
+      } else {
+        timerRef.current = setTimeout(() => { timerRef.current = null; readyRef.current = true; setReady(true); }, delay);
+      }
+    },
+    onDragLeave(event) {
+      if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+      clear();
+    },
+    onDrop(event) {
+      const accept = enabled && readyRef.current && event.dataTransfer.files.length > 0;
+      clear();
+      if (!accept) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onFiles?.(event.dataTransfer.files);
+    }
+  };
+  return { ready: enabled && ready, handlers };
+}

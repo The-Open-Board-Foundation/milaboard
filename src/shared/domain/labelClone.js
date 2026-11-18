@@ -13,9 +13,11 @@ export const validateLabelCloneOperation = operation => {
   const sourceBoards = new Set();
   const newItems = new Set();
   for (const source of operation.sources) {
-    if (!isObject(source) || Object.keys(source).some(key => !['sourceBoardId', 'sourceItemId', 'newItemId'].includes(key))
+    if (!isObject(source) || Object.keys(source).some(key => !['sourceBoardId', 'sourceItemId', 'newItemId', 'sourceContainerId'].includes(key))
         || typeof source.sourceBoardId !== 'string' || !ID_PATTERN.test(source.sourceBoardId)
         || typeof source.sourceItemId !== 'string' || !ID_PATTERN.test(source.sourceItemId)
+        || (source.sourceContainerId !== undefined && source.sourceContainerId !== null
+          && (typeof source.sourceContainerId !== 'string' || !ID_PATTERN.test(source.sourceContainerId)))
         || typeof source.newItemId !== 'string' || !ID_PATTERN.test(source.newItemId)
         || source.sourceItemId === source.newItemId || newItems.has(source.newItemId)) {
       return 'Invalid label-copy source.';

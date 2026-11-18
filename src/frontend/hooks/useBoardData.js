@@ -1,8 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api.js';
+import {
+  LIVE_DRAWING_CHUNK_BYTES,
+  validateLiveDrawingPathRemove,
+  validateLiveDrawingPathSet,
+  validateLiveDrawingSnapshot,
+  validateLiveDrawingSnapshotChunk,
+  validateLiveDrawingSnapshotCommit,
+  validateLiveDrawingSnapshotStart,
+  validateLiveDrawingSession
+} from '../../shared/domain/liveDrawing.js';
 
 const HOME_CRUMB = { id: 'home', title: 'Home', color: null, icon: 'home' };
 const coordinatorKey = (shared, id) => shared ? `shared:${id}` : id;
+const drawingBody = payload => {
+  if (!payload || typeof payload !== 'object') return null;
+  const { connectionId, userId, name, ...body } = payload;
+  return { connectionId, userId, name, body };
+};
 
 // Owns the current board's server-backed state. Saves are serialized across
 // boards, so a slow, older snapshot can never overwrite a newer one.
@@ -10,6 +25,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const currentBoardId = boardId || 'home';
   const [items, setItems] = useState([]);
   const [breadcrumbs, setBreadcrumbs] = useState([HOME_CRUMB]);
+  const [breadcrumbDetached, setBreadcrumbDetached] = useState(false);
   const [childCounts, setChildCounts] = useState({});
   const [saveStatus, setSaveStatus] = useState('saved');
   const [loadErrorState, setLoadErrorState] = useState(null);
@@ -21,6 +37,9 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const [loadedIdentity, setLoadedIdentity] = useState(null);
   const [realtimeAttempt, setRealtimeAttempt] = useState(0);
   const [presence, setPresence] = useState({});
+  const [liveDrawings, setLiveDrawings] = useState({});
+  const [liveDrawingReady, setLiveDrawingReady] = useState(false);
+  const [liveDrawingErrorRevision, setLiveDrawingErrorRevision] = useState(0);
 
   const hasLoadedBoardRef = useRef(false);
   const currentBoardIdRef = useRef(currentBoardId);
@@ -41,11 +60,17 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const selfConnectionIdRef = useRef(null);
   const reconnectTimerRef = useRef(null);
   const presenceSentAtRef = useRef(0);
+  const liveDrawingSnapshotsRef = useRef(new Map());
+  const liveDrawingErrorAtRef = useRef(0);
   const localChangeVersionRef = useRef(0);
   const coordinatorRef = useRef(operationCoordinator);
   const itemsRef = useRef(items);
+  const mountedRef = useRef(true);
   const actorKey = authState && authState !== false
     ? (authState.homeBoardId || authState.email || authState.username || '')
+    : '';
+  const coordinatorActorIdentity = authState && authState !== false
+    ? (authState.homeBoardId || authState.email || '')
     : '';
   const activeLoadScope = enabled
     ? `${actorKey}\u0000${shared ? 'shared' : 'owner'}\u0000${currentBoardId}`
@@ -65,7 +90,20 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const loadError = loadErrorIsCurrent ? loadErrorState.message : null;
   const loadErrorBoardId = loadErrorIsCurrent ? currentBoardId : null;
   useEffect(() => { itemsRef.current = items; }, [items]);
-  useEffect(() => { coordinatorRef.current = operationCoordinator; }, [operationCoordinator]);
+  useLayoutEffect(() => { coordinatorRef.current = operationCoordinator; }, [operationCoordinator]);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const cutoff = Date.now() - 5000;
+      liveDrawingSnapshotsRef.current.forEach((snapshot, key) => {
+        if (snapshot.lastAt <= cutoff) liveDrawingSnapshotsRef.current.delete(key);
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
   useLayoutEffect(() => {
     currentBoardIdRef.current = currentBoardId;
     enabledRef.current = enabled;
@@ -139,6 +177,8 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     // Presence is scoped to the active subscription.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPresence({});
+    setLiveDrawings({});
+    liveDrawingSnapshotsRef.current.clear();
     selfConnectionIdRef.current = null;
     presenceQueueRef.current = null;
     clearTimeout(presenceTimerRef.current);
@@ -174,6 +214,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
         itemsRef.current = current.items || [];
         setItems(itemsRef.current);
         if (current.payload?.breadcrumbs) setBreadcrumbs(current.payload.breadcrumbs);
+        setBreadcrumbDetached(current.payload?.breadcrumbDetached === true);
         if (current.payload?.childCounts) setChildCounts(current.payload.childCounts);
       }
       if (!canEditRef.current) return;
@@ -194,11 +235,18 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     const namespace = shared ? 'shared' : 'owner';
     const socket = new WebSocket(`${protocol}//${window.location.host}/api/boards/subscribe?board=${encodeURIComponent(stableId)}&namespace=${namespace}&requestId=${encodeURIComponent(currentBoardId)}`);
     realtimeRef.current = socket;
+    setLiveDrawingReady(false);
     realtimeRevisionRef.current = 0;
     const generation = loadGenerationRef.current;
     let closed = false;
     const isCurrent = () => enabledRef.current && !closed && coordinatorRef.current === coordinator
       && generation === loadGenerationRef.current && loadedIdentityRef.current === boardKey;
+    const invalidateWorkspaceSearch = () => window.dispatchEvent(new CustomEvent('milaboard:search-access-changed', { detail: { actorKey } }));
+    socket.onopen = () => {
+      if (!isCurrent()) return;
+      setLiveDrawingReady(true);
+      invalidateWorkspaceSearch();
+    };
     const setRole = (role, metadata = {}) => {
       updateAccess(role, metadata);
       coordinator?.setBoardAccess(boardKey, role, metadata);
@@ -212,14 +260,21 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       itemsRef.current = [];
       setItems([]);
       setBreadcrumbs([]);
+      setBreadcrumbDetached(false);
       setChildCounts({});
       setPresence({});
+      setLiveDrawings({});
+      liveDrawingSnapshotsRef.current.clear();
       reportLoadError('This board is no longer available.');
     };
     socket.onmessage = ({ data }) => {
       if (!isCurrent()) return;
       let message;
       try { message = JSON.parse(data); } catch { return; }
+      if (message.type === 'search.accessChanged') {
+        window.dispatchEvent(new CustomEvent('milaboard:search-access-changed', { detail: { actorKey } }));
+        return;
+      }
       if (message.type === 'board.referencesChanged' && message.boardId === stableId) {
         coordinator?.updateBoardReferenceCounts(boardKey, message.childCounts, message.childRevisions);
         return;
@@ -256,20 +311,132 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
           .filter(entry => entry.connectionId !== message.selfConnectionId)
           .map(entry => [entry.connectionId, { ...entry, ...entry.payload }])));
       } else if (message.type === 'presence.leave') {
+        liveDrawingSnapshotsRef.current.forEach((snapshot, key) => {
+          if (snapshot.connectionId === message.connectionId) liveDrawingSnapshotsRef.current.delete(key);
+        });
         setPresence(current => {
           const next = { ...current }; delete next[message.connectionId]; return next;
         });
+        setLiveDrawings(current => { const next = { ...current }; delete next[message.connectionId]; return next; });
       } else if (message.type === 'presence.join' || message.type === 'presence.update') {
         const id = message.connectionId;
         if (id && id !== selfConnectionIdRef.current) setPresence(current => ({
           ...current, [id]: { ...current[id], ...message, ...message.payload }
         }));
+      } else if (message.type?.startsWith('drawing.') && message.payload) {
+        if (message.type === 'drawing.error') {
+          const now = Date.now();
+          if (now - liveDrawingErrorAtRef.current > 750) {
+            liveDrawingErrorAtRef.current = now;
+            setLiveDrawingErrorRevision(value => value + 1);
+          }
+          return;
+        }
+        const payload = message.payload;
+        const identity = drawingBody(payload);
+        const connectionId = identity?.connectionId;
+        if (!connectionId || connectionId === selfConnectionIdRef.current) return;
+        const body = identity.body;
+        const key = `${connectionId}\u0000${body.sessionId || ''}\u0000${body.snapshotId || ''}`;
+        if (message.type === 'drawing.snapshot.start') {
+          if (validateLiveDrawingSnapshotStart(body)) return;
+          liveDrawingSnapshotsRef.current.forEach((snapshot, oldKey) => {
+            if (snapshot.connectionId === connectionId) liveDrawingSnapshotsRef.current.delete(oldKey);
+          });
+          while (liveDrawingSnapshotsRef.current.size >= 16) {
+            liveDrawingSnapshotsRef.current.delete(liveDrawingSnapshotsRef.current.keys().next().value);
+          }
+          liveDrawingSnapshotsRef.current.set(key, {
+            ...body,
+            connectionId,
+            userId: identity.userId,
+            name: identity.name,
+            chunks: new Array(payload.chunkCount),
+            received: 0,
+            lastAt: Date.now()
+          });
+        } else if (message.type === 'drawing.snapshot.chunk') {
+          const pending = liveDrawingSnapshotsRef.current.get(key);
+          if (!pending || validateLiveDrawingSnapshotChunk(body) || body.index >= pending.chunkCount
+            || pending.chunks[body.index] !== undefined) return;
+          try {
+            const binary = atob(body.data);
+            const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+            const expected = body.index === pending.chunkCount - 1
+              ? pending.byteLength - LIVE_DRAWING_CHUNK_BYTES * (pending.chunkCount - 1)
+              : LIVE_DRAWING_CHUNK_BYTES;
+            if (bytes.byteLength !== expected) { liveDrawingSnapshotsRef.current.delete(key); return; }
+            pending.chunks[body.index] = bytes;
+            pending.received += bytes.byteLength;
+            pending.lastAt = Date.now();
+          } catch { liveDrawingSnapshotsRef.current.delete(key); }
+        } else if (message.type === 'drawing.snapshot.commit') {
+          const pending = liveDrawingSnapshotsRef.current.get(key);
+          if (!pending || validateLiveDrawingSnapshotCommit(body)
+            || body.sessionId !== pending.sessionId || body.snapshotId !== pending.snapshotId
+            || pending.received !== pending.byteLength || pending.chunks.some(chunk => !chunk)) {
+            liveDrawingSnapshotsRef.current.delete(key);
+            return;
+          }
+          const bytes = new Uint8Array(pending.byteLength);
+          let offset = 0;
+          pending.chunks.forEach(chunk => { bytes.set(chunk, offset); offset += chunk.byteLength; });
+          try {
+            const snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+            if (validateLiveDrawingSnapshot(snapshot) || snapshot.editedDrawingId !== pending.targetItemId) return;
+            setLiveDrawings(current => ({
+              ...current,
+              [connectionId]: {
+                connectionId, userId: pending.userId, name: pending.name,
+                sessionId: pending.sessionId, snapshotId: pending.snapshotId,
+                targetItemId: pending.targetItemId, targetContainerId: pending.targetContainerId,
+                baseRevision: pending.baseRevision, sequence: pending.sequence,
+                paths: snapshot.paths
+              }
+            }));
+          } catch { /* Ignore malformed remote drafts. */ }
+          finally { liveDrawingSnapshotsRef.current.delete(key); }
+        } else if (message.type === 'drawing.path.set') {
+          if (validateLiveDrawingPathSet(body)) return;
+          setLiveDrawings(current => {
+            const draft = current[connectionId];
+            if (!draft || draft.sessionId !== body.sessionId || body.sequence !== draft.sequence + 1) return current;
+            return { ...current, [connectionId]: {
+              ...draft, sequence: body.sequence,
+              paths: draft.paths.some(path => path.id === body.path.id)
+                ? draft.paths.map(path => path.id === body.path.id ? body.path : path)
+                : [...draft.paths, body.path]
+            } };
+          });
+        } else if (message.type === 'drawing.path.remove') {
+          if (validateLiveDrawingPathRemove(body)) return;
+          setLiveDrawings(current => {
+            const draft = current[connectionId];
+            if (!draft || draft.sessionId !== body.sessionId || body.sequence !== draft.sequence + 1) return current;
+            return { ...current, [connectionId]: {
+              ...draft, sequence: body.sequence, paths: draft.paths.filter(path => path.id !== body.pathId)
+            } };
+          });
+        } else if (message.type === 'drawing.end') {
+          if (validateLiveDrawingSession(body)) return;
+          setLiveDrawings(current => {
+            if (current[connectionId]?.sessionId !== body.sessionId) return current;
+            const next = { ...current }; delete next[connectionId]; return next;
+          });
+          liveDrawingSnapshotsRef.current.forEach((snapshot, oldKey) => {
+            if (snapshot.connectionId === connectionId && snapshot.sessionId === body.sessionId) liveDrawingSnapshotsRef.current.delete(oldKey);
+          });
+        }
       }
     };
     socket.onclose = async (event) => {
       if (realtimeRef.current === socket) realtimeRef.current = null;
+      setLiveDrawingReady(false);
       if (!isCurrent()) return;
+      invalidateWorkspaceSearch();
       setPresence({});
+      setLiveDrawings({});
+      liveDrawingSnapshotsRef.current.clear();
       if (event.code === 4403) { revoke(); return; }
       // A rejected upgrade has no readable HTTP status in the browser. Check
       // access through HTTP so revocation during a disconnect cannot leave an
@@ -291,6 +458,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     };
     return () => {
       closed = true;
+      setLiveDrawingReady(false);
       clearTimeout(presenceTimerRef.current);
       clearTimeout(reconnectTimerRef.current);
       presenceTimerRef.current = null;
@@ -299,7 +467,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       if (realtimeRef.current === socket) realtimeRef.current = null;
       socket.close();
     };
-  }, [authState, currentBoardId, enabled, isLoaded, loadedIdentity, operationCoordinator, onUnauthorized, readOnly, realtimeAttempt, reportLoadError, shared, updateAccess]);
+  }, [actorKey, authState, currentBoardId, enabled, isLoaded, loadedIdentity, operationCoordinator, onUnauthorized, readOnly, realtimeAttempt, reportLoadError, shared, updateAccess]);
 
   const sendPresence = useCallback((payload) => {
     if (!enabledRef.current || realtimeRef.current?.readyState !== WebSocket.OPEN) return;
@@ -314,6 +482,15 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
         realtimeRef.current.send(JSON.stringify({ type: 'presence', payload: next }));
       }
     }, Math.max(0, 110 - (Date.now() - presenceSentAtRef.current)));
+  }, []);
+  const sendLiveDrawing = useCallback((type, payload) => {
+    const socket = realtimeRef.current;
+    if (!enabledRef.current || socket?.readyState !== WebSocket.OPEN || typeof type !== 'string'
+      || !type.startsWith('drawing.')) return false;
+    try {
+      socket.send(JSON.stringify({ type, payload }));
+      return true;
+    } catch { return false; }
   }, []);
 
   const loadBoard = useCallback(async (boardId) => {
@@ -351,6 +528,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       setItems(itemsRef.current);
       setLoadErrorState(null);
       setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
+      setBreadcrumbDetached(payload.breadcrumbDetached === true);
       setChildCounts(payload.childCounts || {});
       // The effect caused by setItems sees the exact last-saved array and is a
       // no-op; enabling autosave immediately avoids losing an edit made before
@@ -379,7 +557,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       const local = canEditRef.current ? coordinatorRef.current?.getBoard?.(coordinatorKey(shared, currentBoardIdRef.current)) : null;
       if (local) { itemsRef.current = local.items || []; setItems(itemsRef.current); }
       else setItems([]);
-      if (!local) { setBreadcrumbs([]); setChildCounts({}); }
+      if (!local) { setBreadcrumbs([]); setBreadcrumbDetached(false); setChildCounts({}); }
       reportLoadError(error?.message || 'Board is no longer available.', generation);
       setIsLoaded(false);
     }
@@ -406,6 +584,27 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     coordinatorRef.current?.observeBoard(coordinatorKey(shared, currentBoardIdRef.current), next);
     return true;
   }, [shared]);
+
+  const restoreInteractionItems = useCallback((boardKey, token) => {
+    if (!boardKey) return false;
+    const coordinator = operationCoordinator;
+    const result = coordinator?.restoreInteractionItems?.(boardKey, token, coordinatorActorIdentity);
+    if (!result?.accepted || !Array.isArray(result.items)) return false;
+    if (mountedRef.current && coordinatorRef.current === coordinator && enabledRef.current
+        && coordinatorKey(shared, currentBoardIdRef.current) === boardKey && hasLoadedBoardRef.current
+        && loadedIdentityRef.current === boardKey) {
+      itemsRef.current = result.items;
+      localChangeVersionRef.current += 1;
+      setItems(result.items);
+    }
+    return true;
+  }, [coordinatorActorIdentity, operationCoordinator, shared]);
+
+  const extendInteractionRollbackItems = useCallback((boardKey, token, itemIds) => {
+    if (!enabledRef.current || !hasLoadedBoardRef.current || !boardKey
+        || loadedIdentityRef.current !== boardKey) return false;
+    return coordinatorRef.current?.extendInteractionRollbackItems?.(boardKey, token, coordinatorActorIdentity, itemIds) === true;
+  }, [coordinatorActorIdentity]);
 
   const refreshBoard = useCallback(async () => {
     if (!enabledRef.current) throw new Error('The board is not active. Try again.');
@@ -473,6 +672,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     setItems(itemsRef.current);
     setLoadErrorState(null);
     setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
+    setBreadcrumbDetached(payload.breadcrumbDetached === true);
     setChildCounts(payload.childCounts || {});
     hasLoadedBoardRef.current = true;
     setLoadedIdentity(key);
@@ -485,7 +685,10 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     currentBoardId,
     items: enabled ? items : [],
     setItems: coordinatedSetItems,
+    restoreInteractionItems,
+    extendInteractionRollbackItems,
     breadcrumbs: enabled ? breadcrumbs : [HOME_CRUMB],
+    breadcrumbDetached: Boolean(enabled && breadcrumbDetached),
     childCounts: enabled ? childCounts : {},
     saveStatus: operationCoordinator?.status || saveStatus,
     loadError: enabled ? loadError : null,
@@ -497,6 +700,10 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     trashed: Boolean(enabled && trashed),
     refreshBoard,
     presence: enabled ? presence : {},
-    sendPresence
+    sendPresence,
+    liveDrawings: enabled ? liveDrawings : {},
+    liveDrawingReady: Boolean(enabled && liveDrawingReady),
+    liveDrawingErrorRevision,
+    sendLiveDrawing
   };
 }

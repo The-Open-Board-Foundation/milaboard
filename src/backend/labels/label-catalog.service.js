@@ -1,6 +1,6 @@
 import { createId } from '../../shared/id.js';
 import { isItemAccentColor } from '../../shared/domain/itemColor.js';
-import { collectLinkLabelIds, isValidLabelId } from '../../shared/domain/linkLabels.js';
+import { collectItemLabelIds, isValidLabelId } from '../../shared/domain/itemLabels.js';
 import { db } from '../database/connection.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -71,7 +71,7 @@ export const listLabels = (userId, { boardId } = {}) => {
   if (!boardId) return owned.map(row => toLabel(row));
 
   const rows = db.query(`SELECT id, type, data FROM board_items_v2 WHERE board_id = ? ORDER BY position`).all(boardId);
-  const referencedIds = collectLinkLabelIds(parseItems(rows));
+  const referencedIds = collectItemLabelIds(parseItems(rows));
   const ownedIds = new Set(owned.map(row => row.id));
   const referenced = fetchLabelsByIds([...referencedIds]).filter(row => !ownedIds.has(row.id));
   return [
@@ -81,7 +81,7 @@ export const listLabels = (userId, { boardId } = {}) => {
 };
 
 export const getReferencedLabelProjection = items => {
-  const ids = [...collectLinkLabelIds(items)];
+  const ids = [...collectItemLabelIds(items)];
   if (!ids.length) return [];
   const byId = new Map(fetchLabelsByIds(ids).map(row => [row.id, row]));
   return ids.flatMap(id => {

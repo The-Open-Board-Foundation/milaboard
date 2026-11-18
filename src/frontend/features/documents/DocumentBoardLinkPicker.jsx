@@ -198,7 +198,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
             onMouseEnter={() => setActiveIndex(index)}
             onClick={() => onChoose?.(board)}
           >
-            <Icon size={15} aria-hidden="true" style={{ color: board.color || DEFAULT_BOARD_COLOR }} />
+            <Icon size={15} aria-hidden="true" style={{ color: /^#[0-9a-f]{6}$/i.test(board.secondaryColor || '') ? board.secondaryColor : board.color || DEFAULT_BOARD_COLOR }} />
             <span>{board.title}</span>
           </button>;
         })}

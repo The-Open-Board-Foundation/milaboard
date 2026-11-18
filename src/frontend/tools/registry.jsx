@@ -214,5 +214,12 @@ export const contextMenuCreatables = sidebarToolbarItems
     type: item.type
   }));
 
+export const filePlaceholderMenuAction = {
+  label: 'New Image/File Placeholder',
+  type: 'file',
+  selectOnCreate: false,
+  data: { width: 338, height: 198 }
+};
+
 // Which toolbar tiles are visible by default (Settings → Toolbar options).
 export const defaultToolbarVisibleItems = DEFAULT_TOOLBAR_VISIBLE_ITEMS;

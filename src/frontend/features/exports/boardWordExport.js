@@ -107,6 +107,7 @@ const pushItem = (item, boards, blocks, state) => {
   if (item.type === 'file') {
     const title = item.data?.title?.trim() || item.data?.label?.trim() || 'File';
     blocks.push(paragraph(`File: ${title}`));
+    if (item.data?.showCaption === true && item.data.caption) blocks.push(...noteBlocks({ content: item.data.caption }));
   }
 };
 

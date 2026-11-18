@@ -93,7 +93,6 @@ const SECTIONS = [
     label: 'Navigation',
     rows: [
       ['Search all boards', 'Ctrl/Cmd + F'],
-      ['Search all boards', 'Ctrl/Cmd + K'],
       ['Go back', 'Ctrl/Cmd + ['],
       ['Go forward', 'Ctrl/Cmd + ]'],
       ['Go to parent board', 'Ctrl/Cmd + U']

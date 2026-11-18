@@ -77,6 +77,7 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
         if (!canBeColumnCard(card) || card.data.cards !== undefined) fail(`Invalid column card type in ${item.id}.`);
         if (globalItems.has(card.id)) fail(`Duplicate item ID: ${card.id}.`);
         globalItems.set(card.id, { item: card, boardId, containerId: item.id, embedded: true });
+        sectionByBoardItem.set(`${boardId}\u0000${card.id}`, itemSection(item));
         if (card.type === 'board') {
           if (boardPlacements.has(card.id)) fail(`Board ${card.id} appears more than once.`);
           boardPlacements.set(card.id, boardId);
@@ -90,12 +91,11 @@ export const validateOperationGraph = ({ itemsByBoard = new Map(), boards = new 
   }
 
   for (const [boardId, rawItems] of itemSets) {
-    const topLevel = topLevelByBoard.get(boardId);
     for (const item of rawItems) {
       if (item.type !== 'arrow') continue;
       for (const endpoint of ['startId', 'endId']) {
         const target = item.data?.[endpoint];
-        if (target !== null && target !== undefined && !topLevel.has(target)) {
+        if (target !== null && target !== undefined && globalItems.get(target)?.boardId !== boardId) {
           fail(`Arrow ${item.id} points outside board ${boardId}.`);
         }
         if (target !== null && target !== undefined

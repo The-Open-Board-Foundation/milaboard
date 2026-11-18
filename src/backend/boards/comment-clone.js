@@ -1,4 +1,4 @@
-import { validateCommentMessages } from '../../shared/domain/commentContent.js';
+import { stripCommentMessageReactions, validateCommentMessages } from '../../shared/domain/commentContent.js';
 import { validateCommentCloneOperation } from '../../shared/domain/commentClone.js';
 import { walkBoardItemTree } from '../../shared/domain/boardItems.js';
 import { indexCommentThreads } from './comment-operations.js';
@@ -55,7 +55,7 @@ export const applyCommentCloneOperation = (ctx, operation, destinationBoardId, r
   }
 
   for (const { source, sourceItem, target } of prepared) {
-    target.data = { ...target.data, messages: structuredClone(sourceItem.data.messages) };
+    target.data = { ...target.data, messages: stripCommentMessageReactions(structuredClone(sourceItem.data.messages)) };
     ctx.trustedCloneSnapshots.set(source.newThreadId, structuredClone(target));
     ctx.commentCloneNewIds.add(source.newThreadId);
     ctx.commentCloneSourceBoardIds.add(source.sourceBoardId);

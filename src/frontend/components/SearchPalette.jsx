@@ -8,6 +8,9 @@ import { useWorkspaceSearch } from '../features/search/useWorkspaceSearch.js';
 import { useWorkspacePeople } from '../features/search/useWorkspacePeople.js';
 
 const icons = { note: FileText, column: SquareStack, comment: MessageSquare };
+const getSearchRowIdentity = row => row?.match
+  ? `${row.group.namespace}:${row.group.boardId}:match:${row.match.itemId ?? ''}:${row.match.containerId ?? ''}:${row.match.type ?? ''}`
+  : row?.group ? `${row.group.namespace}:${row.group.boardId}:board` : null;
 
 function useSearchPosition(open, triggerRef, panelRef) {
   useEffect(() => {
@@ -54,7 +57,8 @@ function SearchPaletteSession({
   const [query, setQuery] = useState(initialQuery);
   const [labelId, setLabelId] = useState(initialLabelId);
   const [sort, setSort] = useState('viewed');
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeRowIdentity, setActiveRowIdentity] = useState(null);
+  const [hasKeyboardFocus, setHasKeyboardFocus] = useState(false);
   const [sharedWith, setSharedWith] = useState(null);
   const [isPeopleOpen, setIsPeopleOpen] = useState(false);
   const [peopleQuery, setPeopleQuery] = useState('');
@@ -80,11 +84,16 @@ function SearchPaletteSession({
   const isLoading = loading && !queryError;
   const searchError = queryError || error;
 
-  const selectableRows = useMemo(() => groups.flatMap((group, groupIndex) => [
-    { group, match: null, groupIndex },
-    ...(group.matches || []).map(match => ({ group, match, groupIndex }))
+  const selectableRows = useMemo(() => groups.flatMap(group => [
+    { group, match: null },
+    ...(group.matches || []).map(match => ({ group, match }))
   ]), [groups]);
-  const selectedIndex = Math.min(activeIndex, Math.max(0, selectableRows.length - 1));
+  const activeRowIndex = activeRowIdentity
+    ? selectableRows.findIndex(row => getSearchRowIdentity(row) === activeRowIdentity)
+    : -1;
+  const activeRowIsPresent = activeRowIndex >= 0;
+  const selectedIndex = activeRowIsPresent ? activeRowIndex : 0;
+  const keyboardFocusedRow = hasKeyboardFocus && activeRowIsPresent;
 
   useSearchPosition(true, triggerRef, panelRef);
 
@@ -137,10 +146,27 @@ function SearchPaletteSession({
     onChoose?.(group, match, query.trim(), labelId);
   }, [labelId, onChoose, query]);
 
-  const updateActiveIndex = direction => setActiveIndex(index => Math.max(0, Math.min(index + direction, selectableRows.length - 1)));
+  const updateActiveIndex = direction => {
+    if (!selectableRows.length) return;
+    if (!keyboardFocusedRow) {
+      if (direction < 0) return;
+      setActiveRowIdentity(getSearchRowIdentity(selectableRows[selectedIndex]));
+      setHasKeyboardFocus(true);
+      return;
+    }
+    const nextIndex = Math.max(0, Math.min(selectedIndex + direction, selectableRows.length - 1));
+    setActiveRowIdentity(getSearchRowIdentity(selectableRows[nextIndex]));
+  };
   const chooseActive = () => {
+    if (!keyboardFocusedRow) return;
     const selected = selectableRows[selectedIndex];
     if (selected) choose(selected.group, selected.match);
+  };
+  const focusSearchRow = index => {
+    const row = selectableRows[index];
+    if (!row) return;
+    setActiveRowIdentity(getSearchRowIdentity(row));
+    setHasKeyboardFocus(true);
   };
 
   return createPortal(
@@ -166,13 +192,14 @@ function SearchPaletteSession({
             aria-label="Search all boards"
             aria-expanded="true"
             aria-controls="search-results"
-            aria-activedescendant={selectableRows.length ? `search-result-${selectedIndex}` : undefined}
+            aria-activedescendant={keyboardFocusedRow ? `search-result-${selectedIndex}` : undefined}
             value={query}
             onChange={event => {
               setQuery(event.target.value);
               if (labelId) onLabelFilterCleared?.();
               setLabelId(null);
-              setActiveIndex(0);
+              setActiveRowIdentity(null);
+              setHasKeyboardFocus(false);
             }}
             onKeyDown={event => {
               if (event.key === 'ArrowDown') { event.preventDefault(); event.stopPropagation(); updateActiveIndex(1); }
@@ -188,7 +215,7 @@ function SearchPaletteSession({
 
         <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs" style={{ borderColor: 'var(--mila-ctx-divider)', color: 'var(--mila-text-muted)' }}>
           <label htmlFor="search-sort">Sort</label>
-          <select id="search-sort" value={sort} onChange={event => { setSort(event.target.value); setActiveIndex(0); }} className="min-w-0 flex-1 rounded bg-transparent px-1 py-1 outline-none" style={{ color: 'var(--mila-ctx-text)' }}>
+          <select id="search-sort" value={sort} onChange={event => { setSort(event.target.value); setActiveRowIdentity(null); setHasKeyboardFocus(false); }} className="min-w-0 flex-1 rounded bg-transparent px-1 py-1 outline-none" style={{ color: 'var(--mila-ctx-text)' }}>
             <option value="viewed">Last viewed</option>
             <option value="modified">Last modified</option>
             <option value="relevance">Relevance</option>
@@ -208,7 +235,7 @@ function SearchPaletteSession({
               <Users size={14} aria-hidden="true" />
               <span className="truncate">{sharedWith ? `Shared with ${[sharedWith.firstName, sharedWith.lastName].filter(Boolean).join(' ') || 'person'}` : 'Shared with people'}</span>
             </button>
-            {sharedWith && <button type="button" className="rounded px-1 text-xs opacity-60 hover:opacity-100" aria-label="Clear collaborator filter" onClick={() => { setSharedWith(null); setActiveIndex(0); }}>×</button>}
+            {sharedWith && <button type="button" className="rounded px-1 text-xs opacity-60 hover:opacity-100" aria-label="Clear collaborator filter" onClick={() => { setSharedWith(null); setActiveRowIdentity(null); setHasKeyboardFocus(false); }}>×</button>}
           </div>
           {isPeopleOpen && <div id="search-people-picker" data-search-people-picker className="absolute left-2 top-full z-10 mt-1 w-[calc(100%-16px)] overflow-hidden rounded-[calc(3px*var(--mila-ui-scale))] border shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>
             <label className="sr-only" htmlFor="search-people-query">Filter by collaborator</label>
@@ -228,7 +255,7 @@ function SearchPaletteSession({
               {!peopleLoading && !peopleError && people.length === 0 && <p className="px-2 py-3 text-xs opacity-60">No collaborators found</p>}
               {people.map(person => {
                 const name = [person.firstName, person.lastName].filter(Boolean).join(' ') || 'Collaborator';
-                return <button key={person.userId} type="button" role="option" aria-selected={sharedWith?.userId === person.userId} className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-xs hover:bg-black/5" onClick={() => { setSharedWith(person); setActiveIndex(0); setIsPeopleOpen(false); focusSearchInput(); }}>
+                return <button key={person.userId} type="button" role="option" aria-selected={sharedWith?.userId === person.userId} className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-xs hover:bg-black/5" onClick={() => { setSharedWith(person); setActiveRowIdentity(null); setHasKeyboardFocus(false); setIsPeopleOpen(false); focusSearchInput(); }}>
                   <span className="truncate">{name}</span>
                   {sharedWith?.userId === person.userId && <Check size={14} aria-hidden="true" />}
                 </button>;
@@ -246,22 +273,22 @@ function SearchPaletteSession({
             const BoardIcon = getBoardIcon(group.icon || 'pen');
             const boardRowIndex = selectableRows.findIndex(row => row.group === group && row.match === null);
             return (
-              <div key={`${group.namespace}:${group.boardId}`} role="group" aria-label={group.title}>
+              <div key={`${group.namespace}:${group.boardId}`} role="group" aria-label={group.pathLabel || group.title}>
                 <button
                   id={`search-result-${boardRowIndex}`}
                   type="button"
                   role="option"
                   aria-selected={boardRowIndex === selectedIndex}
-                  className="flex w-full items-center gap-2 rounded px-2 py-2 text-left"
+                  className={`flex w-full items-center gap-2 rounded px-2 py-2 text-left ${keyboardFocusedRow && boardRowIndex === selectedIndex ? 'focused' : ''}`}
                   style={{ backgroundColor: boardRowIndex === selectedIndex ? 'var(--mila-ctx-hover)' : 'transparent' }}
-                  onMouseEnter={() => setActiveIndex(boardRowIndex)}
+                  onMouseEnter={() => focusSearchRow(boardRowIndex)}
                   onClick={() => choose(group, null)}
                 >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-white" style={{ backgroundColor: group.color || DEFAULT_BOARD_COLOR }}>
-                    <BoardIcon size={15} fill="currentColor" />
+                    <BoardIcon size={15} fill="currentColor" style={{ color: /^#[0-9a-f]{6}$/i.test(group.secondaryColor || '') ? group.secondaryColor : undefined }} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[calc(13px*var(--mila-ui-scale))] font-semibold">{group.title || 'Board'}</span>
+                    <span className="block truncate text-[calc(13px*var(--mila-ui-scale))] font-semibold">{group.pathLabel || group.title || 'Board'}</span>
                     <span className="block text-[calc(11px*var(--mila-ui-scale))] opacity-70">{formatContentCounts({ boardCount: group.boardCount || 0, cardCount: group.cardCount || 0, fileCount: group.fileCount || 0 })}{group.matchCount > 0 ? ` · ${group.matchCount} ${group.matchCount === 1 ? 'match' : 'matches'}` : ''}</span>
                   </span>
                 </button>
@@ -275,9 +302,9 @@ function SearchPaletteSession({
                       type="button"
                       role="option"
                       aria-selected={rowIndex === selectedIndex}
-                      className="flex w-full items-start gap-2 rounded py-1.5 pl-11 pr-2 text-left"
+                      className={`flex w-full items-start gap-2 rounded py-1.5 pl-11 pr-2 text-left ${keyboardFocusedRow && rowIndex === selectedIndex ? 'focused' : ''}`}
                       style={{ backgroundColor: rowIndex === selectedIndex ? 'var(--mila-ctx-hover)' : 'transparent' }}
-                      onMouseEnter={() => setActiveIndex(rowIndex)}
+                      onMouseEnter={() => focusSearchRow(rowIndex)}
                       onClick={() => choose(group, match)}
                     >
                       <Icon size={14} className="mt-0.5 shrink-0 opacity-70" />

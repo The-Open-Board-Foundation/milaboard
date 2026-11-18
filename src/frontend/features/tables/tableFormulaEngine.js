@@ -29,6 +29,32 @@ const utf8Size = value => new TextEncoder().encode(value).byteLength;
 const cellKey = (rowId, columnId) => `${rowId}${CELL_KEY_SEPARATOR}${columnId}`;
 const resultError = code => ({ value: null, error: code });
 
+const isDirectDateFormula = formula => {
+  const match = /^\s*DATE\s*\(/i.exec(formula);
+  if (!match) return false;
+  const openIndex = formula.indexOf('(', match.index);
+  let depth = 0;
+  let inString = false;
+  for (let index = openIndex; index < formula.length; index += 1) {
+    const character = formula[index];
+    if (character === '"') {
+      if (inString && formula[index + 1] === '"') {
+        index += 1;
+        continue;
+      }
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (character === '(') depth += 1;
+    else if (character === ')') {
+      depth -= 1;
+      if (depth === 0) return formula.slice(index + 1).trim() === '';
+    }
+  }
+  return false;
+};
+
 const removeFormulaStringLiterals = formula => {
   let output = '';
   for (let index = 0; index < formula.length; index += 1) {
@@ -161,7 +187,10 @@ const indexTable = table => {
       if ((cell.type || 'auto') !== 'text' && text.startsWith('=')) {
         const formula = text.slice(1);
         const prohibited = prohibitedFormulaError(formula);
-        formulas.set(key, { rowId, columnId, row, column, formula, dependencies: [], error: prohibited });
+        formulas.set(key, {
+          rowId, columnId, row, column, formula, dependencies: [], error: prohibited,
+          inferredType: isDirectDateFormula(formula) ? 'datetime' : null
+        });
       } else {
         const decoded = getTableCellRawValue(cell);
         values.set(key, decoded.error ? errorValue(decoded.error) : decoded.value);
@@ -312,7 +341,10 @@ export const evaluateTableFormulas = table => {
       }
       values.set(key, result);
       results[entry.rowId] ||= Object.create(null);
-      results[entry.rowId][entry.columnId] = { value: result ?? null };
+      results[entry.rowId][entry.columnId] = {
+        value: result ?? null,
+        ...(entry.inferredType ? { inferredType: entry.inferredType } : {})
+      };
       state.set(key, 2);
       return result;
     } catch (error) {

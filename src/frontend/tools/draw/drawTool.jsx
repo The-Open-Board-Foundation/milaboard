@@ -4,6 +4,8 @@ import { getDrawingColor } from '../../lib/colors.js';
 import { getDefaultItemDimensions, getItemDimensions, getSafeItemDimension } from '../../../shared/domain/itemGeometry.js';
 import { getAnnotationInnerScale } from '../../lib/annotationGeometry.js';
 import DrawingStroke from '../../components/DrawingStroke.jsx';
+import AttachedComments from '../../features/comments/AttachedComments.jsx';
+import { createDrawingTargetSnapshot } from './drawingTargetSnapshot.js';
 
 import { BoardTool } from '../BoardTool.js';
 import { LinkButton, ResizeGrabber } from '../shared.jsx';
@@ -35,7 +37,11 @@ export class DrawTool extends BoardTool {
         y: item.y + p.y * (annotationScale ?? (dimensions.height / originalHeight))
       }))
     }));
-    ctx.setDrawingMode({ tool: 'pen', itemId: item.id, strokes: worldStrokes });
+    ctx.setDrawingMode({ tool: 'pen', itemId: item.id, strokes: worldStrokes,
+      targetSnapshot: createDrawingTargetSnapshot(item, {
+        origin: { x: item.x, y: item.y },
+        size: dimensions
+      }) });
   }
 
   render(item, ctx) {
@@ -72,6 +78,7 @@ export class DrawTool extends BoardTool {
           ))}
         </svg>
 
+        <AttachedComments item={item} ctx={ctx} />
         {isSelected && onLinkStart && !readOnly && (
           <LinkButton onPointerDown={onLinkStart} item={item} />
         )}

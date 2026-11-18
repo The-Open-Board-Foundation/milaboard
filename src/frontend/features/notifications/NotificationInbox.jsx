@@ -26,8 +26,13 @@ export default function NotificationInbox({
   unreadCount,
   status,
   error,
+  paginationWarning,
+  newCount,
+  latestAvailable,
+  notice,
   hasMore,
   onRetry,
+  onShowNew,
   onLoadMore,
   onNavigate,
   onMarkRead,
@@ -111,6 +116,12 @@ export default function NotificationInbox({
             <p role="alert" className="m-0">{error}</p>
             <button type="button" className="underline" onClick={onRetry}>Retry</button>
           </div>
+        ) : (newCount > 0 || latestAvailable || notice || hasMore) && items.length === 0 ? (
+          <div className="flex min-h-0 flex-col items-center justify-center gap-3 overflow-auto px-6 text-center" style={{ minHeight: maxHeight, fontSize: scalePx(12) }}>
+            {notice && <p role="status" className="m-0">{notice}</p>}
+            {(newCount > 0 || latestAvailable) && <button type="button" className="underline" onClick={onShowNew}>{latestAvailable ? 'Show latest notifications' : `Show ${newCount} new notification${newCount === 1 ? '' : 's'}`}</button>}
+            {hasMore && <button type="button" className="underline" onClick={onLoadMore} disabled={status === 'loading-more'}>{status === 'loading-more' ? 'Loading…' : 'Load more'}</button>}
+          </div>
         ) : items.length === 0 ? (
           <div className="flex min-h-0 flex-col items-center justify-end overflow-auto text-center" style={{ minHeight: maxHeight, padding: `0 ${scalePx(45)} ${scalePx(34)}` }}>
             <p className="m-0 max-w-full font-semibold" style={{ fontSize: scalePx(16), lineHeight: scalePx(20), color: 'var(--mila-text-primary)' }}>
@@ -126,7 +137,7 @@ export default function NotificationInbox({
             <div className="min-h-0 flex-1 overflow-y-auto">
               {items.map(item => (
                 <button
-                  key={item.id}
+                  key={`${item.type || 'board-change'}:${item.id}`}
                   type="button"
                   className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-black/5 focus-visible:outline focus-visible:outline-2"
                   style={{ borderBottom: '1px solid var(--mila-ctx-border)', fontSize: scalePx(12) }}
@@ -135,17 +146,29 @@ export default function NotificationInbox({
                   <span aria-hidden="true" className="mt-1 shrink-0 rounded-full" style={{ width: scalePx(7), height: scalePx(7), backgroundColor: item.unread ? '#4b9ce2' : 'transparent' }} />
                   <span className="min-w-0 flex-1">
                     <span className="block" style={{ fontWeight: item.unread ? 600 : 400 }}>
-                      {item.actor?.displayName || 'Someone'} changed {item.boardTitle || 'a board'}
+                      {item.type === 'task-reminder'
+                        ? `Task reminder: ${item.taskText || 'Task'}${item.listTitle ? ` in ${item.listTitle}` : ''}`
+                        : item.type === 'task-assignment'
+                          ? `${item.actor?.displayName || 'Someone'} assigned you a task`
+                        : item.type === 'mention'
+                          ? `${item.actor?.displayName || 'Someone'} mentioned you in ${item.contextType === 'comment' ? 'a comment' : item.contextType === 'task' ? 'a task' : 'an item'}`
+                          : `${item.actor?.displayName || 'Someone'} changed ${item.boardTitle || 'a board'}`}
                     </span>
+                    {(item.type === 'task-reminder' || item.type === 'task-assignment' || item.type === 'mention') && item.boardTitle && <span className="mt-1 block" style={{ fontSize: scalePx(10), color: 'var(--mila-text-secondary)' }}>{item.boardTitle}</span>}
                     <span className="mt-1 block" style={{ fontSize: scalePx(10), color: 'var(--mila-text-secondary)' }}>{relativeTime(item.updatedAt)}</span>
                   </span>
                 </button>
               ))}
             </div>
-            {(error || hasMore) && <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-2" style={{ borderTop: '1px solid var(--mila-ctx-border)' }}>
-              {error && <p role="alert" className="m-0 min-w-0" style={{ fontSize: scalePx(11) }}>{error}</p>}
-              {error && <button type="button" className="shrink-0 underline" onClick={onRetry} style={{ fontSize: scalePx(11) }}>Retry</button>}
-              {!error && hasMore && <button type="button" className="w-full px-4 py-2 text-center hover:bg-black/5" style={{ fontSize: scalePx(12) }} onClick={onLoadMore} disabled={status === 'loading-more'}>{status === 'loading-more' ? 'Loading…' : 'Load more'}</button>}
+            {(error || hasMore || paginationWarning || newCount > 0 || latestAvailable || notice) && <div className="flex shrink-0 flex-col gap-2 px-4 py-2" style={{ borderTop: '1px solid var(--mila-ctx-border)' }}>
+              {notice && <p role="status" className="m-0" style={{ fontSize: scalePx(10), color: 'var(--mila-text-secondary)' }}>{notice}</p>}
+              {paginationWarning && <p role="note" className="m-0" style={{ fontSize: scalePx(10), color: 'var(--mila-text-secondary)' }}>{paginationWarning}</p>}
+              {(newCount > 0 || latestAvailable) && <button type="button" className="w-full px-3 py-2 text-center hover:bg-black/5" style={{ fontSize: scalePx(11) }} onClick={onShowNew}>{latestAvailable ? 'Show latest notifications' : `Show ${newCount} new notification${newCount === 1 ? '' : 's'}`}</button>}
+              <div className="flex items-center justify-between gap-2">
+                {error && <p role="alert" className="m-0 min-w-0" style={{ fontSize: scalePx(11) }}>{error}</p>}
+                {error && <button type="button" className="shrink-0 underline" onClick={onRetry} style={{ fontSize: scalePx(11) }}>Retry</button>}
+                {!error && hasMore && <button type="button" className="w-full px-4 py-2 text-center hover:bg-black/5" style={{ fontSize: scalePx(12) }} onClick={onLoadMore} disabled={status === 'loading-more'}>{status === 'loading-more' ? 'Loading…' : 'Load more'}</button>}
+              </div>
             </div>}
             {status === 'refreshing' && <span className="sr-only" role="status">Updating notifications</span>}
           </div>

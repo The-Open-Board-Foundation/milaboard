@@ -6,6 +6,8 @@ import {
 } from '../../shared/domain/limits.js';
 import { validateItemData } from '../../shared/domain/itemValidation.js';
 import { itemSection } from '../../shared/domain/itemSections.js';
+import { stripCommentMessageReactions } from '../../shared/domain/commentContent.js';
+import { getEffectiveBoardColorPalette, serializeBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette.js';
 
 export {
   MAX_CLONE_SUBTREE_BOARDS,
@@ -184,12 +186,12 @@ const collectExistingIds = (boards, itemsByBoard) => {
   return ids;
 };
 
-const cloneEntity = (entity, entityIds, itemIds, boardIds, now, seen = new WeakMap()) => {
+const cloneEntity = (entity, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen = new WeakMap()) => {
   if (Array.isArray(entity)) {
     if (seen.has(entity)) return seen.get(entity);
     const result = [];
     seen.set(entity, result);
-    for (const value of entity) result.push(cloneEntity(value, entityIds, itemIds, boardIds, now, seen));
+    for (const value of entity) result.push(cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen));
     return result;
   }
   if (!isObject(entity)) return entity;
@@ -200,7 +202,10 @@ const cloneEntity = (entity, entityIds, itemIds, boardIds, now, seen = new WeakM
     if (key === 'id' && entityIds.has(entity)) result[key] = entityIds.get(entity);
     else if (key === 'cardId' && entity.type && typeof value === 'string') result[key] = itemIds.get(value) || value;
     else if (key === 'data' && isObject(value)) {
-      result[key] = cloneEntity(value, entityIds, itemIds, boardIds, now, seen);
+      result[key] = cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen);
+      if (entity.type === 'comment' && Array.isArray(result[key]?.messages)) {
+        result[key].messages = stripCommentMessageReactions(result[key].messages);
+      }
       if (entity.type === 'shortcut' && typeof value.targetBoardId === 'string') {
         result[key].targetBoardId = boardIds.get(value.targetBoardId) || value.targetBoardId;
       }
@@ -210,10 +215,29 @@ const cloneEntity = (entity, entityIds, itemIds, boardIds, now, seen = new WeakM
         }
       }
     }
-    else result[key] = cloneEntity(value, entityIds, itemIds, boardIds, now, seen);
+    else result[key] = cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen);
   }
+  if (entityIds.has(entity) && ['note', 'document'].includes(entity.type) && isObject(result.data)) {
+    delete result.data.syncDuplicatePrompt;
+  }
+  if (entityIds.has(entity) && isObject(result.data)) delete result.data.reactions;
   if (entityIds.has(entity) && isObject(result.data) && Object.prototype.hasOwnProperty.call(result.data, 'createdAt')) {
     result.data.createdAt = now;
+  }
+  if (entity.type === 'todo' && Array.isArray(entity.data?.tasks) && Array.isArray(result.data?.tasks)) {
+    for (let index = 0; index < result.data.tasks.length; index += 1) {
+      const task = result.data.tasks[index];
+      if (!task || typeof task !== 'object') continue;
+      delete task.assigneeIds;
+      const sourceAssignees = entity.data.tasks[index]?.assigneeIds;
+      const retainedAssignees = filterTaskAssignees?.(sourceAssignees, sourceBoardId);
+      if (Array.isArray(retainedAssignees) && retainedAssignees.length) task.assigneeIds = retainedAssignees;
+    }
+    if (Array.isArray(result.data?.attachedComments)) {
+      const taskIds = new Map(entity.data.tasks.map((task, index) => [task.id, result.data.tasks[index]?.id]));
+      result.data.attachedComments = result.data.attachedComments.map(thread => thread.taskId
+        ? { ...thread, taskId: taskIds.get(thread.taskId) || thread.taskId } : thread);
+    }
   }
   if (entityIds.has(entity) && Object.prototype.hasOwnProperty.call(result, 'createdAt')) result.createdAt = now;
   return result;
@@ -225,14 +249,17 @@ const cloneEntity = (entity, entityIds, itemIds, boardIds, now, seen = new WeakM
  * IDs are supplied by the caller; all other IDs come from `freshId`.
  * Returned item arrays are independent copies. The caller supplies and places
  * each root board card from its selected-item snapshot.
+ * `filterTaskAssignees` can retain only source assignees authorized for the
+ * destination board that will contain each cloned subtree. It receives the
+ * source task assignee IDs and source board ID, and returns retained IDs.
  * `trustedItemSnapshots` contains exact clone content for unchanged shortcut
  * access checks; callers must compare it with final content before using it.
  */
-export const cloneBoardSubtrees = ({ traversal, rootMapping, boards, itemsByBoard, freshId,
-  fallbackBoardMapping = new Map(), now = Date.now() }) => {
+export const cloneBoardSubtrees = ({ traversal, rootMapping, boards, itemsByBoard, freshId, filterTaskAssignees,
+  fallbackBoardMapping = new Map(), allowExistingRootIds = new Set(), now = Date.now() }) => {
   if (!traversal || !Array.isArray(traversal.roots) || !(rootMapping instanceof Map)
       || !(boards instanceof Map) || !(itemsByBoard instanceof Map) || !(fallbackBoardMapping instanceof Map)
-      || typeof freshId !== 'function') {
+      || !(allowExistingRootIds instanceof Set) || typeof freshId !== 'function') {
     fail('The clone request is invalid.', 400);
   }
   const existingIds = collectExistingIds(boards, itemsByBoard);
@@ -240,7 +267,10 @@ export const cloneBoardSubtrees = ({ traversal, rootMapping, boards, itemsByBoar
   const sourceToNewBoards = new Map();
   for (const root of traversal.roots) {
     const id = rootMapping.get(root.boardId);
-    if (typeof id !== 'string' || !idPattern.test(id) || usedIds.has(id)) fail('A new board ID is invalid or already in use.', 409);
+    const allowExisting = allowExistingRootIds.has(id) && boards.has(id) && itemsByBoard.has(id);
+    if (typeof id !== 'string' || !idPattern.test(id) || (usedIds.has(id) && !allowExisting)) {
+      fail('A new board ID is invalid or already in use.', 409);
+    }
     sourceToNewBoards.set(root.boardId, id);
     usedIds.add(id);
   }
@@ -291,6 +321,9 @@ export const cloneBoardSubtrees = ({ traversal, rootMapping, boards, itemsByBoar
       id: newBoardId,
       kind: 'board',
       title: source.title,
+      background_json: source.background_json ?? null,
+      default_color_palette_json: serializeBoardColorPalette(getEffectiveBoardColorPalette(
+        source.default_color_palette_json, source.created_at)),
       parentBoardId,
       revision: 0,
       trashed_at: null
@@ -298,7 +331,7 @@ export const cloneBoardSubtrees = ({ traversal, rootMapping, boards, itemsByBoar
     createdBoardIds.add(newBoardId);
     const copiedRows = [];
     for (const item of itemsByBoard.get(sourceBoardId) || []) {
-      const copy = cloneEntity(item, entityIds, sourceToNewItems, shortcutBoardMapping, now);
+      const copy = cloneEntity(item, entityIds, sourceToNewItems, shortcutBoardMapping, now, sourceBoardId, filterTaskAssignees);
       const content = { id: copy.id, type: copy.type, x: copy.x, y: copy.y, section: itemSection(copy), data: copy.data };
       copiedRows.push(content);
       visitEntities(copy, entity => {

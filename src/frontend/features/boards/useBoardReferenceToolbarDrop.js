@@ -6,6 +6,7 @@ import { api } from '../../lib/api.js';
 import { getBoardReferenceId } from '../../lib/boardReferences.js';
 import { resolveDropSpec, toolRegistry, isSupportedUnsortedToolbarDrop } from '../../tools/registry.jsx';
 import { isValidColorSwatchData } from '../../../shared/domain/colorSwatch.js';
+import { selectBoardAutoColor } from '../../../shared/domain/boardAutoColor.js';
 
 const cloneItems = items => structuredClone(items || []);
 
@@ -214,6 +215,10 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
           createdAt: Date.now()
         }
       };
+      if (spec.type === 'board') Object.assign(item.data, selectBoardAutoColor({
+        title: item.data.label, locale: stateRef.current?.locale,
+        createdAt: target.payload?.createdAt, palette: target.payload?.defaultColorPalette, items: target.items
+      }));
       operationCoordinator.observeBoard(targetKey, prependUnsorted(cloneItems(target.items), item));
       await operationCoordinator.flush();
       if (!isSourceCurrent()) return false;

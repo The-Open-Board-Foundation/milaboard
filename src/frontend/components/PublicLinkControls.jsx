@@ -2,17 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { uiPx } from '../lib/uiScale.js';
 
-export default function PublicLinkControls({ boardId }) {
-  return <PublicLinkControlsForBoard key={boardId} boardId={boardId} />;
+export default function PublicLinkControls({ boardId, onUnauthorized }) {
+  return <PublicLinkControlsForBoard key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />;
 }
 
-function PublicLinkControlsForBoard({ boardId }) {
+function PublicLinkControlsForBoard({ boardId, onUnauthorized }) {
   const [link, setLink] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [messageKind, setMessageKind] = useState('status');
   const [passwordProtected, setPasswordProtected] = useState(false);
+  const [showDownloadLinks, setShowDownloadLinks] = useState(true);
+  const [publishedFeedbackEnabled, setPublishedFeedbackEnabled] = useState(true);
+  const [effectivePublishedFeedbackEnabled, setEffectivePublishedFeedbackEnabled] = useState(true);
   const [editingPassword, setEditingPassword] = useState(false);
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
@@ -31,9 +34,14 @@ function PublicLinkControlsForBoard({ boardId }) {
           ? `${window.location.origin}/publish/${encodeURIComponent(result.token)}`
           : '');
         setPasswordProtected(Boolean(result.passwordProtected));
+        setShowDownloadLinks(result.showDownloadLinks !== false);
+        setPublishedFeedbackEnabled(result.publishedFeedbackEnabled !== false);
+        setEffectivePublishedFeedbackEnabled(typeof result.effectivePublishedFeedbackEnabled === 'boolean'
+          ? result.effectivePublishedFeedbackEnabled : result.publishedFeedbackEnabled !== false);
       })
       .catch((error) => {
         if (!mountedRef.current || requestVersionRef.current !== version) return;
+        if (error.status === 401) onUnauthorized?.();
         setMessageKind('error');
         setMessage(error.message || 'Could not load the public link.');
       })
@@ -45,7 +53,7 @@ function PublicLinkControlsForBoard({ boardId }) {
       mountedRef.current = false;
       requestVersionRef.current += 1;
     };
-  }, [boardId]);
+  }, [boardId, onUnauthorized]);
 
   useEffect(() => {
     if (!editingPassword) return undefined;
@@ -66,14 +74,77 @@ function PublicLinkControlsForBoard({ boardId }) {
         ? `${window.location.origin}/publish/${encodeURIComponent(result.token)}`
         : '');
       setPasswordProtected(Boolean(result.passwordProtected));
+      if (typeof result.showDownloadLinks === 'boolean') setShowDownloadLinks(result.showDownloadLinks);
+      if (typeof result.publishedFeedbackEnabled === 'boolean') {
+        setPublishedFeedbackEnabled(result.publishedFeedbackEnabled);
+      }
+      if (typeof result.effectivePublishedFeedbackEnabled === 'boolean') {
+        setEffectivePublishedFeedbackEnabled(result.effectivePublishedFeedbackEnabled);
+      }
       setEditingPassword(false);
       if (passwordInputRef.current) passwordInputRef.current.value = '';
       setMessageKind('status');
       setMessage(enabled ? 'Public link enabled.' : 'Public link disabled.');
     } catch (error) {
       if (!mountedRef.current || requestVersionRef.current !== version) return;
+      if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
       setMessage(error.message || 'Could not update the public link.');
+    } finally {
+      if (mountedRef.current && requestVersionRef.current === version) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  };
+
+  const setDownloadLinks = async showDownloadLinks => {
+    if (busyRef.current || loading || !link) return;
+    busyRef.current = true;
+    setBusy(true);
+    setMessage('');
+    const version = ++requestVersionRef.current;
+    try {
+      const result = await api.put(`/api/boards/${encodeURIComponent(boardId)}/public-link`, { showDownloadLinks });
+      if (!mountedRef.current || requestVersionRef.current !== version) return;
+      setShowDownloadLinks(typeof result.showDownloadLinks === 'boolean' ? result.showDownloadLinks : showDownloadLinks);
+      setMessageKind('status');
+      setMessage(showDownloadLinks ? 'Download links shown on files.' : 'Download links hidden on files.');
+    } catch (error) {
+      if (!mountedRef.current || requestVersionRef.current !== version) return;
+      if (error.status === 401) onUnauthorized?.();
+      setMessageKind('error');
+      setMessage(error.message || 'Could not update download links.');
+    } finally {
+      if (mountedRef.current && requestVersionRef.current === version) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }
+  };
+
+  const setPublishedFeedback = async enabled => {
+    if (busyRef.current || loading || !link) return;
+    busyRef.current = true;
+    setBusy(true);
+    setMessage('');
+    const version = ++requestVersionRef.current;
+    try {
+      const result = await api.put(`/api/boards/${encodeURIComponent(boardId)}/public-link`, {
+        publishedFeedbackEnabled: enabled
+      });
+      if (!mountedRef.current || requestVersionRef.current !== version) return;
+      setPublishedFeedbackEnabled(typeof result.publishedFeedbackEnabled === 'boolean'
+        ? result.publishedFeedbackEnabled : enabled);
+      setEffectivePublishedFeedbackEnabled(typeof result.effectivePublishedFeedbackEnabled === 'boolean'
+        ? result.effectivePublishedFeedbackEnabled : enabled);
+      setMessageKind('status');
+      setMessage(enabled ? 'Preview feedback enabled.' : 'Preview feedback disabled.');
+    } catch (error) {
+      if (!mountedRef.current || requestVersionRef.current !== version) return;
+      if (error.status === 401) onUnauthorized?.();
+      setMessageKind('error');
+      setMessage(error.message || 'Could not update Preview feedback.');
     } finally {
       if (mountedRef.current && requestVersionRef.current === version) {
         busyRef.current = false;
@@ -97,6 +168,7 @@ function PublicLinkControlsForBoard({ boardId }) {
       setMessage(password === null ? 'Password protection removed.' : 'Password protection enabled.');
     } catch (error) {
       if (!mountedRef.current || requestVersionRef.current !== version) return;
+      if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
       setMessage(error.message || 'Could not update password protection.');
     } finally {
@@ -168,6 +240,29 @@ function PublicLinkControlsForBoard({ boardId }) {
       />
       <button type="button" disabled={!link || loading || busy} className="shrink-0 rounded-[3px] border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={copyLink}>Copy link</button>
     </div>
+    <label className="mt-3 flex min-h-8 items-center justify-between gap-3" style={{ fontSize: uiPx(14), opacity: !link || loading ? 0.5 : undefined }}>
+      <input
+        type="checkbox"
+        checked={showDownloadLinks}
+        disabled={!link || loading || busy}
+        onChange={event => { void setDownloadLinks(event.target.checked); }}
+        aria-label="Show download links on files"
+        className="h-5 w-5 shrink-0 accent-orange-500 disabled:opacity-50"
+      />
+      <span className="flex-1">Show download links on files</span>
+    </label>
+    <p className="ml-8 text-xs opacity-70">This hides download links and buttons. It does not prevent visitors from saving file content.</p>
+    <label className="mt-3 flex min-h-8 items-center justify-between gap-3" style={{ fontSize: uiPx(14), opacity: !link || loading ? 0.5 : undefined }}>
+      <input
+        type="checkbox"
+        checked={link ? publishedFeedbackEnabled : effectivePublishedFeedbackEnabled}
+        disabled={!link || loading || busy}
+        onChange={event => { void setPublishedFeedback(event.target.checked); }}
+        aria-label="Allow comments, reactions & drawing"
+        className="h-5 w-5 shrink-0 accent-orange-500 disabled:opacity-50"
+      />
+      <span className="flex-1">Allow comments, reactions &amp; drawing</span>
+    </label>
     <div className="mt-5">
       <div className="flex min-h-8 items-center gap-3" style={{ fontSize: uiPx(14), opacity: !link || loading ? 0.5 : undefined }}>
         <label className="flex min-h-8 min-w-0 flex-1 items-center gap-3">

@@ -1,6 +1,107 @@
 import { useEffect } from 'react';
 import { SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections.js';
-import { isCanvasNavigationTargetExcluded } from '../features/canvas/navigationGuards.js';
+import { getItemDisplayText, getItemSearchText } from '../../shared/domain/itemText.js';
+import {
+  isCanvasNavigationTargetExcluded
+} from '../features/canvas/navigationGuards.js';
+import {
+  computeBoardClipboardFingerprint,
+  createBoardClipboardDescriptor,
+  parseBoardClipboardEvent,
+  writeBoardClipboardEvent
+} from '../features/boards/boardClipboardTransport.js';
+
+const isTextEditingEvent = event => {
+  const activeElement = document.activeElement;
+  const eventTarget = event.target instanceof Element ? event.target : null;
+  const isTextElement = element => {
+    const tag = element?.tagName;
+    const contentEditable = element?.getAttribute('contenteditable');
+    return tag === 'TEXTAREA' || tag === 'INPUT'
+      || contentEditable === 'true' || contentEditable === 'plaintext-only'
+      || element?.isContentEditable;
+  };
+  const isTableEditingTarget = element => element instanceof Element
+    && Boolean(element.closest('.table-cell, [data-table-unsorted], [role="grid"], [role="gridcell"]'));
+  return isTextElement(activeElement) || isTextElement(eventTarget)
+    || isTableEditingTarget(activeElement) || isTableEditingTarget(eventTarget);
+};
+
+const hasNativeTextSelection = () => {
+  const selection = document.getSelection?.();
+  return Boolean(selection && !selection.isCollapsed && selection.toString());
+};
+
+const isOverlayOwnedEvent = event => {
+  const targets = [event.target, document.activeElement];
+  const explicitOverlaySelector = [
+    'input', 'textarea', 'select', '[contenteditable="true"]', '[contenteditable="plaintext-only"]',
+    '[role="menu"]', '[role^="menuitem"]', '[role="dialog"]', '[role="listbox"]', '[role="combobox"]',
+    '[data-attached-comment-thread-cluster]', '[data-attached-comment-placement]',
+    '[role="grid"]', '[role="gridcell"]', '.table-cell', '[data-table-unsorted]',
+    '[data-note-toolbar]', '[data-toolbar-size]', '.mila-toolbar', '.board-header', '[aria-modal="true"]'
+  ].join(', ');
+  return targets.some(target => {
+    if (!(target instanceof Element)) return false;
+    if (target.closest(explicitOverlaySelector)) return true;
+    // Board item controls, such as line endpoint handles, are valid shortcut
+    // targets. Generic buttons outside the board surface remain excluded.
+    if (target.closest('[data-board-surface], #unsorted-dropzone')) return false;
+    return isCanvasNavigationTargetExcluded(target);
+  });
+};
+
+const clipboardPlainText = packet => packet.entries
+  .map(entry => getItemDisplayText(entry?.item) || getItemSearchText(entry?.item))
+  .filter(Boolean)
+  .join('\n');
+
+const hasNativeClipboardData = event => {
+  const transfer = event.clipboardData;
+  if (!transfer) return false;
+  if (transfer.types && Array.from(transfer.types).length > 0) return true;
+  try {
+    return Boolean(transfer.getData('text/plain') || transfer.getData('text/html'));
+  } catch {
+    return true;
+  }
+};
+
+const packetMatchesDescriptor = (packet, descriptor) => packet?.version === 1
+  && Array.isArray(packet.entries)
+  && packet.copyId === descriptor.copyId
+  && packet.intent === descriptor.intent
+  && ['actorIdentity', 'ownerUserId', 'namespace', 'boardKey', 'stableBoardId']
+    .every(key => packet.source?.[key] === descriptor.source?.[key])
+  && packet.entries.length === descriptor.entries.length
+  && packet.entries.every((entry, index) => {
+    const descriptorEntry = descriptor.entries[index];
+    if (entry.item?.id !== descriptorEntry?.itemId
+      || (entry.containerId ?? null) !== descriptorEntry?.containerId) return false;
+    if (descriptor.intent !== 'cut') return true;
+    return computeBoardClipboardFingerprint(entry.item) === descriptorEntry.itemFingerprint
+      && (descriptorEntry.containerId === null
+        ? descriptorEntry.containerFingerprint === undefined
+        : computeBoardClipboardFingerprint(entry.containerSnapshot) === descriptorEntry.containerFingerprint);
+  });
+
+const descriptorsMatchExactly = (trusted, incoming) => trusted?.version === incoming?.version
+  && trusted.version === 1
+  && trusted.intent === incoming.intent
+  && trusted.copyId === incoming.copyId
+  && ['actorIdentity', 'ownerUserId', 'namespace', 'boardKey', 'stableBoardId']
+    .every(key => trusted.source?.[key] === incoming.source?.[key])
+  && Array.isArray(trusted.entries) && Array.isArray(incoming.entries)
+  && trusted.entries.length === incoming.entries.length
+  && trusted.entries.every((entry, index) => {
+    const incomingEntry = incoming.entries[index];
+    return entry.itemId === incomingEntry?.itemId
+      && (entry.containerId ?? null) === (incomingEntry?.containerId ?? null)
+      && (trusted.intent !== 'cut' || (entry.itemFingerprint === incomingEntry?.itemFingerprint
+        && (entry.containerId === null
+          ? entry.containerFingerprint === undefined && incomingEntry?.containerFingerprint === undefined
+          : entry.containerFingerprint === incomingEntry?.containerFingerprint)));
+  });
 
 // Canonical distances match the observed 8px/40px moves at Small and 10px/50px
 // moves at Large.
@@ -14,6 +115,7 @@ export function useBoardKeyboardShortcuts({
   clipboardRef,
   copyCommands,
   deleteItems,
+  deleteAttachedThread,
   deleteNestedCard,
   setSelectedItemIds,
   setNestedSelection,
@@ -30,6 +132,76 @@ export function useBoardKeyboardShortcuts({
   disabled = false
 }) {
   useEffect(() => {
+    const canHandleClipboardEvent = (event, operation) => !disabled && !event.defaultPrevented
+      && !stateRef.current?.attachedThreadSelection
+      && !stateRef.current?.drawingMode && !dragState?.current
+      && !isTextEditingEvent(event)
+      && !isOverlayOwnedEvent(event)
+      && !((operation === 'copy' || operation === 'cut') && hasNativeTextSelection())
+      && !(operation === 'paste' && copyOnly)
+      && !(operation === 'cut' && copyOnly);
+
+    const handleCopy = event => {
+      if (!canHandleClipboardEvent(event, 'copy')) return;
+      if (!copyCommands?.copy()) return;
+      const packet = clipboardRef.current;
+      const descriptor = createBoardClipboardDescriptor(packet);
+      if (!descriptor || !writeBoardClipboardEvent(event.clipboardData, descriptor, clipboardPlainText(packet))) return;
+      event.preventDefault();
+      closeContextMenu();
+    };
+
+    const handleCut = event => {
+      if (!canHandleClipboardEvent(event, 'cut')) return;
+      if (!copyCommands?.cut()) return;
+      const packet = clipboardRef.current;
+      const descriptor = createBoardClipboardDescriptor(packet);
+      if (!descriptor || !writeBoardClipboardEvent(event.clipboardData, descriptor, clipboardPlainText(packet))) return;
+      event.preventDefault();
+      closeContextMenu();
+    };
+
+    const handlePaste = event => {
+      if (!canHandleClipboardEvent(event, 'paste')) return;
+      const descriptor = parseBoardClipboardEvent(event);
+      const useAppClipboardFallback = !descriptor && !hasNativeClipboardData(event)
+        && copyCommands?.canPasteItems?.();
+      const isUnsortedFocus = [event.target, document.activeElement].some(target => (
+        target instanceof Element && target.closest('#unsorted-dropzone')
+      ));
+      const pasteOptions = isUnsortedFocus ? { section: SECTION_UNSORTED } : undefined;
+      if (!descriptor && !useAppClipboardFallback) {
+        if (!event.clipboardData) return;
+        try {
+          if (!copyCommands?.pasteExternalClipboard?.(event.clipboardData, pasteOptions)) return;
+        } catch (error) {
+          event.preventDefault();
+          copyCommands?.run?.(Promise.reject(error));
+          closeContextMenu();
+          return;
+        }
+        event.preventDefault();
+        closeContextMenu();
+        return;
+      }
+
+      event.preventDefault();
+      void (async () => {
+        if (descriptor) {
+          const packet = clipboardRef.current;
+          const matchesConsumedCut = descriptorsMatchExactly(packet?.consumedCutDescriptor, descriptor);
+          if (matchesConsumedCut && packet?.version === 0) return;
+          if (!(matchesConsumedCut && packet?.version === 1 && packet.intent === 'copy')
+            && !packetMatchesDescriptor(packet, descriptor)) {
+            const imported = await copyCommands.run(copyCommands.importClipboardDescriptor(descriptor));
+            if (imported !== true) return;
+          }
+        }
+        copyCommands.run(copyCommands.paste(pasteOptions));
+        closeContextMenu();
+      })();
+    };
+
     const handleKeyDown = (event) => {
       if (disabled || event.defaultPrevented) return;
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'd') return;
@@ -52,6 +224,16 @@ export function useBoardKeyboardShortcuts({
 
       const key = event.key.toLowerCase();
       const hasCommandModifier = event.ctrlKey || event.metaKey;
+
+      if (stateRef.current.attachedThreadSelection) {
+        if (event.key === 'Delete' || event.key === 'Backspace') {
+          if (isOverlayOwnedEvent(event)) { event.preventDefault(); return; }
+          event.preventDefault();
+          if (!copyOnly) void deleteAttachedThread?.();
+          return;
+        }
+        if (!(hasCommandModifier && ['z', 'y'].includes(key))) return;
+      }
 
       if (copyOnly) {
         if (!hasCommandModifier || event.altKey || (key !== 'c' && key !== 'a' && !(allowHistory && (key === 'z' || key === 'y')))) return;
@@ -173,15 +355,6 @@ export function useBoardKeyboardShortcuts({
         return;
       }
 
-      if (key === 'c' || key === 'x') {
-        if (copyOnly && key !== 'c') return;
-        event.preventDefault();
-        if (key === 'c') copyCommands?.copy();
-        else copyCommands?.cut();
-        closeContextMenu();
-        return;
-      }
-
       if (key === 'd') {
         if (copyOnly) return;
         event.preventDefault();
@@ -190,16 +363,17 @@ export function useBoardKeyboardShortcuts({
         return;
       }
 
-      if (key === 'v' && clipboardRef.current?.version === 1) {
-        if (copyOnly) return;
-        event.preventDefault();
-        copyCommands?.run(copyCommands.paste(isUnsortedFocus ? { section: SECTION_UNSORTED } : undefined));
-        closeContextMenu();
-        return;
-      }
     };
 
+    document.addEventListener('copy', handleCopy);
+    document.addEventListener('cut', handleCut);
+    document.addEventListener('paste', handlePaste);
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [clipboardRef, closeContextMenu, copyCommands, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, redo, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, undo, copyOnly, allowHistory, disabled]);
+    return () => {
+      document.removeEventListener('copy', handleCopy);
+      document.removeEventListener('cut', handleCut);
+      document.removeEventListener('paste', handlePaste);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [clipboardRef, closeContextMenu, copyCommands, deleteAttachedThread, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, redo, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, undo, copyOnly, allowHistory, disabled]);
 }

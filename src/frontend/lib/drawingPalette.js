@@ -1,4 +1,6 @@
 // Native fallback color values. Creation time selects a stable board palette.
+import { isValidBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette.js';
+
 const PALETTES = [
   [
     "#6592c5",
@@ -137,10 +139,15 @@ const PALETTES = [
   ]
 ].map(palette => Object.freeze(palette));
 
-export function getDrawingPalette(createdAt) {
-  // SQLite CURRENT_TIMESTAMP is UTC, although its text has no timezone suffix.
+export function getDrawingPalette(createdAt, savedPalette) {
+  if (isValidBoardColorPalette(savedPalette)) return [...savedPalette];
+  // SQLite timestamps have no timezone suffix; accept legacy seconds and the
+  // millisecond UTC form used for new board rows.
+  const sqliteUtc = typeof createdAt === 'string'
+    ? createdAt.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(\.\d{1,3})?$/)
+    : null;
   const timestamp = typeof createdAt === 'number' ? createdAt
-    : typeof createdAt === 'string' ? Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(createdAt)
-      ? `${createdAt.replace(' ', 'T')}Z` : createdAt) : NaN;
+    : sqliteUtc ? Date.parse(`${sqliteUtc[1]}T${sqliteUtc[2]}${sqliteUtc[3] || ''}Z`)
+      : typeof createdAt === 'string' ? Date.parse(createdAt) : NaN;
   return Number.isSafeInteger(timestamp) && timestamp >= 0 ? [...PALETTES[timestamp % PALETTES.length]] : [];
 }

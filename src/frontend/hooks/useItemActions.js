@@ -1,3 +1,4 @@
+import { captureLegacyLineCurves, applyLegacyLineCurves } from '../features/lines/legacyLineCurves.js';
 import { toolRegistry, resolveDropSpec } from '../tools/registry.jsx';
 import { createId } from '../../shared/id.js';
 import { groupItemsIntoColumn } from '../../shared/domain/boardItems.js';
@@ -6,6 +7,44 @@ import { canBeColumnCard } from '../../shared/domain/itemTypes.js';
 import { SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections.js';
 import { findBoardReference, getAvailableBoardReferenceId } from '../lib/boardReferences.js';
 import { getItemSize as measureItem } from '../features/canvas/interactions/geometry.js';
+import { createDefaultLineGeometry } from '../features/lines/defaultLineGeometry.js';
+import { enumerateCommentReplyDraftScopesForItem, checkCommentDraftScopeChange } from '../features/comments/commentReplyDraftScopes.js';
+import { useEditorDraftRecovery } from '../features/notes/editorDraftRecovery.js';
+import { selectBoardAutoColor } from '../../shared/domain/boardAutoColor.js';
+
+const reorderUnlockedSelection = (items, selectedIds, direction) => {
+  const selectedSet = new Set(selectedIds);
+  const positions = [];
+  const unlocked = [];
+  items.forEach((item, index) => {
+    if (item.data?.locked === true) return;
+    positions.push(index);
+    unlocked.push(item);
+  });
+  if (!unlocked.some(item => selectedSet.has(item.id))) return items;
+
+  let next = [...unlocked];
+  if (direction === 'front') {
+    next = [...unlocked.filter(item => !selectedSet.has(item.id)), ...unlocked.filter(item => selectedSet.has(item.id))];
+  } else if (direction === 'back') {
+    next = [...unlocked.filter(item => selectedSet.has(item.id)), ...unlocked.filter(item => !selectedSet.has(item.id))];
+  } else if (direction === 'forward') {
+    for (let index = next.length - 2; index >= 0; index -= 1) {
+      if (!selectedSet.has(next[index]?.id) || selectedSet.has(next[index + 1]?.id)) continue;
+      [next[index], next[index + 1]] = [next[index + 1], next[index]];
+    }
+  } else if (direction === 'backward') {
+    for (let index = 1; index < next.length; index += 1) {
+      if (!selectedSet.has(next[index]?.id) || selectedSet.has(next[index - 1]?.id)) continue;
+      [next[index], next[index - 1]] = [next[index - 1], next[index]];
+    }
+  }
+
+  if (next.every((item, index) => item === unlocked[index])) return items;
+  const reordered = [...items];
+  positions.forEach((position, index) => { reordered[position] = next[index]; });
+  return reordered;
+};
 
 // Actions triggered from the board context menu. These only run on explicit
 // user clicks, so they intentionally stay simple closures over current state.
@@ -25,28 +64,41 @@ export function useItemActions({
   deleteItems,
   copyCommands,
   stateRef,
+  boardRef,
+  transform,
+  getItemDimensions,
+  columnLineCache,
+  interfaceScale,
   boardKey,
   actorKey,
   boardLoaded = true,
-  readOnly = false
+  readOnly = false,
+  onNotice
 }) {
+  const editorDraftRecovery = useEditorDraftRecovery();
   const getContextMenuWorldPoint = () => toWorld({ clientX: contextMenu.x, clientY: contextMenu.y });
 
   // 'arrow' creates a free-standing arrow; everything else resolves through the
   // tool registry.
-  const createFromContextMenu = (rawType, dataOverrides = {}) => {
+  const createFromContextMenu = (rawType, dataOverrides = {}, { selectOnCreate = true } = {}) => {
+    const current = stateRef.current;
+    if (readOnly || !boardLoaded || !current || current.isReadOnly || !current.boardLoaded
+        || current.boardKey !== boardKey || current.loadedBoardKey !== boardKey
+        || current.actorIdentity !== actorKey) {
+      closeContextMenu();
+      return;
+    }
     const point = getContextMenuWorldPoint();
     let newItem;
     let editOnCreate = false;
 
     if (rawType === 'arrow') {
-      const startPoint = { x: snapToGrid(point.x - gridSize * 2), y: snapToGrid(point.y) };
-      const endPoint = { x: snapToGrid(point.x + gridSize * 2), y: snapToGrid(point.y) };
+      const { x, y, startPoint, endPoint } = createDefaultLineGeometry(point, 10, snapToGrid);
       newItem = {
         id: createId(),
         type: 'arrow',
-        x: Math.min(startPoint.x, endPoint.x),
-        y: Math.min(startPoint.y, endPoint.y),
+        x,
+        y,
         data: { ...toolRegistry.arrow.getInitialData(), startPoint, endPoint }
       };
     } else {
@@ -55,6 +107,10 @@ export function useItemActions({
       if (!tool) return;
 
       const initialData = { ...tool.getInitialData(), ...spec.dataOverrides, ...dataOverrides, createdAt: Date.now() };
+      if (spec.type === 'board') {
+        Object.assign(initialData, selectBoardAutoColor({ title: initialData.label, locale: current.locale,
+          createdAt: current.createdAt, palette: current.defaultColorPalette, items: current.allItems || current.items }));
+      }
       const { w: itemWidth, h: itemHeight } = measureItem({ type: spec.type, data: initialData }, gridSize);
       newItem = {
         id: createId(),
@@ -67,7 +123,7 @@ export function useItemActions({
     }
 
     setItems(prev => [...prev, newItem]);
-    setSelectedItemIds([newItem.id]);
+    setSelectedItemIds(selectOnCreate ? [newItem.id] : []);
     setEditingItemId(editOnCreate ? newItem.id : null);
     closeContextMenu();
   };
@@ -79,46 +135,28 @@ export function useItemActions({
 
   const sendSelectionToFront = () => {
     setItems(prev => {
-      const selectedSet = new Set(selectedItemIds);
-      return [...prev.filter(i => !selectedSet.has(i.id)), ...prev.filter(i => selectedSet.has(i.id))];
+      return reorderUnlockedSelection(prev, selectedItemIds, 'front');
     });
     closeContextMenu();
   };
 
   const sendSelectionToBack = () => {
     setItems(prev => {
-      const selectedSet = new Set(selectedItemIds);
-      return [...prev.filter(i => selectedSet.has(i.id)), ...prev.filter(i => !selectedSet.has(i.id))];
+      return reorderUnlockedSelection(prev, selectedItemIds, 'back');
     });
     closeContextMenu();
   };
 
   const moveSelectionForward = () => {
-    const selectedSet = new Set(selectedItemIds);
     setItems(prev => {
-      const next = [...prev];
-      let changed = false;
-      for (let index = next.length - 2; index >= 0; index -= 1) {
-        if (!selectedSet.has(next[index]?.id) || selectedSet.has(next[index + 1]?.id)) continue;
-        [next[index], next[index + 1]] = [next[index + 1], next[index]];
-        changed = true;
-      }
-      return changed ? next : prev;
+      return reorderUnlockedSelection(prev, selectedItemIds, 'forward');
     });
     closeContextMenu();
   };
 
   const moveSelectionBackward = () => {
-    const selectedSet = new Set(selectedItemIds);
     setItems(prev => {
-      const next = [...prev];
-      let changed = false;
-      for (let index = 1; index < next.length; index += 1) {
-        if (!selectedSet.has(next[index]?.id) || selectedSet.has(next[index - 1]?.id)) continue;
-        [next[index], next[index - 1]] = [next[index - 1], next[index]];
-        changed = true;
-      }
-      return changed ? next : prev;
+      return reorderUnlockedSelection(prev, selectedItemIds, 'backward');
     });
     closeContextMenu();
   };
@@ -127,6 +165,7 @@ export function useItemActions({
     if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return false;
     const selectedSet = new Set(selectedItemIds);
     const isMovable = item => {
+      if (item.data?.locked === true) return false;
       if (item.type !== 'arrow') return Number.isFinite(item.x) && Number.isFinite(item.y);
       const hasAttachedEndpoint = Boolean(item.data?.startId || item.data?.endId);
       return !hasAttachedEndpoint && Number.isFinite(item.x) && Number.isFinite(item.y)
@@ -136,11 +175,13 @@ export function useItemActions({
         && Number.isFinite(item.data?.endPoint?.y);
     };
     if (!items.some(item => selectedSet.has(item.id) && isMovable(item))) return false;
+    const movedIds = items.filter(item => selectedSet.has(item.id) && item.type !== 'arrow' && isMovable(item)).map(item => item.id);
+    const promotions = captureLegacyLineCurves(allItems, movedIds, { board: boardRef?.current, transform, getDimensions: getItemDimensions, cache: columnLineCache, interfaceScale });
 
     setItems(prev => {
       let changed = false;
-      const next = prev.map(item => {
-        if (!selectedSet.has(item.id)) return item;
+      const next = applyLegacyLineCurves(prev, promotions).map(item => {
+        if (!selectedSet.has(item.id) || item.data?.locked === true) return item;
         if (item.type !== 'arrow') {
           if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) return item;
           changed = true;
@@ -208,6 +249,7 @@ export function useItemActions({
         targetBoardId,
         label: item.data.label,
         color: item.data.color,
+        secondaryColor: item.data.secondaryColor,
         icon: item.data.icon,
         createdAt: Date.now()
       }
@@ -328,6 +370,34 @@ export function useItemActions({
       data: { ...columnTool.getInitialData(), cards: [], createdAt: Date.now() }
     };
 
+    const boardScope = `${current.namespace === 'shared' ? 'shared:' : ''}${current.stableBoardId || ''}`;
+    const scopesFor = sourceItems => {
+      const sourceScopes = [];
+      for (const item of sourceItems) {
+        const scopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope });
+        if (!scopes) return null;
+        sourceScopes.push(...scopes);
+      }
+      const grouped = groupItemsIntoColumn(sourceItems, selectedSet, newColumn);
+      const destinationColumn = grouped.find(item => item.id === columnId && item.type === 'column');
+      if (!destinationColumn) return null;
+      const destinationScopes = enumerateCommentReplyDraftScopesForItem(destinationColumn, { boardScope });
+      return destinationScopes ? { sourceScopes, destinationScopes } : null;
+    };
+    const initialScopes = scopesFor(groupable);
+    const initialScopeCheck = initialScopes
+      ? checkCommentDraftScopeChange(current, initialScopes.sourceScopes, initialScopes.destinationScopes, editorDraftRecovery)
+      : { safe: false, reason: 'invalid-scope' };
+    if (!initialScopeCheck.safe) {
+      onNotice?.(initialScopeCheck.reason === 'active-editor'
+        ? 'Close the active comment editor before grouping these items into a Column.'
+        : 'Resolve comment reply drafts before grouping these items into a Column.');
+      closeContextMenu();
+      return;
+    }
+
+    const promotions = captureLegacyLineCurves(current.allItems, [...selectedSet], { board: boardRef?.current, transform, getDimensions: getItemDimensions, cache: columnLineCache, interfaceScale });
+    let grouped = false;
     setAllItems(prev => {
       const live = stateRef?.current;
       if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
@@ -335,8 +405,18 @@ export function useItemActions({
         || live.selectedItemIds.length !== selectedSet.size
         || live.selectedItemIds.some(id => !selectedSet.has(id))
         || !canGroupSelection(selectedItemIds, prev)) return prev;
-      return groupItemsIntoColumn(prev, selectedSet, newColumn);
+      const liveSources = prev.filter(item => selectedSet.has(item.id));
+      const liveScopes = scopesFor(liveSources);
+      if (!liveScopes || !checkCommentDraftScopeChange(live, liveScopes.sourceScopes,
+        liveScopes.destinationScopes, editorDraftRecovery).safe) return prev;
+      grouped = true;
+      return groupItemsIntoColumn(applyLegacyLineCurves(prev, promotions), selectedSet, newColumn);
     });
+    if (!grouped) {
+      onNotice?.('Board access or comment reply drafts changed. Resolve any draft and try grouping again.');
+      closeContextMenu();
+      return;
+    }
     setSelectedItemIds([columnId]);
     setEditingItemId(columnId);
     closeContextMenu();

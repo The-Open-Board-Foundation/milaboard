@@ -1,3 +1,6 @@
+import { getLineQuadraticControl } from '../../../shared/domain/lineCurve.js';
+import { resolveLineEndpoint } from '../../../shared/domain/lineEndpoints.js';
+
 const finitePoint = (point) => Number.isFinite(point?.x) && Number.isFinite(point?.y);
 
 const includePoint = (bounds, point) => {
@@ -11,29 +14,42 @@ const includePoint = (bounds, point) => {
   };
 };
 
+// Nested cards inherit the column position when their own layout is not mounted.
+// The canvas supplies measured card bounds whenever they are available.
+export function buildArrowEndpointIndex(items, measured = new Map(), getDimensions = item => ({ width: Number(item?.data?.width) || 0, height: Number(item?.data?.height) || 0 }), options = /** @type {{isColumnCollapsed?: (item: any) => boolean, hideUnmeasured?: boolean}} */ ({})) {
+  const index = new Map(items.map(item => [item.id, item]));
+  for (const column of items) {
+    if (column.type !== 'column') continue;
+    const fallback = getDimensions(column);
+    for (const card of column.data?.cards || []) {
+      const measurement = measured.get(card.id);
+      const bounds = measurement || { x: column.x, y: column.y, width: fallback.width, height: fallback.height };
+      const collapsed = options.isColumnCollapsed ? options.isColumnCollapsed(column) : column.data?.collapsed === true;
+      index.set(card.id, { ...card, x: bounds.x, y: bounds.y,
+        connectionHidden: collapsed || Boolean(options.hideUnmeasured && !measurement),
+        connectionDimensions: { width: bounds.width, height: bounds.height } });
+    }
+  }
+  return index;
+}
+
 export function getArrowBounds(arrow, itemById, gridSize, getItemDimensions) {
   const startItem = itemById.get(arrow.data?.startId);
   const endItem = itemById.get(arrow.data?.endId);
-  const startDimensions = startItem && getItemDimensions(startItem, gridSize * 5);
-  const endDimensions = endItem && getItemDimensions(endItem, gridSize * 5);
-  const start = startItem
-    ? { x: startItem.x + startDimensions.width / 2, y: startItem.y + startDimensions.height / 2 }
-    : arrow.data?.startPoint;
-  const end = endItem
-    ? { x: endItem.x + endDimensions.width / 2, y: endItem.y + endDimensions.height / 2 }
-    : arrow.data?.endPoint;
+  if (startItem?.connectionHidden || endItem?.connectionHidden) return null;
+  const startDimensions = startItem && (startItem.connectionDimensions || getItemDimensions(startItem, gridSize * 5));
+  const endDimensions = endItem && (endItem.connectionDimensions || getItemDimensions(endItem, gridSize * 5));
+  const start = resolveLineEndpoint(startItem, startDimensions, arrow.data?.startAnchor, arrow.data?.startPoint);
+  const end = resolveLineEndpoint(endItem, endDimensions, arrow.data?.endAnchor, arrow.data?.endPoint);
   if (!finitePoint(start) || !finitePoint(end)) return null;
 
-  const control = {
-    x: (start.x + end.x) / 2 + (arrow.data?.cpOffset?.x || 0),
-    y: (start.y + end.y) / 2 + (arrow.data?.cpOffset?.y || 0)
-  };
+  const control = getLineQuadraticControl(arrow.data, start, end);
   const bounds = [start, control, end].reduce(includePoint, null);
   return bounds;
 }
 
 export function getCanvasContentBounds(items, gridSize, getItemDimensions) {
-  const itemById = new Map(items.map((item) => [item.id, item]));
+  const itemById = buildArrowEndpointIndex(items, new Map(), getItemDimensions);
   let bounds = null;
 
   for (const item of items) {

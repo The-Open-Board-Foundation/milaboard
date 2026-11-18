@@ -42,6 +42,8 @@ export const NOTE_RESIZE_PADDING_GU = 3.8;
 export const NOTE_OVERFLOW_PADDING_GU = 3.4;
 export const LINK_MIN_WIDTH_GU = 17;
 export const LINK_DEFAULT_MIN_HEIGHT_GU = 5.8;
+export const IMAGE_MIN_DIMENSION = 40;
+export const IMAGE_CAPTION_MIN_WIDTH = 80;
 
 export const getNoteHeightConstraints = (data = {}) => {
   const isModelNote = typeof data.autoHeight === 'boolean';
@@ -130,6 +132,11 @@ export const getItemDimensions = (item, fallbackSize = 120, interfaceScale = 1) 
     if (constraints.maxHeight !== undefined) height = Math.min(height, constraints.maxHeight);
     const width = getSafeItemDimension(data.width, fallback.width);
     return { width: Math.max(2.01, width), height };
+  }
+  if (type === 'file' && Number.isFinite(data.imageAspectRatio) && data.imageAspectRatio > 0) {
+    const width = getSafeItemDimension(data.width, fallback.width);
+    const height = width / data.imageAspectRatio;
+    if (Number.isFinite(height) && height > 0) return { width, height };
   }
   if (type === 'draw' && data.scaleStrokes === true) {
     const width = Math.max(2.01, getSafeItemDimension(data.width, fallback.width));

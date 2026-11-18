@@ -1,0 +1,50 @@
+import { getLinkCaptionContent } from '../../../shared/domain/linkContent.js';
+import { isValidLinkImageSize } from '../../../shared/domain/linkImage.js';
+import { isValidLinkMedia } from '../../../shared/domain/linkMedia.js';
+
+const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+/** Normalize a response from the authenticated link-preview endpoint. */
+export function normalizeLinkPreviewResult(result) {
+  if (!result || typeof result !== 'object' || typeof result.url !== 'string' || !result.url.trim()) {
+    throw new Error('The link preview did not return link details.');
+  }
+  const returnedUrl = result.url.trim();
+  let normalizedUrl;
+  try { normalizedUrl = new URL(returnedUrl); }
+  catch { throw new Error('The link preview returned an invalid web address.'); }
+  if (!['http:', 'https:'].includes(normalizedUrl.protocol) || !normalizedUrl.hostname
+    || normalizedUrl.username || normalizedUrl.password) {
+    throw new Error('The link preview returned an invalid web address.');
+  }
+  const metadata = {
+    url: normalizedUrl.href,
+    title: typeof result.title === 'string' ? result.title : '',
+    description: typeof result.description === 'string' ? result.description : '',
+    image: typeof result.image === 'string' ? result.image : '',
+    icon: typeof result.icon === 'string' ? result.icon : '',
+    siteName: typeof result.siteName === 'string' ? result.siteName : '',
+    mediaType: ['RICH', 'IMAGE', 'NO_MEDIA'].includes(result.mediaType)
+      ? result.mediaType : (typeof result.image === 'string' && result.image ? 'IMAGE' : 'NO_MEDIA'),
+    media: result.mediaType === 'RICH' && isValidLinkMedia(result.media) ? result.media : null,
+    imageSize: result.mediaType !== 'RICH' && isValidLinkImageSize(result.imageSize) ? result.imageSize : null
+  };
+  if (metadata.mediaType === 'RICH' && !metadata.media) {
+    throw new Error('The link preview returned invalid video details.');
+  }
+  return metadata;
+}
+
+/** Apply normalized preview fields and the LinkTool caption defaults. */
+export function applyLinkPreviewMetadata(currentData, metadata) {
+  const next = { ...currentData, ...metadata };
+  if (metadata.mediaType === 'RICH') delete next.imageFrameSize;
+  else next.imageFrameSize = null;
+  if (currentData.caption === undefined) {
+    next.caption = getLinkCaptionContent({ description: metadata.description }) || EMPTY_CAPTION;
+    if (currentData.showCaption === undefined) {
+      next.showCaption = metadata.mediaType === 'RICH' ? false : Boolean(metadata.description);
+    }
+  }
+  return next;
+}

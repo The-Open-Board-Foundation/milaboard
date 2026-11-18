@@ -17,8 +17,13 @@ export const ITEM_TYPES = Object.freeze({
 export const BOARD_ITEM_TYPES = Object.freeze(Object.values(ITEM_TYPES));
 export const BOARD_ITEM_TYPE_SET = new Set(BOARD_ITEM_TYPES);
 
-const ATTACHED_COMMENT_HOST_TYPES = new Set([ITEM_TYPES.LINK, ITEM_TYPES.NOTE, ITEM_TYPES.DOCUMENT]);
+const ATTACHED_COMMENT_HOST_TYPES = new Set([ITEM_TYPES.LINK, ITEM_TYPES.NOTE, ITEM_TYPES.DOCUMENT, ITEM_TYPES.FILE, ITEM_TYPES.TABLE, ITEM_TYPES.COLOR, ITEM_TYPES.TODO, ITEM_TYPES.COLUMN, ITEM_TYPES.DRAW]);
 export const supportsAttachedComments = itemOrType => ATTACHED_COMMENT_HOST_TYPES.has(
+  typeof itemOrType === 'string' ? itemOrType : itemOrType?.type
+);
+
+const ITEM_REACTION_TYPES = new Set([ITEM_TYPES.DOCUMENT, ITEM_TYPES.LINK, ITEM_TYPES.NOTE, ITEM_TYPES.TABLE, ITEM_TYPES.TODO]);
+export const supportsItemReactions = itemOrType => ITEM_REACTION_TYPES.has(
   typeof itemOrType === 'string' ? itemOrType : itemOrType?.type
 );
 

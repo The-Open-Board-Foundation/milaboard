@@ -1,3 +1,7 @@
+import { clearLineAttachmentHover, findLineAttachmentTarget, getFixedLineAttachment, updateLineAttachmentHover } from '../features/lines/lineAttachment.js';
+import { captureLegacyLineCurves, applyLegacyLineCurves } from '../features/lines/legacyLineCurves.js';
+import { lineCurveFromPoint } from '../../shared/domain/lineCurve.js';
+import { snapLineEndpoint } from '../features/lines/lineSnap.js';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toolRegistry } from '../tools/registry.jsx';
@@ -9,17 +13,20 @@ import { appendDrawingPoint, createDrawingStroke, getDrawingPressure } from '../
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../shared/domain/itemSections.js';
 import { canBeColumnCard } from '../../shared/domain/itemTypes.js';
 import { keepSectionRenderableArrows } from '../../shared/domain/boardItems.js';
-import { clientToWorld, findTopItemAt, getItemSize as measureItem } from '../features/canvas/interactions/geometry.js';
+import { clientToWorld, findTopItemAt, getItemSize as measureItem, getVerticalInsertionIndex } from '../features/canvas/interactions/geometry.js';
 import { restoreCancelledInteraction } from '../features/canvas/interactions/boardState.js';
 import { isPointerOverElement as pointerOverElement } from '../features/canvas/interactions/dropZones.js';
 import { CARD_PICKUP_THRESHOLD } from '../features/canvas/interactions/constants.js';
 import { isCanvasNavigationTargetExcluded } from '../features/canvas/navigationGuards.js';
 import { updateLiveStroke } from '../lib/strokes.js';
-import { getDefaultItemDimensions, getNoteGridUnitsFromWidth, getNoteWidthFromGridUnits, LINK_MIN_WIDTH_GU, NOTE_DEFAULT_MIN_HEIGHT_GU, NOTE_MULTILINE_MIN_HEIGHT_GU, NOTE_MIN_WIDTH_GU, NOTE_RESIZE_PADDING_GU } from '../../shared/domain/itemGeometry.js';
+import { getDefaultItemDimensions, getNoteGridUnitsFromWidth, getNoteWidthFromGridUnits, IMAGE_MIN_DIMENSION, LINK_MIN_WIDTH_GU, NOTE_DEFAULT_MIN_HEIGHT_GU, NOTE_MULTILINE_MIN_HEIGHT_GU, NOTE_MIN_WIDTH_GU, NOTE_RESIZE_PADDING_GU } from '../../shared/domain/itemGeometry.js';
 import { COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU } from '../../shared/domain/colorSwatch.js';
 import { hasLinkMediaPoster, isRichLinkMediaVisible } from '../../shared/domain/linkMediaDisplay.js';
 import { isValidLinkImageSize } from '../../shared/domain/linkImage.js';
 import { getLinkFrameResizeGeometry, getLinkImageFrameResizePatch, getLinkMediaResizePatch } from '../tools/link/linkMediaResize.js';
+import { getUnsortedDropPosition } from '../features/unsorted/dropPosition.js';
+import { createAttachedCommentReplyDraftScope, enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../features/comments/commentReplyDraftScopes.js';
+import { useEditorDraftRecovery } from '../features/notes/editorDraftRecovery.js';
 
 const SAVE_GESTURES = new Set(['drag', 'drag_pickup', 'card_pickup', 'resize', 'linking', 'curve_arrow', 'anchor_arrow', 'move_arrow', 'drawing']);
 
@@ -256,9 +263,12 @@ export function usePointerInteractions({
   allItems,
   boardIdentity,
   stateRef,
+  restoreInteractionItems,
+  extendInteractionRollbackItems,
   boardKey,
   actorKey,
   getItemDimensions,
+  columnLineCache,
   setItems,
   setAllItems,
   selectedItemIds,
@@ -283,6 +293,7 @@ export function usePointerInteractions({
   setIsDraggingOverTrash,
   isDraggingOverUnsorted,
   setIsDraggingOverUnsorted,
+  setUnsortedItemDropPreview,
   moveItemsToUnsorted,
   setDropTargetColumnId,
   gridSize,
@@ -290,15 +301,24 @@ export function usePointerInteractions({
   snapToGrid,
   deleteItems,
   cloneForDrag,
+  commentActions,
+  imageReplacementDrop,
+  onDrawingPathStart,
+  onDrawingPathUpdate,
+  onDrawingPathEnd,
+  onDrawingPathCancel,
   onDragEnd
 }) {
+  const editorDraftRecovery = useEditorDraftRecovery();
   const rafRef = useRef(0);
   const pendingMoveRef = useRef(null);
   const touchCandidateRef = useRef(null);
+  const touchScrollCooldownUntilRef = useRef(0);
   const handlePointerCancelRef = useRef(null);
   const handleItemPointerDownRef = useRef(null);
   const handleCardPointerDownRef = useRef(null);
   const handlePointerMoveRef = useRef(null);
+  const processPointerMoveRef = useRef(null);
   const nonMediaResizeHistoryRef = useRef(new WeakMap());
   const liveDrawingStrokeRef = useRef(null);
   const [drawingToolbarHidden, setDrawingToolbarHidden] = useState(false);
@@ -308,21 +328,41 @@ export function usePointerInteractions({
   const spacePanPointerIdsRef = useRef(new Set());
   const suppressSpaceDoubleClickUntilRef = useRef(0);
   const isSpacePressed = useCallback(() => spacePressedRef.current, []);
-
   // Live mirror of everything the stable handlers need to read.
   const latest = useRef(null);
+
+  const commentScopeChangeBlock = useCallback(scopes => {
+    if (!(scopes || []).length) return null;
+    if (hasActiveCommentEditor(stateRef?.current)) return 'active-editor';
+    if (!editorDraftRecovery?.actor || typeof editorDraftRecovery.hasUnresolvedCommentReplyDraft !== 'function') return 'draft';
+    if ((scopes || []).some(scope => !scope || editorDraftRecovery.hasUnresolvedCommentReplyDraft(scope))) return 'draft';
+    return null;
+  }, [editorDraftRecovery, stateRef]);
+
+  const notifyTaskMoveBlocked = useCallback(reason => {
+    const message = reason === 'active-editor'
+      ? 'Close the active comment editor before moving this content.'
+      : reason === 'stale'
+        ? 'The item or its comments changed before it could move. Try again.'
+        : 'Resolve the saved comment reply draft before moving this content.';
+    latest.current?.commentActions?.onCommentNotice?.(message);
+  }, []);
+
   useLayoutEffect(() => {
     latest.current = {
       items,
       allItems,
       boardIdentity,
       stateRef,
+      restoreInteractionItems,
+      extendInteractionRollbackItems,
       boardKey,
       actorKey,
       canInteract,
       canSelectItems,
       canNavigate,
       getItemDimensions,
+      columnLineCache,
       itemById: new Map(allItems.map((item) => [item.id, item])),
       selectedItemIds,
       nestedSelection,
@@ -341,9 +381,11 @@ export function usePointerInteractions({
       isDraggingOverUnsorted,
       moveItemsToUnsorted,
       deleteItems,
-      cloneForDrag
+      cloneForDrag,
+      commentActions, imageReplacementDrop,
+      onDrawingPathStart, onDrawingPathUpdate, onDrawingPathEnd, onDrawingPathCancel
     };
-  }, [items, allItems, boardIdentity, stateRef, boardKey, actorKey, canInteract, canSelectItems, canNavigate, getItemDimensions, selectedItemIds, nestedSelection, transform, drawingMode, captureDrawingHistory, restoreDrawingHistory, brushSettings, inkEffect, adaptStrokeColor, contextMenu.visible, gridSize, interfaceScale, snapToGrid, isDraggingOverTrash, isDraggingOverUnsorted, moveItemsToUnsorted, deleteItems, cloneForDrag]);
+  }, [items, allItems, boardIdentity, stateRef, restoreInteractionItems, extendInteractionRollbackItems, boardKey, actorKey, canInteract, canSelectItems, canNavigate, getItemDimensions, columnLineCache, selectedItemIds, nestedSelection, transform, drawingMode, captureDrawingHistory, restoreDrawingHistory, brushSettings, inkEffect, adaptStrokeColor, contextMenu.visible, gridSize, interfaceScale, snapToGrid, isDraggingOverTrash, isDraggingOverUnsorted, moveItemsToUnsorted, deleteItems, cloneForDrag, commentActions, imageReplacementDrop, onDrawingPathStart, onDrawingPathUpdate, onDrawingPathEnd, onDrawingPathCancel]);
 
   const clearLiveDrawingStroke = useCallback(() => {
     if (drawingToolbarHiddenRef.current) {
@@ -354,6 +396,12 @@ export function usePointerInteractions({
     livePointsRef.current = [];
     updateLiveStroke(liveStrokeRef.current, null);
   }, [livePointsRef, liveStrokeRef]);
+
+  const cancelLiveDrawingStroke = useCallback(() => {
+    const stroke = liveDrawingStrokeRef.current;
+    if (stroke) latest.current?.onDrawingPathCancel?.(stroke);
+    clearLiveDrawingStroke();
+  }, [clearLiveDrawingStroke]);
 
   // Converts a pointer/client-space coordinate into board world space, undoing
   // the current pan/zoom transform.
@@ -519,10 +567,20 @@ export function usePointerInteractions({
   }, [items, transform, interfaceScale, resizeModifierRevision, dragStateRef, setItems]);
 
   const finishInteraction = useCallback((activeDrag) => {
+    clearLineAttachmentHover(activeDrag);
     if (activeDrag?.interactionToken == null) return;
     activeDrag.endContentInteraction?.(activeDrag.interactionToken);
     activeDrag.interactionToken = null;
     activeDrag.endContentInteraction = null;
+  }, []);
+
+  useEffect(() => {
+    const markTouchScroll = event => {
+      if (event.target?.hasAttribute?.('data-ignore-touch-scroll')) return;
+      touchScrollCooldownUntilRef.current = performance.now() + 100;
+    };
+    window.addEventListener('scroll', markTouchScroll, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', markTouchScroll, true);
   }, []);
 
   const clearTouchCandidate = useCallback((pointerId) => {
@@ -535,7 +593,7 @@ export function usePointerInteractions({
     window.removeEventListener('touchcancel', candidate.onTouchCancel, true);
     candidate.target?.removeEventListener('touchmove', candidate.onTouchMove, true);
     candidate.target?.removeEventListener('touchcancel', candidate.onTouchCancel, true);
-    document.removeEventListener('scroll', candidate.onScroll, true);
+    window.removeEventListener('scroll', candidate.onScroll, true);
     return candidate;
   }, []);
 
@@ -546,7 +604,7 @@ export function usePointerInteractions({
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = 0;
     pendingMoveRef.current = null;
-    clearLiveDrawingStroke();
+    cancelLiveDrawingStroke();
     if (activeDrag.pointerId !== undefined) {
       try {
         if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) boardRef.current.releasePointerCapture(activeDrag.pointerId);
@@ -557,9 +615,10 @@ export function usePointerInteractions({
     setCursorMode('auto');
     onDragEnd?.();
     return true;
-  }, [boardRef, clearLiveDrawingStroke, clearTouchCandidate, dragStateRef, finishInteraction, onDragEnd, setCursorMode]);
+  }, [boardRef, cancelLiveDrawingStroke, clearTouchCandidate, dragStateRef, finishInteraction, onDragEnd, setCursorMode]);
 
   const scheduleTouchCandidate = useCallback((event, delayMs, activate) => {
+    if (performance.now() < touchScrollCooldownUntilRef.current) return;
     if (touchCandidateRef.current) {
       const existing = touchCandidateRef.current;
       const wasActive = existing.activated;
@@ -673,8 +732,9 @@ export function usePointerInteractions({
       }
       candidate.touchIdentifier = touchEvent.touches[0].identifier;
     };
-    candidate.onScroll = () => {
+    candidate.onScroll = event => {
       if (touchCandidateRef.current !== candidate) return;
+      if (event.target?.hasAttribute?.('data-ignore-touch-scroll')) return;
       const wasActive = candidate.activated;
       clearTouchCandidate(candidate.pointerId);
       if (wasActive) handlePointerCancelRef.current?.({ pointerId: candidate.pointerId });
@@ -685,13 +745,25 @@ export function usePointerInteractions({
     window.addEventListener('touchcancel', candidate.onTouchCancel, true);
     target?.addEventListener('touchmove', candidate.onTouchMove, { capture: true, passive: false });
     target?.addEventListener('touchcancel', candidate.onTouchCancel, true);
-    document.addEventListener('scroll', candidate.onScroll, true);
+    window.addEventListener('scroll', candidate.onScroll, { capture: true, passive: true });
     candidate.timer = window.setTimeout(candidate.activateWhenReady, delayMs);
   }, [clearTouchCandidate, dragStateRef]);
 
   useEffect(() => {
     const updateImageResizeModifier = event => {
       const activeDrag = dragStateRef.current;
+      if (activeDrag?.type === 'linking' || activeDrag?.type === 'anchor_arrow') {
+        const isDown = event.shiftKey;
+        if (activeDrag.shiftKey === isDown) return;
+        activeDrag.shiftKey = isDown;
+        const pointer = pendingMoveRef.current || activeDrag.lastPointer;
+        if (pointer) handlePointerMoveRef.current?.({
+          ...pointer,
+          pointerId: activeDrag.pointerId,
+          shiftKey: isDown
+        });
+        return;
+      }
       if (!activeDrag?.linkImageMediaModel) return;
       const modifierDown = isImageResizeUnlockModifierDown(event);
       if (activeDrag.imageResizeModifierDown === modifierDown) return;
@@ -740,7 +812,15 @@ export function usePointerInteractions({
       boardKey: latest.current.boardKey,
       actorKey: latest.current.actorKey
     })) return;
-    const interactionToken = SAVE_GESTURES.has(type) ? beginContentInteraction?.() : null;
+    const rollbackInteraction = {
+      ...details,
+      type: type === 'drag_pickup' || type === 'card_pickup' ? 'drag' : type,
+      items: details.items || (details.rollbackDraggedItemId ? [{ id: details.rollbackDraggedItemId }] : []),
+      cancelDraggedIds: details.items?.map(item => item.id)
+        || (details.rollbackDraggedItemId ? [details.rollbackDraggedItemId] : []),
+      itemsBefore: latest.current.allItems
+    };
+    const interactionToken = SAVE_GESTURES.has(type) ? beginContentInteraction?.(rollbackInteraction) : null;
     const startsVisualDrag = type === 'drag_pickup' || type === 'card_pickup';
     const startTransform = latest.current.transform || {};
     dragStateRef.current = {
@@ -757,6 +837,7 @@ export function usePointerInteractions({
       } : {}),
       interactionToken,
       endContentInteraction: interactionToken == null ? null : endContentInteraction,
+      restoreInteractionItems: interactionToken == null ? null : latest.current.restoreInteractionItems,
       cancelDraggedIds: (details.items || []).map(item => item.id),
       itemsBefore: latest.current.items,
       allItemsBefore: latest.current.allItems,
@@ -820,6 +901,7 @@ export function usePointerInteractions({
         });
         liveDrawingStrokeRef.current = stroke;
         livePointsRef.current = stroke?.points || [];
+        latest.current.onDrawingPathStart?.(stroke);
         updateLiveStroke(liveStrokeRef.current, stroke && {
           ...stroke,
           color: latest.current.adaptStrokeColor(stroke.color)
@@ -906,6 +988,7 @@ export function usePointerInteractions({
     e.stopPropagation();
     if (sourceSection === SECTION_CANVAS) boardRef.current?.focus({ preventScroll: true });
     if (contextMenuVisible) closeContextMenu();
+    commentActions?.clearAttachedThreadSelection?.();
     setNestedSelection?.(null);
 
     let dragIds = preparedDragIds || latest.current.selectedItemIds;
@@ -991,7 +1074,7 @@ export function usePointerInteractions({
       pointerType: e.pointerType,
       hasDuplicated: false
     });
-  }, [closeContextMenu, setSelectedItemIds, setNestedSelection, getItemSize, beginInteraction, toWorld, boardRef, scheduleTouchCandidate]);
+  }, [closeContextMenu, commentActions, setSelectedItemIds, setNestedSelection, getItemSize, beginInteraction, toWorld, boardRef, scheduleTouchCandidate]);
 
   const handleUnsortedItemPointerDown = useCallback((event, item) => (
     handleItemPointerDown(event, item, SECTION_UNSORTED)
@@ -1041,6 +1124,8 @@ export function usePointerInteractions({
       });
       return;
     }
+    const isTodoTask = containerItem.type === 'todo' || Boolean(draggedPart && card.type === 'todo');
+    const rollbackPlaceholderTask = isTodoTask ? createTodoTask({ id: createId() }) : null;
     beginInteraction('card_pickup', {
       containerId: containerItem.id,
       containerType: containerItem.type,
@@ -1048,6 +1133,8 @@ export function usePointerInteractions({
       sourceCardId: draggedPart && containerItem.type === 'column' && card.type === 'todo' ? card.id : null,
       card: draggedPart || card,
       cardItem: draggedPart ? card : null,
+      rollbackDraggedItemId: isTodoTask ? createId() : card.id,
+      rollbackPlaceholderTask,
       startX: e.clientX,
       startY: e.clientY,
       pointerId: e.pointerId,
@@ -1066,6 +1153,9 @@ export function usePointerInteractions({
     e.preventDefault();
     e.stopPropagation();
     const { w, h } = getItemSize(item);
+    const fileImage = item.type === 'file' ? e.currentTarget.parentElement?.querySelector('img') : null;
+    const fileImageAspectRatio = fileImage?.naturalWidth > 0 && fileImage?.naturalHeight > 0
+      ? fileImage.naturalWidth / fileImage.naturalHeight : null;
     const worldPointer = toWorld(e);
     const colorWidthModel = item.type === 'color' && Number.isFinite(item.data?.width) && item.data.width > 0;
     const colorCard = colorWidthModel ? e.currentTarget.closest?.('[data-color-swatch-card]') : null;
@@ -1109,7 +1199,8 @@ export function usePointerInteractions({
       startX: e.clientX,
       startY: e.clientY,
       startWidth: w,
-      startHeight: h,
+      startHeight: fileImageAspectRatio ? w / fileImageAspectRatio : h,
+      ...(fileImageAspectRatio ? { fileImageAspectRatio, fileAttachmentId: item.data?.attachmentId } : {}),
       ...(colorWidthModel ? {
         colorWidthModel: true,
         startInterfaceScale: interfaceScaleAtStart,
@@ -1228,32 +1319,39 @@ export function usePointerInteractions({
   const handleLinkPointerDown = useCallback((e, item) => {
     if (e.button !== 0) return;
     e.stopPropagation();
-    beginInteraction('linking', { startItemId: item.id, pointerId: e.pointerId });
+    const { w, h } = item.connectionDimensions
+      ? { w: item.connectionDimensions.width, h: item.connectionDimensions.height } : getItemSize(item);
+    const cx = item.x + w / 2;
+    const cy = item.y + h / 2;
+    beginInteraction('linking', { startItemId: item.id, startConnectionPoint: { x: cx, y: cy }, pointerId: e.pointerId });
     try {
       boardRef.current?.setPointerCapture(e.pointerId);
     } catch {
       // The link drag still works through normal bubbling if pointer capture is unavailable.
     }
 
-    const { w, h } = getItemSize(item);
-    const cx = item.x + w / 2;
-    const cy = item.y + h / 2;
     const { x: worldX, y: worldY } = toWorld(e);
 
     if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', `M ${cx},${cy} L ${worldX},${worldY}`);
   }, [boardRef, getItemSize, toWorld, liveLinkRef, beginInteraction]);
 
-  const handleArrowCurvePointerDown = useCallback((e, item) => {
-    if (e.button !== 0) return;
+  const handleArrowCurvePointerDown = useCallback((e, item, curve) => {
+    if (e.button !== 0 || !curve || item.data?.locked) return;
     e.stopPropagation();
-    beginInteraction('curve_arrow', { itemId: item.id, startX: e.clientX, startY: e.clientY, pointerId: e.pointerId });
+    beginInteraction('curve_arrow', { itemId: item.id, startX: e.clientX, startY: e.clientY, curve, pointerId: e.pointerId });
   }, [beginInteraction]);
 
-  const handleArrowAnchorPointerDown = useCallback((e, item, anchor) => {
-    if (e.button !== 0) return;
+  const handleArrowAnchorPointerDown = useCallback((e, item, anchor, curve) => {
+    if (e.button !== 0 || item.data?.locked) return;
     e.stopPropagation();
     setSelectedItemIds([item.id]);
-    beginInteraction('anchor_arrow', { itemId: item.id, anchor, pointerId: e.pointerId });
+    const offset = item.data?.cpOffset;
+    const lineCurve = !item.data?.lineCurve && offset && (offset.x || offset.y) && curve
+      ? lineCurveFromPoint(curve.start, curve.end, curve.handle) : null;
+    beginInteraction('anchor_arrow', { itemId: item.id, anchor, pointerId: e.pointerId,
+      curveEndpoints: curve ? { start: { ...curve.start }, end: { ...curve.end } } : null,
+      shiftKey: Boolean(e.shiftKey),
+      legacyCurvePromotions: lineCurve ? new Map([[item.id, { curve: lineCurve, offset: { ...offset } }]]) : new Map() });
     try {
       boardRef.current?.setPointerCapture(e.pointerId);
     } catch {
@@ -1262,7 +1360,7 @@ export function usePointerInteractions({
   }, [setSelectedItemIds, boardRef, beginInteraction]);
 
   const handleArrowMovePointerDown = useCallback((e, item) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || item.data?.locked) return;
     if (item.data.startId || item.data.endId || !item.data.startPoint || !item.data.endPoint
         || !Number.isFinite(item.x) || !Number.isFinite(item.y)
         || ![item.data.startPoint.x, item.data.startPoint.y, item.data.endPoint.x, item.data.endPoint.y].every(Number.isFinite)) return;
@@ -1290,6 +1388,9 @@ export function usePointerInteractions({
     const activeDrag = dragStateRef.current;
     if (!activeDrag) return;
     if (activeDrag.boardIdentity !== latest.current.boardIdentity) {
+      if (activeDrag.interactionToken != null) {
+        activeDrag.restoreInteractionItems?.(activeDrag.boardKey, activeDrag.interactionToken);
+      }
       dragStateRef.current = null;
       finishInteraction(activeDrag);
       onDragEnd?.();
@@ -1307,6 +1408,15 @@ export function usePointerInteractions({
     const dxWorld = (move.clientX - activeDrag.startX) / transform.scale;
     const dyWorld = (move.clientY - activeDrag.startY) / transform.scale;
     const { x: worldX, y: worldY } = toWorld(move);
+    if (activeDrag.type === 'resize' && !activeDrag.legacyCurvesCaptured
+        && (Math.abs(move.clientX - activeDrag.startX) > 0.5 || Math.abs(move.clientY - activeDrag.startY) > 0.5)) {
+      activeDrag.legacyCurvesCaptured = true;
+      activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, [activeDrag.itemId], {
+        board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
+        cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
+      });
+      if (activeDrag.legacyCurvePromotions.size) setItems(previous => applyLegacyLineCurves(previous, activeDrag.legacyCurvePromotions));
+    }
     if (activeDrag.linkRichMediaModel || activeDrag.linkImageMediaModel) {
       activeDrag.latestResizeWorldPoint = { x: worldX, y: worldY };
       const currentLink = latest.current.items.find(item => item.id === activeDrag.itemId && item.type === 'link');
@@ -1338,11 +1448,38 @@ export function usePointerInteractions({
       const sourceCard = activeDrag.sourceCardId && sourceContainer?.type === 'column'
         ? (sourceContainer.data.cards || []).find(c => c.id === activeDrag.sourceCardId)
         : null;
+      const sourceTodo = sourceCard || sourceContainer;
+      const taskComments = isTodoTask && Array.isArray(sourceTodo?.data?.attachedComments)
+        ? sourceTodo.data.attachedComments.filter(thread => thread.taskId === card.id) : [];
+      const draggedItemId = isTodoTask ? (activeDrag.rollbackDraggedItemId || createId()) : card.id;
+      const taskDraftScopes = taskComments.flatMap(thread => [
+        createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+          rootItemId: activeDrag.containerId, hostItemId: sourceTodo?.id, threadId: thread.id,
+          taskId: thread.taskId ?? card.id, container: activeDrag.sourceCardId ? activeDrag.containerId : null }),
+        createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+          rootItemId: draggedItemId, hostItemId: draggedItemId, threadId: thread.id,
+          taskId: thread.taskId ?? card.id })
+      ]);
+      const nestedCardDraftScopes = !isTodoTask && activeDrag.containerType === 'column'
+        ? [
+            ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope: latest.current.commentActions?.scopeKey,
+              rootItemId: activeDrag.containerId, container: activeDrag.containerId }) || [null]),
+            ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope: latest.current.commentActions?.scopeKey }) || [null])
+          ]
+        : [];
+      const extractionBlockReason = isTodoTask || activeDrag.containerType === 'column'
+        ? commentScopeChangeBlock([...taskDraftScopes, ...nestedCardDraftScopes]) : null;
+      if (extractionBlockReason) {
+        notifyTaskMoveBlocked(extractionBlockReason);
+        handlePointerCancelRef.current?.();
+        return;
+      }
       const noteDefaultData = toolRegistry.note.getInitialData();
       const data = isTodoTask
         ? {
             ...toolRegistry.todo.getInitialData(),
             tasks: [normalizeTodoDepths([{ ...card }])[0]],
+            ...(taskComments.length ? { attachedComments: taskComments } : {}),
             width: sourceCard?.data?.width || sourceContainer?.data.width || toolRegistry.todo.getInitialData().width
           }
         : type === 'note'
@@ -1361,9 +1498,43 @@ export function usePointerInteractions({
       const { w, h } = getItemSize({ type, data });
       const x = worldX - w / 2;
       const y = worldY - h / 2;
-      const draggedItemId = isTodoTask ? createId() : card.id;
       const draggedItem = { id: draggedItemId, type, x, y, section: SECTION_CANVAS, data };
-      const removeCardAndAppendItem = (prev) => keepSectionRenderableArrows(prev
+      activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, [card.id], {
+        board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
+        cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
+      });
+      let extractionGuardFailure = null;
+      const removeCardAndAppendItem = (prev) => {
+        if (isTodoTask) {
+          const liveContainer = prev.find(item => item.id === activeDrag.containerId);
+          const liveSourceTodo = activeDrag.sourceCardId && liveContainer?.type === 'column'
+            ? (liveContainer.data?.cards || []).find(source => source.id === activeDrag.sourceCardId)
+            : liveContainer;
+          const liveTaskExists = liveSourceTodo?.type === 'todo' && (liveSourceTodo.data?.tasks || []).some(task => task.id === card.id);
+          const liveThreads = Array.isArray(liveSourceTodo?.data?.attachedComments) ? liveSourceTodo.data.attachedComments : [];
+          if (!liveTaskExists || taskComments.some(thread => !liveThreads.some(current => current === thread))) {
+            extractionGuardFailure = 'stale';
+            return prev;
+          }
+          const currentBlock = commentScopeChangeBlock(taskDraftScopes);
+          if (currentBlock) {
+            extractionGuardFailure = currentBlock;
+            return prev;
+          }
+        } else if (activeDrag.containerType === 'column') {
+          const liveContainer = prev.find(item => item.id === activeDrag.containerId && item.type === 'column');
+          const liveCard = liveContainer?.data?.cards?.find(candidate => candidate.id === card.id);
+          if (liveCard !== card) {
+            extractionGuardFailure = 'stale';
+            return prev;
+          }
+          const currentBlock = commentScopeChangeBlock(nestedCardDraftScopes);
+          if (currentBlock) {
+            extractionGuardFailure = currentBlock;
+            return prev;
+          }
+        }
+        return keepSectionRenderableArrows(applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions)
         .map(i => {
           if (i.id !== activeDrag.containerId) return i;
           if (!isTodoTask) return { ...i, data: { ...i.data, cards: (i.data.cards || []).filter(c => c.id !== card.id) } };
@@ -1381,7 +1552,8 @@ export function usePointerInteractions({
                       ...source.data,
                       tasks: remainingTasks.length
                         ? normalizeTodoDepths(remainingTasks)
-                        : [createTodoTask({ id: createId() })]
+                        : [activeDrag.rollbackPlaceholderTask || createTodoTask({ id: createId() })],
+                      ...(Array.isArray(source.data?.attachedComments) ? { attachedComments: source.data.attachedComments.filter(thread => thread.taskId !== card.id) } : {})
                     }
                   };
                 })
@@ -1395,13 +1567,20 @@ export function usePointerInteractions({
               ...i.data,
               tasks: remainingTasks.length
                 ? normalizeTodoDepths(remainingTasks)
-                : [createTodoTask({ id: createId() })]
+                : [activeDrag.rollbackPlaceholderTask || createTodoTask({ id: createId() })],
+              ...(Array.isArray(i.data?.attachedComments) ? { attachedComments: i.data.attachedComments.filter(thread => thread.taskId !== card.id) } : {})
             }
           };
         })
         .concat([draggedItem]));
+      };
       if (activeDrag.sourceSection === SECTION_UNSORTED) setAllItems(removeCardAndAppendItem);
       else setItems(removeCardAndAppendItem);
+      if (extractionGuardFailure) {
+        notifyTaskMoveBlocked(extractionGuardFailure);
+        handlePointerCancelRef.current?.();
+        return;
+      }
       setSelectedItemIds([draggedItemId]);
       dragStateRef.current = {
         ...activeDrag,
@@ -1446,42 +1625,84 @@ export function usePointerInteractions({
       return;
     }
 
+    if (activeDrag.type === 'linking' || activeDrag.type === 'anchor_arrow') {
+      activeDrag.lastPointer = { clientX: move.clientX, clientY: move.clientY, shiftKey: Boolean(move.shiftKey) };
+      const original = activeDrag.itemsBefore?.find(item => item.id === activeDrag.itemId);
+      const excluded = activeDrag.type === 'linking' ? activeDrag.startItemId
+        : original?.data?.[activeDrag.anchor === 'start' ? 'endId' : 'startId'];
+      const target = findLineAttachmentTarget(move, boardRef.current, latest.current.itemById, excluded);
+      activeDrag.hasHoveredAttachmentTarget = Boolean(target);
+      updateLineAttachmentHover(activeDrag, target, move, () => dragStateRef.current === activeDrag
+        && hasCurrentInteractionScope(latest.current, activeDrag, true), () => {
+          if (activeDrag.lastPointer && dragStateRef.current === activeDrag) processPointerMoveRef.current?.({ ...activeDrag.lastPointer });
+        });
+    }
+
     if (activeDrag.type === 'linking') {
+      activeDrag.lastPointer = { clientX: move.clientX, clientY: move.clientY, shiftKey: Boolean(move.shiftKey) };
+      const endpoint = move.shiftKey && activeDrag.startConnectionPoint
+        ? snapLineEndpoint(activeDrag.startConnectionPoint, { x: worldX, y: worldY }, { shiftKey: true })
+        : { x: worldX, y: worldY };
+      const target = findLineAttachmentTarget(move, boardRef.current, latest.current.itemById, activeDrag.startItemId);
+      const attached = target && !target.blocked && !target.fixedPointDisabled
+        && activeDrag.lineAttachmentHover?.ready && activeDrag.lineAttachmentHover.itemId === target.item.id
+        ? getFixedLineAttachment(target, boardRef.current, latest.current.transform, { x: worldX, y: worldY }, {
+          shiftKey: Boolean(move.shiftKey), fixedPoint: activeDrag.startConnectionPoint,
+          gridSize: 10
+        }) : null;
       if (liveLinkRef.current) {
         const startItem = latest.current.itemById.get(activeDrag.startItemId);
-        if (startItem) {
-          const { w, h } = getItemSize(startItem);
-          const cx = startItem.x + w / 2;
-          const cy = startItem.y + h / 2;
-          liveLinkRef.current.setAttribute('d', `M ${cx},${cy} L ${worldX},${worldY}`);
-        }
+        const size = startItem && getItemSize(startItem);
+        const origin = startItem ? { x: startItem.x + size.w / 2, y: startItem.y + size.h / 2 } : activeDrag.startConnectionPoint;
+        const previewPoint = attached?.point || endpoint;
+        if (origin) liveLinkRef.current.setAttribute('d', `M ${origin.x},${origin.y} L ${previewPoint.x},${previewPoint.y}`);
       }
       return;
     }
 
     if (activeDrag.type === 'curve_arrow') {
+      const curve = activeDrag.curve;
+      const handle = { x: curve.handle.x + dxWorld, y: curve.handle.y + dyWorld };
+      const snap = Math.hypot(handle.x - curve.straightHandle.x, handle.y - curve.straightHandle.y) < 20;
+      const lineCurve = snap ? null : lineCurveFromPoint(curve.start, curve.end, handle);
       setItems(prev => prev.map(item => {
-        if (item.id === activeDrag.itemId) {
-          const cpOffset = item.data.cpOffset || { x: 0, y: 0 };
-          return { ...item, data: { ...item.data, cpOffset: { x: cpOffset.x + dxWorld * 2, y: cpOffset.y + dyWorld * 2 } } };
-        }
-        return item;
+        if (item.id !== activeDrag.itemId) return item;
+        const data = { ...item.data };
+        if (lineCurve) { data.lineCurve = lineCurve; delete data.cpOffset; }
+        else if (snap) { data.cpOffset = { x: 0, y: 0 }; delete data.lineCurve; }
+        else return item;
+        return { ...item, data };
       }));
-      dragStateRef.current.startX = move.clientX;
-      dragStateRef.current.startY = move.clientY;
       return;
     }
 
     if (activeDrag.type === 'anchor_arrow') {
-      setItems(prev => prev.map(item => {
+      activeDrag.lastPointer = { clientX: move.clientX, clientY: move.clientY, shiftKey: Boolean(move.shiftKey) };
+      const original = activeDrag.itemsBefore?.find(item => item.id === activeDrag.itemId);
+      const fixed = activeDrag.curveEndpoints?.[activeDrag.anchor === 'start' ? 'end' : 'start'];
+      const oppositeAnchor = activeDrag.anchor === 'start' ? 'end' : 'start';
+      const oppositeIsFree = !original?.data?.[`${oppositeAnchor}Id`];
+      const offset = original?.data?.cpOffset;
+      const hasCurve = Boolean(original?.data?.lineCurve || (offset && (offset.x || offset.y)));
+      const autoSnap = !move.shiftKey && oppositeIsFree && !activeDrag.hasHoveredAttachmentTarget && !hasCurve;
+      const endpoint = fixed
+        ? snapLineEndpoint(fixed, { x: worldX, y: worldY }, { shiftKey: Boolean(move.shiftKey), autoSnap, gridSize: 10 })
+        : { x: worldX, y: worldY };
+      const target = findLineAttachmentTarget(move, boardRef.current, latest.current.itemById,
+        original?.data?.[`${activeDrag.anchor === 'start' ? 'end' : 'start'}Id`]);
+      const attached = target && !target.blocked && !target.fixedPointDisabled
+        && activeDrag.lineAttachmentHover?.ready && activeDrag.lineAttachmentHover.itemId === target.item.id
+        ? getFixedLineAttachment(target, boardRef.current, latest.current.transform, { x: worldX, y: worldY }, {
+          shiftKey: Boolean(move.shiftKey), fixedPoint: fixed, gridSize: 10
+        }) : null;
+      setItems(prev => applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions).map(item => {
         if (item.id !== activeDrag.itemId) return item;
-        const point = { x: worldX, y: worldY };
-        return {
-          ...item,
-          data: activeDrag.anchor === 'start'
-            ? { ...item.data, startId: null, startPoint: point }
-            : { ...item.data, endId: null, endPoint: point }
-        };
+        const point = attached?.point || endpoint;
+        const data = { ...item.data, [`${activeDrag.anchor}Id`]: attached ? target.item.id : null,
+          [`${activeDrag.anchor}Point`]: attached ? null : point };
+        if (attached) data[`${activeDrag.anchor}Anchor`] = attached.anchor;
+        else delete data[`${activeDrag.anchor}Anchor`];
+        return { ...item, data };
       }));
       return;
     }
@@ -1528,20 +1749,43 @@ export function usePointerInteractions({
       const unsortedEl = document.getElementById('unsorted-dropzone');
       if (unsortedEl) {
         const rect = unsortedEl.getBoundingClientRect();
-        const isOver = move.clientX >= rect.left && move.clientX <= rect.right &&
-                       move.clientY >= rect.top && move.clientY <= rect.bottom;
+        const canMoveDraggedToUnsorted = activeDrag.items.some(dragItem => {
+          const item = latest.current.itemById.get(dragItem.id);
+          return item && item.type !== 'arrow' && !item.data?.locked
+            && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
+        });
+        const isOver = canMoveDraggedToUnsorted
+          && move.clientX >= rect.left && move.clientX <= rect.right
+          && move.clientY >= rect.top && move.clientY <= rect.bottom;
         setIsDraggingOverUnsorted(isOver);
+        const unsortedPosition = isOver
+          ? getUnsortedDropPosition(unsortedEl, move.clientY, new Set(activeDrag.items.map(item => item.id)))
+          : null;
+        setUnsortedItemDropPreview?.(current => {
+          if (!unsortedPosition) return current === null ? current : null;
+          const next = unsortedPosition.empty
+            ? { empty: true }
+            : { empty: false, lineTop: unsortedPosition.lineTop, lineLeft: unsortedPosition.lineLeft, lineWidth: unsortedPosition.lineWidth };
+          return current?.empty === next.empty && current?.lineTop === next.lineTop
+            && current?.lineLeft === next.lineLeft && current?.lineWidth === next.lineWidth ? current : next;
+        });
       }
 
       // Highlight the column under the pointer that would absorb the dragged cards
       const draggedIds = new Set(activeDrag.items.map(d => d.id));
       const draggedTopItems = resolveDraggedItems(latest.current.allItems, activeDrag);
       const completeDraggedGroup = draggedTopItems.length === draggedIds.size;
+      const imageTargetReady = completeDraggedGroup && draggedTopItems.length === 1 && draggedTopItems[0].type === 'file'
+        ? latest.current.imageReplacementDrop?.hover(activeDrag, draggedTopItems[0], move.clientX, move.clientY)
+        : (latest.current.imageReplacementDrop?.clear(), false);
+      const commentTargetReady = completeDraggedGroup && draggedTopItems.length === 1 && draggedTopItems[0].type === 'comment'
+        ? latest.current.commentActions?.hoverStandaloneComment?.(activeDrag, draggedTopItems[0], move.clientX, move.clientY)
+        : (latest.current.commentActions?.clearStandaloneCommentHover?.(), false);
       const hoverColumn = completeDraggedGroup && draggedTopItems.every(canBeColumnCard)
         && findItemAt(worldX, worldY, i => i.type === 'column' && !draggedIds.has(i.id));
       const isDraggingTodo = completeDraggedGroup && draggedTopItems.every(i => i.type === 'todo');
       const hoverTodo = !hoverColumn && isDraggingTodo && findItemAt(worldX, worldY, i => i.type === 'todo' && !draggedIds.has(i.id));
-      setDropTargetColumnId(hoverColumn?.id || hoverTodo?.id || null);
+      setDropTargetColumnId(commentTargetReady || imageTargetReady ? null : hoverColumn?.id || hoverTodo?.id || null);
       showTodoDropIndicator(hoverTodo?.id || null, move.clientY);
 
       // Alt-drag duplicates the selection once, then keeps dragging the copies.
@@ -1554,6 +1798,11 @@ export function usePointerInteractions({
           .filter(source => source.item);
         const duplicates = latest.current.cloneForDrag?.(sources.map(source => source.item));
         if (!duplicates?.length) { activeDrag.hasDuplicated = false; return; }
+        if (activeDrag.interactionToken != null
+            && !latest.current.extendInteractionRollbackItems?.(activeDrag.boardKey, activeDrag.interactionToken, duplicates.map(item => item.id))) {
+          activeDrag.hasDuplicated = false;
+          return;
+        }
         const canvasDuplicates = duplicates.map(item => ({ ...item, section: SECTION_CANVAS }));
         activeDrag.items = canvasDuplicates.map((item, index) => ({
           id: item.id,
@@ -1571,10 +1820,16 @@ export function usePointerInteractions({
         setAllItems(prev => [...prev, ...canvasDuplicates]);
       }
 
+      if (!activeDrag.legacyCurvePromotions) {
+        activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, activeDrag.items.map(item => item.id), {
+          board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
+        cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
+        });
+      }
       const promoteUnsorted = activeDrag.unsortedIds?.length > 0 && !activeDrag.promoted;
       if (promoteUnsorted) activeDrag.promoted = true;
       const updateDraggedItems = (prev) => {
-        const newItems = [...prev];
+        const newItems = [...applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions)];
         activeDrag.items.forEach(dragItemInfo => {
           const targetX = dragItemInfo.startX + dxWorld;
           const targetY = dragItemInfo.startY + dyWorld;
@@ -1605,7 +1860,15 @@ export function usePointerInteractions({
           newHeight = currentItem.data.height;
         }
 
-        if (currentItem.type === 'draw' && currentItem.data.scaleStrokes === true) {
+        const fileAspectRatio = currentItem.type === 'file' && currentItem.data.attachmentId === activeDrag.fileAttachmentId
+          ? activeDrag.fileImageAspectRatio : currentItem.data.imageAspectRatio;
+        if (currentItem.type === 'file' && Number.isFinite(fileAspectRatio) && fileAspectRatio > 0) {
+          const ratio = fileAspectRatio;
+          const requestedWidth = Math.max(activeDrag.startWidth + dxWorld, (activeDrag.startHeight + dyWorld) * ratio);
+          // Image media has a four-grid-unit minimum in both dimensions.
+          newWidth = Math.max(IMAGE_MIN_DIMENSION, IMAGE_MIN_DIMENSION * ratio, snapToGrid(requestedWidth));
+          newHeight = newWidth / ratio;
+        } else if (currentItem.type === 'draw' && currentItem.data.scaleStrokes === true) {
           const ratio = currentItem.data.originalWidth / currentItem.data.originalHeight;
           const requestedWidth = Math.max(activeDrag.startWidth + dxWorld, (activeDrag.startHeight + dyWorld - 2) * ratio + 2);
           newWidth = Math.max(gridSize, snapToGrid(requestedWidth), 2.01);
@@ -1626,6 +1889,9 @@ export function usePointerInteractions({
         const nextData = currentItem.type === 'color'
           ? { ...currentItem.data, width: newWidth }
           : { ...currentItem.data, width: newWidth, height: newHeight };
+        if (currentItem.type === 'file' && Number.isFinite(fileAspectRatio) && fileAspectRatio > 0) {
+          nextData.imageAspectRatio = fileAspectRatio;
+        }
         if (currentItem.type === 'note') {
           if (activeDrag.noteHeightModel) {
             const pointerWorld = toWorld(move);
@@ -1723,7 +1989,9 @@ export function usePointerInteractions({
         return prev;
       });
     }
-  }, [toWorld, getItemSize, findItemAt, showTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, dragStateRef, liveLinkRef, onDragEnd, setDraggedIds, setDragVisualInput, finishInteraction]);
+  }, [boardRef, toWorld, getItemSize, findItemAt, showTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, dragStateRef, liveLinkRef, onDragEnd, setDraggedIds, setDragVisualInput, finishInteraction, commentScopeChangeBlock, notifyTaskMoveBlocked]);
+
+  useLayoutEffect(() => { processPointerMoveRef.current = processPointerMove; }, [processPointerMove]);
 
   const handlePointerMove = useCallback((e) => {
     const touchCandidate = touchCandidateRef.current;
@@ -1765,6 +2033,7 @@ export function usePointerInteractions({
       if (stroke !== liveDrawingStrokeRef.current) {
         liveDrawingStrokeRef.current = stroke;
         livePointsRef.current = stroke.points;
+        latest.current.onDrawingPathUpdate?.(stroke);
         updateLiveStroke(liveStrokeRef.current, {
           ...stroke,
           color: latest.current.adaptStrokeColor(stroke.color)
@@ -1774,7 +2043,7 @@ export function usePointerInteractions({
     }
 
     // Everything else updates React state: coalesce to one update per frame.
-    pendingMoveRef.current = { clientX: e.clientX, clientY: e.clientY, altKey: e.altKey };
+    pendingMoveRef.current = { clientX: e.clientX, clientY: e.clientY, altKey: e.altKey, shiftKey: e.shiftKey };
     if (!rafRef.current) {
       rafRef.current = requestAnimationFrame(() => {
         rafRef.current = 0;
@@ -1837,6 +2106,10 @@ export function usePointerInteractions({
     } else {
       flushPendingMove();
     }
+    if (currentDrag && (currentDrag.type === 'linking' || currentDrag.type === 'anchor_arrow')
+        && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
+      processPointerMove({ clientX: e.clientX, clientY: e.clientY, shiftKey: Boolean(e.shiftKey) });
+    }
     const activeDrag = dragStateRef.current;
     if (activeDrag?.spacePan) {
       const pointerId = activeDrag.pointerId;
@@ -1844,25 +2117,33 @@ export function usePointerInteractions({
     }
     const { moveItemsToUnsorted, deleteItems } = latest.current;
     if (activeDrag && activeDrag.boardIdentity !== latest.current.boardIdentity) {
-      if (activeDrag.type === 'drawing') clearLiveDrawingStroke();
+      if (activeDrag.interactionToken != null) {
+        activeDrag.restoreInteractionItems?.(activeDrag.boardKey, activeDrag.interactionToken);
+      }
+      if (activeDrag.type === 'drawing') cancelLiveDrawingStroke();
       dragStateRef.current = null;
       finishInteraction(activeDrag);
       setSelectionBox(null);
       setCursorMode('auto');
       setIsDraggingOverTrash(false);
       setIsDraggingOverUnsorted(false);
+      setUnsortedItemDropPreview?.(null);
       setDropTargetColumnId(null);
       onDragEnd?.();
       return;
     }
     if (activeDrag && !hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan')) {
-      if (activeDrag.type === 'drawing') clearLiveDrawingStroke();
+      if (activeDrag.boardIdentity === latest.current.boardIdentity && activeDrag.interactionToken != null) {
+        activeDrag.restoreInteractionItems?.(activeDrag.boardKey, activeDrag.interactionToken);
+      }
+      if (activeDrag.type === 'drawing') cancelLiveDrawingStroke();
       dragStateRef.current = null;
       finishInteraction(activeDrag);
       setSelectionBox(null);
       setCursorMode('auto');
       setIsDraggingOverTrash(false);
       setIsDraggingOverUnsorted(false);
+      setUnsortedItemDropPreview?.(null);
       setDropTargetColumnId(null);
       onDragEnd?.();
       return;
@@ -1932,6 +2213,7 @@ export function usePointerInteractions({
       setCursorMode('auto');
       setIsDraggingOverTrash(false);
       setIsDraggingOverUnsorted(false);
+      setUnsortedItemDropPreview?.(null);
       setDropTargetColumnId(null);
       clearTodoDropIndicator();
       return;
@@ -2050,6 +2332,7 @@ export function usePointerInteractions({
       deleteItems(activeDrag.items.map(item => item.id));
       setIsDraggingOverTrash(false);
       setIsDraggingOverUnsorted(false);
+      setUnsortedItemDropPreview?.(null);
       setDropTargetColumnId(null);
       dragStateRef.current = null;
       finishInteraction(activeDrag);
@@ -2059,14 +2342,50 @@ export function usePointerInteractions({
       return;
     }
 
+    if (activeDrag?.type === 'drag' && latest.current.commentActions?.dropStandaloneComment?.(activeDrag, e.clientX, e.clientY)) {
+      clearTodoDropIndicator();
+      dragStateRef.current = null;
+      setSelectedItemIds([]);
+      setNestedSelection?.(null);
+      finishInteraction(activeDrag);
+      onDragEnd?.();
+      setIsDraggingOverTrash(false);
+      setIsDraggingOverUnsorted(false);
+      setUnsortedItemDropPreview?.(null);
+      setDropTargetColumnId(null);
+      setSelectionBox(null);
+      setCursorMode('auto');
+      return;
+    }
+
+    if (activeDrag?.type === 'drag' && latest.current.imageReplacementDrop?.drop(activeDrag, e.clientX, e.clientY)) {
+      clearTodoDropIndicator();
+      dragStateRef.current = null;
+      finishInteraction(activeDrag);
+      onDragEnd?.();
+      setIsDraggingOverTrash(false);
+      setIsDraggingOverUnsorted(false);
+      setUnsortedItemDropPreview?.(null);
+      setDropTargetColumnId(null);
+      setSelectionBox(null);
+      setCursorMode('auto');
+      return;
+    }
+
     // Dropping onto the Unsorted pill/panel moves the dragged items there
     if (droppedOnUnsorted) {
       clearTodoDropIndicator();
       dragStateRef.current = null;
-      moveItemsToUnsorted?.(activeDrag.items.map((d) => d.id));
+      const ids = activeDrag.items.map(item => item.id);
+      const unsortedRoot = document.getElementById('unsorted-dropzone');
+      const insertion = getUnsortedDropPosition(unsortedRoot, e.clientY, new Set(ids));
+      if (insertion) moveItemsToUnsorted?.(ids, insertion.beforeId);
+      else moveItemsToUnsorted?.(ids);
+      setUnsortedItemDropPreview?.(null);
       finishInteraction(activeDrag);
       onDragEnd?.();
       setIsDraggingOverUnsorted(false);
+      setUnsortedItemDropPreview?.(null);
       setDropTargetColumnId(null);
       setSelectionBox(null);
       setCursorMode('auto');
@@ -2083,28 +2402,90 @@ export function usePointerInteractions({
       const targetColumn = canAbsorbGroup && findItemAt(worldX, worldY, i => i.type === 'column' && !draggedIds.has(i.id));
 
       if (targetColumn) {
+        const columnDraftScopes = draggedTopItems.flatMap(item => {
+          const sourceScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey });
+          const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey,
+            rootItemId: targetColumn.id, container: targetColumn.id });
+          return sourceScopes === null || destinationScopes === null ? [null] : [...sourceScopes, ...destinationScopes];
+        });
+        const columnBlockReason = commentScopeChangeBlock(columnDraftScopes);
+        if (columnBlockReason) {
+          notifyTaskMoveBlocked(columnBlockReason);
+          handlePointerCancelRef.current?.();
+          return;
+        }
+        const boardElement = boardRef.current;
+        const list = boardElement
+          ? [...boardElement.querySelectorAll('[data-column-comment-drop-area]')]
+            .find(element => element.getAttribute('data-column-comment-drop-area') === targetColumn.id)
+          : null;
+        const rows = list
+          ? [...list.querySelectorAll('[data-column-card-id]')].filter(row => row.closest('[data-column-comment-drop-area]') === list
+            && !draggedIds.has(row.getAttribute('data-column-card-id')))
+          : [];
+        const visualIndex = list ? getVerticalInsertionIndex(rows, e.clientY) : rows.length;
+        const beforeCardId = rows[visualIndex]?.getAttribute('data-column-card-id') || null;
+        const afterCardId = !beforeCardId ? rows.at(-1)?.getAttribute('data-column-card-id') || null : null;
+        let columnGuardFailure = null;
         const absorbIntoColumn = (prev) => {
           const absorbable = prev.filter(item => draggedIds.has(item.id));
           const destination = prev.find(item => item.id === targetColumn.id && item.type === 'column');
-          if (!destination || absorbable.length !== draggedIds.size || !absorbable.every(canBeColumnCard)) return prev;
+          const liveById = new Map(absorbable.map(item => [item.id, item]));
+          const orderedLiveItems = draggedTopItems.map(item => liveById.get(item.id));
+          if (!destination || absorbable.length !== draggedIds.size
+              || orderedLiveItems.some(item => !item || !canBeColumnCard(item))) {
+            columnGuardFailure = 'stale';
+            return prev;
+          }
+          const currentScopes = orderedLiveItems.flatMap(item => {
+            const sourceScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey });
+            const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey,
+              rootItemId: targetColumn.id, container: targetColumn.id });
+            return sourceScopes === null || destinationScopes === null ? [null] : [...sourceScopes, ...destinationScopes];
+          });
+          if (JSON.stringify(currentScopes) !== JSON.stringify(columnDraftScopes)) {
+            columnGuardFailure = 'stale';
+            return prev;
+          }
+          const currentBlock = commentScopeChangeBlock(currentScopes);
+          if (currentBlock) {
+            columnGuardFailure = currentBlock;
+            return prev;
+          }
           const absorbedIds = new Set(absorbable.map(item => item.id));
           // Keep the original ids so nested boards retain their children.
-          const newCards = absorbable.map(item => {
+          const absorbableById = new Map(absorbable.map(item => [item.id, item]));
+          const newCards = activeDrag.items.map(dragItem => absorbableById.get(dragItem.id)).filter(Boolean).map(item => {
             const card = { ...item };
             delete card.x;
             delete card.y;
             delete card.section;
             return card;
           });
+          const destinationCards = destination.data.cards || [];
+          const beforeIndex = beforeCardId ? destinationCards.findIndex(card => card.id === beforeCardId) : -1;
+          const afterIndex = afterCardId ? destinationCards.findIndex(card => card.id === afterCardId) : -1;
+          const insertionIndex = beforeIndex >= 0
+            ? beforeIndex
+            : (afterIndex >= 0 ? afterIndex + 1 : destinationCards.length);
           const next = prev
             .filter(item => !absorbedIds.has(item.id))
             .map(item => item.id === destination.id
-              ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...newCards] } }
+              ? { ...item, data: { ...item.data, cards: [
+                ...(item.data.cards || []).slice(0, insertionIndex),
+                ...newCards,
+                ...(item.data.cards || []).slice(insertionIndex)
+              ] } }
               : item);
           return activeDrag.promoted ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
         };
         if (activeDrag.promoted) setAllItems(absorbIntoColumn);
         else setItems(absorbIntoColumn);
+        if (columnGuardFailure) {
+          notifyTaskMoveBlocked(columnGuardFailure);
+          handlePointerCancelRef.current?.();
+          return;
+        }
         setSelectedItemIds([targetColumn.id]);
       } else {
         // To-do cards absorb tasks from another to-do card. This is also how
@@ -2123,13 +2504,42 @@ export function usePointerInteractions({
           const absorbedIds = new Set(draggedIds);
           const incomingTasks = draggedTodos.flatMap(item => item.data.tasks || []);
           const tasksToInsert = avoidTaskIdCollisions(targetTodo.data.tasks || [], incomingTasks);
+          let taskOffset = 0;
+          const taskIdRemaps = draggedTodos.map(item => {
+            const taskIds = new Map((item.data.tasks || []).map((task, index) => [task.id, tasksToInsert[taskOffset + index]?.id || task.id]));
+            taskOffset += (item.data.tasks || []).length;
+            return taskIds;
+          });
+          const malformedSourceComments = draggedTodos.some(item => Object.hasOwn(item.data || {}, 'attachedComments')
+            && (!Array.isArray(item.data.attachedComments) || item.data.attachedComments.some(thread => !thread
+              || thread.type !== 'comment' || typeof thread.id !== 'string' || !thread.id.trim())));
+          const incomingCommentPairs = draggedTodos.flatMap((item, sourceIndex) => (item.data.attachedComments || []).map(thread => ({
+            sourceItem: item,
+            thread,
+            destinationTaskId: thread.taskId ? taskIdRemaps[sourceIndex].get(thread.taskId) || thread.taskId : null
+          })));
+          const incomingComments = incomingCommentPairs.map(({ thread, destinationTaskId }) => thread.taskId
+            ? { ...thread, taskId: destinationTaskId } : thread);
+          const mergeDraftScopes = incomingCommentPairs.flatMap(({ sourceItem, thread, destinationTaskId }) => [
+            createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+              rootItemId: sourceItem.id, hostItemId: sourceItem.id, threadId: thread.id, taskId: thread.taskId ?? null }),
+            createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+              rootItemId: targetTodo.id, hostItemId: targetTodo.id, threadId: thread.id, taskId: destinationTaskId })
+          ]);
+          const mergeBlockReason = malformedSourceComments ? 'stale' : commentScopeChangeBlock(mergeDraftScopes);
+          if (mergeBlockReason) {
+            notifyTaskMoveBlocked(mergeBlockReason);
+            handlePointerCancelRef.current?.();
+            return;
+          }
 
           // Place the task at the row nearest the pointer, matching the visual
           // insertion point in the source app.
           const rowElements = [...document.querySelectorAll(`[data-todo-owner-id="${targetTodo.id}"]`)]
             .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-          let insertionIndex = rowElements.findIndex(row => e.clientY < row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2);
+          const insertionIndex = getVerticalInsertionIndex(rowElements, e.clientY);
 
+          let mergeGuardFailure = null;
           const absorbIntoTodo = (prev) => {
             const liveDragged = prev.filter(item => absorbedIds.has(item.id));
             const liveTarget = prev.find(item => item.id === targetTodo.id && item.type === 'todo');
@@ -2140,22 +2550,40 @@ export function usePointerInteractions({
               });
             if (!liveTarget || liveDragged.length !== draggedIds.size || !sameSourceTasks
                 || liveDragged.some(item => item.type !== 'todo')
-                || liveTarget.data?.tasks !== targetTodo.data?.tasks) return prev;
+                || liveTarget.data?.tasks !== targetTodo.data?.tasks
+                || liveTarget.data?.attachedComments !== targetTodo.data?.attachedComments
+                || incomingCommentPairs.some(({ sourceItem, thread }) => {
+                  const liveSource = liveDragged.find(item => item.id === sourceItem.id);
+                  return !Array.isArray(liveSource?.data?.attachedComments)
+                    || !liveSource.data.attachedComments.some(current => current === thread);
+                })) {
+              mergeGuardFailure = 'stale';
+              return prev;
+            }
+            const currentBlock = commentScopeChangeBlock(mergeDraftScopes);
+            if (currentBlock) {
+              mergeGuardFailure = currentBlock;
+              return prev;
+            }
             const currentTasks = liveTarget.data.tasks || [];
-            const safeInsertionIndex = insertionIndex < 0
-              ? currentTasks.length
-              : Math.min(insertionIndex, currentTasks.length);
+            const safeInsertionIndex = Math.min(insertionIndex, currentTasks.length);
             const nextTasks = [...currentTasks];
             nextTasks.splice(safeInsertionIndex, 0, ...tasksToInsert);
             const next = prev
               .filter(item => !absorbedIds.has(item.id))
               .map(item => item.id === liveTarget.id
-                ? { ...item, data: { ...item.data, tasks: normalizeTodoDepths(nextTasks) } }
+                ? { ...item, data: { ...item.data, tasks: normalizeTodoDepths(nextTasks),
+                  ...(incomingComments.length ? { attachedComments: [...(item.data.attachedComments || []), ...incomingComments] } : {}) } }
                 : item);
             return activeDrag.promoted ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
           };
           if (activeDrag.promoted) setAllItems(absorbIntoTodo);
           else setItems(absorbIntoTodo);
+          if (mergeGuardFailure) {
+            notifyTaskMoveBlocked(mergeGuardFailure);
+            handlePointerCancelRef.current?.();
+            return;
+          }
           setSelectedItemIds([targetTodo.id]);
         }
       }
@@ -2182,7 +2610,14 @@ export function usePointerInteractions({
     if (activeDrag?.type === 'linking') {
       const { x: worldX, y: worldY } = toWorld(e);
 
-      const targetItem = findItemAt(worldX, worldY, i => i.id !== activeDrag.startItemId && i.type !== 'arrow');
+      const target = findLineAttachmentTarget(e, boardRef.current, latest.current.itemById, activeDrag.startItemId);
+      const targetItem = target && !target.blocked ? target.item : null;
+      const attached = targetItem && activeDrag.lineAttachmentHover?.ready && activeDrag.lineAttachmentHover.itemId === targetItem.id
+        ? getFixedLineAttachment(target, boardRef.current, latest.current.transform, { x: worldX, y: worldY }, {
+          shiftKey: Boolean(e.shiftKey), fixedPoint: activeDrag.startConnectionPoint,
+          gridSize: 10
+        }) : null;
+      const anchor = attached?.anchor;
 
       const arrowId = createId();
       setItems(prev => [...prev, {
@@ -2190,7 +2625,10 @@ export function usePointerInteractions({
         data: {
           startId: activeDrag.startItemId,
           endId: targetItem ? targetItem.id : null,
-          endPoint: targetItem ? null : { x: worldX, y: worldY },
+          endPoint: targetItem ? null : (e.shiftKey && activeDrag.startConnectionPoint
+            ? snapLineEndpoint(activeDrag.startConnectionPoint, { x: worldX, y: worldY }, { shiftKey: true })
+            : { x: worldX, y: worldY }),
+          ...(anchor ? { endAnchor: anchor } : {}),
           cpOffset: { x: 0, y: 0 }
         }
       }]);
@@ -2208,17 +2646,45 @@ export function usePointerInteractions({
     if (activeDrag?.type === 'anchor_arrow') {
       const { x: worldX, y: worldY } = toWorld(e);
 
-      const targetItem = findItemAt(worldX, worldY, i => i.type !== 'arrow');
+      const original = activeDrag.itemsBefore?.find(item => item.id === activeDrag.itemId);
+      const excluded = original?.data?.[activeDrag.anchor === 'start' ? 'endId' : 'startId'];
+      const target = findLineAttachmentTarget(e, boardRef.current, latest.current.itemById, excluded);
+      const targetItem = target && !target.blocked ? target.item : null;
+      const oppositeAnchor = activeDrag.anchor === 'start' ? 'end' : 'start';
+      const fixed = activeDrag.curveEndpoints?.[oppositeAnchor];
+      const oppositeIsFree = !original?.data?.[`${oppositeAnchor}Id`];
+      const offset = original?.data?.cpOffset;
+      const hasCurve = Boolean(original?.data?.lineCurve || (offset && (offset.x || offset.y)));
+      const endpoint = fixed ? snapLineEndpoint(fixed, { x: worldX, y: worldY }, {
+        shiftKey: Boolean(e.shiftKey),
+        autoSnap: !e.shiftKey && oppositeIsFree && !target && !hasCurve,
+        gridSize: 10
+      }) : { x: worldX, y: worldY };
+      const attached = targetItem && activeDrag.lineAttachmentHover?.ready && activeDrag.lineAttachmentHover.itemId === targetItem.id
+        ? getFixedLineAttachment(target, boardRef.current, latest.current.transform, { x: worldX, y: worldY }, {
+          shiftKey: Boolean(e.shiftKey), fixedPoint: fixed, gridSize: 10
+        }) : null;
+      const anchor = attached?.anchor;
+      const resolvedEndpoint = attached?.point || endpoint;
 
-      if (targetItem) {
+      if (target?.blocked) {
+        if (original?.data?.[`${activeDrag.anchor}Id`] === target.item.id) {
+          setItems(prev => prev.map(item => item.id === activeDrag.itemId ? original : item));
+        }
+      } else if (targetItem) {
         setItems(prev => prev.map(item => {
           if (item.id !== activeDrag.itemId) return item;
-          return {
-            ...item,
-            data: activeDrag.anchor === 'start'
-              ? { ...item.data, startId: targetItem.id, startPoint: null }
-              : { ...item.data, endId: targetItem.id, endPoint: null }
-          };
+          const data = { ...item.data, [`${activeDrag.anchor}Id`]: targetItem.id, [`${activeDrag.anchor}Point`]: null };
+          if (anchor) data[`${activeDrag.anchor}Anchor`] = anchor;
+          else delete data[`${activeDrag.anchor}Anchor`];
+          return { ...item, data };
+        }));
+      } else if (!targetItem) {
+        setItems(prev => prev.map(item => {
+          if (item.id !== activeDrag.itemId) return item;
+          const data = { ...item.data, [`${activeDrag.anchor}Id`]: null, [`${activeDrag.anchor}Point`]: resolvedEndpoint };
+          delete data[`${activeDrag.anchor}Anchor`];
+          return { ...item, data };
         }));
       }
 
@@ -2243,6 +2709,7 @@ export function usePointerInteractions({
 
     if (activeDrag?.type === 'drawing') {
       const finalStroke = liveDrawingStrokeRef.current;
+      latest.current.onDrawingPathEnd?.(finalStroke);
       updateLiveStroke(liveStrokeRef.current, finalStroke && {
         ...finalStroke,
         color: latest.current.adaptStrokeColor(finalStroke.color)
@@ -2265,9 +2732,10 @@ export function usePointerInteractions({
     setCursorMode('auto');
     setIsDraggingOverTrash(false);
     setIsDraggingOverUnsorted(false);
+    setUnsortedItemDropPreview?.(null);
     setDropTargetColumnId(null);
     clearTodoDropIndicator();
-  }, [flushPendingMove, processPointerMove, isPointerOverElement, toWorld, findItemAt, clearTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setSelectionBox, setCursorMode, setEditingItemId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke]);
+  }, [flushPendingMove, processPointerMove, isPointerOverElement, toWorld, findItemAt, clearTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setCursorMode, setEditingItemId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke, commentScopeChangeBlock, notifyTaskMoveBlocked]);
 
   const handlePointerCancel = useCallback((event) => {
     const touchCandidate = touchCandidateRef.current;
@@ -2277,6 +2745,11 @@ export function usePointerInteractions({
     const activeDrag = dragStateRef.current;
     if (!activeDrag) return;
     if (event?.pointerId !== undefined && activeDrag.pointerId !== undefined && event.pointerId !== activeDrag.pointerId) return;
+    if (activeDrag.interactionToken != null && activeDrag.restoreInteractionItems
+        && (activeDrag.boardIdentity !== latest.current.boardIdentity || !latest.current.canInteract
+          || !hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan'))) {
+      activeDrag.restoreInteractionItems(activeDrag.boardKey, activeDrag.interactionToken);
+    }
     // Native pointer cancellation ends a pen path. Scope loss and explicit
     // cancellation still roll back through the paths below.
     if (activeDrag.type === 'drawing' && event?.type === 'pointercancel') {
@@ -2289,15 +2762,21 @@ export function usePointerInteractions({
     }
     if (activeDrag.boardIdentity === latest.current.boardIdentity) {
       if (activeDrag.allItemsBefore) {
-        setAllItems(current => {
+        const restore = current => {
           if (latest.current.boardIdentity !== activeDrag.boardIdentity) return current;
           return restoreCancelledInteraction(current, {
             ...activeDrag,
             itemsBefore: activeDrag.allItemsBefore
           });
-        });
+        };
+        const canUseWritePath = activeDrag.boardIdentity === latest.current.boardIdentity
+          && hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan');
+        if (canUseWritePath || activeDrag.interactionToken == null) setAllItems(restore);
       } else if (activeDrag.itemsBefore) {
-        setItems(current => restoreCancelledInteraction(current, activeDrag));
+        if (activeDrag.boardIdentity === latest.current.boardIdentity
+            && hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan')) {
+          setItems(current => restoreCancelledInteraction(current, activeDrag));
+        }
       }
       if (activeDrag.selectedBefore) setSelectedItemIds(activeDrag.selectedBefore);
       setNestedSelection?.(activeDrag.nestedSelectionBefore || null);
@@ -2313,7 +2792,8 @@ export function usePointerInteractions({
         if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) boardRef.current.releasePointerCapture(activeDrag.pointerId);
       } catch { /* Pointer capture may already be released. */ }
     }
-    clearLiveDrawingStroke();
+    if (activeDrag.type === 'drawing') cancelLiveDrawingStroke();
+    else clearLiveDrawingStroke();
     if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', '');
     dragStateRef.current = null;
     finishInteraction(activeDrag);
@@ -2322,9 +2802,10 @@ export function usePointerInteractions({
     setCursorMode('auto');
     setIsDraggingOverTrash(false);
     setIsDraggingOverUnsorted(false);
+    setUnsortedItemDropPreview?.(null);
     setDropTargetColumnId(null);
     clearTodoDropIndicator();
-  }, [setItems, setAllItems, setSelectedItemIds, setNestedSelection, setDrawingMode, setTransform, liveLinkRef, boardRef, onDragEnd, setSelectionBox, setCursorMode, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setDropTargetColumnId, clearTodoDropIndicator, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, handlePointerUp]);
+  }, [setItems, setAllItems, setSelectedItemIds, setNestedSelection, setDrawingMode, setTransform, liveLinkRef, boardRef, onDragEnd, setSelectionBox, setCursorMode, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, clearTodoDropIndicator, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke, handlePointerUp]);
 
   useLayoutEffect(() => {
     handlePointerCancelRef.current = handlePointerCancel;
@@ -2336,7 +2817,7 @@ export function usePointerInteractions({
   // their events bubble to window, not through the canvas.
   const isWindowTracked = useCallback(() => {
     const type = dragStateRef.current?.type;
-    return Boolean(touchCandidateRef.current) || type === 'pan' || type === 'linking' || type === 'anchor_arrow' || type === 'move_arrow'
+    return Boolean(touchCandidateRef.current) || type === 'pan' || type === 'linking' || type === 'curve_arrow' || type === 'anchor_arrow' || type === 'move_arrow'
       || type === 'drag' || type === 'drag_pickup' || type === 'card_pickup';
   }, [dragStateRef]);
 
@@ -2385,27 +2866,58 @@ export function usePointerInteractions({
     const handleWindowPointerMove = (e) => { if (isWindowTracked()) handlePointerMove(e); };
     const handleWindowPointerUp = (e) => { if (isWindowTracked()) handlePointerUp(e); };
     const handleWindowPointerCancel = (event) => handlePointerCancel(event);
+    const handlePageHide = (event) => handlePointerCancel(event);
 
     window.addEventListener('pointermove', handleWindowPointerMove);
     window.addEventListener('pointerup', handleWindowPointerUp);
     window.addEventListener('pointercancel', handleWindowPointerCancel);
+    window.addEventListener('pagehide', handlePageHide);
 
     return () => {
       window.removeEventListener('pointermove', handleWindowPointerMove);
       window.removeEventListener('pointerup', handleWindowPointerUp);
       window.removeEventListener('pointercancel', handleWindowPointerCancel);
+      window.removeEventListener('pagehide', handlePageHide);
     };
   }, [isWindowTracked, handlePointerMove, handlePointerUp, handlePointerCancel]);
+
+  useEffect(() => {
+    const refreshPreviewAfterScroll = () => {
+      const activeDrag = dragStateRef.current;
+      const root = document.getElementById('unsorted-dropzone');
+      if (activeDrag?.type !== 'drag' || !root) return;
+      const canMoveDraggedToUnsorted = activeDrag.items.some(dragItem => {
+        const item = latest.current.itemById.get(dragItem.id);
+        return item && item.type !== 'arrow' && !item.data?.locked
+          && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
+      });
+      if (!canMoveDraggedToUnsorted) return;
+      const rect = root.getBoundingClientRect();
+      const { pointerClientX: clientX, pointerClientY: clientY } = activeDrag;
+      if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+      const position = getUnsortedDropPosition(root, clientY, new Set(activeDrag.items.map(item => item.id)));
+      if (!position) return;
+      setUnsortedItemDropPreview?.(position.empty
+        ? { empty: true }
+        : { empty: false, lineTop: position.lineTop, lineLeft: position.lineLeft, lineWidth: position.lineWidth });
+    };
+    window.addEventListener('scroll', refreshPreviewAfterScroll, true);
+    return () => window.removeEventListener('scroll', refreshPreviewAfterScroll, true);
+  }, [dragStateRef, setUnsortedItemDropPreview]);
 
   useEffect(() => () => {
     cancelAnimationFrame(rafRef.current);
     pendingMoveRef.current = null;
     clearTouchCandidate();
-    clearLiveDrawingStroke();
     const activeDrag = dragStateRef.current;
+    if (activeDrag?.interactionToken != null) {
+      activeDrag.restoreInteractionItems?.(activeDrag.boardKey, activeDrag.interactionToken);
+    }
+    if (dragStateRef.current?.type === 'drawing') cancelLiveDrawingStroke();
+    else clearLiveDrawingStroke();
     finishInteraction(activeDrag);
     dragStateRef.current = null;
-  }, [dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke]);
+  }, [dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke]);
 
   return {
     drawingToolbarHidden,

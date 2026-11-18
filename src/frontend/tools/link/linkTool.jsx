@@ -7,6 +7,7 @@ import { getLinkImageFrameHeight, isValidLinkImageSize } from '../../../shared/d
 import { isRichLinkMediaVisible, shouldShowLinkMediaOnly } from '../../../shared/domain/linkMediaDisplay.js';
 import { getLinkMediaResetPatch, getLinkMediaToggledDefaultWidthGU } from './linkMediaResize.js';
 import { getLinkCaptionContent, getLinkCaptionText, getVisibleLinkCaptionContent } from '../../../shared/domain/linkContent.js';
+import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from './linkPreviewMetadata.js';
 import { validateNoteContent } from '../../../shared/domain/noteContent.js';
 import { api } from '../../lib/api.js';
 import ItemTitleEditor from '../../features/items/ItemTitleEditor.jsx';
@@ -16,6 +17,8 @@ import LinkVideoMedia from './LinkVideoMedia.jsx';
 import AttachedComments from '../../features/comments/AttachedComments.jsx';
 import LinkLabelChips from '../../features/labels/LinkLabelChips.jsx';
 import { useLinkLabelContext } from '../../features/labels/LabelContext.js';
+import ItemReactionControl from '../../features/items/ItemReactionControl.jsx';
+import OwnerPreviewItemReactionControl from '../../features/public-sharing/OwnerPreviewItemReactionControl.jsx';
 import SearchHighlightText from '../../features/search/SearchHighlightText.jsx';
 import './linkTool.css';
 
@@ -476,38 +479,10 @@ const LinkPreview = ({ item, ctx }) => {
           || !live?.canEdit || live.itemId !== request.itemId || live.scopeKey !== request.scopeKey
           || (live.item?.data?.url || '') !== request.savedUrlAtRequestStart) return;
 
-        if (!result || typeof result !== 'object' || typeof result.url !== 'string' || !result.url.trim()) {
-          throw new Error('The link preview did not return link details.');
-        }
-        const returnedUrl = result.url.trim();
-        const normalizedUrl = new URL(returnedUrl);
-        if (!['http:', 'https:'].includes(normalizedUrl.protocol) || !normalizedUrl.hostname) {
-          throw new Error('The link preview returned an invalid web address.');
-        }
-        const metadata = {
-          url: normalizedUrl.href,
-          title: typeof result?.title === 'string' ? result.title : '',
-          description: typeof result?.description === 'string' ? result.description : '',
-          image: typeof result?.image === 'string' ? result.image : '',
-          icon: typeof result?.icon === 'string' ? result.icon : '',
-          siteName: typeof result?.siteName === 'string' ? result.siteName : '',
-          mediaType: ['RICH', 'IMAGE', 'NO_MEDIA'].includes(result?.mediaType)
-            ? result.mediaType
-            : (typeof result?.image === 'string' && result.image ? 'IMAGE' : 'NO_MEDIA'),
-          media: result?.mediaType === 'RICH' && isValidLinkMedia(result.media) ? result.media : null,
-          imageSize: result?.mediaType !== 'RICH' && isValidLinkImageSize(result?.imageSize) ? result.imageSize : null
-        };
-        if (metadata.mediaType === 'RICH' && !metadata.media) throw new Error('The link preview returned invalid video details.');
+        const metadata = normalizeLinkPreviewResult(result);
         live.ctx.updateItemData?.(request.itemId, currentData => {
           if ((currentData.url || '') !== request.savedUrlAtRequestStart) return currentData;
-          const next = { ...currentData, ...metadata };
-          if (metadata.mediaType === 'RICH') delete next.imageFrameSize;
-          else next.imageFrameSize = null;
-          if (currentData.caption === undefined) {
-            next.caption = getLinkCaptionContent({ description: metadata.description }) || EMPTY_CAPTION;
-            if (currentData.showCaption === undefined) next.showCaption = metadata.mediaType === 'RICH' ? false : Boolean(metadata.description);
-          }
-          return next;
+          return applyLinkPreviewMetadata(currentData, metadata);
         });
         setStoredDraft(null);
         setLocalIsEditing(false);
@@ -555,6 +530,16 @@ const LinkPreview = ({ item, ctx }) => {
     void savePreview();
   };
   const labelChips = <LinkLabelChips item={item} searchEnabled={!isPreview && !ctx.isTrashPreview} />;
+  const itemReactionScope = `${ctx.commentActions?.scopeToken || ''}:${scopeKey}:${ctx.columnId || ''}:${item.id}`;
+  const itemReactionControl = ctx.ownerPreviewReaction
+    ? <OwnerPreviewItemReactionControl key={`owner-preview:${itemReactionScope}`} item={item} containerId={ctx.columnId || null} actions={ctx.ownerPreviewReaction} />
+    : <ItemReactionControl key={itemReactionScope} itemId={item.id} containerId={ctx.columnId || null}
+    reactions={item.data?.reactions} actorId={ctx.commentActions?.actorId}
+    canReact={!readOnly && !isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true}
+    pending={ctx.commentActions?.hasPending === true}
+    scopeKey={itemReactionScope}
+    mode="inline" showAdd={false}
+    onToggleReaction={emoji => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />;
 
   if (canEdit && (isEditing || !item.data.url)) {
     return (
@@ -597,6 +582,7 @@ const LinkPreview = ({ item, ctx }) => {
         {error && <span className="absolute left-4 top-full z-10 mt-1 text-xs text-red-400">{error}</span>}
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         {labelChips}
+        {itemReactionControl}
         <AttachedComments item={item} ctx={ctx} />
       </div>
     );
@@ -612,6 +598,7 @@ const LinkPreview = ({ item, ctx }) => {
         </div>
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         {labelChips}
+        {itemReactionControl}
         <AttachedComments item={item} ctx={ctx} />
       </div>
     );
@@ -791,6 +778,7 @@ const LinkPreview = ({ item, ctx }) => {
       bottomSpacer={!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       colorBar={colorBar}
       labelChips={labelChips}
+      itemReactionControl={itemReactionControl}
       attachedComments={<AttachedComments item={item} ctx={ctx} />}
       icon={<Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
     />;
@@ -807,6 +795,7 @@ const LinkPreview = ({ item, ctx }) => {
           </div>
           {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
           {labelChips}
+          {itemReactionControl}
           <AttachedComments item={item} ctx={ctx} />
         </div>
       );
@@ -826,6 +815,7 @@ const LinkPreview = ({ item, ctx }) => {
           : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         {labelChips}
+        {itemReactionControl}
         {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
         {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
         {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
@@ -863,6 +853,7 @@ const LinkPreview = ({ item, ctx }) => {
         </div>}
       </>}
       {labelChips}
+      {itemReactionControl}
       {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}

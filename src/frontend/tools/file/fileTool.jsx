@@ -6,7 +6,7 @@ import { BoardTool } from '../BoardTool.js';
 export class FileTool extends BoardTool {
   constructor() { super('file', 'File', <FileText size={20} />); }
 
-  getInitialData() { return { ...getDefaultItemDimensions(this.type), width: 338, height: 103, attachmentId: '', title: '' }; }
+  getInitialData() { return { ...getDefaultItemDimensions(this.type), width: 338, height: 103, attachmentId: null, title: '' }; }
 
   onDoubleClick() {}
 

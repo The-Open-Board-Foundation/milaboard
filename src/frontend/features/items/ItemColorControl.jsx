@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Palette } from 'lucide-react';
 import { ITEM_ACCENT_PRESETS, getItemAccentColor, getNoteBackgroundColor } from '../../../shared/domain/itemColor.js';
+import { isValidBoardColorPalette } from '../../../shared/domain/boardDefaultColorPalette.js';
 import ContextMenuSurface from '../../components/ContextMenuSurface.jsx';
 import { useAnchoredPopupPosition } from '../../hooks/useAnchoredPopupPosition.js';
 
@@ -12,7 +13,7 @@ const stopColorMenuKeyPropagation = event => {
   event.stopPropagation();
 };
 
-export default function ItemColorControl({ type = 'note', supportsBackground = type === 'note', backgroundColor, backgroundMixed = false, accentColor, accentMixed = false, onBackgroundChange, onAccentChange }) {
+export default function ItemColorControl({ type = 'note', supportsBackground = type === 'note', backgroundColor, backgroundMixed = false, accentColor, accentMixed = false, suggestedColors = [], onBackgroundChange, onAccentChange }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState(type === 'todo' ? 'accent' : 'background');
   const openRef = useRef(false);
@@ -25,6 +26,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
   const selectedValue = safeMode === 'background' ? safeBackground : safeAccent;
   const hasAnyColor = Boolean(safeAccent || (safeBackground !== null && safeBackground !== undefined));
   const hasMixedColors = backgroundMixed || accentMixed;
+  const safeSuggestedColors = isValidBoardColorPalette(suggestedColors) ? suggestedColors : [];
 
   const close = useCallback((restoreFocus = false) => {
     openRef.current = false;
@@ -95,6 +97,20 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
             <span aria-hidden="true" className="h-px w-4 rotate-[-35deg]" style={{ backgroundColor: 'var(--mila-ctx-text)' }} />
           </button>}
         </div>
+        {!backgroundMode && safeSuggestedColors.length > 0 && <>
+          <div className="my-3 h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
+          <div className="grid grid-cols-5 gap-2" aria-label="Board suggested colors">
+            {safeSuggestedColors.map((color, index) => (
+              <button key={`${color}-${index}`} type="button" aria-label={`Board color ${color}`} title={color}
+                aria-pressed={isPresetSelected(color)}
+                className={`relative h-5 w-6 overflow-hidden rounded-[calc(2px*var(--mila-ui-scale))] border focus-visible:outline focus-visible:outline-2 ${isPresetSelected(color) ? 'ring-2 ring-inset ring-[var(--mila-ctx-text)]' : ''}`}
+                style={{ ...fillStyle(color), borderColor: 'var(--mila-ctx-border)' }}
+                onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={() => change?.(color)}>
+                <span aria-hidden="true" className="absolute left-0 right-0 top-0 h-[calc(5px*var(--mila-ui-scale))]" style={{ backgroundColor: color }} />
+              </button>
+            ))}
+          </div>
+        </>}
         <div className="my-3 h-px" style={{ backgroundColor: 'var(--mila-ctx-divider)' }} />
         <label className="flex h-8 cursor-pointer items-center gap-2 rounded px-1 text-xs hover:bg-black/5 focus-within:outline focus-within:outline-2">
           <span className="relative h-5 w-6 overflow-hidden rounded-[calc(2px*var(--mila-ui-scale))] border" style={{ ...fillStyle(value), borderColor: 'var(--mila-ctx-border)' }}>

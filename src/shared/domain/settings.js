@@ -147,6 +147,9 @@ export const normalizeSettings = (value = {}) => {
       ...DEFAULT_SETTINGS.canvas,
       ...sourceCanvas,
       snapToGrid: typeof sourceCanvas.snapToGrid === 'boolean' ? sourceCanvas.snapToGrid : DEFAULT_SETTINGS.canvas.snapToGrid,
+      gridStyle: ['none', 'dots', 'lines'].includes(sourceCanvas.gridStyle)
+        ? sourceCanvas.gridStyle
+        : DEFAULT_SETTINGS.canvas.gridStyle,
       gridSize: Number.isFinite(requestedGridSize) && requestedGridSize >= 1 && requestedGridSize <= 1_000_000
         ? requestedGridSize
         : DEFAULT_SETTINGS.canvas.gridSize

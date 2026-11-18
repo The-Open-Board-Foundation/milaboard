@@ -8,6 +8,34 @@ import { retireEntityIds } from './entity-ids.repository.js';
 import { invalidateTrashHistory } from './trash-history.js';
 
 const fail = (message, status) => { throw Object.assign(new Error(message), { status }); };
+const validIntentId = value => typeof value === 'string'
+  && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+const canonicalPurgeScope = scope => {
+  if (scope?.kind === 'mine') return { kind: 'mine' };
+  if (scope?.kind === 'others' && typeof scope.boardId === 'string' && scope.boardId
+      && typeof scope.shared === 'boolean') {
+    return { kind: 'others', boardId: scope.boardId, shared: scope.shared };
+  }
+  fail('Invalid trash scope.', 400);
+};
+const parseReceiptResult = value => {
+  let result;
+  try { result = JSON.parse(value); } catch { fail('The saved Trash purge result is invalid.', 409); }
+  if (!result || !Number.isSafeInteger(result.purgedCount) || result.purgedCount < 0
+      || !Number.isSafeInteger(result.blockedCount) || result.blockedCount < 0
+      || !Array.isArray(result.affectedBoardIds) || result.affectedBoardIds.some(id => typeof id !== 'string')
+      || !Array.isArray(result.removedBoardIds) || result.removedBoardIds.some(id => typeof id !== 'string')) {
+    fail('The saved Trash purge result is invalid.', 409);
+  }
+  return result;
+};
+const authorizeManualPurge = (actorUserId, scope) => {
+  if (scope.kind === 'mine') return;
+  const access = getBoardAccess(actorUserId, scope.boardId);
+  if (!access || (!scope.shared && access.role !== 'owner')) fail('Board was not found.', 404);
+  if (!['owner', 'editor'].includes(access.role)) fail('Forbidden', 403);
+  if (access.readOnly) fail('This board is read-only.', 403);
+};
 const childFirst = (ownerId, boardIds) => {
   const remaining = new Set(boardIds);
   const rows = db.query('SELECT id, parent_board_id FROM boards_v2 WHERE owner_user_id = ?').all(ownerId);
@@ -79,15 +107,27 @@ const purgeOwner = (actorUserId, ownerPlan) => {
   };
 };
 
-const publicPlan = plan => ({ fingerprint: plan.fingerprint, count: plan.count, blockedCount: plan.blockedCount });
+const publicPlan = plan => ({ fingerprint: plan.fingerprint, count: plan.count, blockedCount: plan.blockedCount,
+  draftScopeTargets: plan.draftScopeTargets || { complete: false, roots: [], boardScopes: [] } });
 
 export const getTrashPurgePlan = (actorUserId, scope) => db.transaction(() => {
   const plan = buildTrashPurgePlan(db, actorUserId, scope, { getAccess: getBoardAccess });
   return publicPlan(plan);
 })();
 
-const commitTrashPurge = (actorUserId, makePlan) => {
+const commitTrashPurge = (actorUserId, makePlan, receipt = null) => {
   const committed = db.transaction(() => {
+    if (receipt) {
+      authorizeManualPurge(actorUserId, receipt.scope);
+      const existing = db.query(`SELECT scope_key AS scopeKey, fingerprint, result_json AS resultJson
+        FROM trash_purge_receipts WHERE actor_user_id=? AND intent_id=?`).get(actorUserId, receipt.intentId);
+      if (existing) {
+        if (existing.scopeKey !== receipt.scopeKey || existing.fingerprint !== receipt.fingerprint) {
+          fail('This purge intent cannot be used for this Trash request.', 409);
+        }
+        return { ...parseReceiptResult(existing.resultJson), replayed: true, publishBoardIds: [], cleanupResults: [] };
+      }
+    }
     const plan = makePlan();
     const changedBoards = new Set();
     const removedBoards = new Set();
@@ -102,35 +142,52 @@ const commitTrashPurge = (actorUserId, makePlan) => {
       result.removedBoardIds.forEach(id => visibleRemovedBoards.add(id));
       cleanupResults.push(result.attachmentCleanup);
     }
-    return {
+    const result = {
       purgedCount: plan.count,
       blockedCount: plan.blockedCount,
       affectedBoardIds: [...visibleChangedBoards],
       removedBoardIds: [...visibleRemovedBoards],
       publishBoardIds: [...changedBoards, ...removedBoards],
       cleanupResults,
+      replayed: false,
     };
+    if (receipt) {
+      const resultJson = JSON.stringify({ purgedCount: result.purgedCount, blockedCount: result.blockedCount,
+        affectedBoardIds: result.affectedBoardIds, removedBoardIds: result.removedBoardIds });
+      db.query(`INSERT INTO trash_purge_receipts
+        (actor_user_id, intent_id, scope_key, fingerprint, result_json)
+        VALUES (?, ?, ?, ?, ?)`).run(actorUserId, receipt.intentId, receipt.scopeKey, receipt.fingerprint, resultJson);
+    }
+    return result;
   }).immediate();
 
-  publishBoardChanges(committed.publishBoardIds);
-  void processAttachmentCleanupQueue(db).catch(() => {});
+  if (!committed.replayed) {
+    publishBoardChanges(committed.publishBoardIds);
+    void processAttachmentCleanupQueue(db).catch(() => {});
+  }
   return {
     purgedCount: committed.purgedCount,
     blockedCount: committed.blockedCount,
     affectedBoardIds: committed.affectedBoardIds,
     removedBoardIds: committed.removedBoardIds,
+    ...(receipt ? { intentId: receipt.intentId, replayed: committed.replayed } : {}),
   };
 };
 
-export const emptyTrash = (actorUserId, scope, fingerprint) => {
+export const emptyTrash = (actorUserId, scope, fingerprint, intentId = null) => {
   if (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)) {
     fail('Invalid trash review fingerprint.', 400);
   }
+  const canonicalScope = canonicalPurgeScope(scope);
+  const receipt = intentId === null ? null : (() => {
+    if (!validIntentId(intentId)) fail('Invalid Trash purge intent.', 400);
+    return { intentId, scope: canonicalScope, scopeKey: JSON.stringify(canonicalScope), fingerprint };
+  })();
   return commitTrashPurge(actorUserId, () => {
     const plan = buildTrashPurgePlan(db, actorUserId, scope, { getAccess: getBoardAccess });
     if (plan.fingerprint !== fingerprint) fail('Trash changed. Review it again.', 409);
     return plan;
-  });
+  }, receipt);
 };
 
 export const purgeExpiredTrash = (ownerId, now = Date.now()) =>

@@ -4,7 +4,7 @@ import { uiPx } from '../lib/uiScale.js';
 
 const initialState = boardId => ({ boardId, enabled: null, loading: true, saving: false, error: '' });
 
-export default function BoardNotificationPreference({ boardId }) {
+export default function BoardNotificationPreference({ boardId, onUnauthorized }) {
   const labelId = useId();
   const [reloadVersion, setReloadVersion] = useState(0);
   const [state, setState] = useState(() => initialState(boardId));
@@ -28,6 +28,7 @@ export default function BoardNotificationPreference({ boardId }) {
       })
       .catch(error => {
         if (!active || controller.signal.aborted || generation !== generationRef.current) return;
+        if (error.status === 401) onUnauthorized?.();
         setState({ boardId, enabled: null, loading: false, saving: false, error: `Could not load this notification setting. ${error.message}` });
       });
 
@@ -36,7 +37,7 @@ export default function BoardNotificationPreference({ boardId }) {
       if (generation === generationRef.current) generationRef.current += 1;
       requestControllerRef.current?.abort();
     };
-  }, [boardId, reloadVersion]);
+  }, [boardId, onUnauthorized, reloadVersion]);
 
   const updatePreference = async () => {
     if (currentState.loading || currentState.saving || typeof currentState.enabled !== 'boolean') return;
@@ -56,6 +57,7 @@ export default function BoardNotificationPreference({ boardId }) {
         : previous);
     } catch (error) {
       if (controller.signal.aborted || generation !== generationRef.current) return;
+      if (error.status === 401) onUnauthorized?.();
       setState(previous => previous.boardId === boardId
         ? { ...previous, saving: false, error: `Could not save this notification setting. ${error.message}` }
         : previous);

@@ -22,6 +22,58 @@ const parseItem = row => {
   return item;
 };
 
+const MAX_DRAFT_SCOPE_TARGETS = 10_000;
+// Include every tombstone row that purge deletes. Historical copies may keep
+// an item's prior board and nested-container scope after it moves elsewhere.
+const buildDraftScopeTargets = (actorId, owners, getAccess) => {
+  const targets = { complete: true, roots: [], boardScopes: [] };
+  const boardScopes = new Set();
+  const scopeFor = boardId => {
+    const access = getAccess(actorId, boardId);
+    if (!access || !['owner', 'editor'].includes(access.role) || access.boardId !== boardId) {
+      targets.complete = false;
+      return [];
+    }
+    // An owner can open the same board through its shared route. Include both
+    // actor-local namespaces so a draft created through either route blocks purge.
+    return access.role === 'owner' ? [boardId, `shared:${boardId}`] : [`shared:${boardId}`];
+  };
+
+  for (const owner of owners) {
+    for (const root of owner.draftRootTargets || []) {
+      if (!root || typeof root.boardId !== 'string' || !root.boardId
+          || typeof root.itemId !== 'string' || !root.itemId
+          || !(root.containerId === null || typeof root.containerId === 'string' && root.containerId)) {
+        targets.complete = false;
+        continue;
+      }
+      for (const boardScope of scopeFor(root.boardId)) {
+        targets.roots.push({ boardScope, itemId: root.itemId, containerId: root.containerId });
+      }
+      if (targets.roots.length + boardScopes.size > MAX_DRAFT_SCOPE_TARGETS) {
+        targets.complete = false;
+        break;
+      }
+    }
+    if (!targets.complete) break;
+  }
+  if (targets.complete) {
+    for (const owner of owners) {
+      for (const boardId of owner.removedBoardIds || []) {
+        for (const boardScope of scopeFor(boardId)) boardScopes.add(boardScope);
+        if (targets.roots.length + boardScopes.size > MAX_DRAFT_SCOPE_TARGETS) {
+          targets.complete = false;
+          break;
+        }
+      }
+      if (!targets.complete) break;
+    }
+  }
+  targets.boardScopes = [...boardScopes].sort();
+  targets.roots.sort((left, right) => left.boardScope.localeCompare(right.boardScope) || left.itemId.localeCompare(right.itemId));
+  return targets;
+};
+
 // Keep selection separate from closure. A trashed board owns both live content
 // and saved trash below it; its parent anchor is the authority for that subtree.
 const buildOwnerClosure = (db, ownerId, selected) => {
@@ -155,6 +207,10 @@ const buildOwnerClosure = (db, ownerId, selected) => {
     affectedBoardIds: [...affected].sort(),
     attachmentIds: [...attachments].sort(),
     tombstoneKeys: tombstones.map(row => ({ boardId: row.board_id, itemId: row.item_id })),
+    draftRootTargets: tombstones.map(row => ({
+      boardId: row.board_id, itemId: row.item_id,
+      containerId: row.container_item_id === null ? null : row.container_item_id
+    })),
     fingerprintData: { tombstones, boardVersions }
   };
 };
@@ -196,9 +252,10 @@ export const buildTrashPurgePlan = (db, actorId, scope, { getAccess = null } = {
     .map(([ownerId, roots]) => buildOwnerClosure(db, ownerId, roots));
   const removed = new Set(owners.flatMap(owner => owner.removedBoardIds));
   const blockedCount = blocked.filter(row => !removed.has(row.board_id)).length;
+  const draftScopeTargets = buildDraftScopeTargets(actorId, owners, getAccess);
   const fingerprint = createHash('sha256').update(JSON.stringify({ actorId, scope, selected, blockedCount,
-    owners: owners.map(owner => owner.fingerprintData) })).digest('hex');
-  return { fingerprint, count: selected.length, blockedCount, roots: selected, owners };
+    owners: owners.map(owner => owner.fingerprintData), draftScopeTargets })).digest('hex');
+  return { fingerprint, count: selected.length, blockedCount, roots: selected, owners, draftScopeTargets };
 };
 
 // Internal maintenance only. Public routes cannot select this scope or bypass

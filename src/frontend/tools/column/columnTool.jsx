@@ -11,8 +11,10 @@ import { nestedItemPresentationKey } from '../../features/items/itemPresentation
 import { usePresentationClick } from '../../features/presentation/usePresentationClick.js';
 import { LinkButton, ResizeGrabber } from '../shared.jsx';
 import ItemTitleEditor from '../../features/items/ItemTitleEditor.jsx';
+import { createDrawingTargetSnapshot } from '../draw/drawingTargetSnapshot.js';
 import { useLinkLabelContext } from '../../features/labels/LabelContext.js';
 import { createColumnSearchMatcher } from '../../features/labels/labelSearch.js';
+import AttachedComments from '../../features/comments/AttachedComments.jsx';
 
 const EMPTY_CARDS = [];
 const isReferenceControlTarget = (target) => target instanceof Element
@@ -135,6 +137,7 @@ export const ColumnCard = ({ item, ctx }) => {
       isOverValidDropTarget: false,
       isDropTarget: ctx.dropTargetBoardItemId === card.id,
       isColumnCard: true,
+      ownerPreviewParentRevision: item.revision,
       availableWidth,
       parentWidthGU,
       isUnsorted: Boolean(ctx.isUnsorted),
@@ -172,7 +175,18 @@ export const ColumnCard = ({ item, ctx }) => {
       onCardDragStart: readOnly ? undefined : (event, sourceItem, draggedPart) => sourceItem === item
         ? onCardDragStart?.(event, item, draggedPart)
         : onCardDragStart?.(event, item, sourceItem, draggedPart),
-      onLinkStart: undefined,
+      onLinkStart: readOnly || ctx.isUnsorted || !ctx.onLinkStart ? undefined : event => {
+        const cardNode = event.currentTarget.closest('[data-column-card-id]');
+        const boardNode = ctx.boardRef?.current;
+        if (!cardNode || !boardNode) return;
+        const cardRect = cardNode.getBoundingClientRect();
+        const boardRect = boardNode.getBoundingClientRect();
+        const scale = ctx.transform?.scale || 1;
+        ctx.onLinkStart(event, { ...cardItem,
+          x: (cardRect.left - boardRect.left - (ctx.transform?.x || 0)) / scale,
+          y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale,
+          connectionDimensions: { width: cardRect.width / scale, height: cardRect.height / scale } });
+      },
       setDrawingMode: (mode) => {
         if (readOnly) return;
         if (!mode) return ctx.setDrawingMode?.(mode);
@@ -189,6 +203,11 @@ export const ColumnCard = ({ item, ctx }) => {
           y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale
         };
         ctx.setDrawingMode({ ...mode, columnId: item.id, itemId: card.id,
+          targetSnapshot: createDrawingTargetSnapshot(card, {
+            containerId: item.id,
+            origin,
+            size: { width: cardRect.width / scale, height: cardRect.height / scale }
+          }),
           strokes: (mode.strokes || []).map(stroke => ({
             ...stroke,
             points: stroke.points.map(point => ({ ...point, x: point.x + origin.x, y: point.y + origin.y }))
@@ -216,7 +235,19 @@ export const ColumnCard = ({ item, ctx }) => {
           }
           if ((type === 'board' || type === 'shortcut')
               && cardContext.onBoardReferenceGesture?.(cardItem, event, 'click')) return;
-          if (!ctx.presentationActive) return;
+          if (!ctx.presentationActive) {
+            if (readOnly) {
+              const target = event.target instanceof Element ? event.target : null;
+              const selection = document.getSelection?.();
+              const isInteractiveTarget = target?.closest(
+                'button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [role="button"], [role="link"], [data-note-toolbar]'
+              );
+              if (!isInteractiveTarget && !(selection && !selection.isCollapsed && selection.toString())) {
+                ctx.boardRef?.current?.focus({ preventScroll: true });
+              }
+            }
+            return;
+          }
           event.stopPropagation();
           ctx.onFocusPresentationItem?.(card, item.id, event);
         }}
@@ -295,9 +326,11 @@ export const ColumnCard = ({ item, ctx }) => {
       </div>
 
       {/* Stacked cards. Empty state uses an 8px inset and 71.5px well. */}
+      <AttachedComments item={item} ctx={ctx} />
       {!isCollapsed && (
         <div
           id={`column-cards-${item.id}`}
+          data-column-comment-drop-area={item.id}
           className={`ListContainer flex flex-col mx-[8px] mb-[8px] transition-all ${cards.length === 0 ? 'is-empty relative h-[71.5px]' : 'gap-[7px]'} ${isDropTarget ? 'ring-2 ring-white/50' : ''}`}
           style={{ backgroundColor: cards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent' }}
           data-long-press-delay="500"
@@ -318,19 +351,22 @@ export const ColumnCard = ({ item, ctx }) => {
             const isSearchMatch = ctx.searchContext?.section === 'unsorted'
               && ctx.searchContext.containerId === item.id
               && ctx.searchContext.itemId === card.id;
+            const isLiveDrawingTarget = ctx.liveDrawingTargetCardKeys?.has(`${item.id}\u0000${card.id}`) === true;
             return (
             <div
               key={card.id}
               data-column-card-id={ctx.isPreview ? undefined : card.id}
               tabIndex={-1}
               data-search-match={isSearchMatch ? '' : undefined}
-              className={`group/card relative transition-all ${readOnly || item.data?.locked || card.data?.locked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-blue-400' : ''}`}
+              className={`group/card relative transition-all ${readOnly || item.data?.locked || card.data?.locked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-blue-400' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
               onPointerDown={(e) => {
                 if ((card.type === 'board' || card.type === 'shortcut') && (e.ctrlKey || e.metaKey) && e.altKey) {
                   e.stopPropagation();
                   return;
                 }
+                ctx.commentActions?.clearAttachedThreadSelection?.();
                 setNestedSelection?.({ columnId: item.id, cardId: card.id });
+                if (readOnly) e.stopPropagation();
                 const target = e.target instanceof Element ? e.target : null;
                 if (!target?.closest('button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar]')) {
                   beginPresentationClick(e, card.id);

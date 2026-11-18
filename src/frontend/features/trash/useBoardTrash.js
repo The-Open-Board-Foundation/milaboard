@@ -1,10 +1,68 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
+import { parseRecoveryEnvelope } from '../boards/recovery.js';
+import { getOwnerPreviewTrashDraftInventory, ownerPreviewRecordAffectedByPurge } from '../public-sharing/ownerPreviewTrashRecovery.js';
+import { listOwnerPreviewFeedbackArchives } from '../public-sharing/ownerPreviewFeedbackArchive.js';
+import { parseOwnerPreviewFeedbackRaw } from '../public-sharing/ownerPreviewFeedback.js';
+import { parseOwnerPreviewEditRaw } from '../public-sharing/ownerPreviewEditRecovery.js';
+import { itemSection } from '../../../shared/domain/itemSections.js';
 
 const GLOBAL_MINE = 'mine';
 const CURRENT_OTHERS = 'others';
+const recoveryItemContent = item => ({
+  id: item.id,
+  type: item.type,
+  x: item.x,
+  y: item.y,
+  section: itemSection({ section: item.section }),
+  data: item.data
+});
+const recoveryBoardHasPendingChanges = (envelope, boardKey, board) => {
+  if (JSON.stringify(board.baseline.map(recoveryItemContent))
+      !== JSON.stringify(board.desired.map(recoveryItemContent))) return true;
+  const flight = envelope.flight;
+  return Boolean(flight && (Object.hasOwn(flight.captured, boardKey)
+    || Object.hasOwn(flight.body?.boardRevisions || {}, board.stableId)));
+};
+const archiveTouchesPurgeTargets = (envelope, affectedBoardIds) => envelope.boards.some(([boardKey, board]) => (
+  affectedBoardIds.has(board.stableId) && recoveryBoardHasPendingChanges(envelope, boardKey, board)
+));
+const recoveryArchiveBlockMessage = 'Saved board recovery could not be checked safely. Review or export the recovery archive before emptying Trash.';
+const stableBoardIdForScope = scope => {
+  const stableBoardId = scope.startsWith('shared:') ? scope.slice('shared:'.length) : scope;
+  return /^[0-9A-Za-z_-]{1,128}$/.test(stableBoardId) ? stableBoardId : null;
+};
+const PREVIEW_ARCHIVE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
+const PREVIEW_ARCHIVE_KINDS = new Set(['comment', 'draw', 'reply', 'reaction', 'edit']);
+const getOwnerPreviewArchivePurgeRecords = (records, actorId) => {
+  if (!Array.isArray(records)) return null;
+  const output = [];
+  for (const record of records) {
+    if (!record || record.invalid !== false || record.actorId !== actorId
+        || !PREVIEW_ARCHIVE_ID_PATTERN.test(record.rootId || '') || !PREVIEW_ARCHIVE_ID_PATTERN.test(record.boardId || '')
+        || !PREVIEW_ARCHIVE_KINDS.has(record.kind) || typeof record.raw !== 'string'
+        || typeof record.runtimeId !== 'string' || !record.runtimeId
+        || !Number.isSafeInteger(record.generation) || record.generation < 1) return null;
+    const parsed = record.kind === 'edit'
+      ? parseOwnerPreviewEditRaw(record.raw, actorId, record.rootId, record.boardId,
+        record.threadId, record.messageId, record.scopeId || null)
+      : parseOwnerPreviewFeedbackRaw(record.raw, actorId, record.rootId, record.boardId, record.kind, record.scopeId ?? null);
+    if (parsed.invalid) return null;
+    const operations = Array.isArray(parsed.request?.operations) ? parsed.request.operations : [];
+    const createdItemIds = operations.filter(operation => operation?.type === 'item.create').map(operation => operation.item?.id);
+    if (createdItemIds.some(id => !PREVIEW_ARCHIVE_ID_PATTERN.test(id || ''))) return null;
+    let target = null;
+    if (record.kind === 'reply') {
+      target = typeof record.scopeId === 'string' ? { itemId: parsed.draft?.threadId || record.scopeId } : record.scopeId;
+    } else if (record.kind === 'reaction') target = record.scopeId;
+    else if (record.kind === 'edit') target = record.scopeId || { itemId: record.threadId };
+    output.push({ rootId: record.rootId, boardId: record.boardId, kind: record.kind, target, createdItemIds });
+  }
+  return output;
+};
 
-export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = false, enabled = false, operationCoordinator, onUnauthorized }) {
+export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = false, enabled = false, operationCoordinator,
+  editorDraftRecovery, commentDraftActor, previewActorId, isCommentEditorActive, onUnauthorized }) {
   const [tab, setTab] = useState(GLOBAL_MINE);
   const [entries, setEntries] = useState([]);
   const [totalCount, setTotalCount] = useState(null);
@@ -186,6 +244,120 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     }
   }, []);
 
+  const getPurgeDraftBlock = useCallback(async targets => {
+    if (typeof isCommentEditorActive !== 'function' || isCommentEditorActive()) {
+      return 'Finish or save the active comment reply before emptying Trash.';
+    }
+    if (!commentDraftActor || editorDraftRecovery?.actor !== commentDraftActor
+        || typeof editorDraftRecovery?.canReadCommentReplyDraftStorage !== 'function'
+        || typeof editorDraftRecovery?.getCommentReplyDraftInventory !== 'function'
+        || !editorDraftRecovery.canReadCommentReplyDraftStorage()) {
+      return 'Saved comment reply drafts could not be checked. Restore browser storage before emptying Trash.';
+    }
+    let inventory;
+    try { inventory = editorDraftRecovery.getCommentReplyDraftInventory(); }
+    catch { return 'Saved comment reply drafts could not be checked. Restore browser storage before emptying Trash.'; }
+    if (!inventory || inventory.complete !== true || !Array.isArray(inventory.scopes)) {
+      return 'Saved comment reply drafts could not be checked safely. Restore browser storage or resolve the invalid draft before emptying Trash.';
+    }
+    if (typeof previewActorId !== 'string' || !previewActorId) {
+      return 'Saved Preview feedback could not be checked because the authenticated user ID is unavailable.';
+    }
+    const previewInventory = getOwnerPreviewTrashDraftInventory(previewActorId);
+    if (!previewInventory.complete || !Array.isArray(previewInventory.records)) {
+      return 'Saved Preview feedback could not be checked safely. Restore browser storage or resolve the invalid feedback record before emptying Trash.';
+    }
+    let previewArchives;
+    try { previewArchives = await listOwnerPreviewFeedbackArchives(previewActorId); }
+    catch { return 'Saved Preview feedback archive could not be checked safely. Restore browser storage before emptying Trash.'; }
+    if (!getOwnerPreviewArchivePurgeRecords(previewArchives, previewActorId)) {
+      return 'Saved Preview feedback archive could not be checked safely. Restore browser storage or resolve the invalid feedback record before emptying Trash.';
+    }
+    if (typeof operationCoordinator?.listRecoveryArchives !== 'function') return recoveryArchiveBlockMessage;
+    let recoveryArchives;
+    try { recoveryArchives = await operationCoordinator.listRecoveryArchives(); }
+    catch { return recoveryArchiveBlockMessage; }
+    if (!Array.isArray(recoveryArchives)) return recoveryArchiveBlockMessage;
+    if (typeof isCommentEditorActive !== 'function' || isCommentEditorActive()
+        || !editorDraftRecovery.canReadCommentReplyDraftStorage()) {
+      return 'Saved comment reply drafts could not be checked safely. Restore browser storage before emptying Trash.';
+    }
+    try { inventory = editorDraftRecovery.getCommentReplyDraftInventory(); }
+    catch { return 'Saved comment reply drafts could not be checked safely. Restore browser storage before emptying Trash.'; }
+    if (!inventory || inventory.complete !== true || !Array.isArray(inventory.scopes)) {
+      return 'Saved comment reply drafts could not be checked safely. Restore browser storage or resolve the invalid draft before emptying Trash.';
+    }
+    const freshPreviewInventory = getOwnerPreviewTrashDraftInventory(previewActorId);
+    if (!freshPreviewInventory.complete || !Array.isArray(freshPreviewInventory.records)) {
+      return 'Saved Preview feedback could not be checked safely. Restore browser storage or resolve the invalid feedback record before emptying Trash.';
+    }
+    try { previewArchives = await listOwnerPreviewFeedbackArchives(previewActorId); }
+    catch { return 'Saved Preview feedback archive could not be checked safely. Restore browser storage before emptying Trash.'; }
+    const freshPreviewArchiveRecords = getOwnerPreviewArchivePurgeRecords(previewArchives, previewActorId);
+    if (!freshPreviewArchiveRecords) {
+      return 'Saved Preview feedback archive could not be checked safely. Restore browser storage or resolve the invalid feedback record before emptying Trash.';
+    }
+    if (typeof isCommentEditorActive !== 'function' || isCommentEditorActive()
+        || !editorDraftRecovery.canReadCommentReplyDraftStorage()) {
+      return 'Saved comment reply drafts could not be checked safely. Restore browser storage before emptying Trash.';
+    }
+    try { inventory = editorDraftRecovery.getCommentReplyDraftInventory(); }
+    catch { return 'Saved comment reply drafts could not be checked safely. Restore browser storage before emptying Trash.'; }
+    if (!inventory || inventory.complete !== true || !Array.isArray(inventory.scopes)) {
+      return 'Saved comment reply drafts could not be checked safely. Restore browser storage or resolve the invalid draft before emptying Trash.';
+    }
+    const latestPreviewInventory = getOwnerPreviewTrashDraftInventory(previewActorId);
+    if (!latestPreviewInventory.complete || !Array.isArray(latestPreviewInventory.records)) {
+      return 'Saved Preview feedback could not be checked safely. Restore browser storage or resolve the invalid feedback record before emptying Trash.';
+    }
+    const affectedBoardIds = new Set();
+    if (!targets || targets.complete !== true || !Array.isArray(targets.roots) || !Array.isArray(targets.boardScopes)
+        || targets.roots.some(root => !root || typeof root.boardScope !== 'string' || !root.boardScope
+          || typeof root.itemId !== 'string' || !root.itemId
+          || !(root.containerId === null || typeof root.containerId === 'string' && root.containerId))
+        || targets.boardScopes.some(scope => typeof scope !== 'string' || !scope)) {
+      if (recoveryArchives.length || inventory.scopes.length || latestPreviewInventory.records.length || freshPreviewArchiveRecords.length) return recoveryArchiveBlockMessage;
+      return '';
+    }
+    for (const scope of [...targets.boardScopes, ...targets.roots.map(root => root.boardScope)]) {
+      const stableBoardId = stableBoardIdForScope(scope);
+      if (!stableBoardId) return recoveryArchiveBlockMessage;
+      affectedBoardIds.add(stableBoardId);
+    }
+    for (const record of recoveryArchives) {
+      if (!record || record.actorId !== commentDraftActor || typeof record.runtimeId !== 'string'
+          || !record.runtimeId || !Number.isSafeInteger(record.generation) || record.generation < 1
+          || record.id !== JSON.stringify([record.actorId, record.runtimeId])
+          || typeof record.updatedAt !== 'string' || typeof record.raw !== 'string') return recoveryArchiveBlockMessage;
+      const parsed = parseRecoveryEnvelope(record.raw);
+      if (parsed.error || !parsed.envelope) return recoveryArchiveBlockMessage;
+      if (archiveTouchesPurgeTargets(parsed.envelope, affectedBoardIds)) {
+        return 'Empty Trash is blocked because a board recovery copy may contain changes for an entry selected for deletion. Open Board recovery archives, inspect the copy, and compare it with the current board. The check covers supported text changes only. Download the copy if you are unsure. Delete it only after you confirm you do not need its contents.';
+      }
+    }
+    const topLevelRootKeys = new Set(targets.roots.filter(root => root.containerId === null)
+      .map(root => `${root.boardScope}\u0000${root.itemId}`));
+    const nestedHostKeys = new Set(targets.roots.filter(root => root.containerId !== null)
+      .map(root => `${root.boardScope}\u0000${root.itemId}`));
+    const removedBoards = new Set(targets.boardScopes);
+    const affected = inventory.scopes.filter(scope => removedBoards.has(scope.boardScope)
+      || topLevelRootKeys.has(`${scope.boardScope}\u0000${scope.rootItemId}`)
+      || nestedHostKeys.has(`${scope.boardScope}\u0000${scope.hostItemId}`));
+    const affectsPreviewPurge = record => ownerPreviewRecordAffectedByPurge(record, targets)
+      || targets.boardScopes.includes(record.rootId);
+    const affectedPreview = [
+      ...latestPreviewInventory.records.filter(affectsPreviewPurge),
+      ...freshPreviewArchiveRecords.filter(affectsPreviewPurge)
+    ];
+    if (affected.length) {
+      return `Empty Trash is blocked because ${affected.length} saved comment reply ${affected.length === 1 ? 'draft belongs' : 'drafts belong'} to an entry selected for permanent deletion. Cancel, restore each affected entry or board, open it, and resolve the draft. The saved drafts are unchanged.`;
+    }
+    if (affectedPreview.length) {
+      return `Empty Trash is blocked because ${affectedPreview.length} saved Preview feedback ${affectedPreview.length === 1 ? 'draft or request affects' : 'drafts or requests affect'} an entry selected for permanent deletion. Cancel, restore the item or board, return to Preview, and resolve its saved feedback. The saved records are unchanged.`;
+    }
+    return '';
+  }, [commentDraftActor, editorDraftRecovery, isCommentEditorActive, operationCoordinator, previewActorId]);
+
   const requestPurgePlan = useCallback(async () => {
     if (!enabledRef.current || busyIdRef.current || purgingRef.current) return false;
     const generation = generationRef.current;
@@ -264,6 +436,12 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
         setPurgeError('The trash changed. Review the updated count before you continue.');
         return false;
       }
+      const draftBlock = await getPurgeDraftBlock(latest.draftScopeTargets);
+      if (!isPurgeCurrent()) return false;
+      if (draftBlock) {
+        setPurgeError(draftBlock);
+        return false;
+      }
       const shownVersion = shownPlan.version;
       await canStartPurge(capturedCoordinator);
       if (!isPurgeCurrent()) return false;
@@ -275,6 +453,19 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
         return false;
       }
       if (!isPurgeCurrent()) return false;
+      const latestDraftBlock = await getPurgeDraftBlock(latest.draftScopeTargets);
+      if (!isPurgeCurrent()) return false;
+      if (latestDraftBlock) {
+        setPurgeError(latestDraftBlock);
+        return false;
+      }
+      if (capturedCoordinator?.changeVersion !== shownVersion) {
+        const refreshed = { ...latest, stale: true, version: capturedCoordinator?.changeVersion };
+        purgePlanRef.current = refreshed;
+        setPurgePlan(refreshed);
+        setPurgeError('The board changed. Review the trash plan again before you continue.');
+        return false;
+      }
       // The server may commit after this request is sent, even if the popup closes.
       if (typeof capturedCoordinator?.beginInteraction === 'function') {
         purgeInteractionRef.current = capturedCoordinator.beginInteraction();
@@ -332,7 +523,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
         purgeCommitDispatchedRef.current = false;
       }
     }
-  }, [canStartPurge, isCurrent, onReload, onUnauthorized, operationCoordinator, purgePath]);
+  }, [canStartPurge, getPurgeDraftBlock, isCurrent, onReload, onUnauthorized, operationCoordinator, purgePath]);
 
   useEffect(() => {
     if (!purgePlan || typeof operationCoordinator?.subscribe !== 'function') return undefined;

@@ -6,9 +6,12 @@ import { areItemColorsEqual, getItemAccentColor, isItemAccentColor } from '../..
 import { validateNoteContent } from '../../../shared/domain/noteContent.js';
 import { useLinkLabelContext } from '../labels/LabelContext.js';
 import { createCanvasItemSearchMatcher } from '../labels/labelSearch.js';
+import LinkLabelChips from '../labels/LinkLabelChips.jsx';
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext.js';
 import NoteContentView from '../notes/NoteContentView.jsx';
 import AttachedComments from '../comments/AttachedComments.jsx';
+import ItemReactionControl from '../items/ItemReactionControl.jsx';
+import OwnerPreviewItemReactionControl from '../public-sharing/OwnerPreviewItemReactionControl.jsx';
 import { useNoteEditing } from '../notes/useNoteEditing.js';
 import ItemTitleEditor from '../items/ItemTitleEditor.jsx';
 import SearchHighlightText from '../search/SearchHighlightText.jsx';
@@ -339,6 +342,8 @@ export default function DocumentCard({ item, ctx }) {
           </Suspense>
           : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
       </div>}
+      {detailView && <LinkLabelChips item={item} className="mila-document-label-chips"
+        style={{ margin: '0 18px 12px' }} searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />}
       {detailView && accentColor && <div className={`mila-document-color-bar${isSelected || isEditing ? ' mila-document-color-target' : ''}`} aria-hidden="true" style={{ backgroundColor: accentColor }} />}
       {syncedNote && (showSyncedBadge
         ? <button type="button" title="Synced note" aria-label="Show synced copies"
@@ -354,7 +359,18 @@ export default function DocumentCard({ item, ctx }) {
         </span>)}
       {isSelected && ctx.onLinkStart && canEdit && <LinkButton onPointerDown={ctx.onLinkStart} item={item} />}
     </div>
-    {detailView && <AttachedComments item={item} ctx={ctx} />}
+    {detailView && (ctx.ownerPreviewReaction ? <OwnerPreviewItemReactionControl
+      key={`owner-preview:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+      item={item} containerId={ctx.columnId || null} actions={ctx.ownerPreviewReaction} />
+      : <ItemReactionControl key={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+        itemId={item.id} containerId={ctx.columnId || null} reactions={item.data?.reactions}
+        actorId={ctx.commentActions?.actorId}
+        canReact={!readOnly && !ctx.isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true}
+        pending={ctx.commentActions?.hasPending === true}
+        scopeKey={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+        showAdd={false}
+        onToggleReaction={emoji => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />)}
+    <AttachedComments item={item} ctx={{ ...ctx, attachedCommentsHidden: !detailView }} />
     </>
   );
 }

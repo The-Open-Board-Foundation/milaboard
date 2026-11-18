@@ -13,6 +13,8 @@ const presentationScope = (key) => {
 
 export function NoteEditingProvider({ children }) {
   const [active, setActive] = useState(null);
+  const [commentRecoveryRegistrations, setCommentRecoveryRegistrations] = useState([]);
+  const [commentRecoverySessions, setCommentRecoverySessions] = useState([]);
   const registrationsRef = useRef(new Map());
   const finishByEditorRef = useRef(new Map());
 
@@ -48,6 +50,7 @@ export function NoteEditingProvider({ children }) {
       editor,
       mode: options.mode || 'note',
       itemPresentationKey: options.itemPresentationKey || null,
+      activeRecoveryScopeKey: options.activeRecoveryScopeKey || null,
       scope: presentationScope(options.itemPresentationKey),
       onSetTitle: options.onSetTitle || null,
       titleVisible: options.titleVisible === true,
@@ -55,15 +58,49 @@ export function NoteEditingProvider({ children }) {
       onSetDueDate: options.onSetDueDate || null
     };
     registrationsRef.current.set(editor, registration);
+    setCommentRecoveryRegistrations(current => {
+      const next = current.filter(entry => entry.editor !== editor);
+      return registration.mode === 'comment' ? [...next, registration] : next;
+    });
     if (options.activate !== false) setActive(registration);
   }, []);
 
   const unregisterEditor = useCallback((editor) => {
-    registrationsRef.current.delete(editor);
+    const removed = registrationsRef.current.delete(editor);
+    if (removed) setCommentRecoveryRegistrations(current => current.filter(entry => entry.editor !== editor));
     setActive((current) => current?.editor === editor ? null : current);
   }, []);
 
+  const isCommentRecoveryScopeComposing = useCallback(scopeKey => {
+    return [...registrationsRef.current.values()].some(registration => (
+      registration.mode === 'comment'
+      && (typeof scopeKey !== 'string' || registration.activeRecoveryScopeKey === scopeKey)
+      && registration.editor?.view?.composing === true
+    ));
+  }, []);
+
+  const registerCommentRecoverySession = useCallback((scopeKey, token, { canWrite = true, boardScope = null, onScopeExitGuard = null } = {}) => {
+    if (!token) return () => {};
+    const registration = { scopeKey: typeof scopeKey === 'string' ? scopeKey : null, token,
+      canWrite: canWrite === true, boardScope: typeof boardScope === 'string' ? boardScope : null,
+      onScopeExitGuard: typeof onScopeExitGuard === 'function' ? onScopeExitGuard : null };
+    setCommentRecoverySessions(current => {
+      const existing = current.find(entry => entry.token === token);
+      if (existing?.scopeKey === registration.scopeKey && existing.canWrite === registration.canWrite
+          && existing.boardScope === registration.boardScope && existing.onScopeExitGuard === registration.onScopeExitGuard) return current;
+      return [...current.filter(entry => entry.token !== token), registration];
+    });
+    return () => setCommentRecoverySessions(current => current.filter(entry => (
+      entry.token !== token || entry.scopeKey !== registration.scopeKey || entry.canWrite !== registration.canWrite
+        || entry.boardScope !== registration.boardScope || entry.onScopeExitGuard !== registration.onScopeExitGuard
+    )));
+  }, []);
+
   const finishActiveEditor = useCallback(async (scope = null) => {
+    const replySessions = commentRecoverySessions.filter(entry => !scope || entry.boardScope === scope);
+    for (const entry of replySessions) {
+      if (entry.onScopeExitGuard && (await entry.onScopeExitGuard()) === false) return false;
+    }
     const alreadyFinishing = [...finishByEditorRef.current.entries()]
       .filter(([, entry]) => !scope || entry.scope === scope);
     const alreadyFinishingEditors = new Set(alreadyFinishing.map(([editor]) => editor));
@@ -79,22 +116,33 @@ export function NoteEditingProvider({ children }) {
       if ((await finishRegisteredEditor(registration)) === false) return false;
     }
     return true;
-  }, [finishRegisteredEditor]);
+  }, [commentRecoverySessions, finishRegisteredEditor]);
 
   const value = useMemo(() => ({
     activeEditor: active?.editor || null,
     activeEditorMode: active?.mode || 'note',
+    commentRecoveryEditorScopeKeys: commentRecoveryRegistrations.map(registration => registration.activeRecoveryScopeKey),
+    commentRecoveryScopeKeys: [
+      ...commentRecoveryRegistrations.map(registration => registration.activeRecoveryScopeKey),
+      ...commentRecoverySessions.map(registration => registration.scopeKey)
+    ],
+    commentRecoverySessionScopes: commentRecoverySessions.map(({ scopeKey, canWrite }) => ({ scopeKey, canWrite })),
+    hasUnscopedCommentEditor: commentRecoveryRegistrations.some(registration => !registration.activeRecoveryScopeKey)
+      || commentRecoverySessions.some(registration => !registration.scopeKey),
     activeEditorActions: {
       onSetTitle: active?.onSetTitle || null,
       titleVisible: active?.titleVisible === true,
       onSetDueDate: active?.onSetDueDate || null,
-      itemPresentationKey: active?.itemPresentationKey || null
+      itemPresentationKey: active?.itemPresentationKey || null,
+      activeRecoveryScopeKey: active?.activeRecoveryScopeKey || null
     },
     finishActiveEditor,
     trackEditorFinish,
     registerEditor,
-    unregisterEditor
-  }), [active, finishActiveEditor, trackEditorFinish, registerEditor, unregisterEditor]);
+    unregisterEditor,
+    registerCommentRecoverySession,
+    isCommentRecoveryScopeComposing
+  }), [active, commentRecoveryRegistrations, commentRecoverySessions, finishActiveEditor, trackEditorFinish, registerEditor, registerCommentRecoverySession, unregisterEditor, isCommentRecoveryScopeComposing]);
 
   return <NoteEditingContext.Provider value={value}>{children}</NoteEditingContext.Provider>;
 }

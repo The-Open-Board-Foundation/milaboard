@@ -104,7 +104,11 @@ const itemBody = (item, format) => {
   }
   if (item.type === 'file') {
     const title = clean(data.title) || clean(data.label) || 'File';
-    return format === 'markdown' ? `File: ${escapeMarkdownText(title)}` : `File: ${title}`;
+    const label = format === 'markdown' ? `File: ${escapeMarkdownText(title)}` : `File: ${title}`;
+    const caption = data.showCaption === true && data.caption
+      ? (format === 'markdown' ? noteToMarkdown({ content: data.caption }) : noteToPlainText({ content: data.caption }))
+      : '';
+    return [label, caption].filter(Boolean).join('\n\n');
   }
   return '';
 };

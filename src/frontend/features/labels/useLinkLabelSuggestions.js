@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { collectLinkLabelIds } from '../../../shared/domain/linkLabels.js';
+import { collectItemLabelIds } from '../../../shared/domain/itemLabels.js';
 import { api } from '../../lib/api.js';
 
 const MAX_RECENT_LABELS = 5;
@@ -100,6 +100,7 @@ export function useLinkLabelSuggestions({
   const [boardCache, setBoardCache] = useState({ scope: '', boards: {} });
   const [requestState, setRequestState] = useState({ scope: '', loading: false, error: false, retry: 0 });
   const [session, setSession] = useState({ scope: '', groups: [], source: 'none' });
+  const sessionWasOpenRef = useRef(false);
 
   useLayoutEffect(() => { scopeRef.current = activeScope; }, [activeScope]);
 
@@ -182,7 +183,7 @@ export function useLinkLabelSuggestions({
       const board = localBoards.get(crumb.id) || cachedBoards[crumb.id];
       if (!board) continue;
       const groupLabels = [];
-      for (const id of collectLinkLabelIds(board.items)) {
+      for (const id of collectItemLabelIds(board.items)) {
         const label = labelsById.get(id);
         if (!label || seen.has(id)) continue;
         seen.add(id);
@@ -201,16 +202,16 @@ export function useLinkLabelSuggestions({
 
   useEffect(() => {
     if (!open) {
-      // This effect keeps the open session's history local to the picker.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSession(previous => previous.scope === activeScope && previous.source === 'none' && !previous.groups.length
-        ? previous : { scope: activeScope, groups: [], source: 'none' });
+      sessionWasOpenRef.current = false;
       return;
     }
+    const startsNewSession = !sessionWasOpenRef.current;
+    sessionWasOpenRef.current = true;
     // These rows depend on async board data and the current catalog. Equal
     // results return the prior state to prevent a render loop while loading.
     setSession(previous => {
-      const prior = previous.scope === activeScope ? previous : { scope: activeScope, groups: [], source: 'none' };
+      const prior = !startsNewSession && previous.scope === activeScope
+        ? previous : { scope: activeScope, groups: [], source: 'none' };
       if (loading || requestError) {
         if (prior.source !== 'none') return prior;
         const initialGroups = latestPathGroups.length ? latestPathGroups : recentGroups;

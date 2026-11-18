@@ -21,8 +21,24 @@ export const getPresentationHiddenItemIds = (items, presentationActive, settings
   return hidden;
 };
 
+const PRESENTATION_FOCUS_SCALE_LIMITS = Object.freeze({
+  note: 2,
+  todo: 2,
+  column: 2,
+  comment: 2,
+  file: 10,
+  link: 10,
+  table: 10
+});
+
+/** Return the native maximum zoom multiplier for a supported focus target. */
+export const getPresentationFocusScaleLimit = itemType =>
+  Object.hasOwn(PRESENTATION_FOCUS_SCALE_LIMITS, itemType)
+    ? PRESENTATION_FOCUS_SCALE_LIMITS[itemType]
+    : null;
+
 export const isPresentationFocusableItem = item => Boolean(item && typeof item === 'object'
-  && ['note', 'todo', 'link', 'file', 'table', 'comment', 'column', 'draw'].includes(item.type));
+  && getPresentationFocusScaleLimit(item.type) !== null);
 
 /**
  * Find the canvas-level item to hide while its focused presentation copy is open.

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU, createColorSwatchCaption, getColorSwatchDisplayValue, getColorSwatchHex, normalizeColorSwatchColor, parseColorSwatchValue } from '../../../shared/domain/colorSwatch.js';
 import { ResizeGrabber } from '../../tools/shared.jsx';
 import NoteContentView from '../notes/NoteContentView.jsx';
+import AttachedComments from '../comments/AttachedComments.jsx';
 import { useColorSwatchPreview } from './ColorSwatchPreviewContext.jsx';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor.jsx'));
@@ -250,6 +251,7 @@ export default function ColorSwatchCard({ item, ctx }) {
       {ctx.isSelected && (
         <span aria-hidden="true" className="color-swatch-card__selection-border" style={{ position: 'absolute', inset: 0, border: '2px solid var(--mila-outline-strong, #2d343b)', pointerEvents: 'none', boxSizing: 'border-box' }} />
       )}
+      <AttachedComments item={item} ctx={ctx} />
       {!readOnly && !ctx.isColumnCard && !ctx.isUnsorted && ctx.onResizeStart && (
         <ResizeGrabber
           cursorClass="cursor-nwse-resize"

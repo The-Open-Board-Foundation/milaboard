@@ -42,6 +42,7 @@ export default function TrashPanel({
 }) {
   const dialogRef = useRef(null);
   const anchorRef = useRef(typeof document === 'undefined' ? null : document.getElementById('sidebar-trash'));
+  const previousFocusRef = useRef(typeof document === 'undefined' ? null : document.activeElement);
   const activeDragRef = useRef(false);
   const dragTokenRef = useRef(null);
   const dragSessionRef = useRef(null);
@@ -78,8 +79,21 @@ export default function TrashPanel({
     activeDragRef.current = false;
   }, []);
 
+  const restoreFocus = useCallback(() => {
+    const anchor = anchorRef.current;
+    const fallback = previousFocusRef.current;
+    const target = anchor instanceof HTMLElement && anchor.isConnected
+      ? anchor
+      : fallback instanceof HTMLElement && fallback.isConnected ? fallback : null;
+    target?.focus({ preventScroll: true });
+  }, []);
+
+  const handleClose = useCallback(() => {
+    onClose?.();
+    restoreFocus();
+  }, [onClose, restoreFocus]);
+
   useEffect(() => {
-    const previousFocus = document.activeElement;
     dragSessionRef.current = createTrashDragSession();
     document.getElementById(`trash-tab-${tab}`)?.focus({ preventScroll: true });
     const closeOnOutsidePointer = (event) => {
@@ -91,7 +105,7 @@ export default function TrashPanel({
       event.preventDefault();
       event.stopPropagation();
       onCloseRef.current?.();
-      anchorRef.current?.focus({ preventScroll: true });
+      restoreFocus();
     };
     const handleDocumentShortcut = (event) => {
       const shortcutState = shortcutStateRef.current;
@@ -124,9 +138,8 @@ export default function TrashPanel({
       clearActiveDrag();
       closeTrashDragSession(dragSessionRef.current);
       dragSessionRef.current = null;
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
-  }, [clearActiveDrag, tab]);
+  }, [clearActiveDrag, restoreFocus, tab]);
 
   const handleTabChange = useCallback((nextTab) => {
     clearActiveDrag();
@@ -224,7 +237,7 @@ export default function TrashPanel({
           <button type="button" onClick={onReload} disabled={trashBusy || purgeLocked} className="inline-flex items-center justify-center rounded p-1.5 hover:bg-[var(--mila-ctx-hover)] disabled:opacity-50" aria-label="Reload trash" title="Reload trash">
             {isLoading ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
           </button>
-          <button type="button" onClick={onClose} className="rounded p-1.5 hover:bg-[var(--mila-ctx-hover)] focus-visible:outline focus-visible:outline-2" aria-label="Close trash" title="Close trash"><X size={15} /></button>
+          <button type="button" onClick={handleClose} className="rounded p-1.5 hover:bg-[var(--mila-ctx-hover)] focus-visible:outline focus-visible:outline-2" aria-label="Close trash" title="Close trash"><X size={15} /></button>
           </div>
         </div>
 

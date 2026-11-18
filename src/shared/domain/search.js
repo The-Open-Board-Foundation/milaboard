@@ -5,10 +5,10 @@ import { getNoteText } from './noteContent.js';
 import { getCommentText } from './commentContent.js';
 import { getTableText } from './tableContent.js';
 import { getLinkCaptionText } from './linkContent.js';
-import { collectLinkLabelIds, isValidLabelId } from './linkLabels.js';
+import { collectItemLabelIds, isValidLabelId } from './itemLabels.js';
 import { getDocumentText } from './documentContent.js';
 
-const SEARCHABLE_TYPES = new Set(['note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document']);
+const SEARCHABLE_TYPES = new Set(['note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw', 'arrow']);
 export const MAX_SEARCH_QUERY_LENGTH = 256;
 export const MAX_SEARCH_QUERY_TERMS = 12;
 export const MAX_SEARCH_SNIPPET_LENGTH = 160;
@@ -37,12 +37,20 @@ export function normalizeSearchQuery(value) {
 }
 
 const documentText = (item, attachments) => {
-  if (item.type === 'column') return getItemSearchText({ ...item, data: { title: itemData(item).title } });
-  if (item.type === 'comment') return getCommentText(itemData(item));
-  if (item.type === 'table') return getTableText(itemData(item));
-  if (item.type === 'document') {
+  if (item.type === 'column') {
     const data = itemData(item);
-    return [asText(data.title), getDocumentText(data)].filter(Boolean).join(' ');
+    return getItemSearchText({ ...item, data: { title: data.title, attachedComments: data.attachedComments } });
+  }
+  if (item.type === 'comment') return getCommentText(itemData(item));
+  if (item.type === 'table' || item.type === 'document') {
+    const data = itemData(item);
+    const content = item.type === 'table'
+      ? getTableText(data)
+      : [asText(data.title), getDocumentText(data), data.showCaption === true ? getNoteText({ content: data.caption }) : ''].filter(Boolean).join(' ');
+    const comments = Array.isArray(data.attachedComments)
+      ? data.attachedComments.filter(thread => thread?.type === 'comment').map(thread => getCommentText(thread.data))
+      : [];
+    return [content, ...comments].filter(Boolean).join(' ');
   }
   return getItemSearchText(item, { attachments });
 };
@@ -62,6 +70,8 @@ const documentLabel = (item, attachments) => {
   if (item.type === 'note') return boundedLabel(getNoteText(data)) || 'Empty note';
   if (item.type === 'comment') return boundedLabel(getCommentText(data)) || 'Comment';
   if (item.type === 'table') return boundedLabel(data.title) || boundedLabel(getTableText(data)) || 'Table';
+  if (item.type === 'draw') return 'Drawing';
+  if (item.type === 'arrow') return boundedLabel(getItemDisplayText(item)) || 'Line';
   return boundedLabel(getItemDisplayText(item)) || 'Untitled item';
 };
 
@@ -79,7 +89,7 @@ export function collectSearchDocuments(items, { attachments } = {}) {
       type: item.type,
       label: documentLabel(item, attachments),
       text: documentText(item, attachments),
-      labelIds: item.type === 'link' ? [...collectLinkLabelIds([item])].filter(isValidLabelId) : []
+      labelIds: [...collectItemLabelIds([item])].filter(isValidLabelId)
     });
   };
 

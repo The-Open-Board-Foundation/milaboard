@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getBoardTitle } from '../../shared/domain/containerContent.js';
 import { db } from '../database/connection.js';
 import { getBoardAccess } from './access.service.js';
+import { listTaskReminderNotifications } from './task-reminder-notifications.js';
 
 const toDisplayName = (user, fallback = 'Member') => {
   const name = [user?.first_name, user?.last_name]
@@ -82,6 +83,192 @@ export function recordBoardChangeNotifications(actorId, boardIds) {
   }
 }
 
+/** Store direct mention alerts only for new, validated mention occurrences. */
+export function recordMentionNotifications(actorId, mutationId, occurrences) {
+  const insert = db.query(`INSERT OR IGNORE INTO mention_notifications(
+      id, recipient_user_id, board_id, actor_user_id, item_id, container_id,
+      context_type, context_id, thread_id, task_id, context_path, mutation_id, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const timestamp = new Date().toISOString();
+  for (const occurrence of occurrences) {
+    const board = db.query(`SELECT id, owner_user_id, kind, container_mode, trashed_at
+      FROM boards_v2 WHERE id = ?`).get(occurrence.boardId);
+    if (!board || board.kind !== 'board' || board.container_mode !== 'board' || board.trashed_at
+        || occurrence.userId === actorId) continue;
+    const recipientAccess = getBoardAccess(occurrence.userId, board.id);
+    if (!recipientAccess || recipientAccess.trashed) continue;
+    insert.run(randomUUID(), occurrence.userId, board.id, actorId, occurrence.itemId,
+      occurrence.containerId, occurrence.contextType, occurrence.contextId,
+      occurrence.threadId, occurrence.taskId || null, occurrence.pathKey, mutationId, timestamp);
+  }
+}
+
+/** Store one direct alert for each newly added assignee in a committed mutation. */
+export function recordTaskAssignmentNotifications(actorId, mutationId, changes) {
+  const insert = db.query(`INSERT OR IGNORE INTO task_assignment_notifications(
+      id, recipient_user_id, board_id, item_id, task_id, actor_user_id, mutation_id, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  const timestamp = new Date().toISOString();
+  for (const change of changes) {
+    const board = db.query(`SELECT id, owner_user_id, kind, container_mode, trashed_at
+      FROM boards_v2 WHERE id = ?`).get(change.boardId);
+    if (!board || board.kind !== 'board' || board.container_mode !== 'board' || board.trashed_at) continue;
+    for (const recipientId of change.assigneeIds) {
+      if (!recipientId || recipientId === actorId) continue;
+      const access = getBoardAccess(recipientId, board.id);
+      if (!access || access.ownerId !== board.owner_user_id || access.trashed) continue;
+      insert.run(randomUUID(), recipientId, board.id, change.itemId, change.taskId,
+        actorId, mutationId, timestamp);
+    }
+  }
+}
+
+/** Retarget surviving assignment alerts when their task moves between boards. Caller owns the transaction. */
+export function retargetTaskAssignmentNotifications(moves) {
+  const find = db.query(`SELECT id, recipient_user_id AS recipientId, mutation_id AS mutationId,
+      updated_at AS updatedAt, read_at AS readAt
+    FROM task_assignment_notifications
+    WHERE board_id = ? AND item_id = ? AND task_id = ?
+    ORDER BY updated_at, id`);
+  const findTarget = db.query(`SELECT id, updated_at AS updatedAt, read_at AS readAt
+    FROM task_assignment_notifications
+    WHERE recipient_user_id = ? AND mutation_id = ? AND board_id = ? AND item_id = ? AND task_id = ?`);
+  const move = db.query(`UPDATE task_assignment_notifications SET board_id = ? WHERE id = ?`);
+  const merge = db.query(`UPDATE task_assignment_notifications
+    SET updated_at = MIN(updated_at, ?),
+        read_at = CASE WHEN read_at IS NULL OR ? IS NULL THEN NULL ELSE MIN(read_at, ?) END
+    WHERE id = ?`);
+  const remove = db.query('DELETE FROM task_assignment_notifications WHERE id = ?');
+  const removeForTask = db.query(`DELETE FROM task_assignment_notifications
+    WHERE board_id = ? AND item_id = ? AND task_id = ?`);
+
+  for (const entry of moves) {
+    if (!entry || entry.fromBoardId === entry.toBoardId) continue;
+    const destination = db.query(`SELECT kind, container_mode AS containerMode, trashed_at AS trashedAt
+      FROM boards_v2 WHERE id = ?`).get(entry.toBoardId);
+    if (!destination || !['board', 'home'].includes(destination.kind) || destination.containerMode !== 'board') {
+      removeForTask.run(entry.fromBoardId, entry.itemId, entry.taskId);
+      continue;
+    }
+    for (const row of find.all(entry.fromBoardId, entry.itemId, entry.taskId)) {
+      const target = findTarget.get(row.recipientId, row.mutationId, entry.toBoardId, entry.itemId, entry.taskId);
+      if (target) {
+        merge.run(row.updatedAt, row.readAt, row.readAt, target.id);
+        remove.run(row.id);
+      } else {
+        move.run(entry.toBoardId, row.id);
+      }
+    }
+  }
+}
+
+/** Retarget surviving mention alerts when their host item changes boards. Caller owns the transaction. */
+export function retargetMentionNotifications(moves) {
+  const find = db.query(`SELECT id, recipient_user_id AS recipientId, mutation_id AS mutationId,
+      context_path AS contextPath, updated_at AS updatedAt, read_at AS readAt
+    FROM mention_notifications
+    WHERE board_id = ? AND item_id = ? AND recipient_user_id = ?
+      AND context_type = ? AND context_id = ? AND thread_id IS ? AND task_id IS ?
+    ORDER BY updated_at, id`);
+  const findTarget = db.query(`SELECT id, context_type AS contextType, context_id AS contextId,
+      thread_id AS threadId, task_id AS taskId, updated_at AS updatedAt, read_at AS readAt
+    FROM mention_notifications
+    WHERE recipient_user_id = ? AND mutation_id = ? AND board_id = ? AND item_id = ? AND context_path = ?`);
+  const move = db.query(`UPDATE mention_notifications SET board_id = ?, container_id = ? WHERE id = ?`);
+  const merge = db.query(`UPDATE mention_notifications
+    SET container_id = ?, updated_at = MIN(updated_at, ?),
+        read_at = CASE WHEN read_at IS NULL OR ? IS NULL THEN NULL ELSE MIN(read_at, ?) END
+    WHERE id = ?`);
+  const remove = db.query('DELETE FROM mention_notifications WHERE id = ?');
+
+  for (const entry of moves) {
+    if (!entry || entry.fromBoardId === entry.toBoardId) continue;
+    const destination = db.query(`SELECT kind, container_mode AS containerMode, trashed_at AS trashedAt
+      FROM boards_v2 WHERE id = ?`).get(entry.toBoardId);
+    if (!destination || !['board', 'home'].includes(destination.kind)
+        || destination.containerMode !== 'board' || destination.trashedAt) continue;
+    const rows = find.all(entry.fromBoardId, entry.itemId, entry.userId, entry.contextType,
+      entry.contextId, entry.threadId || null, entry.taskId || null);
+    const access = getBoardAccess(entry.userId, entry.toBoardId);
+    if (!access || access.trashed) continue;
+    for (const row of rows) {
+      const target = findTarget.get(row.recipientId, row.mutationId, entry.toBoardId, entry.itemId, row.contextPath);
+      if (target) {
+        if (target.contextType !== entry.contextType || target.contextId !== entry.contextId
+            || target.threadId !== (entry.threadId || null) || target.taskId !== (entry.taskId || null)) continue;
+        merge.run(entry.containerId, row.updatedAt < target.updatedAt ? row.updatedAt : target.updatedAt,
+          row.readAt, row.readAt, target.id);
+        remove.run(row.id);
+      } else {
+        move.run(entry.toBoardId, entry.containerId, row.id);
+      }
+    }
+  }
+}
+
+/** Retarget existing comment mention alerts when an attached thread changes host or task. */
+export function retargetAttachedCommentMentionNotifications(moves) {
+  const find = db.query(`SELECT id, recipient_user_id AS recipientId, mutation_id AS mutationId,
+      context_path AS contextPath, updated_at AS updatedAt, read_at AS readAt
+    FROM mention_notifications
+    WHERE board_id = ? AND item_id = ?
+      AND context_type = 'comment' AND context_id = ? AND thread_id = ? AND task_id IS ?
+    ORDER BY updated_at, id`);
+  const findTarget = db.query(`SELECT id, context_type AS contextType, context_id AS contextId,
+      thread_id AS threadId, task_id AS taskId, updated_at AS updatedAt, read_at AS readAt
+    FROM mention_notifications
+    WHERE recipient_user_id = ? AND mutation_id = ? AND board_id = ? AND item_id = ? AND context_path = ?`);
+  const move = db.query(`UPDATE mention_notifications
+    SET board_id = ?, item_id = ?, container_id = ?, task_id = ? WHERE id = ?`);
+  const merge = db.query(`UPDATE mention_notifications
+    SET container_id = ?, updated_at = MIN(updated_at, ?),
+        read_at = CASE WHEN read_at IS NULL OR ? IS NULL THEN NULL ELSE MIN(read_at, ?) END
+    WHERE id = ?`);
+  const remove = db.query('DELETE FROM mention_notifications WHERE id = ?');
+
+  for (const entry of moves) {
+    const rows = find.all(entry.fromBoardId, entry.fromItemId,
+      entry.contextId, entry.threadId, entry.fromTaskId);
+    if (!rows.length) continue;
+    if (entry.deleted) {
+      for (const row of rows) remove.run(row.id);
+      continue;
+    }
+    const destination = db.query(`SELECT kind, container_mode AS containerMode, trashed_at AS trashedAt
+      FROM boards_v2 WHERE id = ?`).get(entry.toBoardId);
+    if (!destination || !['board', 'home'].includes(destination.kind)
+        || destination.containerMode !== 'board' || destination.trashedAt) {
+      for (const row of rows) remove.run(row.id);
+      continue;
+    }
+    for (const row of rows) {
+      const access = getBoardAccess(row.recipientId, entry.toBoardId);
+      if (!access || access.trashed) {
+        remove.run(row.id);
+        continue;
+      }
+      const target = findTarget.get(row.recipientId, row.mutationId, entry.toBoardId,
+        entry.toItemId, row.contextPath);
+      if (target) {
+        if (target.id === row.id) {
+          move.run(entry.toBoardId, entry.toItemId, entry.toContainerId, entry.toTaskId, row.id);
+          continue;
+        }
+        if (target.contextType !== 'comment' || target.contextId !== entry.contextId
+            || target.threadId !== entry.threadId || target.taskId !== entry.toTaskId) {
+          remove.run(row.id);
+          continue;
+        }
+        merge.run(entry.toContainerId, row.updatedAt < target.updatedAt ? row.updatedAt : target.updatedAt,
+          row.readAt, row.readAt, target.id);
+        remove.run(row.id);
+      } else {
+        move.run(entry.toBoardId, entry.toItemId, entry.toContainerId, entry.toTaskId, row.id);
+      }
+    }
+  }
+}
+
 function visibleNotificationRows(userId) {
   const rows = db.query(`SELECT notification.id, notification.version, notification.seen_version,
       notification.board_id AS boardId, notification.actor_user_id AS actorId,
@@ -120,15 +307,208 @@ function visibleNotificationRows(userId) {
 
 export function listBoardNotifications(userId, offset = 0) {
   return db.transaction(() => {
-    const { visible, unreadCount } = visibleNotificationRows(userId);
-    const page = visible.slice(offset, offset + 100);
+    const { visible } = visibleNotificationRows(userId);
+    const mentions = listMentionNotificationRows(userId);
+    const assignments = listTaskAssignmentNotificationRows(userId);
+    const all = [...visible, ...listTaskReminderNotifications(userId), ...mentions, ...assignments]
+      .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt)
+        || notificationIdentity(right).localeCompare(notificationIdentity(left)));
+    const page = all.slice(offset, offset + 100);
+    return {
+      items: page,
+      unreadCount: all.reduce((count, item) => count + (item.unread ? 1 : 0), 0),
+      hasMore: offset + page.length < all.length,
+      nextOffset: offset + page.length < all.length ? offset + page.length : null
+    };
+  })();
+}
+
+const NOTIFICATION_PAGE_SIZE = 100;
+const NOTIFICATION_SNAPSHOT_TTL_MS = 2 * 60 * 1000;
+const NOTIFICATION_SNAPSHOT_LIMIT = 32;
+const NOTIFICATION_SNAPSHOT_USER_LIMIT = 4;
+const NOTIFICATION_SNAPSHOT_ITEM_LIMIT = 10_000;
+const NOTIFICATION_REVALIDATE_ITEM_LIMIT = 1_000;
+const NOTIFICATION_CURSOR_LIMIT = NOTIFICATION_SNAPSHOT_LIMIT * NOTIFICATION_SNAPSHOT_ITEM_LIMIT / NOTIFICATION_PAGE_SIZE;
+// These snapshots are process-local. A server restart invalidates every cursor.
+/** @type {Map<string, { id: string, userId: string, expiresAt: number, identities: string[] }>} */
+const notificationSnapshots = new Map();
+const notificationCursors = new Map();
+
+function notificationIdentity(item) {
+  return `${item.type || 'board-change'}:${item.id}`;
+}
+
+function currentNotificationRows(userId) {
+  const visible = visibleNotificationRows(userId).visible;
+  const mentions = listMentionNotificationRows(userId);
+  const assignments = listTaskAssignmentNotificationRows(userId);
+  return [...visible, ...listTaskReminderNotifications(userId), ...mentions, ...assignments]
+    .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt)
+      || notificationIdentity(right).localeCompare(notificationIdentity(left)));
+}
+
+/** Return current accessible rows for a bounded set of loaded notification identities. */
+export function revalidateBoardNotifications(userId, requestedItems) {
+  if (requestedItems.length > NOTIFICATION_REVALIDATE_ITEM_LIMIT) {
+    return { error: 'Too many notifications to refresh at once.', status: 400 };
+  }
+  return db.transaction(() => {
+    const current = currentNotificationRows(userId);
+    const byIdentity = new Map(current.map(item => [notificationIdentity(item), item]));
+    const loadedKeys = new Set(requestedItems.map(item => `${item.type}:${item.id}`));
+    return {
+      items: requestedItems.map(item => byIdentity.get(`${item.type}:${item.id}`)).filter(Boolean),
+      unreadCount: current.reduce((count, item) => count + (item.unread ? 1 : 0), 0),
+      firstPageKeys: current.slice(0, NOTIFICATION_PAGE_SIZE).map(notificationIdentity),
+      newCount: current.slice(0, NOTIFICATION_PAGE_SIZE)
+        .filter(item => !loadedKeys.has(notificationIdentity(item))).length
+    };
+  })();
+}
+
+function pruneNotificationSnapshots(now = Date.now()) {
+  for (const [id, snapshot] of notificationSnapshots) {
+    if (snapshot.expiresAt <= now) notificationSnapshots.delete(id);
+  }
+  for (const [token, cursor] of notificationCursors) {
+    if (!notificationSnapshots.has(cursor.snapshotId)) notificationCursors.delete(token);
+  }
+  while (notificationSnapshots.size > NOTIFICATION_SNAPSHOT_LIMIT) {
+    const oldestId = notificationSnapshots.keys().next().value;
+    notificationSnapshots.delete(oldestId);
+  }
+  for (const [token, cursor] of notificationCursors) {
+    if (!notificationSnapshots.has(cursor.snapshotId)) notificationCursors.delete(token);
+  }
+}
+
+function makeRoomForNotificationSnapshot(userId) {
+  const userSnapshots = [...notificationSnapshots.entries()]
+    .filter(([, snapshot]) => snapshot.userId === userId);
+  while (userSnapshots.length >= NOTIFICATION_SNAPSHOT_USER_LIMIT) {
+    const [oldestId] = userSnapshots.shift();
+    notificationSnapshots.delete(oldestId);
+  }
+}
+
+function makeNotificationCursor(snapshotId, offset) {
+  const token = randomUUID();
+  notificationCursors.set(token, { snapshotId, offset });
+  while (notificationCursors.size > NOTIFICATION_CURSOR_LIMIT) {
+    notificationCursors.delete(notificationCursors.keys().next().value);
+  }
+  return token;
+}
+
+/** Cursor pages keep a bounded ordering snapshot while resolving current rows on every request. */
+export function listBoardNotificationsPage(userId, cursor = null) {
+  return db.transaction(() => {
+    const now = Date.now();
+    pruneNotificationSnapshots(now);
+    let snapshot;
+    let offset = 0;
+    if (cursor) {
+      const cursorData = notificationCursors.get(cursor);
+      snapshot = cursorData && notificationSnapshots.get(cursorData.snapshotId);
+      if (!snapshot || snapshot.userId !== userId || snapshot.expiresAt <= now) {
+        return { error: 'Notification cursor is invalid or expired.', status: 410 };
+      }
+      offset = cursorData.offset;
+    }
+
+    // Legacy offset pages and cursor pages both scan current history. The cursor
+    // bounds retained snapshot memory, not database work per request.
+    const current = currentNotificationRows(userId);
+    const unreadCount = current.reduce((count, item) => count + (item.unread ? 1 : 0), 0);
+    if (!cursor) {
+      if (current.length > NOTIFICATION_SNAPSHOT_ITEM_LIMIT) {
+        const items = current.slice(0, NOTIFICATION_PAGE_SIZE);
+        const hasMore = items.length < current.length;
+        return {
+          items,
+          unreadCount,
+          hasMore,
+          nextOffset: hasMore ? items.length : null,
+          paginationMode: 'offset',
+          paginationWarning: 'This large inbox uses offset pages up to 1,000,000. New or updated alerts can shift later pages, and alerts beyond offset 1,000,000 cannot be reached.'
+        };
+      }
+      makeRoomForNotificationSnapshot(userId);
+      const id = randomUUID();
+      snapshot = {
+        id,
+        userId,
+        expiresAt: now + NOTIFICATION_SNAPSHOT_TTL_MS,
+        identities: current.map(notificationIdentity)
+      };
+      notificationSnapshots.set(id, snapshot);
+      pruneNotificationSnapshots(now);
+    }
+    const byIdentity = new Map(current.map(item => [notificationIdentity(item), item]));
+    const page = [];
+    let index = offset;
+    while (index < snapshot.identities.length && page.length < NOTIFICATION_PAGE_SIZE) {
+      const item = byIdentity.get(snapshot.identities[index++]);
+      if (item) page.push(item);
+    }
+    const hasMore = index < snapshot.identities.length;
     return {
       items: page,
       unreadCount,
-      hasMore: offset + page.length < visible.length,
-      nextOffset: offset + page.length < visible.length ? offset + page.length : null
+      hasMore,
+      nextCursor: hasMore ? makeNotificationCursor(snapshot.id, index) : null
     };
   })();
+}
+
+function listTaskAssignmentNotificationRows(userId) {
+  const rows = db.query(`SELECT notification.id, notification.board_id AS boardId,
+      notification.item_id AS itemId, notification.task_id AS taskId,
+      notification.actor_user_id AS actorId, notification.updated_at AS updatedAt,
+      notification.read_at AS readAt, board.title AS boardTitle,
+      board.kind, board.container_mode AS containerMode, board.trashed_at AS trashedAt,
+      actor.first_name AS actorFirstName, actor.last_name AS actorLastName
+    FROM task_assignment_notifications notification
+    JOIN boards_v2 board ON board.id = notification.board_id
+    LEFT JOIN users actor ON actor.id = notification.actor_user_id
+    WHERE notification.recipient_user_id = ?
+    ORDER BY notification.updated_at DESC, notification.id DESC`).all(userId);
+  return rows.filter(row => row.kind === 'board' && row.containerMode === 'board' && !row.trashedAt
+    && getBoardAccess(userId, row.boardId) && !getBoardAccess(userId, row.boardId).trashed)
+    .map(row => ({
+      id: row.id, version: 1, type: 'task-assignment', boardId: row.boardId,
+      itemId: row.itemId, taskId: row.taskId,
+      actor: { userId: row.actorId || '', displayName: toDisplayName({ first_name: row.actorFirstName, last_name: row.actorLastName }) },
+      boardTitle: getBoardTitle(row.boardTitle), shared: getBoardAccess(userId, row.boardId).role !== 'owner',
+      updatedAt: row.updatedAt, unread: row.readAt === null
+    }));
+}
+
+function listMentionNotificationRows(userId) {
+  const rows = db.query(`SELECT notification.id, notification.board_id AS boardId,
+      notification.item_id AS itemId, notification.container_id AS containerId,
+      notification.context_type AS contextType, notification.context_id AS contextId,
+      notification.thread_id AS threadId, notification.task_id AS taskId,
+      notification.actor_user_id AS actorId, notification.updated_at AS updatedAt,
+      notification.read_at AS readAt, board.title AS boardTitle,
+      board.kind, board.container_mode AS containerMode, board.trashed_at AS trashedAt,
+      actor.first_name AS actorFirstName, actor.last_name AS actorLastName
+    FROM mention_notifications notification
+    JOIN boards_v2 board ON board.id = notification.board_id
+    LEFT JOIN users actor ON actor.id = notification.actor_user_id
+    WHERE notification.recipient_user_id = ?
+    ORDER BY notification.updated_at DESC, notification.id DESC`).all(userId);
+  return rows.filter(row => ['board', 'home'].includes(row.kind) && row.containerMode === 'board' && !row.trashedAt
+    && getBoardAccess(userId, row.boardId) && !getBoardAccess(userId, row.boardId).trashed)
+    .map(row => ({
+      id: row.id, version: 1, type: 'mention', boardId: row.boardId, itemId: row.itemId,
+      containerId: row.containerId, contextType: row.contextType, contextId: row.contextId,
+      threadId: row.threadId, ...(row.taskId ? { taskId: row.taskId } : {}),
+      actor: { userId: row.actorId || '', displayName: toDisplayName({ first_name: row.actorFirstName, last_name: row.actorLastName }) },
+      boardTitle: getBoardTitle(row.boardTitle), shared: getBoardAccess(userId, row.boardId).role !== 'owner',
+      updatedAt: row.updatedAt, unread: row.readAt === null
+    }));
 }
 
 export function markBoardNotificationsRead(userId, items) {
@@ -136,7 +516,20 @@ export function markBoardNotificationsRead(userId, items) {
     const update = db.query(`UPDATE user_board_notifications
       SET seen_version = MAX(seen_version, ?)
       WHERE id = ? AND recipient_user_id = ? AND version >= ?`);
-    for (const item of items) update.run(item.version, item.id, userId, item.version);
+    const updateTaskReminder = db.query(`UPDATE task_reminder_notifications
+      SET read_at = COALESCE(read_at, ?), updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND recipient_user_id = ? AND state = 'delivered'`);
+    const updateMention = db.query(`UPDATE mention_notifications SET read_at = COALESCE(read_at, ?)
+      WHERE id = ? AND recipient_user_id = ?`);
+    const updateTaskAssignment = db.query(`UPDATE task_assignment_notifications SET read_at = COALESCE(read_at, ?)
+      WHERE id = ? AND recipient_user_id = ?`);
+    const now = new Date().toISOString();
+    for (const item of items) {
+      if (item.type === 'task-reminder') updateTaskReminder.run(now, item.id, userId);
+      else if (item.type === 'mention') updateMention.run(now, item.id, userId);
+      else if (item.type === 'task-assignment') updateTaskAssignment.run(now, item.id, userId);
+      else update.run(item.version, item.id, userId, item.version);
+    }
     return { ok: true };
   }).immediate();
 }

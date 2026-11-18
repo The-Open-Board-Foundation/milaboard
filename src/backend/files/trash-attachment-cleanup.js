@@ -16,7 +16,7 @@ const isSavedDocument = value => isObject(value) || Array.isArray(value);
 // History stores board-item arrays and also embeds trash snapshots as JSON
 // strings. Scan both shapes. If a saved JSON document is malformed, callers
 // must retain every candidate because its references cannot be known safely.
-const collectSavedAttachmentIds = (value, candidates) => {
+const collectSavedAttachmentIds = (value, candidates = null) => {
   const ids = new Set();
   const seen = new Set();
   let malformed = false;
@@ -25,13 +25,13 @@ const collectSavedAttachmentIds = (value, candidates) => {
     seen.add(current);
     if (Array.isArray(current)) {
       for (const reference of collectAttachmentReferences(current)) {
-        if (candidates.has(reference.attachmentId)) ids.add(reference.attachmentId);
+        if (!candidates || candidates.has(reference.attachmentId)) ids.add(reference.attachmentId);
       }
       for (const entry of current) visit(entry);
       return;
     }
     if (current.type === 'file' && typeof current.data?.attachmentId === 'string') {
-      if (candidates.has(current.data.attachmentId)) ids.add(current.data.attachmentId);
+      if (!candidates || candidates.has(current.data.attachmentId)) ids.add(current.data.attachmentId);
     }
     for (const [key, child] of Object.entries(current)) {
       if (key.endsWith('_json') && typeof child === 'string') {
@@ -50,10 +50,19 @@ const collectSavedAttachmentIds = (value, candidates) => {
   return { ids, malformed };
 };
 
+// Read file IDs from a history JSON document before its row is expired. If
+// parsing fails, callers must skip cleanup for the owning account because the
+// document may contain references that cannot be identified safely.
+export const collectAttachmentIdsFromSavedJson = raw => {
+  const parsed = parseJson(raw);
+  if (!parsed.ok || !isSavedDocument(parsed.value)) return { ids: new Set(), malformed: true };
+  return collectSavedAttachmentIds(parsed.value);
+};
+
 /**
  * Queue and remove claimed attachment metadata that no live or recoverable
- * owner data can reference. The caller must run this inside its purge
- * transaction after removing the purged tombstones, history, and live rows.
+ * owner data can reference. The caller must run this inside an immediate
+ * transaction after removing the tombstones or history in the cleanup scope.
  * Physical blob removal is asynchronous and handled by file-storage.js.
  *
  * @param {import('bun:sqlite').Database} db

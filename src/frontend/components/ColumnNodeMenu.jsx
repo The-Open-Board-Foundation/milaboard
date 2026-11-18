@@ -3,16 +3,18 @@ import {
   ClipboardActionRows,
   FlatLayerActionRows,
   ItemMetadataFooter,
+  Kbd,
   LockActionRow,
   RenameActionRow
 } from './ContextMenuActionRows.jsx';
 
 export default function ColumnNodeMenu({
   item, onCut, onCopy, onDuplicate, onDelete, onRename, onConvertColumn, onToggleLock,
-  onSendToFront, onSendToBack, selectionHasUnsorted, canPasteStyles, onPasteStyles
+  onSendToFront, onSendToBack, selectionHasUnsorted, canPaste, onPaste, canPasteStyles, onPasteStyles
 }) {
   return (
     <div className="w-full">
+      {canPaste && <ContextMenuRow onClick={onPaste}><span>Paste</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>V</Kbd></span></ContextMenuRow>}
       <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
       <ContextMenuDivider margin={4} />

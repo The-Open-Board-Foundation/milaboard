@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { api } from '../lib/api.js';
 import { compactHistory, parseRecoveryEnvelope, pruneHistoryForFloors, RECOVERY_VERSION } from '../features/boards/recovery.js';
+import { deleteRecoveryArchive, listRecoveryArchives, writeRecoveryArchive } from '../features/boards/recoveryArchive.js';
 import { createOperationTransport } from '../features/boards/operationTransport.js';
 import { BOARD_OPERATION_PROTOCOL_MISMATCH, BOARD_OPERATION_PROTOCOL_VERSION } from '../../shared/config/boardProtocol.js';
 import {
@@ -12,6 +13,9 @@ import { isValidMutationUndoGroup } from '../../shared/domain/undoGroup.js';
 import { hasValidItemSection, itemSection } from '../../shared/domain/itemSections.js';
 import { isItemTranslateOperation, translateItemPosition } from '../../shared/domain/itemTranslation.js';
 import { isCommentOperationType } from '../../shared/domain/commentOperations.js';
+import { isItemReactionOperationType } from '../../shared/domain/itemReactions.js';
+import { isTablePasteOperationType } from '../../shared/domain/tablePaste.js';
+import { isTaskAssignmentOperationType, isTaskCutOperationType, validateTaskCutPasteOperation } from '../../shared/domain/taskAssignments.js';
 import {
   applyAuthoritativeCommentCreators,
   applyAuthoritativeCommentMessages,
@@ -23,11 +27,21 @@ import {
   sameCommentCloneSource
 } from '../features/comments/commentCloneIntents.js';
 import {
-  collectLabeledLinkIds, findLink, isValidLabelCloneSource, pruneLabelCloneSources, sameLabelCloneSource
+  collectLabelCloneTargetIds, findLabeledItem, findLabeledItemPlacement,
+  isValidLabelCloneSourceForDestination, pruneLabelCloneSources, sameLabelCloneSource
 } from '../features/labels/labelCloneIntents.js';
 import { validateCommentCloneOperation } from '../../shared/domain/commentClone.js';
 import { validateLabelCloneOperation } from '../../shared/domain/labelClone.js';
+import { isLabelableItemType } from '../../shared/domain/itemLabels.js';
+import { collectMentionCloneIds, isValidMentionCloneSource, pruneMentionCloneSources, sameMentionCloneSource } from '../features/boards/mentionCloneIntents.js';
+import { validateMentionCloneOperation } from '../../shared/domain/mentionClone.js';
 import { validateTrashRestoreOperation } from '../../shared/domain/trashRestore.js';
+import { collectTodoTaskIds, isValidTaskAssignmentCloneSource, pruneTaskAssignmentCloneSources, sameTaskAssignmentCloneSource } from '../features/boards/taskAssignmentCloneIntents.js';
+import { validateTaskAssignmentCloneOperation } from '../../shared/domain/taskAssignments.js';
+import { isSafeCrossOwnerTodoCopyItem, matchesCrossOwnerTodoCopySnapshot, validateTodoSharedCloneOperation } from '../../shared/domain/todoSharedClone.js';
+import { isValidTodoSharedCloneSource, pruneTodoSharedCloneSources, sameTodoSharedCloneSource } from '../features/boards/todoSharedCloneIntents.js';
+import { normalizeTodoDepths } from '../../shared/domain/todoContent.js';
+import { restoreCancelledInteraction } from '../features/canvas/interactions/boardState.js';
 
 import { COLUMN_CONVERSION_OPERATION } from '../../shared/domain/columnConversion.js';
 const NOTE_CONVERSION_OPERATION = 'note.convertType';
@@ -38,6 +52,7 @@ import {
   mergeProjectedBoardReferenceMetadata
 } from '../features/boards/boardReferenceMetadata.js';
 import { prepareServerItemCommand } from '../features/boards/serverItemCommands.js';
+import { commentReplyDraftScopeKey, enumerateCommentReplyDraftScopes } from '../features/comments/commentReplyDraftScopes.js';
 
 const clone = (value) => structuredClone(value);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -45,6 +60,15 @@ const content = ({ id, type, x, y, data, section }) => ({ id, type, x, y, sectio
 const sameItems = (a, b) => equal(a.map(content), b.map(content));
 const revision = (item) => item.revision;
 const cloneSourceKey = source => `${source.namespace}\u0000${source.boardId}\u0000${source.ownerUserId}`;
+const startupHistoryResetActors = new Set();
+const requiresDurableOperationStorage = operation => isCommentOperationType(operation?.type)
+  || isItemReactionOperationType(operation?.type)
+  || isTaskAssignmentOperationType(operation?.type)
+  || isTaskCutOperationType(operation?.type)
+  || [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'note.sync', 'labels.createAndAssign',
+    'board.background', 'board.template', 'board.applyTemplate', 'table.paste', 'boards.clone',
+    'comments.clone', 'labels.clone', 'mentions.clone', 'tasks.cloneAssignments',
+    'tasks.pasteCutAssignments'].includes(operation?.type);
 
 // Apply only the fields changed after a request was sent. Server fields that
 // the user did not change remain intact. Arrays (including cards) are atomic.
@@ -156,6 +180,33 @@ function notePlacements(items, containerId = null, parentRevision = null, result
   return result;
 }
 
+function applySyncPromptCancellations(items, cancelledAt) {
+  if (!Array.isArray(items) || !(cancelledAt instanceof Map) || cancelledAt.size === 0) return items;
+  let changed = false;
+  const update = item => {
+    if (!item || typeof item !== 'object') return item;
+    let data = item.data;
+    const cancellation = NOTE_TYPES.has(item.type) ? cancelledAt.get(item.id) : null;
+    const marker = item.data?.syncDuplicatePrompt;
+    if (cancellation && marker?.sourceBoardId === cancellation.sourceBoardId
+        && marker.sourceItemId === cancellation.sourceItemId) {
+      data = { ...item.data };
+      delete data.syncDuplicatePrompt;
+      if (equal(item.data.modifiedAt, cancellation.expectedModifiedAt)
+          && Number.isFinite(cancellation.modifiedAt)) data.modifiedAt = cancellation.modifiedAt;
+    }
+    if (item.type === 'column' && Array.isArray(data?.cards)) {
+      const cards = data.cards.map(update);
+      if (cards.some((card, index) => card !== data.cards[index])) data = { ...data, cards };
+    }
+    if (data === item.data) return item;
+    changed = true;
+    return { ...item, data };
+  };
+  const next = items.map(update);
+  return changed ? next : items;
+}
+
 function collectSyncedNoteChanges(changed) {
   const groups = new Map();
   for (const [boardId, board] of changed) {
@@ -249,6 +300,27 @@ function findNotePlacement(items, itemId) {
   return null;
 }
 
+function findTodoPlacement(items, itemId) {
+  for (const item of items || []) {
+    if (item?.type === 'todo' && item.id === itemId) return { item, containerId: null };
+    if (item?.type !== 'column') continue;
+    const card = (item.data?.cards || []).find(candidate => candidate?.type === 'todo' && candidate.id === itemId);
+    if (card) return { item: card, containerId: item.id };
+  }
+  return null;
+}
+
+function findClonePlacement(items, itemId) {
+  for (let index = 0; index < (items || []).length; index += 1) {
+    const item = items[index];
+    if (item?.id === itemId) return { item, containerId: null, position: index };
+    if (item?.type !== 'column') continue;
+    const cardIndex = (item.data?.cards || []).findIndex(card => card?.id === itemId);
+    if (cardIndex >= 0) return { item: item.data.cards[cardIndex], containerId: item.id, position: cardIndex };
+  }
+  return null;
+}
+
 function pruneSyncedNoteCopies(value, desired, baseline) {
   const next = Object.create(null);
   for (const [itemId, intent] of Object.entries(value || {})) {
@@ -280,24 +352,50 @@ function compactMoves(operations, boards) {
 
 function createCoordinator(actor, onUnauthorized) {
   const storageKey = `milaboard.operations.v${RECOVERY_VERSION}:${actor}`;
+  const recoveryRuntimeId = globalThis.crypto?.randomUUID?.()
+    || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const legacyStorageKeys = actor ? [
+    { version: 2, key: `milaboard.operations.v2:${actor}` },
+    { version: 3, key: `milaboard.operations.v3:${actor}` }
+  ] : [];
+  const legacyRecoveryRecords = [];
+  let legacyStorageReadError = '';
+  try {
+    for (const entry of legacyStorageKeys) {
+      const raw = sessionStorage.getItem(entry.key);
+      if (raw !== null) legacyRecoveryRecords.push({ ...entry, raw });
+    }
+  } catch { legacyStorageReadError = 'Browser storage is unavailable. Legacy recovery data cannot be checked safely.'; }
   let rawSaved = null;
   let storageReadError = '';
   try { rawSaved = actor ? sessionStorage.getItem(storageKey) : null; }
   catch { storageReadError = 'Browser storage is unavailable. Unsaved changes cannot be kept for recovery.'; }
-  const parsedSaved = storageReadError
-    ? { envelope: null, error: storageReadError }
+  const parsedSaved = storageReadError || legacyStorageReadError
+    ? { envelope: null, error: storageReadError || legacyStorageReadError }
     : parseRecoveryEnvelope(rawSaved);
   const saved = parsedSaved.envelope;
   const invalidRecoveryRaw = parsedSaved.error ? rawSaved : null;
-  let recoveryInvalid = Boolean(parsedSaved.error && rawSaved !== null);
-  const storageReadable = !storageReadError;
+  let recoveryInvalid = Boolean(parsedSaved.error && rawSaved !== null) || legacyRecoveryRecords.length > 0;
+  const storageReadable = !storageReadError && !legacyStorageReadError;
   let storageWriteWarning = '';
+  let recoveryArchiveError = '';
+  let recoveryArchiveRevision = 0;
+  let recoveryArchiveGeneration = 0;
+  let recoveryArchiveMayExist = false;
+  let recoveryArchiveRecord = null;
+  /** @type {Promise<unknown>} */
+  let recoveryArchiveQueue = Promise.resolve();
+  /** @type {Promise<unknown>} */
+  let recoveryArchiveWrite = Promise.resolve();
   let protocolBlocked = Boolean(saved?.protocolBlocked);
   const operationTransport = createOperationTransport();
   const boards = new Map(saved?.boards || []);
   for (const board of boards.values()) {
     board.commentCloneSources ||= Object.create(null);
     board.labelCloneSources ||= Object.create(null);
+    board.mentionCloneSources ||= Object.create(null);
+    board.taskAssignmentCloneSources ||= Object.create(null);
+    board.todoSharedCloneSources ||= Object.create(null);
     board.syncedNoteCopies ||= Object.create(null);
   }
   const dirtyBoardIds = new Set();
@@ -313,6 +411,8 @@ function createCoordinator(actor, onUnauthorized) {
   let quickNotesVersion = 0;
   let labelCatalogVersion = 0;
   let historyBusy = false;
+  let historyDraftGuard = null;
+  let historyBlockMessage = '';
   let historyActionBusy = false;
   let preparingConversion = false;
   const conversionPending = () => preparingConversion || Boolean(flight?.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type)));
@@ -320,10 +420,29 @@ function createCoordinator(actor, onUnauthorized) {
   let discardingForReload = false;
   let protocolCheckGeneration = 0;
   const interactionTokens = new Set();
+  const interactionOwners = new Map();
   let checkpointTimer = null;
   let lastCheckpointAt = 0;
   const past = saved?.past || [];
   const future = saved?.future || [];
+  // Proof is intentionally coordinator-local. Old or recovered history entries
+  // have no proof and use the conservative board-wide guard.
+  const historyCommentScopeProofs = new WeakMap();
+  const MAX_HISTORY_REPLY_SCOPES = 20000;
+  const pendingTaskCutSettlements = new Map();
+  const settleTaskCut = (mutationId, committed) => {
+    const settlement = pendingTaskCutSettlements.get(mutationId);
+    if (!settlement) return;
+    pendingTaskCutSettlements.delete(mutationId);
+    settlement.resolve(committed);
+  };
+  const reconcileTaskCutSettlements = () => {
+    for (const mutationId of pendingTaskCutSettlements.keys()) {
+      if (past.some(entry => entry.mutationId === mutationId)) settleTaskCut(mutationId, true);
+      else if (status === 'conflict') settleTaskCut(mutationId, 'conflict');
+      else if (!flight && !running && !historyBusy) settleTaskCut(mutationId, false);
+    }
+  };
 
   const boardKey = (id) => {
     if (!actor || String(id).startsWith('shared:')) return id;
@@ -335,8 +454,90 @@ function createCoordinator(actor, onUnauthorized) {
     if (board && !sameItems(board.baseline, board.desired)) dirtyBoardIds.add(id);
     else dirtyBoardIds.delete(id);
   };
+  const applyInteractionRollback = (id, board, interaction) => {
+    if (!board || !interaction) return false;
+    const next = restoreCancelledInteraction(clone(board.desired), interaction);
+    if (!Array.isArray(next) || sameItems(board.desired, next)) return false;
+    board.desired = clone(next);
+    board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
+    board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+    board.mentionCloneSources = pruneMentionCloneSources(board.mentionCloneSources, board.desired, board.baseline);
+    board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
+    board.taskAssignmentCloneSources = pruneTaskAssignmentCloneSources(board.taskAssignmentCloneSources, board.desired, board.baseline);
+    board.todoSharedCloneSources = pruneTodoSharedCloneSources(board.todoSharedCloneSources, board.desired, board.baseline);
+    board.syncedNoteCopies = pruneSyncedNoteCopies(board.syncedNoteCopies, board.desired, board.baseline);
+    refreshDirty(id, board);
+    return true;
+  };
   for (const [id, board] of boards) refreshDirty(id, board);
   const dirty = () => dirtyBoardIds.size > 0;
+  const hasUnresolvedRecovery = () => dirty() || Boolean(flight) || status !== 'saved' || Boolean(error)
+    || protocolBlocked;
+  /** @template T @param {() => T | Promise<T>} work @returns {Promise<T>} */
+  const queueRecoveryArchiveWork = work => {
+    const next = recoveryArchiveQueue.catch(() => {}).then(work);
+    recoveryArchiveQueue = next.catch(() => {});
+    recoveryArchiveWrite = next;
+    return next;
+  };
+  const saveRecoveryArchive = (record, sessionSaved) => {
+    recoveryArchiveMayExist = true;
+    recoveryArchiveRecord = record;
+    const pending = queueRecoveryArchiveWork(() => writeRecoveryArchive(record));
+    pending.then(() => {
+      if (record.generation === recoveryArchiveGeneration) {
+        recoveryArchiveError = '';
+        if (!sessionSaved) {
+          storageWriteWarning = 'Session storage could not keep the latest recovery state. A browser recovery copy is available, but it may include a save that already reached the server.';
+        }
+      }
+      recoveryArchiveRevision += 1;
+      emit();
+    }, cause => {
+      if (record.generation === recoveryArchiveGeneration) {
+        recoveryArchiveError = cause?.message || 'The browser recovery archive could not be saved.';
+        if (!sessionSaved) {
+          storageWriteWarning = 'Session storage could not keep the latest recovery state, and the browser archive could not be saved. Download a manual recovery copy before you leave.';
+        }
+      }
+      recoveryArchiveRevision += 1;
+      emit();
+    });
+    return pending;
+  };
+  const removeRecoveryArchiveAfterCleanState = () => {
+    if (!recoveryArchiveMayExist || !recoveryArchiveRecord) return;
+    const record = recoveryArchiveRecord;
+    const pending = queueRecoveryArchiveWork(() => deleteRecoveryArchive(record));
+    pending.then(deleted => {
+      if (deleted === true && recoveryArchiveRecord === record) {
+        recoveryArchiveMayExist = false;
+        recoveryArchiveRecord = null;
+        recoveryArchiveError = '';
+      }
+      recoveryArchiveRevision += 1;
+      emit();
+    }, cause => {
+      if (recoveryArchiveRecord === record) recoveryArchiveError = cause?.message || 'The old recovery archive could not be removed.';
+      recoveryArchiveRevision += 1;
+      emit();
+    });
+  };
+  const waitForRecoveryArchive = async () => {
+    const deadline = Date.now() + 500;
+    while (storageWriteWarning) {
+      const pending = recoveryArchiveWrite;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return;
+      let timeout;
+      await Promise.race([
+        pending.catch(() => {}),
+        new Promise(resolve => { timeout = setTimeout(resolve, remaining); })
+      ]);
+      clearTimeout(timeout);
+      if (pending === recoveryArchiveWrite) return;
+    }
+  };
   const persist = (force = false) => {
     if (!actor || discardingForReload) return;
     if (recoveryInvalid || !storageReadable) return;
@@ -354,17 +555,31 @@ function createCoordinator(actor, onUnauthorized) {
     clearTimeout(checkpointTimer);
     checkpointTimer = null;
     lastCheckpointAt = Date.now();
+    const generation = ++recoveryArchiveGeneration;
+    const raw = JSON.stringify({
+      version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
+      boards: [...boards], flight, status, error, past, future
+    });
+    let sessionSaved = false;
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({
-        version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
-        boards: [...boards], flight, status, error, past, future
-      }));
+      sessionStorage.setItem(storageKey, raw);
+      sessionSaved = true;
       storageWriteWarning = '';
     } catch {
-      storageWriteWarning = 'Browser storage is full. Local recovery is not durable; keep this tab open while board changes are pending.';
+      storageWriteWarning = 'Session storage could not keep the latest recovery state. Pending edits may be lost if you close or reload this tab. Download is manual, and the file may include a save already sent to the server.';
     }
+    if (!sessionSaved || hasUnresolvedRecovery()) {
+      const record = {
+        actorId: actor,
+        runtimeId: recoveryRuntimeId,
+        generation,
+        updatedAt: new Date().toISOString(),
+        raw
+      };
+      saveRecoveryArchive(record, sessionSaved);
+    } else removeRecoveryArchiveAfterCleanState();
   };
-  const emit = () => { version += 1; for (const listener of listeners) listener(); };
+  const emit = () => { reconcileTaskCutSettlements(); version += 1; for (const listener of listeners) listener(); };
   const update = () => { persist(); emit(); };
   const pruneHistoryAtFloor = payload => {
     const boardId = payload?.boardId || payload?.sharedBoardId;
@@ -405,6 +620,45 @@ function createCoordinator(actor, onUnauthorized) {
   };
   const boardAllowed = (board) => ['owner', 'editor'].includes(boardRole(board))
     && !board.payload?.readOnly && !board.payload?.trashed;
+  const getPendingAccess = sent => {
+    if (!sent) return { requestBoard: null, operations: [], affectedEntries: [], allowCrossNamespace: false, rootOwnerId: null, accessDenied: true };
+    const requestBoard = boards.get(sent.root);
+    const operations = Array.isArray(sent.body.operations) ? sent.body.operations : [];
+    const revisionKeys = Object.keys(sent.body.boardRevisions || {});
+    const capturedKeys = sent.kind === 'edit' ? Object.keys(sent.captured || {}) : [];
+    const affected = new Set([
+      sent.root,
+      ...capturedKeys,
+      ...revisionKeys,
+      ...operations.flatMap(operation => [operation.boardId, operation.toBoardId].filter(Boolean))
+    ]);
+    const allowCrossNamespace = operations.some(operation => operation.type === 'item.restoreTo')
+      || sent.kind === 'undo' || sent.kind === 'redo';
+    const rootOwnerId = requestBoard?.payload?.ownerUserId;
+    const affectedEntries = [...affected].map(key => {
+      const matches = [...boards.entries()].filter(([id, board]) => (
+        id === key || board.requestId === key || board.stableId === key
+      ));
+      const eligible = allowCrossNamespace
+        ? matches.filter(([, board]) => typeof rootOwnerId === 'string'
+          && board.payload?.ownerUserId === rootOwnerId
+          && ['owner', 'editor'].includes(boardRole(board)))
+        : matches.filter(([, board]) => !requestBoard || board.shared === requestBoard.shared);
+      const preferredNamespace = eligible.filter(([, board]) => !requestBoard || board.shared === requestBoard.shared);
+      const candidates = preferredNamespace.length ? preferredNamespace : eligible;
+      const exact = candidates.filter(([id]) => id === key);
+      if (exact.length === 1) return exact[0];
+      if (exact.length > 1) return undefined;
+      return candidates.length === 1 ? candidates[0] : undefined;
+    });
+    const accessDenied = affectedEntries.some(entry => {
+      const board = entry?.[1];
+      if (!board) return true;
+      if (sent.kind === 'edit' || board === requestBoard) return !boardAllowed(board);
+      return !['owner', 'editor'].includes(boardRole(board));
+    }) || (allowCrossNamespace && affectedEntries.some(entry => entry?.[1]?.payload?.ownerUserId !== rootOwnerId));
+    return { requestBoard, operations, affectedEntries, allowCrossNamespace, rootOwnerId, accessDenied };
+  };
   const historyAllowed = board => ['owner', 'editor'].includes(boardRole(board))
     && !board.payload?.trashed && (!board.payload?.readOnly || board.payload?.containerMode === 'column');
   const setAccess = (board, role, metadata = {}) => {
@@ -437,6 +691,12 @@ function createCoordinator(actor, onUnauthorized) {
     if (!board) return;
     const wasAllowed = boardAllowed(board);
     setAccess(board, role === undefined ? boardRole(board) : role, metadata);
+    if (wasAllowed && !boardAllowed(board)) {
+      for (const owner of interactionOwners.values()) {
+        if (owner.boardKey === key) applyInteractionRollback(key, board, owner.interaction);
+      }
+      if (status !== 'conflict') status = dirty() || flight ? 'saving' : 'saved';
+    }
     if (role === null) pruneHistoryForBoardSet([board.stableId]);
     if (!historyAllowed(board)) pruneHistoryForBoardSet([board.stableId]);
     const historyParticipant = (flight?.kind === 'undo' || flight?.kind === 'redo')
@@ -552,18 +812,28 @@ function createCoordinator(actor, onUnauthorized) {
       throw new Error(`This save is larger than ${Math.round(MAX_BOARD_REQUEST_BYTES / (1024 * 1024))} MiB. Your changes are kept for recovery.`);
     }
     const pendingCloneSources = [];
+    const pendingMentionCloneSources = [];
     const pendingCommentCloneSources = [];
     const pendingLabelCloneSources = [];
+    const pendingTaskAssignmentCloneSources = [];
+    const pendingTodoSharedCloneSources = [];
     const destinationOwnerId = rootBoard.payload?.ownerUserId;
     for (const [destinationBoardKey, board] of changed) {
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.todoSharedCloneSources = pruneTodoSharedCloneSources(board.todoSharedCloneSources, board.desired, board.baseline);
+      board.mentionCloneSources = pruneMentionCloneSources(board.mentionCloneSources, board.desired, board.baseline);
       board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
+      board.taskAssignmentCloneSources = pruneTaskAssignmentCloneSources(board.taskAssignmentCloneSources, board.desired, board.baseline);
       board.syncedNoteCopies = pruneSyncedNoteCopies(board.syncedNoteCopies, board.desired, board.baseline);
       const desiredCommentIds = collectNonemptyCommentIds(board.desired);
-      const desiredLabelLinkIds = collectLabeledLinkIds(board.desired);
+      const desiredMentionIds = collectMentionCloneIds(board.desired);
+      const desiredLabelLinkIds = collectLabelCloneTargetIds(board.desired);
       const baselineCommentIds = collectNonemptyCommentIds(board.baseline);
-      const baselineLabelLinkIds = collectLabeledLinkIds(board.baseline);
+      const baselineMentionIds = collectMentionCloneIds(board.baseline);
+      const baselineLabelLinkIds = collectLabelCloneTargetIds(board.baseline);
+      const baselineTodoIds = collectTodoTaskIds(board.baseline);
+      const desiredTodoIds = collectTodoTaskIds(board.desired);
       const baselineBoardIds = collectBoardCardIds(board.baseline);
       const desiredBoardIds = collectBoardCardIds(board.desired);
       for (const [itemId, source] of Object.entries(board.cloneSources)) {
@@ -582,24 +852,51 @@ function createCoordinator(actor, onUnauthorized) {
         }
         pendingCommentCloneSources.push({ boardKey: destinationBoardKey, itemId: threadId, source: clone(source) });
       }
+      for (const [itemId, source] of Object.entries(board.mentionCloneSources)) {
+        if (!desiredMentionIds.has(itemId) || baselineMentionIds.has(itemId)) continue;
+        if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
+            || !isValidMentionCloneSource(source, destinationOwnerId)) {
+          throw new Error('A copied mention has invalid source information. Your changes are kept for recovery.');
+        }
+        pendingMentionCloneSources.push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
+      }
       for (const [itemId, source] of Object.entries(board.labelCloneSources)) {
         if (!desiredLabelLinkIds.has(itemId) || baselineLabelLinkIds.has(itemId)) continue;
         if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
-            || !isValidLabelCloneSource(source, destinationOwnerId)) {
-          throw new Error('A copied Link has invalid label source information. Your changes are kept for recovery.');
+            || !isValidLabelCloneSourceForDestination(source, destinationOwnerId)) {
+          throw new Error('A copied item has invalid label source information. Your changes are kept for recovery.');
         }
         pendingLabelCloneSources.push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
+      }
+      for (const [itemId, source] of Object.entries(board.taskAssignmentCloneSources)) {
+        if (!desiredTodoIds.has(itemId) || baselineTodoIds.has(itemId)) continue;
+        if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
+            || !isValidTaskAssignmentCloneSource(source, destinationOwnerId)) {
+          throw new Error('A copied task has invalid assignment source information. Your changes are kept for recovery.');
+        }
+        pendingTaskAssignmentCloneSources.push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
+      }
+      for (const [itemId, source] of Object.entries(board.todoSharedCloneSources || {})) {
+        if (!desiredTodoIds.has(itemId) || baselineTodoIds.has(itemId)) continue;
+        if (!isValidCloneEntityId(itemId) || typeof destinationOwnerId !== 'string'
+            || !isValidTodoSharedCloneSource(source, destinationOwnerId)) {
+          throw new Error('A copied To-do has invalid source information. Your changes are kept for recovery.');
+        }
+        pendingTodoSharedCloneSources.push({ boardKey: destinationBoardKey, itemId, source: clone(source) });
       }
     }
     return {
       root, kind: 'edit', captured: Object.fromEntries(changed.map(([id, board]) => [id, clone(board.desired)])),
       accessGenerations: Object.fromEntries(changed.map(([id, board]) => [id, board.accessGeneration || 0])),
       body,
-      ...(pendingCloneSources.length || pendingCommentCloneSources.length || pendingLabelCloneSources.length ? {
+      ...(pendingCloneSources.length || pendingCommentCloneSources.length || pendingLabelCloneSources.length || pendingMentionCloneSources.length || pendingTaskAssignmentCloneSources.length || pendingTodoSharedCloneSources.length ? {
         cloneManifestPending: true,
         ...(pendingCloneSources.length ? { cloneSources: pendingCloneSources } : {}),
         ...(pendingCommentCloneSources.length ? { commentCloneSources: pendingCommentCloneSources } : {}),
-        ...(pendingLabelCloneSources.length ? { labelCloneSources: pendingLabelCloneSources } : {})
+        ...(pendingLabelCloneSources.length ? { labelCloneSources: pendingLabelCloneSources } : {}),
+        ...(pendingMentionCloneSources.length ? { mentionCloneSources: pendingMentionCloneSources } : {}),
+        ...(pendingTaskAssignmentCloneSources.length ? { taskAssignmentCloneSources: pendingTaskAssignmentCloneSources } : {}),
+        ...(pendingTodoSharedCloneSources.length ? { todoSharedCloneSources: pendingTodoSharedCloneSources } : {})
       } : {})
     };
   };
@@ -628,8 +925,35 @@ function createCoordinator(actor, onUnauthorized) {
     for (const entry of sent.labelCloneSources || []) {
       const board = boards.get(entry.boardKey);
       if (!board || !sameLabelCloneSource(board.labelCloneSources?.[entry.itemId], entry.source)) return false;
-      if (!collectLabeledLinkIds(board.desired).has(entry.itemId)
-          || collectLabeledLinkIds(board.baseline).has(entry.itemId)) return false;
+      if (!collectLabelCloneTargetIds(board.desired).has(entry.itemId)
+          || collectLabelCloneTargetIds(board.baseline).has(entry.itemId)) return false;
+    }
+    for (const entry of sent.mentionCloneSources || []) {
+      const board = boards.get(entry.boardKey);
+      if (!board || !sameMentionCloneSource(board.mentionCloneSources?.[entry.itemId], entry.source)) return false;
+      if (!collectMentionCloneIds(board.desired).has(entry.itemId)
+          || collectMentionCloneIds(board.baseline).has(entry.itemId)) return false;
+    }
+    for (const entry of sent.taskAssignmentCloneSources || []) {
+      const board = boards.get(entry.boardKey);
+      if (!board || !sameTaskAssignmentCloneSource(board.taskAssignmentCloneSources?.[entry.itemId], entry.source)) return false;
+      const desiredTasks = collectTodoTaskIds(board.desired).get(entry.itemId);
+      const baselineTasks = collectTodoTaskIds(board.baseline).get(entry.itemId);
+      if (!desiredTasks || baselineTasks || entry.source.tasks.some(task => !desiredTasks.has(task.targetTaskId))) return false;
+    }
+    for (const entry of sent.todoSharedCloneSources || []) {
+      const board = boards.get(entry.boardKey);
+      if (!board || !sameTodoSharedCloneSource(board.todoSharedCloneSources?.[entry.itemId], entry.source)
+          || !isValidTodoSharedCloneSource(entry.source, board.payload?.ownerUserId)) return false;
+      const desired = findTodoPlacement(board.desired, entry.itemId);
+      const captured = findTodoPlacement(sent.captured?.[entry.boardKey], entry.itemId);
+      const baseline = findTodoPlacement(board.baseline, entry.itemId);
+      if (!desired || !captured || baseline
+          || !isSafeCrossOwnerTodoCopyItem(desired.item)
+          || !isSafeCrossOwnerTodoCopyItem(captured.item)
+          || desired.containerId !== captured.containerId
+          || entry.source.tasks.length !== desired.item.data.tasks.length
+          || entry.source.tasks.some((task, index) => task.targetTaskId !== desired.item.data.tasks[index]?.id)) return false;
     }
     return true;
   };
@@ -660,7 +984,10 @@ function createCoordinator(actor, onUnauthorized) {
     const hasBoardSources = Array.isArray(sent.cloneSources) && sent.cloneSources.length > 0;
     const hasCommentSources = Array.isArray(sent.commentCloneSources) && sent.commentCloneSources.length > 0;
     const hasLabelSources = Array.isArray(sent.labelCloneSources) && sent.labelCloneSources.length > 0;
-    if (!destination || typeof ownerUserId !== 'string' || (!hasBoardSources && !hasCommentSources && !hasLabelSources)) {
+    const hasMentionSources = Array.isArray(sent.mentionCloneSources) && sent.mentionCloneSources.length > 0;
+    const hasTaskAssignmentSources = Array.isArray(sent.taskAssignmentCloneSources) && sent.taskAssignmentCloneSources.length > 0;
+    const hasTodoSharedCloneSources = Array.isArray(sent.todoSharedCloneSources) && sent.todoSharedCloneSources.length > 0;
+    if (!destination || typeof ownerUserId !== 'string' || (!hasBoardSources && !hasCommentSources && !hasLabelSources && !hasMentionSources && !hasTaskAssignmentSources && !hasTodoSharedCloneSources)) {
       throw Object.assign(new Error('The copied board source information is incomplete. Your changes are kept for recovery.'), { status: 409 });
     }
     const addedOperations = [];
@@ -800,8 +1127,8 @@ function createCoordinator(actor, onUnauthorized) {
     if (hasLabelSources) {
       const sourceBoards = new Map();
       for (const entry of sent.labelCloneSources) {
-        if (!isValidLabelCloneSource(entry.source, ownerUserId)) {
-          throw Object.assign(new Error('A copied Link has invalid label source information.'), { status: 403 });
+        if (!isValidLabelCloneSourceForDestination(entry.source, ownerUserId)) {
+          throw Object.assign(new Error('A copied item has invalid label source information.'), { status: 403 });
         }
         const key = `${entry.source.namespace}\u0000${entry.source.boardId}`;
         if (!sourceBoards.has(key)) sourceBoards.set(key, entry.source);
@@ -811,10 +1138,10 @@ function createCoordinator(actor, onUnauthorized) {
         const route = source.namespace === 'shared' ? 'shared-boards' : 'boards';
         const payload = await api.get(`/api/${route}/${encodeURIComponent(source.boardId)}`);
         const sourceBoardId = payload?.sharedBoardId || payload?.boardId;
-        if (!payload || sourceBoardId !== source.boardId || payload.ownerUserId !== ownerUserId
+        if (!payload || sourceBoardId !== source.boardId || payload.ownerUserId !== source.ownerUserId
             || payload.trashed === true || !Number.isSafeInteger(payload.revision) || payload.revision < 0
             || !Array.isArray(payload.items)) {
-          throw Object.assign(new Error('The source Link is no longer available to copy.'), { status: 409 });
+          throw Object.assign(new Error('The source item is no longer available to copy.'), { status: 409 });
         }
         loadedSources.set(key, payload);
       }));
@@ -838,13 +1165,19 @@ function createCoordinator(actor, onUnauthorized) {
       for (const entry of sent.labelCloneSources) {
         const sourceKey = `${entry.source.namespace}\u0000${entry.source.boardId}`;
         const sourcePayload = loadedSources.get(sourceKey);
-        const sourceLink = findLink(sourcePayload?.items, entry.source.itemId);
         const destinationBoard = boards.get(entry.boardKey);
-        const capturedLink = findLink(sent.captured?.[entry.boardKey], entry.itemId);
-        if (!sourceLink || !Array.isArray(sourceLink.data?.labels) || sourceLink.data.labels.length === 0
-            || !capturedLink || !equal(capturedLink.data?.labels, sourceLink.data.labels)
+        const crossOwnerSource = entry.source.ownerUserId !== destinationBoard?.payload?.ownerUserId;
+        const sourcePlacement = crossOwnerSource
+          ? findLabeledItemPlacement(sourcePayload?.items, entry.source.itemId, entry.source.containerId ?? null)
+          : { item: findLabeledItem(sourcePayload?.items, entry.source.itemId), containerId: entry.source.containerId ?? null };
+        const sourceItem = sourcePlacement?.item;
+        const capturedItem = findLabeledItem(sent.captured?.[entry.boardKey], entry.itemId);
+        if (!sourceItem || !capturedItem
+            || (crossOwnerSource && sourcePlacement.containerId !== (entry.source.containerId ?? null))
+            || !equal(Array.isArray(capturedItem.data?.labels) ? capturedItem.data.labels : [],
+              Array.isArray(sourceItem.data?.labels) ? sourceItem.data.labels : [])
             || !destinationBoard || !isValidCloneEntityId(entry.itemId)) {
-          throw Object.assign(new Error('The original Link labels changed. Copy the Link again.'), { status: 409 });
+          throw Object.assign(new Error('The source item labels changed. Copy the item again.'), { status: 409 });
         }
         const destinationId = destinationBoard.stableId;
         let group = operationsByDestination.get(destinationId);
@@ -852,14 +1185,191 @@ function createCoordinator(actor, onUnauthorized) {
           group = { boardId: destinationId, sources: [], sourceRevisions: Object.create(null) };
           operationsByDestination.set(destinationId, group);
         }
-        group.sources.push({ sourceBoardId: entry.source.boardId, sourceItemId: entry.source.itemId, newItemId: entry.itemId });
+        group.sources.push({ sourceBoardId: entry.source.boardId, sourceItemId: entry.source.itemId,
+          sourceContainerId: entry.source.containerId ?? null, newItemId: entry.itemId });
         group.sourceRevisions[entry.source.boardId] = sourcePayload.revision;
       }
       for (const operation of operationsByDestination.values()) {
         if (validateLabelCloneOperation({ type: 'labels.clone', ...operation })) {
-          throw Object.assign(new Error('The copied Link label operation is invalid. Your changes are kept for recovery.'), { status: 409 });
+          throw Object.assign(new Error('The copied item label operation is invalid. Your changes are kept for recovery.'), { status: 409 });
         }
         addedOperations.push({ type: 'labels.clone', ...operation });
+      }
+    }
+
+    if (hasMentionSources) {
+      const operationsByDestination = new Map();
+      for (const entry of sent.mentionCloneSources) {
+        if (!isValidMentionCloneSource(entry.source, ownerUserId)) {
+          throw Object.assign(new Error('A copied mention has invalid source information.'), { status: 403 });
+        }
+        const destinationBoard = boards.get(entry.boardKey);
+        if (!destinationBoard || !isValidCloneEntityId(entry.itemId)) {
+          throw Object.assign(new Error('The copied mention destination is unavailable.'), { status: 409 });
+        }
+        const target = findClonePlacement(destinationBoard.desired, entry.itemId);
+        if (!target || findClonePlacement(destinationBoard.baseline, entry.itemId)
+            || target.item.type === 'board') {
+          throw Object.assign(new Error('The copied item is no longer available. Your changes are kept for recovery.'), { status: 409 });
+        }
+        const destinationId = destinationBoard.stableId;
+        let group = operationsByDestination.get(destinationId);
+        if (!group) {
+          group = { boardId: destinationId, sources: [] };
+          operationsByDestination.set(destinationId, group);
+        }
+        group.sources.push({ sourceBoardId: entry.source.boardId, sourceItemId: entry.source.itemId,
+          sourceContainerId: entry.source.containerId || null, targetItemId: entry.itemId,
+          sourceRevision: entry.source.revision, contextMap: entry.source.contextMap });
+      }
+      for (const operation of operationsByDestination.values()) {
+        const validationError = validateMentionCloneOperation({ type: 'mentions.clone', ...operation });
+        if (validationError) throw Object.assign(new Error(`${validationError} Your changes are kept for recovery.`), { status: 409 });
+        addedOperations.push({ type: 'mentions.clone', ...operation });
+      }
+    }
+
+    if (hasTaskAssignmentSources) {
+      const operationsByDestination = new Map();
+      const cutOperationsByDestination = new Map();
+      for (const entry of sent.taskAssignmentCloneSources) {
+        const destinationBoard = boards.get(entry.boardKey);
+        if (!destinationBoard || entry.source.ownerUserId !== ownerUserId
+            || !isValidTaskAssignmentCloneSource(entry.source, ownerUserId)) {
+          throw Object.assign(new Error('The copied task assignment source is unavailable or belongs to another account.'), { status: 403 });
+        }
+        const destinationTasks = collectTodoTaskIds(sent.captured?.[entry.boardKey]).get(entry.itemId);
+        const baselineTasks = collectTodoTaskIds(destinationBoard.baseline).get(entry.itemId);
+        if (!destinationTasks || baselineTasks || entry.source.tasks.some(task => !destinationTasks.has(task.targetTaskId))) {
+          throw Object.assign(new Error('A copied task changed before its assignments could be saved.'), { status: 409 });
+        }
+        const destinationId = destinationBoard.stableId;
+        const isCutPaste = entry.source.tasks.some(task => Object.hasOwn(task, 'cutMutationId'));
+        let operation = (isCutPaste ? cutOperationsByDestination : operationsByDestination).get(destinationId);
+        if (!operation) {
+          operation = { boardId: destinationId, targets: [] };
+          (isCutPaste ? cutOperationsByDestination : operationsByDestination).set(destinationId, operation);
+        }
+        for (const task of entry.source.tasks) {
+          if (Object.hasOwn(task, 'cutMutationId')) operation.targets.push({
+            sourceBoardId: entry.source.boardId,
+            sourceNamespace: entry.source.namespace,
+            sourceMutationId: task.cutMutationId,
+            sourceItemId: entry.source.sourceItemId,
+            sourceContainerId: entry.source.sourceContainerId,
+            sourceTaskId: task.sourceTaskId,
+            targetItemId: entry.itemId,
+            targetContainerId: entry.source.targetContainerId,
+            targetTaskId: task.targetTaskId,
+            expectedContent: task.expectedContent,
+            expectedCompleted: task.expectedCompleted
+          });
+          else operation.targets.push({
+            sourceBoardId: entry.source.boardId,
+            sourceItemId: entry.source.sourceItemId,
+            sourceContainerId: entry.source.sourceContainerId,
+            sourceTaskId: task.sourceTaskId,
+            targetItemId: entry.itemId,
+            targetContainerId: entry.source.targetContainerId,
+            targetTaskId: task.targetTaskId,
+            expectedAssigneeIds: task.expectedAssigneeIds,
+            expectedShowAssignmentsPresent: task.expectedShowAssignmentsPresent,
+            ...(task.expectedShowAssignmentsPresent ? { expectedShowAssignments: task.expectedShowAssignments } : {}),
+            ...(Object.hasOwn(task, 'expectedContent') ? {
+              expectedContent: task.expectedContent,
+              expectedCompleted: task.expectedCompleted
+            } : {}),
+            ...(task.fallbackOnStale === true ? { fallbackOnStale: true } : {})
+          });
+        }
+      }
+      for (const operation of operationsByDestination.values()) {
+        const cloneOperation = { type: 'tasks.cloneAssignments', ...operation };
+        if (validateTaskAssignmentCloneOperation(cloneOperation)) {
+          throw Object.assign(new Error('The copied task assignment operation is invalid. Your changes are kept for recovery.'), { status: 409 });
+        }
+        addedOperations.push(cloneOperation);
+      }
+      for (const operation of cutOperationsByDestination.values()) {
+        const cutPasteOperation = { type: 'tasks.pasteCutAssignments', ...operation };
+        if (validateTaskCutPasteOperation(cutPasteOperation)) {
+          throw Object.assign(new Error('The copied cut task reference is invalid. Your changes are kept for recovery.'), { status: 409 });
+        }
+        addedOperations.push(cutPasteOperation);
+      }
+    }
+
+    if (hasTodoSharedCloneSources) {
+      const sourceBoards = new Map();
+      for (const entry of sent.todoSharedCloneSources) {
+        const source = entry.source;
+        if (!isValidTodoSharedCloneSource(source, ownerUserId)) {
+          throw Object.assign(new Error('A copied To-do has invalid source information.'), { status: 403 });
+        }
+        sourceBoards.set(`${source.namespace}\u0000${source.boardId}`, source);
+      }
+      const loadedSources = new Map();
+      await Promise.all([...sourceBoards].map(async ([key, source]) => {
+        const payload = await api.get(`/api/shared-boards/${encodeURIComponent(source.boardId)}`);
+        const sourceBoardId = payload?.sharedBoardId || payload?.boardId;
+        if (!payload || sourceBoardId !== source.boardId || payload.ownerUserId !== source.ownerUserId
+            || payload.trashed === true || !Number.isSafeInteger(payload.revision) || payload.revision < 0
+            || !Array.isArray(payload.items)) {
+          throw Object.assign(new Error('The shared To-do source is no longer available.'), { status: 403 });
+        }
+        loadedSources.set(key, payload);
+      }));
+      if (!cloneFlightIsCurrent(sent)) {
+        if (flight === sent && cloneFlightHasNewerRemote(sent)) {
+          status = 'conflict';
+          error = 'A board changed while preparing this To-do copy. Your pending changes are kept for recovery.';
+          update();
+          return false;
+        }
+        if (flight === sent) {
+          flight = null;
+          if (status !== 'conflict') { status = dirty() ? 'saving' : 'saved'; error = ''; }
+          update();
+        }
+        return false;
+      }
+
+      const operationsByDestination = new Map();
+      for (const entry of sent.todoSharedCloneSources) {
+        const source = entry.source;
+        const sourcePayload = loadedSources.get(`${source.namespace}\u0000${source.boardId}`);
+        const destinationBoard = boards.get(entry.boardKey);
+        const sourcePlacement = findTodoPlacement(sourcePayload?.items, source.sourceItemId);
+        const targetPlacement = findTodoPlacement(sent.captured?.[entry.boardKey], entry.itemId);
+        const baselineTarget = findTodoPlacement(destinationBoard?.baseline, entry.itemId);
+        if (!destinationBoard || destinationBoard.payload?.ownerUserId !== ownerUserId
+            || !sourcePayload || sourcePayload.ownerUserId === ownerUserId
+            || !sourcePlacement || sourcePlacement.containerId !== (source.sourceContainerId || null)
+            || !targetPlacement || baselineTarget
+            || !matchesCrossOwnerTodoCopySnapshot(sourcePlacement.item, targetPlacement.item, source.tasks)) {
+          throw Object.assign(new Error('The To-do source or copy changed. Copy it again.'), { status: 409 });
+        }
+        const destinationId = destinationBoard.stableId;
+        let operation = operationsByDestination.get(destinationId);
+        if (!operation) {
+          operation = { boardId: destinationId, sources: [], sourceRevisions: Object.create(null) };
+          operationsByDestination.set(destinationId, operation);
+        }
+        operation.sources.push({
+          sourceBoardId: source.boardId,
+          sourceItemId: source.sourceItemId,
+          sourceContainerId: source.sourceContainerId,
+          newItemId: entry.itemId,
+          tasks: clone(source.tasks)
+        });
+        operation.sourceRevisions[source.boardId] = sourcePayload.revision;
+      }
+      for (const operation of operationsByDestination.values()) {
+        const cloneOperation = { type: 'todos.cloneShared', ...operation };
+        if (validateTodoSharedCloneOperation(cloneOperation)) {
+          throw Object.assign(new Error('The shared To-do copy operation is invalid. Your changes are kept for recovery.'), { status: 409 });
+        }
+        addedOperations.push(cloneOperation);
       }
     }
 
@@ -877,10 +1387,14 @@ function createCoordinator(actor, onUnauthorized) {
       }
       return false;
     }
-    if (sent.body.operations.length + addedOperations.length > MAX_OPERATIONS) {
+    const baseOperations = sent.body.operations.map(clone);
+    const reorderOperations = baseOperations.filter(operation => operation.type === 'item.reorder');
+    const orderedBaseOperations = baseOperations.filter(operation => operation.type !== 'item.reorder');
+    const completedOperations = [...orderedBaseOperations, ...addedOperations, ...reorderOperations];
+    if (completedOperations.length > MAX_OPERATIONS) {
       throw Object.assign(new Error(`This edit exceeds the ${MAX_OPERATIONS} operation limit. Your changes are kept for recovery.`), { status: 413 });
     }
-    const completedBody = { ...sent.body, operations: [...sent.body.operations, ...addedOperations] };
+    const completedBody = { ...sent.body, operations: completedOperations };
     let requestBytes;
     try { requestBytes = new TextEncoder().encode(JSON.stringify(completedBody)).byteLength; }
     catch { throw Object.assign(new Error('These changes cannot be encoded for saving. Your changes are kept for recovery.'), { status: 400 }); }
@@ -892,6 +1406,9 @@ function createCoordinator(actor, onUnauthorized) {
     delete sent.cloneSources;
     delete sent.commentCloneSources;
     delete sent.labelCloneSources;
+    delete sent.mentionCloneSources;
+    delete sent.taskAssignmentCloneSources;
+    delete sent.todoSharedCloneSources;
     update();
     return true;
   };
@@ -934,9 +1451,9 @@ function createCoordinator(actor, onUnauthorized) {
 
   const deferredPositionSourceIsEligible = (sent, board, root) => Boolean(sent && board
     && sent.kind === 'edit' && !sent.cloneManifestPending
-    && !sent.cloneSources?.length && !sent.commentCloneSources?.length && !sent.labelCloneSources?.length
+    && !sent.cloneSources?.length && !sent.commentCloneSources?.length && !sent.labelCloneSources?.length && !sent.mentionCloneSources?.length
     && sent.root === root && board.stableId
-    && !sent.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'labels.createAndAssign'].includes(operation.type))
+    && !sent.body?.operations?.some(operation => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'mentions.clone', 'labels.createAndAssign'].includes(operation.type))
     && sent.body.boardRevisions[board.stableId] !== undefined
     && sent.body.operations?.length > 0
     && sent.body.operations.some(operation => operation.boardId === board.stableId));
@@ -999,6 +1516,34 @@ function createCoordinator(actor, onUnauthorized) {
   const accept = (result, sent) => {
     // Calculate all overlays before changing any baseline. A failed overlay
     // must leave the complete local recovery state intact.
+    let cancelledAt = new Map();
+    if (result.cancelledSyncPrompts !== undefined) {
+      const cancellations = result.cancelledSyncPrompts;
+      const sentPending = new Map(Object.values(sent.captured || {}).flatMap(items =>
+        notePlacements(items).filter(({ item }) => item.data?.syncDuplicatePrompt?.state === 'pending')
+          .map(({ item }) => [item.id, item])));
+      const authoritative = new Map((result.boards || []).flatMap(payload => notePlacements(payload?.items)
+        .map(({ item }) => [item.id, item])));
+      if (result.mutationId !== sent.body?.mutationId || !Array.isArray(cancellations) || cancellations.length === 0
+          || cancellations.length > MAX_BOARD_ITEMS || cancellations.some(entry => {
+            const prior = sentPending.get(entry?.itemId);
+            const confirmed = authoritative.get(entry?.itemId);
+            return !entry || Object.keys(entry).length !== 3
+              || !isValidCloneEntityId(entry.itemId) || !isValidCloneEntityId(entry.sourceBoardId)
+              || !isValidCloneEntityId(entry.sourceItemId) || !prior || !confirmed
+              || prior.data.syncDuplicatePrompt.sourceBoardId !== entry.sourceBoardId
+              || prior.data.syncDuplicatePrompt.sourceItemId !== entry.sourceItemId
+              || confirmed.data?.syncDuplicatePrompt !== undefined;
+          }) || new Set(cancellations.map(entry => entry?.itemId)).size !== cancellations.length) {
+        throw new Error('The saved sync prompt result is invalid. Reload the saved board.');
+      }
+      cancelledAt = new Map(cancellations.map(entry => [entry.itemId, {
+        sourceBoardId: entry.sourceBoardId,
+        sourceItemId: entry.sourceItemId,
+        modifiedAt: authoritative.get(entry.itemId).data?.modifiedAt,
+        expectedModifiedAt: sentPending.get(entry.itemId).data?.modifiedAt
+      }]));
+    }
     const updates = [];
     const newBoards = [];
     const syncCanonicalAliases = sent.body?.operations?.some(operation => operation.type === 'item.restoreTo')
@@ -1031,7 +1576,7 @@ function createCoordinator(actor, onUnauthorized) {
           stableId, requestId, shared, accessRole: sourcePayload.accessRole ?? (shared ? null : 'owner'),
           epoch: sourcePayload.operationEpoch || rootBoard?.epoch,
           payload: projection ? { ...sourcePayload, referenceAccessProjection: projection } : sourcePayload,
-          cloneSources: {}, commentCloneSources: {}, labelCloneSources: {}, syncedNoteCopies: {}
+          cloneSources: {}, commentCloneSources: {}, labelCloneSources: {}, mentionCloneSources: {}, taskAssignmentCloneSources: {}, syncedNoteCopies: {}
         }]);
         continue;
       }
@@ -1056,6 +1601,12 @@ function createCoordinator(actor, onUnauthorized) {
     // boards, and stage every change before mutating coordinator state.
     const stagedDesired = new Map(updates.map(([alias, , , desired]) => [alias, desired]));
     for (const [alias, board] of newBoards) stagedDesired.set(alias, board.desired);
+    if (cancelledAt.size > 0) {
+      for (const [alias, desired] of stagedDesired) {
+        const repaired = applySyncPromptCancellations(desired, cancelledAt);
+        if (repaired !== desired) stagedDesired.set(alias, repaired);
+      }
+    }
     const authoritativeMessages = collectAuthoritativeCommentMessages(result.boards);
     if (authoritativeMessages.size > 0) {
       for (const [alias, board] of boards) {
@@ -1083,12 +1634,97 @@ function createCoordinator(actor, onUnauthorized) {
       }
     }
 
+    // Capture the exact comment-scope delta before accept() replaces baselines.
+    // History actions are opaque inverse operations, so this proof describes
+    // the scopes their next inverse action can remove.
+    let scopeProofCount = 0;
+    let scopeProofComplete = true;
+    const scopeProofBefore = new Map();
+    const scopeProofAfter = new Map();
+    const collectHistoryScopes = (items, boardScope, output, writable) => {
+      const remaining = MAX_HISTORY_REPLY_SCOPES - scopeProofCount;
+      const scopes = enumerateCommentReplyDraftScopes(items, { boardScope, maxScopes: remaining });
+      if (!scopes) {
+        scopeProofComplete = false;
+        return;
+      }
+      scopeProofCount += scopes.length;
+      if (!writable) return;
+      for (const scope of scopes) output.set(commentReplyDraftScopeKey(scope), scope);
+    };
+    const historyWritableState = (metadata, board) => {
+      if (!metadata || metadata.boardId !== board.stableId
+          || typeof metadata.ownerUserId !== 'string' || metadata.ownerUserId !== board.payload?.ownerUserId
+          || !['owner', 'editor', 'viewer'].includes(metadata.accessRole)
+          || typeof metadata.readOnly !== 'boolean' || typeof metadata.trashed !== 'boolean') return null;
+      return ['owner', 'editor'].includes(metadata.accessRole) && !metadata.readOnly && !metadata.trashed;
+    };
+    const historyProofBoardScopes = new Set();
+    const collectHistoryTransition = (alias, board, payload, mayApplyAccess) => {
+      const boardScope = `${board.shared ? 'shared:' : ''}${board.stableId}`;
+      if (historyProofBoardScopes.has(boardScope)) {
+        scopeProofComplete = false;
+        return;
+      }
+      historyProofBoardScopes.add(boardScope);
+      const resultItems = Array.isArray(payload?.items) ? payload.items : null;
+      if (!resultItems) {
+        scopeProofComplete = false;
+        return;
+      }
+      if (!mayApplyAccess) {
+        scopeProofComplete = false;
+        return;
+      }
+      const beforeWritable = historyWritableState(board.payload, board);
+      const afterWritable = historyWritableState(payload, board);
+      if (beforeWritable === null || afterWritable === null) {
+        scopeProofComplete = false;
+        return;
+      }
+      const captured = sent.kind === 'undo' ? sent.captured?.[alias] : null;
+      const beforeItems = sent.kind === 'undo' ? resultItems : board.baseline;
+      const logicalAfterItems = sent.kind === 'undo' ? captured : resultItems;
+      if (!Array.isArray(beforeItems) || !Array.isArray(logicalAfterItems)) {
+        scopeProofComplete = false;
+        return;
+      }
+      const logicalBeforeWritable = sent.kind === 'undo' ? afterWritable : beforeWritable;
+      const logicalAfterWritable = sent.kind === 'undo' ? beforeWritable : afterWritable;
+      collectHistoryScopes(beforeItems, boardScope, scopeProofBefore, logicalBeforeWritable);
+      collectHistoryScopes(logicalAfterItems, boardScope, scopeProofAfter, logicalAfterWritable);
+    };
+    for (const [alias, board, payload, , mayApplyAccess] of updates) {
+      collectHistoryTransition(alias, board, payload, mayApplyAccess);
+    }
+    if (sent.kind === 'undo' || sent.kind === 'redo') {
+      const returnedBoardIds = new Set((result.boards || []).map(board => board?.boardId).filter(id => typeof id === 'string'));
+      if (Object.keys(sent.body?.boardRevisions || {}).some(id => !returnedBoardIds.has(id))) {
+        scopeProofComplete = false;
+      }
+    }
+    if (newBoards.length > 0) {
+      // A result board without a local alias may be newly created or may have
+      // existed before this action but was not loaded. The prior scopes cannot
+      // be proven from the local snapshot.
+      scopeProofComplete = false;
+    }
+    const undoRemovedScopes = [];
+    const redoRemovedScopes = [];
+    if (scopeProofComplete) {
+      for (const [key, scope] of scopeProofAfter) if (!scopeProofBefore.has(key)) undoRemovedScopes.push(scope);
+      for (const [key, scope] of scopeProofBefore) if (!scopeProofAfter.has(key)) redoRemovedScopes.push(scope);
+    }
+
     for (const [alias, board, payload, desired, mayApplyAccess, projection] of updates) {
       board.baseline = clone(payload.items);
       board.desired = stagedDesired.get(alias) || desired;
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.mentionCloneSources = pruneMentionCloneSources(board.mentionCloneSources, board.desired, board.baseline);
       board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
+      board.taskAssignmentCloneSources = pruneTaskAssignmentCloneSources(board.taskAssignmentCloneSources, board.desired, board.baseline);
+      board.todoSharedCloneSources = pruneTodoSharedCloneSources(board.todoSharedCloneSources, board.desired, board.baseline);
       board.syncedNoteCopies = pruneSyncedNoteCopies(board.syncedNoteCopies, board.desired, board.baseline);
       board.revision = payload.revision;
       const trashed = mayApplyAccess && payload.trashed !== undefined ? Boolean(payload.trashed) : Boolean(board.payload?.trashed);
@@ -1096,7 +1732,9 @@ function createCoordinator(actor, onUnauthorized) {
         ? Boolean(payload.readOnly)
         : Boolean(board.payload?.readOnly)) || trashed;
       const containerMode = mayApplyAccess ? payload.containerMode : board.payload?.containerMode;
-      board.payload = { ...board.payload, ...mergeBoardReferenceMetadata(board.payload, payload), accessRole: boardRole(board), trashed, readOnly, containerMode };
+      const isTemplate = mayApplyAccess && payload.isTemplate !== undefined ? payload.isTemplate : board.payload?.isTemplate;
+      board.payload = { ...board.payload, ...mergeBoardReferenceMetadata(board.payload, payload), accessRole: boardRole(board), trashed, readOnly, containerMode,
+        ...(isTemplate === undefined ? {} : { isTemplate }) };
       if (projection) board.payload.referenceAccessProjection = projection;
       refreshDirty(alias, board);
     }
@@ -1116,6 +1754,11 @@ function createCoordinator(actor, onUnauthorized) {
     // Keep newer socket snapshots deferred. Reapplying them here would merge
     // same-field edits without server conflict checks.
     const history = compactHistory(sent.root, result);
+    historyCommentScopeProofs.set(history, {
+      complete: scopeProofComplete,
+      undoRemovedScopes,
+      redoRemovedScopes
+    });
     if (Array.isArray(result.changedLabelIds) && result.changedLabelIds.length > 0) labelCatalogVersion += 1;
     if (sent.kind === 'undo' || sent.kind === 'redo') historyActionVersion += 1;
     if (sent.kind === 'undo') { past.pop(); future.push(history); }
@@ -1153,7 +1796,7 @@ function createCoordinator(actor, onUnauthorized) {
             : isItemTranslateOperation(operation)))
         && result.operations.every((operation, index) => equal(operation, operations[index]));
       if (mayMerge) {
-        past[past.length - 1] = {
+        const mergedHistory = {
           ...source,
           boardIds: [...new Set([...source.boardIds, ...history.boardIds])],
           inverseOperations: [{
@@ -1162,6 +1805,13 @@ function createCoordinator(actor, onUnauthorized) {
           }],
           positionFollowupRevision: resultRoot.revision
         };
+        const sourceProof = historyCommentScopeProofs.get(source);
+        // Position-only followups do not alter comment scopes. Keep the
+        // original entry's directional proof when replacing its identity. If
+        // the source came from older recovery and has no proof, keep it
+        // unproved so the guard uses the conservative fallback.
+        if (sourceProof) historyCommentScopeProofs.set(mergedHistory, sourceProof);
+        past[past.length - 1] = mergedHistory;
       } else past.push(history);
       future.length = 0;
     } else {
@@ -1229,7 +1879,10 @@ function createCoordinator(actor, onUnauthorized) {
       board.desired = clone(payload.items || []);
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.mentionCloneSources = pruneMentionCloneSources(board.mentionCloneSources, board.desired, board.baseline);
       board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
+      board.taskAssignmentCloneSources = pruneTaskAssignmentCloneSources(board.taskAssignmentCloneSources, board.desired, board.baseline);
+      board.todoSharedCloneSources = pruneTodoSharedCloneSources(board.todoSharedCloneSources, board.desired, board.baseline);
       board.revision = payload.revision;
       board.payload = { ...board.payload, ...mergeBoardReferenceMetadata(board.payload, payload), accessRole: boardRole(board) };
       delete board.remotePayload;
@@ -1240,8 +1893,53 @@ function createCoordinator(actor, onUnauthorized) {
     return changed;
   };
 
+  const resolveHistoryBoards = entry => {
+    if (!entry || !Array.isArray(entry.boardIds) || entry.boardIds.length === 0) return null;
+    const resolved = [];
+    for (const boardId of entry.boardIds) {
+      const matches = [...boards.values()].filter(board => board.stableId === boardId);
+      if (!matches.length) return null;
+      const current = matches.reduce((latest, board) => board.revision > latest.revision ? board : latest);
+      if (matches.some(board => board.revision === current.revision && !sameItems(board.baseline, current.baseline))) return null;
+      resolved.push({ boardId, boardScope: `${current.shared ? 'shared:' : ''}${current.stableId}`, items: clone(current.desired) });
+    }
+    return resolved;
+  };
+
+  const checkHistoryDraftGuard = (kind, entry) => {
+    if (typeof historyDraftGuard !== 'function') {
+      return 'Comment reply draft protection is not ready. Try again when the board is ready.';
+    }
+    const affectedBoards = resolveHistoryBoards(entry);
+    if (!affectedBoards) return 'The affected board state is not available. Reload the boards before using history.';
+    try {
+      const result = historyDraftGuard({ kind, entry: clone(entry), affectedBoards,
+        scopeProof: historyCommentScopeProofs.get(entry) || null });
+      return result === true ? '' : (typeof result === 'string' && result ? result : 'Resolve comment reply drafts on the affected boards before using history.');
+    } catch {
+      return 'Comment reply drafts could not be checked safely. Resolve them or restore browser storage before using history.';
+    }
+  };
+
   const startHistory = (kind) => {
     if (historyBusy || interactionTokens.size > 0 || status === 'conflict' || !(kind === 'undo' ? past.length || dirty() : future.length)) return false;
+    const initialEntry = (kind === 'undo' ? past : future).at(-1);
+    const initialBlock = initialEntry
+      ? checkHistoryDraftGuard(kind, initialEntry)
+      : typeof historyDraftGuard === 'function'
+        ? (() => {
+          try {
+            const result = historyDraftGuard({ kind, entry: null, affectedBoards: [] });
+            return result === true ? '' : (typeof result === 'string' && result ? result : 'Resolve comment reply drafts before using history.');
+          } catch { return 'Comment reply drafts could not be checked safely. Restore browser storage before using history.'; }
+        })()
+        : 'Comment reply draft protection is not ready. Try again when the board is ready.';
+    if (initialBlock) {
+      historyBlockMessage = initialBlock;
+      emit();
+      return false;
+    }
+    historyBlockMessage = '';
     historyBusy = true;
     historyActionBusy = true;
     emit();
@@ -1250,6 +1948,12 @@ function createCoordinator(actor, onUnauthorized) {
       if (interactionTokens.size > 0 || flight || dirty() || status === 'conflict' || !active) return;
       const entry = (kind === 'undo' ? past : future).at(-1);
       if (!entry?.inverseOperations?.length) return;
+      const block = checkHistoryDraftGuard(kind, entry);
+      if (block) {
+        historyBlockMessage = block;
+        emit();
+        return;
+      }
       const rootBoard = boards.get(entry.root);
       if (!rootBoard) throw new Error('A board needed for this undo is no longer available locally. Download your unsaved work.');
       const currentCanonicalBoard = boardId => {
@@ -1280,8 +1984,8 @@ function createCoordinator(actor, onUnauthorized) {
     return true;
   };
 
-  /** @param {string} id @param {Record<string, any>} command @param {{isCurrent?: () => boolean}} [options] */
-  async function runItemCommand(id, command, { isCurrent } = {}) {
+  /** @param {string} id @param {Record<string, any>} command @param {{isCurrent?: () => boolean, mutationId?: string}} [options] */
+  async function runItemCommand(id, command, { isCurrent, mutationId: requestedMutationId } = {}) {
     const currentView = () => {
       try { return typeof isCurrent === 'function' && isCurrent() === true; }
       catch { return false; }
@@ -1300,10 +2004,49 @@ function createCoordinator(actor, onUnauthorized) {
     const initialBoard = boards.get(key);
     const initialStableId = initialBoard?.stableId;
     const initialRequestId = initialBoard?.requestId;
+    const initialBoardRevision = initialBoard?.revision;
+    const initialBoardDesired = initialBoard ? clone(initialBoard.desired) : null;
+    const initialBoardBaseline = initialBoard ? clone(initialBoard.baseline) : null;
     const initialShared = initialBoard?.shared;
     const initialAccessGeneration = initialBoard?.accessGeneration || 0;
     if (!initialBoard || !boardAllowed(initialBoard)) throw new Error('This board cannot accept changes.');
     if (!initialBoard.epoch) throw new Error('Board revision information is unavailable. Reload the board before saving.');
+    const isBoardTemplateCommand = commandSnapshot.type === 'board.template';
+    const isBoardApplyTemplateCommand = commandSnapshot.type === 'board.applyTemplate';
+    const templateTargetKey = isBoardTemplateCommand ? boardKey(commandSnapshot.boardId) : null;
+    const initialTemplateTarget = templateTargetKey ? boards.get(templateTargetKey) : null;
+    const initialTemplateTargetRevision = initialTemplateTarget?.revision;
+    const initialTemplateTargetAccessGeneration = initialTemplateTarget?.accessGeneration || 0;
+    if (isBoardTemplateCommand && (!initialTemplateTarget || initialBoard.shared
+        || initialBoard.accessRole !== 'owner' || typeof initialBoard.payload?.ownerUserId !== 'string'
+        || !boardAllowed(initialTemplateTarget) || initialTemplateTarget.shared
+        || initialTemplateTarget.accessRole !== 'owner'
+        || initialTemplateTarget.payload?.ownerUserId !== initialBoard.payload?.ownerUserId
+        || initialTemplateTarget.payload?.kind !== 'board'
+        || (initialTemplateTarget.payload?.containerMode || 'board') !== 'board')) {
+      throw new Error('Only an active board owned by this account can become a template.');
+    }
+    const applyTemplateSourceKey = isBoardApplyTemplateCommand ? boardKey(commandSnapshot.templateBoardId) : null;
+    const initialApplyTemplateSource = applyTemplateSourceKey ? boards.get(applyTemplateSourceKey) : null;
+    const initialApplyTemplateSourceRevision = initialApplyTemplateSource?.revision;
+    const initialApplyTemplateSourceAccessGeneration = initialApplyTemplateSource?.accessGeneration || 0;
+    if (isBoardApplyTemplateCommand && (!initialApplyTemplateSource || initialBoard.shared
+        || initialBoard.accessRole !== 'owner' || typeof initialBoard.payload?.ownerUserId !== 'string'
+        || !boardAllowed(initialApplyTemplateSource) || initialApplyTemplateSource.shared
+        || initialApplyTemplateSource.accessRole !== 'owner'
+        || initialApplyTemplateSource.payload?.ownerUserId !== initialBoard.payload?.ownerUserId
+        || initialApplyTemplateSource.payload?.kind !== 'board'
+        || (initialApplyTemplateSource.payload?.containerMode || 'board') !== 'board'
+        || initialApplyTemplateSource.payload?.isTemplate !== true
+        || commandSnapshot.sourceRevisions[initialApplyTemplateSource.stableId] !== initialApplyTemplateSource.revision)) {
+      throw new Error('The custom template is not available to this account. Reload the template list and retry.');
+    }
+
+    if (commandSnapshot.type === 'task.cut' && requestedMutationId) {
+      let resolve;
+      const promise = new Promise(done => { resolve = done; });
+      pendingTaskCutSettlements.set(requestedMutationId, { promise, resolve });
+    }
 
     historyBusy = true;
     preparingConversion = prepared.locksBoard;
@@ -1311,12 +2054,23 @@ function createCoordinator(actor, onUnauthorized) {
     try {
       await store.flush();
       const rootBoard = boards.get(key);
-      if (!active || actor !== initialActor || !currentView() || recoveryInvalid || !storageReadable
+      const equivalentApplyBoardRefresh = isBoardApplyTemplateCommand && rootBoard && initialBoard
+        && rootBoard.stableId === initialStableId && rootBoard.requestId === initialRequestId
+        && rootBoard.shared === initialShared && rootBoard.revision === initialBoardRevision
+        && sameItems(rootBoard.desired, initialBoardDesired) && sameItems(rootBoard.baseline, initialBoardBaseline)
+        && (rootBoard.accessGeneration || 0) === initialAccessGeneration
+        && !(rootBoard.remotePayload && rootBoard.remotePayload.revision > rootBoard.revision);
+      const viewIsCurrent = currentView();
+      if (!active || actor !== initialActor || !viewIsCurrent || recoveryInvalid || !storageReadable
           || recovering || protocolBlocked || interactionTokens.size > 0
-          || rootBoard !== initialBoard
+          || (rootBoard !== initialBoard && !equivalentApplyBoardRefresh)
           || !rootBoard || rootBoard.stableId !== initialStableId || rootBoard.requestId !== initialRequestId
           || rootBoard.shared !== initialShared || (rootBoard.accessGeneration || 0) !== initialAccessGeneration) {
-        throw new Error('The board changed while saving. Retry the change from the current board.');
+        throw new Error(isBoardApplyTemplateCommand && !viewIsCurrent
+          ? 'The board view changed while preparing the template. Retry from the current board.'
+          : isBoardApplyTemplateCommand && rootBoard !== initialBoard && !equivalentApplyBoardRefresh
+            ? 'The destination board changed while preparing the template. Reload it and retry.'
+            : 'The board changed while saving. Retry the change from the current board.');
       }
       if (flight || dirty() || status !== 'saved') {
         throw new Error(error || 'Finish saving board changes before sending this change. The request has not been sent.');
@@ -1324,10 +2078,44 @@ function createCoordinator(actor, onUnauthorized) {
       if (interactionTokens.size > 0 || !boardAllowed(rootBoard) || !rootBoard.epoch) {
         throw new Error('Board access changed before the change could be sent.');
       }
+      const templateTarget = isBoardTemplateCommand ? boards.get(templateTargetKey) : null;
+      if (isBoardTemplateCommand && (templateTarget !== initialTemplateTarget
+          || !templateTarget || !boardAllowed(templateTarget) || templateTarget.shared
+          || templateTarget.revision !== initialTemplateTargetRevision
+          || (templateTarget.accessGeneration || 0) !== initialTemplateTargetAccessGeneration
+          || (templateTarget.remotePayload && templateTarget.remotePayload.revision > templateTarget.revision)
+          || templateTarget.accessRole !== 'owner'
+          || templateTarget.payload?.ownerUserId !== rootBoard.payload?.ownerUserId
+          || templateTarget.payload?.kind !== 'board'
+          || (templateTarget.payload?.containerMode || 'board') !== 'board'
+          || templateTarget.payload?.trashed || templateTarget.payload?.readOnly)) {
+        throw new Error('The target board changed or is no longer available. Reload and retry.');
+      }
+      const applyTemplateSource = isBoardApplyTemplateCommand ? boards.get(applyTemplateSourceKey) : null;
+      if (isBoardApplyTemplateCommand && (applyTemplateSource !== initialApplyTemplateSource
+          || !applyTemplateSource || !boardAllowed(applyTemplateSource) || applyTemplateSource.shared
+          || applyTemplateSource.revision !== initialApplyTemplateSourceRevision
+          || (applyTemplateSource.accessGeneration || 0) !== initialApplyTemplateSourceAccessGeneration
+          || (applyTemplateSource.remotePayload && applyTemplateSource.remotePayload.revision > applyTemplateSource.revision)
+          || applyTemplateSource.accessRole !== 'owner'
+          || applyTemplateSource.payload?.ownerUserId !== rootBoard.payload?.ownerUserId
+          || applyTemplateSource.payload?.kind !== 'board'
+          || (applyTemplateSource.payload?.containerMode || 'board') !== 'board'
+          || applyTemplateSource.payload?.isTemplate !== true
+          || commandSnapshot.sourceRevisions[applyTemplateSource.stableId] !== applyTemplateSource.revision)) {
+        throw new Error('The custom template changed or is no longer available. Reload and retry.');
+      }
+      if (isBoardApplyTemplateCommand && (rootBoard.shared || rootBoard.accessRole !== 'owner'
+          || rootBoard.payload?.ownerUserId !== applyTemplateSource.payload?.ownerUserId
+          || rootBoard.payload?.kind !== 'board' || (rootBoard.payload?.containerMode || 'board') !== 'board'
+          || rootBoard.payload?.isTemplate === true || rootBoard.payload?.trashed || rootBoard.payload?.readOnly
+          || rootBoard.desired.length > 0 || rootBoard.baseline.length > 0)) {
+        throw new Error('Apply a custom template only to an active, empty board owned by this account.');
+      }
 
-      const parent = prepared.target(rootBoard.desired);
+      const parent = prepared.target(rootBoard.desired, rootBoard.revision);
       const expectedItemRevision = parent?.revision;
-      if (!Number.isSafeInteger(expectedItemRevision) || expectedItemRevision < 0) {
+      if (!isBoardTemplateCommand && (!Number.isSafeInteger(expectedItemRevision) || expectedItemRevision < 0)) {
         throw new Error('The item has no current revision. Reload the board and retry.');
       }
 
@@ -1336,7 +2124,12 @@ function createCoordinator(actor, onUnauthorized) {
       if (isNoteConversion && (!targetPlacement || targetPlacement.containerId !== (commandSnapshot.containerId || null))) {
         throw new Error('The note changed before conversion. Reload the board and retry.');
       }
-      const operation = isNoteConversion ? {
+      const operation = isBoardApplyTemplateCommand ? commandSnapshot : isBoardTemplateCommand ? {
+        type: 'board.template', boardId: templateTarget.stableId,
+        expectedBoardRevision: templateTarget.revision, isTemplate: commandSnapshot.isTemplate
+      } : commandSnapshot.type === 'board.background' ? {
+        ...commandSnapshot, boardId: rootBoard.stableId, expectedBoardRevision: rootBoard.revision
+      } : isNoteConversion ? {
         type: 'note.convertType', boardId: rootBoard.stableId, id: commandSnapshot.itemId,
         ...(targetPlacement.containerId ? { containerId: targetPlacement.containerId } : {}),
         expectedItemRevision,
@@ -1349,16 +2142,24 @@ function createCoordinator(actor, onUnauthorized) {
       };
       const operationError = prepared.validate(operation);
       if (operationError) throw new Error(operationError);
-      const mutationId = `${rootBoard.epoch}:${crypto.randomUUID()}`;
+      const mutationId = requestedMutationId || `${rootBoard.epoch}:${crypto.randomUUID()}`;
+      if (typeof mutationId !== 'string' || mutationId.length > 200
+          || !mutationId.startsWith(`${rootBoard.epoch}:`) || mutationId.length <= String(rootBoard.epoch).length + 1) {
+        throw new Error('The reserved mutation ID is no longer valid. Retry the cut from the current board.');
+      }
       flight = {
         root: key,
         kind: 'edit',
-        captured: { [key]: clone(rootBoard.desired) },
+        captured: { [key]: clone(rootBoard.desired), ...(templateTarget && templateTargetKey !== key
+          ? { [templateTargetKey]: clone(templateTarget.desired) } : {}), ...(applyTemplateSource && applyTemplateSourceKey !== key
+          ? { [applyTemplateSourceKey]: clone(applyTemplateSource.desired) } : {}) },
         accessGenerations: Object.fromEntries([...boards].map(([alias, board]) => [alias, board.accessGeneration || 0])),
         body: {
           mutationId,
           baseRevision: rootBoard.revision,
-          boardRevisions: { [rootBoard.stableId]: rootBoard.revision },
+          boardRevisions: { [rootBoard.stableId]: rootBoard.revision,
+            ...(templateTarget ? { [templateTarget.stableId]: templateTarget.revision } : {}),
+            ...(applyTemplateSource ? { [applyTemplateSource.stableId]: applyTemplateSource.revision } : {}) },
           operations: [operation]
         }
       };
@@ -1366,11 +2167,149 @@ function createCoordinator(actor, onUnauthorized) {
       error = '';
       update();
       await store.flush();
-      if (past.some(entry => entry.mutationId === mutationId)) return true;
+      if (past.some(entry => entry.mutationId === mutationId)) {
+        settleTaskCut(mutationId, true);
+        return true;
+      }
       throw new Error(error || 'The change request is saved for recovery and will retry with the same request ID.');
     } finally {
       historyBusy = false;
       preparingConversion = false;
+      if (flight || dirty()) schedule();
+      else drainRemote();
+      emit();
+    }
+  }
+
+  /** @param {string} id @param {Record<string, any>} command */
+  async function runTodoTaskDeleteCommand(id, { actorId, itemId, columnId, taskIds, expectedTasks, fallbackTask, showTitle = false, isCurrent } = {}) {
+    const currentView = () => {
+      try { return typeof isCurrent === 'function' && isCurrent() === true; }
+      catch { return false; }
+    };
+    if (!currentView()) throw new Error('The board changed before the task could be deleted.');
+    if (typeof actorId !== 'string' || !actorId) throw new Error('The current account is unavailable. Reload the board and retry.');
+    if (!actor || !active || recoveryInvalid || !storageReadable || recovering || protocolBlocked
+        || interactionTokens.size > 0 || historyBusy) {
+      throw new Error('Task deletion is unavailable while board recovery or editing is active.');
+    }
+    if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before deleting this task.');
+    if (typeof itemId !== 'string' || !Array.isArray(taskIds) || !taskIds.length
+        || taskIds.some(taskId => typeof taskId !== 'string') || new Set(taskIds).size !== taskIds.length
+        || !Array.isArray(expectedTasks) || expectedTasks.length !== taskIds.length
+        || (columnId !== undefined && typeof columnId !== 'string')) {
+      throw new Error('The task deletion request is invalid.');
+    }
+
+    const key = boardKey(id);
+    const initialActor = actor;
+    const initialBoard = boards.get(key);
+    const initialStableId = initialBoard?.stableId;
+    const initialRequestId = initialBoard?.requestId;
+    const initialShared = initialBoard?.shared;
+    const initialAccessGeneration = initialBoard?.accessGeneration || 0;
+    if (!initialBoard || !boardAllowed(initialBoard)) throw new Error('This board cannot accept changes.');
+    if (!initialBoard.epoch) throw new Error('Board revision information is unavailable. Reload the board before saving.');
+
+    historyBusy = true;
+    update();
+    try {
+      await store.flush();
+      const rootBoard = boards.get(key);
+      if (!active || actor !== initialActor || !currentView() || recoveryInvalid || !storageReadable
+          || recovering || protocolBlocked || interactionTokens.size > 0
+          || rootBoard !== initialBoard
+          || !rootBoard || rootBoard.stableId !== initialStableId || rootBoard.requestId !== initialRequestId
+          || rootBoard.shared !== initialShared || (rootBoard.accessGeneration || 0) !== initialAccessGeneration) {
+        throw new Error('The board changed while saving. Retry the task deletion from the current board.');
+      }
+      if (flight || dirty() || status !== 'saved') {
+        throw new Error(error || 'Finish saving board changes before deleting this task. The request was not sent.');
+      }
+      if (!boardAllowed(rootBoard) || !rootBoard.epoch) throw new Error('Board access changed before the task deletion could be sent.');
+
+      const hostId = columnId || itemId;
+      const host = rootBoard.desired.find(item => item.id === hostId);
+      const target = columnId
+        ? host?.type === 'column' ? host.data?.cards?.find(card => card.id === itemId) : null
+        : host;
+      if (target?.type !== 'todo') throw new Error('The to-do list is no longer on this board.');
+      const expectedItemRevision = host.revision;
+      if (!Number.isSafeInteger(expectedItemRevision) || expectedItemRevision < 0) {
+        throw new Error('The to-do list has no current revision. Reload the board and retry.');
+      }
+      const taskIdSet = new Set(taskIds);
+      const currentTasks = Array.isArray(target.data?.tasks) ? target.data.tasks : [];
+      if (taskIds.some(taskId => !currentTasks.some(task => task?.id === taskId))) {
+        throw new Error('A task changed before deletion. Retry from the current board.');
+      }
+      if (taskIds.some(taskId => {
+        const currentTask = currentTasks.find(task => task.id === taskId);
+        const expectedTask = expectedTasks.find(task => task?.id === taskId);
+        return !expectedTask || !equal(currentTask, expectedTask);
+      })) throw new Error('A task changed before deletion. Retry from the current board.');
+      const currentComments = Array.isArray(target.data?.attachedComments) ? target.data.attachedComments : [];
+      const commentsToDelete = currentComments.filter(thread => taskIdSet.has(thread?.taskId));
+      for (const thread of commentsToDelete) {
+        const messages = Array.isArray(thread?.data?.messages) ? thread.data.messages : [];
+        const canDeleteEmpty = messages.length === 0 && thread.data?.creatorId === actorId;
+        const canDeleteAuthored = messages.length > 0 && messages.every(message => message?.authorId === actorId);
+        if (!canDeleteEmpty && !canDeleteAuthored) {
+          throw new Error('This task has a comment thread that contains another person’s messages or belongs to another person. Keep the task or ask its author to remove the thread.');
+        }
+      }
+      if (commentsToDelete.length + 1 > MAX_OPERATIONS) {
+        throw new Error('This deletion includes too many comment threads. Delete fewer tasks at one time.');
+      }
+
+      let nextTasks = normalizeTodoDepths(currentTasks.filter(task => !taskIdSet.has(task.id)));
+      if (!nextTasks.length && fallbackTask) nextTasks = [fallbackTask];
+      const nextComments = currentComments.filter(thread => !taskIdSet.has(thread?.taskId));
+      const nextData = {
+        ...target.data,
+        tasks: nextTasks,
+        ...(Array.isArray(target.data?.attachedComments) ? { attachedComments: nextComments } : {}),
+        ...(showTitle ? { showTitle: true } : {}),
+        modifiedAt: Date.now()
+      };
+      const operations = commentsToDelete.map(thread => ({
+        type: 'comment.thread.delete',
+        boardId: rootBoard.stableId,
+        itemId: hostId,
+        ...(columnId ? { cardId: itemId } : {}),
+        threadId: thread.id,
+        expectedItemRevision
+      }));
+      operations.push({
+        type: columnId ? 'nested-card.patch' : 'item.patch',
+        boardId: rootBoard.stableId,
+        itemId: hostId,
+        ...(columnId ? { cardId: itemId } : {}),
+        expectedItemRevision,
+        changes: { data: nextData }
+      });
+      const mutationId = `${rootBoard.epoch}:${crypto.randomUUID()}`;
+      flight = {
+        root: key,
+        kind: 'edit',
+        durableRequest: 'todo-task-delete',
+        captured: { [key]: clone(rootBoard.desired) },
+        accessGenerations: Object.fromEntries([...boards].map(([alias, board]) => [alias, board.accessGeneration || 0])),
+        body: {
+          mutationId,
+          baseRevision: rootBoard.revision,
+          boardRevisions: { [rootBoard.stableId]: rootBoard.revision },
+          operations
+        }
+      };
+      status = 'saving';
+      error = '';
+      update();
+      await store.flush();
+      if (past.some(entry => entry.mutationId === mutationId)) return true;
+      throw new Error(error || 'The task deletion is saved for recovery and will retry with the same request ID.');
+    } finally {
+      historyBusy = false;
       if (flight || dirty()) schedule();
       else drainRemote();
       emit();
@@ -1409,15 +2348,15 @@ function createCoordinator(actor, onUnauthorized) {
         || targetRefs.some(target => typeof target.itemId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(target.itemId)
           || (target.containerId !== undefined && (typeof target.containerId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(target.containerId))))
         || new Set(targetKeys).size !== targetKeys.length) {
-      throw new Error('The selected Links cannot accept a new label.');
+      throw new Error('The selected items cannot accept a new label.');
     }
     const targetItemsMatch = items => targetRefs.every(target => {
       const item = target.containerId
         ? items.find(row => row.type === 'column' && row.id === target.containerId)?.data?.cards?.find(card => card.id === target.itemId)
         : items.find(row => row.id === target.itemId);
-      return item?.type === 'link';
+      return isLabelableItemType(item);
     });
-    if (!targetItemsMatch(initialBoard.desired)) throw new Error('The selected Links changed. Try again.');
+    if (!targetItemsMatch(initialBoard.desired)) throw new Error('The selected items changed. Try again.');
 
     historyBusy = true;
     update();
@@ -1434,7 +2373,7 @@ function createCoordinator(actor, onUnauthorized) {
         throw new Error(error || 'Finish saving board changes before creating a label.');
       }
       if (!boardAllowed(board) || !board.epoch || !targetItemsMatch(board.desired)) {
-        throw new Error('Board access or Link selection changed before the label could be created.');
+        throw new Error('Board access or item selection changed before the label could be created.');
       }
       const mutationId = `${board.epoch}:${crypto.randomUUID()}`;
       flight = {
@@ -1695,8 +2634,15 @@ function createCoordinator(actor, onUnauthorized) {
     get status() { return status; },
     get error() { return error; },
     get recoveryInvalid() { return recoveryInvalid; },
+    get legacyRecovery() { return legacyRecoveryRecords.length > 0; },
+    get legacyRecoveryVersion() { return legacyRecoveryRecords[0]?.version ?? null; },
+    get legacyRecoveryRemaining() { return Math.max(0, legacyRecoveryRecords.length - 1); },
+    get legacyRecoveryCheckFailed() { return Boolean(legacyStorageReadError); },
     get recoveryUnavailable() { return !storageReadable; },
     get storageWriteWarning() { return storageWriteWarning; },
+    get recoveryArchiveError() { return recoveryArchiveError; },
+    get recoveryArchiveRevision() { return recoveryArchiveRevision; },
+    listRecoveryArchives() { return listRecoveryArchives(actor); },
     get protocolBlocked() { return protocolBlocked; },
     get canReloadApp() {
       return storageReadable && !storageWriteWarning && !running && !historyBusy
@@ -1722,7 +2668,11 @@ function createCoordinator(actor, onUnauthorized) {
     get canRetryPending() {
       return Boolean(active && actor && flight && !recoveryInvalid && storageReadable && !recovering && !protocolBlocked
         && !running && !historyBusy && interactionTokens.size === 0
-        && (status === 'conflict' || status === 'error'));
+        && (status === 'conflict' || status === 'error') && !getPendingAccess(flight).accessDenied);
+    },
+    get retryBlockedMessage() {
+      if (!active || !flight || (status !== 'conflict' && status !== 'error') || !getPendingAccess(flight).accessDenied) return '';
+      return 'Board access changed. Restore edit access before you retry. Your pending edits are kept for recovery.';
     },
     get quickNotesVersion() { return quickNotesVersion; },
     capturePositionFollowup,
@@ -1814,7 +2764,10 @@ function createCoordinator(actor, onUnauthorized) {
       board.desired = applied.items;
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.mentionCloneSources = pruneMentionCloneSources(board.mentionCloneSources, board.desired, board.baseline);
       board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
+      board.taskAssignmentCloneSources = pruneTaskAssignmentCloneSources(board.taskAssignmentCloneSources, board.desired, board.baseline);
+      board.todoSharedCloneSources = pruneTodoSharedCloneSources(board.todoSharedCloneSources, board.desired, board.baseline);
       refreshDirty(key, board);
       if (status !== 'conflict') status = dirty() || flight ? 'saving' : 'saved';
       update();
@@ -1823,21 +2776,56 @@ function createCoordinator(actor, onUnauthorized) {
     },
     get canUndo() { return interactionTokens.size === 0 && !historyBusy && status !== 'conflict' && (past.length > 0 || dirty()); },
     get canRedo() { return interactionTokens.size === 0 && !historyBusy && status !== 'conflict' && future.length > 0 && !dirty(); },
+    setHistoryDraftGuard(guard) { historyDraftGuard = typeof guard === 'function' ? guard : null; },
+    get historyBlockMessage() { return historyBlockMessage; },
     invalidateHistoryForBoards(ids) {
       const changed = pruneHistoryForBoardSet(ids);
       if (changed) update();
       return changed;
     },
     get hasActiveInteraction() { return interactionTokens.size > 0; },
-    beginInteraction() {
+    beginInteraction(scope) {
       const token = Symbol('board-content-interaction');
       interactionTokens.add(token);
+      if (scope && typeof scope.boardKey === 'string' && scope.actorIdentity === actor
+          && ['drag', 'resize', 'curve_arrow', 'anchor_arrow', 'move_arrow'].includes(scope.interaction?.type)
+          && Array.isArray(scope.interaction?.itemsBefore)) {
+        interactionOwners.set(token, {
+          boardKey: boardKey(scope.boardKey), actorIdentity: actor, interaction: clone(scope.interaction)
+        });
+      }
       clearTimeout(timer);
       emit();
       return token;
     },
+    restoreInteractionItems(id, token, actorIdentity) {
+      const key = boardKey(id);
+      const owner = interactionOwners.get(token);
+      const board = boards.get(key);
+      if (!owner || owner.actorIdentity !== actor || owner.actorIdentity !== actorIdentity
+          || owner.boardKey !== key || !interactionTokens.has(token) || !board || !owner.interaction) return null;
+      const changed = applyInteractionRollback(key, board, owner.interaction);
+      if (changed && status !== 'conflict') status = dirty() || flight ? 'saving' : 'saved';
+      update();
+      return { accepted: true, items: clone(board.desired) };
+    },
+    extendInteractionRollbackItems(id, token, actorIdentity, itemIds) {
+      const key = boardKey(id);
+      const owner = interactionOwners.get(token);
+      if (!owner || owner.actorIdentity !== actor || owner.actorIdentity !== actorIdentity
+          || owner.boardKey !== key || !interactionTokens.has(token) || !owner.interaction
+          || !Array.isArray(itemIds) || itemIds.length === 0
+          || itemIds.some(itemId => typeof itemId !== 'string' || !itemId
+            || owner.interaction.itemsBefore.some(item => item.id === itemId))) return false;
+      const currentIds = new Set(owner.interaction.items.map(item => item.id));
+      for (const itemId of itemIds) currentIds.add(itemId);
+      owner.interaction.items = [...currentIds].map(itemId => ({ id: itemId }));
+      owner.interaction.cancelDraggedIds = [...currentIds];
+      return true;
+    },
     endInteraction(token) {
       if (!interactionTokens.delete(token)) return false;
+      interactionOwners.delete(token);
       if (interactionTokens.size === 0) {
         persist(true);
         emit();
@@ -1921,23 +2909,122 @@ function createCoordinator(actor, onUnauthorized) {
       const source = boards.get(boardKey(id))?.commentCloneSources?.[threadId];
       return source ? clone(source) : null;
     },
+    registerTaskAssignmentCloneSources(id, entries) {
+      const key = boardKey(id);
+      const board = boards.get(key);
+      if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied task assignments.');
+      const ownerUserId = board.payload?.ownerUserId;
+      if (typeof ownerUserId !== 'string') throw new Error('The destination board owner is unavailable. Reload the board before copying tasks.');
+      const records = Array.isArray(entries)
+        ? entries.map(entry => [entry?.itemId, entry?.source])
+        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries(entries) : null;
+      if (!records?.length) throw new Error('The copied task assignment source list is empty or invalid.');
+      const next = Object.assign(Object.create(null), board.taskAssignmentCloneSources || {});
+      for (const [itemId, source] of records) {
+        if (!isValidCloneEntityId(itemId) || !isValidTaskAssignmentCloneSource(source, ownerUserId)) {
+          throw new Error('The copied task assignment source information is invalid or belongs to another account.');
+        }
+        if (next[itemId] && !sameTaskAssignmentCloneSource(next[itemId], source)) {
+          throw new Error('This copied task list already has different assignment source information.');
+        }
+        next[itemId] = clone(source);
+      }
+      const changed = Object.entries(next).some(([itemId, source]) =>
+        !sameTaskAssignmentCloneSource(board.taskAssignmentCloneSources?.[itemId], source))
+        || Object.keys(board.taskAssignmentCloneSources || {}).some(itemId => !Object.hasOwn(next, itemId));
+      board.taskAssignmentCloneSources = next;
+      if (changed && flight?.cloneManifestPending && Object.hasOwn(flight.captured || {}, key)) {
+        flight = null;
+        if (status !== 'conflict') { status = dirty() ? 'saving' : 'saved'; error = ''; }
+      }
+      update();
+      if (dirty()) schedule();
+      return records.length;
+    },
+    registerTodoSharedCloneSources(id, entries) {
+      const key = boardKey(id);
+      const board = boards.get(key);
+      if (!board || !boardAllowed(board) || !Array.isArray(entries) || entries.length === 0) {
+        throw new Error('The destination board cannot accept copied To-dos.');
+      }
+      const ownerUserId = board.payload?.ownerUserId;
+      if (typeof ownerUserId !== 'string' || board.shared || board.payload?.accessRole !== 'owner') {
+        throw new Error('Cross-owner To-do copies require a Board owned by your account.');
+      }
+      const next = Object.assign(Object.create(null), board.todoSharedCloneSources || {});
+      for (const entry of entries) {
+        const source = entry?.source;
+        if (!isValidCloneEntityId(entry?.itemId) || !isValidTodoSharedCloneSource(source, ownerUserId)) {
+          throw new Error('The copied To-do source information is invalid.');
+        }
+        if (next[entry.itemId] && !sameTodoSharedCloneSource(next[entry.itemId], source)) {
+          throw new Error('This copied To-do ID already has different source information.');
+        }
+        next[entry.itemId] = clone(source);
+      }
+      const changed = Object.entries(next).some(([itemId, source]) =>
+        !sameTodoSharedCloneSource(board.todoSharedCloneSources?.[itemId], source))
+        || Object.keys(board.todoSharedCloneSources || {}).some(itemId => !Object.hasOwn(next, itemId));
+      board.todoSharedCloneSources = next;
+      if (changed && flight?.cloneManifestPending && Object.hasOwn(flight.captured || {}, key)) {
+        flight = null;
+        if (status !== 'conflict') { status = dirty() ? 'saving' : 'saved'; error = ''; }
+      }
+      update();
+      if (dirty()) schedule();
+      return entries.length;
+    },
+    registerMentionCloneSources(id, entries) {
+      const key = boardKey(id);
+      const board = boards.get(key);
+      if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied mentions.');
+      const ownerUserId = board.payload?.ownerUserId;
+      if (typeof ownerUserId !== 'string') throw new Error('The destination board owner is unavailable. Reload the board before copying.');
+      const records = Array.isArray(entries)
+        ? entries.map(entry => [entry?.itemId, entry?.source])
+        : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries(entries) : null;
+      if (!records?.length) throw new Error('The copied mention source list is empty or invalid.');
+      const next = Object.assign(Object.create(null), board.mentionCloneSources || {});
+      for (const [itemId, source] of records) {
+        if (!isValidCloneEntityId(itemId) || !isValidMentionCloneSource(source, ownerUserId)) {
+          throw new Error('The copied mention source information is invalid or belongs to another account.');
+        }
+        if (next[itemId] && !sameMentionCloneSource(next[itemId], source)) {
+          throw new Error('This copied item ID already has different mention source information.');
+        }
+        next[itemId] = clone(source);
+      }
+      board.mentionCloneSources = next;
+      if (flight?.cloneManifestPending && Object.hasOwn(flight.captured || {}, key)) {
+        flight = null;
+        if (status !== 'conflict') { status = dirty() ? 'saving' : 'saved'; error = ''; }
+      }
+      update();
+      if (dirty()) schedule();
+      return records.length;
+    },
+    getMentionCloneSource(id, itemId) {
+      const source = boards.get(boardKey(id))?.mentionCloneSources?.[itemId];
+      return source ? clone(source) : null;
+    },
     registerLabelCloneSources(id, entries) {
       const key = boardKey(id);
       const board = boards.get(key);
-      if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied Link labels.');
+      if (!board || !boardAllowed(board)) throw new Error('The destination board cannot accept copied item labels.');
       const ownerUserId = board.payload?.ownerUserId;
       if (typeof ownerUserId !== 'string') throw new Error('The destination board owner is unavailable. Reload the board before copying labels.');
       const records = Array.isArray(entries)
         ? entries.map(entry => [entry?.itemId, entry?.source])
         : entries && typeof entries === 'object' && !Array.isArray(entries) ? Object.entries(entries) : null;
-      if (!records?.length) throw new Error('The copied Link label source list is empty or invalid.');
+      if (!records?.length) throw new Error('The copied item label source list is empty or invalid.');
       const next = Object.assign(Object.create(null), board.labelCloneSources || {});
       for (const [itemId, source] of records) {
-        if (!isValidCloneEntityId(itemId) || source?.itemId === itemId || !isValidLabelCloneSource(source, ownerUserId)) {
-          throw new Error('The copied Link label source information is invalid or belongs to another account.');
+      if (!isValidCloneEntityId(itemId) || source?.itemId === itemId
+          || !isValidLabelCloneSourceForDestination(source, ownerUserId)) {
+          throw new Error('The copied item label source information is invalid.');
         }
         if (next[itemId] && !sameLabelCloneSource(next[itemId], source)) {
-          throw new Error('This copied Link ID already has different label source information.');
+          throw new Error('This copied item ID already has different label source information.');
         }
         next[itemId] = clone(source);
       }
@@ -2083,11 +3170,135 @@ function createCoordinator(actor, onUnauthorized) {
       if (!isCommentOperationType(command?.type)) return Promise.reject(new Error('Invalid comment command.'));
       return runItemCommand(id, command, options);
     },
+    runTodoTaskDeleteCommand(id, command, options) {
+      return runTodoTaskDeleteCommand(id, { ...command, ...options });
+    },
+    runItemReactionCommand(id, command, options) {
+      if (!isItemReactionOperationType(command?.type)) return Promise.reject(new Error('Invalid item reaction command.'));
+      return runItemCommand(id, command, options);
+    },
+    runTablePasteCommand(id, command, options) {
+      if (!isTablePasteOperationType(command?.type)) return Promise.reject(new Error('Invalid table paste command.'));
+      return runItemCommand(id, command, options);
+    },
+    runTaskAssignmentCommand(id, command, options) {
+      if (!isTaskAssignmentOperationType(command?.type)) return Promise.reject(new Error('Invalid task assignment command.'));
+      return runItemCommand(id, command, options);
+    },
+    runTaskCutCommand(id, command, options) {
+      if (!isTaskCutOperationType(command?.type)) return Promise.reject(new Error('Invalid task cut command.'));
+      return runItemCommand(id, command, options);
+    },
+    waitForTaskCut(mutationId) {
+      return pendingTaskCutSettlements.get(mutationId)?.promise || null;
+    },
+    createTaskCutMutationId(id) {
+      const board = boards.get(boardKey(id));
+      if (!actor || !active || !board || !boardAllowed(board) || !board.epoch) return null;
+      return `${board.epoch}:${crypto.randomUUID()}`;
+    },
     transferQuickNote(targetBoardKey, sourceNoteId, sourceRevision, options) {
       return transferQuickNote(targetBoardKey, sourceNoteId, sourceRevision, options);
     },
     convertColumn(id, itemId, options) {
-      return runItemCommand(id, { type: COLUMN_CONVERSION_OPERATION, itemId }, options);
+      return runItemCommand(id, { type: COLUMN_CONVERSION_OPERATION, itemId,
+        ...(options?.colorSelection ? { colorSelection: options.colorSelection } : {}),
+        ...(options?.boardPaletteJson ? { boardPaletteJson: options.boardPaletteJson } : {}) }, options);
+    },
+    setBoardBackground(id, background, options) {
+      return runItemCommand(id, { type: 'board.background', background }, options);
+    },
+    /** @param {string} id @param {string} targetBoardId @param {{isCurrent?: () => boolean}} [options] */
+    async getBoardTemplateState(id, targetBoardId, options = {}) {
+      const { isCurrent } = options;
+      const currentView = () => {
+        try { return typeof isCurrent === 'function' && isCurrent() === true; }
+        catch { return false; }
+      };
+      const rootBoard = boards.get(boardKey(id));
+      if (!currentView() || !rootBoard || !boardAllowed(rootBoard) || rootBoard.shared
+          || rootBoard.accessRole !== 'owner' || typeof rootBoard.payload?.ownerUserId !== 'string') return null;
+      const payload = await api.get(`/api/boards/${encodeURIComponent(targetBoardId)}`);
+      if (!currentView() || boards.get(boardKey(id)) !== rootBoard
+          || payload?.ownerUserId !== rootBoard.payload.ownerUserId || payload?.accessRole !== 'owner'
+          || payload?.readOnly || payload?.trashed || payload?.kind !== 'board'
+          || (payload?.containerMode || 'board') !== 'board' || payload?.isTemplate === undefined) return null;
+      return { isTemplate: payload.isTemplate === true, revision: payload.revision };
+    },
+    /** @param {string} id @param {string} targetBoardId @param {boolean} isTemplate @param {{isCurrent?: () => boolean, expectedCurrent?: boolean}} [options] */
+    async setBoardTemplate(id, targetBoardId, isTemplate, options = {}) {
+      const { isCurrent, expectedCurrent } = options;
+      const currentView = () => {
+        try { return typeof isCurrent === 'function' && isCurrent() === true; }
+        catch { return false; }
+      };
+      if (!currentView() || typeof targetBoardId !== 'string' || typeof isTemplate !== 'boolean'
+          || typeof expectedCurrent !== 'boolean') {
+        throw new Error('The board changed before template status could be saved.');
+      }
+      const rootBoard = boards.get(boardKey(id));
+      if (!rootBoard || !boardAllowed(rootBoard) || rootBoard.shared || rootBoard.accessRole !== 'owner'
+          || typeof rootBoard.payload?.ownerUserId !== 'string') throw new Error('Only the board owner can change template status.');
+      const payload = await api.get(`/api/boards/${encodeURIComponent(targetBoardId)}`);
+      if (!currentView() || boards.get(boardKey(id)) !== rootBoard) {
+        throw new Error('The board changed while template status was loading. Retry from the current board.');
+      }
+      if (payload?.ownerUserId !== rootBoard.payload?.ownerUserId || payload?.accessRole !== 'owner'
+          || payload?.readOnly || payload?.trashed || payload?.kind !== 'board'
+          || (payload?.containerMode || 'board') !== 'board' || !Number.isSafeInteger(payload?.revision)
+          || payload?.operationEpoch !== rootBoard.epoch || typeof payload?.isTemplate !== 'boolean') {
+        throw new Error('Only an active board owned by this account can become a template.');
+      }
+      if (payload.isTemplate !== expectedCurrent) {
+        throw new Error('The board template status changed. Reopen the menu and retry.');
+      }
+      if (payload.isTemplate === isTemplate) return true;
+      store.registerBoard(targetBoardId, payload);
+      const registeredTarget = boards.get(boardKey(targetBoardId));
+      if (!registeredTarget || registeredTarget.revision !== payload.revision
+          || registeredTarget.payload?.isTemplate !== payload.isTemplate
+          || (registeredTarget.remotePayload && registeredTarget.remotePayload.revision > registeredTarget.revision)
+          || dirtyBoardIds.has(boardKey(targetBoardId))) {
+        throw new Error('The target board changed while loading. Reopen the menu and retry.');
+      }
+      return runItemCommand(id, { type: 'board.template', boardId: payload.boardId, isTemplate }, { isCurrent });
+    },
+    /** @param {string} id @param {{templateBoardId: string, sourceRevisions: Record<string, number>}} command @param {{isCurrent?: () => boolean}} [options] */
+    async applyBoardTemplate(id, command, options = {}) {
+      const currentView = () => {
+        try { return typeof options.isCurrent === 'function' && options.isCurrent() === true; }
+        catch { return false; }
+      };
+      if (!currentView() || typeof command?.templateBoardId !== 'string'
+          || !command.sourceRevisions || typeof command.sourceRevisions !== 'object'
+          || Array.isArray(command.sourceRevisions)) throw new Error('The board view changed before the template could be applied.');
+      const targetKey = boardKey(id);
+      const target = boards.get(targetKey);
+      if (!target || !boardAllowed(target) || target.shared || target.accessRole !== 'owner'
+          || typeof target.payload?.ownerUserId !== 'string' || !target.epoch) {
+        throw new Error('Only the board owner can apply a custom template.');
+      }
+      const payload = await api.get(`/api/boards/${encodeURIComponent(command.templateBoardId)}`);
+      if (!currentView() || boards.get(targetKey) !== target) throw new Error('The board view changed while loading the template. Retry from the current board.');
+      if (payload?.boardId !== command.templateBoardId || payload?.ownerUserId !== target.payload.ownerUserId
+          || payload?.accessRole !== 'owner' || payload?.readOnly || payload?.trashed
+          || payload?.kind !== 'board' || (payload?.containerMode || 'board') !== 'board'
+          || payload?.isTemplate !== true || !Number.isSafeInteger(payload?.revision)
+          || payload?.operationEpoch !== target.epoch
+          || command.sourceRevisions[command.templateBoardId] !== payload.revision) {
+        throw new Error('The custom template changed or is no longer available. Reload the template list and retry.');
+      }
+      store.registerBoard(command.templateBoardId, payload);
+      const registered = boards.get(boardKey(command.templateBoardId));
+      if (!registered || registered.revision !== payload.revision || registered.payload?.isTemplate !== true
+          || (registered.remotePayload && registered.remotePayload.revision > registered.revision)
+          || dirtyBoardIds.has(boardKey(command.templateBoardId))) {
+        throw new Error('The custom template changed while loading. Reload the template list and retry.');
+      }
+      return runItemCommand(id, {
+        type: 'board.applyTemplate', templateBoardId: payload.boardId,
+        sourceRevisions: command.sourceRevisions
+      }, { isCurrent: options.isCurrent });
     },
     convertNote(id, itemId, targetType, options = {}) {
       const key = boardKey(id);
@@ -2289,7 +3500,10 @@ function createCoordinator(actor, onUnauthorized) {
           payload: shared ? { ...payload, referenceAccessProjection: createBoardReferenceAccessProjection(payload) } : payload,
           cloneSources: pruneBoardCloneSources(existing?.cloneSources, payload.items || [], payload.items || []),
           commentCloneSources: pruneCommentCloneSources(existing?.commentCloneSources, payload.items || [], payload.items || []),
-          labelCloneSources: pruneLabelCloneSources(existing?.labelCloneSources, payload.items || [], payload.items || [])
+          mentionCloneSources: pruneMentionCloneSources(existing?.mentionCloneSources, payload.items || [], payload.items || []),
+          labelCloneSources: pruneLabelCloneSources(existing?.labelCloneSources, payload.items || [], payload.items || []),
+          taskAssignmentCloneSources: pruneTaskAssignmentCloneSources(existing?.taskAssignmentCloneSources, payload.items || [], payload.items || []),
+          todoSharedCloneSources: pruneTodoSharedCloneSources(existing?.todoSharedCloneSources, payload.items || [], payload.items || [])
         };
         boards.set(key, board);
         refreshDirty(key, board);
@@ -2375,7 +3589,10 @@ function createCoordinator(actor, onUnauthorized) {
       board.desired = clone(items);
       board.cloneSources = pruneBoardCloneSources(board.cloneSources, board.desired, board.baseline);
       board.commentCloneSources = pruneCommentCloneSources(board.commentCloneSources, board.desired, board.baseline);
+      board.mentionCloneSources = pruneMentionCloneSources(board.mentionCloneSources, board.desired, board.baseline);
       board.labelCloneSources = pruneLabelCloneSources(board.labelCloneSources, board.desired, board.baseline);
+      board.taskAssignmentCloneSources = pruneTaskAssignmentCloneSources(board.taskAssignmentCloneSources, board.desired, board.baseline);
+      board.todoSharedCloneSources = pruneTodoSharedCloneSources(board.todoSharedCloneSources, board.desired, board.baseline);
       board.syncedNoteCopies = pruneSyncedNoteCopies(board.syncedNoteCopies, board.desired, board.baseline);
       refreshDirty(key, board);
       if (status !== 'conflict') status = dirty() || flight ? 'saving' : 'saved';
@@ -2407,47 +3624,17 @@ function createCoordinator(actor, onUnauthorized) {
               break;
             }
             const requestId = boards.get(sent.root)?.requestId || sent.root;
-            const requestBoard = boards.get(sent.root);
-            const revisionKeys = Object.keys(sent.body.boardRevisions || {});
-            const capturedKeys = sent.kind === 'edit' ? Object.keys(sent.captured || {}) : [];
-            const operations = Array.isArray(sent.body.operations) ? sent.body.operations : [];
+            const { requestBoard, operations, affectedEntries, allowCrossNamespace, rootOwnerId, accessDenied } = getPendingAccess(sent);
             const isQuickNoteTransfer = sent.kind === 'quick-note-transfer';
-            const affected = new Set([
-              sent.root,
-              ...capturedKeys,
-              ...revisionKeys,
-              ...operations.flatMap((operation) => [operation.boardId, operation.toBoardId].filter(Boolean))
-            ]);
-            const allowCrossNamespace = operations.some(operation => operation.type === 'item.restoreTo')
-              || sent.kind === 'undo' || sent.kind === 'redo';
-            const rootOwnerId = requestBoard?.payload?.ownerUserId;
-            const affectedEntries = [...affected].map(key => {
-              const matches = [...boards.entries()].filter(([id, board]) => (
-                id === key || board.requestId === key || board.stableId === key
-              ));
-              if (!allowCrossNamespace) {
-                return matches.find(([, board]) => !requestBoard || board.shared === requestBoard.shared);
-              }
-              const eligible = matches.filter(([, board]) => typeof rootOwnerId === 'string'
-                && board.payload?.ownerUserId === rootOwnerId
-                && ['owner', 'editor'].includes(boardRole(board)));
-              return eligible.find(([id]) => id === key)
-                || eligible.find(([, board]) => !requestBoard || board.shared === requestBoard.shared)
-                || eligible[0];
-            });
-            const accessDenied = affectedEntries.some((entry) => {
-              const board = entry?.[1];
-              if (!board) return true;
-              if (sent.kind === 'edit' || board === requestBoard) return !boardAllowed(board);
-              return !['owner', 'editor'].includes(boardRole(board));
-            });
             if (accessDenied) throw Object.assign(new Error('Board access changed. Your pending edits are kept for recovery.'), { status: 403 });
             const namespace = requestBoard?.shared ? 'shared-boards' : 'boards';
-            const requiresDurableRequest = isQuickNoteTransfer || Boolean(sent.positionFollowup)
+            const requiresDurableRequest = isQuickNoteTransfer || sent.cloneManifestPending === true
+              || Boolean(sent.positionFollowup)
               || Boolean(sent.deferredPositionFollowup) || sent.durablePositionOnly === true
-              || operations.some(operation => isCommentOperationType(operation.type)
-                || [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'labels.createAndAssign'].includes(operation.type));
-            const canSend = () => {
+              || sent.durableRequest === 'todo-task-delete'
+              || operations.some(requiresDurableOperationStorage);
+            const canSend = async () => {
+              await waitForRecoveryArchive();
               if (!active || flight !== sent || status !== 'saving' || interactionTokens.size > 0) return false;
               if (requiresDurableRequest && storageWriteWarning) {
                 throw Object.assign(new Error('Browser storage is full. Free space, then retry this change.'), {
@@ -2522,6 +3709,12 @@ function createCoordinator(actor, onUnauthorized) {
     },
     retryPending() {
       if (!store.canRetryPending || protocolBlocked) return Promise.resolve(false);
+      const sent = flight;
+      const { affectedEntries } = getPendingAccess(sent);
+      sent.accessGenerations = {
+        ...sent.accessGenerations,
+        ...Object.fromEntries(affectedEntries.map(([key, board]) => [key, board.accessGeneration || 0]))
+      };
       clearTimeout(timer);
       status = 'saving';
       error = '';
@@ -2541,7 +3734,11 @@ function createCoordinator(actor, onUnauthorized) {
     undo: () => startHistory('undo'),
     redo: () => startHistory('redo'),
     exportRecovery() {
-      const recovery = recoveryInvalid
+      if (!storageReadable && legacyRecoveryRecords.length === 0) return;
+      const legacyRecord = legacyRecoveryRecords[0];
+      const recovery = legacyRecord
+        ? legacyRecord.raw
+        : recoveryInvalid
         ? invalidRecoveryRaw || ''
         : JSON.stringify({
           version: RECOVERY_VERSION, protocolVersion: BOARD_OPERATION_PROTOCOL_VERSION, protocolBlocked,
@@ -2550,11 +3747,45 @@ function createCoordinator(actor, onUnauthorized) {
       const blob = new Blob([recovery], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = url; link.download = 'milaboard-unsaved-work.json'; link.click();
+      link.href = url;
+      link.download = legacyRecord
+        ? `milaboard-unsaved-work-v${legacyRecord.version}.json`
+        : 'milaboard-unsaved-work.json';
+      link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
     async discardAndReload() {
       if (recovering || running || historyBusy || interactionTokens.size > 0) return;
+      if (!storageReadable) {
+        error = 'Browser storage is unavailable. Recovery data could not be checked safely, so it was not changed.';
+        status = 'conflict';
+        update();
+        return;
+      }
+      if (legacyRecoveryRecords.length > 0) {
+        const legacyRecord = legacyRecoveryRecords[0];
+        try {
+          if (sessionStorage.getItem(legacyRecord.key) !== legacyRecord.raw) {
+            error = `Legacy recovery data v${legacyRecord.version} changed in browser storage. Reload before discarding it.`;
+            status = 'conflict';
+            update();
+            return;
+          }
+          sessionStorage.removeItem(legacyRecord.key);
+          discardingForReload = true;
+          active = false;
+          clearTimeout(timer);
+          clearTimeout(checkpointTimer);
+          checkpointTimer = null;
+          window.location.reload();
+        } catch {
+          discardingForReload = false;
+          error = 'Browser storage is unavailable. Legacy recovery data could not be cleared.';
+          status = 'conflict';
+          update();
+        }
+        return;
+      }
       if (protocolBlocked) {
         if (!storageReadable) {
           error = 'Browser storage is unavailable. These saved changes cannot be discarded or reloaded safely.';
@@ -2592,6 +3823,12 @@ function createCoordinator(actor, onUnauthorized) {
       }
       if (recoveryInvalid || !storageReadable) {
         try {
+          if (sessionStorage.getItem(storageKey) !== invalidRecoveryRaw) {
+            error = 'Recovery data changed in browser storage. Reload before discarding it.';
+            status = 'conflict';
+            update();
+            return;
+          }
           sessionStorage.removeItem(storageKey);
           window.location.reload();
         } catch {
@@ -2630,7 +3867,7 @@ function createCoordinator(actor, onUnauthorized) {
           const board = {
             baseline: clone(payload.items), desired: clone(payload.items), revision: payload.revision,
             stableId, requestId: stableId, shared, accessRole: payload.accessRole ?? (shared ? null : 'owner'), epoch: payload.operationEpoch, payload,
-            cloneSources: {}, commentCloneSources: {}, labelCloneSources: {}, syncedNoteCopies: {}
+            cloneSources: {}, commentCloneSources: {}, labelCloneSources: {}, mentionCloneSources: {}, taskAssignmentCloneSources: {}, todoSharedCloneSources: {}, syncedNoteCopies: {}
           };
           boards.set(key, board);
           refreshDirty(key, board);
@@ -2640,6 +3877,19 @@ function createCoordinator(actor, onUnauthorized) {
       finally { recovering = false; }
     },
     start() {
+      if (!startupHistoryResetActors.has(actor)) {
+        startupHistoryResetActors.add(actor);
+        const cleanSavedRecovery = Boolean(saved && status === 'saved' && saved.status === 'saved'
+          && saved.error === '' && !flight && !protocolBlocked && !recoveryInvalid
+          && storageReadable && !dirty());
+        if (cleanSavedRecovery && (past.length > 0 || future.length > 0)) {
+          past.length = 0;
+          future.length = 0;
+          persist(true);
+          emit();
+        }
+      }
+      if (hasUnresolvedRecovery()) persist(true);
       active = true;
       if (protocolBlocked) recheckBlockedProtocol();
       else if (flight || dirty()) schedule();

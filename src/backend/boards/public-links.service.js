@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { db } from '../database/connection.js';
-import { getAttachmentForDownload, getAttachmentPreview } from '../files/attachment.service.js';
+import { getAttachmentForDownload, getAttachmentPdfPreview, getAttachmentPreview } from '../files/attachment.service.js';
 import { resolveFileElementLocation } from '../files/file-location.service.js';
 import { collectAttachmentReferences, collectFileItemIds } from '../../shared/domain/attachmentReferences.js';
 import { collectBoardReferenceIds } from '../../shared/domain/boardReferences.js';
@@ -10,6 +10,7 @@ import { projectSyncedNoteItems } from './synced-notes.repository.js';
 import { getReferencedLabelProjection } from '../labels/label-catalog.service.js';
 import { getContentCounts } from '../../shared/domain/contentCounts.js';
 import { supportsAttachedComments } from '../../shared/domain/itemTypes.js';
+import { parseBoardBackground } from '../../shared/domain/boardBackground.js';
 
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const boardIdPattern = /^[0-9A-Za-z_-]{1,128}$/;
@@ -39,34 +40,91 @@ const shareableOwnerBoard = (userId, boardId) => {
   return board;
 };
 
+const publishedFeedbackEnabledForBoard = (boardId, ownerId) => {
+  let current = db.query(`SELECT id, parent_board_id, owner_user_id, kind, trashed_at,
+      published_feedback_enabled FROM boards_v2 WHERE id = ?`).get(boardId);
+  const visited = new Set();
+  let enabled = false;
+  while (current && current.kind === 'board') {
+    if (visited.has(current.id) || current.owner_user_id !== ownerId || current.trashed_at) return false;
+    visited.add(current.id);
+    const boardEnabled = current.published_feedback_enabled !== 0;
+    enabled ||= boardEnabled;
+    if (!current.parent_board_id) return enabled;
+    current = db.query(`SELECT id, parent_board_id, owner_user_id, kind, trashed_at,
+        published_feedback_enabled FROM boards_v2 WHERE id = ?`).get(current.parent_board_id);
+  }
+  return enabled;
+};
+
 export const getOwnerPublicLink = (userId, boardId) => {
   const board = shareableOwnerBoard(userId, boardId);
   if (!board) return null;
-  const link = db.query('SELECT token, revoked_at, password_hash FROM public_board_links WHERE board_id = ?').get(board.id);
+  const link = db.query('SELECT token, revoked_at, password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
+  const effectivePublishedFeedbackEnabled = publishedFeedbackEnabledForBoard(board.id, userId);
   return { enabled: Boolean(link && !link.revoked_at), passwordProtected: Boolean(link?.password_hash),
+    showDownloadLinks: link ? link.show_download_links !== 0 : true,
+    publishedFeedbackEnabled: board.published_feedback_enabled !== 0,
+    effectivePublishedFeedbackEnabled,
     ...(link && !link.revoked_at ? { token: link.token } : {}) };
 };
+
+const setOwnerPublishedFeedbackEnabledTransaction = db.transaction((userId, boardId, enabled) => {
+  if (typeof enabled !== 'boolean') return null;
+  const board = shareableOwnerBoard(userId, boardId);
+  if (!board) return null;
+  const link = db.query('SELECT 1 FROM public_board_links WHERE board_id = ? AND revoked_at IS NULL').get(board.id);
+  if (!link) return null;
+  db.query('UPDATE boards_v2 SET published_feedback_enabled = ? WHERE id = ?')
+    .run(enabled ? 1 : 0, board.id);
+  return { publishedFeedbackEnabled: enabled,
+    effectivePublishedFeedbackEnabled: publishedFeedbackEnabledForBoard(board.id, userId) };
+});
+
+export const setOwnerPublishedFeedbackEnabled = (userId, boardId, enabled) =>
+  setOwnerPublishedFeedbackEnabledTransaction.immediate(userId, boardId, enabled);
+
+const setOwnerPublicLinkShowDownloadLinksTransaction = db.transaction((userId, boardId, showDownloadLinks) => {
+  if (typeof showDownloadLinks !== 'boolean') return null;
+  const board = shareableOwnerBoard(userId, boardId);
+  if (!board) return null;
+  const link = db.query('SELECT revoked_at FROM public_board_links WHERE board_id = ?').get(board.id);
+  if (!link || link.revoked_at) return null;
+  db.query(`UPDATE public_board_links SET show_download_links = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE board_id = ? AND revoked_at IS NULL`).run(showDownloadLinks ? 1 : 0, board.id);
+  return { showDownloadLinks };
+});
+
+export const setOwnerPublicLinkShowDownloadLinks = (userId, boardId, showDownloadLinks) =>
+  setOwnerPublicLinkShowDownloadLinksTransaction.immediate(userId, boardId, showDownloadLinks);
 
 const updateOwnerPublicLink = db.transaction((userId, boardId, enabled) => {
   const board = shareableOwnerBoard(userId, boardId);
   if (!board) return null;
-  const current = db.query('SELECT token, revoked_at, password_hash FROM public_board_links WHERE board_id = ?').get(board.id);
+  const feedback = {
+    publishedFeedbackEnabled: board.published_feedback_enabled !== 0,
+    effectivePublishedFeedbackEnabled: publishedFeedbackEnabledForBoard(board.id, userId)
+  };
+  const current = db.query('SELECT token, revoked_at, password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
   if (!enabled) {
     if (current && !current.revoked_at) {
       db.query(`UPDATE public_board_links SET revoked_at = CURRENT_TIMESTAMP,
         updated_at = CURRENT_TIMESTAMP WHERE board_id = ?`).run(board.id);
       db.query('DELETE FROM public_link_sessions WHERE board_id = ?').run(board.id);
     }
-    const updated = db.query('SELECT password_hash FROM public_board_links WHERE board_id = ?').get(board.id);
-    return { enabled: false, passwordProtected: Boolean(updated?.password_hash) };
+    const updated = db.query('SELECT password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
+    return { enabled: false, passwordProtected: Boolean(updated?.password_hash), ...feedback,
+      showDownloadLinks: updated ? updated.show_download_links !== 0 : true };
   }
-  if (current && !current.revoked_at) return { enabled: true, token: current.token, passwordProtected: Boolean(current.password_hash) };
+  if (current && !current.revoked_at) return { enabled: true, token: current.token,
+    passwordProtected: Boolean(current.password_hash), showDownloadLinks: current.show_download_links !== 0, ...feedback };
   const token = randomBytes(32).toString('base64url');
   db.query(`INSERT INTO public_board_links(board_id, token) VALUES (?, ?)
     ON CONFLICT(board_id) DO UPDATE SET token = excluded.token, revoked_at = NULL, updated_at = CURRENT_TIMESTAMP`).run(board.id, token);
   db.query('DELETE FROM public_link_sessions WHERE board_id = ?').run(board.id);
-  const updated = db.query('SELECT password_hash FROM public_board_links WHERE board_id = ?').get(board.id);
-  return { enabled: true, passwordProtected: Boolean(updated?.password_hash), token };
+  const updated = db.query('SELECT password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
+  return { enabled: true, passwordProtected: Boolean(updated?.password_hash), ...feedback,
+    showDownloadLinks: updated?.show_download_links !== 0, token };
 });
 
 export const setOwnerPublicLink = (userId, boardId, enabled) => updateOwnerPublicLink.immediate(userId, boardId, enabled);
@@ -141,17 +199,17 @@ export const unlockPublicLink = async (token, password) => {
 
 const activeRoot = token => {
   if (typeof token !== 'string' || !tokenPattern.test(token)) return null;
-  const link = db.query(`SELECT l.board_id, b.owner_user_id FROM public_board_links l
+  const link = db.query(`SELECT l.board_id, l.show_download_links, b.owner_user_id FROM public_board_links l
     JOIN boards_v2 b ON b.id = l.board_id WHERE l.token = ? AND l.revoked_at IS NULL`).get(token);
   if (!link) return null;
   const root = shareableOwnerBoard(link.owner_user_id, link.board_id);
-  return root ? { root, ownerId: link.owner_user_id } : null;
+  return root ? { root, ownerId: link.owner_user_id, showDownloadLinks: link.show_download_links !== 0 } : null;
 };
 
 const subtreeFor = (root, ownerId) => {
   // Restrict traversal to same-owner descendants with an actual placement in
   // visible board content. A parent link without a placement does not grant access.
-  const rows = db.query('SELECT id, parent_board_id, owner_user_id, kind, container_mode, trashed_at, title, revision, history_floor, created_at FROM boards_v2 WHERE owner_user_id = ?').all(ownerId);
+  const rows = db.query('SELECT id, parent_board_id, owner_user_id, kind, container_mode, background_json, trashed_at, title, revision, history_floor, created_at FROM boards_v2 WHERE owner_user_id = ?').all(ownerId);
   const byId = new Map(rows.map(row => [row.id, row]));
   const children = new Map();
   for (const row of rows) {
@@ -212,7 +270,9 @@ export const publicBoardIsInScope = (token, boardId) => Boolean(getScopedBoard(t
 
 const ownerPreviewRoot = (userId, rootId) => {
   const root = shareableOwnerBoard(userId, rootId);
-  return root ? { root, ownerId: userId } : null;
+  if (!root) return null;
+  const link = db.query('SELECT show_download_links FROM public_board_links WHERE board_id = ?').get(root.id);
+  return { root, ownerId: userId, showDownloadLinks: link ? link.show_download_links !== 0 : true };
 };
 
 const getBoardFromRoot = (rootInfo, boardId) => {
@@ -220,6 +280,24 @@ const getBoardFromRoot = (rootInfo, boardId) => {
   const scope = subtreeFor(rootInfo.root, rootInfo.ownerId);
   const board = scope?.get(boardId);
   return board ? { link: rootInfo, scope, board } : null;
+};
+
+export const getOwnerPreviewFeedbackWriteAccess = (userId, rootId, boardId) => {
+  const rootInfo = ownerPreviewRoot(userId, rootId);
+  const scoped = getBoardFromRoot(rootInfo, boardId);
+  if (!scoped) return null;
+  return {
+    rootBoardId: scoped.link.root.id,
+    boardId: scoped.board.id,
+    ownerId: userId,
+    publishedFeedbackEnabled: publishedFeedbackEnabledForBoard(scoped.board.id, userId)
+  };
+};
+
+export const ownerPreviewCommentContentIsLossless = (userId, rootId, boardId, content) => {
+  const rootInfo = ownerPreviewRoot(userId, rootId);
+  const scoped = getBoardFromRoot(rootInfo, boardId);
+  return Boolean(scoped && JSON.stringify(content) === JSON.stringify(cleanRichReferences(content, scoped.scope)));
 };
 
 const cleanRichReferences = (value, scope) => {
@@ -244,29 +322,62 @@ const collectInlineBoardIds = items => {
   return found;
 };
 
-const cleanItemReferences = (items, scope) => (items || []).flatMap(item => {
+const stripTaskAssigneeIds = data => {
+  if (!Array.isArray(data?.tasks)) return;
+  data.tasks = data.tasks.map(task => {
+    if (!task || typeof task !== 'object' || Array.isArray(task) || !Object.hasOwn(task, 'assigneeIds')) return task;
+    const clean = { ...task };
+    delete clean.assigneeIds;
+    return clean;
+  });
+};
+
+const cleanCommentMessages = (item, scope, ownerPreviewActorId) => {
+  const data = item.data && typeof item.data === 'object' && !Array.isArray(item.data) ? { ...item.data } : {};
+  if (Array.isArray(data.messages)) {
+    data.messages = data.messages.map(message => {
+      if (!message || typeof message !== 'object' || Array.isArray(message)) return message;
+      const cleanMessage = { ...message };
+      const cleanContent = cleanRichReferences(message.content, scope);
+      delete cleanMessage.ownerPreviewCanEdit;
+      if (ownerPreviewActorId !== null) {
+        cleanMessage.ownerPreviewCanEdit = message.authorId === ownerPreviewActorId
+          && JSON.stringify(message.content) === JSON.stringify(cleanContent);
+      }
+      delete cleanMessage.authorId;
+      delete cleanMessage.reactions;
+      if (cleanMessage.content) cleanMessage.content = cleanContent;
+      return cleanMessage;
+    });
+  }
+  delete data.creatorId;
+  return { ...item, data };
+};
+
+const cleanItemReferences = (items, scope, ownerPreviewActorId = null) => (items || []).flatMap(item => {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
   if (item.type === 'board' && !scope.has(item.id)) return [];
   const data = item.data && typeof item.data === 'object' && !Array.isArray(item.data) ? { ...item.data } : {};
-  const cleanEmbeddedItem = value => {
+  if (ownerPreviewActorId === null) delete data.reactions;
+  if (item.type === 'todo') stripTaskAssigneeIds(data);
+  const cleanEmbeddedItem = (value, { allowOwnerPreviewEdit = true } = {}) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
     if (value.type === 'board' && !scope.has(value.id)) return null;
     const next = { ...value, data: value.data && typeof value.data === 'object' && !Array.isArray(value.data) ? { ...value.data } : {} };
+    if (ownerPreviewActorId === null) delete next.data.reactions;
+    if (next.type === 'todo') stripTaskAssigneeIds(next.data);
     if (next.type === 'shortcut' && !scope.has(next.data.targetBoardId)) delete next.data.targetBoardId;
     delete next.data.syncedNote;
     if (next.type === 'column' && Array.isArray(next.data.cards)) next.data.cards = next.data.cards.map(cleanEmbeddedItem).filter(Boolean);
     if (supportsAttachedComments(next) && Array.isArray(next.data.attachedComments)) {
-      next.data.attachedComments = next.data.attachedComments.map(cleanEmbeddedItem).filter(Boolean);
+      next.data.attachedComments = next.data.attachedComments.map(thread => cleanEmbeddedItem(thread, {
+        allowOwnerPreviewEdit
+      })).filter(Boolean);
     }
-    if (next.type === 'comment') delete next.data.creatorId;
-    if (next.type === 'comment' && Array.isArray(next.data.messages)) {
-      next.data.messages = next.data.messages.map(message => {
-        if (!message || typeof message !== 'object' || Array.isArray(message)) return message;
-        const cleanMessage = { ...message };
-        delete cleanMessage.authorId;
-        if (cleanMessage.content) cleanMessage.content = cleanRichReferences(cleanMessage.content, scope);
-        return cleanMessage;
-      });
+    if (next.type === 'comment') {
+      const cleanComment = cleanCommentMessages(next, scope, allowOwnerPreviewEdit ? ownerPreviewActorId : null);
+      cleanComment.data = cleanRichReferences(cleanComment.data, scope);
+      return cleanComment;
     }
     next.data = cleanRichReferences(next.data, scope);
     return next;
@@ -277,21 +388,14 @@ const cleanItemReferences = (items, scope) => (items || []).flatMap(item => {
   if (supportsAttachedComments(item) && Array.isArray(data.attachedComments)) {
     data.attachedComments = data.attachedComments.map(cleanEmbeddedItem).filter(Boolean);
   }
-  if (item.type === 'comment') delete data.creatorId;
-  if (item.type === 'comment' && Array.isArray(data.messages)) {
-    data.messages = data.messages.map(message => {
-      if (!message || typeof message !== 'object' || Array.isArray(message)) return message;
-      const cleanMessage = { ...message };
-      delete cleanMessage.authorId;
-      if (cleanMessage.content) cleanMessage.content = cleanRichReferences(cleanMessage.content, scope);
-      return cleanMessage;
-    });
-  }
-  const publicData = cleanRichReferences(data, scope);
-  return [{ ...item, data: publicData }];
+  const cleanItem = item.type === 'comment'
+    ? cleanCommentMessages({ ...item, data }, scope, ownerPreviewActorId)
+    : { ...item, data };
+  const publicData = cleanRichReferences(cleanItem.data, scope);
+  return [{ ...cleanItem, data: publicData }];
 });
 
-const projectBoardPayload = (resolveRoot, boardId) => {
+const projectBoardPayload = (resolveRoot, boardId, ownerPreviewActorId = null) => {
   const rootInfo = resolveRoot();
   const scoped = getBoardFromRoot(rootInfo, boardId || rootInfo?.root.id);
   if (!scoped) return null;
@@ -314,7 +418,7 @@ const projectBoardPayload = (resolveRoot, boardId) => {
   const rows = db.query(`SELECT id, type, x, y, section, data, revision FROM board_items_v2
     WHERE board_id = ? AND section IN ('canvas', 'unsorted') ORDER BY position`).all(board.id);
   const projectedItems = projectSyncedNoteItems(rows.map(row => ({ ...row, data: parseData(row.data) })), db);
-  const items = cleanItemReferences(projectedItems, scope);
+  const items = cleanItemReferences(projectedItems, scope, ownerPreviewActorId);
   const publicBoardIds = [...collectInlineBoardIds(items)].filter(id => scope.has(id));
   const fileItemIds = collectFileItemIds(items);
   const fileReferences = collectAttachmentReferences(items);
@@ -346,8 +450,10 @@ const projectBoardPayload = (resolveRoot, boardId) => {
   }
   return {
     boardId: board.id,
+    showDownloadLinks: rootInfo.showDownloadLinks !== false,
     kind: board.kind,
     containerMode: containerMode(board),
+    background: parseBoardBackground(board.background_json),
     revision: board.revision,
     breadcrumbs,
     childCounts,
@@ -366,8 +472,18 @@ const projectBoardPayload = (resolveRoot, boardId) => {
 export const getPublicBoardPayload = db.transaction((token, boardId, sessionHash = null) =>
   publicLinkSessionIsValid(token, sessionHash) ? projectBoardPayload(() => activeRoot(token), boardId) : null);
 
-export const getOwnerPublishPreviewPayload = db.transaction((userId, rootId, boardId) =>
-  projectBoardPayload(() => ownerPreviewRoot(userId, rootId), boardId));
+export const getOwnerPublishPreviewPayload = db.transaction((userId, rootId, boardId) => {
+  const rootInfo = ownerPreviewRoot(userId, rootId);
+  const payload = projectBoardPayload(() => rootInfo, boardId, userId);
+  if (!payload || !rootInfo) return null;
+  const scoped = getBoardFromRoot(rootInfo, payload.boardId);
+  const feedbackEnabled = Boolean(scoped && publishedFeedbackEnabledForBoard(scoped.board.id, userId));
+  return {
+    ...payload,
+    previewFeedbackEnabled: feedbackEnabled,
+    operationEpoch: db.query('SELECT value FROM operation_epoch WHERE id = 1').get()?.value || null
+  };
+});
 
 const publicFileAccess = (token, boardId, itemId) => {
   const scoped = getScopedBoard(token, boardId);
@@ -444,6 +560,13 @@ export const getOwnerPublishPreviewFilePreview = async (userId, rootId, itemId, 
     reauthorize: ownerPreviewFileAuthorize(userId, rootId, itemId, reference.boardId, reference.attachmentId, currentSession) });
 };
 
+export const getOwnerPublishPreviewPdf = async (userId, rootId, itemId, currentSession) => {
+  const reference = resolveOwnerPreviewFileReference(userId, rootId, itemId, currentSession);
+  if (!reference) return null;
+  return getAttachmentPdfPreview({ db, actorId: userId, ...reference,
+    reauthorize: ownerPreviewFileAuthorize(userId, rootId, itemId, reference.boardId, reference.attachmentId, currentSession) });
+};
+
 const resolvePublicFileReference = (token, itemId) => {
   if (!boardIdPattern.test(String(itemId || ''))) return null;
   const rows = db.query('SELECT DISTINCT board_id FROM attachment_refs WHERE item_id = ?').all(itemId);
@@ -476,6 +599,15 @@ export const getPublicFilePreview = async (token, itemId, sessionHash = null) =>
   const reauthorize = publicFileAuthorize(token, itemId, boardId, attachmentId, sessionHash);
   const preview = await getAttachmentPreview({ db, actorId: null, boardId, attachmentId, reauthorize });
   return reauthorize(null, boardId) ? preview : null;
+};
+
+export const getPublicPdfPreview = async (token, itemId, sessionHash = null) => {
+  if (!publicLinkSessionIsValid(token, sessionHash)) return null;
+  const reference = resolvePublicFileReference(token, itemId);
+  if (!reference) return null;
+  const { boardId, attachmentId } = reference;
+  return getAttachmentPdfPreview({ db, actorId: null, boardId, attachmentId,
+    reauthorize: publicFileAuthorize(token, itemId, boardId, attachmentId, sessionHash) });
 };
 
 export const publicTokenIsValid = token => typeof token === 'string' && tokenPattern.test(token);

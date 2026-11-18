@@ -1,9 +1,11 @@
-import { lazy, Suspense } from 'react';
-import { Send } from 'lucide-react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Plus, Send } from 'lucide-react';
 import { validateCommentMessageContent } from '../../../shared/domain/commentContent.js';
 import { getNoteText } from '../../../shared/domain/noteContent.js';
 import { formatRelativeTime } from '../../lib/time.js';
+import EmojiPicker from '../notes/EmojiPicker.jsx';
 import NoteContentView from '../notes/NoteContentView.jsx';
+import ReactionPillTooltip from '../items/ReactionPillTooltip.jsx';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor.jsx'));
 
@@ -30,15 +32,18 @@ export function CommentAvatar({ name }) {
   );
 }
 
-function CommentEditor({ content, pending, presentationKey, onChange, onFinish, onSubmit, onEscape, onEmptyBackspace, emptyBackspaceBehavior }) {
+function CommentEditor({ content, pending, presentationKey, activeRecoveryScopeKey = null, onChange, onCompositionDraft = undefined, onFinish, onSubmit, onEscape, onEmptyBackspace, emptyBackspaceBehavior, autoFocus = true }) {
   return (
     <Suspense fallback={<div className="min-h-10 rounded border p-2 text-sm" style={{ borderColor: 'var(--mila-card-border)' }}>Loading editor…</div>}>
       <NoteRichEditor
         mode="comment"
+        focusOnMount={autoFocus}
         itemPresentationKey={presentationKey}
+        activeRecoveryScopeKey={activeRecoveryScopeKey}
         editable={!pending}
         content={content}
         onChange={onChange}
+        onCompositionDraft={onCompositionDraft}
         onSubmit={onSubmit}
         onFinish={onFinish}
         onEscape={onEscape}
@@ -51,34 +56,116 @@ function CommentEditor({ content, pending, presentationKey, onChange, onFinish, 
 
 export function CommentMessage({
   message,
+  threadId,
   actorId,
   canWrite,
   pending,
   editing,
+  activeRecoveryScopeKey = null,
   content,
   error,
   presentationKey,
   onEdit,
+  canReact,
+  reactionScope,
+  onReact,
   onChange,
   onSave,
   onEmptyBackspace,
   onEscape,
   emptyBackspaceBehavior
 }) {
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [emojiAnchor, setEmojiAnchor] = useState(null);
+  const [emojiPickerScope, setEmojiPickerScope] = useState(null);
+  const [focusRestoreRequest, setFocusRestoreRequest] = useState(null);
+  const currentReactionScopeRef = useRef(reactionScope);
+  const mountedRef = useRef(false);
+  const focusChangeRef = useRef(0);
+  useLayoutEffect(() => { currentReactionScopeRef.current = reactionScope; }, [reactionScope]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => {
+    if (!emojiPickerOpen && !focusRestoreRequest) return undefined;
+    const handleUserIntent = event => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[role="dialog"][aria-label="Add a reaction"]')) return;
+      focusChangeRef.current += 1;
+    };
+    document.addEventListener('focusin', handleUserIntent, true);
+    document.addEventListener('pointerdown', handleUserIntent, true);
+    document.addEventListener('keydown', handleUserIntent, true);
+    return () => {
+      document.removeEventListener('focusin', handleUserIntent, true);
+      document.removeEventListener('pointerdown', handleUserIntent, true);
+      document.removeEventListener('keydown', handleUserIntent, true);
+    };
+  }, [emojiPickerOpen, focusRestoreRequest]);
+  const [reactionPending, setReactionPending] = useState(false);
+  const [reactionError, setReactionError] = useState('');
   const created = relativeTime(message.createdAt);
   const validationError = editing ? validateCommentMessageContent(content) : '';
   const isOwn = message.authorId === actorId;
+  const reactions = (Array.isArray(message.reactions) ? message.reactions : [])
+    .filter(reaction => typeof reaction?.emoji === 'string')
+    .map(reaction => ({
+      emoji: reaction.emoji,
+      count: Number.isSafeInteger(reaction.count) ? reaction.count
+        : Array.isArray(reaction.userIds) ? reaction.userIds.length : 0,
+      userIds: Array.isArray(reaction.userIds) ? reaction.userIds : [],
+      selected: Array.isArray(reaction.userIds) && actorId ? reaction.userIds.includes(actorId) : false
+    }))
+    .filter(reaction => reaction.count > 0);
+  const toggleReaction = async emoji => {
+    if (!canReact || pending || reactionPending || typeof onReact !== 'function') return;
+    setReactionPending(true);
+    setReactionError('');
+    try {
+      const accepted = await onReact(message, emoji);
+      if (!accepted) setReactionError('The reaction was not confirmed. Try again.');
+    } catch (error) {
+      setReactionError(error?.message || 'The reaction could not be saved.');
+    } finally {
+      setReactionPending(false);
+    }
+  };
+  useEffect(() => {
+    if (!focusRestoreRequest || pending || reactionPending) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const { trigger, scope, focusVersion } = focusRestoreRequest;
+      const activeElement = document.activeElement;
+      const focusIsUnclaimed = activeElement === document.body || activeElement === document.documentElement || activeElement === trigger;
+      if (focusVersion === focusChangeRef.current && focusIsUnclaimed && trigger?.isConnected
+          && !trigger.disabled && scope === currentReactionScopeRef.current && mountedRef.current) trigger.focus();
+      setFocusRestoreRequest(current => current === focusRestoreRequest ? null : current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRestoreRequest, pending, reactionPending, reactionScope]);
+  const closeReactionPicker = (restoreFocus = false) => {
+    const trigger = emojiAnchor;
+    const openedInScope = emojiPickerScope;
+    setEmojiPickerOpen(false);
+    setEmojiAnchor(null);
+    setEmojiPickerScope(null);
+    if (restoreFocus && trigger) setFocusRestoreRequest({
+      trigger,
+      scope: openedInScope,
+      focusVersion: focusChangeRef.current
+    });
+  };
   return (
-    <article className="flex min-w-0 items-start gap-2">
+    <article data-comment-thread-id={threadId} data-comment-message-id={message.id} className="flex min-w-0 items-start gap-2">
       <CommentAvatar name={message.authorName} />
       <div className="min-w-0 flex-1">
         <header className="mb-1 flex min-w-0 items-baseline gap-1 text-[10px] leading-4" style={{ color: 'var(--mila-sidebar-label)' }}>
           <span className="min-w-0 truncate font-medium" style={{ color: 'var(--mila-card-text)' }}>{message.authorName || 'Member'}</span>
           {created && <time className="shrink-0" dateTime={message.createdAt}>{created}</time>}
           {canWrite && isOwn && (editing ? (
-            <button type="button" data-note-toolbar className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSave} disabled={pending || Boolean(validationError)}>Save</button>
+            <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSave} disabled={pending || Boolean(validationError)}>Save</button>
           ) : (
-            <button type="button" data-note-toolbar className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2" onPointerDown={keepEditorFocus} onClick={() => onEdit(message)}>Edit</button>
+            <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.stopPropagation()} onClick={() => onEdit(message)}>Edit</button>
           ))}
         </header>
         {editing ? (
@@ -87,6 +174,7 @@ export function CommentMessage({
               content={content}
               pending={pending}
               presentationKey={presentationKey}
+              activeRecoveryScopeKey={activeRecoveryScopeKey}
               onChange={onChange}
               onFinish={onSave}
               onEscape={onEscape}
@@ -101,12 +189,45 @@ export function CommentMessage({
             <NoteContentView data={{ content: message.content }} className="comment-message-content break-words text-[10px] leading-4" />
           </div>
         )}
+        {(reactions.length > 0 || canReact) && <div className="mt-1 flex flex-wrap items-center gap-1" data-note-toolbar>
+          {reactions.map(reaction => <ReactionPillTooltip key={reaction.emoji} userIds={reaction.userIds} count={reaction.count} actorId={actorId}>
+            <button type="button"
+            className="inline-flex min-h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] disabled:opacity-60"
+            style={{ borderColor: 'var(--mila-card-border)', background: reaction.selected ? 'var(--mila-sidebar-icon-bg)' : 'transparent', color: 'var(--mila-card-text)' }}
+            aria-label={`${reaction.emoji} ${reaction.count} reaction${reaction.count === 1 ? '' : 's'}`}
+            aria-pressed={reaction.selected}
+            disabled={!canReact || pending || reactionPending} onPointerDown={event => event.stopPropagation()}
+            onClick={() => { void toggleReaction(reaction.emoji); }}>
+            <span aria-hidden="true">{reaction.emoji}</span><span>{reaction.count}</span>
+            </button>
+          </ReactionPillTooltip>)}
+          {canReact && <button type="button" aria-label="Add a reaction"
+            aria-expanded={emojiPickerOpen} className="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] hover:bg-black/5 disabled:opacity-50"
+            style={{ borderColor: 'var(--mila-card-border)', color: 'var(--mila-sidebar-label)' }}
+            disabled={pending || reactionPending} onPointerDown={event => event.stopPropagation()}
+            onClick={event => {
+              if (emojiPickerOpen && emojiPickerScope === reactionScope) closeReactionPicker();
+              else {
+                setEmojiAnchor(event.currentTarget);
+                setEmojiPickerScope(reactionScope);
+                setEmojiPickerOpen(true);
+              }
+            }}><Plus size={12} aria-hidden="true" /></button>}
+          {emojiPickerOpen && canReact && emojiAnchor && emojiPickerScope === reactionScope && <EmojiPicker anchor={emojiAnchor} selectedIcon={null}
+            ariaLabel="Add a reaction" storagePrefix="mila:comment-reaction-emoji" variant="compact"
+            onSelect={emoji => {
+              closeReactionPicker(true);
+              void toggleReaction(emoji);
+            }}
+            onClose={reason => closeReactionPicker(reason === 'escape')} />}
+        </div>}
+        {reactionError && <p role="alert" className="mt-1 text-[10px] text-red-700">{reactionError}</p>}
       </div>
     </article>
   );
 }
 
-export function CommentComposer({ session, authorName, pending, error, onChange, onSubmit, onFinish, onEscape, onEmptyBackspace, emptyBackspaceBehavior, presentationKey }) {
+export function CommentComposer({ session, authorName, pending, error, onChange, onCompositionDraft = undefined, onSubmit, onFinish, onEscape, onEmptyBackspace, emptyBackspaceBehavior, presentationKey, activeRecoveryScopeKey = null, autoFocus = true, submitLabel = 'Send' }) {
   if (!session) return null;
   const validationError = validateCommentMessageContent(session.content);
   const visibleError = error || (getNoteText({ content: session.content }).trim() ? validationError : '');
@@ -118,17 +239,20 @@ export function CommentComposer({ session, authorName, pending, error, onChange,
           content={session.content}
           pending={pending}
           presentationKey={presentationKey}
+          activeRecoveryScopeKey={activeRecoveryScopeKey}
           onChange={onChange}
+          onCompositionDraft={onCompositionDraft}
           onFinish={onFinish}
           onEscape={onEscape}
           onEmptyBackspace={onEmptyBackspace}
           emptyBackspaceBehavior={emptyBackspaceBehavior}
+          autoFocus={autoFocus}
           onSubmit={onSubmit}
         />
         {visibleError && <p role="alert" className="mt-1 text-xs text-red-700">{visibleError}</p>}
         <div className="mt-2 flex items-center justify-end">
           <button type="button" className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs disabled:opacity-50" style={{ background: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }} onPointerDown={keepEditorFocus} onClick={onSubmit} disabled={pending || Boolean(validationError)}>
-            <Send size={13} aria-hidden="true" />Send
+            <Send size={13} aria-hidden="true" />{submitLabel}
           </button>
         </div>
       </div>

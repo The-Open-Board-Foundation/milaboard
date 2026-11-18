@@ -4,6 +4,7 @@ import { getLinkCaptionContent } from '../../../shared/domain/linkContent.js';
 import { getTableCellValue } from '../tables/tableCellValues.js';
 import { formatTableCellValue } from '../tables/tableCellFormatting.js';
 import { compileCanvasSearchQuery } from '../search/canvasSearchQuery.js';
+import { isLabelableItemType } from '../../../shared/domain/itemLabels.js';
 
 const text = value => typeof value === 'string' ? value : '';
 const richTextBlockFields = content => {
@@ -44,6 +45,10 @@ const visibleItemFields = (item, options = {}) => {
   const add = value => { if (typeof value === 'string' && value.length) fields.push(value); };
   const addRichText = content => fields.push(...richTextBlockFields(content));
 
+  if (isLabelableItemType(item)) {
+    for (const labelId of Array.isArray(data.labels) ? data.labels : []) add(labelsById.get(labelId));
+  }
+
   switch (item?.type) {
     case 'board':
     case 'shortcut':
@@ -56,7 +61,6 @@ const visibleItemFields = (item, options = {}) => {
       add(data.title);
       return fields;
     case 'link': {
-      for (const labelId of Array.isArray(data.labels) ? data.labels : []) add(labelsById.get(labelId));
       add(data.title);
       add(data.url);
       if (data.showCaption !== false) {
@@ -75,7 +79,7 @@ const visibleItemFields = (item, options = {}) => {
     case 'file':
       add(data.title);
       add(attachmentName(attachments, data.attachmentId));
-      if (data.showCaption !== false && data.caption) addRichText(data.caption);
+      if (data.showCaption === true && data.caption) addRichText(data.caption);
       break;
     case 'color':
       if (data.showCaption !== false && data.caption) addRichText(data.caption);
@@ -132,14 +136,16 @@ const visibleItemFields = (item, options = {}) => {
   return fields;
 };
 
-/** Return true when a Column has a direct Link child with this label ID. */
-export const columnHasDirectLabelLink = (item, labelId) => typeof labelId === 'string'
+/** Return true when a Column has a direct labeled Link or Note child. */
+export const columnHasDirectLabelItem = (item, labelId) => typeof labelId === 'string'
   && labelId.length > 0
   && item?.type === 'column'
   && Array.isArray(item.data?.cards)
-  && item.data.cards.some(card => card?.type === 'link'
+  && item.data.cards.some(card => isLabelableItemType(card)
     && Array.isArray(card.data?.labels)
     && card.data.labels.includes(labelId));
+
+export const columnHasDirectLabelLink = columnHasDirectLabelItem;
 
 /** Build a visible-text matcher for one canvas item. Exact label scopes are handled by their dedicated matchers. */
 export const createCanvasItemSearchMatcher = (searchContext, options = {}) => {
@@ -156,7 +162,7 @@ export const createCanvasItemSearchMatcher = (searchContext, options = {}) => {
 /** Build one exact-scope or visible-text matcher for direct Column children. */
 export const createColumnSearchMatcher = (searchContext, options = {}) => {
   if (typeof searchContext?.labelId === 'string' && searchContext.labelId) {
-    return item => columnHasDirectLabelLink(item, searchContext.labelId);
+    return item => columnHasDirectLabelItem(item, searchContext.labelId);
   }
   const matchesCanvasItem = createCanvasItemSearchMatcher(searchContext, options);
   return item => item?.type === 'column' && Array.isArray(item.data?.cards)

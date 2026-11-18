@@ -82,6 +82,7 @@ function makeOptimisticGroup(optimisticBoard, actorKey, query, titleEligible, la
     boardId: optimisticBoard.boardId,
     namespace: optimisticBoard.namespace,
     title: optimisticBoard.title,
+    pathLabel: optimisticBoard.pathLabel,
     icon: optimisticBoard.icon,
     color: optimisticBoard.color,
     boardCount: optimisticBoard.boardCount,
@@ -105,6 +106,7 @@ function overlayCurrentBoard(groups, optimisticGroup, query, labelId) {
     if (index < 0) return groups;
     return groups.map((group, groupIndex) => groupIndex === index ? {
       ...optimisticGroup,
+      pathLabel: optimisticGroup.pathLabel || groups[index].pathLabel,
       lastViewedAt: group.lastViewedAt ?? optimisticGroup.lastViewedAt,
       updatedAt: group.updatedAt ?? optimisticGroup.updatedAt
     } : group);
@@ -113,6 +115,7 @@ function overlayCurrentBoard(groups, optimisticGroup, query, labelId) {
   if (index < 0) return [optimisticGroup, ...groups];
   return groups.map((group, groupIndex) => groupIndex === index ? {
     ...optimisticGroup,
+    pathLabel: optimisticGroup.pathLabel || group.pathLabel,
     lastViewedAt: group.lastViewedAt ?? optimisticGroup.lastViewedAt,
     updatedAt: group.updatedAt ?? optimisticGroup.updatedAt
   } : group);
@@ -139,7 +142,9 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
   const key = `${resultKey(actorKey, trimmedQuery, sort, currentBoardId, labelId)}\u0000${sharedWith || ''}`;
   const [searchState, setSearchState] = useState(null);
   const [matchStates, setMatchStates] = useState({});
+  const [accessRevision, setAccessRevision] = useState(0);
   const generationRef = useRef(0);
+  const searchControllerRef = useRef(null);
   const loadMoreControllerRef = useRef(null);
   const matchControllersRef = useRef(new Map());
   const visibleState = searchState?.key === key
@@ -147,8 +152,27 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     : { key, loading: true, loadingMore: false, error: '', groups: [], totalMatches: 0, totalBoards: 0, hasMore: false, nextCursor: null };
 
   useEffect(() => {
+    const handleAccessChange = event => {
+      if (event?.detail?.actorKey !== actorKey) return;
+      generationRef.current += 1;
+      searchControllerRef.current?.abort();
+      loadMoreControllerRef.current?.abort();
+      for (const controller of matchControllersRef.current.values()) controller.abort();
+      matchControllersRef.current.clear();
+      setMatchStates({});
+      setSearchState({ key, loading: true, loadingMore: false, error: '', groups: [], totalMatches: 0,
+        totalBoards: 0, currentBoardEligible: false, currentBoardTitleEligible: false,
+        currentBoardMatchCount: 0, hasMore: false, nextCursor: null });
+      setAccessRevision(revision => revision + 1);
+    };
+    window.addEventListener('milaboard:search-access-changed', handleAccessChange);
+    return () => window.removeEventListener('milaboard:search-access-changed', handleAccessChange);
+  }, [actorKey, key]);
+
+  useEffect(() => {
     const generation = ++generationRef.current;
     const controller = new AbortController();
+    searchControllerRef.current = controller;
     const matchControllers = matchControllersRef.current;
     loadMoreControllerRef.current?.abort();
     const timer = window.setTimeout(async () => {
@@ -186,11 +210,12 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     return () => {
       window.clearTimeout(timer);
       controller.abort();
+      if (searchControllerRef.current === controller) searchControllerRef.current = null;
       loadMoreControllerRef.current?.abort();
       for (const request of matchControllers.values()) request.abort();
       matchControllers.clear();
     };
-  }, [actorKey, currentBoardId, key, labelId, normalizedQuery, sharedWith, sort]);
+  }, [accessRevision, actorKey, currentBoardId, key, labelId, normalizedQuery, sharedWith, sort]);
 
   const loadMore = useCallback(async () => {
     const current = searchState;

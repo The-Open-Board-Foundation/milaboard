@@ -5,6 +5,22 @@ import { isSessionActive } from '../auth/session.service.js';
 import { db } from '../database/connection.js';
 import { collectBoardReferenceIds } from '../../shared/domain/boardReferences.js';
 import { getBoardReferenceMetadata } from './content-counts.repository.js';
+import {
+  LIVE_DRAWING_CHUNK_BYTES,
+  LIVE_DRAWING_MAX_ACTIVE,
+  LIVE_DRAWING_MAX_BYTES,
+  LIVE_DRAWING_MAX_CHUNKS,
+  LIVE_DRAWING_MESSAGE_INTERVAL_MS,
+  LIVE_DRAWING_SWEEP_MS,
+  LIVE_DRAWING_TTL_MS,
+  validateLiveDrawingPathRemove,
+  validateLiveDrawingPathSet,
+  validateLiveDrawingSnapshotCommit,
+  validateLiveDrawingSession,
+  validateLiveDrawingSnapshot,
+  validateLiveDrawingSnapshotChunk,
+  validateLiveDrawingSnapshotStart,
+} from '../../shared/domain/liveDrawing.js';
 
 // One process owns the live subscriptions. Reconnect always reads a fresh
 // snapshot; HTTP mutation IDs and results remain durable in SQLite.
@@ -13,6 +29,7 @@ const connectionsByBoard = new Map();
 const connectionsByUser = new Map();
 const selectableIdsByBoard = new Map();
 const referencesByBoard = new Map();
+const drawingEntries = new Set();
 const MAX_CONNECTIONS = 1000;
 const MAX_ACCOUNT_CONNECTIONS = 20;
 
@@ -40,6 +57,307 @@ function send(entry, message) {
   return false;
 }
 
+const canPublishDrawing = access => Boolean(access && !access.trashed && !access.readOnly
+  && ['owner', 'editor'].includes(access.role));
+
+const drawingIdentity = entry => ({ connectionId: entry.connectionId, userId: entry.userId, name: entry.name });
+
+function sendDrawingFrame(recipient, type, entry, payload) {
+  const message = { type, payload: { ...payload, ...drawingIdentity(entry) } };
+  let bytes;
+  try { bytes = Buffer.byteLength(JSON.stringify(message)); } catch { return false; }
+  if (bytes > 8192) return false;
+  return send(recipient, message);
+}
+
+function publishDrawingFrame(entry, type, payload) {
+  let sent = true;
+  for (const peer of peers(entry)) {
+    if (!sendDrawingFrame(peer, type, entry, payload)) sent = false;
+  }
+  return sent;
+}
+
+function encodeDrawingSnapshot(snapshot) {
+  const json = JSON.stringify(snapshot);
+  const bytes = Buffer.from(json, 'utf8');
+  if (bytes.length > LIVE_DRAWING_MAX_BYTES) return null;
+  const chunkCount = Math.ceil(bytes.length / LIVE_DRAWING_CHUNK_BYTES);
+  if (chunkCount < 1 || chunkCount > LIVE_DRAWING_MAX_CHUNKS) return null;
+  const chunks = [];
+  for (let index = 0; index < chunkCount; index += 1) {
+    chunks.push(bytes.subarray(index * LIVE_DRAWING_CHUNK_BYTES, (index + 1) * LIVE_DRAWING_CHUNK_BYTES).toString('base64'));
+  }
+  return { json, byteLength: bytes.length, chunkCount, chunks };
+}
+
+function sendDrawingSnapshot(entry, recipient) {
+  const draft = entry.drawingDraft;
+  if (!draft) return false;
+  const encoded = encodeDrawingSnapshot(draft.snapshot);
+  if (!encoded) return false;
+  const common = {
+    sessionId: draft.sessionId,
+    snapshotId: `${draft.sessionId.slice(0, 100)}_${draft.sequence}`,
+    targetItemId: draft.targetItemId,
+    targetContainerId: draft.targetContainerId,
+    baseRevision: draft.baseRevision,
+    byteLength: encoded.byteLength,
+    chunkCount: encoded.chunkCount,
+    sequence: draft.sequence,
+  };
+  if (!sendDrawingFrame(recipient, 'drawing.snapshot.start', entry, common)) return false;
+  for (let index = 0; index < encoded.chunks.length; index += 1) {
+    if (!sendDrawingFrame(recipient, 'drawing.snapshot.chunk', entry, {
+      sessionId: draft.sessionId, snapshotId: common.snapshotId, index, data: encoded.chunks[index]
+    })) return false;
+  }
+  return sendDrawingFrame(recipient, 'drawing.snapshot.commit', entry, {
+    sessionId: draft.sessionId, snapshotId: common.snapshotId
+  });
+}
+
+function clearDrawingDraft(entry, { publish = true } = {}) {
+  const pending = entry.pendingDrawingSnapshot;
+  const draft = entry.drawingDraft;
+  entry.pendingDrawingSnapshot = null;
+  entry.drawingDraft = null;
+  if (pending || draft) drawingEntries.delete(entry);
+  if (publish && draft) publishDrawingFrame(entry, 'drawing.end', { sessionId: draft.sessionId });
+}
+
+function sendDrawingError(entry, code) {
+  send(entry, { type: 'drawing.error', payload: { code } });
+}
+
+function validDrawingTarget(boardId, itemId, containerId) {
+  if (itemId === null) return containerId === null;
+  if (containerId === null) {
+    const row = db.query('SELECT type FROM board_items_v2 WHERE board_id = ? AND id = ?').get(boardId, itemId);
+    return row?.type === 'draw';
+  }
+  const row = db.query('SELECT type, data FROM board_items_v2 WHERE board_id = ? AND id = ?').get(boardId, containerId);
+  if (row?.type !== 'column') return false;
+  try {
+    const data = JSON.parse(row.data);
+    return Array.isArray(data?.cards) && data.cards.some(card => card?.id === itemId && card.type === 'draw');
+  } catch { return false; }
+}
+
+function publishCommittedDrawingSnapshot(entry) {
+  const draft = entry.drawingDraft;
+  if (!draft) return;
+  const encoded = encodeDrawingSnapshot(draft.snapshot);
+  if (!encoded) { clearDrawingDraft(entry); return; }
+  const snapshotId = `${draft.sessionId.slice(0, 100)}_${draft.sequence}`;
+  const common = {
+    sessionId: draft.sessionId, snapshotId,
+    targetItemId: draft.targetItemId, targetContainerId: draft.targetContainerId,
+    baseRevision: draft.baseRevision, byteLength: encoded.byteLength,
+    chunkCount: encoded.chunkCount, sequence: draft.sequence,
+  };
+  for (const peer of peers(entry)) {
+    if (!sendDrawingFrame(peer, 'drawing.snapshot.start', entry, common)) continue;
+    let complete = true;
+    for (let index = 0; index < encoded.chunks.length; index += 1) {
+      if (!sendDrawingFrame(peer, 'drawing.snapshot.chunk', entry, {
+        sessionId: draft.sessionId, snapshotId, index, data: encoded.chunks[index]
+      })) { complete = false; break; }
+    }
+    if (complete) sendDrawingFrame(peer, 'drawing.snapshot.commit', entry, { sessionId: draft.sessionId, snapshotId });
+  }
+}
+
+function startDrawingSnapshot(entry, payload) {
+  const error = validateLiveDrawingSnapshotStart(payload);
+  if (error) { sendDrawingError(entry, 'invalid'); return; }
+  const access = accessFor(entry);
+  if (!canPublishDrawing(access)) { sendDrawingError(entry, 'forbidden'); return; }
+  if (!validDrawingTarget(entry.boardId, payload.targetItemId, payload.targetContainerId)) {
+    sendDrawingError(entry, 'target'); return;
+  }
+  if (!drawingEntries.has(entry) && drawingEntries.size >= LIVE_DRAWING_MAX_ACTIVE) {
+    sendDrawingError(entry, 'capacity'); return;
+  }
+  if (entry.pendingDrawingSnapshot) { sendDrawingError(entry, 'busy'); return; }
+  if (entry.drawingDraft?.sessionId === payload.sessionId && payload.sequence <= entry.drawingDraft.sequence) {
+    sendDrawingError(entry, 'sequence'); return;
+  }
+  drawingEntries.add(entry);
+  entry.pendingDrawingSnapshot = { ...payload, chunks: new Array(payload.chunkCount), received: 0,
+    expiresAt: Date.now() + LIVE_DRAWING_TTL_MS };
+}
+
+function addDrawingSnapshotChunk(entry, payload) {
+  const error = validateLiveDrawingSnapshotChunk(payload);
+  if (error) { sendDrawingError(entry, 'invalid'); return; }
+  const pending = entry.pendingDrawingSnapshot;
+  if (!canPublishDrawing(accessFor(entry))) {
+    entry.pendingDrawingSnapshot = null;
+    if (!entry.drawingDraft) drawingEntries.delete(entry);
+    sendDrawingError(entry, 'forbidden'); return;
+  }
+  if (!pending || pending.sessionId !== payload.sessionId || pending.snapshotId !== payload.snapshotId
+      || payload.index >= pending.chunkCount) { sendDrawingError(entry, 'snapshot'); return; }
+  if (pending.chunks[payload.index] !== undefined) { sendDrawingError(entry, 'duplicate'); return; }
+  const decoded = Buffer.from(payload.data, 'base64');
+  const expectedLength = payload.index === pending.chunkCount - 1
+    ? pending.byteLength - LIVE_DRAWING_CHUNK_BYTES * (pending.chunkCount - 1)
+    : LIVE_DRAWING_CHUNK_BYTES;
+  if (decoded.length !== expectedLength) { sendDrawingError(entry, 'chunk-size'); return; }
+  pending.chunks[payload.index] = decoded;
+  pending.received += decoded.length;
+  pending.expiresAt = Date.now() + LIVE_DRAWING_TTL_MS;
+}
+
+function commitDrawingSnapshot(entry, payload) {
+  const error = validateLiveDrawingSnapshotCommit(payload);
+  if (error) { sendDrawingError(entry, 'invalid'); return; }
+  const pending = entry.pendingDrawingSnapshot;
+  if (!pending || pending.sessionId !== payload.sessionId || pending.snapshotId !== payload.snapshotId) {
+    sendDrawingError(entry, 'snapshot'); return;
+  }
+  if (entry.drawingDraft?.sessionId === pending.sessionId && pending.sequence <= entry.drawingDraft.sequence) {
+    entry.pendingDrawingSnapshot = null;
+    if (!entry.drawingDraft) drawingEntries.delete(entry);
+    sendDrawingError(entry, 'sequence'); return;
+  }
+  const access = accessFor(entry);
+  if (!canPublishDrawing(access)) { sendDrawingError(entry, 'forbidden'); return; }
+  if (!validDrawingTarget(entry.boardId, pending.targetItemId, pending.targetContainerId)) {
+    entry.pendingDrawingSnapshot = null;
+    if (!entry.drawingDraft) drawingEntries.delete(entry);
+    sendDrawingError(entry, 'target'); return;
+  }
+  if (pending.received !== pending.byteLength || pending.chunks.some(chunk => !chunk)) {
+    entry.pendingDrawingSnapshot = null;
+    if (!entry.drawingDraft) drawingEntries.delete(entry);
+    sendDrawingError(entry, 'incomplete'); return;
+  }
+  let snapshot;
+  try {
+    const bytes = Buffer.concat(pending.chunks);
+    snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    entry.pendingDrawingSnapshot = null;
+    if (!entry.drawingDraft) drawingEntries.delete(entry);
+    sendDrawingError(entry, 'invalid'); return;
+  }
+  if (snapshot?.editedDrawingId !== pending.targetItemId || validateLiveDrawingSnapshot(snapshot)) {
+    entry.pendingDrawingSnapshot = null;
+    if (!entry.drawingDraft) drawingEntries.delete(entry);
+    sendDrawingError(entry, 'invalid'); return;
+  }
+  const previous = entry.drawingDraft;
+  entry.pendingDrawingSnapshot = null;
+  entry.drawingDraft = {
+    sessionId: pending.sessionId, targetItemId: pending.targetItemId,
+    targetContainerId: pending.targetContainerId, baseRevision: pending.baseRevision,
+    sequence: pending.sequence, snapshot, expiresAt: Date.now() + LIVE_DRAWING_TTL_MS
+  };
+  if (previous && previous.sessionId !== pending.sessionId) {
+    publishDrawingFrame(entry, 'drawing.end', { sessionId: previous.sessionId });
+  }
+  publishCommittedDrawingSnapshot(entry);
+}
+
+function updateDrawingPath(entry, payload, remove = false) {
+  const error = remove ? validateLiveDrawingPathRemove(payload) : validateLiveDrawingPathSet(payload);
+  if (error) { sendDrawingError(entry, 'invalid'); return; }
+  const draft = entry.drawingDraft;
+  const access = accessFor(entry);
+  if (!draft || draft.sessionId !== payload.sessionId || !canPublishDrawing(access)) {
+    sendDrawingError(entry, 'expired'); return;
+  }
+  if (!validDrawingTarget(entry.boardId, draft.targetItemId, draft.targetContainerId)) {
+    clearDrawingDraft(entry); sendDrawingError(entry, 'target'); return;
+  }
+  if (payload.sequence !== draft.sequence + 1) { sendDrawingError(entry, 'sequence'); return; }
+  const originalPaths = draft.snapshot.paths;
+  const paths = [...originalPaths];
+  if (remove) {
+    draft.snapshot.paths = paths.filter(path => path.id !== payload.pathId);
+  } else {
+    const existing = paths.findIndex(path => path.id === payload.path.id);
+    if (existing >= 0) paths[existing] = payload.path;
+    else paths.push(payload.path);
+    draft.snapshot.paths = paths;
+  }
+  const encoded = encodeDrawingSnapshot(draft.snapshot);
+  if (!encoded) {
+    draft.snapshot.paths = originalPaths;
+    sendDrawingError(entry, 'capacity'); return;
+  }
+  draft.sequence = payload.sequence;
+  draft.expiresAt = Date.now() + LIVE_DRAWING_TTL_MS;
+  const type = remove ? 'drawing.path.remove' : 'drawing.path.set';
+  const nextPayload = remove
+    ? { sessionId: draft.sessionId, sequence: draft.sequence, pathId: payload.pathId }
+    : { sessionId: draft.sessionId, sequence: draft.sequence, path: payload.path };
+  publishDrawingFrame(entry, type, nextPayload);
+}
+
+function handleDrawingMessage(entry, body) {
+  const now = Date.now();
+  const isChunk = body.type === 'drawing.snapshot.chunk';
+  const isMatchingCommit = body.type === 'drawing.snapshot.commit'
+    && body.payload?.sessionId === entry.pendingDrawingSnapshot?.sessionId
+    && body.payload?.snapshotId === entry.pendingDrawingSnapshot?.snapshotId;
+  if (!isChunk && !isMatchingCommit && now - entry.drawingMessageAt < LIVE_DRAWING_MESSAGE_INTERVAL_MS) {
+    sendDrawingError(entry, 'rate'); return;
+  }
+  if (!isChunk) entry.drawingMessageAt = now;
+  if (isChunk) {
+    if (now - entry.drawingWindowAt >= 1000) {
+      entry.drawingWindowAt = now;
+      entry.drawingWindowBytes = 0;
+    }
+    entry.drawingWindowBytes += typeof body.payload?.data === 'string' ? body.payload.data.length * 3 / 4 : 0;
+    if (entry.drawingWindowBytes > LIVE_DRAWING_MAX_BYTES * 2) {
+      entry.pendingDrawingSnapshot = null;
+      if (!entry.drawingDraft) drawingEntries.delete(entry);
+      sendDrawingError(entry, 'rate'); return;
+    }
+  }
+  if (body.type === 'drawing.snapshot.start') startDrawingSnapshot(entry, body.payload);
+  else if (body.type === 'drawing.snapshot.chunk') addDrawingSnapshotChunk(entry, body.payload);
+  else if (body.type === 'drawing.snapshot.commit') commitDrawingSnapshot(entry, body.payload);
+  else if (body.type === 'drawing.path.set') updateDrawingPath(entry, body.payload);
+  else if (body.type === 'drawing.path.remove') updateDrawingPath(entry, body.payload, true);
+  else if (body.type === 'drawing.keepalive') {
+    const error = validateLiveDrawingSession(body.payload);
+    const access = accessFor(entry);
+    if (error || !entry.drawingDraft || entry.drawingDraft.sessionId !== body.payload.sessionId || !canPublishDrawing(access)) {
+      sendDrawingError(entry, 'expired'); return;
+    }
+    entry.drawingDraft.expiresAt = now + LIVE_DRAWING_TTL_MS;
+  } else if (body.type === 'drawing.end') {
+    const error = validateLiveDrawingSession(body.payload);
+    if (error) { sendDrawingError(entry, 'invalid'); return; }
+    if (!canPublishDrawing(accessFor(entry))) { sendDrawingError(entry, 'forbidden'); return; }
+    const sessionId = body.payload.sessionId;
+    const pendingMatches = entry.pendingDrawingSnapshot?.sessionId === sessionId;
+    const draftMatches = entry.drawingDraft?.sessionId === sessionId;
+    if (pendingMatches) entry.pendingDrawingSnapshot = null;
+    if (draftMatches) {
+      entry.drawingDraft = null;
+      publishDrawingFrame(entry, 'drawing.end', { sessionId });
+    }
+    if (!entry.pendingDrawingSnapshot && !entry.drawingDraft) drawingEntries.delete(entry);
+  }
+}
+
+function expireDrawingDrafts() {
+  const now = Date.now();
+  for (const entry of drawingEntries) {
+    if (entry.pendingDrawingSnapshot?.expiresAt <= now) {
+      entry.pendingDrawingSnapshot = null;
+      if (!entry.drawingDraft) drawingEntries.delete(entry);
+    }
+    if (entry.drawingDraft?.expiresAt <= now) clearDrawingDraft(entry);
+  }
+}
+
 function refreshEntryAccess(entry) {
   const access = accessFor(entry);
   if (!access) { close(entry); return null; }
@@ -60,6 +378,7 @@ function refreshEntryAccess(entry) {
       for (const peer of peers(entry)) send(peer, { type: 'presence.update', ...person(entry, peer) });
     }
   }
+  if (!canPublishDrawing(access) && (entry.drawingDraft || entry.pendingDrawingSnapshot)) clearDrawingDraft(entry);
   return connections.has(entry.socket) ? access : null;
 }
 
@@ -111,6 +430,7 @@ function add(entry) {
 function remove(socket) {
   const entry = connections.get(socket);
   if (!entry) return;
+  clearDrawingDraft(entry);
   connections.delete(socket);
 
   const boardConnections = connectionsByBoard.get(entry.boardId);
@@ -173,6 +493,73 @@ export function revalidateConnections() {
   }
 }
 
+export function publishSearchAccessChanges(userIds) {
+  const recipients = new Set(Array.isArray(userIds) ? userIds.filter(userId => typeof userId === 'string' && userId) : []);
+  const message = JSON.stringify({ type: 'search.accessChanged' });
+  for (const userId of recipients) {
+    for (const entry of [...(connectionsByUser.get(userId) || [])]) {
+      if (!connections.has(entry.socket)) continue;
+      try {
+        // This event carries no board or user data. Send before access
+        // revalidation so a revoked board subscription can clear cached search.
+        if (entry.socket.send(message) !== 0) close(entry, 1013, 'Reconnect to refresh search access.');
+      } catch {
+        close(entry, 1013, 'Reconnect to refresh search access.');
+      }
+    }
+  }
+}
+
+export function collectSearchAccessRecipientsForBoards(boardIds) {
+  const ids = Array.isArray(boardIds)
+    ? [...new Set(boardIds.filter(boardId => typeof boardId === 'string' && boardId))]
+    : [];
+  const recipients = new Set();
+  if (!ids.length) return [];
+  try {
+    for (let start = 0; start < ids.length; start += 300) {
+      const batch = ids.slice(start, start + 300);
+      const placeholders = batch.map(() => '?').join(',');
+      for (const row of db.query(`WITH RECURSIVE affected(id, owner_user_id) AS (
+          SELECT id, owner_user_id FROM boards_v2 WHERE id IN (${placeholders})
+          UNION
+          SELECT child.id, child.owner_user_id FROM boards_v2 child
+            JOIN affected parent ON child.parent_board_id = parent.id
+            WHERE child.owner_user_id = parent.owner_user_id
+        ), ancestors(id, owner_user_id, parent_board_id) AS (
+          SELECT board.id, board.owner_user_id, board.parent_board_id FROM boards_v2 board
+            JOIN affected ON affected.id = board.id
+          UNION
+          SELECT parent.id, parent.owner_user_id, parent.parent_board_id FROM boards_v2 parent
+            JOIN ancestors child ON parent.id = child.parent_board_id
+            WHERE parent.owner_user_id = child.owner_user_id
+        )
+        SELECT owner_user_id AS user_id FROM affected
+        UNION
+        SELECT DISTINCT member.user_id FROM board_members member
+          JOIN ancestors scope ON scope.id = member.board_id
+          WHERE member.revoked_at IS NULL`).all(...batch)) recipients.add(row.user_id);
+    }
+  } catch {
+    // Search refresh collection must not reject a committed board mutation.
+    console.warn('Search access refresh could not be published.');
+    return null;
+  }
+  return [...recipients];
+}
+
+export function publishSearchAccessChangesForBoards(boardIds, previousUserIds = [], previousLookupFailed = false) {
+  const currentUserIds = collectSearchAccessRecipientsForBoards(boardIds);
+  if (previousLookupFailed || currentUserIds === null) {
+    publishSearchAccessChanges([...connectionsByUser.keys()]);
+    return;
+  }
+  const recipients = new Set(Array.isArray(previousUserIds)
+    ? previousUserIds.filter(userId => typeof userId === 'string' && userId) : []);
+  for (const userId of currentUserIds) recipients.add(userId);
+  publishSearchAccessChanges([...recipients]);
+}
+
 function publishReferenceAccessProjection(entry) {
   if (!entry.shared || !connections.has(entry.socket)) return;
   const access = accessFor(entry);
@@ -188,6 +575,7 @@ function publishReferenceAccessProjection(entry) {
 
 export function publishReferenceAccessChanges(userId) {
   const userConnections = [...(connectionsByUser.get(userId) || [])];
+  publishSearchAccessChanges([userId]);
   for (const entry of userConnections) refreshEntryAccess(entry);
   for (const entry of userConnections) {
     publishReferenceAccessProjection(entry);
@@ -211,7 +599,9 @@ export function handleRealtimeOpen(socket) {
   const entry = {
     socket, ...data, connectionId: randomUUID(), role: null, trashed: false, readOnly: false, containerMode: 'board',
     name: db.query('SELECT first_name FROM users WHERE id = ?').get(data.userId)?.first_name || 'Member',
-    presence: { cursor: null, selection: [] }, presenceAt: 0, recoveryAt: 0
+    presence: { cursor: null, selection: [] }, presenceAt: 0, recoveryAt: 0, drawingMessageAt: 0,
+    drawingWindowAt: Date.now(), drawingWindowBytes: 0,
+    pendingDrawingSnapshot: null, drawingDraft: null
   };
   const access = accessFor(entry);
   if (!access) { close(entry); return; }
@@ -236,6 +626,9 @@ export function handleRealtimeOpen(socket) {
     users
   });
   if (!connections.has(socket)) return;
+  for (const peer of boardPeers) {
+    if (connections.has(peer.socket) && peer.drawingDraft) sendDrawingSnapshot(peer, entry);
+  }
   for (const peer of boardPeers) {
     if (connections.has(peer.socket)) send(peer, { type: 'presence.join', ...person(entry, peer) });
   }
@@ -274,6 +667,7 @@ export function handleRealtimeMessage(socket, message) {
       entry.recoveryAt = Date.now();
       snapshot(entry);
     } else if (body?.type === 'presence') updatePresence(entry, body.payload);
+    else if (typeof body?.type === 'string' && body.type.startsWith('drawing.')) handleDrawingMessage(entry, body);
     else close(entry, 4400, 'Unsupported live message.');
   } catch { close(entry, 4400, 'Invalid live message.'); }
 }
@@ -292,6 +686,12 @@ export function publishBoardChanges(boardIds, referenceAccessChangedBoardIds = [
   for (const entry of [...connections.values()]) {
     const access = accessFor(entry);
     if (!access) { close(entry); continue; }
+    if (changed.has(entry.boardId) && (entry.drawingDraft || entry.pendingDrawingSnapshot)
+        && !validDrawingTarget(entry.boardId, entry.drawingDraft?.targetItemId
+          ?? entry.pendingDrawingSnapshot?.targetItemId ?? null,
+        entry.drawingDraft?.targetContainerId ?? entry.pendingDrawingSnapshot?.targetContainerId ?? null)) {
+      clearDrawingDraft(entry);
+    }
     if (!changed.has(entry.boardId)) {
       const ids = referenceIds(entry.boardId);
       if (entry.shared && ids.some(id => accessChanged.has(id))) {
@@ -313,3 +713,5 @@ export function publishBoardChanges(boardIds, referenceAccessChangedBoardIds = [
 
 const validationTimer = setInterval(revalidateConnections, 10000);
 validationTimer.unref();
+const drawingExpiryTimer = setInterval(expireDrawingDrafts, LIVE_DRAWING_SWEEP_MS);
+drawingExpiryTimer.unref();

@@ -30,9 +30,10 @@ export default function FileContextMenu({
   onSendToFront,
   onSendToBack
 }) {
+  const hasAttachment = typeof item?.data?.attachmentId === 'string' && Boolean(item.data.attachmentId);
   if (readOnly) {
     return <div className="w-full">
-      <FileAccessRows item={item} onDownload={onDownload} onCopyLink={onCopyLink} />
+      {hasAttachment && <FileAccessRows item={item} onDownload={onDownload} onCopyLink={onCopyLink} />}
     </div>;
   }
 
@@ -41,9 +42,11 @@ export default function FileContextMenu({
       <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
       <ContextMenuDivider margin={4} />
-      <RenameActionRow item={item} onRename={onRename} />
-      <FileAccessRows item={item} onDownload={onDownload} onCopyLink={onCopyLink} />
-      <ContextMenuDivider margin={4} />
+      {hasAttachment && <>
+        <RenameActionRow item={item} onRename={onRename} />
+        <FileAccessRows item={item} onDownload={onDownload} onCopyLink={onCopyLink} />
+        <ContextMenuDivider margin={4} />
+      </>}
       <LockActionRow locked={Boolean(item?.data?.locked)} onToggleLock={onToggleLock} />
       {!nested && <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted}
         onSendToFront={onSendToFront} onSendToBack={onSendToBack} />}

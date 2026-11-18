@@ -54,6 +54,7 @@ try {
   const hash = await Bun.password.hash(password, { algorithm: 'argon2id' });
   database.transaction(() => {
     database.query('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, user.id);
+    database.query('DELETE FROM password_reset_tokens WHERE user_id = ?').run(user.id);
     database.query('DELETE FROM sessions WHERE user_id = ?').run(user.id);
     database.query('DELETE FROM account_security_locks WHERE user_id = ?').run(user.id);
   }).immediate();

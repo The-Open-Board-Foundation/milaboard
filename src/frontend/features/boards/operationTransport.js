@@ -36,9 +36,10 @@ export const createOperationTransport = () => {
 
   return {
     check,
+    /** @param {string} path @param {unknown} body @param {() => boolean | Promise<boolean>} [canSend] */
     async post(path, body, canSend = () => true) {
       await check();
-      if (!canSend()) return null;
+      if (!(await canSend())) return null;
       return api.post(path, body, {
         headers: { [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) }
       });

@@ -5,6 +5,7 @@ import { isCanvasNavigationTargetExcluded } from '../features/canvas/navigationG
 import { itemPresentationKeyMatchesScope } from '../features/items/itemPresentationKeys.js';
 import { toolRegistry } from '../tools/registry.jsx';
 import { getDefaultItemDimensions } from '../../shared/domain/itemGeometry.js';
+import { selectBoardAutoColor } from '../../shared/domain/boardAutoColor.js';
 
 const SUPPORTED_TYPES = new Set(['note', 'board', 'column']);
 const isDisabled = value => typeof value === 'function' ? value() : Boolean(value);
@@ -180,6 +181,12 @@ export function useAddAnotherItem(options) {
           y: 0,
           data: { ...defaultData, ...copiedStyle, createdAt: Date.now() }
         };
+        if (expectedType === 'board') {
+          const current = optionsRef.current.stateRef.current;
+          Object.assign(insertedItem.data, selectBoardAutoColor({ title: insertedItem.data.label,
+            locale: current?.locale, createdAt: current?.createdAt, palette: current?.defaultColorPalette,
+            items: current?.allItems || current?.items }));
+        }
 
         if (nested) {
           const accepted = optionsRef.current.setAllItems(previous => {

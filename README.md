@@ -87,7 +87,7 @@ which must match `MILABOARD_PUBLIC_ORIGIN`. For a separate proxy, bind to a
 private interface and allow the proxy address through the firewall.
 
 Registration is disabled unless `MILABOARD_ALLOW_REGISTRATION=true` is set.
-A new, empty database is initialized with schema version 18 in one transaction.
+A new, empty database is initialized with schema version 24 in one transaction.
 Each board stores its canvas and Unsorted items in the same item collection.
 Unsorted is a per-board item section, not a separate global board kind. An item
 without an explicit section belongs to the canvas. Sharing uses the same
@@ -100,13 +100,27 @@ loopback-only instance with that variable, register one account, stop it, and
 restart production with the variable unset. Use a local browser or an SSH
 tunnel for remote access. Do not enable registration on a public service.
 
-This build requires schema version 18 and rejects older or incomplete databases
+This build requires schema version 24 and rejects older or incomplete databases
 at startup. It does not migrate databases automatically. For an existing
-schema 17 database, stop the service, back it up, and follow
-[`label-catalog-upgrade.md`](docs/label-catalog-upgrade.md).
+schema 23 database, stop the service, back it up, and run
+the steps in [`mention-notifications-upgrade.md`](docs/mention-notifications-upgrade.md).
+For a schema 22 database, follow [`task-reminders-upgrade.md`](docs/task-reminders-upgrade.md),
+then [`mention-notifications-upgrade.md`](docs/mention-notifications-upgrade.md).
+For a schema 21 database, run
+[`upgrade-line-search-documents.js`](scripts/upgrade-line-search-documents.js).
+For schema 20, run
+[`upgrade-draw-search-documents.js`](scripts/upgrade-draw-search-documents.js).
+Then run the line search upgrade.
+For schema 19, first run [`upgrade-board-backgrounds.js`](scripts/upgrade-board-backgrounds.js),
+then run the sketch and line search upgrades.
+For schema 18, first run
+[`upgrade-document-search-documents.js`](scripts/upgrade-document-search-documents.js).
+For schema 17, first follow [`label-catalog-upgrade.md`](docs/label-catalog-upgrade.md),
+then run the document search upgrade. Both versions also need the board
+background, sketch search, and line search upgrades afterward.
 For a schema 16 database, first run
 [`upgrade-color-search-documents.js`](scripts/upgrade-color-search-documents.js),
-then follow the label-catalog procedure. For older databases, use the
+then follow the label-catalog, document search, board background, sketch search, and line search procedures. For older databases, use the
 sequential stopped-service procedures in
 [column-container-upgrade.md](docs/column-container-upgrade.md), then
 [board-notifications-upgrade.md](docs/board-notifications-upgrade.md),
@@ -115,12 +129,36 @@ sequential stopped-service procedures in
 the last three procedures. For schema 9, use the last two. For schema 10, use
 only the profile-photo procedure. Continue with the remaining scripts in
 version order: synced notes, document types, public links, board-notification
-preferences, public-link passwords, color-search documents, then label catalog.
+preferences, public-link passwords, color-search documents, label catalog,
+document search, board backgrounds, sketch search, line search, task
+reminders, then mention notifications. Task reminders deliver in-app notifications to the board owner.
+They do not send email or desktop notifications; see
+[`task-reminders-upgrade.md`](docs/task-reminders-upgrade.md).
 The startup error lists the exact scripts required for each older version. For
 a new installation, set
 `MILABOARD_DATABASE_PATH` to a new, empty path.
+Keep the pre-upgrade code and a verified database backup. A code-only rollback
+cannot read schema 24 or use board-operation protocol 31. Restore matching code
+and data together, and do not restore old data after the service accepts writes.
 
-This build uses board-operation protocol 7 and search projection 7. Column
+This build uses board-operation protocol 31 and search projection 15. Notes and
+Links can use catalog labels. The search projection rebuilds on startup to add
+Note label filters. No database migration is required. Comment messages and
+board items support bounded reactions through server-authorized commands.
+Protocol 30 recovery is accepted after current validation. Task assignment
+uses server-validated `task.assign` commands. Protocol 28 validates the
+per-task `showAssignments` field and clears assignees atomically when its
+visibility changes. Protocol 29 validates the per-task `showDueDate` field.
+Protocol 30 validates server-checked assignment copying for new task rows.
+Protocol 31 validates atomic full-row task cuts.
+Protocol 27 validates and persists the Todo item
+`deleteTasksDismissed` choice. These fields use existing board JSON and do not
+need a database migration. Reminders still go to the board owner. Reactions are not
+copied to cloned items or threads and are omitted from public-link payloads.
+The item-data change does not need a database migration. Attached
+arrow endpoints can use fixed local anchors on their cards. Ratio anchors scale
+with the card size; offset anchors keep a fixed local distance from the card's
+top or left edge. Older clients must not rewrite these connections. Column
 conversion keeps the container ID and moves its cards to Unsorted. Undo keeps
 an empty container record so its revision and sharing records remain valid.
 The last verified public release still uses schema 7 and protocol 6. The

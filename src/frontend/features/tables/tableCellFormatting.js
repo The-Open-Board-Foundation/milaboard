@@ -84,7 +84,10 @@ export const formatTableCellValue = (cell, result, locale = 'en-US') => {
   if (typeof value === 'string') return value;
   if (typeof value !== 'number' || !Number.isFinite(value)) return '#VALUE!';
 
-  const type = cell?.type || 'auto';
+  const storedType = cell?.type || 'auto';
+  const type = storedType === 'auto' && result?.inferredType === 'datetime'
+    ? 'datetime'
+    : storedType;
   if (type === 'currency' || type === 'percentage' || type === 'number') {
     return numberFormatter(locale, type, cell?.format || {}).format(value);
   }

@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { keepSectionRenderableArrows } from '../../../shared/domain/boardItems.js';
 
 export function useNestedCardActions({
   updateAllItemsForCurrentScope,
@@ -19,7 +20,7 @@ export function useNestedCardActions({
         changed = true;
         return { ...item, data: { ...item.data, cards: nextCards } };
       });
-      return changed ? next : prev;
+      return changed ? keepSectionRenderableArrows(next) : prev;
     });
     setNestedSelection(null);
     setSelectedItemIds([]);

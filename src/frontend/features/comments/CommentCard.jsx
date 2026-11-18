@@ -5,15 +5,22 @@ import { createId } from '../../../shared/id.js';
 import { COMMENT_COLLAPSED_DIMENSIONS, getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry.js';
 import { validateCommentMessageContent } from '../../../shared/domain/commentContent.js';
 import { createNoteContent, getNoteText } from '../../../shared/domain/noteContent.js';
+import { hasReadableCommentReplyText, useEditorDraftRecovery, validCommentReplyContent, validCommentReplyDraftMessageId, validCommentReplyDraftOrigin } from '../notes/editorDraftRecovery.js';
 import { getItemAccentColor, getNoteForegroundColor, isItemAccentColor } from '../../../shared/domain/itemColor.js';
 import { itemPresentationKey as makeItemPresentationKey, nestedItemPresentationKey } from '../items/itemPresentationKeys.js';
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext.js';
 import { ResizeGrabber } from '../../tools/shared.jsx';
 import { CommentComposer, CommentMessage } from './CommentParts.jsx';
+import { useNoteEditing } from '../notes/useNoteEditing.js';
+import { commentReplyDraftScopeKey } from './commentReplyDraftScopes.js';
+import { sameCommentReplyContent } from '../boards/recoveryCommentDraft.js';
+import OwnerPreviewReplyControl from '../public-sharing/OwnerPreviewReplyControl.jsx';
+import OwnerPreviewEditControl from '../public-sharing/OwnerPreviewEditControl.jsx';
+import { ownerPreviewCommentTargetKey } from '../public-sharing/ownerPreviewCommentTarget.js';
 const EMPTY_ACTIONS = Object.freeze({});
 const EMPTY_MESSAGES = Object.freeze([]);
 
-function AttachedCommentPinVisual({ count, accent }) {
+export function AttachedCommentPinVisual({ count, accent }) {
   const fill = accent || '#2F63F7';
   const stroke = accent || '#ffffff';
   const countColor = accent ? (getNoteForegroundColor(accent) || '#ffffff') : '#ffffff';
@@ -25,8 +32,8 @@ function AttachedCommentPinVisual({ count, accent }) {
           fill={fill} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
       </svg>
       <span className="absolute left-0 top-0 flex w-full items-center justify-center font-semibold leading-none"
-        style={{ height: 'calc(100% - 5px)', color: countColor, fontSize: '11px', fontWeight: 600 }}>
-        {Math.min(count, 99)}
+        style={{ height: 'calc(100% - 5px)', color: countColor, fontSize: count > 99 ? '8px' : '11px', fontWeight: 600 }}>
+        {count > 99 ? '99+' : count}
       </span>
     </span>
   );
@@ -35,21 +42,123 @@ function AttachedCommentPinVisual({ count, accent }) {
 export default function CommentCard({ item, ctx }) {
   const { isSelected, isEditing, setEditing, updateItemData, onResizeStart, isColumnCard, isUnsorted, readOnly } = ctx;
   const attachedTarget = ctx.attachedCommentTarget || null;
+  const attachedCommentFocusTarget = ctx.attachedCommentFocusTarget;
   const attachedMode = Boolean(attachedTarget);
   const [attachedIsEditing, setAttachedIsEditing] = useState(false);
   const threadIsEditing = attachedMode ? attachedIsEditing : isEditing;
   const setThreadEditing = attachedMode ? setAttachedIsEditing : setEditing;
   const actions = ctx.commentActions || EMPTY_ACTIONS;
+  const editorDraftRecovery = useEditorDraftRecovery();
+  const noteEditing = useNoteEditing();
   const messages = Array.isArray(item?.data?.messages) ? item.data.messages : EMPTY_MESSAGES;
   const canWrite = !readOnly && actions.canWrite === true;
+  const previewCommentLocator = attachedTarget
+    ? { itemId: attachedTarget.rootItemId, ...(attachedTarget.cardId ? { cardId: attachedTarget.cardId } : {}),
+      threadId: item.id, ...(attachedTarget.taskId ? { taskId: attachedTarget.taskId } : {}) }
+    : ctx.columnId ? { itemId: ctx.columnId, cardId: item.id } : { itemId: item.id };
+  const previewCommentTarget = {
+    locator: previewCommentLocator,
+    expectedItemRevision: attachedTarget
+      ? (Number.isSafeInteger(ctx.ownerPreviewTargetRevision) ? ctx.ownerPreviewTargetRevision : undefined)
+      : ctx.columnId ? ctx.ownerPreviewParentRevision : item.revision
+  };
+  const previewCommentTargetKey = ownerPreviewCommentTargetKey(previewCommentLocator);
+  const canOwnerPreviewReply = Boolean(ctx.ownerPreviewReply?.actorId && item.type === 'comment'
+    && messages.length > 0);
+  const canOwnerPreviewEdit = Boolean(ctx.ownerPreviewEdit?.actorId && item.type === 'comment'
+    && messages.length > 0);
+  const isCommentRecoveryScopeComposing = noteEditing.isCommentRecoveryScopeComposing;
   const scopeKey = String(actions.scopeKey || '');
   const itemActions = useOptionalItemPresentationActions();
+  const registerCommentRecoverySession = noteEditing.registerCommentRecoverySession;
   const presentationKey = ctx.itemPresentationKey || (attachedMode
     ? `attached-comment:${scopeKey}:${attachedTarget.rootItemId}:${attachedTarget.hostItemId}:${item.id}`
     : ctx.columnId
     ? nestedItemPresentationKey(ctx.itemPresentationScope || scopeKey, ctx.columnId, item.id)
     : makeItemPresentationKey(ctx.itemPresentationScope || scopeKey, item.id));
-  const scopeIdentity = JSON.stringify([scopeKey, item.id, attachedTarget?.rootItemId || null, attachedTarget?.hostItemId || null]);
+  const scopeIdentity = JSON.stringify([editorDraftRecovery?.actor || null, scopeKey, item.id, ctx.columnId || null, attachedTarget?.rootItemId || null,
+    attachedTarget?.cardId || null, attachedTarget?.hostItemId || null, attachedTarget?.taskId || null]);
+  const commentReplyDraftScope = useMemo(() => attachedTarget ? ({
+    scopeKind: 'attached',
+    boardScope: scopeKey,
+    rootItemId: attachedTarget.rootItemId,
+    hostItemId: attachedTarget.hostItemId,
+    threadId: item.id,
+    taskId: attachedTarget.taskId || null,
+    container: attachedTarget.cardId ? attachedTarget.rootItemId : null
+  }) : ({
+    scopeKind: 'standalone',
+    boardScope: scopeKey,
+    rootItemId: ctx.columnId || item.id,
+    hostItemId: item.id,
+    threadId: item.id,
+    taskId: null,
+    container: ctx.columnId || null
+  }), [attachedTarget, ctx.columnId, item.id, scopeKey]);
+  const activeRecoveryScopeKey = editorDraftRecovery?.actor && commentReplyDraftScope
+    ? JSON.stringify([editorDraftRecovery.actor, commentReplyDraftScopeKey(commentReplyDraftScope)])
+    : null;
+  const [savedReplyDraft, setSavedReplyDraftState] = useState(/** @type {false | 'available' | 'volatile' | 'empty' | 'invalid' | 'conflict' | 'changed' | 'accepted' | 'unavailable'} */ (false));
+  const savedReplyDraftRef = useRef(false);
+  const replyDraftStorageRef = useRef(null);
+  const preservedTabReplyCopyRef = useRef(null);
+  const replyDraftRekeySourceRef = useRef(null);
+  const replyDraftOriginRef = useRef({ scopeIdentity, actor: editorDraftRecovery?.actor || null, scope: commentReplyDraftScope,
+    listDrafts: editorDraftRecovery?.listCommentReplyDrafts,
+    listAllDrafts: editorDraftRecovery?.listAllCommentReplyDrafts,
+    preserveCopy: editorDraftRecovery?.preserveCommentReplyDraftCopy,
+    updateCopy: editorDraftRecovery?.updateCommentReplyDraftCopy,
+    clearCopy: editorDraftRecovery?.clearCommentReplyDraftCopy });
+  const setSavedReplyDraft = useCallback(value => {
+    savedReplyDraftRef.current = Boolean(value);
+    setSavedReplyDraftState(value);
+  }, []);
+  const preserveReplyForOrigin = useCallback((origin, draft) => {
+    if (!origin?.actor || !origin.scope || !validCommentReplyContent(draft?.content)
+        || !validCommentReplyDraftMessageId(draft?.messageId) || !origin.preserveCopy) return false;
+    const current = preservedTabReplyCopyRef.current;
+    if (current?.scopeIdentity === origin.scopeIdentity && current.actor === origin.actor && current.messageId === draft.messageId
+        && origin.updateCopy) {
+      const updated = origin.updateCopy(origin.scope,
+        current.copyId, draft.content, draft.messageId, current.raw);
+      if (updated) {
+        preservedTabReplyCopyRef.current = { ...updated, scopeIdentity: origin.scopeIdentity, actor: origin.actor };
+        return true;
+      }
+    }
+    if (origin.actor === editorDraftRecovery.actor) {
+      const existing = origin.listDrafts?.(origin.scope)?.[0];
+      if (existing && !existing.invalid && !existing.unavailable && existing.messageId === draft.messageId
+          && JSON.stringify(existing.content) === JSON.stringify(draft.content)) return true;
+    }
+    const existingCopy = origin.listAllDrafts?.().records?.find(entry => entry.preservedCopy === true
+      && entry.actor === origin.actor && commentReplyDraftScopeKey(entry) === commentReplyDraftScopeKey(origin.scope)
+      && entry.messageId === draft.messageId && JSON.stringify(entry.content) === JSON.stringify(draft.content));
+    if (existingCopy) {
+      preservedTabReplyCopyRef.current = { copyId: existingCopy.copyId, raw: existingCopy.storageRaw,
+        messageId: existingCopy.messageId, scopeIdentity: origin.scopeIdentity, actor: origin.actor };
+      return true;
+    }
+    const copy = origin.preserveCopy(origin.scope, draft.content, draft.messageId);
+    if (!copy) return false;
+    preservedTabReplyCopyRef.current = { ...copy, scopeIdentity: origin.scopeIdentity, actor: origin.actor };
+    return true;
+  }, [editorDraftRecovery]);
+  const preserveTabReplyCopy = useCallback((content, messageId) => {
+    const origin = replyDraftOriginRef.current;
+    if (!origin || origin.scopeIdentity !== scopeIdentity || origin.actor !== editorDraftRecovery?.actor) return false;
+    return preserveReplyForOrigin(origin, { content, messageId });
+  }, [editorDraftRecovery?.actor, preserveReplyForOrigin, scopeIdentity]);
+  const reconcileAcceptedReplyCopy = useCallback((expectedScope, messageId, content, captured = null) => {
+    const origin = captured ? captured.origin : replyDraftOriginRef.current;
+    const copy = captured ? captured.copy : preservedTabReplyCopyRef.current;
+    if (!origin || origin.scopeIdentity !== expectedScope || !copy
+        || copy.scopeIdentity !== expectedScope || copy.actor !== origin.actor || copy.messageId !== messageId
+        || !origin.clearCopy) return false;
+    const cleared = origin.clearCopy(origin.scope, copy.copyId, messageId, copy.raw, content);
+    if (cleared && preservedTabReplyCopyRef.current?.copyId === copy.copyId) preservedTabReplyCopyRef.current = null;
+    return cleared;
+  }, []);
   const [scopeState, setScopeState] = useState(() => ({ scopeKey: scopeIdentity, session: null, error: '', submitted: null }));
   /** @type {{scopeKey: string, sessionToken: string | null, visible: boolean}} */
   const initialComposerState = { scopeKey: scopeIdentity, sessionToken: null, visible: false };
@@ -68,9 +177,13 @@ export default function CommentCard({ item, ctx }) {
   const replyDraftRef = useRef(null);
   const submitInFlightRef = useRef(null);
   const acceptedSubmissionsRef = useRef([]);
+  const acceptedReplyDraftSnapshotsRef = useRef(new Map());
   const activeComposerTokenRef = useRef(null);
   const handledAttachedRequestRef = useRef(null);
   const processingAttachedRequestRef = useRef(null);
+  const scopeIdentityRef = useRef(scopeIdentity);
+  const replyRecoverySessionTokenRef = useRef({});
+  const attachedCommentsHiddenRef = useRef(ctx.attachedCommentsHidden === true);
   useLayoutEffect(() => { editingRef.current = { isEditing: threadIsEditing, setEditing: setThreadEditing }; }, [threadIsEditing, setThreadEditing]);
   const latestScopeRef = useRef(scopeIdentity);
   latestScopeRef.current = scopeIdentity;
@@ -113,8 +226,33 @@ export default function CommentCard({ item, ctx }) {
   };
 
   const session = scopeState.scopeKey === scopeIdentity ? scopeState.session : null;
+  const scopeTransitionHasReply = scopeState.scopeKey !== scopeIdentity
+    && ((scopeState.session && scopeState.session.kind !== 'edit') || replyDraftRef.current);
+  const replyRecoverySessionActive = Boolean(
+    (session && session.kind !== 'edit')
+    || (session?.kind === 'edit' && replyDraftRef.current)
+    || scopeTransitionHasReply
+  );
+  const replyRecoverySessionScopeKey = scopeTransitionHasReply ? null : activeRecoveryScopeKey;
+  const replyRecoveryBoardScope = scopeTransitionHasReply
+    ? replyDraftOriginRef.current?.scope?.boardScope || null : scopeKey;
+  const guardReplyScopeExit = useCallback(() => {
+    const draft = replyDraftRef.current;
+    if (!draft || draft.kind === 'edit') return true;
+    const origin = replyDraftOriginRef.current;
+    if (!origin || !origin.scope || !origin.actor) return false;
+    return preserveReplyForOrigin(origin, draft);
+  }, [preserveReplyForOrigin]);
   const submitted = scopeState.scopeKey === scopeIdentity ? scopeState.submitted : null;
   const error = scopeState.scopeKey === scopeIdentity ? scopeState.error : '';
+  useLayoutEffect(() => {
+    if (!replyRecoverySessionActive) return undefined;
+    return registerCommentRecoverySession(
+      replyRecoverySessionScopeKey,
+      replyRecoverySessionTokenRef.current,
+      { canWrite, boardScope: replyRecoveryBoardScope, onScopeExitGuard: guardReplyScopeExit }
+    );
+  }, [canWrite, guardReplyScopeExit, registerCommentRecoverySession, replyRecoveryBoardScope, replyRecoverySessionActive, replyRecoverySessionScopeKey]);
   const composerVisible = composerState.scopeKey === scopeIdentity
     && composerState.visible
     && composerState.sessionToken === session?.sessionToken;
@@ -133,6 +271,15 @@ export default function CommentCard({ item, ctx }) {
     });
     return true;
   }, [scopeIdentity]);
+  useEffect(() => {
+    const hidden = ctx.attachedCommentsHidden === true;
+    const wasHidden = attachedCommentsHiddenRef.current;
+    attachedCommentsHiddenRef.current = hidden;
+    if (wasHidden && !hidden && attachedMode && canWrite && session?.kind !== 'edit'
+        && session && replyDraftRef.current?.sessionToken === session.sessionToken) {
+      setComposerVisible(true, session.sessionToken);
+    }
+  }, [attachedMode, canWrite, ctx.attachedCommentsHidden, session, setComposerVisible]);
   const finishEditingForSession = useCallback(sessionToken => {
     if (!sessionToken || activeComposerTokenRef.current !== sessionToken) return false;
     if (!setComposerVisible(false, sessionToken)) return false;
@@ -153,8 +300,8 @@ export default function CommentCard({ item, ctx }) {
   /** @type {import('react').CSSProperties | undefined} */
   const attachedVisualStyle = attachedMode ? {
     position: 'absolute',
-    left: `${attachedPhysicalPin.left / attachedCanvasScale}px`,
-    top: `${(2 - attachedPhysicalPin.height) / attachedCanvasScale}px`,
+    left: ctx.attachedPlacementMode ? '0px' : `${attachedPhysicalPin.left / attachedCanvasScale}px`,
+    top: ctx.attachedPlacementMode ? `${2 / attachedInterfaceScale}px` : `${(2 - attachedPhysicalPin.height) / attachedCanvasScale}px`,
     width: `${attachedPhysicalPin.width / attachedInterfaceScale}px`,
     height: `${attachedPhysicalPin.height / attachedInterfaceScale}px`,
     transform: `scale(${attachedVisualZoom})`,
@@ -166,19 +313,269 @@ export default function CommentCard({ item, ctx }) {
     : item;
   const dimensions = getItemDimensions(dimensionsItem);
   const pending = isSending || actions.hasPending === true;
+  const latestPendingRef = useRef(pending);
+  latestPendingRef.current = pending;
 
   const setSession = useCallback(next => {
-    const sessionToken = typeof next === 'function' ? null : next?.sessionToken;
-    setScopeState(current => {
-      const currentSession = current.scopeKey === scopeIdentity ? current.session : null;
-      const nextSession = typeof next === 'function' ? next(currentSession) : next;
-      const unchanged = currentSession?.sessionToken === nextSession?.sessionToken
-        && currentSession?.messageId === nextSession?.messageId
-        && JSON.stringify(currentSession?.content) === JSON.stringify(nextSession?.content);
-      return { scopeKey: scopeIdentity, session: nextSession, error: '', submitted: unchanged ? current.submitted : null };
-    });
-    if (sessionToken) setComposerVisible(true, sessionToken);
-  }, [scopeIdentity, setComposerVisible]);
+    const nextSession = typeof next === 'function' ? next(session) : next;
+    const unchanged = session?.sessionToken === nextSession?.sessionToken
+      && session?.messageId === nextSession?.messageId
+      && JSON.stringify(session?.content) === JSON.stringify(nextSession?.content);
+    if (nextSession && nextSession.kind !== 'edit') {
+      replyDraftRef.current = nextSession;
+      replyDraftOriginRef.current = { scopeIdentity, actor: editorDraftRecovery?.actor || null, scope: commentReplyDraftScope,
+        listDrafts: editorDraftRecovery?.listCommentReplyDrafts,
+        listAllDrafts: editorDraftRecovery?.listAllCommentReplyDrafts,
+        preserveCopy: editorDraftRecovery?.preserveCommentReplyDraftCopy,
+        updateCopy: editorDraftRecovery?.updateCommentReplyDraftCopy,
+        clearCopy: editorDraftRecovery?.clearCommentReplyDraftCopy };
+    } else if (!nextSession) {
+      replyDraftRef.current = null;
+      replyDraftOriginRef.current = null;
+    }
+    if (canWrite && actions.isCurrent?.() === true && nextSession?.kind !== 'edit' && nextSession
+        && (getNoteText({ content: nextSession.content }).trim() || savedReplyDraftRef.current)
+        && commentReplyDraftScope && editorDraftRecovery?.upsertCommentReplyDraft) {
+      if (savedReplyDraft === 'changed') {
+        preserveTabReplyCopy(nextSession.content, nextSession.messageId);
+      } else {
+        const currentStored = replyDraftStorageRef.current;
+        const expectedRaw = currentStored?.scopeIdentity === scopeIdentity && currentStored.messageId === nextSession.messageId
+          ? currentStored.raw : undefined;
+        const upserted = editorDraftRecovery.upsertCommentReplyDraft(commentReplyDraftScope, nextSession.content, nextSession.messageId, expectedRaw);
+        const stored = editorDraftRecovery.listCommentReplyDrafts?.(commentReplyDraftScope)
+          .find(draft => draft.messageId === nextSession.messageId || draft.invalid || draft.accepted || draft.unavailable);
+        const divergentStored = upserted !== true && stored && !stored.invalid && !stored.accepted && !stored.unavailable
+          && (stored.messageId !== nextSession.messageId || JSON.stringify(stored.content) !== JSON.stringify(nextSession.content));
+        if (divergentStored) {
+          replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+          preserveTabReplyCopy(nextSession.content, nextSession.messageId);
+          setSavedReplyDraft('changed');
+        } else if (stored?.invalid) setSavedReplyDraft('invalid');
+        else if (stored?.unavailable) {
+          if (replyDraftStorageRef.current?.scopeIdentity !== scopeIdentity) replyDraftStorageRef.current = null;
+          setSavedReplyDraft('unavailable');
+        }
+        else if (stored?.accepted) {
+          replyDraftStorageRef.current = null;
+          setSavedReplyDraft('accepted');
+        } else if (stored) {
+          replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+          setSavedReplyDraft(stored.conflict ? 'conflict' : !hasReadableCommentReplyText(stored.content) ? 'empty' : stored.volatile ? 'volatile' : 'available');
+        }
+      }
+    }
+    setScopeState(current => ({ scopeKey: scopeIdentity, session: nextSession, error: '', submitted: unchanged ? current.submitted : null }));
+    if (nextSession?.sessionToken) setComposerVisible(true, nextSession.sessionToken);
+  }, [actions, canWrite, commentReplyDraftScope, editorDraftRecovery, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, session, setComposerVisible, setSavedReplyDraft]);
+
+  useEffect(() => {
+    if (!canWrite || actions.isCurrent?.() !== true || !commentReplyDraftScope
+        || !editorDraftRecovery?.listCommentReplyDrafts) {
+      replyDraftStorageRef.current = null;
+      setSavedReplyDraft(false);
+      return;
+    }
+    const activeReply = session?.kind === 'edit' ? replyDraftRef.current : session;
+    const activeOrigin = replyDraftOriginRef.current;
+    if (savedReplyDraft === 'changed' && activeReply && activeReply.kind !== 'edit'
+        && activeOrigin?.scopeIdentity === scopeIdentity && activeOrigin.actor === editorDraftRecovery.actor) return;
+    const stored = editorDraftRecovery.listCommentReplyDrafts(commentReplyDraftScope)[0];
+    if (stored?.unavailable) {
+      if (replyDraftStorageRef.current?.scopeIdentity !== scopeIdentity) replyDraftStorageRef.current = null;
+      setSavedReplyDraft('unavailable');
+      return;
+    }
+    if (!stored) {
+      replyDraftStorageRef.current = { scopeIdentity, messageId: null, raw: null };
+      setSavedReplyDraft(false);
+      return;
+    }
+    if (stored.accepted) {
+      replyDraftStorageRef.current = null;
+      setSavedReplyDraft('accepted');
+      return;
+    }
+    const activeDraft = session?.kind === 'edit' ? replyDraftRef.current : session;
+    if (activeDraft && activeDraft.kind !== 'edit' && stored && !stored.invalid && !stored.unavailable
+        && !stored.accepted && (stored.messageId !== activeDraft.messageId
+          || JSON.stringify(stored.content) !== JSON.stringify(activeDraft.content))) {
+      replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+      preserveTabReplyCopy(activeDraft.content, activeDraft.messageId);
+      setSavedReplyDraft('changed');
+      setScopeState(current => current.scopeKey === scopeIdentity
+        ? { ...current, error: 'This reply changed while another version was open. It was not sent. Download or resolve the open copy before leaving.' }
+        : current);
+      return;
+    }
+    const confirmedMessage = messages.find(message => message.id === stored.messageId);
+    if (confirmedMessage) {
+      const acceptedSnapshot = acceptedReplyDraftSnapshotsRef.current.get(stored.messageId);
+      if (acceptedSnapshot && acceptedSnapshot.raw === stored.storageRaw
+          && JSON.stringify(acceptedSnapshot.content) === JSON.stringify(stored.content)
+          && JSON.stringify(confirmedMessage.content) === JSON.stringify(stored.content)) {
+        const cleared = editorDraftRecovery.clearCommentReplyDraft?.(commentReplyDraftScope, stored.storageRaw,
+          { acceptedMessageId: stored.messageId, acceptedContent: stored.content });
+        if (cleared) {
+          acceptedReplyDraftSnapshotsRef.current.delete(stored.messageId);
+          replyDraftStorageRef.current = null;
+          setSavedReplyDraft(false);
+        } else {
+          replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+          setSavedReplyDraft('changed');
+        }
+      } else {
+        replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+        setSavedReplyDraft('changed');
+        setScopeState(current => current.scopeKey === scopeIdentity
+          ? { ...current, error: 'A saved reply uses an ID that is already on the thread. Its saved version was kept. Resume it to send as a new reply.' }
+          : current);
+      }
+      return;
+    }
+    if (stored.invalid) replyDraftStorageRef.current = { scopeIdentity, messageId: null, raw: stored.storageRaw };
+    else replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+    setSavedReplyDraft(stored.invalid ? 'invalid' : stored.conflict ? 'conflict' : !hasReadableCommentReplyText(stored.content) ? 'empty' : stored.volatile ? 'volatile' : 'available');
+  }, [actions, canWrite, commentReplyDraftScope, editorDraftRecovery, isPopupOpen, messages, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, session, setSavedReplyDraft]);
+
+  const discardSavedReplyDraft = useCallback(() => {
+    if (!canWrite || actions.isCurrent?.() !== true || !latestCanWriteRef.current || latestScopeRef.current !== scopeIdentity
+        || pending || latestPendingRef.current || submitInFlightRef.current?.scopeKey === scopeIdentity
+        || !commentReplyDraftScope || !editorDraftRecovery?.listCommentReplyDrafts) return false;
+    const stored = editorDraftRecovery.listCommentReplyDrafts(commentReplyDraftScope)[0];
+    if (stored?.accepted || stored?.unavailable) {
+      if (stored.unavailable) setSavedReplyDraft('unavailable');
+      return false;
+    }
+    const observed = replyDraftStorageRef.current;
+    const expectedMessageId = stored?.invalid ? null : stored?.messageId;
+    const originMatches = replyDraftOriginRef.current?.scopeIdentity === scopeIdentity
+      && replyDraftOriginRef.current?.actor === editorDraftRecovery?.actor;
+    const liveReplySession = session?.kind === 'edit' ? (originMatches ? replyDraftRef.current : null) : session;
+    const liveSessionMatches = !liveReplySession || (liveReplySession.kind !== 'edit'
+      && liveReplySession.messageId === stored?.messageId
+      && JSON.stringify(liveReplySession.content) === JSON.stringify(stored?.content));
+    if (stored?.foreignActor || !observed || observed.scopeIdentity !== scopeIdentity
+        || observed.messageId !== expectedMessageId || observed.raw !== stored?.storageRaw || !liveSessionMatches) {
+      const differentVolatileCopy = stored?.volatile && liveReplySession
+        && (stored.messageId !== liveReplySession.messageId
+          || JSON.stringify(stored.content) !== JSON.stringify(liveReplySession.content));
+      if (differentVolatileCopy) {
+        preserveTabReplyCopy(liveReplySession.content, liveReplySession.messageId);
+      } else if (liveReplySession && liveReplySession.kind !== 'edit' && !stored?.volatile && commentReplyDraftScope
+          && editorDraftRecovery?.upsertCommentReplyDraft) {
+        const forcedStaleRaw = `stale:${createId()}`;
+        editorDraftRecovery.upsertCommentReplyDraft(commentReplyDraftScope, liveReplySession.content,
+          liveReplySession.messageId, forcedStaleRaw);
+        const preserved = editorDraftRecovery.listCommentReplyDrafts(commentReplyDraftScope)[0];
+        if (preserved?.volatile) {
+          replyDraftStorageRef.current = { scopeIdentity, messageId: preserved.messageId, raw: preserved.storageRaw };
+          setSavedReplyDraft(preserved.conflict ? 'conflict' : 'volatile');
+          return false;
+        }
+      }
+      setSavedReplyDraft('changed');
+      return false;
+    }
+    const cleared = stored && editorDraftRecovery.clearCommentReplyDraft?.(commentReplyDraftScope, stored.storageRaw,
+      stored.conflict ? { discardVolatileOnly: true, expectedMessageId: stored.messageId } : undefined);
+    if (!cleared) return false;
+    if (session && session.kind !== 'edit') {
+      finishEditingForSession(session.sessionToken);
+      setScopeState(current => current.scopeKey === scopeIdentity && current.session?.sessionToken === session.sessionToken
+        ? { ...current, session: null, error: '', submitted: null } : current);
+      replyDraftRef.current = null;
+      replyDraftOriginRef.current = null;
+    } else if (replyDraftRef.current?.messageId === stored.messageId
+        && JSON.stringify(replyDraftRef.current.content) === JSON.stringify(stored.content)) {
+      replyDraftRef.current = null;
+      replyDraftOriginRef.current = null;
+    }
+    const remaining = stored.conflict ? editorDraftRecovery.listCommentReplyDrafts?.(commentReplyDraftScope)?.[0] : null;
+    if (remaining?.unavailable) {
+      replyDraftStorageRef.current = null;
+      setSavedReplyDraft('unavailable');
+    } else if (remaining?.accepted) {
+      replyDraftStorageRef.current = null;
+      setSavedReplyDraft('accepted');
+    } else if (remaining) {
+      replyDraftStorageRef.current = { scopeIdentity, messageId: remaining.invalid ? null : remaining.messageId, raw: remaining.storageRaw };
+      setSavedReplyDraft(remaining.invalid ? 'invalid' : !hasReadableCommentReplyText(remaining.content) ? 'empty' : 'available');
+    } else {
+      setSavedReplyDraft(false);
+      replyDraftStorageRef.current = null;
+    }
+    return true;
+  }, [actions, canWrite, commentReplyDraftScope, editorDraftRecovery, finishEditingForSession, pending, preserveTabReplyCopy, scopeIdentity, session, setSavedReplyDraft]);
+
+  const downloadTabReplyCopy = useCallback(() => {
+    const origin = replyDraftOriginRef.current;
+    const draft = session?.kind === 'edit' ? replyDraftRef.current : session || replyDraftRef.current;
+    if (!draft || draft.kind === 'edit' || !validCommentReplyContent(draft.content)
+        || !origin?.scope || origin.actor !== editorDraftRecovery?.actor) return;
+    const payload = JSON.stringify({
+      type: 'milaboard-comment-reply-draft', version: 1,
+      scope: origin.scope, messageId: draft.messageId,
+      capturedAt: new Date().toISOString(), storageStatus: 'current tab copy', content: draft.content
+    }, null, 2);
+    const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `milaboard-comment-reply-draft-${draft.messageId}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, [editorDraftRecovery?.actor, session]);
+
+  const captureReplyComposition = useCallback(({ content }) => {
+    const expectedScope = scopeIdentity;
+    const originMatches = replyDraftOriginRef.current?.scopeIdentity === scopeIdentity
+      && replyDraftOriginRef.current?.actor === editorDraftRecovery?.actor;
+    const currentSession = originMatches ? (replyDraftRef.current || session) : null;
+    if (!latestCanWriteRef.current || actions.isCurrent?.() !== true || latestScopeRef.current !== expectedScope
+        || !commentReplyDraftScope || !['post', 'initial'].includes(currentSession?.kind)
+        || !editorDraftRecovery?.upsertCommentReplyDraft) return false;
+    if (savedReplyDraft === 'changed') {
+      preserveTabReplyCopy(content, currentSession.messageId);
+      // A changed reply is held in this tab only. The first unload guard may be
+      // installed while this beforeunload event is already running.
+      return false;
+    }
+    const currentStored = replyDraftStorageRef.current;
+    const expectedRaw = currentStored?.scopeIdentity === scopeIdentity && currentStored.messageId === currentSession.messageId
+      ? currentStored.raw : undefined;
+    const upserted = editorDraftRecovery.upsertCommentReplyDraft(commentReplyDraftScope, content, currentSession.messageId, expectedRaw);
+    const stored = editorDraftRecovery.listCommentReplyDrafts?.(commentReplyDraftScope)
+      .find(draft => draft.messageId === currentSession.messageId || draft.invalid || draft.accepted || draft.unavailable);
+    if (stored?.unavailable) {
+      if (replyDraftStorageRef.current?.scopeIdentity !== scopeIdentity) replyDraftStorageRef.current = null;
+      if (mountedRef.current) setSavedReplyDraft('unavailable');
+      return false;
+    }
+    if (stored?.invalid) {
+      replyDraftStorageRef.current = null;
+      if (mountedRef.current) setSavedReplyDraft('invalid');
+      return false;
+    }
+    if (stored?.accepted) {
+      replyDraftStorageRef.current = null;
+      if (mountedRef.current) setSavedReplyDraft('accepted');
+      return false;
+    }
+    const divergentStored = upserted !== true && stored && !stored.invalid && !stored.accepted && !stored.unavailable
+      && (stored.messageId !== currentSession.messageId || JSON.stringify(stored.content) !== JSON.stringify(content));
+    if (divergentStored) {
+      replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+      preserveTabReplyCopy(content, currentSession.messageId);
+      if (mountedRef.current) setSavedReplyDraft('changed');
+      return false;
+    }
+    if (stored) {
+      replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+      if (mountedRef.current) setSavedReplyDraft(stored.conflict ? 'conflict' : !hasReadableCommentReplyText(content) ? 'empty' : stored.volatile ? 'volatile' : 'available');
+      return !stored.volatile;
+    }
+    return false;
+  }, [actions, commentReplyDraftScope, editorDraftRecovery, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, session, setSavedReplyDraft]);
 
   const setCollapsed = useCallback(value => {
     if (!canWrite || attachedMode || isColumnCard || typeof value !== 'boolean') return;
@@ -204,15 +601,27 @@ export default function CommentCard({ item, ctx }) {
   }, [attachedMode, canWrite, entry, itemActions, presentationKey]);
 
   useEffect(() => {
+    if (scopeIdentityRef.current === scopeIdentity) return;
+    const oldOrigin = replyDraftOriginRef.current;
+    const oldReply = replyDraftRef.current;
+    if (oldReply && oldReply.kind !== 'edit' && oldOrigin?.scopeIdentity === scopeIdentityRef.current) {
+      preserveReplyForOrigin(oldOrigin, oldReply);
+    }
+    scopeIdentityRef.current = scopeIdentity;
     setScopeState({ scopeKey: scopeIdentity, session: null, error: '', submitted: null });
     replyDraftRef.current = null;
+    replyDraftOriginRef.current = null;
+    replyDraftStorageRef.current = null;
+    preservedTabReplyCopyRef.current = null;
+    replyDraftRekeySourceRef.current = null;
+    setSavedReplyDraft(false);
     submitInFlightRef.current = null;
     acceptedSubmissionsRef.current = [];
     activeComposerTokenRef.current = null;
     setComposerVisible(false);
     setPopupOpen(false);
     setSending(false);
-  }, [scopeIdentity, setComposerVisible]);
+  }, [preserveReplyForOrigin, scopeIdentity, setComposerVisible, setSavedReplyDraft]);
 
   useEffect(() => {
     if (!collapsed) setPopupOpen(false);
@@ -236,9 +645,21 @@ export default function CommentCard({ item, ctx }) {
     const saved = messages.find(message => message.id === submitted.messageId);
     if (!saved) return;
     const acknowledged = submitted.type === 'comment.post'
-      || JSON.stringify(saved.content) === JSON.stringify(submitted.content);
+      ? saved.authorId === actions.actorId && sameCommentReplyContent(saved.content, submitted.content)
+      : JSON.stringify(saved.content) === JSON.stringify(submitted.content);
+    if (!acknowledged) {
+      setScopeState(current => current.scopeKey === scopeIdentity
+        && current.submitted?.messageId === submitted.messageId
+        ? { ...current, submitted: null, error: 'This message ID is already used by a different comment. The draft was kept.' }
+        : current);
+      return;
+    }
     if (acknowledged) {
-      if (session?.messageId === submitted.messageId && session.sessionToken === submitted.sessionToken && submitted.type === 'comment.post') replyDraftRef.current = null;
+      if (submitted.type === 'comment.post') reconcileAcceptedReplyCopy(scopeIdentity, submitted.messageId, submitted.content);
+      if (session?.messageId === submitted.messageId && session.sessionToken === submitted.sessionToken && submitted.type === 'comment.post') {
+        replyDraftRef.current = null;
+        replyDraftOriginRef.current = null;
+      }
       if (session?.messageId === submitted.messageId && session.sessionToken === submitted.sessionToken) finishEditingForSession(submitted.sessionToken);
       setScopeState(current => {
         if (current.scopeKey !== scopeIdentity
@@ -249,12 +670,41 @@ export default function CommentCard({ item, ctx }) {
         return { ...current, ...(matchingSession ? { session: null } : {}), submitted: null, error: '' };
       });
     }
-  }, [finishEditingForSession, messages, scopeIdentity, session, submitted]);
+  }, [actions.actorId, finishEditingForSession, messages, reconcileAcceptedReplyCopy, scopeIdentity, session, setScopeState, submitted]);
 
   const submit = useCallback(() => {
+    if (isCommentRecoveryScopeComposing?.(activeRecoveryScopeKey)) return Promise.resolve(false);
     if (submitInFlightRef.current?.scopeKey === scopeIdentity) return submitInFlightRef.current.promise;
     const currentSession = session;
     if (!canWrite || !currentSession || pending || typeof actions.send !== 'function') return Promise.resolve(false);
+    if (validCommentReplyDraftOrigin(currentSession.recoverySource)) {
+      const existing = messages.find(message => message.id === currentSession.messageId);
+      if (existing) {
+        const samePost = existing.authorId === actions.actorId
+          && sameCommentReplyContent(existing.content, currentSession.content);
+        if (samePost) {
+          const stored = replyDraftStorageRef.current;
+          const cleared = typeof stored?.raw === 'string'
+            && editorDraftRecovery.clearCommentReplyDraft?.(commentReplyDraftScope, stored.raw,
+              { acceptedMessageId: currentSession.messageId, acceptedContent: currentSession.content }) === true;
+          replyDraftRef.current = null;
+          if (cleared) {
+            replyDraftStorageRef.current = null;
+            setSavedReplyDraft(false);
+          } else setSavedReplyDraft('accepted');
+          finishEditingForSession(currentSession.sessionToken);
+          setScopeState(current => current.scopeKey === scopeIdentity
+            ? { ...current, session: null, submitted: null, error: 'This archived comment is already on the thread. No new message was sent.' }
+            : current);
+          return Promise.resolve(true);
+        }
+        setSavedReplyDraft('conflict');
+        setScopeState(current => current.scopeKey === scopeIdentity
+          ? { ...current, submitted: null, error: 'This archived message ID is already used by a different comment. The draft was kept.' }
+          : current);
+        return Promise.resolve(false);
+      }
+    }
     const commandType = currentSession.kind === 'edit' ? 'comment.edit' : 'comment.post';
     const acceptedKey = JSON.stringify([
       scopeIdentity,
@@ -263,6 +713,24 @@ export default function CommentCard({ item, ctx }) {
       currentSession.messageId,
       currentSession.content
     ]);
+    const acceptedReplyCopy = currentSession.kind === 'edit' ? null : {
+      origin: replyDraftOriginRef.current,
+      copy: preservedTabReplyCopyRef.current
+    };
+    const acceptedCanonicalDraft = currentSession.kind === 'edit' || !commentReplyDraftScope
+      || !editorDraftRecovery?.listCommentReplyDrafts ? null : (() => {
+        const stored = editorDraftRecovery.listCommentReplyDrafts(commentReplyDraftScope)
+          .find(draft => !draft.invalid && !draft.unavailable && !draft.accepted && draft.messageId === currentSession.messageId);
+        const observed = stored || (replyDraftStorageRef.current?.scopeIdentity === scopeIdentity
+          && replyDraftStorageRef.current?.messageId === currentSession.messageId
+          && typeof replyDraftStorageRef.current?.raw === 'string' ? replyDraftStorageRef.current : null);
+        return observed ? {
+          scope: commentReplyDraftScope,
+          raw: stored?.storageRaw ?? observed.raw,
+          volatile: stored?.volatile === true,
+          clear: editorDraftRecovery.clearCommentReplyDraft
+        } : null;
+      })();
     if (acceptedSubmissionsRef.current.includes(acceptedKey)) return Promise.resolve(true);
     const validationError = validateCommentMessageContent(currentSession.content);
     if (validationError) {
@@ -292,14 +760,56 @@ export default function CommentCard({ item, ctx }) {
     const promise = (async () => {
       try {
         const accepted = await actions.send(command);
+        let canonicalDraftCleared = true;
+        const rekeySource = replyDraftRekeySourceRef.current;
+        if (accepted && rekeySource?.scopeIdentity === requestScope
+            && rekeySource.actor === editorDraftRecovery?.actor
+            && rekeySource.resumedMessageId === currentSession.messageId
+            && (currentSession.kind === 'post' || currentSession.kind === 'initial')) {
+          if (JSON.stringify(rekeySource.content) === JSON.stringify(currentSession.content)) {
+            canonicalDraftCleared = rekeySource.clear?.(rekeySource.scope, rekeySource.raw,
+              rekeySource.volatile
+                ? { discardVolatileOnly: true, expectedMessageId: rekeySource.messageId }
+                : {}) === true;
+            if (canonicalDraftCleared && replyDraftRekeySourceRef.current === rekeySource) replyDraftRekeySourceRef.current = null;
+          } else {
+            canonicalDraftCleared = false;
+          }
+        }
+        if (accepted && acceptedCanonicalDraft && (currentSession.kind === 'post' || currentSession.kind === 'initial')) {
+          const cleared = acceptedCanonicalDraft.clear?.(acceptedCanonicalDraft.scope, acceptedCanonicalDraft.raw,
+            { acceptedMessageId: currentSession.messageId, acceptedContent: currentSession.content }) === true;
+          canonicalDraftCleared = canonicalDraftCleared && cleared;
+        }
+        if (accepted && (currentSession.kind === 'post' || currentSession.kind === 'initial')) {
+          if (acceptedCanonicalDraft) {
+            acceptedReplyDraftSnapshotsRef.current.set(currentSession.messageId, {
+              raw: acceptedCanonicalDraft.raw,
+              content: currentSession.content
+            });
+            while (acceptedReplyDraftSnapshotsRef.current.size > 20) {
+              acceptedReplyDraftSnapshotsRef.current.delete(acceptedReplyDraftSnapshotsRef.current.keys().next().value);
+            }
+          }
+          reconcileAcceptedReplyCopy(requestScope, currentSession.messageId, currentSession.content, acceptedReplyCopy);
+        }
         if (!mountedRef.current || latestScopeRef.current !== requestScope) return false;
         if (accepted) {
           acceptedSubmissionsRef.current = [...acceptedSubmissionsRef.current.filter(key => key !== acceptedKey), acceptedKey].slice(-4);
           finishEditingForSession(currentSession.sessionToken);
+          if ((currentSession.kind === 'post' || currentSession.kind === 'initial') && canonicalDraftCleared) replyDraftStorageRef.current = null;
+          if ((currentSession.kind === 'post' || currentSession.kind === 'initial')
+              && commentReplyDraftScope && editorDraftRecovery?.listCommentReplyDrafts) {
+        setSavedReplyDraft(canonicalDraftCleared ? false : 'changed');
+          }
           setScopeState(current => current.scopeKey === requestScope
-            ? { ...current, ...(current.session?.messageId === currentSession.messageId && current.session?.sessionToken === currentSession.sessionToken ? { session: null } : {}), error: '' }
+            ? { ...current, ...(current.session?.messageId === currentSession.messageId && current.session?.sessionToken === currentSession.sessionToken ? { session: null } : {}),
+              error: canonicalDraftCleared ? '' : 'The reply was sent. A changed saved draft was left in place for recovery.' }
             : current);
-          if (currentSession.kind === 'post' || currentSession.kind === 'initial') replyDraftRef.current = null;
+          if (currentSession.kind === 'post' || currentSession.kind === 'initial') {
+            replyDraftRef.current = null;
+            replyDraftOriginRef.current = null;
+          }
           return true;
         }
         setScopeState(current => current.scopeKey === requestScope
@@ -320,9 +830,10 @@ export default function CommentCard({ item, ctx }) {
     })();
     submitInFlightRef.current = { scopeKey: scopeIdentity, messageId: currentSession.messageId, promise };
     return promise;
-  }, [actions, attachedTarget, canWrite, ctx.columnId, finishEditingForSession, item.id, pending, scopeIdentity, session]);
+  }, [actions, attachedTarget, canWrite, commentReplyDraftScope, ctx.columnId, editorDraftRecovery, finishEditingForSession, item.id, isCommentRecoveryScopeComposing, messages, pending, reconcileAcceptedReplyCopy, scopeIdentity, session, setSavedReplyDraft, activeRecoveryScopeKey]);
 
   const finishComposer = useCallback(() => {
+    if (isCommentRecoveryScopeComposing?.(activeRecoveryScopeKey)) return Promise.resolve(false);
     if (submitInFlightRef.current?.scopeKey === scopeIdentity) return submitInFlightRef.current.promise;
     if (!session) return Promise.resolve(true);
     if (session.kind === 'edit') {
@@ -338,15 +849,21 @@ export default function CommentCard({ item, ctx }) {
       }
       return submit();
     }
+    if (savedReplyDraft === 'changed' && !preserveTabReplyCopy(session.content, session.messageId)) {
+      return Promise.resolve(false);
+    }
     finishEditingForSession(session.sessionToken);
     return Promise.resolve(true);
-  }, [finishEditingForSession, pending, scopeIdentity, session, submit]);
+  }, [activeRecoveryScopeKey, finishEditingForSession, isCommentRecoveryScopeComposing, pending, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, session, submit]);
 
-  const finishPopupSession = useCallback(() => {
+  const finishPopupSession = useCallback(({ preserveReply = false } = {}) => {
+    if (preserveReply && attachedMode && session && session.kind !== 'edit') return finishComposer();
+    if (attachedMode && session && session.kind !== 'edit'
+        && (savedReplyDraft === 'changed' || savedReplyDraft === 'conflict')) return finishComposer();
     if (!attachedMode || session?.kind === 'edit' || !session) return finishComposer();
     if (getNoteText({ content: session.content }).trim()) return submit();
     return finishComposer();
-  }, [attachedMode, finishComposer, session, submit]);
+  }, [attachedMode, finishComposer, savedReplyDraft, session, submit]);
 
   const handleAttachedEscape = useCallback(() => {
     if (!attachedMode) return finishComposer();
@@ -361,10 +878,17 @@ export default function CommentCard({ item, ctx }) {
       || getNoteText({ content: session.content }).trim()) return false;
     const isCreator = item.data?.creatorId && item.data.creatorId === actions.actorId;
     const canRemove = messages.length === 0 && isCreator && typeof ctx.removeAttachedThread === 'function';
-    if (canRemove && ctx.removeAttachedThread()) setPopupOpen(false);
+    if (canRemove) {
+      Promise.resolve(ctx.removeAttachedThread()).then(removed => {
+        if (removed && mountedRef.current) setPopupOpen(false);
+      }).catch(deleteError => {
+        if (mountedRef.current) setScopeState(current => current.scopeKey === scopeIdentity
+          ? { ...current, error: deleteError?.message || 'The comment thread could not be deleted.' } : current);
+      });
+    }
     finishEditingForSession(session.sessionToken);
     return true;
-  }, [actions.actorId, attachedMode, canWrite, ctx, finishEditingForSession, item.data?.creatorId, messages.length, pending, session]);
+  }, [actions.actorId, attachedMode, canWrite, ctx, finishEditingForSession, item.data?.creatorId, messages.length, pending, scopeIdentity, session]);
 
   const deleteEditedMessage = useCallback(message => {
     if (!attachedMode || !canWrite || pending || !session || session.kind !== 'edit'
@@ -417,21 +941,109 @@ export default function CommentCard({ item, ctx }) {
     return true;
   }, [actions.send, attachedMode, canWrite, deleteEditedMessage, pending, session]);
 
-  const beginReply = useCallback(async () => {
+  const beginReply = useCallback(async ({ allowPending = false } = {}) => {
     const expectedScope = scopeIdentity;
     const finishedEdit = session?.kind === 'edit';
     if (finishedEdit && !(await finishComposer())) return false;
-    if (!mountedRef.current || latestScopeRef.current !== expectedScope || !latestCanWriteRef.current) return false;
-    if (pending && !finishedEdit) return false;
-    const draft = replyDraftRef.current;
+    if (!mountedRef.current || latestScopeRef.current !== expectedScope || !latestCanWriteRef.current || actions.isCurrent?.() !== true) return false;
+    if (pending && !finishedEdit && !allowPending) return false;
+    let draft = replyDraftOriginRef.current?.scopeIdentity === scopeIdentity
+      && replyDraftOriginRef.current?.actor === editorDraftRecovery?.actor ? replyDraftRef.current : null;
+    let knownEmptyBaseline = false;
+    if (!draft && !session && commentReplyDraftScope
+        && editorDraftRecovery?.listCommentReplyDrafts) {
+      const stored = editorDraftRecovery.listCommentReplyDrafts(commentReplyDraftScope)[0];
+      if (stored?.unavailable) {
+        if (replyDraftStorageRef.current?.scopeIdentity !== scopeIdentity) replyDraftStorageRef.current = null;
+        setSavedReplyDraft('unavailable');
+        return false;
+      }
+      if (stored?.invalid) {
+        replyDraftStorageRef.current = { scopeIdentity, messageId: null, raw: stored.storageRaw };
+        setSavedReplyDraft('invalid');
+        return false;
+      }
+      if (stored?.accepted) {
+        replyDraftStorageRef.current = null;
+        setSavedReplyDraft('accepted');
+        return false;
+      }
+      if (!stored) knownEmptyBaseline = true;
+      if (stored && !stored.invalid && !messages.some(message => message.id === stored.messageId)
+          && validCommentReplyContent(stored.content)) {
+        draft = { kind: 'post', sessionToken: createId(), messageId: stored.messageId, content: stored.content,
+          ...(validCommentReplyDraftOrigin(stored.recoverySource) ? { recoverySource: stored.recoverySource } : {}) };
+        replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+        setSavedReplyDraft(stored.conflict ? 'conflict' : !hasReadableCommentReplyText(stored.content) ? 'empty' : stored.volatile ? 'volatile' : 'available');
+      } else if (stored && messages.some(message => message.id === stored.messageId)) {
+        const confirmed = messages.find(message => message.id === stored.messageId);
+        const acceptedSnapshot = acceptedReplyDraftSnapshotsRef.current.get(stored.messageId);
+        const exactAcceptedDraft = acceptedSnapshot?.raw === stored.storageRaw
+          && JSON.stringify(acceptedSnapshot.content) === JSON.stringify(stored.content)
+          && JSON.stringify(confirmed?.content) === JSON.stringify(stored.content);
+        if (exactAcceptedDraft) {
+          const cleared = editorDraftRecovery.clearCommentReplyDraft?.(commentReplyDraftScope, stored.storageRaw,
+            { acceptedMessageId: stored.messageId, acceptedContent: stored.content });
+          if (!cleared) {
+            setSavedReplyDraft('accepted');
+            return false;
+          }
+          acceptedReplyDraftSnapshotsRef.current.delete(stored.messageId);
+          replyDraftStorageRef.current = null;
+          setSavedReplyDraft(false);
+          knownEmptyBaseline = true;
+        } else if (validCommentReplyDraftOrigin(stored.recoverySource)) {
+          const sameAcceptedPost = confirmed?.authorId === actions.actorId
+            && sameCommentReplyContent(confirmed?.content, stored.content);
+          if (sameAcceptedPost) {
+            const cleared = editorDraftRecovery.clearCommentReplyDraft?.(commentReplyDraftScope, stored.storageRaw,
+              { acceptedMessageId: stored.messageId, acceptedContent: stored.content });
+            if (cleared) {
+              replyDraftStorageRef.current = null;
+              setSavedReplyDraft(false);
+              setScopeState(current => current.scopeKey === scopeIdentity
+                ? { ...current, error: 'This archived comment is already on the thread. No new draft was opened.' }
+                : current);
+            } else setSavedReplyDraft('accepted');
+          } else {
+            setSavedReplyDraft('conflict');
+            setScopeState(current => current.scopeKey === scopeIdentity
+              ? { ...current, error: 'This archived message ID is already used by a different comment. The draft was kept.' }
+              : current);
+          }
+          return false;
+        } else if (validCommentReplyContent(stored.content)) {
+          draft = { kind: 'post', sessionToken: createId(), messageId: createId(), content: stored.content };
+          replyDraftRekeySourceRef.current = {
+            scopeIdentity,
+            actor: editorDraftRecovery?.actor || null,
+            resumedMessageId: draft.messageId,
+            messageId: stored.messageId,
+            content: stored.content,
+            scope: commentReplyDraftScope,
+            raw: stored.storageRaw,
+            volatile: stored.volatile === true,
+            clear: editorDraftRecovery.clearCommentReplyDraft
+          };
+          replyDraftStorageRef.current = { scopeIdentity, messageId: stored.messageId, raw: stored.storageRaw };
+          setSavedReplyDraft('changed');
+          setScopeState(current => current.scopeKey === scopeIdentity
+            ? { ...current, error: 'This saved reply uses an ID already on the thread. It was kept and resumed with a new reply ID.' }
+            : current);
+        }
+      }
+    }
     const nextSession = session?.kind !== 'edit' && session
       ? { ...session, kind: 'post' }
       : draft || { kind: 'post', sessionToken: createId(), messageId: createId(), content: createNoteContent() };
+    if (knownEmptyBaseline && nextSession.kind === 'post') {
+      replyDraftStorageRef.current = { scopeIdentity, messageId: nextSession.messageId, raw: null };
+    }
     replyDraftRef.current = nextSession;
     setThreadEditing?.(true);
     setSession(nextSession);
     return true;
-  }, [finishComposer, pending, scopeIdentity, session, setSession, setThreadEditing]);
+  }, [actions, commentReplyDraftScope, editorDraftRecovery, finishComposer, messages, pending, scopeIdentity, session, setSavedReplyDraft, setSession, setThreadEditing]);
   const beginEdit = async message => {
     const expectedScope = scopeIdentity;
     const finishingOtherEdit = session?.kind === 'edit' && session.messageId !== message.id;
@@ -444,16 +1056,19 @@ export default function CommentCard({ item, ctx }) {
   };
 
   useEffect(() => {
-    if (!attachedMode || !canWrite) return;
+    if (!attachedMode) return;
     const request = actions.attachedOpenRequest;
     if (!request || request.scopeKey !== scopeKey || request.scopeToken !== actions.scopeToken || request.threadId !== item.id
       || request.rootItemId !== attachedTarget.rootItemId || request.hostItemId !== attachedTarget.hostItemId
       || handledAttachedRequestRef.current === request.token
       || processingAttachedRequestRef.current === request.token) return;
     setPopupOpen(true);
-    if (request.reply) {
+    if (request.reply && canWrite) {
       processingAttachedRequestRef.current = request.token;
-      void beginReply().then(started => {
+      // Creating an attached thread starts a pending board-item save. The
+      // toolbar request must still open its first composer while that save is
+      // in flight. The comment command remains guarded by the normal send path.
+      void beginReply({ allowPending: true }).then(started => {
         if (processingAttachedRequestRef.current === request.token) processingAttachedRequestRef.current = null;
         if (started) {
           handledAttachedRequestRef.current = request.token;
@@ -479,7 +1094,7 @@ export default function CommentCard({ item, ctx }) {
   }, [attachedInterfaceScale, attachedMode, dimensions.width]);
 
   useLayoutEffect(() => {
-    if (!isPopupOpen) return undefined;
+    if (!isPopupOpen || ctx.attachedCommentsHidden) return undefined;
     positionPopup();
     const observer = typeof ResizeObserver === 'function' && popupRef.current
       ? new ResizeObserver(positionPopup) : null;
@@ -491,17 +1106,20 @@ export default function CommentCard({ item, ctx }) {
       window.removeEventListener('resize', positionPopup);
       window.removeEventListener('scroll', positionPopup, true);
     };
-  }, [attachedCanvasScale, attachedTransformX, attachedTransformY, isPopupOpen, positionPopup, session, messages.length]);
+  }, [attachedCanvasScale, attachedTransformX, attachedTransformY, ctx.attachedCommentsHidden, isPopupOpen, positionPopup, session, messages.length]);
 
-  const closePopup = useCallback(async (restoreFocus = true) => {
+  const closePopup = useCallback(async (restoreFocus = true, options = {}) => {
     const expectedScope = scopeIdentity;
-    const finished = await finishPopupSession();
+    const finished = await finishPopupSession(options);
     if (!finished) return false;
     if (!mountedRef.current || latestScopeRef.current !== expectedScope) return false;
     setPopupOpen(false);
-    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
+    if (restoreFocus) requestAnimationFrame(() => {
+      if (attachedMode && typeof attachedCommentFocusTarget === 'function') attachedCommentFocusTarget();
+      else triggerRef.current?.focus();
+    });
     return true;
-  }, [finishPopupSession, scopeIdentity]);
+  }, [attachedCommentFocusTarget, attachedMode, finishPopupSession, scopeIdentity]);
   useLayoutEffect(() => { closePopupRef.current = closePopup; }, [closePopup]);
 
   useEffect(() => {
@@ -510,52 +1128,101 @@ export default function CommentCard({ item, ctx }) {
       const inTrigger = Boolean(triggerRef.current?.contains(event.target));
       const inPopup = Boolean(popupRef.current?.contains(event.target));
       const target = event.target instanceof Element ? event.target : null;
+      if (ctx.attachedCommentsHidden || attachedMode && target?.closest('[data-document-mode-toggle]')) return;
       const mentionListbox = target?.closest('[data-note-mention-listbox]');
       const editorListboxId = popupRef.current?.querySelector('.note-rich-editor[aria-controls]')
         ?.getAttribute('aria-controls');
       const inPopupMentionListbox = Boolean(mentionListbox && editorListboxId
         && mentionListbox.id === editorListboxId);
-      if (inTrigger || inPopup || inPopupMentionListbox) return;
-      void closePopupRef.current?.(false);
+      const inReactionPicker = Boolean(target?.closest('[role="dialog"][aria-label="Add a reaction"]'));
+      if (inTrigger || inPopup || inPopupMentionListbox || inReactionPicker) return;
+      const preserveReply = attachedMode && Boolean(target?.closest('[data-attached-comment-thread-cluster], [data-attached-comment-thread-cluster-dialog], [data-attached-comment-placement], [data-attached-comment-request]'));
+      void closePopupRef.current?.(false, { preserveReply });
     };
     document.addEventListener('pointerdown', outside, true);
     return () => document.removeEventListener('pointerdown', outside, true);
-  }, [isPopupOpen]);
+  }, [attachedMode, ctx.attachedCommentsHidden, isPopupOpen]);
 
   useEffect(() => {
     if (!isPopupOpen || session) return undefined;
+    const openingReply = attachedMode && actions.attachedOpenRequest?.reply === true
+      && actions.attachedOpenRequest.threadId === item.id
+      && actions.attachedOpenRequest.scopeKey === scopeKey;
+    if (openingReply) return undefined;
     const frame = requestAnimationFrame(() => popupRef.current?.querySelector('button:not(:disabled)')?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [isPopupOpen, session]);
+  }, [actions.attachedOpenRequest, attachedMode, isPopupOpen, item.id, scopeKey, session]);
+
+  const renderSavedReplyDiscardButton = () => canWrite && savedReplyDraft && savedReplyDraft !== 'accepted'
+    && savedReplyDraft !== 'unavailable' && savedReplyDraft !== 'changed' ? (
+    <button type="button" data-note-toolbar className="w-fit rounded px-2 py-1 text-xs underline underline-offset-2 hover:bg-black/5"
+      disabled={pending || submitInFlightRef.current?.scopeKey === scopeIdentity}
+      onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }}
+      onClick={discardSavedReplyDraft}>{savedReplyDraft === 'conflict' ? 'Discard tab copy only' : savedReplyDraft === 'invalid' ? 'Discard invalid saved reply' : 'Discard saved reply'}</button>
+  ) : null;
 
   const renderThread = () => (
     <div className="flex min-w-0 flex-col gap-3">
       {messages.map(message => (
+        <div key={message.id} className="min-w-0">
         <CommentMessage
-          key={message.id}
           message={message}
+          threadId={item.id}
           actorId={actions.actorId}
           canWrite={canWrite}
+          canReact={canWrite}
+          reactionScope={actions.scopeToken || scopeKey}
           pending={pending}
           editing={composerVisible && session?.kind === 'edit' && session.messageId === message.id}
           content={session?.kind === 'edit' && session.messageId === message.id ? session.content : message.content}
           error={error}
           presentationKey={presentationKey}
+          activeRecoveryScopeKey={activeRecoveryScopeKey}
           onEdit={beginEdit}
+          onReact={(targetMessage, emoji) => actions.send?.({
+            type: 'comment.react',
+            itemId: attachedTarget?.rootItemId || ctx.columnId || item.id,
+            ...(attachedTarget?.cardId ? { cardId: attachedTarget.cardId } : ctx.columnId ? { cardId: item.id } : {}),
+            ...(attachedTarget ? { threadId: item.id } : {}),
+            messageId: targetMessage.id,
+            emoji
+          })}
           onChange={content => setSession(current => current?.kind === 'edit' && current.messageId === message.id ? { ...current, content } : current)}
           onSave={finishComposer}
           onEscape={attachedMode ? handleAttachedEscape : undefined}
           onEmptyBackspace={attachedMode ? () => handleEmptyMessageBackspace(message) : undefined}
           emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined}
         />
+        {canOwnerPreviewEdit && <OwnerPreviewEditControl
+          key={`${ctx.ownerPreviewEdit.actorId}:${ctx.ownerPreviewEdit.rootId}:${ctx.ownerPreviewEdit.boardId}:${previewCommentTargetKey}:${item.id}:${message.id}`}
+          {...ctx.ownerPreviewEdit} target={previewCommentTarget} item={item} message={message} />}
+        </div>
       ))}
       {canWrite && !pending && messages.length > 0 && (!composerVisible || session?.kind === 'edit') && (
-        <button type="button" data-note-toolbar className="inline-flex w-fit items-center gap-1 rounded px-2 py-1 text-xs hover:bg-black/5" onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={beginReply}>
-          <Reply size={13} aria-hidden="true" />Reply
+        <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="inline-flex w-fit items-center gap-1 rounded px-2 py-1 text-xs hover:bg-black/5 disabled:opacity-60" disabled={savedReplyDraft === 'accepted'} onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()}>
+          <Reply size={13} aria-hidden="true" />{session ? 'Continue draft' : savedReplyDraft === 'accepted' ? 'Sent reply pending cleanup' : savedReplyDraft === 'invalid' ? 'Saved reply needs attention' : savedReplyDraft === 'conflict' ? 'Recover tab reply copy' : savedReplyDraft === 'unavailable' ? 'Reply storage unavailable' : savedReplyDraft === 'changed' ? 'Review saved reply' : savedReplyDraft === 'empty' ? 'Continue empty draft' : savedReplyDraft === 'volatile' ? 'Continue tab draft' : savedReplyDraft ? 'Continue saved draft' : 'Reply'}
         </button>
       )}
+      {canWrite && savedReplyDraft === 'conflict' && (
+        <p role="status" className="text-xs">This tab has a reply copy. The stored value was left unchanged.</p>
+      )}
+      {canWrite && savedReplyDraft === 'changed' && (
+        <div role="status" className="flex flex-wrap items-center gap-2 text-xs">
+          <span>{session || replyDraftRef.current
+            ? 'The stored reply changed while this thread was open. This tab still has its reply copy. Continue draft to keep it; nothing was discarded.'
+            : 'The saved reply changed while this thread was open. Review the saved reply to load the current value. Nothing was discarded.'}</span>
+          {(session || replyDraftRef.current) && <button type="button" data-note-toolbar className="underline underline-offset-2" onPointerDown={event => event.stopPropagation()} onClick={downloadTabReplyCopy}>Download tab reply copy</button>}
+        </div>
+      )}
+      {canWrite && savedReplyDraft === 'unavailable' && (
+        <p role="status" className="text-xs">Browser storage is unavailable. The reply was left unchanged. Restore storage before you discard it.</p>
+      )}
+      {renderSavedReplyDiscardButton()}
       {canWrite && !pending && messages.length === 0 && !composerVisible && (
-        <button type="button" data-note-toolbar className="rounded px-2 py-1 text-sm hover:bg-black/5" onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={beginReply}>{session ? 'Continue draft' : 'Add a comment'}</button>
+        <>
+          <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="rounded px-2 py-1 text-sm hover:bg-black/5" onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()}>{session ? 'Continue draft' : savedReplyDraft === 'accepted' ? 'Sent comment pending cleanup' : savedReplyDraft === 'invalid' ? 'Saved comment needs attention' : savedReplyDraft === 'conflict' ? 'Recover tab comment copy' : savedReplyDraft === 'unavailable' ? 'Comment storage unavailable' : savedReplyDraft === 'changed' ? 'Review saved reply' : savedReplyDraft === 'empty' ? 'Continue empty draft' : savedReplyDraft === 'volatile' ? 'Continue tab draft' : savedReplyDraft ? 'Continue saved draft' : 'Add a comment'}</button>
+          {renderSavedReplyDiscardButton()}
+        </>
       )}
       {canWrite && composerVisible && session?.kind !== 'edit' && (
         <CommentComposer
@@ -564,14 +1231,17 @@ export default function CommentCard({ item, ctx }) {
           pending={pending}
           error={error}
           onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)}
+          onCompositionDraft={captureReplyComposition}
           onSubmit={submit}
           onFinish={finishComposer}
           onEscape={attachedMode ? handleAttachedEscape : undefined}
           onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined}
           emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined}
           presentationKey={presentationKey}
+          activeRecoveryScopeKey={activeRecoveryScopeKey}
         />
       )}
+      {renderSavedReplyDiscardButton()}
     </div>
   );
 
@@ -579,16 +1249,18 @@ export default function CommentCard({ item, ctx }) {
     : { ...(isUnsorted ? { width: '100%' } : { width: dimensions.width }), height: 'auto', minHeight: Math.max(getDefaultItemDimensions('comment').height, dimensions.height), background: 'var(--mila-board-unsorted-bg)', borderColor: 'var(--mila-card-border)' };
 
   return (
-    <div data-comment-thread data-item-presentation-owner-id={item.id} className={`relative box-border ${collapsed ? '' : 'rounded border shadow-sm'} ${isSelected && !collapsed ? 'ring-2 ring-white shadow-lg' : ''}`}
+    <div data-comment-thread data-comment-thread-id={item.id} data-item-presentation-owner-id={item.id} className={`relative box-border ${collapsed ? '' : 'rounded border shadow-sm'} ${isSelected && !collapsed ? 'ring-2 ring-white shadow-lg' : ''}`}
       style={style} onFocusCapture={() => { if (canWrite) itemActions?.setActiveItemPresentation(presentationKey); }}>
       {collapsed ? (
         <button ref={triggerRef} type="button" aria-label={`Open ${messages.length} comment${messages.length === 1 ? '' : 's'}`} aria-haspopup="dialog" aria-expanded={isPopupOpen}
-          data-comment-pin-trigger className={`${attachedMode ? 'absolute inline-flex items-center justify-center' : 'flex h-full w-full items-center justify-center'} rounded-sm focus-visible:outline focus-visible:outline-2`}
+          data-comment-pin-trigger aria-pressed={attachedMode ? Boolean(ctx.attachedThreadSelected) : undefined}
+          className={`${attachedMode ? 'absolute inline-flex items-center justify-center' : 'flex h-full w-full items-center justify-center'} rounded-sm focus-visible:outline focus-visible:outline-2 ${attachedMode && ctx.attachedThreadSelected ? 'outline outline-2 outline-blue-500' : ''}`}
           style={attachedVisualStyle}
           onPointerDown={handlePinPointerDown}
           onClick={event => {
             if (event.detail !== 0 && Date.now() < suppressPinClickUntilRef.current) return;
             if (attachedMode) {
+              actions.selectAttachedThread?.(attachedTarget);
               setPopupOpen(true);
               return;
             }
@@ -610,15 +1282,17 @@ export default function CommentCard({ item, ctx }) {
           <div className="min-w-0 p-3">
             {messages.length ? renderThread() : canWrite ? (composerVisible
               ? (session?.kind === 'edit' ? renderThread() : <CommentComposer session={session} authorName={actions.authorName} pending={pending} error={error}
-                onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)} onSubmit={submit} onFinish={finishComposer} onEscape={attachedMode ? handleAttachedEscape : undefined} onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined} emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined} presentationKey={presentationKey} />)
-              : <button type="button" data-note-toolbar className="rounded px-2 py-1 text-sm hover:bg-black/5" onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={beginReply} disabled={pending}>{session ? 'Continue draft' : 'Add a comment'}</button>)
+                onChange={content => setSession(current => current && current.kind !== 'edit' ? { ...current, content } : current)} onCompositionDraft={captureReplyComposition} onSubmit={submit} onFinish={finishComposer} onEscape={attachedMode ? handleAttachedEscape : undefined} onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined} emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined} presentationKey={presentationKey} activeRecoveryScopeKey={activeRecoveryScopeKey} />)
+              : <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="rounded px-2 py-1 text-sm hover:bg-black/5" onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()} disabled={pending || savedReplyDraft === 'accepted'}>{session ? 'Continue draft' : savedReplyDraft === 'accepted' ? 'Sent comment pending cleanup' : savedReplyDraft === 'invalid' ? 'Saved comment needs attention' : savedReplyDraft === 'conflict' ? 'Recover tab comment copy' : savedReplyDraft === 'unavailable' ? 'Comment storage unavailable' : savedReplyDraft === 'empty' ? 'Continue empty draft' : savedReplyDraft === 'volatile' ? 'Continue tab draft' : savedReplyDraft ? 'Continue saved draft' : 'Add a comment'}</button>)
               : <p className="text-sm" style={{ color: 'var(--mila-sidebar-label)' }}>No comments yet.</p>}
+            {canOwnerPreviewReply && <OwnerPreviewReplyControl key={`${ctx.ownerPreviewReply.actorId}:${ctx.ownerPreviewReply.rootId}:${ctx.ownerPreviewReply.boardId}:${previewCommentTargetKey}:${item.id}`}
+              {...ctx.ownerPreviewReply} target={previewCommentTarget} item={item} />}
           </div>
           {!readOnly && !isColumnCard && !isUnsorted && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => onResizeStart(event, item)} />}
         </>
       )}
       {isPopupOpen && collapsed && createPortal(
-        <section ref={popupRef} role="dialog" aria-label="Comments" data-note-toolbar tabIndex={-1}
+        <section ref={popupRef} hidden={ctx.attachedCommentsHidden === true} role="dialog" aria-label="Comments" data-comment-thread-popup-id={item.id} data-note-toolbar tabIndex={-1}
           className="fixed z-[120] max-h-[min(80vh,520px)] overflow-y-auto rounded-md border p-3 shadow-xl focus-visible:outline focus-visible:outline-2"
           style={{ ...popupStyle, width: popupStyle.width || dimensions.width, background: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
           onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
@@ -642,6 +1316,8 @@ export default function CommentCard({ item, ctx }) {
             <button type="button" aria-label="Close comments" className="rounded p-1 hover:bg-black/5" onClick={() => { void closePopup(); }}><X size={15} /></button>
           </div>
           {renderThread()}
+          {canOwnerPreviewReply && <OwnerPreviewReplyControl key={`${ctx.ownerPreviewReply.actorId}:${ctx.ownerPreviewReply.rootId}:${ctx.ownerPreviewReply.boardId}:${previewCommentTargetKey}:${item.id}`}
+            {...ctx.ownerPreviewReply} target={previewCommentTarget} item={item} />}
         </section>, document.body
       )}
     </div>

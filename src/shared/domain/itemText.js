@@ -6,6 +6,7 @@ import { getCommentMessageText, getCommentText } from './commentContent.js';
 import { getTableText } from './tableContent.js';
 import { getColorSwatchHex, getColorSwatchName } from './colorSwatch.js';
 import { getLinkCaptionText } from './linkContent.js';
+import { getLineStyle } from './lineStyle.js';
 
 const text = value => typeof value === 'string' ? value.trim() : '';
 const dataOf = item => item && typeof item === 'object' && item.data && typeof item.data === 'object' && !Array.isArray(item.data)
@@ -44,7 +45,9 @@ const collectText = (item, depth, seen, attachments) => {
   const colorHex = item.type === 'color' ? getColorSwatchHex(data.color) : null;
   const colorValue = item.type === 'color' ? getColorSwatchValueText(data) : null;
   const linkCaption = item.type === 'link' ? getLinkCaptionText(data) : null;
-  const parts = [data.label, item.type === 'table' ? null : data.title, item.type === 'file' ? attachment?.name : null, noteText, commentText, tableText, colorCaption, colorName, colorHex, colorValue, linkCaption, data.url, data.description, data.siteName]
+  const lineLabel = item.type === 'arrow' && getLineStyle(data).labelVisible ? data.lineLabel : null;
+  const fileCaption = item.type === 'file' ? getNoteText({ content: data.caption }) : null;
+  const parts = [data.label, item.type === 'table' ? null : data.title, item.type === 'file' ? attachment?.name : null, noteText, commentText, tableText, colorCaption, colorName, colorHex, colorValue, linkCaption, fileCaption, lineLabel, data.url, data.description, data.siteName]
     .map(text).filter(Boolean).filter((part, index, all) => all.indexOf(part) === index);
   if (Array.isArray(data.tasks)) {
     for (const task of data.tasks) if (task && typeof task === 'object') parts.push(text(getTodoTaskText(task)));
@@ -72,6 +75,7 @@ export const getItemDisplayText = (item, { attachments } = {}) => {
   const data = dataOf(item);
   if (item?.type === 'board' || item?.type === 'shortcut') return getBoardTitle(data.label);
   if (item?.type === 'column') return getColumnTitle(data.title);
+  if (item?.type === 'arrow') { const line = getLineStyle(data); return line.labelVisible ? line.label.trim() : ''; }
   if (item?.type === 'color') return getColorSwatchDisplayText(data) || getColorSwatchName(data.color) || 'Color';
   const noteText = item?.type === 'note' || item?.type === 'document' ? getNoteText(data) : data.text;
   const attachment = item?.type === 'file' ? attachmentOf(attachments, data.attachmentId) : null;

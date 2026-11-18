@@ -1,14 +1,15 @@
 import { ContextMenuDivider, ContextMenuRow } from './ContextMenuPrimitives.jsx';
-import { ClipboardActionRows, FlatLayerActionRows, LockActionRow } from './ContextMenuActionRows.jsx';
+import { ClipboardActionRows, FlatLayerActionRows, Kbd, LockActionRow } from './ContextMenuActionRows.jsx';
 
 export default function SelectionContextMenu({
-  onCut, onCopy, onDuplicate, onDelete, canPasteStyles, onPasteStyles,
+  onCut, onCopy, onDuplicate, onDelete, canPaste, onPaste, canPasteStyles, onPasteStyles,
   selectionCanGroup, onGroupIntoColumn, selectionAllLocked, onToggleLock,
   selectionHasUnsorted, onSendToFront, onSendToBack,
   selectionCanConnectWithLines, onConnectWithLines
 }) {
   return (
     <div className="w-full">
+      {canPaste && <ContextMenuRow onClick={onPaste}><span>Paste</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>V</Kbd></span></ContextMenuRow>}
       <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
       {selectionCanGroup && <>

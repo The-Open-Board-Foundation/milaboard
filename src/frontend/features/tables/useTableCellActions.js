@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { getNoteText } from '../../../shared/domain/noteContent.js';
-import { clearTableSelection, copyTableSelection, pasteTableClipboard } from '../../../shared/domain/tableClipboard.js';
+import { clearTableSelection, copyTableSelection, validateInternalTableClipboard } from '../../../shared/domain/tableClipboard.js';
 import { patchTableCells } from '../../../shared/domain/tableContent.js';
 import { isTableNumericCellType, validateTableCellFormat } from '../../../shared/domain/tableCellFormat.js';
 import { insertTableColumns, insertTableRows, deleteTableColumns, deleteTableRows } from '../../../shared/domain/tableStructure.js';
@@ -9,6 +9,10 @@ import { getTableCellBold, replaceTableCellText, setTableCellBold, setTableCellH
 
 export const TABLE_CELLS_CLIPBOARD_MIME = 'application/x-milaboard-table-cells+json';
 const TABLE_CELLS_CLIPBOARD_WEB_MIME = `web ${TABLE_CELLS_CLIPBOARD_MIME}`;
+const parseInternalClipboard = text => {
+  try { return validateInternalTableClipboard(JSON.parse(text)); }
+  catch { return null; }
+};
 
 const resolveSelection = resolveTableSelection;
 
@@ -29,7 +33,7 @@ const selectedCellsMatch = (data, bounds, snapshot) => snapshotCells(data, bound
 const isClipboardTypeSupported = type => typeof ClipboardItem?.supports === 'function' && ClipboardItem.supports(type);
 
 /** Commands for the current rectangular table selection. */
-export function useTableCellActions({ item, itemPresentationKey, selection, readOnly, updateItemData, finishActiveEditor, onError, currencyDefault = 'USD' }) {
+export function useTableCellActions({ item, itemPresentationKey, selection, readOnly, updateItemData, finishActiveEditor, onError, currencyDefault = 'USD', commentActions = null, containerId = null }) {
   const latestRef = useRef(null);
   const revisionRef = useRef(0);
   const priorSelectionRef = useRef('');
@@ -43,8 +47,8 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
       revisionRef.current += 1;
     }
     errorCallbackRef.current = onError;
-    latestRef.current = { item, selection, readOnly, updateItemData, itemPresentationKey, currencyDefault };
-  }, [item, itemPresentationKey, onError, readOnly, selection, updateItemData, currencyDefault]);
+    latestRef.current = { item, selection, readOnly, updateItemData, itemPresentationKey, currencyDefault, commentActions, containerId };
+  }, [item, itemPresentationKey, onError, readOnly, selection, updateItemData, currencyDefault, commentActions, containerId]);
 
   useLayoutEffect(() => {
     mountedRef.current = true;
@@ -130,7 +134,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
         return transform(currentData, bounds);
       });
       if (applied) clearErrorIfCurrent(target);
-      return true;
+      return applied;
     } catch (error) {
       reportError(error);
       return false;
@@ -300,6 +304,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     if (!isTargetCurrent(ticket)) return false;
     const current = latestRef.current;
     let applied = false;
+    let sourceChanged = false;
     try {
       await current.updateItemData(ticket.itemId, currentData => {
         const live = latestRef.current;
@@ -307,12 +312,19 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
             || live.itemPresentationKey !== ticket.scopeKey || revisionRef.current !== ticket.revision
             || tableSelectionSignature(live.selection) !== ticket.selectionKey) return currentData;
         const bounds = resolveSelection(currentData, live.selection);
-        if (!bounds || !selectedCellsMatch(currentData, bounds, sourceSnapshot)) return currentData;
+        if (!bounds) return currentData;
+        if (!selectedCellsMatch(currentData, bounds, sourceSnapshot)) {
+          sourceChanged = true;
+          return currentData;
+        }
         applied = true;
         return clearTableSelection(currentData, bounds);
       });
       if (applied) clearErrorIfCurrent(ticket);
-      return true;
+      else if (sourceChanged && isTargetCurrent(ticket)) {
+        reportError(new Error('The selected cells changed before they could be cleared. The copied values remain on the clipboard.'));
+      }
+      return applied;
     } catch (error) {
       reportError(error);
       return false;
@@ -370,20 +382,19 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
       const target = await prepare();
       if (!target || target.itemId !== itemId || target.scopeKey !== scopeKey || target.revision !== revision) return false;
       let applied = false;
-      await target.current.updateItemData(itemId, currentData => {
-        const live = latestRef.current;
-        if (!mountedRef.current || !live || live.readOnly || live.item.id !== itemId || live.itemPresentationKey !== scopeKey
-            || revisionRef.current !== revision || tableSelectionSignature(live.selection) !== selectionKey) return currentData;
-        const bounds = resolveSelection(currentData, live.selection);
-        if (!bounds) return currentData;
-        applied = true;
-        return pasteTableClipboard(currentData, clipboard, {
-          row: bounds.startRow,
-          column: bounds.startColumn,
-          endRow: bounds.endRow,
-          endColumn: bounds.endColumn
-        });
+      const live = latestRef.current;
+      if (!mountedRef.current || !live || live.readOnly || live.item.id !== itemId || live.itemPresentationKey !== scopeKey
+          || revisionRef.current !== revision || tableSelectionSignature(live.selection) !== selectionKey) return false;
+      const bounds = resolveSelection(live.item.data, live.selection);
+      if (!bounds) return false;
+      if (typeof live.commentActions?.sendTablePaste !== 'function') throw new Error('Table paste is unavailable on this board.');
+      await live.commentActions.sendTablePaste({
+        itemId: live.containerId || itemId,
+        ...(live.containerId ? { cardId: itemId } : {}),
+        destination: { row: bounds.startRow, column: bounds.startColumn, endRow: bounds.endRow, endColumn: bounds.endColumn },
+        clipboard
       });
+      applied = true;
       if (applied) clearErrorIfCurrent(ticket);
       return true;
     } catch (error) {
@@ -404,9 +415,12 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
           const internalType = item.types.includes(TABLE_CELLS_CLIPBOARD_WEB_MIME) ? TABLE_CELLS_CLIPBOARD_WEB_MIME
             : item.types.includes(TABLE_CELLS_CLIPBOARD_MIME) ? TABLE_CELLS_CLIPBOARD_MIME : null;
           if (internalType) {
-            const internal = JSON.parse(await (await item.getType(internalType)).text());
+            const internalText = await (await item.getType(internalType)).text();
+            const internal = parseInternalClipboard(internalText);
             if (!isTargetCurrent(ticket)) return false;
-            return pastePayload({ text: plain, internal }, ticket);
+            if (internal) return pastePayload({ text: plain, internal }, ticket);
+            if (plain) return pastePayload(plain, ticket);
+            throw new Error('The internal Table clipboard data is invalid and no plain text is available.');
           }
           if (plain) return isTargetCurrent(ticket) ? pastePayload(plain, ticket) : false;
         }
@@ -445,11 +459,17 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     const current = latestRef.current;
     if (!current || current.readOnly || !current.selection) return;
     event.preventDefault();
-    let payload = event.clipboardData?.getData(TABLE_CELLS_CLIPBOARD_MIME);
-    if (payload) {
-      try { payload = { text: event.clipboardData?.getData('text/plain') || '', internal: JSON.parse(payload) }; }
-      catch (error) { reportError(error); return; }
-    } else payload = event.clipboardData?.getData('text/plain') || '';
+    const internalText = event.clipboardData?.getData(TABLE_CELLS_CLIPBOARD_MIME) || '';
+    const plain = event.clipboardData?.getData('text/plain') || '';
+    let payload = plain;
+    if (internalText) {
+      const internal = parseInternalClipboard(internalText);
+      if (internal) payload = { text: plain, internal };
+      else if (!plain) {
+        reportError(new Error('The internal Table clipboard data is invalid and no plain text is available.'));
+        return;
+      }
+    }
     const itemId = current.item.id;
     const scopeKey = current.itemPresentationKey;
     const selectionKey = tableSelectionSignature(current.selection);

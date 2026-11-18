@@ -31,7 +31,7 @@ export default function DrawingSelection({ mode, setMode, transform, adapt }) {
     if (!active || active.pointerId !== event.pointerId) return;
     event.stopPropagation();
     const finish = cancelled ? active.end : point(event);
-    if (active.hit) {
+    if (active.hit && !cancelled) {
       const dx = finish.x - active.start.x, dy = finish.y - active.start.y;
       setMode(current => {
         if (current?.tool !== 'select') return current;
@@ -42,7 +42,11 @@ export default function DrawingSelection({ mode, setMode, transform, adapt }) {
       });
     }
     gesture.current = null;
-    if (!active.hit) setMode(current => current ? { ...current, selectionMarquee: false } : current);
+    if (!active.hit) setMode(current => current?.tool === 'select' ? {
+      ...current,
+      ...(cancelled ? { selectedStrokeIds: active.ids } : {}),
+      selectionMarquee: false
+    } : current);
     setPreview(null);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };

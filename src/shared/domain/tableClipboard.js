@@ -61,7 +61,7 @@ const validateMatrix = (matrix, rowCount, columnCount) => {
   if (error) throw new TypeError(error);
 };
 
-const validateInternalClipboard = payload => {
+export const validateInternalTableClipboard = payload => {
   if (!isRecord(payload) || Object.keys(payload).some(key => !['type', 'version', 'sourceRow', 'sourceColumn', 'rowCount', 'columnCount', 'cells'].includes(key))
       || payload.type !== TABLE_CLIPBOARD_TYPE || payload.version !== TABLE_CLIPBOARD_VERSION
       || !Number.isSafeInteger(payload.sourceRow) || payload.sourceRow < 0 || payload.sourceRow >= MAX_TABLE_ROWS
@@ -194,7 +194,7 @@ export const copyTableSelection = (table, selection) => {
     columnCount,
     cells
   };
-  validateInternalClipboard(internal);
+  validateInternalTableClipboard(internal);
   const text = textRows.join('\n');
   if (utf8Length(text) > MAX_ITEM_DATA_BYTES) throw new RangeError('Copied table text is too large.');
   return { text, internal };
@@ -218,7 +218,7 @@ export const pasteTableClipboard = (table, clipboard, destination) => {
   else if (isRecord(clipboard) && Object.keys(clipboard).every(key => ['text', 'internal'].includes(key))
       && typeof clipboard.text === 'string' && utf8Length(clipboard.text) <= MAX_ITEM_DATA_BYTES
       && Object.hasOwn(clipboard, 'internal') && clipboard.internal !== null) {
-    internal = validateInternalClipboard(clipboard.internal);
+    internal = validateInternalTableClipboard(clipboard.internal);
     matrix = internal.cells;
   } else if (isRecord(clipboard) && Object.keys(clipboard).every(key => key === 'text')
       && typeof clipboard.text === 'string') matrix = parseTableTsv(clipboard.text);

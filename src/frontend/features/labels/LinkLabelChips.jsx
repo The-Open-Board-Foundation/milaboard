@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getNoteForegroundColor } from '../../../shared/domain/itemColor.js';
 import { useLinkLabelContext } from './LabelContext.js';
 
-export default function LinkLabelChips({ item, className = '', searchEnabled = true }) {
+export default function LinkLabelChips({ item, className = '', style = undefined, searchEnabled = true }) {
   const { labels, canEdit, renameLabel, searchContext: contextSearch, getLabelColor } = useLinkLabelContext();
   const searchContext = searchEnabled ? contextSearch : null;
   const [editingId, setEditingId] = useState(null);
@@ -56,7 +56,7 @@ export default function LinkLabelChips({ item, className = '', searchEnabled = t
     } finally { savingRef.current = false; }
   };
 
-  return <div className={`mila-link-label-chips ${className}`} aria-label="Labels" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+  return <div className={`mila-link-label-chips ${className}`} style={style} aria-label="Labels" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
     {chips.map(label => {
       const searchMatch = isSearchMatch(label);
       const searchClass = searchMatch ? ' mila-link-label-chip-search-match' : '';

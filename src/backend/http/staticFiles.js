@@ -24,16 +24,17 @@ const isReservedPath = (pathname) => {
     || /(?:\.sqlite(?:[-.]|$)|\.sqlite-wal$|\.sqlite-shm$|\.db(?:[-.]|$)|\.db-wal$|\.db-shm$|\.sqlite3(?:[-.]|$)|\.map$|\.pem$|\.crt$|\.key$|\.bak$|\.backup$)/i.test(basename);
 };
 
-export const serveStatic = async (pathname) => {
+export const serveStatic = async (pathname, { sensitive = false } = {}) => {
   const requestedPath = pathname === '/' ? '/index.html' : pathname;
   const filePath = normalize(join(config.publicRoot, requestedPath));
   const relativePath = relative(config.publicRoot, filePath);
   const headers = {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Referrer-Policy': sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin',
     'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-src https://www.youtube.com https://player.vimeo.com; frame-ancestors 'none'"
   };
+  if (sensitive) headers['Cache-Control'] = 'no-store';
   if (config.isProduction) headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
   const errorHeaders = { ...headers, 'Cache-Control': 'no-store' };
   if (relativePath.startsWith('..') || isAbsolute(relativePath)) return new Response('Forbidden', { status: 403, headers: errorHeaders });

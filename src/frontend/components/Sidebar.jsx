@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Captions, Image, Link2, MessageSquare, Pencil, Trash2 } from 'lucide-react';
+import { CalendarDays, Captions, Image, Link2, MessageSquare, Pencil, Trash2, Users } from 'lucide-react';
 import { defaultToolbarVisibleItems, getResponsiveToolbarLayout, isAvailableToolbarItem } from '../tools/registry.jsx';
 import { useNoteEditing } from '../features/notes/useNoteEditing.js';
 import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar.jsx';
@@ -13,6 +13,9 @@ import { useInterfaceScale } from '../hooks/useInterfaceSize.js';
 import { useResponsiveToolbarSize } from '../hooks/useResponsiveToolbarSize.js';
 import { useColorSwatchPreview } from '../features/colors/ColorSwatchPreviewContext.jsx';
 import LinkLabelsControl from '../features/labels/LinkLabelsControl.jsx';
+import LineToolbar from '../features/lines/LineToolbar.jsx';
+import ItemReactionControl from '../features/items/ItemReactionControl.jsx';
+import { supportsItemReactions } from '../../shared/domain/itemTypes.js';
 
 const mediumHeightToolbarIds = new Set(['note', 'link', 'todo', 'arrow', 'sketch', 'table', 'heading', 'draw']);
 const getToolbarIconShapeClass = (id) => {
@@ -182,12 +185,14 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
   </>;
 }
 
-function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle, dataLinkRename = false, title = '' }) {
+function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle, dataLinkRename = false, dataDocumentModeToggle = false, dataAttachedCommentRequest = false, title = '' }) {
   return <button
     type="button"
     data-note-toolbar
     {...(title ? { title } : {})}
     {...(dataLinkRename ? { 'data-link-rename': '' } : {})}
+    {...(dataDocumentModeToggle ? { 'data-document-mode-toggle': '' } : {})}
+    {...(dataAttachedCommentRequest ? { 'data-attached-comment-request': '' } : {})}
     aria-label={label}
     aria-pressed={active}
     disabled={disabled}
@@ -219,6 +224,9 @@ export default function Sidebar({
   onPointerDown,
   visibleToolbarItems = null,
   selectedItemPresentation = null,
+  selectedLines = null,
+  onLineChange,
+  onLineLabel,
   preferredColorDisplay = 'HEX',
   selectedColorDisplay = preferredColorDisplay,
   selectedColorInitialHex = '#000000',
@@ -239,13 +247,19 @@ export default function Sidebar({
   onToggleLinkPreview,
   hasSelectedLinkRename = false,
   onRenameSelectedLink,
-  hasSelectedLinkComment = false,
-  onCommentSelectedLink,
-  hasSelectedLinkLabels = false,
+  hasSelectedComment = false,
+  onCommentSelectedItem,
+  hasSelectedItemLabels = false,
+  itemReactionActorId = null,
+  itemReactionCanWrite = false,
+  itemReactionPending = false,
+  itemReactionScope = '',
+  onToggleItemReaction,
   linkLabelLocale = 'en',
+  linkLabelSuggestedColors = [],
   linkLabelCatalog = [],
   linkLabelScopeKey = '',
-  selectedLinkLabelStates = {},
+  selectedItemLabelStates = {},
   linkLabelError = '',
   linkLabelSuggestionGroups = [],
   linkLabelSuggestionsLoading = false,
@@ -259,6 +273,7 @@ export default function Sidebar({
   onDeleteLinkLabel,
   linkLabelUsageScopeKey = '',
   onSearchLinkLabel,
+  itemColorSuggestedColors = [],
   selectedLinkAccentChange,
   bulkItemColorTarget = null,
   multiSelectionActive = false,
@@ -379,10 +394,22 @@ export default function Sidebar({
     onCaptionToggle={onToggleColorCaption}
     onColorCommit={onSelectedColorPickerCommit}
   /> : null;
-  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedLinkComment || hasSelectedLinkLabels
+  const selectedItemSupportsReactions = supportsItemReactions(selectedItemPresentation?.type)
+    && (selectedItemPresentation?.type !== 'document' || selectedItemPresentation.detailView === true);
+  const selectedItemReactionControl = selectedItemSupportsReactions
+    ? <ItemReactionControl key={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`} mode="toolbar"
+      itemId={selectedItemPresentation.itemId} containerId={selectedItemPresentation.containerId}
+      reactions={selectedItemPresentation.reactions} actorId={itemReactionActorId}
+      canReact={!disabled && itemReactionCanWrite && typeof onToggleItemReaction === 'function'}
+      pending={itemReactionPending}
+      scopeKey={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`}
+      onToggleReaction={onToggleItemReaction} />
+    : null;
+  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedComment || hasSelectedItemLabels || selectedItemSupportsReactions
     ? <div className="mila-link-toolbar-controls">
-      {hasSelectedLinkLabels && <LinkLabelsControl key={linkLabelScopeKey} labels={linkLabelCatalog} locale={linkLabelLocale} selectedLabelStates={selectedLinkLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />}
-      {hasSelectedLinkComment && <LinkToolbarControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedLink} />}
+      {hasSelectedItemLabels && <LinkLabelsControl key={linkLabelScopeKey} labels={linkLabelCatalog} locale={linkLabelLocale} suggestedColors={linkLabelSuggestedColors} selectedLabelStates={selectedItemLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />}
+      {selectedItemReactionControl}
+      {hasSelectedComment && <LinkToolbarControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedItem} dataAttachedCommentRequest />}
       {hasSelectedLinkPreview && <LinkToolbarControl label="Preview" Icon={Image} active={selectedLinkPreviewActive} disabled={disabled} onToggle={onToggleLinkPreview} />}
       {hasSelectedLinkDisplayInfo && <LinkToolbarControl label="Link info" Icon={Link2} active={!selectedLinkMediaOnlyPreferred} disabled={disabled} onToggle={onToggleLinkDisplayInfo} />}
       {hasSelectedLinkRename && <LinkToolbarControl label="Rename" Icon={Pencil} disabled={disabled} onToggle={onRenameSelectedLink} dataLinkRename />}
@@ -391,11 +418,15 @@ export default function Sidebar({
     : null;
   const documentDisplayModeControl = selectedItemPresentation?.type === 'document'
     ? <LinkToolbarControl label="Display mode" Icon={Image} active={selectedItemPresentation.detailView}
-      title="Display mode" disabled={disabled} onToggle={selectedItemPresentation.toggleDisplayMode} />
+      title="Display mode" disabled={disabled} onToggle={selectedItemPresentation.toggleDisplayMode} dataDocumentModeToggle />
     : null;
   const documentCaptionControl = selectedItemPresentation?.type === 'document' && selectedItemPresentation.detailView
     ? <LinkToolbarControl label="Caption" Icon={Captions} active={selectedItemPresentation.captionVisible}
       disabled={disabled} onToggle={selectedItemPresentation.toggleCaption} />
+    : null;
+  const imageCaptionControl = selectedItemPresentation?.type === 'file' && selectedItemPresentation.toggleCaption
+    ? <LinkToolbarControl label="Caption" Icon={Captions} active={selectedItemPresentation.captionVisible}
+      disabled={disabled || !selectedItemPresentation.captionAvailable} onToggle={selectedItemPresentation.toggleCaption} />
     : null;
 
   return (
@@ -410,32 +441,41 @@ export default function Sidebar({
         <input ref={uploadInputRef} type="file" multiple className="hidden" aria-label="Choose files to upload"
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <div className="mila-toolbar-list flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain">
-          {multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{colorControls}</div>
+          {selectedLines?.length ? <LineToolbar key={selectedLines.map(item => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
+            onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} />
+          : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{colorControls}</div>
           : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
             supportsBackground={bulkItemColorTarget.supportsBackground}
             backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
+            suggestedColors={itemColorSuggestedColors}
             onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} />}{linkToolbarControls}</div>
           : bulkItemColorTarget ? <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
             supportsBackground={bulkItemColorTarget.supportsBackground}
             backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
+            suggestedColors={itemColorSuggestedColors}
             onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
           : activeEditor ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
             {colorControls}
             {selectedItemPresentation?.type === 'link' && <ItemColorControl key={selectedItemPresentation.key} type="link" supportsBackground={false}
               backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
+              suggestedColors={itemColorSuggestedColors}
               onBackgroundChange={undefined} onAccentChange={selectedLinkAccentChange} />}
             {selectedItemPresentation?.type === 'document' && <ItemColorControl key={selectedItemPresentation.key} type="document" supportsBackground={false}
               backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
+              suggestedColors={itemColorSuggestedColors}
               onBackgroundChange={undefined} onAccentChange={selectedItemPresentation.setAccent} />}
-            {linkToolbarControls}
+            {selectedItemPresentation?.type !== 'table' && linkToolbarControls}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table-title' && <TableMetadataToolbar presentation={selectedItemPresentation} />}
             {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table' && <TableCellToolbar presentation={selectedItemPresentation} />}
+            {selectedItemPresentation?.type === 'table' && selectedItemReactionControl}
             {documentDisplayModeControl}
             {documentCaptionControl}
-            {selectedItemPresentation && !['table', 'color', 'link', 'document'].includes(selectedItemPresentation.type) && <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
+            {imageCaptionControl}
+            {selectedItemPresentation && !['table', 'color', 'link', 'document', 'file'].includes(selectedItemPresentation.type) && <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
+              suggestedColors={itemColorSuggestedColors}
               onBackgroundChange={selectedItemPresentation.setBackground} onAccentChange={selectedItemPresentation.setAccent} />}
             {selectedItemPresentation?.type === 'comment' && selectedItemPresentation.setCollapsed && <button
               type="button"
@@ -447,19 +487,49 @@ export default function Sidebar({
             >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
             {activeEditorMode !== 'table-title' && <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={selectedItemPresentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} />}
           </div> : selectedItemPresentation?.type === 'table'
-            ? (selectedItemPresentation.cellSelected ? <TableCellToolbar presentation={selectedItemPresentation} /> : <TableMetadataToolbar presentation={selectedItemPresentation} />)
+            ? (selectedItemPresentation.cellSelected ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
+              {selectedItemReactionControl}<TableCellToolbar presentation={selectedItemPresentation} />
+            </div> : <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
+              {linkToolbarControls}<TableMetadataToolbar presentation={selectedItemPresentation} />
+            </div>)
           : selectedItemPresentation ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
             {selectedItemPresentation.type === 'color' ? colorControls : selectedItemPresentation.type === 'document' ? <>
               <ItemColorControl key={selectedItemPresentation.key} type="document" supportsBackground={false}
                 backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
+                suggestedColors={itemColorSuggestedColors}
                 onBackgroundChange={undefined} onAccentChange={selectedItemPresentation.setAccent} />
               {documentDisplayModeControl}{documentCaptionControl}
-            </> : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
+            </> : selectedItemPresentation.type === 'file' ? imageCaptionControl : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
               backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
+              suggestedColors={itemColorSuggestedColors}
               onBackgroundChange={selectedItemPresentation.setBackground}
               onAccentChange={selectedItemPresentation.type === 'link' ? selectedLinkAccentChange : selectedItemPresentation.setAccent} />}
             {linkToolbarControls}
             {selectedItemPresentation.type === 'todo' && <TaskListTitleButton visible={selectedItemPresentation.titleVisible} onClick={selectedItemPresentation.toggleTitle} />}
+            {selectedItemPresentation.type === 'todo' && selectedItemPresentation.selectedTaskId && selectedItemPresentation.toggleTaskDueDate && <button
+              type="button"
+              data-note-toolbar
+              aria-label="Due date"
+              title="Due date"
+              aria-pressed={selectedItemPresentation.selectedTaskShowDueDate}
+              disabled={disabled || itemReactionPending || !itemReactionCanWrite}
+              className="flex h-[calc(40px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] flex-col items-center justify-center gap-0.5 rounded text-[calc(9px*var(--mila-ui-scale))] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
+              onPointerDown={event => event.preventDefault()}
+              onClick={() => selectedItemPresentation.toggleTaskDueDate(!selectedItemPresentation.selectedTaskShowDueDate)}
+            ><CalendarDays size={16} strokeWidth={1.8} /><span>Due date</span></button>}
+            {selectedItemPresentation.type === 'todo' && selectedItemPresentation.selectedTaskId && <button
+              type="button"
+              data-note-toolbar
+              aria-label="Assign"
+              title="Assign"
+              aria-pressed={selectedItemPresentation.selectedTaskShowAssignments}
+              disabled={disabled || itemReactionPending || !itemReactionCanWrite || typeof selectedItemPresentation.toggleAssignments !== 'function'}
+              className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
+              onPointerDown={event => event.preventDefault()}
+              onClick={() => selectedItemPresentation.toggleAssignments?.(!selectedItemPresentation.selectedTaskShowAssignments)}
+            ><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Users size={17} aria-hidden="true" /></span>
+              <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Assign</span>
+            </button>}
             {selectedItemPresentation.type === 'comment' && selectedItemPresentation.setCollapsed && <button
               type="button"
               data-note-toolbar

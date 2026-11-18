@@ -1,42 +1,212 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useInterfaceScale } from '../../hooks/useInterfaceSize.js';
+import { getPresentationFocusScaleLimit } from './presentationVisibility.js';
 
-const readViewport = () => ({ width: window.innerWidth, height: window.innerHeight });
+const readWorkspaceViewport = () => {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const top = document.querySelector('[data-presentation-topbar]')?.getBoundingClientRect().bottom;
+  return { width, height, top: Number.isFinite(top) ? Math.min(height, Math.max(0, top)) : 0 };
+};
 
 /** A local enlarged view of the focused canonical item. */
-export default function PresentationFocusLayer({ item, dimensions, renderItem, restoreFocusTarget, onClose }) {
+export default function PresentationFocusLayer({ item, dimensions, renderItem, restoreFocusTarget, onClose, onFinishEditing }) {
   const dialogRef = useRef(null);
+  const focusItemRef = useRef(null);
   const contentRef = useRef(null);
-  const [viewport, setViewport] = useState(() => (typeof window === 'undefined' ? { width: 1024, height: 768 } : readViewport()));
+  const restoreFocusOnCloseRef = useRef(true);
+  const focusExitPendingRef = useRef(false);
+  const backdropEditRef = useRef(null);
+  const recentEditorRef = useRef(null);
+  const recentEditorBlurAtRef = useRef(0);
+  const backdropFinishPromiseRef = useRef(null);
+  const closeAfterBackdropFinishRef = useRef(false);
+  const userIntentRef = useRef(0);
+  const lifecycleRef = useRef(null);
+  const restoreFocusTargetRef = useRef(restoreFocusTarget);
+  const interfaceScale = useInterfaceScale();
+  const [viewport, setViewport] = useState(() => (typeof window === 'undefined'
+    ? { width: 1024, height: 768, top: 0 } : readWorkspaceViewport()));
   const [contentMeasurement, setContentMeasurement] = useState(null);
-  const measurementKey = `${item?.id || ''}:${dimensions?.width || 0}:${dimensions?.height || 0}`;
+  const measurementKey = `${item?.id || ''}:${item?.type || ''}:${interfaceScale}:${dimensions?.width || 0}:${dimensions?.height || 0}`;
   const contentDimensions = contentMeasurement?.key === measurementKey ? contentMeasurement.value : dimensions;
   const baseWidth = dimensions?.width;
   const baseHeight = dimensions?.height;
-  const interfaceScale = useInterfaceScale();
+  useLayoutEffect(() => {
+    restoreFocusTargetRef.current = restoreFocusTarget;
+  }, [restoreFocusTarget]);
   useEffect(() => {
-    const update = () => setViewport(readViewport());
+    const topbar = document.querySelector('[data-presentation-topbar]');
+    const update = () => setViewport(readWorkspaceViewport());
     window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
+    document.addEventListener('fullscreenchange', update);
+    const observer = typeof ResizeObserver === 'undefined' || !topbar ? null : new ResizeObserver(update);
+    observer?.observe(topbar);
+    update();
+    return () => {
+      window.removeEventListener('resize', update);
+      document.removeEventListener('fullscreenchange', update);
+      observer?.disconnect();
+    };
   }, []);
 
+  const restoreDialogAfterCloseFailure = intent => {
+    if (!dialogRef.current?.isConnected) return;
+    focusExitPendingRef.current = false;
+    restoreFocusOnCloseRef.current = true;
+    if (userIntentRef.current === intent) dialogRef.current.focus({ preventScroll: true });
+  };
+
   useEffect(() => {
-    dialogRef.current?.focus({ preventScroll: true });
+    const recordUserIntent = event => {
+      userIntentRef.current += 1;
+      backdropEditRef.current = null;
+      if (event.type !== 'pointerdown') {
+        if (!(event.target instanceof HTMLElement && event.target.closest('[contenteditable="true"]'))) {
+          recentEditorRef.current = null;
+          recentEditorBlurAtRef.current = 0;
+        }
+        return;
+      }
+      const target = event.target;
+      const isBackdropTarget = target === dialogRef.current
+        || (target instanceof HTMLElement && dialogRef.current?.contains(target)
+          && !contentRef.current?.contains(target) && !target.closest('button, [data-note-toolbar]'));
+      if (!isBackdropTarget) {
+        recentEditorRef.current = null;
+        recentEditorBlurAtRef.current = 0;
+        return;
+      }
+      const active = document.activeElement;
+      const activeEditor = active instanceof HTMLElement && dialogRef.current?.contains(active)
+        ? active.closest('[contenteditable="true"]')
+        : null;
+      const recentEditorIsFresh = recentEditorBlurAtRef.current > 0
+        && Date.now() - recentEditorBlurAtRef.current <= 1000;
+      const editor = activeEditor instanceof HTMLElement ? activeEditor
+        : recentEditorRef.current instanceof HTMLElement && recentEditorIsFresh
+          ? recentEditorRef.current : null;
+      if (editor) {
+        backdropEditRef.current = { editor, intent: userIntentRef.current };
+      }
+    };
+    const rememberFocusedEditor = event => {
+      const target = event.target;
+      const editor = target instanceof HTMLElement ? target.closest('[contenteditable="true"]') : null;
+      if (editor instanceof HTMLElement && dialogRef.current?.contains(editor)) {
+        recentEditorRef.current = editor;
+        recentEditorBlurAtRef.current = 0;
+      } else if (recentEditorRef.current) {
+        // Browsers may blur and unmount the editor before pointerdown reaches
+        // the backdrop. Keep its identity briefly so that click still commits
+        // the editor instead of closing focus immediately.
+        recentEditorBlurAtRef.current = Date.now();
+      }
+    };
+    const rememberBlurredEditor = event => {
+      const target = event.target;
+      const editor = target instanceof HTMLElement ? target.closest('[contenteditable="true"]') : null;
+      if (!(editor instanceof HTMLElement) || !dialogRef.current?.contains(editor)) return;
+      recentEditorRef.current = editor;
+      recentEditorBlurAtRef.current = Date.now();
+    };
+    document.addEventListener('pointerdown', recordUserIntent, true);
+    document.addEventListener('keydown', recordUserIntent, true);
+    document.addEventListener('focusin', rememberFocusedEditor, true);
+    document.addEventListener('focusout', rememberBlurredEditor, true);
     return () => {
+      document.removeEventListener('pointerdown', recordUserIntent, true);
+      document.removeEventListener('keydown', recordUserIntent, true);
+      document.removeEventListener('focusin', rememberFocusedEditor, true);
+      document.removeEventListener('focusout', rememberBlurredEditor, true);
+    };
+  }, []);
+
+  const finishBackdropEdit = (pending) => {
+    const restoreEditorIfSafe = () => {
+      const active = document.activeElement;
+      const focusIsUndisturbed = active === dialogRef.current || active === document.body || active === pending.editor;
+      if (userIntentRef.current !== pending.intent || !focusIsUndisturbed
+          || !pending.editor?.isConnected || !dialogRef.current?.contains(pending.editor)) return;
+      pending.editor.focus({ preventScroll: true });
+    };
+    const finish = async () => {
+      focusExitPendingRef.current = true;
+      let finished;
+      try {
+        finished = await onFinishEditing?.();
+      } catch {
+        finished = false;
+      }
+      focusExitPendingRef.current = false;
+      if (finished === false) {
+        closeAfterBackdropFinishRef.current = false;
+        restoreEditorIfSafe();
+        return;
+      }
+      const active = document.activeElement;
+      const focusIsOutside = active instanceof Element
+        && !dialogRef.current?.contains(active) && !active.closest('[data-note-toolbar]');
+      if (closeAfterBackdropFinishRef.current || (userIntentRef.current !== pending.intent && focusIsOutside)) {
+        closeAfterBackdropFinishRef.current = false;
+        const closeIntent = userIntentRef.current;
+        focusExitPendingRef.current = true;
+        restoreFocusOnCloseRef.current = false;
+        try {
+          const closed = await onClose?.();
+          if (closed === false) restoreDialogAfterCloseFailure(closeIntent);
+        } catch { restoreDialogAfterCloseFailure(closeIntent); }
+      }
+    };
+    const promise = finish();
+    backdropFinishPromiseRef.current = promise;
+    void promise.then(() => {
+      if (backdropFinishPromiseRef.current === promise) backdropFinishPromiseRef.current = null;
+    }, () => {
+      if (backdropFinishPromiseRef.current === promise) backdropFinishPromiseRef.current = null;
+      closeAfterBackdropFinishRef.current = false;
+    });
+  };
+
+  const requestClose = () => {
+    if (backdropFinishPromiseRef.current) {
+      closeAfterBackdropFinishRef.current = true;
+      return;
+    }
+    if (focusExitPendingRef.current) return;
+    const intent = userIntentRef.current;
+    focusExitPendingRef.current = true;
+    void Promise.resolve(onClose?.()).then(closed => {
+      if (closed === false) restoreDialogAfterCloseFailure(intent);
+    }).catch(() => restoreDialogAfterCloseFailure(intent));
+  };
+
+  useEffect(() => {
+    const lifecycle = {};
+    lifecycleRef.current = lifecycle;
+    restoreFocusOnCloseRef.current = true;
+    focusItemRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (!restoreFocusOnCloseRef.current) return;
       requestAnimationFrame(() => {
+        // React StrictMode runs effect cleanup and setup once during mount.
+        // Ignore that simulated cleanup and any cleanup superseded by a new
+        // focus target. Only restore focus after the active layer unmounts.
+        if (lifecycleRef.current !== lifecycle) return;
+        const targetInfo = restoreFocusTargetRef.current;
         const candidates = document.querySelectorAll('[data-column-card-id], [data-board-item-id], [data-unsorted-item-id]');
         const target = [...candidates].find(element => {
-          if (restoreFocusTarget?.containerId) {
-            return element.getAttribute('data-column-card-id') === restoreFocusTarget.itemId;
+          if (targetInfo?.containerId) {
+            return element.getAttribute('data-column-card-id') === targetInfo.itemId;
           }
-          return element.getAttribute('data-board-item-id') === restoreFocusTarget?.itemId
-            || element.getAttribute('data-unsorted-item-id') === restoreFocusTarget?.itemId;
+          return element.getAttribute('data-board-item-id') === targetInfo?.itemId
+            || element.getAttribute('data-unsorted-item-id') === targetInfo?.itemId;
         });
         if (target instanceof HTMLElement) target.focus({ preventScroll: true });
       });
     };
-  }, [item?.id, restoreFocusTarget?.containerId, restoreFocusTarget?.itemId]);
+  }, []);
 
   useLayoutEffect(() => {
     if (!Number.isFinite(baseWidth) || !Number.isFinite(baseHeight)) return undefined;
@@ -58,84 +228,83 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
     return () => observer.disconnect();
   }, [baseHeight, baseWidth, item?.id, measurementKey]);
 
-  useEffect(() => {
-    if (!item || !dimensions || !renderItem || typeof document === 'undefined') return undefined;
-    const handleKeyDown = event => {
-      if (event.key !== 'Tab') return;
-      if (event.target instanceof Element && event.target.closest('[contenteditable="true"]')) return;
-      const selector = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
-      /** @type {HTMLElement[]} */
-      const candidates = [];
-      for (const element of document.querySelectorAll(selector)) {
-        if (!(element instanceof HTMLElement) || element.closest('[inert], [hidden]') || element.getClientRects().length === 0) continue;
-        if (dialogRef.current?.contains(element) || element.closest('[data-note-toolbar]')) candidates.push(element);
-      }
-      if (!candidates.length) {
-        event.preventDefault();
-        dialogRef.current?.focus({ preventScroll: true });
-        return;
-      }
-      const first = candidates[0];
-      const last = candidates[candidates.length - 1];
-      const activeIsCandidate = candidates.some(candidate => candidate === document.activeElement);
-      if (event.shiftKey && (document.activeElement === first || !activeIsCandidate)) {
-        event.preventDefault();
-        last.focus({ preventScroll: true });
-      } else if (!event.shiftKey && (document.activeElement === last || !activeIsCandidate)) {
-        event.preventDefault();
-        first.focus({ preventScroll: true });
-      }
-    };
-    const containFocus = event => {
-      const target = event.target;
-      if (!(target instanceof Element) || dialogRef.current?.contains(target) || target.closest('[data-note-toolbar]')) return;
-      dialogRef.current?.focus({ preventScroll: true });
-    };
-    document.addEventListener('keydown', handleKeyDown, true);
-    document.addEventListener('focusin', containFocus, true);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown, true);
-      document.removeEventListener('focusin', containFocus, true);
-    };
-  }, [item, dimensions, renderItem]);
-
   if (typeof document === 'undefined') return null;
   if (!item || !dimensions || typeof renderItem !== 'function' || !contentDimensions) return null;
-  const maxWidth = Math.max(1, viewport.width - 64);
-  const maxHeight = Math.max(1, viewport.height - 64);
-  const displayScale = Math.max(0.25 * interfaceScale, Math.min(2 * interfaceScale, maxWidth / contentDimensions.width, maxHeight / contentDimensions.height));
+  const maxDisplayScale = getPresentationFocusScaleLimit(item.type) ?? 2;
+  const scaleLimits = scale => Math.max(1.5, Math.min(maxDisplayScale, scale));
+  const workspaceWidth = Math.max(1, viewport.width / interfaceScale);
+  const workspaceHeight = Math.max(1, (viewport.height - viewport.top) / interfaceScale);
+  const logicalWidth = contentDimensions.width / interfaceScale;
+  const logicalHeight = contentDimensions.height / interfaceScale;
+  const initialScale = scaleLimits(Math.min(
+    workspaceWidth / logicalWidth,
+    workspaceHeight / logicalHeight
+  ));
+  const logicalPadding = 50 / initialScale;
+  const displayScale = scaleLimits(Math.min(
+    workspaceWidth / (logicalWidth + logicalPadding * 2),
+    workspaceHeight / (logicalHeight + logicalPadding * 2)
+  ));
   const scaledWidth = contentDimensions.width * displayScale;
   const scaledHeight = contentDimensions.height * displayScale;
+  const workspacePixelWidth = viewport.width;
+  const workspacePixelHeight = Math.max(1, viewport.height - viewport.top);
+  const left = Math.max((workspacePixelWidth - scaledWidth) / 2, 50);
+  const top = Math.max((workspacePixelHeight - scaledHeight) / 2, 50);
+  const scrollWidth = Math.max(workspacePixelWidth, left + scaledWidth + 50);
+  const scrollHeight = Math.max(workspacePixelHeight, top + scaledHeight + 50);
+  const handleBackdropClick = () => {
+    const pendingEdit = backdropEditRef.current;
+    backdropEditRef.current = null;
+    recentEditorRef.current = null;
+    recentEditorBlurAtRef.current = 0;
+    if (pendingEdit) finishBackdropEdit(pendingEdit);
+    else requestClose();
+  };
 
   return createPortal((
     <div
-      className="fixed inset-0 z-[85] overflow-auto bg-black/[0.56] p-8"
+      className="fixed inset-0 z-[85] overflow-hidden bg-black/[0.56]"
       data-presentation-focus-layer
       ref={dialogRef}
       role="dialog"
-      aria-modal="true"
+      aria-modal="false"
       aria-label="Focused board item"
       tabIndex={-1}
       onPointerDown={event => event.stopPropagation()}
       onWheel={event => event.stopPropagation()}
-      onClick={event => { if (event.target === event.currentTarget) onClose?.(); }}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        handleBackdropClick();
+      }}
     >
-      <button
-        type="button"
-        className="fixed right-4 top-4 z-[1] rounded bg-black/60 px-3 py-2 text-sm text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
-        aria-label="Close focused item"
-        onClick={event => { event.stopPropagation(); onClose?.(); }}
+      <div
+        data-presentation-workspace
+        data-presentation-focus-backdrop
+        className="absolute inset-x-0 bottom-0 overflow-auto"
+        style={{ top: viewport.top }}
+        onClick={event => {
+          if (event.target !== event.currentTarget
+              && !(event.target instanceof HTMLElement && event.target.hasAttribute('data-presentation-focus-backdrop'))) return;
+          event.stopPropagation();
+          handleBackdropClick();
+        }}
       >
-        Close
-      </button>
-      <div className="flex min-h-full min-w-full items-center justify-center">
         <div
-          className="relative shrink-0"
-          style={{ width: scaledWidth, height: scaledHeight }}
-          onClick={event => event.stopPropagation()}
+          data-presentation-focus-backdrop
+          className="relative"
+          style={{ width: scrollWidth, height: scrollHeight }}
         >
-          <div ref={contentRef} className="mila-world-content" style={{ width: dimensions.width, minHeight: dimensions.height, transform: `scale(${displayScale})`, transformOrigin: 'top left' }}>
-            {renderItem(item)}
+          <div
+            ref={focusItemRef}
+            tabIndex={-1}
+            className="absolute"
+            style={{ left, top, width: scaledWidth, height: scaledHeight }}
+            onClick={event => event.stopPropagation()}
+          >
+            <div ref={contentRef} className="mila-world-content" style={{ width: contentDimensions.width, minHeight: contentDimensions.height, transform: `scale(${displayScale})`, transformOrigin: 'top left' }}>
+              {renderItem(item)}
+            </div>
           </div>
         </div>
       </div>

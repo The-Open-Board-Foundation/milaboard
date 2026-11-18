@@ -1,4 +1,5 @@
 import { FILE_PREVIEW_PREFIX } from '../../shared/config/routes.js';
+import { getEditorLinkInvitation } from './editorLinkInvitation.js';
 
 // URL <-> app-state mapping for boards and the settings modal.
 
@@ -60,6 +61,8 @@ export const getSharedBoardPath = (boardId) => `/shared/${encodeURIComponent(boa
 
 // The `p` query parameter marks a root-path URL as an invitation link.
 export const getInvitationFromPath = () => {
+  const editorLinkInvitation = getEditorLinkInvitation();
+  if (editorLinkInvitation) return editorLinkInvitation;
   const token = new URLSearchParams(window.location.search).get('p');
   if (!token) return null;
   const match = window.location.pathname.match(/^\/([^/]+)$/);

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { SECTION_CANVAS, itemSection } from '../../shared/domain/itemSections.js';
-import { isCanvasNavigationEditorOrOverlayTarget } from '../features/canvas/navigationGuards.js';
+import { isCanvasNavigationEditorOrOverlayTarget, isCanvasNavigationTargetExcluded } from '../features/canvas/navigationGuards.js';
 
 const isCommand = (event) => event.ctrlKey || event.metaKey;
 
@@ -22,15 +22,51 @@ export function useBoardUtilityShortcuts({
   startPresentation,
   stopPresentation,
   openBoard,
+  openHome,
+  openFile,
   moveItemsToUnsorted,
   disabled = false
 }) {
   useEffect(() => {
+    const handleSpaceNavigation = event => {
+      if (disabled || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229
+          || event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+
+      const current = stateRef.current;
+      if (!current?.boardLoaded || current.loadedBoardKey !== current.boardKey
+          || current.attachedThreadSelection
+          || current.drawingMode || current.editingItemId || current.presentationActive || hasActiveDrag(dragState)) return;
+
+      const activeElement = document.activeElement;
+      if (isEditingText(activeElement) || isEditingText(event.target)
+          || isCanvasNavigationTargetExcluded(activeElement)
+          || isCanvasNavigationTargetExcluded(event.target)) return;
+
+      let selected = null;
+      if (current.nestedSelection) {
+        const { columnId, cardId } = current.nestedSelection;
+        const column = current.allItems?.find(item => item?.id === columnId && item.type === 'column');
+        selected = column?.data?.cards?.find(item => item?.id === cardId) || null;
+      } else if (Array.isArray(current.selectedItemIds) && current.selectedItemIds.length === 1) {
+        selected = current.allItems?.find(item => item?.id === current.selectedItemIds[0]) || null;
+      }
+
+      if (!selected) return;
+      if (selected.type === 'board') {
+        event.preventDefault();
+        void openBoard?.(selected.id);
+      } else if (selected.type === 'document') {
+        event.preventDefault();
+        void openFile?.(selected, null);
+      }
+    };
+
     const handleKeyDown = (event) => {
       if (disabled || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return;
 
       const current = stateRef.current;
       if (!current?.boardLoaded || current.loadedBoardKey !== current.boardKey
+          || current.attachedThreadSelection
           || current.drawingMode || current.editingItemId || hasActiveDrag(dragState)) return;
 
       const activeElement = document.activeElement;
@@ -65,9 +101,16 @@ export function useBoardUtilityShortcuts({
 
       if (command && !event.altKey && !event.shiftKey && key === 'u') {
         const parent = current.breadcrumbs?.at(-2);
-        if (!parent?.id) return;
-        event.preventDefault();
-        openBoard?.(parent.id);
+        if (parent?.id) {
+          event.preventDefault();
+          openBoard?.(parent.id);
+          return;
+        }
+        if (current.namespace === 'shared' && current.breadcrumbDetached === true
+            && (current.breadcrumbs?.length || 0) <= 1) {
+          event.preventDefault();
+          openHome?.();
+        }
         return;
       }
 
@@ -91,7 +134,11 @@ export function useBoardUtilityShortcuts({
       }
     };
 
+    window.addEventListener('keydown', handleSpaceNavigation, true);
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [disabled, dragState, moveItemsToUnsorted, openBoard, resetZoomTo100, startPresentation, stateRef, stopPresentation]);
+    return () => {
+      window.removeEventListener('keydown', handleSpaceNavigation, true);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [disabled, dragState, moveItemsToUnsorted, openBoard, openFile, openHome, resetZoomTo100, startPresentation, stateRef, stopPresentation]);
 }

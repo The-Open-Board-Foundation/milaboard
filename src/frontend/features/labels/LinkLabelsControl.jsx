@@ -15,6 +15,7 @@ function stopEvent(event) {
 export default function LinkLabelsControl({
   labels = [],
   locale = 'en',
+  suggestedColors = [],
   selectedLabelStates = {},
   disabled = false,
   error = '',
@@ -193,6 +194,7 @@ export default function LinkLabelsControl({
         busy={busyId === label.id}
         popupRef={actionPopupRef}
         colorDraftCommitRef={actionColorDraftCommitRef}
+        suggestedColors={suggestedColors}
         usageScopeKey={usageScopeKey}
         onOpenChange={nextOpen => setActiveActionLabelId(nextOpen ? label.id : null)}
         onRename={beginRename}

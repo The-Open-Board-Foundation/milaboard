@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { FILE_PREVIEW_PREFIX } from '../../../shared/config/routes.js';
 import { getBoardPathForId, getFileItemIdFromPath, getFilePreviewPath, getSharedBoardPath, isFilePreviewPath } from '../../lib/routes.js';
 import { attachmentBasePath } from './attachmentTransport.js';
+import { getAdjacentImage, getOrderedBoardImages } from './imageNavigation.js';
+import { pushWorkspaceHistoryEntry, replaceWorkspaceHistoryEntry } from '../../lib/workspaceHistory.js';
 
 const actorIdentity = (auth) => auth?.homeBoardId || auth?.email || auth?.username || null;
 
@@ -41,6 +43,8 @@ export function useFilePreviewNavigation({
   stableBoardId,
   allItems,
   boardAttachments,
+  getItemDimensions,
+  geometryVersion,
   operationCoordinator,
   stateRef,
   refreshBoard,
@@ -56,9 +60,13 @@ export function useFilePreviewNavigation({
 }) {
   const initialRoute = isFilePreviewPath();
   const initialId = initialRoute ? getFileItemIdFromPath() : null;
+  const initialHistoryRoute = initialRoute ? routeFromState(window.history.state) : null;
+  const initialReturnPath = initialHistoryRoute?.itemId === initialId
+    ? safeReturnPath(initialHistoryRoute.returnPath)
+    : null;
   /** @type {[Record<string, any> | null, import('react').Dispatch<import('react').SetStateAction<Record<string, any> | null>>]} */
   const [request, setRequest] = useState(() => initialRoute
-    ? { itemId: initialId, actorKey: null, phase: initialId ? 'resolving' : 'error', error: initialId ? '' : 'This file link is not available.', location: null, attempts: 0, direct: true }
+    ? { itemId: initialId, actorKey: initialHistoryRoute?.actorKey || null, phase: initialId ? 'resolving' : 'error', error: initialId ? '' : 'This file link is not available.', location: null, attempts: 0, direct: true, returnPath: initialReturnPath }
     : null);
   const returnFocusRef = useRef(null);
   const generationRef = useRef(0);
@@ -81,7 +89,7 @@ export function useFilePreviewNavigation({
       setOverlayOpen(false);
       return;
     }
-    window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}${window.location.hash}`);
+    replaceWorkspaceHistoryEntry(`${window.location.pathname}${window.location.search}${window.location.hash}`, { milaboardFilePreview: undefined });
     onHistoryCommit?.();
     setBoardDataEnabled(false);
     setFileRouteActorKey(null);
@@ -282,7 +290,7 @@ export function useFilePreviewNavigation({
         returnPath,
         actorKey: sourceActor
       };
-      window.history.pushState({ milaboardFilePreview: returnState }, '', path);
+      pushWorkspaceHistoryEntry(path, { milaboardFilePreview: returnState });
       onHistoryCommit?.();
       onNavigationComplete?.();
       setRequest({ itemId: item.id, actorKey: sourceActor, phase: 'waiting', error: '', location: returnState.location, attempts: 0, direct: false, returnPath, pushed: true });
@@ -301,15 +309,18 @@ export function useFilePreviewNavigation({
   const closeFile = useCallback(() => {
     if (!requestRef.current) return;
     generationRef.current += 1;
+    const currentRequest = requestRef.current;
+    const onPreviewRoute = isFilePreviewPath();
     const historyRoute = routeFromState(window.history.state);
-    if ((requestRef.current.pushed || historyRoute?.itemId === requestRef.current.itemId)
-        && requestRef.current.returnPath && historyRoute?.itemId === requestRef.current.itemId
-        && historyRoute?.actorKey === actorKey) {
+    const matchingReturnPath = Boolean(safeReturnPath(currentRequest.returnPath)
+      && historyRoute?.itemId === currentRequest.itemId && historyRoute?.actorKey === actorKey);
+    if ((currentRequest.pushed || historyRoute?.itemId === currentRequest.itemId)
+        && matchingReturnPath) {
       window.history.back();
       return;
     }
-    if (!requestRef.current.pushed && requestRef.current.returnPath && !isFilePreviewPath()) {
-      window.history.replaceState({}, '', requestRef.current.returnPath);
+    if (!currentRequest.pushed && currentRequest.returnPath && !onPreviewRoute) {
+      replaceWorkspaceHistoryEntry(currentRequest.returnPath, { milaboardFilePreview: undefined });
       onHistoryCommit?.();
       setRequest(null);
       setOverlayOpen(false);
@@ -317,10 +328,14 @@ export function useFilePreviewNavigation({
       setFileRouteActorKey(null);
       return;
     }
-    const path = requestRef.current.location?.namespace === 'shared'
-      ? getSharedBoardPath(requestRef.current.location.boardId)
-      : getBoardPathForId(currentBoardId, boardTitle, homeBoardId);
-    window.history.replaceState({}, '', path || '/');
+    const location = actorKey && currentRequest.actorKey === actorKey ? currentRequest.location : null;
+    const validLocation = location?.boardId && ['owner', 'shared'].includes(location.namespace) ? location : null;
+    const path = onPreviewRoute && !validLocation && !matchingReturnPath
+      ? getBoardPathForId('home', boardTitle, homeBoardId)
+      : validLocation?.namespace === 'shared'
+        ? getSharedBoardPath(validLocation.boardId)
+        : getBoardPathForId(validLocation?.boardId || currentBoardId, boardTitle, homeBoardId);
+    replaceWorkspaceHistoryEntry(path || '/', { milaboardFilePreview: undefined });
     onHistoryCommit?.();
     setRequest(null);
     setOverlayOpen(false);
@@ -375,6 +390,30 @@ export function useFilePreviewNavigation({
     setOverlayOpen(false);
   }, [setBoardDataEnabled, setFileRouteActorKey, setOverlayOpen]);
 
+  const images = useMemo(() => {
+    // Measurements can change without replacing the item data.
+    void geometryVersion;
+    return request?.phase === 'open' ? getOrderedBoardImages(allItems, boardAttachments, getItemDimensions) : [];
+  }, [allItems, boardAttachments, geometryVersion, getItemDimensions, request?.phase]);
+
+  const navigateImage = useCallback(direction => {
+    const currentRequest = requestRef.current;
+    const live = stateRef.current;
+    if (!currentRequest || currentRequest.phase !== 'open' || !currentRequest.location || !live?.boardLoaded
+      || live.actorIdentity !== actorKey || live.stableBoardId !== currentRequest.location.boardId) return;
+    const currentImages = live.allItems === allItems ? images : getOrderedBoardImages(live.allItems, boardAttachments, getItemDimensions);
+    const target = getAdjacentImage(currentImages, currentRequest.itemId, direction);
+    if (!target) return;
+    const foundTarget = findFile(live.allItems, target.id);
+    const path = getFilePreviewPath(target.id);
+    if (!foundTarget || !path) return;
+    const location = { ...currentRequest.location, containerId: foundTarget.containerId, section: foundTarget.section, itemType: 'file' };
+    const historyState = { itemId: target.id, location, returnPath: currentRequest.returnPath, actorKey };
+    replaceWorkspaceHistoryEntry(path, { ...window.history.state, milaboardFilePreview: historyState });
+    onHistoryCommit?.();
+    setRequest({ ...currentRequest, itemId: target.id, location, error: '' });
+  }, [actorKey, allItems, boardAttachments, getItemDimensions, images, onHistoryCommit, stateRef]);
+
   const visibleRequest = request?.actorKey && request.actorKey !== actorKey ? null : request;
   const location = visibleRequest?.location;
   const expectedLoadedKey = location?.namespace === 'shared' ? `shared:${location.boardId}` : location?.boardId;
@@ -385,6 +424,7 @@ export function useFilePreviewNavigation({
   const found = visibleRequest?.phase === 'open' && isCurrentScope ? findFile(allItems, visibleRequest.itemId) : null;
   const isDocument = found?.item?.type === 'document' || visibleRequest?.location?.itemType === 'document';
   const attachment = found?.item?.data?.attachmentId ? boardAttachments?.[found.item.data.attachmentId] || null : null;
+  const canNavigateImage = Boolean(found && getAdjacentImage(images, found.item.id, 1));
   const error = visibleRequest?.error || (visibleRequest?.phase === 'open' && isCurrentScope && isDocument && found?.item?.type !== 'document'
     ? 'This document is no longer available. Reload the board and try again.'
     : visibleRequest?.phase === 'open' && isCurrentScope && !isDocument && !attachment
@@ -401,7 +441,7 @@ export function useFilePreviewNavigation({
     section: found?.section || location?.section || null,
     title: found?.item?.data?.title || attachment?.name || 'File',
     path: location ? attachmentBasePath(location.namespace, location.boardId) : '',
-    scopeKey: location ? `${visibleRequest?.actorKey || ''}\u0000${location.namespace}\u0000${location.boardId}\u0000${isDocument ? `document:${found?.item?.id || visibleRequest?.itemId || ''}` : attachment?.id || ''}` : '',
+    scopeKey: location ? `${visibleRequest?.actorKey || ''}\u0000${location.namespace}\u0000${location.boardId}\u0000${isDocument ? 'document' : 'file'}:${found?.item?.id || visibleRequest?.itemId || ''}\u0000${attachment?.id || ''}` : '',
     error,
     returnFocusRef,
     enabled: !request || request.phase === 'waiting' || request.phase === 'open',
@@ -409,6 +449,8 @@ export function useFilePreviewNavigation({
     openFile,
     closeFile,
     retry,
+    canNavigateImage,
+    navigateImage,
     handlePopState,
     dismissForNavigation
   };

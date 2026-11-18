@@ -1,0 +1,43 @@
+export function getUnsortedDropPosition(root, clientY, excludedIds = new Set()) {
+  const list = root?.querySelector('[data-unsorted-list]');
+  if (!list) return null;
+  const allRows = Array.from(list.querySelectorAll('[data-unsorted-item-id]'))
+    .filter(row => !row.parentElement?.closest('[data-unsorted-item-id]'));
+  const rows = allRows.filter(row => !excludedIds.has(row.dataset.unsortedItemId));
+  if (rows.length === 0) {
+    if (allRows.length === 0) return { index: 0, beforeId: null, lineTop: null, empty: true };
+    const listRect = list.getBoundingClientRect();
+    const rowGap = Number.parseFloat(window.getComputedStyle(list).rowGap) || 0;
+    const anchorRect = allRows.at(-1).getBoundingClientRect();
+    return {
+      index: 0,
+      beforeId: null,
+      lineTop: anchorRect.bottom - listRect.top + list.scrollTop + rowGap / 2 - 1,
+      lineLeft: anchorRect.left - listRect.left + list.scrollLeft,
+      lineWidth: anchorRect.width,
+      empty: false
+    };
+  }
+
+  const listRect = list.getBoundingClientRect();
+  const rowGap = Number.parseFloat(window.getComputedStyle(list).rowGap) || 0;
+  const beforeIndex = rows.findIndex(row => {
+    const rect = row.getBoundingClientRect();
+    return clientY < rect.top + rect.height / 2;
+  });
+  const index = beforeIndex < 0 ? rows.length : beforeIndex;
+  const anchorRect = rows[beforeIndex < 0 ? rows.length - 1 : beforeIndex].getBoundingClientRect();
+  const lineTop = beforeIndex < 0
+    ? anchorRect.bottom - listRect.top + list.scrollTop + rowGap / 2 - 1
+    : anchorRect.top - listRect.top + list.scrollTop - rowGap / 2 - 1;
+  const lineLeft = anchorRect.left - listRect.left + list.scrollLeft;
+
+  return {
+    index,
+    beforeId: rows[index]?.dataset.unsortedItemId || null,
+    lineTop,
+    lineLeft,
+    lineWidth: anchorRect.width,
+    empty: false
+  };
+}

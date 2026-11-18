@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { RASTER_MIME_TYPES, sniffRasterMime } from './rasterImageUtils.js';
 
-export default function RasterImagePreview({ url, mimeType, identity, alt, onPasswordRequired = null }) {
+export default function RasterImagePreview({ url, mimeType, identity, alt, onPasswordRequired = null, onImageLoad = null, variant = 'dialog', fallbackHeight = 0 }) {
   const [imageState, setImageState] = useState(null);
   const passwordHandlerRef = useRef(onPasswordRequired);
   useEffect(() => { passwordHandlerRef.current = onPasswordRequired; }, [onPasswordRequired]);
@@ -39,8 +39,8 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
       if (!controller.signal.aborted) setImageState({ identity: requestIdentity, status: 'loading', src: objectUrl, error: '' });
     }).catch(error => {
       if (controller.signal.aborted || error?.name === 'AbortError') return;
-      if (error?.code === 'PUBLIC_LINK_PASSWORD_REQUIRED') {
-        passwordHandlerRef.current?.();
+      if (error?.code === 'PUBLIC_LINK_PASSWORD_REQUIRED' && passwordHandlerRef.current) {
+        passwordHandlerRef.current();
         return;
       }
       setImageState({ identity: requestIdentity, status: 'error', src: '', error: error?.message || 'This image could not be loaded.' });
@@ -61,12 +61,16 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
     src={currentState.src}
     alt={alt || 'Image preview'}
     draggable={false}
-    className="block max-h-full max-w-full object-contain"
-    style={{ maxHeight: 'calc(90vh - 96px)' }}
-    onLoad={() => setImageState(state => state?.identity === requestIdentity ? { ...state, status: 'loaded' } : state)}
+    className={variant === 'card' ? 'block h-auto w-full' : 'block max-h-full max-w-full object-contain'}
+    style={variant === 'card' ? undefined : { maxHeight: '100%' }}
+    onLoad={event => {
+      setImageState(state => state?.identity === requestIdentity ? { ...state, status: 'loaded' } : state);
+      onImageLoad?.(event.currentTarget);
+    }}
     onError={() => setImageState(state => state?.identity === requestIdentity
       ? { ...state, status: 'error', src: '', error: 'This image could not be decoded.' }
       : state)}
   />;
-  return <div className="flex h-full min-h-0 w-full items-center justify-center">{content}</div>;
+  return <div className={variant === 'card' ? 'flex w-full items-center justify-center' : 'flex h-full min-h-0 w-full items-center justify-center'}
+    style={variant === 'card' && currentState?.status !== 'loaded' ? { minHeight: fallbackHeight } : undefined}>{content}</div>;
 }

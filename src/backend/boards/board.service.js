@@ -7,6 +7,8 @@ import { collectFileItemIds } from '../../shared/domain/attachmentReferences.js'
 import { containerMode, isColumnContainer } from './container-mode.js';
 import { getBoardReferenceMetadata } from './content-counts.repository.js';
 import { collectBoardReferenceIds } from '../../shared/domain/boardReferences.js';
+import { parseBoardBackground } from '../../shared/domain/boardBackground.js';
+import { getEffectiveBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette.js';
 
 const parseData = (value) => {
   try { return JSON.parse(value); } catch { return {}; }
@@ -33,7 +35,7 @@ export const getBoardPayload = db.transaction((requestedBoardId, userId) => {
   const referencedBoardIds = collectBoardReferenceIds(items);
   const operationEpoch = db.query('SELECT value FROM operation_epoch WHERE id=1').get()?.value || null;
   const access = getBoardAccess(userId, board.id);
-  return { boardId: board.id, kind: board.kind, containerMode: containerMode(board), revision: board.revision, historyFloor: board.history_floor, operationEpoch, ownerUserId: userId,
+  return { boardId: board.id, kind: board.kind, containerMode: containerMode(board), isTemplate: Boolean(board.is_template), background: parseBoardBackground(board.background_json), defaultColorPalette: getEffectiveBoardColorPalette(board.default_color_palette_json, board.created_at), revision: board.revision, historyFloor: board.history_floor, operationEpoch, ownerUserId: userId,
     breadcrumbs: getBreadcrumbs(board, userId), ...getBoardReferenceMetadata(db, referencedBoardIds, userId), items, attachments,
     sharedBoardId: board.id, accessRole: 'owner', createdAt: board.created_at,
     trashed: Boolean(access?.trashed), readOnly: Boolean(access?.readOnly) };

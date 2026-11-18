@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { api } from './lib/api.js';
 import { useAuth } from './hooks/useAuth.js';
+import './lib/editorLinkInvitation.js';
 
 function PageLoadFailure() {
   return <main className="flex min-h-screen items-center justify-center bg-zinc-950 px-6 text-center text-white">
@@ -13,6 +14,8 @@ function PageLoadFailure() {
 }
 const LandingPage = lazy(() => import('./components/LandingPage.jsx').catch(() => ({ default: PageLoadFailure })));
 const LoginPage = lazy(() => import('./components/LoginPage.jsx').catch(() => ({ default: PageLoadFailure })));
+const ForgotPasswordPage = lazy(() => import('./components/ForgotPasswordPage.jsx').catch(() => ({ default: PageLoadFailure })));
+const ResetPasswordPage = lazy(() => import('./components/ResetPasswordPage.jsx').catch(() => ({ default: PageLoadFailure })));
 const AuthenticatedWorkspace = lazy(() => import('./AuthenticatedWorkspace.jsx').catch(() => ({ default: PageLoadFailure })));
 const QuickNotesCapture = lazy(() => import('./features/quick-notes/QuickNotesCapture.jsx').catch(() => ({ default: PageLoadFailure })));
 const PublicBoardViewer = lazy(() => import('./features/public-sharing/PublicBoardViewer.jsx').catch(() => ({ default: PageLoadFailure })));
@@ -21,7 +24,7 @@ const loadingView = <div className="flex min-h-screen w-full items-center justif
   <Loader2 size={28} className="animate-spin text-violet-400" />
 </div>;
 
-function PublicRoutes({ registrationAllowed, onLogin }) {
+function PublicRoutes({ registrationAllowed, passwordResetEnabled, googleLoginEnabled, appleLoginEnabled, onLogin }) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
 
   useEffect(() => {
@@ -37,19 +40,30 @@ function PublicRoutes({ registrationAllowed, onLogin }) {
 
   return <Suspense fallback={loadingView}>
     {pathname === '/' ? <LandingPage registrationAllowed={registrationAllowed} onNavigate={navigate} />
-      : <LoginPage registrationAllowed={registrationAllowed} onLogin={onLogin} />}
+      : pathname === '/forgotten-password' ? <ForgotPasswordPage passwordResetEnabled={passwordResetEnabled} />
+        : <LoginPage registrationAllowed={registrationAllowed} onLogin={onLogin} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} />}
   </Suspense>;
 }
 
 function AuthenticatedApp() {
   const { authState, setAuthState, logout, retryAuth, authError } = useAuth();
   const [registrationAllowed, setRegistrationAllowed] = useState(null);
+  const [passwordResetEnabled, setPasswordResetEnabled] = useState(false);
+  const [googleLoginEnabled, setGoogleLoginEnabled] = useState(false);
+  const [appleLoginEnabled, setAppleLoginEnabled] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
     api.get('/api/config', { signal: controller.signal })
-      .then(config => { if (active) setRegistrationAllowed(config?.allowRegistration === true); })
+      .then(config => {
+        if (active) {
+          setRegistrationAllowed(config?.allowRegistration === true);
+          setPasswordResetEnabled(config?.passwordResetEnabled === true);
+          setGoogleLoginEnabled(config?.googleLoginEnabled === true);
+          setAppleLoginEnabled(config?.appleLoginEnabled === true);
+        }
+      })
       .catch(() => { if (active) setRegistrationAllowed(false); });
     return () => { active = false; controller.abort(); };
   }, []);
@@ -64,7 +78,7 @@ function AuthenticatedApp() {
 
   if (authState === false) {
     if (registrationAllowed === null) return loadingView;
-    return <PublicRoutes registrationAllowed={registrationAllowed} onLogin={setAuthState} />;
+    return <PublicRoutes registrationAllowed={registrationAllowed} passwordResetEnabled={passwordResetEnabled} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} onLogin={setAuthState} />;
   }
 
   const actorKey = authState.homeBoardId || authState.email || authState.username;
@@ -98,5 +112,6 @@ export default function App() {
   if (isPreviewBoardRoute) return <Suspense fallback={loadingView}><PublicBoardViewer mode="preview" /></Suspense>;
   const isPublicBoardRoute = /^\/publish\//.test(pathname);
   if (isPublicBoardRoute) return <Suspense fallback={loadingView}><PublicBoardViewer mode="public" /></Suspense>;
+  if (pathname === '/reset-password') return <Suspense fallback={loadingView}><ResetPasswordPage /></Suspense>;
   return <AuthenticatedApp />;
 }

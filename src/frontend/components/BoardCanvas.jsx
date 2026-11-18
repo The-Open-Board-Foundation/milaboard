@@ -4,8 +4,8 @@ import  { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import BoardItem from './BoardItem.jsx';
 import DrawingStroke from './DrawingStroke.jsx';
 import { ItemPresentationRegistryContext } from '../features/items/ItemPresentationActionsContext.js';
-import { buildItemIndex } from '../../shared/domain/boardItems.js';
-import { getArrowBounds } from '../features/canvas/canvasBounds.js';
+import { getArrowBounds, buildArrowEndpointIndex } from '../features/canvas/canvasBounds.js';
+import { useColumnLineGeometry } from '../features/canvas/useColumnLineGeometry.js';
 import { getItemDimensions as getSavedItemDimensions } from '../../shared/domain/itemGeometry.js';
 import { EMPTY_CONTENT_COUNTS } from '../../shared/domain/contentCounts.js';
 import { getPresentationFocusSourceId, getPresentationHiddenItemIds } from '../features/presentation/presentationVisibility.js';
@@ -15,6 +15,7 @@ import { useLinkLabelContext } from '../features/labels/LabelContext.js';
 import { createColumnSearchMatcher } from '../features/labels/labelSearch.js';
 
 const PresentationFocusLayer = lazy(() => import('../features/presentation/PresentationFocusLayer.jsx'));
+const PRESENTATION_FOCUS_TRANSFORM = Object.freeze({ x: 0, y: 0, scale: 1 });
 
 // Stable empty map so non-arrow items get an unchanging lookup prop and
 // their React.memo comparison holds during drags.
@@ -36,6 +37,8 @@ export default function BoardCanvas({
   presentationItems = null,
   previewItems = null,
   itemPresentationScope,
+  taskAssignmentCopySource = null,
+  columnLineCache = null,
   use24HourTime = false,
   tableLocale,
   currencyDefault = 'USD',
@@ -58,6 +61,16 @@ export default function BoardCanvas({
   dragMovementX = 0,
   dragMovementY = 0,
   drawingMode,
+  ownerPreviewDrawing = false,
+  ownerPreviewReply = null,
+  ownerPreviewEdit = null,
+  ownerPreviewReaction = null,
+  previewDrawingVisible = false,
+  previewDrawingStrokes = [],
+  onPreviewDrawPointerDown,
+  onPreviewDrawPointerMove,
+  onPreviewDrawPointerUp,
+  onPreviewDrawPointerCancel,
   onEraseDrawingStrokes,
   adapt,
   theme,
@@ -104,16 +117,20 @@ export default function BoardCanvas({
   geometryVersion = 0,
   hasCurrentMeasurement = (item) => { void item; return true; },
   presence = {},
+  liveDrawings = {},
   attachments = {},
   commentActions,
   attachmentBasePath = '',
   getFileDownloadUrl = undefined,
+  showDownloadLinks = true,
+  publicFileDetailNavigation = false,
   onOpenFilePreview,
   presentationActive = false,
   presentationSettings = /** @type {{focusSelected?: boolean, hideComments?: boolean}} */ ({}),
   presentationFocusItem = null,
   onFocusPresentationItem,
-  onClearPresentationFocus
+  onClearPresentationFocus,
+  onFinishPresentationFocusEdit
 }) {
   const interfaceScale = useInterfaceScale();
   const { searchContext, labels, canvasSearchFormulaValues } = useLinkLabelContext();
@@ -138,7 +155,7 @@ export default function BoardCanvas({
   ), [isPreview, matchesColumnSearch, sourceItems]);
   const getRenderItemDimensions = useCallback((item, fallbackSize) => {
     const dimensionsItem = expandedSearchColumns.get(item?.id) || item;
-    return getItemDimensions(dimensionsItem, fallbackSize);
+    return item?.connectionDimensions || getItemDimensions(dimensionsItem, fallbackSize);
   }, [expandedSearchColumns, getItemDimensions]);
   const canonicalPresentationItems = Array.isArray(presentationItems) ? presentationItems : sourceItems;
   const hiddenItemIds = useMemo(() => getPresentationHiddenItemIds(canonicalPresentationItems, !isPreview && presentationActive, presentationSettings), [canonicalPresentationItems, isPreview, presentationActive, presentationSettings]);
@@ -146,9 +163,23 @@ export default function BoardCanvas({
   const focusKey = focusSourceId && presentationFocusItem?.item?.id
     ? `${presentationFocusItem.containerId || ''}\u0000${presentationFocusItem.item.id}`
     : null;
-  const visibleItems = useMemo(() => hiddenItemIds.size || focusSourceId
-    ? sourceItems.filter(item => !hiddenItemIds.has(item.id) && item.id !== focusSourceId)
-    : sourceItems, [focusSourceId, hiddenItemIds, sourceItems]);
+  const liveDrawingTargetItemIds = useMemo(() => new Set(Object.values(liveDrawings)
+    .filter(draft => draft.targetItemId && !draft.targetContainerId)
+    .map(draft => draft.targetItemId)), [liveDrawings]);
+  const liveDrawingTargetCardKeys = useMemo(() => new Set(Object.values(liveDrawings)
+    .filter(draft => draft.targetItemId && draft.targetContainerId)
+    .map(draft => `${draft.targetContainerId}\u0000${draft.targetItemId}`)), [liveDrawings]);
+  const visibleItems = useMemo(() => sourceItems.filter(item => !hiddenItemIds.has(item.id)
+    && item.id !== focusSourceId && (isPreview || !liveDrawingTargetItemIds.has(item.id))),
+  [focusSourceId, hiddenItemIds, isPreview, liveDrawingTargetItemIds, sourceItems]);
+  // Lock Position also lowers an item in the visual stack. Keep this derived
+  // from the saved lock flag so unlocking restores the original order without
+  // changing board data or creating a history entry. Preserve saved order
+  // within both groups.
+  const renderedItems = useMemo(() => visibleItems
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => Number(a.item.data?.locked !== true) - Number(b.item.data?.locked !== true) || a.index - b.index)
+    .map(entry => entry.item), [visibleItems]);
   // Zoom needs a non-passive wheel listener (preventDefault), so it's attached
   // manually here, where the board element is guaranteed to be mounted,
   // instead of through React's onWheel.
@@ -202,8 +233,6 @@ export default function BoardCanvas({
   // O(items + arrows), rather than scanning every item for every arrow.
   // Keep the canonical index for arrows even when comments are hidden from the
   // presentation render. Their endpoint data remains valid and unchanged.
-  const itemById = useMemo(() => buildItemIndex(sourceItems), [sourceItems]);
-
   const previewTransform = useMemo(() => {
     if (!isPreview || !viewport || visibleItems.length === 0) return transform;
     const bounds = visibleItems.reduce((result, item) => {
@@ -229,10 +258,18 @@ export default function BoardCanvas({
     };
   }, [getRenderItemDimensions, gridSize, interfaceScale, isPreview, transform, viewport, visibleItems]);
   const activeTransform = isPreview ? previewTransform : transform;
+  const localColumnLineCache = useMemo(() => ({ scope: itemPresentationScope, entries: new Map() }), [itemPresentationScope]).entries;
+  const activeColumnLineCache = columnLineCache || localColumnLineCache;
+  const columnLineGeometry = useColumnLineGeometry(boardRef, sourceItems, activeTransform, activeColumnLineCache, interfaceScale);
+  const isColumnCollapsed = useCallback(column => !expandedSearchColumns.has(column.id)
+    && (columnDisplay?.getCollapsed?.(column) ?? column.data?.collapsed === true), [columnDisplay, expandedSearchColumns]);
+  const itemById = useMemo(() => buildArrowEndpointIndex(sourceItems, columnLineGeometry, getRenderItemDimensions,
+    { isColumnCollapsed, hideUnmeasured: !isPreview }),
+  [sourceItems, columnLineGeometry, getRenderItemDimensions, isColumnCollapsed, isPreview]);
   const dragVisualRef = useRef(null);
   const draggedVisibleItems = useMemo(() => !isPreview && draggedIds
-    ? visibleItems.filter(item => draggedIds.has(item.id))
-    : [], [draggedIds, isPreview, visibleItems]);
+    ? renderedItems.filter(item => draggedIds.has(item.id))
+    : [], [draggedIds, isPreview, renderedItems]);
   const dragMotionMode = getDragMotionMode(draggedVisibleItems, dragEffects3d);
   const dragAnchorDimensions = draggedVisibleItems.length === 1
     ? getRenderItemDimensions(draggedVisibleItems[0], gridSize * 5)
@@ -289,8 +326,10 @@ export default function BoardCanvas({
     <BoardItem
       key={item.id}
       item={item}
+      liveDrawingTargetCardKeys={liveDrawingTargetCardKeys}
       measurementItem={focusOptions.isPresentationFocus ? item : (expandedSearchColumns.get(item.id) || item)}
       itemPresentationScope={itemPresentationScope}
+      taskAssignmentCopySource={taskAssignmentCopySource}
       use24HourTime={use24HourTime}
       tableLocale={tableLocale}
       currencyDefault={currencyDefault}
@@ -314,7 +353,7 @@ export default function BoardCanvas({
       childCount={childCounts[item.id] || EMPTY_CONTENT_COUNTS}
       childCounts={childCounts}
       boardRef={boardRef}
-      transform={activeTransform}
+      transform={focusOptions.isPresentationFocus ? PRESENTATION_FOCUS_TRANSFORM : activeTransform}
       resizeContext={resizeContext}
       interfaceScale={interfaceScale}
       beginContentInteraction={beginContentInteraction}
@@ -324,8 +363,13 @@ export default function BoardCanvas({
       reportItemSize={reportItemSize}
       attachments={attachments}
       commentActions={commentActions}
+      ownerPreviewReply={ownerPreviewReply}
+      ownerPreviewEdit={ownerPreviewEdit}
+      ownerPreviewReaction={ownerPreviewReaction}
       attachmentBasePath={attachmentBasePath}
       getFileDownloadUrl={getFileDownloadUrl}
+      showDownloadLinks={showDownloadLinks}
+      publicFileDetailNavigation={publicFileDetailNavigation}
       onOpenFilePreview={onOpenFilePreview}
       isPreview={isPreview}
       presentationActive={!isPreview && presentationActive}
@@ -406,6 +450,7 @@ export default function BoardCanvas({
         dimensions={focusDimensions}
         restoreFocusTarget={{ itemId: focusDescriptor.item.id, containerId: focusDescriptor.containerId || null }}
         onClose={onClearPresentationFocus}
+        onFinishEditing={onFinishPresentationFocusEdit}
         renderItem={() => renderItem(focusOptions.parentItem || focusItem, {
           isPresentationFocus: true,
           focusNestedCardId: focusOptions.focusNestedCardId,
@@ -424,13 +469,14 @@ export default function BoardCanvas({
       tabIndex={-1}
       className="flex-1 relative overflow-hidden"
       style={{ cursor: drawingMode ? drawingMode.tool === 'select' ? 'default' : 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
-      onPointerDown={isPreview || focusKey ? undefined : onPointerDown}
-      onPointerDownCapture={isPreview || focusKey ? undefined : onPointerDownCapture}
+      onPointerDown={isPreview || focusKey || ownerPreviewDrawing ? undefined : onPointerDown}
+      onPointerDownCapture={isPreview || focusKey ? undefined : ownerPreviewDrawing ? onPreviewDrawPointerDown : onPointerDownCapture}
       onClickCapture={isPreview || focusKey ? undefined : onClickCapture}
       onDoubleClickCapture={isPreview || focusKey ? undefined : onDoubleClickCapture}
-      onPointerMove={isPreview || focusKey ? undefined : onPointerMove}
-      onPointerUp={isPreview || focusKey ? undefined : onPointerUp}
-      onPointerLeave={isPreview || focusKey ? undefined : (onPointerLeave || onPointerUp)}
+      onPointerMove={isPreview || focusKey ? undefined : ownerPreviewDrawing ? onPreviewDrawPointerMove : onPointerMove}
+      onPointerUp={isPreview || focusKey ? undefined : ownerPreviewDrawing ? onPreviewDrawPointerUp : onPointerUp}
+      onPointerCancel={isPreview || focusKey ? undefined : ownerPreviewDrawing ? onPreviewDrawPointerCancel : undefined}
+      onPointerLeave={isPreview || focusKey ? undefined : ownerPreviewDrawing ? onPreviewDrawPointerUp : (onPointerLeave || onPointerUp)}
       onDragEnter={isPreview || focusKey ? undefined : onDragEnter}
       onDragOver={isPreview || focusKey ? undefined : onDragOver}
       onDragLeave={isPreview || focusKey ? undefined : onDragLeave}
@@ -454,7 +500,7 @@ export default function BoardCanvas({
         inert={focusKey ? true : undefined}
         style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
       >
-      {visibleItems.map(item => {
+      {renderedItems.map(item => {
           // Actively dragged items render in the elevated drag layer below
           if (!isPreview && draggedIds?.has(item.id)) return null;
 
@@ -501,7 +547,7 @@ export default function BoardCanvas({
           inert={focusKey ? true : undefined}
           style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
         >
-          {visibleItems.filter(item => draggedIds.has(item.id)).map(renderItem)}
+          {renderedItems.filter(item => draggedIds.has(item.id)).map(renderItem)}
         </div>
       )}
 
@@ -516,6 +562,16 @@ export default function BoardCanvas({
         inert={focusKey ? true : undefined}
         style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
       >
+        {previewDrawingVisible && previewDrawingStrokes.length > 0 && (
+          <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
+            {previewDrawingStrokes.map(stroke => <DrawingStroke key={stroke.id} stroke={stroke} color={stroke.color || '#334155'} />)}
+          </svg>
+        )}
+        {!isPreview && Object.values(liveDrawings).flatMap(draft => (draft.paths || []).map(path => (
+          <svg key={`live-drawing-${draft.connectionId}-${draft.sessionId}-${path.id}`} className="absolute top-0 left-0 overflow-visible pointer-events-none z-40">
+            <DrawingStroke stroke={path} color={adapt(path.color || '#334155')} />
+          </svg>
+        )))}
         {/* Marquee Selection Box */}
         {!isPreview && selectionBox && (
           <div

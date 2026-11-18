@@ -3,6 +3,12 @@
 @source "../../index.html";
 @source "../../src/**/*.{js,jsx,ts,tsx}";
 
+[data-comment-drop-ready="true"],
+[data-image-replacement-ready="true"] {
+  outline: 2px solid #8dacf5;
+  outline-offset: 3px;
+}
+
 @font-face {
   font-family: Inter;
   font-style: normal;
@@ -347,6 +353,8 @@
   --mila-card-border: #e0e0e0;
   --mila-card-text: #333;
   --mila-card-placeholder: #aaa;
+  --mila-file-placeholder-bg: #f3f3f4;
+  --mila-file-placeholder-icon: #bbbec3;
 
   /* --- Columns --- */
   --mila-column-bg: #f8f8f8;
@@ -404,6 +412,7 @@
   --mila-edge: #cfd4da;             /* input / tile borders */
   --mila-edge-hover: #aeb6bf;
   --mila-edge-focus: #9aa3ad;
+  --mila-line-default: #323b4a;
   --mila-outline-strong: #2d343b;   /* selected-state borders */
   --mila-input-bg: #ffffff;
   --mila-kbd-bg: #ffffff;
@@ -741,6 +750,8 @@
   --mila-card-border: #464646;
   --mila-card-text: #d4d4d4;
   --mila-card-placeholder: #858585;
+  --mila-file-placeholder-bg: #282828;
+  --mila-file-placeholder-icon: #bbbec3;
 
   /* --- Columns --- */
   --mila-column-bg: #383838;
@@ -795,6 +806,7 @@
   --mila-edge: #6c6c6c;
   --mila-edge-hover: #777777;
   --mila-edge-focus: #9a9a9a;
+  --mila-line-default: #e2e2e2;
   --mila-outline-strong: #e2e2e2;
   --mila-input-bg: #3f3f3f;
   --mila-kbd-bg: #464646;
@@ -911,6 +923,15 @@ body {
   padding: 24px calc(24px - var(--mila-note-margin-correct)) 14px 24px;
   line-height: 20px;
   white-space: break-spaces;
+}
+
+.mila-note-label-chips .mila-link-label-chip {
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-xs, 2px);
+  font-size: 14px;
+  line-height: 20px;
 }
 
 :root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) {
@@ -1772,3 +1793,44 @@ body {
 :root[data-interface-size='medium'] .mila-board-node-column-count {
   min-height: calc(11px / var(--mila-interface-scale));
 }
+.mila-image-caption {
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--mila-card-text, var(--mila-text-primary));
+  background: var(--mila-card-bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mila-file-drop-outline { position: absolute; inset: -2px; z-index: 10; border: 2px solid var(--mila-outline-strong); pointer-events: none; }
+.mila-image-caption .note-rich-editor,
+.mila-image-caption .note-rich-content {
+  box-sizing: border-box;
+  min-height: 20px;
+  padding: calc(3px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(21px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(18px * var(--mila-ui-scale) / var(--mila-interface-scale, 1));
+  font-size: 12px;
+  line-height: 20px;
+}
+.mila-image-caption p { min-height: 20px; margin: 0 0 8px; line-height: inherit; }
+.mila-image-caption p:last-child { margin-bottom: 0; }
+.mila-image-viewer-caption { max-width: 100%; max-height: 50%; overflow-y: auto; padding: 14px 24px; background: var(--mila-card-bg); color: var(--mila-card-text); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
+.mila-image-viewer-caption p { margin: 0 0 8px; }
+.mila-image-viewer-caption p:last-child { margin-bottom: 0; }
+.mila-image-modal { position: fixed; inset: 0; min-width: 0; color: #fff; }
+.mila-image-modal-content { position: absolute; inset: 0; min-height: 0; padding: 48px 60px; }
+.mila-image-modal-toolbar { position: absolute; z-index: 1; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; height: 40px; align-items: center; gap: 8px; padding: 0 10px; border-radius: 6px; background: #252525; color: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+@media (max-width: 600px) { .mila-image-modal-content { padding-right: 20px; padding-left: 20px; } }
+.mila-image-caption [data-placeholder]::before { color: var(--mila-text-secondary); }
+:root[data-interface-size='small'] .mila-image-caption .note-rich-editor,
+:root[data-interface-size='small'] .mila-image-caption .note-rich-content {
+  padding: calc(2px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(18px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(16px * var(--mila-ui-scale) / var(--mila-interface-scale, 1));
+}
+:root[data-interface-size='large'] .mila-image-caption .note-rich-editor,
+:root[data-interface-size='large'] .mila-image-caption .note-rich-content {
+  padding: calc(3px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(24px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(20px * var(--mila-ui-scale) / var(--mila-interface-scale, 1));
+}
+
+.mila-line-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); max-width: 150px; width: max-content; padding: 2px 5px; border-radius: 3px; font-size: 11px; font-weight: 600; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; cursor: move; }
+.mila-line-label textarea { display: block; width: 130px; min-height: 18px; padding: 0 2px; resize: vertical; outline: none; background: var(--mila-card-bg); color: var(--mila-card-text); text-align: center; cursor: text; }
+
+/* A paused line endpoint can be attached at a specific point on the card. */
+.mila-line-attachment-ready { outline: 2px solid #969da3; outline-offset: 1px; }

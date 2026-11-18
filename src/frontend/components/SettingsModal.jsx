@@ -35,7 +35,7 @@ const DEFAULT_PREFERENCES = {
   preventOverlap: DEFAULT_SETTINGS.user.preventOverlap,
   dragEffects3d: DEFAULT_SETTINGS.user.dragEffects3d,
   templateSuggestions: DEFAULT_SETTINGS.user.templateSuggestions,
-  syncDuplicateNotes: true,
+  syncDuplicateNotes: DEFAULT_SETTINGS.user.syncDuplicateNotes,
   convertLongNotes: true,
   titleTodoLists: DEFAULT_SETTINGS.user.titleTodoLists,
   deleteCompletedTasks: DEFAULT_SETTINGS.user.deleteCompletedTasks,
@@ -74,6 +74,56 @@ const getInitials = (name) => (
     .slice(0, 2)
     .toUpperCase() || '?'
 );
+
+const readProviderLinkCallback = (provider, errorParameter, resultParameter) => {
+  if (typeof window === 'undefined') return { linked: false, reauth: false, status: '', error: '' };
+  const params = new URLSearchParams(window.location.search);
+  const result = params.get(resultParameter);
+  if (result === 'linked') return { linked: true, reauth: false, status: `${provider} account connected.`, error: '' };
+  if (result === 'link_conflict') return { linked: false, reauth: false, status: '', error: `This ${provider} account is already linked to another Milaboard account.` };
+  if (result === 'reauth_required') return { linked: false, reauth: true, status: '', error: 'Your password check expired. Enter your current password and try again.' };
+  if (params.has(resultParameter)) return { linked: false, reauth: false, status: '', error: `${provider} account linking could not be completed. Please try again.` };
+  if (params.has(errorParameter)) {
+    const code = params.get(errorParameter);
+    if (code === 'account_exists') return { linked: false, reauth: false, status: '', error: `${provider === 'Apple' ? 'An' : 'A'} ${provider} account with this email is already in use. Sign in to that account before linking it here.` };
+    if (code === 'link_conflict') return { linked: false, reauth: false, status: '', error: `This ${provider} account is already linked to another Milaboard account.` };
+    return { linked: false, reauth: false, status: '', error: `${provider} account linking could not be completed. Please try again.` };
+  }
+  return { linked: false, reauth: false, status: '', error: '' };
+};
+
+const getProviderAuthorizationUrl = (value, hostname, provider, allowDefaultPort = false) => {
+  if (typeof value !== 'string') throw new Error(`The ${provider} sign-in address is invalid.`);
+  const url = new URL(value);
+  const authority = value.match(/^https:\/\/([^/?#]+)/i)?.[1].toLowerCase();
+  const allowedAuthorities = allowDefaultPort ? [hostname, `${hostname}:443`] : [hostname];
+  if (url.protocol !== 'https:' || url.hostname !== hostname || url.port
+    || url.username || url.password || !allowedAuthorities.includes(authority)) {
+    throw new Error(`The ${provider} sign-in address is invalid.`);
+  }
+  return url.href;
+};
+
+const startProviderLink = async ({ event, password, setPassword, setError, setStatus, setPending, endpoint, hostname, provider, allowDefaultPort = false }) => {
+  event.preventDefault();
+  setError('');
+  setStatus('');
+  if (!password) {
+    setError('Enter your current password.');
+    return;
+  }
+  setPending(true);
+  try {
+    const result = await api.post(endpoint, { currentPassword: password, returnTo: '/account/settings' });
+    const authorizationUrl = getProviderAuthorizationUrl(result?.authorizationUrl, hostname, provider, allowDefaultPort);
+    setPassword('');
+    window.location.assign(authorizationUrl);
+  } catch (error) {
+    setPassword('');
+    setError(error.message || `Could not start ${provider} account linking.`);
+    setPending(false);
+  }
+};
 
 const splitName = (name) => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -178,14 +228,14 @@ const LocalizationSelect = ({ label, value, onChange, options, icon = null, disa
   );
 };
 
-const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeNotification }) => (
+const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeNotification, desktopAvailable = false, onDesktopChange = undefined }) => (
   <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', minHeight: uiPx(30) }}>
-    <div className="text-[calc(15px*var(--mila-ui-scale))] text-label">{label}<span className="ml-2 text-xs">Not available</span></div>
+    <div className="text-[calc(15px*var(--mila-ui-scale))] text-label">{label}{!desktopAvailable && <span className="ml-2 text-xs">Not available</span>}</div>
     <div className="flex justify-center">
       <Toggle
-        disabled
+        disabled={!desktopAvailable}
         checked={Boolean(notifications[desktopKey])}
-        onChange={(value) => onChangeNotification(desktopKey, value)}
+        onChange={value => desktopAvailable ? onDesktopChange?.(value) : onChangeNotification(desktopKey, value)}
         variant="desktop"
       />
     </div>
@@ -206,6 +256,26 @@ const SettingsRow = ({ label, children }) => (
     <div>{children}</div>
   </div>
 );
+
+const AccountProviderLink = ({ provider, configured, linked, loaded, showForm, password, error, status, pending, onToggle, onPasswordChange, onSubmit }) => {
+  if (!configured) return null;
+  const passwordInputId = `account-link-${provider.toLowerCase()}-password`;
+  return <>
+    {status && <div role="status" className="mb-[calc(22px*var(--mila-ui-scale))] rounded-[calc(4px*var(--mila-ui-scale))] bg-success/15 px-4 py-3 text-[calc(13px*var(--mila-ui-scale))] font-bold text-success">{status}</div>}
+    <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(82)} minmax(0, 1fr) ${uiPx(58)}` }}>
+      <div className="font-bold text-label">{provider}:</div>
+      <div className="text-heading">{!loaded ? 'Loading…' : linked ? 'Connected' : 'Not connected'}</div>
+      {loaded && !linked && <button type="button" className={accentLink} onClick={onToggle} disabled={pending}>{showForm ? 'Cancel' : 'Link'}</button>}
+    </div>
+    {showForm && !linked && <form onSubmit={onSubmit} className="mt-3 max-w-[calc(360px*var(--mila-ui-scale))]">
+      <label htmlFor={passwordInputId} className="mb-1.5 block text-[calc(13px*var(--mila-ui-scale))] text-label">Enter your current password to link {provider}.</label>
+      <input id={passwordInputId} type="password" autoComplete="current-password" value={password} onChange={event => onPasswordChange(event.target.value)} disabled={pending} className="h-[calc(35px*var(--mila-ui-scale))] w-full rounded-[calc(3px*var(--mila-ui-scale))] border border-edge bg-input px-[calc(10px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] text-heading outline-none focus:border-edge-focus" />
+      {error && <div role="alert" className="mt-2 text-[calc(13px*var(--mila-ui-scale))] text-danger">{error}</div>}
+      <button type="submit" disabled={pending} className="mt-3 h-[calc(35px*var(--mila-ui-scale))] rounded-[calc(4px*var(--mila-ui-scale))] bg-accent px-4 text-[calc(13px*var(--mila-ui-scale))] font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60">{pending ? 'Connecting…' : `Continue with ${provider}`}</button>
+    </form>}
+    {error && !showForm && <div role="alert" className="mt-3 text-[calc(13px*var(--mila-ui-scale))] text-danger">{error}</div>}
+  </>;
+};
 
 const SectionDivider = () => <div className="h-px bg-divider" style={{ margin: `${uiPx(34)} 0 ${uiPx(28)}` }} />;
 
@@ -370,6 +440,8 @@ export default function SettingsModal({
   const [clearConfirmBoardId, setClearConfirmBoardId] = useState(null);
   const savedName = accountName || userSettings?.name || 'Milaboard User';
   const savedNameParts = splitName(savedName);
+  const [googleCallback] = useState(() => readProviderLinkCallback('Google', 'googleError', 'googleLinkResult'));
+  const [appleCallback] = useState(() => readProviderLinkCallback('Apple', 'appleError', 'appleLinkResult'));
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(savedNameParts);
   const [emailFlowStep, setEmailFlowStep] = useState('account');
@@ -381,11 +453,32 @@ export default function SettingsModal({
   const [passwordResetError, setPasswordResetError] = useState('');
   const [passwordResetSuccess, setPasswordResetSuccess] = useState('');
   const [isResettingPassword, setIsResettingPassword] = useState(false);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
+  const [googleLinked, setGoogleLinked] = useState(googleCallback.linked);
+  const [googleAccountLoaded, setGoogleAccountLoaded] = useState(false);
+  const [showGoogleLink, setShowGoogleLink] = useState(googleCallback.reauth);
+  const [googleLinkPassword, setGoogleLinkPassword] = useState('');
+  const [googleLinkError, setGoogleLinkError] = useState(googleCallback.error);
+  const [googleLinkStatus, setGoogleLinkStatus] = useState(googleCallback.status);
+  const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
+  const [appleConfigured, setAppleConfigured] = useState(false);
+  const [appleLinked, setAppleLinked] = useState(appleCallback.linked);
+  const [appleAccountLoaded, setAppleAccountLoaded] = useState(false);
+  const [showAppleLink, setShowAppleLink] = useState(appleCallback.reauth);
+  const [appleLinkPassword, setAppleLinkPassword] = useState('');
+  const [appleLinkError, setAppleLinkError] = useState(appleCallback.error);
+  const [appleLinkStatus, setAppleLinkStatus] = useState(appleCallback.status);
+  const [isLinkingApple, setIsLinkingApple] = useState(false);
   const [deleteEmail, setDeleteEmail] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [importError, setImportError] = useState('');
+  const [desktopReminderStatus, setDesktopReminderStatus] = useState('');
+  const [desktopMentionStatus, setDesktopMentionStatus] = useState('');
+  const [desktopReminderPermission, setDesktopReminderPermission] = useState(() => (
+    typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unsupported'
+  ));
   const fileInputRef = useRef(null);
   const activeBoardIdRef = useRef(boardId);
   const activeReadOnlyRef = useRef(isReadOnly);
@@ -400,6 +493,54 @@ export default function SettingsModal({
     activeImportRef.current = null;
     if (fileInputRef.current) fileInputRef.current.value = '';
   }, [boardId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    api.get('/api/config').then(config => {
+      if (active) {
+        setGoogleConfigured(config?.googleLoginEnabled === true);
+        setAppleConfigured(config?.appleLoginEnabled === true);
+      }
+    }).catch(() => {
+      if (active) setGoogleConfigured(false);
+    });
+    api.get('/api/account/google').then(result => {
+      if (active) {
+        setGoogleLinked(result?.googleLinked === true);
+        setGoogleAccountLoaded(true);
+      }
+    }).catch(() => {
+      if (active) {
+        setGoogleLinked(false);
+        setGoogleAccountLoaded(true);
+      }
+    });
+    api.get('/api/account/apple').then(result => {
+      if (active) {
+        setAppleLinked(result?.appleLinked === true);
+        setAppleAccountLoaded(true);
+      }
+    }).catch(() => {
+      if (active) {
+        setAppleLinked(false);
+        setAppleAccountLoaded(true);
+      }
+    });
+    return () => { active = false; };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const current = new URL(window.location.href);
+    if (!current.searchParams.has('googleError') && !current.searchParams.has('googleLinkResult')
+      && !current.searchParams.has('appleError') && !current.searchParams.has('appleLinkResult')) return;
+    current.searchParams.delete('googleError');
+    current.searchParams.delete('googleLinkResult');
+    current.searchParams.delete('appleError');
+    current.searchParams.delete('appleLinkResult');
+    window.history.replaceState(window.history.state, '', `${current.pathname}${current.search}${current.hash}`);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -429,6 +570,66 @@ export default function SettingsModal({
       ...current,
       notifications: { ...withDefaults(DEFAULT_NOTIFICATIONS, current.notifications), [key]: value }
     }));
+  };
+
+  const updateReminderDesktop = async enabled => {
+    if (!enabled) {
+      updateNotification('reminderDesktop', false);
+      setDesktopReminderStatus('Task desktop reminders are off.');
+      return;
+    }
+    if (typeof window === 'undefined' || !window.isSecureContext || !('Notification' in window)) {
+      setDesktopReminderPermission('unsupported');
+      setDesktopReminderStatus('Desktop notifications are not supported in this browser or connection.');
+      return;
+    }
+    let permission = window.Notification.permission;
+    try {
+      if (permission === 'default') permission = await window.Notification.requestPermission();
+    } catch {
+      setDesktopReminderStatus('The browser could not request notification permission.');
+      return;
+    }
+    setDesktopReminderPermission(permission);
+    if (permission === 'granted') {
+      updateNotification('reminderDesktop', true);
+      setDesktopReminderStatus('Task desktop reminders are on while Milaboard is open.');
+    } else {
+      updateNotification('reminderDesktop', false);
+      setDesktopReminderStatus(permission === 'denied'
+        ? 'Notifications are blocked in your browser settings.'
+        : 'Permission was not granted.');
+    }
+  };
+
+  const updateMentionDesktop = async enabled => {
+    if (!enabled) {
+      updateNotification('mentionDesktop', false);
+      setDesktopMentionStatus('Desktop mention alerts are off.');
+      return;
+    }
+    if (typeof window === 'undefined' || !window.isSecureContext || !('Notification' in window)) {
+      setDesktopReminderPermission('unsupported');
+      setDesktopMentionStatus('Desktop notifications are not supported in this browser or connection.');
+      return;
+    }
+    let permission = window.Notification.permission;
+    try {
+      if (permission === 'default') permission = await window.Notification.requestPermission();
+    } catch {
+      setDesktopMentionStatus('The browser could not request notification permission.');
+      return;
+    }
+    setDesktopReminderPermission(permission);
+    if (permission === 'granted') {
+      updateNotification('mentionDesktop', true);
+      setDesktopMentionStatus('Desktop mention alerts are on while Milaboard is open.');
+    } else {
+      updateNotification('mentionDesktop', false);
+      setDesktopMentionStatus(permission === 'denied'
+        ? 'Notifications are blocked in your browser settings.'
+        : 'Permission was not granted.');
+    }
   };
 
   const updateLocalization = (key, value) => {
@@ -594,6 +795,31 @@ export default function SettingsModal({
       setIsResettingPassword(false);
     }
   };
+
+  const startGoogleLink = event => startProviderLink({
+    event,
+    password: googleLinkPassword,
+    setPassword: setGoogleLinkPassword,
+    setError: setGoogleLinkError,
+    setStatus: setGoogleLinkStatus,
+    setPending: setIsLinkingGoogle,
+    endpoint: '/api/account/google/link/start',
+    hostname: 'accounts.google.com',
+    provider: 'Google',
+    allowDefaultPort: true
+  });
+
+  const startAppleLink = event => startProviderLink({
+    event,
+    password: appleLinkPassword,
+    setPassword: setAppleLinkPassword,
+    setError: setAppleLinkError,
+    setStatus: setAppleLinkStatus,
+    setPending: setIsLinkingApple,
+    endpoint: '/api/account/apple/link/start',
+    hostname: 'appleid.apple.com',
+    provider: 'Apple'
+  });
 
   // ── Board backup / restore ────────────────────────────────────────────────
   const handleExportJSON = () => { void onExportJSON?.(); };
@@ -850,6 +1076,34 @@ export default function SettingsModal({
           <div className="tracking-[3px] text-heading">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
           <button type="button" className={accentLink} onClick={openPasswordReset}>Reset</button>
         </div>
+        <AccountProviderLink
+          provider="Google"
+          configured={googleConfigured}
+          linked={googleLinked}
+          loaded={googleAccountLoaded}
+          showForm={showGoogleLink}
+          password={googleLinkPassword}
+          error={googleLinkError}
+          status={googleLinkStatus}
+          pending={isLinkingGoogle}
+          onToggle={() => { setShowGoogleLink(value => !value); setGoogleLinkError(''); setGoogleLinkPassword(''); }}
+          onPasswordChange={value => { setGoogleLinkPassword(value); setGoogleLinkError(''); }}
+          onSubmit={startGoogleLink}
+        />
+        <AccountProviderLink
+          provider="Apple"
+          configured={appleConfigured}
+          linked={appleLinked}
+          loaded={appleAccountLoaded}
+          showForm={showAppleLink}
+          password={appleLinkPassword}
+          error={appleLinkError}
+          status={appleLinkStatus}
+          pending={isLinkingApple}
+          onToggle={() => { setShowAppleLink(value => !value); setAppleLinkError(''); setAppleLinkPassword(''); }}
+          onPasswordChange={value => { setAppleLinkPassword(value); setAppleLinkError(''); }}
+          onSubmit={startAppleLink}
+        />
       </div>
 
       <div className="h-px bg-divider" style={{ margin: `${uiPx(42)} 0` }} />
@@ -943,7 +1197,7 @@ export default function SettingsModal({
 
       <div style={{ display: 'grid', gap: 0 }}>
         <NotificationRow label="Invites you to a new board" desktopKey="inviteDesktop" emailKey="inviteEmail" notifications={notifications} onChangeNotification={updateNotification} />
-        <NotificationRow label="Mentions you by name" desktopKey="mentionDesktop" emailKey="mentionEmail" notifications={notifications} onChangeNotification={updateNotification} />
+        <NotificationRow label="Mentions you by name" desktopKey="mentionDesktop" emailKey="mentionEmail" notifications={notifications} onChangeNotification={updateNotification} desktopAvailable onDesktopChange={updateMentionDesktop} />
         <NotificationRow label="Assigns a task to you" desktopKey="taskDesktop" emailKey="taskEmail" notifications={notifications} onChangeNotification={updateNotification} />
         <NotificationRow label="Adds a comment to a board you share" desktopKey="commentDesktop" emailKey="commentEmail" notifications={notifications} onChangeNotification={updateNotification} />
       </div>
@@ -957,20 +1211,22 @@ export default function SettingsModal({
       </div>
 
       <div style={{ display: 'grid', gap: 0 }}>
-        <NotificationRow label="Reminders for tasks" desktopKey="reminderDesktop" emailKey="reminderEmail" notifications={notifications} onChangeNotification={updateNotification} />
+        <NotificationRow label="Reminders for tasks" desktopKey="reminderDesktop" emailKey="reminderEmail" notifications={notifications} onChangeNotification={updateNotification} desktopAvailable onDesktopChange={updateReminderDesktop} />
         <NotificationRow label="A daily summary of changes in boards you share" desktopKey="summaryDesktop" emailKey="summaryEmail" notifications={notifications} onChangeNotification={updateNotification} />
         <NotificationRow label="Feature announcements, tips & product news" desktopKey="productDesktop" emailKey="productEmail" notifications={notifications} onChangeNotification={updateNotification} />
       </div>
 
-      <div className="mt-[calc(31px*var(--mila-ui-scale))] flex items-center rounded-[calc(7px*var(--mila-ui-scale))] bg-raised" style={{ height: uiPx(91), padding: `0 ${uiPx(28)}` }}>
-        <div className="mr-[calc(24px*var(--mila-ui-scale))] flex h-[calc(46px*var(--mila-ui-scale))] w-[calc(46px*var(--mila-ui-scale))] items-center justify-center text-[calc(42px*var(--mila-ui-scale))] opacity-90">🔕</div>
-        <div>
-          <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">Desktop notifications are disabled</div>
-          <button type="button" disabled aria-disabled="true" title="Not available" className="mt-[calc(8px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] font-bold text-muted disabled:cursor-not-allowed">
-            Enable desktop notifications <span className="ml-1 text-xs font-normal">Not available</span>
-          </button>
-        </div>
-      </div>
+      <p className="mt-[calc(18px*var(--mila-ui-scale))] text-[calc(12px*var(--mila-ui-scale))] text-body" role="status" aria-live="polite">
+        {desktopMentionStatus || desktopReminderStatus || (notifications.mentionDesktop && desktopReminderPermission === 'granted'
+          ? 'Desktop mention alerts are on while Milaboard is open.'
+          : notifications.reminderDesktop && desktopReminderPermission === 'granted'
+            ? 'Task desktop reminders are on while Milaboard is open.'
+            : (notifications.mentionDesktop || notifications.reminderDesktop) && desktopReminderPermission === 'denied'
+              ? 'Desktop alerts are enabled here, but browser permission is blocked.'
+              : desktopReminderPermission === 'unsupported'
+                ? 'This browser or connection does not support desktop notifications.'
+                : 'Desktop task reminders and mention alerts work while Milaboard is open.')}
+      </p>
     </div>
   );
 
@@ -1089,7 +1345,7 @@ export default function SettingsModal({
         />
         <PreferenceRow
           title="Show template suggestions"
-          description="Show template suggestions on an empty board"
+          description="Recommended templates will be shown every time you create a board"
           checked={preferences.templateSuggestions}
           onChange={(value) => updateUserSetting('templateSuggestions', value)}
         />
@@ -1100,7 +1356,6 @@ export default function SettingsModal({
             <PreferenceRow
               description='When a note is duplicated, ask "Keep this copy in sync?"'
               checked={preferences.syncDuplicateNotes}
-              disabled
               onChange={(value) => updateUserSetting('syncDuplicateNotes', value)}
               compact
             />

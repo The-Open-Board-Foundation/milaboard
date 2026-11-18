@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import {
   Bell, CircleHelp, Smartphone, RefreshCw, RotateCcw, RotateCw, Search, Settings
 } from 'lucide-react';
@@ -40,6 +40,25 @@ export default function TopBar({
   const breadcrumbTrail = firstCrumb && (firstCrumb.id === 'home' || (homeBoardId && firstCrumb.id === homeBoardId))
     ? breadcrumbs
     : [{ id: 'home', title: 'Home', icon: 'home' }, ...(breadcrumbs || [])];
+  const breadcrumbsRef = useRef(null);
+  const breadcrumbPathKey = JSON.stringify(breadcrumbTrail.map(crumb => [crumb.id, crumb.title]));
+  useLayoutEffect(() => {
+    const container = breadcrumbsRef.current;
+    if (container) container.scrollLeft = container.scrollWidth;
+  }, [breadcrumbPathKey]);
+  useLayoutEffect(() => {
+    const container = breadcrumbsRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') return undefined;
+    let previousWidth = container.getBoundingClientRect().width;
+    const observer = new ResizeObserver(([entry]) => {
+      const nextWidth = entry?.contentRect.width;
+      if (!Number.isFinite(nextWidth)) return;
+      if (nextWidth !== previousWidth) container.scrollLeft = container.scrollWidth;
+      previousWidth = nextWidth;
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
   useEditorRevision(activeEditor);
   const localCanUndo = activeEditor?.can?.().chain?.().undo?.().run?.() === true;
   const localCanRedo = activeEditor?.can?.().chain?.().redo?.().run?.() === true;
@@ -48,8 +67,13 @@ export default function TopBar({
   const undoAvailable = activeEditor ? localCanUndo : canUndo;
   const redoAvailable = activeEditor ? localCanRedo : canRedo;
   return (
-    <div className="relative z-30 flex h-[44px] w-full shrink-0 select-none items-center justify-between pl-[5px] pr-[14px]" style={{ backgroundColor: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}>
-      <div className="mila-topbar-breadcrumbs flex min-w-[40px] max-w-[45vw] flex-1 items-center overflow-hidden">
+    <div data-presentation-topbar className="relative z-30 flex h-[44px] w-full shrink-0 select-none items-center justify-between pl-[5px] pr-[14px]" style={{ backgroundColor: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}>
+      <div
+        ref={breadcrumbsRef}
+        role="navigation"
+        aria-label="Board breadcrumbs"
+        className="mila-topbar-breadcrumbs flex min-w-[40px] max-w-[45vw] flex-1 items-center overflow-x-auto overflow-y-hidden overscroll-x-contain focus-visible:outline focus-visible:outline-2 focus-visible:outline-current [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {breadcrumbTrail.map((crumb, index) => {
           const isHomeCrumb = crumb.id === 'home' || (homeBoardId && crumb.id === homeBoardId);
           const Icon = getBoardIcon(isHomeCrumb ? 'home' : crumb.icon);

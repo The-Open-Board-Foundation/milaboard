@@ -87,7 +87,7 @@ export default function EmojiPicker({ anchor, selectedIcon, onSelect, onClose, a
       const anchorBox = anchor?.getBoundingClientRect();
       if (!box || !anchorBox) return;
       const scale = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mila-ui-scale')) || 1;
-      const gap = (variant === 'compact' ? 4 : 15) * scale;
+      const gap = (variant === 'compact' ? 4 : variant === 'reaction' ? 34.125 : 15) * scale;
       const pad = 16;
       let left = variant === 'compact' ? anchorBox.left : anchorBox.right + gap;
       if (variant !== 'compact' && left + box.width > innerWidth - pad) left = anchorBox.left - gap - box.width;
@@ -146,7 +146,7 @@ export default function EmojiPicker({ anchor, selectedIcon, onSelect, onClose, a
   </div>;
 
   return createPortal(
-    <div ref={rootRef} className={`callout-emoji-picker callout-emoji-picker-${position.side || 'right'}${variant === 'compact' ? ' emoji-picker-compact' : ''}`} data-note-toolbar role="dialog" aria-label={ariaLabel}
+    <div ref={rootRef} className={`callout-emoji-picker callout-emoji-picker-${position.side || 'right'}${variant === 'compact' ? ' emoji-picker-compact' : ''}${variant === 'reaction' ? ' emoji-picker-reaction' : ''}`} data-note-toolbar role="dialog" aria-label={ariaLabel}
       style={/** @type {import('react').CSSProperties} */ ({ top: position.top, left: position.left, '--picker-arrow-top': `${position.arrowTop || 24}px`, visibility: position.ready ? 'visible' : 'hidden' })}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
       {variant === 'compact' ? <>

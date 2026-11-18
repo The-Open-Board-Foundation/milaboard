@@ -1,9 +1,10 @@
-import { BOARD_COLOR_OPTIONS, BOARD_ICON_OPTIONS, DEFAULT_BOARD_ICON, getBoardTitle } from '../../shared/domain/containerContent.js';
+import { BOARD_COLOR_VALUES, BOARD_ICON_OPTIONS, DEFAULT_BOARD_ICON, getBoardTitle } from '../../shared/domain/containerContent.js';
 import { getBoardAccess } from '../boards/access.service.js';
 import { db } from '../database/connection.js';
 import { getSearchSnippet, normalizeSearchQuery, normalizeSearchText } from '../../shared/domain/search.js';
 import { countBoardContents } from '../boards/content-counts.repository.js';
-import { collectLinkLabelReferences, isValidLabelId } from '../../shared/domain/linkLabels.js';
+import { collectItemLabelReferences, isValidLabelId } from '../../shared/domain/itemLabels.js';
+import { MAX_CLONE_SUBTREE_DEPTH } from '../../shared/domain/limits.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
@@ -12,7 +13,7 @@ const CURSOR_MAX_LENGTH = 2048;
 const BOARD_LINK_CURSOR_KIND = 'board-link-candidates';
 const ID_BATCH = 300;
 const BOARD_ICONS = new Set(BOARD_ICON_OPTIONS.map(option => option.value));
-const BOARD_COLORS = new Set(BOARD_COLOR_OPTIONS);
+const BOARD_COLORS = new Set(BOARD_COLOR_VALUES);
 const BOARD_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
 const badRequest = message => { throw Object.assign(new Error(message), { status: 400 }); };
@@ -96,6 +97,45 @@ function resolveSearchBoards(userId) {
   return result;
 }
 
+/** Count boards that the actor and each candidate can both access. */
+export function countSharedAccessibleBoards(userId, candidateUserIds) {
+  const ids = [...new Set(candidateUserIds)].filter(id => typeof id === 'string' && id.length > 0);
+  if (!ids.length) return new Map();
+  const boardIds = resolveSearchBoards(userId).filter(board => board.kind === 'board').map(board => board.id);
+  if (!boardIds.length) return new Map();
+
+  const result = new Map();
+  const query = db.query(`WITH RECURSIVE requested(board_id) AS (
+      SELECT DISTINCT value FROM json_each(?)
+    ), candidates(user_id) AS (
+      SELECT DISTINCT value FROM json_each(?) WHERE value != ?
+    ), lineage(board_id, ancestor_id, owner_id, depth) AS (
+      SELECT b.id, b.id, b.owner_user_id, 0
+      FROM requested r JOIN boards_v2 b ON b.id = r.board_id AND b.kind = 'board'
+      UNION ALL
+      SELECT l.board_id, parent.id, l.owner_id, l.depth + 1
+      FROM lineage l
+      JOIN boards_v2 current ON current.id = l.ancestor_id AND current.owner_user_id = l.owner_id
+      JOIN boards_v2 parent ON parent.id = current.parent_board_id AND parent.owner_user_id = l.owner_id
+      WHERE l.depth < ?
+    ), access(board_id, user_id) AS (
+      SELECT l.board_id, l.owner_id FROM lineage l WHERE l.ancestor_id = l.board_id
+      UNION
+      SELECT l.board_id, m.user_id FROM lineage l
+      JOIN board_members m ON m.board_id = l.ancestor_id AND m.revoked_at IS NULL
+      WHERE m.user_id IN (SELECT user_id FROM candidates UNION SELECT ?)
+    ), actor_boards(board_id) AS (
+      SELECT board_id FROM access WHERE user_id = ?
+    )
+    SELECT a.user_id AS userId, COUNT(DISTINCT a.board_id) AS sharedBoardCount
+    FROM access a JOIN actor_boards ab ON ab.board_id = a.board_id
+    JOIN candidates c ON c.user_id = a.user_id
+    GROUP BY a.user_id`).all(JSON.stringify(boardIds), JSON.stringify(ids), userId,
+    MAX_CLONE_SUBTREE_DEPTH, userId, userId);
+  for (const row of query) result.set(row.userId, row.sharedBoardCount);
+  return result;
+}
+
 const labelUsageForUser = (userId, labelId) => {
   if (!isValidLabelId(labelId)) badRequest('Label ID is invalid.');
   const label = db.query('SELECT id, creator_user_id FROM label_catalog WHERE id = ? AND deleted_at IS NULL').get(labelId);
@@ -115,7 +155,7 @@ const labelUsageForUser = (userId, labelId) => {
       if (data) byBoard.get(row.board_id).push({ id: row.id, type: row.type, data });
     }
     for (const [boardId, items] of byBoard) {
-      for (const ref of collectLinkLabelReferences(items)) {
+      for (const ref of collectItemLabelReferences(items)) {
         if (ref.labelId !== labelId) continue;
         counts.add(`${boardId}\0${ref.itemId}`);
       }
@@ -132,6 +172,7 @@ export const getLabelUsage = (userId, labelId) => labelUsageTransaction.immediat
 function metadataForBoard(board, userId, counts) {
   let icon = board.kind === 'home' ? 'home' : DEFAULT_BOARD_ICON;
   let color = null;
+  let secondaryColor = null;
   if (board.kind === 'board' && board.parent_board_id) {
     const parent = db.query('SELECT id FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(board.parent_board_id, board.owner_user_id);
     const parentAccess = parent && getBoardAccess(userId, parent.id);
@@ -148,11 +189,14 @@ function metadataForBoard(board, userId, counts) {
       }
       if (data) {
         icon = BOARD_ICONS.has(data.icon) ? data.icon : icon;
-        color = BOARD_COLORS.has(data.color) ? data.color : null;
+        color = BOARD_COLORS.has(data.color) || (typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color))
+          ? data.color : null;
+        secondaryColor = typeof data.secondaryColor === 'string' && /^#[0-9a-f]{6}$/i.test(data.secondaryColor)
+          ? data.secondaryColor : null;
       }
     }
   }
-  return { icon, color, ...counts };
+  return { icon, color, secondaryColor, ...counts };
 }
 
 const boardLinkMetadataTransaction = db.transaction((userId, ids) => {
@@ -165,8 +209,8 @@ const boardLinkMetadataTransaction = db.transaction((userId, ids) => {
   return { boards: uniqueIds.flatMap(boardId => {
     const board = available.get(boardId);
     if (!board) return [];
-    const { icon, color } = metadataForBoard(board, userId, {});
-    return [{ boardId, title: getBoardTitle(board.title), icon, color }];
+    const { icon, color, secondaryColor } = metadataForBoard(board, userId, {});
+    return [{ boardId, title: getBoardTitle(board.title), icon, color, secondaryColor }];
   }) };
 });
 
@@ -203,14 +247,14 @@ function searchPredicates(terms, boardIds, ftsQuery, labelId = null) {
     params.push(term);
   }
   if (labelId) {
-    parts.push(`((d.container_id IS NULL AND i.type = 'link' AND EXISTS (
+    parts.push(`((d.container_id IS NULL AND i.type IN ('link', 'note', 'document') AND EXISTS (
         SELECT 1 FROM json_each(CASE WHEN json_valid(i.data) THEN i.data ELSE '{}' END, '$.labels') label
         WHERE label.value = ?
       )) OR (d.container_id IS NOT NULL AND i.type = 'column' AND EXISTS (
         SELECT 1 FROM json_each(CASE WHEN json_valid(i.data) THEN i.data ELSE '{"cards":[]}' END, '$.cards') card
-        WHERE json_extract(card.value, '$.id') = d.item_id
-          AND json_extract(card.value, '$.type') = 'link'
-          AND EXISTS (SELECT 1 FROM json_each(card.value, '$.data.labels') label WHERE label.value = ?)
+        WHERE json_extract(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.id') = d.item_id
+          AND json_extract(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.type') IN ('link', 'note', 'document')
+          AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.data.labels') label WHERE label.value = ?)
       )))`);
     params.push(labelId, labelId);
   }
@@ -228,7 +272,12 @@ function searchDocuments(terms, boardIds, aggregate = false, pageOptions = {}) {
     const source = ftsQuery ? 'search_fts JOIN search_documents d ON d.id = search_fts.rowid' : 'search_documents d';
     const rank = ftsQuery ? 'bm25(search_fts)' : '0';
     const live = `JOIN board_items_v2 i ON i.board_id = d.board_id AND i.id = COALESCE(d.container_id, d.item_id)
-      WHERE ${predicate.sql}`;
+      WHERE ${predicate.sql}
+        AND ((d.container_id IS NULL AND i.type = d.type) OR (d.container_id IS NOT NULL AND i.type = 'column' AND EXISTS (
+          SELECT 1 FROM json_each(CASE WHEN json_valid(i.data) THEN i.data ELSE '{"cards":[]}' END, '$.cards') card
+          WHERE json_extract(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.id') = d.item_id
+            AND json_extract(CASE WHEN json_valid(card.value) THEN card.value ELSE '{}' END, '$.type') = d.type
+        )))`;
     const hits = `hits AS MATERIALIZED (
       SELECT d.id, d.board_id, d.item_id, ${rank} AS rank
       FROM ${source} ${live}
@@ -308,6 +357,7 @@ function buildBoardResult(board, docs, terms, userId, summary, normalizedQuery, 
     boardId: board.id,
     namespace: board.access.role === 'owner' ? 'owner' : 'shared',
     title: getBoardTitle(board.title),
+    pathLabel: getSearchBoardPathLabel(userId, board),
     ...metadata,
     lastViewedAt: isoTime(board.lastViewedAt),
     updatedAt: isoDatabaseTime(board.updated_at),
@@ -320,6 +370,31 @@ function buildBoardResult(board, docs, terms, userId, summary, normalizedQuery, 
     bestRank: summary.bestRank,
     lastViewedAtMs: board.lastViewedAt
   };
+}
+
+function getSearchBoardPathLabel(userId, board) {
+  const parts = [];
+  const visited = new Set();
+  let current = board;
+  let truncated = false;
+  for (let depth = 0; current && depth < MAX_CLONE_SUBTREE_DEPTH; depth += 1) {
+    if (visited.has(current.id)) break;
+    visited.add(current.id);
+    parts.unshift(getBoardTitle(current.title));
+    if (!current.parent_board_id) break;
+    const parent = db.query(`SELECT id, owner_user_id, parent_board_id, kind, title, trashed_at
+      FROM boards_v2 WHERE id = ?`).get(current.parent_board_id);
+    if (!parent || parent.owner_user_id !== current.owner_user_id || parent.trashed_at
+        || !['board', 'home'].includes(parent.kind)) break;
+    const access = getBoardAccess(userId, parent.id);
+    if (!access || access.trashed) break;
+    if (depth + 1 === MAX_CLONE_SUBTREE_DEPTH) {
+      truncated = true;
+      break;
+    }
+    current = parent;
+  }
+  return `${truncated ? '… / ' : ''}${parts.join(' / ')}`;
 }
 
 const searchWorkspaceTransaction = db.transaction((userId, input = {}) => {
@@ -488,12 +563,13 @@ const searchBoardLinkCandidatesTransaction = db.transaction((userId, input = {})
   const last = page.at(-1);
   return {
     boards: page.map(({ board }) => {
-      const { icon, color } = metadataForBoard(board, userId);
+      const { icon, color, secondaryColor } = metadataForBoard(board, userId);
       return {
         boardId: board.id,
         title: getBoardTitle(board.title),
         icon,
         color,
+        secondaryColor,
         namespace: board.access.role === 'owner' ? 'owner' : 'shared'
       };
     }),

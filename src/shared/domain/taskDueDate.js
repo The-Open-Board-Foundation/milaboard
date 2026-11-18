@@ -2,6 +2,8 @@ import { parseCalendarDate as parseDate } from './calendarDate.js';
 
 const INSTANT_PATTERN = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
 const TIME_PATTERN = /^(\d{2}):(\d{2})$/;
+export const TASK_DUE_REMINDER_TYPES = Object.freeze(['none', '9am', '9am_-1_day', '0', '-10', '-60']);
+const REMINDER_TYPES = new Set(TASK_DUE_REMINDER_TYPES);
 const FORMATTER_CACHE = new Map();
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -43,6 +45,31 @@ const zoneOffsetAt = (timestamp, timeZone) => {
 
 export const resolveTaskTimeZone = timeZone => timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
+const isValidInstant = value => {
+  if (typeof value !== 'string') return false;
+  const match = INSTANT_PATTERN.exec(value);
+  if (!match || !parseDate(value.slice(0, 10))) return false;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
+};
+
+export const isValidTaskDueReminder = reminder => {
+  if (!isObject(reminder)) return false;
+  const keys = Reflect.ownKeys(reminder);
+  if (keys.length !== 2 || keys.some(key => typeof key !== 'string' || !['type', 'at'].includes(key))
+    || !REMINDER_TYPES.has(reminder.type)) return false;
+  if (reminder.type === 'none') return reminder.at === null;
+  return isValidInstant(reminder.at);
+};
+
+/** Return the reminder types supported by this due date shape. */
+export const getTaskDueReminderTypes = due => {
+  if (!isValidTaskDue(due)) return [];
+  return Object.hasOwn(due, 'at')
+    ? ['none', '0', '-10', '-60', '9am', '9am_-1_day']
+    : ['none', '9am', '9am_-1_day'];
+};
+
 const localInstant = (date, hour, minute, timeZone) => {
   let naive;
   try { naive = utcCalendarTime(date, hour, minute); } catch { return null; }
@@ -64,16 +91,58 @@ const localInstant = (date, hour, minute, timeZone) => {
   return candidates.length ? Math.min(...candidates) : null;
 };
 
+const shiftCalendarDate = (date, amount) => {
+  const timestamp = utcCalendarTime(date);
+  const shifted = new Date(timestamp);
+  shifted.setUTCDate(shifted.getUTCDate() + amount);
+  const result = { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1, day: shifted.getUTCDate() };
+  return parseDate(dateString(result)) ? result : null;
+};
+
+/** Compute a reminder instant from a due date in the user's local timezone. */
+export const getTaskDueReminderTimestamp = (due, reminderType, timeZone) => {
+  if (!isValidTaskDue(due) || !REMINDER_TYPES.has(reminderType)) return null;
+  if (reminderType === 'none') return null;
+
+  const isTimed = Object.hasOwn(due, 'at');
+  if (!isTimed && ['0', '-10', '-60'].includes(reminderType)) return null;
+
+  let timestamp;
+  if (reminderType === '0') timestamp = Date.parse(due.at);
+  else if (reminderType === '-10') timestamp = Date.parse(due.at) - 10 * 60_000;
+  else if (reminderType === '-60') timestamp = Date.parse(due.at) - 60 * 60_000;
+  else {
+    const zone = resolveTaskTimeZone(timeZone);
+    let date;
+    try { date = isTimed ? partsFor(Date.parse(due.at), zone) : parseDate(due.date); }
+    catch { return null; }
+    if (!date) return null;
+    const reminderDate = reminderType === '9am_-1_day' ? shiftCalendarDate(date, -1) : date;
+    if (!reminderDate) return null;
+    timestamp = localInstant(reminderDate, 9, 0, zone);
+  }
+
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
+};
+
+/** Attach a validated reminder selection to a due date. */
+export const withTaskDueReminder = (due, reminderType, timeZone) => {
+  const availableTypes = getTaskDueReminderTypes(due);
+  if (!availableTypes.includes(reminderType)) return null;
+  const reminderAt = getTaskDueReminderTimestamp(due, reminderType, timeZone);
+  if (reminderType !== 'none' && !reminderAt) return null;
+  const result = { ...due, reminder: { type: reminderType, at: reminderAt } };
+  return isValidTaskDue(result) ? result : null;
+};
+
 export const isValidTaskDue = due => {
   if (!isObject(due)) return false;
   const keys = Reflect.ownKeys(due);
-  if (keys.length !== 1) return false;
-  if (keys[0] === 'date') return Boolean(parseDate(due.date));
-  if (keys[0] !== 'at' || typeof due.at !== 'string') return false;
-  const match = INSTANT_PATTERN.exec(due.at);
-  if (!match || !parseDate(due.at.slice(0, 10))) return false;
-  const timestamp = Date.parse(due.at);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === due.at;
+  if (keys.some(key => typeof key !== 'string' || !['date', 'at', 'reminder'].includes(key))
+    || Object.hasOwn(due, 'date') === Object.hasOwn(due, 'at')) return false;
+  if (Object.hasOwn(due, 'date') ? !parseDate(due.date) : !isValidInstant(due.at)) return false;
+  if (!Object.hasOwn(due, 'reminder')) return true;
+  return isValidTaskDueReminder(due.reminder);
 };
 
 export const createTaskDue = (dateValue, time = '', timeZone) => {

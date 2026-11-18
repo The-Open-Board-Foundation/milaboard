@@ -10,12 +10,23 @@ import { validateTableContent } from './tableContent.js';
 import { isValidColorSwatchData } from './colorSwatch.js';
 import { isValidLinkMedia } from './linkMedia.js';
 import { isValidLinkImageSize } from './linkImage.js';
-import { isValidLinkLabelIds } from './linkLabels.js';
+import { isLabelableItemType, isValidItemLabelIds } from './itemLabels.js';
+import { DEFAULT_ITEM_DIMENSIONS } from './itemGeometry.js';
+import { LINE_WEIGHTS, MAX_LINE_LABEL_LENGTH } from './lineStyle.js';
+import { isValidLineCurve } from './lineCurve.js';
+import { isValidLineAnchor } from './lineEndpoints.js';
+import { validateItemReactions } from './itemReactions.js';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const isValidSyncDuplicatePrompt = value => isObject(value)
+  && Object.keys(value).length === 3
+  && Object.keys(value).every(key => ['state', 'sourceBoardId', 'sourceItemId'].includes(key))
+  && ['pending', 'dismissed'].includes(value.state)
+  && typeof value.sourceBoardId === 'string' && ID_PATTERN.test(value.sourceBoardId)
+  && typeof value.sourceItemId === 'string' && ID_PATTERN.test(value.sourceItemId);
 export const MAX_FILE_CARD_TITLE_LENGTH = 255;
 const ATTACHMENT_ID_PATTERN = /^att_[0-9A-Za-z_-]{16,128}$/;
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isFinitePoint = point => isObject(point) && Number.isFinite(point.x) && Number.isFinite(point.y);
 const validOptionalString = (data, field) => data[field] === undefined || typeof data[field] === 'string';
 const validOptionalBoolean = (data, field) => data[field] === undefined || typeof data[field] === 'boolean';
@@ -44,6 +55,8 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
   if (!nested && (!Number.isFinite(item.x) || !Number.isFinite(item.y))) return `Item ${item.id || ''} has invalid coordinates.`;
 
   const data = item.data;
+  const reactionError = validateItemReactions(data.reactions);
+  if (reactionError) return `Item ${item.id || ''} has invalid reactions.`;
   for (const field of ['width', 'height', 'originalWidth', 'originalHeight']) {
     if (!validDimension(data, field)) return `Item ${item.id || ''} has invalid ${field}.`;
   }
@@ -52,13 +65,26 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     if (!validateArrowEndpoint(data, 'startId', 'startPoint') || !validateArrowEndpoint(data, 'endId', 'endPoint')) {
       return `Arrow ${item.id || ''} must have valid start and end points.`;
     }
+    for (const field of ['startAnchor', 'endAnchor']) {
+      if (data[field] !== undefined && (!data[field === 'startAnchor' ? 'startId' : 'endId'] || !isValidLineAnchor(data[field]))) return `Arrow ${item.id || ''} has an invalid ${field}.`;
+    }
     if (data.cpOffset !== undefined && (!isObject(data.cpOffset) || !Number.isFinite(data.cpOffset.x) || !Number.isFinite(data.cpOffset.y))) {
       return `Arrow ${item.id || ''} has an invalid curve offset.`;
     }
+    if (data.lineCurve !== undefined && !isValidLineCurve(data.lineCurve)) return `Arrow ${item.id || ''} has invalid curve data.`;
     if (!validOptionalBoolean(data, 'endArrow')) return `Arrow ${item.id || ''} has an invalid end arrow setting.`;
+    if (!validOptionalBoolean(data, 'startArrow') || !validOptionalBoolean(data, 'lineLabelEnabled')) return `Arrow ${item.id || ''} has an invalid line setting.`;
+    if (data.lineStyle !== undefined && !['solid', 'dashed'].includes(data.lineStyle)) return `Arrow ${item.id || ''} has an invalid line style.`;
+    if (data.lineWeight !== undefined && !LINE_WEIGHTS.includes(data.lineWeight)) return `Arrow ${item.id || ''} has an invalid line weight.`;
+    if (data.color != null && !isItemAccentColor(data.color)) return `Arrow ${item.id || ''} has an invalid color.`;
+    if (data.lineLabel !== undefined && (typeof data.lineLabel !== 'string' || data.lineLabel.length > MAX_LINE_LABEL_LENGTH)) return `Arrow ${item.id || ''} has an invalid label.`;
   }
   if (item.type !== ITEM_TYPES.COLUMN && data.cards !== undefined) return `Item ${item.id || ''} cannot contain column cards.`;
-  if (item.type !== ITEM_TYPES.LINK && data.labels !== undefined) return `Item ${item.id || ''} cannot contain Link labels.`;
+  if (!isLabelableItemType(item) && data.labels !== undefined) return `Item ${item.id || ''} cannot contain labels.`;
+  if (isLabelableItemType(item) && data.labels !== undefined && !isValidItemLabelIds(data.labels)) {
+    const labelType = item.type === ITEM_TYPES.LINK ? 'Link' : item.type === ITEM_TYPES.NOTE ? 'Note' : 'Document';
+    return `${labelType} ${item.id || ''} has invalid labels.`;
+  }
   if (!supportsAttachedComments(item.type) && data.attachedComments !== undefined) {
     return `Item ${item.id || ''} cannot contain attached comments.`;
   }
@@ -78,6 +104,9 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     if (data.backgroundColor !== undefined && !isNoteBackgroundColor(data.backgroundColor)) {
       return `Note ${item.id || ''} has an invalid background color.`;
     }
+    if (data.syncDuplicatePrompt !== undefined && !isValidSyncDuplicatePrompt(data.syncDuplicatePrompt)) {
+      return `Note ${item.id || ''} has invalid duplicate prompt data.`;
+    }
   }
   if (item.type === ITEM_TYPES.DOCUMENT) {
     if (!normalizeDocumentData(data)) return `Document ${item.id || ''} has invalid content or title.`;
@@ -88,9 +117,14 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     if (data.backgroundColor !== undefined && !isNoteBackgroundColor(data.backgroundColor)) {
       return `Document ${item.id || ''} has an invalid background color.`;
     }
+    if (data.syncDuplicatePrompt !== undefined && !isValidSyncDuplicatePrompt(data.syncDuplicatePrompt)) {
+      return `Document ${item.id || ''} has invalid duplicate prompt data.`;
+    }
+  }
+  if (![ITEM_TYPES.NOTE, ITEM_TYPES.DOCUMENT].includes(item.type) && Object.hasOwn(data, 'syncDuplicatePrompt')) {
+    return `Item ${item.id || ''} cannot contain duplicate prompt data.`;
   }
   if (item.type === ITEM_TYPES.LINK) {
-    if (data.labels !== undefined && !isValidLinkLabelIds(data.labels)) return `Link ${item.id || ''} has invalid labels.`;
     if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) return `Link ${item.id || ''} has an invalid accent color.`;
     if (data.imageSize !== undefined && data.imageSize !== null && !isValidLinkImageSize(data.imageSize)) return `Link ${item.id || ''} has invalid image dimensions.`;
     if (data.imageFrameSize !== undefined && data.imageFrameSize !== null
@@ -133,6 +167,8 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     for (const thread of data.attachedComments || []) {
       if (!isObject(thread) || typeof thread.id !== 'string' || !ID_PATTERN.test(thread.id)
           || thread.type !== ITEM_TYPES.COMMENT || !isObject(thread.data) || Object.hasOwn(thread, 'section')
+          || (thread.taskId !== undefined && (item.type !== ITEM_TYPES.TODO || typeof thread.taskId !== 'string'
+            || !Array.isArray(data.tasks) || !data.tasks.some(task => task?.id === thread.taskId)))
           || ((thread.x !== undefined || thread.y !== undefined)
             && (!Number.isFinite(thread.x) || !Number.isFinite(thread.y)))) {
         return `${item.type} ${item.id || ''} has an invalid attached comment.`;
@@ -144,12 +180,21 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     }
   }
   if (item.type === ITEM_TYPES.FILE) {
-    if (typeof data.attachmentId !== 'string' || !ATTACHMENT_ID_PATTERN.test(data.attachmentId)) {
-      return `File ${item.id || ''} must have a valid attachment id.`;
+    if (data.attachmentId !== null
+        && (typeof data.attachmentId !== 'string' || !ATTACHMENT_ID_PATTERN.test(data.attachmentId))) {
+      return `File ${item.id || ''} must have a valid attachment id or be an empty placeholder.`;
     }
     if (data.title !== undefined && (typeof data.title !== 'string' || data.title.length > MAX_FILE_CARD_TITLE_LENGTH)) {
       return `File ${item.id || ''} has an invalid title.`;
     }
+    if (!validDimension(data, 'imageAspectRatio')
+        || (data.imageAspectRatio !== undefined
+          && (!Number.isFinite((data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio)
+            || (data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio <= 0))) {
+      return `File ${item.id || ''} has an invalid image aspect ratio.`;
+    }
+    if (data.caption !== undefined && validateNoteContent(data.caption)) return `File ${item.id || ''} has an invalid caption.`;
+    if (!validOptionalBoolean(data, 'showCaption')) return `File ${item.id || ''} has invalid caption visibility.`;
     for (const field of ['name', 'filename', 'size', 'mimeType', 'mediaType', 'bytes', 'blob', 'dataUrl', 'base64']) {
       if (Object.hasOwn(data, field)) return `File ${item.id || ''} cannot store attachment metadata or bytes in board data.`;
     }
@@ -172,7 +217,8 @@ const validateItemDataInternal = (item, { nested = false, allowRedactedShortcut 
     if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) {
       return `To-do ${item.id || ''} has an invalid accent color.`;
     }
-    if (!validOptionalString(data, 'title') || !validOptionalBoolean(data, 'showTitle') || !validOptionalBoolean(data, 'titlePromptDismissed')) {
+    if (!validOptionalString(data, 'title') || !validOptionalBoolean(data, 'showTitle')
+        || !validOptionalBoolean(data, 'titlePromptDismissed') || !validOptionalBoolean(data, 'deleteTasksDismissed')) {
       return `To-do ${item.id || ''} has invalid settings.`;
     }
   }
@@ -245,16 +291,14 @@ export const validateImportedItems = (items) => {
     ids.add(id);
     return null;
   };
-  const topLevelIds = new Set();
-  const topLevelItems = new Map();
+  const placements = new Map();
   if (items.length > MAX_BOARD_ITEMS) return `A board may contain at most ${MAX_BOARD_ITEMS} items.`;
   let totalDataBytes = 0;
   for (const item of items) {
     if (!isObject(item) || typeof item.id !== 'string' || !ID_PATTERN.test(item.id)) return 'Every item must have a valid id.';
     const idError = registerId(item.id);
     if (idError) return idError;
-    topLevelIds.add(item.id);
-    topLevelItems.set(item.id, item);
+    placements.set(item.id, { item, section: itemSection(item) });
     let dataBytes;
     try { dataBytes = new TextEncoder().encode(JSON.stringify(item.data)).byteLength; }
     catch { return `Item ${item.id} contains invalid data.`; }
@@ -263,6 +307,9 @@ export const validateImportedItems = (items) => {
     if (totalDataBytes > MAX_BOARD_DATA_BYTES) return 'Board item data is too large.';
     const error = validateItemDataInternal(item, { registerId });
     if (error) return error;
+    if (item.type === ITEM_TYPES.COLUMN) {
+      for (const card of item.data?.cards || []) placements.set(card.id, { item: card, section: itemSection(item) });
+    }
   }
   try {
     if (new TextEncoder().encode(JSON.stringify(items)).byteLength > MAX_BOARD_REQUEST_BYTES) return 'Board backup is too large.';
@@ -271,12 +318,12 @@ export const validateImportedItems = (items) => {
     if (item.type !== ITEM_TYPES.ARROW) continue;
     for (const field of ['startId', 'endId']) {
       const target = item.data[field];
-      if (target !== undefined && target !== null && !topLevelIds.has(target)) return `Arrow ${item.id} points to an unavailable item.`;
-      if (target !== undefined && target !== null && topLevelItems.get(target)?.type === ITEM_TYPES.ARROW) {
+      if (target !== undefined && target !== null && !placements.has(target)) return `Arrow ${item.id} points to an unavailable item.`;
+      if (target !== undefined && target !== null && placements.get(target)?.item.type === ITEM_TYPES.ARROW) {
         return `Arrow ${item.id} cannot point to another arrow.`;
       }
       if (target !== undefined && target !== null
-        && itemSection(item) !== itemSection(topLevelItems.get(target))) {
+        && itemSection(item) !== placements.get(target)?.section) {
         return `Arrow ${item.id} cannot connect across item sections.`;
       }
     }

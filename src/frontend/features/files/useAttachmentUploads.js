@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import { createId } from '../../../shared/id.js';
 import { attachmentBasePath, deleteUnclaimedAttachment, uploadAttachment } from './attachmentTransport.js';
+import { detectRasterMime, readRasterDimensions } from './rasterImageUtils.js';
 
 const MAX_ACTIVE_UPLOADS = 2;
 const EMPTY_SNAPSHOT = Object.freeze({ uploads: [], pendingAttachments: {} });
@@ -18,6 +19,20 @@ function createUploadManager(scope) {
   const listeners = new Set();
   const queue = [];
   const active = new Map();
+  const batches = new Set();
+
+  const settleBatch = (batch, attachmentId) => {
+    if (!batch || batch.settled) return;
+    batch.settled = true;
+    batches.delete(batch);
+    batch.resolve(attachmentId);
+  };
+  const waitForBatch = (batch, signal) => new Promise(resolve => {
+    if (signal.aborted) return resolve(null);
+    const abort = () => { signal.removeEventListener('abort', abort); resolve(null); };
+    signal.addEventListener('abort', abort, { once: true });
+    batch.ready.then(value => { signal.removeEventListener('abort', abort); resolve(value); });
+  });
 
   const emit = () => { for (const listener of listeners) listener(); };
   const setSnapshot = next => { snapshot = next; emit(); };
@@ -43,24 +58,39 @@ function createUploadManager(scope) {
     let uploaded = null;
     let accepted = false;
     try {
+      const rasterMime = await detectRasterMime(entry.file, controller.signal);
+      if (disposed || controller.signal.aborted) throw new DOMException('Upload cancelled.', 'AbortError');
       const attachment = await uploadAttachment(scope.path, entry.file, entry.uploadKey,
-        progress => updateUpload(entry.id, { progress }), controller.signal);
+        progress => updateUpload(entry.id, { progress }), controller.signal, rasterMime);
       uploaded = attachment;
+      const imageDimensions = rasterMime ? await readRasterDimensions(entry.file, controller.signal, rasterMime) : null;
       if (disposed || controller.signal.aborted) {
         await deleteUnclaimedAttachment(scope.path, attachment.id);
         uploaded = null;
         updateUpload(entry.id, { status: 'cancelled', progress: 0 });
         return;
       }
+      let placement = entry.placement;
+      if (entry.batch && placement.offset > 0) {
+        const acceptedAttachmentId = await waitForBatch(entry.batch, controller.signal);
+        if (!acceptedAttachmentId || disposed || controller.signal.aborted) {
+          await deleteUnclaimedAttachment(scope.path, attachment.id);
+          uploaded = null;
+          updateUpload(entry.id, { status: 'cancelled', progress: 0 });
+          return;
+        }
+        placement = { ...placement, expectedAttachmentId: acceptedAttachmentId };
+      }
       updatePending(attachment);
-      accepted = options.onCreateFile?.(attachment, entry.placement, scope.key);
-      if (accepted === false) {
+      accepted = options.onCreateFile?.(attachment, placement, scope.key, imageDimensions);
+      if (accepted !== true) {
         await deleteUnclaimedAttachment(scope.path, attachment.id);
         uploaded = null;
         updatePending(null, attachment.id);
         updateUpload(entry.id, { status: 'cancelled', progress: 0 });
         return;
       }
+      if (entry.batch && placement.offset === 0) settleBatch(entry.batch, attachment.id);
       updateUpload(entry.id, { status: 'complete', progress: 100, attachment, file: null });
       uploaded = null;
     } catch (error) {
@@ -71,6 +101,7 @@ function createUploadManager(scope) {
       if (error?.name === 'AbortError') updateUpload(entry.id, { status: 'cancelled', progress: 0 });
       else updateUpload(entry.id, { status: 'error', error: error?.message || 'Upload failed.' });
     } finally {
+      if (entry.batch && entry.placement.offset === 0) settleBatch(entry.batch, null);
       active.delete(entry.id);
       pump();
     }
@@ -100,18 +131,29 @@ function createUploadManager(scope) {
     },
     uploadFiles(fileList, placement = { section: 'unsorted' }) {
       if (disposed || !scope.canEdit || !scope.path) return [];
+      if (placement.targetId && snapshot.uploads.some(upload => (
+        upload.placement?.targetId === placement.targetId && ['queued', 'uploading'].includes(upload.status)
+      ))) return [];
       const files = Array.from(fileList || []).filter(file => file instanceof File);
+      let batch = null;
+      if (placement.targetId && files.length > 1) {
+        let resolve;
+        const ready = new Promise(done => { resolve = done; });
+        batch = { ready, resolve, settled: false };
+        batches.add(batch);
+      }
       const entries = files.map((file, index) => {
         const maxFileBytes = options.maxFileBytes;
         const tooLarge = Number.isSafeInteger(maxFileBytes) && maxFileBytes > 0 && file.size > maxFileBytes;
         return {
           id: createId(), name: file.name, file, uploadKey: createId(),
-          placement: { ...placement, offset: index }, scope: { key: scope.key },
+          placement: { ...placement, offset: index }, scope: { key: scope.key }, batch,
           status: tooLarge ? 'error' : 'queued', progress: 0,
           error: tooLarge ? `This file is larger than the ${formatBytes(maxFileBytes)} limit.` : ''
         };
       });
       if (!entries.length) return [];
+      if (entries[0].status === 'error') settleBatch(batch, null);
       setSnapshot({ ...snapshot, uploads: [...snapshot.uploads, ...entries] });
       queue.push(...entries.filter(entry => entry.status === 'queued'));
       pump();
@@ -122,7 +164,10 @@ function createUploadManager(scope) {
       if (controller) controller.abort();
       else {
         const index = queue.findIndex(entry => entry.id === id);
-        if (index >= 0) queue.splice(index, 1);
+        if (index >= 0) {
+          const [entry] = queue.splice(index, 1);
+          if (entry.batch && entry.placement.offset === 0) settleBatch(entry.batch, null);
+        }
         updateUpload(id, { status: 'cancelled', progress: 0 });
       }
     },
@@ -141,6 +186,7 @@ function createUploadManager(scope) {
     },
     dispose() {
       disposed = true;
+      for (const batch of batches) settleBatch(batch, null);
       queue.length = 0;
       for (const controller of active.values()) controller.abort();
       active.clear();

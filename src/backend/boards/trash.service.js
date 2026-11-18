@@ -182,6 +182,21 @@ const getLiveItems = (boardId, ids) => {
       .all(boardId, ...batch);
     for (const row of rows) live.set(row.id, row.type);
   }
+  // A line may connect to a card inside a column. Those cards are stored in
+  // the column payload, so look there only when a requested id was not a row.
+  const missing = new Set(values.filter(id => !live.has(id)));
+  if (missing.size) {
+    const columns = db.query("SELECT data FROM board_items_v2 WHERE board_id = ? AND type = 'column'").all(boardId);
+    for (const row of columns) {
+      const data = parseObject(row.data);
+      for (const card of Array.isArray(data?.cards) ? data.cards : []) {
+        if (!missing.has(card?.id)) continue;
+        live.set(card.id, card.type);
+        missing.delete(card.id);
+      }
+      if (!missing.size) break;
+    }
+  }
   return live;
 };
 
