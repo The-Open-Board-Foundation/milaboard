@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { uiPx } from '../lib/uiScale';
+import { boardNotificationPreferencePath } from '../../shared/api/routes';
 
 const initialState = (boardId: any) => ({ boardId, enabled: null as any, loading: true, saving: false, error: '' });
 
@@ -20,7 +21,7 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized }:
     let active = true;
     setState(initialState(boardId));
 
-    api.get(`/api/boards/${encodeURIComponent(boardId)}/notification-preference`, { signal: controller.signal })
+    api.get(boardNotificationPreferencePath(boardId), { signal: controller.signal })
       .then(result => {
         if (!active || generation !== generationRef.current) return;
         if (typeof result?.enabled !== 'boolean') throw new Error('The server returned an invalid setting.');
@@ -49,7 +50,7 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized }:
     setState(previous => previous.boardId === boardId ? { ...previous, saving: true, error: '' } : previous);
 
     try {
-      const result = await api.put(`/api/boards/${encodeURIComponent(boardId)}/notification-preference`, { enabled }, { signal: controller.signal });
+      const result = await api.put(boardNotificationPreferencePath(boardId), { enabled }, { signal: controller.signal });
       if (controller.signal.aborted || generation !== generationRef.current) return;
       if (typeof result?.enabled !== 'boolean') throw new Error('The server returned an invalid setting.');
       setState(previous => previous.boardId === boardId
@@ -65,7 +66,7 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized }:
   };
 
   const busy = currentState.loading || currentState.saving || typeof currentState.enabled !== 'boolean';
-  const trackColor = currentState.enabled ? '#4eb85a' : '#d1d3d6';
+  const trackColor = currentState.enabled ? 'var(--mila-success)' : 'var(--mila-toggle-off)';
 
   return <div className="mt-auto flex w-max max-w-full shrink-0 flex-col items-start gap-1 pt-2">
     <button
@@ -76,7 +77,7 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized }:
       aria-busy={currentState.loading || currentState.saving}
       disabled={busy}
       onClick={updatePreference}
-      className="relative flex min-h-[16px] w-max max-w-full items-center p-0 text-left disabled:cursor-wait focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f4511c]"
+      className="relative flex min-h-[16px] w-max max-w-full items-center p-0 text-left disabled:cursor-wait focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       style={{ gap: uiPx(2.5), color: 'var(--mila-text-secondary)', fontSize: uiPx(12), lineHeight: uiPx(12) }}
     >
       <span aria-hidden="true" className="relative block h-[16px] w-[29px] shrink-0">
@@ -85,7 +86,7 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized }:
       </span>
       <span id={labelId}>Notify me when someone edits this board</span>
     </button>
-    {currentState.error && <div role="alert" className="flex max-w-full items-start gap-2 text-xs text-red-600">
+    {currentState.error && <div role="alert" className="flex max-w-full items-start gap-2 text-xs text-danger-text">
       <span>{currentState.error}</span>
       {currentState.enabled === null && <button type="button" className="shrink-0 underline" onClick={() => setReloadVersion(version => version + 1)}>Retry</button>}
     </div>}

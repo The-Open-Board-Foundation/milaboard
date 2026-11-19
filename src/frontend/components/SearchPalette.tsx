@@ -6,6 +6,7 @@ import { DEFAULT_BOARD_COLOR } from '../../shared/domain/containerContent';
 import { formatContentCounts } from '../../shared/domain/contentCounts';
 import { useWorkspaceSearch } from '../features/search/useWorkspaceSearch';
 import { useWorkspacePeople } from '../features/search/useWorkspacePeople';
+import { ICON_SIZE } from '../lib/uiScale';
 
 const icons: Record<string, any> = { note: FileText, column: SquareStack, comment: MessageSquare };
 const getSearchRowIdentity: any = (row: any) => row?.match
@@ -170,12 +171,12 @@ function SearchPaletteSession({
   };
 
   return createPortal(
-    <div className="fixed z-[60]" onPointerDown={event => event.stopPropagation()}>
+    <div className="fixed z-modal" onPointerDown={event => event.stopPropagation()}>
       <section
         ref={panelRef}
         role="dialog"
         aria-label="Search all boards"
-        className="fixed flex max-h-[min(calc(600px*var(--mila-ui-scale)),calc(100vh-16px))] flex-col overflow-hidden rounded-[calc(3px*var(--mila-ui-scale))] border shadow-xl"
+        className="fixed flex max-h-[min(calc(600px*var(--mila-ui-scale)),calc(100vh-16px))] flex-col overflow-hidden rounded-ui-sm border shadow-xl"
         style={{ top: 47, right: 8, backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}
         onKeyDown={event => {
           const target = event.target;
@@ -185,7 +186,7 @@ function SearchPaletteSession({
         }}
       >
         <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
-          <Search size={16} aria-hidden="true" style={{ color: 'var(--mila-text-muted)' }} />
+          <Search size={ICON_SIZE.md} aria-hidden="true" style={{ color: 'var(--mila-text-muted)' }} />
           <input
             ref={inputRef}
             role="combobox"
@@ -206,11 +207,11 @@ function SearchPaletteSession({
               if (event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); updateActiveIndex(-1); }
               if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); chooseActive(); }
             }}
-            className="h-full min-w-0 flex-1 bg-transparent text-[calc(14px*var(--mila-ui-scale))] outline-none"
+            className="h-full min-w-0 flex-1 bg-transparent text-ui-lg outline-none"
             style={{ color: 'var(--mila-ctx-text)' }}
             placeholder="Search all boards"
           />
-          <button type="button" onClick={() => closeSearch(true)} className="rounded p-1 opacity-70 hover:opacity-100" aria-label="Close search"><X size={15} /></button>
+          <button type="button" onClick={() => closeSearch(true)} className="rounded p-1 opacity-70 hover:opacity-100" aria-label="Close search"><X size={ICON_SIZE.md} /></button>
         </div>
 
         <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs" style={{ borderColor: 'var(--mila-ctx-divider)', color: 'var(--mila-text-muted)' }}>
@@ -232,12 +233,12 @@ function SearchPaletteSession({
               aria-controls={isPeopleOpen ? 'search-people-picker' : undefined}
               onClick={() => setIsPeopleOpen(open => !open)}
             >
-              <Users size={14} aria-hidden="true" />
+              <Users size={ICON_SIZE.sm} aria-hidden="true" />
               <span className="truncate">{sharedWith ? `Shared with ${[sharedWith.firstName, sharedWith.lastName].filter(Boolean).join(' ') || 'person'}` : 'Shared with people'}</span>
             </button>
             {sharedWith && <button type="button" className="rounded px-1 text-xs opacity-60 hover:opacity-100" aria-label="Clear collaborator filter" onClick={() => { setSharedWith(null); setActiveRowIdentity(null); setHasKeyboardFocus(false); }}>×</button>}
           </div>
-          {isPeopleOpen && <div id="search-people-picker" data-search-people-picker className="absolute left-2 top-full z-10 mt-1 w-[calc(100%-16px)] overflow-hidden rounded-[calc(3px*var(--mila-ui-scale))] border shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>
+          {isPeopleOpen && <div id="search-people-picker" data-search-people-picker className="absolute left-2 top-full z-raised mt-1 w-[calc(100%-16px)] overflow-hidden rounded-ui-sm border shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>
             <label className="sr-only" htmlFor="search-people-query">Filter by collaborator</label>
             <input
               ref={peopleInputRef}
@@ -251,23 +252,23 @@ function SearchPaletteSession({
             />
             <div className="max-h-44 overflow-y-auto p-1" role="listbox" aria-label="Collaborators">
               {peopleLoading && <p className="px-2 py-3 text-xs opacity-60">Loading collaborators…</p>}
-              {!peopleLoading && peopleError && <p role="alert" className="px-2 py-3 text-xs text-red-600">{peopleError}</p>}
+              {!peopleLoading && peopleError && <p role="alert" className="px-2 py-3 text-xs text-danger-text">{peopleError}</p>}
               {!peopleLoading && !peopleError && people.length === 0 && <p className="px-2 py-3 text-xs opacity-60">No collaborators found</p>}
               {people.map((person: any) => {
                 const name = [person.firstName, person.lastName].filter(Boolean).join(' ') || 'Collaborator';
                 return <button key={person.userId} type="button" role="option" aria-selected={sharedWith?.userId === person.userId} className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-xs hover:bg-black/5" onClick={() => { setSharedWith(person); setActiveRowIdentity(null); setHasKeyboardFocus(false); setIsPeopleOpen(false); focusSearchInput(); }}>
                   <span className="truncate">{name}</span>
-                  {sharedWith?.userId === person.userId && <Check size={14} aria-hidden="true" />}
+                  {sharedWith?.userId === person.userId && <Check size={ICON_SIZE.sm} aria-hidden="true" />}
                 </button>;
               })}
-              {!peopleLoading && !peopleError && morePeopleAvailable && <p className="px-2 py-2 text-[calc(10px*var(--mila-ui-scale))] opacity-60">Type a name to find more collaborators</p>}
+              {!peopleLoading && !peopleError && morePeopleAvailable && <p className="px-2 py-2 text-ui-2xs opacity-60">Type a name to find more collaborators</p>}
             </div>
           </div>}
         </div>
 
         <div ref={resultsRef} id="search-results" role="listbox" aria-label={query.trim() ? 'Search results' : 'Recently viewed boards'} className="min-h-0 flex-1 overflow-y-auto p-2">
           {isLoading && <p className="px-3 py-6 text-center text-sm" style={{ color: 'var(--mila-text-muted)' }}>Searching…</p>}
-          {!isLoading && searchError && <p className="px-3 py-6 text-center text-sm text-red-600" role="alert">{searchError}</p>}
+          {!isLoading && searchError && <p className="px-3 py-6 text-center text-sm text-danger-text" role="alert">{searchError}</p>}
           {!isLoading && !searchError && groups.length === 0 && <p className="px-3 py-6 text-center text-sm" style={{ color: 'var(--mila-text-muted)' }}>{query.trim() ? `No results for “${query.trim()}”` : 'No recently viewed boards'}</p>}
           {!isLoading && !searchError && groups.map((group: any) => {
             const BoardIcon = getBoardIcon(group.icon || 'pen');
@@ -285,11 +286,11 @@ function SearchPaletteSession({
                   onClick={() => choose(group, null)}
                 >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-white" style={{ backgroundColor: group.color || DEFAULT_BOARD_COLOR }}>
-                    <BoardIcon size={15} fill="currentColor" style={{ color: /^#[0-9a-f]{6}$/i.test(group.secondaryColor || '') ? group.secondaryColor : undefined }} />
+                    <BoardIcon size={ICON_SIZE.md} fill="currentColor" style={{ color: /^#[0-9a-f]{6}$/i.test(group.secondaryColor || '') ? group.secondaryColor : undefined }} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[calc(13px*var(--mila-ui-scale))] font-semibold">{group.pathLabel || group.title || 'Board'}</span>
-                    <span className="block text-[calc(11px*var(--mila-ui-scale))] opacity-70">{formatContentCounts({ boardCount: group.boardCount || 0, cardCount: group.cardCount || 0, fileCount: group.fileCount || 0 })}{group.matchCount > 0 ? ` · ${group.matchCount} ${group.matchCount === 1 ? 'match' : 'matches'}` : ''}</span>
+                    <span className="block truncate text-ui-md font-semibold">{group.pathLabel || group.title || 'Board'}</span>
+                    <span className="block text-ui-xs opacity-70">{formatContentCounts({ boardCount: group.boardCount || 0, cardCount: group.cardCount || 0, fileCount: group.fileCount || 0 })}{group.matchCount > 0 ? ` · ${group.matchCount} ${group.matchCount === 1 ? 'match' : 'matches'}` : ''}</span>
                   </span>
                 </button>
                 {(group.matches || []).map((match: any) => {
@@ -307,19 +308,19 @@ function SearchPaletteSession({
                       onMouseEnter={() => focusSearchRow(rowIndex)}
                       onClick={() => choose(group, match)}
                     >
-                      <Icon size={14} className="mt-0.5 shrink-0 opacity-70" />
+                      <Icon size={ICON_SIZE.sm} className="mt-0.5 shrink-0 opacity-70" />
                       <span className="min-w-0">
                         <span className="block truncate text-xs font-medium">{match.label || match.type || 'Item'}</span>
-                        {typeof match.snippet === 'string' && match.snippet.trim() !== (match.label || '').trim() && <span className="block line-clamp-2 text-[calc(11px*var(--mila-ui-scale))] opacity-70">{match.snippet}</span>}
+                        {typeof match.snippet === 'string' && match.snippet.trim() !== (match.label || '').trim() && <span className="block line-clamp-2 text-ui-xs opacity-70">{match.snippet}</span>}
                       </span>
                     </button>
                   );
                 })}
                 {group.truncated && <div className="pl-11 pr-2">
-                  {getMatchState(group)?.error && <p className="mb-1 text-[calc(11px*var(--mila-ui-scale))] text-red-600" role="alert">{getMatchState(group).error}</p>}
+                  {getMatchState(group)?.error && <p className="mb-1 text-ui-xs text-danger-text" role="alert">{getMatchState(group).error}</p>}
                   <button
                     type="button"
-                    className="py-1 text-[calc(11px*var(--mila-ui-scale))] font-medium opacity-70 hover:opacity-100 disabled:opacity-50"
+                    className="py-1 text-ui-xs font-medium opacity-70 hover:opacity-100 disabled:opacity-50"
                     disabled={getMatchState(group)?.loading}
                     onClick={() => { loadMoreMatches(group); focusSearchInput(); }}
                     aria-label={`Show more matches in ${group.title || 'board'}`}
@@ -330,11 +331,11 @@ function SearchPaletteSession({
               </div>
             );
           })}
-          {!isLoading && searchError && groups.length > 0 && <p className="px-3 py-2 text-xs text-red-600" role="alert">{searchError}</p>}
+          {!isLoading && searchError && groups.length > 0 && <p className="px-3 py-2 text-xs text-danger-text" role="alert">{searchError}</p>}
           {hasMore && <button type="button" className="mt-2 w-full rounded px-3 py-2 text-left text-xs hover:bg-black/5" disabled={loadingMore} onClick={() => { loadMore(); focusSearchInput(); }}>{loadingMore ? 'Loading…' : 'Load more results'}</button>}
         </div>
 
-        <div className="flex h-7 shrink-0 items-center justify-between border-t px-3 text-[calc(10px*var(--mila-ui-scale))] opacity-70" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
+        <div className="flex h-7 shrink-0 items-center justify-between border-t px-3 text-ui-2xs opacity-70" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
           <span>{query.trim() ? `${totalMatches} ${totalMatches === 1 ? 'match' : 'matches'} · ${totalBoards} ${totalBoards === 1 ? 'board' : 'boards'}` : 'Recently viewed'}</span>
           <span>↑↓ Navigate · Enter Open · Esc Close</span>
         </div>

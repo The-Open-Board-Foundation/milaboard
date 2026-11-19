@@ -1,4 +1,5 @@
-export const TRASH_DRAG_TYPE = 'application/x-milaboard-trash';
+import { TRASH_DRAG_TYPE } from '../../../shared/domain/clipboardTypes';
+export { TRASH_DRAG_TYPE };
 
 const gestures = new Map<any, any>();
 const sessions = new Set<any>();

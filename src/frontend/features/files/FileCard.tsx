@@ -9,6 +9,7 @@ import ImageFileCard from './ImageFileCard';
 import { isRasterImageMime } from './rasterImageUtils';
 import { useFileDropTarget } from './useFileDropTarget';
 import AttachedComments from '../comments/AttachedComments';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const formatSize = (size: any) => {
   if (!Number.isFinite(size) || size < 0) return '';
@@ -108,7 +109,7 @@ export function FileCard({ item, ctx, attachment }: any) {
           </div>
           {downloadUrl && showDownloadLinks && <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label={`Download ${title}`}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
-            onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}><Download size={17} /></a>}
+            onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}><Download size={ICON_SIZE.lg} /></a>}
         </div>
         <AttachedComments item={item} ctx={ctx} />
         {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => ctx.onResizeStart(event, item)} />}

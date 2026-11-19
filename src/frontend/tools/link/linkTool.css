@@ -47,17 +47,17 @@
 }
 
 .mila-link-label-chip-search-match {
-  box-shadow: 0 0 0 2px var(--mila-label-search-highlight, #ffed00);
+  box-shadow: 0 0 0 2px var(--mila-highlight);
 }
 
 .mila-search-text-match {
-  background-color: #ffed00;
-  color: #323b4a;
+  background-color: var(--mila-highlight);
+  color: var(--mila-ink);
 }
 
 .dark .mila-search-text-match {
-  background-color: #3e3c24;
-  color: #f2f2f2;
+  background-color: var(--mila-n-800);
+  color: var(--mila-n-100);
 }
 
 .mila-link-label-chip-edit {
@@ -67,6 +67,6 @@
 
 .mila-link-label-error {
   flex-basis: 100%;
-  color: #b42318;
+  color: var(--mila-danger-text);
   font-size: 10px;
 }

@@ -1,5 +1,6 @@
 export const DEFAULT_BACKEND_PORT = 4000;
 export const DEFAULT_FRONTEND_PORT = 6452;
+export const DEFAULT_ADMIN_PORT = 4001;
 
 export const parsePort = (value: any, fallback: any, name: any) => {
   if (value === undefined || value === '') return fallback;

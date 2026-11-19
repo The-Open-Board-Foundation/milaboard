@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { Eraser, MousePointer2, Pen, Redo2, Undo2 } from 'lucide-react';
+import { ICON_SIZE } from '../lib/uiScale';
 
 const BRUSH_COLORS = ['#334155', '#bbbec3', '#62dbc8', '#7cd651', '#d58558', '#ffd14d', '#ff8d48', '#ff5757', '#ff6ed4', '#ad6fff', '#4ebafd', '#5882f8'];
 const BRUSH_SIZES = [4, 8, 16, 32];
@@ -44,7 +45,7 @@ function DrawingOptionPopover({ id, label, disabled, className = '', children, s
         aria-label={label}
         aria-expanded={open}
         aria-controls={id}
-        className="flex items-center justify-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400"
+        className="flex items-center justify-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
         onClick={() => setOpen(!open)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && !open && !disabled) {
@@ -66,7 +67,7 @@ function DrawingOptionPopover({ id, label, disabled, className = '', children, s
         role="group"
         aria-label={label}
         hidden={!open}
-        className={popoverClassName || "absolute bottom-[calc(100%+4px)] left-1/2 z-10 mb-1 flex -translate-x-1/2 flex-col rounded-lg border border-menu-border bg-menu shadow-xl"}
+        className={popoverClassName || "absolute bottom-[calc(100%+4px)] left-1/2 z-raised mb-1 flex -translate-x-1/2 flex-col rounded-lg border border-menu-border bg-menu shadow-xl"}
       >
         {children}
       </div>
@@ -125,15 +126,15 @@ export default function DrawingToolbar({
         onBlur={commitCustomColor}
       />
       <button type="button" aria-label="Pen" title="Pen (D, M, B)" aria-pressed={drawingMode.tool === 'pen'} className="mila-drawing-toolbar-icon" onClick={() => setDrawingMode({ ...drawingMode, tool: 'pen', popup: null, selectedStrokeIds: [], selectionMarquee: false })}>
-        <Pen size={20} />
+        <Pen size={ICON_SIZE.xl} />
       </button>
 
       <button type="button" aria-label="Selection tool" title="Selection tool (S, V)" aria-pressed={drawingMode.tool === 'select'} className="mila-drawing-toolbar-icon" onClick={() => setDrawingMode({ ...drawingMode, tool: 'select', popup: null })}>
-        <MousePointer2 size={20} />
+        <MousePointer2 size={ICON_SIZE.xl} />
       </button>
 
       <button type="button" aria-label="Eraser" title="Eraser (E)" aria-pressed={drawingMode.tool === 'eraser'} className="mila-drawing-toolbar-icon" onClick={() => setDrawingMode({ ...drawingMode, tool: 'eraser', popup: null, selectedStrokeIds: [], selectionMarquee: false })}>
-        <Eraser size={20} />
+        <Eraser size={ICON_SIZE.xl} />
       </button>
       <span className="mila-drawing-toolbar-divider" aria-hidden="true" />
 
@@ -224,10 +225,10 @@ export default function DrawingToolbar({
 
       <span className="mila-drawing-toolbar-divider" aria-hidden="true" />
       <button type="button" aria-label="Undo" title="Undo" disabled={!canUndo} className="mila-drawing-toolbar-icon" onClick={onUndo}>
-        <Undo2 size={20} />
+        <Undo2 size={ICON_SIZE.xl} />
       </button>
       <button type="button" aria-label="Redo" title="Redo" disabled={!canRedo} className="mila-drawing-toolbar-icon" onClick={onRedo}>
-        <Redo2 size={20} />
+        <Redo2 size={ICON_SIZE.xl} />
       </button>
       <span className="mila-drawing-toolbar-exit-gap" aria-hidden="true" />
       <div className="mila-drawing-toolbar-exit">

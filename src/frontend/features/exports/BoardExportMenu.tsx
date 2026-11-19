@@ -15,7 +15,7 @@ export default function BoardExportMenu({ onExport, busy = false, error = '', on
       aria-expanded={open}
       aria-controls="board-export-menu"
       disabled={disabled}
-      className={`flex h-8 items-center gap-1 rounded px-2 text-[calc(13px*var(--mila-ui-scale))] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`flex h-8 items-center gap-1 rounded px-2 text-ui-md hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
       onClick={() => setOpen(value => !value)}
       onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); setOpen(true); } }}
     >Export<span aria-hidden="true">⌄</span></button>

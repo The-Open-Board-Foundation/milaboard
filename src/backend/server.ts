@@ -1,7 +1,7 @@
+import './restore/apply-pending-restore';
 import { createId } from '../shared/id';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../shared/domain/settings';
-import { getRandomStoredBoardColorPalette } from '../shared/domain/boardDefaultColorPalette';
 import { validateBoardId, validateEmail, validateFirstName } from './validation';
 import { config } from './config';
 import { db } from './database/connection';
@@ -23,6 +23,12 @@ import {
   purgeExpiredSessions
 } from './auth/session.service';
 import { buildAuthPayload } from './auth/auth-payload';
+import { deleteAccountData, insertAccount } from './auth/account.service';
+import { adminStore } from './admin/admin-instance';
+import { startAdminServer } from './admin/admin-server';
+import { startBackupScheduler } from './backup/backup.service';
+import { finalizeRestore } from './backup/restore.service';
+import { isMaintenance } from './backup/maintenance';
 import {
   attachIdentity,
   getIdentityForSubject,
@@ -81,7 +87,6 @@ import {
   getAttachmentForDownload,
   getAttachmentPdfPreview,
   getAttachmentPreview,
-  queueOwnerAttachmentCleanup,
   removeOwnerAttachmentFiles,
   uploadAttachment
 } from './files/attachment.service';
@@ -101,7 +106,6 @@ import {
 import { getOwnerEditorLink, enableOwnerEditorLink, disableOwnerEditorLink, acceptEditorLink } from './boards/editor-links.service';
 import { revokePendingMemberInvites, revokePendingUnboundInvitesForEmail } from './boards/invite-lifecycle.service';
 import { inviteEmailEnabled, sendBoardInviteEmail } from './boards/invite-email.service';
-import { reserveEntityIds } from './boards/entity-ids.repository';
 import { currentUtcTimestamp } from './database/timestamp';
 import {
   handleRealtimeOpen,
@@ -118,7 +122,10 @@ import {
   reserveLinkPreviewRequest
 } from './link-previews/link-preview.service';
 
-const { port, frontendPort, host, isProduction, allowRegistration, publicOrigin } = config;
+const { port, frontendPort, host, isProduction, publicOrigin } = config;
+// Read on every request, so the admin panel can change it without a restart.
+const registrationMode = () => adminStore.getRegistrationMode();
+const oauthRegistrationAllowed = () => registrationMode() === 'open';
 const MAX_REQUEST_BYTES = config.maxBoardRequestBytes;
 const { listOwnerBoardTemplates } = createBoardTemplatesService(db);
 
@@ -247,22 +254,6 @@ const verifyPassword = async (userId: any, password: any) => {
 // Board helpers
 // ---------------------------------------------------------------------------
 
-// Keep account and dependent data removal in one atomic transaction.
-const deleteAccountData = db.transaction((userId, guard) => {
-  if (guard && !guard()) return null;
-  const user = db.query('SELECT email FROM users WHERE id = ?').get(userId);
-  const searchRecipients = db.query(`SELECT DISTINCT member.user_id
-    FROM board_members member
-    JOIN boards_v2 board ON board.id = member.board_id
-    WHERE board.owner_user_id = ? AND member.revoked_at IS NULL AND member.user_id != ?`)
-    .all(userId, userId).map(row => row.user_id);
-  if (user) revokePendingUnboundInvitesForEmail(user.email);
-  queueOwnerAttachmentCleanup(db, userId);
-  db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
-  db.query('DELETE FROM users WHERE id = ?').run(userId);
-  return { searchRecipients };
-});
-
 const googleCallbackDestination = (state: any, error = '', fallbackOrigin = 'http://localhost') => {
   const origin = config.googleRedirectUri ? new URL(config.googleRedirectUri).origin
     : config.publicOrigin || fallbackOrigin;
@@ -339,6 +330,11 @@ Bun.serve({
     const url = new URL(request.url);
 
     if (!requestIsAllowed(request, url)) return json({ error: 'Origin is not allowed.' }, 403);
+
+    // During a restore the server refuses normal requests. The health check still answers.
+    if (isMaintenance() && url.pathname !== '/api/health') {
+      return json({ error: 'The server is restoring a backup. Try again in a minute.' }, 503, { 'Retry-After': '30' });
+    }
 
     if (url.pathname === '/api/boards/subscribe' && request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
       if (!websocketOriginAllowed(request)) return json({ error: 'Origin is not allowed.' }, 403);
@@ -643,7 +639,8 @@ Bun.serve({
       return json({
         appName: 'Milaboard',
         selfHosted: true,
-        allowRegistration,
+        allowRegistration: registrationMode() !== 'closed',
+        registrationRequiresCode: registrationMode() === 'code',
         googleLoginEnabled: googleSignInEnabled,
         appleLoginEnabled: appleSignInEnabled,
         boardOperationProtocol: BOARD_OPERATION_PROTOCOL_VERSION,
@@ -792,10 +789,10 @@ Bun.serve({
 
       let outcome: any;
       try {
-        const passwordHash = !identity.email || !allowRegistration || getIdentityForSubject('apple', identity.subject)
+        const passwordHash = !identity.email || !oauthRegistrationAllowed() || getIdentityForSubject('apple', identity.subject)
           ? null
           : await Bun.password.hash(randomBytes(32).toString('base64url'), { algorithm: 'argon2id' });
-        outcome = loginWithIdentity({ provider: 'apple', identity, passwordHash, registrationAllowed: allowRegistration });
+        outcome = loginWithIdentity({ provider: 'apple', identity, passwordHash, registrationAllowed: oauthRegistrationAllowed() });
       } catch {
         outcome = { kind: 'unavailable' };
       }
@@ -956,10 +953,10 @@ Bun.serve({
 
       let outcome: any;
       try {
-        const passwordHash = !allowRegistration || getIdentityForSubject('google', identity.subject)
+        const passwordHash = !oauthRegistrationAllowed() || getIdentityForSubject('google', identity.subject)
           ? null
           : await Bun.password.hash(randomBytes(32).toString('base64url'), { algorithm: 'argon2id' });
-        outcome = loginWithIdentity({ provider: 'google', identity, passwordHash, registrationAllowed: allowRegistration });
+        outcome = loginWithIdentity({ provider: 'google', identity, passwordHash, registrationAllowed: oauthRegistrationAllowed() });
       } catch {
         outcome = { kind: 'unavailable' };
       }
@@ -1295,7 +1292,8 @@ Bun.serve({
 
     // POST /api/auth/register
     if (url.pathname === '/api/auth/register' && request.method === 'POST') {
-      if (!allowRegistration) return json({ error: 'Registration is disabled.' }, 403);
+      const mode = registrationMode();
+      if (mode === 'closed') return json({ error: 'Registration is disabled.' }, 403);
       const rateLimitKey = `register:${server.requestIP(request)?.address || 'unknown'}`;
       if (isRateLimited(rateLimitKey)) {
         return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
@@ -1307,6 +1305,7 @@ Bun.serve({
       const firstName = boundedString(body?.firstName, 50)?.trim() || '';
       const lastName = boundedString(body?.lastName, 50)?.trim() || '';
       const password = boundedString(body?.password) || '';
+      const inviteCode = boundedString(body?.inviteCode, 64) || '';
 
       const emailError = validateEmail(email);
       if (emailError) return json({ error: emailError }, 400);
@@ -1324,19 +1323,34 @@ Bun.serve({
       }
 
       const hash = await Bun.password.hash(password, { algorithm: 'argon2id' });
-      const userId = randomUUID();
-      const homeBoardId = randomUUID();
-      const registration = db.transaction(() => {
-        const duplicate = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
-        if (duplicate) return null;
-        db.query('INSERT INTO users (id, email, first_name, last_name, password_hash) VALUES (?, ?, ?, ?, ?)').run(userId, email, firstName, lastName || null, hash);
-        reserveEntityIds(db, userId, [{ id: homeBoardId, kind: 'board' }]);
-        const createdAt = currentUtcTimestamp();
-        db.query("INSERT INTO boards_v2 (id, owner_user_id, kind, title, created_at, default_color_palette_json) VALUES (?, ?, 'home', 'Home', ?, ?)")
-          .run(homeBoardId, userId, createdAt, getRandomStoredBoardColorPalette());
-        return createSession(userId);
-      }).immediate();
-      if (!registration) return json({ error: 'An account with this email already exists.' }, 409);
+      // The mode can change while the password hashes, so check it again.
+      const currentMode = registrationMode();
+      if (currentMode === 'closed') return json({ error: 'Registration is disabled.' }, 403);
+      const needsCode = currentMode === 'code';
+      if (needsCode && !adminStore.redeemCode(inviteCode)) {
+        return json({ error: 'The registration code is not valid.' }, 403);
+      }
+      let registration: any;
+      let userId = '';
+      let homeBoardId = '';
+      try {
+        registration = db.transaction(() => {
+          const duplicate = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email);
+          if (duplicate) return null;
+          const created = insertAccount({ email, firstName, lastName, passwordHash: hash });
+          userId = created.userId;
+          homeBoardId = created.homeBoardId;
+          return createSession(userId);
+        }).immediate();
+      } catch (error) {
+        if (needsCode) adminStore.releaseCode(inviteCode);
+        throw error;
+      }
+      if (!registration) {
+        if (needsCode) adminStore.releaseCode(inviteCode);
+        return json({ error: 'An account with this email already exists.' }, 409);
+      }
+      adminStore.audit({ actor: 'system', action: 'user.register', target: email, detail: needsCode ? 'with code ' + inviteCode.replace(/^([A-Za-z0-9]{4}).*([A-Za-z0-9]{4})$/, '$1-****-$2') : 'open registration' });
       return jsonWithCookie({ ok: true, ...buildAuthPayload({
         id: userId,
         email,
@@ -2423,3 +2437,9 @@ Bun.serve({
 });
 
 console.log(`Milaboard server listening on http://localhost:${port}`);
+
+const adminServer = startAdminServer();
+if (adminServer) console.log(`Milaboard admin panel listening on http://${config.adminHost}:${config.adminPort}`);
+
+startBackupScheduler();
+finalizeRestore();

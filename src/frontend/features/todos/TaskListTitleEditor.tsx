@@ -35,7 +35,7 @@ const TaskListTitleEditor: import('react').ForwardRefExoticComponent<TaskListTit
 
   return (
     <textarea ref={setRef} data-note-toolbar data-todo-owner-id={ownerId} aria-label="Task list title" rows={1} readOnly={readOnly}
-      className="block min-h-[46px] w-full resize-none overflow-hidden bg-transparent px-6 pb-2 pt-[18px] text-[15px] font-semibold leading-5 outline-none select-text"
+      className="block min-h-[46px] w-full resize-none overflow-hidden bg-transparent px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5 outline-none select-text"
       style={{ color: 'var(--mila-card-text)' }} value={value || ''} placeholder="List title"
       onChange={event => { if (!readOnly) onChange?.(event.target.value); }}
       onFocus={onFocus} onBlur={onBlur}

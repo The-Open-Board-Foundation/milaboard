@@ -37,7 +37,7 @@ export default function DrawingWorkspaceShield({ boardRef }: any) {
       key={id}
       data-drawing-shield={id}
       aria-hidden="true"
-      className="mila-drawing-washout fixed z-[45] touch-none"
+      className="mila-drawing-washout fixed z-overlay touch-none"
       style={style}
       onPointerDown={event => event.preventDefault()}
       onContextMenu={event => event.preventDefault()}

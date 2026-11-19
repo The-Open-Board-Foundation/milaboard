@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
+import { labelPath, labelsPath } from '../../../shared/api/routes';
 
 export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWrite, catalogVersion = 0, onUnauthorized }: any) {
   const scopeKey = `${actorId || ''}\u0000${boardKey || ''}\u0000${boardId || ''}\u0000${boardLoaded ? 'loaded' : 'loading'}`;
@@ -23,7 +24,7 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
     controllerRef.current = controller;
     setState(current => ({ scopeKey, labels: current.scopeKey === scopeKey ? current.labels : [], error: '', loading: true }));
     try {
-      const result = await api.get(`/api/labels?boardId=${encodeURIComponent(boardId)}`, { signal: controller.signal, cache: 'no-store' });
+      const result = await api.get(`${labelsPath}?boardId=${encodeURIComponent(boardId)}`, { signal: controller.signal, cache: 'no-store' });
       if (!mountedRef.current || requestId !== requestRef.current || currentScopeRef.current !== scopeKey || !Array.isArray(result?.labels)) return [];
       setState({ scopeKey, labels: result.labels, error: '', loading: false });
       return result.labels;
@@ -57,7 +58,7 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
       const controller = new AbortController();
       controllerRef.current = controller;
       try {
-        const result = await api.get(`/api/labels?boardId=${encodeURIComponent(boardId)}`, { signal: controller.signal, cache: 'no-store' });
+        const result = await api.get(`${labelsPath}?boardId=${encodeURIComponent(boardId)}`, { signal: controller.signal, cache: 'no-store' });
         if (!mountedRef.current || requestId !== requestRef.current || currentScopeRef.current !== scopeKey || !Array.isArray(result?.labels)) return;
         setState({ scopeKey, labels: result.labels, error: '', loading: false });
       } catch (error: any) {
@@ -101,10 +102,10 @@ export function useLabelCatalog({ actorId, boardId, boardKey, boardLoaded, canWr
     return result;
   }, [canWrite, onUnauthorized, refresh, scopeKey]);
 
-  const create = useCallback((input: any) => mutate(api.post, '/api/labels', input), [mutate]);
-  const rename = useCallback((id: any, name: any) => mutate(api.patch, `/api/labels/${encodeURIComponent(id)}`, { name }), [mutate]);
-  const recolor = useCallback((id: any, color: any) => mutate(api.patch, `/api/labels/${encodeURIComponent(id)}`, { color }), [mutate]);
-  const remove = useCallback((id: any) => mutate(api.delete, `/api/labels/${encodeURIComponent(id)}`), [mutate]);
+  const create = useCallback((input: any) => mutate(api.post, labelsPath, input), [mutate]);
+  const rename = useCallback((id: any, name: any) => mutate(api.patch, labelPath(id), { name }), [mutate]);
+  const recolor = useCallback((id: any, color: any) => mutate(api.patch, labelPath(id), { color }), [mutate]);
+  const remove = useCallback((id: any) => mutate(api.delete, labelPath(id)), [mutate]);
 
   return {
     labels: state.scopeKey === scopeKey ? state.labels : [],

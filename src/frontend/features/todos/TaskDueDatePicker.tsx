@@ -6,6 +6,7 @@ import ContextMenuSurface from '../../components/ContextMenuSurface';
 import CalendarDateGrid from '../../components/CalendarDateGrid';
 import CalendarTimeFields from '../../components/CalendarTimeFields';
 import { useTaskDueClock } from './useTaskDueClock';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 function dateParts(value: any) {
   const [year, month, day] = value.split('-').map(Number);
@@ -148,7 +149,7 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
 
   if (!today || !selected || !displayMonth) {
     return createPortal(
-      <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Task due date" data-note-toolbar className="fixed z-[110] w-[calc(286px*var(--mila-ui-scale))] p-3 shadow-lg" style={{ left: 8, top: 8 }} onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+      <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Task due date" data-note-toolbar className="fixed z-popover-high w-71.5 p-3 shadow-lg" style={{ left: 8, top: 8 }} onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
         <p className="text-sm" role="alert">{utcFallback && due?.at ? `This date is outside the local calendar range. Due ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', hourCycle: use24HourTime ? 'h23' : 'h12', timeZone: 'UTC' }).format(new Date(due.at))} UTC.` : 'The local date is unavailable.'}</p>
         {utcFallback && <button type="button" className="mt-3 rounded px-2 py-1 text-sm underline focus-visible:outline focus-visible:outline-2" onClick={() => onSave(null)}>Clear date</button>}
         <button ref={!utcFallback ? firstDayRef : undefined} type="button" className="mt-3 rounded px-2 py-1 text-sm focus-visible:outline focus-visible:outline-2" onClick={() => onClose(true)}>Close</button>
@@ -157,10 +158,10 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
   }
 
   return createPortal(
-    <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Task due date" data-note-toolbar className="fixed z-[110] w-[calc(286px*var(--mila-ui-scale))] p-3 shadow-lg" style={{ left: 8, top: 8, maxHeight: 'min(90vh, 600px)', overflowY: 'auto' }} onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+    <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Task due date" data-note-toolbar className="fixed z-popover-high w-71.5 p-3 shadow-lg" style={{ left: 8, top: 8, maxHeight: 'min(90vh, 600px)', overflowY: 'auto' }} onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
       <CalendarDateGrid month={displayMonth} selectedDate={selectedDate} today={today} minDate={today}
         focusDate={visibleInitialDate} initialFocusRef={firstDayRef} onMonthChange={setDisplayMonth} onSelect={saveDate}
-        navigationEnd={<button type="button" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2" aria-label="Close due date picker" onClick={() => onClose(true)}><X size={15} /></button>} />
+        navigationEnd={<button type="button" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2" aria-label="Close due date picker" onClick={() => onClose(true)}><X size={ICON_SIZE.md} /></button>} />
       {timed ? <div className="mt-3"><CalendarTimeFields idPrefix="task-due" value={taskTime} onChange={saveTime} onClear={() => saveTime('')} use24HourTime={use24HourTime} /></div>
         : <button type="button" className="mt-2 border-t pt-3 text-left text-sm underline focus-visible:outline focus-visible:outline-2" style={{ borderColor: 'var(--mila-ctx-divider)' }} onClick={() => saveTime('17:00')}>Add due time…</button>}
       <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
@@ -175,7 +176,7 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
           {reminderTypes.includes('9am') && <option value="9am">9 AM the day it's due</option>}
           {reminderTypes.includes('9am_-1_day') && <option value="9am_-1_day">9 AM the day before</option>}
         </select>
-        {due && <p className="mt-1 text-[11px]" style={{ color: 'var(--mila-text-muted)' }}>In-app reminders appear in your inbox.</p>}
+        {due && <p className="mt-1 text-ui-xs" style={{ color: 'var(--mila-text-muted)' }}>In-app reminders appear in your inbox.</p>}
       </div>
       {error && <p className="mt-2 text-xs" style={{ color: 'var(--mila-danger)' }} role="alert">{error}</p>}
       <div className="mt-3 flex justify-between border-t pt-2" style={{ borderColor: 'var(--mila-ctx-divider)' }}>

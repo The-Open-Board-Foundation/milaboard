@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../../lib/api';
 import { SyncedNoteLocationsContext } from './SyncedNoteLocationsContext';
 import SyncedNoteLocationsPopup from './SyncedNoteLocationsPopup';
+import { syncedNoteLocationsPath } from '../../../shared/api/routes';
 
 const findLiveNote = (items: any, noteId: any) => {
   for (const item of items || []) {
@@ -84,7 +85,7 @@ export function SyncedNoteLocationsProvider({ actorKey, boardId, boardKey, board
 
     try {
       const query = new URLSearchParams({ sourceBoardId: boardId });
-      const result = await api.get(`/api/synced-notes/${encodeURIComponent(item.id)}/locations?${query}`, { signal: controller.signal });
+      const result = await api.get(`${syncedNoteLocationsPath(item.id)}?${query}`, { signal: controller.signal });
       if (!isRequestCurrent(request)) return;
       const locations = Array.isArray(result?.locations) ? result.locations : [];
       const ready = {

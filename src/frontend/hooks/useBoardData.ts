@@ -10,6 +10,7 @@ import {
   validateLiveDrawingSnapshotStart,
   validateLiveDrawingSession
 } from '../../shared/domain/liveDrawing';
+import { boardPath, boardPathFor, boardsSubscribePath, sharedBoardPath } from '../../shared/api/routes';
 
 const HOME_CRUMB = { id: 'home', title: 'Home', color: null as any, icon: 'home' };
 const coordinatorKey = (shared: any, id: any) => shared ? `shared:${id}` : id;
@@ -233,7 +234,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     if (!stableId) return undefined;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const namespace = shared ? 'shared' : 'owner';
-    const socket = new WebSocket(`${protocol}//${window.location.host}/api/boards/subscribe?board=${encodeURIComponent(stableId)}&namespace=${namespace}&requestId=${encodeURIComponent(currentBoardId)}`);
+    const socket = new WebSocket(`${protocol}//${window.location.host}${boardsSubscribePath}?board=${encodeURIComponent(stableId)}&namespace=${namespace}&requestId=${encodeURIComponent(currentBoardId)}`);
     realtimeRef.current = socket;
     setLiveDrawingReady(false);
     realtimeRevisionRef.current = 0;
@@ -442,7 +443,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       // access through HTTP so revocation during a disconnect cannot leave an
       // endless reconnect loop with editing controls still enabled.
       try {
-        await api.get(`/api/${shared ? 'shared-boards' : 'boards'}/${encodeURIComponent(currentBoardId)}`);
+        await api.get(boardPathFor(shared, currentBoardId));
       } catch (error: any) {
         if (!isCurrent()) return;
         if ([401, 403, 404].includes(error.status)) {
@@ -511,7 +512,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     setLoadErrorState(null);
 
     try {
-      const endpoint = shared ? `/api/shared-boards/${encodeURIComponent(boardId)}` : `/api/boards/${encodeURIComponent(boardId)}`;
+      const endpoint = shared ? sharedBoardPath(boardId) : boardPath(boardId);
       const payload = await api.get(endpoint, { signal: controller.signal });
       if (!enabledRef.current || generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current) return;
       const loadedItems = payload.items || [];
@@ -627,7 +628,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     const generation = generationAtEntry;
     const localVersion = localChangeVersionRef.current;
     const coordinatorVersion = coordinatorAtEntry?.changeVersion;
-    const endpoint = shared ? `/api/shared-boards/${encodeURIComponent(boardId)}` : `/api/boards/${encodeURIComponent(boardId)}`;
+    const endpoint = shared ? sharedBoardPath(boardId) : boardPath(boardId);
     let payload;
     try {
       payload = await api.get(endpoint);

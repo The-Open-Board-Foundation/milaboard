@@ -1,9 +1,10 @@
 import { Check } from 'lucide-react';
 import { formatRelativeTime } from '../lib/time';
 import { ContextMenuDivider, ContextMenuRow } from './ContextMenuPrimitives';
+import { ICON_SIZE } from '../lib/uiScale';
 
 export const Kbd = ({ children }: any) => (
-  <span className="rounded-[calc(2px*var(--mila-ui-scale))] px-[calc(6px*var(--mila-ui-scale))] py-[calc(2px*var(--mila-ui-scale))]" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>{children}</span>
+  <span className="rounded-ui-xs px-1.5 py-0.5" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>{children}</span>
 );
 
 export const PasteStylesRow = ({ available, onPasteStyles }: any) => {
@@ -33,7 +34,7 @@ export const RenameActionRow = ({ item, onRename }: any) => (
 
 export const LockActionRow = ({ locked, onToggleLock }: any) => (
   <ContextMenuRow role="menuitemcheckbox" aria-checked={Boolean(locked)} onClick={onToggleLock}>
-    <span>Lock Position</span>{locked && <Check size={15} className="ml-auto" aria-hidden="true" />}
+    <span>Lock Position</span>{locked && <Check size={ICON_SIZE.md} className="ml-auto" aria-hidden="true" />}
   </ContextMenuRow>
 );
 
@@ -56,7 +57,7 @@ export const ItemMetadataFooter = ({ data = {} }: {data?: Record<string, unknown
   return (
     <>
       <ContextMenuDivider margin={4} />
-      <div className="px-[calc(16px*var(--mila-ui-scale))] py-[calc(8px*var(--mila-ui-scale))] text-xs leading-4 opacity-70">
+      <div className="px-4 py-2 text-xs leading-4 opacity-70">
         {createdLabel && <div className="truncate">{createdLabel}</div>}
         {modifiedLabel && <div className="truncate">{modifiedLabel}</div>}
       </div>

@@ -82,7 +82,7 @@ import { isValidLabelId } from '../shared/domain/linkLabels';
 import { isLabelableItemType } from '../shared/domain/itemLabels';
 import { getContentCounts } from '../shared/domain/contentCounts';
 import { collectFileAttachmentIds } from '../shared/domain/attachmentReferences';
-import { getDrawingColor, getDrawingToolbarColor } from './lib/colors';
+import { DEFAULT_BOARD_BACKGROUND, DEFAULT_COLOR_SWATCH_HEX, FALLBACK_PICKER_HEX, getDrawingColor, getDrawingToolbarColor } from './lib/colors';
 import { keepSectionRenderableArrows, removeItems } from '../shared/domain/boardItems';
 import { getLineStyle } from '../shared/domain/lineStyle';
 import { createDefaultLineGeometry } from './features/lines/defaultLineGeometry';
@@ -139,6 +139,8 @@ import { useBoardExport } from './features/exports/useBoardExport';
 import { is24HourTime, nextInterfaceSize } from '../shared/domain/settings';
 import { resolveTableLocale } from '../shared/domain/tableLocale';
 import { normalizeTableCurrency } from '../shared/domain/tableCurrency';
+import { accountPath, accountProfilePath, attachmentsConfigPath, boardPathFor, boardReferenceOriginalLocationPath, editorLinksAcceptPath, invitesAcceptPath } from '../shared/api/routes';
+import { COLOR_SWATCH_DRAG_MIME } from '../shared/domain/clipboardTypes';
 
 // Modal/gate views are code-split: they're not needed for the initial board render.
 const SettingsModal = lazy(() => import('./components/SettingsModal'));
@@ -161,7 +163,6 @@ const updateItemDataInList = (items: any, id: any, newData: any) => {
   return changed ? keepSectionRenderableArrows(nextItems) : items;
 };
 
-const COLOR_SWATCH_DRAG_MIME = 'application/x-milaboard-color-swatch+json';
 const colorTargetsKey = (targets: any) => targets.map((target: any) => `${target.type}:${target.type === 'nested' ? target.columnId : ''}:${target.itemId}`).join('|');
 const getSelectedColorTargets = (items: any, selectedIds: any, nestedSelection: any) => {
   if (nestedSelection) {
@@ -336,7 +337,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (!attachmentActorKey) return undefined;
     const controller = new AbortController();
     let active = true;
-    api.get('/api/attachments/config', { signal: controller.signal })
+    api.get(attachmentsConfigPath, { signal: controller.signal })
       .then(config => { if (active) setAttachmentLimitState({ actorKey: attachmentActorKey, value: Number.isSafeInteger(config?.maxFileBytes) && config.maxFileBytes > 0 ? config.maxFileBytes : null }); })
       .catch(() => { if (active) setAttachmentLimitState({ actorKey: attachmentActorKey, value: null }); });
     return () => { active = false; controller.abort(); };
@@ -368,7 +369,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     ...current,
     themeMode: typeof nextThemeMode === 'function' ? nextThemeMode(current.themeMode) : nextThemeMode
   })), [saveSettings]);
-  const { theme } = useTheme(themeMode);
+  const { theme } = useTheme(themeMode, { persist: true });
   useHeadingAppearance(userSettings.stylizedHeadings);
   const interfaceScale = useInterfaceSize(userSettings.interfaceSize);
   const toggleTheme = useCallback(() => setThemeMode(theme === 'dark' ? 'light' : 'dark'), [setThemeMode, theme]);
@@ -421,12 +422,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     .filter(Boolean)
     .join(' ');
   const updateAccount = useCallback(async (changes: any) => {
-    const profile = await api.put('/api/account/profile', changes);
+    const profile = await api.put(accountProfilePath, changes);
     setAuthState((current: any) => ({ ...current, ...profile }));
     return profile;
   }, [setAuthState]);
   const deleteAccount = useCallback(async ({ email, currentPassword }: any) => {
-    await api.delete('/api/account', { email, currentPassword });
+    await api.delete(accountPath, { email, currentPassword });
     // Reloading discards all in-memory board/settings state after the server
     // has removed the account and cleared its session cookie.
     window.location.href = '/';
@@ -1039,7 +1040,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (!token || inviteHandledRef.current) return;
     inviteHandledRef.current = true;
     const standaloneEditorLink = token.startsWith('ed1_');
-    const acceptPath = standaloneEditorLink ? '/api/editor-links/accept' : '/api/invites/accept';
+    const acceptPath = standaloneEditorLink ? editorLinksAcceptPath : invitesAcceptPath;
     const cleanInvitationQuery = () => {
       const url = new URL(window.location.href);
       url.searchParams.delete('p');
@@ -3175,13 +3176,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       let stableLookup = false;
       for (let attempt = 0; attempt < 3; attempt += 1) {
         const lookupRevision = operationCoordinator.getBoard(source.boardKey)?.revision;
-        location = await api.get(`/api/board-references/${encodeURIComponent(targetBoardId)}/original-location`, { cache: 'no-store' });
+        location = await api.get(boardReferenceOriginalLocationPath(targetBoardId), { cache: 'no-store' });
         if (!isEditorNavigationCurrent(ticket) || !sourceIsCurrent(stateRef.current)) return false;
         if (!location || location.targetBoardId !== targetBoardId || !location.parentBoardId
             || !['owner', 'shared'].includes(location.namespace)
             || !['canvas', 'unsorted'].includes(location.section)) return unavailable(ticket);
-        const namespace = location.namespace === 'shared' ? 'shared-boards' : 'boards';
-        parentPayload = await api.get(`/api/${namespace}/${encodeURIComponent(location.parentBoardId)}`, { cache: 'no-store' });
+        parentPayload = await api.get(boardPathFor(location.namespace === 'shared', location.parentBoardId), { cache: 'no-store' });
         if (!isEditorNavigationCurrent(ticket) || !sourceIsCurrent(stateRef.current)) return false;
         if (!parentPayload || parentPayload.boardId !== location.parentBoardId) return unavailable(ticket);
 
@@ -3362,7 +3362,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     ? boardBackgroundDraft.background : coordinatorBoard?.payload?.background;
   const boardBackground = resolveBoardBackground(backgroundValue, {
     gridStyle: canvasSettings.gridStyle,
-    color: canvasSettings.boardBackgroundColor || (theme === 'light' ? '#e8e8e4' : '#292929')
+    color: canvasSettings.boardBackgroundColor || DEFAULT_BOARD_BACKGROUND[theme === 'light' ? 'light' : 'dark']
   });
   const boardBackgroundColor = boardBackground.color;
 
@@ -4116,7 +4116,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const cycleKey = `${stateRef.current?.actorIdentity || ''}\u0000${sourceBoardKey || ''}`;
     const currentCycle = colorPaletteCycleRef.current;
     if (type === 'color' && currentCycle.boardKey !== cycleKey) colorPaletteCycleRef.current = { boardKey: cycleKey, index: 0 };
-    const selectedPalette = type === 'color' ? (palette.length ? palette : ['#6592c5']) : [];
+    const selectedPalette = type === 'color' ? (palette.length ? palette : [DEFAULT_COLOR_SWATCH_HEX]) : [];
     const paletteIndex = type === 'color' ? colorPaletteCycleRef.current.index % selectedPalette.length : 0;
     const creationData = type === 'color'
       ? createColorSwatchData(selectedPalette[paletteIndex], userSettings.preferredColorDisplay)
@@ -4132,7 +4132,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         const media = ghost.querySelector('.color-swatch-card__media');
         const value = ghost.querySelector('.color-swatch-card__value');
         const caption = ghost.querySelector('.color-swatch-card__caption-content');
-        if (media instanceof HTMLElement) media.style.backgroundColor = getColorSwatchHex(creationData.color) || '#6592c5';
+        if (media instanceof HTMLElement) media.style.backgroundColor = getColorSwatchHex(creationData.color) || DEFAULT_COLOR_SWATCH_HEX;
         if (value instanceof HTMLElement) {
           value.textContent = getColorSwatchDisplayValue(creationData.color);
           value.hidden = creationData.showColorValue === false;
@@ -4446,7 +4446,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     <InterfaceScaleContext.Provider value={interfaceScale}>
     <FileCardActionsContext.Provider value={fileCardActions}>
     <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${isReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel, searchContext: searchNavigation.searchContext, canvasSearchFormulaValues, previewScopeKey: linkLabelScopeKey }}>
-    <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-blue-500/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
+    <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
 
       <AttachmentUploadQueue uploads={uploads.filter((upload: any) => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
       {filePreviewNavigation.isOpen && filePreviewNavigation.isDocument && <Suspense fallback={null}><DocumentEditor
@@ -4525,10 +4525,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           <svg width="160" height="32" viewBox="0 0 160 32">
             <defs>
               <marker id="ghost-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                <polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8" />
+                <polygon points="0 0, 10 3.5, 0 7" fill="var(--mila-c-400)" />
               </marker>
             </defs>
-            <path d="M 16 16 L 144 16" fill="none" stroke="#94a3b8" strokeWidth="2" markerEnd="url(#ghost-arrowhead)" />
+            <path d="M 16 16 L 144 16" fill="none" stroke="var(--mila-c-400)" strokeWidth="2" markerEnd="url(#ghost-arrowhead)" />
           </svg>
         </div>
       </div>
@@ -4632,6 +4632,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         revision={operationCoordinator.recoveryArchiveRevision}
         showUnavailable={Boolean(operationCoordinator.storageWriteWarning)}
         archiveError={operationCoordinator.recoveryArchiveError}
+        currentRuntimeId={operationCoordinator.recoveryRuntimeId}
         getRestoreContext={getRecoveryArchiveRestoreContext}
       />
       <OwnerPreviewFeedbackArchivePanel
@@ -4673,32 +4674,32 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       </div>}
 
       {authError && (
-        <div role="alert" className="fixed bottom-4 right-4 z-[60] max-w-sm rounded bg-red-950 px-4 py-3 text-sm text-red-100 shadow-xl">
+        <div role="alert" className="fixed bottom-4 right-4 z-modal max-w-sm rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
           <p>{authError}</p>
-          <button onClick={logout} className="mt-2 rounded bg-red-800 px-3 py-1 text-xs font-semibold hover:bg-red-700">Try log out again</button>
+          <button onClick={logout} className="mt-2 rounded bg-white/15 px-3 py-1 text-xs font-semibold hover:bg-white/25">Try log out again</button>
         </div>
       )}
       {settingsSaveStatus === 'error' && !isSettingsOpen && (
-        <div role="alert" className="fixed bottom-20 left-4 z-[55] flex max-w-md items-center gap-3 rounded bg-red-950 px-4 py-3 text-sm text-red-100 shadow-xl">
+        <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
           <span>{settingsSaveError || 'Settings could not be saved.'}</span>
           <button onClick={retrySettingsSave} className="shrink-0 font-semibold underline">Retry</button>
         </div>
       )}
       {copyCommands.commandError && (
-        <div role="alert" className="absolute left-1/2 top-[76px] z-30 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-red-400/30 bg-red-950/95 px-4 py-2 text-sm text-red-100 shadow-xl">
+        <div role="alert" className="absolute left-1/2 top-[76px] z-bar flex -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/50 bg-ink px-4 py-2 text-sm text-white shadow-xl">
           <span>{copyCommands.commandError}</span>
           <button type="button" className="rounded px-2 py-1 hover:bg-white/10" onClick={copyCommands.clearCommandError}>Dismiss</button>
         </div>
       )}
       {operationCoordinator.storageWriteWarning && (
-        <div className="fixed bottom-4 left-4 z-[55] flex max-w-md flex-wrap items-center gap-3 rounded bg-amber-950 px-4 py-3 text-sm text-amber-100 shadow-xl">
+        <div className="fixed bottom-4 left-4 z-notice flex max-w-md flex-wrap items-center gap-3 rounded border-l-4 border-accent bg-ink px-4 py-3 text-sm text-white shadow-xl">
           <span role="status" className="min-w-0 flex-1">{operationCoordinator.storageWriteWarning}</span>
           <button
             type="button"
             onClick={() => operationCoordinator.exportRecovery?.()}
             aria-label="Download unsaved work"
             title="Download a manual recovery copy. It may include a save already sent to the server."
-            className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-100"
+            className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             Download recovery
           </button>
@@ -4708,7 +4709,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         <SyncDuplicatePrompt targetIds={copyCommands.syncPromptTargetIds} onChoose={copyCommands.resolveSyncPreference} />
       </Suspense>}
       {isSearchOpen && (
-        <Suspense fallback={<div role="status" aria-live="polite" className="fixed right-2 top-12 z-[60] rounded-[3px] border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>}>
+        <Suspense fallback={<div role="status" aria-live="polite" className="fixed right-2 top-12 z-modal rounded-ui-sm border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>}>
           <SearchPalette
             actorKey={workspaceSearchActorKey}
             optimisticBoard={optimisticSearchBoard}
@@ -4722,8 +4723,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         </Suspense>
       )}
       {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={() => setIsKeyboardShortcutsOpen(false)} />}
-      {searchNavigation.searchContext?.query && <div role="status" className="fixed bottom-4 left-1/2 z-[45] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded bg-zinc-900/95 px-4 py-2 text-sm text-white shadow-xl"><span className="truncate">Showing results for “{searchNavigation.searchContext.query}”</span><button type="button" className="shrink-0 underline" onClick={clearSearchUrl}>Clear</button></div>}
-      {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-[45] -translate-x-1/2 rounded bg-zinc-900/95 px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
+      {searchNavigation.searchContext?.query && <div role="status" className="fixed bottom-4 left-1/2 z-overlay flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl"><span className="truncate">Showing results for “{searchNavigation.searchContext.query}”</span><button type="button" className="shrink-0 underline" onClick={clearSearchUrl}>Clear</button></div>}
+      {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-overlay -translate-x-1/2 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
 
       {isAccountMenuOpen && (
         <AccountMenu
@@ -4770,15 +4771,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       {/* MAIN CONTAINER */}
       <div className="flex-1 min-h-0 flex flex-row overflow-hidden relative" style={{ backgroundColor: boardBackgroundColor }}>
       <ColorSwatchPreviewProvider scopeKey={colorPickerScopeKey}>
-        {serverReadOnly && <div className="absolute left-1/2 top-2 z-10 -translate-x-1/2 rounded-full bg-slate-800/80 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Legacy recovery data is present · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Recovery storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Recovery data is invalid · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>}
+        {serverReadOnly && <div className="absolute left-1/2 top-2 z-raised -translate-x-1/2 rounded-full bg-ink/90 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Legacy recovery data is present · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Recovery storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Recovery data is invalid · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>}
         {Object.keys(presence || {}).length > 0 && (
-          <div className="absolute right-3 top-2 z-10 rounded-full px-3 py-1 text-[11px] shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} title="People viewing this board">
+          <div className="absolute right-3 top-2 z-raised rounded-full px-3 py-1 text-ui-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} title="People viewing this board">
             {new Set<any>(Object.values<any>(presence).map((member: any) => member.userId)).size} online
           </div>
         )}
-        {isReadOnly && loadError && <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">{sharedBoardMode ? 'This shared board is no longer available.' : 'This board is no longer available.'}</p><p className="mt-2 text-sm opacity-70">{sharedBoardMode ? 'Access may have been removed.' : 'Check the board link or return to Home.'}</p><button className="mt-4 rounded bg-orange-500 px-4 py-2 text-sm text-white" onClick={async () => { const ticket = await prepareEditorNavigationTicket(); if (!ticket || !isEditorNavigationCurrent(ticket)) return; dismissFilePreviewForNavigation(); setSharedBoardMode(false); pushWorkspaceHistoryEntry(getBoardPathForId('home', undefined, homeBoardId)); recordCommittedLocation(); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
+        {isReadOnly && loadError && <div className="absolute inset-0 z-panel flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">{sharedBoardMode ? 'This shared board is no longer available.' : 'This board is no longer available.'}</p><p className="mt-2 text-sm opacity-70">{sharedBoardMode ? 'Access may have been removed.' : 'Check the board link or return to Home.'}</p><button className="mt-4 rounded bg-accent px-4 py-2 text-sm text-white" onClick={async () => { const ticket = await prepareEditorNavigationTicket(); if (!ticket || !isEditorNavigationCurrent(ticket)) return; dismissFilePreviewForNavigation(); setSharedBoardMode(false); pushWorkspaceHistoryEntry(getBoardPathForId('home', undefined, homeBoardId)); recordCommittedLocation(); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
         {isMoreToolbarOpen && (
-          <div className="fixed inset-0 z-[19]" style={{ pointerEvents: isMoreToolbarDragging ? 'none' : undefined }} onPointerDown={() => setIsMoreToolbarOpen(false)} />
+          <div className="fixed inset-0 z-under-bar" style={{ pointerEvents: isMoreToolbarDragging ? 'none' : undefined }} onPointerDown={() => setIsMoreToolbarOpen(false)} />
         )}
 
         {(!isReadOnly || preserveToolbarDragSource) && !presentationActive && <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="Sidebar">
@@ -4869,7 +4870,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             setIsSearchOpen(true);
           }}
           selectedColorScopeKey={colorPickerScopeKey}
-          selectedColorInitialHex={getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || '#000000'}
+          selectedColorInitialHex={getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || FALLBACK_PICKER_HEX}
           onPreferredColorDisplayChange={handleColorDisplayChange}
           onSelectedColorPickerCommit={handleSelectedColorPickerCommit}
           onToggleColorCaption={handleToggleColorCaption}

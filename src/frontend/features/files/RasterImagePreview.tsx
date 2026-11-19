@@ -55,7 +55,7 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
   const currentState: any = imageState?.identity === requestIdentity ? imageState : null;
   let content;
   if (!currentState || (currentState.status === 'loading' && !currentState.src)) content = <p role="status">Loading image…</p>;
-  else if (currentState.status === 'error') content = <p role="alert" className="text-red-500">{currentState.error}</p>;
+  else if (currentState.status === 'error') content = <p role="alert" className="text-danger-text">{currentState.error}</p>;
   else if (!currentState.src) content = <p role="status">Loading image…</p>;
   else content = <img
     src={currentState.src}

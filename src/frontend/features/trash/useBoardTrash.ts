@@ -6,6 +6,7 @@ import { listOwnerPreviewFeedbackArchives } from '../public-sharing/ownerPreview
 import { parseOwnerPreviewFeedbackRaw } from '../public-sharing/ownerPreviewFeedback';
 import { parseOwnerPreviewEditRaw } from '../public-sharing/ownerPreviewEditRecovery';
 import { itemSection } from '../../../shared/domain/itemSections';
+import { boardPathFor, boardTrashPath, trashPath } from '../../../shared/api/routes';
 
 const GLOBAL_MINE = 'mine';
 const CURRENT_OTHERS = 'others';
@@ -92,7 +93,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
   const purgeInteractionRef = useRef(null);
   const purgePlanRef = useRef<any>(null);
   const boardRouteId = shared ? stableBoardId || boardId : boardId;
-  const currentBoardEndpoint = `/api/${shared ? 'shared-boards' : 'boards'}/${encodeURIComponent(boardRouteId)}/trash`;
+  const currentBoardEndpoint = boardTrashPath(shared, boardRouteId);
 
   useLayoutEffect(() => {
     currentIdentityRef.current = identityKey;
@@ -116,7 +117,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
     restoreControllerRef.current?.abort();
     requestControllerRef.current = controller;
     try {
-      const base = requestTab === GLOBAL_MINE ? '/api/trash' : currentBoardEndpoint;
+      const base = requestTab === GLOBAL_MINE ? trashPath : currentBoardEndpoint;
       const params = new URLSearchParams();
       if (requestTab === CURRENT_OTHERS) params.set('deletedBy', 'others');
       if (cursor) params.set('cursor', cursor);
@@ -228,7 +229,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
   }, [fetchPage]);
 
   const purgePath = useCallback((requestTab: any, action: any) => {
-    const base = requestTab === GLOBAL_MINE ? '/api/trash' : currentBoardEndpoint;
+    const base = requestTab === GLOBAL_MINE ? trashPath : currentBoardEndpoint;
     const params = new URLSearchParams();
     if (requestTab === CURRENT_OTHERS) params.set('deletedBy', 'others');
     const query = params.size ? `?${params.toString()}` : '';
@@ -484,9 +485,8 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
           }
           if (currentIdentityRef.current === identity && affected.includes(id) && capturedCoordinator?.getBoard?.(key)) {
             const namespace = key.startsWith('shared:') ? 'shared' : 'owner';
-            const route = namespace === 'shared' ? 'shared-boards' : 'boards';
             try {
-              const fresh = await api.get(`/api/${route}/${encodeURIComponent(id)}`, { cache: 'no-store' });
+              const fresh = await api.get(boardPathFor(namespace === 'shared', id), { cache: 'no-store' });
               const returnedId = namespace === 'shared' ? fresh?.sharedBoardId || fresh?.boardId : fresh?.boardId;
               if (returnedId === id && !fresh?.trashed) await capturedCoordinator.applyRemotePayload?.(key, fresh);
               else capturedCoordinator.setBoardAccess?.(key, null, { readOnly: true, trashed: true });
@@ -597,8 +597,7 @@ export function useBoardTrash({ identityKey, boardId, stableBoardId, shared = fa
       if (typeof operationCoordinator?.restoreTrash !== 'function') throw new Error('Trash restore is not available.');
       const loadAuthorizedBoard = async (namespace: any, boardId: any) => {
         if (!isRestoreCurrent()) return null;
-        const route = namespace === 'shared' ? 'shared-boards' : 'boards';
-        const fresh = await api.get(`/api/${route}/${encodeURIComponent(boardId)}`, {
+        const fresh = await api.get(boardPathFor(namespace === 'shared', boardId), {
           signal: controller.signal,
           cache: 'no-store'
         });

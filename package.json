@@ -12,7 +12,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "check": "bun run typecheck && bun test && bun run build"
+    "check:theme": "bun scripts/check-theme.ts",
+    "check:routes": "bun scripts/check-routes.ts",
+    "check": "bun run typecheck && bun run check:theme && bun run check:routes && bun test && bun run build"
   },
   "dependencies": {
     "@tiptap/core": "3.31.4",

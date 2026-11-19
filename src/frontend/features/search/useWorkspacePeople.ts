@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
+import { searchPeoplePath } from '../../../shared/api/routes';
 
 export function useWorkspacePeople({ actorKey, query, enabled }: any) {
   const normalizedQuery = useMemo(() => query.trim(), [query]);
@@ -15,7 +16,7 @@ export function useWorkspacePeople({ actorKey, query, enabled }: any) {
       if (normalizedQuery) params.set('q', normalizedQuery);
       try {
         const queryString = params.toString();
-        const data = await api.get(`/api/search/people${queryString ? `?${queryString}` : ''}`, { signal: controller.signal });
+        const data = await api.get(`${searchPeoplePath}${queryString ? `?${queryString}` : ''}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         setState({ key, loading: false, error: '', people: Array.isArray(data?.people) ? data.people : [], hasMore: data?.hasMore === true });
       } catch (error: any) {

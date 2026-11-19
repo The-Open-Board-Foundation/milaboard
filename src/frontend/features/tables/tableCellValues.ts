@@ -1,10 +1,8 @@
 import { getNoteText } from '../../../shared/domain/noteContent';
 import { parseTableDateValue } from '../../../shared/domain/tableDate';
 import { isCanonicalTableNumber } from '../../../shared/domain/tableNumericInput';
+import { INVALID_ERROR, VALUE_ERROR, NUMBER_ERROR } from '../../../shared/domain/tableErrors';
 
-const VALUE_ERROR = '#VALUE!';
-const NUMBER_ERROR = '#NUM!';
-const INVALID_ERROR = '#ERROR!';
 
 const numericError = (code: any) => ({ value: null as any, error: code });
 

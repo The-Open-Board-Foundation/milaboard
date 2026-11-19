@@ -145,10 +145,10 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
     record?.actorId === actorId && archiveActorFromKey(record) === actorId
   ));
   const unsafeRecordCount = records.length - matchingRecords.length;
-  if (!actorId || (!loading && !loadError && records.length === 0)) return null;
+  if (!actorId || (!loadError && records.length === 0)) return null;
 
   return (
-    <section aria-label="Owner Preview feedback archives" className="mx-4 mt-2 rounded border border-amber-400/30 bg-amber-950/90 px-4 py-3 text-sm text-amber-100 shadow-sm">
+    <section aria-label="Owner Preview feedback archives" className="mx-4 mt-2 rounded border border-accent/40 bg-ink px-4 py-3 text-sm text-white shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="min-w-0 flex-1 font-semibold">Owner Preview feedback archives</h2>
         <button type="button" onClick={() => { setMessage(''); setReviewedRows(new Set<any>()); void loadArchives(); }} disabled={loading || Boolean(busyRow)}
@@ -172,7 +172,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
             const truncated = typeof record.raw === 'string' && preview.length < record.raw.length;
             const label = SUPPORTED_KINDS.has(record.kind) ? record.kind : 'unrecognized';
             return (
-              <li key={key} className="rounded border border-amber-400/20 p-2">
+              <li key={key} className="rounded border border-white/15 p-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <strong className="capitalize">{label}</strong>
                   <span className="text-xs">Board {record.boardId}. Runtime {record.runtimeId || 'unknown'}. {recordDate(record.updatedAt)}. Generation {record.generation}.</span>
@@ -188,7 +188,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
                   {record.invalid && <p role="alert" className="mt-2 text-xs">{record.error || 'This archive record failed validation.'}</p>}
                   {parsed.invalid && !record.invalid && <p role="alert" className="mt-2 text-xs">{parsed.error || 'This archive does not match the expected format.'}</p>}
                   {truncated && <p role="status" className="mt-2 text-xs">Only the first {MAX_INSPECTION_CHARS.toLocaleString()} characters are shown. Copy or download the full record before confirming deletion.</p>}
-                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-[11px]">{preview || '(No readable raw content is available.)'}</pre>
+                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-ui-xs">{preview || '(No readable raw content is available.)'}</pre>
                   <label className="mt-2 flex items-start gap-2 text-xs">
                     <input type="checkbox" checked={reviewed} onChange={event => setReviewed(key, event.target.checked)} />
                     <span>{truncated ? 'I reviewed or saved the full archive content and understand deletion removes this browser copy.' : 'I reviewed this record and understand deletion removes this browser copy.'}</span>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { TaskAssigneeRosterContext } from './taskAssigneeRosterContext';
+import { boardAssigneesPath } from '../../../shared/api/routes';
 
 const CACHE_TTL_MS = 30_000;
 
@@ -46,7 +47,7 @@ export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardL
       error: null,
       loadedAt: previous.scope === requestedScope ? previous.loadedAt : 0
     }));
-    request.promise = api.get(`/api/boards/${encodeURIComponent(boardId)}/assignees`, {
+    request.promise = api.get(boardAssigneesPath(boardId), {
       signal: controller.signal,
       cache: 'no-store'
     }).then(data => {

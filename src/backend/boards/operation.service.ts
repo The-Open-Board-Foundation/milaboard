@@ -78,6 +78,7 @@ import {
   markQuickNoteMoved,
   applyQuickNoteTransferEffect
 } from '../quick-notes/quick-notes.service';
+import { NOTE_CONVERT_TYPE_OPERATION } from '../../shared/domain/operationTypes';
 
 const fail = (message: any, status = 409, code: any = undefined) => {
   throw Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
@@ -1414,7 +1415,7 @@ function applyOperations(ctx: any, body: any) {
   if (body.operations.some((operation: any) => operation?.type === COLUMN_CONVERSION_OPERATION) && body.operations.length !== 1) {
     fail('Column conversion must be a separate batch.', 400);
   }
-  if (body.operations.some((operation: any) => operation?.type === 'note.convertType') && body.operations.length !== 1) fail('Note conversion must be a separate batch.', 400);
+  if (body.operations.some((operation: any) => operation?.type === NOTE_CONVERT_TYPE_OPERATION) && body.operations.length !== 1) fail('Note conversion must be a separate batch.', 400);
   touch(ctx, ctx.root, body);
   for (const op of body.operations) {
     if (!object(op) || typeof op.type !== 'string') fail('Invalid operation.', 400);
@@ -1459,7 +1460,7 @@ function applyOperations(ctx: any, body: any) {
     if (op.type === 'board.applyTemplate') { applyBoardTemplate(ctx, op); continue; }
     const boardId = op.boardId === undefined ? ctx.root : operationBoardId(ctx, op.boardId);
     if (op.type === 'note.sharedPatch') { applyNoteSharedPatch(ctx, op, body, boardId); continue; }
-    if (op.type === 'note.convertType') { applyNoteConvertType(ctx, op, body, boardId); continue; }
+    if (op.type === NOTE_CONVERT_TYPE_OPERATION) { applyNoteConvertType(ctx, op, body, boardId); continue; }
     const board = touch(ctx, boardId, body);
     const rows = ctx.items.get(boardId);
     const id = op.itemId;

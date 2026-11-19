@@ -4,13 +4,14 @@ import { createNoteContent, getNoteText } from '../../../shared/domain/noteConte
 import { useTheme } from '../../hooks/useTheme';
 import { NoteEditingProvider } from '../notes/NoteEditingContext';
 import { useQuickNotes } from './useQuickNotes';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 const encode = (content: any) => JSON.stringify(content);
 const friendlyError = (error: any) => error?.message || 'Quick Note could not be saved.';
 
 function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, onBack }: any) {
-  useTheme(themeMode);
+  useTheme(themeMode, { persist: true });
   const collection = useQuickNotes(userId);
   const [draft, setDraft] = useState<any>(null);
   const [saveError, setSaveError] = useState('');
@@ -183,7 +184,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" onClick={goBack} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded border px-3 text-sm hover:bg-black/5 dark:hover:bg-white/10" style={{ borderColor: 'var(--mila-edge)' }}>
-            <ArrowLeft size={16} aria-hidden="true" /> Boards
+            <ArrowLeft size={ICON_SIZE.md} aria-hidden="true" /> Boards
           </button>
           <div className="min-w-0">
             <h1 className="truncate text-xl font-semibold">Quick Notes</h1>
@@ -191,7 +192,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
           </div>
         </div>
           <button type="button" onClick={startNew} disabled={saving || deleting} className="inline-flex min-h-10 items-center gap-2 rounded px-3 text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: 'var(--mila-accent)' }}>
-          <FilePlus2 size={16} aria-hidden="true" /> New note
+          <FilePlus2 size={ICON_SIZE.md} aria-hidden="true" /> New note
         </button>
       </header>
 
@@ -203,7 +204,7 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
         <section aria-label="Quick Notes list" className="min-w-0 rounded border p-3" style={{ borderColor: 'var(--mila-edge)', backgroundColor: 'var(--mila-surface)' }}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Your notes <span className="font-normal opacity-60">({collection.totalCount})</span></h2>
-            <button type="button" onClick={collection.refresh} disabled={saving || deleting || collection.loading} aria-label="Refresh Quick Notes" title="Refresh" className="rounded p-2 hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"><RefreshCw size={15} /></button>
+            <button type="button" onClick={collection.refresh} disabled={saving || deleting || collection.loading} aria-label="Refresh Quick Notes" title="Refresh" className="rounded p-2 hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"><RefreshCw size={ICON_SIZE.md} /></button>
           </div>
           {collection.loading && collection.items.length === 0 ? <p className="p-2 text-sm opacity-70">Loading…</p>
             : collection.items.length === 0 ? <p className="p-2 text-sm opacity-70">No saved notes yet.</p>
@@ -228,10 +229,10 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
               <div className="flex items-center gap-2">
                 {hasUnsaved && <button type="button" onClick={discardDraft} disabled={saving || deleting} className="inline-flex min-h-9 items-center gap-2 rounded border px-3 text-sm disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}>Discard changes</button>}
                 {draft.id && <button type="button" onClick={remove} disabled={deleting || saving} className="inline-flex min-h-9 items-center gap-2 rounded border px-3 text-sm disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}>
-                  <Trash2 size={15} /> Delete
+                  <Trash2 size={ICON_SIZE.md} /> Delete
                 </button>}
                 <button type="button" onClick={save} disabled={!hasUnsaved || saving || deleting} className="inline-flex min-h-9 items-center gap-2 rounded px-3 text-sm font-medium text-white disabled:opacity-45" style={{ backgroundColor: 'var(--mila-accent)' }}>
-                  <Save size={15} /> {saving ? 'Saving…' : 'Save'}
+                  <Save size={ICON_SIZE.md} /> {saving ? 'Saving…' : 'Save'}
                 </button>
               </div>
             </div>
@@ -246,11 +247,11 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
             <h2 className="text-lg font-semibold">Capture a note</h2>
             <p className="mt-2 text-sm opacity-70">Your Quick Notes are private to your account. Save one to keep it here.</p>
               <button type="button" onClick={startNew} disabled={saving || deleting} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded px-4 text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: 'var(--mila-accent)' }}>
-              <FilePlus2 size={16} /> New note
+              <FilePlus2 size={ICON_SIZE.md} /> New note
             </button>
           </div>}
           {(saveError || conflictRemote) && <div role="alert" className="mt-3 rounded border p-3 text-sm" style={{ borderColor: 'var(--mila-edge)' }}>
-            <p className="flex items-start gap-2"><AlertCircle size={16} className="mt-0.5 shrink-0" />{saveError || 'A newer saved version exists. Your draft is still here.'}</p>
+            <p className="flex items-start gap-2"><AlertCircle size={ICON_SIZE.md} className="mt-0.5 shrink-0" />{saveError || 'A newer saved version exists. Your draft is still here.'}</p>
             {conflictRemote && !conflictRemote.unavailable && <button type="button" onClick={loadConflictVersion} className="mt-2 underline">Load saved version and discard my draft</button>}
             {conflictRemote?.unavailable && <p className="mt-2 text-xs">The saved note is no longer available. Your draft remains open.</p>}
           </div>}

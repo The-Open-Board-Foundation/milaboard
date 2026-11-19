@@ -264,7 +264,7 @@ export default function PresentationFocusLayer({ item, dimensions, renderItem, r
 
   return createPortal((
     <div
-      className="fixed inset-0 z-[85] overflow-hidden bg-black/[0.56]"
+      className="fixed inset-0 z-focus overflow-hidden bg-black/[0.56]"
       data-presentation-focus-layer
       ref={dialogRef}
       role="dialog"

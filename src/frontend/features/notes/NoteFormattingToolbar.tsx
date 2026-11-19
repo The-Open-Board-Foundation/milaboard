@@ -9,6 +9,7 @@ import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../component
 import TaskListTitleButton from '../todos/TaskListTitleButton';
 import TextMarkPalette from './TextMarkPalette';
 import { uiPx } from '../../lib/uiScale';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const styleOptions = [
   ['Large heading', 'heading', 1],
@@ -172,7 +173,7 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
   return (
     <>
     <div ref={toolbarRef} data-note-toolbar data-note-toolbar-priority={shortcutPriority ? 'true' : undefined}
-      className="flex max-h-[calc(100vh-100px)] w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))] overflow-y-auto" onKeyDown={event => event.stopPropagation()}>
+      className="flex max-h-[calc(100vh-100px)] w-full flex-col items-center gap-1.25 overflow-y-auto" onKeyDown={event => event.stopPropagation()}>
       <button
         type="button"
         ref={node => { if (node && openMenu === 'style') anchorRef.current = node; }}
@@ -180,14 +181,14 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
         aria-haspopup="menu"
         aria-expanded={openMenu === 'style'}
         aria-controls="note-formatting-menu"
-        className="flex h-[calc(55px*var(--mila-ui-scale))] w-[calc(58px*var(--mila-ui-scale))] flex-col items-center justify-center gap-0.5 rounded text-[calc(10px*var(--mila-ui-scale))] leading-tight hover:bg-black/5 focus-visible:outline focus-visible:outline-2"
+        className="flex h-13.75 w-14.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs leading-tight hover:bg-black/5 focus-visible:outline focus-visible:outline-2"
         onPointerDown={event => event.preventDefault()}
         onClick={event => open('style', event)}
         title="Text style"
-      ><Type size={18} strokeWidth={1.8} /><span>Text style</span></button>
+      ><Type size={ICON_SIZE.lg} strokeWidth={1.8} /><span>Text style</span></button>
       {mode === 'todo' && <TaskListTitleButton visible={titleVisible} onClick={onSetTitle} />}
-      {mode === 'todo' && <button type="button" aria-label="Set task due date" title="Due date" className="flex h-[calc(40px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] flex-col items-center justify-center gap-0.5 rounded text-[calc(9px*var(--mila-ui-scale))] hover:bg-black/5 focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.preventDefault()} onClick={event => onSetDueDate?.(event.currentTarget)}><CalendarDays size={16} strokeWidth={1.8} /><span>Due date</span></button>}
-      <div className="flex w-full flex-col items-center gap-[calc(1px*var(--mila-ui-scale))]">
+      {mode === 'todo' && <button type="button" aria-label="Set task due date" title="Due date" className="flex h-10 w-13.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs hover:bg-black/5 focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.preventDefault()} onClick={event => onSetDueDate?.(event.currentTarget)}><CalendarDays size={ICON_SIZE.md} strokeWidth={1.8} /><span>Due date</span></button>}
+      <div className="flex w-full flex-col items-center gap-0.25">
         {visibleActions.map(({ label, icon: Icon, run, active }: any) => (
           <button
             key={label}
@@ -195,10 +196,10 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
             aria-label={label}
             aria-pressed={active(editor)}
             title={label}
-            className={`flex h-[calc(40px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${active(editor) ? 'bg-black/10' : ''}`}
+            className={`flex h-10 w-13.5 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${active(editor) ? 'bg-black/10' : ''}`}
             onPointerDown={event => event.preventDefault()}
             onClick={() => run(editor)}
-          ><Icon size={17} strokeWidth={1.8} /></button>
+          ><Icon size={ICON_SIZE.lg} strokeWidth={1.8} /></button>
         ))}
         <button
           type="button"
@@ -209,10 +210,10 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
           aria-expanded={openMenu === 'link'}
           aria-controls="note-formatting-menu"
           title="Link"
-          className={`flex h-[calc(40px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${editor.isActive('link') ? 'bg-black/10' : ''}`}
+          className={`flex h-10 w-13.5 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${editor.isActive('link') ? 'bg-black/10' : ''}`}
           onPointerDown={event => event.preventDefault()}
           onClick={event => open('link', event)}
-        ><Link2 size={17} strokeWidth={1.8} /></button>
+        ><Link2 size={ICON_SIZE.lg} strokeWidth={1.8} /></button>
       </div>
 
     </div>
@@ -224,7 +225,7 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
           aria-label={openMenu === 'link' ? 'Edit link' : `Note ${openMenu}`}
           data-note-toolbar
           data-note-toolbar-menu
-          className="fixed z-[100] w-[calc(230px*var(--mila-ui-scale))] shadow-lg"
+          className="fixed z-popover w-57.5 shadow-lg"
           style={{ top: 8, left: 72, zIndex: portalZIndex, maxHeight: `min(80vh, ${uiPx(600)})`, overflowY: 'auto' }}
           onKeyDown={event => {
             if (openMenu === 'link' && event.target === linkInputRef.current) {
@@ -251,7 +252,7 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
           {openMenu === 'link' && <div className="p-3" role="group" aria-label="Link address">
             <label className="mb-1 block text-xs font-semibold" htmlFor="note-link-address">Link address</label>
             <input id="note-link-address" ref={linkInputRef} value={linkValue} onChange={event => { setLinkValue(event.target.value); setLinkError(''); }} className="w-full rounded border px-2 py-1 text-sm" style={{ color: 'var(--mila-ctx-text)', background: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-divider)' }} />
-            {linkError && <div className="mt-1 text-xs text-red-600" role="alert">{linkError}</div>}
+            {linkError && <div className="mt-1 text-xs text-danger-text" role="alert">{linkError}</div>}
             <div className="mt-2 flex justify-end gap-2">
               {editor.isActive('link') && <button type="button" className="px-2 py-1 text-xs" onPointerDown={event => event.preventDefault()} onClick={() => { editor.chain().focus().extendMarkRange('link').unsetLink().run(); closeMenu('editor'); }}>Remove</button>}
               <button type="button" className="rounded px-2 py-1 text-xs font-semibold" style={{ background: 'var(--mila-ctx-hover)' }} onPointerDown={event => event.preventDefault()} onClick={saveLink}>Apply</button>

@@ -9,11 +9,12 @@ import { getLineControlPoint } from '../../../shared/domain/lineCurve';
 import { resolveLineEndpoint } from '../../../shared/domain/lineEndpoints';
 import LineLabel from '../../features/lines/LineLabel';
 import { getVisibleLineGeometry, lineTargetRect } from '../../features/lines/lineGeometry';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 // Concrete Implementation: Connection Arrow
 export class ArrowTool extends BoardTool {
   constructor() {
-    super('arrow', 'Arrow', <ArrowUpRight size={20} />);
+    super('arrow', 'Arrow', <ArrowUpRight size={ICON_SIZE.xl} />);
   }
 
   getInitialData() {
@@ -123,19 +124,19 @@ export class ArrowTool extends BoardTool {
               { edge: 'start', point: startHandle },
               { edge: 'end', point: endHandle }
             ].map(({ edge, point }: any) => (
-              <div key={edge} className="absolute z-50" style={{
+              <div key={edge} className="absolute z-float" style={{
                 left: point.x - ox, top: point.y - oy, width: 0, height: 0,
                 transform: `scale(${inverseCanvasScale})`, transformOrigin: 'top left'
               }}>
                 {locked ? <span aria-hidden="true" className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
-                  style={{ left: 0, top: 0, width: 8, height: 8, boxSizing: 'border-box', border: '1px solid #555', background: '#fff', pointerEvents: 'none' }} />
+                  style={{ left: 0, top: 0, width: 8, height: 8, boxSizing: 'border-box', border: '1px solid var(--mila-n-700)', background: 'var(--mila-white)', pointerEvents: 'none' }} />
                   : <button type="button" aria-label={`Move line ${edge} endpoint`}
                   className="absolute pointer-events-auto cursor-grab active:cursor-grabbing"
                   style={{ left: 0, top: 0, width: 30 * scale, height: 30 * scale, padding: 0,
                     border: 0, borderRadius: '50%', background: 'transparent', transform: 'translate(-50%, -50%)' }}
                   onPointerDown={(event) => onArrowAnchorStart(event, item, edge, curveDrag)}>
                   <span aria-hidden="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
-                    style={{ width: 8, height: 8, boxSizing: 'border-box', border: '1px solid #555', background: '#fff', pointerEvents: 'none' }} />
+                    style={{ width: 8, height: 8, boxSizing: 'border-box', border: '1px solid var(--mila-n-700)', background: 'var(--mila-white)', pointerEvents: 'none' }} />
                 </button>}
               </div>
             ))}
@@ -144,7 +145,7 @@ export class ArrowTool extends BoardTool {
 
         {/* Curve Control Point */}
         {isSelected && !readOnly && !locked && !line.labelVisible && !isEditing && (
-          <div className="absolute z-50" style={{
+          <div className="absolute z-float" style={{
             left: curveHandle.x - ox, top: curveHandle.y - oy, width: 0, height: 0,
             transform: `scale(${inverseCanvasScale})`, transformOrigin: 'top left'
           }}>
@@ -154,7 +155,7 @@ export class ArrowTool extends BoardTool {
                 border: 0, borderRadius: '50%', background: 'transparent', transform: 'translate(-50%, -50%)' }}
               onPointerDown={(event) => onArrowCurveStart(event, item, curveDrag)}>
               <span aria-hidden="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
-                style={{ width: 8, height: 8, boxSizing: 'border-box', border: '1px solid #555', background: '#fff', pointerEvents: 'none' }} />
+                style={{ width: 8, height: 8, boxSizing: 'border-box', border: '1px solid var(--mila-n-700)', background: 'var(--mila-white)', pointerEvents: 'none' }} />
             </button>
           </div>
         )}

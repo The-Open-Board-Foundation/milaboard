@@ -24,6 +24,8 @@ import './linkTool.css';
 
 import { BoardTool } from '../BoardTool';
 import { LinkButton, ResizeGrabber } from '../shared';
+import { linkPreviewPath } from '../../../shared/api/routes';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const NoteRichEditor = lazy(() => import('../../features/notes/NoteRichEditor'));
 const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
@@ -473,7 +475,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     setLoadingRequestKey(requestKey);
     request.promise = (async () => {
       try {
-        const result = await api.post('/api/link-preview', { url: parsed.href }, { signal: request.controller.signal });
+        const result = await api.post(linkPreviewPath, { url: parsed.href }, { signal: request.controller.signal });
         const live: any = latestRef.current;
         if (!mountedRef.current || requestRef.current !== request || request.controller.signal.aborted
           || !live?.canEdit || live.itemId !== request.itemId || live.scopeKey !== request.scopeKey
@@ -546,7 +548,7 @@ const LinkPreview = ({ item, ctx }: any) => {
       <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
         {colorBar}
         <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
-          <LinkTypeIcon size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} />
+          <LinkTypeIcon size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} />
           <input
           ref={inputRef}
           type="url"
@@ -579,7 +581,7 @@ const LinkPreview = ({ item, ctx }: any) => {
           />
         </div>
         {isLoading && <span className="absolute right-3 text-xs" style={{ color: 'var(--mila-card-placeholder)' }} aria-live="polite">Loading preview…</span>}
-        {error && <span className="absolute left-4 top-full z-10 mt-1 text-xs text-red-400">{error}</span>}
+        {error && <span className="absolute left-4 top-full z-raised mt-1 text-xs text-danger-text">{error}</span>}
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         {labelChips}
         {itemReactionControl}
@@ -593,7 +595,7 @@ const LinkPreview = ({ item, ctx }: any) => {
       <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
         {colorBar}
         <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
-        <LinkTypeIcon size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
+        <LinkTypeIcon size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>{mediaLinkPrompt}</span>
         </div>
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
@@ -738,7 +740,7 @@ const LinkPreview = ({ item, ctx }: any) => {
         return { ...currentData, widthGU, width: widthGU * 10 - 2 };
       });
     };
-    const videoTitleStyle = { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' };
+    const videoTitleStyle = { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-accent)', fontSize: 15, lineHeight: '20px' };
     const videoTitleNode = (item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
       ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', videoTitleStyle)
       : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={videoTitleStyle} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => {
@@ -773,14 +775,14 @@ const LinkPreview = ({ item, ctx }: any) => {
       onResizeReset={handleMediaReset}
       containerAttributes={linkContainerAttributes}
       headerStyle={{ padding: `${physicalCssPx(layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}
-      headerLinkStyle={{ color: 'rgb(141, 146, 154)', fontSize: 12, lineHeight: '12px' }}
+      headerLinkStyle={{ color: 'var(--mila-c-500)', fontSize: 12, lineHeight: '12px' }}
       captionStyle={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}
       bottomSpacer={!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       colorBar={colorBar}
       labelChips={labelChips}
       itemReactionControl={itemReactionControl}
       attachedComments={<AttachedComments item={item} ctx={ctx} />}
-      icon={<Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
+      icon={<Link2 size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
     />;
   }
 
@@ -790,7 +792,7 @@ const LinkPreview = ({ item, ctx }: any) => {
         <div {...linkContainerAttributes} className="relative flex flex-col gap-0" style={{ width: displayDimensions.width, minHeight: dimensions.height + editorBottomPadding, paddingBottom: editorBottomPadding, backgroundColor: 'var(--mila-card-bg)' }}>
           {colorBar}
           <div className="flex min-h-0 items-center gap-0" style={{ paddingLeft: 24 }}>
-          <Link2 size={16} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
+          <Link2 size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: 16, color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate" style={{ padding: '24px 24px 24px 12px', fontSize: 14, lineHeight: '20px', color: 'var(--mila-card-placeholder)' }}>Enter a link URL</span>
           </div>
           {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
@@ -807,19 +809,19 @@ const LinkPreview = ({ item, ctx }: any) => {
         <div className="flex items-center" style={{ padding: `${physicalCssPx(isColumnCard && interfaceSize === 'large' ? 26 : layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
           {iconUrl
             ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} />
-            : <Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
-          <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 truncate" style={{ color: 'rgb(141, 146, 154)', fontSize: 12, lineHeight: '12px' }} onClick={handleOpenLink}>{displayUrl}</a>
+            : <Link2 size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
+          <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="min-w-0 truncate" style={{ color: 'var(--mila-c-500)', fontSize: 12, lineHeight: '12px' }} onClick={handleOpenLink}>{displayUrl}</a>
         </div>
         {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
-          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' })
-          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
+          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-accent)', fontSize: 15, lineHeight: '20px' })
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-accent)', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
         {showCaption && <div className="link-caption-region whitespace-pre-wrap break-words" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick} style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>}
         {labelChips}
         {itemReactionControl}
         {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
         {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
         {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
-        {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
+        {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
         <AttachedComments item={item} ctx={ctx} />
         {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => onResizeStart(event, item)} />}
       </div>
@@ -842,12 +844,12 @@ const LinkPreview = ({ item, ctx }: any) => {
         <div className="link-video-header" style={{ padding: `${physicalCssPx(layout.header[0])}px ${physicalCssPx(layout.header[1])}px ${physicalCssPx(layout.header[2])}px` }}>
           {iconUrl
             ? <img src={iconUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, flexShrink: 0, objectFit: 'contain' }} />
-            : <Link2 size={16} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'rgb(141, 146, 154)' }} aria-hidden="true" />}
-          <a className="min-w-0 truncate" href={safeUrl || undefined} target="_blank" rel="noreferrer" aria-label="Open link" onClick={handleOpenLink} style={{ color: 'rgb(141, 146, 154)', fontSize: 12, lineHeight: '12px' }}>{displayUrl}</a>
+            : <Link2 size={ICON_SIZE.md} className="shrink-0" style={{ width: 16, height: physicalCssPx(layout.iconHeight), marginRight: 12, color: 'var(--mila-c-500)' }} aria-hidden="true" />}
+          <a className="min-w-0 truncate" href={safeUrl || undefined} target="_blank" rel="noreferrer" aria-label="Open link" onClick={handleOpenLink} style={{ color: 'var(--mila-c-500)', fontSize: 12, lineHeight: '12px' }}>{displayUrl}</a>
         </div>
         {(item.data.title || editingField === 'title' && canEdit) && (editingField === 'title' && canEdit
-          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' })
-          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: '#f4511c', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
+          ? renderTitle('block w-full whitespace-pre-wrap break-words font-semibold', { padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-accent)', fontSize: 15, lineHeight: '20px' })
+          : <a href={safeUrl || undefined} target="_blank" rel="noreferrer" className="block whitespace-pre-wrap break-words font-semibold" style={{ padding: `0 ${physicalCssPx(layout.header[1])}px ${physicalCssPx(titleBottom)}px`, color: 'var(--mila-accent)', fontSize: 15, lineHeight: '20px' }} onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={event => { if (canEdit && isSelected) { event.preventDefault(); event.stopPropagation(); beginTitleEdit(); return; } handleOpenLink(event); }} onDoubleClick={event => event.stopPropagation()}><SearchHighlightText value={item.data.title} query={textSearchQuery} mode="phrase" /></a>)}
         {showCaption && <div className="link-video-caption-region" onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }} onClick={handleCaptionClick} onDoubleClick={stopCaptionDoubleClick}>
           <div className="link-caption-region" style={{ padding: `${physicalCssPx(layout.caption[0])}px ${physicalCssPx(layout.caption[1])}px ${physicalCssPx(layout.caption[2])}px`, color: 'var(--mila-note-text)', fontSize: 12, lineHeight: '20px' }}>{renderCaption()}</div>
         </div>}
@@ -857,7 +859,7 @@ const LinkPreview = ({ item, ctx }: any) => {
       {!isColumnCard && <div aria-hidden="true" style={{ height: physicalCssPx(2) }} />}
       {isLoading && <div className="absolute inset-0 flex items-center justify-center bg-black/20 text-xs text-white">Loading preview…</div>}
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
-      {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
+      {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
       {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={handleImageResizeStart} onDoubleClick={handleImageFrameReset} />}
       <AttachedComments item={item} ctx={ctx} />
     </div>
@@ -865,7 +867,7 @@ const LinkPreview = ({ item, ctx }: any) => {
 };
 
 export class LinkTool extends BoardTool {
-  constructor() { super('link', 'Link', <Link2 size={20} />); }
+  constructor() { super('link', 'Link', <Link2 size={ICON_SIZE.xl} />); }
 
   getInitialData() {
     return { url: '', title: '', description: '', image: '', icon: '', siteName: '', ...getDefaultItemDimensions(this.type) };

@@ -9,11 +9,12 @@ import ItemTitleEditor from '../../features/items/ItemTitleEditor';
 
 import { BoardTool } from '../BoardTool';
 import { LinkButton } from '../shared';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 // Concrete Implementation: A Nested Board Node
 export class BoardNodeTool extends BoardTool {
   constructor() {
-    super('board', 'Board', <LayoutTemplate size={20} />);
+    super('board', 'Board', <LayoutTemplate size={ICON_SIZE.xl} />);
   }
 
   getInitialData() {
@@ -40,14 +41,14 @@ export class BoardNodeTool extends BoardTool {
           : { width: dimensions.width, padding: '9px 10px 10px' }}
       >
         <div
-          className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-[4px] transition-[box-shadow,filter,transform] duration-150 ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'shadow-[0_0_0_2px_#fff,0_3px_10px_rgba(0,0,0,0.22)]' : 'shadow-sm'}`}
+          className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-ui-md transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'shadow-[0_0_0_2px_var(--mila-white),0_3px_10px_color-mix(in_srgb,var(--mila-black)_22%,transparent)]' : 'shadow-sm'}`}
           style={{
             width: isColumnCard ? 60 : 72,
             height: isColumnCard ? 60 : 72,
             backgroundColor: item.data.color || DEFAULT_BOARD_COLOR
           }}
         >
-          <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-[5px] bg-white/15 text-white/90">
+          <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
             <Icon size={22} fill="currentColor" className="text-white/90" style={{ color: /^#[0-9a-f]{6}$/i.test(item.data.secondaryColor || '') ? item.data.secondaryColor : undefined }} />
           </div>
 
@@ -70,13 +71,13 @@ export class BoardNodeTool extends BoardTool {
               itemId={item.id}
               containerId={ctx.columnId}
               multiline
-              className={`min-w-0 select-text whitespace-pre-wrap border-b border-white/40 bg-transparent text-[15px] font-semibold leading-5 outline-none ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
+              className={`min-w-0 select-text whitespace-pre-wrap border-b border-white/40 bg-transparent text-ui-lg font-semibold leading-5 outline-none ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
               style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
               onCommit={label => updateItemData(item.id, (data: any) => ({ ...data, label }))}
               onFinish={() => setEditing(false)}
             />
           ) : (
-            <h3 className={`min-w-0 whitespace-pre-wrap text-[15px] font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`} style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}>{getBoardTitle(item.data.label)}</h3>
+            <h3 className={`min-w-0 whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`} style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}>{getBoardTitle(item.data.label)}</h3>
           )}
           {!hideUnknownPreviewCount && <p className={`${isColumnCard ? 'mila-board-node-column-count text-left' : 'mila-board-node-canvas-count text-center'} whitespace-nowrap text-xs leading-[12px]`} style={{ color: 'var(--mila-board-node-count)' }}>{ctx.referenceUnavailable ? 'Board unavailable' : formatContentCounts(childCount)}</p>}
         </div>
@@ -120,9 +121,9 @@ export class ShortcutTool extends BoardNodeTool {
     return (
       <div
         className="absolute -bottom-1 -left-1 w-5 h-5 rounded-full flex items-center justify-center shadow-sm"
-        style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}
+        style={{ backgroundColor: 'color-mix(in srgb, var(--mila-black) 55%, transparent)' }}
       >
-        <ArrowUpRight size={12} strokeWidth={2.5} className="text-white/90" />
+        <ArrowUpRight size={ICON_SIZE.sm} strokeWidth={2.5} className="text-white/90" />
       </div>
     );
   }

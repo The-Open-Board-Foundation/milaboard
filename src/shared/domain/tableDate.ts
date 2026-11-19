@@ -1,8 +1,8 @@
 import { parseCalendarDate, utcCalendarDate } from './calendarDate';
+import { VALUE_ERROR } from './tableErrors';
 
 export const TABLE_EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);
 export const TABLE_MILLISECONDS_PER_DAY = 86_400_000;
-const VALUE_ERROR = '#VALUE!';
 const DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|([+-])(\d{2}):(\d{2}))?$/;
 
 const error = () => ({ value: null as any, error: VALUE_ERROR });

@@ -11,7 +11,7 @@ export default function MissingOwnerPreviewEditRecovery({ actorId, rootId, board
     await onSaved?.();
   };
   return (
-    <div role="alert" data-owner-preview-missing-edit-recovery className="rounded border border-amber-400 bg-amber-50 p-3 text-xs text-amber-900">
+    <div role="alert" data-owner-preview-missing-edit-recovery className="rounded border border-edge bg-raised p-3 text-xs text-label">
       <p className="font-semibold">
         {records.length === 1 ? 'A saved comment edit' : `${records.length} saved comment edits`} could not be applied because the comment was removed.
       </p>
@@ -19,7 +19,7 @@ export default function MissingOwnerPreviewEditRecovery({ actorId, rootId, board
         {records.map((record: any, index: number) => (
           <li key={record.raw || index} className="flex items-center justify-between gap-2">
             <span>{record.invalid ? record.error || 'Unreadable saved edit.' : 'Edit for a removed comment.'}</span>
-            <button type="button" onClick={() => void discard(record)} className="rounded px-2 py-1 font-semibold hover:bg-amber-100">Discard</button>
+            <button type="button" onClick={() => void discard(record)} className="rounded px-2 py-1 font-semibold hover:bg-hover-soft">Discard</button>
           </li>
         ))}
       </ul>

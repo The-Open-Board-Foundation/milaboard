@@ -16,6 +16,7 @@ import { useTaskDueClock } from './useTaskDueClock';
 import TaskListTitleEditor from './TaskListTitleEditor';
 import { useOptionalItemPresentationActions } from '../items/ItemPresentationActionsContext';
 import { areItemColorsEqual, getItemAccentColor } from '../../../shared/domain/itemColor';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 const TaskDueDatePicker = lazy(() => import('./TaskDueDatePicker'));
@@ -23,7 +24,7 @@ const TaskDueDatePicker = lazy(() => import('./TaskDueDatePicker'));
 function TaskCheckbox({ checked, onChange }: any) {
   return (
     <button type="button" aria-label={checked ? 'Mark task incomplete' : 'Mark task complete'} aria-pressed={checked}
-      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] border transition-colors"
+      className="flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border transition-colors"
       style={{ borderColor: checked ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: checked ? 'var(--mila-card-text)' : 'transparent' }}
       onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onChange(!checked); }}>
       {checked && <svg width="11" height="9" viewBox="0 0 11 9" fill="none" aria-hidden="true"><path d="M1.5 4.5 4.2 7 9.5 1.5" stroke="var(--mila-card-bg)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
@@ -593,7 +594,7 @@ export function TodoCard({ item, ctx }: any) {
       style={{ width: dimensions.width, minHeight: getDefaultItemDimensions('todo').height, backgroundColor: 'var(--mila-card-bg)' }}>
       {getItemAccentColor(item.data.color) && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: getItemAccentColor(item.data.color) }} />}
       {item.data.showTitle && (readOnly
-        ? <div className="min-h-[46px] w-full whitespace-pre-wrap break-words px-6 pb-2 pt-[18px] text-[15px] font-semibold leading-5" style={{ color: 'var(--mila-card-text)' }}>{item.data.title || ''}<span aria-hidden="true" className="inline-block w-0" /></div>
+        ? <div className="min-h-[46px] w-full whitespace-pre-wrap break-words px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5" style={{ color: 'var(--mila-card-text)' }}>{item.data.title || ''}<span aria-hidden="true" className="inline-block w-0" /></div>
         : <TaskListTitleEditor ref={titleInputRef} value={item.data.title} ownerId={item.id}
           onChange={updateTitle}
           onEnter={() => focusTask(tasks[0]?.id)}
@@ -616,9 +617,9 @@ export function TodoCard({ item, ctx }: any) {
           const style = { paddingInlineStart: `${(task.depth || 0) * 18}px` };
           return (
             <div key={task.id} data-todo-task-id={task.id} data-todo-owner-id={item.id}
-              className="group/task todo-task-row relative flex min-h-5 items-start gap-[10px] rounded-[2px] transition-all"
+              className="group/task todo-task-row relative flex min-h-5 items-start gap-[10px] rounded-ui-xs transition-all"
               style={style}>
-              {readOnly ? <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'transparent', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
+              {readOnly ? <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'transparent', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
                 : <div className="mt-0.5"><TaskCheckbox checked={task.completed} onChange={(completed: any) => handleTaskCompletionChange(task, completed)} /></div>}
               <div className="min-w-0 flex-1" onPointerDown={event => { if (editing) event.stopPropagation(); }} onClick={() => {
                 if (readOnly || editing) return;
@@ -678,7 +679,7 @@ export function TodoCard({ item, ctx }: any) {
                   onKeyDown={event => { if (!readOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); focusTask(task.id); } }}>
                   {textFor(task) ? <NoteContentView data={{ content: contentFor(task) }} className="todo-task-content" /> : <span>Add a task...</span>}
                 </div>}
-                {taskCutError?.taskId === task.id && <div role="alert" className="mt-1 text-xs text-red-700">{taskCutError.message}</div>}
+                {taskCutError?.taskId === task.id && <div role="alert" className="mt-1 text-xs text-danger-text">{taskCutError.message}</div>}
                 {getTodoTaskShowDueDate(task) && (task.due ? (() => {
                   const now = new Date(dueClock.minute);
                   const status = getTaskDueStatus(task.due, now, dueClock.timeZone);
@@ -692,11 +693,11 @@ export function TodoCard({ item, ctx }: any) {
                       : 'Due date unavailable');
                   const colorName = status === 'due-past' ? 'red' : status === 'due-today' ? 'orange' : 'green';
                   return readOnly
-                    ? <span className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] leading-4" style={{ color: task.completed || status == null ? 'var(--mila-column-subtitle)' : NOTE_TEXT_COLORS[colorName] }}>{label}{hasReminder && <Bell size={11} aria-label="Reminder set" />}</span>
-                    : <button type="button" data-task-due-trigger className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] leading-4 focus-visible:outline focus-visible:outline-2" style={{ color: task.completed || status == null ? 'var(--mila-column-subtitle)' : NOTE_TEXT_COLORS[colorName] }} aria-label={`Change due date, ${label}${hasReminder ? ', reminder set' : ''}`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>{label}{hasReminder && <Bell size={11} aria-hidden="true" />}</button>;
+                    ? <span className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-ui-xs leading-4" style={{ color: task.completed || status == null ? 'var(--mila-column-subtitle)' : NOTE_TEXT_COLORS[colorName] }}>{label}{hasReminder && <Bell size={11} aria-label="Reminder set" />}</span>
+                    : <button type="button" data-task-due-trigger className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2" style={{ color: task.completed || status == null ? 'var(--mila-column-subtitle)' : NOTE_TEXT_COLORS[colorName] }} aria-label={`Change due date, ${label}${hasReminder ? ', reminder set' : ''}`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>{label}{hasReminder && <Bell size={11} aria-hidden="true" />}</button>;
                 })() : readOnly
-                  ? <span className="mt-1 inline-flex rounded px-1 py-0.5 text-[11px] leading-4" style={{ color: 'var(--mila-column-subtitle)' }}>Due date</span>
-                  : <button type="button" data-task-due-trigger className="mt-1 inline-flex rounded px-1 py-0.5 text-[11px] leading-4 focus-visible:outline focus-visible:outline-2" style={{ color: 'var(--mila-column-subtitle)' }} aria-label="Set due date" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>Due date</button>)}
+                  ? <span className="mt-1 inline-flex rounded px-1 py-0.5 text-ui-xs leading-4" style={{ color: 'var(--mila-column-subtitle)' }}>Due date</span>
+                  : <button type="button" data-task-due-trigger className="mt-1 inline-flex rounded px-1 py-0.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2" style={{ color: 'var(--mila-column-subtitle)' }} aria-label="Set due date" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>Due date</button>)}
                 {getTodoTaskShowAssignments(task) && <TaskAssignmentControl
                   key={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}:${task.id}`}
                   taskId={task.id}
@@ -719,18 +720,18 @@ export function TodoCard({ item, ctx }: any) {
                   })} />}
               </div>
               {!readOnly && <div className="mt-0.5 flex shrink-0 items-start gap-2 opacity-0 transition-opacity group-hover/task:opacity-100 group-focus-within/task:opacity-100" style={{ color: 'var(--mila-column-subtitle)' }}>
-                <button type="button" aria-label={task.due ? 'Change due date' : 'Add due date'} title={task.due ? 'Change due date' : 'Add due date'} className="rounded focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}><CalendarDays size={13} /></button>
-                {task.completed && <button type="button" aria-label="Delete task" className="hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeTask(task.id); }}><Trash2 size={15} strokeWidth={1.35} /></button>}
-                {!taskCutPending && tasks.length > 1 && onCardDragStart && <button type="button" aria-label="Drag to reorder task" title="Drag to reorder" className="cursor-grab active:cursor-grabbing hover:opacity-100" style={{ touchAction: 'none' }} onPointerDown={event => { if (event.button === 0) onCardDragStart(event, item, task); }}><Menu size={15} strokeWidth={1.35} /></button>}
+                <button type="button" aria-label={task.due ? 'Change due date' : 'Add due date'} title={task.due ? 'Change due date' : 'Add due date'} className="rounded focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}><CalendarDays size={ICON_SIZE.sm} /></button>
+                {task.completed && <button type="button" aria-label="Delete task" className="hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeTask(task.id); }}><Trash2 size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
+                {!taskCutPending && tasks.length > 1 && onCardDragStart && <button type="button" aria-label="Drag to reorder task" title="Drag to reorder" className="cursor-grab active:cursor-grabbing hover:opacity-100" style={{ touchAction: 'none' }} onPointerDown={event => { if (event.button === 0) onCardDragStart(event, item, task); }}><Menu size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
               </div>}
               <AttachedComments item={item} ctx={{ ...ctx, taskCommentId: task.id }} />
             </div>
           );
         })}
 
-        {taskDeleteError && <p role="alert" className="mt-2 text-xs text-red-700">{taskDeleteError}</p>}
+        {taskDeleteError && <p role="alert" className="mt-2 text-xs text-danger-text">{taskDeleteError}</p>}
 
-        {assignmentVisibilityError?.taskId === activeTaskId && isSelected && <p role="alert" className="mt-2 text-xs text-red-600">
+        {assignmentVisibilityError?.taskId === activeTaskId && isSelected && <p role="alert" className="mt-2 text-xs text-danger-text">
           {assignmentVisibilityError.message}
         </p>}
 

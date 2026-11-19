@@ -149,7 +149,7 @@ export default function ColorSwatchCard({ item, ctx }: any) {
     borderRadius: 0,
     outline: '2px solid transparent',
     boxShadow: ctx.isUnsorted || (!ctx.isColumnCard && !ctx.isPreview && !ctx.presentationActive && !ctx.isBeingDragged)
-      ? '0 1px 3px rgb(0 0 0 / .22)'
+      ? '0 1px 3px color-mix(in srgb, var(--mila-black) 22%, transparent)'
       : 'none',
     overflow: 'visible'
   };
@@ -232,7 +232,7 @@ export default function ColorSwatchCard({ item, ctx }: any) {
             event.stopPropagation();
             ctx.setEditing?.(true);
           }}
-          style={{ padding: captionPadding, boxSizing: 'border-box', fontSize: 12, lineHeight: '20px', color: 'var(--mila-text-primary, #222)' }}
+          style={{ padding: captionPadding, boxSizing: 'border-box', fontSize: 12, lineHeight: '20px', color: 'var(--mila-text-primary)' }}
         >
           {captionEditorOpen && !readOnly ? (
             <Suspense fallback={<NoteContentView data={{ content: data.caption }} />}>
@@ -249,7 +249,7 @@ export default function ColorSwatchCard({ item, ctx }: any) {
         </div>
       )}
       {ctx.isSelected && (
-        <span aria-hidden="true" className="color-swatch-card__selection-border" style={{ position: 'absolute', inset: 0, border: '2px solid var(--mila-outline-strong, #2d343b)', pointerEvents: 'none', boxSizing: 'border-box' }} />
+        <span aria-hidden="true" className="color-swatch-card__selection-border" style={{ position: 'absolute', inset: 0, border: '2px solid var(--mila-outline-strong)', pointerEvents: 'none', boxSizing: 'border-box' }} />
       )}
       <AttachedComments item={item} ctx={ctx} />
       {!readOnly && !ctx.isColumnCard && !ctx.isUnsorted && ctx.onResizeStart && (

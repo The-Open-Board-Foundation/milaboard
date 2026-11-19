@@ -9,6 +9,8 @@ import ToggleIndicator from './ToggleIndicator';
 import { uiPx } from '../lib/uiScale';
 import { getBrowserLocale, TABLE_LOCALE_OPTIONS } from '../../shared/domain/tableLocale';
 import { TABLE_CURRENCY_OPTIONS } from '../../shared/domain/tableCurrency';
+import { accountAppleLinkStartPath, accountApplePath, accountGoogleLinkStartPath, accountGooglePath, accountPasswordPath, authVerifyPasswordPath, configPath } from '../../shared/api/routes';
+import { ICON_SIZE } from '../lib/uiScale';
 
 // ── Persisted-settings defaults ─────────────────────────────────────────────
 // Every tab reads straight from `userSettings` merged over these defaults and
@@ -143,7 +145,7 @@ const NAV_ITEMS = [
   { id: 'privacy', label: 'Privacy' }
 ];
 
-const accentLink = 'text-[calc(13px*var(--mila-ui-scale))] font-bold text-accent hover:text-accent-hover';
+const accentLink = 'text-ui-md font-bold text-accent hover:text-accent-hover';
 const rowStyle = { display: 'grid', gridTemplateColumns: `${uiPx(156)} 1fr`, alignItems: 'center', gap: uiPx(14) };
 const sectionStyle = { display: 'grid', gap: uiPx(18) };
 
@@ -157,21 +159,21 @@ const Toggle = ({ checked, onChange, variant = 'orange', disabled = false, ariaL
     aria-pressed={checked}
     aria-label={ariaLabel || (disabled ? 'Not available' : undefined)}
     title={disabled ? 'Not available' : undefined}
-    className="inline-flex h-[calc(20px*var(--mila-ui-scale))] w-[calc(38px*var(--mila-ui-scale))] items-center justify-center p-0 disabled:opacity-50"
+    className="inline-flex h-5 w-9.5 items-center justify-center p-0 disabled:opacity-50"
   >
     <ToggleIndicator checked={checked} variant={variant} />
   </button>
 );
 
 const ShortcutHint = ({ keys }: any) => (
-  <div className="flex items-center gap-[calc(4px*var(--mila-ui-scale))]" aria-hidden="true">
+  <div className="flex items-center gap-1" aria-hidden="true">
     {keys.map((key: any, index: any) => (
       key === 'or'
-        ? <span key={`${key}-${index}`} className="px-[calc(1px*var(--mila-ui-scale))] text-[calc(11px*var(--mila-ui-scale))] text-muted">or</span>
+        ? <span key={`${key}-${index}`} className="px-0.25 text-ui-xs text-muted">or</span>
         : (
           <span
             key={`${key}-${index}`}
-            className="inline-flex h-[calc(18px*var(--mila-ui-scale))] min-w-[calc(18px*var(--mila-ui-scale))] items-center justify-center rounded-[calc(2px*var(--mila-ui-scale))] border border-edge bg-kbd px-[calc(6px*var(--mila-ui-scale))] text-[calc(11px*var(--mila-ui-scale))] leading-none text-muted"
+            className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-ui-xs border border-edge bg-kbd px-1.5 text-ui-xs leading-none text-muted"
           >
             {key}
           </span>
@@ -181,12 +183,12 @@ const ShortcutHint = ({ keys }: any) => (
 );
 
 const PreferenceRow = ({ title = '', description, checked, onChange, compact = false, disabled = false }: any) => (
-  <div className={`flex items-start justify-between gap-8 ${compact ? 'min-h-[calc(28px*var(--mila-ui-scale))]' : 'min-h-[calc(53px*var(--mila-ui-scale))]'}`} aria-disabled={disabled} title={disabled ? 'Not available' : undefined}>
+  <div className={`flex items-start justify-between gap-8 ${compact ? 'min-h-7' : 'min-h-13.25'}`} aria-disabled={disabled} title={disabled ? 'Not available' : undefined}>
     <div className="min-w-0">
-      {title && <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">{title}</div>}
-      <div className={`${title ? 'mt-[calc(8px*var(--mila-ui-scale))]' : ''} text-[calc(13px*var(--mila-ui-scale))] leading-[calc(18px*var(--mila-ui-scale))] text-body`}>{description}{disabled && <span className="ml-2 font-semibold">Not available</span>}</div>
+      {title && <div className="text-ui-lg font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">{title}</div>}
+      <div className={`${title ? 'mt-2' : ''} text-ui-md leading-[calc(18px*var(--mila-ui-scale))] text-body`}>{description}{disabled && <span className="ml-2 font-semibold">Not available</span>}</div>
     </div>
-    <div className="shrink-0 pt-[calc(2px*var(--mila-ui-scale))]">
+    <div className="shrink-0 pt-0.5">
       <Toggle checked={checked} onChange={onChange} variant="green" disabled={disabled} ariaLabel={title || description} />
     </div>
   </div>
@@ -196,7 +198,7 @@ const LocalizationSelect = ({ label, value, onChange, options, icon = null, disa
   const id = useId();
   return (
   <div className="mila-settings-localization-row grid items-center" style={{ gridTemplateColumns: `${uiPx(210)} ${uiPx(249)}`, minHeight: uiPx(52) }} aria-disabled={disabled} title={disabled ? 'Not available' : undefined}>
-    <label htmlFor={id} className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">{label}{disabled && <span className="ml-2 text-xs font-normal">Not available</span>}</label>
+    <label htmlFor={id} className="text-ui-lg font-bold text-label">{label}{disabled && <span className="ml-2 text-xs font-normal">Not available</span>}</label>
     <div className="relative">
       {icon && (
         <span className="pointer-events-none absolute left-[12px] top-1/2 flex -translate-y-1/2 text-muted">
@@ -208,7 +210,7 @@ const LocalizationSelect = ({ label, value, onChange, options, icon = null, disa
         disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className={`h-[calc(31px*var(--mila-ui-scale))] w-full appearance-none rounded-[calc(3px*var(--mila-ui-scale))] border border-edge bg-input text-[calc(13px*var(--mila-ui-scale))] text-heading outline-none transition-colors hover:border-edge-hover focus:border-edge-focus ${icon ? 'pl-[calc(38px*var(--mila-ui-scale))]' : 'pl-[calc(11px*var(--mila-ui-scale))]'} pr-[calc(34px*var(--mila-ui-scale))]`}
+        className={`h-7.75 w-full appearance-none rounded-ui-sm border border-edge bg-input text-ui-md text-heading outline-none transition-colors hover:border-edge-hover focus:border-edge-focus ${icon ? 'pl-9.5' : 'pl-2.75'} pr-8.5`}
       >
         {options.map((option: any) => {
           const optionValue = typeof option === 'string' ? option : option.value;
@@ -219,7 +221,7 @@ const LocalizationSelect = ({ label, value, onChange, options, icon = null, disa
         })}
       </select>
       <ChevronDown
-        size={15}
+        size={ICON_SIZE.md}
         strokeWidth={2}
         className="pointer-events-none absolute right-[11px] top-1/2 -translate-y-1/2 text-muted"
       />
@@ -230,7 +232,7 @@ const LocalizationSelect = ({ label, value, onChange, options, icon = null, disa
 
 const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeNotification, desktopAvailable = false, onDesktopChange = undefined }: any) => (
   <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', minHeight: uiPx(30) }}>
-    <div className="text-[calc(15px*var(--mila-ui-scale))] text-label">{label}{!desktopAvailable && <span className="ml-2 text-xs">Not available</span>}</div>
+    <div className="text-ui-lg text-label">{label}{!desktopAvailable && <span className="ml-2 text-xs">Not available</span>}</div>
     <div className="flex justify-center">
       <Toggle
         disabled={!desktopAvailable}
@@ -251,7 +253,7 @@ const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeN
 );
 
 const SettingsRow = ({ label, children }: any) => (
-  <div className="mila-settings-row text-[calc(14px*var(--mila-ui-scale))]" style={rowStyle}>
+  <div className="mila-settings-row text-ui-lg" style={rowStyle}>
     <div className="font-bold text-label">{label}</div>
     <div>{children}</div>
   </div>
@@ -261,19 +263,19 @@ const AccountProviderLink = ({ provider, configured, linked, loaded, showForm, p
   if (!configured) return null;
   const passwordInputId = `account-link-${provider.toLowerCase()}-password`;
   return <>
-    {status && <div role="status" className="mb-[calc(22px*var(--mila-ui-scale))] rounded-[calc(4px*var(--mila-ui-scale))] bg-success/15 px-4 py-3 text-[calc(13px*var(--mila-ui-scale))] font-bold text-success">{status}</div>}
+    {status && <div role="status" className="mb-5.5 rounded-ui-md bg-success/15 px-4 py-3 text-ui-md font-bold text-success">{status}</div>}
     <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(82)} minmax(0, 1fr) ${uiPx(58)}` }}>
       <div className="font-bold text-label">{provider}:</div>
       <div className="text-heading">{!loaded ? 'Loading…' : linked ? 'Connected' : 'Not connected'}</div>
       {loaded && !linked && <button type="button" className={accentLink} onClick={onToggle} disabled={pending}>{showForm ? 'Cancel' : 'Link'}</button>}
     </div>
-    {showForm && !linked && <form onSubmit={onSubmit} className="mt-3 max-w-[calc(360px*var(--mila-ui-scale))]">
-      <label htmlFor={passwordInputId} className="mb-1.5 block text-[calc(13px*var(--mila-ui-scale))] text-label">Enter your current password to link {provider}.</label>
-      <input id={passwordInputId} type="password" autoComplete="current-password" value={password} onChange={event => onPasswordChange(event.target.value)} disabled={pending} className="h-[calc(35px*var(--mila-ui-scale))] w-full rounded-[calc(3px*var(--mila-ui-scale))] border border-edge bg-input px-[calc(10px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] text-heading outline-none focus:border-edge-focus" />
-      {error && <div role="alert" className="mt-2 text-[calc(13px*var(--mila-ui-scale))] text-danger">{error}</div>}
-      <button type="submit" disabled={pending} className="mt-3 h-[calc(35px*var(--mila-ui-scale))] rounded-[calc(4px*var(--mila-ui-scale))] bg-accent px-4 text-[calc(13px*var(--mila-ui-scale))] font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60">{pending ? 'Connecting…' : `Continue with ${provider}`}</button>
+    {showForm && !linked && <form onSubmit={onSubmit} className="mt-3 max-w-90">
+      <label htmlFor={passwordInputId} className="mb-1.5 block text-ui-md text-label">Enter your current password to link {provider}.</label>
+      <input id={passwordInputId} type="password" autoComplete="current-password" value={password} onChange={event => onPasswordChange(event.target.value)} disabled={pending} className="h-8.75 w-full rounded-ui-sm border border-edge bg-input px-2.5 text-ui-lg text-heading outline-none focus:border-edge-focus" />
+      {error && <div role="alert" className="mt-2 text-ui-md text-danger">{error}</div>}
+      <button type="submit" disabled={pending} className="mt-3 h-8.75 rounded-ui-md bg-accent px-4 text-ui-md font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60">{pending ? 'Connecting…' : `Continue with ${provider}`}</button>
     </form>}
-    {error && !showForm && <div role="alert" className="mt-3 text-[calc(13px*var(--mila-ui-scale))] text-danger">{error}</div>}
+    {error && !showForm && <div role="alert" className="mt-3 text-ui-md text-danger">{error}</div>}
   </>;
 };
 
@@ -282,7 +284,7 @@ const SectionDivider = () => <div className="h-px bg-divider" style={{ margin: `
 const EmailFlowInput = (props: any) => (
   <input
     {...props}
-    className="h-[calc(39px*var(--mila-ui-scale))] w-full rounded-[calc(2px*var(--mila-ui-scale))] border border-edge bg-input px-[calc(15px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] text-heading outline-none placeholder:text-muted focus:border-edge-focus"
+    className="h-9.75 w-full rounded-ui-xs border border-edge bg-input px-3.75 text-ui-lg text-heading outline-none placeholder:text-muted focus:border-edge-focus"
   />
 );
 
@@ -293,7 +295,7 @@ const ToolbarTile = ({ item, selected, onToggle }: any) => {
       type="button"
       disabled={!item.available}
       onClick={onToggle}
-      className={`flex h-[calc(72px*var(--mila-ui-scale))] w-[calc(72px*var(--mila-ui-scale))] flex-col items-center justify-center rounded-[calc(7px*var(--mila-ui-scale))] border text-center transition-colors ${
+      className={`flex h-18 w-18 flex-col items-center justify-center rounded-ui-lg border text-center transition-colors ${
         selected
           ? 'border-[calc(2px*var(--mila-ui-scale))] border-outline-strong bg-surface text-heading'
           : 'border-transparent bg-raised text-icon hover:border-edge-hover'
@@ -303,11 +305,11 @@ const ToolbarTile = ({ item, selected, onToggle }: any) => {
       title={item.available ? undefined : 'Not available'}
     >
       <span
-        className={`mb-[calc(6px*var(--mila-ui-scale))] flex h-[calc(31px*var(--mila-ui-scale))] w-[calc(31px*var(--mila-ui-scale))] items-center justify-center rounded-[calc(2px*var(--mila-ui-scale))] ${item.iconBg || 'bg-chip'} ${item.iconColor || 'text-icon'}`}
+        className={`mb-1.5 flex h-7.75 w-7.75 items-center justify-center rounded-ui-xs ${item.iconBg || 'bg-chip'} ${item.iconColor || 'text-icon'}`}
       >
-        {item.customIcon || <Icon size={20} strokeWidth={1.8} />}
+        {item.customIcon || <Icon size={ICON_SIZE.xl} strokeWidth={1.8} />}
       </span>
-      <span className="max-w-full truncate px-[calc(4px*var(--mila-ui-scale))] text-[calc(11px*var(--mila-ui-scale))] leading-none text-heading">{item.label}{!item.available && <span className="block text-[calc(9px*var(--mila-ui-scale))]">Not available</span>}</span>
+      <span className="max-w-full truncate px-1 text-ui-xs leading-none text-heading">{item.label}{!item.available && <span className="block text-ui-2xs">Not available</span>}</span>
     </button>
   );
 };
@@ -317,7 +319,7 @@ const InterfacePreview = ({ selected, onClick, scale = 1, disabled = false, labe
     type="button"
     disabled={disabled}
     onClick={onClick}
-    className={`relative h-[calc(112px*var(--mila-ui-scale))] rounded-[calc(7px*var(--mila-ui-scale))] border bg-preview text-left transition-colors ${
+    className={`relative h-28 rounded-ui-lg border bg-preview text-left transition-colors ${
       selected
         ? 'border-[calc(2px*var(--mila-ui-scale))] border-outline-strong'
         : 'border-edge hover:border-edge-hover'
@@ -334,14 +336,14 @@ const InterfacePreview = ({ selected, onClick, scale = 1, disabled = false, labe
       Dieter Rams
     </div>
     <div
-      className="mt-[calc(8px*var(--mila-ui-scale))] overflow-hidden text-icon"
+      className="mt-2 overflow-hidden text-icon"
       style={{ fontSize: uiPx(13 * scale), lineHeight: 1.28, maxHeight: uiPx(48) }}
     >
       Good design emphasizes the usefulness of a product while disregarding anything that could possibly detract.
     </div>
     {selected && (
-      <span className="absolute right-[5px] top-[5px] flex h-[calc(16px*var(--mila-ui-scale))] w-[calc(16px*var(--mila-ui-scale))] items-center justify-center rounded-full bg-success text-white">
-        <Check size={13} strokeWidth={3} />
+      <span className="absolute right-[5px] top-[5px] flex h-4 w-4 items-center justify-center rounded-full bg-success text-white">
+        <Check size={ICON_SIZE.sm} strokeWidth={3} />
       </span>
     )}
   </button>
@@ -354,7 +356,7 @@ const ThemePreview = ({ mode, label, selected, onSelect }: any) => {
     <button
       type="button"
       onClick={() => onSelect(mode)}
-      className={`relative h-[calc(112px*var(--mila-ui-scale))] rounded-[calc(7px*var(--mila-ui-scale))] border transition-colors ${
+      className={`relative h-28 rounded-ui-lg border transition-colors ${
         selected
           ? 'border-[calc(2px*var(--mila-ui-scale))] border-outline-strong'
           : 'border-transparent hover:border-edge-hover'
@@ -363,27 +365,27 @@ const ThemePreview = ({ mode, label, selected, onSelect }: any) => {
       aria-pressed={selected}
       aria-label={label}
     >
-      <div className="absolute left-1/2 top-[12px] h-[calc(3px*var(--mila-ui-scale))] w-[calc(48px*var(--mila-ui-scale))] -translate-x-1/2 rounded-full" style={{ background: isLight ? '#626262' : '#8b8b8b' }} />
-      <div className="absolute left-[7px] top-[30px] grid gap-[calc(8px*var(--mila-ui-scale))]">
+      <div className="absolute left-1/2 top-[12px] h-0.75 w-12 -translate-x-1/2 rounded-full" style={{ background: isLight ? '#626262' : '#8b8b8b' }} />
+      <div className="absolute left-[7px] top-[30px] grid gap-2">
         {[0, 1, 2].map((dot) => (
-          <span key={dot} className="h-[calc(7px*var(--mila-ui-scale))] w-[calc(7px*var(--mila-ui-scale))] rounded-[calc(2px*var(--mila-ui-scale))]" style={{ background: isLight ? (dot === 1 ? '#8fa4ff' : '#ffffff') : (dot === 1 ? '#516aa4' : '#595959') }} />
+          <span key={dot} className="h-1.75 w-1.75 rounded-ui-xs" style={{ background: isLight ? (dot === 1 ? '#8fa4ff' : '#ffffff') : (dot === 1 ? '#516aa4' : '#595959') }} />
         ))}
       </div>
       <div
-        className="absolute left-[33px] top-[37px] h-[calc(42px*var(--mila-ui-scale))] w-[calc(52px*var(--mila-ui-scale))]"
+        className="absolute left-[33px] top-[37px] h-10.5 w-13"
         style={{ background: isLight ? '#ffffff' : '#3a3a3a' }}
       >
-        <span className="absolute left-[8px] top-[9px] h-[calc(2px*var(--mila-ui-scale))] w-[calc(28px*var(--mila-ui-scale))]" style={{ background: isLight ? '#666666' : '#909090' }} />
-        <span className="absolute left-[8px] top-[16px] h-[calc(2px*var(--mila-ui-scale))] w-[calc(38px*var(--mila-ui-scale))]" style={{ background: isLight ? '#888888' : '#6c6c6c' }} />
-        <span className="absolute left-[8px] top-[23px] h-[calc(2px*var(--mila-ui-scale))] w-[calc(32px*var(--mila-ui-scale))]" style={{ background: isLight ? '#8a8a8a' : '#666666' }} />
+        <span className="absolute left-[8px] top-[9px] h-0.5 w-7" style={{ background: isLight ? '#666666' : '#909090' }} />
+        <span className="absolute left-[8px] top-[16px] h-0.5 w-9.5" style={{ background: isLight ? '#888888' : '#6c6c6c' }} />
+        <span className="absolute left-[8px] top-[23px] h-0.5 w-8" style={{ background: isLight ? '#8a8a8a' : '#666666' }} />
       </div>
       <div
-        className="absolute right-[18px] top-[37px] h-[calc(48px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] overflow-hidden"
+        className="absolute right-[18px] top-[37px] h-12 w-13.5 overflow-hidden"
         style={{ background: isLight ? '#ffffff' : '#3b3b3b' }}
       >
-        <div className="absolute bottom-[8px] left-[8px] h-[calc(18px*var(--mila-ui-scale))] w-[calc(28px*var(--mila-ui-scale))] border-t-[2px] border-[#585858]" />
+        <div className="absolute bottom-[8px] left-[8px] h-4.5 w-7 border-t-[2px] border-n-700" />
         <div
-          className="absolute right-[3px] top-[3px] h-[calc(38px*var(--mila-ui-scale))] w-[calc(30px*var(--mila-ui-scale))]"
+          className="absolute right-[3px] top-[3px] h-9.5 w-7.5"
           style={{
             background: isLight ? '#545454' : '#878787',
             clipPath: 'polygon(10% 4%, 90% 8%, 60% 38%, 92% 42%, 38% 96%, 48% 52%, 4% 72%, 36% 34%)'
@@ -391,8 +393,8 @@ const ThemePreview = ({ mode, label, selected, onSelect }: any) => {
         />
       </div>
       {selected && (
-        <span className="absolute right-[5px] top-[5px] flex h-[calc(16px*var(--mila-ui-scale))] w-[calc(16px*var(--mila-ui-scale))] items-center justify-center rounded-full bg-success text-white">
-          <Check size={13} strokeWidth={3} />
+        <span className="absolute right-[5px] top-[5px] flex h-4 w-4 items-center justify-center rounded-full bg-success text-white">
+          <Check size={ICON_SIZE.sm} strokeWidth={3} />
         </span>
       )}
     </button>
@@ -400,10 +402,10 @@ const ThemePreview = ({ mode, label, selected, onSelect }: any) => {
 };
 
 const TOOLBAR_TILE_STYLE: Record<string, any> = {
-  board: { iconBg: 'bg-[#5f7cf8]', iconColor: 'text-white' },
-  comment: { iconBg: 'bg-[#315fa8]', iconColor: 'text-[#9fc0ff]' },
-  audio: { iconBg: 'bg-[#49ad5c]', iconColor: 'text-white' },
-  video: { iconBg: 'bg-[#7aa4d9]', iconColor: 'text-white' },
+  board: { iconBg: 'bg-tool-blue', iconColor: 'text-white' },
+  comment: { iconBg: 'bg-tool-blue-deep', iconColor: 'text-tool-blue-soft' },
+  audio: { iconBg: 'bg-tool-green', iconColor: 'text-white' },
+  video: { iconBg: 'bg-tool-sky', iconColor: 'text-white' },
   image: { iconBg: 'bg-divider' },
   upload: { iconBg: 'bg-divider' }
 };
@@ -497,7 +499,7 @@ export default function SettingsModal({
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    api.get('/api/config').then(config => {
+    api.get(configPath).then(config => {
       if (active) {
         setGoogleConfigured(config?.googleLoginEnabled === true);
         setAppleConfigured(config?.appleLoginEnabled === true);
@@ -505,7 +507,7 @@ export default function SettingsModal({
     }).catch(() => {
       if (active) setGoogleConfigured(false);
     });
-    api.get('/api/account/google').then(result => {
+    api.get(accountGooglePath).then(result => {
       if (active) {
         setGoogleLinked(result?.googleLinked === true);
         setGoogleAccountLoaded(true);
@@ -516,7 +518,7 @@ export default function SettingsModal({
         setGoogleAccountLoaded(true);
       }
     });
-    api.get('/api/account/apple').then(result => {
+    api.get(accountApplePath).then(result => {
       if (active) {
         setAppleLinked(result?.appleLinked === true);
         setAppleAccountLoaded(true);
@@ -714,7 +716,7 @@ export default function SettingsModal({
     setEmailFlowError('');
 
     try {
-      await api.post('/api/auth/verify-password', { password: passwordDraft });
+      await api.post(authVerifyPasswordPath, { password: passwordDraft });
       setEmailDraft('');
       setEmailFlowStep('email');
     } catch (error: any) {
@@ -781,7 +783,7 @@ export default function SettingsModal({
     setIsResettingPassword(true);
     setPasswordResetError('');
     try {
-      await api.put('/api/account/password', {
+      await api.put(accountPasswordPath, {
         currentPassword: passwordResetDraft.current,
         newPassword: passwordResetDraft.next
       });
@@ -802,7 +804,7 @@ export default function SettingsModal({
     setError: setGoogleLinkError,
     setStatus: setGoogleLinkStatus,
     setPending: setIsLinkingGoogle,
-    endpoint: '/api/account/google/link/start',
+    endpoint: accountGoogleLinkStartPath,
     hostname: 'accounts.google.com',
     provider: 'Google',
     allowDefaultPort: true
@@ -815,7 +817,7 @@ export default function SettingsModal({
     setError: setAppleLinkError,
     setStatus: setAppleLinkStatus,
     setPending: setIsLinkingApple,
-    endpoint: '/api/account/apple/link/start',
+    endpoint: accountAppleLinkStartPath,
     hostname: 'appleid.apple.com',
     provider: 'Apple'
   });
@@ -905,7 +907,7 @@ export default function SettingsModal({
       <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(32), fontSize: uiPx(21) }}>
         Enter your password
       </h2>
-      <div className="mb-[calc(14px*var(--mila-ui-scale))] text-[calc(15px*var(--mila-ui-scale))] text-heading">To continue, please enter your password:</div>
+      <div className="mb-3.5 text-ui-lg text-heading">To continue, please enter your password:</div>
       <EmailFlowInput
         type="password"
         value={passwordDraft}
@@ -917,11 +919,11 @@ export default function SettingsModal({
         autoFocus
         aria-label="Password"
       />
-      {emailFlowError && <div className="mt-[calc(10px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] text-danger">{emailFlowError}</div>}
-      <div className="mt-[calc(32px*var(--mila-ui-scale))] flex items-center gap-[calc(24px*var(--mila-ui-scale))]">
+      {emailFlowError && <div className="mt-2.5 text-ui-md text-danger">{emailFlowError}</div>}
+      <div className="mt-8 flex items-center gap-6">
         <button
           type="button"
-          className="h-[calc(37px*var(--mila-ui-scale))] w-[calc(120px*var(--mila-ui-scale))] rounded-[calc(4px*var(--mila-ui-scale))] bg-accent text-[calc(14px*var(--mila-ui-scale))] font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-70"
+          className="h-9.25 w-30 rounded-ui-md bg-accent text-ui-lg font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-70"
           onClick={verifyPasswordForEmail}
           disabled={isVerifyingPassword}
         >
@@ -929,7 +931,7 @@ export default function SettingsModal({
         </button>
         <button
           type="button"
-          className="text-[calc(14px*var(--mila-ui-scale))] font-bold text-label hover:text-heading"
+          className="text-ui-lg font-bold text-label hover:text-heading"
           onClick={cancelEmailFlow}
         >
           Cancel
@@ -955,11 +957,11 @@ export default function SettingsModal({
         autoFocus
         aria-label="New email address"
       />
-      {emailFlowError && <div className="mt-[calc(10px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] text-danger">{emailFlowError}</div>}
-      <div className="mt-[calc(42px*var(--mila-ui-scale))] flex items-center gap-[calc(24px*var(--mila-ui-scale))]">
+      {emailFlowError && <div className="mt-2.5 text-ui-md text-danger">{emailFlowError}</div>}
+      <div className="mt-10.5 flex items-center gap-6">
         <button
           type="button"
-          className="h-[calc(37px*var(--mila-ui-scale))] w-[calc(120px*var(--mila-ui-scale))] rounded-[calc(4px*var(--mila-ui-scale))] bg-accent text-[calc(14px*var(--mila-ui-scale))] font-bold text-white hover:bg-accent-hover"
+          className="h-9.25 w-30 rounded-ui-md bg-accent text-ui-lg font-bold text-white hover:bg-accent-hover"
           onClick={saveEmail}
         >
           Save
@@ -978,13 +980,13 @@ export default function SettingsModal({
   const renderPasswordResetScreen = () => (
     <div style={{ maxWidth: uiPx(532) }}>
       <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(32), fontSize: uiPx(21) }}>Reset your password</h2>
-      <div className="grid gap-[calc(18px*var(--mila-ui-scale))]">
+      <div className="grid gap-4.5">
         {[
           { key: 'current', label: 'Current password', autoComplete: 'current-password', autoFocus: true },
           { key: 'next', label: 'New password', autoComplete: 'new-password' },
           { key: 'confirm', label: 'Confirm new password', autoComplete: 'new-password' }
         ].map((field) => (
-          <label key={field.key} className="block text-[calc(14px*var(--mila-ui-scale))] font-bold text-label">
+          <label key={field.key} className="block text-ui-lg font-bold text-label">
             {field.label}
             <input
               type="password"
@@ -1001,23 +1003,23 @@ export default function SettingsModal({
                 if (event.key === 'Enter') resetPassword();
                 if (event.key === 'Escape') cancelPasswordReset();
               }}
-              className="mt-[calc(8px*var(--mila-ui-scale))] h-[calc(39px*var(--mila-ui-scale))] w-full rounded-[calc(2px*var(--mila-ui-scale))] border border-edge bg-input px-[calc(15px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] font-normal text-heading outline-none focus:border-edge-focus"
+              className="mt-2 h-9.75 w-full rounded-ui-xs border border-edge bg-input px-3.75 text-ui-lg font-normal text-heading outline-none focus:border-edge-focus"
             />
           </label>
         ))}
       </div>
-      <div className="mt-[calc(9px*var(--mila-ui-scale))] text-[calc(12px*var(--mila-ui-scale))] text-body">Use 12 to 128 characters.</div>
-      {passwordResetError && <div role="alert" className="mt-[calc(10px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] text-danger">{passwordResetError}</div>}
-      <div className="mt-[calc(30px*var(--mila-ui-scale))] flex items-center gap-[calc(24px*var(--mila-ui-scale))]">
+      <div className="mt-2.25 text-ui-sm text-body">Use 12 to 128 characters.</div>
+      {passwordResetError && <div role="alert" className="mt-2.5 text-ui-md text-danger">{passwordResetError}</div>}
+      <div className="mt-7.5 flex items-center gap-6">
         <button
           type="button"
           onClick={resetPassword}
           disabled={isResettingPassword}
-          className="h-[calc(38px*var(--mila-ui-scale))] rounded-[calc(4px*var(--mila-ui-scale))] bg-accent px-[calc(20px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-9.5 rounded-ui-md bg-accent px-5 text-ui-lg font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isResettingPassword ? 'Changing...' : 'Change password'}
         </button>
-        <button type="button" className="text-[calc(14px*var(--mila-ui-scale))] font-bold text-label hover:text-heading" onClick={cancelPasswordReset} disabled={isResettingPassword}>Cancel</button>
+        <button type="button" className="text-ui-lg font-bold text-label hover:text-heading" onClick={cancelPasswordReset} disabled={isResettingPassword}>Cancel</button>
       </div>
     </div>
   );
@@ -1029,19 +1031,19 @@ export default function SettingsModal({
       </h2>
 
       {passwordResetSuccess && (
-        <div role="status" className="mb-[calc(22px*var(--mila-ui-scale))] rounded-[calc(4px*var(--mila-ui-scale))] bg-success/15 px-4 py-3 text-[calc(13px*var(--mila-ui-scale))] font-bold text-success">
+        <div role="status" className="mb-5.5 rounded-ui-md bg-success/15 px-4 py-3 text-ui-md font-bold text-success">
           {passwordResetSuccess}
         </div>
       )}
 
-      <div className="text-[calc(14px*var(--mila-ui-scale))]" style={{ display: 'grid', gap: 18 }}>
+      <div className="text-ui-lg" style={{ display: 'grid', gap: 18 }}>
         <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(54)} minmax(0, 1fr) ${uiPx(58)}` }}>
           <div className="font-bold text-label">Name:</div>
           {isEditingName ? (
             <>
-              <div className="flex min-w-0 gap-[calc(10px*var(--mila-ui-scale))]">
+              <div className="flex min-w-0 gap-2.5">
                 <input
-                  className="h-[calc(35px*var(--mila-ui-scale))] min-w-0 flex-1 rounded-[calc(3px*var(--mila-ui-scale))] border border-edge bg-input px-[calc(10px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] text-heading outline-none focus:border-edge-focus"
+                  className="h-8.75 min-w-0 flex-1 rounded-ui-sm border border-edge bg-input px-2.5 text-ui-lg text-heading outline-none focus:border-edge-focus"
                   value={nameDraft.firstName}
                   onChange={(event) => setNameDraft({ ...nameDraft, firstName: event.target.value })}
                   onKeyDown={handleNameKeyDown}
@@ -1049,7 +1051,7 @@ export default function SettingsModal({
                   aria-label="First name"
                 />
                 <input
-                  className="h-[calc(35px*var(--mila-ui-scale))] min-w-0 flex-1 rounded-[calc(3px*var(--mila-ui-scale))] border border-edge bg-input px-[calc(10px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] text-heading outline-none focus:border-edge-focus"
+                  className="h-8.75 min-w-0 flex-1 rounded-ui-sm border border-edge bg-input px-2.5 text-ui-lg text-heading outline-none focus:border-edge-focus"
                   value={nameDraft.lastName}
                   onChange={(event) => setNameDraft({ ...nameDraft, lastName: event.target.value })}
                   onKeyDown={handleNameKeyDown}
@@ -1107,9 +1109,9 @@ export default function SettingsModal({
 
       <div className="h-px bg-divider" style={{ margin: `${uiPx(42)} 0` }} />
 
-      <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">Danger zone!</div>
+      <div className="text-ui-lg font-bold text-label">Danger zone!</div>
       <button
-        className="mt-[calc(24px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] font-bold text-accent hover:text-accent-hover"
+        className="mt-6 text-ui-lg font-bold text-accent hover:text-accent-hover"
         onClick={() => onChangeActiveTab?.('delete')}
       >
         Delete your account
@@ -1124,11 +1126,11 @@ export default function SettingsModal({
         <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(34), fontSize: uiPx(22) }}>
           Really delete this account?
         </h2>
-        <p className="max-w-[calc(470px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] leading-[calc(20px*var(--mila-ui-scale))] text-body">
+        <p className="max-w-117.5 text-ui-lg leading-[calc(20px*var(--mila-ui-scale))] text-body">
           This will delete all of the boards, cards and content for the account<br />
           <span className="text-heading">{displayEmail}</span>.
         </p>
-        <label className="mt-[calc(20px*var(--mila-ui-scale))] block text-[calc(14px*var(--mila-ui-scale))] text-heading" htmlFor="delete-account-email">
+        <label className="mt-5 block text-ui-lg text-heading" htmlFor="delete-account-email">
           Please confirm your email:
         </label>
         <input
@@ -1143,9 +1145,9 @@ export default function SettingsModal({
             if (event.key === 'Enter' && emailMatches) deleteAccount();
             if (event.key === 'Escape') cancelDeleteAccount();
           }}
-          className="mt-[calc(9px*var(--mila-ui-scale))] h-[calc(39px*var(--mila-ui-scale))] w-full rounded-[calc(2px*var(--mila-ui-scale))] border border-edge bg-input px-[calc(15px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] text-heading outline-none placeholder:text-muted focus:border-edge-focus"
+          className="mt-2.25 h-9.75 w-full rounded-ui-xs border border-edge bg-input px-3.75 text-ui-lg text-heading outline-none placeholder:text-muted focus:border-edge-focus"
         />
-        <label className="mt-[calc(20px*var(--mila-ui-scale))] block text-[calc(14px*var(--mila-ui-scale))] text-heading" htmlFor="delete-account-password">
+        <label className="mt-5 block text-ui-lg text-heading" htmlFor="delete-account-password">
           Enter your current password:
         </label>
         <input
@@ -1158,15 +1160,15 @@ export default function SettingsModal({
             if (event.key === 'Enter' && emailMatches && deletePassword) deleteAccount();
             if (event.key === 'Escape') cancelDeleteAccount();
           }}
-          className="mt-[calc(9px*var(--mila-ui-scale))] h-[calc(39px*var(--mila-ui-scale))] w-full rounded-[calc(2px*var(--mila-ui-scale))] border border-edge bg-input px-[calc(15px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] text-heading outline-none placeholder:text-muted focus:border-edge-focus"
+          className="mt-2.25 h-9.75 w-full rounded-ui-xs border border-edge bg-input px-3.75 text-ui-lg text-heading outline-none placeholder:text-muted focus:border-edge-focus"
         />
-        {deleteError && <div role="alert" className="mt-[calc(9px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] text-danger">{deleteError}</div>}
-        <div className="mt-[calc(26px*var(--mila-ui-scale))] flex items-center gap-[calc(24px*var(--mila-ui-scale))]">
+        {deleteError && <div role="alert" className="mt-2.25 text-ui-md text-danger">{deleteError}</div>}
+        <div className="mt-6.5 flex items-center gap-6">
           <button
             type="button"
             onClick={deleteAccount}
             disabled={!emailMatches || !deletePassword || isDeletingAccount}
-            className={`h-[calc(38px*var(--mila-ui-scale))] rounded-[calc(3px*var(--mila-ui-scale))] px-[calc(20px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] font-bold text-white transition-colors ${
+            className={`h-9.5 rounded-ui-sm px-5 text-ui-lg font-bold text-white transition-colors ${
               emailMatches && deletePassword && !isDeletingAccount
                 ? 'bg-danger hover:brightness-110'
                 : 'cursor-not-allowed border border-white/5 bg-white/[0.035] text-white/25 opacity-70 shadow-none'
@@ -1174,7 +1176,7 @@ export default function SettingsModal({
           >
             {isDeletingAccount ? 'Deleting...' : 'Yes, delete my account'}
           </button>
-          <button type="button" className="text-[calc(14px*var(--mila-ui-scale))] font-bold text-label hover:text-heading" onClick={cancelDeleteAccount} disabled={isDeletingAccount}>
+          <button type="button" className="text-ui-lg font-bold text-label hover:text-heading" onClick={cancelDeleteAccount} disabled={isDeletingAccount}>
             No, I&apos;ve changed my mind
           </button>
         </div>
@@ -1189,9 +1191,9 @@ export default function SettingsModal({
       </h2>
 
       <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', marginBottom: uiPx(14) }}>
-        <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">We'll notify you when someone...</div>
-        <div className="text-center text-[calc(12px*var(--mila-ui-scale))] font-bold text-muted">Desktop</div>
-        <div className="text-center text-[calc(12px*var(--mila-ui-scale))] font-bold text-label">Email</div>
+        <div className="text-ui-lg font-bold text-label">We'll notify you when someone...</div>
+        <div className="text-center text-ui-sm font-bold text-muted">Desktop</div>
+        <div className="text-center text-ui-sm font-bold text-label">Email</div>
       </div>
 
       <div style={{ display: 'grid', gap: 0 }}>
@@ -1204,9 +1206,9 @@ export default function SettingsModal({
       <div className="h-px bg-divider" style={{ margin: `${uiPx(38)} 0 ${uiPx(31)}` }} />
 
       <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', marginBottom: uiPx(14) }}>
-        <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">We'll send you...</div>
-        <div className="text-center text-[calc(12px*var(--mila-ui-scale))] font-bold text-muted">Desktop</div>
-        <div className="text-center text-[calc(12px*var(--mila-ui-scale))] font-bold text-label">Email</div>
+        <div className="text-ui-lg font-bold text-label">We'll send you...</div>
+        <div className="text-center text-ui-sm font-bold text-muted">Desktop</div>
+        <div className="text-center text-ui-sm font-bold text-label">Email</div>
       </div>
 
       <div style={{ display: 'grid', gap: 0 }}>
@@ -1215,7 +1217,7 @@ export default function SettingsModal({
         <NotificationRow label="Feature announcements, tips & product news" desktopKey="productDesktop" emailKey="productEmail" notifications={notifications} onChangeNotification={updateNotification} />
       </div>
 
-      <p className="mt-[calc(18px*var(--mila-ui-scale))] text-[calc(12px*var(--mila-ui-scale))] text-body" role="status" aria-live="polite">
+      <p className="mt-4.5 text-ui-sm text-body" role="status" aria-live="polite">
         {desktopMentionStatus || desktopReminderStatus || (notifications.mentionDesktop && desktopReminderPermission === 'granted'
           ? 'Desktop mention alerts are on while Milaboard is open.'
           : notifications.reminderDesktop && desktopReminderPermission === 'granted'
@@ -1245,11 +1247,11 @@ export default function SettingsModal({
         <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(30), fontSize: uiPx(22) }}>Appearance</h2>
 
         <section>
-          <div className="mb-[calc(21px*var(--mila-ui-scale))] flex items-center justify-between">
-            <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">Interface</div>
+          <div className="mb-5.25 flex items-center justify-between">
+            <div className="text-ui-lg font-bold text-label">Interface</div>
             <ShortcutHint keys={['Ctrl', 'Shift', '<', 'or', '>']} />
           </div>
-          <div className="grid gap-[calc(26px*var(--mila-ui-scale))]" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${uiPx(160)}), 1fr))` }}>
+          <div className="grid gap-6.5" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${uiPx(160)}), 1fr))` }}>
             {interfaceOptions.map((option) => (
               <div key={option.id}>
                 <InterfacePreview
@@ -1258,15 +1260,15 @@ export default function SettingsModal({
                   label={`${option.label} interface size`}
                   onClick={() => updateUserSetting('interfaceSize', option.id)}
                 />
-                <div className="mt-[calc(8px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] text-muted">{option.label}</div>
+                <div className="mt-2 text-ui-md text-muted">{option.label}</div>
               </div>
             ))}
           </div>
 
-          <div className="mila-settings-appearance-toggle mt-[calc(29px*var(--mila-ui-scale))] flex items-center justify-between gap-3">
+          <div className="mila-settings-appearance-toggle mt-7.25 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">Display headings in the stylized font</div>
-              <div className="mt-[calc(8px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] text-body">Disabling this will make the app work better in some languages</div>
+              <div className="text-ui-lg font-bold text-label">Display headings in the stylized font</div>
+              <div className="mt-2 text-ui-md text-body">Disabling this will make the app work better in some languages</div>
             </div>
             <Toggle
               checked={appearance.stylizedHeadings}
@@ -1280,11 +1282,11 @@ export default function SettingsModal({
         <div className="h-px bg-divider" style={{ margin: `${uiPx(34)} 0 ${uiPx(31)}` }} />
 
         <section>
-          <div className="mb-[calc(21px*var(--mila-ui-scale))] flex items-center justify-between">
-            <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">Color scheme</div>
+          <div className="mb-5.25 flex items-center justify-between">
+            <div className="text-ui-lg font-bold text-label">Color scheme</div>
             <ShortcutHint keys={['Ctrl', 'Shift', 'D']} />
           </div>
-          <div className="flex flex-wrap gap-[calc(26px*var(--mila-ui-scale))]">
+          <div className="flex flex-wrap gap-6.5">
             {[
               { mode: 'light', label: 'Light mode' },
               { mode: 'dark', label: 'Dark mode' }
@@ -1296,15 +1298,15 @@ export default function SettingsModal({
                   selected={!systemTheme && selectedThemeMode === option.mode}
                   onSelect={(mode: any) => onChangeThemeMode?.(mode)}
                 />
-                <div className="mt-[calc(8px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] text-muted">{option.label}</div>
+                <div className="mt-2 text-ui-md text-muted">{option.label}</div>
               </div>
             ))}
           </div>
 
-          <div className="mila-settings-appearance-toggle mt-[calc(30px*var(--mila-ui-scale))] flex items-center justify-between gap-3">
+          <div className="mila-settings-appearance-toggle mt-7.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">Match system theme</div>
-              <div className="mt-[calc(8px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] text-body">This will choose the theme that matches your operating system</div>
+              <div className="text-ui-lg font-bold text-label">Match system theme</div>
+              <div className="mt-2 text-ui-md text-body">This will choose the theme that matches your operating system</div>
             </div>
             <Toggle
               checked={systemTheme}
@@ -1323,7 +1325,7 @@ export default function SettingsModal({
         Preferences
       </h2>
 
-      <div className="grid gap-[calc(18px*var(--mila-ui-scale))]">
+      <div className="grid gap-4.5">
         <PreferenceRow
           title="Prevent cards from overlapping"
           description="Automatically move nearby cards when editing causes a card to grow"
@@ -1349,9 +1351,9 @@ export default function SettingsModal({
           onChange={(value: any) => updateUserSetting('templateSuggestions', value)}
         />
 
-        <div className="pt-[calc(2px*var(--mila-ui-scale))]">
-          <div className="mb-[calc(8px*var(--mila-ui-scale))] text-[calc(15px*var(--mila-ui-scale))] font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">Show "helpers" on cards</div>
-          <div className="grid gap-[calc(5px*var(--mila-ui-scale))]">
+        <div className="pt-0.5">
+          <div className="mb-2 text-ui-lg font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">Show "helpers" on cards</div>
+          <div className="grid gap-1.25">
             <PreferenceRow
               description='When a note is duplicated, ask "Keep this copy in sync?"'
               checked={preferences.syncDuplicateNotes}
@@ -1414,7 +1416,7 @@ export default function SettingsModal({
           value={localization.language}
           onChange={(value: any) => updateLocalization('language', value)}
           options={['English', 'Deutsch', 'Français', 'Español']}
-          icon={<Globe2 size={18} strokeWidth={1.8} />}
+          icon={<Globe2 size={ICON_SIZE.lg} strokeWidth={1.8} />}
         />
         <LocalizationSelect
           label="Numbers & dates (in tables)"
@@ -1449,7 +1451,7 @@ export default function SettingsModal({
       <h2 className="font-bold leading-none text-heading" style={{ marginBottom: uiPx(31), fontSize: uiPx(22) }}>
         Toolbar options
       </h2>
-      <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label" style={{ marginBottom: uiPx(29) }}>
+      <div className="text-ui-lg font-bold text-label" style={{ marginBottom: uiPx(29) }}>
         Show these items in the main toolbar (if there's enough room)
       </div>
 
@@ -1466,7 +1468,7 @@ export default function SettingsModal({
 
       <div className="h-px bg-divider" style={{ margin: `${uiPx(31)} 0 ${uiPx(32)}` }} />
 
-      <div className="flex gap-[calc(16px*var(--mila-ui-scale))]">
+      <div className="flex gap-4">
         {TOOLBAR_ACTION_ITEMS.map((item) => (
           <ToolbarTile
             key={item.id}
@@ -1480,7 +1482,7 @@ export default function SettingsModal({
       <button
         type="button"
         onClick={() => updateToolbarItems(defaultToolbarVisibleItems)}
-        className="mt-[calc(28px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] font-bold text-accent hover:text-accent-hover"
+        className="mt-7 text-ui-md font-bold text-accent hover:text-accent-hover"
       >
         Reset to default toolbar
       </button>
@@ -1495,12 +1497,12 @@ export default function SettingsModal({
 
       <div className="flex items-start justify-between gap-8">
         <div className="min-w-0">
-          <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">Save viewing history <span className="text-xs font-normal">Not available</span></div>
-          <div className="mt-[calc(8px*var(--mila-ui-scale))] text-[calc(13px*var(--mila-ui-scale))] leading-[calc(18px*var(--mila-ui-scale))] text-body">
+          <div className="text-ui-lg font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">Save viewing history <span className="text-xs font-normal">Not available</span></div>
+          <div className="mt-2 text-ui-md leading-[calc(18px*var(--mila-ui-scale))] text-body">
             Let the owners of published boards see when you've viewed them
           </div>
         </div>
-        <div className="shrink-0 pt-[calc(2px*var(--mila-ui-scale))]">
+        <div className="shrink-0 pt-0.5">
           <Toggle
             disabled
             checked={privacy.saveViewingHistory}
@@ -1517,7 +1519,7 @@ export default function SettingsModal({
         disabled
         aria-disabled="true"
         title="Not available"
-        className="mb-[calc(31px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] font-bold text-accent hover:text-accent-hover"
+        className="mb-7.75 text-ui-lg font-bold text-accent hover:text-accent-hover"
       >
         Modify cookie settings... <span className="ml-1 text-xs font-normal">Not available</span>
       </button>
@@ -1532,27 +1534,27 @@ export default function SettingsModal({
         <SettingsRow label="Board backup:">
           <div>
             <button className={accentLink} onClick={handleExportJSON} disabled={exportBusy || exportDisabled}>{exportBusy ? 'Preparing export…' : 'Export current board JSON'}</button>
-            {exportError && <span className="text-[calc(12px*var(--mila-ui-scale))] text-danger" role="alert">{exportError} <button type="button" className="underline" onClick={onDismissExportError}>Dismiss</button></span>}
-            <p className="mt-1 text-[calc(12px*var(--mila-ui-scale))] text-body">This backup contains this board only.</p>
+            {exportError && <span className="text-ui-sm text-danger" role="alert">{exportError} <button type="button" className="underline" onClick={onDismissExportError}>Dismiss</button></span>}
+            <p className="mt-1 text-ui-sm text-body">This backup contains this board only.</p>
           </div>
         </SettingsRow>
         <SettingsRow label="Restore board:">
           <div className="flex items-center gap-3">
             <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={handleImportJSON} disabled={isReadOnly} />
             <button className={accentLink} onClick={() => fileInputRef.current?.click()} disabled={isReadOnly}>Import JSON</button>
-            {importError && <span className="text-[calc(12px*var(--mila-ui-scale))] text-danger">{importError}</span>}
+            {importError && <span className="text-ui-sm text-danger">{importError}</span>}
           </div>
-          <p className="mt-1 text-[calc(12px*var(--mila-ui-scale))] text-body">Child board contents are not included. Imported item IDs are replaced.</p>
+          <p className="mt-1 text-ui-sm text-body">Child board contents are not included. Imported item IDs are replaced.</p>
         </SettingsRow>
       </div>
       <SectionDivider />
-      <div className="text-[calc(15px*var(--mila-ui-scale))] font-bold text-label">Danger zone!</div>
+      <div className="text-ui-lg font-bold text-label">Danger zone!</div>
       {!boardId || clearConfirmBoardId !== boardId ? (
-        <button disabled={isReadOnly || !boardId} className="mt-[calc(24px*var(--mila-ui-scale))] text-[calc(14px*var(--mila-ui-scale))] font-bold text-accent hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-50" onClick={() => setClearConfirmBoardId(boardId)}>
+        <button disabled={isReadOnly || !boardId} className="mt-6 text-ui-lg font-bold text-accent hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-50" onClick={() => setClearConfirmBoardId(boardId)}>
           Clear this board
         </button>
       ) : (
-        <div className="mt-[calc(20px*var(--mila-ui-scale))] flex items-center gap-4 text-[calc(13px*var(--mila-ui-scale))]">
+        <div className="mt-5 flex items-center gap-4 text-ui-md">
           <button className={accentLink} onClick={clearBoard} disabled={isReadOnly}>Confirm clear</button>
           <button className="font-bold text-label hover:text-heading" onClick={() => setClearConfirmBoardId(null)}>Cancel</button>
         </div>
@@ -1570,7 +1572,7 @@ export default function SettingsModal({
   return (
     <div
       className="fixed inset-0 flex items-center justify-center bg-black/70"
-      style={{ zIndex: 100, padding: uiPx(24) }}
+      style={{ zIndex: 'var(--z-popover)', padding: uiPx(24) }}
     >
       <div
         className="mila-settings-dialog relative flex overflow-hidden bg-surface text-label"
@@ -1580,16 +1582,16 @@ export default function SettingsModal({
           height: uiPx(740),
           maxHeight: 'calc(100vh - 48px)',
           borderRadius: uiPx(6),
-          boxShadow: '0 24px 70px rgba(0,0,0,0.55)'
+          boxShadow: '0 24px 70px color-mix(in srgb, var(--mila-black) 55%, transparent)'
         }}
       >
         <button
           onClick={onClose}
-          className="mila-settings-close absolute z-10 flex items-center justify-center text-muted hover:text-heading"
+          className="mila-settings-close absolute z-raised flex items-center justify-center text-muted hover:text-heading"
           aria-label="Close settings"
           title="Close"
         >
-          <X size={19} strokeWidth={1.8} />
+          <X size={ICON_SIZE.xl} strokeWidth={1.8} />
         </button>
 
         <nav className="mila-settings-tabs-nav shrink-0">
@@ -1618,7 +1620,7 @@ export default function SettingsModal({
           className="mila-settings-main min-h-0 min-w-0 flex-1 overflow-y-auto"
         >
           {settingsSaveStatus === 'saving' && <p className="mb-4 text-sm text-muted" role="status">Saving settings…</p>}
-          {settingsSaveStatus === 'error' && <div className="mb-4 flex items-center justify-between gap-3 rounded border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-danger" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><button type="button" className="font-bold underline" onClick={onRetrySettingsSave}>Retry</button></div>}
+          {settingsSaveStatus === 'error' && <div className="mb-4 flex items-center justify-between gap-3 rounded border border-danger/50 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><button type="button" className="font-bold underline" onClick={onRetrySettingsSave}>Retry</button></div>}
           {settingsSaveStatus === 'saved' && <p className="mb-4 text-sm text-muted" role="status">Settings saved.</p>}
           {activeTab === 'account' && renderAccountPane()}
           {activeTab === 'delete' && renderDeleteAccount()}

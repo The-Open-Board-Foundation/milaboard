@@ -2,9 +2,10 @@ import { FileText } from 'lucide-react';
 import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
 import { FileCard } from '../../features/files/FileCard';
 import { BoardTool } from '../BoardTool';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 export class FileTool extends BoardTool {
-  constructor() { super('file', 'File', <FileText size={20} />); }
+  constructor() { super('file', 'File', <FileText size={ICON_SIZE.xl} />); }
 
   getInitialData() { return { ...getDefaultItemDimensions(this.type), width: 338, height: 103, attachmentId: null, title: '' }; }
 

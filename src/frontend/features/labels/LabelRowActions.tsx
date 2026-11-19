@@ -9,6 +9,8 @@ import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { api } from '../../lib/api';
 import { isValidLabelId } from '../../../shared/domain/linkLabels';
 import { useLinkLabelContext } from './LabelContext';
+import { labelUsagePath } from '../../../shared/api/routes';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const LABEL_COLORS = [{ name: 'White', value: '#ffffff' }, ...ITEM_ACCENT_PRESETS];
 
@@ -74,7 +76,7 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
     const requestId = ++usageRequestRef.current;
     if (!open || !usageScopeKey || !isValidLabelId(label.id)) return undefined;
     const controller = new AbortController();
-    api.get(`/api/labels/${encodeURIComponent(label.id)}/usage`, { signal: controller.signal, cache: 'no-store' })
+    api.get(labelUsagePath(label.id), { signal: controller.signal, cache: 'no-store' })
       .then(result => {
         if (controller.signal.aborted || requestId !== usageRequestRef.current) return;
         if (result?.labelId !== label.id || !Number.isSafeInteger(result?.usageCount) || result.usageCount < 0) {
@@ -309,23 +311,23 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
         }
         void runAfterColorCommit(() => onOpenChangeRef.current?.(false));
       }}
-    ><MoreHorizontal size={16} aria-hidden="true" /></button>
+    ><MoreHorizontal size={ICON_SIZE.md} aria-hidden="true" /></button>
     {open && typeof document !== 'undefined' && createPortal(
-      <div ref={popupRef} data-label-row-actions className="fixed z-[130] flex flex-wrap items-start gap-1 overflow-y-auto" style={{ minWidth: 'calc(208px * var(--mila-ui-scale))', maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)' }} onPointerDown={event => event.stopPropagation()}>
-        <ContextMenuSurface data-label-action-page="actions" className="w-[calc(208px*var(--mila-ui-scale))] shrink-0" aria-label={`${label.name} actions`} onKeyDown={handleKeyDown}>
-          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => { close(); onRename?.(labelRef.current); }); }}><Pencil size={14} />Rename</ContextMenuRow>
-          <ContextMenuRow ref={colorTriggerRef} disabled={disabled || menuBusy} aria-haspopup="menu" aria-expanded={page === 'color'} onClick={() => { void runAfterColorCommit(() => setPage(page === 'color' ? 'actions' : 'color')); }}><Palette size={14} />Change color<ChevronRight size={14} className="ml-auto" /></ContextMenuRow>
-          <ContextMenuRow ref={deleteTriggerRef} disabled={disabled || menuBusy} aria-haspopup="menu" aria-expanded={page === 'delete'} className="text-red-600" onClick={() => { void runAfterColorCommit(() => setPage(page === 'delete' ? 'actions' : 'delete')); }}><Trash2 size={14} />Delete<ChevronRight size={14} className="ml-auto" /></ContextMenuRow>
+      <div ref={popupRef} data-label-row-actions className="fixed z-menu-top flex flex-wrap items-start gap-1 overflow-y-auto" style={{ minWidth: 'calc(208px * var(--mila-ui-scale))', maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)' }} onPointerDown={event => event.stopPropagation()}>
+        <ContextMenuSurface data-label-action-page="actions" className="w-52 shrink-0" aria-label={`${label.name} actions`} onKeyDown={handleKeyDown}>
+          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => { close(); onRename?.(labelRef.current); }); }}><Pencil size={ICON_SIZE.sm} />Rename</ContextMenuRow>
+          <ContextMenuRow ref={colorTriggerRef} disabled={disabled || menuBusy} aria-haspopup="menu" aria-expanded={page === 'color'} onClick={() => { void runAfterColorCommit(() => setPage(page === 'color' ? 'actions' : 'color')); }}><Palette size={ICON_SIZE.sm} />Change color<ChevronRight size={ICON_SIZE.sm} className="ml-auto" /></ContextMenuRow>
+          <ContextMenuRow ref={deleteTriggerRef} disabled={disabled || menuBusy} aria-haspopup="menu" aria-expanded={page === 'delete'} className="text-danger-text" onClick={() => { void runAfterColorCommit(() => setPage(page === 'delete' ? 'actions' : 'delete')); }}><Trash2 size={ICON_SIZE.sm} />Delete<ChevronRight size={ICON_SIZE.sm} className="ml-auto" /></ContextMenuRow>
           <ContextMenuDivider margin={4} />
           <div className="px-3 py-2 text-xs">
-            <p role={usageState?.error ? 'alert' : 'status'} aria-live="polite" className={usageState?.error ? 'text-red-600' : 'opacity-70'}>
+            <p role={usageState?.error ? 'alert' : 'status'} aria-live="polite" className={usageState?.error ? 'text-danger-text' : 'opacity-70'}>
               {!usageScopeKey ? '' : currentUsageState?.loading || !currentUsageState ? 'Loading usage…' : currentUsageState.error || (currentUsageState.count != null ? `Used on ${currentUsageState.count} items` : '')}
             </p>
             <button type="button" disabled={disabled || menuBusy} className="mt-1 underline underline-offset-2 disabled:opacity-50" onClick={searchLabel}>Search this label</button>
           </div>
         </ContextMenuSurface>
-      {page === 'color' && <ContextMenuSurface data-label-action-page="color" className="w-[calc(208px*var(--mila-ui-scale))] shrink-0" aria-label={`${label.name} color`} onKeyDown={handleKeyDown}>
-          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}><ArrowLeft size={14} />Change color</ContextMenuRow>
+      {page === 'color' && <ContextMenuSurface data-label-action-page="color" className="w-52 shrink-0" aria-label={`${label.name} color`} onKeyDown={handleKeyDown}>
+          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}><ArrowLeft size={ICON_SIZE.sm} />Change color</ContextMenuRow>
           <ContextMenuDivider margin={4} />
           <div className="grid grid-cols-4 gap-2 px-2 py-2" aria-label="Label colors">
             {LABEL_COLORS.map(color => <button key={color.name} type="button" aria-label={color.name} title={color.name}
@@ -334,7 +336,7 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
               style={{ backgroundColor: color.value, borderColor: 'var(--mila-ctx-border)' }}
               disabled={disabled || menuBusy}
               onClick={() => { void runAfterColorCommit(() => chooseColor(color.value)); }}>
-              {displayedColor?.toLowerCase() === color.value.toLowerCase() && <Check size={13} className="absolute inset-0 m-auto" style={{ color: color.value.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
+              {displayedColor?.toLowerCase() === color.value.toLowerCase() && <Check size={ICON_SIZE.sm} className="absolute inset-0 m-auto" style={{ color: color.value.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
             </button>)}
           </div>
           {boardSuggestedColors.length > 0 && <>
@@ -346,7 +348,7 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
                 style={{ backgroundColor: color, borderColor: 'var(--mila-ctx-border)' }}
                 disabled={disabled || menuBusy}
                 onClick={() => { void runAfterColorCommit(() => chooseColor(color)); }}>
-                {displayedColor?.toLowerCase() === color.toLowerCase() && <Check size={13} className="absolute inset-0 m-auto" style={{ color: color.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
+                {displayedColor?.toLowerCase() === color.toLowerCase() && <Check size={ICON_SIZE.sm} className="absolute inset-0 m-auto" style={{ color: color.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
               </button>)}
             </div>
           </>}
@@ -372,13 +374,13 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
             <span>Custom color…</span>
           </label>
         </ContextMenuSurface>}
-        {page === 'delete' && <ContextMenuSurface data-label-action-page="delete" className="w-[calc(224px*var(--mila-ui-scale))] shrink-0" aria-label={`Delete ${label.name}`} onKeyDown={handleKeyDown}>
-          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}><ArrowLeft size={14} />Delete label</ContextMenuRow>
+        {page === 'delete' && <ContextMenuSurface data-label-action-page="delete" className="w-56 shrink-0" aria-label={`Delete ${label.name}`} onKeyDown={handleKeyDown}>
+          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}><ArrowLeft size={ICON_SIZE.sm} />Delete label</ContextMenuRow>
           <ContextMenuDivider margin={4} />
           <p className="px-3 py-2 text-center text-xs">Delete this label?</p>
           <div className="flex gap-2 px-2 pb-2">
             <button type="button" disabled={menuBusy} className="mila-context-menu-row flex-1 rounded px-2 text-sm" onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}>Cancel</button>
-            <button type="button" disabled={disabled || menuBusy} className="mila-context-menu-row flex-1 rounded px-2 text-sm text-red-600" onClick={() => {
+            <button type="button" disabled={disabled || menuBusy} className="mila-context-menu-row flex-1 rounded px-2 text-sm text-danger-text" onClick={() => {
               void runAfterColorCommit(async () => {
                 if (deleteCommitRef.current) return;
                 deleteCommitRef.current = true;

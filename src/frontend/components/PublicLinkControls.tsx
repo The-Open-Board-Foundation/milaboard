@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { uiPx } from '../lib/uiScale';
+import { boardPublicLinkPasswordPath, boardPublicLinkPath } from '../../shared/api/routes';
 
 export default function PublicLinkControls({ boardId, onUnauthorized }: any) {
   return <PublicLinkControlsForBoard key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />;
@@ -27,7 +28,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
     mountedRef.current = true;
     const version = ++requestVersionRef.current;
 
-    api.get(`/api/boards/${encodeURIComponent(boardId)}/public-link`)
+    api.get(boardPublicLinkPath(boardId))
       .then((result) => {
         if (!mountedRef.current || requestVersionRef.current !== version) return;
         setLink(result.enabled && result.token
@@ -68,7 +69,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
     setMessage('');
     const version = ++requestVersionRef.current;
     try {
-      const result = await api.put(`/api/boards/${encodeURIComponent(boardId)}/public-link`, { enabled });
+      const result = await api.put(boardPublicLinkPath(boardId), { enabled });
       if (!mountedRef.current || requestVersionRef.current !== version) return;
       setLink(result.enabled && result.token
         ? `${window.location.origin}/publish/${encodeURIComponent(result.token)}`
@@ -105,7 +106,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
     setMessage('');
     const version = ++requestVersionRef.current;
     try {
-      const result = await api.put(`/api/boards/${encodeURIComponent(boardId)}/public-link`, { showDownloadLinks });
+      const result = await api.put(boardPublicLinkPath(boardId), { showDownloadLinks });
       if (!mountedRef.current || requestVersionRef.current !== version) return;
       setShowDownloadLinks(typeof result.showDownloadLinks === 'boolean' ? result.showDownloadLinks : showDownloadLinks);
       setMessageKind('status');
@@ -130,7 +131,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
     setMessage('');
     const version = ++requestVersionRef.current;
     try {
-      const result = await api.put(`/api/boards/${encodeURIComponent(boardId)}/public-link`, {
+      const result = await api.put(boardPublicLinkPath(boardId), {
         publishedFeedbackEnabled: enabled
       });
       if (!mountedRef.current || requestVersionRef.current !== version) return;
@@ -160,7 +161,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
     setMessage('');
     const version = ++requestVersionRef.current;
     try {
-      const result = await api.put(`/api/boards/${encodeURIComponent(boardId)}/public-link/password`, { password });
+      const result = await api.put(boardPublicLinkPasswordPath(boardId), { password });
       if (!mountedRef.current || requestVersionRef.current !== version) return;
       setPasswordProtected(Boolean(result.passwordProtected ?? (password !== null)));
       setEditingPassword(false);
@@ -222,7 +223,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
         disabled={loading || busy}
         onChange={(event) => setEnabled(event.target.checked)}
         aria-label="Enable read-only link"
-        className="h-5 w-9 shrink-0 accent-orange-500 disabled:opacity-50"
+        className="h-5 w-9 shrink-0 accent-[var(--mila-accent)] disabled:opacity-50"
       />
       <span className="flex-1">Enable read-only link</span>
     </label>
@@ -233,12 +234,12 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
         value={link}
         disabled={!link || loading || busy}
         placeholder="Enable link to show URL"
-        className="min-w-0 flex-1 rounded-[3px] border px-2"
+        className="min-w-0 flex-1 rounded-ui-sm border px-2"
         style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)', opacity: !link ? 0.58 : undefined }}
         aria-label="Public read-only link"
         onFocus={(event) => event.currentTarget.select()}
       />
-      <button type="button" disabled={!link || loading || busy} className="shrink-0 rounded-[3px] border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={copyLink}>Copy link</button>
+      <button type="button" disabled={!link || loading || busy} className="shrink-0 rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={copyLink}>Copy link</button>
     </div>
     <label className="mt-3 flex min-h-8 items-center justify-between gap-3" style={{ fontSize: uiPx(14), opacity: !link || loading ? 0.5 : undefined }}>
       <input
@@ -247,7 +248,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
         disabled={!link || loading || busy}
         onChange={event => { void setDownloadLinks(event.target.checked); }}
         aria-label="Show download links on files"
-        className="h-5 w-5 shrink-0 accent-orange-500 disabled:opacity-50"
+        className="h-5 w-5 shrink-0 accent-[var(--mila-accent)] disabled:opacity-50"
       />
       <span className="flex-1">Show download links on files</span>
     </label>
@@ -259,7 +260,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
         disabled={!link || loading || busy}
         onChange={event => { void setPublishedFeedback(event.target.checked); }}
         aria-label="Allow comments, reactions & drawing"
-        className="h-5 w-5 shrink-0 accent-orange-500 disabled:opacity-50"
+        className="h-5 w-5 shrink-0 accent-[var(--mila-accent)] disabled:opacity-50"
       />
       <span className="flex-1">Allow comments, reactions &amp; drawing</span>
     </label>
@@ -271,7 +272,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
           checked={passwordProtected || editingPassword}
           disabled={!link || loading || busy}
           aria-label="Require a password"
-          className="h-5 w-5 shrink-0 accent-orange-500 disabled:opacity-50"
+          className="h-5 w-5 shrink-0 accent-[var(--mila-accent)] disabled:opacity-50"
           onChange={event => {
             setMessage('');
             if (event.target.checked) setEditingPassword(true);
@@ -297,17 +298,17 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
           disabled={busy}
           aria-label={passwordProtected ? 'New password' : 'Password'}
           placeholder={passwordProtected ? 'New password' : 'Enter a password'}
-          className="min-w-0 flex-1 rounded-[3px] border px-2"
+          className="min-w-0 flex-1 rounded-ui-sm border px-2"
           style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}
           onKeyDown={event => {
             if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
             if (event.key === 'Enter') { event.preventDefault(); savePassword(); }
           }}
         />
-        <button type="button" disabled={busy} className="rounded-[3px] border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={savePassword}>Save</button>
-        <button type="button" disabled={busy} className="rounded-[3px] border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={() => { setEditingPassword(false); if (passwordInputRef.current) passwordInputRef.current.value = ''; }}>Cancel</button>
+        <button type="button" disabled={busy} className="rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={savePassword}>Save</button>
+        <button type="button" disabled={busy} className="rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={() => { setEditingPassword(false); if (passwordInputRef.current) passwordInputRef.current.value = ''; }}>Cancel</button>
       </div>}
     </div>
-    {message && <p className={`mt-3 ${messageKind === 'error' ? 'text-red-600' : ''}`} style={{ fontSize: uiPx(12) }} role={messageKind === 'error' ? 'alert' : 'status'}>{message}</p>}
+    {message && <p className={`mt-3 ${messageKind === 'error' ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12) }} role={messageKind === 'error' ? 'alert' : 'status'}>{message}</p>}
   </section>;
 }

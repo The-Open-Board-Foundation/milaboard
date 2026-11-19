@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { isValidCalendarDate, utcCalendarDate } from '../../shared/domain/calendarDate';
+import { ICON_SIZE } from '../lib/uiScale';
 
 const pad = (value: any) => String(value).padStart(2, '0');
 const toIsoDate = (year: any, month: any, day: any) => `${String(year).padStart(4, '0')}-${pad(month)}-${pad(day)}`;
@@ -46,14 +47,14 @@ export default function CalendarDateGrid({ month, selectedDate, today, minDate =
 
   return <>
     <div className="mb-2 flex items-center justify-between gap-2">
-      {showYearNavigation && <button type="button" disabled={year === 1} className="rounded p-1 focus-visible:outline focus-visible:outline-2 disabled:opacity-40" aria-label="Previous year" onClick={() => moveYear(-1)}><ChevronLeft size={14} /><span className="sr-only">Year</span></button>}
-      <button type="button" disabled={year === 1 && monthNumber === 1} className="rounded px-1 py-1 text-sm font-semibold focus-visible:outline focus-visible:outline-2 disabled:opacity-40" aria-label="Previous month" onClick={() => changeMonth(-1)}><ChevronLeft size={16} /></button>
+      {showYearNavigation && <button type="button" disabled={year === 1} className="rounded p-1 focus-visible:outline focus-visible:outline-2 disabled:opacity-40" aria-label="Previous year" onClick={() => moveYear(-1)}><ChevronLeft size={ICON_SIZE.sm} /><span className="sr-only">Year</span></button>}
+      <button type="button" disabled={year === 1 && monthNumber === 1} className="rounded px-1 py-1 text-sm font-semibold focus-visible:outline focus-visible:outline-2 disabled:opacity-40" aria-label="Previous month" onClick={() => changeMonth(-1)}><ChevronLeft size={ICON_SIZE.md} /></button>
       <span className="min-w-0 flex-1 text-center text-sm font-semibold" aria-live="polite">{monthLabel(year, monthNumber)}</span>
-      <button type="button" disabled={year === 9999 && monthNumber === 12} className="rounded px-1 py-1 text-sm font-semibold focus-visible:outline focus-visible:outline-2 disabled:opacity-40" aria-label="Next month" onClick={() => changeMonth(1)}><ChevronRight size={16} /></button>
-      {showYearNavigation && <button type="button" disabled={year === 9999} className="rounded p-1 focus-visible:outline focus-visible:outline-2 disabled:opacity-40" aria-label="Next year" onClick={() => moveYear(1)}><ChevronRight size={14} /><span className="sr-only">Year</span></button>}
+      <button type="button" disabled={year === 9999 && monthNumber === 12} className="rounded px-1 py-1 text-sm font-semibold focus-visible:outline focus-visible:outline-2 disabled:opacity-40" aria-label="Next month" onClick={() => changeMonth(1)}><ChevronRight size={ICON_SIZE.md} /></button>
+      {showYearNavigation && <button type="button" disabled={year === 9999} className="rounded p-1 focus-visible:outline focus-visible:outline-2 disabled:opacity-40" aria-label="Next year" onClick={() => moveYear(1)}><ChevronRight size={ICON_SIZE.sm} /><span className="sr-only">Year</span></button>}
       {navigationEnd}
     </div>
-    <div className="grid grid-cols-7 text-center text-[calc(11px*var(--mila-ui-scale))]" role="grid" aria-label={monthLabel(year, monthNumber)}>
+    <div className="grid grid-cols-7 text-center text-ui-xs" role="grid" aria-label={monthLabel(year, monthNumber)}>
       {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(day =>
         <span key={day} title={day} aria-label={day} className="py-1 font-semibold" role="columnheader">{day[0]}</span>)}
       {cells.map((day, index) => day == null

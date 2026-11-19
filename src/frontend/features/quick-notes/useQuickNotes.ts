@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createId } from '../../../shared/id';
 import { api } from '../../lib/api';
+import { quickNotesPath } from '../../../shared/api/routes';
 
-const collectionPath = '/api/account/quick-notes';
+const collectionPath = quickNotesPath;
 const messageFor = (error: any) => error?.message || 'Quick Notes could not be saved.';
 const accountChanged = () => Object.assign(new Error('Account changed before the request finished.'), { name: 'AbortError' });
 const emptyCollection = (userId: any) => ({ userId, items: [] as any, totalCount: 0, nextCursor: null as any, loading: Boolean(userId), loadingMore: false, error: '' });

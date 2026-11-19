@@ -61,13 +61,16 @@ if (appleRedirectUri) {
     throw new Error('MILABOARD_APPLE_REDIRECT_URI must use MILABOARD_PUBLIC_ORIGIN.');
   }
 }
-import { DEFAULT_BACKEND_PORT, DEFAULT_FRONTEND_PORT, parsePort } from '../shared/config/ports';
+import { DEFAULT_ADMIN_PORT, DEFAULT_BACKEND_PORT, DEFAULT_FRONTEND_PORT, parsePort } from '../shared/config/ports';
 import { MAX_BOARD_REQUEST_BYTES } from '../shared/domain/limits';
 
 export const config = Object.freeze({
   port: parsePort(Bun.env.PORT, DEFAULT_BACKEND_PORT, 'PORT'),
   frontendPort: parsePort(Bun.env.MILABOARD_FRONTEND_PORT, DEFAULT_FRONTEND_PORT, 'MILABOARD_FRONTEND_PORT'),
   host: Bun.env.MILABOARD_HOST || '127.0.0.1',
+  adminPort: parsePort(Bun.env.MILABOARD_ADMIN_PORT, DEFAULT_ADMIN_PORT, 'MILABOARD_ADMIN_PORT'),
+  adminHost: Bun.env.MILABOARD_ADMIN_HOST || '127.0.0.1',
+  adminPassword: Bun.env.MILABOARD_ADMIN_PASSWORD || '',
   isProduction: Bun.env.NODE_ENV === 'production',
   allowRegistration: Bun.env.MILABOARD_ALLOW_REGISTRATION === 'true',
   publicOrigin: Bun.env.MILABOARD_PUBLIC_ORIGIN || '',

@@ -1,6 +1,6 @@
 import { isReservedRouteId } from '../../shared/config/routes';
+import { SQL_ID_BATCH_SIZE } from '../database/batch';
 
-const BATCH_SIZE = 400;
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 const conflict = (message: any) => { throw Object.assign(new Error(message), { status: 409 }); };
 
@@ -32,8 +32,8 @@ const normalizeEntries = (entries: any) => {
 
 const loadRows = (db: any, entries: any) => {
   const rows = new Map<any, any>();
-  for (let start = 0; start < entries.length; start += BATCH_SIZE) {
-    const batch = entries.slice(start, start + BATCH_SIZE);
+  for (let start = 0; start < entries.length; start += SQL_ID_BATCH_SIZE) {
+    const batch = entries.slice(start, start + SQL_ID_BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
     for (const row of db.query(`SELECT id, owner_user_id, kind, retired_at FROM entity_ids WHERE id IN (${placeholders})`)
       .all(...batch.map((entry: any) => entry.id))) rows.set(row.id, row);
@@ -64,8 +64,8 @@ export const assertEntityIdsNotRetired = (db: any, ownerUserId: any, entries: an
 export const assertEntityIdsNotRetiredById = (db: any, ownerUserId: any, ids: any) => {
   if (!Array.isArray(ids)) conflict('Entity IDs are invalid.');
   const unique = [...new Set<any>(ids.filter((id: any) => typeof id === 'string' && ID_PATTERN.test(id)))];
-  for (let start = 0; start < unique.length; start += BATCH_SIZE) {
-    const batch = unique.slice(start, start + BATCH_SIZE);
+  for (let start = 0; start < unique.length; start += SQL_ID_BATCH_SIZE) {
+    const batch = unique.slice(start, start + SQL_ID_BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
     const row = db.query(`SELECT id FROM entity_ids WHERE owner_user_id = ? AND retired_at IS NOT NULL AND id IN (${placeholders}) LIMIT 1`)
       .get(ownerUserId, ...batch);

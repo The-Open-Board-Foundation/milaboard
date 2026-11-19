@@ -2,6 +2,7 @@ import { Plus, SmilePlus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import EmojiPicker from '../notes/EmojiPicker';
 import ReactionPillTooltip from './ReactionPillTooltip';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 export default function ItemReactionControl({
   itemId,
@@ -107,10 +108,10 @@ export default function ItemReactionControl({
       <button type="button" aria-label={`${group.emoji} ${group.count} reaction${group.count === 1 ? '' : 's'}`}
       aria-pressed={group.selected}
       disabled={!canReact || pending || requestPending}
-      className="inline-flex box-border min-w-[calc(35px*var(--mila-ui-scale,1))] items-center justify-center gap-[calc(1.25px*var(--mila-ui-scale,1))] border-0 px-[calc(3.75px*var(--mila-ui-scale,1))] leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f63f7] focus-visible:outline-offset-1 disabled:opacity-60"
+      className="inline-flex box-border min-w-8.75 items-center justify-center gap-0.3125 border-0 px-0.9375 leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--mila-accent)] focus-visible:outline-offset-1 disabled:opacity-60"
       style={{ height: 'calc(20px * var(--mila-ui-scale, 1))', borderRadius: 'calc(2.5px * var(--mila-ui-scale, 1))',
-        background: group.selected ? 'rgb(47 99 247 / 14%)' : 'transparent',
-        color: group.selected ? '#2f63f7' : 'var(--mila-card-text)', fontSize: 'calc(11px * var(--mila-ui-scale, 1))' }}
+        background: group.selected ? 'color-mix(in srgb, var(--mila-accent) 14%, transparent)' : 'transparent',
+        color: group.selected ? 'var(--mila-accent)' : 'var(--mila-card-text)', fontSize: 'calc(11px * var(--mila-ui-scale, 1))' }}
       onClick={() => { void sendReaction(group.emoji); }}>
       <span aria-hidden="true" style={{ fontSize: 'calc(16.25px * var(--mila-ui-scale, 1))' }}>{group.emoji}</span><span>{group.count}</span>
       </button>
@@ -119,20 +120,20 @@ export default function ItemReactionControl({
       aria-expanded={pickerIsOpen} title={mode === 'toolbar' ? 'Reactions' : undefined}
       className={mode === 'toolbar'
         ? 'mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50'
-        : 'inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] hover:bg-black/5 disabled:opacity-50'}
+        : 'inline-flex h-5 w-5 items-center justify-center rounded-full border text-ui-2xs hover:bg-black/5 disabled:opacity-50'}
       style={mode === 'toolbar' ? undefined : { borderColor: 'var(--mila-card-border)', color: 'var(--mila-sidebar-label)' }}
       disabled={pending || requestPending}
       onClick={event => {
         if (pickerIsOpen) closePicker();
         else openPicker(event);
       }}>
-      {mode === 'toolbar' ? <><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><SmilePlus size={17} aria-hidden="true" /></span><span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Reactions</span></>
-        : <Plus size={12} aria-hidden="true" />}
+      {mode === 'toolbar' ? <><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><SmilePlus size={ICON_SIZE.lg} aria-hidden="true" /></span><span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Reactions</span></>
+        : <Plus size={ICON_SIZE.sm} aria-hidden="true" />}
     </button>}
     {pickerIsOpen && anchor && <EmojiPicker anchor={anchor} selectedIcon={null}
       ariaLabel="React to item" storagePrefix="mila:item-reaction-emoji" variant="reaction"
       onSelect={(emoji: any) => { void sendReaction(emoji); }}
       onClose={(reason: any) => closePicker(reason === 'escape')} />}
-    {errorState?.scope === scopeKey && <p role="alert" className="w-full text-[10px] text-red-700">{errorState.message}</p>}
+    {errorState?.scope === scopeKey && <p role="alert" className="w-full text-ui-2xs text-danger-text">{errorState.message}</p>}
   </div>;
 }

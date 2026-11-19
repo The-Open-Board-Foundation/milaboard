@@ -8,6 +8,7 @@ import { clearAcknowledgedOwnerPreviewFeedback, discardOwnerPreviewFeedbackDraft
   subscribeOwnerPreviewCoordination } from './ownerPreviewFeedbackArchive';
 import { claimOwnerPreviewFeedbackWriter, isOwnerPreviewFeedbackLeaseCurrent,
   persistOwnerPreviewFeedbackSnapshot, prepareOwnerPreviewFeedbackWriter } from './ownerPreviewFeedbackCoordination';
+import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
 
 const coordinatedKinds = new Set<any>(['comment', 'draw', 'reply', 'reaction']);
 const slotKeyFor = (record: any) => `${record.boardId}:${record.kind}:${JSON.stringify(record.scopeId || '')}`;
@@ -136,7 +137,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
       if (!await isOwnerPreviewFeedbackLeaseCurrent(writer.lease)) {
         throw new Error('Another recovery action took over this scope. The saved request was not sent.');
       }
-      const response = await fetch(`/api/boards/${encodeURIComponent(rootId)}/publish-preview/boards/${encodeURIComponent(exactRecord.boardId)}/feedback-operations`, {
+      const response = await fetch(publishPreviewFeedbackOperationsPath(rootId, exactRecord.boardId), {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json',
           [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
@@ -236,7 +237,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
     } finally { setBusyKey(null); }
   };
 
-  return <section className="fixed bottom-16 left-1/2 z-[91] max-h-[55vh] w-[min(92vw,700px)] -translate-x-1/2 overflow-y-auto rounded border p-3 text-xs shadow"
+  return <section className="fixed bottom-16 left-1/2 z-banner-top max-h-[55vh] w-[min(92vw,700px)] -translate-x-1/2 overflow-y-auto rounded border p-3 text-xs shadow"
     style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-heading)' }}>
     <p className="font-semibold">Saved Preview feedback</p>
     <p className="mt-1">These drafts belong to this signed-in account. New feedback is unavailable here.</p>
@@ -253,7 +254,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
         {record.outcomeUnknown && <p className="mt-1" role="status">This request may already be applied. Inspect the current board. Retry only to check the saved result. Do not reapply or discard this request.</p>}
         {record.request && !record.rejected && !record.outcomeUnknown && <p className="mt-1" role="status">This exact request may already have reached the server. Retry it to check the saved result. Do not replace or discard it until the result is clear.</p>}
         <textarea readOnly rows={4} value={record.invalid || record.slotConflict ? record.raw || '' : JSON.stringify(record.draft, null, 2)}
-          aria-label="Saved Preview feedback data" className="mt-2 w-full rounded border p-2 font-mono text-[10px]" />
+          aria-label="Saved Preview feedback data" className="mt-2 w-full rounded border p-2 font-mono text-ui-2xs" />
         {record.invalid && <p className="mt-1">The record format is invalid. Copy it before you remove or change browser data.</p>}
         {record.rejected && <p className="mt-1" role="status">This request was rejected. Its exact request remains saved. Use the matching feedback control to reapply it.</p>}
         {(notices as any)[key] && <p role="status" className="mt-1">{(notices as any)[key]}</p>}

@@ -4,6 +4,7 @@ import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { Clipboard, Copy, Scissors, Trash2 } from 'lucide-react';
 import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const ACTIONS = [
   ['copyCells', 'Copy cells', Copy],
@@ -75,12 +76,12 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
   };
   const row = (name: any, label: any, Icon: any, unavailable = false, args: any[] = []) => (
     <ContextMenuRow key={`${name}-${args.join('-')}`} disabled={unavailable || typeof presentation[name] !== 'function'} onClick={() => run(name, ...args)}>
-      {Icon && <Icon size={15} />}{label}
+      {Icon && <Icon size={ICON_SIZE.md} />}{label}
     </ContextMenuRow>
   );
 
   return createPortal(
-    <ContextMenuSurface ref={surfaceRef} data-note-toolbar className="fixed z-[120] w-[calc(240px*var(--mila-ui-scale))]"
+    <ContextMenuSurface ref={surfaceRef} data-note-toolbar className="fixed z-menu w-60"
       aria-label="Table cell actions"
       onPointerDown={event => event.stopPropagation()}
       onKeyDown={event => handleContextMenuKeyDown(event, surfaceRef.current, {

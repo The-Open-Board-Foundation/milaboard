@@ -1,14 +1,14 @@
 .profile-photo-menu {
   position: fixed;
-  z-index: 51;
+  z-index: var(--z-float-top);
   top: 47px;
   right: 8px;
   width: min(calc(360px * var(--mila-ui-scale)), calc(100vw - 16px));
   overflow: hidden;
-  border-radius: calc(8px * var(--mila-ui-scale));
+  border-radius: var(--mila-radius-xl);
   background: var(--mila-account-bg);
   color: var(--mila-account-name);
-  box-shadow: 0 8px 22px -6px rgba(27, 37, 54, 0.12), 0 14px 32px -4px rgba(27, 37, 54, 0.14), 0 2px 20px 4px rgba(27, 37, 54, 0.06);
+  box-shadow: var(--mila-ctx-shadow);
 }
 
 .profile-photo-menu__profile {
@@ -38,7 +38,7 @@
   overflow: hidden;
   margin-top: calc(2px * var(--mila-ui-scale));
   color: var(--mila-account-email);
-  font-size: calc(12px * var(--mila-ui-scale));
+  font-size: var(--mila-text-sm);
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -52,16 +52,16 @@
 
 .profile-photo-menu__link {
   padding: 0;
-  color: #f4511c;
-  font-size: calc(12px * var(--mila-ui-scale));
+  color: var(--mila-accent);
+  font-size: var(--mila-text-sm);
   line-height: 1.25;
 }
 
-.profile-photo-menu__link:hover { color: #ff7043; }
+.profile-photo-menu__link:hover { color: var(--mila-accent-hover); }
 .profile-photo-menu__link:focus-visible,
 .profile-photo-menu__upload:focus-visible,
 .profile-photo-menu__remove:focus-visible {
-  outline: 2px solid #f4511c;
+  outline: 2px solid var(--mila-accent);
   outline-offset: 2px;
 }
 
@@ -84,7 +84,7 @@
   justify-content: center;
   overflow: hidden;
   border-radius: 50%;
-  color: #303030;
+  color: var(--mila-n-800);
   font-size: calc(24px * var(--mila-ui-scale));
   font-weight: 500;
 }
@@ -99,7 +99,7 @@
 .profile-photo-menu__upload,
 .profile-photo-menu__remove {
   color: var(--mila-account-email);
-  font-size: calc(12px * var(--mila-ui-scale));
+  font-size: var(--mila-text-sm);
   line-height: 1.35;
   white-space: nowrap;
 }
@@ -111,14 +111,14 @@
 
 .profile-photo-menu__error {
   margin: 0 calc(18px * var(--mila-ui-scale)) calc(12px * var(--mila-ui-scale));
-  color: #b42318;
-  font-size: calc(12px * var(--mila-ui-scale));
+  color: var(--mila-danger-text);
+  font-size: var(--mila-text-sm);
   line-height: 1.35;
 }
 
 .profile-photo-menu__retry {
   margin-left: calc(8px * var(--mila-ui-scale));
-  color: #f4511c;
+  color: var(--mila-accent);
   text-decoration: underline;
 }
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { authFromPayload } from '../lib/authPayload';
+import { authLogoutPath, authMePath } from '../../shared/api/routes';
 
 // authState: null = checking, false = not logged in, { username } = logged in
 export function useAuth() {
@@ -25,7 +26,7 @@ export function useAuth() {
   useEffect(() => {
     const id = ++requestId.current;
     const controller = new AbortController();
-    api.get('/api/auth/me', { signal: controller.signal })
+    api.get(authMePath, { signal: controller.signal })
       .then(data => {
         if (requestId.current !== id) return;
         setStoredAuthState(authFromPayload(data));
@@ -47,7 +48,7 @@ export function useAuth() {
   const logout = useCallback(async () => {
     setAuthError('');
     try {
-      await api.post('/api/auth/logout');
+      await api.post(authLogoutPath);
       window.location.href = '/';
       return true;
     } catch (error: any) {

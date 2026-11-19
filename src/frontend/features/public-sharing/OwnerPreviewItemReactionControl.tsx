@@ -15,6 +15,7 @@ import { claimOwnerPreviewFeedbackWriter, isOwnerPreviewFeedbackLeaseCurrent,
   subscribeOwnerPreviewFeedbackCoordination } from './ownerPreviewFeedbackCoordination';
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
 import { BOARD_OPERATION_PROTOCOL_HEADER, BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol';
+import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
 
 const describeError = (error: any) => error?.status === 401
   ? 'Preview sign in expired. Retry the saved reaction after sign in.'
@@ -165,7 +166,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
         return false;
       }
       requestDispatched = true;
-      const response = await fetch(`/api/boards/${encodeURIComponent(actions.rootId)}/publish-preview/boards/${encodeURIComponent(actions.boardId)}/feedback-operations`, {
+      const response = await fetch(publishPreviewFeedbackOperationsPath(actions.rootId, actions.boardId), {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json',
           [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
@@ -375,18 +376,18 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
       scopeKey={identity} mode="inline" showAdd={Boolean(actions?.canWrite && !invalidError && !hasFlight)}
       onToggleReaction={beginReaction} />}
     {!isHydrated && <span className="sr-only" role="status">Loading saved reaction state.</span>}
-    {invalidError && <p role="alert" className="mt-1 text-[10px] text-red-700">{invalidError}</p>}
-    {archiveWarning && <p role="alert" className="mt-1 text-[10px] text-red-700">{archiveWarning}</p>}
+    {invalidError && <p role="alert" className="mt-1 text-ui-2xs text-danger-text">{invalidError}</p>}
+    {archiveWarning && <p role="alert" className="mt-1 text-ui-2xs text-danger-text">{archiveWarning}</p>}
     {actions?.canWrite && flight?.request && !flight.rejected && <button type="button" disabled={busy} onClick={() => void retryExact()}
-      className="mt-1 rounded border px-2 py-1 text-[10px] disabled:opacity-50">{busy ? 'Retrying…' : 'Retry exact reaction'}</button>}
+      className="mt-1 rounded border px-2 py-1 text-ui-2xs disabled:opacity-50">{busy ? 'Retrying…' : 'Retry exact reaction'}</button>}
     {actions?.canWrite && coordination.status === 'blocked' && flight?.request && <button type="button" disabled={busy} onClick={() => void takeOver()}
-      className="mt-1 rounded border px-2 py-1 text-[10px] disabled:opacity-50">Take over exact reaction</button>}
+      className="mt-1 rounded border px-2 py-1 text-ui-2xs disabled:opacity-50">Take over exact reaction</button>}
     {actions?.canWrite && flight?.request && flight.rejected && <div className="mt-1 flex flex-wrap items-center gap-1">
       {actions?.canWrite && <button type="button" disabled={busy} onClick={() => void reapply()}
-        className="rounded border px-2 py-1 text-[10px] disabled:opacity-50">Reapply reaction</button>}
+        className="rounded border px-2 py-1 text-ui-2xs disabled:opacity-50">Reapply reaction</button>}
       <button type="button" disabled={busy} onClick={discardRejected}
-        className="rounded border px-2 py-1 text-[10px] disabled:opacity-50">Discard rejected request</button>
+        className="rounded border px-2 py-1 text-ui-2xs disabled:opacity-50">Discard rejected request</button>
     </div>}
-    {notice && <p role="status" className="mt-1 text-[10px]">{notice}</p>}
+    {notice && <p role="status" className="mt-1 text-ui-2xs">{notice}</p>}
   </div>;
 }

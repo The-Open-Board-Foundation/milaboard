@@ -19,6 +19,7 @@ import { LinkButton } from '../../tools/shared';
 import { useSyncedNoteLocations } from '../notes/SyncedNoteLocationsContext';
 import { uiPx } from '../../lib/uiScale';
 import './document.css';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const DEFAULT_TITLE = 'New Document';
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
@@ -352,10 +353,10 @@ export default function DocumentCard({ item, ctx }: any) {
           onPointerDown={event => event.stopPropagation()}
           onClick={event => { event.stopPropagation(); syncedNoteLocations.toggle(item, event.currentTarget); }}
           onDoubleClick={event => event.stopPropagation()} onContextMenu={event => event.stopPropagation()}>
-          <Copy size={12} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
+          <Copy size={ICON_SIZE.sm} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
         </button>
         : <span title="Synced note" aria-label="Synced note" className="mila-document-synced-badge" style={syncedBadgeStyle}>
-          <Copy size={12} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
+          <Copy size={ICON_SIZE.sm} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
         </span>)}
       {isSelected && ctx.onLinkStart && canEdit && <LinkButton onPointerDown={ctx.onLinkStart} item={item} />}
     </div>

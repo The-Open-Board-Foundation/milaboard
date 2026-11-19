@@ -9,11 +9,12 @@ import { createDrawingTargetSnapshot } from './drawingTargetSnapshot';
 
 import { BoardTool } from '../BoardTool';
 import { LinkButton, ResizeGrabber } from '../shared';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 // Concrete Implementation: Vector Drawing
 export class DrawTool extends BoardTool {
   constructor() {
-    super('draw', 'Draw', <Pen size={20} />);
+    super('draw', 'Draw', <Pen size={ICON_SIZE.xl} />);
   }
 
   getInitialData() {
@@ -63,7 +64,7 @@ export class DrawTool extends BoardTool {
 
     return (
       <div
-        className={`relative transition-all pointer-events-none ${borderClass} ${isSelected ? 'border-white shadow-lg bg-blue-50/30 dark:bg-blue-950/20' : 'border-transparent'}`}
+        className={`relative transition-all pointer-events-none ${borderClass} ${isSelected ? 'border-white shadow-lg bg-accent/10' : 'border-transparent'}`}
         style={{ width: dimensions.width, height: dimensions.height }}
       >
         <svg className="w-full h-full overflow-visible pointer-events-none" viewBox={`0 0 ${originalWidth} ${originalHeight}`} preserveAspectRatio="none">

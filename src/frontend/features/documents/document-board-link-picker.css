@@ -7,11 +7,11 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--mila-ctx-border);
-  border-radius: calc(3px * var(--mila-ui-scale));
+  border-radius: var(--mila-radius-sm);
   background: var(--mila-ctx-bg);
   color: var(--mila-ctx-text);
-  box-shadow: 0 12px 30px rgb(0 0 0 / 18%);
-  font-size: calc(13px * var(--mila-ui-scale));
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--mila-black) 18%, transparent);
+  font-size: var(--mila-text-md);
 }
 
 .document-board-link-picker__search {
@@ -48,7 +48,7 @@
   gap: calc(8px * var(--mila-ui-scale));
   overflow: hidden;
   border: 0;
-  border-radius: calc(2px * var(--mila-ui-scale));
+  border-radius: var(--mila-radius-xs);
   padding: calc(5px * var(--mila-ui-scale)) calc(8px * var(--mila-ui-scale));
   background: transparent;
   color: inherit;

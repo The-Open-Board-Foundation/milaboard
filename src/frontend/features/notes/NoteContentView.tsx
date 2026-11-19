@@ -67,7 +67,7 @@ const renderInline = (nodes: any, keyPrefix = 'inline', boardLinkMetadata: Recor
     const color = metadata?.color || '#c5c6dc';
     if (publicPresentation) {
       const isInScope = publicPresentation.boardIds?.has(node.attrs.boardId);
-      const content = <><svg className="node-inlineBoardLink-icon" width="16" height="17" viewBox="0 0 16 17" aria-hidden="true" focusable="false"><path d="M2.25 3.25h11.5v10.5H2.25z" fill={color} stroke={color} strokeWidth="1.5" /><path d="M5.25 3.25v10.5m5.5-10.5v10.5" fill="none" stroke="#323b4a" strokeWidth="1.2" /></svg><span className="node-inlineBoardLink-title">{node.attrs.label}</span></>;
+      const content = <><svg className="node-inlineBoardLink-icon" width="16" height="17" viewBox="0 0 16 17" aria-hidden="true" focusable="false"><path d="M2.25 3.25h11.5v10.5H2.25z" fill={color} stroke={color} strokeWidth="1.5" /><path d="M5.25 3.25v10.5m5.5-10.5v10.5" fill="none" stroke="var(--mila-ink)" strokeWidth="1.2" /></svg><span className="node-inlineBoardLink-title">{node.attrs.label}</span></>;
       const basePath = publicPresentation.basePath || (publicPresentation.token ? `/publish/${encodeURIComponent(publicPresentation.token)}` : null);
       const href = node.attrs.boardId === publicPresentation.rootId
         ? basePath
@@ -79,7 +79,7 @@ const renderInline = (nodes: any, keyPrefix = 'inline', boardLinkMetadata: Recor
     return <a key={key} className="node-inlineBoardLink" data-board-id={node.attrs.boardId} href={node.attrs.href} target="_blank" rel="noopener noreferrer">
       <svg className="node-inlineBoardLink-icon" width="16" height="17" viewBox="0 0 16 17" aria-hidden="true" focusable="false">
         <path d="M2.25 3.25h11.5v10.5H2.25z" fill={color} stroke={color} strokeWidth="1.5" />
-        <path d="M5.25 3.25v10.5m5.5-10.5v10.5" fill="none" stroke="#323b4a" strokeWidth="1.2" />
+        <path d="M5.25 3.25v10.5m5.5-10.5v10.5" fill="none" stroke="var(--mila-ink)" strokeWidth="1.2" />
       </svg>
       <span className="node-inlineBoardLink-title">{metadata?.title || node.attrs.label}</span>
     </a>;

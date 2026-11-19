@@ -38,11 +38,11 @@ export default function PublicPasswordPrompt({ busy = false, message = '', onSub
           required
           disabled={busy}
           aria-label="Password"
-          className="w-full rounded border px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+          className="w-full rounded border px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent"
           style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}
         />
-        {message && <p role="alert" className="text-sm text-red-600">{message}</p>}
-        <button type="submit" disabled={busy} className="w-full rounded px-3 py-2 text-sm font-semibold text-white disabled:opacity-60" style={{ backgroundColor: '#f4511c' }}>
+        {message && <p role="alert" className="text-sm text-danger-text">{message}</p>}
+        <button type="submit" disabled={busy} className="w-full rounded px-3 py-2 text-sm font-semibold text-white disabled:opacity-60" style={{ backgroundColor: 'var(--mila-accent)' }}>
           {busy ? 'Checking…' : 'View board'}
         </button>
       </form>

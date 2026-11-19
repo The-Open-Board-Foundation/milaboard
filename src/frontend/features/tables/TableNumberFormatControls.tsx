@@ -174,6 +174,6 @@ export default function TableNumberFormatControls({ type, format = {}, numberFor
       </label>
       <p className="px-3 pb-2 text-xs text-[var(--mila-ctx-muted)]" aria-live="polite">{getCurrencyExample(format, locale)}</p>
     </>}
-    {error && <p className="px-3 pb-2 text-xs text-red-700" role="alert">{error}</p>}
+    {error && <p className="px-3 pb-2 text-xs text-danger-text" role="alert">{error}</p>}
   </div>;
 }

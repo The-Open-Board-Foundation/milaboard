@@ -28,12 +28,12 @@ export default function BoardExportMenuPanel({ onExport, busy = false, error = '
       ref={menuRef}
       id="board-export-menu"
       aria-label="Export board"
-      className="fixed w-[calc(290px*var(--mila-ui-scale))]"
-      style={{ zIndex: 50 }}
+      className="fixed w-72.5"
+      style={{ zIndex: 'var(--z-float)' }}
       onKeyDown={event => handleContextMenuKeyDown(event, menuRef.current, { onClose, onEscape: () => { onClose(); triggerRef.current?.focus({ preventScroll: true }); } })}
       onPointerDown={event => event.stopPropagation()}
     >
-      <div className="px-[calc(16px*var(--mila-ui-scale))] pb-1 pt-2 text-[calc(11px*var(--mila-ui-scale))] font-semibold uppercase tracking-wide opacity-65">Convert to a linear document</div>
+      <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-wide opacity-65">Convert to a linear document</div>
       <ContextMenuRow role="menuitemcheckbox" aria-checked={includeSubboards} disabled={disabled || busy} onClick={() => onIncludeSubboardsChange((value: any) => !value)} className="justify-between">
         <span>Include sub-boards</span>
         <ToggleIndicator checked={includeSubboards} compact />

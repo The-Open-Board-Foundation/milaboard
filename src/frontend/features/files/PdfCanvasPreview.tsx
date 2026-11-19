@@ -721,7 +721,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
   }, [documentState, hostSize, pageNumber, rotation, zoom]);
 
   if (loading) return <p role="status">Loading PDF…</p>;
-  if (error) return <p role="alert" className="text-red-500">{error}</p>;
+  if (error) return <p role="alert" className="text-danger-text">{error}</p>;
   if (!documentState) return <p>This PDF cannot be previewed here. Download it to open it.</p>;
 
   return <div tabIndex={-1} className={`flex h-full min-h-0 w-full flex-col gap-3 overflow-auto ${zoom > 1 ? 'items-start' : 'items-center'}`} ref={viewportRef}>
@@ -746,7 +746,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
       <button type="button" className="rounded border px-2 py-1" aria-label="Find text in PDF"
         onClick={openFind}>Find</button>
     </div>
-    {visibleFindOpen && <form className="flex w-full max-w-xl shrink-0 items-center gap-2 rounded border bg-white p-2 text-sm text-slate-900"
+    {visibleFindOpen && <form className="flex w-full max-w-xl shrink-0 items-center gap-2 rounded border bg-white p-2 text-sm text-heading"
       role="search" aria-label="Find in PDF" onSubmit={event => { event.preventDefault(); void runFind(findQuery, true); }}>
       <label className="sr-only" htmlFor="pdf-preview-find">Find in PDF</label>
       <input id="pdf-preview-find" ref={findInputRef} type="search" maxLength={MAX_FIND_QUERY_CHARS}
@@ -774,7 +774,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
       </span>
       {visibleFindMatches.length > 0 && <span className="shrink-0 text-xs" aria-live="polite">Match {findMatchIndex + 1} of {visibleFindMatches.length}</span>}
     </form>}
-    {(pageTextTruncated || visibleFindLimited) && <p role="status" className="text-xs text-slate-600" aria-live="polite">
+    {(pageTextTruncated || visibleFindLimited) && <p role="status" className="text-xs text-body" aria-live="polite">
       {pageTextTruncated ? 'Only part of this PDF page is available as selectable text.' : ''}
       {visibleFindLimited ? ' PDF search was limited by a safety bound.' : ''}
     </p>}

@@ -33,6 +33,7 @@ import { parseExternalHtmlTaskList, parseInternalTodoTaskCopy, parseInternalTodo
 import { pairTodoAssignmentClones } from './taskAssignmentCloneIntents';
 import { enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../comments/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../notes/editorDraftRecovery';
+import { boardPathFor, linkPreviewPath } from '../../../shared/api/routes';
 
 const clone = (value: any) => structuredClone(value);
 const isNoteType = (type: any) => ['note', 'document'].includes(type);
@@ -140,7 +141,7 @@ const hasRedactedShortcut = (items: any) => (items || []).some((item: any) =>
   item?.type === 'shortcut' && (typeof item.data?.targetBoardId !== 'string' || !item.data.targetBoardId)
   || item?.type === 'column' && hasRedactedShortcut(item.data?.cards));
 const requestIdFor = (source: any) => source.namespace === 'shared' ? source.stableBoardId : source.boardKey;
-const loadFreshBoard = (source: any) => api.get(`/api/${source.namespace === 'shared' ? 'shared-boards' : 'boards'}/${encodeURIComponent(requestIdFor(source))}`);
+const loadFreshBoard = (source: any) => api.get(boardPathFor(source.namespace === 'shared', requestIdFor(source)));
 const getAllItems = (state: any) => Array.isArray(state?.allItems) ? state.allItems : [];
 const hasColumnTarget = (items: any, columnId: any) => Array.isArray(items)
   && items.some(item => item?.id === columnId && item.type === 'column');
@@ -679,7 +680,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
 
   const loadPastedLinkPreview = useCallback(async (itemId: any, originalUrl: any, scope: any) => {
     try {
-      const result = await api.post('/api/link-preview', { url: originalUrl });
+      const result = await api.post(linkPreviewPath, { url: originalUrl });
       const live = snapshot();
       if (!result || !live?.boardLoaded || live.loadedBoardKey !== scope.boardKey
         || live.actorIdentity !== scope.actorIdentity || live.ownerUserId !== scope.ownerUserId

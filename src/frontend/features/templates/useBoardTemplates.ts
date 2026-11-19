@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BOARD_TEMPLATE_CATEGORIES, BOARD_TEMPLATES, createBoardTemplateItems } from './boardTemplates';
 import { attachmentBasePath } from '../files/attachmentTransport';
+import { boardCloneManifestPath, boardPath, boardTemplatesPath } from '../../../shared/api/routes';
 
 const TEMPLATE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 const CUSTOM_TEMPLATE_PREFIX = 'custom:';
@@ -148,7 +149,7 @@ export function useBoardTemplates({
     if (!open || accessRole !== 'owner' || !stableBoardId || !visitKey
         || (customState.visitKey === visitKey && customState.loaded)) return undefined;
     const controller = new AbortController();
-    fetch('/api/board-templates', {
+    fetch(boardTemplatesPath, {
       credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
       headers: { Accept: 'application/json' }
     }).then(response => readJsonResponse(response, 'Custom templates could not be loaded.'))
@@ -186,7 +187,7 @@ export function useBoardTemplates({
     if (!open || !selectedCustomTemplate || !visitKey) return undefined;
     const controller = new AbortController();
     const selectedId = selectedCustomTemplate.id;
-    fetch(`/api/boards/${encodeURIComponent(selectedCustomTemplate.customBoardId)}`, {
+    fetch(boardPath(selectedCustomTemplate.customBoardId), {
       credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
       headers: { Accept: 'application/json' }
     }).then(response => readJsonResponse(response, 'This custom template is no longer available.'))
@@ -299,7 +300,7 @@ export function useBoardTemplates({
         if (live.accessRole !== 'owner' || live.namespace !== 'owner' || live.ownerUserId !== live.actorId) {
           throw new Error('Only board owners can apply custom templates.');
         }
-        const manifestResponse = await fetch(`/api/boards/${encodeURIComponent(stableBoardId)}/clone-manifest`, {
+        const manifestResponse = await fetch(boardCloneManifestPath(false, stableBoardId), {
           method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
           headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
           body: JSON.stringify({ sources: [{ boardId: selectedCustomTemplate.customBoardId, namespace: 'owner' }] })

@@ -83,11 +83,11 @@ export const sidebarToolbarItems = [
   { type: 'link', label: 'Link', icon: Link2, draggable: true },
   { type: 'todo', label: 'To-do', icon: ListChecks, draggable: true },
   { type: 'arrow', label: 'Line', icon: ArrowUpRight, draggable: true, bareIcon: true },
-  { type: 'board', label: 'Board', icon: Grid2X2, draggable: true, accent: 'bg-[#5d78ff] text-white' },
+  { type: 'board', label: 'Board', icon: Grid2X2, draggable: true, accent: 'bg-tool-blue text-white' },
   { type: 'column', label: 'Column', icon: PanelTop, draggable: true },
-  { type: 'comment', label: 'Comment', icon: MessageSquare, draggable: true, available: true, accent: 'text-[#7fa1ff]' },
+  { type: 'comment', label: 'Comment', icon: MessageSquare, draggable: true, available: true, accent: 'text-tool-blue-soft' },
   { type: 'table', label: 'Table', icon: Table2, draggable: true, available: true },
-  { type: 'more', label: '', icon: MoreHorizontal, draggable: false, accent: 'bg-[#6b6b6b] text-white', action: 'more' },
+  { type: 'more', label: '', icon: MoreHorizontal, draggable: false, accent: 'bg-n-600 text-white', action: 'more' },
   { type: 'divider' },
   { type: 'image', label: 'Add image', icon: ImageIcon, draggable: false, available: false, settingsGroup: 'actions' },
   { type: 'upload', label: 'Upload', icon: FileUp, draggable: false, action: 'upload', available: true, settingsGroup: 'actions' },
@@ -97,13 +97,13 @@ export const sidebarToolbarItems = [
 
 // Overflow ("more") panel entries.
 export const moreToolbarItems = [
-  { id: 'sketch', type: 'draw', label: 'Sketch', icon: Brush, iconClass: 'text-[#d8d8d8]', action: 'draw', available: true },
-  { type: 'color', label: 'Color', icon: Palette, iconClass: 'text-[#e55772]', tileClass: 'bg-[#4a4a4a]', available: true, draggable: true },
-  { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-[#d8d8d8]', available: true, draggable: true },
-  { type: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-[#35bd74]', available: true, draggable: true },
-  { type: 'map', label: 'Map', icon: MapPinned, iconClass: 'text-[#ef5350]', tileClass: 'bg-[#f3d46b]', available: false },
-  { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-[#779ddc]', available: true, draggable: true },
-  { type: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-[#8b8b8b]', available: true, draggable: true }
+  { id: 'sketch', type: 'draw', label: 'Sketch', icon: Brush, iconClass: 'text-n-200', action: 'draw', available: true },
+  { type: 'color', label: 'Color', icon: Palette, iconClass: 'text-tool-pink', tileClass: 'bg-n-700', available: true, draggable: true },
+  { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-n-200', available: true, draggable: true },
+  { type: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-tool-green', available: true, draggable: true },
+  { type: 'map', label: 'Map', icon: MapPinned, iconClass: 'text-tool-red', tileClass: 'bg-tool-yellow', available: false },
+  { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-tool-sky', available: true, draggable: true },
+  { type: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-n-500', available: true, draggable: true }
 ];
 
 export const isAvailableToolbarItem = (id: any) => {

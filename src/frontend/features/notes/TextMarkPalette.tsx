@@ -7,13 +7,13 @@ function Swatches({ label, values, selected, onSelect, letter = false, variant =
       const active = selected === value || (value === null && selected == null);
       const table = variant === 'table';
       const letterColor = kind === 'text'
-        ? (color || 'var(--mila-card-text, #323b4a)')
+        ? (color || 'var(--mila-card-text)')
         : (name === 'darkgrey' ? '#fff' : '#323b4a');
       return <button key={name} type="button" data-note-toolbar aria-label={`${label} ${name}`} title={name}
-        aria-pressed={active} className={`${table ? 'h-[calc(18px*var(--mila-ui-scale))] w-[calc(21px*var(--mila-ui-scale))] rounded-[calc(2px*var(--mila-ui-scale))]' : 'h-6 w-6 rounded-full'} border focus-visible:outline focus-visible:outline-2`}
-        style={{ backgroundColor: table ? (kind === 'highlight' ? color : 'transparent') : (color || 'transparent'), borderColor: 'var(--mila-ctx-divider)', color: table ? letterColor : 'var(--mila-card-text, #323b4a)' }}
+        aria-pressed={active} className={`${table ? 'h-4.5 w-5.25 rounded-ui-xs' : 'h-6 w-6 rounded-full'} border focus-visible:outline focus-visible:outline-2`}
+        style={{ backgroundColor: table ? (kind === 'highlight' ? color : 'transparent') : (color || 'transparent'), borderColor: 'var(--mila-ctx-divider)', color: table ? letterColor : 'var(--mila-card-text)' }}
         onPointerDown={event => event.preventDefault()} onClick={() => onSelect?.(value)}>
-        {letter && <span aria-hidden="true" className="text-[calc(11px*var(--mila-ui-scale))] font-semibold">A</span>}
+        {letter && <span aria-hidden="true" className="text-ui-xs font-semibold">A</span>}
       </button>;
     })}
   </div>;

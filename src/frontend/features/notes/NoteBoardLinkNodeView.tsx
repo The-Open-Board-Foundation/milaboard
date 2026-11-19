@@ -13,7 +13,7 @@ export default function NoteBoardLinkNodeView({ node, editor }: any) {
     data-board-label={node.attrs.label} data-board-href={node.attrs.href}>
     <svg className="node-inlineBoardLink-icon" width="16" height="17" viewBox="0 0 16 17" aria-hidden="true" focusable="false">
       <path d="M2.25 3.25h11.5v10.5H2.25z" fill={color} stroke={color} strokeWidth="1.5" />
-      <path d="M5.25 3.25v10.5m5.5-10.5v10.5" fill="none" stroke="#323b4a" strokeWidth="1.2" />
+      <path d="M5.25 3.25v10.5m5.5-10.5v10.5" fill="none" stroke="var(--mila-ink)" strokeWidth="1.2" />
     </svg>
     <span className="node-inlineBoardLink-title">{metadata?.title || node.attrs.label || 'Board'}</span>
   </NodeViewWrapper>;

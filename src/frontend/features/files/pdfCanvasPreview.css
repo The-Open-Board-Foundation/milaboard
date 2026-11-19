@@ -44,7 +44,7 @@
 .pdf-preview-text-layer [data-pdf-find-active="true"] {
   position: static;
   color: transparent;
-  background: rgb(255 213 0 / 58%);
+  background: color-mix(in srgb, var(--mila-highlight) 58%, transparent);
   border-radius: 2px;
 }
 

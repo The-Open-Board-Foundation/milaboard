@@ -21,8 +21,8 @@ import { TRASH_DRAG_TYPE } from '../features/trash/trashDragGesture';
 import { uiPx } from '../lib/uiScale';
 import { getBoardReferenceDropTarget } from '../features/boards/boardReferenceDropTarget';
 import { getUnsortedDropPosition } from '../features/unsorted/dropPosition';
+import { COLOR_SWATCH_DRAG_MIME } from '../../shared/domain/clipboardTypes';
 
-const COLOR_SWATCH_DRAG_MIME = 'application/x-milaboard-color-swatch+json';
 
 function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClassName, innerStyle, children }: any) {
   const contentRef = useRef(null);
@@ -543,7 +543,7 @@ export default function UnsortedPanel({
     return (
       <button
         id="unsorted-dropzone"
-        className={`absolute right-4 top-4 z-30 flex items-center gap-1.5 px-3 py-1.5 font-semibold shadow-sm transition-all ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
+        className={`absolute right-4 top-4 z-bar flex items-center gap-1.5 px-3 py-1.5 font-semibold shadow-sm transition-all ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
         style={{
           borderRadius: uiPx(3),
           fontSize: uiPx(12),
@@ -582,12 +582,12 @@ export default function UnsortedPanel({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`absolute inset-y-0 right-0 z-30 flex flex-col shadow-xl transition-all ${isDraggingOver ? 'ring-2 ring-inset ring-white' : ''}`}
+      className={`absolute inset-y-0 right-0 z-bar flex flex-col shadow-xl transition-all ${isDraggingOver ? 'ring-2 ring-inset ring-white' : ''}`}
       style={{
         width: `calc(380px * ${Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1})`,
         maxWidth: '100%',
         backgroundColor: 'var(--mila-board-unsorted-bg)',
-        boxShadow: 'inset 1px 0 0 var(--mila-board-unsorted-border), -8px 0 24px rgba(0,0,0,0.15)'
+        boxShadow: 'inset 1px 0 0 var(--mila-board-unsorted-border), -8px 0 24px color-mix(in srgb, var(--mila-black) 15%, transparent)'
       }}
     >
       {/* Header */}
@@ -666,7 +666,7 @@ export default function UnsortedPanel({
                 onContextMenu: (event: any) => { if (!presentationActive) onShowContextMenu?.(event, item, isSelected); },
                 title: readOnly ? 'Items cannot be moved from this read-only board.' : 'Drag onto the board to place on this board.'
               }}
-              innerClassName={`${readOnly ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} rounded-[3px] ${surfaceOwnedByTool ? '' : 'shadow-sm'} ${isSelected && !['note', 'todo', 'file', 'column', 'table', 'color'].includes(item?.type) ? 'outline outline-2 outline-white shadow-lg' : ''}`}
+              innerClassName={`${readOnly ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} rounded-ui-sm ${surfaceOwnedByTool ? '' : 'shadow-sm'} ${isSelected && !['note', 'todo', 'file', 'column', 'table', 'color'].includes(item?.type) ? 'outline outline-2 outline-white shadow-lg' : ''}`}
               innerStyle={surfaceOwnedByTool ? { backgroundColor: 'transparent', borderWidth: 0, borderStyle: 'none', boxShadow: 'none' } : { backgroundColor: 'var(--mila-column-card-bg)', borderColor: 'var(--mila-column-card-border)', borderWidth: 1, borderStyle: 'solid' }}
             >
                 <ItemRenderBoundary resetType={item?.type} resetKey={item?.data}>

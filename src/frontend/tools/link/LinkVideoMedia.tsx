@@ -85,7 +85,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
       {itemReactionControl}
       {!mediaOnly && bottomSpacer}
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
-      {canEdit && isSelected && !isEditing && <button type="button" className="absolute right-2 top-2 z-10 rounded bg-black/50 px-2 py-1 text-[11px] text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={onEditClick}>Edit</button>}
+      {canEdit && isSelected && !isEditing && <button type="button" className="absolute right-2 top-2 z-raised rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={onEditClick}>Edit</button>}
       {attachedComments}
       {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => { setResizeStartMedia(media); setRawResizePreview(true); onResizeStart(event, item); }} onDoubleClick={onResizeReset} />}
     </div>

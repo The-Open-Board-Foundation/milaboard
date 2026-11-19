@@ -15,6 +15,7 @@ import { createDrawingTargetSnapshot } from '../draw/drawingTargetSnapshot';
 import { useLinkLabelContext } from '../../features/labels/LabelContext';
 import { createColumnSearchMatcher } from '../../features/labels/labelSearch';
 import AttachedComments from '../../features/comments/AttachedComments';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const EMPTY_CARDS: any[] = [];
 const isReferenceControlTarget = (target: any) => target instanceof Element
@@ -276,7 +277,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
         <button
           type="button"
           data-column-collapse-button
-          className="mila-column-collapse-button absolute right-0 top-0 z-10 flex items-center justify-center rounded-[2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+          className="mila-column-collapse-button absolute right-0 top-0 z-raised flex items-center justify-center rounded-ui-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
           style={{ color: 'var(--mila-column-subtitle)', width: 16, height: 16, marginTop: 8, marginRight: 8 }}
           aria-label={isCollapsed ? 'Expand column' : 'Collapse column'}
           aria-expanded={!isCollapsed}
@@ -297,7 +298,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
             ctx.columnDisplay.setCollapsed(item, !isCollapsed);
           }}
         >
-          {isCollapsed ? <Plus size={15} aria-hidden="true" /> : <Minus size={15} aria-hidden="true" />}
+          {isCollapsed ? <Plus size={ICON_SIZE.md} aria-hidden="true" /> : <Minus size={ICON_SIZE.md} aria-hidden="true" />}
         </button>
       )}
       {/* Column Title */}
@@ -358,7 +359,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
               data-column-card-id={ctx.isPreview ? undefined : card.id}
               tabIndex={-1}
               data-search-match={isSearchMatch ? '' : undefined}
-              className={`group/card relative transition-all ${readOnly || item.data?.locked || card.data?.locked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-blue-400' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
+              className={`group/card relative transition-all ${readOnly || item.data?.locked || card.data?.locked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
               onPointerDown={(e) => {
                 if ((card.type === 'board' || card.type === 'shortcut') && (e.ctrlKey || e.metaKey) && e.altKey) {
                   e.stopPropagation();
@@ -401,7 +402,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
 // Concrete Implementation: A Column (stacks cards vertically)
 export class ColumnTool extends BoardTool {
   constructor() {
-    super('column', 'Column', <Rows3 size={20} />);
+    super('column', 'Column', <Rows3 size={ICON_SIZE.xl} />);
   }
 
   getInitialData() {

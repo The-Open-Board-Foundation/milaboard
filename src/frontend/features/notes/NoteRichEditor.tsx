@@ -23,8 +23,8 @@ import { CANVAS_SEARCH_HIGHLIGHT_KEY } from './CanvasSearchHighlight';
 import { mentionEditorExtensions, noteEditorExtensions } from './noteEditorSchema';
 import { collectBoardLinkIds, disposeEditorBoardLinkMetadataStore, getEditorBoardLinkMetadataStore } from './boardLinkMetadata';
 import CalloutIconPicker from './CalloutIconPicker';
+import { INTERNAL_NOTE_CLIPBOARD_MIME } from '../../../shared/domain/clipboardTypes';
 
-const INTERNAL_NOTE_CLIPBOARD_MIME = 'application/x-milaboard-note-slice+json';
 const MENTION_EDITOR_MODES = new Set<any>(['note', 'todo', 'comment']);
 
 const getMeasuredEditorHeight = (element: any, mode: any) => {
@@ -1074,7 +1074,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       {calloutPicker && <CalloutIconPicker anchor={calloutPicker.anchor}
         selectedIcon={getCalloutIcon(editor?.state.doc.nodeAt(calloutPicker.position)?.attrs.icon)}
         onSelect={chooseCalloutIcon} onClose={closeCalloutPicker} />}
-      {hasValidationError && <p className="mt-1 text-xs text-red-700" role="alert" aria-live="assertive">This change is too large or uses unsupported formatting.</p>}
+      {hasValidationError && <p className="mt-1 text-xs text-danger-text" role="alert" aria-live="assertive">This change is too large or uses unsupported formatting.</p>}
     </div>
   );
 }

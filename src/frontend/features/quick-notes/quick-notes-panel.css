@@ -2,16 +2,16 @@
   right: 8px;
   overflow: hidden;
   border: 1px solid var(--mila-ctx-border);
-  border-radius: calc(8px * var(--mila-ui-scale));
-  background: #ebedee;
-  box-shadow: 0 8px 22px -6px rgba(27, 37, 54, 0.12), 0 14px 32px -4px rgba(27, 37, 54, 0.14), 0 2px 20px 4px rgba(27, 37, 54, 0.06);
+  border-radius: var(--mila-radius-xl);
+  background: var(--mila-n-100);
+  box-shadow: var(--mila-ctx-shadow);
 }
 
 @media (min-width: 700px) {
   .quick-notes-panel { right: 171px; }
 }
 
-.dark .quick-notes-panel { background: #363636; }
+.dark .quick-notes-panel { background: var(--mila-n-800); }
 
 .quick-notes-panel-header {
   display: flex;
@@ -20,7 +20,7 @@
   justify-content: space-between;
   border-bottom: 1px solid var(--mila-ctx-border);
   padding: 0 calc(20px * var(--mila-ui-scale));
-  font-size: calc(16px * var(--mila-ui-scale));
+  font-size: var(--mila-text-xl);
   font-weight: 600;
 }
 
@@ -129,6 +129,6 @@
 
 .quick-notes-panel-message {
   margin: 4px 3px;
-  color: var(--mila-danger, #dc2626);
+  color: var(--mila-danger, var(--mila-danger-text));
   font-size: 11px;
 }

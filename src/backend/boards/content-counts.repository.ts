@@ -1,13 +1,13 @@
 import { getContentTypeCounts, EMPTY_CONTENT_COUNTS } from '../../shared/domain/contentCounts';
+import { SQL_ID_BATCH_SIZE } from '../database/batch';
 
-const BATCH_SIZE = 400;
 
 export const getBoardReferenceMetadata = (db: any, boardIds: any, ownerUserId: any) => {
   const ids = [...new Set<any>(boardIds)].filter(id => typeof id === 'string' && id);
   const countsByBoard = new Map<any, any>();
   const childRevisions = Object.fromEntries(ids.map((id): [any, any] => [id, null]));
-  for (let start = 0; start < ids.length; start += BATCH_SIZE) {
-    const batch = ids.slice(start, start + BATCH_SIZE);
+  for (let start = 0; start < ids.length; start += SQL_ID_BATCH_SIZE) {
+    const batch = ids.slice(start, start + SQL_ID_BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
     const rows = db.query(`WITH requested_boards AS (
         SELECT id, revision, container_mode FROM boards_v2 WHERE owner_user_id = ? AND id IN (${placeholders})

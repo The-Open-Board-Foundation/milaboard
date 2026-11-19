@@ -33,6 +33,7 @@ import { validateTaskAssignmentCloneOperation, validateTaskAssignmentOperation, 
 import { collectTodoTaskIds, isValidTaskAssignmentCloneSource, isValidTaskAssignmentCloneSources, sameTaskAssignmentCloneSource } from './taskAssignmentCloneIntents';
 import { isValidTodoSharedCloneSource, sameTodoSharedCloneSource } from './todoSharedCloneIntents';
 import { isSafeCrossOwnerTodoCopyItem, validateTodoSharedCloneOperation } from '../../../shared/domain/todoSharedClone';
+import { NOTE_CONVERT_TYPE_OPERATION } from '../../../shared/domain/operationTypes';
 
 export const RECOVERY_VERSION = 4;
 
@@ -238,7 +239,7 @@ const validNoteSharedPatchOperation = (operation: any) => hasOnlyKeys(operation,
     && new TextEncoder().encode(operation.changes.title).byteLength <= MAX_ITEM_DATA_BYTES));
 const validNoteConversionOperation = (operation: any) => hasOnlyKeys(operation,
   ['type', 'boardId', 'id', 'expectedItemRevision', 'targetType'], ['containerId', 'expectedGroupRevision'])
-  && operation.type === 'note.convertType' && validId(operation.boardId) && validId(operation.id)
+  && operation.type === NOTE_CONVERT_TYPE_OPERATION && validId(operation.boardId) && validId(operation.id)
   && (operation.containerId === undefined || validId(operation.containerId))
   && Number.isSafeInteger(operation.expectedItemRevision) && operation.expectedItemRevision >= 0
   && ['note', 'document'].includes(operation.targetType)
@@ -262,7 +263,7 @@ const validOperation = (operation: any) => isObject(operation) && typeof operati
   ))
   && (operation.type !== 'note.sync' || validNoteSyncOperation(operation))
   && (operation.type !== 'note.sharedPatch' || validNoteSharedPatchOperation(operation))
-  && (operation.type !== 'note.convertType' || validNoteConversionOperation(operation))
+  && (operation.type !== NOTE_CONVERT_TYPE_OPERATION || validNoteConversionOperation(operation))
   && (operation.type !== 'board.background' || isValidBoardBackgroundOperation(operation))
   && (operation.type !== 'board.template' || (hasOnlyKeys(operation,
     ['type', 'expectedBoardRevision', 'isTemplate'], ['boardId'])
@@ -375,7 +376,7 @@ const validOperationFlight = (value: any, boards: any) => ['edit', 'undo', 'redo
   && isObject(value.body.boardRevisions) && Object.values<any>(value.body.boardRevisions).every((revision: any) => Number.isSafeInteger(revision) && revision >= 0)
   && validOperations(value.body.operations) && value.body.operations.length > 0
   && validDurableRequestMarker(value, boards)
-  && (!value.body.operations.some((operation: any) => ['note.convertType', 'labels.createAndAssign', 'board.background', 'board.template', 'board.applyTemplate', 'table.paste'].includes(operation.type))
+  && (!value.body.operations.some((operation: any) => [NOTE_CONVERT_TYPE_OPERATION, 'labels.createAndAssign', 'board.background', 'board.template', 'board.applyTemplate', 'table.paste'].includes(operation.type))
     || (value.kind === 'edit' && value.body.operations.length === 1))
   && (value.durablePositionOnly === undefined || (value.durablePositionOnly === true
     && value.kind === 'edit' && value.body.operations.every((operation: any) => (
@@ -665,7 +666,7 @@ export const parseRecoveryEnvelope = (raw: any) => {
           || placement.item.data?.syncedNote?.revision !== operation.expectedGroupRevision
           || (Object.hasOwn(operation.changes, 'title') && placement.item.type !== 'document');
       }
-      if (operation.type === 'note.convertType') {
+      if (operation.type === NOTE_CONVERT_TYPE_OPERATION) {
         const target: any = capturedBoard(operation.boardId, rootBoard);
         const placement = target && findNotePlacement(target.items, operation.id);
         const parent = placement?.containerId

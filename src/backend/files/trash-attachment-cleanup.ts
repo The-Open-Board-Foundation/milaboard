@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { collectAttachmentReferences } from '../../shared/domain/attachmentReferences';
 import { ownerStorageKey } from './file-storage';
+import { SQL_ID_BATCH_SIZE } from '../database/batch';
 
-const BATCH_SIZE = 400;
 const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const safeBlobName = (value: any) => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
 
@@ -74,8 +74,8 @@ export const queueUnreferencedTrashAttachments = (db: import('bun:sqlite').Datab
   if (!ids.length) return { removedIds: [], queuedCount: 0 };
 
   const candidates = new Map<any, any>();
-  for (let start = 0; start < ids.length; start += BATCH_SIZE) {
-    const batch = ids.slice(start, start + BATCH_SIZE);
+  for (let start = 0; start < ids.length; start += SQL_ID_BATCH_SIZE) {
+    const batch = ids.slice(start, start + SQL_ID_BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
     for (const row of db.query(`SELECT id, blob_key FROM attachments
       WHERE owner_user_id = ? AND claimed_at IS NOT NULL AND id IN (${placeholders})`)
@@ -85,8 +85,8 @@ export const queueUnreferencedTrashAttachments = (db: import('bun:sqlite').Datab
 
   const referenced = new Set<any>();
   const candidateIdsOwned = [...candidates.keys()];
-  for (let start = 0; start < candidateIdsOwned.length; start += BATCH_SIZE) {
-    const batch = candidateIdsOwned.slice(start, start + BATCH_SIZE);
+  for (let start = 0; start < candidateIdsOwned.length; start += SQL_ID_BATCH_SIZE) {
+    const batch = candidateIdsOwned.slice(start, start + SQL_ID_BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
     for (const row of db.query(`SELECT DISTINCT r.attachment_id AS id
       FROM attachment_refs r JOIN boards_v2 b ON b.id = r.board_id

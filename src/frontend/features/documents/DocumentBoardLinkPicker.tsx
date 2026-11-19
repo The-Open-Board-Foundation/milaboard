@@ -5,6 +5,8 @@ import { getBoardIcon } from '../../lib/boardOptions';
 import { DEFAULT_BOARD_COLOR } from '../../../shared/domain/containerContent';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 import './document-board-link-picker.css';
+import { boardLinkCandidatesPath } from '../../../shared/api/routes';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const PAGE_SIZE = 20;
 
@@ -59,7 +61,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
       setHasMore(false);
       const params = new URLSearchParams({ q: query, limit: String(PAGE_SIZE) });
       try {
-        const result = await api.get(`/api/board-link-candidates?${params}`, { signal: controller.signal });
+        const result = await api.get(`${boardLinkCandidatesPath}?${params}`, { signal: controller.signal });
         if (generation !== generationRef.current || controller.signal.aborted) return;
         setBoards(Array.isArray(result?.boards) ? result.boards : []);
         setHasMore(result?.hasMore === true);
@@ -88,7 +90,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
     setMoreError('');
     const params = new URLSearchParams({ q: query, limit: String(PAGE_SIZE), cursor: nextCursor });
     try {
-      const result = await api.get(`/api/board-link-candidates?${params}`, { signal: controller.signal });
+      const result = await api.get(`${boardLinkCandidatesPath}?${params}`, { signal: controller.signal });
       if (generation !== generationRef.current || controller.signal.aborted) return;
       const nextBoards = Array.isArray(result?.boards) ? result.boards : [];
       setBoards((current: any) => {
@@ -118,7 +120,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
   return createPortal(
     <section
       ref={panelRef}
-      className="document-board-link-picker fixed z-[130]"
+      className="document-board-link-picker fixed z-menu-top"
       role="dialog"
       aria-label="Link to board"
       data-document-board-link-picker
@@ -198,7 +200,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
             onMouseEnter={() => setActiveIndex(index)}
             onClick={() => onChoose?.(board)}
           >
-            <Icon size={15} aria-hidden="true" style={{ color: /^#[0-9a-f]{6}$/i.test(board.secondaryColor || '') ? board.secondaryColor : board.color || DEFAULT_BOARD_COLOR }} />
+            <Icon size={ICON_SIZE.md} aria-hidden="true" style={{ color: /^#[0-9a-f]{6}$/i.test(board.secondaryColor || '') ? board.secondaryColor : board.color || DEFAULT_BOARD_COLOR }} />
             <span>{board.title}</span>
           </button>;
         })}

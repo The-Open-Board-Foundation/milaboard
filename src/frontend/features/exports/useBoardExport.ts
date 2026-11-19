@@ -4,6 +4,7 @@ import { attachmentBasePath } from '../files/attachmentTransport';
 import { createBoardAttachmentArchive } from './boardAttachmentArchive';
 import { api } from '../../lib/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { boardPathFor } from '../../../shared/api/routes';
 function downloadBlob(blob: any, filename: any) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -101,8 +102,7 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
         if (!attachmentIds.size) throw new Error('No files found on this board.');
         const controller = new AbortController();
         abortRef.current = controller;
-        const pathNamespace = snapshot.namespace === 'shared' ? 'shared-boards' : 'boards';
-        const payload = await api.get(`/api/${pathNamespace}/${encodeURIComponent(root.boardId)}`, {
+        const payload = await api.get(boardPathFor(snapshot.namespace === 'shared', root.boardId), {
           signal: controller.signal, cache: 'no-store'
         });
         if (!current()) return false;
@@ -132,9 +132,8 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
         signal: controller.signal,
         isCurrent: current,
         loadBoard: async (id: any) => {
-          const pathNamespace = snapshot.namespace === 'shared' ? 'shared-boards' : 'boards';
           const { api } = await import('../../lib/api');
-          const payload = await api.get(`/api/${pathNamespace}/${encodeURIComponent(id)}`, { signal: controller.signal, cache: 'no-store' });
+          const payload = await api.get(boardPathFor(snapshot.namespace === 'shared', id), { signal: controller.signal, cache: 'no-store' });
           const returnedBoardId = payload?.sharedBoardId || payload?.boardId;
           if (returnedBoardId !== id) throw new Error('A child board could not be verified. Export stopped.');
           const cachedKey = snapshot.namespace === 'shared' ? `shared:${id}` : id;

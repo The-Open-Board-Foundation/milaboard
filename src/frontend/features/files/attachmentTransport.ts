@@ -1,7 +1,9 @@
+import { boardAttachmentsPath } from '../../../shared/api/routes';
+
 const encode = (value: any) => encodeURIComponent(String(value));
 
 export const attachmentBasePath = (namespace: any, boardId: any) =>
-  `/api/${namespace === 'shared' ? 'shared-boards' : 'boards'}/${encode(boardId)}/attachments`;
+  boardAttachmentsPath(namespace === 'shared', boardId);
 
 export function uploadAttachment(path: any, file: any, uploadKey: any, onProgress: any, signal: any, verifiedMimeType = '') {
   return new Promise((resolve, reject) => {

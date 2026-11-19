@@ -6,6 +6,6 @@ export default function BoardReferenceMenuRows({ item, available, onOpenInNewTab
     {item?.type === 'shortcut' && onFindOriginalBoard && <ContextMenuRow onClick={() => onFindOriginalBoard(item)}>Find Original Board</ContextMenuRow>}
     {onCreateShortcut && <ContextMenuRow disabled={!available} onClick={() => onCreateShortcut(item)}>Create a Shortcut to This Board</ContextMenuRow>}
     <ContextMenuRow disabled={!available} onClick={() => onCopyBoardLink(item)}>Copy a Link to This Board</ContextMenuRow>
-    {!available && <div role="note" className="px-[calc(10px*var(--mila-ui-scale))] py-2 text-xs leading-4 opacity-70">Board is not available.</div>}
+    {!available && <div role="note" className="px-2.5 py-2 text-xs leading-4 opacity-70">Board is not available.</div>}
   </>;
 }

@@ -6,6 +6,7 @@ import { formatRelativeTime } from '../../lib/time';
 import EmojiPicker from '../notes/EmojiPicker';
 import NoteContentView from '../notes/NoteContentView';
 import ReactionPillTooltip from '../items/ReactionPillTooltip';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 
@@ -26,7 +27,7 @@ function relativeTime(value: any) {
 
 export function CommentAvatar({ name }: any) {
   return (
-    <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold" style={{ background: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }}>
+    <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-ui-2xs font-semibold" style={{ background: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }}>
       {getInitials(name)}
     </span>
   );
@@ -159,7 +160,7 @@ export function CommentMessage({
     <article data-comment-thread-id={threadId} data-comment-message-id={message.id} className="flex min-w-0 items-start gap-2">
       <CommentAvatar name={message.authorName} />
       <div className="min-w-0 flex-1">
-        <header className="mb-1 flex min-w-0 items-baseline gap-1 text-[10px] leading-4" style={{ color: 'var(--mila-sidebar-label)' }}>
+        <header className="mb-1 flex min-w-0 items-baseline gap-1 text-ui-2xs leading-4" style={{ color: 'var(--mila-sidebar-label)' }}>
           <span className="min-w-0 truncate font-medium" style={{ color: 'var(--mila-card-text)' }}>{message.authorName || 'Member'}</span>
           {created && <time className="shrink-0" dateTime={message.createdAt}>{created}</time>}
           {canWrite && isOwn && (editing ? (
@@ -182,17 +183,17 @@ export function CommentMessage({
               emptyBackspaceBehavior={emptyBackspaceBehavior}
               onSubmit={onSave}
             />
-            {(error || validationError) && <p role="alert" className="mt-1 text-xs text-red-700">{error || validationError}</p>}
+            {(error || validationError) && <p role="alert" className="mt-1 text-xs text-danger-text">{error || validationError}</p>}
           </div>
         ) : (
           <div onPointerDown={event => { if (event.target instanceof Element && event.target.closest('a')) event.stopPropagation(); }}>
-            <NoteContentView data={{ content: message.content }} className="comment-message-content break-words text-[10px] leading-4" />
+            <NoteContentView data={{ content: message.content }} className="comment-message-content break-words text-ui-2xs leading-4" />
           </div>
         )}
         {(reactions.length > 0 || canReact) && <div className="mt-1 flex flex-wrap items-center gap-1" data-note-toolbar>
           {reactions.map((reaction: any) => <ReactionPillTooltip key={reaction.emoji} userIds={reaction.userIds} count={reaction.count} actorId={actorId}>
             <button type="button"
-            className="inline-flex min-h-5 items-center gap-1 rounded-full border px-1.5 text-[10px] disabled:opacity-60"
+            className="inline-flex min-h-5 items-center gap-1 rounded-full border px-1.5 text-ui-2xs disabled:opacity-60"
             style={{ borderColor: 'var(--mila-card-border)', background: reaction.selected ? 'var(--mila-sidebar-icon-bg)' : 'transparent', color: 'var(--mila-card-text)' }}
             aria-label={`${reaction.emoji} ${reaction.count} reaction${reaction.count === 1 ? '' : 's'}`}
             aria-pressed={reaction.selected}
@@ -202,7 +203,7 @@ export function CommentMessage({
             </button>
           </ReactionPillTooltip>)}
           {canReact && <button type="button" aria-label="Add a reaction"
-            aria-expanded={emojiPickerOpen} className="inline-flex h-5 w-5 items-center justify-center rounded-full border text-[10px] hover:bg-black/5 disabled:opacity-50"
+            aria-expanded={emojiPickerOpen} className="inline-flex h-5 w-5 items-center justify-center rounded-full border text-ui-2xs hover:bg-black/5 disabled:opacity-50"
             style={{ borderColor: 'var(--mila-card-border)', color: 'var(--mila-sidebar-label)' }}
             disabled={pending || reactionPending} onPointerDown={event => event.stopPropagation()}
             onClick={event => {
@@ -212,7 +213,7 @@ export function CommentMessage({
                 setEmojiPickerScope(reactionScope);
                 setEmojiPickerOpen(true);
               }
-            }}><Plus size={12} aria-hidden="true" /></button>}
+            }}><Plus size={ICON_SIZE.sm} aria-hidden="true" /></button>}
           {emojiPickerOpen && canReact && emojiAnchor && emojiPickerScope === reactionScope && <EmojiPicker anchor={emojiAnchor} selectedIcon={null}
             ariaLabel="Add a reaction" storagePrefix="mila:comment-reaction-emoji" variant="compact"
             onSelect={(emoji: any) => {
@@ -221,7 +222,7 @@ export function CommentMessage({
             }}
             onClose={(reason: any) => closeReactionPicker(reason === 'escape')} />}
         </div>}
-        {reactionError && <p role="alert" className="mt-1 text-[10px] text-red-700">{reactionError}</p>}
+        {reactionError && <p role="alert" className="mt-1 text-ui-2xs text-danger-text">{reactionError}</p>}
       </div>
     </article>
   );
@@ -249,10 +250,10 @@ export function CommentComposer({ session, authorName, pending, error, onChange,
           autoFocus={autoFocus}
           onSubmit={onSubmit}
         />
-        {visibleError && <p role="alert" className="mt-1 text-xs text-red-700">{visibleError}</p>}
+        {visibleError && <p role="alert" className="mt-1 text-xs text-danger-text">{visibleError}</p>}
         <div className="mt-2 flex items-center justify-end">
           <button type="button" className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs disabled:opacity-50" style={{ background: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }} onPointerDown={keepEditorFocus} onClick={onSubmit} disabled={pending || Boolean(validationError)}>
-            <Send size={13} aria-hidden="true" />{submitLabel}
+            <Send size={ICON_SIZE.sm} aria-hidden="true" />{submitLabel}
           </button>
         </div>
       </div>

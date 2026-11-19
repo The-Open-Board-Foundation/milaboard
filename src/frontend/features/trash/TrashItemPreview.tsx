@@ -8,6 +8,8 @@ import { MAX_FILE_CARD_TITLE_LENGTH } from '../../../shared/domain/itemValidatio
 import BoardItem from '../../components/BoardItem';
 import { api } from '../../lib/api';
 import { useInterfaceScale } from '../../hooks/useInterfaceSize';
+import { boardTrashItemPreviewPath } from '../../../shared/api/routes';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const EMPTY_ATTACHMENTS = Object.freeze({});
 const EMPTY_COUNTS = Object.freeze({});
@@ -63,7 +65,7 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
   const requestKey = getPreviewKey(entry, scopeKey);
   const summary = getSummary(entry);
   const itemType = entry?.item?.type;
-  const endpointKind = entry?.namespace === 'shared' ? 'shared-boards' : 'boards';
+  const isShared = entry?.namespace === 'shared';
   const validOrigin = typeof entry?.boardId === 'string' && entry.boardId
     && (entry?.namespace === 'owner' || entry?.namespace === 'shared')
     && typeof entry?.id === 'string' && entry.id;
@@ -116,7 +118,7 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
     const isCurrent = () => !controller.signal.aborted
       && requestKeyRef.current === requestKey
       && visibleKeyRef.current === requestKey;
-    const path = `/api/${endpointKind}/${encodeURIComponent(entry.boardId)}/trash/${encodeURIComponent(entry.id)}/preview`;
+    const path = boardTrashItemPreviewPath(isShared, entry.boardId, entry.id);
     api.get(path, { signal: controller.signal, cache: 'no-store' }).then(payload => {
       if (!isCurrent()) return;
       const item = payload?.item;
@@ -149,7 +151,7 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
       setPreviewState({ key: requestKey, item: null, attachments: EMPTY_ATTACHMENTS, failed: true });
     });
     return () => controller.abort();
-  }, [endpointKind, entry?.boardId, entry?.id, entry?.namespace, itemType, requestKey, unsupportedType, validOrigin, visibleKey]);
+  }, [isShared, entry?.boardId, entry?.id, entry?.namespace, itemType, requestKey, unsupportedType, validOrigin, visibleKey]);
 
   useLayoutEffect(() => {
     const viewport: any = viewportRef.current;
@@ -268,13 +270,13 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
               openBoard={() => {}}
             />
           </div>
-          {clipped && <span className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-[10px] text-white">
+          {clipped && <span className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-ui-2xs text-white">
             {horizontalClipped ? 'Table content clipped to preview width' : 'Preview shortened'}
           </span>}
         </div>
       ) : visibleKey === requestKey ? (
         <div className="flex min-h-16 items-center justify-center gap-2 px-3 py-2 text-xs" style={{ color: 'var(--mila-text-secondary)' }} role="status">
-          <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />Loading preview…
+          <LoaderCircle size={ICON_SIZE.sm} className="animate-spin" aria-hidden="true" />Loading preview…
         </div>
       ) : (
         <div aria-hidden="true" style={{ height: keepHeight }} />

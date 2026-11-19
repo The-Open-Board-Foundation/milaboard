@@ -5,10 +5,10 @@ import { isValidBoardBackgroundOperation } from '../../../shared/domain/boardBac
 import { isItemReactionOperationType, validateItemReactionOperation } from '../../../shared/domain/itemReactions';
 import { isTablePasteOperationType, validateTablePasteOperation } from '../../../shared/domain/tablePaste';
 import { isTaskAssignmentOperationType, isTaskCutOperationType, validateTaskAssignmentOperation, validateTaskCutOperation } from '../../../shared/domain/taskAssignments';
+import { NOTE_CONVERT_TYPE_OPERATION } from '../../../shared/domain/operationTypes';
 
-const NOTE_CONVERSION_OPERATION = 'note.convertType';
 const validateNoteConversion = (operation: any) => {
-  if (!operation || operation.type !== NOTE_CONVERSION_OPERATION
+  if (!operation || operation.type !== NOTE_CONVERT_TYPE_OPERATION
       || Object.keys(operation).some(key => !['type', 'boardId', 'id', 'containerId', 'expectedItemRevision', 'expectedGroupRevision', 'targetType'].includes(key))
       || typeof operation.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(operation.id)
       || (operation.boardId !== undefined && (typeof operation.boardId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(operation.boardId)))
@@ -44,7 +44,7 @@ const validateBoardApplyTemplate = (operation: any) => {
 /** Server-owned changes use the same save queue and exact-request recovery. */
 export function prepareServerItemCommand(command: any) {
   const conversion = command?.type === COLUMN_CONVERSION_OPERATION;
-  const noteConversion = command?.type === NOTE_CONVERSION_OPERATION;
+  const noteConversion = command?.type === NOTE_CONVERT_TYPE_OPERATION;
   const background = command?.type === 'board.background';
   const boardTemplate = command?.type === 'board.template';
   const boardApplyTemplate = command?.type === 'board.applyTemplate';

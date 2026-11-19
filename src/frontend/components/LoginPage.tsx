@@ -4,6 +4,8 @@ import { api } from '../lib/api';
 import { hasAuthDestinationInPath } from '../lib/routes';
 import { authFromPayload } from '../lib/authPayload';
 import { getAuthReturnTo, getSafeAuthReturnTo } from '../lib/authNavigation';
+import { authAppleStartPath, authGoogleStartPath, authModePath } from '../../shared/api/routes';
+import { ICON_SIZE } from '../lib/uiScale';
 
 const modeFromPath = (pathname: any, registrationAllowed: any) =>
   registrationAllowed && (pathname === '/register' || pathname === '/register/') ? 'register' : 'login';
@@ -18,12 +20,13 @@ const appleCallbackErrorMessage = (code: any) => (({
   link_conflict: 'This Apple account is already linked to another Milaboard account.'
 } as any)[code] || 'Apple sign-in could not be completed. Please try again.');
 
-export default function LoginPage({ onLogin, registrationAllowed = false, googleLoginEnabled = false, appleLoginEnabled = false }: any) {
+export default function LoginPage({ onLogin, registrationAllowed = false, registrationRequiresCode = false, googleLoginEnabled = false, appleLoginEnabled = false }: any) {
   const [mode, setMode] = useState(() => modeFromPath(window.location.pathname, registrationAllowed));
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -80,8 +83,9 @@ export default function LoginPage({ onLogin, registrationAllowed = false, google
       if (mode === 'register') {
         payload.firstName = firstName.trim();
         payload.lastName = lastName.trim();
+        if (registrationRequiresCode) payload.inviteCode = inviteCode.trim();
       }
-      const data = await api.post(`/api/auth/${mode}`, payload);
+      const data = await api.post(authModePath(mode), payload);
       const returnTo = getAuthReturnTo();
       if (returnTo) {
         window.location.assign(returnTo);
@@ -99,19 +103,19 @@ export default function LoginPage({ onLogin, registrationAllowed = false, google
     const returnTo = getSafeAuthReturnTo(getAuthReturnTo());
     const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
     setGoogleLoading(true);
-    window.location.assign(`/api/auth/google/start${query}`);
+    window.location.assign(`${authGoogleStartPath}${query}`);
   };
 
   const startAppleLogin = () => {
     const returnTo = getSafeAuthReturnTo(getAuthReturnTo());
     const query = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
     setAppleLoading(true);
-    window.location.assign(`/api/auth/apple/start${query}`);
+    window.location.assign(`${authAppleStartPath}${query}`);
   };
 
   const isLogin = mode === 'login';
   const clearError = () => setError('');
-  const inputClass = 'w-full h-10 px-3 bg-white border border-[#c8cdd2] rounded-[3px] text-[#343c45] text-sm outline-none transition focus:border-[#8d969f] focus:ring-1 focus:ring-[#8d969f]/20';
+  const inputClass = 'w-full h-10 px-3 bg-white border border-c-300 rounded-ui-sm text-ink text-sm outline-none transition focus:border-c-500 focus:ring-1 focus:ring-c-500/20';
   const currentDestination = hasAuthDestinationInPath() ? getAuthReturnTo() : '';
   const forgotHref = currentDestination ? `/forgotten-password?returnTo=${encodeURIComponent(currentDestination)}` : '/forgotten-password';
   const enabledProviders = [
@@ -120,10 +124,10 @@ export default function LoginPage({ onLogin, registrationAllowed = false, google
   ].filter(provider => provider.enabled);
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-[#7d8792] px-4 py-8 font-sans">
-      <section className={`w-full max-w-[352px] rounded-[12px] bg-white px-8 shadow-[0_16px_36px_rgba(28,35,42,0.22)] ${isLogin ? 'py-8' : 'py-7'}`}>
+    <main className="flex min-h-screen w-full items-center justify-center bg-c-500 px-4 py-8 font-sans">
+      <section className={`w-full max-w-[352px] rounded-ui-2xl bg-white px-8 shadow-[var(--mila-shadow-modal)] ${isLogin ? 'py-8' : 'py-7'}`}>
         <div className="mb-5 flex justify-center">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#343d47]" aria-label="Milaboard">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-ink" aria-label="Milaboard">
             <svg viewBox="0 0 30 30" className="h-6 w-6" fill="none" aria-hidden="true">
               <path d="M7 9.5 15 17l8-7.5v11H7v-11Z" stroke="white" strokeWidth="1.8" strokeLinejoin="round" />
               <path d="m8 9 7-4 7 4" stroke="white" strokeWidth="1.8" strokeLinejoin="round" />
@@ -131,66 +135,73 @@ export default function LoginPage({ onLogin, registrationAllowed = false, google
           </div>
         </div>
 
-        <h1 className="text-center font-serif text-[22px] font-bold leading-tight text-[#343c45]" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
+        <h1 className="text-center font-serif text-[22px] font-bold leading-tight text-ink" style={{ fontFamily: 'Georgia, "Times New Roman", serif' }}>
           {isLogin ? 'Log in to Milaboard' : 'Sign up to Milaboard'}
         </h1>
-        {!isLogin && <p className="mt-1.5 text-center text-[13px] text-[#89919a]">Free with no time limit</p>}
+        {!isLogin && <p className="mt-1.5 text-center text-ui-md text-c-500">Free with no time limit</p>}
 
         {isLogin && enabledProviders.length > 0 && <div className="mt-6 space-y-3">
-          {enabledProviders.map(provider => <button key={provider.name} type="button" onClick={provider.onClick} disabled={provider.disabled} className="flex h-10 w-full items-center justify-center gap-2 rounded-[4px] border border-[#c8cdd2] bg-white text-sm font-semibold text-[#343c45] hover:bg-[#f7f8f9] disabled:cursor-not-allowed disabled:opacity-60">
-            {provider.loading && <Loader2 size={16} className="animate-spin" />}
+          {enabledProviders.map(provider => <button key={provider.name} type="button" onClick={provider.onClick} disabled={provider.disabled} className="flex h-10 w-full items-center justify-center gap-2 rounded-ui-md border border-c-300 bg-white text-sm font-semibold text-ink hover:bg-n-50 disabled:cursor-not-allowed disabled:opacity-60">
+            {provider.loading && <Loader2 size={ICON_SIZE.md} className="animate-spin" />}
             Continue with {provider.name}
           </button>)}
-          <div className="mt-4 flex items-center gap-3 text-[11px] text-[#a0a6ad]" aria-hidden="true"><span className="h-px flex-1 bg-[#e5e7e9]" />or<span className="h-px flex-1 bg-[#e5e7e9]" /></div>
+          <div className="mt-4 flex items-center gap-3 text-ui-xs text-c-400" aria-hidden="true"><span className="h-px flex-1 bg-n-150" />or<span className="h-px flex-1 bg-n-150" /></div>
         </div>}
 
         <form onSubmit={handleSubmit} className={(googleLoginEnabled || appleLoginEnabled) && isLogin ? 'mt-4 space-y-4' : 'mt-6 space-y-4'}>
           {!isLogin && (
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label htmlFor="first-name" className="mb-1.5 block text-[13px] font-medium text-[#535d68]">First name</label>
+                <label htmlFor="first-name" className="mb-1.5 block text-ui-md font-medium text-c-600">First name</label>
                 <input id="first-name" type="text" autoComplete="given-name" autoFocus required maxLength={50} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError(); }} className={inputClass} />
               </div>
               <div>
-                <label htmlFor="last-name" className="mb-1.5 block text-[13px] font-medium text-[#535d68]">Last name</label>
+                <label htmlFor="last-name" className="mb-1.5 block text-ui-md font-medium text-c-600">Last name</label>
                 <input id="last-name" type="text" autoComplete="family-name" maxLength={50} value={lastName} onChange={(e) => { setLastName(e.target.value); clearError(); }} className={inputClass} />
               </div>
             </div>
           )}
 
           <div>
-            <label htmlFor="email" className="mb-1.5 block text-[13px] font-medium text-[#535d68]">Email address</label>
+            <label htmlFor="email" className="mb-1.5 block text-ui-md font-medium text-c-600">Email address</label>
             <input id="email" type="email" inputMode="email" autoComplete="email" autoFocus={isLogin} required value={email} onChange={(e) => { setEmail(e.target.value); clearError(); }} className={inputClass} />
           </div>
 
+          {!isLogin && registrationRequiresCode && (
+            <div>
+              <label htmlFor="invite-code" className="mb-1.5 block text-ui-md font-medium text-c-600">Registration code</label>
+              <input id="invite-code" type="text" autoComplete="off" required maxLength={64} value={inviteCode} onChange={(e) => { setInviteCode(e.target.value); clearError(); }} className={inputClass} />
+            </div>
+          )}
+
           <div>
-            <label htmlFor="password" className="mb-1.5 block text-[13px] font-medium text-[#535d68]">{isLogin ? 'Password' : 'Choose a password'}</label>
+            <label htmlFor="password" className="mb-1.5 block text-ui-md font-medium text-c-600">{isLogin ? 'Password' : 'Choose a password'}</label>
             <div className="relative">
               <input id="password" type={showPassword ? 'text' : 'password'} autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={isLogin ? undefined : 12} maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); clearError(); }} className={`${inputClass} pr-10`} />
-              <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((shown) => !shown)} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#9aa1a8] hover:text-[#535d68]">
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((shown) => !shown)} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-c-500 hover:text-c-600">
+                {showPassword ? <EyeOff size={ICON_SIZE.md} /> : <Eye size={ICON_SIZE.md} />}
               </button>
             </div>
           </div>
 
-          {isLogin && <p className="-mt-2 text-right text-[12px]"><a href={forgotHref} className="font-medium text-[#f4512a] hover:underline">Forgot password?</a></p>}
+          {isLogin && <p className="-mt-2 text-right text-ui-sm"><a href={forgotHref} className="font-medium text-accent hover:underline">Forgot password?</a></p>}
 
-          {error && <div role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-[#c73c31]">{error}</div>}
+          {error && <div role="alert" className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-ui-md text-[var(--mila-danger-text)]">{error}</div>}
 
-          <button id="login-submit" type="submit" disabled={loading} className="flex h-10 w-full items-center justify-center gap-2 rounded-[4px] bg-[#ff5127] text-sm font-bold text-white transition-colors hover:bg-[#ed4620] disabled:cursor-not-allowed disabled:opacity-60">
-            {loading && <Loader2 size={16} className="animate-spin" />}
+          <button id="login-submit" type="submit" disabled={loading} className="flex h-10 w-full items-center justify-center gap-2 rounded-ui-md bg-accent text-sm font-bold text-white transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60">
+            {loading && <Loader2 size={ICON_SIZE.md} className="animate-spin" />}
             {loading ? (isLogin ? 'Logging in…' : 'Registering…') : (isLogin ? 'Log in' : 'Register')}
           </button>
 
-          {registrationAllowed && <p className="text-center text-[13px] text-[#6f7881]">
+          {registrationAllowed && <p className="text-center text-ui-md text-c-600">
             {isLogin ? "Don't have an account? " : 'Already have an account? '}
-            <button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')} className="font-semibold text-[#f4512a] hover:underline">
+            <button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')} className="font-semibold text-accent hover:underline">
               {isLogin ? 'Sign up now' : 'Log in'}
             </button>
           </p>}
         </form>
 
-        <p className="mt-6 text-center text-[11px] leading-relaxed text-[#a0a6ad]">Self-hosted · Your data stays on your server</p>
+        <p className="mt-6 text-center text-ui-xs leading-relaxed text-c-400">Self-hosted · Your data stays on your server</p>
       </section>
     </main>
   );

@@ -53,9 +53,9 @@ export default function SyncDuplicatePrompt({ targetIds = [], onChoose }: any) {
   if (!position || !targetIds.includes(position.targetId)) return null;
   const promptPx = (value: any) => `calc(${value}px * ${position.visualScale})`;
   return (
-    <div role="group" aria-label="Synced note choice" className="fixed z-[70] flex items-start whitespace-nowrap"
+    <div role="group" aria-label="Synced note choice" className="fixed z-toast flex items-start whitespace-nowrap"
       style={{ left: position.left, top: position.top, width: position.width, height: promptPx(40), marginTop: promptPx(-2), paddingTop: promptPx(2),
-        fontSize: promptPx(12), lineHeight: 1.2, color: 'rgb(95, 102, 114)', background: 'transparent' }}>
+        fontSize: promptPx(12), lineHeight: 1.2, color: 'var(--mila-c-600)', background: 'transparent' }}>
       <span>Keep this copy in sync?</span>
       <button type="button" style={{ marginLeft: promptPx(10), padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }} onClick={() => onChoose(true, position.targetId)}>
         Yes

@@ -31,6 +31,12 @@ services:
       MILABOARD_FILE_STORAGE_PATH: /data/files
       MILABOARD_PUBLIC_ORIGIN: ${MILABOARD_PUBLIC_ORIGIN:-}
       MILABOARD_ALLOW_REGISTRATION: ${MILABOARD_ALLOW_REGISTRATION:-false}
+      MILABOARD_ADMIN_PASSWORD: ${MILABOARD_ADMIN_PASSWORD:-}
+      MILABOARD_ADMIN_HOST: 0.0.0.0
+      MILABOARD_BACKUP_DIR: /backups
+      # The restart policy below restarts the app after a restore from the admin panel.
+      MILABOARD_SUPERVISED: "true"
+      MILABOARD_ADMIN_ALLOWED_HOSTS: ${MILABOARD_ADMIN_ALLOWED_HOSTS:-}
       MILABOARD_SMTP_HOST: ${MILABOARD_SMTP_HOST:-}
       MILABOARD_SMTP_PORT: ${MILABOARD_SMTP_PORT:-465}
       MILABOARD_SMTP_TLS: ${MILABOARD_SMTP_TLS:-implicit}
@@ -48,8 +54,10 @@ services:
       MILABOARD_APPLE_REDIRECT_URI: ${MILABOARD_APPLE_REDIRECT_URI:-}
     ports:
       - "${MILABOARD_HTTP_BIND_ADDRESS:-127.0.0.1}:${MILABOARD_HTTP_PORT:-6452}:4000"
+      - "${MILABOARD_ADMIN_BIND_ADDRESS:-127.0.0.1}:${MILABOARD_ADMIN_HTTP_PORT:-6453}:4001"
     volumes:
       - ./data:/data
+      - ./backups:/backups
     stop_grace_period: 30s
 networks:
   default:

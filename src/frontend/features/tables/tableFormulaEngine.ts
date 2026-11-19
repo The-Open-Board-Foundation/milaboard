@@ -7,6 +7,7 @@ import {
 import { getNoteText } from '../../../shared/domain/noteContent';
 import { MAX_TABLE_FORMULA_LENGTH } from '../../../shared/domain/tableFormulaLimits';
 import { getTableCellRawValue } from './tableCellValues';
+import { INVALID_ERROR, VALUE_ERROR, NUMBER_ERROR, REF_ERROR, CYCLE_ERROR, LIMIT_ERROR } from '../../../shared/domain/tableErrors';
 
 export { MAX_TABLE_FORMULA_LENGTH };
 export const MAX_TABLE_FORMULA_DEPTH = 100;
@@ -15,12 +16,6 @@ export const MAX_TABLE_FORMULA_RESULT_BYTES = 1_000_000;
 export const MAX_TABLE_FORMULA_RESULT_TEXT_BYTES = MAX_TABLE_CELL_TEXT_BYTES;
 
 const TABLE_SHEET = '__milaboard_table__';
-const CYCLE_ERROR = '#CYCLE!';
-const LIMIT_ERROR = '#LIMIT!';
-const INVALID_ERROR = '#ERROR!';
-const VALUE_ERROR = '#VALUE!';
-const REF_ERROR = '#REF!';
-const NUMBER_ERROR = '#NUM!';
 const CELL_KEY_SEPARATOR = '\u0000';
 const isFormulaError = (value: any) => value instanceof FormulaParser.FormulaError;
 const errorValue = (code: any) => new FormulaParser.FormulaError(code);

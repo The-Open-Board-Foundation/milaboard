@@ -97,7 +97,7 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
   };
   return createPortal(
     <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Date and time cell editor"
-      data-note-toolbar className="fixed z-[125] w-[calc(220px*var(--mila-ui-scale))] max-h-[min(90vh,calc(560px*var(--mila-ui-scale)))] overflow-y-auto p-2 shadow-lg"
+      data-note-toolbar className="fixed z-menu-high w-55 max-h-[min(90vh,calc(560px*var(--mila-ui-scale)))] overflow-y-auto p-2 shadow-lg"
       style={{ left: position.left, top: position.top }}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
       onKeyDown={event => event.stopPropagation()}>

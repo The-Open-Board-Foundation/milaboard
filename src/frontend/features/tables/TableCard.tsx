@@ -750,10 +750,10 @@ export function TableCard({ item, ctx }: any) {
               const verticalAlign = cell.verticalAlign || 'top';
               const justifyContent = verticalAlign === 'bottom' ? 'flex-end' : verticalAlign === 'middle' ? 'center' : 'flex-start';
               const rangeShadows = isCellSelected && selectedBounds ? [
-                rowIndex === selectedBounds.startRow && 'inset 0 2px var(--mila-card-text, #323b4a)',
-                rowIndex === selectedBounds.endRow && 'inset 0 -2px var(--mila-card-text, #323b4a)',
-                columnIndex === selectedBounds.startColumn && 'inset 2px 0 var(--mila-card-text, #323b4a)',
-                columnIndex === selectedBounds.endColumn && 'inset -2px 0 var(--mila-card-text, #323b4a)'
+                rowIndex === selectedBounds.startRow && 'inset 0 2px var(--mila-card-text)',
+                rowIndex === selectedBounds.endRow && 'inset 0 -2px var(--mila-card-text)',
+                columnIndex === selectedBounds.startColumn && 'inset 2px 0 var(--mila-card-text)',
+                columnIndex === selectedBounds.endColumn && 'inset -2px 0 var(--mila-card-text)'
               ].filter(Boolean).join(', ') : undefined;
               return (
                 <div key={column.id} role="gridcell" data-row-id={row.id} data-column-id={column.id} aria-label={label} aria-rowindex={rowIndex + 1} aria-colindex={columnIndex + 1}

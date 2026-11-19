@@ -1,14 +1,14 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { api } from './lib/api';
 import { useAuth } from './hooks/useAuth';
 import './lib/editorLinkInvitation';
+import { configPath } from '../shared/api/routes';
 
 function PageLoadFailure() {
-  return <main className="flex min-h-screen items-center justify-center bg-zinc-950 px-6 text-center text-white">
+  return <main className="flex min-h-screen items-center justify-center px-6 text-center" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-heading)' }}>
     <div className="max-w-md space-y-3"><h1 className="text-lg font-semibold">Milaboard could not load</h1>
-      <p role="alert" className="text-sm text-zinc-300">A page file could not load. Reload the page to try again.</p>
-      <button type="button" onClick={() => window.location.reload()} className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold hover:bg-violet-500">Reload page</button>
+      <p role="alert" className="text-sm text-body">A page file could not load. Reload the page to try again.</p>
+      <button type="button" onClick={() => window.location.reload()} className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover">Reload page</button>
     </div>
   </main>;
 }
@@ -20,11 +20,9 @@ const AuthenticatedWorkspace = lazy(() => import('./AuthenticatedWorkspace').cat
 const QuickNotesCapture = lazy(() => import('./features/quick-notes/QuickNotesCapture').catch(() => ({ default: PageLoadFailure })));
 const PublicBoardViewer = lazy(() => import('./features/public-sharing/PublicBoardViewer').catch(() => ({ default: PageLoadFailure })));
 
-const loadingView = <div className="flex min-h-screen w-full items-center justify-center bg-zinc-950">
-  <Loader2 size={28} className="animate-spin text-violet-400" />
-</div>;
+const loadingView = <div className="min-h-screen w-full" style={{ backgroundColor: 'var(--mila-page-bg)' }} aria-busy="true" />;
 
-function PublicRoutes({ registrationAllowed, passwordResetEnabled, googleLoginEnabled, appleLoginEnabled, onLogin }: any) {
+function PublicRoutes({ registrationAllowed, registrationRequiresCode, passwordResetEnabled, googleLoginEnabled, appleLoginEnabled, onLogin }: any) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
 
   useEffect(() => {
@@ -41,13 +39,14 @@ function PublicRoutes({ registrationAllowed, passwordResetEnabled, googleLoginEn
   return <Suspense fallback={loadingView}>
     {pathname === '/' ? <LandingPage registrationAllowed={registrationAllowed} onNavigate={navigate} />
       : pathname === '/forgotten-password' ? <ForgotPasswordPage passwordResetEnabled={passwordResetEnabled} />
-        : <LoginPage registrationAllowed={registrationAllowed} onLogin={onLogin} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} />}
+        : <LoginPage registrationAllowed={registrationAllowed} registrationRequiresCode={registrationRequiresCode} onLogin={onLogin} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} />}
   </Suspense>;
 }
 
 function AuthenticatedApp() {
   const { authState, setAuthState, logout, retryAuth, authError } = useAuth();
   const [registrationAllowed, setRegistrationAllowed] = useState<any>(null);
+  const [registrationRequiresCode, setRegistrationRequiresCode] = useState(false);
   const [passwordResetEnabled, setPasswordResetEnabled] = useState(false);
   const [googleLoginEnabled, setGoogleLoginEnabled] = useState(false);
   const [appleLoginEnabled, setAppleLoginEnabled] = useState(false);
@@ -55,10 +54,11 @@ function AuthenticatedApp() {
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    api.get('/api/config', { signal: controller.signal })
+    api.get(configPath, { signal: controller.signal })
       .then(config => {
         if (active) {
           setRegistrationAllowed(config?.allowRegistration === true);
+          setRegistrationRequiresCode(config?.registrationRequiresCode === true);
           setPasswordResetEnabled(config?.passwordResetEnabled === true);
           setGoogleLoginEnabled(config?.googleLoginEnabled === true);
           setAppleLoginEnabled(config?.appleLoginEnabled === true);
@@ -69,16 +69,16 @@ function AuthenticatedApp() {
   }, []);
 
   if (authState === null) {
-    if (authError) return <main className="flex min-h-screen w-full flex-col items-center justify-center gap-4 bg-zinc-950 px-6 text-center text-white">
-      <p role="alert" className="max-w-lg text-sm text-red-300">{authError}</p>
-      <button type="button" onClick={retryAuth} className="rounded bg-violet-600 px-4 py-2 text-sm font-semibold hover:bg-violet-500">Try again</button>
+    if (authError) return <main className="flex min-h-screen w-full flex-col items-center justify-center gap-4 px-6 text-center" style={{ backgroundColor: 'var(--mila-page-bg)' }}>
+      <p role="alert" className="max-w-lg text-sm text-danger">{authError}</p>
+      <button type="button" onClick={retryAuth} className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover">Try again</button>
     </main>;
     return loadingView;
   }
 
   if (authState === false) {
     if (registrationAllowed === null) return loadingView;
-    return <PublicRoutes registrationAllowed={registrationAllowed} passwordResetEnabled={passwordResetEnabled} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} onLogin={setAuthState} />;
+    return <PublicRoutes registrationAllowed={registrationAllowed} registrationRequiresCode={registrationRequiresCode} passwordResetEnabled={passwordResetEnabled} googleLoginEnabled={googleLoginEnabled} appleLoginEnabled={appleLoginEnabled} onLogin={setAuthState} />;
   }
 
   const actorKey = authState.homeBoardId || authState.email || authState.username;

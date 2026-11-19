@@ -46,7 +46,7 @@ export default function AccountMenu({
 
   return (
     <>
-      <div className="fixed inset-0 z-[50]" aria-hidden="true" onPointerDown={() => onClose({ restoreFocus: false })} />
+      <div className="fixed inset-0 z-float" aria-hidden="true" onPointerDown={() => onClose({ restoreFocus: false })} />
       <div
         ref={menuRef}
         className="profile-photo-menu"
@@ -68,7 +68,7 @@ export default function AccountMenu({
             <div
               className="profile-photo-menu__avatar"
               role="img"
-              style={{ background: userSettings?.avatarColor || 'linear-gradient(135deg, #9ee7f2 0%, #d8fbff 100%)' }}
+              style={{ background: userSettings?.avatarColor || 'linear-gradient(135deg, var(--mila-c-300) 0%, var(--mila-c-100) 100%)' }}
               aria-label={photo.photoUrl && failedPhotoUrl !== photo.photoUrl ? `${displayName} profile photo` : `${displayName} avatar`}
             >
               {photo.photoUrl && failedPhotoUrl !== photo.photoUrl

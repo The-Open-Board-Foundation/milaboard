@@ -6,8 +6,9 @@ import { isTableNumericCellType, validateTableCellFormat } from '../../../shared
 import { insertTableColumns, insertTableRows, deleteTableColumns, deleteTableRows } from '../../../shared/domain/tableStructure';
 import { resolveTableSelection, tableSelectionSignature } from '../../../shared/domain/tableSelection';
 import { getTableCellBold, replaceTableCellText, setTableCellBold, setTableCellHighlight, setTableCellTextColor } from '../../../shared/domain/tableTextStyle';
+import { TABLE_CELLS_CLIPBOARD_MIME } from '../../../shared/domain/clipboardTypes';
+export { TABLE_CELLS_CLIPBOARD_MIME };
 
-export const TABLE_CELLS_CLIPBOARD_MIME = 'application/x-milaboard-table-cells+json';
 const TABLE_CELLS_CLIPBOARD_WEB_MIME = `web ${TABLE_CELLS_CLIPBOARD_MIME}`;
 const parseInternalClipboard = (text: any) => {
   try { return validateInternalTableClipboard(JSON.parse(text)); }

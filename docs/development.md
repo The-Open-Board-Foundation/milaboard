@@ -20,6 +20,7 @@ Run the two dev commands in separate terminals. Both commands reload on file cha
 | --- | --- | --- |
 | Vite frontend | `http://localhost:6452` | `MILABOARD_FRONTEND_PORT` |
 | Bun backend | `http://localhost:4000` | `PORT` |
+| Admin panel | `http://localhost:4001` | `MILABOARD_ADMIN_PORT` |
 
 Vite sends `/api` calls and WebSocket traffic to the backend. Both tools read
 their default ports from `src/shared/config/ports.ts`.
@@ -71,7 +72,8 @@ autoprefixer setup. The styles support Safari 16.4, Chrome 111 and Firefox 128 a
 | `MILABOARD_FILE_STORAGE_PATH` | Folder for uploads. Keep it with the database. |
 | `MAX_FILE_BYTES` | Largest upload. Default 25 MiB. |
 | `FILE_QUOTA_BYTES` | Upload quota for each account. Default 1 GiB. It must be at least `MAX_FILE_BYTES`. |
-| `MILABOARD_ALLOW_REGISTRATION` | `true` allows new accounts. |
+| `MILABOARD_ALLOW_REGISTRATION` | `true` allows new accounts. This is the starting value. The [admin panel](admin-panel.md) overrides it. |
+| `MILABOARD_ADMIN_PASSWORD` | Turns on the [admin panel](admin-panel.md). |
 
 Sign-in and email settings are in [Google sign-in](google-sign-in.md),
 [Apple sign-in](apple-sign-in.md) and [email delivery and password reset](password-reset.md).
@@ -80,3 +82,16 @@ Sign-in and email settings are in [Google sign-in](google-sign-in.md),
 
 Stop every Milaboard process. Check the path. Delete the database and its
 `-wal` and `-shm` files only when the data is disposable. A new path is safer.
+
+## Colors and theming
+
+All colors come from `src/frontend/styles.css`.
+
+- Base colors (`--mila-white`, `--mila-n-*`, `--mila-c-*`, `--mila-ink`, `--mila-black`) are the only raw values.
+- Semantic tokens (`--mila-page-bg`, `--mila-accent`, `--mila-danger`, and similar) reference the base colors. Dark values are set under `.dark`.
+- `tailwind.config.ts` exposes the tokens as classes, for example `bg-accent`, `text-body`, `bg-ink`, `border-edge`.
+- Use `var(--mila-*)` in CSS and inline styles. Do not write hex or `rgb()` values in components.
+- `index.html` repeats the page background so the first paint matches the theme. Change it together with `--mila-page-bg`.
+- `src/backend/admin/admin-page.ts` is a separate page and repeats the same values. Change it together with the base colors.
+
+Run `bun run check:theme` to find raw colors. `bun run check` runs it. Files that handle user-chosen colors, palettes, or exports are listed in `scripts/check-theme.ts`.

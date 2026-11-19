@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { uiPx } from '../lib/uiScale';
+import { ICON_SIZE } from '../lib/uiScale';
 
 const SECTIONS = [
   {
@@ -181,7 +182,7 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[120] flex items-center justify-center" onPointerDown={event => event.stopPropagation()}>
+    <div className="fixed inset-0 z-menu flex items-center justify-center" onPointerDown={event => event.stopPropagation()}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -201,17 +202,17 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
         <header className="flex shrink-0 items-center justify-between border-b px-5" style={{ height: uiPx(72.5), borderColor: 'var(--mila-ctx-divider)' }}>
           <h2 id="keyboard-shortcuts-title" className="text-lg font-semibold">Keyboard shortcuts</h2>
           <button ref={closeButtonRef} type="button" aria-label="Close keyboard shortcuts" className="rounded p-1 opacity-70 hover:bg-white/10 hover:opacity-100" onClick={onClose}>
-            <X size={18} />
+            <X size={ICON_SIZE.lg} />
           </button>
         </header>
         <div className="flex min-h-0 flex-1 max-[600px]:flex-col">
-          <nav aria-label="Shortcut sections" className="flex w-[calc(222.5px*var(--mila-ui-scale))] shrink-0 flex-col gap-1 overflow-y-auto border-r p-2 max-[600px]:grid max-[600px]:w-full max-[600px]:grid-cols-2 max-[600px]:border-r-0 max-[600px]:border-b" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
+          <nav aria-label="Shortcut sections" className="flex w-55.625 shrink-0 flex-col gap-1 overflow-y-auto border-r p-2 max-[600px]:grid max-[600px]:w-full max-[600px]:grid-cols-2 max-[600px]:border-r-0 max-[600px]:border-b" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
             {SECTIONS.map(section => (
               <a
                 key={section.id}
                 href={`#${section.id}`}
                 aria-current={activeSection === section.id ? 'location' : undefined}
-                className={`flex min-h-[calc(32.5px*var(--mila-ui-scale))] items-center rounded px-2.5 text-[calc(12px*var(--mila-ui-scale))] leading-tight ${activeSection === section.id ? 'bg-white/10 font-semibold' : 'opacity-75 hover:bg-white/5 hover:opacity-100'}`}
+                className={`flex min-h-8.125 items-center rounded px-2.5 text-ui-sm leading-tight ${activeSection === section.id ? 'bg-white/10 font-semibold' : 'opacity-75 hover:bg-white/5 hover:opacity-100'}`}
                 onClick={event => jumpToSection(event, section.id)}
               >{section.label}</a>
             ))}
@@ -234,11 +235,11 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
           }}>
             {SECTIONS.map(section => (
               <section key={section.id} className="mb-8 scroll-mt-4" aria-labelledby={section.id}>
-                <h3 id={section.id} className="mb-3 text-[calc(16px*var(--mila-ui-scale))] font-semibold">{section.label}</h3>
+                <h3 id={section.id} className="mb-3 text-ui-xl font-semibold">{section.label}</h3>
                 {section.note && <p className="mb-3 text-sm opacity-70">{section.note}</p>}
                 {section.rows.length > 0 && <dl className="space-y-2.5">
                   {section.rows.map(([label, shortcut]) => (
-                    <div key={`${label}-${shortcut}`} className="flex items-start justify-between gap-4 text-[calc(13px*var(--mila-ui-scale))]">
+                    <div key={`${label}-${shortcut}`} className="flex items-start justify-between gap-4 text-ui-md">
                       <dt className="min-w-0">{label}</dt>
                       <dd className="max-w-[58%] break-words text-right opacity-70">{shortcut.replaceAll('Ctrl/Cmd', modifier)}</dd>
                     </div>

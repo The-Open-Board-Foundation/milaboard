@@ -4,6 +4,8 @@ import { api } from '../lib/api';
 import { uiPx } from '../lib/uiScale';
 import PublicLinkControls from './PublicLinkControls';
 import BoardNotificationPreference from './BoardNotificationPreference';
+import { boardAccessEntryPath, boardEditorLinkPath, boardInvitationSendEmailPath, boardMemberPath, boardMembersPath, sharedBoardsPath } from '../../shared/api/routes';
+import { ICON_SIZE } from '../lib/uiScale';
 
 const focusableSelector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
@@ -89,7 +91,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     const request = ++memberRosterRequestRef.current;
     const requestedBoardId = boardId;
     try {
-      const data = await api.get(`/api/boards/${encodeURIComponent(requestedBoardId)}/members`);
+      const data = await api.get(boardMembersPath(requestedBoardId));
       if (scope !== memberRosterScopeRef.current || request !== memberRosterRequestRef.current
           || memberRosterBoardIdRef.current !== requestedBoardId) return data;
       setMembers(data.members || []);
@@ -165,7 +167,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       loadMembers().catch(error => {
         if (isCurrent()) { setMessageKind('error'); setMessage(error.message); }
       });
-      api.get('/api/shared-boards').then(data => {
+      api.get(sharedBoardsPath).then(data => {
         if (isCurrent()) setSharedBoards(data.boards || []);
       }).catch(error => {
         if (isCurrent() && error.status === 401) onUnauthorized?.();
@@ -207,7 +209,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
   useEffect(() => {
     const scope = ++editorLinkScopeRef.current;
     if (!boardId) return () => { if (editorLinkScopeRef.current === scope) editorLinkScopeRef.current += 1; };
-    api.get(`/api/boards/${encodeURIComponent(boardId)}/editor-link`).then(data => {
+    api.get(boardEditorLinkPath(boardId)).then(data => {
       if (editorLinkScopeRef.current !== scope) return;
       setEditorLinkEnabled(Boolean(data.enabled));
       setEditorLinkToken(typeof data.token === 'string' ? data.token : '');
@@ -233,13 +235,13 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     setMessage('');
     try {
       if (enabled) {
-        const data = await api.put(`/api/boards/${encodeURIComponent(boardId)}/editor-link`, { enabled: true });
+        const data = await api.put(boardEditorLinkPath(boardId), { enabled: true });
         if (editorLinkScopeRef.current !== scope) return;
         setEditorLinkEnabled(Boolean(data.enabled));
         setEditorLinkToken(typeof data.token === 'string' ? data.token : '');
         setEditorLinkBoardId(typeof data.boardId === 'string' ? data.boardId : boardId);
       } else {
-        const data = await api.delete(`/api/boards/${encodeURIComponent(boardId)}/editor-link`);
+        const data = await api.delete(boardEditorLinkPath(boardId));
         if (editorLinkScopeRef.current !== scope) return;
         setEditorLinkEnabled(false);
         setEditorLinkToken('');
@@ -280,7 +282,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     setBusy(true);
     setMessage('');
     try {
-      const result = await api.post(`/api/boards/${encodeURIComponent(inviteBoardId)}/members`, { email, role: inviteRole });
+      const result = await api.post(boardMembersPath(inviteBoardId), { email, role: inviteRole });
       if (scope !== recipientInviteScopeRef.current || inviteBoardId !== boardId) return;
       if (!result.inviteId || typeof result.inviteToken !== 'string' || typeof result.sharedBoardId !== 'string') {
         throw new Error('Invite was created, but its link could not be prepared.');
@@ -308,7 +310,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     setSendingInviteEmail(true);
     setMessage('');
     try {
-      await api.post(`/api/boards/${encodeURIComponent(current.boardId)}/invitations/${encodeURIComponent(current.inviteId)}/send-email`, { token: current.inviteToken });
+      await api.post(boardInvitationSendEmailPath(current.boardId, current.inviteId), { token: current.inviteToken });
       if (current.scope !== recipientInviteScopeRef.current || current.generation !== recipientInviteGenerationRef.current) return;
       setMessageKind('status');
       setMessage(`Email request accepted for ${current.email}. This confirms server acceptance, not delivery to the recipient's inbox. The invite link remains available below.`);
@@ -333,7 +335,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     setBusy(true);
     setMessage('');
     try {
-      const result = await api.patch(`/api/boards/${encodeURIComponent(requestedBoardId)}/members/${encodeURIComponent(member.userId)}`, { role });
+      const result = await api.patch(boardMemberPath(requestedBoardId, member.userId), { role });
       if (!isCurrent() || memberRosterAccessLostRef.current) return;
       setMessageKind('status');
       const directLabel = result.directRole === 'editor' ? 'Editor' : 'Viewer';
@@ -359,7 +361,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     setBusy(true);
     setMessage('');
     try {
-      const result = await api.delete(`/api/boards/${encodeURIComponent(requestedBoardId)}/${kind}/${encodeURIComponent(id)}`);
+      const result = await api.delete(boardAccessEntryPath(requestedBoardId, kind, id));
       if (!isCurrent() || memberRosterAccessLostRef.current) return;
       setMessageKind('status');
       if (kind === 'invites') setMessage('Invite revoked.');
@@ -424,9 +426,9 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
   const bodyStyle = { color: 'var(--mila-text-secondary)', fontSize: uiPx(14), lineHeight: uiPx(20) };
 
   return <>
-    <div className="fixed inset-0 z-[60] bg-black/30" onPointerDown={openingSharedBoardId ? undefined : onClose} aria-hidden="true" />
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className="fixed left-1/2 top-1/2 z-[61] flex max-h-[calc(100dvh-24px)] max-w-[calc(100vw-24px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[6px] shadow-2xl" style={{ ...panelStyle, width: `min(${uiPx(880)}, calc(100vw - 24px))`, minHeight: showShare ? `min(${uiPx(540)}, calc(100dvh - 24px))` : `min(${uiPx(440)}, calc(100dvh - 24px))` }} onPointerDown={event => event.stopPropagation()} onKeyDown={handleDialogKeyDown}>
-      <button ref={closeRef} type="button" disabled={Boolean(openingSharedBoardId)} className="absolute right-2 top-2 z-10 flex items-center justify-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 disabled:opacity-40" style={{ width: uiPx(43), height: uiPx(37) }} onClick={onClose} aria-label="Close sharing"><X size={18} /></button>
+    <div className="fixed inset-0 z-modal bg-black/30" onPointerDown={openingSharedBoardId ? undefined : onClose} aria-hidden="true" />
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className="fixed left-1/2 top-1/2 z-modal-top flex max-h-[calc(100dvh-24px)] max-w-[calc(100vw-24px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-ui-lg shadow-2xl" style={{ ...panelStyle, width: `min(${uiPx(880)}, calc(100vw - 24px))`, minHeight: showShare ? `min(${uiPx(540)}, calc(100dvh - 24px))` : `min(${uiPx(440)}, calc(100dvh - 24px))` }} onPointerDown={event => event.stopPropagation()} onKeyDown={handleDialogKeyDown}>
+      <button ref={closeRef} type="button" disabled={Boolean(openingSharedBoardId)} className="absolute right-2 top-2 z-raised flex items-center justify-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 disabled:opacity-40" style={{ width: uiPx(43), height: uiPx(37) }} onClick={onClose} aria-label="Close sharing"><X size={ICON_SIZE.lg} /></button>
 
       {showShare ? <>
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto min-[700px]:grid-cols-2 min-[700px]:overflow-hidden">
@@ -435,10 +437,10 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
             <p className="mt-3" style={bodyStyle}>Anyone you invite can access this board with a free account.</p>
             <form onSubmit={invite} className="mt-6 space-y-2">
               <label htmlFor="sharing-invite-email" className="block font-medium" style={{ fontSize: uiPx(14) }}>Invite via email</label>
-              <input ref={inviteEmailRef} id="sharing-invite-email" required disabled={busy} type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="Enter an email address" className="w-full rounded-[3px] border px-2.5 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f4511c]" style={{ height: uiPx(32.5), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
+              <input ref={inviteEmailRef} id="sharing-invite-email" required disabled={busy} type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="Enter an email address" className="w-full rounded-ui-sm border px-2.5 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent" style={{ height: uiPx(32.5), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
               <div className="grid grid-cols-[1fr_auto] gap-2">
-                <select value={inviteRole} disabled={busy} onChange={event => setInviteRole(event.target.value)} aria-label="Invitation role" className="min-w-0 rounded-[3px] border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}><option value="editor">Editor</option><option value="viewer">Viewer</option></select>
-                <button type="submit" disabled={busy} className="rounded-[3px] bg-[#f4511c] px-3 font-medium text-white disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(12) }}>{busy ? 'Creating…' : 'Create invite'}</button>
+                <select value={inviteRole} disabled={busy} onChange={event => setInviteRole(event.target.value)} aria-label="Invitation role" className="min-w-0 rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}><option value="editor">Editor</option><option value="viewer">Viewer</option></select>
+                <button type="submit" disabled={busy} className="rounded-ui-sm bg-accent px-3 font-medium text-white disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(12) }}>{busy ? 'Creating…' : 'Create invite'}</button>
               </div>
             </form>
 
@@ -451,8 +453,8 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
               </label>
               {editorLinkLoadFailed && <button type="button" className="text-xs underline" onClick={() => { setEditorLinkLoadFailedForBoardId(''); setEditorLinkLoadAttempt(value => value + 1); }}>Retry loading the editor link</button>}
               <div className="flex min-w-0 gap-1.5">
-                <input readOnly disabled={!editorLink} value={editorLink || ''} aria-label="Editor invite link" onFocus={event => event.currentTarget.select()} className="min-w-0 flex-1 rounded-[3px] border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
-                <button type="button" disabled={!editorLink || editorLinkBusy} onClick={copyEditorLink} className="flex shrink-0 items-center gap-1 rounded-[3px] border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }}><Copy size={13} />Copy</button>
+                <input readOnly disabled={!editorLink} value={editorLink || ''} aria-label="Editor invite link" onFocus={event => event.currentTarget.select()} className="min-w-0 flex-1 rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
+                <button type="button" disabled={!editorLink || editorLinkBusy} onClick={copyEditorLink} className="flex shrink-0 items-center gap-1 rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }}><Copy size={ICON_SIZE.sm} />Copy</button>
               </div>
             </div>
 
@@ -460,10 +462,10 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
               <h3 className="font-medium" style={{ fontSize: uiPx(14) }}>Invite link</h3>
               <p style={bodyStyle}>Share this link with the recipient.</p>
               <div className="flex min-w-0 gap-1.5">
-                <input readOnly value={inviteLink} aria-label="Recipient invite link" onFocus={event => event.currentTarget.select()} className="min-w-0 flex-1 rounded-[3px] border px-2" style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
-                <button type="button" onClick={copyInviteLink} className="flex shrink-0 items-center gap-1 rounded-[3px] border px-2" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }}><Copy size={13} />Copy</button>
+                <input readOnly value={inviteLink} aria-label="Recipient invite link" onFocus={event => event.currentTarget.select()} className="min-w-0 flex-1 rounded-ui-sm border px-2" style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
+                <button type="button" onClick={copyInviteLink} className="flex shrink-0 items-center gap-1 rounded-ui-sm border px-2" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }}><Copy size={ICON_SIZE.sm} />Copy</button>
               </div>
-              {recipientInvite && recipientInvite.boardId === boardId && <button type="button" disabled={sendingInviteEmail} onClick={sendInviteEmail} className="rounded-[3px] border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }}>{sendingInviteEmail ? 'Sending…' : 'Send email'}</button>}
+              {recipientInvite && recipientInvite.boardId === boardId && <button type="button" disabled={sendingInviteEmail} onClick={sendInviteEmail} className="rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }}>{sendingInviteEmail ? 'Sending…' : 'Send email'}</button>}
             </div>}
 
             {memberRosterLoadedForBoardId === boardId && (members.length > 0 || pendingInvites.length > 0 || inheritedMembers.length > 0) && <div className="mt-6 space-y-3">
@@ -473,13 +475,13 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
                 <div className="flex shrink-0 items-center gap-1">
                   <select value={member.role} onChange={event => changeRole(member, event.target.value)} disabled={busy} aria-label={`Direct role for ${member.email}`} className="rounded border px-1.5 disabled:opacity-50" style={{ height: uiPx(28), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}><option value="viewer">Direct: Viewer</option><option value="editor">Direct: Editor</option></select>
                   <span title="Effective access includes grants inherited from parent boards." style={{ fontSize: uiPx(10), whiteSpace: 'nowrap' }}>Effective: {member.effectiveRole === 'editor' ? 'Editor' : 'Viewer'}</span>
-                  <button type="button" disabled={busy} onClick={() => revoke('members', member.userId)} aria-label={`Remove ${member.email}`} className="rounded p-1 disabled:opacity-50"><Trash2 size={14} /></button>
+                  <button type="button" disabled={busy} onClick={() => revoke('members', member.userId)} aria-label={`Remove ${member.email}`} className="rounded p-1 disabled:opacity-50"><Trash2 size={ICON_SIZE.sm} /></button>
                 </div>
               </div>)}</>}
               {pendingInvites.length > 0 && <><h3 className="pt-2 font-medium" style={{ fontSize: uiPx(14) }}>Pending invitations</h3>
               {pendingInvites.map((inviteItem: any) => <div key={inviteItem.id} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(36), padding: `0 ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
                 <span className="min-w-0 truncate" style={{ fontSize: uiPx(11) }}>{inviteItem.email} · pending {inviteItem.role || 'viewer'}</span>
-                <button type="button" disabled={busy} onClick={() => revoke('invites', inviteItem.id)} aria-label={`Revoke invitation for ${inviteItem.email}`} className="rounded p-1 disabled:opacity-50"><Trash2 size={14} /></button>
+                <button type="button" disabled={busy} onClick={() => revoke('invites', inviteItem.id)} aria-label={`Revoke invitation for ${inviteItem.email}`} className="rounded p-1 disabled:opacity-50"><Trash2 size={ICON_SIZE.sm} /></button>
               </div>)}</>}
               {inheritedMembers.length > 0 && <><h3 className="pt-2 font-medium" style={{ fontSize: uiPx(14) }}>Inherited access</h3>
               <p style={{ ...bodyStyle, fontSize: uiPx(12) }}>These people have access through a parent board. Their access is managed on the source board.</p>
@@ -504,14 +506,14 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
           </section>
         </div>
         <div className="flex shrink-0 items-center justify-between gap-3 border-t px-5" style={{ minHeight: uiPx(42), borderColor: 'var(--mila-divider)' }}>
-          <div className="min-w-0" aria-live="polite">{(message || notice) && <p role={messageKind === 'error' || notice ? 'alert' : 'status'} className={messageKind === 'error' || notice ? 'text-red-600' : ''} style={{ fontSize: uiPx(12) }}>{message || notice}</p>}</div>
+          <div className="min-w-0" aria-live="polite">{(message || notice) && <p role={messageKind === 'error' || notice ? 'alert' : 'status'} className={messageKind === 'error' || notice ? 'text-danger-text' : ''} style={{ fontSize: uiPx(12) }}>{message || notice}</p>}</div>
           <button type="button" onClick={() => setTab('shared')} className="shrink-0 opacity-70 hover:opacity-100" style={{ fontSize: uiPx(12) }}>Shared with me</button>
         </div>
       </> : <>
         <header className="flex shrink-0 items-center justify-between border-b px-8" style={{ minHeight: uiPx(56), borderColor: 'var(--mila-divider)' }}>
           <h2 id="sharing-title" className="font-semibold" style={{ fontSize: uiPx(18) }}>Shared with me</h2>
         </header>
-        {(message || notice) && <p role={messageKind === 'error' || notice ? 'alert' : 'status'} className={`mx-8 mt-4 ${messageKind === 'error' || notice ? 'text-red-600' : ''}`} style={{ fontSize: uiPx(12) }}>{message || notice}</p>}
+        {(message || notice) && <p role={messageKind === 'error' || notice ? 'alert' : 'status'} className={`mx-8 mt-4 ${messageKind === 'error' || notice ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12) }}>{message || notice}</p>}
         <div ref={sharedBoardsRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
           <SharedBoardList boards={sharedBoards} onOpenShared={openSharedBoard} openingSharedBoardId={openingSharedBoardId} />
         </div>

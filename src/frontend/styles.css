@@ -5,7 +5,7 @@
 
 [data-comment-drop-ready="true"],
 [data-image-replacement-ready="true"] {
-  outline: 2px solid #8dacf5;
+  outline: 2px solid var(--mila-accent);
   outline-offset: 3px;
 }
 
@@ -44,19 +44,19 @@
   left: 0;
   right: 0;
   margin: 0 auto;
-  z-index: 50;
+  z-index: var(--z-float);
   display: flex;
   align-items: center;
   gap: calc(4px * var(--mila-ui-scale));
   width: max-content;
   max-width: calc(100vw - 16px);
   padding: calc(8px * var(--mila-ui-scale));
-  border-radius: calc(12px * var(--mila-ui-scale));
+  border-radius: var(--mila-radius-2xl);
   background: var(--mila-menu-bg);
-  color: #48505e;
-  box-shadow: 0 2px 4px -2px rgb(27 37 54 / .08), 0 2px 16px -1px rgb(27 37 54 / .1), 0 0 8px 2px rgb(27 37 54 / .01);
+  color: var(--mila-c-700);
+  box-shadow: 0 2px 4px -2px color-mix(in srgb, var(--mila-c-950) 8%, transparent), 0 2px 16px -1px color-mix(in srgb, var(--mila-c-950) 10%, transparent), 0 0 8px 2px color-mix(in srgb, var(--mila-c-950) 1%, transparent);
   user-select: none;
-  transition: opacity 150ms linear, transform 150ms ease-out;
+  transition: opacity var(--mila-duration-normal) linear, transform var(--mila-duration-normal) ease-out;
 }
 
 .mila-drawing-toolbar[data-drawing-hidden='true'] {
@@ -65,8 +65,8 @@
   transform: translateY(15px);
 }
 
-.mila-drawing-washout { background: rgb(255 255 255 / .5); }
-.dark .mila-drawing-washout { background: rgb(0 0 0 / .5); }
+.mila-drawing-washout { background: color-mix(in srgb, var(--mila-white) 50%, transparent); }
+.dark .mila-drawing-washout { background: color-mix(in srgb, var(--mila-black) 50%, transparent); }
 
 .mila-drawing-toolbar-icon,
 .mila-drawing-toolbar-option > button {
@@ -77,7 +77,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: calc(6px * var(--mila-ui-scale));
+  border-radius: var(--mila-radius-lg);
 }
 
 .mila-drawing-toolbar-icon > svg {
@@ -85,18 +85,18 @@
   height: calc(20px * var(--mila-ui-scale));
 }
 
-.mila-drawing-toolbar-icon[aria-pressed='true'] { box-shadow: 0 0 0 2px #323b4a; }
-.mila-drawing-toolbar button:focus-visible { outline: 2px solid #2f63f7; outline-offset: 1px; }
+.mila-drawing-toolbar-icon[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--mila-ink); }
+.mila-drawing-toolbar button:focus-visible { outline: 2px solid var(--mila-accent); outline-offset: 1px; }
 .mila-drawing-toolbar-icon:hover:not(:disabled) { background: var(--mila-menu-hover); }
-.mila-drawing-toolbar button:disabled { color: #bbbec3; cursor: default; }
-.mila-drawing-toolbar-color { width: 18px; height: 18px; border-radius: calc(2px * var(--mila-ui-scale)); }
+.mila-drawing-toolbar button:disabled { color: var(--mila-c-400); cursor: default; }
+.mila-drawing-toolbar-color { width: 18px; height: 18px; border-radius: var(--mila-radius-xs); }
 .mila-drawing-toolbar-divider { width: calc(12px * var(--mila-ui-scale)); height: calc(20px * var(--mila-ui-scale)); flex-shrink: 0; background: linear-gradient(var(--mila-menu-border), var(--mila-menu-border)) center / 1px 100% no-repeat; }
 .mila-drawing-toolbar-exit-gap { padding: 0 calc(8px * var(--mila-ui-scale)); flex-shrink: 0; }
 .mila-drawing-toolbar-exit { display: flex; gap: calc(6px * var(--mila-ui-scale)); flex-shrink: 0; }
-.mila-drawing-toolbar-exit button { height: calc(32px * var(--mila-ui-scale)); padding: 0; border-radius: calc(6px * var(--mila-ui-scale)); font-size: calc(12px * var(--mila-ui-scale)); font-weight: 600; }
-.mila-drawing-toolbar-cancel { width: calc(68.36px * var(--mila-ui-scale)); color: #5f6672; box-shadow: inset 0 0 0 1px #bbbec3; }
-.mila-drawing-toolbar-save { width: calc(52.4px * var(--mila-ui-scale)); color: white; background: #ec5f32; }
-.mila-drawing-toolbar-save:disabled { background: #e8e9eb; }
+.mila-drawing-toolbar-exit button { height: calc(32px * var(--mila-ui-scale)); padding: 0; border-radius: var(--mila-radius-lg); font-size: var(--mila-text-sm); font-weight: 600; }
+.mila-drawing-toolbar-cancel { width: calc(68.36px * var(--mila-ui-scale)); color: var(--mila-c-600); box-shadow: inset 0 0 0 1px var(--mila-c-400); }
+.mila-drawing-toolbar-save { width: calc(52.4px * var(--mila-ui-scale)); color: white; background: var(--mila-accent); }
+.mila-drawing-toolbar-save:disabled { background: var(--mila-n-150); }
 .dark .mila-drawing-toolbar { color: var(--mila-menu-text); }
 .dark .mila-drawing-toolbar-icon[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--mila-menu-text); }
 .dark .mila-drawing-toolbar-cancel { color: var(--mila-menu-text); }
@@ -106,12 +106,12 @@
   bottom: calc(100% + 3px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 10;
+  z-index: var(--z-raised);
   width: max-content;
   padding: calc(8px * var(--mila-ui-scale));
-  border-radius: calc(12px * var(--mila-ui-scale));
+  border-radius: var(--mila-radius-2xl);
   background: var(--mila-menu-bg);
-  box-shadow: 0 2px 16px -1px rgb(27 37 54 / .15);
+  box-shadow: 0 2px 16px -1px color-mix(in srgb, var(--mila-c-950) 15%, transparent);
 }
 
 .mila-drawing-weight-options {
@@ -124,12 +124,12 @@
   bottom: calc(100% + 3px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 10;
+  z-index: var(--z-raised);
   width: calc(200px * var(--mila-ui-scale));
   padding: calc(24px * var(--mila-ui-scale));
-  border-radius: calc(8px * var(--mila-ui-scale));
+  border-radius: var(--mila-radius-xl);
   background: var(--mila-menu-bg);
-  box-shadow: 0 8px 22px -6px rgb(27 37 54 / .12), 0 14px 32px -4px rgb(27 37 54 / .14), 0 2px 20px 4px rgb(27 37 54 / .06);
+  box-shadow: var(--mila-ctx-shadow);
 }
 
 .mila-drawing-color-options {
@@ -149,7 +149,7 @@
   aspect-ratio: 1.2;
   border: 0;
   padding: 0;
-  border-radius: calc(2px * var(--mila-ui-scale));
+  border-radius: var(--mila-radius-xs);
   cursor: pointer;
 }
 :root[data-interface-size='medium'] .mila-drawing-color-swatch { width: 22px; }
@@ -158,7 +158,7 @@
   content: '';
   position: absolute;
   inset: -4px;
-  border: 2px solid #323b4a;
+  border: 2px solid var(--mila-ink);
   border-radius: calc(5px * var(--mila-ui-scale));
   pointer-events: none;
 }
@@ -175,7 +175,7 @@
   border: 1px solid var(--mila-menu-border);
   border-radius: 4px;
   color: var(--mila-menu-text);
-  font-size: calc(12px * var(--mila-ui-scale));
+  font-size: var(--mila-text-sm);
   cursor: pointer;
 }
 .mila-drawing-custom-color-input {
@@ -187,7 +187,7 @@
 }
 
 .mila-drawing-selection-outline {
-  stroke: #2f63f7;
+  stroke: var(--mila-accent);
 }
 
 .mila-drawing-selection-outline.ink {
@@ -207,8 +207,8 @@
 }
 
 .mila-drawing-selection-marquee {
-  fill: rgb(0 0 0 / 0.05);
-  stroke: #8d929a;
+  fill: color-mix(in srgb, var(--mila-black) 5%, transparent);
+  stroke: var(--mila-c-500);
 }
 
 .mila-drawing-eraser-ink { stroke: transparent; stroke-width: calc(14px * var(--mila-ui-scale)); }
@@ -218,7 +218,7 @@
 
 /* Keep the Tailwind 3 defaults used by existing utility classes. */
 @theme {
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 2px 0 color-mix(in srgb, var(--mila-black) 5%, transparent);
 }
 
 @layer base {
@@ -257,10 +257,10 @@
   left: -22px;
   right: -22px;
   height: 2px;
-  z-index: 40;
+  z-index: var(--z-panel);
   pointer-events: none;
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 0 4px rgba(255, 255, 255, 0.45);
+  background: color-mix(in srgb, var(--mila-white) 95%, transparent);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--mila-white) 45%, transparent);
 }
 
 .todo-task-row[data-todo-drop-position='before']::after {
@@ -277,6 +277,79 @@
    to the theme class on <html>. ─────────────────────────────────────────── */
 
 :root {
+  /* Base colors: the only place raw color values live. Everything else references these. */
+  --mila-white: #ffffff;
+  --mila-n-50: #f7f7f7;
+  --mila-n-100: #f0f0f0;
+  --mila-n-150: #e8e8e8;
+  --mila-n-200: #e0e0e0;
+  --mila-n-300: #cccccc;
+  --mila-n-400: #b3b3b3;
+  --mila-n-500: #8c8c8c;
+  --mila-n-600: #6b6b6b;
+  --mila-n-700: #4a4a4a;
+  --mila-n-800: #333333;
+  --mila-n-850: #292929;
+  --mila-n-900: #1f1f1f;
+  --mila-black: #000000;
+  --mila-c-50: #f5f6f7;
+  --mila-c-100: #eceef0;
+  --mila-c-200: #e2e5e9;
+  --mila-c-300: #cfd4da;
+  --mila-c-400: #aeb6bf;
+  --mila-c-500: #8b949e;
+  --mila-c-600: #5d6670;
+  --mila-c-700: #48515c;
+  --mila-c-800: #3a424d;
+  --mila-ink: #323b4a;
+  --mila-c-950: #232a35;
+
+  --mila-duration-fast: var(--mila-duration-fast);
+  --mila-duration-normal: var(--mila-duration-normal);
+  --mila-duration-slow: var(--mila-duration-slow);
+
+  /* Stacking order, lowest to highest. Do not use raw z-index numbers. Values under 10 are for stacking inside one component. */
+  --z-raised: 10;
+  --z-under-bar: 19;
+  --z-sticky: 20;
+  --z-bar: 30;
+  --z-scrim: 39;
+  --z-panel: 40;
+  --z-panel-top: 41;
+  --z-overlay: 45;
+  --z-float: 50;
+  --z-float-top: 51;
+  --z-notice: 55;
+  --z-modal: 60;
+  --z-modal-top: 61;
+  --z-dialog: 65;
+  --z-toast: 70;
+  --z-sidebar-popup: 80;
+  --z-sidebar-popup-top: 81;
+  --z-focus: 85;
+  --z-banner: 90;
+  --z-banner-top: 91;
+  --z-popover: 100;
+  --z-popover-high: 110;
+  --z-menu: 120;
+  --z-menu-high: 125;
+  --z-menu-top: 130;
+  --z-picker: 10000;
+
+  /* Type scale and corner radii. Both follow the interface size setting. */
+  --mila-text-2xs: calc(10px * var(--mila-ui-scale));
+  --mila-text-xs: calc(11px * var(--mila-ui-scale));
+  --mila-text-sm: calc(12px * var(--mila-ui-scale));
+  --mila-text-md: calc(13px * var(--mila-ui-scale));
+  --mila-text-lg: calc(14px * var(--mila-ui-scale));
+  --mila-text-xl: calc(16px * var(--mila-ui-scale));
+  --mila-radius-xs: calc(2px * var(--mila-ui-scale));
+  --mila-radius-sm: calc(3px * var(--mila-ui-scale));
+  --mila-radius-md: calc(4px * var(--mila-ui-scale));
+  --mila-radius-lg: calc(6px * var(--mila-ui-scale));
+  --mila-radius-xl: calc(8px * var(--mila-ui-scale));
+  --mila-radius-2xl: calc(12px * var(--mila-ui-scale));
+
   --mila-ui-scale: var(--mila-interface-scale, 1);
   --spacing: calc(0.25rem * var(--mila-ui-scale));
   --text-xs: calc(0.75rem * var(--mila-ui-scale));
@@ -314,128 +387,139 @@
   --text-8xl: calc(6rem * var(--mila-ui-scale));
   --text-9xl: calc(8rem * var(--mila-ui-scale));
   /* --- Shell / Chrome --- */
-  --mila-page-bg: #f5f5f5;
-  --mila-topbar-bg: #ffffff;
-  --mila-topbar-shadow: #e0e0e0;
-  --mila-topbar-text: #6b6b6b;
-  --mila-topbar-crumb: #323b4a;
-  --mila-topbar-home-bg: #e5e5e5;
-  --mila-topbar-home-text: #333;
-  --mila-topbar-icon: #888;
-  --mila-topbar-divider: #ddd;
+  --mila-page-bg: var(--mila-n-50);
+  --mila-topbar-bg: var(--mila-white);
+  --mila-topbar-shadow: var(--mila-n-200);
+  --mila-topbar-text: var(--mila-n-600);
+  --mila-topbar-crumb: var(--mila-ink);
+  --mila-topbar-home-bg: var(--mila-n-150);
+  --mila-topbar-home-text: var(--mila-n-800);
+  --mila-topbar-icon: var(--mila-n-500);
+  --mila-topbar-divider: var(--mila-n-200);
 
   /* --- Sidebar --- */
-  --mila-sidebar-bg: #f0f0f0;
-  --mila-sidebar-border: #ddd;
-  --mila-sidebar-icon-bg: #e0e0e0;
-  --mila-sidebar-icon-text: #555;
-  --mila-sidebar-label: #777;
-  --mila-sidebar-divider: #ddd;
-  --mila-sidebar-hover: #d5d5d5;
-  --mila-sidebar-trash: #999;
-  --mila-sidebar-trash-disabled: #bbb;
+  --mila-sidebar-bg: var(--mila-n-100);
+  --mila-sidebar-border: var(--mila-n-200);
+  --mila-sidebar-icon-bg: var(--mila-n-200);
+  --mila-sidebar-icon-text: var(--mila-n-700);
+  --mila-sidebar-label: var(--mila-n-600);
+  --mila-sidebar-divider: var(--mila-n-200);
+  --mila-sidebar-hover: var(--mila-n-300);
+  --mila-sidebar-trash: var(--mila-n-500);
+  --mila-sidebar-trash-disabled: var(--mila-n-400);
 
   /* --- Board Canvas --- */
-  --mila-board-bg: #e8e8e4;
-  --mila-board-unsorted-bg: #fff;
-  --mila-board-unsorted-border: #ddd;
-  --mila-board-unsorted-text: #999;
-  --mila-unsorted-placeholder-bg: #0000000a;
-  --mila-unsorted-drop-color: #323b4a;
-  --mila-grid-dot-color: rgba(0, 0, 0, 0.07);
+  --mila-board-bg: var(--mila-n-150);
+  --mila-board-unsorted-bg: var(--mila-white);
+  --mila-board-unsorted-border: var(--mila-n-200);
+  --mila-board-unsorted-text: var(--mila-n-500);
+  --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 3.92%, transparent);
+  --mila-unsorted-drop-color: var(--mila-ink);
+  --mila-grid-dot-color: color-mix(in srgb, var(--mila-black) 7%, transparent);
 
   /* --- Cards / Items --- */
-  --mila-card-bg: #ffffff;
-  --mila-note-bg: #ffffff;
-  --mila-note-text: #323b4a;
-  --mila-note-secondary: #5f6672;
+  --mila-card-bg: var(--mila-white);
+  --mila-note-bg: var(--mila-white);
+  --mila-note-text: var(--mila-ink);
+  --mila-note-secondary: var(--mila-c-600);
   --mila-note-code-bg: color-mix(in oklch, var(--mila-note-bg) 94%, var(--mila-note-text) 6%);
-  --mila-card-border: #e0e0e0;
-  --mila-card-text: #333;
-  --mila-card-placeholder: #aaa;
-  --mila-file-placeholder-bg: #f3f3f4;
-  --mila-file-placeholder-icon: #bbbec3;
+  --mila-card-border: var(--mila-n-200);
+  --mila-card-text: var(--mila-n-800);
+  --mila-card-placeholder: var(--mila-n-400);
+  --mila-file-placeholder-bg: var(--mila-n-100);
+  --mila-file-placeholder-icon: var(--mila-c-400);
 
   /* --- Columns --- */
-  --mila-column-bg: #f8f8f8;
-  --mila-column-inner-bg: #f0f0f0;
-  --mila-column-title: #2a2a2a;
-  --mila-column-subtitle: #888;
-  --mila-column-card-bg: #ffffff;
-  --mila-column-card-border: #e0e0e0;
-  --mila-column-card-text: #333;
-  --mila-column-shadow: rgba(0, 0, 0, 0.08);
+  --mila-column-bg: var(--mila-n-50);
+  --mila-column-inner-bg: var(--mila-n-100);
+  --mila-column-title: var(--mila-n-850);
+  --mila-column-subtitle: var(--mila-n-500);
+  --mila-column-card-bg: var(--mila-white);
+  --mila-column-card-border: var(--mila-n-200);
+  --mila-column-card-text: var(--mila-n-800);
+  --mila-column-shadow: color-mix(in srgb, var(--mila-black) 8%, transparent);
 
   /* --- Board Nodes --- */
-  --mila-board-node-label: #333;
-  --mila-board-node-count: #888;
+  --mila-board-node-label: var(--mila-n-800);
+  --mila-board-node-count: var(--mila-n-500);
 
   /* --- Account Menu --- */
-  --mila-account-bg: #ffffff;
-  --mila-account-shadow: rgba(0, 0, 0, 0.15);
-  --mila-account-name: #222;
-  --mila-account-email: #888;
+  --mila-account-bg: var(--mila-white);
+  --mila-account-shadow: color-mix(in srgb, var(--mila-black) 15%, transparent);
+  --mila-account-name: var(--mila-n-900);
+  --mila-account-email: var(--mila-n-500);
 
   /* --- Context Menu (canvas background) --- */
-  --mila-ctx-bg: #ffffff;
-  --mila-ctx-shadow: 0 8px 22px -6px rgba(27,37,54,.12), 0 14px 32px -4px rgba(27,37,54,.14), 0 2px 20px 4px rgba(27,37,54,.06);
-  --mila-ctx-border: #ddd;
-  --mila-ctx-text: #333;
-  --mila-ctx-hover: #e2e2e2;
-  --mila-ctx-kbd-bg: #ddd;
-  --mila-ctx-divider: #ccc;
+  --mila-ctx-bg: var(--mila-white);
+  --mila-ctx-shadow: 0 8px 22px -6px color-mix(in srgb, var(--mila-c-950) 12%, transparent), 0 14px 32px -4px color-mix(in srgb, var(--mila-c-950) 14%, transparent), 0 2px 20px 4px color-mix(in srgb, var(--mila-c-950) 6%, transparent);
+  --mila-ctx-border: var(--mila-n-200);
+  --mila-ctx-text: var(--mila-n-800);
+  --mila-ctx-hover: var(--mila-n-200);
+  --mila-ctx-kbd-bg: var(--mila-n-200);
+  --mila-ctx-divider: var(--mila-n-300);
   --mila-ctx-submenu-bg: var(--mila-ctx-bg);
 
   /* --- More Toolbar Panel --- */
-  --mila-more-bg: #f0f0f0;
-  --mila-more-shadow: rgba(0, 0, 0, 0.15);
-  --mila-more-tile-bg: #e0e0e0;
-  --mila-more-tile-label: #777;
+  --mila-more-bg: var(--mila-n-100);
+  --mila-more-shadow: color-mix(in srgb, var(--mila-black) 15%, transparent);
+  --mila-more-tile-bg: var(--mila-n-200);
+  --mila-more-tile-label: var(--mila-n-600);
 
   /* --- Selection & drawing text --- */
-  --mila-text-primary: #333;
-  --mila-text-secondary: #777;
+  --mila-text-primary: var(--mila-n-800);
+  --mila-text-secondary: var(--mila-n-600);
 
   /* --- Semantic tier ─ generic roles for panels, modals & new UI.
      Exposed as Tailwind colors (see tailwind.config.ts), so components
      write e.g. `bg-surface text-label border-edge` and never hardcode
      a theme color. --- */
-  --mila-surface: #ffffff;          /* modal / panel background */
-  --mila-surface-raised: #f0f2f4;   /* tiles, banners, active nav rows */
-  --mila-chip: #e2e5e9;             /* small icon chips */
-  --mila-divider: #e4e7ea;
-  --mila-text-heading: #3f4650;
-  --mila-text-label: #48515c;       /* bold row labels */
-  --mila-text-body: #7a838d;        /* descriptions */
-  --mila-text-muted: #8b949e;       /* captions, hints */
-  --mila-text-icon: #5d6670;        /* icons & icon-adjacent text */
-  --mila-edge: #cfd4da;             /* input / tile borders */
-  --mila-edge-hover: #aeb6bf;
-  --mila-edge-focus: #9aa3ad;
-  --mila-line-default: #323b4a;
-  --mila-outline-strong: #2d343b;   /* selected-state borders */
-  --mila-input-bg: #ffffff;
-  --mila-kbd-bg: #ffffff;
-  --mila-toggle-off: #cfd4da;
-  --mila-knob-off: #ffffff;
-  --mila-hover-soft: #f5f6f7;
-  --mila-preview-bg: #ffffff;
-  --mila-scrollbar-thumb: #c5cbd2;
-  --mila-scrollbar-track: #f2f4f6;
+  --mila-surface: var(--mila-white);          /* modal / panel background */
+  --mila-surface-raised: var(--mila-n-100);   /* tiles, banners, active nav rows */
+  --mila-chip: var(--mila-c-200);             /* small icon chips */
+  --mila-divider: var(--mila-c-200);
+  --mila-text-heading: var(--mila-c-800);
+  --mila-text-label: var(--mila-c-700);       /* bold row labels */
+  --mila-text-body: var(--mila-c-500);        /* descriptions */
+  --mila-text-muted: var(--mila-c-500);       /* captions, hints */
+  --mila-text-icon: var(--mila-c-600);        /* icons & icon-adjacent text */
+  --mila-edge: var(--mila-c-300);             /* input / tile borders */
+  --mila-edge-hover: var(--mila-c-400);
+  --mila-edge-focus: var(--mila-c-500);
+  --mila-line-default: var(--mila-ink);
+  --mila-outline-strong: var(--mila-c-950);   /* selected-state borders */
+  --mila-input-bg: var(--mila-white);
+  --mila-kbd-bg: var(--mila-white);
+  --mila-toggle-off: var(--mila-c-300);
+  --mila-knob-off: var(--mila-white);
+  --mila-hover-soft: var(--mila-n-50);
+  --mila-preview-bg: var(--mila-white);
+  --mila-scrollbar-thumb: var(--mila-c-300);
+  --mila-scrollbar-track: var(--mila-n-50);
 
   /* --- Item context menu / drawing toolbar --- */
-  --mila-menu-bg: #ffffff;
-  --mila-menu-border: #e5e7eb;
-  --mila-menu-hover: #f3f4f6;
-  --mila-menu-text: #374151;
-  --mila-menu-muted: #9ca3af;
-  --mila-menu-input: #ffffff;
+  --mila-menu-bg: var(--mila-white);
+  --mila-menu-border: var(--mila-c-200);
+  --mila-menu-hover: var(--mila-n-50);
+  --mila-menu-text: var(--mila-c-800);
+  --mila-menu-muted: var(--mila-c-400);
+  --mila-menu-input: var(--mila-white);
 
   /* --- Theme-independent accents --- */
   --mila-accent: #ff5a2a;
   --mila-accent-hover: #ff7a50;
   --mila-success: #57c96a;
   --mila-danger: #ff795a;
+  --mila-danger-text: #c73c31;
+  --mila-highlight: #ffed00;
+  --mila-shadow-modal: 0 16px 36px color-mix(in srgb, var(--mila-c-950) 22%, transparent);
+  --mila-tool-blue: #5f7cf8;
+  --mila-tool-blue-deep: #315fa8;
+  --mila-tool-blue-soft: #7fa1ff;
+  --mila-tool-sky: #779ddc;
+  --mila-tool-green: #35bd74;
+  --mila-tool-pink: #e55772;
+  --mila-tool-red: #ef5350;
+  --mila-tool-yellow: #f3d46b;
 }
 
 :root[data-interface-size] {
@@ -504,8 +588,8 @@
 .mila-link-toolbar-control-icon {
   position: relative;
   border-radius: 4px;
-  background-color: rgb(0 0 0 / 5%);
-  color: rgb(50 59 74);
+  background-color: color-mix(in srgb, var(--mila-black) 5%, transparent);
+  color: var(--mila-ink);
 }
 
 .mila-link-toolbar-control[aria-pressed='true'] .mila-link-toolbar-control-icon::before {
@@ -520,7 +604,7 @@
 
 .mila-link-toolbar-control-label {
   max-width: 100%;
-  color: rgb(0 0 0 / 60%);
+  color: color-mix(in srgb, var(--mila-black) 60%, transparent);
 }
 
 .mila-responsive-sidebar[data-toolbar-size='small'] .mila-link-toolbar-control-icon {
@@ -710,120 +794,121 @@
 }
 
 .dark {
+  --mila-danger-text: #ff8f75;
   /* --- Shell / Chrome --- */
-  --mila-page-bg: #292929;
-  --mila-topbar-bg: #333333;
-  --mila-topbar-shadow: #242424;
-  --mila-topbar-text: #a7a7a7;
-  --mila-topbar-crumb: #d9d9d9;
-  --mila-topbar-home-bg: #e5e5e5;
-  --mila-topbar-home-text: #333;
-  --mila-topbar-icon: #777;
-  --mila-topbar-divider: #4a4a4a;
+  --mila-page-bg: var(--mila-n-850);
+  --mila-topbar-bg: var(--mila-n-800);
+  --mila-topbar-shadow: var(--mila-n-900);
+  --mila-topbar-text: var(--mila-n-400);
+  --mila-topbar-crumb: var(--mila-n-200);
+  --mila-topbar-home-bg: var(--mila-n-150);
+  --mila-topbar-home-text: var(--mila-n-800);
+  --mila-topbar-icon: var(--mila-n-600);
+  --mila-topbar-divider: var(--mila-n-700);
 
   /* --- Sidebar --- */
-  --mila-sidebar-bg: #282828;
-  --mila-sidebar-border: #3b3b3b;
-  --mila-sidebar-icon-bg: #3f3f3f;
-  --mila-sidebar-icon-text: #d8d8d8;
-  --mila-sidebar-label: #a9a9a9;
-  --mila-sidebar-divider: #3c3c3c;
-  --mila-sidebar-hover: #505050;
-  --mila-sidebar-trash: #8c8c8c;
-  --mila-sidebar-trash-disabled: #696969;
+  --mila-sidebar-bg: var(--mila-n-850);
+  --mila-sidebar-border: var(--mila-n-800);
+  --mila-sidebar-icon-bg: var(--mila-n-700);
+  --mila-sidebar-icon-text: var(--mila-n-200);
+  --mila-sidebar-label: var(--mila-n-400);
+  --mila-sidebar-divider: var(--mila-n-800);
+  --mila-sidebar-hover: var(--mila-n-700);
+  --mila-sidebar-trash: var(--mila-n-500);
+  --mila-sidebar-trash-disabled: var(--mila-n-600);
 
   /* --- Board Canvas --- */
-  --mila-board-bg: #292929;
-  --mila-board-unsorted-bg: #2d2d2d;
-  --mila-board-unsorted-border: #3f3f3f;
-  --mila-board-unsorted-text: #7f7f7f;
-  --mila-unsorted-placeholder-bg: #0000001f;
-  --mila-unsorted-drop-color: #f2f2f2;
-  --mila-grid-dot-color: rgba(255, 255, 255, 0.07);
+  --mila-board-bg: var(--mila-n-850);
+  --mila-board-unsorted-bg: var(--mila-n-850);
+  --mila-board-unsorted-border: var(--mila-n-700);
+  --mila-board-unsorted-text: var(--mila-n-500);
+  --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 12.16%, transparent);
+  --mila-unsorted-drop-color: var(--mila-n-100);
+  --mila-grid-dot-color: color-mix(in srgb, var(--mila-white) 7%, transparent);
 
   /* --- Cards / Items --- */
-  --mila-card-bg: #373737;
-  --mila-note-bg: #282828;
-  --mila-note-text: #f2f2f2;
-  --mila-note-secondary: #bcbcbc;
+  --mila-card-bg: var(--mila-n-800);
+  --mila-note-bg: var(--mila-n-850);
+  --mila-note-text: var(--mila-n-100);
+  --mila-note-secondary: var(--mila-n-400);
   --mila-note-code-bg: color-mix(in oklch, var(--mila-note-bg) 90%, black 10%);
-  --mila-card-border: #464646;
-  --mila-card-text: #d4d4d4;
-  --mila-card-placeholder: #858585;
-  --mila-file-placeholder-bg: #282828;
-  --mila-file-placeholder-icon: #bbbec3;
+  --mila-card-border: var(--mila-n-700);
+  --mila-card-text: var(--mila-n-300);
+  --mila-card-placeholder: var(--mila-n-500);
+  --mila-file-placeholder-bg: var(--mila-n-850);
+  --mila-file-placeholder-icon: var(--mila-c-400);
 
   /* --- Columns --- */
-  --mila-column-bg: #383838;
-  --mila-column-inner-bg: #303030;
-  --mila-column-title: #e8e8e8;
-  --mila-column-subtitle: #8c8c8c;
-  --mila-column-card-bg: #373737;
-  --mila-column-card-border: #4a4a4a;
-  --mila-column-card-text: #d7d7d7;
-  --mila-column-shadow: rgba(0, 0, 0, 0.35);
+  --mila-column-bg: var(--mila-n-800);
+  --mila-column-inner-bg: var(--mila-n-800);
+  --mila-column-title: var(--mila-n-150);
+  --mila-column-subtitle: var(--mila-n-500);
+  --mila-column-card-bg: var(--mila-n-800);
+  --mila-column-card-border: var(--mila-n-700);
+  --mila-column-card-text: var(--mila-n-200);
+  --mila-column-shadow: color-mix(in srgb, var(--mila-black) 35%, transparent);
 
   /* --- Board Nodes --- */
-  --mila-board-node-label: #d8d8d8;
-  --mila-board-node-count: #777;
+  --mila-board-node-label: var(--mila-n-200);
+  --mila-board-node-count: var(--mila-n-600);
 
   /* --- Account Menu --- */
-  --mila-account-bg: #3a3a3a;
-  --mila-account-shadow: rgba(0, 0, 0, 0.42);
-  --mila-account-name: #ffffff;
-  --mila-account-email: #a3a3a3;
+  --mila-account-bg: var(--mila-n-800);
+  --mila-account-shadow: color-mix(in srgb, var(--mila-black) 42%, transparent);
+  --mila-account-name: var(--mila-white);
+  --mila-account-email: var(--mila-n-400);
 
   /* --- Context Menu (canvas background) --- */
-  --mila-ctx-bg: #545454;
-  --mila-ctx-shadow: 0 8px 22px -6px rgba(0,0,0,.32), 0 14px 32px -4px rgba(0,0,0,.34), 0 2px 20px 4px rgba(0,0,0,.16);
-  --mila-ctx-border: #383838;
-  --mila-ctx-text: #ffffff;
-  --mila-ctx-hover: #686868;
-  --mila-ctx-kbd-bg: #777777;
-  --mila-ctx-divider: #777777;
+  --mila-ctx-bg: var(--mila-n-700);
+  --mila-ctx-shadow: 0 8px 22px -6px color-mix(in srgb, var(--mila-black) 32%, transparent), 0 14px 32px -4px color-mix(in srgb, var(--mila-black) 34%, transparent), 0 2px 20px 4px color-mix(in srgb, var(--mila-black) 16%, transparent);
+  --mila-ctx-border: var(--mila-n-800);
+  --mila-ctx-text: var(--mila-white);
+  --mila-ctx-hover: var(--mila-n-600);
+  --mila-ctx-kbd-bg: var(--mila-n-600);
+  --mila-ctx-divider: var(--mila-n-600);
   --mila-ctx-submenu-bg: var(--mila-ctx-bg);
 
   /* --- More Toolbar Panel --- */
-  --mila-more-bg: #282828;
-  --mila-more-shadow: rgba(0, 0, 0, 0.42);
-  --mila-more-tile-bg: #3f3f3f;
-  --mila-more-tile-label: #9b9b9b;
+  --mila-more-bg: var(--mila-n-850);
+  --mila-more-shadow: color-mix(in srgb, var(--mila-black) 42%, transparent);
+  --mila-more-tile-bg: var(--mila-n-700);
+  --mila-more-tile-label: var(--mila-n-500);
 
   /* --- Selection & drawing text --- */
-  --mila-text-primary: #d7d7d7;
-  --mila-text-secondary: #a9a9a9;
+  --mila-text-primary: var(--mila-n-200);
+  --mila-text-secondary: var(--mila-n-400);
 
   /* --- Semantic tier --- */
-  --mila-surface: #3f3f3f;
-  --mila-surface-raised: #373737;
-  --mila-chip: #4d4d4d;
-  --mila-divider: #555555;
-  --mila-text-heading: #f0f0f0;
-  --mila-text-label: #eeeeee;
-  --mila-text-body: #b8b8b8;
-  --mila-text-muted: #9d9d9d;
-  --mila-text-icon: #dcdcdc;
-  --mila-edge: #6c6c6c;
-  --mila-edge-hover: #777777;
-  --mila-edge-focus: #9a9a9a;
-  --mila-line-default: #e2e2e2;
-  --mila-outline-strong: #e2e2e2;
-  --mila-input-bg: #3f3f3f;
-  --mila-kbd-bg: #464646;
-  --mila-toggle-off: #393939;
-  --mila-knob-off: #9a9a9a;
-  --mila-hover-soft: #464646;
-  --mila-preview-bg: #4a4a4a;
-  --mila-scrollbar-thumb: #9b9b9b;
-  --mila-scrollbar-track: #333333;
+  --mila-surface: var(--mila-n-700);
+  --mila-surface-raised: var(--mila-n-800);
+  --mila-chip: var(--mila-n-700);
+  --mila-divider: var(--mila-n-700);
+  --mila-text-heading: var(--mila-n-100);
+  --mila-text-label: var(--mila-n-100);
+  --mila-text-body: var(--mila-n-400);
+  --mila-text-muted: var(--mila-n-500);
+  --mila-text-icon: var(--mila-n-200);
+  --mila-edge: var(--mila-n-600);
+  --mila-edge-hover: var(--mila-n-600);
+  --mila-edge-focus: var(--mila-n-500);
+  --mila-line-default: var(--mila-n-200);
+  --mila-outline-strong: var(--mila-n-200);
+  --mila-input-bg: var(--mila-n-700);
+  --mila-kbd-bg: var(--mila-n-700);
+  --mila-toggle-off: var(--mila-n-800);
+  --mila-knob-off: var(--mila-n-500);
+  --mila-hover-soft: var(--mila-n-700);
+  --mila-preview-bg: var(--mila-n-700);
+  --mila-scrollbar-thumb: var(--mila-n-500);
+  --mila-scrollbar-track: var(--mila-n-800);
 
   /* --- Item context menu / drawing toolbar --- */
-  --mila-menu-bg: #18181b;
-  --mila-menu-border: #27272a;
-  --mila-menu-hover: #27272a;
-  --mila-menu-text: #d4d4d8;
-  --mila-menu-muted: #71717a;
-  --mila-menu-input: #27272a;
+  --mila-menu-bg: var(--mila-n-900);
+  --mila-menu-border: var(--mila-n-850);
+  --mila-menu-hover: var(--mila-n-850);
+  --mila-menu-text: var(--mila-n-200);
+  --mila-menu-muted: var(--mila-c-600);
+  --mila-menu-input: var(--mila-n-850);
 }
 
 body {
@@ -836,7 +921,7 @@ body {
 .theme-transition * {
   transition-property: background-color, border-color, color, text-decoration-color, fill, stroke, box-shadow;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  transition-duration: 200ms;
+  transition-duration: var(--mila-duration-normal);
 }
 
 /* Rich notes share typography and spacing in view and edit mode. */
@@ -876,7 +961,7 @@ body {
 }
 
 .node-inlineBoardLink-title {
-  color: #323b4a;
+  color: var(--mila-ink);
   font-size: 11.2px;
   font-weight: 600;
   line-height: 17px;
@@ -1169,7 +1254,7 @@ body {
 .note-rich-content button.note-callout-icon:hover,
 .note-rich-content button.note-callout-icon:focus-visible,
 .note-rich-editor button.note-callout-icon:hover,
-.note-rich-editor button.note-callout-icon:focus-visible { background: rgb(0 0 0 / 8%); outline: none; }
+.note-rich-editor button.note-callout-icon:focus-visible { background: color-mix(in srgb, var(--mila-black) 8%, transparent); outline: none; }
 .note-rich-content span.note-callout-icon,
 .note-rich-editor span.note-callout-icon { pointer-events: none; }
 
@@ -1232,7 +1317,7 @@ body {
 
 .mila-canvas-note :is(.note-rich-content, .note-rich-editor) button.note-callout-icon:hover,
 .mila-canvas-note :is(.note-rich-content, .note-rich-editor) button.note-callout-icon:focus-visible {
-  background: rgb(0 0 0 / 8%);
+  background: color-mix(in srgb, var(--mila-black) 8%, transparent);
   outline: none;
 }
 
@@ -1397,9 +1482,9 @@ body {
   }
 
   .mila-context-menu {
-    border-radius: calc(12px * var(--mila-ui-scale));
+    border-radius: var(--mila-radius-2xl);
     padding: calc(6px * var(--mila-ui-scale));
-    font-size: calc(14px * var(--mila-ui-scale));
+    font-size: var(--mila-text-lg);
     line-height: 1;
     max-width: calc(100vw - 16px);
     max-height: calc(100vh - 16px);
@@ -1412,7 +1497,7 @@ body {
 
   .mila-context-menu-row {
     height: calc(28px * var(--mila-ui-scale));
-    border-radius: calc(6px * var(--mila-ui-scale));
+    border-radius: var(--mila-radius-lg);
     padding-inline: calc(10px * var(--mila-ui-scale));
   }
 }
@@ -1551,7 +1636,7 @@ body {
 }
 
 .mila-drag-preview-shadow > * {
-  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), 0 0 #0000 !important;
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 transparent), var(--tw-ring-shadow, 0 0 transparent), 0 0 transparent !important;
 }
 
 .mila-drag-preview-shadow::before,
@@ -1565,12 +1650,12 @@ body {
 }
 
 .mila-drag-preview-shadow::before {
-  box-shadow: 0 1px 2px 0 #1b25361a;
+  box-shadow: 0 1px 2px 0 color-mix(in srgb, var(--mila-c-950) 10.2%, transparent);
   opacity: calc(1 - var(--mila-drag-shadow-intensity, 0));
 }
 
 .mila-drag-preview-shadow::after {
-  box-shadow: 0 8px 22px -6px #1b25361f, 0 14px 32px -4px #1b253624, 0 2px 20px 4px #1b25360f;
+  box-shadow: var(--mila-ctx-shadow);
   opacity: var(--mila-drag-shadow-intensity, 0);
 }
 
@@ -1590,11 +1675,11 @@ body {
 [data-toolbar-board-drop-target='true'] > span:first-child {
   filter: brightness(.8);
   transform: scale(1.1);
-  box-shadow: 0 1px 2px -1px rgba(27, 37, 54, .1), 0 1px 4px 0 rgba(27, 37, 54, .08);
+  box-shadow: 0 1px 2px -1px color-mix(in srgb, var(--mila-c-950) 10%, transparent), 0 1px 4px 0 color-mix(in srgb, var(--mila-c-950) 8%, transparent);
 }
 
 .mila-board-node-icon-dwell {
-  animation: mila-board-drop-dwell 300ms linear forwards;
+  animation: mila-board-drop-dwell var(--mila-duration-slow) linear forwards;
 }
 
 @keyframes mila-board-drop-dwell {
@@ -1610,7 +1695,7 @@ body {
 
 .dark .mila-board-node-icon-can-drop,
 .dark [data-toolbar-board-drop-target='true'] > span:first-child {
-  box-shadow: 0 1px 2px -1px rgba(0, 0, 0, .16), 0 1px 4px 0 rgba(0, 0, 0, .12);
+  box-shadow: 0 1px 2px -1px color-mix(in srgb, var(--mila-black) 16%, transparent), 0 1px 4px 0 color-mix(in srgb, var(--mila-black) 12%, transparent);
 }
 
 :root[data-interface-size='medium'] .mila-board-node-canvas-title,
@@ -1702,7 +1787,7 @@ body {
 .mila-column-collapse-button {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 100ms linear;
+  transition: opacity var(--mila-duration-fast) linear;
   background-color: transparent;
 }
 
@@ -1801,7 +1886,7 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.mila-file-drop-outline { position: absolute; inset: -2px; z-index: 10; border: 2px solid var(--mila-outline-strong); pointer-events: none; }
+.mila-file-drop-outline { position: absolute; inset: -2px; z-index: var(--z-raised); border: 2px solid var(--mila-outline-strong); pointer-events: none; }
 .mila-image-caption .note-rich-editor,
 .mila-image-caption .note-rich-content {
   box-sizing: border-box;
@@ -1815,9 +1900,9 @@ body {
 .mila-image-viewer-caption { max-width: 100%; max-height: 50%; overflow-y: auto; padding: 14px 24px; background: var(--mila-card-bg); color: var(--mila-card-text); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
 .mila-image-viewer-caption p { margin: 0 0 8px; }
 .mila-image-viewer-caption p:last-child { margin-bottom: 0; }
-.mila-image-modal { position: fixed; inset: 0; min-width: 0; color: #fff; }
+.mila-image-modal { position: fixed; inset: 0; min-width: 0; color: var(--mila-white); }
 .mila-image-modal-content { position: absolute; inset: 0; min-height: 0; padding: 48px 60px; }
-.mila-image-modal-toolbar { position: absolute; z-index: 1; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; height: 40px; align-items: center; gap: 8px; padding: 0 10px; border-radius: 6px; background: #252525; color: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
+.mila-image-modal-toolbar { position: absolute; z-index: 1; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; height: 40px; align-items: center; gap: 8px; padding: 0 10px; border-radius: 6px; background: var(--mila-n-850); color: var(--mila-white); box-shadow: 0 2px 8px color-mix(in srgb, var(--mila-black) 30%, transparent); }
 @media (max-width: 600px) { .mila-image-modal-content { padding-right: 20px; padding-left: 20px; } }
 .mila-image-caption [data-placeholder]::before { color: var(--mila-text-secondary); }
 :root[data-interface-size='small'] .mila-image-caption .note-rich-editor,
@@ -1833,4 +1918,4 @@ body {
 .mila-line-label textarea { display: block; width: 130px; min-height: 18px; padding: 0 2px; resize: vertical; outline: none; background: var(--mila-card-bg); color: var(--mila-card-text); text-align: center; cursor: text; }
 
 /* A paused line endpoint can be attached at a specific point on the card. */
-.mila-line-attachment-ready { outline: 2px solid #969da3; outline-offset: 1px; }
+.mila-line-attachment-ready { outline: 2px solid var(--mila-c-500); outline-offset: 1px; }

@@ -86,14 +86,14 @@ export default function NotificationInbox({
 
   return (
     <>
-      <div aria-hidden="true" className="fixed inset-0 z-[39]" />
+      <div aria-hidden="true" className="fixed inset-0 z-scrim" />
       <section
         ref={panelRef}
         role="dialog"
         aria-label="Notifications"
         aria-modal="false"
         tabIndex={-1}
-        className="notification-inbox-panel fixed z-[41]"
+        className="notification-inbox-panel fixed z-panel-top"
         style={{
           top: scalePx(58.75),
           right,
@@ -104,7 +104,7 @@ export default function NotificationInbox({
           backgroundColor: 'var(--mila-surface)',
           color: 'var(--mila-text-primary)',
           borderRadius: scalePx(8),
-          boxShadow: '0 8px 22px -6px rgba(27, 37, 54, 0.12), 0 14px 32px -4px rgba(27, 37, 54, 0.14), 0 2px 20px 4px rgba(27, 37, 54, 0.06)'
+          boxShadow: 'var(--mila-ctx-shadow)'
         }}
       >
         {status === 'loading' && items.length === 0 ? (
@@ -143,7 +143,7 @@ export default function NotificationInbox({
                   style={{ borderBottom: '1px solid var(--mila-ctx-border)', fontSize: scalePx(12) }}
                   onClick={() => { void choose(item); }}
                 >
-                  <span aria-hidden="true" className="mt-1 shrink-0 rounded-full" style={{ width: scalePx(7), height: scalePx(7), backgroundColor: item.unread ? '#4b9ce2' : 'transparent' }} />
+                  <span aria-hidden="true" className="mt-1 shrink-0 rounded-full" style={{ width: scalePx(7), height: scalePx(7), backgroundColor: item.unread ? 'var(--mila-accent)' : 'transparent' }} />
                   <span className="min-w-0 flex-1">
                     <span className="block" style={{ fontWeight: item.unread ? 600 : 400 }}>
                       {item.type === 'task-reminder'

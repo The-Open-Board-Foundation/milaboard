@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Search } from 'lucide-react';
 import { CALLOUT_EMOJI_CATALOG, getEmojiWithSkinTone } from '../../../shared/domain/emojiCatalog';
 import './CalloutIconPicker.css';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const CATEGORIES = [
   ['frequent', 'Frequently used'],
@@ -152,7 +153,7 @@ export default function EmojiPicker({ anchor, selectedIcon, onSelect, onClose, a
       {variant === 'compact' ? <>
         <div className="emoji-picker-compact-header">
           <div className="emoji-picker-compact-search">
-            <Search aria-hidden="true" size={15} />
+            <Search aria-hidden="true" size={ICON_SIZE.md} />
             <input ref={searchRef} className="callout-emoji-search" type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label="Search emojis" />
           </div>
           <div className="callout-emoji-tone">

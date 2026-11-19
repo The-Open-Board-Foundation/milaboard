@@ -16,6 +16,7 @@ import { claimOwnerPreviewFeedbackWriter, inspectOwnerPreviewFeedbackSlot, prepa
   persistOwnerPreviewFeedbackSnapshot, isOwnerPreviewFeedbackLeaseCurrent,
   subscribeOwnerPreviewFeedbackCoordination } from './ownerPreviewFeedbackCoordination';
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
+import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
 
 const clone = (value: any) => JSON.parse(JSON.stringify(value));
 const sameContent = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);
@@ -200,7 +201,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
         return;
       }
       requestDispatched = true;
-      const response = await fetch(`/api/boards/${encodeURIComponent(rootId)}/publish-preview/boards/${encodeURIComponent(boardId)}/feedback-operations`, {
+      const response = await fetch(publishPreviewFeedbackOperationsPath(rootId, boardId), {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
         body: JSON.stringify(request)
@@ -433,18 +434,18 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
     {!state.open && canEdit && <button type="button" className="rounded px-1.5 py-0.5 text-xs underline-offset-2 hover:underline" onPointerDown={event => event.stopPropagation()} onClick={begin}>{state.draft ? 'Continue edit' : 'Edit'}</button>}
     {state.open && <div className="rounded border p-2" onPointerDown={event => event.stopPropagation()}>
       <div className="mb-2 flex items-center justify-between"><span className="text-xs font-semibold">Edit message</span><button type="button" className="text-xs underline" disabled={busy || Boolean(state.flight?.request && !state.flight.rejected)} onClick={close}>Close</button></div>
-      {state.invalidRaw && <details><summary className="cursor-pointer text-xs">Saved edit needs attention</summary><textarea readOnly rows={3} value={state.invalidRaw} className="mt-1 w-full rounded border p-2 font-mono text-[10px]" /></details>}
+      {state.invalidRaw && <details><summary className="cursor-pointer text-xs">Saved edit needs attention</summary><textarea readOnly rows={3} value={state.invalidRaw} className="mt-1 w-full rounded border p-2 font-mono text-ui-2xs" /></details>}
       {state.flight?.outcomeUnknown && <p role="status" className="mb-2 text-xs">The edit may already be saved. Keep the exact request and retry only to check its saved result.</p>}
       {!canEdit && state.draft && <div className="mb-2">
         <p role="status" className="mb-1 text-xs">Editing is no longer available for this message. The saved draft is unchanged.</p>
-        <textarea aria-label="Saved rich edit content" readOnly rows={4} value={JSON.stringify(state.draft.content, null, 2)} className="w-full rounded border p-2 font-mono text-[10px]" />
+        <textarea aria-label="Saved rich edit content" readOnly rows={4} value={JSON.stringify(state.draft.content, null, 2)} className="w-full rounded border p-2 font-mono text-ui-2xs" />
       </div>}
       {state.draft && canEdit && <CommentComposer session={{ content: state.draft.content }} authorName="You" pending={busy || state.storageBlocked || Boolean(state.flight?.request && !state.flight.rejected)} error={state.error}
         onChange={(content: any) => saveDraft({ ...state.draft, content })} onSubmit={submit} submitLabel="Save" autoFocus={false} />}
       {state.error && <p role="status" className="mt-2 text-xs">{state.error}</p>}
       {coordination.status === 'blocked' && state.raw && <button type="button" className="mt-2 rounded border px-2 py-1 text-xs"
         disabled={busy} onClick={() => void takeOverSavedEdit()}>Take over exact saved edit</button>}
-      {archiveWarning && <p role="alert" className="mt-2 text-xs text-red-700">{archiveWarning}</p>}
+      {archiveWarning && <p role="alert" className="mt-2 text-xs text-danger-text">{archiveWarning}</p>}
       {state.draft && ( !canEdit || !sameContent(message.content, state.draft.originalContent))
         && !(state.flight?.request && !state.flight.rejected) && <button type="button" className="mt-2 rounded border px-2 py-1 text-xs"
           onClick={discardChangedDraft}>Discard saved edit</button>}

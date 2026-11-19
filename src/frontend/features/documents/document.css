@@ -14,7 +14,7 @@
 .mila-document-card-selected {
   outline: 2px solid white;
   outline-offset: 1px;
-  box-shadow: 0 3px 10px rgb(0 0 0 / 22%);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--mila-black) 22%, transparent);
 }
 
 .mila-document-card-column {
@@ -59,7 +59,7 @@
   height: 16px;
   background: currentColor;
   clip-path: polygon(0 0, 100% 100%, 0 100%);
-  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 30%));
+  filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--mila-black) 30%, transparent));
   content: '';
 }
 
@@ -189,13 +189,13 @@
 
 .mila-document-overlay {
   position: fixed;
-  z-index: 90;
+  z-index: var(--z-banner);
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgb(0 0 0 / 55%);
+  background: color-mix(in srgb, var(--mila-black) 55%, transparent);
 }
 
 .mila-document-editor {
@@ -208,7 +208,7 @@
   border-radius: 4px;
   background: var(--mila-surface);
   color: var(--mila-text-primary);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 28%);
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--mila-black) 28%, transparent);
 }
 
 .mila-document-editor-header {
@@ -230,8 +230,8 @@
   overflow: auto;
   padding: 48px 56px;
   margin: 0 auto;
-  background: #fff;
-  color: #232323;
+  background: var(--mila-white);
+  color: var(--mila-n-900);
 }
 
 .mila-document-editor-content {
@@ -253,7 +253,7 @@
 
 .mila-document-editor-page .note-rich-editor {
   min-height: 100%;
-  color: #232323;
+  color: var(--mila-n-900);
   font-size: 16px;
   line-height: 1.65;
 }
@@ -277,7 +277,7 @@
 }
 
 .mila-document-editor-error p {
-  color: #b42318;
+  color: var(--mila-danger-text);
 }
 
 .mila-document-editor-error button {
@@ -309,7 +309,7 @@
   overflow: hidden;
   background: var(--mila-preview-bg);
   color: var(--mila-card-text, var(--mila-text-primary));
-  font-size: calc(16px * var(--mila-ui-scale));
+  font-size: var(--mila-text-xl);
   pointer-events: none;
 }
 
@@ -330,13 +330,13 @@
 
 .mila-document-detail-preview-content h1 {
   margin: 0 0 calc(9px * var(--mila-ui-scale));
-  font-size: calc(12px * var(--mila-ui-scale));
+  font-size: var(--mila-text-sm);
   line-height: calc(20px * var(--mila-ui-scale));
 }
 
 .mila-document-detail-preview-content h2 {
   margin: 0;
-  font-size: calc(9px * var(--mila-ui-scale));
+  font-size: var(--mila-text-2xs);
   line-height: calc(10px * var(--mila-ui-scale));
 }
 
@@ -375,7 +375,7 @@
   align-items: center;
   justify-content: center;
   color: var(--mila-text-secondary);
-  font-size: calc(12px * var(--mila-ui-scale));
+  font-size: var(--mila-text-sm);
 }
 
 .mila-document-card-detail .mila-document-detail-metadata {

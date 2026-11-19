@@ -28,7 +28,7 @@ export default function DrawingEraser({ mode, onErase, transform, adapt }: any) 
   };
   return (
     <svg
-      className="mila-drawing-eraser absolute inset-0 z-50 h-full w-full touch-none"
+      className="mila-drawing-eraser absolute inset-0 z-float h-full w-full touch-none"
       aria-label="Drawing eraser"
       onPointerDown={event => {
         if (event.button !== 0) return;

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+APP_PORT=4000
 umask 077
 
 archive="${1:?Usage: scripts/container-restore.sh BACKUP.tar.gz}"
@@ -17,7 +18,7 @@ previous_data_existed=0
 
 app_is_healthy() {
   for _ in $(seq 1 30); do
-    if docker compose exec -T app bun -e 'const origin = Bun.env.MILABOARD_PUBLIC_ORIGIN || "http://localhost"; const host = new URL(origin).host; const response = await fetch("http://127.0.0.1:4000/api/health", {headers:{host}}); process.exit(response.ok ? 0 : 1)' >/dev/null 2>&1; then
+    if docker compose exec -T -e APP_PORT="$APP_PORT" app bun -e 'const origin = Bun.env.MILABOARD_PUBLIC_ORIGIN || "http://localhost"; const host = new URL(origin).host; const response = await fetch(`http://127.0.0.1:${Bun.env.APP_PORT}/api/health`, {headers:{host}}); process.exit(response.ok ? 0 : 1)' >/dev/null 2>&1; then
       return 0
     fi
     sleep 1

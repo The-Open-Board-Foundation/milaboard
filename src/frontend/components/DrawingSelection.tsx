@@ -53,7 +53,7 @@ export default function DrawingSelection({ mode, setMode, transform, adapt }: an
   const strokes = preview?.ids ? translateSelectedStrokes(mode.strokes, preview.ids, preview.dx, preview.dy, true) : mode.strokes;
   return (
     <svg
-      className="mila-drawing-selection absolute inset-0 z-50 h-full w-full touch-none"
+      className="mila-drawing-selection absolute inset-0 z-float h-full w-full touch-none"
       aria-label="Drawing selection"
       onPointerDown={event => {
         if (event.button !== 0) return;

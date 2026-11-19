@@ -11,6 +11,7 @@ import DocumentExportMenu from './DocumentExportMenu';
 import DocumentInsertMenu from './DocumentInsertMenu';
 import { useDocumentExport } from './useDocumentExport';
 import './document.css';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const DEFAULT_TITLE = 'New Document';
 
@@ -86,7 +87,7 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
       onClick={event => event.stopPropagation()} onKeyDown={onKeyDown}>
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Document ${title}`} className="mila-document-editor">
         <header className="mila-document-editor-header">
-          <FileText size={18} aria-hidden="true" />
+          <FileText size={ICON_SIZE.lg} aria-hidden="true" />
           {canEdit && editingTitle ? <ItemTitleEditor key={`${item.id}:${title}`} value={item?.data?.title} defaultTitle={DEFAULT_TITLE} ariaLabel="Document title"
             className="min-w-0 flex-1 border-b border-current/20 bg-transparent text-xl font-semibold outline-none select-text"
             onCommit={updateTitle} onFinish={() => setEditingTitle(false)} />
@@ -94,7 +95,7 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
               onClick={() => { if (canEdit) setEditingTitle(true); }}>{title}</button>}
           <DocumentInsertMenu key={editorKey} editor={activeEditor} disabled={!canEdit || !documentEditorActive} />
           <DocumentExportMenu onExport={exportDocument} busy={exportBusy} busyPhase={exportBusyPhase} error={exportError} onDismissError={dismissError} disabled={!canExport} />
-          <button ref={closeButtonRef} type="button" aria-label="Close document" onClick={requestClose} className="rounded p-2 hover:bg-black/5"><X size={18} /></button>
+          <button ref={closeButtonRef} type="button" aria-label="Close document" onClick={requestClose} className="rounded p-2 hover:bg-black/5"><X size={ICON_SIZE.lg} /></button>
         </header>
         {status === 'error' || error ? (
           <div className="mila-document-editor-error"><p role="alert">{error || 'This document is not available.'}</p><button type="button" onClick={onRetry}>Retry</button></div>

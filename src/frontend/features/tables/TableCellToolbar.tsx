@@ -15,6 +15,7 @@ import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../component
 import TableNumberFormatControls from './TableNumberFormatControls';
 import TableDateFormatControls from './TableDateFormatControls';
 import TextMarkPalette from '../notes/TextMarkPalette';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const CELL_TYPE_LABELS: Record<string, any> = Object.freeze({
   auto: 'Auto', number: 'Number', currency: 'Currency', percentage: 'Percentage',
@@ -50,7 +51,7 @@ function TableToolPopover({ name, open, anchorRef, onClose, children }: any) {
 
   if (!open || typeof document === 'undefined') return null;
   return createPortal(
-    <ContextMenuSurface ref={surfaceRef} data-note-toolbar className="fixed z-[120] w-[calc(240px*var(--mila-ui-scale))]"
+    <ContextMenuSurface ref={surfaceRef} data-note-toolbar className="fixed z-menu w-60"
       aria-label={`${name} options`}
       onPointerDown={event => event.stopPropagation()}
       onKeyDown={event => handleContextMenuKeyDown(event, surfaceRef.current, { onClose: () => onClose?.() })}>
@@ -121,8 +122,8 @@ export default function TableCellToolbar({ presentation }: any) {
       aria-expanded={opensMenu ? effectiveOpenMenu === name : undefined}
       disabled={isDisabled} onPointerDown={event => event.preventDefault()}
       onClick={event => opensMenu ? toggleMenu(name, event) : run(name, ...args)}
-      className="flex h-[calc(40px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] shrink-0 flex-col items-center justify-center gap-0.5 rounded text-[calc(9px*var(--mila-ui-scale))] leading-[calc(10px*var(--mila-ui-scale))] hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40">
-      <Icon size={17} strokeWidth={1.8} />
+      className="flex h-10 w-13.5 shrink-0 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))] hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40">
+      <Icon size={ICON_SIZE.lg} strokeWidth={1.8} />
       <span>{label}</span>
     </button>
   );
@@ -226,7 +227,7 @@ export default function TableCellToolbar({ presentation }: any) {
           { Icon: AlignVerticalJustifyEnd, text: 'Align bottom', axis: 'verticalAlign', value: 'bottom' }
         ].map(({ Icon, text, axis, value }: any) => <ContextMenuRow key={`${axis}-${value}`}
           aria-checked={presentation[axis] === value} role="menuitemradio"
-          onClick={() => applyMenuAction('setCellAlignment', axis, value)}><Icon size={15} />{text}</ContextMenuRow>)}
+          onClick={() => applyMenuAction('setCellAlignment', axis, value)}><Icon size={ICON_SIZE.md} />{text}</ContextMenuRow>)}
       </TableToolPopover>
 
       {toolButton('insertColumn', 'Add column', Columns3, false, disabled('insertColumn'), ['right'])}

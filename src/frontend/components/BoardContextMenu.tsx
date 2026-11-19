@@ -26,6 +26,7 @@ import LinkAddressContextMenuRow from './LinkAddressContextMenuRow';
 import SelectionContextMenu from './SelectionContextMenu';
 import { usePopupPosition } from '../hooks/usePopupPosition';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKeyboard';
+import { ICON_SIZE } from '../lib/uiScale';
 
 const BOARD_BG_SWATCHES = ['#292929', '#f4f4f0', '#313f4a', '#353535', '#4f4f4f'];
 
@@ -61,12 +62,12 @@ function BoardNodeMenu({
       <LockActionRow locked={Boolean(data.locked)} onToggleLock={onToggleLock} />
       <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
       <ContextMenuDivider margin={4} />
-      <ContextMenuDisclosure id="board-icon-color-options" label={<><span>Edit Icon &amp; Color</span><ChevronRight size={14} /></>}>
+      <ContextMenuDisclosure id="board-icon-color-options" label={<><span>Edit Icon &amp; Color</span><ChevronRight size={ICON_SIZE.sm} /></>}>
         <div>
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider" style={{ opacity: 0.7 }}><Palette size={13} /> Color</div>
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider" style={{ opacity: 0.7 }}><Palette size={ICON_SIZE.sm} /> Color</div>
           <div className="grid grid-cols-8 gap-1.5">
             {boardColorOptions.map((color) => (
-              <button type="button" role="menuitem" tabIndex={-1} key={color} aria-label={`Set board color ${color}`} aria-pressed={data.color === color} className={`h-6 w-6 rounded-full border border-transparent hover:scale-110 ${data.color === color ? 'ring-2 ring-blue-400 ring-offset-1' : ''}`} style={{ backgroundColor: color }} onClick={() => onUpdateItemData(contextItem.id, { ...data, color, secondaryColor: null, autoColorIndex: null })} />
+              <button type="button" role="menuitem" tabIndex={-1} key={color} aria-label={`Set board color ${color}`} aria-pressed={data.color === color} className={`h-6 w-6 rounded-full border border-transparent hover:scale-110 ${data.color === color ? 'ring-2 ring-accent ring-offset-1' : ''}`} style={{ backgroundColor: color }} onClick={() => onUpdateItemData(contextItem.id, { ...data, color, secondaryColor: null, autoColorIndex: null })} />
             ))}
           </div>
         </div>
@@ -75,7 +76,7 @@ function BoardNodeMenu({
           <div className="grid grid-cols-4 gap-1.5">
             {boardIconOptions.map((option) => {
               const Icon = option.icon;
-              return <button type="button" role="menuitem" tabIndex={-1} key={option.value} aria-label={`Set board icon ${option.label}`} aria-pressed={data.icon === option.value} className={`flex h-8 items-center justify-center rounded border ${data.icon === option.value ? 'border-blue-400 text-blue-400' : 'border-transparent'}`} onClick={() => onUpdateItemData(contextItem.id, { ...data, icon: option.value })}><Icon size={16} /></button>;
+              return <button type="button" role="menuitem" tabIndex={-1} key={option.value} aria-label={`Set board icon ${option.label}`} aria-pressed={data.icon === option.value} className={`flex h-8 items-center justify-center rounded border ${data.icon === option.value ? 'border-accent text-accent' : 'border-transparent'}`} onClick={() => onUpdateItemData(contextItem.id, { ...data, icon: option.value })}><Icon size={ICON_SIZE.md} /></button>;
             })}
           </div>
         </div>
@@ -123,8 +124,8 @@ export default function BoardContextMenu({
 
   return (
     <>
-      <div className="fixed inset-0 z-40" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
-      <ContextMenuSurface ref={menuRef} className="fixed z-50 w-[calc(256px*var(--mila-ui-scale))]" aria-label={isNestedMenu ? 'Card actions' : isItemMenu ? 'Item actions' : 'Board actions'} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
+      <div className="fixed inset-0 z-panel" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
+      <ContextMenuSurface ref={menuRef} className="fixed z-float w-64" aria-label={isNestedMenu ? 'Card actions' : isItemMenu ? 'Item actions' : 'Board actions'} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
         {readOnly && isBoardItemMenu ? (
           <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} />
         ) : isMultiSelectionMenu ? (
@@ -192,16 +193,16 @@ export default function BoardContextMenu({
             <ContextMenuDivider margin={4} />
             {contextMenuCreatables.map((entry) => <ContextMenuRow key={entry.label} onClick={() => onCreateItem(entry.type)}>{entry.label}</ContextMenuRow>)}
             <ContextMenuDivider />
-            <ContextMenuDisclosure id="board-background-options" label={<><span>Change Board Background...</span><ChevronRight size={14} /></>}>
-              <div className="flex items-center gap-[calc(5px*var(--mila-ui-scale))] px-1 py-1">
-                {BOARD_BG_SWATCHES.map((color) => <button type="button" role="menuitem" tabIndex={-1} key={color} aria-label={`Set board background ${color}`} aria-pressed={boardBackgroundColor === color} className={`h-5 w-5 rounded-full border border-[var(--mila-ctx-border)] ${boardBackgroundColor === color ? 'ring-2 ring-blue-400 ring-offset-1' : ''}`} style={{ backgroundColor: color }} onClick={() => onSetBoardBackground(color)} />)}
+            <ContextMenuDisclosure id="board-background-options" label={<><span>Change Board Background...</span><ChevronRight size={ICON_SIZE.sm} /></>}>
+              <div className="flex items-center gap-1.25 px-1 py-1">
+                {BOARD_BG_SWATCHES.map((color) => <button type="button" role="menuitem" tabIndex={-1} key={color} aria-label={`Set board background ${color}`} aria-pressed={boardBackgroundColor === color} className={`h-5 w-5 rounded-full border border-[var(--mila-ctx-border)] ${boardBackgroundColor === color ? 'ring-2 ring-accent ring-offset-1' : ''}`} style={{ backgroundColor: color }} onClick={() => onSetBoardBackground(color)} />)}
               </div>
-              <label className="relative flex h-[calc(28px*var(--mila-ui-scale))] w-full cursor-pointer items-center px-2 text-left text-[calc(13px*var(--mila-ui-scale))] focus-within:outline focus-within:outline-2 focus-within:outline-blue-400">
+              <label className="relative flex h-7 w-full cursor-pointer items-center px-2 text-left text-ui-md focus-within:outline focus-within:outline-2 focus-within:outline-accent">
                 Choose Custom Color...
                 <input type="color" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Choose custom board background color" value={boardColorInputValue} onChange={(event) => onSetBoardBackground(event.target.value)} />
               </label>
               <ContextMenuDivider />
-              <ContextMenuRow onClick={onToggleDotGrid}><span>Show Dot Grid</span>{gridStyle === 'dots' && <Check size={15} className="ml-auto" />}</ContextMenuRow>
+              <ContextMenuRow onClick={onToggleDotGrid}><span>Show Dot Grid</span>{gridStyle === 'dots' && <Check size={ICON_SIZE.md} className="ml-auto" />}</ContextMenuRow>
               {canResetBoardBackground && <><ContextMenuDivider /><ContextMenuRow onClick={onResetBoardBackground}>Revert to Default</ContextMenuRow></>}
             </ContextMenuDisclosure>
             <ContextMenuDivider />

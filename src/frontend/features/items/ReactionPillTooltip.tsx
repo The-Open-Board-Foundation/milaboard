@@ -70,7 +70,7 @@ export default function ReactionPillTooltip({ userIds, count, actorId, children 
       onFocus={show} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) hide(); }}>
       {describedChild}
       {hasUsers && typeof document !== 'undefined' && createPortal(
-        <span ref={tooltipRef} role="tooltip" className="pointer-events-none fixed z-[100] max-w-[min(320px,calc(100vw-16px))] rounded-[4px] bg-[#222] px-4 py-2 text-xs leading-4 text-white shadow-lg"
+        <span ref={tooltipRef} role="tooltip" className="pointer-events-none fixed z-popover max-w-[min(320px,calc(100vw-16px))] rounded-ui-md bg-n-900 px-4 py-2 text-xs leading-4 text-white shadow-lg"
           id={tooltipId}
           style={{ left: position?.left ?? 0, top: position?.top ?? 0,
             transform: position?.above ? 'translate(-50%, -100%)' : 'translateX(-50%)',

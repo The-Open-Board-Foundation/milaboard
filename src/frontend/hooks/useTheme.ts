@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 const mediaQuery = '(prefers-color-scheme: dark)';
 
@@ -16,7 +16,7 @@ const subscribeToSystemTheme = (notify: any) => {
 // `themeMode` is the user's choice ('light' | 'dark' | 'system'). The system
 // preference is an external browser value, so subscribe to it instead of
 // updating React state from an effect.
-export function useTheme(themeMode = 'system') {
+export function useTheme(themeMode = 'system', { persist = false } = {}) {
   const systemTheme = useSyncExternalStore(
     subscribeToSystemTheme,
     getSystemTheme,
@@ -24,11 +24,20 @@ export function useTheme(themeMode = 'system') {
   );
   const theme = themeMode === 'system' ? systemTheme : themeMode;
 
+  const applied = useRef(false);
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.add('theme-transition');
+    // Fade only when the theme changes while the app is open, not on first load.
+    if (applied.current) root.classList.add('theme-transition');
+    applied.current = true;
     root.classList.toggle('dark', theme === 'dark');
   }, [theme]);
+
+  // index.html reads this before first paint.
+  useEffect(() => {
+    if (!persist) return;
+    try { localStorage.setItem('milaboard-theme-mode', themeMode); } catch { /* storage can be blocked */ }
+  }, [themeMode, persist]);
 
   return { theme };
 }

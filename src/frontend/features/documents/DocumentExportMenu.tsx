@@ -62,12 +62,12 @@ function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error
       data-document-export-menu
       role="menu"
       aria-label="Export document"
-      className="fixed w-[calc(220px*var(--mila-ui-scale))]"
-      style={{ zIndex: 110 }}
+      className="fixed w-55"
+      style={{ zIndex: 'var(--z-popover-high)' }}
       onKeyDown={onKeyDown}
       onPointerDown={event => event.stopPropagation()}
     >
-      <div className="px-[calc(16px*var(--mila-ui-scale))] pb-1 pt-2 text-[calc(11px*var(--mila-ui-scale))] font-semibold opacity-65">Export as…</div>
+      <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold opacity-65">Export as…</div>
       <ContextMenuDivider margin={4} />
       {FORMATS.map(([format, label]) => <ContextMenuRow key={format} onClick={() => { void onExport(format); }}>
         {label}

@@ -241,7 +241,7 @@ const BoardItem = React.memo(
   return (
     <div
       inert={isPreview || undefined}
-      className={`${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-150 ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
+      className={`${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
       style={isPresentationFocus
         ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
         : { transform: `translate(${item.x}px, ${item.y}px)`, zIndex: isBeingDragged ? 30 : undefined }}

@@ -1,11 +1,11 @@
 .table-card {
   box-sizing: border-box;
   position: relative;
-  color: var(--mila-card-text, #323b4a);
-  background: var(--mila-card-bg, #fff);
+  color: var(--mila-card-text, var(--mila-ink));
+  background: var(--mila-card-bg, var(--mila-white));
   border: 0;
   border-radius: 3px;
-  box-shadow: inset 0 0 0 1px var(--mila-card-border, #d8dce3), 0 1px 3px rgb(23 32 48 / 12%);
+  box-shadow: inset 0 0 0 1px var(--mila-card-border, var(--mila-c-200)), 0 1px 3px color-mix(in srgb, var(--mila-c-950) 12%, transparent);
   font-family: inherit;
   font-size: 11.2px;
   line-height: 16px;
@@ -37,9 +37,9 @@
 }
 
 .table-card-selected {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--mila-white);
   outline-offset: 2px;
-  box-shadow: 0 3px 12px rgb(23 32 48 / 22%);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--mila-c-950) 22%, transparent);
 }
 
 .table-grid {
@@ -54,7 +54,7 @@
 
 .table-trash-preview-clipped {
   padding: 6px 10px;
-  color: var(--mila-placeholder, #78808d);
+  color: var(--mila-placeholder, var(--mila-c-500));
   font-size: 10px;
   line-height: 14px;
 }
@@ -91,7 +91,7 @@
 .table-metadata-title .note-rich-editor[data-placeholder]:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)::before,
 .table-metadata-caption .note-rich-editor[data-placeholder]:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)::before {
   position: absolute;
-  color: var(--mila-placeholder, #78808d);
+  color: var(--mila-placeholder, var(--mila-c-500));
   content: attr(data-placeholder);
   pointer-events: none;
 }
@@ -101,7 +101,7 @@
 }
 
 .table-metadata-placeholder {
-  color: var(--mila-placeholder, #78808d);
+  color: var(--mila-placeholder, var(--mila-c-500));
 }
 
 .table-metadata-caption {
@@ -138,7 +138,7 @@
 .table-row-labels {
   position: absolute;
   display: grid;
-  color: #657080;
+  color: var(--mila-c-600);
   font-size: 9px;
   line-height: 12px;
   text-align: center;
@@ -169,22 +169,22 @@
 
 .table-column-labels button:hover,
 .table-row-labels button:hover {
-  background: #d1d3d6;
+  background: var(--mila-n-300);
 }
 
 .table-column-labels button.table-axis-selected,
 .table-row-labels button.table-axis-selected {
-  background: #d1d3d6;
+  background: var(--mila-n-300);
 }
 
 .table-column-labels button:focus-visible,
 .table-row-labels button:focus-visible {
-  outline: 2px solid var(--mila-card-text, #323b4a);
+  outline: 2px solid var(--mila-card-text, var(--mila-ink));
   outline-offset: -2px;
 }
 
 .table-row-labels button {
-  border-bottom: 1px solid #d7d9dd;
+  border-bottom: 1px solid var(--mila-c-300);
 }
 
 .table-column-resize-handle {
@@ -198,7 +198,7 @@
 
 .table-column-resize-handle:hover,
 .table-column-resize-handle:focus-visible {
-  background: color-mix(in srgb, var(--mila-card-text, #323b4a) 20%, transparent) !important;
+  background: color-mix(in srgb, var(--mila-card-text, var(--mila-ink)) 20%, transparent) !important;
 }
 
 .table-row-labels button {
@@ -219,14 +219,14 @@
   width: 10px;
   height: 10px;
   padding: 0;
-  border: 1px solid var(--mila-card-bg, #fff);
+  border: 1px solid var(--mila-card-bg, var(--mila-white));
   border-radius: 2px;
-  background: var(--mila-card-text, #323b4a);
+  background: var(--mila-card-text, var(--mila-ink));
   cursor: nwse-resize;
 }
 
 .table-grid-resize-handle:focus-visible {
-  outline: 2px solid var(--mila-card-text, #323b4a);
+  outline: 2px solid var(--mila-card-text, var(--mila-ink));
   outline-offset: 2px;
 }
 
@@ -238,8 +238,8 @@
   box-sizing: border-box;
   min-width: 0;
   overflow: hidden;
-  border-right: 1px solid #d7d9dd;
-  border-bottom: 1px solid #d7d9dd;
+  border-right: 1px solid var(--mila-c-300);
+  border-bottom: 1px solid var(--mila-c-300);
   padding: 3px 6px;
   font: inherit;
   color: inherit;
@@ -261,17 +261,17 @@
 .table-cell-anchor {
   position: relative;
   z-index: 1;
-  outline: 2px solid var(--mila-card-text, #323b4a);
+  outline: 2px solid var(--mila-card-text, var(--mila-ink));
   outline-offset: -2px;
 }
 
 .table-cell-range-selected {
-  background-image: linear-gradient(color-mix(in srgb, var(--mila-card-text, #323b4a) 14%, transparent), color-mix(in srgb, var(--mila-card-text, #323b4a) 14%, transparent));
+  background-image: linear-gradient(color-mix(in srgb, var(--mila-card-text, var(--mila-ink)) 14%, transparent), color-mix(in srgb, var(--mila-card-text, var(--mila-ink)) 14%, transparent));
 }
 
 .table-cell-editing {
   padding: 1px 4px;
-  background: var(--mila-card-bg, #fff) !important;
+  background: var(--mila-card-bg, var(--mila-white)) !important;
 }
 
 .table-cell-value {
@@ -314,7 +314,7 @@
 }
 
 .table-cell-error {
-  color: #b42318;
+  color: var(--mila-danger-text);
 }
 
 .table-checkbox {
@@ -335,23 +335,23 @@
   height: 12px;
   align-items: center;
   justify-content: center;
-  border: 1px solid #aeb4be;
+  border: 1px solid var(--mila-c-400);
   border-radius: 2px;
   font-size: 10px;
   line-height: 10px;
 }
 
 .table-checkbox .table-checkbox-checked {
-  border-color: #3977d5;
-  background: #3977d5;
-  color: #fff;
+  border-color: var(--mila-outline-strong);
+  background: var(--mila-outline-strong);
+  color: var(--mila-white);
 }
 
 .table-formula-error,
 .table-card-error {
   padding: 4px 8px;
-  color: #a1261d;
-  background: #fff5f4;
+  color: var(--mila-danger-text);
+  background: var(--mila-n-50);
   font-size: 11px;
 }
 
@@ -361,7 +361,7 @@
   right: 0;
   bottom: 0;
   max-width: 100%;
-  box-shadow: 0 0 2px rgb(23 32 48 / 24%);
+  box-shadow: 0 0 2px color-mix(in srgb, var(--mila-c-950) 24%, transparent);
 }
 
 .table-editor-discard {

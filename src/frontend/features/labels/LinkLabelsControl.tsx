@@ -5,6 +5,7 @@ import { getNoteForegroundColor } from '../../../shared/domain/itemColor';
 import { getDefaultLabelColor } from './labelDefaultColor';
 import { useLinkLabelContext } from './LabelContext';
 import LabelRowActions from './LabelRowActions';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const cleanSearch = (value: any) => value.trim().toLowerCase();
 
@@ -182,7 +183,7 @@ export default function LinkLabelsControl({
         ? <input autoFocus value={draftName} maxLength={30} readOnly={busyId === label.id} aria-label="Rename label" className="min-w-0 flex-1 rounded px-2 py-1 text-sm outline outline-1 outline-black/20 read-only:opacity-75" onFocus={event => event.currentTarget.select()} onChange={event => { if (renameCommitRef.current?.id === label.id) return; renameSessionRef.current = { label, value: event.target.value }; setDraftName(event.target.value); }} onBlur={() => { void commitRename(label); }} onKeyDown={event => { event.stopPropagation(); if (renameCommitRef.current?.id === label.id) return; if (event.key === 'Enter') { event.preventDefault(); void commitRename(label); } if (event.key === 'Escape') { event.preventDefault(); renameSessionRef.current = null; setEditingId(null); } }} onClick={stopEvent} onDoubleClick={stopEvent} />
         : <button type="button" disabled={readOnly || busyId === label.id} aria-pressed={selection === 'all'} aria-label={`${selection === 'all' ? 'Remove' : 'Add'} ${label.name}`} className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1 text-left disabled:cursor-default" onClick={() => toggleLabel(label)} onDoubleClick={event => { event.preventDefault(); event.stopPropagation(); beginRename(label); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === 'F2') { event.preventDefault(); event.stopPropagation(); beginRename(label); } }}>
           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border" style={{ borderColor: displayColor, backgroundColor: selection === 'all' ? displayColor : 'transparent', color: getNoteForegroundColor(displayColor) || '#ffffff' }}>
-            {selection === 'all' ? <Check size={12} aria-hidden="true" /> : selection === 'some' ? <span className="h-0.5 w-2 bg-current" /> : null}
+            {selection === 'all' ? <Check size={ICON_SIZE.sm} aria-hidden="true" /> : selection === 'some' ? <span className="h-0.5 w-2 bg-current" /> : null}
           </span>
           <span className="min-w-0 flex-1 truncate rounded-full px-2 py-1 text-sm" style={{ backgroundColor: displayColor, color: getNoteForegroundColor(displayColor) || '#ffffff' }}>{label.name}</span>
         </button>}
@@ -221,7 +222,7 @@ export default function LinkLabelsControl({
       onPointerDown={stopEvent}
       onClick={event => { event.stopPropagation(); setOpen(value => !value); }}
     >
-      <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Tag size={16} strokeWidth={2} aria-hidden="true" /></span>
+      <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Tag size={ICON_SIZE.md} strokeWidth={2} aria-hidden="true" /></span>
       <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Add labels</span>
     </button>
     {open && position && typeof document !== 'undefined' && createPortal(
@@ -229,27 +230,27 @@ export default function LinkLabelsControl({
         ref={popupRef}
         role="dialog"
         aria-label="Add labels"
-        className="fixed z-[90] flex max-h-[min(420px,calc(100vh-16px))] w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded border shadow-xl"
+        className="fixed z-banner flex max-h-[min(420px,calc(100vh-16px))] w-[320px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded border shadow-xl"
         style={{ left: position.left, top: position.top, backgroundColor: 'var(--mila-menu-bg)', color: 'var(--mila-menu-text)', borderColor: 'var(--mila-menu-border)' }}
         onPointerDown={stopEvent}
         onClick={stopEvent}
       >
         <form className="flex items-center gap-2 border-b px-3 py-2" style={{ borderColor: 'var(--mila-menu-border)' }} onSubmit={submit}>
-          <Search size={15} aria-hidden="true" className="shrink-0 opacity-60" />
+          <Search size={ICON_SIZE.md} aria-hidden="true" className="shrink-0 opacity-60" />
           <input ref={inputRef} autoFocus value={query} maxLength={30} aria-label="Search or create a label" placeholder="Search or create a label" className="min-w-0 flex-1 bg-transparent text-sm outline-none" onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); return; } event.stopPropagation(); }} />
-          {query && <button type="button" aria-label="Clear search" className="rounded p-1 opacity-70 hover:bg-black/10" onClick={() => { setQuery(''); inputRef.current?.focus(); }}><X size={14} /></button>}
-          {query.trim() && <button type="submit" disabled={submitting} aria-label={exactMatch ? `Add ${exactMatch.name}` : 'Create label'} className="rounded p-1 hover:bg-black/10 disabled:opacity-50"><Plus size={16} /></button>}
+          {query && <button type="button" aria-label="Clear search" className="rounded p-1 opacity-70 hover:bg-black/10" onClick={() => { setQuery(''); inputRef.current?.focus(); }}><X size={ICON_SIZE.sm} /></button>}
+          {query.trim() && <button type="submit" disabled={submitting} aria-label={exactMatch ? `Add ${exactMatch.name}` : 'Create label'} className="rounded p-1 hover:bg-black/10 disabled:opacity-50"><Plus size={ICON_SIZE.md} /></button>}
         </form>
-        {(actionError || error || suggestionsError) && <p role="alert" className="px-3 py-2 text-xs text-red-600">{actionError || error || suggestionsError}</p>}
+        {(actionError || error || suggestionsError) && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{actionError || error || suggestionsError}</p>}
         {suggestionsError && <button type="button" className="px-3 pb-2 text-left text-xs underline" onClick={onRetrySuggestions}>Retry suggestions</button>}
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
           {(query.trim() ? [{ id: 'search-results', title: '', labels: filtered }] : suggestionRows).map(group => <div key={group.id}>
-            {!query.trim() && group.title && <p className="px-3 pb-1 pt-2 text-[11px] font-medium opacity-60">{group.title}</p>}
+            {!query.trim() && group.title && <p className="px-3 pb-1 pt-2 text-ui-xs font-medium opacity-60">{group.title}</p>}
             {group.labels.map(renderLabelRow)}
           </div>)}
           {!query.trim() && !suggestionRows.length && suggestionsLoading && <p className="px-3 py-3 text-center text-xs opacity-60">Loading suggestions…</p>}
           {!query.trim() && !suggestionRows.length && !suggestionsLoading && !suggestionsError && <p className="px-3 py-4 text-center text-xs opacity-60">No labels yet</p>}
-          {query.trim() && !exactMatch && <button type="button" disabled={submitting} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-black/5 disabled:opacity-50" onClick={submit}><Plus size={14} />Create “{query.trim()}”</button>}
+          {query.trim() && !exactMatch && <button type="button" disabled={submitting} className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-black/5 disabled:opacity-50" onClick={submit}><Plus size={ICON_SIZE.sm} />Create “{query.trim()}”</button>}
         </div>
       </section>,
       document.body

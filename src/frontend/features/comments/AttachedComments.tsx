@@ -252,7 +252,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
     window.addEventListener('pointercancel', cancel, true);
   };
   return (
-    <div data-attached-comment-drag-pin="" data-attached-comment-placement={placementOnly ? '' : undefined} className="absolute z-20" onPointerDown={onPointerDown} onClick={event => event.stopPropagation()}
+    <div data-attached-comment-drag-pin="" data-attached-comment-placement={placementOnly ? '' : undefined} className="absolute z-sticky" onPointerDown={onPointerDown} onClick={event => event.stopPropagation()}
       onDoubleClick={event => event.stopPropagation()}
       style={{ left: placementOnly && x === null ? `max(0px, calc(100% - ${placementLocalWidth}px))`
         : x === null ? 'max(0px, calc(100% - 20px))' : `max(0px, min(${x}px, 100%))`,
@@ -412,7 +412,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
 
   return (
     <>
-      <div data-attached-comment-thread-cluster className="absolute z-20" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
+      <div data-attached-comment-thread-cluster className="absolute z-sticky" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
         style={{ left: 'max(0px, calc(100% - 20px))', top: 'max(0px, min(20px, 100%))', width: 19, height: 23 }}>
         <button ref={triggerRef} type="button" aria-label={`Open ${threads.length} comment threads`} aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={id}
           className="absolute inline-flex items-center justify-center rounded-sm focus-visible:outline focus-visible:outline-2"
@@ -422,7 +422,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
       </div>
       {isOpen && !ctx.attachedCommentsHidden && typeof document !== 'undefined' && createPortal(
         <section id={id} ref={dialogRef} data-attached-comment-thread-cluster-dialog role="dialog" aria-modal="false" aria-label={`${threads.length} comment threads`}
-          className="fixed z-[130] flex flex-col overflow-hidden rounded-md border p-3 shadow-xl focus-visible:outline focus-visible:outline-2"
+          className="fixed z-menu-top flex flex-col overflow-hidden rounded-md border p-3 shadow-xl focus-visible:outline focus-visible:outline-2"
           style={{ left: dialogPosition.left, top: dialogPosition.top, width: dialogPosition.width, maxHeight: dialogPosition.maxHeight,
             background: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
           onPointerDown={event => event.stopPropagation()} onKeyDown={event => {
@@ -488,7 +488,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
       })()}
       {placingThreadId && !ctx.attachedCommentsHidden && typeof document !== 'undefined' && createPortal(
         <section role="dialog" aria-modal="false" aria-label="Pin placement" data-attached-comment-thread-cluster-dialog
-          className="fixed bottom-2 left-2 z-[130] flex max-w-[min(420px,calc(100vw-16px))] items-center gap-3 rounded-md border p-2 text-xs shadow-xl"
+          className="fixed bottom-2 left-2 z-menu-top flex max-w-[min(420px,calc(100vw-16px))] items-center gap-3 rounded-md border p-2 text-xs shadow-xl"
           style={{ background: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
           onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelPlacement(); } }}>
           <span>Drag the visible pin to place it. Cancel to keep it unplaced.</span>
@@ -512,7 +512,7 @@ function AttachedCommentLayer({ item, ctx }: any) {
   const clusterThreads = clustered ? threads.slice().sort((left: any, right: any) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0) : null;
   const key = JSON.stringify([ctx.commentActions?.scopeKey || '', ctx.commentActions?.scopeToken || '', ctx.columnId || null,
     item.id, ctx.taskCommentId || null]);
-  return <div hidden={ctx.attachedCommentsHidden === true} className="pointer-events-none absolute inset-0 z-20" aria-label="Attached comments">
+  return <div hidden={ctx.attachedCommentsHidden === true} className="pointer-events-none absolute inset-0 z-sticky" aria-label="Attached comments">
     {visibleThreads.map((thread: any) => <div key={thread.id} className="pointer-events-auto">
       <AttachedCommentPin thread={thread} hostItem={item} ctx={ctx} />
     </div>)}

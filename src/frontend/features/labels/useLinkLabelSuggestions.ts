@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { collectItemLabelIds } from '../../../shared/domain/itemLabels';
 import { api } from '../../lib/api';
+import { boardPathFor } from '../../../shared/api/routes';
 
 const MAX_RECENT_LABELS = 5;
 const GENERIC_ERROR = 'Could not load label suggestions.';
@@ -146,11 +147,10 @@ export function useLinkLabelSuggestions({
     }
 
     setRequestState(current => ({ ...current, scope: requestScope, loading: true, error: false }));
-    const namespace = shared ? 'shared-boards' : 'boards';
     const failedIds = new Set<any>();
     Promise.all(needed.map(async crumb => {
       try {
-        const payload = await api.get(`/api/${namespace}/${encodeURIComponent(crumb.id)}`, { signal: controller.signal, cache: 'no-store' });
+        const payload = await api.get(boardPathFor(shared, crumb.id), { signal: controller.signal, cache: 'no-store' });
         if (!isCurrent()) return;
         if (!isValidBoardPayload(payload, crumb.id, actorId, shared)) throw new Error('Could not load board suggestions.');
         setBoardCache(current => ({

@@ -13,6 +13,7 @@ import ToggleIndicator from './ToggleIndicator';
 import BoardExportMenu from '../features/exports/BoardExportMenu';
 import { getZoomSliderPosition, getZoomSliderScale } from '../features/canvas/authenticatedZoom';
 import { uiPx } from '../lib/uiScale';
+import { ICON_SIZE } from '../lib/uiScale';
 
 export default function BoardHeader({
   title,
@@ -109,8 +110,8 @@ export default function BoardHeader({
       ref={menuRef}
       id="board-view-menu"
       aria-label="View options"
-      className="fixed w-[calc(290px*var(--mila-ui-scale))]"
-      style={{ zIndex: 50 }}
+      className="fixed w-72.5"
+      style={{ zIndex: 'var(--z-float)' }}
       onKeyDown={menuKeyDown}
       onPointerDown={(event) => event.stopPropagation()}
     >
@@ -121,11 +122,11 @@ export default function BoardHeader({
         </div>
         <div className="flex items-center justify-between" style={{ ...zoomSectionStyle, marginTop: uiPx(14) }}>
           <ContextMenuRow disabled={disabled || !onZoomOut} aria-label="Zoom out" style={compactZoomButtonStyle} onClick={zoomOut}>
-            <Minus size={15} />
+            <Minus size={ICON_SIZE.md} />
           </ContextMenuRow>
           <ZoomSlider scale={scale} minScale={zoomMinimum} disabled={disabled || !onSetZoomPercent} onSetZoomPercent={onSetZoomPercent} />
           <ContextMenuRow disabled={disabled || !onZoomIn} aria-label="Zoom in" style={compactZoomButtonStyle} onClick={zoomIn}>
-            <Plus size={15} />
+            <Plus size={ICON_SIZE.md} />
           </ContextMenuRow>
         </div>
         <ContextMenuRow
@@ -134,16 +135,16 @@ export default function BoardHeader({
           style={zoomActionStyle}
           onClick={fitToContent}
         >
-          {isFitView ? <span>Reset to 100%</span> : <><Maximize size={15} /><span>Scale to fit</span></>}
+          {isFitView ? <span>Reset to 100%</span> : <><Maximize size={ICON_SIZE.md} /><span>Scale to fit</span></>}
         </ContextMenuRow>
       </section>
       <ContextMenuDivider margin={4} />
-      <div className="pb-1 pt-2 text-[calc(11px*var(--mila-ui-scale))] font-semibold uppercase tracking-wide opacity-65" style={zoomSectionStyle}>Presentation mode</div>
+      <div className="pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-wide opacity-65" style={zoomSectionStyle}>Presentation mode</div>
       {presentationActive ? (
         <ContextMenuRow onClick={() => { onStopPresentation?.(); closeView(true); }} aria-label="Stop presenting">
           <span className="w-4 text-center" aria-hidden="true">■</span>
           <span>Stop presenting</span>
-          <span className="ml-auto text-[calc(11px*var(--mila-ui-scale))] opacity-60">Esc</span>
+          <span className="ml-auto text-ui-xs opacity-60">Esc</span>
         </ContextMenuRow>
       ) : (
         <ContextMenuRow disabled={disabled || !onStartPresentation} onClick={(event: any) => {
@@ -165,13 +166,13 @@ export default function BoardHeader({
 
   return (
     <header
-      className="mila-board-header relative z-20 grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3"
+      className="mila-board-header relative z-sticky grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3"
       style={{ height: uiPx(50), backgroundColor, color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
     >
       <div aria-hidden="true" className="hidden min-[700px]:col-start-1 min-[700px]:row-start-1 min-[700px]:block" />
-      <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-[calc(15px*var(--mila-ui-scale))] font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center" title={title}>
+      <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-ui-lg font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center" title={title}>
         <span className="truncate">{title}</span>
-        {isTemplate && <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 text-[calc(10px*var(--mila-ui-scale))] font-medium opacity-70">Template</span>}
+        {isTemplate && <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 text-ui-2xs font-medium opacity-70">Template</span>}
       </h1>
 
       <div className="col-start-2 row-start-1 flex min-w-max items-center justify-self-end gap-1.5 min-[700px]:col-start-3">
@@ -179,15 +180,15 @@ export default function BoardHeader({
           <button
             type="button"
             onClick={onShare}
-            className="flex h-8 items-center gap-1.5 rounded px-2 text-[calc(13px*var(--mila-ui-scale))] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+            className="flex h-8 items-center gap-1.5 rounded px-2 text-ui-md hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
           >
-            <Share2 size={15} />
+            <Share2 size={ICON_SIZE.md} />
             <span>Share</span>
           </button>
         )}
         {onExport && !presentationActive && <BoardExportMenu onExport={onExport} busy={exportBusy} error={exportError} onDismissError={onDismissExportError} disabled={exportDisabled} attachmentCount={exportAttachmentCount} />}
         <div className="relative flex items-center gap-1">
-          <span className="min-w-10 text-right text-[calc(12px*var(--mila-ui-scale))] tabular-nums opacity-75" aria-label={`Zoom ${zoomPercent}`}>
+          <span className="min-w-10 text-right text-ui-sm tabular-nums opacity-75" aria-label={`Zoom ${zoomPercent}`}>
             {zoomPercent}
           </span>
           <button
@@ -198,7 +199,7 @@ export default function BoardHeader({
             aria-controls="board-view-menu"
             aria-label={`View options, zoom ${zoomPercent}`}
             disabled={disabled && !presentationActive}
-            className="flex h-8 items-center gap-1 rounded px-2 text-[calc(13px*var(--mila-ui-scale))] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-8 items-center gap-1 rounded px-2 text-ui-md hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() => setIsViewOpen((open) => !open)}
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown' && !isViewOpen) {
@@ -308,7 +309,7 @@ function ZoomSlider({ scale, minScale = 0.4, disabled, onSetZoomPercent }: any) 
           aria-valuenow={scalePercent}
           aria-valuetext={`${zoomPercent}%`}
           disabled={disabled}
-          className="mila-context-menu-row absolute top-0 flex items-center justify-center rounded-[calc(6px*var(--mila-ui-scale))] border text-center tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
+          className="mila-context-menu-row absolute top-0 flex items-center justify-center rounded-ui-lg border text-center tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
           style={{ left: `${position * 100}%`, width: uiPx(ZOOM_HANDLE_WIDTH), height: uiPx(35), padding: 0, borderColor: 'var(--mila-ctx-border)', backgroundColor: 'var(--mila-ctx-bg)', fontSize: uiPx(12), touchAction: 'none', userSelect: 'none' }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -332,7 +333,7 @@ function PresentationOption({ label, checked, disabled, onChange }: any) {
       aria-checked={checked}
       disabled={disabled}
       onClick={() => { if (!disabled) onChange(!checked); }}
-      className="h-5 justify-between text-[calc(11px*var(--mila-ui-scale))]"
+      className="h-5 justify-between text-ui-xs"
     >
       <span>{label}</span>
       <ToggleIndicator checked={checked} compact />

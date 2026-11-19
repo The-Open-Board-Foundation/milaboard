@@ -21,7 +21,7 @@
   position: relative;
   width: 100%;
   overflow: hidden;
-  background: #111;
+  background: var(--mila-n-900);
 }
 
 .link-video-poster,
@@ -45,7 +45,7 @@
   height: 100%;
   place-items: center;
   border: 0;
-  background: rgb(0 0 0 / 12%);
+  background: color-mix(in srgb, var(--mila-black) 12%, transparent);
   color: white;
   cursor: pointer;
 }
@@ -57,7 +57,7 @@
   place-items: center;
   padding-left: 3px;
   border-radius: 50%;
-  background: rgb(0 0 0 / 62%);
+  background: color-mix(in srgb, var(--mila-black) 62%, transparent);
   font-size: 19px;
 }
 
@@ -66,7 +66,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgb(0 0 0 / 18%);
+  background: color-mix(in srgb, var(--mila-black) 18%, transparent);
   color: white;
   font-size: 12px;
   pointer-events: none;
@@ -81,4 +81,4 @@
 
 .link-video-play[hidden] { display: none; }
 
-.link-video-title { color: #f4511c; font-weight: 600; }
+.link-video-title { color: var(--mila-accent); font-weight: 600; }

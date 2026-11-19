@@ -100,20 +100,20 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
       onDoubleClick={handleDoubleClick}
     >
       <span
-        className="relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-[4px] shadow-sm"
+        className="relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-ui-md shadow-sm"
         style={{ backgroundColor: data.color || DEFAULT_BOARD_COLOR }}
       >
-        <span className="mila-board-reference-symbol flex h-9 w-9 items-center justify-center rounded-[5px] bg-white/15 text-white/90">
+        <span className="mila-board-reference-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
           {React.createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(data.secondaryColor || '') ? data.secondaryColor : undefined } })}
         </span>
         {isShortcut && (
-          <span className="absolute -bottom-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full shadow-sm" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <span className="absolute -bottom-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full shadow-sm" style={{ backgroundColor: 'color-mix(in srgb, var(--mila-black) 55%, transparent)' }}>
             <ArrowUpRight size={10} strokeWidth={2.5} className="text-white/90" />
           </span>
         )}
       </span>
       <span className="mila-board-node-column-details flex min-w-0 flex-1 flex-col items-start justify-center" style={{ marginLeft: 10 }}>
-        <span className="mila-board-node-column-title whitespace-pre-wrap text-[15px] font-semibold text-left" style={{ color: 'var(--mila-column-title)', wordBreak: 'break-word' }}>{label}</span>
+        <span className="mila-board-node-column-title whitespace-pre-wrap text-ui-lg font-semibold text-left" style={{ color: 'var(--mila-column-title)', wordBreak: 'break-word' }}>{label}</span>
         <span className="mila-board-node-column-count whitespace-nowrap text-xs leading-[12px]" style={{ color: 'var(--mila-board-node-count)' }}>
           {boardId ? formatContentCounts(itemCount) : 'Board unavailable'}
         </span>

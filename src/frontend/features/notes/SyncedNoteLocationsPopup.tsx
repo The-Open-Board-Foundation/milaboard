@@ -113,18 +113,18 @@ export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, 
       ref={popupRef}
       role="status"
       aria-live="polite"
-      className="fixed z-[120] box-border"
+      className="fixed z-menu box-border"
       style={{
         left: position.left,
         top: position.top,
         width: uiPx(200),
         maxWidth: 'calc(100vw - 16px)',
         borderRadius: uiPx(6),
-        backgroundColor: '#ffffff',
-        color: '#323b4a',
+        backgroundColor: 'var(--mila-white)',
+        color: 'var(--mila-ink)',
         fontSize: uiPx(12),
         lineHeight: 1.4,
-        boxShadow: '0 8px 22px -6px rgba(27, 37, 54, 0.12), 0 14px 32px -4px rgba(27, 37, 54, 0.14), 0 2px 20px 4px rgba(27, 37, 54, 0.06)',
+        boxShadow: 'var(--mila-ctx-shadow)',
         visibility: position.ready ? 'visible' : 'hidden',
         padding: multiBoard ? 0 : uiPx(12),
         minHeight: uiPx(35),
@@ -145,7 +145,7 @@ export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, 
         height: 0,
         borderLeft: '6.5px solid transparent',
         borderRight: '6.5px solid transparent',
-        ...(position.arrowSide === 'top' ? { borderBottom: '8px solid #ffffff' } : { borderTop: '8px solid #ffffff' })
+        ...(position.arrowSide === 'top' ? { borderBottom: '8px solid var(--mila-white)' } : { borderTop: '8px solid var(--mila-white)' })
       }} />
       {multiBoard ? <>
         <div className="text-center" style={{ padding: `${uiPx(12)} ${uiPx(20)}` }}>{description(locations.length)}</div>
@@ -156,7 +156,7 @@ export default function SyncedNoteLocationsPopup({ entry, onClose, onOpenBoard, 
             const BoardIcon = getBoardIcon(location.boardIcon || DEFAULT_BOARD_ICON);
             return <a key={location.boardId} href={path}
               className="flex items-center justify-between border-0 border-b border-solid text-left no-underline"
-              style={{ height: uiPx(37), padding: `${uiPx(10)} ${uiPx(8)} ${uiPx(10)} ${uiPx(12)}`, color: 'inherit', borderColor: '#e5e7eb', borderTop: index === 0 ? '1px solid #e5e7eb' : undefined, borderBottom: index === otherBoards.length - 1 ? 0 : undefined }}
+              style={{ height: uiPx(37), padding: `${uiPx(10)} ${uiPx(8)} ${uiPx(10)} ${uiPx(12)}`, color: 'inherit', borderColor: 'var(--mila-c-200)', borderTop: index === 0 ? '1px solid var(--mila-c-200)' : undefined, borderBottom: index === otherBoards.length - 1 ? 0 : undefined }}
               onClick={event => openLocation(event, location)}
               onAuxClick={event => { if (event.button === 1) openLocation(event, location); }}>
               <span className="flex min-w-0 items-center" style={{ gap: uiPx(10) }}>

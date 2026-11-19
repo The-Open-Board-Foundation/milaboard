@@ -4,6 +4,7 @@ import { Users } from 'lucide-react';
 import { useMentionPickerContext } from '../mentions/MentionPickerContext';
 import { MAX_TODO_ASSIGNEES } from '../../../shared/domain/todoContent';
 import { useTaskAssigneeRoster } from './useTaskAssigneeRoster';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const personLabel = (person: any) => `${person?.firstName || ''} ${person?.lastName || ''}`.trim() || 'Board member';
 
@@ -216,26 +217,26 @@ export default function TaskAssignmentControl({
         className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
         onPointerDown={event => event.preventDefault()}
         onClick={openPicker}>
-        <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Users size={17} aria-hidden="true" /></span>
+        <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Users size={ICON_SIZE.lg} aria-hidden="true" /></span>
         <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Assign</span>
       </button> : selectedPeople.length ? selectedPeople.map(person => (
         <button key={person.userId} type="button" aria-label={`Assign to ${personLabel(person)}`}
           data-task-assignment-trigger
           aria-haspopup="dialog" aria-expanded={open} disabled={!canAssign || pending || saving}
-          className="inline-flex h-[calc(18px*var(--mila-ui-scale,1))] box-border items-center rounded-[calc(3px*var(--mila-ui-scale,1))] px-[calc(6px*var(--mila-ui-scale,1))] focus-visible:outline focus-visible:outline-2 disabled:opacity-60"
-          style={{ backgroundColor: '#eaeffe', color: '#2f63f7', fontSize: '11px', lineHeight: '16px' }}
+          className="inline-flex h-4.5 box-border items-center rounded-ui-sm px-1.5 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"
+          style={{ backgroundColor: 'color-mix(in srgb, var(--mila-accent) 14%, transparent)', color: 'var(--mila-accent)', fontSize: '11px', lineHeight: '16px' }}
           onClick={openPicker}>
           @{person.firstName || person.lastName || 'Member'}
         </button>
       )) : <button type="button" aria-label="Assign to" aria-haspopup="dialog" aria-expanded={open}
         data-task-assignment-trigger
         disabled={!canAssign || pending || saving}
-        className="inline-flex min-h-5 items-center rounded-[3px] px-1.5 text-[11px] leading-4 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"
+        className="inline-flex min-h-5 items-center rounded-ui-sm px-1.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"
         style={{ backgroundColor: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-column-subtitle)' }}
         onClick={openPicker}>Assign to</button>}
       {open && anchor && position && createPortal(
         <div ref={popupRef} role="dialog" aria-label="Assign task" data-note-toolbar
-          className="fixed z-[125] flex flex-col overflow-hidden rounded-xl border shadow-xl"
+          className="fixed z-menu-high flex flex-col overflow-hidden rounded-xl border shadow-xl"
           style={{ ...position, backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }}
           onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
           <label className="border-b px-3 py-2 text-xs font-medium" style={{ borderColor: 'var(--mila-sidebar-border)' }}>
@@ -250,23 +251,23 @@ export default function TaskAssignmentControl({
                 void changeAssignees([], showAssignments ? true : undefined);
               }}
               placeholder="Search people" aria-label="Search assignees"
-              className="mt-1.5 w-full rounded border px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+              className="mt-1.5 w-full rounded border px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
               style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }} />
           </label>
           <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Board members"
             aria-multiselectable={selectedIds.length > 1 ? 'true' : undefined}>
             {loading && <p role="status" className="px-3 py-2 text-xs opacity-70">Loading people…</p>}
-            {loadError && <p role="alert" className="px-3 py-2 text-xs text-red-600">{loadError}</p>}
+            {loadError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{loadError}</p>}
             {!loading && !loadError && filteredPeople.map((person: any) => {
               const selected = selectedSet.has(person.userId);
               return <button key={person.userId} type="button" role="option" aria-selected={selected}
                 disabled={pending || saving} onClick={() => chooseAssignee(person.userId)}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 disabled:opacity-60">
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/10 text-xs font-medium" aria-hidden="true">
                   {(person.firstName || person.lastName || '?').slice(0, 1).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{personLabel(person)}</span>
-                {person.role && <span className="text-[10px] opacity-60">{person.role}</span>}
+                {person.role && <span className="text-ui-2xs opacity-60">{person.role}</span>}
                 <span aria-hidden="true" className="w-4 text-center">{selected ? '✓' : ''}</span>
               </button>;
             })}
@@ -277,7 +278,7 @@ export default function TaskAssignmentControl({
             style={{ borderColor: 'var(--mila-sidebar-border)' }} onClick={() => { void changeAssignees([], showAssignments ? true : undefined); }}>
             Clear assignment
           </button>}
-          {saveError && <p role="alert" className="px-3 py-2 text-xs text-red-600">{saveError}</p>}
+          {saveError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{saveError}</p>}
         </div>, document.body
       )}
     </div>

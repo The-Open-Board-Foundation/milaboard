@@ -10,6 +10,7 @@ import { api } from '../lib/api';
 import { applyRecoveredDocumentContent, applyRecoveredNewNote, applyRecoveredNoteContent, applyRecoveredTodoTaskContent, canApplyRecoveredDocument, canApplyRecoveredNewNote, canApplyRecoveredNote, canApplyRecoveredTodoTask, findRecoverableNoteChanges } from '../features/boards/recoveryNoteRestore';
 import { planArchivedCommentReplyDraft } from '../features/boards/recoveryCommentDraft';
 import { useEditorDraftRecovery, validCommentReplyDraftOrigin } from '../features/notes/editorDraftRecovery';
+import { boardPathFor } from '../../shared/api/routes';
 
 const MAX_INSPECTED_TEXT_CHARS = 100_000;
 const MAX_INSPECTED_ITEMS = 5_000;
@@ -140,10 +141,9 @@ const archiveBoardForScope = (envelope: any, context: any) => envelope?.boards?.
 ))?.[1] || null;
 
 const fetchFreshRestoreBoard = async (initialContext: any, expectedScope: any, getRestoreContext: any) => {
-  const route = initialContext.namespace === 'shared' ? 'shared-boards' : 'boards';
   let payload;
   try {
-    payload = await api.get(`/api/${route}/${encodeURIComponent(initialContext.stableBoardId)}`);
+    payload = await api.get(boardPathFor(initialContext.namespace === 'shared', initialContext.stableBoardId));
   } catch (error: any) {
     if (error?.status === 401) initialContext.onUnauthorized?.();
     throw error;
@@ -179,7 +179,7 @@ const fetchFreshRestoreBoard = async (initialContext: any, expectedScope: any, g
   return latestContext;
 };
 
-export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavailable = false, archiveError = '', getRestoreContext }: any) {
+export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavailable = false, archiveError = '', currentRuntimeId = '', getRestoreContext }: any) {
   const editorDraftRecovery: any = useEditorDraftRecovery();
   const [archiveState, setArchiveState] = useState<any>({ actorId: '', records: [], loadError: '' });
   const [message, setMessage] = useState('');
@@ -199,7 +199,11 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
     return () => { current = false; };
   }, [actorId, revision]);
 
-  const records = archiveState.actorId === actorId ? archiveState.records : [];
+  // This tab mirrors its own unsaved work here while a save is in flight. Showing
+  // that copy would flash the panel on every edit. Only copies from an earlier
+  // page load or another tab need the user's attention.
+  const records = (archiveState.actorId === actorId ? archiveState.records : [])
+    .filter((record: any) => !currentRuntimeId || record.runtimeId !== currentRuntimeId);
   const loadError = archiveState.actorId === actorId ? archiveState.loadError : '';
 
   const currentRestoreContext = typeof getRestoreContext === 'function' ? getRestoreContext() : null;
@@ -425,7 +429,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
   const visibleLoadError = showUnavailable ? loadError : '';
   if (!visibleLoadError && !archiveError && records.length === 0) return null;
   return (
-    <section aria-label="Recovery archives" className="mx-4 mt-2 rounded border border-amber-400/30 bg-amber-950/90 px-4 py-3 text-sm text-amber-100 shadow-sm">
+    <section aria-label="Recovery archives" className="mx-4 mt-2 rounded border border-accent/40 bg-ink px-4 py-3 text-sm text-white shadow-sm">
       <h2 className="font-semibold">Board recovery archives</h2>
       <p className="mt-1 text-xs">
         Unresolved board work is mirrored here when browser storage permits. Mirroring is asynchronous, so another tab may not see the latest changes immediately. Older copies can remain after a reload and save. Inspect a copy and compare it with the current board. The check covers supported text changes only. Download it if you are unsure. Delete it only after you confirm you do not need its contents. Nothing is applied automatically, and a copy may include a save that already reached the server.
@@ -452,23 +456,23 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
             const isRestorePlanCurrent = hasRestorePlan && currentRestoreContext?.board?.revision === restorePlan.revision;
             const selectedRestorePlan: any = hasRestorePlan ? restorePlan : null;
             return (
-              <li key={record.id || `${record.updatedAt || 'archive'}-${index}`} className="border-t border-amber-400/20 pt-2">
+              <li key={record.id || `${record.updatedAt || 'archive'}-${index}`} className="border-t border-white/15 pt-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="min-w-0 flex-1">{archiveDate(record.updatedAt)}. {details}</span>
-                  {valid && <button type="button" onClick={() => { const close = isInspected; setInspection(close ? { actorId, id: '', generation: null, raw: null, result: null } : { actorId, id: record.id, generation: record.generation, raw: record.raw, result: inspectArchive(record) }); if (close) setRestorePlan(null); }} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-100">{isInspected ? 'Close inspection' : 'Inspect text'}</button>}
-                  {typeof record.raw === 'string' && <button type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-100">Download copy</button>}
-                  {valid && <button type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-100">Delete archive</button>}
+                  {valid && <button type="button" onClick={() => { const close = isInspected; setInspection(close ? { actorId, id: '', generation: null, raw: null, result: null } : { actorId, id: record.id, generation: record.generation, raw: record.raw, result: inspectArchive(record) }); if (close) setRestorePlan(null); }} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</button>}
+                  {typeof record.raw === 'string' && <button type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Download copy</button>}
+                  {valid && <button type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</button>}
                 </div>
                 {selected?.error && <p role="alert" className="mt-2 text-xs">{selected.error}</p>}
-                {selected?.boards && <div className="mt-3 space-y-3 border-t border-amber-400/20 pt-3">
+                {selected?.boards && <div className="mt-3 space-y-3 border-t border-white/15 pt-3">
                   <p className="text-xs">This is saved local text. It may already be on the server, or access may have changed. Inspection does not restore or change content. Links are shown as text only.</p>
                   {selected.truncated && <p role="status" className="text-xs">This preview reached its archive-wide size limit. Some boards or text are not shown. Download the archive for a complete copy.</p>}
-                  {typeof getRestoreContext === 'function' && <button type="button" disabled={busyId === record.id} onClick={() => { void checkRestore(record); }} className="font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-100">Check current board for supported changes</button>}
-                  {selectedRestorePlan && <div className="space-y-2 rounded border border-amber-400/20 p-2">
+                  {typeof getRestoreContext === 'function' && <button type="button" disabled={busyId === record.id} onClick={() => { void checkRestore(record); }} className="font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Check current board for supported changes</button>}
+                  {selectedRestorePlan && <div className="space-y-2 rounded border border-white/15 p-2">
                     <p className="text-xs">The archived request is never sent. This check compares supported archived content with the current server copy. Apply creates a new save from the current board.</p>
                     {hasRestorePlan && !isRestorePlanCurrent && <p role="status" className="text-xs">The board changed since this preview. Check the current board again before restoring.</p>}
                     {selectedRestorePlan.changes.length === 0 && !selectedRestorePlan.commentDraft && <p className="text-xs">No supported content-only changes were found on this board.</p>}
-                    {selectedRestorePlan.commentDraft && <article className="border-t border-amber-400/20 pt-2">
+                    {selectedRestorePlan.commentDraft && <article className="border-t border-white/15 pt-2">
                       <h3 className="font-semibold">Archived comment reply</h3>
                       <p className="text-xs">{selectedRestorePlan.commentDraft.state === 'safe'
                         ? 'The message is not in the current thread. Continue adds it as a local editable draft. It does not send the message or create notifications.'
@@ -482,13 +486,13 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
                         <p className="mt-2 text-xs">Sending later uses the normal comment action. Any @mentions can notify their recipients. The archive stays available.</p>
                         <button type="button" disabled={!isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext))}
                           onClick={() => { void continueArchivedCommentAsDraft(record); }}
-                          className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-100">
+                          className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                           Continue this comment as a draft
                         </button>
                       </>}
                     </article>}
                     {selectedRestorePlan.changes.map((change: any) => (
-                      <article key={`${change.id}:${change.taskId || ''}`} className="border-t border-amber-400/20 pt-2">
+                      <article key={`${change.id}:${change.taskId || ''}`} className="border-t border-white/15 pt-2">
                         <h3 className="font-semibold">{change.title}</h3>
                         <p className="text-xs">{change.state === 'safe'
                           ? change.kind === 'new' ? 'This new Note is not on the server. Restoring it creates one Note from the current board.'
@@ -504,7 +508,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
                           <div><span className="font-semibold">Current text</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{change.kind === 'todo-task' ? getTodoTaskText({ content: change.currentContent }).slice(0, 2_000) : change.kind === 'document-body' ? getDocumentText({ content: change.currentContent }).slice(0, 2_000) : change.currentContent ? getNoteText({ content: change.currentContent }).slice(0, 2_000) : '(not available)'}</pre></div>
                           <div><span className="font-semibold">Archived text</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{change.kind === 'todo-task' ? getTodoTaskText({ content: change.desiredContent }).slice(0, 2_000) : change.kind === 'document-body' ? getDocumentText({ content: change.desiredContent }).slice(0, 2_000) : getNoteText({ content: change.desiredContent }).slice(0, 2_000)}</pre></div>
                         </div>
-                        {change.state === 'safe' && <button type="button" disabled={!isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext))} onClick={() => { void applyRestore(record, change); }} className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-100">{change.kind === 'new' ? 'Restore this new Note' : change.kind === 'todo-task' ? `Restore text for task ${change.taskId}` : change.kind === 'document-body' ? 'Restore this Document body' : 'Restore this Note body'}</button>}
+                        {change.state === 'safe' && <button type="button" disabled={!isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext))} onClick={() => { void applyRestore(record, change); }} className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{change.kind === 'new' ? 'Restore this new Note' : change.kind === 'todo-task' ? `Restore text for task ${change.taskId}` : change.kind === 'document-body' ? 'Restore this Document body' : 'Restore this Note body'}</button>}
                       </article>
                     ))}
                   </div>}

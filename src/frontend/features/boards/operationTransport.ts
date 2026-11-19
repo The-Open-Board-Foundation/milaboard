@@ -4,6 +4,7 @@ import {
   BOARD_OPERATION_PROTOCOL_MISMATCH,
   BOARD_OPERATION_PROTOCOL_VERSION
 } from '../../../shared/config/boardProtocol';
+import { configPath } from '../../../shared/api/routes';
 
 const mismatchError = (serverVersion: any) => new ApiError(426,
   Number.isSafeInteger(serverVersion) && serverVersion > BOARD_OPERATION_PROTOCOL_VERSION
@@ -20,7 +21,7 @@ export const createOperationTransport = () => {
     if (force) compatible = false;
     if (compatible && !force) return Promise.resolve(true);
     if (checking) return checking;
-    checking = api.get('/api/config', { cache: 'no-store' }).then(config => {
+    checking = api.get(configPath, { cache: 'no-store' }).then(config => {
       if (config?.boardOperationProtocol !== BOARD_OPERATION_PROTOCOL_VERSION) {
         compatible = false;
         throw mismatchError(config?.boardOperationProtocol);

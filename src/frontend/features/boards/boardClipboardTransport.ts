@@ -1,6 +1,6 @@
 import { MAX_BOARD_DATA_BYTES, MAX_BOARD_ITEMS, MAX_CLONE_SUBTREE_DEPTH } from '../../../shared/domain/limits';
+import { BOARD_ITEMS_MIME } from '../../../shared/domain/clipboardTypes';
 
-const MIME_ITEMS = 'application/x-milaboard-items';
 const MIME_HTML = 'text/html';
 const MIME_TEXT = 'text/plain';
 const PAYLOAD_ATTRIBUTE = 'data-milaboard-items';
@@ -198,7 +198,7 @@ export function writeBoardClipboardEvent(dataTransfer: any, descriptor: any, pla
   const payload = makePayload(descriptor, plainText);
   if (!payload) return false;
   try {
-    dataTransfer.setData(MIME_ITEMS, payload.json);
+    dataTransfer.setData(BOARD_ITEMS_MIME, payload.json);
     dataTransfer.setData(MIME_HTML, payload.html);
     dataTransfer.setData(MIME_TEXT, payload.text);
     return true;
@@ -214,7 +214,7 @@ export function parseBoardClipboardEvent(eventOrDataTransfer: any) {
   let raw = '';
   try {
     const types = transfer.types;
-    if (types && Array.from(types).includes(MIME_ITEMS)) raw = transfer.getData(MIME_ITEMS);
+    if (types && Array.from(types).includes(BOARD_ITEMS_MIME)) raw = transfer.getData(BOARD_ITEMS_MIME);
     if (!raw) {
       const html = transfer.getData(MIME_HTML);
       if (typeof html !== 'string' || byteLength(html) > MAX_PAYLOAD_BYTES
@@ -245,4 +245,4 @@ export async function writeBoardClipboard(descriptor: any, plainText: any, clipb
   }
 }
 
-export const BOARD_CLIPBOARD_MIME_TYPE = MIME_ITEMS;
+export const BOARD_CLIPBOARD_MIME_TYPE = BOARD_ITEMS_MIME;

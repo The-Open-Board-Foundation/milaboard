@@ -3,10 +3,11 @@ import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
 import { createCommentContent } from '../../../shared/domain/commentContent';
 import { BoardTool } from '../BoardTool';
 import CommentCard from '../../features/comments/CommentCard';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 export class CommentTool extends BoardTool {
   constructor() {
-    super('comment', 'Comment', <MessageSquare size={20} />);
+    super('comment', 'Comment', <MessageSquare size={ICON_SIZE.xl} />);
   }
 
   getInitialData() {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../../lib/api';
 import { useMentionPickerContext } from './MentionPickerContext';
 import { getMountedEditorView } from '../notes/getMountedEditorView';
+import { boardMentionCandidatesPath } from '../../../shared/api/routes';
 
 const MAX_QUERY_LENGTH = 80;
 const MENU_WIDTH = 320;
@@ -61,7 +62,7 @@ function MentionSuggestionPopup({ id, state, people, loading, error, activeIndex
   return createPortal(
     <div
       id={id}
-      className="fixed z-[120] overflow-x-hidden overflow-y-auto rounded-md border border-gray-200 bg-white text-gray-900 shadow-xl dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+      className="fixed z-menu overflow-x-hidden overflow-y-auto rounded-md border border-menu-border bg-menu text-menu-text shadow-xl"
       style={style}
       role="listbox"
       aria-label="Mention suggestions"
@@ -70,32 +71,32 @@ function MentionSuggestionPopup({ id, state, people, loading, error, activeIndex
       onMouseDown={event => event.preventDefault()}
       onKeyDown={event => event.stopPropagation()}
     >
-      {loading && <div className="px-3 py-2 text-sm text-gray-500" role="status">Searching…</div>}
-      {error && <div className="px-3 py-2 text-sm text-gray-500" role="status">Suggestions are unavailable.</div>}
+      {loading && <div className="px-3 py-2 text-sm text-menu-muted" role="status">Searching…</div>}
+      {error && <div className="px-3 py-2 text-sm text-menu-muted" role="status">Suggestions are unavailable.</div>}
       {!loading && !error && enabled.map((person: any, index: any) => (
         <div
           key={person.userId}
           id={`${id}-option-${person.userId}`}
-          className={`flex w-full cursor-pointer items-center gap-2 px-3 text-sm ${index === activeIndex ? 'bg-gray-100 dark:bg-gray-700' : ''}`}
+          className={`flex w-full cursor-pointer items-center gap-2 px-3 text-sm ${index === activeIndex ? 'bg-menu-hover' : ''}`}
           style={itemStyle}
           role="option"
           aria-selected={index === activeIndex}
           onMouseEnter={() => onMove(index)}
           onClick={() => onChoose(person)}
         >
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-200 text-xs font-medium dark:bg-gray-600" aria-hidden="true">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-chip text-xs font-medium" aria-hidden="true">
             {(person.firstName || person.lastName || '?').slice(0, 1).toUpperCase()}
           </span>
           <span className="min-w-0 truncate">{label(person)}</span>
         </div>
       ))}
       {!loading && !error && notShared.length > 0 && (
-        <div className="border-t border-gray-200 dark:border-gray-700" role="group" aria-label="Not sharing this board">
-          <div className="px-3 py-2 text-xs text-gray-500">Not sharing this board</div>
+        <div className="border-t border-menu-border" role="group" aria-label="Not sharing this board">
+          <div className="px-3 py-2 text-xs text-menu-muted">Not sharing this board</div>
           {notShared.map((person: any) => (
-            <div key={person.userId} className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500" style={itemStyle} aria-disabled={!canInvite}>
+            <div key={person.userId} className="flex items-center gap-2 px-3 py-1.5 text-sm text-menu-muted" style={itemStyle} aria-disabled={!canInvite}>
               <span className="min-w-0 flex-1 truncate">{label(person)}</span>
-              {canInvite && <button type="button" className="shrink-0 text-xs text-blue-600 hover:underline dark:text-blue-400" onClick={() => onInvite()}>Invite</button>}
+              {canInvite && <button type="button" className="shrink-0 text-xs text-accent hover:underline" onClick={() => onInvite()}>Invite</button>}
             </div>
           ))}
         </div>
@@ -205,7 +206,7 @@ export function useMentionPicker({ editor, mode, enabled = true }: any) {
     requestRef.current = controller;
     let current = true;
     const query = queryText.slice(0, MAX_QUERY_LENGTH);
-    const url = `/api/boards/${encodeURIComponent(context?.boardId || '')}/mention-candidates?q=${encodeURIComponent(query)}`;
+    const url = `${boardMentionCandidatesPath(context?.boardId || '')}?q=${encodeURIComponent(query)}`;
     const isCurrent = () => {
       const liveContext: any = contextRef.current;
       const liveScope = liveContext?.boardLoaded && !liveContext.readOnly && liveContext.boardId && liveContext.boardKey

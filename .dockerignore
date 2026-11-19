@@ -9,6 +9,7 @@
 !src/**
 !scripts/
 !scripts/reset-password.ts
+!scripts/create-admin.ts
 !scripts/upgrade-password-resets.ts
 !scripts/upgrade-google-auth.ts
 !scripts/upgrade-apple-auth.ts

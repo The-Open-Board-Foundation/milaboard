@@ -61,8 +61,8 @@ function InsertMenuPanel({ triggerRef, editor, selectionRef, onClose, onOpenEmoj
       data-document-insert-menu
       role="menu"
       aria-label="Insert into document"
-      className="fixed w-[calc(220px*var(--mila-ui-scale))]"
-      style={{ zIndex: 120 }}
+      className="fixed w-55"
+      style={{ zIndex: 'var(--z-menu)' }}
       onKeyDown={event => handleContextMenuKeyDown(event, menuRef.current, {
         onEscape: () => onClose(true),
         onTab: () => onClose(true)

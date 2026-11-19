@@ -19,6 +19,7 @@ The backend uses Bun and SQLite. The frontend uses React and TypeScript.
 
 - [Development](docs/development.md): install, run, test and lint.
 - [Container deployment](docs/container-deployment.md): run, back up and restore with Docker.
+- [Admin panel](docs/admin-panel.md): manage users and registration.
 - [Upgrading](docs/upgrading.md): database schema upgrades.
 - [Architecture](docs/architecture.md): code layout and design rules.
 - [Persistence](docs/persistence.md): storage, recovery and backups.

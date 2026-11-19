@@ -3,10 +3,11 @@ import {
   Gamepad2, BookOpen, Palette, Search, Lightbulb, CalendarDays,
   Server, Lock, Heart, Github, Image as ImageIcon
 } from 'lucide-react';
+import { ICON_SIZE } from '../lib/uiScale';
 
 const Logo = ({ size = 36 }: any) => (
   <div
-    className="rounded-full bg-[#2f3a45] flex items-center justify-center shrink-0"
+    className="rounded-full bg-ink flex items-center justify-center shrink-0"
     style={{ width: size, height: size }}
   >
     <svg viewBox="0 0 24 24" className="w-[45%] h-[45%] text-white fill-current">
@@ -25,16 +26,16 @@ const MockTextLines = ({ lines = 3, className = '' }: any) => (
     {Array.from({ length: lines }).map((_, i) => (
       <div
         key={i}
-        className="h-2 rounded-full bg-[#e3e3df]"
+        className="h-2 rounded-full bg-n-200"
         style={{ width: i === lines - 1 ? '55%' : `${85 - i * 8}%` }}
       />
     ))}
   </div>
 );
 
-const MockNote = ({ className = '', color = '#fff', lines = 3 }: any) => (
+const MockNote = ({ className = '', color = 'var(--mila-white)', lines = 3 }: any) => (
   <div
-    className={`bg-white rounded-[3px] border border-[#e0e0e0] shadow-sm p-3 ${className}`}
+    className={`bg-white rounded-ui-sm border border-n-200 shadow-sm p-3 ${className}`}
     style={{ backgroundColor: color }}
   >
     <MockTextLines lines={lines} />
@@ -42,11 +43,11 @@ const MockNote = ({ className = '', color = '#fff', lines = 3 }: any) => (
 );
 
 const MockColumn = ({ className = '', title = 'To do', items = 2 }: any) => (
-  <div className={`bg-white/90 rounded-[3px] border border-[#e0e0e0] shadow-sm p-2.5 w-40 ${className}`}>
-    <div className="text-[11px] font-semibold text-[#4a545e] mb-2 px-0.5">{title}</div>
+  <div className={`bg-white/90 rounded-ui-sm border border-n-200 shadow-sm p-2.5 w-40 ${className}`}>
+    <div className="text-ui-xs font-semibold text-c-700 mb-2 px-0.5">{title}</div>
     <div className="space-y-1.5">
       {Array.from({ length: items }).map((_, i) => (
-        <div key={i} className="bg-[#faf9f7] rounded-[3px] border border-[#e8e8e4] p-1.5">
+        <div key={i} className="bg-n-50 rounded-ui-sm border border-n-150 p-1.5">
           <MockTextLines lines={i === 0 ? 2 : 1} />
         </div>
       ))}
@@ -55,18 +56,18 @@ const MockColumn = ({ className = '', title = 'To do', items = 2 }: any) => (
 );
 
 const MockChecklist = ({ className = '' }: any) => (
-  <div className={`bg-white rounded-[3px] border border-[#e0e0e0] shadow-sm p-3 ${className}`}>
+  <div className={`bg-white rounded-ui-sm border border-n-200 shadow-sm p-3 ${className}`}>
     <div className="space-y-2">
       {[true, true, false, false].map((checked, i) => (
         <div key={i} className="flex items-center gap-2">
           <div
-            className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 ${
-              checked ? 'bg-[#f4581c] border-[#f4581c]' : 'border-[#c8ccd0]'
+            className={`w-3.5 h-3.5 rounded-ui-sm border flex items-center justify-center shrink-0 ${
+              checked ? 'bg-accent border-accent' : 'border-c-300'
             }`}
           >
             {checked && <CheckSquare size={9} className="text-white" strokeWidth={3} />}
           </div>
-          <div className={`h-1.5 rounded-full bg-[#e3e3df] ${checked ? 'w-16 opacity-50' : 'w-20'}`} />
+          <div className={`h-1.5 rounded-full bg-n-200 ${checked ? 'w-16 opacity-50' : 'w-20'}`} />
         </div>
       ))}
     </div>
@@ -74,12 +75,12 @@ const MockChecklist = ({ className = '' }: any) => (
 );
 
 const MockImageCard = ({ className = '' }: any) => (
-  <div className={`rounded-[3px] border border-[#e0e0e0] shadow-sm overflow-hidden bg-white ${className}`}>
+  <div className={`rounded-ui-sm border border-n-200 shadow-sm overflow-hidden bg-white ${className}`}>
     <div
       className="h-16 flex items-center justify-center"
-      style={{ background: 'linear-gradient(135deg, #cbd5e1 0%, #94a3b8 100%)' }}
+      style={{ background: 'linear-gradient(135deg, var(--mila-c-300) 0%, var(--mila-c-400) 100%)' }}
     >
-      <ImageIcon size={20} className="text-white/80" />
+      <ImageIcon size={ICON_SIZE.xl} className="text-white/80" />
     </div>
     <div className="p-2">
       <MockTextLines lines={1} />
@@ -87,17 +88,17 @@ const MockImageCard = ({ className = '' }: any) => (
   </div>
 );
 
-const MockBoardTile = ({ className = '', color = '#d15ce7', label = 'Project' }: any) => (
+const MockBoardTile = ({ className = '', color = 'var(--mila-accent)', label = 'Project' }: any) => (
   <div
-    className={`rounded-[3px] shadow-sm p-3 flex flex-col justify-between ${className}`}
+    className={`rounded-ui-sm shadow-sm p-3 flex flex-col justify-between ${className}`}
     style={{ backgroundColor: color }}
   >
-    <Folder size={16} className="text-white/90" />
-    <span className="text-[11px] font-semibold text-white/95 mt-2">{label}</span>
+    <Folder size={ICON_SIZE.md} className="text-white/90" />
+    <span className="text-ui-xs font-semibold text-white/95 mt-2">{label}</span>
   </div>
 );
 
-const PenStroke = ({ className = '', d = '', color = '#2f3a45' }: any) => (
+const PenStroke = ({ className = '', d = '', color = 'var(--mila-ink)' }: any) => (
   <svg viewBox="0 0 120 60" className={className} fill="none">
     <path
       d={d || 'M4 40 C 20 10, 40 55, 60 25 S 100 5, 116 30'}
@@ -114,12 +115,12 @@ const ConnectorArrow = ({ className = '', width = 160, height = 60, d, markerId 
   <svg viewBox={`0 0 ${width} ${height}`} className={className} fill="none">
     <defs>
       <marker id={markerId} markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto">
-        <polygon points="0 0, 8 3.5, 0 7" fill="#94a3b8" />
+        <polygon points="0 0, 8 3.5, 0 7" fill="var(--mila-c-400)" />
       </marker>
     </defs>
     <path
       d={d}
-      stroke="#94a3b8"
+      stroke="var(--mila-c-400)"
       strokeWidth="2"
       markerEnd={`url(#${markerId})`}
     />
@@ -128,10 +129,10 @@ const ConnectorArrow = ({ className = '', width = 160, height = 60, d, markerId 
 
 const HeroBoardMockup = () => (
   <div
-    className="relative w-full max-w-5xl mx-auto rounded-xl border border-[#e0e0e0] shadow-2xl shadow-black/10 overflow-hidden"
+    className="relative w-full max-w-5xl mx-auto rounded-xl border border-n-200 shadow-2xl shadow-black/10 overflow-hidden"
     style={{
-      backgroundColor: '#e8e8e4',
-      backgroundImage: 'radial-gradient(circle, #d3d3ce 1.4px, transparent 1.4px)',
+      backgroundColor: 'var(--mila-n-150)',
+      backgroundImage: 'radial-gradient(circle, var(--mila-n-300) 1.4px, transparent 1.4px)',
       backgroundSize: '22px 22px',
       height: 460
     }}
@@ -151,14 +152,14 @@ const HeroBoardMockup = () => (
     />
 
     <MockNote className="absolute top-8 left-8 w-48 -rotate-2" lines={3} />
-    <MockNote className="absolute top-12 left-[300px] w-44 rotate-1" color="#fff7e6" lines={2} />
+    <MockNote className="absolute top-12 left-[300px] w-44 rotate-1" color="var(--mila-n-100)" lines={2} />
     <MockChecklist className="absolute top-[190px] left-[40px] w-48 rotate-1" />
 
     <MockColumn className="absolute top-6 right-10 rotate-1" title="In progress" items={2} />
 
     <MockBoardTile
       className="absolute bottom-10 left-[60px] w-28 h-20 -rotate-2"
-      color="#91bfd9"
+      color="var(--mila-c-500)"
       label="Research"
     />
     <MockImageCard className="absolute bottom-10 left-[230px] w-40 rotate-1" />
@@ -169,7 +170,7 @@ const HeroBoardMockup = () => (
 
     <MockNote
       className="absolute bottom-24 right-[260px] w-40 rotate-2"
-      color="#eaf6ea"
+      color="var(--mila-n-100)"
       lines={2}
     />
   </div>
@@ -178,7 +179,7 @@ const HeroBoardMockup = () => (
 const NavLink = ({ href, children }: any) => (
   <a
     href={href}
-    className="text-sm font-medium text-[#4a545e] hover:text-[#2f3a45] transition-colors"
+    className="text-sm font-medium text-c-700 hover:text-ink transition-colors"
   >
     {children}
   </a>
@@ -191,20 +192,20 @@ const FeatureRow = ({ overline, title, body, reverse = false, visual }: any) => 
     }`}
   >
     <div className="flex-1 max-w-md">
-      <div className="text-xs font-bold uppercase tracking-wide text-[#f4581c] mb-3">
+      <div className="text-xs font-bold uppercase tracking-wide text-accent mb-3">
         {overline}
       </div>
-      <h3 className="text-3xl font-semibold text-[#2f3a45] mb-4" style={serif}>
+      <h3 className="text-3xl font-semibold text-ink mb-4" style={serif}>
         {title}
       </h3>
-      <p className="text-[#4a545e] leading-relaxed">{body}</p>
+      <p className="text-c-700 leading-relaxed">{body}</p>
     </div>
     <div className="flex-1 w-full flex items-center justify-center">
       <div
-        className="w-full max-w-sm rounded-xl border border-[#e0e0e0] shadow-lg shadow-black/5 p-8 flex items-center justify-center"
+        className="w-full max-w-sm rounded-xl border border-n-200 shadow-lg shadow-black/5 p-8 flex items-center justify-center"
         style={{
-          backgroundColor: '#e8e8e4',
-          backgroundImage: 'radial-gradient(circle, #d3d3ce 1.3px, transparent 1.3px)',
+          backgroundColor: 'var(--mila-n-150)',
+          backgroundImage: 'radial-gradient(circle, var(--mila-n-300) 1.3px, transparent 1.3px)',
           backgroundSize: '20px 20px',
           minHeight: 220
         }}
@@ -233,9 +234,9 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
   };
 
   return (
-    <div className="min-h-screen w-full overflow-y-auto bg-white text-[#2f3a45] scroll-smooth">
+    <div className="min-h-screen w-full overflow-y-auto bg-white text-ink scroll-smooth">
       {/* Sticky nav */}
-      <header className="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-[#eceae5]">
+      <header className="sticky top-0 z-float bg-white/90 backdrop-blur border-b border-n-150">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Logo size={32} />
@@ -248,13 +249,13 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
           <div className="flex items-center gap-3">
             <button
               onClick={go('/login')}
-              className="text-sm font-medium text-[#4a545e] hover:text-[#2f3a45] px-3 py-2 transition-colors"
+              className="text-sm font-medium text-c-700 hover:text-ink px-3 py-2 transition-colors"
             >
               Log in
             </button>
             {registrationAllowed && <button
               onClick={go('/register')}
-              className="text-sm font-bold text-white bg-[#f4581c] hover:bg-[#e04e15] px-4 py-2 rounded transition-colors"
+              className="text-sm font-bold text-white bg-accent hover:bg-accent-hover px-4 py-2 rounded transition-colors"
             >
               Sign up
             </button>}
@@ -265,21 +266,21 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
       {/* Hero */}
       <section className="px-6 pt-20 pb-14 text-center bg-white">
         <h1
-          className="text-[40px] md:text-[56px] leading-[1.1] font-semibold text-[#2f3a45] max-w-3xl mx-auto"
+          className="text-[40px] md:text-[56px] leading-[1.1] font-semibold text-ink max-w-3xl mx-auto"
           style={serif}
         >
           Get organized. Stay creative.
         </h1>
-        <p className="mt-6 text-lg text-[#4a545e] max-w-xl mx-auto leading-relaxed">
+        <p className="mt-6 text-lg text-c-700 max-w-xl mx-auto leading-relaxed">
           Milaboard is the easy, self-hosted tool for organizing your ideas and projects into visual boards.
         </p>
         {registrationAllowed ? <button
           onClick={go('/register')}
-          className="mt-8 inline-block text-base font-bold text-white bg-[#f4581c] hover:bg-[#e04e15] px-7 py-3.5 rounded transition-colors"
+          className="mt-8 inline-block text-base font-bold text-white bg-accent hover:bg-accent-hover px-7 py-3.5 rounded transition-colors"
         >
           Sign up
-        </button> : <p className="mt-8 text-sm text-[#6b747c]" role="status">Account creation is disabled by this server. You can still log in.</p>}
-        <p className="mt-3 text-xs text-[#8a9199]">
+        </button> : <p className="mt-8 text-sm text-c-600" role="status">Account creation is disabled by this server. You can still log in.</p>}
+        <p className="mt-3 text-xs text-c-500">
           Self-hosted · Your board data is stored on your server
         </p>
       </section>
@@ -290,7 +291,7 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
       </section>
 
       {/* Feature blocks */}
-      <section id="features" className="px-6 py-24 bg-[#faf9f7]">
+      <section id="features" className="px-6 py-24 bg-n-50">
         <div className="max-w-5xl mx-auto space-y-24">
           <FeatureRow
             overline="Notes & to-dos"
@@ -305,8 +306,8 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
             reverse
             visual={
               <div className="grid grid-cols-2 gap-3 w-56">
-                <MockBoardTile color="#d15ce7" label="Design" className="h-24 -rotate-2" />
-                <MockBoardTile color="#91bfd9" label="Research" className="h-24 rotate-2" />
+                <MockBoardTile color="var(--mila-accent)" label="Design" className="h-24 -rotate-2" />
+                <MockBoardTile color="var(--mila-c-500)" label="Research" className="h-24 rotate-2" />
                 <MockNote className="col-span-2 rotate-1" lines={2} />
               </div>
             }
@@ -340,20 +341,20 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
       {/* Use cases */}
       <section className="px-6 py-24 bg-white">
         <div className="max-w-5xl mx-auto text-center">
-          <h2 className="text-3xl md:text-4xl font-semibold text-[#2f3a45]" style={serif}>
+          <h2 className="text-3xl md:text-4xl font-semibold text-ink" style={serif}>
             Made for every kind of project
           </h2>
           <div className="mt-14 grid grid-cols-2 md:grid-cols-4 gap-6 text-left">
             {useCases.map(({ icon: Icon, label, blurb }: any) => (
               <div
                 key={label}
-                className="p-5 rounded-lg border border-[#eceae5] hover:border-[#d4d8dc] transition-colors"
+                className="p-5 rounded-lg border border-n-150 hover:border-c-300 transition-colors"
               >
-                <div className="w-10 h-10 rounded-full bg-[#fbe9e1] flex items-center justify-center mb-3">
-                  <Icon size={18} className="text-[#f4581c]" />
+                <div className="w-10 h-10 rounded-full bg-n-100 flex items-center justify-center mb-3">
+                  <Icon size={ICON_SIZE.lg} className="text-accent" />
                 </div>
-                <div className="font-semibold text-[#2f3a45] text-sm">{label}</div>
-                <div className="text-xs text-[#8a9199] mt-1 leading-relaxed">{blurb}</div>
+                <div className="font-semibold text-ink text-sm">{label}</div>
+                <div className="text-xs text-c-500 mt-1 leading-relaxed">{blurb}</div>
               </div>
             ))}
           </div>
@@ -361,7 +362,7 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
       </section>
 
       {/* Why Milaboard / trust */}
-      <section id="why" className="px-6 py-24 bg-[#2f3a45] text-white">
+      <section id="why" className="px-6 py-24 bg-ink text-white">
         <div className="max-w-5xl mx-auto text-center">
           <h2 className="text-3xl md:text-4xl font-semibold" style={serif}>
             Your ideas, your server.
@@ -369,7 +370,7 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
           <div className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-10">
             <div>
               <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mx-auto mb-4">
-                <Server size={20} className="text-white" />
+                <Server size={ICON_SIZE.xl} className="text-white" />
               </div>
               <h3 className="font-semibold text-lg mb-2">Self-hosted</h3>
               <p className="text-sm text-white/70 leading-relaxed">
@@ -378,7 +379,7 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
             </div>
             <div>
               <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mx-auto mb-4">
-                <Heart size={20} className="text-white" />
+                <Heart size={ICON_SIZE.xl} className="text-white" />
               </div>
               <h3 className="font-semibold text-lg mb-2">Board sharing</h3>
               <p className="text-sm text-white/70 leading-relaxed">
@@ -387,7 +388,7 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
             </div>
             <div>
               <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center mx-auto mb-4">
-                <Lock size={20} className="text-white" />
+                <Lock size={ICON_SIZE.xl} className="text-white" />
               </div>
               <h3 className="font-semibold text-lg mb-2">Data location</h3>
               <p className="text-sm text-white/70 leading-relaxed">
@@ -399,20 +400,20 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
       </section>
 
       {/* Final CTA */}
-      <section className="px-6 py-24 bg-[#f4f2ee] text-center">
-        <h2 className="text-3xl md:text-4xl font-semibold text-[#2f3a45]" style={serif}>
+      <section className="px-6 py-24 bg-n-100 text-center">
+        <h2 className="text-3xl md:text-4xl font-semibold text-ink" style={serif}>
           Start organizing today
         </h2>
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
           {registrationAllowed && <button
             onClick={go('/register')}
-            className="text-base font-bold text-white bg-[#f4581c] hover:bg-[#e04e15] px-7 py-3.5 rounded transition-colors"
+            className="text-base font-bold text-white bg-accent hover:bg-accent-hover px-7 py-3.5 rounded transition-colors"
           >
             Sign up
           </button>}
           <button
             onClick={go('/login')}
-            className="text-sm font-semibold text-[#4a545e] hover:text-[#2f3a45] transition-colors"
+            className="text-sm font-semibold text-c-700 hover:text-ink transition-colors"
           >
             Log in
           </button>
@@ -420,18 +421,18 @@ export default function LandingPage({ onNavigate, registrationAllowed = false }:
       </section>
 
       {/* Footer */}
-      <footer className="px-6 py-12 bg-white border-t border-[#eceae5]">
+      <footer className="px-6 py-12 bg-white border-t border-n-150">
         <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2.5">
             <Logo size={26} />
             <span className="font-semibold" style={serif}>Milaboard</span>
           </div>
-          <p className="text-xs text-[#8a9199]">Self-hosted · Open ideas board</p>
-          <div className="flex items-center gap-6 text-xs text-[#8a9199]">
-            <button onClick={go('/login')} className="hover:text-[#4a545e] transition-colors">Log in</button>
-            {registrationAllowed && <button onClick={go('/register')} className="hover:text-[#4a545e] transition-colors">Sign up</button>}
-            <a href="https://github.com/xameryn/milaboard" target="_blank" rel="noreferrer" className="hover:text-[#4a545e] transition-colors inline-flex items-center gap-1">
-              <Github size={13} /> GitHub
+          <p className="text-xs text-c-500">Self-hosted · Open ideas board</p>
+          <div className="flex items-center gap-6 text-xs text-c-500">
+            <button onClick={go('/login')} className="hover:text-c-700 transition-colors">Log in</button>
+            {registrationAllowed && <button onClick={go('/register')} className="hover:text-c-700 transition-colors">Sign up</button>}
+            <a href="https://github.com/xameryn/milaboard" target="_blank" rel="noreferrer" className="hover:text-c-700 transition-colors inline-flex items-center gap-1">
+              <Github size={ICON_SIZE.sm} /> GitHub
             </a>
           </div>
         </div>

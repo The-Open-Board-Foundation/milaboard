@@ -15,6 +15,7 @@ import { useSyncedNoteLocations } from './SyncedNoteLocationsContext';
 import { LinkButton, ResizeGrabber } from '../../tools/shared';
 import { uiPx } from '../../lib/uiScale';
 import { useInterfaceScale } from '../../hooks/useInterfaceSize';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const hasCallout = (node: any) => node?.type === 'callout' || (node?.content || []).some(hasCallout);
 
@@ -166,7 +167,7 @@ export default function NoteCard({ item, ctx }: any) {
     '--mila-card-text': 'var(--mila-note-text)',
     ...(foreground ? {
       '--mila-note-text': foreground,
-      '--mila-note-secondary': foreground === '#ffffff' ? 'rgb(255 255 255 / .6)' : 'rgb(0 0 0 / .5)',
+      '--mila-note-secondary': foreground === '#ffffff' ? 'color-mix(in srgb, var(--mila-white) 60%, transparent)' : 'color-mix(in srgb, var(--mila-black) 50%, transparent)',
       '--mila-note-code-bg': foreground === '#ffffff'
         ? `color-mix(in oklch, ${background} 90%, black 10%)`
         : `color-mix(in oklch, ${background} 94%, black 6%)`
@@ -181,7 +182,7 @@ export default function NoteCard({ item, ctx }: any) {
       style={style}>
       {accent && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: accent }} />}
       {!isEditing && !isUnsorted && item.data.autoHeight === false && Number.isFinite(item.data.maxHeightGU) && (
-        <div aria-hidden="true" className="pointer-events-none absolute bottom-0 z-[1] transition-opacity duration-200"
+        <div aria-hidden="true" className="pointer-events-none absolute bottom-0 z-[1] transition-opacity duration-normal"
           style={{ left: 1 / interfaceScale, right: 1 / interfaceScale, height: 60, opacity: showHeightOverflow ? 1 : 0,
             background: `linear-gradient(to bottom, transparent 0%, ${background || 'var(--mila-note-bg)'} 80%)` }} />
       )}
@@ -194,12 +195,12 @@ export default function NoteCard({ item, ctx }: any) {
           onClick={event => { event.stopPropagation(); syncedNoteLocations.toggle(item, event.currentTarget); }}
           onDoubleClick={event => event.stopPropagation()}
           onContextMenu={event => event.stopPropagation()}>
-          <Copy size={12} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
+          <Copy size={ICON_SIZE.sm} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
         </button>
         : <span title="Synced note" aria-label="Synced note"
           className="absolute bottom-0 left-0 z-[3] inline-flex items-center justify-center"
           style={syncedBadgeStyle}>
-          <Copy size={12} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
+          <Copy size={ICON_SIZE.sm} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
         </span>)}
       {isEditing && !readOnly ? (
         <div className={`w-full min-w-0 flex items-center ${isCanvasNote ? '' : isUnsorted ? 'p-3' : 'px-6 py-[21px]'}`} onPointerDown={event => event.stopPropagation()}>

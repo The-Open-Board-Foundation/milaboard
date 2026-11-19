@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { getSearchSnippet, normalizeSearchQuery, normalizeSearchText } from '../../../shared/domain/search';
 import { isValidLabelId } from '../../../shared/domain/linkLabels';
+import { searchMatchesPath, searchPath } from '../../../shared/api/routes';
 
 const PAGE_SIZE = 20;
 const MATCH_PAGE_SIZE = 20;
@@ -186,7 +187,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
       if (sharedWith) params.set('sharedWith', sharedWith);
       if (labelId) params.set('labelId', labelId);
       try {
-        const data = await api.get(`/api/search?${params}`, { signal: controller.signal });
+        const data = await api.get(`${searchPath}?${params}`, { signal: controller.signal });
         if (generation !== generationRef.current || controller.signal.aborted) return;
         setSearchState({
           key,
@@ -230,7 +231,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     if (sharedWith) params.set('sharedWith', sharedWith);
     if (labelId) params.set('labelId', labelId);
     try {
-      const data = await api.get(`/api/search?${params}`, { signal: controller.signal });
+      const data = await api.get(`${searchPath}?${params}`, { signal: controller.signal });
       if (generation !== generationRef.current || controller.signal.aborted) return;
       setSearchState((value: any) => value?.key === key ? {
         ...value,
@@ -292,7 +293,7 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     const cursor = existing && Object.hasOwn(existing, 'nextCursor') ? existing.nextCursor : group.matchesNextCursor;
     if (cursor) params.set('cursor', cursor);
     try {
-      const data = await api.get(`/api/search/matches?${params}`, { signal: controller.signal });
+      const data = await api.get(`${searchMatchesPath}?${params}`, { signal: controller.signal });
       if (controller.signal.aborted || generationRef.current !== requestGeneration) return;
       setMatchStates(previous => previous[boardKey]?.key === key ? {
         ...previous,

@@ -3,6 +3,7 @@ import { ArrowUpRight, FileText, Loader2, Smartphone } from 'lucide-react';
 import { clientToWorld } from '../canvas/interactions/geometry';
 import { getNoteText } from '../../../shared/domain/noteContent';
 import './quick-notes-panel.css';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const noteText = (item: any) => getNoteText({ content: item?.content }).trim() || 'Empty note';
 
@@ -94,17 +95,17 @@ export default function QuickNotesPanel({
   if (!isOpen) return null;
   return <>
     <section ref={panelRef} role="dialog" aria-label="Quick Notes" aria-modal="false" tabIndex={-1}
-      className="quick-notes-panel fixed z-[41]" style={{ top: 'calc(58.75px * var(--mila-ui-scale))', width: 'min(calc(385.5px * var(--mila-ui-scale)), calc(100vw - 16px))', height: 'min(calc(437.4px * var(--mila-ui-scale)), calc(100vh - 60px))', color: 'var(--mila-text-primary)' }}>
+      className="quick-notes-panel fixed z-panel-top" style={{ top: 'calc(58.75px * var(--mila-ui-scale))', width: 'min(calc(385.5px * var(--mila-ui-scale)), calc(100vw - 16px))', height: 'min(calc(437.4px * var(--mila-ui-scale)), calc(100vh - 60px))', color: 'var(--mila-text-primary)' }}>
       <header className="quick-notes-panel-header">
-        <span className="flex min-w-0 items-center gap-2"><Smartphone size={16} aria-hidden="true" /><span>From your phone</span></span>
+        <span className="flex min-w-0 items-center gap-2"><Smartphone size={ICON_SIZE.md} aria-hidden="true" /><span>From your phone</span></span>
         <button type="button" onClick={onOpenCapture} className="quick-notes-capture-link">Open</button>
       </header>
       <div className="quick-notes-panel-content">
-        {loading && items.length === 0 ? <p role="status" className="quick-notes-panel-state"><Loader2 size={16} className="animate-spin" /> Loading Quick Notes…</p>
+        {loading && items.length === 0 ? <p role="status" className="quick-notes-panel-state"><Loader2 size={ICON_SIZE.md} className="animate-spin" /> Loading Quick Notes…</p>
           : error && items.length === 0 ? <div className="quick-notes-panel-state" role="alert"><span>{error}</span><button type="button" onClick={onRetry}>Retry</button></div>
             : items.length === 0 ? <div className="quick-notes-panel-empty"><p>No Quick Notes yet.</p><button type="button" onClick={onOpenCapture}>Capture a note</button></div>
               : <ul className="quick-notes-panel-list">{items.map((item: any) => <li key={item.id} className="quick-notes-panel-row">
-                <div className="min-w-0 flex-1"><FileText size={15} aria-hidden="true" /><span className="quick-notes-panel-note" title={noteText(item)}>{noteText(item)}</span></div>
+                <div className="min-w-0 flex-1"><FileText size={ICON_SIZE.md} aria-hidden="true" /><span className="quick-notes-panel-note" title={noteText(item)}>{noteText(item)}</span></div>
                 {canTransfer && <button type="button" className="quick-notes-move" disabled={Boolean(busyId)} onClick={() => {
                   const rect = boardRef?.current?.getBoundingClientRect();
                   if (!rect) return;
@@ -112,7 +113,7 @@ export default function QuickNotesPanel({
                   const clientY = rect.top + rect.height / 2;
                   void transfer(item, clientToWorld({ clientX, clientY }, rect, transform));
                 }} aria-label={`Move ${noteText(item)} to this board`} title="Move to board">
-                  {busyId === item.id ? <Loader2 size={15} className="animate-spin" /> : <ArrowUpRight size={15} />}
+                  {busyId === item.id ? <Loader2 size={ICON_SIZE.md} className="animate-spin" /> : <ArrowUpRight size={ICON_SIZE.md} />}
                 </button>}
                 {canTransfer && <button type="button" className="quick-notes-drag" disabled={Boolean(busyId)} aria-label={`Drag ${noteText(item)} to board`} title="Drag to board"
                   onPointerDown={event => {

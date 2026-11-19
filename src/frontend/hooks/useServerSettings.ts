@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/domain/settings';
+import { accountSettingsPath } from '../../shared/api/routes';
 
 const ownerOf = (authState: any) => authState?.homeBoardId || authState?.email || null;
 const newQueue = (owner: any, generation: any) => ({ owner, generation, pending: null as any, latest: null as any, running: false, controller: null as any, error: false });
@@ -44,7 +45,7 @@ export function useServerSettings(authState: any, onUnauthorized: any) {
         const controller = new AbortController();
         queue.controller = controller;
         try {
-          await api.put('/api/account/settings', { settings: job.settings }, { signal: controller.signal });
+          await api.put(accountSettingsPath, { settings: job.settings }, { signal: controller.signal });
           if (ownerRef.current.owner !== job.owner || ownerRef.current.generation !== job.generation
             || queueRef.current !== queue) break;
           setState(current => current.owner === job.owner

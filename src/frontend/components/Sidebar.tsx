@@ -16,6 +16,7 @@ import LinkLabelsControl from '../features/labels/LinkLabelsControl';
 import LineToolbar from '../features/lines/LineToolbar';
 import ItemReactionControl from '../features/items/ItemReactionControl';
 import { supportsItemReactions } from '../../shared/domain/itemTypes';
+import { ICON_SIZE } from '../lib/uiScale';
 
 const mediumHeightToolbarIds = new Set<any>(['note', 'link', 'todo', 'arrow', 'sketch', 'table', 'heading', 'draw']);
 const getToolbarIconShapeClass = (id: any) => {
@@ -166,7 +167,7 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
         role="menu"
         aria-label="Color value format"
         data-color-control-selection={selectionKey}
-        className="fixed z-[81] min-w-24 rounded border p-1 shadow-lg"
+        className="fixed z-sidebar-popup-top min-w-24 rounded border p-1 shadow-lg"
         style={{ color: 'var(--mila-menu-text)', backgroundColor: 'var(--mila-menu-bg)', borderColor: 'var(--mila-menu-border)' }}
       >
         {['HEX', 'RGB', 'HSL', 'Off'].map(value => (
@@ -200,7 +201,7 @@ function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggl
     onClick={onToggle}
   >
     <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center">
-      <Icon size={16} strokeWidth={2} aria-hidden="true" />
+      <Icon size={ICON_SIZE.md} strokeWidth={2} aria-hidden="true" />
     </span>
     <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">{label}</span>
   </button>;
@@ -433,7 +434,7 @@ export default function Sidebar({
     <div
       ref={sidebarRef}
       data-toolbar-size={toolbarSize}
-      className="mila-responsive-sidebar z-20 select-none overflow-visible flex h-full min-h-[440px] flex-col shrink-0"
+      className="mila-responsive-sidebar z-sticky select-none overflow-visible flex h-full min-h-[440px] flex-col shrink-0"
       style={{ width: `${sidebarWidth}px`, backgroundColor: 'var(--mila-sidebar-bg)', boxShadow: 'inset -1px 0 0 var(--mila-sidebar-border)' }}
       onPointerDown={onPointerDown}
     >
@@ -443,8 +444,8 @@ export default function Sidebar({
         <div className="mila-toolbar-list flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain">
           {selectedLines?.length ? <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
             onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} />
-          : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{colorControls}</div>
-          : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
+          : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-1.25">{colorControls}</div>
+          : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
             supportsBackground={bulkItemColorTarget.supportsBackground}
             backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
@@ -456,7 +457,7 @@ export default function Sidebar({
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
             suggestedColors={itemColorSuggestedColors}
             onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
-          : activeEditor ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
+          : activeEditor ? <div className="flex w-full flex-col items-center gap-1.25">
             {colorControls}
             {selectedItemPresentation?.type === 'link' && <ItemColorControl key={selectedItemPresentation.key} type="link" supportsBackground={false}
               backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
@@ -487,12 +488,12 @@ export default function Sidebar({
             >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
             {activeEditorMode !== 'table-title' && <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={selectedItemPresentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} />}
           </div> : selectedItemPresentation?.type === 'table'
-            ? (selectedItemPresentation.cellSelected ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
+            ? (selectedItemPresentation.cellSelected ? <div className="flex w-full flex-col items-center gap-1.25">
               {selectedItemReactionControl}<TableCellToolbar presentation={selectedItemPresentation} />
-            </div> : <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
+            </div> : <div className="flex w-full flex-col items-center gap-1.25">
               {linkToolbarControls}<TableMetadataToolbar presentation={selectedItemPresentation} />
             </div>)
-          : selectedItemPresentation ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">
+          : selectedItemPresentation ? <div className="flex w-full flex-col items-center gap-1.25">
             {selectedItemPresentation.type === 'color' ? colorControls : selectedItemPresentation.type === 'document' ? <>
               <ItemColorControl key={selectedItemPresentation.key} type="document" supportsBackground={false}
                 backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
@@ -513,10 +514,10 @@ export default function Sidebar({
               title="Due date"
               aria-pressed={selectedItemPresentation.selectedTaskShowDueDate}
               disabled={disabled || itemReactionPending || !itemReactionCanWrite}
-              className="flex h-[calc(40px*var(--mila-ui-scale))] w-[calc(54px*var(--mila-ui-scale))] flex-col items-center justify-center gap-0.5 rounded text-[calc(9px*var(--mila-ui-scale))] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
+              className="flex h-10 w-13.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs hover:bg-white/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
               onPointerDown={event => event.preventDefault()}
               onClick={() => selectedItemPresentation.toggleTaskDueDate(!selectedItemPresentation.selectedTaskShowDueDate)}
-            ><CalendarDays size={16} strokeWidth={1.8} /><span>Due date</span></button>}
+            ><CalendarDays size={ICON_SIZE.md} strokeWidth={1.8} /><span>Due date</span></button>}
             {selectedItemPresentation.type === 'todo' && selectedItemPresentation.selectedTaskId && <button
               type="button"
               data-note-toolbar
@@ -527,7 +528,7 @@ export default function Sidebar({
               className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
               onPointerDown={event => event.preventDefault()}
               onClick={() => selectedItemPresentation.toggleAssignments?.(!selectedItemPresentation.selectedTaskShowAssignments)}
-            ><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Users size={17} aria-hidden="true" /></span>
+            ><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Users size={ICON_SIZE.lg} aria-hidden="true" /></span>
               <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Assign</span>
             </button>}
             {selectedItemPresentation.type === 'comment' && selectedItemPresentation.setCollapsed && <button
@@ -538,7 +539,7 @@ export default function Sidebar({
               className="flex h-8 w-8 items-center justify-center rounded text-sm hover:bg-white/10"
               onClick={() => selectedItemPresentation.setCollapsed(!selectedItemPresentation.collapsed)}
             >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
-          </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-[calc(5px*var(--mila-ui-scale))]">{linkToolbarControls}</div> : mainItems.map((item: any) => {
+          </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : mainItems.map((item: any) => {
             if (item.id === 'divider') {
               return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
             }
@@ -566,7 +567,7 @@ export default function Sidebar({
                     aria-controls="sidebar-more-toolbar"
                     aria-label="More tools"
                     title="More tools"
-                    className={`group/tool relative flex w-full flex-col items-center gap-[calc(4px*var(--mila-ui-scale))] text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+                    className={`group/tool relative flex w-full flex-col items-center gap-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
                     onClick={() => {
                       if (isMoreToolbarOpen) closeMoreToolbar();
                       else onToggleMoreToolbar?.();
@@ -583,7 +584,7 @@ export default function Sidebar({
                       }
                     }}
                   >
-                    <span className={`mila-toolbar-more-trigger-icon flex items-center justify-center rounded-[calc(3px*var(--mila-ui-scale))] transition-colors ${isMoreToolbarOpen ? 'bg-[#6b6b6b] text-white' : `${item.accent || ''}`} `}>
+                    <span className={`mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm transition-colors ${isMoreToolbarOpen ? 'bg-n-600 text-white' : `${item.accent || ''}`} `}>
                       <Icon size={21} strokeWidth={2} />
                     </span>
                   </button>
@@ -598,7 +599,7 @@ export default function Sidebar({
             const iconTileClass = item.bareIcon
               ? 'bg-transparent group-hover/tool:opacity-100 opacity-60'
               : item.type === 'heading'
-                ? 'bg-transparent border border-dashed border-[#8b8b8b]'
+                ? 'bg-transparent border border-dashed border-n-500'
               : hasAccent
                 ? `${item.accent}`
                 : '';
@@ -621,12 +622,12 @@ export default function Sidebar({
                 className={`mila-toolbar-tool group/tool relative flex w-full shrink-0 flex-col items-center text-center ${isDraggable ? 'mila-toolbar-draggable' : ''} ${!available || disabled ? 'cursor-not-allowed opacity-50' : isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                 title={!available ? `${item.label} — Not available` : item.action === 'upload' ? 'Upload a file' : isDraggable ? `Drag to add ${item.label}` : item.label}
               >
-                <div className={`mila-toolbar-icon ${getToolbarIconShapeClass(item.id)} flex items-center justify-center rounded-[calc(3px*var(--mila-ui-scale))] transition-colors ${item.type === 'more' && isMoreToolbarOpen ? 'bg-[#6b6b6b] text-white' : iconTileClass}`} style={item.type === 'more' && isMoreToolbarOpen ? {} : iconTileStyle}>
+                <div className={`mila-toolbar-icon ${getToolbarIconShapeClass(item.id)} flex items-center justify-center rounded-ui-sm transition-colors ${item.type === 'more' && isMoreToolbarOpen ? 'bg-n-600 text-white' : iconTileClass}`} style={item.type === 'more' && isMoreToolbarOpen ? {} : iconTileStyle}>
                   <Icon className={`${item.bareIcon ? '' : getToolbarIconShapeClass(item.id)}`} size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
                 </div>
                 {item.label && (
                     <span className="mila-toolbar-label block truncate" style={{ color: 'var(--mila-sidebar-label)' }}>
-                    {item.label}{!available && <span className="block text-[calc(9px*var(--mila-ui-scale))] leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
+                    {item.label}{!available && <span className="block text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
                   </span>
                 )}
               </div>
@@ -644,22 +645,22 @@ export default function Sidebar({
             aria-pressed={isTrashOpen}
             title="Open trash"
           >
-            <div className={`mila-toolbar-trash-icon flex items-center justify-center transition-all duration-300 ${
+            <div className={`mila-toolbar-trash-icon flex items-center justify-center transition-all duration-slow ${
               isDraggingOverTrash
-                ? 'text-red-400 scale-105'
-                : selectedCount > 0 || isTrashOpen ? 'text-red-400' : 'cursor-pointer'
+                ? 'text-danger-text scale-105'
+                : selectedCount > 0 || isTrashOpen ? 'text-danger-text' : 'cursor-pointer'
             }`} style={isDraggingOverTrash || selectedCount > 0 || isTrashOpen ? {} : { color: 'var(--mila-sidebar-trash)' }}>
               <Trash2
                 size={30}
                 fill="currentColor"
                 strokeWidth={1.2}
-                className={`mila-toolbar-trash-svg transition-all duration-300 ${isDraggingOverTrash ? 'animate-bounce text-red-500' : ''}`}
+                className={`mila-toolbar-trash-svg transition-all duration-slow ${isDraggingOverTrash ? 'animate-bounce text-danger-text' : ''}`}
               />
             </div>
             <span className={`mila-toolbar-trash-label select-none ${
               isDraggingOverTrash
-                ? 'text-red-500'
-                : selectedCount > 0 || isTrashOpen ? 'text-red-400' : ''
+                ? 'text-danger-text'
+                : selectedCount > 0 || isTrashOpen ? 'text-danger-text' : ''
             }`} style={isDraggingOverTrash || selectedCount > 0 || isTrashOpen ? {} : { color: 'var(--mila-sidebar-trash)' }}>
               {isDraggingOverTrash ? 'Delete' : 'Trash'}
             </span>
@@ -673,7 +674,7 @@ export default function Sidebar({
           data-toolbar-size={toolbarSize}
           role="group"
           aria-label="More tools"
-          className="mila-toolbar-more fixed z-30 max-h-[calc(100vh-16px)] w-auto overflow-y-auto rounded-[calc(4px*var(--mila-ui-scale))] p-0"
+          className="mila-toolbar-more fixed z-bar max-h-[calc(100vh-16px)] w-auto overflow-y-auto rounded-ui-md p-0"
           style={{ left: sidebarWidth + 8, top: 8, backgroundColor: 'var(--mila-more-bg)', boxShadow: '0 14px 32px var(--mila-more-shadow)' }}
           onBlur={closeMoreToolbarOnBlur}
           onKeyDown={(event) => {
@@ -739,11 +740,11 @@ export default function Sidebar({
                   }}
                   title={moreAvailable ? (moreDraggable ? `Drag to add ${moreItem.label}` : moreItem.label) : `${moreItem.label} — Not available`}
                 >
-                  <span className={`mila-toolbar-icon ${getToolbarIconShapeClass(moreItem.id)} flex items-center justify-center rounded-[calc(2px*var(--mila-ui-scale))] ${moreItem.tileClass || ''}`} style={moreItem.tileClass ? {} : { backgroundColor: 'var(--mila-more-tile-bg)' }}>
+                  <span className={`mila-toolbar-icon ${getToolbarIconShapeClass(moreItem.id)} flex items-center justify-center rounded-ui-xs ${moreItem.tileClass || ''}`} style={moreItem.tileClass ? {} : { backgroundColor: 'var(--mila-more-tile-bg)' }}>
                     <MoreIcon size={32} strokeWidth={moreItem.id === 'heading' ? 2.6 : 2} className={`${moreItem.iconClass || ''} ${getToolbarIconShapeClass(moreItem.id)}`} />
                   </span>
                   <span className="mila-toolbar-label" style={{ color: 'var(--mila-more-tile-label)' }}>
-                    {moreItem.label}{!moreAvailable && <span className="block text-[calc(9px*var(--mila-ui-scale))] leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
+                    {moreItem.label}{!moreAvailable && <span className="block text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
                   </span>
                 </button>
               );
@@ -753,7 +754,7 @@ export default function Sidebar({
         document.body
       )}
       {isHeadingTooltipOpen && typeof document !== 'undefined' && createPortal(
-        <div ref={headingTooltipRef} role="tooltip" className="fixed z-[80] rounded bg-[#222] px-2 py-1 text-xs text-white shadow-lg pointer-events-none">Drag me</div>,
+        <div ref={headingTooltipRef} role="tooltip" className="fixed z-sidebar-popup rounded bg-n-900 px-2 py-1 text-xs text-white shadow-lg pointer-events-none">Drag me</div>,
         document.body
       )}
     </div>

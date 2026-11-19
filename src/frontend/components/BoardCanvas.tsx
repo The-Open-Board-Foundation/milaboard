@@ -439,7 +439,7 @@ export default function BoardCanvas({
     focusDimensions = getRenderItemDimensions(focusItem, gridSize * 5);
   }
   const focusLoadingOverlay = focusKey ? (
-    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/[0.56]" role="status" aria-live="polite" aria-busy="true">
+    <div className="fixed inset-0 z-focus flex items-center justify-center bg-black/[0.56]" role="status" aria-live="polite" aria-busy="true">
       <span className="rounded bg-black/60 px-3 py-2 text-sm text-white">Opening focused item…</span>
     </div>
   ) : null;
@@ -524,26 +524,26 @@ export default function BoardCanvas({
           const item = itemById.get(id);
           if (!item) return null;
           const { width, height } = getRenderItemDimensions(item, gridSize * 5);
-          return <div key={`${userId}-${id}`} className="pointer-events-none absolute rounded border-2 border-violet-400/70" style={{ left: item.x - 3, top: item.y - 3, width: width + 6, height: height + 6 }} />;
+          return <div key={`${userId}-${id}`} className="pointer-events-none absolute rounded border-2 border-accent/70" style={{ left: item.x - 3, top: item.y - 3, width: width + 6, height: height + 6 }} />;
         }))}
       </div>
       {!isPreview && <div inert={focusKey ? true : undefined}>
         {Object.entries<any>(presence).map(([userId, state]) => state?.cursor && (
-          <div key={userId} className="pointer-events-none absolute z-20" style={{ left: transform.x + state.cursor.x * transform.scale, top: transform.y + state.cursor.y * transform.scale }}>
-            <div className="h-3 w-3 rotate-[-20deg] border-l-2 border-t-2 border-violet-400" />
-            <span className="ml-2 rounded bg-violet-500 px-1.5 py-0.5 text-[10px] text-white shadow">{state.name || userId.slice(0, 8)}</span>
+          <div key={userId} className="pointer-events-none absolute z-sticky" style={{ left: transform.x + state.cursor.x * transform.scale, top: transform.y + state.cursor.y * transform.scale }}>
+            <div className="h-3 w-3 rotate-[-20deg] border-l-2 border-t-2 border-accent" />
+            <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-ui-2xs text-white shadow">{state.name || userId.slice(0, 8)}</span>
           </div>
         ))}
       </div>}
 
       {/* Transform Container - Drag Layer. Dragged items float above the
-          overlays that sit on top of the canvas (unsorted panel at z-30) so
+          overlays that sit on top of the canvas (unsorted panel at z-bar) so
           they visibly hover over their drop target; the transform container
           is a stacking context, so items can't escape it from within. */}
       {!isPreview && draggedIds && (
         <div
           ref={dragVisualRef}
-          className="mila-world-content absolute top-0 left-0 transform-origin-top-left z-40"
+          className="mila-world-content absolute top-0 left-0 transform-origin-top-left z-panel"
           inert={focusKey ? true : undefined}
           style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
         >
@@ -553,29 +553,29 @@ export default function BoardCanvas({
 
       {/* Focus Mode Washout Overlay - Sits directly over the board items */}
       {!isPreview && drawingMode && (
-        <div inert={focusKey ? true : undefined} className="mila-drawing-washout absolute inset-0 pointer-events-none z-[45]" />
+        <div inert={focusKey ? true : undefined} className="mila-drawing-washout absolute inset-0 pointer-events-none z-overlay" />
       )}
 
       {/* Transform Container - UI Elements & Active Drawing Strokes Layer */}
       <div
-        className="mila-world-content absolute top-0 left-0 transform-origin-top-left pointer-events-none z-50"
+        className="mila-world-content absolute top-0 left-0 transform-origin-top-left pointer-events-none z-float"
         inert={focusKey ? true : undefined}
         style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
       >
         {previewDrawingVisible && previewDrawingStrokes.length > 0 && (
-          <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
+          <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-float">
             {previewDrawingStrokes.map((stroke: any) => <DrawingStroke key={stroke.id} stroke={stroke} color={stroke.color || '#334155'} />)}
           </svg>
         )}
         {!isPreview && Object.values<any>(liveDrawings).flatMap((draft: any) => (draft.paths || []).map((path: any) => (
-          <svg key={`live-drawing-${draft.connectionId}-${draft.sessionId}-${path.id}`} className="absolute top-0 left-0 overflow-visible pointer-events-none z-40">
+          <svg key={`live-drawing-${draft.connectionId}-${draft.sessionId}-${path.id}`} className="absolute top-0 left-0 overflow-visible pointer-events-none z-panel">
             <DrawingStroke stroke={path} color={adapt(path.color || '#334155')} />
           </svg>
         )))}
         {/* Marquee Selection Box */}
         {!isPreview && selectionBox && (
           <div
-            className="absolute border border-neutral-400/60 bg-neutral-400/10 pointer-events-none z-50"
+            className="absolute border border-neutral-400/60 bg-neutral-400/10 pointer-events-none z-float"
             style={{
               left: Math.min(selectionBox.startX, selectionBox.endX),
               top: Math.min(selectionBox.startY, selectionBox.endY),
@@ -586,17 +586,17 @@ export default function BoardCanvas({
         )}
 
         {/* Live Hover Link Line */}
-        <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
+        <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-float">
           <defs>
             <marker id="live-link-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-              <polygon points="0 0, 10 3.5, 0 7" fill="#a8a8a8" />
+              <polygon points="0 0, 10 3.5, 0 7" fill="var(--mila-n-400)" />
             </marker>
           </defs>
           <path
             ref={liveLinkRef}
             d=""
             fill="none"
-            stroke="#a8a8a8"
+            stroke="var(--mila-n-400)"
             strokeWidth="2"
             markerEnd="url(#live-link-arrowhead)"
             className="pointer-events-none"
@@ -605,7 +605,7 @@ export default function BoardCanvas({
 
         {/* Drawing Mode Stroke Renderer */}
         {!isPreview && drawingMode && drawingMode.tool === 'pen' && (
-          <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-50">
+          <svg className="absolute top-0 left-0 overflow-visible pointer-events-none z-float">
             {drawingMode.strokes.map((s: any) => (
               <DrawingStroke
                 key={s.id}

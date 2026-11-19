@@ -70,7 +70,7 @@ export default function ContextMenuDisclosure({ children, label, id, className =
           ref={popupRef}
           id={menuId}
           aria-labelledby={`${menuId}-trigger`}
-          className="fixed z-[130] w-[calc(240px*var(--mila-ui-scale))]"
+          className="fixed z-menu-top w-60"
           onPointerEnter={cancelClose}
           onPointerLeave={scheduleClose}
           onPointerDown={event => event.stopPropagation()}

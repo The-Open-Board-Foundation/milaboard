@@ -11,7 +11,7 @@
 
 .notification-inbox-panel::before {
   top: calc(-12px * var(--mila-ui-scale, 1));
-  border-bottom: calc(12px * var(--mila-ui-scale, 1)) solid rgba(27, 37, 54, 0.12);
+  border-bottom: calc(12px * var(--mila-ui-scale, 1)) solid color-mix(in srgb, var(--mila-c-950) 12%, transparent);
 }
 
 .notification-inbox-panel::after {

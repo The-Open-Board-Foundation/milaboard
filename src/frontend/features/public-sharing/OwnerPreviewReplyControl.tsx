@@ -18,6 +18,7 @@ import { claimOwnerPreviewReplyWriter, persistOwnerPreviewReplySnapshot,
   inspectOwnerPreviewReplySlot, isOwnerPreviewReplyLeaseCurrent, prepareOwnerPreviewReplyWriter,
   subscribeOwnerPreviewReplyCoordination } from './ownerPreviewReplyCoordination';
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
+import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
 
 const emptyState = { open: false, text: '', flight: null as any, error: '', invalidRaw: null as any, canRecover: false, storageBlocked: false };
 const volatileReplyDrafts = new Map<any, any>();
@@ -393,7 +394,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
         return;
       }
       requestDispatched = true;
-      const response = await fetch(`/api/boards/${encodeURIComponent(rootId)}/publish-preview/boards/${encodeURIComponent(boardId)}/feedback-operations`, {
+      const response = await fetch(publishPreviewFeedbackOperationsPath(rootId, boardId), {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json', [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
         body: JSON.stringify(request)
@@ -571,10 +572,10 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
   if (!canWrite) return <div className="mt-2 border-t pt-2" data-owner-preview-reply={scopeId}>
     <p className="text-xs font-semibold">Saved reply recovery</p>
     {state.flight?.outcomeUnknown && <p role="status" className="mt-1 text-xs">The reply may already be saved. Keep the exact request and retry only to check its saved result.</p>}
-    {state.invalidRaw ? <textarea readOnly rows={4} value={state.invalidRaw} aria-label="Saved reply record" className="mt-2 w-full rounded border p-2 font-mono text-[10px]" />
+    {state.invalidRaw ? <textarea readOnly rows={4} value={state.invalidRaw} aria-label="Saved reply record" className="mt-2 w-full rounded border p-2 font-mono text-ui-2xs" />
       : <textarea readOnly rows={3} value={state.text} aria-label="Saved reply draft" className="mt-2 w-full rounded border p-2 text-sm" />}
     {state.error && <p role="status" className="mt-1 text-xs">{state.error}</p>}
-    {archiveWarning && <p role="alert" className="mt-1 text-xs text-red-700">{archiveWarning}</p>}
+    {archiveWarning && <p role="alert" className="mt-1 text-xs text-danger-text">{archiveWarning}</p>}
     {coordination.status === 'blocked' && coordination.reason === 'legacy-or-conflicting-record' && state.flight?.raw
       && <button type="button" className="rounded border px-2 py-1 text-xs" onClick={() => void takeOverReply()}>Take over exact saved reply</button>}
     {coordination.status === 'blocked' && coordination.reason === 'writer-save-failed'
@@ -592,7 +593,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     {!state.open && <button type="button" disabled={coordination.status === 'blocked' || coordination.status === 'preparing'} className="rounded px-2 py-1 text-xs hover:bg-black/5 disabled:opacity-60" onPointerDown={event => event.stopPropagation()} onClick={() => void openReply()}>{coordination.status === 'preparing' ? 'Preparing…' : 'Reply'}</button>}
     {state.open && <form onSubmit={submit} onPointerDown={event => event.stopPropagation()} className="flex flex-col gap-2">
       {state.flight?.outcomeUnknown && <p role="status" className="text-xs">The reply may already be saved. Keep the exact request and retry only to check its saved result.</p>}
-      {state.invalidRaw && <details><summary className="cursor-pointer text-xs">Saved reply needs attention</summary><textarea readOnly rows={3} value={state.invalidRaw} className="mt-1 w-full rounded border p-2 font-mono text-[10px]" /></details>}
+      {state.invalidRaw && <details><summary className="cursor-pointer text-xs">Saved reply needs attention</summary><textarea readOnly rows={3} value={state.invalidRaw} className="mt-1 w-full rounded border p-2 font-mono text-ui-2xs" /></details>}
       {coordination.status === 'preparing' && <p role="status" className="text-xs">Preparing shared Reply storage…</p>}
       {coordination.status === 'blocked' && <p role="alert" className="text-xs">{coordination.message}</p>}
       {coordination.status === 'blocked' && coordination.reason === 'legacy-or-conflicting-record' && state.flight?.raw
@@ -605,12 +606,12 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
         saveDraft(text);
       }} className="w-full resize-y rounded border p-2 text-sm disabled:opacity-60" placeholder="Write a reply…" />
       {state.error && <p role="status" className="text-xs">{state.error}</p>}
-      {archiveWarning && <p role="alert" className="text-xs text-red-700">{archiveWarning}</p>}
+      {archiveWarning && <p role="alert" className="text-xs text-danger-text">{archiveWarning}</p>}
       <div className="flex justify-end gap-2">
         {state.invalidRaw && <p role="status" className="text-xs">Invalid Reply data is read-only here. Copy it before you use a separate recovery action.</p>}
         {!state.invalidRaw && <>
           {state.flight?.request && <button type="button" disabled={busy || coordination.status !== 'ready'} className="rounded border px-2 py-1 text-xs" onClick={() => state.flight.rejected ? submit({ preventDefault() {} }) : void send(state.flight.request, state.flight)}>{state.flight.rejected ? 'Send as new reply' : 'Retry exact reply'}</button>}
-          {!state.flight?.request && <button type="submit" disabled={busy || coordination.status !== 'ready' || state.storageBlocked || !state.text.trim()} className="rounded bg-blue-600 px-3 py-1 text-xs text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send reply'}</button>}
+          {!state.flight?.request && <button type="submit" disabled={busy || coordination.status !== 'ready' || state.storageBlocked || !state.text.trim()} className="rounded bg-accent px-3 py-1 text-xs text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send reply'}</button>}
         </>}
       </div>
     </form>}

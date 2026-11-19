@@ -44,7 +44,6 @@ import { normalizeTodoDepths } from '../../shared/domain/todoContent';
 import { restoreCancelledInteraction } from '../features/canvas/interactions/boardState';
 
 import { COLUMN_CONVERSION_OPERATION } from '../../shared/domain/columnConversion';
-const NOTE_CONVERSION_OPERATION = 'note.convertType';
 import {
   applyBoardReferenceAccessProjection,
   createBoardReferenceAccessProjection,
@@ -53,6 +52,8 @@ import {
 } from '../features/boards/boardReferenceMetadata';
 import { prepareServerItemCommand } from '../features/boards/serverItemCommands';
 import { commentReplyDraftScopeKey, enumerateCommentReplyDraftScopes } from '../features/comments/commentReplyDraftScopes';
+import { boardCloneManifestPath, boardOperationsPath, boardPath, boardPathFor, quickNoteTransferPath, sharedBoardPath } from '../../shared/api/routes';
+import { NOTE_CONVERT_TYPE_OPERATION } from '../../shared/domain/operationTypes';
 
 const clone = (value: any) => structuredClone(value);
 const equal = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
@@ -65,7 +66,7 @@ const requiresDurableOperationStorage = (operation: any) => isCommentOperationTy
   || isItemReactionOperationType(operation?.type)
   || isTaskAssignmentOperationType(operation?.type)
   || isTaskCutOperationType(operation?.type)
-  || [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'note.sync', 'labels.createAndAssign',
+  || [COLUMN_CONVERSION_OPERATION, NOTE_CONVERT_TYPE_OPERATION, 'note.sync', 'labels.createAndAssign',
     'board.background', 'board.template', 'board.applyTemplate', 'table.paste', 'boards.clone',
     'comments.clone', 'labels.clone', 'mentions.clone', 'tasks.cloneAssignments',
     'tasks.pasteCutAssignments'].includes(operation?.type);
@@ -415,7 +416,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   let historyBlockMessage = '';
   let historyActionBusy = false;
   let preparingConversion = false;
-  const conversionPending = () => preparingConversion || Boolean(flight?.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type)));
+  const conversionPending = () => preparingConversion || Boolean(flight?.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERT_TYPE_OPERATION].includes(operation.type)));
   let recovering = false;
   let discardingForReload = false;
   let protocolCheckGeneration = 0;
@@ -1002,9 +1003,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           namespace: entry.source.namespace
         });
       }
-      const namespace = destination.shared ? 'shared-boards' : 'boards';
       const requestId = destination.requestId || sent.root;
-      const manifest = await api.post(`/api/${namespace}/${encodeURIComponent(requestId)}/clone-manifest`, {
+      const manifest = await api.post(boardCloneManifestPath(destination.shared, requestId), {
         sources: [...sourceDescriptors.values()]
       });
       if (!cloneFlightIsCurrent(sent)) {
@@ -1068,8 +1068,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       }
       const loadedSources = new Map<any, any>();
       await Promise.all([...sourceBoards].map(async ([key, source]) => {
-        const route = source.namespace === 'shared' ? 'shared-boards' : 'boards';
-        const payload = await api.get(`/api/${route}/${encodeURIComponent(source.boardId)}`);
+        const payload = await api.get(boardPathFor(source.namespace === 'shared', source.boardId));
         const sourceBoardId = payload?.sharedBoardId || payload?.boardId;
         if (!payload || sourceBoardId !== source.boardId || payload.ownerUserId !== ownerUserId
             || payload.trashed === true || !Number.isSafeInteger(payload.revision) || payload.revision < 0
@@ -1134,8 +1133,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       }
       const loadedSources = new Map<any, any>();
       await Promise.all([...sourceBoards].map(async ([key, source]) => {
-        const route = source.namespace === 'shared' ? 'shared-boards' : 'boards';
-        const payload = await api.get(`/api/${route}/${encodeURIComponent(source.boardId)}`);
+        const payload = await api.get(boardPathFor(source.namespace === 'shared', source.boardId));
         const sourceBoardId = payload?.sharedBoardId || payload?.boardId;
         if (!payload || sourceBoardId !== source.boardId || payload.ownerUserId !== source.ownerUserId
             || payload.trashed === true || !Number.isSafeInteger(payload.revision) || payload.revision < 0
@@ -1309,7 +1307,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       }
       const loadedSources = new Map<any, any>();
       await Promise.all([...sourceBoards].map(async ([key, source]) => {
-        const payload = await api.get(`/api/shared-boards/${encodeURIComponent(source.boardId)}`);
+        const payload = await api.get(sharedBoardPath(source.boardId));
         const sourceBoardId = payload?.sharedBoardId || payload?.boardId;
         if (!payload || sourceBoardId !== source.boardId || payload.ownerUserId !== source.ownerUserId
             || payload.trashed === true || !Number.isSafeInteger(payload.revision) || payload.revision < 0
@@ -1452,7 +1450,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     && sent.kind === 'edit' && !sent.cloneManifestPending
     && !sent.cloneSources?.length && !sent.commentCloneSources?.length && !sent.labelCloneSources?.length && !sent.mentionCloneSources?.length
     && sent.root === root && board.stableId
-    && !sent.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'mentions.clone', 'labels.createAndAssign'].includes(operation.type))
+    && !sent.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERT_TYPE_OPERATION, 'boards.clone', 'comments.clone', 'labels.clone', 'mentions.clone', 'labels.createAndAssign'].includes(operation.type))
     && sent.body.boardRevisions[board.stableId] !== undefined
     && sent.body.operations?.length > 0
     && sent.body.operations.some((operation: any) => operation.boardId === board.stableId));
@@ -2117,7 +2115,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         throw new Error('The item has no current revision. Reload the board and retry.');
       }
 
-      const isNoteConversion = commandSnapshot.type === 'note.convertType';
+      const isNoteConversion = commandSnapshot.type === NOTE_CONVERT_TYPE_OPERATION;
       const targetPlacement: any = isNoteConversion ? findNotePlacement(rootBoard.desired, commandSnapshot.itemId) : null;
       if (isNoteConversion && (!targetPlacement || targetPlacement.containerId !== (commandSnapshot.containerId || null))) {
         throw new Error('The note changed before conversion. Reload the board and retry.');
@@ -2128,7 +2126,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       } : commandSnapshot.type === 'board.background' ? {
         ...commandSnapshot, boardId: rootBoard.stableId, expectedBoardRevision: rootBoard.revision
       } : isNoteConversion ? {
-        type: 'note.convertType', boardId: rootBoard.stableId, id: commandSnapshot.itemId,
+        type: NOTE_CONVERT_TYPE_OPERATION, boardId: rootBoard.stableId, id: commandSnapshot.itemId,
         ...(targetPlacement.containerId ? { containerId: targetPlacement.containerId } : {}),
         expectedItemRevision,
         ...(targetPlacement.item.data?.syncedNote ? { expectedGroupRevision: targetPlacement.item.data.syncedNote.revision } : {}),
@@ -2634,6 +2632,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     get storageWriteWarning() { return storageWriteWarning; },
     get recoveryArchiveError() { return recoveryArchiveError; },
     get recoveryArchiveRevision() { return recoveryArchiveRevision; },
+    get recoveryRuntimeId() { return recoveryRuntimeId; },
     listRecoveryArchives() { return listRecoveryArchives(actor); },
     get protocolBlocked() { return protocolBlocked; },
     get canReloadApp() {
@@ -2653,7 +2652,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     get canApplyOptimisticPositionChanges() {
       return Boolean(active && actor && status !== 'conflict' && status !== 'error'
         && (!flight ? !running : flight.kind === 'edit' && flight.cloneManifestPending !== true
-          && !flight.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type)))
+          && !flight.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERT_TYPE_OPERATION].includes(operation.type)))
         && !recovering && !recoveryInvalid && storageReadable && !storageWriteWarning && !protocolBlocked
         && !historyBusy && !historyActionBusy && !preparingConversion && interactionTokens.size === 0);
     },
@@ -2683,7 +2682,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           || storageWriteWarning || recovering || protocolBlocked || status === 'conflict' || status === 'error'
           || historyBusy || historyActionBusy || preparingConversion || interactionTokens.size > 0
           || (sent ? sent.kind !== 'edit' || sent.cloneManifestPending === true
-            || sent.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERSION_OPERATION].includes(operation.type))
+            || sent.body?.operations?.some((operation: any) => [COLUMN_CONVERSION_OPERATION, NOTE_CONVERT_TYPE_OPERATION].includes(operation.type))
             : false) || (running && !sent)) {
         return { accepted: false, items: null, deferred: false };
       }
@@ -3209,7 +3208,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       const rootBoard = boards.get(boardKey(id));
       if (!currentView() || !rootBoard || !boardAllowed(rootBoard) || rootBoard.shared
           || rootBoard.accessRole !== 'owner' || typeof rootBoard.payload?.ownerUserId !== 'string') return null;
-      const payload = await api.get(`/api/boards/${encodeURIComponent(targetBoardId)}`);
+      const payload = await api.get(boardPath(targetBoardId));
       if (!currentView() || boards.get(boardKey(id)) !== rootBoard
           || payload?.ownerUserId !== rootBoard.payload.ownerUserId || payload?.accessRole !== 'owner'
           || payload?.readOnly || payload?.trashed || payload?.kind !== 'board'
@@ -3230,7 +3229,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       const rootBoard = boards.get(boardKey(id));
       if (!rootBoard || !boardAllowed(rootBoard) || rootBoard.shared || rootBoard.accessRole !== 'owner'
           || typeof rootBoard.payload?.ownerUserId !== 'string') throw new Error('Only the board owner can change template status.');
-      const payload = await api.get(`/api/boards/${encodeURIComponent(targetBoardId)}`);
+      const payload = await api.get(boardPath(targetBoardId));
       if (!currentView() || boards.get(boardKey(id)) !== rootBoard) {
         throw new Error('The board changed while template status was loading. Retry from the current board.');
       }
@@ -3269,7 +3268,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           || typeof target.payload?.ownerUserId !== 'string' || !target.epoch) {
         throw new Error('Only the board owner can apply a custom template.');
       }
-      const payload = await api.get(`/api/boards/${encodeURIComponent(command.templateBoardId)}`);
+      const payload = await api.get(boardPath(command.templateBoardId));
       if (!currentView() || boards.get(targetKey) !== target) throw new Error('The board view changed while loading the template. Retry from the current board.');
       if (payload?.boardId !== command.templateBoardId || payload?.ownerUserId !== target.payload.ownerUserId
           || payload?.accessRole !== 'owner' || payload?.readOnly || payload?.trashed
@@ -3295,7 +3294,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       const key = boardKey(id);
       const placement = findNotePlacement(boards.get(key)?.desired, itemId);
       return runItemCommand(id, {
-        type: 'note.convertType', itemId,
+        type: NOTE_CONVERT_TYPE_OPERATION, itemId,
         ...(placement?.containerId ? { containerId: placement.containerId } : {}), targetType
       }, options);
     },
@@ -3618,7 +3617,6 @@ function createCoordinator(actor: any, onUnauthorized: any) {
             const { requestBoard, operations, affectedEntries, allowCrossNamespace, rootOwnerId, accessDenied } = getPendingAccess(sent);
             const isQuickNoteTransfer = sent.kind === 'quick-note-transfer';
             if (accessDenied) throw Object.assign(new Error('Board access changed. Your pending edits are kept for recovery.'), { status: 403 });
-            const namespace = requestBoard?.shared ? 'shared-boards' : 'boards';
             const requiresDurableRequest = isQuickNoteTransfer || sent.cloneManifestPending === true
               || Boolean(sent.positionFollowup)
               || Boolean(sent.deferredPositionFollowup) || sent.durablePositionOnly === true
@@ -3659,8 +3657,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
             };
             const result = await operationTransport.post(
               isQuickNoteTransfer
-                ? `/api/account/quick-notes/${encodeURIComponent(sent.quickNoteSourceId)}/transfer`
-                : `/api/${namespace}/${encodeURIComponent(requestId)}/operations`,
+                ? quickNoteTransferPath(sent.quickNoteSourceId)
+                : boardOperationsPath(Boolean(requestBoard?.shared), requestId),
               sent.body, canSend
             );
             if (!result) { rescheduleAfterFlight = true; break; }
@@ -3842,7 +3840,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
           if (fetchedKeys.has(key)) continue;
           fetchedKeys.add(key);
           try {
-            const payload = await api.get(`/api/${id.startsWith('shared:') ? 'shared-boards' : 'boards'}/${encodeURIComponent(board.requestId || id)}`);
+            const payload = await api.get(boardPathFor(id.startsWith('shared:'), board.requestId || id));
             payloads.push([key, payload]);
           } catch (cause: any) {
             if (id.startsWith('shared:') && (cause.status === 403 || cause.status === 404)) continue;

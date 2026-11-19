@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import { boardLinkMetadataPath } from '../../../shared/api/routes';
 
 const EMPTY_METADATA = Object.freeze(Object.create(null));
 const editorStores = new WeakMap();
@@ -24,7 +25,7 @@ async function fetchMetadata(ids: any, signal: any) {
   for (let index = 0; index < ids.length; index += 100) chunks.push(ids.slice(index, index + 100));
   const results = await Promise.allSettled(chunks.map(async chunk => {
     const params = new URLSearchParams({ ids: chunk.join(',') });
-    const payload = await api.get(`/api/board-link-metadata?${params}`, { signal });
+    const payload = await api.get(`${boardLinkMetadataPath}?${params}`, { signal });
     if (!Array.isArray(payload?.boards)) return;
     for (const board of payload.boards) {
       if (typeof board?.boardId === 'string' && typeof board.title === 'string') {

@@ -8,6 +8,7 @@ import ImageNavigationControls from './ImageNavigationControls';
 import { imageNavigationKey } from './imageNavigation';
 import { useImageBackgroundClose } from './useImageBackgroundClose';
 import { useImageViewerChrome } from './useImageViewerChrome';
+import { ICON_SIZE } from '../../lib/uiScale';
 
 const PdfCanvasPreview = lazy(() => import('./PdfCanvasPreview'));
 
@@ -65,19 +66,19 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
   const requestKey = `${scopeKey}\u0000${path}\u0000${attachment?.id || ''}`;
   const isLoading = status !== 'error' && !error && (status === 'flushing' || status === 'resolving' || status === 'waiting' || (status === 'open' && !isRaster && !isPdf && (!preview || preview.requestKey !== requestKey || preview.loading)));
   return createPortal(
-    <div className={`fixed inset-0 z-[90] flex items-center justify-center ${isRaster ? 'bg-black/70' : 'bg-black/55 p-4'}`} role="presentation"
+    <div className={`fixed inset-0 z-banner flex items-center justify-center ${isRaster ? 'bg-black/70' : 'bg-black/55 p-4'}`} role="presentation"
       onPointerDown={event => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
       onClick={event => event.stopPropagation()} onKeyDown={onKeyDown}>
-      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Preview ${title}`} className={isRaster ? 'mila-image-modal' : 'flex h-[90vh] w-[80vw] max-w-[calc(1200px*var(--mila-ui-scale))] max-sm:w-[calc(100vw-32px)] flex-col overflow-hidden rounded border shadow-xl'} style={isRaster ? undefined : { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} {...imageBackgroundClose}>
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Preview ${title}`} className={isRaster ? 'mila-image-modal' : 'flex h-[90vh] w-[80vw] max-w-300 max-sm:w-[calc(100vw-32px)] flex-col overflow-hidden rounded border shadow-xl'} style={isRaster ? undefined : { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} {...imageBackgroundClose}>
         <header ref={toolbarRef} inert={isRaster && zoomed} aria-hidden={isRaster && zoomed} className={isRaster ? 'mila-image-modal-toolbar' : 'flex items-center gap-3 border-b px-4 py-3'} style={isRaster ? { visibility: zoomed ? 'hidden' : 'visible' } : { borderColor: 'var(--mila-border)' }}>
-          {!isRaster && <FileText size={18} aria-hidden="true" />}<h2 className={isRaster ? 'sr-only' : 'min-w-0 flex-1 truncate text-sm font-semibold'}>{title}</h2>
+          {!isRaster && <FileText size={ICON_SIZE.lg} aria-hidden="true" />}<h2 className={isRaster ? 'sr-only' : 'min-w-0 flex-1 truncate text-sm font-semibold'}>{title}</h2>
           {isRaster && <ImageNavigationControls canNavigate={canNavigateImage} onNavigate={onNavigateImage} />}
           {downloadUrl && <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label="Download" className="flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-white/10"><Download size={isRaster ? 18 : 14} />{!isRaster && 'Download'}</a>}
-          <button ref={closeRef} type="button" aria-label="Close preview" onClick={onClose} className="rounded p-1 hover:bg-black/5"><X size={17} /></button>
+          <button ref={closeRef} type="button" aria-label="Close preview" onClick={onClose} className="rounded p-1 hover:bg-black/5"><X size={ICON_SIZE.lg} /></button>
         </header>
         <div className={isRaster ? 'mila-image-modal-content' : 'flex-1 min-h-40 overflow-auto p-4'}>
           {isLoading ? <p role="status">Loading file…</p>
-            : status === 'error' || error ? <div className="flex flex-col items-start gap-3"><p role="alert" className="text-red-500">{error || 'This file is not available.'}</p><button type="button" onClick={onRetry} className="rounded border px-3 py-1.5 text-sm">Retry</button></div>
+            : status === 'error' || error ? <div className="flex flex-col items-start gap-3"><p role="alert" className="text-danger-text">{error || 'This file is not available.'}</p><button type="button" onClick={onRetry} className="rounded border px-3 py-1.5 text-sm">Retry</button></div>
               : isPdf ? <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfCanvasPreview key={requestKey} url={attachmentPdfPreviewUrl(path, attachment?.id)} scopeKey={requestKey} /></Suspense>
               : isRaster ? <ImageViewerContent
                 item={item}
@@ -87,7 +88,7 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
                 title={title}
                 onZoomChange={onZoomChange}
               />
-              : preview?.error ? <p role="alert" className="text-red-500">{preview.error}</p>
+              : preview?.error ? <p role="alert" className="text-danger-text">{preview.error}</p>
               : preview?.supported ? <><pre className="whitespace-pre-wrap break-words font-mono text-sm">{preview.text}</pre>{preview.truncated && <p className="mt-3 text-xs opacity-70">Preview is shortened. Download the file to see the full content.</p>}</>
                 : <p>This file cannot be previewed here. Download it to open it.</p>}
         </div>

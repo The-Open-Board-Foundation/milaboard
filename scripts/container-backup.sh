@@ -217,5 +217,7 @@ python3 scripts/container-archive.py "$temporary" "$validation"
 if [ "$locked_mode" -eq 1 ] && ! verify_lock_owner; then exit 1; fi
 if ! verify_app_state "$expected_archive_state"; then exit 1; fi
 ln "$temporary" "$archive"
+# Give the archive to the owner of the backup folder, so the app can list, download and prune it.
+if [ "$(id -u)" -eq 0 ]; then chown --reference="$backup_dir" -- "$archive"; fi
 python3 -c 'import os,sys; os.unlink(sys.argv[1])' "$temporary"
 printf 'Backup created: %s\n' "$archive"

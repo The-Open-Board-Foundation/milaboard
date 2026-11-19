@@ -17,8 +17,11 @@ MILABOARD_ALLOW_REGISTRATION=false
 ```
 
 `MILABOARD_PUBLIC_ORIGIN` must be an `https://` origin with no path. The server
-rejects requests whose host does not match it. Set
-`MILABOARD_ALLOW_REGISTRATION=true` only while you create the first account.
+rejects requests whose host does not match it. `MILABOARD_ALLOW_REGISTRATION`
+sets the starting registration mode. To turn on the [admin panel](admin-panel.md),
+set `MILABOARD_ADMIN_PASSWORD` or create an admin account with
+`scripts/container-create-admin.sh`. You can then add users and change the
+registration mode there, without a restart.
 
 Create the data folder, give it to UID 1000, then build and start:
 
@@ -43,6 +46,18 @@ reach, and limit the firewall to the proxy. Do not publish the port to the
 public internet. The proxy must forward the original `Host` header and
 WebSocket traffic.
 
+### Admin port
+
+The admin panel has its own port. Compose publishes it on the host:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `MILABOARD_ADMIN_BIND_ADDRESS` | `127.0.0.1` | Host address for the admin port. |
+| `MILABOARD_ADMIN_HTTP_PORT` | `6453` | Host port. |
+
+Keep this port on `127.0.0.1` and use an SSH tunnel, or see
+[admin-panel.md](admin-panel.md). Never route it through the public proxy.
+
 ### Other settings
 
 Compose passes these settings from `.env` to the app. All are optional.
@@ -64,29 +79,13 @@ Check it with `docker compose ps`.
 ## Network rules
 
 Compose puts the app on a bridge network named `milaboard0`. Docker publishes
-the port through the forward path, so host input rules do not cover it.
-`deploy/milaboard-egress.nft` adds two restrictions:
+the port through the forward path, so host input rules alone may not cover it.
+For a hardened deployment, restrict container traffic at the host firewall so
+that:
 
-- The container cannot start new outbound connections. This includes DNS. It
- keeps the link-preview feature away from local network services. Features
- that need outbound access, such as email and Google or Apple sign-in, do not
- work until you add a reviewed exception.
-- Only the reverse proxy and the host can start connections to the container.
-
-Edit the addresses in `deploy/milaboard-egress.nft` and
-`deploy/milaboard-input.nft` to match your proxy and host. The input file also
-keeps SSH open for one address, so check it before you load it. Then install
-the rules:
-
-```sh
-sudo mkdir -p /etc/milaboard
-sudo cp deploy/milaboard-egress.nft deploy/milaboard-input.nft /etc/milaboard/
-sudo cp deploy/milaboard-egress.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now milaboard-egress
-```
-
-If you change `MILABOARD_HTTP_PORT`, change the port in `milaboard-input.nft` too.
+- Only the reverse proxy and the host can reach the published app port.
+- Outbound container connections are restricted to required services (such as
+ SMTP, OAuth providers, or S3 backup storage) if you do not need general egress.
 
 ## Maintenance lock
 
@@ -119,9 +118,98 @@ elsewhere. The script refuses a path inside `./data`.
 The archives hold user data and uploads. Copy them to separate, protected
 storage outside `./data`.
 
-## Restore
+## Backups
 
-Restore replaces the database and the uploads:
+The app makes its own backups. Set them up in the [admin panel](admin-panel.md),
+on the Backups tab: turn them on, choose how often, and choose where. No
+timer or script is needed. The app is not stopped, so users notice nothing.
+
+Compose mounts `./backups` into the container as `/backups`. The folder must be
+writable by UID 1000:
+
+```sh
+mkdir -p backups
+sudo chown 1000:1000 backups
+```
+
+Without this, the Backups tab shows the exact command. On a production server
+the schedule starts turned on: every day at 04:00 UTC, keeping the newest 14
+copies. The first backup runs a minute after the app starts.
+
+Each backup is a consistent copy of the database, the uploaded files and the
+panel settings. The app checks the copy (integrity, foreign keys, and that each
+upload file exists with the right size) and tests that the archive can be read.
+It then removes old copies. A copy is a `.tar.gz` file with the name
+`milaboard-DATE-ID.tar.gz`, the same format as `scripts/container-backup.sh`.
+Restore uses that script, so the two ways to back up are interchangeable.
+
+The copies are on the same disk as the data. A disk failure destroys both. Turn
+on cloud upload to keep a copy somewhere else.
+
+### Cloud upload
+
+The app can also upload each backup to any S3-compatible service: Amazon S3,
+Backblaze B2, Cloudflare R2, Wasabi or MinIO. Enter the endpoint, bucket, access
+key ID and secret key in the panel, and press "Test connection". The test writes
+a small file and removes it. The secret key is stored in `admin.sqlite`. It is
+never shown again and never put into backups. Use a key that may only write to
+that bucket.
+
+The app removes old uploads too, and keeps the newest copies that you set. The
+upload is not encrypted by the app. Turn on encryption at the storage service,
+or choose a service you trust with your users' data.
+
+Cloud upload needs DNS and HTTPS to the storage service. If you restrict
+container egress at the host firewall, allow outbound access to the storage
+endpoint. A failed upload keeps the local copy and is shown in the panel.
+
+### Check a backup
+
+Test a copy by starting the app on it:
+
+```sh
+scripts/container-verify-backup.sh [ARCHIVE]
+```
+
+Without an argument, the script checks the newest archive. It extracts the
+archive to a scratch folder and runs the same checks as a restore: archive
+paths, SQLite integrity, foreign keys and upload hashes. It then starts the app
+on that copy in an isolated container, with no network and a read-only root,
+and waits for a healthy answer. It does not touch `./data` or the running app.
+It removes the scratch folder and the container afterward.
+
+## Restore from the admin panel
+
+The Backups tab has a "Restore" button for each saved copy. It asks you to type
+`RESTORE`, and then it:
+
+1. Stops normal requests, so nothing changes after the safety backup.
+2. Makes a safety backup of the current state. If this fails, nothing changes.
+3. Checks the chosen copy the same way a restore does: safe paths, SQLite
+ integrity, foreign keys, the schema version, and the size and SHA-256 of every
+ upload file. If any check fails, nothing changes.
+4. Extracts the copy to a staging folder and restarts the app.
+5. At the start, before the database opens, swaps the data in. If the swap
+ fails, it puts the old data back and the app starts with it. The panel shows
+ the result.
+
+Everyone is signed out. The app is unavailable for about 10 seconds. The panel
+keeps its own settings, codes, admin rights, backup settings and audit log, so
+the restore does not change them. A copy must have the same database schema as
+the running app. A copy from another schema needs the matching app version first
+(see [upgrading.md](upgrading.md)).
+
+The button needs a server that restarts by itself. The Compose file sets
+`MILABOARD_SUPERVISED` and a restart policy for this. Without them the panel
+shows the command for the script instead. To restore a copy that is not in the
+list, copy the file into `./backups` with its original name. To restore all
+panel data too, for example on a new server, use the script below.
+
+## Restore with the script
+
+The script restores everything in an archive, including the panel data. Use it
+on a new server, or when the app does not start. It replaces the database and
+the uploads:
 
 ```sh
 sudo scripts/container-restore.sh backups/milaboard-YYYYMMDDTHHMMSSZ-XXXXXX.tar.gz

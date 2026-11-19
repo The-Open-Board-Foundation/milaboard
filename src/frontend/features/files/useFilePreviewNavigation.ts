@@ -5,6 +5,7 @@ import { getBoardPathForId, getFileItemIdFromPath, getFilePreviewPath, getShared
 import { attachmentBasePath } from './attachmentTransport';
 import { getAdjacentImage, getOrderedBoardImages } from './imageNavigation';
 import { pushWorkspaceHistoryEntry, replaceWorkspaceHistoryEntry } from '../../lib/workspaceHistory';
+import { elementPath } from '../../../shared/api/routes';
 
 const actorIdentity = (auth: any) => auth?.homeBoardId || auth?.email || auth?.username || null;
 
@@ -120,7 +121,7 @@ export function useFilePreviewNavigation({
           throw new Error(operationCoordinator.error || 'Save pending board changes before opening this file.');
         }
       }
-      return api.get(`/api/elements/${encodeURIComponent(requestedItemId)}`, { signal: controller.signal });
+      return api.get(elementPath(requestedItemId), { signal: controller.signal });
     };
     resolve()
       .then((location) => {

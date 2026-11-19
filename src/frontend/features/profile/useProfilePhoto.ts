@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { accountProfilePhotoPath } from '../../../shared/api/routes';
 
-const endpoint = '/api/account/profile-photo';
+const endpoint = accountProfilePhotoPath;
 const maxBytes = 2 * 1024 * 1024;
 const allowedTypes = new Set<any>(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const initialState = (userId: any) => ({ userId, metadata: null as any, loading: Boolean(userId), busy: false, error: '' });

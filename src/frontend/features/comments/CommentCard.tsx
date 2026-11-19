@@ -17,17 +17,18 @@ import { sameCommentReplyContent } from '../boards/recoveryCommentDraft';
 import OwnerPreviewReplyControl from '../public-sharing/OwnerPreviewReplyControl';
 import OwnerPreviewEditControl from '../public-sharing/OwnerPreviewEditControl';
 import { ownerPreviewCommentTargetKey } from '../public-sharing/ownerPreviewCommentTarget';
+import { ICON_SIZE } from '../../lib/uiScale';
 const EMPTY_ACTIONS = Object.freeze({});
 const EMPTY_MESSAGES = Object.freeze([]);
 
 export function AttachedCommentPinVisual({ count, accent }: any) {
-  const fill = accent || '#2F63F7';
-  const stroke = accent || '#ffffff';
+  const fill = accent || 'var(--mila-accent)';
+  const stroke = accent || 'var(--mila-white)';
   const countColor = accent ? (getNoteForegroundColor(accent) || '#ffffff') : '#ffffff';
   return (
     <span className="relative block h-full w-full" aria-hidden="true">
       <svg viewBox="0 0 30 35" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"
-        style={{ filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25))' }}>
+        style={{ filter: 'drop-shadow(0 1px 2px color-mix(in srgb, var(--mila-black) 25%, transparent))' }}>
         <path d="M15 2.5C8.2 2.5 3.5 7.7 3.5 14.1c0 6.8 7.1 15.1 11.5 18.4 4.4-3.3 11.5-11.6 11.5-18.4C26.5 7.7 21.8 2.5 15 2.5Z"
           fill={fill} stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
       </svg>
@@ -1202,7 +1203,7 @@ export default function CommentCard({ item, ctx }: any) {
       ))}
       {canWrite && !pending && messages.length > 0 && (!composerVisible || session?.kind === 'edit') && (
         <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="inline-flex w-fit items-center gap-1 rounded px-2 py-1 text-xs hover:bg-black/5 disabled:opacity-60" disabled={savedReplyDraft === 'accepted'} onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()}>
-          <Reply size={13} aria-hidden="true" />{session ? 'Continue draft' : savedReplyDraft === 'accepted' ? 'Sent reply pending cleanup' : savedReplyDraft === 'invalid' ? 'Saved reply needs attention' : savedReplyDraft === 'conflict' ? 'Recover tab reply copy' : savedReplyDraft === 'unavailable' ? 'Reply storage unavailable' : savedReplyDraft === 'changed' ? 'Review saved reply' : savedReplyDraft === 'empty' ? 'Continue empty draft' : savedReplyDraft === 'volatile' ? 'Continue tab draft' : savedReplyDraft ? 'Continue saved draft' : 'Reply'}
+          <Reply size={ICON_SIZE.sm} aria-hidden="true" />{session ? 'Continue draft' : savedReplyDraft === 'accepted' ? 'Sent reply pending cleanup' : savedReplyDraft === 'invalid' ? 'Saved reply needs attention' : savedReplyDraft === 'conflict' ? 'Recover tab reply copy' : savedReplyDraft === 'unavailable' ? 'Reply storage unavailable' : savedReplyDraft === 'changed' ? 'Review saved reply' : savedReplyDraft === 'empty' ? 'Continue empty draft' : savedReplyDraft === 'volatile' ? 'Continue tab draft' : savedReplyDraft ? 'Continue saved draft' : 'Reply'}
         </button>
       )}
       {canWrite && savedReplyDraft === 'conflict' && (
@@ -1256,7 +1257,7 @@ export default function CommentCard({ item, ctx }: any) {
       {collapsed ? (
         <button ref={triggerRef} type="button" aria-label={`Open ${messages.length} comment${messages.length === 1 ? '' : 's'}`} aria-haspopup="dialog" aria-expanded={isPopupOpen}
           data-comment-pin-trigger aria-pressed={attachedMode ? Boolean(ctx.attachedThreadSelected) : undefined}
-          className={`${attachedMode ? 'absolute inline-flex items-center justify-center' : 'flex h-full w-full items-center justify-center'} rounded-sm focus-visible:outline focus-visible:outline-2 ${attachedMode && ctx.attachedThreadSelected ? 'outline outline-2 outline-blue-500' : ''}`}
+          className={`${attachedMode ? 'absolute inline-flex items-center justify-center' : 'flex h-full w-full items-center justify-center'} rounded-sm focus-visible:outline focus-visible:outline-2 ${attachedMode && ctx.attachedThreadSelected ? 'outline outline-2 outline-accent' : ''}`}
           style={attachedVisualStyle}
           onPointerDown={handlePinPointerDown}
           onClick={event => {
@@ -1273,8 +1274,8 @@ export default function CommentCard({ item, ctx }: any) {
             <AttachedCommentPinVisual count={messages.length} accent={accent} />
           ) : (
             <span className="relative inline-flex items-center justify-center">
-              <Pin size={18} aria-hidden="true" />
-              {messages.length > 0 && <span className="absolute -right-2 -top-2 min-w-4 rounded-full px-1 text-[9px]" style={{ background: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)' }}>{messages.length}</span>}
+              <Pin size={ICON_SIZE.lg} aria-hidden="true" />
+              {messages.length > 0 && <span className="absolute -right-2 -top-2 min-w-4 rounded-full px-1 text-ui-2xs" style={{ background: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)' }}>{messages.length}</span>}
             </span>
           )}
         </button>
@@ -1295,7 +1296,7 @@ export default function CommentCard({ item, ctx }: any) {
       )}
       {isPopupOpen && collapsed && createPortal(
         <section ref={popupRef} hidden={ctx.attachedCommentsHidden === true} role="dialog" aria-label="Comments" data-comment-thread-popup-id={item.id} data-note-toolbar tabIndex={-1}
-          className="fixed z-[120] max-h-[min(80vh,520px)] overflow-y-auto rounded-md border p-3 shadow-xl focus-visible:outline focus-visible:outline-2"
+          className="fixed z-menu max-h-[min(80vh,520px)] overflow-y-auto rounded-md border p-3 shadow-xl focus-visible:outline focus-visible:outline-2"
           style={{ ...popupStyle, width: popupStyle.width || dimensions.width, background: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
           onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
           onKeyDown={event => {
@@ -1315,7 +1316,7 @@ export default function CommentCard({ item, ctx }: any) {
           }}>
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-sm font-medium">Comments</h2>
-            <button type="button" aria-label="Close comments" className="rounded p-1 hover:bg-black/5" onClick={() => { void closePopup(); }}><X size={15} /></button>
+            <button type="button" aria-label="Close comments" className="rounded p-1 hover:bg-black/5" onClick={() => { void closePopup(); }}><X size={ICON_SIZE.md} /></button>
           </div>
           {renderThread()}
           {canOwnerPreviewReply && <OwnerPreviewReplyControl key={`${ctx.ownerPreviewReply.actorId}:${ctx.ownerPreviewReply.rootId}:${ctx.ownerPreviewReply.boardId}:${previewCommentTargetKey}:${item.id}`}

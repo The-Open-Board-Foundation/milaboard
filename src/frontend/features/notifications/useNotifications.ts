@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
+import { notificationsPath, notificationsReadPath, notificationsRevalidatePath } from '../../../shared/api/routes';
 
 const MAX_REVALIDATED_ITEMS = 1000;
 const emptySnapshot = (actorKey: any, status = 'idle') => ({
@@ -50,7 +51,7 @@ export function useNotifications(actorKey: any) {
       return { ...base, items: [], status: 'loading', error: '', newCount: 0, newActivityKeys: [], latestAvailable: false, notice };
     });
     try {
-      const response = await api.get('/api/notifications?limit=100', { signal: controller.signal, cache: 'no-store' });
+      const response = await api.get(`${notificationsPath}?limit=100`, { signal: controller.signal, cache: 'no-store' });
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return;
       const items = Array.isArray(response?.items) ? response.items : [];
       setSnapshot(previous => {
@@ -98,7 +99,7 @@ export function useNotifications(actorKey: any) {
       : previous);
     try {
       const items = current.items.map((item: any) => ({ id: item.id, type: item.type || 'board-change' }));
-      const response = await api.post('/api/notifications/revalidate', { items }, { signal: controller.signal });
+      const response = await api.post(notificationsRevalidatePath, { items }, { signal: controller.signal });
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return false;
       const notificationKey = (item: any) => `${item.type || 'board-change'}:${item.id}`;
       const byId = new Map<any, any>((Array.isArray(response?.items) ? response.items : [])
@@ -162,8 +163,8 @@ export function useNotifications(actorKey: any) {
       : previous);
     try {
       const pagePath = current.paginationMode === 'offset'
-        ? `/api/notifications?offset=${encodeURIComponent(current.nextOffset)}`
-        : `/api/notifications?cursor=${encodeURIComponent(current.nextCursor)}`;
+        ? `${notificationsPath}?offset=${encodeURIComponent(current.nextOffset)}`
+        : `${notificationsPath}?cursor=${encodeURIComponent(current.nextCursor)}`;
       const response = await api.get(pagePath, { signal: controller.signal, cache: 'no-store' });
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return;
       setSnapshot(previous => {
@@ -210,7 +211,7 @@ export function useNotifications(actorKey: any) {
     try {
       const readItem: any = { id: item.id, version: item.version };
       if (item.type === 'task-reminder' || item.type === 'task-assignment' || item.type === 'mention') readItem.type = item.type;
-      await api.post('/api/notifications/read', { items: [readItem] });
+      await api.post(notificationsReadPath, { items: [readItem] });
       if (actorRef.current !== actorKey) return false;
       return await revalidate();
     } catch {

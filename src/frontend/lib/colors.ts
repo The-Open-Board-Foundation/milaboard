@@ -19,3 +19,8 @@ export const getAdaptiveColor = (color: any, theme: any) => {
   if (color === DEFAULT_INK_COLOR || !color) return theme === 'dark' ? DEFAULT_INK_COLOR_DARK : DEFAULT_INK_COLOR;
   return color;
 };
+
+// Hex values for places that need a literal color (canvas math, color inputs). Keep in sync with the base colors in styles.css.
+export const DEFAULT_BOARD_BACKGROUND = { light: '#e8e8e8', dark: '#292929' };
+export const DEFAULT_COLOR_SWATCH_HEX = '#6592c5';
+export const FALLBACK_PICKER_HEX = '#000000';

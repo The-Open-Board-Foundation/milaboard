@@ -7,6 +7,7 @@ import { getBoardReferenceId } from '../../lib/boardReferences';
 import { resolveDropSpec, toolRegistry, isSupportedUnsortedToolbarDrop } from '../../tools/registry';
 import { isValidColorSwatchData } from '../../../shared/domain/colorSwatch';
 import { selectBoardAutoColor } from '../../../shared/domain/boardAutoColor';
+import { sharedBoardPath } from '../../../shared/api/routes';
 
 const cloneItems = (items: any) => structuredClone(items || []);
 
@@ -68,7 +69,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
       const entry = permissionCacheRef.current.get(cacheKey);
       if (entry) return entry;
     }
-    const request = api.get(`/api/shared-boards/${encodeURIComponent(boardId)}?intent=drop`, { cache: 'no-store' });
+    const request = api.get(`${sharedBoardPath(boardId)}?intent=drop`, { cache: 'no-store' });
     if (cached) {
       permissionCacheRef.current.set(cacheKey, request);
       request.catch(() => {
