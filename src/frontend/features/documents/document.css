@@ -12,9 +12,8 @@
 }
 
 .mila-document-card-selected {
-  outline: 2px solid white;
-  outline-offset: 1px;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--mila-black) 22%, transparent);
+  outline: 2px solid var(--mila-selection-ring);
+  outline-offset: 0;
 }
 
 .mila-document-card-column {

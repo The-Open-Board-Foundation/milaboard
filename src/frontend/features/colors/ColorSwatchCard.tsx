@@ -249,7 +249,7 @@ export default function ColorSwatchCard({ item, ctx }: any) {
         </div>
       )}
       {ctx.isSelected && (
-        <span aria-hidden="true" className="color-swatch-card__selection-border" style={{ position: 'absolute', inset: 0, border: '2px solid var(--mila-outline-strong)', pointerEvents: 'none', boxSizing: 'border-box' }} />
+        <span aria-hidden="true" className="color-swatch-card__selection-border" style={{ position: 'absolute', inset: 0, border: '2px solid var(--mila-selection-ring)', pointerEvents: 'none', boxSizing: 'border-box' }} />
       )}
       <AttachedComments item={item} ctx={ctx} />
       {!readOnly && !ctx.isColumnCard && !ctx.isUnsorted && ctx.onResizeStart && (

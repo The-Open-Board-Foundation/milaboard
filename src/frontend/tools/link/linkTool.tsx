@@ -463,6 +463,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     ref: linkContainerRef,
     tabIndex: canEdit ? -1 : undefined,
     'data-link-caption-container': '',
+    'data-link-selected': isSelected ? 'true' : undefined,
     onKeyDown: handleLinkContainerKeyDown,
     onClick: handleLinkContainerClick
   };

@@ -52,7 +52,7 @@ export function FileCard({ item, ctx, attachment }: any) {
       if (canUpload && files?.length) uploadPlaceholder(item.id, files);
     };
     return (
-      <div data-image-replacement-target={item.id} className={`relative flex items-center justify-center border shadow-sm ${isSelected ? 'outline outline-2 outline-white' : ''}`}
+      <div data-image-replacement-target={item.id} className={`relative flex items-center justify-center border shadow-sm ${isSelected ? 'outline outline-2 outline-selection' : ''}`}
         style={{ width: dimensions.width, height: dimensions.height, backgroundColor: 'var(--mila-file-placeholder-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-file-placeholder-icon)' }}
         {...placeholderDrop.handlers}>
         {placeholderDrop.ready && <span aria-hidden="true" className="mila-file-drop-outline" />}
@@ -76,7 +76,7 @@ export function FileCard({ item, ctx, attachment }: any) {
 
   return (
     <>
-      <div className={`group/file relative flex min-h-[96px] flex-col justify-center border px-4 py-3 shadow-sm ${isSelected ? 'outline outline-2 outline-white' : ''}`}
+      <div className={`group/file relative flex min-h-[96px] flex-col justify-center border px-4 py-3 shadow-sm ${isSelected ? 'outline outline-2 outline-selection' : ''}`}
         style={{ width: dimensions.width, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
         onDoubleClick={openPreview}
         onContextMenu={event => {

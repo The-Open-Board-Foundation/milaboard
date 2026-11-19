@@ -95,6 +95,7 @@ export default {
         surface: 'var(--mila-surface)',
         raised: 'var(--mila-surface-raised)',
         'tab-active': 'var(--mila-settings-tab-active)',
+        'selection': 'var(--mila-selection-ring)',
         'share-icon': 'var(--mila-share-icon-bg)',
         'share-icon-glyph': 'var(--mila-share-icon-glyph)',
         chip: 'var(--mila-chip)',

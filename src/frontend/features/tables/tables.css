@@ -37,9 +37,8 @@
 }
 
 .table-card-selected {
-  outline: 2px solid var(--mila-white);
-  outline-offset: 2px;
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--mila-c-950) 22%, transparent);
+  outline: 2px solid var(--mila-selection-ring);
+  outline-offset: 0;
 }
 
 .table-grid {

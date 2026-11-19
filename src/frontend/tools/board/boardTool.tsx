@@ -59,7 +59,7 @@ export class BoardNodeTool extends BoardTool {
           : { width: dimensions.width, padding: '9px 10px 10px' }}
       >
         <div
-          className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-board transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'shadow-[0_0_0_2px_var(--mila-white),0_3px_10px_color-mix(in_srgb,var(--mila-black)_22%,transparent)]' : 'shadow-sm'}`}
+          className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-board transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'shadow-[0_0_0_2px_var(--mila-selection-ring)]' : 'shadow-sm'}`}
           style={{
             width: isColumnCard ? 60 : 72,
             height: isColumnCard ? 60 : 72,

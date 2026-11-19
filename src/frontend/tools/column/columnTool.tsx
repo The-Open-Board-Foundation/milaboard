@@ -280,7 +280,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
       data-column-render-id={item.id}
       data-column-selected={isSelected ? 'true' : undefined}
       data-column-collapsed={isCollapsed ? 'true' : undefined}
-      className={`relative flex flex-col transition-all ${isSelected ? 'outline outline-2 outline-white shadow-lg' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
+      className={`relative flex flex-col transition-all ${isSelected ? 'outline outline-2 outline-selection' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
       style={{ width: dimensions.width, backgroundColor: 'var(--mila-column-bg)', boxShadow: `0 1px 2px var(--mila-column-shadow)` }}
     >
       {ctx.columnDisplay?.setCollapsed && (
