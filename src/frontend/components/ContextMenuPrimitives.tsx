@@ -7,7 +7,7 @@ export const ContextMenuRow = ({ children, className = '', ...props }: any) => (
     type="button"
     role="menuitem"
     tabIndex={-1}
-    className={`mila-context-menu-row flex w-full items-center gap-2 text-left transition-colors ${className}`}
+    className={`mila-context-menu-row flex w-full items-center gap-2 text-left ${className}`}
     {...props}
   >
     {children}

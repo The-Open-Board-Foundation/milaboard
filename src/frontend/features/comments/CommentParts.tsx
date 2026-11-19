@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Plus, Send } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { validateCommentMessageContent } from '../../../shared/domain/commentContent';
 import { getNoteText } from '../../../shared/domain/noteContent';
 import { formatRelativeTime } from '../../lib/time';
@@ -27,7 +27,7 @@ function relativeTime(value: any) {
 
 export function CommentAvatar({ name }: any) {
   return (
-    <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-ui-2xs font-semibold" style={{ background: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }}>
+    <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ui-2xs font-semibold" style={{ background: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }}>
       {getInitials(name)}
     </span>
   );
@@ -157,11 +157,11 @@ export function CommentMessage({
     });
   };
   return (
-    <article data-comment-thread-id={threadId} data-comment-message-id={message.id} className="flex min-w-0 items-start gap-2">
+    <article data-comment-thread-id={threadId} data-comment-message-id={message.id} className="group/comment relative flex min-w-0 items-start pb-2 pl-6 pt-4">
       <CommentAvatar name={message.authorName} />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 px-4">
         <header className="mb-1 flex min-w-0 items-baseline gap-1 text-ui-2xs leading-4" style={{ color: 'var(--mila-sidebar-label)' }}>
-          <span className="min-w-0 truncate font-medium" style={{ color: 'var(--mila-card-text)' }}>{message.authorName || 'Member'}</span>
+          <span className="min-w-0 truncate font-medium text-comment-text">{message.authorName || 'Member'}</span>
           {created && <time className="shrink-0" dateTime={message.createdAt}>{created}</time>}
           {canWrite && isOwn && (editing ? (
             <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSave} disabled={pending || Boolean(validationError)}>Save</button>
@@ -187,10 +187,10 @@ export function CommentMessage({
           </div>
         ) : (
           <div onPointerDown={event => { if (event.target instanceof Element && event.target.closest('a')) event.stopPropagation(); }}>
-            <NoteContentView data={{ content: message.content }} className="comment-message-content break-words text-ui-2xs leading-4" />
+            <NoteContentView data={{ content: message.content }} className="comment-message-content break-words text-ui-sm leading-5" />
           </div>
         )}
-        {(reactions.length > 0 || canReact) && <div className="mt-1 flex flex-wrap items-center gap-1" data-note-toolbar>
+        {(reactions.length > 0 || canReact) && <div className={`flex flex-wrap items-center gap-1 ${reactions.length ? 'mt-1' : 'absolute right-2 top-2 opacity-0 group-hover/comment:opacity-100 focus-within:opacity-100'}`} data-note-toolbar>
           {reactions.map((reaction: any) => <ReactionPillTooltip key={reaction.emoji} userIds={reaction.userIds} count={reaction.count} actorId={actorId}>
             <button type="button"
             className="inline-flex min-h-5 items-center gap-1 rounded-full border px-1.5 text-ui-2xs disabled:opacity-60"
@@ -236,7 +236,8 @@ export function CommentComposer({ session, authorName, pending, error, onChange,
     <div className="comment-composer flex min-w-0 items-start gap-2" data-note-toolbar onPointerDown={event => event.stopPropagation()}>
       <CommentAvatar name={authorName} />
       <div className="min-w-0 flex-1">
-        <CommentEditor
+        <div className="relative flex flex-col rounded-ui-sm bg-comment-input py-1 pl-2.5 pr-12.5 leading-5">
+          <CommentEditor
           content={session.content}
           pending={pending}
           presentationKey={presentationKey}
@@ -249,13 +250,10 @@ export function CommentComposer({ session, authorName, pending, error, onChange,
           emptyBackspaceBehavior={emptyBackspaceBehavior}
           autoFocus={autoFocus}
           onSubmit={onSubmit}
-        />
-        {visibleError && <p role="alert" className="mt-1 text-xs text-danger-text">{visibleError}</p>}
-        <div className="mt-2 flex items-center justify-end">
-          <button type="button" className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs disabled:opacity-50" style={{ background: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }} onPointerDown={keepEditorFocus} onClick={onSubmit} disabled={pending || Boolean(validationError)}>
-            <Send size={ICON_SIZE.sm} aria-hidden="true" />{submitLabel}
-          </button>
+          />
+          <button type="button" className="absolute right-2 top-1 text-ui-sm text-comment-text disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSubmit} disabled={pending || Boolean(validationError)}>{submitLabel}</button>
         </div>
+        {visibleError && <p role="alert" className="mt-1 text-xs text-danger-text">{visibleError}</p>}
       </div>
     </div>
   );

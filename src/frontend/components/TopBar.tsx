@@ -130,7 +130,7 @@ export default function TopBar({
             ref={quickNotesTriggerRef}
             type="button"
             onClick={onToggleQuickNotes}
-            className={`relative flex h-[44px] w-[51px] items-center justify-center rounded ${isQuickNotesOpen ? 'bg-white/10' : 'opacity-70 hover:bg-white/10 hover:opacity-100'}`}
+            className={`relative flex h-[44px] w-[51px] items-center justify-center rounded ${isQuickNotesOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
             title="Quick Notes"
             aria-label={`Quick Notes, ${quickNotesCount} saved`}
             aria-haspopup="dialog"
@@ -142,20 +142,20 @@ export default function TopBar({
           <button
             type="button"
             onClick={onOpenKeyboardShortcuts}
-            className="flex h-[44px] w-[40px] items-center justify-center rounded opacity-75 hover:bg-white/10 hover:opacity-100"
+            className="flex h-[44px] w-[40px] items-center justify-center rounded hover:bg-white/10"
             title="Keyboard shortcuts (/)"
             aria-label="Keyboard shortcuts"
           >
             <CircleHelp size={24} strokeWidth={1.8} />
           </button>
-          <button ref={searchTriggerRef} onClick={onOpenSearch} className="flex h-[44px] w-[40px] items-center justify-center rounded opacity-70 hover:bg-white/10 hover:opacity-100" title="Search all boards (Ctrl/Cmd+F)" aria-label="Search all boards">
+          <button ref={searchTriggerRef} onClick={onOpenSearch} className="flex h-[44px] w-[40px] items-center justify-center rounded hover:bg-white/10" title="Search all boards (Ctrl/Cmd+F)" aria-label="Search all boards">
             <Search size={ICON_SIZE.lg} />
           </button>
           <button
             ref={notificationTriggerRef}
             type="button"
             onClick={onToggleNotifications}
-            className={`relative flex h-[44px] w-[40px] items-center justify-center rounded ${isNotificationsOpen ? 'bg-white/10' : 'opacity-70 hover:bg-white/10 hover:opacity-100'}`}
+            className={`relative flex h-[44px] w-[40px] items-center justify-center rounded ${isNotificationsOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
             title="Notifications"
             aria-label={notificationUnreadCount > 0 ? `Notifications, ${notificationUnreadCount} unread` : 'Notifications'}
             aria-haspopup="dialog"
@@ -172,7 +172,7 @@ export default function TopBar({
             ref={accountTriggerRef}
             type="button"
             onClick={onToggleAccountMenu}
-            className={`flex h-[44px] w-[32px] items-center justify-center rounded hover:bg-white/10 transition-all duration-normal active:scale-95 ${isAccountMenuOpen ? 'text-white bg-white/10' : 'text-n-500 hover:text-white'}`}
+            className={`flex h-[44px] w-[32px] items-center justify-center rounded hover:bg-white/10 transition-all duration-normal active:scale-95 ${isAccountMenuOpen ? 'bg-white/10' : ''}`}
             title="Account menu"
             aria-label="Account menu"
             aria-haspopup="dialog"

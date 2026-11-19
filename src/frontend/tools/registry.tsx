@@ -1,8 +1,9 @@
 import {
-  ArrowUpRight, Brush, FileText, FileUp, Grid2X2, Heading1,
-  Image as ImageIcon, Link2, ListChecks, MapPinned, Menu, MessageSquare,
-  MoreHorizontal, Music, Palette, PanelTop, Pencil, Table2, Video
+  ArrowUpRight, Brush, FileText, FileUp, Heading1,
+  Link2, MapPinned,
+  MoreHorizontal, Music, Palette, Pencil, Table2, Video
 } from 'lucide-react';
+import { BoardToolbarIcon, ColumnToolbarIcon, CommentToolbarIcon, NoteToolbarIcon, TodoToolbarIcon } from './toolbarIcons';
 import { ArrowTool } from './arrow/arrowTool';
 import { BoardNodeTool, ShortcutTool } from './board/boardTool';
 import { ColumnTool } from './column/columnTool';
@@ -79,17 +80,16 @@ export const isSupportedUnsortedToolbarDrop = (type: any) => unsortedToolbarDrop
 // Sidebar toolbar layout. `action` entries trigger app behavior instead of
 // creating an item ('more' opens the overflow panel, 'draw' starts drawing).
 export const sidebarToolbarItems = [
-  { type: 'note', label: 'Note', icon: Menu, draggable: true },
+  { type: 'note', label: 'Note', icon: NoteToolbarIcon, draggable: true },
   { type: 'link', label: 'Link', icon: Link2, draggable: true },
-  { type: 'todo', label: 'To-do', icon: ListChecks, draggable: true },
+  { type: 'todo', label: 'To-do', icon: TodoToolbarIcon, draggable: true },
   { type: 'arrow', label: 'Line', icon: ArrowUpRight, draggable: true, bareIcon: true },
-  { type: 'board', label: 'Board', icon: Grid2X2, draggable: true, accent: 'bg-tool-blue text-white' },
-  { type: 'column', label: 'Column', icon: PanelTop, draggable: true },
-  { type: 'comment', label: 'Comment', icon: MessageSquare, draggable: true, available: true, accent: 'text-tool-blue-soft' },
+  { type: 'board', label: 'Board', icon: BoardToolbarIcon, draggable: true, accent: 'bg-tool-blue text-white' },
+  { type: 'column', label: 'Column', icon: ColumnToolbarIcon, draggable: true },
+  { type: 'comment', label: 'Comment', icon: CommentToolbarIcon, draggable: true, available: true, accent: 'bg-tool-comment text-white' },
   { type: 'table', label: 'Table', icon: Table2, draggable: true, available: true },
   { type: 'more', label: '', icon: MoreHorizontal, draggable: false, accent: 'bg-n-600 text-white', action: 'more' },
   { type: 'divider' },
-  { type: 'image', label: 'Add image', icon: ImageIcon, draggable: false, available: false, settingsGroup: 'actions' },
   { type: 'upload', label: 'Upload', icon: FileUp, draggable: false, action: 'upload', available: true, settingsGroup: 'actions' },
   { type: 'draw', label: 'Draw', icon: Pencil, draggable: false, action: 'draw', settingsGroup: 'actions' }
 ];
@@ -134,7 +134,6 @@ const responsiveToolbarDefinitions = [
   { id: 'heading', source: moreById.heading, height: 'short', priority: 10000 },
   { id: 'more', source: mainByType.more, height: 'more', priority: 0 },
   { id: 'divider', source: mainByType.divider, height: 'divider', priority: 0 },
-  { id: 'image', source: mainByType.image, height: 'square', priority: 2, behavior: 'hide', action: true },
   { id: 'upload', source: mainByType.upload, height: 'square', priority: 2, behavior: 'hide', action: true },
   { id: 'draw', source: mainByType.draw, height: 'square', priority: 2, behavior: 'hide', action: true }
 ];

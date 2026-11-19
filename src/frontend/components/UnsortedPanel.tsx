@@ -543,16 +543,7 @@ export default function UnsortedPanel({
     return (
       <button
         id="unsorted-dropzone"
-        className={`absolute right-4 top-4 z-bar flex items-center gap-1.5 px-3 py-1.5 font-semibold shadow-sm transition-all ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
-        style={{
-          borderRadius: uiPx(3),
-          fontSize: uiPx(12),
-          backgroundColor: 'var(--mila-board-unsorted-bg)',
-          borderColor: 'var(--mila-board-unsorted-border)',
-          borderWidth: 1,
-          borderStyle: 'solid',
-          color: 'var(--mila-board-unsorted-text)'
-        }}
+        className={`absolute right-5 top-5 z-bar rounded-ui-sm bg-unsorted-button pb-1.75 pl-2 pr-2.75 pt-1.25 text-ui-sm leading-[1.25] text-unsorted-button-text ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
         onClick={onOpen}
         onDragEnter={handleDragOver}
         onDragOver={handleDragOver}
@@ -560,8 +551,7 @@ export default function UnsortedPanel({
         onDrop={handleDrop}
         title="Unsorted — items not placed on this board"
       >
-        <span className="font-bold" style={{ color: 'var(--mila-text-primary)' }}>{count}</span>
-        <span>Unsorted</span>
+        <span className="font-bold">{count}</span>{'\u00a0'}Unsorted
       </button>
     );
   }

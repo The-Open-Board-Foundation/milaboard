@@ -27,6 +27,7 @@ import SelectionContextMenu from './SelectionContextMenu';
 import { usePopupPosition } from '../hooks/usePopupPosition';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKeyboard';
 import { ICON_SIZE } from '../lib/uiScale';
+import { FALLBACK_PICKER_HEX } from '../lib/colors';
 
 const BOARD_BG_SWATCHES = ['#292929', '#f4f4f0', '#313f4a', '#353535', '#4f4f4f'];
 
@@ -115,7 +116,9 @@ export default function BoardContextMenu({
   const isFileItemMenu = isItemMenu && contextItem?.type === 'file';
   const isColumnItemMenu = isItemMenu && contextItem?.type === 'column';
   const isMultiSelectionMenu = !readOnly && isItemMenu && !isNestedMenu && selectedItems.length > 1;
-  const boardColorInputValue = /^#[\da-f]{6}$/i.test(boardBackgroundColor || '') ? boardBackgroundColor : '#292929';
+  const defaultBoardColor = typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue('--mila-board-bg').trim();
+  const boardColorInputValue = /^#[\da-f]{6}$/i.test(boardBackgroundColor || '')
+    ? boardBackgroundColor : (/^#[\da-f]{6}$/i.test(defaultBoardColor) ? defaultBoardColor : FALLBACK_PICKER_HEX);
   useLayoutEffect(() => {
     focusFirstMenuControl(menuRef.current);
   }, []);
@@ -125,7 +128,7 @@ export default function BoardContextMenu({
   return (
     <>
       <div className="fixed inset-0 z-panel" onPointerDown={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
-      <ContextMenuSurface ref={menuRef} className="fixed z-float w-64" aria-label={isNestedMenu ? 'Card actions' : isItemMenu ? 'Item actions' : 'Board actions'} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
+      <ContextMenuSurface ref={menuRef} className="fixed z-float w-60" aria-label={isNestedMenu ? 'Card actions' : isItemMenu ? 'Item actions' : 'Board actions'} onKeyDown={handleMenuKeyDown} onPointerDown={(event) => event.stopPropagation()}>
         {readOnly && isBoardItemMenu ? (
           <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} />
         ) : isMultiSelectionMenu ? (
@@ -189,11 +192,12 @@ export default function BoardContextMenu({
             {canPaste && <ContextMenuRow onClick={onPaste}><span>Paste</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>V</Kbd></span></ContextMenuRow>}
             {canUndo && <ContextMenuRow onClick={onUndo}><span>Undo</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>Z</Kbd></span></ContextMenuRow>}
             {canRedo && <ContextMenuRow onClick={onRedo}><span>Redo</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>⇧</Kbd><Kbd>Z</Kbd></span></ContextMenuRow>}
+            {(canPaste || canUndo || canRedo) && <ContextMenuDivider margin={6} />}
             <ContextMenuRow onClick={onSelectAll}><span>Select All</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>A</Kbd></span></ContextMenuRow>
-            <ContextMenuDivider margin={4} />
+            <ContextMenuDivider margin={6} />
             {contextMenuCreatables.map((entry) => <ContextMenuRow key={entry.label} onClick={() => onCreateItem(entry.type)}>{entry.label}</ContextMenuRow>)}
-            <ContextMenuDivider />
-            <ContextMenuDisclosure id="board-background-options" label={<><span>Change Board Background...</span><ChevronRight size={ICON_SIZE.sm} /></>}>
+            <ContextMenuDivider margin={6} />
+            <ContextMenuDisclosure id="board-background-options" label={<><span>Change Board Background</span><ChevronRight size={ICON_SIZE.sm} /></>}>
               <div className="flex items-center gap-1.25 px-1 py-1">
                 {BOARD_BG_SWATCHES.map((color) => <button type="button" role="menuitem" tabIndex={-1} key={color} aria-label={`Set board background ${color}`} aria-pressed={boardBackgroundColor === color} className={`h-5 w-5 rounded-full border border-[var(--mila-ctx-border)] ${boardBackgroundColor === color ? 'ring-2 ring-accent ring-offset-1' : ''}`} style={{ backgroundColor: color }} onClick={() => onSetBoardBackground(color)} />)}
               </div>
@@ -205,7 +209,7 @@ export default function BoardContextMenu({
               <ContextMenuRow onClick={onToggleDotGrid}><span>Show Dot Grid</span>{gridStyle === 'dots' && <Check size={ICON_SIZE.md} className="ml-auto" />}</ContextMenuRow>
               {canResetBoardBackground && <><ContextMenuDivider /><ContextMenuRow onClick={onResetBoardBackground}>Revert to Default</ContextMenuRow></>}
             </ContextMenuDisclosure>
-            <ContextMenuDivider />
+            <ContextMenuDivider margin={6} />
             <ContextMenuRow onClick={() => onCreateItem(filePlaceholderMenuAction.type, filePlaceholderMenuAction.data, { selectOnCreate: filePlaceholderMenuAction.selectOnCreate })}>{filePlaceholderMenuAction.label}</ContextMenuRow>
           </div>
         )}

@@ -406,7 +406,6 @@ const TOOLBAR_TILE_STYLE: Record<string, any> = {
   comment: { iconBg: 'bg-tool-blue-deep', iconColor: 'text-tool-blue-soft' },
   audio: { iconBg: 'bg-tool-green', iconColor: 'text-white' },
   video: { iconBg: 'bg-tool-sky', iconColor: 'text-white' },
-  image: { iconBg: 'bg-divider' },
   upload: { iconBg: 'bg-divider' }
 };
 const TOOLBAR_MAIN_ITEMS = toolbarSettingsItems.filter((item) => item.settingsGroup !== 'actions').map((item) => ({ ...item, ...TOOLBAR_TILE_STYLE[item.id] }));
@@ -1233,9 +1232,9 @@ export default function SettingsModal({
 
   const renderAppearance = () => {
     const interfaceOptions = [
-      { id: 'small', label: 'Small (Recommended)', scale: 0.8 },
+      { id: 'small', label: 'Small', scale: 0.8 },
       { id: 'medium', label: 'Medium', scale: 0.9 },
-      { id: 'large', label: 'Large', scale: 1 }
+      { id: 'large', label: 'Large (Recommended)', scale: 1 }
     ];
     const systemTheme = themeMode === 'system';
     const selectedThemeMode = systemTheme
@@ -1581,7 +1580,7 @@ export default function SettingsModal({
           maxWidth: 'calc(100vw - 48px)',
           height: uiPx(740),
           maxHeight: 'calc(100vh - 48px)',
-          borderRadius: uiPx(6),
+          borderRadius: uiPx(8),
           boxShadow: '0 24px 70px color-mix(in srgb, var(--mila-black) 55%, transparent)'
         }}
       >
@@ -1605,10 +1604,10 @@ export default function SettingsModal({
                 }}
                 className={`flex w-full items-center text-left ${
                   (activeTab === item.id || (activeTab === 'delete' && item.id === 'account'))
-                    ? 'bg-raised text-heading'
+                    ? 'bg-tab-active text-heading'
                     : 'text-label hover:bg-hover-soft'
                 }`}
-                style={{ height: uiPx(42), borderRadius: uiPx(3), padding: `0 ${uiPx(16)}`, fontSize: uiPx(15) }}
+                style={{ height: uiPx(38), borderRadius: uiPx(4), padding: `0 ${uiPx(16)}`, fontSize: uiPx(14) }}
               >
                 {item.label}
               </button>

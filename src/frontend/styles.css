@@ -218,6 +218,8 @@
 
 /* Keep the Tailwind 3 defaults used by existing utility classes. */
 @theme {
+  /* Default CSS transitions are disabled at rest. Utilities that name a duration still animate. */
+  --default-transition-duration: 0s;
   --shadow-sm: 0 1px 2px 0 color-mix(in srgb, var(--mila-black) 5%, transparent);
 }
 
@@ -286,11 +288,22 @@
   --mila-n-300: #cccccc;
   --mila-n-400: #b3b3b3;
   --mila-n-500: #8c8c8c;
+  --mila-topbar-icon-light: #a3a7ae;
+  --mila-row-hover-light: #f3f3f4;
+  --mila-muted-ink-light: #767c86;
+  --mila-share-icon-bg-light: #e8e9eb;
+  --mila-topbar-icon-dark: #808080;
   --mila-n-600: #6b6b6b;
   --mila-n-700: #4a4a4a;
   --mila-n-800: #333333;
   --mila-n-850: #292929;
   --mila-n-900: #1f1f1f;
+  --mila-shell-light: #ebedee;
+  --mila-shell-dark: #1d1d1d;
+  --mila-shell-raised-dark: #282828;
+  --mila-tool-tile-dark: #3d3d3d;
+  --mila-tool-ink-light: #48505e;
+  --mila-tool-ink-dark: #e6e6e6;
   --mila-black: #000000;
   --mila-c-50: #f5f6f7;
   --mila-c-100: #eceef0;
@@ -304,9 +317,13 @@
   --mila-ink: #323b4a;
   --mila-c-950: #232a35;
 
-  --mila-duration-fast: var(--mila-duration-fast);
-  --mila-duration-normal: var(--mila-duration-normal);
-  --mila-duration-slow: var(--mila-duration-slow);
+  /* The reference app has no CSS transitions at rest, so these stay at zero. */
+  --mila-duration-fast: 0s;
+  --mila-duration-normal: 0s;
+  --mila-duration-slow: 0s;
+  --mila-fade-duration: 100ms;
+  --mila-sidebar-slide-duration: 250ms;
+  --mila-sidebar-slide-ease: cubic-bezier(0.25, 0.8, 0.25, 1);
 
   /* Stacking order, lowest to highest. Do not use raw z-index numbers. Values under 10 are for stacking inside one component. */
   --z-raised: 10;
@@ -342,13 +359,17 @@
   --mila-text-sm: calc(12px * var(--mila-ui-scale));
   --mila-text-md: calc(13px * var(--mila-ui-scale));
   --mila-text-lg: calc(14px * var(--mila-ui-scale));
+  --mila-text-board-title: calc(15px * var(--mila-ui-scale));
+  --mila-text-header-title: calc(22px * var(--mila-ui-scale));
   --mila-text-xl: calc(16px * var(--mila-ui-scale));
+  --mila-text-auth-heading: calc(24px * var(--mila-ui-scale));
   --mila-radius-xs: calc(2px * var(--mila-ui-scale));
   --mila-radius-sm: calc(3px * var(--mila-ui-scale));
   --mila-radius-md: calc(4px * var(--mila-ui-scale));
   --mila-radius-lg: calc(6px * var(--mila-ui-scale));
   --mila-radius-xl: calc(8px * var(--mila-ui-scale));
   --mila-radius-2xl: calc(12px * var(--mila-ui-scale));
+  --mila-radius-auth: calc(16px * var(--mila-ui-scale));
 
   --mila-ui-scale: var(--mila-interface-scale, 1);
   --spacing: calc(0.25rem * var(--mila-ui-scale));
@@ -394,14 +415,14 @@
   --mila-topbar-crumb: var(--mila-ink);
   --mila-topbar-home-bg: var(--mila-n-150);
   --mila-topbar-home-text: var(--mila-n-800);
-  --mila-topbar-icon: var(--mila-n-500);
+  --mila-topbar-icon: var(--mila-topbar-icon-light);
   --mila-topbar-divider: var(--mila-n-200);
 
   /* --- Sidebar --- */
-  --mila-sidebar-bg: var(--mila-n-100);
-  --mila-sidebar-border: var(--mila-n-200);
-  --mila-sidebar-icon-bg: var(--mila-n-200);
-  --mila-sidebar-icon-text: var(--mila-n-700);
+  --mila-sidebar-bg: var(--mila-shell-light);
+  --mila-sidebar-border: color-mix(in srgb, var(--mila-black) 8%, transparent);
+  --mila-sidebar-icon-bg: var(--mila-white);
+  --mila-sidebar-icon-text: var(--mila-tool-ink-light);
   --mila-sidebar-label: var(--mila-n-600);
   --mila-sidebar-divider: var(--mila-n-200);
   --mila-sidebar-hover: var(--mila-n-300);
@@ -409,10 +430,16 @@
   --mila-sidebar-trash-disabled: var(--mila-n-400);
 
   /* --- Board Canvas --- */
-  --mila-board-bg: var(--mila-n-150);
+  --mila-board-bg: var(--mila-shell-light);
   --mila-board-unsorted-bg: var(--mila-white);
   --mila-board-unsorted-border: var(--mila-n-200);
   --mila-board-unsorted-text: var(--mila-n-500);
+  --mila-unsorted-button-bg: var(--mila-shell-light);
+  --mila-unsorted-button-text: #5f6672;
+  --mila-comment-bg: #f4f7fe;
+  --mila-comment-text: var(--mila-ink);
+  --mila-comment-input-bg: var(--mila-white);
+  --mila-table-axis-text: #8d929a;
   --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 3.92%, transparent);
   --mila-unsorted-drop-color: var(--mila-ink);
   --mila-grid-dot-color: color-mix(in srgb, var(--mila-black) 7%, transparent);
@@ -430,18 +457,18 @@
   --mila-file-placeholder-icon: var(--mila-c-400);
 
   /* --- Columns --- */
-  --mila-column-bg: var(--mila-n-50);
-  --mila-column-inner-bg: var(--mila-n-100);
-  --mila-column-title: var(--mila-n-850);
-  --mila-column-subtitle: var(--mila-n-500);
+  --mila-column-bg: var(--mila-white);
+  --mila-column-inner-bg: color-mix(in srgb, var(--mila-black) 4%, transparent);
+  --mila-column-title: var(--mila-ink);
+  --mila-column-subtitle: var(--mila-table-axis-text);
   --mila-column-card-bg: var(--mila-white);
   --mila-column-card-border: var(--mila-n-200);
   --mila-column-card-text: var(--mila-n-800);
   --mila-column-shadow: color-mix(in srgb, var(--mila-black) 8%, transparent);
 
   /* --- Board Nodes --- */
-  --mila-board-node-label: var(--mila-n-800);
-  --mila-board-node-count: var(--mila-n-500);
+  --mila-board-node-label: var(--mila-ink);
+  --mila-board-node-count: var(--mila-table-axis-text);
 
   /* --- Account Menu --- */
   --mila-account-bg: var(--mila-white);
@@ -453,8 +480,9 @@
   --mila-ctx-bg: var(--mila-white);
   --mila-ctx-shadow: 0 8px 22px -6px color-mix(in srgb, var(--mila-c-950) 12%, transparent), 0 14px 32px -4px color-mix(in srgb, var(--mila-c-950) 14%, transparent), 0 2px 20px 4px color-mix(in srgb, var(--mila-c-950) 6%, transparent);
   --mila-ctx-border: var(--mila-n-200);
-  --mila-ctx-text: var(--mila-n-800);
-  --mila-ctx-hover: var(--mila-n-200);
+  --mila-ctx-text: var(--mila-unsorted-button-text);
+  --mila-ctx-hover: var(--mila-row-hover-light);
+  --mila-ctx-text-hover: var(--mila-ctx-text);
   --mila-ctx-kbd-bg: var(--mila-n-200);
   --mila-ctx-divider: var(--mila-n-300);
   --mila-ctx-submenu-bg: var(--mila-ctx-bg);
@@ -475,6 +503,10 @@
      a theme color. --- */
   --mila-surface: var(--mila-white);          /* modal / panel background */
   --mila-surface-raised: var(--mila-n-100);   /* tiles, banners, active nav rows */
+  --mila-settings-tab-active: var(--mila-row-hover-light);
+  --mila-text-muted-ink: var(--mila-muted-ink-light);
+  --mila-share-icon-bg: var(--mila-share-icon-bg-light);
+  --mila-share-icon-glyph: var(--mila-unsorted-button-text);
   --mila-chip: var(--mila-c-200);             /* small icon chips */
   --mila-divider: var(--mila-c-200);
   --mila-text-heading: var(--mila-c-800);
@@ -505,16 +537,23 @@
   --mila-menu-input: var(--mila-white);
 
   /* --- Theme-independent accents --- */
-  --mila-accent: #ff5a2a;
-  --mila-accent-hover: #ff7a50;
+  --mila-accent: #f4511c;
+  --mila-accent-hover: #ff6600;
+  --mila-link-title: #f4511c;
+  --mila-auth-label: #5f6672;
+  --mila-auth-input-border: #bbbec3;
+  --mila-auth-primary: #f4511c;
+  --mila-auth-shadow-color: #1b2536;
+  --mila-auth-shadow: 0 8px 18px -6px color-mix(in srgb, var(--mila-auth-shadow-color) 12%, transparent), 0 12px 28px -4px color-mix(in srgb, var(--mila-auth-shadow-color) 12%, transparent), 0 1px 16px 4px color-mix(in srgb, var(--mila-auth-shadow-color) 4%, transparent);
   --mila-success: #57c96a;
   --mila-danger: #ff795a;
   --mila-danger-text: #c73c31;
   --mila-highlight: #ffed00;
   --mila-shadow-modal: 0 16px 36px color-mix(in srgb, var(--mila-c-950) 22%, transparent);
-  --mila-tool-blue: #5f7cf8;
+  --mila-tool-blue: #5882f8;
   --mila-tool-blue-deep: #315fa8;
   --mila-tool-blue-soft: #7fa1ff;
+  --mila-tool-comment: #6d92f9;
   --mila-tool-sky: #779ddc;
   --mila-tool-green: #35bd74;
   --mila-tool-pink: #e55772;
@@ -531,6 +570,7 @@
   --mila-toolbar-icon-large: 32px;
   --mila-toolbar-icon-medium: 28px;
   --mila-toolbar-icon-small: 26px;
+  --mila-toolbar-icon-shadow: drop-shadow(0 1px 1px color-mix(in srgb, var(--mila-c-950) 30%, transparent));
   --mila-toolbar-label-size: 10px;
   --mila-toolbar-row-padding: 9px 0 8px;
   --mila-toolbar-list-padding: 10px;
@@ -564,6 +604,43 @@
 .mila-responsive-sidebar .mila-toolbar-trash .lucide,
 .mila-toolbar-more .lucide {
   zoom: 1;
+}
+
+.mila-resize-grabber {
+  width: calc(26px * var(--mila-ui-scale));
+  height: calc(26px * var(--mila-ui-scale));
+  padding: 0 calc(2px * var(--mila-ui-scale)) calc(2px * var(--mila-ui-scale)) 0;
+  right: calc(-1px * var(--mila-ui-scale));
+  bottom: calc(-1px * var(--mila-ui-scale));
+  color: var(--mila-table-axis-text);
+  transition: opacity var(--mila-fade-duration) linear;
+}
+
+.mila-resize-grabber-glyph {
+  filter: drop-shadow(0 0 1px var(--mila-white));
+}
+
+.mila-sidebar-pane {
+  transition: transform var(--mila-sidebar-slide-duration) var(--mila-sidebar-slide-ease), visibility 0s linear 0s;
+}
+
+.mila-sidebar-pane[data-offscreen='left'] {
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--mila-sidebar-slide-duration) var(--mila-sidebar-slide-ease), visibility 0s linear var(--mila-sidebar-slide-duration);
+}
+
+.mila-sidebar-pane[data-offscreen='right'] {
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform var(--mila-sidebar-slide-duration) var(--mila-sidebar-slide-ease), visibility 0s linear var(--mila-sidebar-slide-duration);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mila-sidebar-pane,
+  .mila-sidebar-pane[data-offscreen] {
+    transition: none;
+  }
 }
 
 .mila-toolbar-list {
@@ -624,6 +701,7 @@
   width: var(--mila-toolbar-icon-large);
   height: var(--mila-toolbar-icon-large);
   flex-shrink: 0;
+  filter: var(--mila-toolbar-icon-shadow);
 }
 
 .mila-toolbar-icon-medium-height {
@@ -638,6 +716,11 @@
   width: 32px;
   height: 16px;
   flex-shrink: 0;
+  filter: var(--mila-toolbar-icon-shadow);
+}
+
+.mila-toolbar-trash-svg {
+  filter: var(--mila-toolbar-icon-shadow);
 }
 
 .mila-toolbar-more-trigger-icon .lucide {
@@ -647,16 +730,6 @@
 
 .mila-toolbar-symbol-medium-height {
   height: var(--mila-toolbar-icon-medium);
-}
-
-.mila-responsive-sidebar .mila-toolbar-symbol-comment {
-  width: var(--mila-toolbar-icon-large);
-  height: var(--mila-toolbar-icon-small);
-}
-
-.mila-toolbar-more .mila-toolbar-symbol-comment {
-  width: var(--mila-toolbar-icon-large);
-  height: var(--mila-toolbar-icon-small);
 }
 
 .mila-toolbar-symbol-document {
@@ -794,23 +867,24 @@
 }
 
 .dark {
+  --mila-link-title: #fb7051;
   --mila-danger-text: #ff8f75;
   /* --- Shell / Chrome --- */
   --mila-page-bg: var(--mila-n-850);
-  --mila-topbar-bg: var(--mila-n-800);
+  --mila-topbar-bg: var(--mila-shell-raised-dark);
   --mila-topbar-shadow: var(--mila-n-900);
   --mila-topbar-text: var(--mila-n-400);
   --mila-topbar-crumb: var(--mila-n-200);
   --mila-topbar-home-bg: var(--mila-n-150);
   --mila-topbar-home-text: var(--mila-n-800);
-  --mila-topbar-icon: var(--mila-n-600);
+  --mila-topbar-icon: var(--mila-topbar-icon-dark);
   --mila-topbar-divider: var(--mila-n-700);
 
   /* --- Sidebar --- */
-  --mila-sidebar-bg: var(--mila-n-850);
-  --mila-sidebar-border: var(--mila-n-800);
-  --mila-sidebar-icon-bg: var(--mila-n-700);
-  --mila-sidebar-icon-text: var(--mila-n-200);
+  --mila-sidebar-bg: var(--mila-shell-dark);
+  --mila-sidebar-border: color-mix(in srgb, var(--mila-white) 8%, transparent);
+  --mila-sidebar-icon-bg: var(--mila-tool-tile-dark);
+  --mila-sidebar-icon-text: var(--mila-tool-ink-dark);
   --mila-sidebar-label: var(--mila-n-400);
   --mila-sidebar-divider: var(--mila-n-800);
   --mila-sidebar-hover: var(--mila-n-700);
@@ -818,17 +892,23 @@
   --mila-sidebar-trash-disabled: var(--mila-n-600);
 
   /* --- Board Canvas --- */
-  --mila-board-bg: var(--mila-n-850);
+  --mila-board-bg: var(--mila-shell-dark);
   --mila-board-unsorted-bg: var(--mila-n-850);
   --mila-board-unsorted-border: var(--mila-n-700);
   --mila-board-unsorted-text: var(--mila-n-500);
+  --mila-unsorted-button-bg: var(--mila-shell-dark);
+  --mila-unsorted-button-text: #bcbcbc;
+  --mila-comment-bg: var(--mila-ink);
+  --mila-comment-text: #f2f2f2;
+  --mila-comment-input-bg: #1b2536;
+  --mila-table-axis-text: #a3a3a3;
   --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 12.16%, transparent);
   --mila-unsorted-drop-color: var(--mila-n-100);
   --mila-grid-dot-color: color-mix(in srgb, var(--mila-white) 7%, transparent);
 
   /* --- Cards / Items --- */
-  --mila-card-bg: var(--mila-n-800);
-  --mila-note-bg: var(--mila-n-850);
+  --mila-card-bg: var(--mila-shell-raised-dark);
+  --mila-note-bg: var(--mila-shell-raised-dark);
   --mila-note-text: var(--mila-n-100);
   --mila-note-secondary: var(--mila-n-400);
   --mila-note-code-bg: color-mix(in oklch, var(--mila-note-bg) 90%, black 10%);
@@ -839,18 +919,18 @@
   --mila-file-placeholder-icon: var(--mila-c-400);
 
   /* --- Columns --- */
-  --mila-column-bg: var(--mila-n-800);
-  --mila-column-inner-bg: var(--mila-n-800);
-  --mila-column-title: var(--mila-n-150);
-  --mila-column-subtitle: var(--mila-n-500);
-  --mila-column-card-bg: var(--mila-n-800);
+  --mila-column-bg: var(--mila-shell-raised-dark);
+  --mila-column-inner-bg: color-mix(in srgb, var(--mila-black) 12%, transparent);
+  --mila-column-title: #f2f2f2;
+  --mila-column-subtitle: #808080;
+  --mila-column-card-bg: var(--mila-shell-raised-dark);
   --mila-column-card-border: var(--mila-n-700);
   --mila-column-card-text: var(--mila-n-200);
   --mila-column-shadow: color-mix(in srgb, var(--mila-black) 35%, transparent);
 
   /* --- Board Nodes --- */
-  --mila-board-node-label: var(--mila-n-200);
-  --mila-board-node-count: var(--mila-n-600);
+  --mila-board-node-label: #f2f2f2;
+  --mila-board-node-count: #808080;
 
   /* --- Account Menu --- */
   --mila-account-bg: var(--mila-n-800);
@@ -859,11 +939,12 @@
   --mila-account-email: var(--mila-n-400);
 
   /* --- Context Menu (canvas background) --- */
-  --mila-ctx-bg: var(--mila-n-700);
+  --mila-ctx-bg: var(--mila-shell-raised-dark);
   --mila-ctx-shadow: 0 8px 22px -6px color-mix(in srgb, var(--mila-black) 32%, transparent), 0 14px 32px -4px color-mix(in srgb, var(--mila-black) 34%, transparent), 0 2px 20px 4px color-mix(in srgb, var(--mila-black) 16%, transparent);
   --mila-ctx-border: var(--mila-n-800);
-  --mila-ctx-text: var(--mila-white);
-  --mila-ctx-hover: var(--mila-n-600);
+  --mila-ctx-text: var(--mila-unsorted-button-text);
+  --mila-ctx-hover: var(--mila-n-800);
+  --mila-ctx-text-hover: #cccccc;
   --mila-ctx-kbd-bg: var(--mila-n-600);
   --mila-ctx-divider: var(--mila-n-600);
   --mila-ctx-submenu-bg: var(--mila-ctx-bg);
@@ -881,6 +962,10 @@
   /* --- Semantic tier --- */
   --mila-surface: var(--mila-n-700);
   --mila-surface-raised: var(--mila-n-800);
+  --mila-settings-tab-active: var(--mila-n-800);
+  --mila-text-muted-ink: var(--mila-n-400);
+  --mila-share-icon-bg: var(--mila-n-700);
+  --mila-share-icon-glyph: var(--mila-unsorted-button-text);
   --mila-chip: var(--mila-n-700);
   --mila-divider: var(--mila-n-700);
   --mila-text-heading: var(--mila-n-100);
@@ -1446,22 +1531,31 @@ body {
 
 .todo-task-content p,
 .todo-task-editor .note-rich-editor p {
+  min-height: 20px;
   margin-bottom: 0;
+  line-height: 20px;
+}
+.todo-task-content,
+.todo-task-editor .note-rich-editor {
+  min-height: 20px;
+  line-height: 20px;
 }
 .comment-message-content,
 .comment-composer .note-rich-editor,
 .comment-message-editor .note-rich-editor {
-  font-size: 10px;
-  line-height: 16px;
+  color: var(--mila-comment-text);
+  font-size: var(--mila-text-sm);
+  line-height: 20px;
+  min-height: 20px;
 }
 
 .comment-message-content p,
 .comment-composer .note-rich-editor p,
 .comment-message-editor .note-rich-editor p {
-  min-height: 16px;
+  min-height: 20px;
   margin: 0 0 4px;
   font-size: inherit;
-  line-height: 16px;
+  line-height: 20px;
 }
 
 /* Component defaults stay below utilities so dialog/form layouts can override them. */
@@ -1499,6 +1593,7 @@ body {
     height: calc(28px * var(--mila-ui-scale));
     border-radius: var(--mila-radius-lg);
     padding-inline: calc(10px * var(--mila-ui-scale));
+    line-height: 1.4286;
   }
 }
 
@@ -1509,6 +1604,14 @@ body {
 .mila-context-menu-row:enabled:hover,
 .mila-context-menu-row:enabled:focus-visible {
   background-color: var(--mila-ctx-hover);
+}
+
+/* Lower priority than utility classes, so rows with their own color keep it. */
+@layer components {
+  .mila-context-menu-row:enabled:hover,
+  .mila-context-menu-row:enabled:focus-visible {
+    color: var(--mila-ctx-text-hover);
+  }
 }
 
 .mila-context-menu-row:focus-visible {
@@ -1523,12 +1626,12 @@ body {
 
 .mila-settings-tabs-nav {
   width: calc(216px * var(--mila-ui-scale));
-  padding: calc(32px * var(--mila-ui-scale)) calc(24px * var(--mila-ui-scale)) 0;
+  padding: calc(33px * var(--mila-ui-scale)) 0 0 calc(24px * var(--mila-ui-scale));
 }
 
 .mila-settings-tabs {
   display: grid;
-  gap: calc(2px * var(--mila-ui-scale));
+  gap: calc(6px * var(--mila-ui-scale));
 }
 
 .mila-settings-main {
@@ -1616,6 +1719,16 @@ body {
   }
 }
 
+/* Board header title: serif, ink color. */
+.mila-board-header-title {
+  font-family: var(--mila-heading-font, Georgia, 'Times New Roman', serif);
+  letter-spacing: -0.01em;
+  color: var(--mila-topbar-crumb);
+  line-height: 1.32;
+  align-self: start;
+  margin-top: calc(6px * var(--mila-ui-scale));
+}
+
 /* Pointer-drag elevation stays on a non-interactive visual layer. */
 .mila-drag-visual {
   transform: translate3d(var(--mila-drag-lag-x, 0px), var(--mila-drag-lag-y, 0px), 0);
@@ -1665,9 +1778,10 @@ body {
   box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
+  font-size: var(--mila-text-board-title);
   line-height: 20px;
   letter-spacing: -0.2px;
-  margin: 0 0 calc(3px / var(--mila-interface-scale, 1));
+  margin: 0 0 calc(1px / var(--mila-interface-scale, 1));
   padding: calc(3px / var(--mila-interface-scale, 1)) calc(3px / var(--mila-interface-scale, 1)) calc(2px / var(--mila-interface-scale, 1));
 }
 

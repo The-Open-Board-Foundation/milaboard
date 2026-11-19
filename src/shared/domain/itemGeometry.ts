@@ -8,7 +8,7 @@ export const DEFAULT_ITEM_DIMENSIONS: Record<string, any> = Object.freeze({
   arrow: Object.freeze({ width: 120, height: 120 }),
   board: Object.freeze({ width: 98, height: 139 }),
   column: Object.freeze({ width: 337.5, height: 157.25 }),
-  comment: Object.freeze({ width: 270, height: 88 }),
+  comment: Object.freeze({ width: 338, height: 68 }),
   color: Object.freeze({ width: 168, height: 118 }),
   draw: Object.freeze({ width: 100, height: 100 }),
   document: Object.freeze({ width: 98, height: 159 }),
@@ -17,7 +17,7 @@ export const DEFAULT_ITEM_DIMENSIONS: Record<string, any> = Object.freeze({
   note: Object.freeze({ width: 337.5, height: 67.5 }),
   shortcut: Object.freeze({ width: 98, height: 139 }),
   table: DEFAULT_TABLE_DIMENSIONS,
-  todo: Object.freeze({ width: 288, height: 72 })
+  todo: Object.freeze({ width: 338, height: 68 })
 });
 
 export const COMMENT_COLLAPSED_DIMENSIONS = Object.freeze({ width: 19, height: 23 });
@@ -28,7 +28,7 @@ export const COLUMN_COLLAPSED_HEIGHT = COLUMN_HEADER_HEIGHT + COLUMN_BORDER_WIDT
 
 // These are renderer minimums, not limits on saved data. Keep hit testing and
 // culling aligned with CSS min-height while preserving the stored dimensions.
-const RENDER_MIN_DIMENSIONS: Record<string, any> = Object.freeze({ todo: Object.freeze({ height: 72 }) });
+const RENDER_MIN_DIMENSIONS: Record<string, any> = Object.freeze({ todo: Object.freeze({ height: 68 }) });
 
 export const getDefaultItemDimensions = (type: any) => ({
   ...(DEFAULT_ITEM_DIMENSIONS[type] || DEFAULT_ITEM_DIMENSIONS.note)

@@ -7,8 +7,8 @@
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px var(--mila-card-border, var(--mila-c-200)), 0 1px 3px color-mix(in srgb, var(--mila-c-950) 12%, transparent);
   font-family: inherit;
-  font-size: 11.2px;
-  line-height: 16px;
+  font-size: var(--mila-text-lg);
+  line-height: 20px;
 }
 
 .table-viewport-shell {
@@ -138,16 +138,17 @@
 .table-row-labels {
   position: absolute;
   display: grid;
-  color: var(--mila-c-600);
-  font-size: 9px;
-  line-height: 12px;
+  color: var(--mila-table-axis-text);
+  font-size: var(--mila-text-xs);
+  line-height: 20px;
   text-align: center;
 }
 
 .table-column-labels {
   top: -34px;
   left: 0;
-  height: 22px;
+  height: 24px;
+  line-height: 11px;
 }
 
 .table-column-header {
@@ -296,19 +297,19 @@
 
 .table-cell-value .note-rich-content,
 .table-cell-editing .note-rich-editor {
-  font-size: 11.2px;
-  line-height: 16px;
+  font-size: var(--mila-text-lg);
+  line-height: 20px;
 }
 
 .table-cell-value .note-rich-content p,
 .table-cell-editing .note-rich-editor p {
   margin: 0;
-  min-height: 16px;
-  line-height: 16px;
+  min-height: 20px;
+  line-height: 20px;
 }
 
 .table-cell-editing .note-rich-editor {
-  min-height: 16px;
+  min-height: 20px;
   overflow-wrap: break-word;
   white-space: pre-wrap;
 }

@@ -16,14 +16,14 @@ export const MAX_TABLE_CELL_TEXT_BYTES = 16_000;
 
 export const TABLE_DEFAULT_ROWS = 4;
 export const TABLE_DEFAULT_COLUMNS = 3;
-export const TABLE_DEFAULT_COLUMN_WIDTH = 90;
+export const TABLE_DEFAULT_COLUMN_WIDTH = 338 / 3;
 export const TABLE_NEW_COLUMN_WIDTH = 96;
 export const TABLE_MIN_COLUMN_WIDTH = 1;
 export const TABLE_MIN_RESIZE_COLUMN_WIDTH = 30;
 export const TABLE_MAX_COLUMN_WIDTH = 10_000;
 export const TABLE_MIN_ROW_HEIGHT = 23;
 export const TABLE_MAX_ROW_HEIGHT = 10_000;
-export const TABLE_DEFAULT_ROW_HEIGHT = 23.5;
+export const TABLE_DEFAULT_ROW_HEIGHT = 29.5;
 export const TABLE_NEW_ROW_HEIGHT = 24;
 export const MAX_TABLE_METADATA_TEXT_BYTES = 16_000;
 export const TABLE_HEADER_BACKGROUND = '#d1d3d6';

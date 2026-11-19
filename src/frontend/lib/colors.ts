@@ -21,6 +21,5 @@ export const getAdaptiveColor = (color: any, theme: any) => {
 };
 
 // Hex values for places that need a literal color (canvas math, color inputs). Keep in sync with the base colors in styles.css.
-export const DEFAULT_BOARD_BACKGROUND = { light: '#e8e8e8', dark: '#292929' };
 export const DEFAULT_COLOR_SWATCH_HEX = '#6592c5';
 export const FALLBACK_PICKER_HEX = '#000000';

@@ -82,7 +82,7 @@ import { isValidLabelId } from '../shared/domain/linkLabels';
 import { isLabelableItemType } from '../shared/domain/itemLabels';
 import { getContentCounts } from '../shared/domain/contentCounts';
 import { collectFileAttachmentIds } from '../shared/domain/attachmentReferences';
-import { DEFAULT_BOARD_BACKGROUND, DEFAULT_COLOR_SWATCH_HEX, FALLBACK_PICKER_HEX, getDrawingColor, getDrawingToolbarColor } from './lib/colors';
+import { DEFAULT_COLOR_SWATCH_HEX, FALLBACK_PICKER_HEX, getDrawingColor, getDrawingToolbarColor } from './lib/colors';
 import { keepSectionRenderableArrows, removeItems } from '../shared/domain/boardItems';
 import { getLineStyle } from '../shared/domain/lineStyle';
 import { createDefaultLineGeometry } from './features/lines/defaultLineGeometry';
@@ -3362,7 +3362,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     ? boardBackgroundDraft.background : coordinatorBoard?.payload?.background;
   const boardBackground = resolveBoardBackground(backgroundValue, {
     gridStyle: canvasSettings.gridStyle,
-    color: canvasSettings.boardBackgroundColor || DEFAULT_BOARD_BACKGROUND[theme === 'light' ? 'light' : 'dark']
+    color: canvasSettings.boardBackgroundColor || 'var(--mila-board-bg)'
   });
   const boardBackgroundColor = boardBackground.color;
 
@@ -4647,6 +4647,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         <BoardHeader
         key={boardIdentity}
         title={getBoardTitle(breadcrumbs[breadcrumbs.length - 1]?.title)}
+        saveStatus={boardSaveStatus}
         isTemplate={coordinatorBoard?.payload?.isTemplate === true}
         backgroundColor={boardBackgroundColor}
         scale={transform.scale / interfaceScale}

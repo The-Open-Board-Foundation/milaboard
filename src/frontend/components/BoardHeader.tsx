@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize, Minus, Plus, Share2 } from 'lucide-react';
+import { Maximize, Minus, Plus, UserPlus } from 'lucide-react';
 import {
   ContextMenuDivider,
   ContextMenuRow,
@@ -17,6 +17,7 @@ import { ICON_SIZE } from '../lib/uiScale';
 
 export default function BoardHeader({
   title,
+  saveStatus = null,
   isTemplate = false,
   backgroundColor = 'var(--mila-topbar-bg)',
   scale = 1,
@@ -167,10 +168,17 @@ export default function BoardHeader({
   return (
     <header
       className="mila-board-header relative z-sticky grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3"
-      style={{ height: uiPx(50), backgroundColor, color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
+      style={{ height: uiPx(50), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
     >
-      <div aria-hidden="true" className="hidden min-[700px]:col-start-1 min-[700px]:row-start-1 min-[700px]:block" />
-      <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-ui-lg font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center" title={title}>
+      <div
+        role="status"
+        aria-live="polite"
+        className="hidden text-ui-sm min-[700px]:col-start-1 min-[700px]:row-start-1 min-[700px]:block"
+        style={{ alignSelf: 'start', marginTop: uiPx(21), paddingLeft: uiPx(6), lineHeight: uiPx(13), color: 'var(--mila-text-muted-ink)' }}
+      >
+        {saveStatus === 'saved' ? 'Saved' : null}
+      </div>
+      <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-header-title font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center" title={title}>
         <span className="truncate">{title}</span>
         {isTemplate && <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 text-ui-2xs font-medium opacity-70">Template</span>}
       </h1>
@@ -180,9 +188,11 @@ export default function BoardHeader({
           <button
             type="button"
             onClick={onShare}
-            className="flex h-8 items-center gap-1.5 rounded px-2 text-ui-md hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+            className="flex h-6 items-center gap-2 rounded text-ui-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
           >
-            <Share2 size={ICON_SIZE.md} />
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-share-icon text-share-icon-glyph">
+              <UserPlus size={ICON_SIZE.sm} />
+            </span>
             <span>Share</span>
           </button>
         )}
@@ -199,7 +209,7 @@ export default function BoardHeader({
             aria-controls="board-view-menu"
             aria-label={`View options, zoom ${zoomPercent}`}
             disabled={disabled && !presentationActive}
-            className="flex h-8 items-center gap-1 rounded px-2 text-ui-md hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-8 items-center gap-1 rounded px-2 text-ui-sm hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
             onClick={() => setIsViewOpen((open) => !open)}
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown' && !isViewOpen) {

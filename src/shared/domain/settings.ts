@@ -3,15 +3,15 @@ import { normalizeTableCurrency } from './tableCurrency';
 
 export const DEFAULT_TOOLBAR_VISIBLE_ITEMS = Object.freeze([
   'note', 'link', 'todo', 'arrow', 'board', 'column',
-  'comment', 'table', 'image', 'upload', 'draw'
+  'comment', 'table', 'upload', 'draw'
 ]);
 export const TOOLBAR_ITEM_IDS = Object.freeze([
   ...DEFAULT_TOOLBAR_VISIBLE_ITEMS,
-  'sketch', 'color', 'document', 'audio', 'map', 'video', 'heading'
+  'image', 'sketch', 'color', 'document', 'audio', 'map', 'video', 'heading'
 ]);
 
 export const INTERFACE_SIZES = Object.freeze(['small', 'medium', 'large']);
-export const DEFAULT_INTERFACE_SIZE = 'small';
+export const DEFAULT_INTERFACE_SIZE = 'large';
 
 export const LOCALIZATION_TIME_FORMATS = Object.freeze([
   '12 hour e.g. 10:10pm',
@@ -77,7 +77,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   }),
   canvas: Object.freeze({
     snapToGrid: true,
-    gridSize: 8,
+    gridSize: 10,
     gridStyle: 'dots',
     boardBackgroundColor: null
   }),

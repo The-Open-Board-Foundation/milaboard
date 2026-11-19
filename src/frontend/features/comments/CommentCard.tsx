@@ -115,6 +115,9 @@ export default function CommentCard({ item, ctx }: any) {
     setSavedReplyDraftState(value);
   }, []);
   const preserveReplyForOrigin = useCallback((origin: any, draft: any) => {
+    const content = draft?.content;
+    if (validCommentReplyContent(content) && content.type === 'doc' && content.content.length === 1
+        && content.content[0].type === 'paragraph' && !content.content[0].content?.length) return true;
     if (!origin?.actor || !origin.scope || !validCommentReplyContent(draft?.content)
         || !validCommentReplyDraftMessageId(draft?.messageId) || !origin.preserveCopy) return false;
     const current: any = preservedTabReplyCopyRef.current;
@@ -1165,7 +1168,7 @@ export default function CommentCard({ item, ctx }: any) {
   ) : null;
 
   const renderThread = () => (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col">
       {messages.map((message: any) => (
         <div key={message.id} className="min-w-0">
         <CommentMessage
@@ -1202,7 +1205,7 @@ export default function CommentCard({ item, ctx }: any) {
         </div>
       ))}
       {canWrite && !pending && messages.length > 0 && (!composerVisible || session?.kind === 'edit') && (
-        <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="inline-flex w-fit items-center gap-1 rounded px-2 py-1 text-xs hover:bg-black/5 disabled:opacity-60" disabled={savedReplyDraft === 'accepted'} onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()}>
+        <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="inline-flex w-fit items-center gap-1 rounded px-6 py-2 text-xs hover:bg-black/5 disabled:opacity-60" disabled={savedReplyDraft === 'accepted'} onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()}>
           <Reply size={ICON_SIZE.sm} aria-hidden="true" />{session ? 'Continue draft' : savedReplyDraft === 'accepted' ? 'Sent reply pending cleanup' : savedReplyDraft === 'invalid' ? 'Saved reply needs attention' : savedReplyDraft === 'conflict' ? 'Recover tab reply copy' : savedReplyDraft === 'unavailable' ? 'Reply storage unavailable' : savedReplyDraft === 'changed' ? 'Review saved reply' : savedReplyDraft === 'empty' ? 'Continue empty draft' : savedReplyDraft === 'volatile' ? 'Continue tab draft' : savedReplyDraft ? 'Continue saved draft' : 'Reply'}
         </button>
       )}
@@ -1228,7 +1231,7 @@ export default function CommentCard({ item, ctx }: any) {
         </>
       )}
       {canWrite && composerVisible && session?.kind !== 'edit' && (
-        <CommentComposer
+        <div className="px-6 py-4"><CommentComposer
           session={session}
           authorName={actions.authorName}
           pending={pending}
@@ -1242,17 +1245,17 @@ export default function CommentCard({ item, ctx }: any) {
           emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined}
           presentationKey={presentationKey}
           activeRecoveryScopeKey={activeRecoveryScopeKey}
-        />
+        /></div>
       )}
       {renderSavedReplyDiscardButton()}
     </div>
   );
 
   const style = collapsed ? { width: COMMENT_COLLAPSED_DIMENSIONS.width, height: COMMENT_COLLAPSED_DIMENSIONS.height, minHeight: COMMENT_COLLAPSED_DIMENSIONS.height, background: 'transparent', border: 0, boxShadow: 'none' }
-    : { ...(isUnsorted ? { width: '100%' } : { width: dimensions.width }), height: 'auto', minHeight: Math.max(getDefaultItemDimensions('comment').height, dimensions.height), background: 'var(--mila-board-unsorted-bg)', borderColor: 'var(--mila-card-border)' };
+    : { ...(isUnsorted ? { width: '100%' } : { width: dimensions.width }), height: 'auto', minHeight: Math.max(getDefaultItemDimensions('comment').height, dimensions.height), background: 'var(--mila-comment-bg)', borderColor: 'var(--mila-card-border)' };
 
   return (
-    <div data-comment-thread data-comment-thread-id={item.id} data-item-presentation-owner-id={item.id} className={`relative box-border ${collapsed ? '' : 'rounded border shadow-sm'} ${isSelected && !collapsed ? 'ring-2 ring-white shadow-lg' : ''}`}
+    <div data-comment-thread data-comment-thread-id={item.id} data-item-presentation-owner-id={item.id} className={`relative box-border ${isSelected && !collapsed ? 'ring-2 ring-white shadow-lg' : ''}`}
       style={style} onFocusCapture={() => { if (canWrite) itemActions?.setActiveItemPresentation(presentationKey); }}>
       {collapsed ? (
         <button ref={triggerRef} type="button" aria-label={`Open ${messages.length} comment${messages.length === 1 ? '' : 's'}`} aria-haspopup="dialog" aria-expanded={isPopupOpen}
@@ -1282,7 +1285,7 @@ export default function CommentCard({ item, ctx }: any) {
       ) : (
         <>
           {accent && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: accent }} />}
-          <div className="min-w-0 p-3">
+          <div className={`min-w-0 ${messages.length ? 'py-1' : 'px-6 py-5'}`}>
             {messages.length ? renderThread() : canWrite ? (composerVisible
               ? (session?.kind === 'edit' ? renderThread() : <CommentComposer session={session} authorName={actions.authorName} pending={pending} error={error}
                 onChange={(content: any) => setSession((current: any) => current && current.kind !== 'edit' ? { ...current, content } : current)} onCompositionDraft={captureReplyComposition} onSubmit={submit} onFinish={finishComposer} onEscape={attachedMode ? handleAttachedEscape : undefined} onEmptyBackspace={attachedMode ? handleEmptyReplyBackspace : undefined} emptyBackspaceBehavior={attachedMode ? 'native-comment' : undefined} presentationKey={presentationKey} activeRecoveryScopeKey={activeRecoveryScopeKey} />)

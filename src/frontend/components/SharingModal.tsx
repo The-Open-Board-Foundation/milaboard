@@ -421,26 +421,26 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
 
   const showShare = Boolean(boardId) && tab === 'share';
   const title = boardId ? `Sharing settings for ${boardTitle || 'board'}` : 'Shared with me';
-  const panelStyle = { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-primary)' };
+  const panelStyle = { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-topbar-crumb)' };
   const headingStyle = { color: 'var(--mila-note-text)', fontSize: uiPx(21), lineHeight: 1 };
-  const bodyStyle = { color: 'var(--mila-text-secondary)', fontSize: uiPx(14), lineHeight: uiPx(20) };
+  const bodyStyle = { color: 'var(--mila-text-muted-ink)', fontSize: uiPx(14), lineHeight: uiPx(20) };
 
   return <>
-    <div className="fixed inset-0 z-modal bg-black/30" onPointerDown={openingSharedBoardId ? undefined : onClose} aria-hidden="true" />
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className="fixed left-1/2 top-1/2 z-modal-top flex max-h-[calc(100dvh-24px)] max-w-[calc(100vw-24px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-ui-lg shadow-2xl" style={{ ...panelStyle, width: `min(${uiPx(880)}, calc(100vw - 24px))`, minHeight: showShare ? `min(${uiPx(540)}, calc(100dvh - 24px))` : `min(${uiPx(440)}, calc(100dvh - 24px))` }} onPointerDown={event => event.stopPropagation()} onKeyDown={handleDialogKeyDown}>
-      <button ref={closeRef} type="button" disabled={Boolean(openingSharedBoardId)} className="absolute right-2 top-2 z-raised flex items-center justify-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 disabled:opacity-40" style={{ width: uiPx(43), height: uiPx(37) }} onClick={onClose} aria-label="Close sharing"><X size={ICON_SIZE.lg} /></button>
+    <div className="fixed inset-0 z-modal bg-black/70" onPointerDown={openingSharedBoardId ? undefined : onClose} aria-hidden="true" />
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className="fixed left-1/2 top-1/2 z-modal-top flex max-h-[calc(100dvh-24px)] max-w-[calc(100vw-24px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-ui-xl shadow-2xl" style={{ ...panelStyle, width: `min(${uiPx(880)}, calc(100vw - 24px))`, minHeight: showShare ? `min(${uiPx(540)}, calc(100dvh - 24px))` : `min(${uiPx(440)}, calc(100dvh - 24px))` }} onPointerDown={event => event.stopPropagation()} onKeyDown={handleDialogKeyDown}>
+      <button ref={closeRef} type="button" disabled={Boolean(openingSharedBoardId)} className="absolute right-0 top-0 z-raised flex items-center justify-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 disabled:opacity-40" style={{ width: uiPx(51), height: uiPx(41) }} onClick={onClose} aria-label="Close sharing"><X size={ICON_SIZE.lg} /></button>
 
       {showShare ? <>
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto min-[700px]:grid-cols-2 min-[700px]:overflow-hidden">
-          <section aria-labelledby="invite-people-heading" className="flex min-h-0 flex-col overflow-y-auto" style={{ padding: uiPx(40) }}>
+          <section aria-labelledby="invite-people-heading" className="flex min-h-0 flex-col overflow-y-auto" style={{ padding: `${uiPx(34)} ${uiPx(40)} ${uiPx(40)}` }}>
             <h2 id="invite-people-heading" style={headingStyle} className="font-semibold">Invite people</h2>
-            <p className="mt-3" style={bodyStyle}>Anyone you invite can access this board with a free account.</p>
+            <p style={{ ...bodyStyle, marginTop: uiPx(15) }}>Anyone you invite can access this board with a free account.</p>
             <form onSubmit={invite} className="mt-6 space-y-2">
-              <label htmlFor="sharing-invite-email" className="block font-medium" style={{ fontSize: uiPx(14) }}>Invite via email</label>
+              <label htmlFor="sharing-invite-email" className="block font-semibold" style={{ fontSize: uiPx(14) }}>Invite via email</label>
               <input ref={inviteEmailRef} id="sharing-invite-email" required disabled={busy} type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="Enter an email address" className="w-full rounded-ui-sm border px-2.5 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent" style={{ height: uiPx(32.5), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
               <div className="grid grid-cols-[1fr_auto] gap-2">
                 <select value={inviteRole} disabled={busy} onChange={event => setInviteRole(event.target.value)} aria-label="Invitation role" className="min-w-0 rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}><option value="editor">Editor</option><option value="viewer">Viewer</option></select>
-                <button type="submit" disabled={busy} className="rounded-ui-sm bg-accent px-3 font-medium text-white disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(12) }}>{busy ? 'Creating…' : 'Create invite'}</button>
+                <button type="submit" disabled={busy} className="rounded-ui-sm bg-accent px-3 font-semibold text-white disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(12) }}>{busy ? 'Creating…' : 'Create invite'}</button>
               </div>
             </form>
 
@@ -498,9 +498,9 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
             <BoardNotificationPreference key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />
           </section>
 
-          <section aria-labelledby="public-link-heading" className="min-h-0 overflow-y-auto border-t min-[700px]:border-l min-[700px]:border-t-0" style={{ padding: uiPx(40), borderColor: 'var(--mila-divider)' }}>
+          <section aria-labelledby="public-link-heading" className="min-h-0 overflow-y-auto border-t min-[700px]:border-l min-[700px]:border-t-0" style={{ padding: `${uiPx(34)} ${uiPx(40)} ${uiPx(40)}`, borderColor: 'var(--mila-divider)' }}>
             <h2 id="public-link-heading" style={headingStyle} className="font-semibold">Share a read-only link</h2>
-            <p className="mt-3" style={bodyStyle}>Perfect for sharing with clients. Anyone with the link can view this board without signing up.</p>
+            <p style={{ ...bodyStyle, marginTop: uiPx(15) }}>Perfect for sharing with clients. Anyone with the link can view this board without signing up.</p>
             <a href={`/publish-preview/${encodeURIComponent(boardId)}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block underline" style={{ ...bodyStyle, color: 'var(--mila-text-primary)' }}>Preview the link</a>
             <PublicLinkControls key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />
           </section>

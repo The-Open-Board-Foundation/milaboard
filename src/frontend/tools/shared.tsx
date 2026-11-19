@@ -3,8 +3,8 @@ import { ArrowUpRight } from 'lucide-react';
 import { ICON_SIZE } from '../lib/uiScale';
 
 export const ResizeGrabber = ({ cursorClass, onPointerDown, onDoubleClick = undefined }: any) => (
-  <div className={`absolute bottom-0 right-0 w-6 h-6 ${cursorClass} flex items-end justify-end p-0 opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity duration-normal z-sticky text-muted pointer-events-auto`} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+  <div className={`mila-resize-grabber absolute bottom-0 right-0 ${cursorClass} flex items-end justify-end p-0 opacity-0 group-hover:opacity-100 z-sticky pointer-events-auto`} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
+    <svg className="mila-resize-grabber-glyph" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
       <line x1="12" y1="0" x2="0" y2="12" />
       <line x1="12" y1="4" x2="4" y2="12" />
       <line x1="12" y1="8" x2="8" y2="12" />

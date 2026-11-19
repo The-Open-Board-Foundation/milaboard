@@ -18,9 +18,10 @@ import ItemReactionControl from '../features/items/ItemReactionControl';
 import { supportsItemReactions } from '../../shared/domain/itemTypes';
 import { ICON_SIZE } from '../lib/uiScale';
 
+const SIDEBAR_SLIDE_FALLBACK_MS = 400;
+
 const mediumHeightToolbarIds = new Set<any>(['note', 'link', 'todo', 'arrow', 'sketch', 'table', 'heading', 'draw']);
 const getToolbarIconShapeClass = (id: any) => {
-  if (id === 'comment') return 'mila-toolbar-symbol-comment';
   if (id === 'document') return 'mila-toolbar-symbol-document';
   if (mediumHeightToolbarIds.has(id)) return 'mila-toolbar-icon-medium-height';
   return '';
@@ -205,6 +206,74 @@ function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggl
     </span>
     <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">{label}</span>
   </button>;
+}
+
+// Panels side by side: the tool list and the controls for the selected item.
+// Selecting an item slides the tool list out to the left and the item controls
+// in from the right. Switching to an item with different controls slides the
+// old controls out to the left. Deselecting slides them out to the right.
+function SidebarPanelSlider({ itemKey, itemPanel, toolsPanel }: any) {
+  const activeKey = itemPanel == null ? null : itemKey;
+  const latest = useRef<any>({ key: activeKey, node: itemPanel });
+  const [prevKey, setPrevKey] = useState<any>(activeKey);
+  const [leaving, setLeaving] = useState<any>(null);
+  const [enteredKey, setEnteredKey] = useState<any>(activeKey);
+
+  if (prevKey !== activeKey) {
+    setPrevKey(activeKey);
+    if (prevKey != null) setLeaving({ key: prevKey, node: latest.current.node, direction: activeKey != null ? 'left' : 'right', started: false });
+  }
+  if (activeKey != null) latest.current = { key: activeKey, node: itemPanel };
+
+  useEffect(() => {
+    if (activeKey == null) { setEnteredKey(null); return undefined; }
+    const frame = window.requestAnimationFrame(() => window.requestAnimationFrame(() => setEnteredKey(activeKey)));
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeKey]);
+
+  const leavingId = leaving ? `${leaving.key}:${leaving.direction}` : null;
+  useEffect(() => {
+    if (!leavingId) return undefined;
+    const frame = window.requestAnimationFrame(() => window.requestAnimationFrame(() => setLeaving((current: any) => (current ? { ...current, started: true } : current))));
+    const timer = window.setTimeout(() => setLeaving(null), SIDEBAR_SLIDE_FALLBACK_MS);
+    return () => { window.cancelAnimationFrame(frame); window.clearTimeout(timer); };
+  }, [leavingId]);
+
+  const paneClass = 'mila-sidebar-pane absolute inset-0 flex flex-col items-center overflow-y-auto overscroll-contain';
+  const currentOffscreen = activeKey != null && enteredKey !== activeKey;
+  const leavingOffscreen = leaving?.started ? leaving.direction : 'false';
+  return (
+    <div className="mila-toolbar-list relative min-h-0 w-full flex-1 overflow-hidden">
+      <div className={paneClass} data-pane="tools" data-offscreen={activeKey != null ? 'left' : 'false'} inert={activeKey != null} aria-hidden={activeKey != null}>
+        {toolsPanel}
+      </div>
+      {leaving && (
+        <div
+          key={`leaving-${leavingId}`}
+          className={paneClass}
+          data-pane="item"
+          data-offscreen={leavingOffscreen}
+          inert
+          aria-hidden
+          onTransitionEnd={(event) => { if (event.target === event.currentTarget) setLeaving(null); }}
+        >
+          {leaving.node}
+        </div>
+      )}
+      {activeKey != null && (
+        <div
+          key={activeKey}
+          className={paneClass}
+          data-pane="item"
+          data-offscreen={currentOffscreen ? 'right' : 'false'}
+          inert={currentOffscreen}
+          aria-hidden={currentOffscreen}
+        >
+          {itemPanel}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function Sidebar({
@@ -441,8 +510,9 @@ export default function Sidebar({
       <div className="mila-toolbar-shell flex h-full min-h-0 flex-col items-center overflow-visible" style={{ width: `${sidebarWidth}px` }}>
         <input ref={uploadInputRef} type="file" multiple className="hidden" aria-label="Choose files to upload"
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
-        <div className="mila-toolbar-list flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain">
-          {selectedLines?.length ? <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
+        <SidebarPanelSlider
+          itemKey={selectedLines?.length ? 'lines' : multiSelectionActive ? 'multi' : activeEditor ? 'editor' : selectedItemPresentation ? `item:${selectedItemPresentation.type}` : 'link'}
+          itemPanel={selectedLines?.length ? <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
             onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} />
           : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-1.25">{colorControls}</div>
           : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
@@ -539,7 +609,8 @@ export default function Sidebar({
               className="flex h-8 w-8 items-center justify-center rounded text-sm hover:bg-white/10"
               onClick={() => selectedItemPresentation.setCollapsed(!selectedItemPresentation.collapsed)}
             >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
-          </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : mainItems.map((item: any) => {
+          </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : null}
+          toolsPanel={mainItems.map((item: any) => {
             if (item.id === 'divider') {
               return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
             }
@@ -633,7 +704,7 @@ export default function Sidebar({
               </div>
             );
           })}
-        </div>
+        />
 
         <div className="mila-toolbar-trash-container flex w-full shrink-0 flex-col items-center">
           <button

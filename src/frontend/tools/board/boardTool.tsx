@@ -48,9 +48,9 @@ export class BoardNodeTool extends BoardTool {
             backgroundColor: item.data.color || DEFAULT_BOARD_COLOR
           }}
         >
-          <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
+          {(item.type !== 'board' || Boolean(item.data.label?.trim())) && <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
             <Icon size={22} fill="currentColor" className="text-white/90" style={{ color: /^#[0-9a-f]{6}$/i.test(item.data.secondaryColor || '') ? item.data.secondaryColor : undefined }} />
-          </div>
+          </div>}
 
           {this.renderBadge(item, ctx)}
 

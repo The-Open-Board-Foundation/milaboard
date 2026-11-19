@@ -67,8 +67,8 @@ export default function NotificationInbox({
 
   const scalePx = (value: any) => `calc(${value}px * ${scale})`;
   const width = `min(${scalePx(416)}, calc(100vw - ${scalePx(16)}))`;
-  const maxHeight = `min(${scalePx(329)}, calc(100vh - ${scalePx(60)}))`;
-  const right = `max(${scalePx(8)}, min(${scalePx(59)}, calc(100vw - ${width} - ${scalePx(8)})))`;
+  const maxHeight = `min(${scalePx(296)}, calc(100vh - ${scalePx(60)}))`;
+  const right = `max(${scalePx(8)}, min(${scalePx(48)}, calc(100vw - ${width} - ${scalePx(8)})))`;
 
   const choose = async (item: any) => {
     if (selectionRef.current) return;
@@ -95,7 +95,7 @@ export default function NotificationInbox({
         tabIndex={-1}
         className="notification-inbox-panel fixed z-panel-top"
         style={{
-          top: scalePx(58.75),
+          top: scalePx(47),
           right,
           width,
           height: maxHeight,
