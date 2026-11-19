@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createId } from '../../shared/id';
 import { db } from '../database/connection';
 import { reserveEntityIds } from '../boards/entity-ids.repository';
 import { currentUtcTimestamp } from '../database/timestamp';
@@ -33,7 +34,7 @@ export const loginWithIdentity = db.transaction(({ provider, identity, passwordH
   if (!registrationAllowed) return { kind: 'registration_disabled' };
 
   const userId = randomUUID();
-  const homeBoardId = randomUUID();
+  const homeBoardId = createId();
   const now = currentUtcTimestamp();
   db.query('INSERT INTO users (id, email, first_name, last_name, password_hash) VALUES (?, ?, ?, ?, ?)')
     .run(userId, identity.email, identity.firstName, identity.lastName, passwordHash);

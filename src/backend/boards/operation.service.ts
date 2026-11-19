@@ -905,7 +905,7 @@ function applyBoardClone(ctx: any, op: any) {
       },
       freshId: () => {
         let id;
-        do { id = randomUUID(); } while (seenNewIds.has(id));
+        do { id = createId(); } while (seenNewIds.has(id));
         return id;
       }
     });
@@ -1030,7 +1030,7 @@ function applyBoardTemplate(ctx: any, op: any) {
         const access = getBoardAccess(userId, destinationId);
         return Boolean(access && access.ownerId === ctx.owner && !access.trashed);
       }) : [],
-    freshId: () => randomUUID()
+    freshId: () => createId()
   });
   const clonedRoot = cloned.boards.get(destinationId);
   if (!clonedRoot || !Array.isArray(cloned.items.get(destinationId))) fail('The custom template could not be copied.');
