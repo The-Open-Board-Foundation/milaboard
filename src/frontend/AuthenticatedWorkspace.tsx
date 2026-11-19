@@ -103,7 +103,7 @@ import {
   getSettingsTabFromPath,
   settingsTabToPath
 } from './lib/routes';
-import { tools, toolRegistry, resolveDropSpec, isSupportedUnsortedToolbarDrop, defaultToolbarVisibleItems } from './tools/registry';
+import { cardMenus, tools, toolRegistry, resolveDropSpec, isSupportedUnsortedToolbarDrop, defaultToolbarVisibleItems } from './tools/registry';
 import { createId } from '../shared/id';
 import { createCommentContent } from '../shared/domain/commentContent';
 import { useCanvasViewport } from './features/canvas/useCanvasViewport';
@@ -5099,7 +5099,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onSendToFront={sendSelectionToFront}
           onSendToBack={sendSelectionToBack}
           onDuplicate={duplicateSelection}
-          onCreateSyncedCopy={['note', 'document'].includes(contextItem?.type)
+          onCreateSyncedCopy={cardMenus[contextItem?.type]?.syncedCopy
             ? () => copyCommands.run(copyCommands.createSyncedCopy(contextItem, contextMenu.columnId))
             : undefined}
           onDelete={contextMenu.columnId

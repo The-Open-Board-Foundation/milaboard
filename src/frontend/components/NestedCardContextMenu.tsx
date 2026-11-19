@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { ContextMenuDivider, ContextMenuRow } from './ContextMenuPrimitives';
 import { ClipboardActionRows, ItemMetadataFooter, LockActionRow, RenameActionRow } from './ContextMenuActionRows';
 import BoardReferenceMenuRows from './BoardReferenceMenuRows';
-import LinkAddressContextMenuRow from './LinkAddressContextMenuRow';
+import { LinkAddressContextMenuRow } from '../tools/link/linkTool';
+import { cardMenus } from '../tools/registry';
 
 export default function NestedCardContextMenu({
   item,
@@ -26,37 +27,37 @@ export default function NestedCardContextMenu({
   getBoardTemplateState,
   onSetBoardTemplate
 }: any) {
-  const isBoardReference = item?.type === 'board' || item?.type === 'shortcut';
+  const menu = cardMenus[item?.type];
   const [templateState, setTemplateState] = useState<any>(null);
   useEffect(() => {
     let current = true;
-    if (!templateMenuActive || !canChangeBoardTemplate || item?.type !== 'board'
+    if (!templateMenuActive || !canChangeBoardTemplate || !menu?.template
         || typeof getBoardTemplateState !== 'function') return () => { current = false; };
     Promise.resolve(getBoardTemplateState(item.id)).then(state => {
       if (current) setTemplateState(state ? { ...state, boardId: item.id } : null);
     }).catch(() => { if (current) setTemplateState(null); });
     return () => { current = false; };
-  }, [canChangeBoardTemplate, getBoardTemplateState, item?.id, item?.type, templateMenuActive]);
+  }, [canChangeBoardTemplate, getBoardTemplateState, item?.id, menu?.template, templateMenuActive]);
   return (
     <div className="w-full">
       <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
-        onCreateSyncedCopy={['note', 'document'].includes(item?.type) ? onCreateSyncedCopy : undefined}
+        onCreateSyncedCopy={menu?.syncedCopy ? onCreateSyncedCopy : undefined}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
-      {item?.type === 'link' && onCopyLinkAddress && <LinkAddressContextMenuRow item={item} onCopy={onCopyLinkAddress} />}
-      {item?.type === 'document' && <>
+      {menu?.copyLinkAddress && onCopyLinkAddress && <LinkAddressContextMenuRow item={item} onCopy={onCopyLinkAddress} />}
+      {menu?.rename && <>
         <ContextMenuDivider margin={4} />
         <RenameActionRow item={item} onRename={onRename} />
       </>}
-      {['note', 'document'].includes(item?.type) && onConvertNoteOrDocument && <>
+      {menu?.conversionLabel && onConvertNoteOrDocument && <>
         <ContextMenuDivider margin={4} />
-        <ContextMenuRow onClick={() => onConvertNoteOrDocument(item)}>{item.type === 'note' ? 'Convert to Document' : 'Convert to Note'}</ContextMenuRow>
+        <ContextMenuRow onClick={() => onConvertNoteOrDocument(item)}>{menu.conversionLabel}</ContextMenuRow>
       </>}
-      {isBoardReference && <>
+      {menu?.boardReference && <>
         <ContextMenuDivider />
         <BoardReferenceMenuRows item={item} available={boardReferenceAvailable}
           onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} />
       </>}
-      {canChangeBoardTemplate && item?.type === 'board' && <>
+      {canChangeBoardTemplate && menu?.template && <>
         <ContextMenuDivider margin={4} />
         <ContextMenuRow disabled={templateState?.boardId !== item.id || typeof onSetBoardTemplate !== 'function'}
           title={templateState?.boardId !== item.id ? 'Board status is loading or unavailable' : undefined}

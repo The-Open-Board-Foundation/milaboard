@@ -1,23 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, CalendarDays, Captions, Image, Link2, MessageSquare, MoreHorizontal, Pencil, Trash2, Users } from 'lucide-react';
-import { defaultToolbarVisibleItems, getResponsiveToolbarLayout, isAvailableToolbarItem } from '../tools/registry';
+import { MessageSquare, Trash2 } from 'lucide-react';
+import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, isAvailableToolbarItem } from '../tools/registry';
 import { useNoteEditing } from '../features/notes/useNoteEditing';
 import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar';
-import TaskListTitleButton from '../features/todos/TaskListTitleButton';
 import ItemColorControl from '../features/items/ItemColorControl';
-import TableCellToolbar from '../features/tables/TableCellToolbar';
-import TableMetadataToolbar from '../features/tables/TableMetadataToolbar';
 import { useAnchoredPopupPosition } from '../hooks/useAnchoredPopupPosition';
 import { useInterfaceScale } from '../hooks/useInterfaceSize';
 import { useResponsiveToolbarSize } from '../hooks/useResponsiveToolbarSize';
 import { useColorSwatchPreview } from '../features/colors/ColorSwatchPreviewContext';
 import LinkLabelsControl from '../features/labels/LinkLabelsControl';
-import LineToolbar from '../features/lines/LineToolbar';
+import { LineToolbar } from '../tools/arrow/arrowTool';
 import ItemReactionControl from '../features/items/ItemReactionControl';
 import { supportsItemReactions } from '../../shared/domain/itemTypes';
-import { ICON_SIZE } from '../lib/uiScale';
-import BoardToolbar from './BoardToolbar';
+import { BoardToolbar } from '../tools/board/boardTool';
+import { LinkSidebarControls } from '../tools/link/linkTool';
+import SidebarActionControl from './SidebarActionControl';
 
 const SIDEBAR_SLIDE_FALLBACK_MS = 400;
 
@@ -186,27 +184,6 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
       document.body
     )}
   </>;
-}
-
-function LinkToolbarControl({ label, Icon, active = undefined, disabled, onToggle, dataLinkRename = false, dataDocumentModeToggle = false, dataAttachedCommentRequest = false, title = '' }: any) {
-  return <button
-    type="button"
-    data-note-toolbar
-    {...(title ? { title } : {})}
-    {...(dataLinkRename ? { 'data-link-rename': '' } : {})}
-    {...(dataDocumentModeToggle ? { 'data-document-mode-toggle': '' } : {})}
-    {...(dataAttachedCommentRequest ? { 'data-attached-comment-request': '' } : {})}
-    aria-label={label}
-    aria-pressed={active}
-    disabled={disabled}
-    className={`mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus disabled:cursor-not-allowed disabled:opacity-50 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-    onClick={onToggle}
-  >
-    <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center">
-      <Icon size={ICON_SIZE.md} strokeWidth={2} aria-hidden="true" />
-    </span>
-    <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">{label}</span>
-  </button>;
 }
 
 // Panels side by side: the tool list and the controls for the selected item.
@@ -487,25 +464,34 @@ export default function Sidebar({
     ? <div className="mila-link-toolbar-controls">
       {hasSelectedItemLabels && <LinkLabelsControl key={linkLabelScopeKey} labels={linkLabelCatalog} locale={linkLabelLocale} suggestedColors={linkLabelSuggestedColors} selectedLabelStates={selectedItemLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />}
       {selectedItemReactionControl}
-      {hasSelectedComment && <LinkToolbarControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedItem} dataAttachedCommentRequest />}
-      {hasSelectedLinkPreview && <LinkToolbarControl label="Preview" Icon={Image} active={selectedLinkPreviewActive} disabled={disabled} onToggle={onToggleLinkPreview} />}
-      {hasSelectedLinkDisplayInfo && <LinkToolbarControl label="Link info" Icon={Link2} active={!selectedLinkMediaOnlyPreferred} disabled={disabled} onToggle={onToggleLinkDisplayInfo} />}
-      {hasSelectedLinkRename && <LinkToolbarControl label="Rename" Icon={Pencil} disabled={disabled} onToggle={onRenameSelectedLink} dataLinkRename />}
-      {hasSelectedLinkCaption && <LinkToolbarControl label="Caption" Icon={Captions} active={selectedLinkCaptionVisible} disabled={disabled} onToggle={onToggleLinkCaption} />}
+      {hasSelectedComment && <SidebarActionControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedItem} dataAttachedCommentRequest />}
+      <LinkSidebarControls disabled={disabled} hasPreview={hasSelectedLinkPreview} previewActive={selectedLinkPreviewActive} onPreview={onToggleLinkPreview} hasDisplayInfo={hasSelectedLinkDisplayInfo} mediaOnlyPreferred={selectedLinkMediaOnlyPreferred} onDisplayInfo={onToggleLinkDisplayInfo} hasRename={hasSelectedLinkRename} onRename={onRenameSelectedLink} hasCaption={hasSelectedLinkCaption} captionVisible={selectedLinkCaptionVisible} onCaption={onToggleLinkCaption} />
     </div>
     : null;
-  const documentDisplayModeControl = selectedItemPresentation?.type === 'document'
-    ? <LinkToolbarControl label="Display mode" Icon={Image} active={selectedItemPresentation.detailView}
-      title="Display mode" disabled={disabled} onToggle={selectedItemPresentation.toggleDisplayMode} dataDocumentModeToggle />
-    : null;
-  const documentCaptionControl = selectedItemPresentation?.type === 'document' && selectedItemPresentation.detailView
-    ? <LinkToolbarControl label="Caption" Icon={Captions} active={selectedItemPresentation.captionVisible}
-      disabled={disabled} onToggle={selectedItemPresentation.toggleCaption} />
-    : null;
-  const imageCaptionControl = selectedItemPresentation?.type === 'file' && selectedItemPresentation.toggleCaption
-    ? <LinkToolbarControl label="Caption" Icon={Captions} active={selectedItemPresentation.captionVisible}
-      disabled={disabled || !selectedItemPresentation.captionAvailable} onToggle={selectedItemPresentation.toggleCaption} />
-    : null;
+  const presentation = selectedItemPresentation;
+  const cardSidebar = presentation ? cardSidebars[presentation.type] : null;
+  const hideCardBackground = presentation?.type === 'document' || (Boolean(activeEditor) && presentation?.type === 'link');
+  const cardColorControl = !presentation || ['table', 'file'].includes(presentation.type) ? null
+    : presentation.type === 'color' ? colorControls
+    : <ItemColorControl key={presentation.key} type={presentation.type}
+      supportsBackground={presentation.type === 'note'}
+      backgroundColor={hideCardBackground ? undefined : presentation.backgroundColor} accentColor={presentation.accentColor}
+      suggestedColors={itemColorSuggestedColors} onBackgroundChange={hideCardBackground ? undefined : presentation.setBackground}
+      onAccentChange={presentation.type === 'link' ? selectedLinkAccentChange : presentation.setAccent} />;
+  const cardSlots = {
+    presentation,
+    mode: activeEditorMode,
+    color: cardColorControl,
+    shared: linkToolbarControls,
+    formatting: activeEditor && activeEditorMode !== 'table-title' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={presentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} /> : null,
+    reaction: selectedItemReactionControl,
+    extra: null,
+    disabled,
+    pending: itemReactionPending,
+    canWrite: itemReactionCanWrite,
+    onBack: onClearNoteSelection,
+    onMore: onMoreSelectedNote
+  };
 
   return (
     <div
@@ -520,8 +506,8 @@ export default function Sidebar({
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <SidebarPanelSlider
           itemKey={selectedLines?.length ? 'lines' : multiSelectionActive ? 'multi' : selectedBoard ? `board:${selectedBoard.id}` : activeEditor ? 'editor' : selectedItemPresentation ? `item:${selectedItemPresentation.type}` : 'link'}
-          itemPanel={selectedLines?.length ? <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
-            onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} />
+          itemPanel={selectedLines?.length ? cardSidebars.arrow.selected({ ...cardSlots, extra: <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
+            onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} /> })
           : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-1.25">{colorControls}</div>
           : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
             supportsBackground={bulkItemColorTarget.supportsBackground}
@@ -535,92 +521,11 @@ export default function Sidebar({
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
             suggestedColors={itemColorSuggestedColors}
             onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
-          : selectedBoard ? <BoardToolbar key={selectedBoard.id} board={selectedBoard} suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard} onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} />
+          : selectedBoard ? cardSidebars.board.selected({ ...cardSlots, extra: <BoardToolbar key={selectedBoard.id} board={selectedBoard} suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard} onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} /> })
           : activeEditor ? <div className="flex w-full flex-col items-center gap-1.25">
-            {colorControls}
-            {selectedItemPresentation?.type === 'link' && <ItemColorControl key={selectedItemPresentation.key} type="link" supportsBackground={false}
-              backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
-              suggestedColors={itemColorSuggestedColors}
-              onBackgroundChange={undefined} onAccentChange={selectedLinkAccentChange} />}
-            {selectedItemPresentation?.type === 'document' && <ItemColorControl key={selectedItemPresentation.key} type="document" supportsBackground={false}
-              backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
-              suggestedColors={itemColorSuggestedColors}
-              onBackgroundChange={undefined} onAccentChange={selectedItemPresentation.setAccent} />}
-            {selectedItemPresentation?.type !== 'table' && linkToolbarControls}
-            {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table-title' && <TableMetadataToolbar presentation={selectedItemPresentation} />}
-            {selectedItemPresentation?.type === 'table' && activeEditorMode === 'table' && <TableCellToolbar presentation={selectedItemPresentation} />}
-            {selectedItemPresentation?.type === 'table' && selectedItemReactionControl}
-            {documentDisplayModeControl}
-            {documentCaptionControl}
-            {imageCaptionControl}
-            {selectedItemPresentation && !['table', 'color', 'link', 'document', 'file'].includes(selectedItemPresentation.type) && <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
-              backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
-              suggestedColors={itemColorSuggestedColors}
-              onBackgroundChange={selectedItemPresentation.setBackground} onAccentChange={selectedItemPresentation.setAccent} />}
-            {selectedItemPresentation?.type === 'comment' && selectedItemPresentation.setCollapsed && <button
-              type="button"
-              data-note-toolbar
-              aria-label={selectedItemPresentation.collapsed ? 'Expand comment thread' : 'Collapse comment thread'}
-              title={selectedItemPresentation.collapsed ? 'Expand comment thread' : 'Collapse comment thread'}
-              className="flex h-8 w-8 items-center justify-center rounded text-sm hover:bg-white/10"
-              onClick={() => selectedItemPresentation.setCollapsed(!selectedItemPresentation.collapsed)}
-            >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
-            {selectedItemPresentation?.type === 'note' && !selectedItemPresentation.containerId && <button type="button" aria-label="More note actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onPointerDown={event => event.preventDefault()} onClick={onMoreSelectedNote}><MoreHorizontal size={ICON_SIZE.md} /></button>}
-            {activeEditorMode !== 'table-title' && <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={selectedItemPresentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} />}
-          </div> : selectedItemPresentation?.type === 'table'
-            ? (selectedItemPresentation.cellSelected ? <div className="flex w-full flex-col items-center gap-1.25">
-              {selectedItemReactionControl}<TableCellToolbar presentation={selectedItemPresentation} />
-            </div> : <div className="flex w-full flex-col items-center gap-1.25">
-              {linkToolbarControls}<TableMetadataToolbar presentation={selectedItemPresentation} />
-            </div>)
-          : selectedItemPresentation ? <div className="flex w-full flex-col items-center gap-1.25">
-            {selectedItemPresentation.type === 'note' && !selectedItemPresentation.containerId && <button type="button" aria-label="Back to tools" className="w-full py-2 text-ui-sm" onClick={onClearNoteSelection}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>}
-            {selectedItemPresentation.type === 'color' ? colorControls : selectedItemPresentation.type === 'document' ? <>
-              <ItemColorControl key={selectedItemPresentation.key} type="document" supportsBackground={false}
-                backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
-                suggestedColors={itemColorSuggestedColors}
-                onBackgroundChange={undefined} onAccentChange={selectedItemPresentation.setAccent} />
-              {documentDisplayModeControl}{documentCaptionControl}
-            </> : selectedItemPresentation.type === 'file' ? imageCaptionControl : <ItemColorControl key={selectedItemPresentation.key} type={selectedItemPresentation.type}
-              backgroundColor={selectedItemPresentation.backgroundColor} accentColor={selectedItemPresentation.accentColor}
-              suggestedColors={itemColorSuggestedColors}
-              onBackgroundChange={selectedItemPresentation.setBackground}
-              onAccentChange={selectedItemPresentation.type === 'link' ? selectedLinkAccentChange : selectedItemPresentation.setAccent} />}
-            {linkToolbarControls}
-            {selectedItemPresentation.type === 'note' && !selectedItemPresentation.containerId && <button type="button" aria-label="More note actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onClick={onMoreSelectedNote}><MoreHorizontal size={ICON_SIZE.md} /></button>}
-            {selectedItemPresentation.type === 'todo' && <TaskListTitleButton visible={selectedItemPresentation.titleVisible} onClick={selectedItemPresentation.toggleTitle} />}
-            {selectedItemPresentation.type === 'todo' && selectedItemPresentation.selectedTaskId && selectedItemPresentation.toggleTaskDueDate && <button
-              type="button"
-              data-note-toolbar
-              aria-label="Due date"
-              title="Due date"
-              aria-pressed={selectedItemPresentation.selectedTaskShowDueDate}
-              disabled={disabled || itemReactionPending || !itemReactionCanWrite}
-              className="flex h-10 w-13.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs hover:bg-white/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
-              onPointerDown={event => event.preventDefault()}
-              onClick={() => selectedItemPresentation.toggleTaskDueDate(!selectedItemPresentation.selectedTaskShowDueDate)}
-            ><CalendarDays size={ICON_SIZE.md} strokeWidth={1.8} /><span>Due date</span></button>}
-            {selectedItemPresentation.type === 'todo' && selectedItemPresentation.selectedTaskId && <button
-              type="button"
-              data-note-toolbar
-              aria-label="Assign"
-              title="Assign"
-              aria-pressed={selectedItemPresentation.selectedTaskShowAssignments}
-              disabled={disabled || itemReactionPending || !itemReactionCanWrite || typeof selectedItemPresentation.toggleAssignments !== 'function'}
-              className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
-              onPointerDown={event => event.preventDefault()}
-              onClick={() => selectedItemPresentation.toggleAssignments?.(!selectedItemPresentation.selectedTaskShowAssignments)}
-            ><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><Users size={ICON_SIZE.lg} aria-hidden="true" /></span>
-              <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Assign</span>
-            </button>}
-            {selectedItemPresentation.type === 'comment' && selectedItemPresentation.setCollapsed && <button
-              type="button"
-              data-note-toolbar
-              aria-label={selectedItemPresentation.collapsed ? 'Expand comment thread' : 'Collapse comment thread'}
-              title={selectedItemPresentation.collapsed ? 'Expand comment thread' : 'Collapse comment thread'}
-              className="flex h-8 w-8 items-center justify-center rounded text-sm hover:bg-white/10"
-              onClick={() => selectedItemPresentation.setCollapsed(!selectedItemPresentation.collapsed)}
-            >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
+            {cardSidebar ? cardSidebar.editing(cardSlots) : <>{linkToolbarControls}{cardColorControl}{cardSlots.formatting}</>}
+          </div> : presentation ? <div className="flex w-full flex-col items-center gap-1.25">
+            {cardSidebar ? cardSidebar.selected(cardSlots) : <>{cardColorControl}{linkToolbarControls}</>}
           </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : null}
           toolsPanel={mainItems.map((item: any) => {
             if (item.id === 'divider') {

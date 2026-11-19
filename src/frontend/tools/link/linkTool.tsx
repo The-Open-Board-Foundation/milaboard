@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link2, Music, Video } from 'lucide-react';
+import { Captions, Image, Link2, Music, Pencil, Video } from 'lucide-react';
+
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia';
 import { getItemAccentColor } from '../../../shared/domain/itemColor';
@@ -26,6 +27,37 @@ import { BoardTool } from '../BoardTool';
 import { LinkButton, ResizeGrabber } from '../shared';
 import { linkPreviewPath } from '../../../shared/api/routes';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
+import { isCopyableLinkAddress } from '../../lib/linkAddress';
+import SidebarActionControl from '../../components/SidebarActionControl';
+import type { CardMenuDefinition, CardSidebarDefinition } from '../cardConfiguration';
+
+export const linkToolbar = { type: 'link', label: 'Link', icon: Link2, draggable: true, editOnCreate: true } as const;
+export const linkMenu: CardMenuDefinition = { copyLinkAddress: true };
+export const audioToolbar = { type: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-tool-green', available: true, draggable: true } as const;
+export const videoToolbar = { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-tool-sky', available: true, draggable: true } as const;
+export const linkSidebar: CardSidebarDefinition = {
+  selected: slots => <>{slots.color}{slots.shared}</>,
+  editing: slots => <>{slots.color}{slots.shared}{slots.formatting}</>
+};
+
+export function LinkSidebarControls({ disabled, hasPreview, previewActive, onPreview, hasDisplayInfo, mediaOnlyPreferred, onDisplayInfo, hasRename, onRename, hasCaption, captionVisible, onCaption }: any) {
+  return <>
+    {hasPreview && <SidebarActionControl label="Preview" Icon={Image} active={previewActive} disabled={disabled} onToggle={onPreview} />}
+    {hasDisplayInfo && <SidebarActionControl label="Link info" Icon={Link2} active={!mediaOnlyPreferred} disabled={disabled} onToggle={onDisplayInfo} />}
+    {hasRename && <SidebarActionControl label="Rename" Icon={Pencil} disabled={disabled} onToggle={onRename} dataLinkRename />}
+    {hasCaption && <SidebarActionControl label="Caption" Icon={Captions} active={captionVisible} disabled={disabled} onToggle={onCaption} />}
+  </>;
+}
+
+export function LinkAddressContextMenuRow({ item, onCopy, withDivider = true }: any) {
+  if (item?.type !== 'link' || !isCopyableLinkAddress(item.data?.url)
+      || typeof globalThis.navigator?.clipboard?.writeText !== 'function') return null;
+  return <>
+    {withDivider && <ContextMenuDivider margin={4} />}
+    <ContextMenuRow onClick={() => onCopy?.(item)}>Copy Link Address</ContextMenuRow>
+  </>;
+}
 
 const NoteRichEditor = lazy(() => import('../../features/notes/NoteRichEditor'));
 const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };

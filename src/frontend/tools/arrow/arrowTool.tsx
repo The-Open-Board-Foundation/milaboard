@@ -10,6 +10,12 @@ import { resolveLineEndpoint } from '../../../shared/domain/lineEndpoints';
 import LineLabel from '../../features/lines/LineLabel';
 import { getVisibleLineGeometry, lineTargetRect } from '../../features/lines/lineGeometry';
 import { ICON_SIZE } from '../../lib/uiScale';
+import type { CardSidebarDefinition } from '../cardConfiguration';
+
+export { default as LineToolbar } from '../../features/lines/LineToolbar';
+
+export const arrowToolbar = { type: 'arrow', label: 'Line', icon: ArrowUpRight, draggable: true, bareIcon: true } as const;
+export const arrowSidebar: CardSidebarDefinition = { selected: slots => slots.extra, editing: slots => slots.extra };
 
 // Concrete Implementation: Connection Arrow
 export class ArrowTool extends BoardTool {

@@ -1,4 +1,4 @@
-import { Pen } from 'lucide-react';
+import { Brush, Pen, Pencil } from 'lucide-react';
 
 import { getDrawingColor } from '../../lib/colors';
 import { getDefaultItemDimensions, getItemDimensions, getSafeItemDimension } from '../../../shared/domain/itemGeometry';
@@ -10,6 +10,14 @@ import { createDrawingTargetSnapshot } from './drawingTargetSnapshot';
 import { BoardTool } from '../BoardTool';
 import { LinkButton, ResizeGrabber } from '../shared';
 import { ICON_SIZE } from '../../lib/uiScale';
+import type { CardSidebarDefinition } from '../cardConfiguration';
+
+export const drawToolbar = { type: 'draw', label: 'Draw', icon: Pencil, draggable: false, action: 'draw', settingsGroup: 'actions' } as const;
+export const sketchToolbar = { id: 'sketch', type: 'draw', label: 'Sketch', icon: Brush, iconClass: 'text-n-200', action: 'draw', available: true } as const;
+export const drawSidebar: CardSidebarDefinition = {
+  selected: slots => <>{slots.color}{slots.shared}</>,
+  editing: slots => <>{slots.shared}{slots.color}{slots.formatting}</>
+};
 
 // Concrete Implementation: Vector Drawing
 export class DrawTool extends BoardTool {

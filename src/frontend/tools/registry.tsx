@@ -1,34 +1,48 @@
-import {
-  ArrowUpRight, Brush, FileText, FileUp, Heading1,
-  Link2, MapPinned,
-  MoreHorizontal, Music, Palette, Pencil, Table2, Video
-} from 'lucide-react';
-import { BoardToolbarIcon, ColumnToolbarIcon, CommentToolbarIcon, NoteToolbarIcon, TodoToolbarIcon } from './toolbarIcons';
-import { ArrowTool } from './arrow/arrowTool';
-import { BoardNodeTool, ShortcutTool } from './board/boardTool';
-import { ColumnTool } from './column/columnTool';
-import { CommentTool } from './comment/commentTool';
-import { ColorTool } from './color/colorTool';
-import { DrawTool } from './draw/drawTool';
-import { DocumentTool } from './document/documentTool';
-import { FileTool } from './file/fileTool';
-import { LinkTool } from './link/linkTool';
-import { NoteTool } from './note/noteTool';
-import { TodoTool } from './todo/todoTool';
-import { TableTool } from './table/tableTool';
+import { MapPinned, MoreHorizontal } from 'lucide-react';
+import type { ElementType } from 'react';
+import { ArrowTool, arrowSidebar, arrowToolbar } from './arrow/arrowTool';
+import { BoardNodeTool, ShortcutTool, boardMenu, boardSidebar, boardToolbar, shortcutMenu } from './board/boardTool';
+import { ColumnTool, columnSidebar, columnToolbar } from './column/columnTool';
+import { CommentTool, commentSidebar, commentToolbar } from './comment/commentTool';
+import { ColorTool, colorSidebar, colorToolbar } from './color/colorTool';
+import { DrawTool, drawSidebar, drawToolbar, sketchToolbar } from './draw/drawTool';
+import { DocumentTool, documentMenu, documentSidebar, documentToolbar } from './document/documentTool';
+import { FileTool, fileSidebar, fileToolbar } from './file/fileTool';
+import { LinkTool, linkMenu, linkSidebar, linkToolbar, audioToolbar, videoToolbar } from './link/linkTool';
+import { NoteTool, noteMenu, noteSidebar, noteToolbar, headingToolbar } from './note/noteTool';
+import { TodoTool, todoSidebar, todoToolbar } from './todo/todoTool';
+import { TableTool, tableSidebar, tableToolbar } from './table/tableTool';
 import { DEFAULT_TOOLBAR_VISIBLE_ITEMS } from '../../shared/domain/settings';
+import type { CardMenuDefinition, CardSidebarDefinition } from './cardConfiguration';
 
-// ────────────────────────────────────────────────────────────────────────────
-// This module is the single source of truth for sidebar-creatable board item
-// types. The sidebar toolbar, the canvas context menu, drag-and-drop, and the
-// settings "toolbar options" tab all derive from the definitions here —
-// adding a new card type should only require touching this file (and adding
-// its type-specific tool module). Hidden system types that
-// aren't user-creatable from the sidebar (arrows, shortcuts) are registered
-// separately below.
-// ────────────────────────────────────────────────────────────────────────────
+export const cardSidebars: Record<string, CardSidebarDefinition> = {
+  note: noteSidebar, link: linkSidebar, todo: todoSidebar, comment: commentSidebar,
+  document: documentSidebar, file: fileSidebar, color: colorSidebar, table: tableSidebar,
+  board: boardSidebar, shortcut: boardSidebar, column: columnSidebar, draw: drawSidebar, arrow: arrowSidebar
+};
+export const cardMenus: Record<string, CardMenuDefinition> = { board: boardMenu, shortcut: shortcutMenu, note: noteMenu, document: documentMenu, link: linkMenu };
 
-const editOnCreateTypes = new Set<any>(['board', 'note', 'link', 'todo', 'column', 'comment', 'table']);
+type ToolbarDefinition = {
+  id?: string;
+  type: string;
+  label?: string;
+  icon?: ElementType;
+  draggable?: boolean;
+  available?: boolean;
+  accent?: string;
+  bareIcon?: boolean;
+  action?: string;
+  settingsGroup?: string;
+  iconClass?: string;
+  tileClass?: string;
+  editOnCreate?: boolean;
+};
+
+// Assemble the card definitions used by the toolbar, creation menus, and canvas.
+// Card modules provide toolbar entries and sidebar definitions.
+
+const cardToolbars: ToolbarDefinition[] = [noteToolbar, linkToolbar, todoToolbar, arrowToolbar, boardToolbar, columnToolbar, commentToolbar, tableToolbar];
+const editOnCreateTypes = new Set(cardToolbars.filter(item => item.editOnCreate).map(item => item.type));
 
 export const tools = [
   new BoardNodeTool(),
@@ -79,31 +93,24 @@ export const isSupportedUnsortedToolbarDrop = (type: any) => unsortedToolbarDrop
 
 // Sidebar toolbar layout. `action` entries trigger app behavior instead of
 // creating an item ('more' opens the overflow panel, 'draw' starts drawing).
-export const sidebarToolbarItems = [
-  { type: 'note', label: 'Note', icon: NoteToolbarIcon, draggable: true },
-  { type: 'link', label: 'Link', icon: Link2, draggable: true },
-  { type: 'todo', label: 'To-do', icon: TodoToolbarIcon, draggable: true },
-  { type: 'arrow', label: 'Line', icon: ArrowUpRight, draggable: true, bareIcon: true },
-  { type: 'board', label: 'Board', icon: BoardToolbarIcon, draggable: true, accent: 'bg-tool-blue text-white' },
-  { type: 'column', label: 'Column', icon: ColumnToolbarIcon, draggable: true },
-  { type: 'comment', label: 'Comment', icon: CommentToolbarIcon, draggable: true, available: true, accent: 'bg-tool-comment text-white' },
-  { type: 'table', label: 'Table', icon: Table2, draggable: true, available: true },
+export const sidebarToolbarItems: ToolbarDefinition[] = [
+  ...cardToolbars,
   { type: 'more', label: '', icon: MoreHorizontal, draggable: false, accent: 'bg-n-600 text-white', action: 'more' },
   { type: 'divider' },
-  { type: 'upload', label: 'Upload', icon: FileUp, draggable: false, action: 'upload', available: true, settingsGroup: 'actions' },
-  { type: 'draw', label: 'Draw', icon: Pencil, draggable: false, action: 'draw', settingsGroup: 'actions' }
+  fileToolbar,
+  drawToolbar
 ];
 
 
 // Overflow ("more") panel entries.
-export const moreToolbarItems = [
-  { id: 'sketch', type: 'draw', label: 'Sketch', icon: Brush, iconClass: 'text-n-200', action: 'draw', available: true },
-  { type: 'color', label: 'Color', icon: Palette, iconClass: 'text-tool-pink', tileClass: 'bg-n-700', available: true, draggable: true },
-  { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-n-200', available: true, draggable: true },
-  { type: 'audio', label: 'Audio', icon: Music, iconClass: 'text-white', tileClass: 'bg-tool-green', available: true, draggable: true },
+export const moreToolbarItems: ToolbarDefinition[] = [
+  sketchToolbar,
+  colorToolbar,
+  documentToolbar,
+  audioToolbar,
   { type: 'map', label: 'Map', icon: MapPinned, iconClass: 'text-tool-red', tileClass: 'bg-tool-yellow', available: false },
-  { type: 'video', label: 'Video', icon: Video, iconClass: 'text-white', tileClass: 'bg-tool-sky', available: true, draggable: true },
-  { type: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-n-500', available: true, draggable: true }
+  videoToolbar,
+  headingToolbar
 ];
 
 export const isAvailableToolbarItem = (id: any) => {

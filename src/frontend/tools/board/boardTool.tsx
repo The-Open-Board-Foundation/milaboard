@@ -1,8 +1,19 @@
-import { ArrowUpRight, LayoutTemplate } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, ChevronRight, LayoutTemplate, MoreHorizontal, Palette, Pencil } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
-import { createBoardData, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle } from '../../../shared/domain/containerContent';
+import { BOARD_PICKER_COLORS, createBoardData, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle } from '../../../shared/domain/containerContent';
+import { generateDualColorList } from '../../../shared/domain/boardAutoColor';
+import { getDefaultBoardColorPalette, isValidBoardColorPalette } from '../../../shared/domain/boardDefaultColorPalette';
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry';
-import { getBoardIcon } from '../../lib/boardOptions';
+import { boardColorOptions, boardIconOptions, getBoardIcon } from '../../lib/boardOptions';
+import { FALLBACK_PICKER_HEX } from '../../lib/colors';
+import { useAnchoredPopupPosition } from '../../hooks/useAnchoredPopupPosition';
+import ContextMenuSurface from '../../components/ContextMenuSurface';
+import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
+import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, LockActionRow, RenameActionRow } from '../../components/ContextMenuActionRows';
+import BoardReferenceMenuRows from '../../components/BoardReferenceMenuRows';
+import ContextMenuDisclosure from '../../components/ContextMenuDisclosure';
 import { getAvailableBoardReferenceId } from '../../lib/boardReferences';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts } from '../../../shared/domain/contentCounts';
 import ItemTitleEditor from '../../features/items/ItemTitleEditor';
@@ -10,6 +21,13 @@ import ItemTitleEditor from '../../features/items/ItemTitleEditor';
 import { BoardTool } from '../BoardTool';
 import { LinkButton } from '../shared';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { BoardToolbarIcon } from '../toolbarIcons';
+import type { CardMenuDefinition, CardSidebarDefinition } from '../cardConfiguration';
+
+export const boardToolbar = { type: 'board', label: 'Board', icon: BoardToolbarIcon, draggable: true, editOnCreate: true, accent: 'bg-tool-blue text-white' } as const;
+export const boardMenu: CardMenuDefinition = { boardReference: true, template: true };
+export const shortcutMenu: CardMenuDefinition = { boardReference: true };
+export const boardSidebar: CardSidebarDefinition = { selected: slots => slots.extra, editing: slots => slots.extra };
 
 // Concrete Implementation: A Nested Board Node
 export class BoardNodeTool extends BoardTool {
@@ -131,4 +149,123 @@ export class ShortcutTool extends BoardNodeTool {
       </div>
     );
   }
+}
+
+export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMore, onBack }: any) {
+  const [picker, setPicker] = useState<'color' | 'icon' | null>(null);
+  const anchorRef = useRef<any>(null);
+  const popupRef = useRef<any>(null);
+  const palette = useMemo(() => isValidBoardColorPalette(suggestedColors) ? suggestedColors : getDefaultBoardColorPalette(null), [suggestedColors]);
+  const pairs = useMemo(() => generateDualColorList(palette).slice(0, 7), [palette]);
+  useAnchoredPopupPosition(Boolean(picker), anchorRef, popupRef);
+  useEffect(() => {
+    if (!picker) return;
+    const close = (event: PointerEvent) => {
+      if (!popupRef.current?.contains(event.target) && !anchorRef.current?.contains(event.target)) setPicker(null);
+    };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setPicker(null); };
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('pointerdown', close, true); document.removeEventListener('keydown', key, true); };
+  }, [picker]);
+  const Icon = getBoardIcon(board.data.icon);
+  const buttonClass = 'mila-link-toolbar-control flex w-full flex-col items-center text-center focus-visible:outline focus-visible:outline-2';
+  const tileClass = 'mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center';
+  const toggle = (kind: 'color' | 'icon', event: any) => { anchorRef.current = event.currentTarget; setPicker(picker === kind ? null : kind); };
+  const setColor = (color: string, secondaryColor: string | null = null) => onChange({ color, secondaryColor, autoColorIndex: null });
+  const swatch = (color: string, secondary: string | null = null) => <button key={`${color}-${secondary || ''}`} type="button" aria-label={secondary ? `Set board colors ${color} and ${secondary}` : `Set board color ${color}`} aria-pressed={board.data.color?.toLowerCase() === color.toLowerCase() && (board.data.secondaryColor || null)?.toLowerCase() === secondary?.toLowerCase()} className="h-5 w-6 rounded-ui-xs focus-visible:outline focus-visible:outline-2 aria-pressed:ring-2 aria-pressed:ring-offset-2" style={{ background: secondary ? `linear-gradient(45deg, ${color} 50%, ${secondary} 50%)` : color }} onClick={() => { setColor(color, secondary); setPicker(null); }} />;
+  return <div className="flex w-full flex-col items-center gap-1.25">
+    <button type="button" aria-label="Back to tools" className="w-full py-2 text-ui-sm" onClick={onBack}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>
+    <button type="button" className={buttonClass} aria-label="Board color" aria-expanded={picker === 'color'} onClick={event => toggle('color', event)}>
+      <span className={tileClass}><span className="h-5 w-5 rounded-ui-xs" style={{ backgroundColor: board.data.color || DEFAULT_BOARD_COLOR }} /></span><span className="mila-toolbar-label">Color</span>
+    </button>
+    <button type="button" className={buttonClass} aria-label="Board icon" aria-expanded={picker === 'icon'} onClick={event => toggle('icon', event)}>
+      <span className={tileClass}>{board.data.label?.trim() && <Icon size={ICON_SIZE.md} fill="currentColor" style={{ color: /^#[\da-f]{6}$/i.test(board.data.secondaryColor || '') ? board.data.secondaryColor : undefined }} />}</span><span className="mila-toolbar-label">Icon</span>
+    </button>
+    <button type="button" className={buttonClass} onClick={onRename}>
+      <span className={tileClass}><Pencil size={ICON_SIZE.md} /></span><span className="mila-toolbar-label">Rename</span>
+    </button>
+    <button type="button" aria-label="More board actions" className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onClick={onMore}><MoreHorizontal size={ICON_SIZE.md} /></button>
+    {picker && createPortal(<ContextMenuSurface ref={popupRef} role="dialog" aria-label={picker === 'color' ? 'Board colors' : 'Board icons'} className="fixed z-sidebar-popup-top w-50 p-4" style={{ top: 8, left: 72 }}>
+      {picker === 'color' ? <>
+        <div className="grid grid-cols-5 gap-2" aria-label="Basic colors">{BOARD_PICKER_COLORS.map(color => swatch(color))}</div>
+        <div className="my-4 h-px bg-edge" />
+        <div className="grid grid-cols-5 gap-2" aria-label="Two-color combinations">{pairs.map((pair: any) => swatch(pair.primary, pair.secondary))}</div>
+        <div className="my-4 h-px bg-edge" />
+        <div className="grid grid-cols-5 gap-2" aria-label="Suggested colors">{palette.map((color: string) => swatch(color))}</div>
+        <label className="relative mt-4 flex h-8 cursor-pointer items-center justify-center gap-2 rounded-ui-sm border border-edge text-ui-xs hover:bg-black/10 focus-within:outline focus-within:outline-2"><Palette size={ICON_SIZE.md} />Custom color…<input type="color" aria-label="Custom board color" value={/^#[\da-f]{6}$/i.test(board.data.color || '') ? board.data.color : FALLBACK_PICKER_HEX} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={event => setColor(event.currentTarget.value)} /></label>
+      </> : <div className="grid grid-cols-4 gap-2">{boardIconOptions.map(option => { const ChoiceIcon = option.icon; return <button key={option.value} type="button" aria-label={`Set board icon ${option.label}`} aria-pressed={board.data.icon === option.value} className="flex h-8 w-8 items-center justify-center rounded hover:bg-black/10 focus-visible:outline focus-visible:outline-2" onClick={() => { onChange({ icon: option.value }); setPicker(null); }}><ChoiceIcon size={ICON_SIZE.md} /></button>; })}</div>}
+    </ContextMenuSurface>, document.body)}
+  </div>;
+}
+
+export function BoardNodeMenu({
+  contextItem, onUpdateItemData, onOpenInNewTab, onCopyBoardLink, boardReferenceAvailable, onCut, onCopy, onDuplicate,
+  onFindOriginalBoard, onDelete, onRename, onGroupIntoColumn, onToggleLock, onSendToFront,
+  onSendToBack, onCreateShortcut, selectionHasUnsorted, canPasteStyles, onPasteStyles,
+  templateMenuActive, canChangeBoardTemplate, getBoardTemplateState, onSetBoardTemplate, sidebarMenu = false
+}: any) {
+  const data = contextItem.data || {};
+  const [templateState, setTemplateState] = useState<any>(null);
+
+  useEffect(() => {
+    let current = true;
+    if (!templateMenuActive || !canChangeBoardTemplate || contextItem.type !== 'board'
+        || typeof getBoardTemplateState !== 'function') return () => { current = false; };
+    Promise.resolve(getBoardTemplateState(contextItem.id)).then(state => {
+      if (current) setTemplateState(state || null);
+    }).catch(() => { if (current) setTemplateState(null); });
+    return () => { current = false; };
+  }, [canChangeBoardTemplate, contextItem.id, contextItem.type, getBoardTemplateState, templateMenuActive]);
+
+  if (sidebarMenu) return <div className="w-full">
+    <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onCreateShortcut={onCreateShortcut} onFindOriginalBoard={onFindOriginalBoard} />
+    {canChangeBoardTemplate && <ContextMenuRow disabled={!templateState || typeof onSetBoardTemplate !== 'function'} onClick={() => onSetBoardTemplate(contextItem.id, !templateState.isTemplate, templateState.isTemplate)}>{templateState?.isTemplate ? 'Revert Template to Board' : 'Convert to Template'}</ContextMenuRow>}
+    <ContextMenuDivider margin={4} />
+    <LockActionRow locked={Boolean(data.locked)} onToggleLock={onToggleLock} />
+    <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+    <ItemMetadataFooter data={data} />
+  </div>;
+
+  return (
+    <div className="w-full">
+      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
+        canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
+      <ContextMenuDivider margin={4} />
+      <RenameActionRow item={contextItem} onRename={onRename} />
+      <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onCreateShortcut={onCreateShortcut} onFindOriginalBoard={onFindOriginalBoard} />
+      <ContextMenuDivider margin={4} />
+      <ContextMenuRow onClick={onGroupIntoColumn}>Group into Column</ContextMenuRow>
+      <ContextMenuDivider margin={4} />
+      <LockActionRow locked={Boolean(data.locked)} onToggleLock={onToggleLock} />
+      <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+      <ContextMenuDivider margin={4} />
+      <ContextMenuDisclosure id="board-icon-color-options" label={<><span>Edit Icon &amp; Color</span><ChevronRight size={ICON_SIZE.sm} /></>}>
+        <div>
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider" style={{ opacity: 0.7 }}><Palette size={ICON_SIZE.sm} /> Color</div>
+          <div className="grid grid-cols-8 gap-1.5">
+            {boardColorOptions.map((color) => (
+              <button type="button" role="menuitem" tabIndex={-1} key={color} aria-label={`Set board color ${color}`} aria-pressed={data.color === color} className={`h-6 w-6 rounded-full border border-transparent hover:scale-110 ${data.color === color ? 'ring-2 ring-accent ring-offset-1' : ''}`} style={{ backgroundColor: color }} onClick={() => onUpdateItemData(contextItem.id, { ...data, color, secondaryColor: null, autoColorIndex: null })} />
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="mb-2 text-xs font-semibold uppercase tracking-wider" style={{ opacity: 0.7 }}>Icon</div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {boardIconOptions.map((option) => {
+              const Icon = option.icon;
+              return <button type="button" role="menuitem" tabIndex={-1} key={option.value} aria-label={`Set board icon ${option.label}`} aria-pressed={data.icon === option.value} className={`flex h-8 items-center justify-center rounded border ${data.icon === option.value ? 'border-accent text-accent' : 'border-transparent'}`} onClick={() => onUpdateItemData(contextItem.id, { ...data, icon: option.value })}><Icon size={ICON_SIZE.md} /></button>;
+            })}
+          </div>
+        </div>
+      </ContextMenuDisclosure>
+      <ContextMenuDivider margin={4} />
+      {canChangeBoardTemplate && contextItem.type === 'board' && <ContextMenuRow
+        disabled={!templateState || typeof onSetBoardTemplate !== 'function'}
+        title={!templateState ? 'Board status is loading or unavailable' : undefined}
+        onClick={() => onSetBoardTemplate(contextItem.id, !templateState.isTemplate, templateState.isTemplate)}
+      >{templateState?.isTemplate ? 'Revert Template to Board' : 'Convert to Template'}</ContextMenuRow>}
+      <ItemMetadataFooter data={data} />
+    </div>
+  );
 }

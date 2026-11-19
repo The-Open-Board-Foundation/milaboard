@@ -2,6 +2,17 @@ import { createTableContent } from '../../../shared/domain/tableContent';
 import { BoardTool } from '../BoardTool';
 import TablePreview from './TablePreview';
 import LazyTableCardRenderer from '../../features/tables/LazyTableCard';
+import { Table2 } from 'lucide-react';
+import type { CardSidebarDefinition } from '../cardConfiguration';
+
+import TableCellToolbar from '../../features/tables/TableCellToolbar';
+import TableMetadataToolbar from '../../features/tables/TableMetadataToolbar';
+
+export const tableToolbar = { type: 'table', label: 'Table', icon: Table2, draggable: true, editOnCreate: true, available: true } as const;
+export const tableSidebar: CardSidebarDefinition = {
+  selected: slots => slots.presentation.cellSelected ? <>{slots.reaction}<TableCellToolbar presentation={slots.presentation} /></> : <>{slots.shared}<TableMetadataToolbar presentation={slots.presentation} /></>,
+  editing: slots => <>{slots.mode === 'table-title' && <TableMetadataToolbar presentation={slots.presentation} />}{slots.mode === 'table' && <TableCellToolbar presentation={slots.presentation} />}{slots.reaction}{slots.formatting}</>
+};
 
 export class TableTool extends BoardTool {
   constructor() {

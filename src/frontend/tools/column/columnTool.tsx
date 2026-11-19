@@ -5,6 +5,16 @@ import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts';
 import { normalizeNoteData } from '../../../shared/domain/noteContent';
 import { createId } from '../../../shared/id';
+import { ColumnToolbarIcon } from '../toolbarIcons';
+import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
+import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, Kbd, LockActionRow, RenameActionRow } from '../../components/ContextMenuActionRows';
+import type { CardSidebarDefinition } from '../cardConfiguration';
+
+export const columnToolbar = { type: 'column', label: 'Column', icon: ColumnToolbarIcon, draggable: true, editOnCreate: true } as const;
+export const columnSidebar: CardSidebarDefinition = {
+  selected: slots => <>{slots.color}{slots.shared}</>,
+  editing: slots => <>{slots.shared}{slots.color}{slots.formatting}</>
+};
 
 import { BoardTool } from '../BoardTool';
 import { nestedItemPresentationKey } from '../../features/items/itemPresentationKeys';
@@ -416,4 +426,25 @@ export class ColumnTool extends BoardTool {
   render(item: any, ctx: any) {
     return <ColumnCard item={item} ctx={ctx} />;
   }
+}
+
+export function ColumnNodeMenu({
+  item, onCut, onCopy, onDuplicate, onDelete, onRename, onConvertColumn, onToggleLock,
+  onSendToFront, onSendToBack, selectionHasUnsorted, canPaste, onPaste, canPasteStyles, onPasteStyles
+}: any) {
+  return (
+    <div className="w-full">
+      {canPaste && <ContextMenuRow onClick={onPaste}><span>Paste</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>V</Kbd></span></ContextMenuRow>}
+      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
+        canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
+      <ContextMenuDivider margin={4} />
+      <RenameActionRow item={item} onRename={onRename} />
+      <ContextMenuDivider margin={4} />
+      <ContextMenuRow onClick={() => onConvertColumn(item)}>Convert to Board</ContextMenuRow>
+      <ContextMenuDivider margin={4} />
+      <LockActionRow locked={Boolean(item.data?.locked)} onToggleLock={onToggleLock} />
+      <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+      <ItemMetadataFooter data={item.data} />
+    </div>
+  );
 }

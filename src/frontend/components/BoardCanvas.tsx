@@ -467,7 +467,7 @@ export default function BoardCanvas({
       data-board-surface
       data-geometry-version={geometryVersion}
       tabIndex={-1}
-      className="flex-1 relative overflow-hidden"
+      className="flex-1 relative overflow-hidden outline-none"
       style={{ cursor: drawingMode ? drawingMode.tool === 'select' ? 'default' : 'crosshair' : cursorMode, backgroundColor: boardBackgroundColor }}
       onPointerDown={isPreview || focusKey || ownerPreviewDrawing ? undefined : onPointerDown}
       onPointerDownCapture={isPreview || focusKey ? undefined : ownerPreviewDrawing ? onPreviewDrawPointerDown : onPointerDownCapture}
