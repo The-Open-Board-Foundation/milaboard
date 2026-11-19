@@ -6,6 +6,11 @@ export const DEFAULT_COLUMN_TITLE = 'New Column';
 export const DEFAULT_BOARD_COLOR = '#dc9393';
 export const DEFAULT_BOARD_ICON = 'pen';
 
+export const BOARD_PICKER_COLORS = Object.freeze([
+  '#808080', '#4b4b4b', '#62dbc8', '#7cd651', '#d58558',
+  '#ffd14d', '#ff8d48', '#ff5757', '#ff6ed4', '#ad6fff', '#4ebafd', '#5882f8'
+]);
+
 export const BOARD_COLOR_OPTIONS = Object.freeze([
   DEFAULT_BOARD_COLOR, '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'
 ]);

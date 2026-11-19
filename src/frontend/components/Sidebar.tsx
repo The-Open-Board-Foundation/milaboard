@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarDays, Captions, Image, Link2, MessageSquare, Pencil, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Captions, Image, Link2, MessageSquare, MoreHorizontal, Pencil, Trash2, Users } from 'lucide-react';
 import { defaultToolbarVisibleItems, getResponsiveToolbarLayout, isAvailableToolbarItem } from '../tools/registry';
 import { useNoteEditing } from '../features/notes/useNoteEditing';
 import NoteFormattingToolbar from '../features/notes/NoteFormattingToolbar';
@@ -17,6 +17,7 @@ import LineToolbar from '../features/lines/LineToolbar';
 import ItemReactionControl from '../features/items/ItemReactionControl';
 import { supportsItemReactions } from '../../shared/domain/itemTypes';
 import { ICON_SIZE } from '../lib/uiScale';
+import BoardToolbar from './BoardToolbar';
 
 const SIDEBAR_SLIDE_FALLBACK_MS = 400;
 
@@ -294,6 +295,13 @@ export default function Sidebar({
   onPointerDown,
   visibleToolbarItems = null,
   selectedItemPresentation = null,
+  selectedBoard = null,
+  onSelectedBoardChange,
+  onRenameSelectedBoard,
+  onMoreSelectedBoard,
+  onClearBoardSelection,
+  onMoreSelectedNote,
+  onClearNoteSelection,
   selectedLines = null,
   onLineChange,
   onLineLabel,
@@ -511,7 +519,7 @@ export default function Sidebar({
         <input ref={uploadInputRef} type="file" multiple className="hidden" aria-label="Choose files to upload"
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <SidebarPanelSlider
-          itemKey={selectedLines?.length ? 'lines' : multiSelectionActive ? 'multi' : activeEditor ? 'editor' : selectedItemPresentation ? `item:${selectedItemPresentation.type}` : 'link'}
+          itemKey={selectedLines?.length ? 'lines' : multiSelectionActive ? 'multi' : selectedBoard ? `board:${selectedBoard.id}` : activeEditor ? 'editor' : selectedItemPresentation ? `item:${selectedItemPresentation.type}` : 'link'}
           itemPanel={selectedLines?.length ? <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
             onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} />
           : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-1.25">{colorControls}</div>
@@ -527,6 +535,7 @@ export default function Sidebar({
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
             suggestedColors={itemColorSuggestedColors}
             onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
+          : selectedBoard ? <BoardToolbar key={selectedBoard.id} board={selectedBoard} suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard} onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} />
           : activeEditor ? <div className="flex w-full flex-col items-center gap-1.25">
             {colorControls}
             {selectedItemPresentation?.type === 'link' && <ItemColorControl key={selectedItemPresentation.key} type="link" supportsBackground={false}
@@ -556,6 +565,7 @@ export default function Sidebar({
               className="flex h-8 w-8 items-center justify-center rounded text-sm hover:bg-white/10"
               onClick={() => selectedItemPresentation.setCollapsed(!selectedItemPresentation.collapsed)}
             >{selectedItemPresentation.collapsed ? '+' : '−'}</button>}
+            {selectedItemPresentation?.type === 'note' && !selectedItemPresentation.containerId && <button type="button" aria-label="More note actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onPointerDown={event => event.preventDefault()} onClick={onMoreSelectedNote}><MoreHorizontal size={ICON_SIZE.md} /></button>}
             {activeEditorMode !== 'table-title' && <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={selectedItemPresentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} />}
           </div> : selectedItemPresentation?.type === 'table'
             ? (selectedItemPresentation.cellSelected ? <div className="flex w-full flex-col items-center gap-1.25">
@@ -564,6 +574,7 @@ export default function Sidebar({
               {linkToolbarControls}<TableMetadataToolbar presentation={selectedItemPresentation} />
             </div>)
           : selectedItemPresentation ? <div className="flex w-full flex-col items-center gap-1.25">
+            {selectedItemPresentation.type === 'note' && !selectedItemPresentation.containerId && <button type="button" aria-label="Back to tools" className="w-full py-2 text-ui-sm" onClick={onClearNoteSelection}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>}
             {selectedItemPresentation.type === 'color' ? colorControls : selectedItemPresentation.type === 'document' ? <>
               <ItemColorControl key={selectedItemPresentation.key} type="document" supportsBackground={false}
                 backgroundColor={undefined} accentColor={selectedItemPresentation.accentColor}
@@ -576,6 +587,7 @@ export default function Sidebar({
               onBackgroundChange={selectedItemPresentation.setBackground}
               onAccentChange={selectedItemPresentation.type === 'link' ? selectedLinkAccentChange : selectedItemPresentation.setAccent} />}
             {linkToolbarControls}
+            {selectedItemPresentation.type === 'note' && !selectedItemPresentation.containerId && <button type="button" aria-label="More note actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onClick={onMoreSelectedNote}><MoreHorizontal size={ICON_SIZE.md} /></button>}
             {selectedItemPresentation.type === 'todo' && <TaskListTitleButton visible={selectedItemPresentation.titleVisible} onClick={selectedItemPresentation.toggleTitle} />}
             {selectedItemPresentation.type === 'todo' && selectedItemPresentation.selectedTaskId && selectedItemPresentation.toggleTaskDueDate && <button
               type="button"

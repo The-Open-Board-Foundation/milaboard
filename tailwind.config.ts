@@ -54,6 +54,7 @@ export default {
         'ui-lg': 'var(--mila-radius-lg)',
         'ui-xl': 'var(--mila-radius-xl)',
         'ui-2xl': 'var(--mila-radius-2xl)',
+        'board': 'var(--mila-radius-board)',
         'auth': 'var(--mila-radius-auth)',
       },
       // Semantic colors backed by the --mila-* CSS variables in styles.css.

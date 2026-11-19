@@ -1368,6 +1368,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   // O(1) selection lookups for the render path
   const selectedIdSet = useMemo(() => new Set<any>(selectedItemIds), [selectedItemIds]);
+  const selectedBoard = !nestedSelection && selectedItemIds.length === 1
+    ? allItems.find((item: any) => item.id === selectedItemIds[0] && item.type === 'board') : null;
   useLayoutEffect(() => {
     itemPresentationActions.setActiveItemPresentation(null);
   }, [itemPresentationActorIdentity, boardIdentity, itemPresentationActions]);
@@ -4786,6 +4788,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         {(!isReadOnly || preserveToolbarDragSource) && !presentationActive && <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="Sidebar">
         <Sidebar
           visibleToolbarItems={userSettings.toolbarVisibleItems || defaultToolbarVisibleItems}
+          selectedBoard={selectedBoard}
+          onSelectedBoardChange={(patch: any) => selectedBoard && updateItemData(selectedBoard.id, (data: any) => ({ ...data, ...patch }))}
+          onRenameSelectedBoard={() => selectedBoard && setEditingItemId(selectedBoard.id)}
+          onClearBoardSelection={() => { setSelectedItemIds([]); setEditingItemId(null); }}
+          onClearNoteSelection={() => { setSelectedItemIds([]); setEditingItemId(null); itemPresentationActions.setActiveItemPresentation(null); }}
+          onMoreSelectedNote={(event: any) => {
+            if (selectedItemPresentation?.type !== 'note' || selectedItemPresentation.containerId) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            setContextMenu({ visible: true, x: rect.right + 4, y: rect.top, itemId: selectedItemPresentation.itemId, columnId: null, sidebarNoteMenu: true });
+          }}
+          onMoreSelectedBoard={(event: any) => {
+            if (!selectedBoard) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            setContextMenu({ visible: true, x: rect.right + 4, y: rect.top, itemId: selectedBoard.id, columnId: null, sidebarBoardMenu: true });
+          }}
           selectedLines={selectedLines}
           onLineChange={handleLineChange}
           onLineLabel={handleLineLabel}

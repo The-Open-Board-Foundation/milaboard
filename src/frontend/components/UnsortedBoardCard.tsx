@@ -100,7 +100,7 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
       onDoubleClick={handleDoubleClick}
     >
       <span
-        className="relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-ui-md shadow-sm"
+        className="relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-board shadow-sm"
         style={{ backgroundColor: data.color || DEFAULT_BOARD_COLOR }}
       >
         <span className="mila-board-reference-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">

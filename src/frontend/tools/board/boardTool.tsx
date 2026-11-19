@@ -41,7 +41,7 @@ export class BoardNodeTool extends BoardTool {
           : { width: dimensions.width, padding: '9px 10px 10px' }}
       >
         <div
-          className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-ui-md transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'shadow-[0_0_0_2px_var(--mila-white),0_3px_10px_color-mix(in_srgb,var(--mila-black)_22%,transparent)]' : 'shadow-sm'}`}
+          className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-board transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'shadow-[0_0_0_2px_var(--mila-white),0_3px_10px_color-mix(in_srgb,var(--mila-black)_22%,transparent)]' : 'shadow-sm'}`}
           style={{
             width: isColumnCard ? 60 : 72,
             height: isColumnCard ? 60 : 72,
@@ -77,7 +77,11 @@ export class BoardNodeTool extends BoardTool {
               onFinish={() => setEditing(false)}
             />
           ) : (
-            <h3 className={`min-w-0 whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`} style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}>{getBoardTitle(item.data.label)}</h3>
+            <h3 className={`min-w-0 whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`} style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }} onPointerDown={event => {
+              if (!isSelected || readOnly || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+              event.stopPropagation();
+              setEditing(true);
+            }}>{getBoardTitle(item.data.label)}</h3>
           )}
           {!hideUnknownPreviewCount && <p className={`${isColumnCard ? 'mila-board-node-column-count text-left' : 'mila-board-node-canvas-count text-center'} whitespace-nowrap text-xs leading-[12px]`} style={{ color: 'var(--mila-board-node-count)' }}>{ctx.referenceUnavailable ? 'Board unavailable' : formatContentCounts(childCount)}</p>}
         </div>

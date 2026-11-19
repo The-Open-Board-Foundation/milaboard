@@ -369,6 +369,7 @@
   --mila-radius-lg: calc(6px * var(--mila-ui-scale));
   --mila-radius-xl: calc(8px * var(--mila-ui-scale));
   --mila-radius-2xl: calc(12px * var(--mila-ui-scale));
+  --mila-radius-board: calc(16px * var(--mila-ui-scale));
   --mila-radius-auth: calc(16px * var(--mila-ui-scale));
 
   --mila-ui-scale: var(--mila-interface-scale, 1);

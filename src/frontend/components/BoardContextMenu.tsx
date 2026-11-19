@@ -35,7 +35,7 @@ function BoardNodeMenu({
   contextItem, onUpdateItemData, onOpenInNewTab, onCopyBoardLink, boardReferenceAvailable, onCut, onCopy, onDuplicate,
   onFindOriginalBoard, onDelete, onRename, onGroupIntoColumn, onToggleLock, onSendToFront,
   onSendToBack, onCreateShortcut, selectionHasUnsorted, canPasteStyles, onPasteStyles,
-  templateMenuActive, canChangeBoardTemplate, getBoardTemplateState, onSetBoardTemplate
+  templateMenuActive, canChangeBoardTemplate, getBoardTemplateState, onSetBoardTemplate, sidebarMenu = false
 }: any) {
   const data = contextItem.data || {};
   const [templateState, setTemplateState] = useState<any>(null);
@@ -49,6 +49,15 @@ function BoardNodeMenu({
     }).catch(() => { if (current) setTemplateState(null); });
     return () => { current = false; };
   }, [canChangeBoardTemplate, contextItem.id, contextItem.type, getBoardTemplateState, templateMenuActive]);
+
+  if (sidebarMenu) return <div className="w-full">
+    <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onCreateShortcut={onCreateShortcut} onFindOriginalBoard={onFindOriginalBoard} />
+    {canChangeBoardTemplate && <ContextMenuRow disabled={!templateState || typeof onSetBoardTemplate !== 'function'} onClick={() => onSetBoardTemplate(contextItem.id, !templateState.isTemplate, templateState.isTemplate)}>{templateState?.isTemplate ? 'Revert Template to Board' : 'Convert to Template'}</ContextMenuRow>}
+    <ContextMenuDivider margin={4} />
+    <LockActionRow locked={Boolean(data.locked)} onToggleLock={onToggleLock} />
+    <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+    <ItemMetadataFooter data={data} />
+  </div>;
 
   return (
     <div className="w-full">
@@ -138,6 +147,14 @@ export default function BoardContextMenu({
             selectionCanConnectWithLines={selectionCanConnectWithLines} onConnectWithLines={onConnectWithLines}
             onGroupIntoColumn={onGroupIntoColumn} selectionAllLocked={selectionAllLocked} onToggleLock={onToggleLock}
             selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+        ) : contextMenu.sidebarNoteMenu && contextItem?.type === 'note' ? (
+          <div className="w-full">
+            <TypeConversionRow item={contextItem} onConvert={onConvertNoteOrDocument} />
+            <ContextMenuDivider margin={4} />
+            <LockActionRow locked={Boolean(contextItem.data?.locked)} onToggleLock={onToggleLock} />
+            <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+            <ItemMetadataFooter data={contextItem.data} />
+          </div>
         ) : isFileItemMenu ? (
           <FileContextMenu item={contextItem} readOnly={readOnly} nested={Boolean(contextMenu.columnId)}
             selectionHasUnsorted={selectionHasUnsorted} onRename={onRename} onDownload={onDownloadFile}
@@ -160,7 +177,7 @@ export default function BoardContextMenu({
             templateMenuActive={contextMenu.visible} canChangeBoardTemplate={canChangeBoardTemplate}
             getBoardTemplateState={getBoardTemplateState} onSetBoardTemplate={onSetBoardTemplate} />
         ) : isBoardItemMenu ? (
-          <BoardNodeMenu contextItem={contextItem} templateMenuActive={contextMenu.visible}
+          <BoardNodeMenu contextItem={contextItem} templateMenuActive={contextMenu.visible} sidebarMenu={contextMenu.sidebarBoardMenu}
             canChangeBoardTemplate={canChangeBoardTemplate} getBoardTemplateState={getBoardTemplateState} onSetBoardTemplate={onSetBoardTemplate}
             boardReferenceAvailable={boardReferenceAvailable} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} selectionHasUnsorted={selectionHasUnsorted} canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} onUpdateItemData={onUpdateItemData} onOpenInNewTab={onOpenInNewTab} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onRename={onRename} onGroupIntoColumn={onGroupIntoColumn} onToggleLock={onToggleLock} onSendToFront={onSendToFront} onSendToBack={onSendToBack} onCreateShortcut={onCreateShortcut} />
         ) : isColumnItemMenu ? (
