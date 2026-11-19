@@ -1,5 +1,5 @@
 import { createColumnData, DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type MouseEvent, type SyntheticEvent } from 'react';
 import { Minus, Plus, Rows3 } from 'lucide-react';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts';
@@ -8,7 +8,7 @@ import { createId } from '../../../shared/id';
 import { ColumnToolbarIcon } from '../toolbarIcons';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, Kbd, LockActionRow, RenameActionRow } from '../../components/ContextMenuActionRows';
-import type { CardSidebarDefinition } from '../cardConfiguration';
+import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemMenuProps } from '../cardConfiguration';
 
 export const columnToolbar = { type: 'column', label: 'Column', icon: ColumnToolbarIcon, draggable: true, editOnCreate: true } as const;
 export const columnSidebar: CardSidebarDefinition = {
@@ -27,15 +27,17 @@ import { createColumnSearchMatcher } from '../../features/labels/labelSearch';
 import AttachedComments from '../../features/comments/AttachedComments';
 import { ICON_SIZE } from '../../lib/uiScale';
 
-const EMPTY_CARDS: any[] = [];
-const isReferenceControlTarget = (target: any) => target instanceof Element
+const EMPTY_CARDS: ToolItem[] = [];
+const isReferenceControlTarget = (target: EventTarget | null) => target instanceof Element
   && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
 
-export const ColumnCard = ({ item, ctx }: any) => {
-  const { isSelected, isEditing, isDropTarget, setEditing, updateItemData, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
+export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
+  const { isSelected, isEditing, isDropTarget, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
+  const setEditing = ctx.setEditing as (editing: boolean) => void;
+  const updateItemData = ctx.updateItemData as NonNullable<ToolContext["updateItemData"]>;
   const { editingCardId, setEditingItem } = ctx;
   const { searchContext: providerSearchContext, labels: providerLabels, canvasSearchFormulaValues } = useLinkLabelContext();
-  const columnRootRef = useRef<any>(null);
+  const columnRootRef = useRef<HTMLDivElement>(null);
   const cards = Array.isArray(item.data.cards) ? item.data.cards : EMPTY_CARDS;
   const searchContext = ctx.isPreview || ctx.isTrashPreview ? null : providerSearchContext;
   const searchLabelId = searchContext?.labelId;
@@ -53,8 +55,8 @@ export const ColumnCard = ({ item, ctx }: any) => {
   const isCollapsed = hasDirectSearchMatch
     ? false
     : ctx.columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true;
-  const visibleCards = ctx.presentationHideComments ? cards.filter((card: any) => card?.type !== 'comment') : cards;
-  const activeEditingCardId = !isCollapsed && editingCardId && cards.some((card: any) => card.id === editingCardId)
+  const visibleCards = ctx.presentationHideComments ? cards.filter((card: ToolItem) => card?.type !== 'comment') : cards;
+  const activeEditingCardId = !isCollapsed && editingCardId && cards.some((card: ToolItem) => card.id === editingCardId)
     ? editingCardId
     : null;
   const displayItem = isCollapsed === (item.data.collapsed === true)
@@ -66,8 +68,8 @@ export const ColumnCard = ({ item, ctx }: any) => {
   const beginPresentationClick = usePresentationClick({
     enabled: ctx.presentationActive && ctx.presentationFocusEnabled,
     containerId: item.id,
-    onFocus: (cardId: any, containerId: any, event: any) => {
-      const currentCard = cards.find((card: any) => card.id === cardId);
+    onFocus: (cardId: string, containerId: string, event: SyntheticEvent) => {
+      const currentCard = cards.find((card: ToolItem) => card.id === cardId);
       if (currentCard) ctx.onFocusPresentationItem?.(currentCard, containerId, event);
     }
   });
@@ -77,13 +79,13 @@ export const ColumnCard = ({ item, ctx }: any) => {
   useEffect(() => {
     if (isCollapsed && editingCardId) setEditingItem?.(null);
   }, [editingCardId, isCollapsed, setEditingItem]);
-  const updateCards = (transformCards: any) => updateItemData(item.id, (prevData: any) => {
+  const updateCards = (transformCards: (cards: ToolItem[]) => ToolItem[]) => updateItemData(item.id, (prevData: Record<string, any>) => {
     const previousCards = Array.isArray(prevData.cards) ? prevData.cards : EMPTY_CARDS;
     const nextCards = transformCards(previousCards);
     return nextCards === previousCards ? prevData : { ...prevData, cards: nextCards };
   });
 
-  const handleEmptyBodyDoubleClick = (event: any) => {
+  const handleEmptyBodyDoubleClick = (event: MouseEvent) => {
     // Keep the board-surface handler from creating a note behind this column,
     // even when this target is not eligible for nested-note creation.
     event.stopPropagation();
@@ -101,12 +103,12 @@ export const ColumnCard = ({ item, ctx }: any) => {
       type: 'note',
       data: { ...noteTool.getInitialData(), createdAt: Date.now() }
     };
-    updateCards((currentCards: any) => [...currentCards, card]);
+    updateCards((currentCards: ToolItem[]) => [...currentCards, card]);
     setNestedSelection?.({ columnId: item.id, cardId: id });
     setEditingItem?.(noteTool.editOnCreate ? id : null);
   };
 
-  const renderCardContent = (card: any) => {
+  const renderCardContent = (card: ToolItem) => {
     const type = card.type || 'note';
 
     // Column cards use the same tools as canvas items. The adapter keeps their
@@ -157,10 +159,10 @@ export const ColumnCard = ({ item, ctx }: any) => {
       childCount: ctx.isPreview ? ctx.childCounts?.[card.id] ?? null : ctx.childCounts?.[card.id] ?? EMPTY_CONTENT_COUNTS,
       onBoardReferenceGesture: ctx.isPreview ? undefined : ctx.onBoardReferenceGesture,
       drawingMode: ctx.drawingMode,
-      setEditing: (editing: any) => { if (!readOnly) setEditingItem?.(editing ? card.id : null); },
-      updateItemData: readOnly ? () => {} : (_id: any, nextData: any) => updateCards((currentCards: any) => {
+      setEditing: (editing: boolean) => { if (!readOnly) setEditingItem?.(editing ? card.id : null); },
+      updateItemData: readOnly ? () => {} : (_id: string, nextData: Record<string, any> | ((data: any) => any)) => updateCards((currentCards: ToolItem[]) => {
         let changed = false;
-        const nextCards = currentCards.map((current: any) => {
+        const nextCards = currentCards.map((current: ToolItem) => {
           if (current.id !== card.id) return current;
           const resolvedData = typeof nextData === 'function'
             ? nextData(current.data || {})
@@ -172,7 +174,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
           if (current.data?.widthGU == null) delete persistedData.widthGU;
           else persistedData.widthGU = current.data.widthGU;
           const updatedCard = { ...current, type: card.type || type, data: persistedData };
-          if (type === 'note') delete updatedCard.text;
+          if (type === 'note') delete (updatedCard as Record<string, any>).text;
           changed = true;
           return updatedCard;
         });
@@ -181,12 +183,12 @@ export const ColumnCard = ({ item, ctx }: any) => {
       onDelete: readOnly ? undefined : () => {
         if (activeEditingCardId === card.id) setEditingItem?.(null);
         setNestedSelection?.(null);
-        updateCards((currentCards: any) => currentCards.filter((current: any) => current.id !== card.id));
+        updateCards((currentCards: ToolItem[]) => currentCards.filter((current: ToolItem) => current.id !== card.id));
       },
-      onCardDragStart: readOnly ? undefined : (event: any, sourceItem: any, draggedPart: any) => sourceItem === item
+      onCardDragStart: readOnly ? undefined : (event: SyntheticEvent, sourceItem: ToolItem, draggedPart: unknown) => sourceItem === item
         ? onCardDragStart?.(event, item, draggedPart)
         : onCardDragStart?.(event, item, sourceItem, draggedPart),
-      onLinkStart: readOnly || ctx.isUnsorted || !ctx.onLinkStart ? undefined : (event: any) => {
+      onLinkStart: readOnly || ctx.isUnsorted || !ctx.onLinkStart ? undefined : (event: SyntheticEvent) => {
         const cardNode = event.currentTarget.closest('[data-column-card-id]');
         const boardNode = ctx.boardRef?.current;
         if (!cardNode || !boardNode) return;
@@ -198,7 +200,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
           y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale,
           connectionDimensions: { width: cardRect.width / scale, height: cardRect.height / scale } });
       },
-      setDrawingMode: (mode: any) => {
+      setDrawingMode: (mode: Record<string, any>) => {
         if (readOnly) return;
         if (!mode) return ctx.setDrawingMode?.(mode);
         const boardElement = ctx.boardRef?.current;
@@ -269,7 +271,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
   };
 
   if (ctx.presentationFocusCardId) {
-    const focusCard = cards.find((card: any) => card.id === ctx.presentationFocusCardId);
+    const focusCard = cards.find((card: ToolItem) => card.id === ctx.presentationFocusCardId);
     if (!focusCard || (ctx.presentationHideComments && focusCard.type === 'comment')) return null;
     return <div className="relative">{renderCardContent(focusCard)}</div>;
   }
@@ -280,7 +282,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
       data-column-render-id={item.id}
       data-column-selected={isSelected ? 'true' : undefined}
       data-column-collapsed={isCollapsed ? 'true' : undefined}
-      className={`relative flex flex-col transition-all ${isSelected ? 'outline outline-2 outline-selection' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
+      className={`relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
       style={{ width: dimensions.width, backgroundColor: 'var(--mila-column-bg)', boxShadow: `0 1px 2px var(--mila-column-shadow)` }}
     >
       {ctx.columnDisplay?.setCollapsed && (
@@ -323,7 +325,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
             multiline
             className="mila-column-header-title-input bg-transparent outline-none select-text text-center"
             style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}
-            onCommit={title => updateItemData(item.id, (data: any) => ({ ...data, title }))}
+            onCommit={title => updateItemData(item.id, (data: Record<string, any>) => ({ ...data, title }))}
             onFinish={() => setEditing(false)}
           />
         ) : (
@@ -358,7 +360,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
               </div>
             </>
           )}
-          {visibleCards.map((card: any) => {
+          {visibleCards.map((card: ToolItem) => {
             const isSearchMatch = ctx.searchContext?.section === 'unsorted'
               && ctx.searchContext.containerId === item.id
               && ctx.searchContext.itemId === card.id;
@@ -385,7 +387,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
                 if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
               }}
               onContextMenu={(e) => onShowCardContextMenu?.(e, item, card, () => {
-                if (readOnly || isCollapsed || !cards.some((current: any) => current.id === card.id)) return;
+                if (readOnly || isCollapsed || !cards.some((current: ToolItem) => current.id === card.id)) return;
                 setNestedSelection?.({ columnId: item.id, cardId: card.id });
                 setEditingItem?.(card.id);
               })}
@@ -403,7 +405,7 @@ export const ColumnCard = ({ item, ctx }: any) => {
 
       {/* Width Resize Grabber (height is content-driven) */}
       {!readOnly && !isEditing && !ctx.isUnsorted && onResizeStart && (
-        <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e: any) => onResizeStart(e, item)} />
+        <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e: SyntheticEvent) => onResizeStart(e, item)} />
       )}
     </div>
   );
@@ -419,28 +421,28 @@ export class ColumnTool extends BoardTool {
     return createColumnData();
   }
 
-  onDoubleClick(item: any, ctx: any) {
-    ctx.setEditing(true);
+  onDoubleClick(item: ToolItem, ctx: ToolContext) {
+    ctx.setEditing?.(true);
   }
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     return <ColumnCard item={item} ctx={ctx} />;
   }
 }
 
 export function ColumnNodeMenu({
   item, onCut, onCopy, onDuplicate, onDelete, onRename, onConvertColumn, onToggleLock,
-  onSendToFront, onSendToBack, selectionHasUnsorted, canPaste, onPaste, canPasteStyles, onPasteStyles
-}: any) {
+  onSendToFront, onSendToBack, selectionHasUnsorted, canPaste, onPaste, canPasteStyles, onPasteStyles, onMoveToBoard
+}: ItemMenuProps) {
   return (
     <div className="w-full">
       {canPaste && <ContextMenuRow onClick={onPaste}><span>Paste</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>V</Kbd></span></ContextMenuRow>}
-      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
+      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onMoveToBoard={onMoveToBoard}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
       <ContextMenuDivider margin={4} />
       <RenameActionRow item={item} onRename={onRename} />
       <ContextMenuDivider margin={4} />
-      <ContextMenuRow onClick={() => onConvertColumn(item)}>Convert to Board</ContextMenuRow>
+      <ContextMenuRow onClick={() => onConvertColumn?.(item)}>Convert to Board</ContextMenuRow>
       <ContextMenuDivider margin={4} />
       <LockActionRow locked={Boolean(item.data?.locked)} onToggleLock={onToggleLock} />
       <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
@@ -448,3 +450,5 @@ export function ColumnNodeMenu({
     </div>
   );
 }
+
+export const columnCard: CardDefinition = { type: 'column', sidebar: columnSidebar, createTool: () => new ColumnTool(), toolbar: columnToolbar };

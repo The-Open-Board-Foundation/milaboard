@@ -980,7 +980,7 @@
   --mila-edge-focus: var(--mila-n-500);
   --mila-line-default: var(--mila-n-200);
   --mila-outline-strong: var(--mila-n-200);
-  --mila-selection-ring: var(--mila-white);
+  --mila-selection-ring: #f2f2f2;           /* measured dark frame */
   --mila-input-bg: var(--mila-n-700);
   --mila-kbd-bg: var(--mila-n-700);
   --mila-toggle-off: var(--mila-n-800);
@@ -2036,3 +2036,10 @@ body {
 
 /* A paused line endpoint can be attached at a specific point on the card. */
 .mila-line-attachment-ready { outline: 2px solid var(--mila-c-500); outline-offset: 1px; }
+
+/* One frame for every selected card type: 2px, drawn outside the card edge. */
+.mila-card-selected,
+[data-link-selected='true'] {
+  outline: 2px solid var(--mila-selection-ring);
+  outline-offset: 0;
+}

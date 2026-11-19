@@ -584,7 +584,7 @@ export function TodoCard({ item, ctx }: any) {
     if (ctx.onDelete) ctx.onDelete();
     else setEditing(false);
   };
-  const classes = `relative border transition-[border-color,box-shadow] ${isBeingDragged && isOverValidDropTarget ? 'border-[var(--mila-card-border)] shadow-xl' : isSelected ? 'border-[var(--mila-card-border)] outline outline-2 outline-selection' : 'border-[var(--mila-card-border)] shadow-sm'}`;
+  const classes = `relative border transition-[border-color,box-shadow] ${isBeingDragged && isOverValidDropTarget ? 'border-[var(--mila-card-border)] shadow-xl' : isSelected ? 'border-[var(--mila-card-border)] mila-card-selected' : 'border-[var(--mila-card-border)] shadow-sm'}`;
 
   return (
     <div ref={todoRootRef} className={classes} data-item-presentation-owner-id={item.id}

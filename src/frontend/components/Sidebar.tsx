@@ -16,6 +16,7 @@ import { supportsItemReactions } from '../../shared/domain/itemTypes';
 import { BoardToolbar } from '../tools/board/boardTool';
 import { LinkSidebarControls } from '../tools/link/linkTool';
 import SidebarActionControl from './SidebarActionControl';
+import RenderBoundary from './RenderBoundary';
 
 const SIDEBAR_SLIDE_FALLBACK_MS = 400;
 
@@ -235,7 +236,7 @@ function SidebarPanelSlider({ itemKey, itemPanel, toolsPanel }: any) {
           aria-hidden
           onTransitionEnd={(event) => { if (event.target === event.currentTarget) setLeaving(null); }}
         >
-          {leaving.node}
+          <RenderBoundary resetKey={leavingId}>{leaving.node}</RenderBoundary>
         </div>
       )}
       {activeKey != null && (
@@ -247,7 +248,7 @@ function SidebarPanelSlider({ itemKey, itemPanel, toolsPanel }: any) {
           inert={currentOffscreen}
           aria-hidden={currentOffscreen}
         >
-          {itemPanel}
+          <RenderBoundary resetKey={activeKey}>{itemPanel}</RenderBoundary>
         </div>
       )}
     </div>

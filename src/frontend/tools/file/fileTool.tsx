@@ -6,7 +6,7 @@ import { ICON_SIZE } from '../../lib/uiScale';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, LockActionRow, RenameActionRow } from '../../components/ContextMenuActionRows';
 import SidebarActionControl from '../../components/SidebarActionControl';
-import type { CardSidebarDefinition } from '../cardConfiguration';
+import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, SidebarControlProps, ItemMenuProps } from '../cardConfiguration';
 
 export const fileToolbar = { type: 'upload', label: 'Upload', icon: FileUp, draggable: false, action: 'upload', available: true, settingsGroup: 'actions' } as const;
 export const fileSidebar: CardSidebarDefinition = {
@@ -14,7 +14,7 @@ export const fileSidebar: CardSidebarDefinition = {
   editing: slots => <>{slots.shared}<FileCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.formatting}</>
 };
 
-export function FileCaptionControl({ presentation, disabled }: any) {
+export function FileCaptionControl({ presentation, disabled }: SidebarControlProps) {
   return presentation.toggleCaption ? <SidebarActionControl label="Caption" Icon={Captions} active={presentation.captionVisible} disabled={disabled || !presentation.captionAvailable} onToggle={presentation.toggleCaption} /> : null;
 }
 
@@ -25,7 +25,7 @@ export class FileTool extends BoardTool {
 
   onDoubleClick() {}
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     const attachment = ctx.attachments instanceof Map
       ? ctx.attachments.get(item.data?.attachmentId)
       : ctx.attachments?.[item.data?.attachmentId];
@@ -33,8 +33,10 @@ export class FileTool extends BoardTool {
   }
 }
 
-const FileAccessRows = ({ item, onDownload, onCopyLink }: any) => <>
-  <ContextMenuRow onClick={() => onDownload?.(item)}>Download</ContextMenuRow>
+const isImageFile = (item?: ToolItem) => Number.isFinite(item?.data?.imageAspectRatio) && item?.data?.imageAspectRatio > 0;
+
+const FileAccessRows = ({ item, onDownload, onCopyLink }: ItemMenuProps) => <>
+  <ContextMenuRow onClick={() => onDownload?.(item)}>{isImageFile(item) ? 'Download Original Image' : 'Download'}</ContextMenuRow>
   <ContextMenuRow onClick={() => onCopyLink?.(item)}>Copy Link to File</ContextMenuRow>
 </>;
 
@@ -53,6 +55,7 @@ export function FileContextMenu({
   onToggleLock,
   canPasteStyles,
   onPasteStyles,
+  onMoveToBoard,
   onSendToFront,
   onSendToBack
 }: any) {
@@ -65,11 +68,11 @@ export function FileContextMenu({
 
   return (
     <div className="w-full">
-      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
+      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onMoveToBoard={onMoveToBoard}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
       <ContextMenuDivider margin={4} />
       {hasAttachment && <>
-        <RenameActionRow item={item} onRename={onRename} />
+        {!isImageFile(item) && <RenameActionRow item={item} onRename={onRename} />}
         <FileAccessRows item={item} onDownload={onDownload} onCopyLink={onCopyLink} />
         <ContextMenuDivider margin={4} />
       </>}
@@ -80,3 +83,5 @@ export function FileContextMenu({
     </div>
   );
 }
+
+export const fileCard: CardDefinition = { type: 'file', sidebar: fileSidebar, createTool: () => new FileTool(), toolbar: fileToolbar };

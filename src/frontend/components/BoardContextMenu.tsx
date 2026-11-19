@@ -45,7 +45,7 @@ export default function BoardContextMenu({
   onCreateItem, onSetBoardBackground, onToggleDotGrid, onResetBoardBackground, canResetBoardBackground = false, onOpenInNewTab, onCopy,
   onCut, onRename, onConvertColumn, onToggleLock, onGroupIntoColumn, onConnectWithLines, onCreateShortcut, readOnly = false,
   onCopyBoardLink, onFindOriginalBoard, boardReferenceAvailable = false, onDownloadFile, onCopyFileLink, onCopyLinkAddress,
-  onConvertNoteOrDocument, canPaste = false, onPaste, canPasteStyles = false, onPasteStyles,
+  onConvertNoteOrDocument, onMoveToBoard, canPaste = false, onPaste, canPasteStyles = false, onPasteStyles,
   canChangeBoardTemplate = false, getBoardTemplateState, onSetBoardTemplate
 }: any) {
   const menuRef = useRef(null);
@@ -82,7 +82,7 @@ export default function BoardContextMenu({
         ) : contextMenu.sidebarNoteMenu && contextItem?.type === 'note' ? (
           <NoteSidebarMenu item={contextItem} onConvert={onConvertNoteOrDocument} onToggleLock={onToggleLock} selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
         ) : isFileItemMenu ? (
-          <FileContextMenu item={contextItem} readOnly={readOnly} nested={Boolean(contextMenu.columnId)}
+          <FileContextMenu item={contextItem} onMoveToBoard={onMoveToBoard} readOnly={readOnly} nested={Boolean(contextMenu.columnId)}
             selectionHasUnsorted={selectionHasUnsorted} onRename={onRename} onDownload={onDownloadFile}
             onCopyLink={onCopyFileLink} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate}
             onDelete={onDelete} onToggleLock={onToggleLock} canPasteStyles={canPasteStyles}
@@ -95,7 +95,7 @@ export default function BoardContextMenu({
         ) : readOnly && isItemMenu ? (
           <div className="w-full"><ItemMetadataFooter data={contextItem?.data} /></div>
         ) : isNestedMenu ? (
-          <NestedCardContextMenu item={contextItem} boardReferenceAvailable={boardReferenceAvailable}
+          <NestedCardContextMenu item={contextItem} onMoveToBoard={onMoveToBoard} boardReferenceAvailable={boardReferenceAvailable}
             onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} onCut={onCut} onCopy={onCopy}
           onDuplicate={onDuplicate} onCreateSyncedCopy={onCreateSyncedCopy} onDelete={onDelete} onToggleLock={onToggleLock}
           onCopyLinkAddress={onCopyLinkAddress}
@@ -103,18 +103,18 @@ export default function BoardContextMenu({
             templateMenuActive={contextMenu.visible} canChangeBoardTemplate={canChangeBoardTemplate}
             getBoardTemplateState={getBoardTemplateState} onSetBoardTemplate={onSetBoardTemplate} />
         ) : isBoardItemMenu ? (
-          <BoardNodeMenu contextItem={contextItem} templateMenuActive={contextMenu.visible} sidebarMenu={contextMenu.sidebarBoardMenu}
+          <BoardNodeMenu contextItem={contextItem} onMoveToBoard={onMoveToBoard} templateMenuActive={contextMenu.visible} sidebarMenu={contextMenu.sidebarBoardMenu}
             canChangeBoardTemplate={canChangeBoardTemplate} getBoardTemplateState={getBoardTemplateState} onSetBoardTemplate={onSetBoardTemplate}
             boardReferenceAvailable={boardReferenceAvailable} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} selectionHasUnsorted={selectionHasUnsorted} canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} onUpdateItemData={onUpdateItemData} onOpenInNewTab={onOpenInNewTab} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onRename={onRename} onGroupIntoColumn={onGroupIntoColumn} onToggleLock={onToggleLock} onSendToFront={onSendToFront} onSendToBack={onSendToBack} onCreateShortcut={onCreateShortcut} />
         ) : isColumnItemMenu ? (
-          <ColumnNodeMenu item={contextItem} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
+          <ColumnNodeMenu item={contextItem} onMoveToBoard={onMoveToBoard} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
             onRename={onRename} onConvertColumn={onConvertColumn} onToggleLock={onToggleLock}
             onSendToFront={onSendToFront} onSendToBack={onSendToBack} selectionHasUnsorted={selectionHasUnsorted}
             canPaste={canPaste} onPaste={onPaste} canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
         ) : isItemMenu ? (
           <div className="w-full">
             <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
-              onCreateSyncedCopy={itemMenu?.syncedCopy ? onCreateSyncedCopy : undefined}
+              onCreateSyncedCopy={itemMenu?.syncedCopy ? onCreateSyncedCopy : undefined} onMoveToBoard={onMoveToBoard}
               canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
             {itemMenu?.copyLinkAddress && onCopyLinkAddress && <LinkAddressContextMenuRow item={contextItem} onCopy={onCopyLinkAddress} />}
             {itemMenu?.rename && <>

@@ -269,7 +269,7 @@ export default function DocumentCard({ item, ctx }: any) {
     <>
     <div data-item-presentation-owner-id={item.id}
       onFocusCapture={() => { if (canEdit && ctx.itemPresentationKey) itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); }}
-      className={`mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${isSelected ? 'mila-document-card-selected' : ''}`}
+      className={`mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
       style={detailView ? { width: detailWidth } : undefined}
       onDoubleClick={openDocument}
       onContextMenu={event => {

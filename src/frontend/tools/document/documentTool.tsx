@@ -5,7 +5,7 @@ import { BoardTool } from '../BoardTool';
 import DocumentCard from '../../features/documents/DocumentCard';
 import { ICON_SIZE } from '../../lib/uiScale';
 import SidebarActionControl from '../../components/SidebarActionControl';
-import type { CardMenuDefinition, CardSidebarDefinition } from '../cardConfiguration';
+import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, SidebarControlProps } from '../cardConfiguration';
 
 export const documentToolbar = { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-n-200', available: true, draggable: true } as const;
 export const documentMenu: CardMenuDefinition = { syncedCopy: true, rename: true, conversionLabel: 'Convert to Note' };
@@ -14,11 +14,11 @@ export const documentSidebar: CardSidebarDefinition = {
   editing: slots => <>{slots.color}{slots.shared}<DocumentDisplayModeControl presentation={slots.presentation} disabled={slots.disabled} /><DocumentCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.formatting}</>
 };
 
-export function DocumentDisplayModeControl({ presentation, disabled }: any) {
+export function DocumentDisplayModeControl({ presentation, disabled }: SidebarControlProps) {
   return <SidebarActionControl label="Display mode" Icon={Image} active={presentation.detailView} title="Display mode" disabled={disabled} onToggle={presentation.toggleDisplayMode} dataDocumentModeToggle />;
 }
 
-export function DocumentCaptionControl({ presentation, disabled }: any) {
+export function DocumentCaptionControl({ presentation, disabled }: SidebarControlProps) {
   return presentation.detailView ? <SidebarActionControl label="Caption" Icon={Captions} active={presentation.captionVisible} disabled={disabled} onToggle={presentation.toggleCaption} /> : null;
 }
 
@@ -31,11 +31,13 @@ export class DocumentTool extends BoardTool {
     return { title: 'New Document', content: createNoteContent(), ...getDefaultItemDimensions(this.type) };
   }
 
-  onDoubleClick(item: any, ctx: any) {
+  onDoubleClick(item: ToolItem, ctx: ToolContext) {
     ctx.onOpenFilePreview?.(item);
   }
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     return <DocumentCard item={item} ctx={ctx} />;
   }
 }
+
+export const documentCard: CardDefinition = { type: 'document', sidebar: documentSidebar, createTool: () => new DocumentTool(), menu: documentMenu, moreToolbars: [documentToolbar] };

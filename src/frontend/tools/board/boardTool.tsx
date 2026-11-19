@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowUpRight, ChevronRight, LayoutTemplate, MoreHorizontal, Palette, Pencil } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type MouseEventHandler } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BOARD_PICKER_COLORS, createBoardData, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle } from '../../../shared/domain/containerContent';
@@ -22,7 +22,7 @@ import { BoardTool } from '../BoardTool';
 import { LinkButton } from '../shared';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { BoardToolbarIcon } from '../toolbarIcons';
-import type { CardMenuDefinition, CardSidebarDefinition } from '../cardConfiguration';
+import type { ItemMenuProps, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 
 export const boardToolbar = { type: 'board', label: 'Board', icon: BoardToolbarIcon, draggable: true, editOnCreate: true, accent: 'bg-tool-blue text-white' } as const;
 export const boardMenu: CardMenuDefinition = { boardReference: true, template: true };
@@ -39,11 +39,11 @@ export class BoardNodeTool extends BoardTool {
     return createBoardData();
   }
 
-  onDoubleClick(item: any, ctx: any) {
+  onDoubleClick(item: ToolItem, ctx: ToolContext) {
     ctx.openBoard(item.id);
   }
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     const { isSelected, isEditing, setEditing, updateItemData, onLinkStart, readOnly } = ctx;
     const isColumnCard = Boolean(ctx.isColumnCard);
     const dimensions = getItemDimensions(item);
@@ -59,7 +59,7 @@ export class BoardNodeTool extends BoardTool {
           : { width: dimensions.width, padding: '9px 10px 10px' }}
       >
         <div
-          className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-board transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'shadow-[0_0_0_2px_var(--mila-selection-ring)]' : 'shadow-sm'}`}
+          className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-board transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'mila-card-selected' : 'shadow-sm'}`}
           style={{
             width: isColumnCard ? 60 : 72,
             height: isColumnCard ? 60 : 72,
@@ -91,14 +91,14 @@ export class BoardNodeTool extends BoardTool {
               multiline
               className={`min-w-0 select-text whitespace-pre-wrap border-b border-white/40 bg-transparent text-ui-lg font-semibold leading-5 outline-none ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
               style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
-              onCommit={label => updateItemData(item.id, (data: any) => ({ ...data, label }))}
-              onFinish={() => setEditing(false)}
+              onCommit={label => updateItemData?.(item.id, (data: Record<string, any>) => ({ ...data, label }))}
+              onFinish={() => setEditing?.(false)}
             />
           ) : (
             <h3 className={`min-w-0 whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`} style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }} onPointerDown={event => {
               if (!isSelected || readOnly || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
               event.stopPropagation();
-              setEditing(true);
+              setEditing?.(true);
             }}>{getBoardTitle(item.data.label)}</h3>
           )}
           {!hideUnknownPreviewCount && <p className={`${isColumnCard ? 'mila-board-node-column-count text-left' : 'mila-board-node-canvas-count text-center'} whitespace-nowrap text-xs leading-[12px]`} style={{ color: 'var(--mila-board-node-count)' }}>{ctx.referenceUnavailable ? 'Board unavailable' : formatContentCounts(childCount)}</p>}
@@ -124,14 +124,14 @@ export class ShortcutTool extends BoardNodeTool {
     return { ...createBoardData(), targetBoardId: null, ...getDefaultItemDimensions(this.type) };
   }
 
-  onDoubleClick(item: any, ctx: any) {
+  onDoubleClick(item: ToolItem, ctx: ToolContext) {
     const targetId = getAvailableBoardReferenceId(item, ctx.childCounts);
     if (targetId) ctx.openBoard(targetId);
   }
 
   // Overrides the childCount source (target board's count, not our own id)
   // before delegating to BoardNodeTool's render for the shared markup.
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     const childCount = ctx.isPreview ? ctx.childCounts?.[item.data.targetBoardId] ?? null
       : ctx.childCounts?.[item.data.targetBoardId] || EMPTY_CONTENT_COUNTS;
     return super.render(item, { ...ctx, childCount, referenceUnavailable: !ctx.isPreview && !getAvailableBoardReferenceId(item, ctx.childCounts) });
@@ -151,17 +151,17 @@ export class ShortcutTool extends BoardNodeTool {
   }
 }
 
-export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMore, onBack }: any) {
+export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMore, onBack }: { board: ToolItem; suggestedColors?: any; onChange: (patch: Record<string, any>) => void; onRename: () => void; onMore: MouseEventHandler<HTMLElement>; onBack: () => void }) {
   const [picker, setPicker] = useState<'color' | 'icon' | null>(null);
-  const anchorRef = useRef<any>(null);
-  const popupRef = useRef<any>(null);
+  const anchorRef = useRef<HTMLElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
   const palette = useMemo(() => isValidBoardColorPalette(suggestedColors) ? suggestedColors : getDefaultBoardColorPalette(null), [suggestedColors]);
   const pairs = useMemo(() => generateDualColorList(palette).slice(0, 7), [palette]);
   useAnchoredPopupPosition(Boolean(picker), anchorRef, popupRef);
   useEffect(() => {
     if (!picker) return;
     const close = (event: PointerEvent) => {
-      if (!popupRef.current?.contains(event.target) && !anchorRef.current?.contains(event.target)) setPicker(null);
+      if (!popupRef.current?.contains(event.target as Node) && !anchorRef.current?.contains(event.target as Node)) setPicker(null);
     };
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setPicker(null); };
     document.addEventListener('pointerdown', close, true);
@@ -171,7 +171,7 @@ export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMor
   const Icon = getBoardIcon(board.data.icon);
   const buttonClass = 'mila-link-toolbar-control flex w-full flex-col items-center text-center focus-visible:outline focus-visible:outline-2';
   const tileClass = 'mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center';
-  const toggle = (kind: 'color' | 'icon', event: any) => { anchorRef.current = event.currentTarget; setPicker(picker === kind ? null : kind); };
+  const toggle = (kind: 'color' | 'icon', event: MouseEvent<HTMLElement>) => { anchorRef.current = event.currentTarget; setPicker(picker === kind ? null : kind); };
   const setColor = (color: string, secondaryColor: string | null = null) => onChange({ color, secondaryColor, autoColorIndex: null });
   const swatch = (color: string, secondary: string | null = null) => <button key={`${color}-${secondary || ''}`} type="button" aria-label={secondary ? `Set board colors ${color} and ${secondary}` : `Set board color ${color}`} aria-pressed={board.data.color?.toLowerCase() === color.toLowerCase() && (board.data.secondaryColor || null)?.toLowerCase() === secondary?.toLowerCase()} className="h-5 w-6 rounded-ui-xs focus-visible:outline focus-visible:outline-2 aria-pressed:ring-2 aria-pressed:ring-offset-2" style={{ background: secondary ? `linear-gradient(45deg, ${color} 50%, ${secondary} 50%)` : color }} onClick={() => { setColor(color, secondary); setPicker(null); }} />;
   return <div className="flex w-full flex-col items-center gap-1.25">
@@ -190,7 +190,7 @@ export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMor
       {picker === 'color' ? <>
         <div className="grid grid-cols-5 gap-2" aria-label="Basic colors">{BOARD_PICKER_COLORS.map(color => swatch(color))}</div>
         <div className="my-4 h-px bg-edge" />
-        <div className="grid grid-cols-5 gap-2" aria-label="Two-color combinations">{pairs.map((pair: any) => swatch(pair.primary, pair.secondary))}</div>
+        <div className="grid grid-cols-5 gap-2" aria-label="Two-color combinations">{pairs.map(pair => swatch(pair.primary, pair.secondary))}</div>
         <div className="my-4 h-px bg-edge" />
         <div className="grid grid-cols-5 gap-2" aria-label="Suggested colors">{palette.map((color: string) => swatch(color))}</div>
         <label className="relative mt-4 flex h-8 cursor-pointer items-center justify-center gap-2 rounded-ui-sm border border-edge text-ui-xs hover:bg-black/10 focus-within:outline focus-within:outline-2"><Palette size={ICON_SIZE.md} />Custom color…<input type="color" aria-label="Custom board color" value={/^#[\da-f]{6}$/i.test(board.data.color || '') ? board.data.color : FALLBACK_PICKER_HEX} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={event => setColor(event.currentTarget.value)} /></label>
@@ -199,14 +199,31 @@ export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMor
   </div>;
 }
 
+interface BoardNodeMenuProps extends Omit<ItemMenuProps, 'item'> {
+  contextItem: ToolItem;
+  onUpdateItemData: (...args: any[]) => void;
+  onMoveToBoard?: () => void;
+  onOpenInNewTab?: () => void;
+  onCopyBoardLink?: () => void;
+  boardReferenceAvailable?: boolean;
+  onFindOriginalBoard?: () => void;
+  onGroupIntoColumn?: () => void;
+  onCreateShortcut?: () => void;
+  templateMenuActive?: boolean;
+  canChangeBoardTemplate?: boolean;
+  getBoardTemplateState?: (...args: any[]) => any;
+  onSetBoardTemplate?: (...args: any[]) => any;
+  sidebarMenu?: boolean;
+}
+
 export function BoardNodeMenu({
   contextItem, onUpdateItemData, onOpenInNewTab, onCopyBoardLink, boardReferenceAvailable, onCut, onCopy, onDuplicate,
   onFindOriginalBoard, onDelete, onRename, onGroupIntoColumn, onToggleLock, onSendToFront,
-  onSendToBack, onCreateShortcut, selectionHasUnsorted, canPasteStyles, onPasteStyles,
+  onSendToBack, onCreateShortcut, selectionHasUnsorted, canPasteStyles, onPasteStyles, onMoveToBoard,
   templateMenuActive, canChangeBoardTemplate, getBoardTemplateState, onSetBoardTemplate, sidebarMenu = false
-}: any) {
+}: BoardNodeMenuProps) {
   const data = contextItem.data || {};
-  const [templateState, setTemplateState] = useState<any>(null);
+  const [templateState, setTemplateState] = useState<{ isTemplate: boolean } | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -220,7 +237,7 @@ export function BoardNodeMenu({
 
   if (sidebarMenu) return <div className="w-full">
     <BoardReferenceMenuRows item={contextItem} available={boardReferenceAvailable} onOpenInNewTab={onOpenInNewTab} onCopyBoardLink={onCopyBoardLink} onCreateShortcut={onCreateShortcut} onFindOriginalBoard={onFindOriginalBoard} />
-    {canChangeBoardTemplate && <ContextMenuRow disabled={!templateState || typeof onSetBoardTemplate !== 'function'} onClick={() => onSetBoardTemplate(contextItem.id, !templateState.isTemplate, templateState.isTemplate)}>{templateState?.isTemplate ? 'Revert Template to Board' : 'Convert to Template'}</ContextMenuRow>}
+    {canChangeBoardTemplate && <ContextMenuRow disabled={!templateState || typeof onSetBoardTemplate !== 'function'} onClick={() => onSetBoardTemplate?.(contextItem.id, !templateState?.isTemplate, templateState?.isTemplate)}>{templateState?.isTemplate ? 'Revert Template to Board' : 'Convert to Template'}</ContextMenuRow>}
     <ContextMenuDivider margin={4} />
     <LockActionRow locked={Boolean(data.locked)} onToggleLock={onToggleLock} />
     <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
@@ -229,7 +246,7 @@ export function BoardNodeMenu({
 
   return (
     <div className="w-full">
-      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
+      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onMoveToBoard={onMoveToBoard}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
       <ContextMenuDivider margin={4} />
       <RenameActionRow item={contextItem} onRename={onRename} />
@@ -263,9 +280,13 @@ export function BoardNodeMenu({
       {canChangeBoardTemplate && contextItem.type === 'board' && <ContextMenuRow
         disabled={!templateState || typeof onSetBoardTemplate !== 'function'}
         title={!templateState ? 'Board status is loading or unavailable' : undefined}
-        onClick={() => onSetBoardTemplate(contextItem.id, !templateState.isTemplate, templateState.isTemplate)}
+        onClick={() => onSetBoardTemplate?.(contextItem.id, !templateState?.isTemplate, templateState?.isTemplate)}
       >{templateState?.isTemplate ? 'Revert Template to Board' : 'Convert to Template'}</ContextMenuRow>}
       <ItemMetadataFooter data={data} />
     </div>
   );
 }
+
+export const boardCard: CardDefinition = { type: 'board', sidebar: boardSidebar, createTool: () => new BoardNodeTool(), menu: boardMenu, toolbar: boardToolbar };
+
+export const shortcutCard: CardDefinition = { type: 'shortcut', sidebar: boardSidebar, createTool: () => new ShortcutTool(), menu: shortcutMenu, hidden: true };

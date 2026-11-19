@@ -178,7 +178,7 @@ export default function NoteCard({ item, ctx }: any) {
   return (
     <>
     <div ref={noteCardRef} data-item-presentation-owner-id={item.id} onFocusCapture={() => { if (!readOnly) itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); }}
-      className={`relative box-border overflow-hidden shadow-sm ${isCanvasNote ? 'mila-canvas-note' : 'border'} ${isSelected ? 'ring-2 ring-selection' : ''}`}
+      className={`relative box-border overflow-hidden shadow-sm ${isCanvasNote ? 'mila-canvas-note' : 'border'} ${isSelected ? 'mila-card-selected' : ''}`}
       style={style}>
       {accent && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: accent }} />}
       {!isEditing && !isUnsorted && item.data.autoHeight === false && Number.isFinite(item.data.maxHeightGU) && (

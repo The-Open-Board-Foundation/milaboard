@@ -3,7 +3,7 @@ import { BoardTool } from '../BoardTool';
 import TablePreview from './TablePreview';
 import LazyTableCardRenderer from '../../features/tables/LazyTableCard';
 import { Table2 } from 'lucide-react';
-import type { CardSidebarDefinition } from '../cardConfiguration';
+import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 
 import TableCellToolbar from '../../features/tables/TableCellToolbar';
 import TableMetadataToolbar from '../../features/tables/TableMetadataToolbar';
@@ -23,13 +23,15 @@ export class TableTool extends BoardTool {
     return createTableContent();
   }
 
-  onDoubleClick(_item: any, ctx: any) {
+  onDoubleClick(_item: ToolItem, ctx: ToolContext) {
     if (!ctx?.readOnly) ctx?.setEditing?.(true);
   }
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     if (ctx?.isTrashPreview) return <TablePreview item={item} ctx={ctx} />;
     if (ctx?.isPreview) return <TablePreview item={item} ctx={ctx} ghost />;
     return <LazyTableCardRenderer item={item} ctx={ctx} />;
   }
 }
+
+export const tableCard: CardDefinition = { type: 'table', sidebar: tableSidebar, createTool: () => new TableTool(), toolbar: tableToolbar };

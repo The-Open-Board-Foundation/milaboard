@@ -106,7 +106,7 @@ export function useItemActions({
       const tool = toolRegistry[spec.type];
       if (!tool) return;
 
-      const initialData = { ...tool.getInitialData(), ...spec.dataOverrides, ...dataOverrides, createdAt: Date.now() };
+      const initialData: Record<string, any> = { ...tool.getInitialData(), ...spec.dataOverrides, ...dataOverrides, createdAt: Date.now() };
       if (spec.type === 'board') {
         Object.assign(initialData, selectBoardAutoColor({ title: initialData.label, locale: current.locale,
           createdAt: current.createdAt, palette: current.defaultColorPalette, items: current.allItems || current.items }));

@@ -165,7 +165,7 @@ export default function ColorSwatchCard({ item, ctx }: any) {
   const captionPadding = isSmall ? '2px 18px 16px' : '3px 21px 18px';
 
   return (
-    <div data-color-swatch-card={item.id} className="color-swatch-card" style={rootStyle}>
+    <div data-color-swatch-card={item.id} className={`color-swatch-card ${ctx.isSelected ? 'mila-card-selected' : ''}`} style={rootStyle}>
       <div
         className="color-swatch-card__media"
         style={mediaStyle}
@@ -247,9 +247,6 @@ export default function ColorSwatchCard({ item, ctx }: any) {
             <NoteContentView data={{ content: renderCaption }} className="color-swatch-card__caption-content" />
           )}
         </div>
-      )}
-      {ctx.isSelected && (
-        <span aria-hidden="true" className="color-swatch-card__selection-border" style={{ position: 'absolute', inset: 0, border: '2px solid var(--mila-selection-ring)', pointerEvents: 'none', boxSizing: 'border-box' }} />
       )}
       <AttachedComments item={item} ctx={ctx} />
       {!readOnly && !ctx.isColumnCard && !ctx.isUnsorted && ctx.onResizeStart && (

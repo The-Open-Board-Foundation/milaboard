@@ -5,7 +5,7 @@ import { BoardTool } from '../BoardTool';
 import CommentCard from '../../features/comments/CommentCard';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { CommentToolbarIcon } from '../toolbarIcons';
-import type { CardSidebarDefinition } from '../cardConfiguration';
+import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, SidebarControlProps } from '../cardConfiguration';
 
 export const commentToolbar = { type: 'comment', label: 'Comment', icon: CommentToolbarIcon, draggable: true, editOnCreate: true, available: true, accent: 'bg-tool-comment text-white' } as const;
 export const commentSidebar: CardSidebarDefinition = {
@@ -13,7 +13,7 @@ export const commentSidebar: CardSidebarDefinition = {
   editing: slots => <>{slots.shared}{slots.color}<CommentCollapseControl presentation={slots.presentation} />{slots.formatting}</>
 };
 
-export function CommentCollapseControl({ presentation }: any) {
+export function CommentCollapseControl({ presentation }: SidebarControlProps) {
   if (!presentation?.setCollapsed) return null;
   return <button type="button" data-note-toolbar
     aria-label={presentation.collapsed ? 'Expand comment thread' : 'Collapse comment thread'}
@@ -31,11 +31,13 @@ export class CommentTool extends BoardTool {
     return { ...createCommentContent(), ...getDefaultItemDimensions(this.type) };
   }
 
-  onDoubleClick(item: any, ctx: any) {
+  onDoubleClick(item: ToolItem, ctx: ToolContext) {
     if (!Array.isArray(item.data?.messages) || item.data.messages.length === 0) ctx.setEditing?.(true);
   }
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     return <CommentCard item={item} ctx={ctx} />;
   }
 }
+
+export const commentCard: CardDefinition = { type: 'comment', sidebar: commentSidebar, createTool: () => new CommentTool(), toolbar: commentToolbar };

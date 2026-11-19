@@ -20,6 +20,7 @@ export default function NestedCardContextMenu({
   onToggleLock,
   canPasteStyles,
   onPasteStyles,
+  onMoveToBoard,
   onConvertNoteOrDocument,
   onRename,
   templateMenuActive,
@@ -40,7 +41,7 @@ export default function NestedCardContextMenu({
   }, [canChangeBoardTemplate, getBoardTemplateState, item?.id, menu?.template, templateMenuActive]);
   return (
     <div className="w-full">
-      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
+      <ClipboardActionRows onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onMoveToBoard={onMoveToBoard}
         onCreateSyncedCopy={menu?.syncedCopy ? onCreateSyncedCopy : undefined}
         canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />
       {menu?.copyLinkAddress && onCopyLinkAddress && <LinkAddressContextMenuRow item={item} onCopy={onCopyLinkAddress} />}

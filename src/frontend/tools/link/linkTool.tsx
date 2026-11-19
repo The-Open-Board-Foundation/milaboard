@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Captions, Image, Link2, Music, Pencil, Video } from 'lucide-react';
 
 import { getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry';
@@ -30,7 +30,7 @@ import { ICON_SIZE } from '../../lib/uiScale';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { isCopyableLinkAddress } from '../../lib/linkAddress';
 import SidebarActionControl from '../../components/SidebarActionControl';
-import type { CardMenuDefinition, CardSidebarDefinition } from '../cardConfiguration';
+import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 
 export const linkToolbar = { type: 'link', label: 'Link', icon: Link2, draggable: true, editOnCreate: true } as const;
 export const linkMenu: CardMenuDefinition = { copyLinkAddress: true };
@@ -41,7 +41,22 @@ export const linkSidebar: CardSidebarDefinition = {
   editing: slots => <>{slots.color}{slots.shared}{slots.formatting}</>
 };
 
-export function LinkSidebarControls({ disabled, hasPreview, previewActive, onPreview, hasDisplayInfo, mediaOnlyPreferred, onDisplayInfo, hasRename, onRename, hasCaption, captionVisible, onCaption }: any) {
+interface LinkSidebarControlsProps {
+  disabled?: boolean;
+  hasPreview?: boolean;
+  previewActive?: boolean;
+  onPreview?: () => void;
+  hasDisplayInfo?: boolean;
+  mediaOnlyPreferred?: boolean;
+  onDisplayInfo?: () => void;
+  hasRename?: boolean;
+  onRename?: () => void;
+  hasCaption?: boolean;
+  captionVisible?: boolean;
+  onCaption?: () => void;
+}
+
+export function LinkSidebarControls({ disabled, hasPreview, previewActive, onPreview, hasDisplayInfo, mediaOnlyPreferred, onDisplayInfo, hasRename, onRename, hasCaption, captionVisible, onCaption }: LinkSidebarControlsProps) {
   return <>
     {hasPreview && <SidebarActionControl label="Preview" Icon={Image} active={previewActive} disabled={disabled} onToggle={onPreview} />}
     {hasDisplayInfo && <SidebarActionControl label="Link info" Icon={Link2} active={!mediaOnlyPreferred} disabled={disabled} onToggle={onDisplayInfo} />}
@@ -50,7 +65,7 @@ export function LinkSidebarControls({ disabled, hasPreview, previewActive, onPre
   </>;
 }
 
-export function LinkAddressContextMenuRow({ item, onCopy, withDivider = true }: any) {
+export function LinkAddressContextMenuRow({ item, onCopy, withDivider = true }: { item?: ToolItem; onCopy?: (item: ToolItem) => void; withDivider?: boolean }) {
   if (item?.type !== 'link' || !isCopyableLinkAddress(item.data?.url)
       || typeof globalThis.navigator?.clipboard?.writeText !== 'function') return null;
   return <>
@@ -61,20 +76,37 @@ export function LinkAddressContextMenuRow({ item, onCopy, withDivider = true }: 
 
 const NoteRichEditor = lazy(() => import('../../features/notes/NoteRichEditor'));
 const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
-const sameCaptionContent = (left: any, right: any): any => {
+const sameCaptionContent = (left: unknown, right: unknown): boolean => {
   if (Object.is(left, right)) return true;
   if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
   if (Array.isArray(left) || Array.isArray(right)) {
     return Array.isArray(left) && Array.isArray(right) && left.length === right.length
       && left.every((value, index) => sameCaptionContent(value, right[index]));
   }
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
+  const leftRecord = left as Record<string, unknown>;
+  const rightRecord = right as Record<string, unknown>;
+  const leftKeys = Object.keys(leftRecord);
+  const rightKeys = Object.keys(rightRecord);
   return leftKeys.length === rightKeys.length
-    && leftKeys.every(key => Object.hasOwn(right, key) && sameCaptionContent(left[key], right[key]));
+    && leftKeys.every(key => Object.hasOwn(rightRecord, key) && sameCaptionContent(leftRecord[key], rightRecord[key]));
 };
 
-const LinkPreview = ({ item, ctx }: any) => {
+interface ScopedState { itemId: string; scopeKey: string }
+interface DraftState extends ScopedState { value: string }
+interface TitleBaseline extends ScopedState { value: string }
+interface ErrorState extends ScopedState { message: string }
+interface CaptionSession extends ScopedState { sessionId: number; baseline: unknown; lastSaved: unknown; caption: unknown }
+interface KeyboardChunk { sequence: number; backspace?: boolean; text?: string }
+interface KeyboardInput extends ScopedState { sessionId: number; chunks: KeyboardChunk[] }
+interface LatestState extends ScopedState { item: ToolItem; ctx: ToolContext; canEdit: boolean; isSelected: boolean }
+interface PreviewRequest extends ScopedState {
+  url: string;
+  savedUrlAtRequestStart: string;
+  controller: AbortController;
+  promise?: Promise<void>;
+}
+
+const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const { isSelected, onResizeStart, onLinkStart, isColumnCard, readOnly, isPreview } = ctx;
   const linkCaptionEdit = useLinkCaptionEdit();
   const { searchContext } = useLinkLabelContext();
@@ -97,7 +129,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     medium: { header: [22, 21, 11], iconHeight: 14, titleBottom: 11, noCaptionBottom: 23, columnNoCaptionBottom: 25, caption: [3, 21, 18] },
     large: { header: [25, 24, 12], iconHeight: 16, titleBottom: 12, noCaptionBottom: 25, columnNoCaptionBottom: 26, caption: [3, 24, 20] }
   }[interfaceSize];
-  const physicalCssPx = (value: any) => value / interfaceScale;
+  const physicalCssPx = (value: number) => value / interfaceScale;
   const editorBottomPadding = isColumnCard ? 0 : physicalCssPx(2);
   const dimensions = getItemDimensions(item, 120, interfaceScale);
   const displayDimensions = Number.isFinite(ctx.availableWidth) && ctx.availableWidth > 0
@@ -106,47 +138,47 @@ const LinkPreview = ({ item, ctx }: any) => {
   const linkWidthGU = Number.isFinite(ctx.parentWidthGU)
     ? ctx.parentWidthGU
     : (displayDimensions.width * interfaceScale + 2) / (10 * interfaceScale);
-  const [editingTarget, setEditingTarget] = useState<any>(null);
-  const [storedDraft, setStoredDraft] = useState<any>(null);
+  const [editingTarget, setEditingTarget] = useState<ScopedState | null>(null);
+  const [storedDraft, setStoredDraft] = useState<DraftState | null>(null);
   const scopeKey = ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
   const requestKey = JSON.stringify([scopeKey, item.id]);
   const draftMatchesItem = storedDraft?.itemId === item.id && storedDraft.scopeKey === scopeKey;
   const urlDraft = draftMatchesItem ? storedDraft.value : item.data.url || '';
   const localIsEditing = editingTarget?.itemId === item.id && editingTarget.scopeKey === scopeKey;
-  const [editingField, setEditingField] = useState<any>(null);
-  const [editingCaptionSessionId, setEditingCaptionSessionId] = useState<any>(null);
-  const titleBaselineRef = useRef<any>(null);
-  const captionSaveRef = useRef<any>(null);
+  const [editingField, setEditingField] = useState<'title' | 'caption' | null>(null);
+  const [editingCaptionSessionId, setEditingCaptionSessionId] = useState<number | null>(null);
+  const titleBaselineRef = useRef<TitleBaseline | null>(null);
+  const captionSaveRef = useRef<CaptionSession | null>(null);
   const captionSessionIdRef = useRef(0);
   const isEditing = localIsEditing || (ctx.isEditing && canEdit && !editingField);
   const [loadingRequestKey, setLoadingRequestKey] = useState('');
   const isLoading = loadingRequestKey === requestKey;
-  const [errorState, setErrorState] = useState<any>(null);
+  const [errorState, setErrorState] = useState<ErrorState | null>(null);
   const error = errorState?.itemId === item.id && errorState.scopeKey === scopeKey ? errorState.message : '';
-  const inputRef = useRef<any>(null);
-  const linkContainerRef = useRef<any>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const linkContainerRef = useRef<HTMLDivElement | null>(null);
   const focusRequestedRef = useRef(false);
-  const keyboardInputRef = useRef(null);
+  const keyboardInputRef = useRef<KeyboardInput | null>(null);
   const keyboardInputSessionRef = useRef(0);
   const keyboardInputSequenceRef = useRef(0);
-  const [keyboardInput, setKeyboardInput] = useState(null);
-  const [naturalImageSize, setNaturalImageSize] = useState<any>(null);
+  const [keyboardInput, setKeyboardInput] = useState<KeyboardInput | null>(null);
+  const [naturalImageSize, setNaturalImageSize] = useState<(ScopedState & { savedUrl: string; imageUrl: string | null; size: { width: number; height: number } }) | null>(null);
   const [isResizingImage, setIsResizingImage] = useState(false);
-  const requestRef = useRef<any>(null);
-  const latestRef = useRef<any>(null);
+  const requestRef = useRef<PreviewRequest | null>(null);
+  const latestRef = useRef<LatestState | null>(null);
   const mountedRef = useRef(true);
   const canEditRef = useRef(canEdit);
   useLayoutEffect(() => {
     canEditRef.current = canEdit;
-    latestRef.current = { item, ctx, itemId: item.id, scopeKey, canEdit, isSelected };
-    const activeRequest: any = requestRef.current;
+    latestRef.current = { item, ctx, itemId: item.id, scopeKey, canEdit: Boolean(canEdit), isSelected: Boolean(isSelected) };
+    const activeRequest = requestRef.current;
     if (activeRequest && (activeRequest.itemId !== item.id || activeRequest.scopeKey !== scopeKey || !canEdit)) {
       activeRequest.controller.abort();
       requestRef.current = null;
       setLoadingRequestKey('');
     }
-    const captionSession: any = captionSaveRef.current;
-    const titleSession: any = titleBaselineRef.current;
+    const captionSession = captionSaveRef.current;
+    const titleSession = titleBaselineRef.current;
     const identityChanged = (captionSession && (captionSession.itemId !== item.id || captionSession.scopeKey !== scopeKey))
       || (titleSession && (titleSession.itemId !== item.id || titleSession.scopeKey !== scopeKey));
     if ((!canEdit || !isSelected || identityChanged) && keyboardInputRef.current) {
@@ -173,7 +205,7 @@ const LinkPreview = ({ item, ctx }: any) => {
   useEffect(() => {
     if (!isResizingImage) return undefined;
     const finish = () => setIsResizingImage(false);
-    const onKeyDown = (event: any) => { if (event.key === 'Escape') finish(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') finish(); };
     window.addEventListener('pointerup', finish, true);
     window.addEventListener('pointercancel', finish, true);
     window.addEventListener('blur', finish);
@@ -192,9 +224,9 @@ const LinkPreview = ({ item, ctx }: any) => {
     captionSaveRef.current = null;
   }, []);
 
-  const setDraftValue = (value: any) => setStoredDraft({ itemId: item.id, scopeKey, value });
-  const setError = (message: any) => setErrorState(message ? { itemId: item.id, scopeKey, message } : null);
-  const setLocalIsEditing = useCallback((editing: any) => {
+  const setDraftValue = (value: string) => setStoredDraft({ itemId: item.id, scopeKey, value });
+  const setError = (message: string) => setErrorState(message ? { itemId: item.id, scopeKey, message } : null);
+  const setLocalIsEditing = useCallback((editing: boolean) => {
     if (editing) {
       keyboardInputRef.current = null;
       setKeyboardInput(null);
@@ -208,7 +240,7 @@ const LinkPreview = ({ item, ctx }: any) => {
 
   const finishEditing = useCallback(() => {
     setLocalIsEditing(false);
-    const live: any = latestRef.current;
+    const live = latestRef.current;
     if (live?.itemId === item.id && live.scopeKey === scopeKey && live.canEdit) live.ctx.setEditing?.(false);
   }, [item.id, scopeKey, setLocalIsEditing]);
 
@@ -224,12 +256,12 @@ const LinkPreview = ({ item, ctx }: any) => {
     return true;
   }, [canEdit, isSelected, item.data.title, item.id, scopeKey]);
 
-  const commitTitleEdit = (value: any) => {
-    const baseline: any = titleBaselineRef.current;
-    const live: any = latestRef.current;
+  const commitTitleEdit = (value: unknown) => {
+    const baseline = titleBaselineRef.current;
+    const live = latestRef.current;
     const nextTitle = String(value || '').trim().slice(0, 500);
     if (baseline && live?.canEdit && live.isSelected && live.itemId === baseline.itemId && live.scopeKey === baseline.scopeKey && nextTitle) {
-      live.ctx.updateItemData?.(baseline.itemId, (currentData: any) => {
+      live.ctx.updateItemData?.(baseline.itemId, (currentData: Record<string, any>) => {
         const currentTitle = typeof currentData.title === 'string' ? currentData.title : '';
         if (currentTitle !== baseline.value && currentTitle !== nextTitle) return currentData;
         return currentTitle === nextTitle ? currentData : { ...currentData, title: nextTitle };
@@ -239,7 +271,7 @@ const LinkPreview = ({ item, ctx }: any) => {
 
   const finishTitleEdit = () => {
     titleBaselineRef.current = null;
-    setEditingField((current: any) => current === 'title' ? null : current);
+    setEditingField((current: 'title' | 'caption' | null) => current === 'title' ? null : current);
   };
 
   useLayoutEffect(() => {
@@ -271,13 +303,13 @@ const LinkPreview = ({ item, ctx }: any) => {
     return true;
   }, [canEdit, finishEditing, isSelected, item.data, item.id, scopeKey]);
 
-  const saveCaption = (nextCaption: any, _height: any, reason = 'document', expectedSessionId: any) => {
+  const saveCaption = (nextCaption: any, _height: unknown, reason = 'document', expectedSessionId: number | null) => {
     if (reason === 'measure' || !mountedRef.current || !canEditRef.current || validateNoteContent(nextCaption)) return;
-    const session: any = captionSaveRef.current;
-    const live: any = latestRef.current;
+    const session = captionSaveRef.current;
+    const live = latestRef.current;
     if (!session || session.sessionId !== expectedSessionId || !live?.canEdit || !live.isSelected
       || live.itemId !== session.itemId || live.scopeKey !== session.scopeKey) return;
-    live.ctx.updateItemData?.(session.itemId, (currentData: any) => {
+    live.ctx.updateItemData?.(session.itemId, (currentData: Record<string, any>) => {
       const currentCaption = currentData.caption;
       if (!sameCaptionContent(currentCaption, session.baseline) && !sameCaptionContent(currentCaption, session.lastSaved)) return currentData;
       if (sameCaptionContent(currentCaption, nextCaption)) return currentData;
@@ -286,19 +318,19 @@ const LinkPreview = ({ item, ctx }: any) => {
     });
   };
 
-  const finishCaptionEdit = useCallback((expectedSessionId: any) => {
+  const finishCaptionEdit = useCallback((expectedSessionId: number | null) => {
     if (captionSaveRef.current?.sessionId !== expectedSessionId) return;
     captionSaveRef.current = null;
     keyboardInputRef.current = null;
     setKeyboardInput(null);
     setEditingCaptionSessionId(null);
-    setEditingField((current: any) => current === 'caption' ? null : current);
+    setEditingField((current: 'title' | 'caption' | null) => current === 'caption' ? null : current);
   }, []);
 
-  const consumeKeyboardInput = useCallback((sessionId: any, sequence: any) => {
-    const current: any = keyboardInputRef.current;
+  const consumeKeyboardInput = useCallback((sessionId: number, sequence: number) => {
+    const current = keyboardInputRef.current;
     if (!current || current.sessionId !== sessionId) return;
-    const chunks = current.chunks.filter((chunk: any) => chunk.sequence > sequence);
+    const chunks = current.chunks.filter((chunk: KeyboardChunk) => chunk.sequence > sequence);
     const next = { ...current, chunks };
     keyboardInputRef.current = next;
     setKeyboardInput(next);
@@ -343,7 +375,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     const content = captionContent || EMPTY_CAPTION;
     if (editingField === 'caption' && canEdit) {
       const captionSessionId = editingCaptionSessionId;
-      const onCaptionChange = (value: any, height: any, reason: any) => saveCaption(value, height, reason, captionSessionId);
+      const onCaptionChange = (value: any, height: unknown, reason?: string) => saveCaption(value, height, reason, captionSessionId);
       return <Suspense fallback={<NoteContentView data={{ content }} searchQuery={textSearchQuery} />}>
         <NoteRichEditor
           key={`${item.id}:link-caption:${captionSessionId}`}
@@ -357,12 +389,12 @@ const LinkPreview = ({ item, ctx }: any) => {
           initialInput={keyboardInput}
           onInitialInputConsumed={consumeKeyboardInput}
           onEmptyBackspace={() => {
-            const session: any = captionSaveRef.current;
-            const live: any = latestRef.current;
+            const session = captionSaveRef.current;
+            const live = latestRef.current;
             if (!editingCaptionSessionId || session?.sessionId !== editingCaptionSessionId
               || !canEditRef.current || !live?.canEdit || !live.isSelected
               || live.itemId !== session.itemId || live.scopeKey !== session.scopeKey) return;
-            live.ctx.updateItemData?.(session.itemId, (currentData: any) => {
+            live.ctx.updateItemData?.(session.itemId, (currentData: Record<string, any>) => {
               if (!sameCaptionContent(currentData.caption, session.baseline) && !sameCaptionContent(currentData.caption, session.lastSaved)) return currentData;
               session.lastSaved = EMPTY_CAPTION;
               return { ...currentData, caption: EMPTY_CAPTION, showCaption: false };
@@ -377,21 +409,21 @@ const LinkPreview = ({ item, ctx }: any) => {
     return <NoteContentView data={{ content }} searchQuery={textSearchQuery} />;
   };
 
-  const handleCaptionClick = (event: any) => {
+  const handleCaptionClick = (event: ReactMouseEvent) => {
     if (!canEdit || !isSelected || editingField === 'caption') return;
     event.preventDefault();
     event.stopPropagation();
     beginCaptionEdit();
   };
 
-  const stopCaptionDoubleClick = (event: any) => {
+  const stopCaptionDoubleClick = (event: ReactMouseEvent) => {
     event.stopPropagation();
   };
 
-  const handleLinkContainerKeyDown = (event: any) => {
-    if (event.target !== event.currentTarget || event.isComposing || event.keyCode === 229) return;
-    const live: any = latestRef.current;
-    const currentPending: any = keyboardInputRef.current;
+  const handleLinkContainerKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const live = latestRef.current;
+    const currentPending = keyboardInputRef.current;
     const hasPendingInput = currentPending?.itemId === item.id && currentPending.scopeKey === scopeKey;
     if (!live?.canEdit || !live.isSelected || !item.data.url || (editingField && !hasPendingInput)
       || ((localIsEditing || ctx.isEditing) && !hasPendingInput)) return;
@@ -401,7 +433,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     if (!isPendingBackspace && (!isSingleCharacter || (event.key === ' ' && !hasPendingInput))) return;
 
     if (item.data.showCaption !== true) {
-      live.ctx.updateItemData?.(item.id, (currentData: any) => currentData.showCaption === true
+      live.ctx.updateItemData?.(item.id, (currentData: Record<string, any>) => currentData.showCaption === true
         ? currentData
         : { ...currentData, showCaption: true });
     }
@@ -415,7 +447,7 @@ const LinkPreview = ({ item, ctx }: any) => {
 
     event.preventDefault();
     event.stopPropagation();
-    let pending: any = currentPending;
+    let pending = currentPending;
     if (!pending || pending.itemId !== item.id || pending.scopeKey !== scopeKey) {
       pending = {
         sessionId: ++keyboardInputSessionRef.current,
@@ -434,7 +466,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     if (editingField !== 'caption' && pending.chunks.length === 1) beginCaptionEdit();
   };
 
-  const handleLinkContainerClick = (event: any) => {
+  const handleLinkContainerClick = (event: ReactMouseEvent<HTMLElement>) => {
     if (!canEdit || !isSelected || !linkContainerRef.current) return;
     if (event.target instanceof Element
       && event.target.closest('a, input, textarea, select, button, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], .link-caption-region')) return;
@@ -490,13 +522,13 @@ const LinkPreview = ({ item, ctx }: any) => {
       return;
     }
 
-    const activeRequest: any = requestRef.current;
+    const activeRequest = requestRef.current;
     if (activeRequest && activeRequest.url === parsed.href && activeRequest.itemId === item.id && activeRequest.scopeKey === scopeKey) {
       return activeRequest.promise;
     }
 
     activeRequest?.controller.abort();
-    const request: any = {
+    const request: PreviewRequest = {
       url: parsed.href,
       savedUrlAtRequestStart: item.data.url || '',
       itemId: item.id,
@@ -509,25 +541,25 @@ const LinkPreview = ({ item, ctx }: any) => {
     request.promise = (async () => {
       try {
         const result = await api.post(linkPreviewPath, { url: parsed.href }, { signal: request.controller.signal });
-        const live: any = latestRef.current;
+        const live = latestRef.current;
         if (!mountedRef.current || requestRef.current !== request || request.controller.signal.aborted
           || !live?.canEdit || live.itemId !== request.itemId || live.scopeKey !== request.scopeKey
           || (live.item?.data?.url || '') !== request.savedUrlAtRequestStart) return;
 
         const metadata = normalizeLinkPreviewResult(result);
-        live.ctx.updateItemData?.(request.itemId, (currentData: any) => {
+        live.ctx.updateItemData?.(request.itemId, (currentData: Record<string, any>) => {
           if ((currentData.url || '') !== request.savedUrlAtRequestStart) return currentData;
           return applyLinkPreviewMetadata(currentData, metadata);
         });
         setStoredDraft(null);
         setLocalIsEditing(false);
         live.ctx.setEditing?.(false);
-      } catch (cause: any) {
-        const live: any = latestRef.current;
-        if (cause?.name === 'AbortError' || request.controller.signal.aborted || !mountedRef.current
+      } catch (cause: unknown) {
+        const live = latestRef.current;
+        if ((cause as Error | undefined)?.name === 'AbortError' || request.controller.signal.aborted || !mountedRef.current
           || requestRef.current !== request || !live?.canEdit || live.itemId !== request.itemId
           || live.scopeKey !== request.scopeKey) return;
-        setError(cause?.message || 'Could not load the link preview. Check the address and try again.');
+        setError((cause as Error | undefined)?.message || 'Could not load the link preview. Check the address and try again.');
         setLocalIsEditing(true);
       } finally {
         if (requestRef.current === request) {
@@ -548,7 +580,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     }
   }, [canEdit, ctx.isEditing, editingField, isEditing, localIsEditing]);
 
-  const onUrlChange = (event: any) => {
+  const onUrlChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (!canEditRef.current) return;
     setError('');
     requestRef.current?.controller.abort();
@@ -574,7 +606,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     pending={ctx.commentActions?.hasPending === true}
     scopeKey={itemReactionScope}
     mode="inline" showAdd={false}
-    onToggleReaction={(emoji: any) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />;
+    onToggleReaction={(emoji: string) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />;
 
   if (canEdit && (isEditing || !item.data.url)) {
     return (
@@ -648,7 +680,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     }
   })();
   const safeUrl = parsedItemUrl?.href || '';
-  const safeAssetUrl = (value: any) => {
+  const safeAssetUrl = (value: unknown) => {
     if (typeof value !== 'string' || !value.trim()) return '';
     try {
       const candidate = new URL(String(value || ''), window.location.origin);
@@ -678,39 +710,39 @@ const LinkPreview = ({ item, ctx }: any) => {
     cropToGrid: !isResizingImage
   });
 
-  const handleImageLoad = (event: any) => {
+  const handleImageLoad = (event: SyntheticEvent<HTMLImageElement>) => {
     const loadedSize = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight };
     if (!isValidLinkImageSize(loadedSize)) return;
-    const live: any = latestRef.current;
+    const live = latestRef.current;
     if (!mountedRef.current || live?.itemId !== item.id || live.scopeKey !== scopeKey
         || live.item?.data?.url !== item.data.url || safeAssetUrl(live.item?.data?.image) !== imageUrl) return;
     setNaturalImageSize({ itemId: item.id, scopeKey, savedUrl: item.data.url, imageUrl, size: loadedSize });
     if (!canEdit || !live.canEdit || isValidLinkImageSize(live.item?.data?.imageSize)) return;
-    live.ctx.updateItemData?.(item.id, (currentData: any) => {
+    live.ctx.updateItemData?.(item.id, (currentData: Record<string, any>) => {
       if (currentData.url !== item.data.url || safeAssetUrl(currentData.image) !== imageUrl
           || isValidLinkImageSize(currentData.imageSize)) return currentData;
       return { ...currentData, imageSize: loadedSize };
     });
   };
 
-  const handleImageResizeStart = (event: any) => {
+  const handleImageResizeStart = (event: ReactPointerEvent) => {
     setIsResizingImage(true);
     onResizeStart?.(event, item);
   };
 
-  const handleImageFrameReset = (event: any) => {
+  const handleImageFrameReset = (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    const live: any = latestRef.current;
+    const live = latestRef.current;
     if (!live?.canEdit || live.itemId !== item.id || live.scopeKey !== scopeKey) return;
-    live.ctx.updateItemData?.(item.id, (currentData: any) => {
+    live.ctx.updateItemData?.(item.id, (currentData: Record<string, any>) => {
       if (currentData.url !== item.data.url || currentData.image !== item.data.image
           || currentData.mediaType === 'RICH'
           || (currentData.mediaType !== undefined && currentData.mediaType !== 'IMAGE')
           || currentData.imageSize?.width !== item.data.imageSize?.width
           || currentData.imageSize?.height !== item.data.imageSize?.height) return currentData;
       if (isValidLinkImageSize(currentData.imageFrameSize)) {
-        const next = { ...currentData, mediaOnlyDisplay: 'showAll' };
+        const next: Record<string, any> = { ...currentData, mediaOnlyDisplay: 'showAll' };
         delete next.imageFrameSize;
         return next;
       }
@@ -721,7 +753,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     });
   };
 
-  const renderTitle = (className: any, style: any) => {
+  const renderTitle = (className: string, style?: CSSProperties) => {
     if (editingField === 'title' && canEdit) {
       return <ItemTitleEditor
         value={typeof item.data.title === 'string' ? item.data.title : ''}
@@ -743,7 +775,7 @@ const LinkPreview = ({ item, ctx }: any) => {
     ? layout.titleBottom + (isColumnCard && interfaceSize === 'large' ? 1 : 0)
     : (isColumnCard ? layout.columnNoCaptionBottom : layout.noCaptionBottom);
   const displayUrl = safeUrl.replace(/\/$/, '');
-  const handleOpenLink = (event: any) => {
+  const handleOpenLink = (event: ReactMouseEvent) => {
     event.stopPropagation();
     if (ctx.presentationFocusEnabled && ctx.onFocusPresentationItem) {
       event.preventDefault();
@@ -754,13 +786,13 @@ const LinkPreview = ({ item, ctx }: any) => {
   if (isRichLinkMediaVisible(item.data, Boolean(imageUrl))) {
     const mediaWidthGU = linkWidthGU;
     const mediaOnly = shouldShowLinkMediaOnly(item.data, mediaWidthGU, Boolean(imageUrl));
-    const handleMediaReset = (event: any) => {
+    const handleMediaReset = (event: ReactMouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      const live: any = latestRef.current;
+      const live = latestRef.current;
       if (!live?.canEdit || live.itemId !== item.id || live.scopeKey !== scopeKey) return;
       const gridSize = 10 * interfaceScale;
-      live.ctx.updateItemData?.(item.id, (currentData: any) => {
+      live.ctx.updateItemData?.(item.id, (currentData: Record<string, any>) => {
         if (currentData.mediaType !== 'RICH' || !isValidLinkMedia(currentData.media)
             || currentData.url !== item.data.url
             || currentData.media.provider !== item.data.media.provider
@@ -768,8 +800,8 @@ const LinkPreview = ({ item, ctx }: any) => {
             || currentData.media.hash !== item.data.media.hash) return currentData;
         const reset = getLinkMediaResetPatch(currentData.media);
         if (reset) return { ...currentData, ...reset };
-        const widthGU: any = getLinkMediaToggledDefaultWidthGU(currentData.widthGU, currentData.media, gridSize);
-        if (!Number.isFinite(widthGU)) return currentData;
+        const widthGU = getLinkMediaToggledDefaultWidthGU(currentData.widthGU, currentData.media, gridSize);
+        if (widthGU === null || !Number.isFinite(widthGU)) return currentData;
         return { ...currentData, widthGU, width: widthGU * 10 - 2 };
       });
     };
@@ -795,7 +827,7 @@ const LinkPreview = ({ item, ctx }: any) => {
       titleNode={videoTitleNode}
       showCaption={showCaption}
       renderCaption={renderCaption}
-      onCaptionPointerDown={(event: any) => { if (canEdit && isSelected) event.stopPropagation(); }}
+      onCaptionPointerDown={(event: ReactPointerEvent) => { if (canEdit && isSelected) event.stopPropagation(); }}
       onCaptionClick={handleCaptionClick}
       onCaptionDoubleClick={stopCaptionDoubleClick}
       canEdit={canEdit}
@@ -856,7 +888,7 @@ const LinkPreview = ({ item, ctx }: any) => {
         {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
         {canEdit && isSelected && <button type="button" className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); focusRequestedRef.current = true; setLocalIsEditing(true); }}>Edit</button>}
         <AttachedComments item={item} ctx={ctx} />
-        {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => onResizeStart(event, item)} />}
+        {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => onResizeStart(event, item)} />}
       </div>
     );
   }
@@ -906,10 +938,12 @@ export class LinkTool extends BoardTool {
     return { url: '', title: '', description: '', image: '', icon: '', siteName: '', ...getDefaultItemDimensions(this.type) };
   }
 
-  onDoubleClick(item: any, ctx: any) { ctx.setEditing?.(true); }
+  onDoubleClick(item: ToolItem, ctx: ToolContext) { ctx.setEditing?.(true); }
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     const presentationKey = ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
     return <LinkPreview key={presentationKey} item={item} ctx={ctx} />;
   }
 }
+
+export const linkCard: CardDefinition = { type: 'link', sidebar: linkSidebar, createTool: () => new LinkTool(), menu: linkMenu, toolbar: linkToolbar, moreToolbars: [audioToolbar, videoToolbar] };

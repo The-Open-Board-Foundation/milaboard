@@ -203,7 +203,7 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
     finish(active.id);
   };
 
-  return <div ref={cardRef} data-image-replacement-target={item.id} tabIndex={ctx.publicFileDetailNavigation ? 0 : canEdit ? -1 : undefined} data-item-presentation-owner-id={item.id} className={`group/file relative ${ctx.isSelected ? 'outline outline-2 outline-selection' : ''}`}
+  return <div ref={cardRef} data-image-replacement-target={item.id} tabIndex={ctx.publicFileDetailNavigation ? 0 : canEdit ? -1 : undefined} data-item-presentation-owner-id={item.id} className={`group/file relative ${ctx.isSelected ? 'mila-card-selected' : ''}`}
     style={{ width: dimensions.width }} onDoubleClick={onOpenPreview}
     {...replaceDrop.handlers}
     onKeyDown={onCardKeyDown}

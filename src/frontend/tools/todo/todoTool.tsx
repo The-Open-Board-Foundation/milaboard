@@ -7,7 +7,7 @@ import { TodoToolbarIcon } from '../toolbarIcons';
 import { CalendarDays, Users } from 'lucide-react';
 import { ICON_SIZE } from '../../lib/uiScale';
 import TaskListTitleButton from '../../features/todos/TaskListTitleButton';
-import type { CardSidebarDefinition } from '../cardConfiguration';
+import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, SidebarControlProps } from '../cardConfiguration';
 
 export const todoToolbar = { type: 'todo', label: 'To-do', icon: TodoToolbarIcon, draggable: true, editOnCreate: true } as const;
 export const todoSidebar: CardSidebarDefinition = {
@@ -15,7 +15,7 @@ export const todoSidebar: CardSidebarDefinition = {
   editing: slots => <>{slots.shared}{slots.color}{slots.formatting}</>
 };
 
-export function TodoSidebarControls({ presentation, disabled, pending, canWrite }: any) {
+export function TodoSidebarControls({ presentation, disabled, pending, canWrite }: SidebarControlProps) {
   return <>
     <TaskListTitleButton visible={presentation.titleVisible} onClick={presentation.toggleTitle} />
     {presentation.selectedTaskId && presentation.toggleTaskDueDate && <button type="button" data-note-toolbar aria-label="Due date" title="Due date" aria-pressed={presentation.selectedTaskShowDueDate} disabled={disabled || pending || !canWrite} className="flex h-10 w-13.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs hover:bg-white/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={event => event.preventDefault()} onClick={() => presentation.toggleTaskDueDate(!presentation.selectedTaskShowDueDate)}><CalendarDays size={ICON_SIZE.md} strokeWidth={1.8} /><span>Due date</span></button>}
@@ -38,7 +38,9 @@ export class TodoTool extends BoardTool {
     };
   }
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     return <TodoCard item={item} ctx={ctx} />;
   }
 }
+
+export const todoCard: CardDefinition = { type: 'todo', sidebar: todoSidebar, createTool: () => new TodoTool(), toolbar: todoToolbar };

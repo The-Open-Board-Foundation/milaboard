@@ -1,3 +1,4 @@
+import type { ToolContext, ToolItem } from '../cardConfiguration';
 import { formatTableCellValue } from '../../features/tables/tableCellFormatting';
 import { getTableDimensions, TABLE_DEFAULT_ROW_HEIGHT, validateTableContent } from '../../../shared/domain/tableContent';
 import { getTableCellPresentation } from '../../features/tables/tableCellPresentation';
@@ -6,10 +7,13 @@ import useTableFormulaValues from '../../features/tables/useTableFormulaValues';
 import '../../features/tables/tables.css';
 import { resolveTableLocale } from '../../../shared/domain/tableLocale';
 
+interface TableAxis { id: string; width: number; height?: number; [key: string]: any }
+
+
 const MAX_PREVIEW_ROWS = 24;
 const MAX_PREVIEW_COLUMNS = 12;
 
-export default function TrashTableContentPreview({ item, ctx }: any) {
+export default function TrashTableContentPreview({ item, ctx }: { item: ToolItem; ctx: ToolContext }) {
   const tableLocale = resolveTableLocale(ctx?.tableLocale);
   const data = item?.data || {};
   const tableError = validateTableContent(data);
@@ -32,11 +36,11 @@ export default function TrashTableContentPreview({ item, ctx }: any) {
     </div>}
     {clipped && <div className="table-trash-preview-clipped">Preview is limited to {rows.length} rows and {columns.length} columns.</div>}
     <div className="table-grid" role="table" aria-label={data.title || 'Table'} style={{
-      gridTemplateColumns: columns.map((column: any) => `${column.width * columnScale}px`).join(' '),
-      gridTemplateRows: rows.map((row: any) => `${row.height || TABLE_DEFAULT_ROW_HEIGHT}px`).join(' ')
+      gridTemplateColumns: columns.map((column: TableAxis) => `${column.width * columnScale}px`).join(' '),
+      gridTemplateRows: rows.map((row: TableAxis) => `${row.height || TABLE_DEFAULT_ROW_HEIGHT}px`).join(' ')
     }}>
-      {rows.map((row: any) => <div className="table-grid-row" role="row" key={row.id}>
-        {columns.map((column: any) => {
+      {rows.map((row: TableAxis) => <div className="table-grid-row" role="row" key={row.id}>
+        {columns.map((column: TableAxis) => {
           const cell = data.cells?.[row.id]?.[column.id] || {};
           const { value, hasScalarValue, textStyleCss, formulaPending } = getTableCellPresentation(
             cell, formulas.values?.[row.id]?.[column.id], formulas.pending

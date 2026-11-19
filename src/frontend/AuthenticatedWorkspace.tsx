@@ -67,6 +67,7 @@ import { useOperationCoordinator } from './hooks/useOperationCoordinator';
 import { useBoardTrash } from './features/trash/useBoardTrash';
 import { isTrashDragSessionActive, takeTrashDragGesture, TRASH_DRAG_TYPE } from './features/trash/trashDragGesture';
 import { useBoardCopyCommands } from './features/boards/useBoardCopyCommands';
+import { useMoveToBoard } from './features/boards/useMoveToBoard';
 import { useBoardReferenceToolbarDrop } from './features/boards/useBoardReferenceToolbarDrop';
 import { useToolbarBoardDwell } from './features/boards/useToolbarBoardDwell';
 import { getBoardReferenceDropTarget } from './features/boards/boardReferenceDropTarget';
@@ -145,6 +146,7 @@ import { COLOR_SWATCH_DRAG_MIME } from '../shared/domain/clipboardTypes';
 // Modal/gate views are code-split: they're not needed for the initial board render.
 const SettingsModal = lazy(() => import('./components/SettingsModal'));
 const SearchPalette = lazy(() => import('./components/SearchPalette'));
+const MoveToBoardPicker = lazy(() => import('./components/MoveToBoardPicker'));
 const FilePreviewModal = lazy(() => import('./features/files/FilePreviewModal'));
 const DocumentEditor = lazy(() => import('./features/documents/DocumentEditor'));
 const BoardTemplateChooser = lazy(() => import('./features/templates/BoardTemplateChooser'));
@@ -673,6 +675,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const serverReadOnly = !boardCanEdit || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.recoveryUnavailable;
   const isReadOnly = serverReadOnly || operationCoordinator.contentLocked || (presentationActive && presentationSettings.preventEditing === true);
   const setAllItems = useCallback((updater: any) => isReadOnly ? false : rawSetItems(updater), [rawSetItems, isReadOnly]);
+  const [movePicker, setMovePicker] = useState<{ x: number; y: number; itemId: string; columnId: string | null } | null>(null);
+  const moveToBoard = useMoveToBoard({ stateRef, operationCoordinator, setAllItems, onNotice: setItemActionNotice });
   const { canvasItems: items, unsortedItems, setCanvasItems: setItems } = useBoardSections({
     items: allItems,
     setItems: setAllItems
@@ -4725,6 +4729,22 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           />
         </Suspense>
       )}
+      {movePicker && (
+        <Suspense fallback={null}>
+          <MoveToBoardPicker
+            x={movePicker.x}
+            y={movePicker.y}
+            actorKey={workspaceSearchActorKey}
+            currentBoardId={stableBoardId}
+            onClose={() => setMovePicker(null)}
+            onPick={boardId => {
+              const request = movePicker;
+              setMovePicker(null);
+              void moveToBoard({ itemId: request.itemId, containerId: request.columnId, boardId });
+            }}
+          />
+        </Suspense>
+      )}
       {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={() => setIsKeyboardShortcutsOpen(false)} />}
       {searchNavigation.searchContext?.query && <div role="status" className="fixed bottom-4 left-1/2 z-overlay flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl"><span className="truncate">Showing results for “{searchNavigation.searchContext.query}”</span><button type="button" className="shrink-0 underline" onClick={clearSearchUrl}>Clear</button></div>}
       {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-overlay -translate-x-1/2 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
@@ -5128,6 +5148,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onRename={contextMenu.columnId ? contextMenu.onRenameNested : renameItem}
           onConvertColumn={convertColumn}
           onConvertNoteOrDocument={convertNoteOrDocument}
+          onMoveToBoard={!isReadOnly && !sharedBoardMode && accessRole === 'owner' && contextMenu.itemId
+            ? () => { setMovePicker({ x: contextMenu.x, y: contextMenu.y, itemId: contextMenu.itemId, columnId: contextMenu.columnId || null }); closeContextMenu(); }
+            : undefined}
           onToggleLock={contextMenu.columnId
             ? () => { toggleNestedCardLock({ columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
             : toggleLockSelection}

@@ -1255,7 +1255,7 @@ export default function CommentCard({ item, ctx }: any) {
     : { ...(isUnsorted ? { width: '100%' } : { width: dimensions.width }), height: 'auto', minHeight: Math.max(getDefaultItemDimensions('comment').height, dimensions.height), background: 'var(--mila-comment-bg)', borderColor: 'var(--mila-card-border)' };
 
   return (
-    <div data-comment-thread data-comment-thread-id={item.id} data-item-presentation-owner-id={item.id} className={`relative box-border ${isSelected && !collapsed ? 'ring-2 ring-selection' : ''}`}
+    <div data-comment-thread data-comment-thread-id={item.id} data-item-presentation-owner-id={item.id} className={`relative box-border ${isSelected && !collapsed ? 'mila-card-selected' : ''}`}
       style={style} onFocusCapture={() => { if (canWrite) itemActions?.setActiveItemPresentation(presentationKey); }}>
       {collapsed ? (
         <button ref={triggerRef} type="button" aria-label={`Open ${messages.length} comment${messages.length === 1 ? '' : 's'}`} aria-haspopup="dialog" aria-expanded={isPopupOpen}

@@ -36,11 +36,6 @@
   padding: 34px 8px 8px 34px;
 }
 
-.table-card-selected {
-  outline: 2px solid var(--mila-selection-ring);
-  outline-offset: 0;
-}
-
 .table-grid {
   display: grid;
   width: max-content;

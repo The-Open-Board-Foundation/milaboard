@@ -10,7 +10,7 @@ import { resolveLineEndpoint } from '../../../shared/domain/lineEndpoints';
 import LineLabel from '../../features/lines/LineLabel';
 import { getVisibleLineGeometry, lineTargetRect } from '../../features/lines/lineGeometry';
 import { ICON_SIZE } from '../../lib/uiScale';
-import type { CardSidebarDefinition } from '../cardConfiguration';
+import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 
 export { default as LineToolbar } from '../../features/lines/LineToolbar';
 
@@ -24,10 +24,10 @@ export class ArrowTool extends BoardTool {
   }
 
   getInitialData() {
-    return { startId: null as any, startPoint: null as any, endId: null as any, endPoint: null as any, cpOffset: { x: 0, y: 0 } };
+    return { startId: null as string | null, startPoint: null as { x: number; y: number } | null, endId: null as string | null, endPoint: null as { x: number; y: number } | null, cpOffset: { x: 0, y: 0 } };
   }
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     const { itemById, getItemDimensions = getSavedItemDimensions, isSelected, isEditing, setEditing, updateItemData, interfaceScale = 1, transform, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, readOnly } = ctx;
     const locked = item.data?.locked === true;
     const line = getLineStyle(item.data);
@@ -106,7 +106,7 @@ export class ArrowTool extends BoardTool {
             onPointerDown={canMoveLine && !readOnly && !locked ? (e) => onArrowMoveStart(e, item) : undefined}
             onDoubleClick={event => {
               event.stopPropagation();
-              if (!readOnly && !item.data?.locked) updateItemData?.(item.id, (data: any) => { const next = { ...data, cpOffset: { x: 0, y: 0 } }; delete next.lineCurve; return next; });
+              if (!readOnly && !item.data?.locked) updateItemData?.(item.id, (data: Record<string, any>) => { const next: Record<string, any> = { ...data, cpOffset: { x: 0, y: 0 } }; delete next.lineCurve; return next; });
             }}
           />
           <path
@@ -169,3 +169,5 @@ export class ArrowTool extends BoardTool {
     );
   }
 }
+
+export const arrowCard: CardDefinition = { type: 'arrow', sidebar: arrowSidebar, createTool: () => new ArrowTool(), toolbar: arrowToolbar, hidden: true };

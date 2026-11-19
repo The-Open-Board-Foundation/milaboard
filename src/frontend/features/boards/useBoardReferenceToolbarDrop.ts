@@ -11,7 +11,7 @@ import { sharedBoardPath } from '../../../shared/api/routes';
 
 const cloneItems = (items: any) => structuredClone(items || []);
 
-function canEditPayload(payload: any, boardId: any) {
+export function canEditPayload(payload: any, boardId: any) {
   return Boolean(payload
     && payload.boardId === boardId
     && payload.sharedBoardId === boardId
@@ -22,7 +22,7 @@ function canEditPayload(payload: any, boardId: any) {
     && payload.containerMode === 'board');
 }
 
-function sourceCanSave(state: any) {
+export function sourceCanSave(state: any) {
   return Boolean(state?.boardLoaded && state.loadedBoardKey === state.boardKey
     && ['owner', 'editor'].includes(state.accessRole)
     && !state.isReadOnly && !state.boardTrashed);
@@ -49,7 +49,7 @@ function currentReference(state: any, itemId: any, boardId: any, containerId: an
     && getBoardReferenceId(item) === boardId);
 }
 
-function prependUnsorted(items: any, item: any) {
+export function prependUnsorted(items: any, item: any) {
   const firstUnsorted = items.findIndex((candidate: any) => itemSection(candidate) === SECTION_UNSORTED);
   const index = firstUnsorted < 0 ? items.length : firstUnsorted;
   return [...items.slice(0, index), item, ...items.slice(index)];

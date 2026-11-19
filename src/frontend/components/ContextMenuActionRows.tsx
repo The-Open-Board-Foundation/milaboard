@@ -1,7 +1,6 @@
 import { Check } from 'lucide-react';
-import { formatRelativeTime } from '../lib/time';
 import { ContextMenuDivider, ContextMenuRow } from './ContextMenuPrimitives';
-import { ICON_SIZE } from '../lib/uiScale';
+import { ICON_SIZE, uiPx } from '../lib/uiScale';
 
 export const Kbd = ({ children }: any) => (
   <span className="rounded-ui-xs px-1.5 py-0.5" style={{ backgroundColor: 'var(--mila-ctx-kbd-bg)' }}>{children}</span>
@@ -17,13 +16,14 @@ export const PasteStylesRow = ({ available, onPasteStyles }: any) => {
   );
 };
 
-export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSyncedCopy = null, onDelete, canPasteStyles, onPasteStyles }: any) => (
+export const ClipboardActionRows = ({ onCut, onCopy, onDuplicate, onCreateSyncedCopy = null, onMoveToBoard = undefined, onDelete, canPasteStyles, onPasteStyles }: any) => (
   <>
     <ContextMenuRow onClick={onCut}><span>Cut</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>X</Kbd></span></ContextMenuRow>
     <ContextMenuRow onClick={onCopy}><span>Copy</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>C</Kbd></span></ContextMenuRow>
     <PasteStylesRow available={canPasteStyles} onPasteStyles={onPasteStyles} />
     <ContextMenuRow onClick={onDuplicate}><span>Duplicate</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>D</Kbd></span></ContextMenuRow>
     {onCreateSyncedCopy && <ContextMenuRow onClick={onCreateSyncedCopy}>Create Synced Copy</ContextMenuRow>}
+    {onMoveToBoard && <ContextMenuRow onClick={onMoveToBoard}>Move to Board</ContextMenuRow>}
     <ContextMenuRow onClick={onDelete}><span>Move to Trash</span><span className="ml-auto"><Kbd>Backspace</Kbd></span></ContextMenuRow>
   </>
 );
@@ -48,16 +48,19 @@ export const FlatLayerActionRows = ({ selectionHasUnsorted, onSendToFront, onSen
 };
 
 
+const formatFooterDate = (value: number) => new Date(value)
+  .toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** Footer lines match the reference menu: 12px text, 18px lines, muted ink. */
 export const ItemMetadataFooter = ({ data = {} }: {data?: Record<string, unknown>}) => {
-  
   const validTimestamp = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
-  const createdLabel = validTimestamp(data.createdAt) ? `Created ${formatRelativeTime(data.createdAt)}` : null;
-  const modifiedLabel = validTimestamp(data.modifiedAt) ? `Last modified ${formatRelativeTime(data.modifiedAt)}` : null;
+  const createdLabel = validTimestamp(data.createdAt) ? `Created ${formatFooterDate(data.createdAt)}` : null;
+  const modifiedLabel = validTimestamp(data.modifiedAt) ? `modified ${formatFooterDate(data.modifiedAt)}` : null;
   if (!createdLabel && !modifiedLabel) return null;
   return (
     <>
       <ContextMenuDivider margin={4} />
-      <div className="px-4 py-2 text-xs leading-4 opacity-70">
+      <div className="px-3 py-2 text-ui-xs" style={{ color: 'var(--mila-text-muted-ink)', lineHeight: uiPx(18) }}>
         {createdLabel && <div className="truncate">{createdLabel}</div>}
         {modifiedLabel && <div className="truncate">{modifiedLabel}</div>}
       </div>

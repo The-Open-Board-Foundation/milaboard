@@ -1,3 +1,4 @@
+import type { MouseEventHandler } from 'react';
 import { ArrowLeft, Heading1, MoreHorizontal, Type } from 'lucide-react';
 import { getDefaultItemDimensions, NOTE_DEFAULT_WIDTH_GU } from '../../../shared/domain/itemGeometry';
 import { createNoteContent } from '../../../shared/domain/noteContent';
@@ -7,7 +8,7 @@ import { ICON_SIZE } from '../../lib/uiScale';
 import { NoteToolbarIcon } from '../toolbarIcons';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { FlatLayerActionRows, ItemMetadataFooter, LockActionRow } from '../../components/ContextMenuActionRows';
-import type { CardMenuDefinition, CardSidebarDefinition } from '../cardConfiguration';
+import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemMenuProps } from '../cardConfiguration';
 
 export const noteToolbar = { type: 'note', label: 'Note', icon: NoteToolbarIcon, draggable: true, editOnCreate: true } as const;
 export const noteMenu: CardMenuDefinition = { syncedCopy: true, conversionLabel: 'Convert to Document' };
@@ -17,15 +18,15 @@ export const noteSidebar: CardSidebarDefinition = {
   editing: slots => <>{slots.shared}{slots.color}{!slots.presentation.containerId && <NoteMoreButton preserveFocus onClick={slots.onMore} />}{slots.formatting}</>
 };
 
-export function NoteBackButton({ onClick }: any) {
+export function NoteBackButton({ onClick }: { onClick: () => void }) {
   return <button type="button" aria-label="Back to tools" className="w-full py-2 text-ui-sm" onClick={onClick}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>;
 }
 
-export function NoteMoreButton({ onClick, preserveFocus = false }: any) {
+export function NoteMoreButton({ onClick, preserveFocus = false }: { onClick: MouseEventHandler<HTMLButtonElement>; preserveFocus?: boolean }) {
   return <button type="button" aria-label="More note actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onPointerDown={preserveFocus ? event => event.preventDefault() : undefined} onClick={onClick}><MoreHorizontal size={ICON_SIZE.md} /></button>;
 }
 
-export function NoteSidebarMenu({ item, onConvert, onToggleLock, selectionHasUnsorted, onSendToFront, onSendToBack }: any) {
+export function NoteSidebarMenu({ item, onConvert, onToggleLock, selectionHasUnsorted, onSendToFront, onSendToBack }: ItemMenuProps) {
   return <div className="w-full">
     {onConvert && <ContextMenuRow onClick={() => onConvert(item)}>Convert to Document</ContextMenuRow>}
     <ContextMenuDivider margin={4} />
@@ -51,11 +52,13 @@ export class NoteTool extends BoardTool {
     };
   }
 
-  onDoubleClick(item: any, ctx: any) {
-    ctx.setEditing(true);
+  onDoubleClick(item: ToolItem, ctx: ToolContext) {
+    ctx.setEditing?.(true);
   }
 
-  render(item: any, ctx: any) {
+  render(item: ToolItem, ctx: ToolContext) {
     return <NoteCard item={item} ctx={ctx} />;
   }
 }
+
+export const noteCard: CardDefinition = { type: 'note', sidebar: noteSidebar, createTool: () => new NoteTool(), menu: noteMenu, toolbar: noteToolbar, moreToolbars: [headingToolbar] };

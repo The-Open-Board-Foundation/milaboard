@@ -70,9 +70,3 @@
   color: var(--mila-danger-text);
   font-size: 10px;
 }
-
-/* Frame around a selected link card. */
-[data-link-selected='true'] {
-  outline: 2px solid var(--mila-selection-ring);
-  outline-offset: 0;
-}

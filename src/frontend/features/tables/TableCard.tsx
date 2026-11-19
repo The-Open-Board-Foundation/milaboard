@@ -717,7 +717,7 @@ export function TableCard({ item, ctx }: any) {
   return (
     <div ref={rootRef} data-item-presentation-owner-id={item.id} onFocusCapture={() => {
       if (!readOnly) itemPresentationActions?.setActiveItemPresentation(itemPresentationKey);
-    }} className={`table-card ${isSelected ? 'table-card-selected' : ''}`} data-table-owner-id={item.id} style={{ width: displayWidth, minHeight: layoutDimensions.height }}>
+    }} className={`table-card ${isSelected ? 'table-card-selected mila-card-selected' : ''}`} data-table-owner-id={item.id} style={{ width: displayWidth, minHeight: layoutDimensions.height }}>
       <TableMetadata key={`${item.id}:title`} field="title" item={item} data={data} itemPresentationKey={itemPresentationKey} isSelected={isSelected} readOnly={readOnly}
         setItemEditing={setItemEditing} updateItemData={updateItemData} onEditingChange={setEditingMetadata}
         onBeginEditReady={onMetadataBeginEditReady} />

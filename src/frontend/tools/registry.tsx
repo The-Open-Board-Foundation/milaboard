@@ -1,81 +1,60 @@
 import { MapPinned, MoreHorizontal } from 'lucide-react';
-import type { ElementType } from 'react';
-import { ArrowTool, arrowSidebar, arrowToolbar } from './arrow/arrowTool';
-import { BoardNodeTool, ShortcutTool, boardMenu, boardSidebar, boardToolbar, shortcutMenu } from './board/boardTool';
-import { ColumnTool, columnSidebar, columnToolbar } from './column/columnTool';
-import { CommentTool, commentSidebar, commentToolbar } from './comment/commentTool';
-import { ColorTool, colorSidebar, colorToolbar } from './color/colorTool';
-import { DrawTool, drawSidebar, drawToolbar, sketchToolbar } from './draw/drawTool';
-import { DocumentTool, documentMenu, documentSidebar, documentToolbar } from './document/documentTool';
-import { FileTool, fileSidebar, fileToolbar } from './file/fileTool';
-import { LinkTool, linkMenu, linkSidebar, linkToolbar, audioToolbar, videoToolbar } from './link/linkTool';
-import { NoteTool, noteMenu, noteSidebar, noteToolbar, headingToolbar } from './note/noteTool';
-import { TodoTool, todoSidebar, todoToolbar } from './todo/todoTool';
-import { TableTool, tableSidebar, tableToolbar } from './table/tableTool';
+import { arrowCard } from './arrow/arrowTool';
+import { boardCard, shortcutCard } from './board/boardTool';
+import { columnCard } from './column/columnTool';
+import { commentCard } from './comment/commentTool';
+import { colorCard } from './color/colorTool';
+import { drawCard } from './draw/drawTool';
+import { documentCard } from './document/documentTool';
+import { fileCard } from './file/fileTool';
+import { linkCard } from './link/linkTool';
+import { noteCard } from './note/noteTool';
+import { todoCard } from './todo/todoTool';
+import { tableCard } from './table/tableTool';
 import { DEFAULT_TOOLBAR_VISIBLE_ITEMS } from '../../shared/domain/settings';
-import type { CardMenuDefinition, CardSidebarDefinition } from './cardConfiguration';
+import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolbarDefinition } from './cardConfiguration';
 
-export const cardSidebars: Record<string, CardSidebarDefinition> = {
-  note: noteSidebar, link: linkSidebar, todo: todoSidebar, comment: commentSidebar,
-  document: documentSidebar, file: fileSidebar, color: colorSidebar, table: tableSidebar,
-  board: boardSidebar, shortcut: boardSidebar, column: columnSidebar, draw: drawSidebar, arrow: arrowSidebar
-};
-export const cardMenus: Record<string, CardMenuDefinition> = { board: boardMenu, shortcut: shortcutMenu, note: noteMenu, document: documentMenu, link: linkMenu };
-
-type ToolbarDefinition = {
-  id?: string;
-  type: string;
-  label?: string;
-  icon?: ElementType;
-  draggable?: boolean;
-  available?: boolean;
-  accent?: string;
-  bareIcon?: boolean;
-  action?: string;
-  settingsGroup?: string;
-  iconClass?: string;
-  tileClass?: string;
-  editOnCreate?: boolean;
-};
+// Each card type exports one CardDefinition from its tool file. Everything
+// below is derived from this list.
+const cardDefinitions: CardDefinition[] = [
+  noteCard, linkCard, todoCard, commentCard, documentCard, fileCard, colorCard, tableCard,
+  boardCard, shortcutCard, columnCard, drawCard, arrowCard
+];
+export const cardSidebars: Record<string, CardSidebarDefinition> = Object.fromEntries(cardDefinitions.map(card => [card.type, card.sidebar]));
+export const cardMenus: Record<string, CardMenuDefinition> = Object.fromEntries(cardDefinitions.filter(card => card.menu).map(card => [card.type, card.menu as CardMenuDefinition]));
 
 // Assemble the card definitions used by the toolbar, creation menus, and canvas.
 // Card modules provide toolbar entries and sidebar definitions.
 
-const cardToolbars: ToolbarDefinition[] = [noteToolbar, linkToolbar, todoToolbar, arrowToolbar, boardToolbar, columnToolbar, commentToolbar, tableToolbar];
+const toolOrder = ['board', 'note', 'link', 'todo', 'column', 'comment', 'color', 'table', 'draw', 'file', 'document'];
+
+const cardToolbars: ToolbarDefinition[] = [noteCard, linkCard, todoCard, arrowCard, boardCard, columnCard, commentCard, tableCard]
+  .map(card => card.toolbar as ToolbarDefinition);
 const editOnCreateTypes = new Set(cardToolbars.filter(item => item.editOnCreate).map(item => item.type));
 
-export const tools = [
-  new BoardNodeTool(),
-  new NoteTool(),
-  new LinkTool(),
-  new TodoTool(),
-  new ColumnTool(),
-  new CommentTool(),
-  new ColorTool(),
-  new TableTool(),
-  new DrawTool(),
-  new FileTool(),
-  new DocumentTool()
-].map((tool: any) => {
-  tool.editOnCreate = editOnCreateTypes.has(tool.type);
-  return tool;
-});
+export const tools = cardDefinitions
+  .filter(card => !card.hidden)
+  .sort((a, b) => toolOrder.indexOf(a.type) - toolOrder.indexOf(b.type))
+  .map(card => {
+    const tool = card.createTool();
+    tool.editOnCreate = editOnCreateTypes.has(tool.type);
+    return tool;
+  });
 
 // Combine standard sidebar tools with hidden system tools: arrows (created
 // via canvas drag) and shortcuts (created via the board node context menu).
 // Neither gets a sidebar tile, a drag ghost, or a "New X" context-menu entry.
 export const toolRegistry = {
-  ...Object.fromEntries(tools.map((tool: any) => [tool.type, tool])),
-  'arrow': new ArrowTool(),
-  'shortcut': new ShortcutTool()
+  ...Object.fromEntries(tools.map(tool => [tool.type, tool])),
+  ...Object.fromEntries(cardDefinitions.filter(card => card.hidden).map(card => [card.type, card.createTool()]))
 };
 
-export const isToolbarItemVisible = (visibleItems: any, type: any) => Array.isArray(visibleItems)
+export const isToolbarItemVisible = (visibleItems: unknown, type: string) => Array.isArray(visibleItems)
   && visibleItems.includes(type);
 
 // Resolve toolbar aliases to a concrete registered item and its initial data.
 // Heading is a note with a heading block. Audio and Video are link variants.
-export const resolveDropSpec = (type: any) => type === 'heading'
+export const resolveDropSpec = (type: string): { type: string; dataOverrides: Record<string, any> } => type === 'heading'
   ? {
     type: 'note',
     dataOverrides: {
@@ -87,8 +66,8 @@ export const resolveDropSpec = (type: any) => type === 'heading'
     ? { type: 'link', dataOverrides: { linkType: type, url: null as any, width: 338, widthGU: 34, height: 68, minHeight: 58 } }
     : ({ type, dataOverrides: {} });
 
-const unsortedToolbarDropTypes = new Set<any>(['note', 'link', 'todo', 'board', 'column', 'comment', 'table', 'document', 'heading', 'color', 'audio', 'video']);
-export const isSupportedUnsortedToolbarDrop = (type: any) => unsortedToolbarDropTypes.has(type)
+const unsortedToolbarDropTypes = new Set<string>(['note', 'link', 'todo', 'board', 'column', 'comment', 'table', 'document', 'heading', 'color', 'audio', 'video']);
+export const isSupportedUnsortedToolbarDrop = (type: string) => unsortedToolbarDropTypes.has(type)
   && Boolean(toolRegistry[resolveDropSpec(type).type]);
 
 // Sidebar toolbar layout. `action` entries trigger app behavior instead of
@@ -97,23 +76,18 @@ export const sidebarToolbarItems: ToolbarDefinition[] = [
   ...cardToolbars,
   { type: 'more', label: '', icon: MoreHorizontal, draggable: false, accent: 'bg-n-600 text-white', action: 'more' },
   { type: 'divider' },
-  fileToolbar,
-  drawToolbar
+  fileCard.toolbar as ToolbarDefinition,
+  drawCard.toolbar as ToolbarDefinition
 ];
 
 
 // Overflow ("more") panel entries.
-export const moreToolbarItems: ToolbarDefinition[] = [
-  sketchToolbar,
-  colorToolbar,
-  documentToolbar,
-  audioToolbar,
-  { type: 'map', label: 'Map', icon: MapPinned, iconClass: 'text-tool-red', tileClass: 'bg-tool-yellow', available: false },
-  videoToolbar,
-  headingToolbar
-];
+const moreOrder = ['sketch', 'color', 'document', 'audio', 'map', 'video', 'heading'];
+const mapToolbar: ToolbarDefinition = { type: 'map', label: 'Map', icon: MapPinned, iconClass: 'text-tool-red', tileClass: 'bg-tool-yellow', available: false };
+export const moreToolbarItems: ToolbarDefinition[] = [...cardDefinitions.flatMap(card => card.moreToolbars ?? []), mapToolbar]
+  .sort((a, b) => moreOrder.indexOf(a.id || a.type) - moreOrder.indexOf(b.id || b.type));
 
-export const isAvailableToolbarItem = (id: any) => {
+export const isAvailableToolbarItem = (id: string) => {
   const sidebarItem = sidebarToolbarItems.find((item) => item.type === id);
   if (sidebarItem) return sidebarItem.available !== false && (sidebarItem.draggable || Boolean(sidebarItem.action));
   const moreItem = moreToolbarItems.find((item) => (item.id || item.type) === id);
@@ -153,9 +127,9 @@ const toolbarSizeMetrics: Record<string, any> = {
 
 /** Return the native-order main and More lists for the current toolbar height. */
 
-export function getResponsiveToolbarLayout(toolbarSize: any, visibleHeight: any, visibleItems: any): { mainItems: any[], moreItems: any[] } {
+export function getResponsiveToolbarLayout(toolbarSize: string, visibleHeight: number, visibleItems: unknown): { mainItems: any[], moreItems: any[] } {
   const metrics = toolbarSizeMetrics[toolbarSize] || toolbarSizeMetrics.large;
-  const selected = new Set<any>(Array.isArray(visibleItems) ? visibleItems : defaultToolbarVisibleItems);
+  const selected = new Set<string>(Array.isArray(visibleItems) ? visibleItems : defaultToolbarVisibleItems);
   
   const entries: any[] = responsiveToolbarDefinitions.flatMap((definition, index) => {
     

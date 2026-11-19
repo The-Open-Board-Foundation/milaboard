@@ -11,11 +11,6 @@
   user-select: none;
 }
 
-.mila-document-card-selected {
-  outline: 2px solid var(--mila-selection-ring);
-  outline-offset: 0;
-}
-
 .mila-document-card-column {
   width: 100%;
   min-height: 0;
