@@ -3,7 +3,7 @@ dist/
 .env
 .env.*
 !.env.example
-milaboard.sqlite*
+*.sqlite*
 /deploy/
 /data/
 /backups/
