@@ -5,11 +5,11 @@ import { BoardTool } from '../BoardTool';
 import DocumentCard from '../../features/documents/DocumentCard';
 import { ICON_SIZE } from '../../lib/uiScale';
 import SidebarActionControl from '../../components/SidebarActionControl';
-import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, SidebarControlProps } from '../cardConfiguration';
+import type { CardProps, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, SidebarControlProps } from '../cardConfiguration';
 
 export const documentToolbar = { type: 'document', label: 'Document', icon: FileText, iconClass: 'text-n-200', available: true, draggable: true } as const;
 export const documentMenu: CardMenuDefinition = { syncedCopy: true, rename: true, conversionLabel: 'Convert to Note' };
-export const documentSidebar: CardSidebarDefinition = {
+export const documentSidebar: CardSidebarDefinition = { hidesBackground: true,
   selected: slots => <>{slots.color}<DocumentDisplayModeControl presentation={slots.presentation} disabled={slots.disabled} /><DocumentCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.shared}</>,
   editing: slots => <>{slots.color}{slots.shared}<DocumentDisplayModeControl presentation={slots.presentation} disabled={slots.disabled} /><DocumentCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.formatting}</>
 };
@@ -35,9 +35,6 @@ export class DocumentTool extends BoardTool {
     ctx.onOpenFilePreview?.(item);
   }
 
-  render(item: ToolItem, ctx: ToolContext) {
-    return <DocumentCard item={item} ctx={ctx} />;
-  }
 }
 
-export const documentCard: CardDefinition = { type: 'document', sidebar: documentSidebar, createTool: () => new DocumentTool(), menu: documentMenu, moreToolbars: [documentToolbar] };
+export const documentCard: CardDefinition = { type: 'document', component: DocumentCard, sidebar: documentSidebar, createTool: () => new DocumentTool(), menu: documentMenu, moreToolbars: [documentToolbar] };

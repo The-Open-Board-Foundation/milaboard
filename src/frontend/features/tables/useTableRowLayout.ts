@@ -1,21 +1,24 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { TABLE_DEFAULT_ROW_HEIGHT } from '../../../shared/domain/tableContent';
+import type { TableRow } from './tableTypes';
 
-const EMPTY_ROWS: any[] = [];
+type RowHeights = Record<string, number>;
 
-function getMinimumHeight(row: any) {
+const EMPTY_ROWS: TableRow[] = [];
+
+function getMinimumHeight(row: Partial<TableRow> | null | undefined) {
   const height = Number(row?.height);
   return Number.isFinite(height) && height > 0 ? height : TABLE_DEFAULT_ROW_HEIGHT;
 }
 
-function measureCell(cell: any, minimum: any) {
+function measureCell(cell: Element | null | undefined, minimum: number) {
   if (!cell || !cell.isConnected) return minimum;
   const measured = Number.parseFloat(getComputedStyle(cell).height);
   return Number.isFinite(measured) && measured > 0 ? Math.max(minimum, measured) : minimum;
 }
 
-function getFirstCells(grid: any, minimums: any) {
-  const cells = new Map<any, any>();
+function getFirstCells(grid: Element | null | undefined, minimums: Map<string, number>) {
+  const cells = new Map<string, Element>();
   if (!grid) return cells;
   for (const cell of grid.querySelectorAll('[role="row"] > [role="gridcell"]:first-child')) {
     const rowId = cell.getAttribute('data-row-id');
@@ -24,9 +27,9 @@ function getFirstCells(grid: any, minimums: any) {
   return cells;
 }
 
-function measureRows(grid: any, minimums: any, prior: Record<string, any> = {}) {
+function measureRows(grid: Element | null | undefined, minimums: Map<string, number>, prior: RowHeights = {}) {
   const cells = getFirstCells(grid, minimums);
-  const heights = Object.create(null);
+  const heights: RowHeights = Object.create(null);
   for (const [rowId, minimum] of minimums) heights[rowId] = measureCell(cells.get(rowId), minimum);
   for (const [rowId, minimum] of minimums) {
     if (!cells.has(rowId) && Number.isFinite(prior[rowId]) && prior[rowId] >= minimum) heights[rowId] = prior[rowId];
@@ -34,13 +37,19 @@ function measureRows(grid: any, minimums: any, prior: Record<string, any> = {}) 
   return { cells, heights };
 }
 
-export function useTableRowLayout({ gridRef, rows, scopeKey }: any) {
-  const [snapshot, setSnapshot] = useState(() => ({ scopeKey, heights: Object.create(null) }));
+interface RowLayoutOptions {
+  gridRef: RefObject<HTMLElement | null>;
+  rows: TableRow[] | null | undefined;
+  scopeKey: string;
+}
+
+export function useTableRowLayout({ gridRef, rows, scopeKey }: RowLayoutOptions) {
+  const [snapshot, setSnapshot] = useState<{ scopeKey: string; heights: RowHeights }>(() => ({ scopeKey, heights: Object.create(null) }));
   const snapshotRef = useRef(snapshot);
   const normalizedRows = Array.isArray(rows) ? rows : EMPTY_ROWS;
-  const minimums = useMemo(() => new Map<any, any>(normalizedRows
+  const minimums = useMemo(() => new Map<string, number>(normalizedRows
     .filter(row => typeof row?.id === 'string')
-    .map(row => [row.id, getMinimumHeight(row)])), [normalizedRows]);
+    .map((row): [string, number] => [row.id, getMinimumHeight(row)])), [normalizedRows]);
 
   useLayoutEffect(() => {
     const grid = gridRef?.current;
@@ -48,7 +57,7 @@ export function useTableRowLayout({ gridRef, rows, scopeKey }: any) {
 
     let active = true;
     let frame = 0;
-    const dirtyRows = new Set<any>();
+    const dirtyRows = new Set<string>();
     const previous = snapshotRef.current.scopeKey === scopeKey ? snapshotRef.current.heights : {};
     const { cells: rowElements, heights: initialHeights } = measureRows(grid, minimums, previous);
     const sameKeys = Object.keys(previous).length === Object.keys(initialHeights).length
@@ -63,7 +72,7 @@ export function useTableRowLayout({ gridRef, rows, scopeKey }: any) {
       frame = 0;
       if (!active || !dirtyRows.size) return;
       const current = snapshotRef.current.scopeKey === scopeKey ? snapshotRef.current.heights : initialHeights;
-      const next = Object.create(null);
+      const next: RowHeights = Object.create(null);
       for (const [rowId, minimum] of minimums) {
         next[rowId] = Number.isFinite(current[rowId]) && current[rowId] >= minimum ? current[rowId] : minimum;
       }
@@ -85,7 +94,7 @@ export function useTableRowLayout({ gridRef, rows, scopeKey }: any) {
       setSnapshot(value);
     };
 
-    const schedule = (rowId: any) => {
+    const schedule = (rowId: string) => {
       if (!active || !rowElements.has(rowId)) return;
       dirtyRows.add(rowId);
       if (!frame) frame = requestAnimationFrame(publish);
@@ -115,7 +124,7 @@ export function useTableRowLayout({ gridRef, rows, scopeKey }: any) {
 
   const visibleHeights = useMemo(() => {
     const prior = snapshot.scopeKey === scopeKey ? snapshot.heights : {};
-    const heights = Object.create(null);
+    const heights: RowHeights = Object.create(null);
     for (const [rowId, minimum] of minimums) {
       heights[rowId] = Number.isFinite(prior[rowId]) && prior[rowId] >= minimum ? prior[rowId] : minimum;
     }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type ElementType } from 'react';
 import { createPortal } from 'react-dom';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { Clipboard, Copy, Scissors, Trash2 } from 'lucide-react';
@@ -6,19 +6,37 @@ import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../co
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
 import { ICON_SIZE } from '../../lib/uiScale';
 
-const ACTIONS = [
+type TableAction = (...args: unknown[]) => unknown;
+
+/** The table presentation entry. The actions are functions found by name. */
+interface TableMenuPresentation {
+  type: string;
+  canDeleteRow?: boolean;
+  canDeleteColumn?: boolean;
+  [action: string]: unknown;
+}
+
+interface TableCellContextMenuProps {
+  x: number;
+  y: number;
+  sessionKey: object | null | undefined;
+  presentation: TableMenuPresentation | null | undefined;
+  onClose?: (options: { restoreFocus: boolean }) => void;
+}
+
+const ACTIONS: [string, string, ElementType][] = [
   ['copyCells', 'Copy cells', Copy],
   ['cutCells', 'Cut cells', Scissors],
   ['pasteCells', 'Paste cells', Clipboard]
 ];
 
-export default function TableCellContextMenu({ x, y, sessionKey, presentation, onClose }: any) {
-  const surfaceRef = useRef<any>(null);
+export default function TableCellContextMenu({ x, y, sessionKey, presentation, onClose }: TableCellContextMenuProps) {
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(false);
-  const sessionRef = useRef(null);
+  const sessionRef = useRef<object | null>(null);
   usePopupPosition({ popupRef: surfaceRef, x, y });
 
-  const closeMenu = useCallback(({ restoreFocus = false }: any = {}) => {
+  const closeMenu = useCallback(({ restoreFocus = false }: { restoreFocus?: boolean } = {}) => {
     sessionRef.current = null;
     onClose?.({ restoreFocus });
   }, [onClose]);
@@ -44,10 +62,11 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
   }, [x, y]);
 
   useEffect(() => {
-    const closeOutside = (event: any) => {
-      if (!surfaceRef.current?.contains(event.target)) closeMenu();
+    const closeOutside = (event: Event) => {
+      // Document pointer events always target a DOM node.
+      if (!surfaceRef.current?.contains(event.target as Node | null)) closeMenu();
     };
-    const closeOnEscape = (event: any) => {
+    const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
@@ -63,19 +82,24 @@ export default function TableCellContextMenu({ x, y, sessionKey, presentation, o
 
   if (!presentation || presentation.type !== 'table') return null;
 
-  const run = async (name: any, ...args: any[]) => {
+  const actionOf = (name: string): TableAction | null => {
+    const action = presentation[name];
+    // Presentation entries hold their actions as functions.
+    return typeof action === 'function' ? action as TableAction : null;
+  };
+  const run = async (name: string, ...args: unknown[]) => {
     const session = sessionRef.current;
     if (!session || !mountedRef.current) return;
     try {
-      const result = await presentation[name]?.(...args);
+      const result = await actionOf(name)?.(...args);
       if (!mountedRef.current || sessionRef.current !== session) return;
       if (result !== false) closeMenu({ restoreFocus: true });
     } catch {
       // Keep the menu open when the requested action fails.
     }
   };
-  const row = (name: any, label: any, Icon: any, unavailable = false, args: any[] = []) => (
-    <ContextMenuRow key={`${name}-${args.join('-')}`} disabled={unavailable || typeof presentation[name] !== 'function'} onClick={() => run(name, ...args)}>
+  const row = (name: string, label: string, Icon: ElementType | null, unavailable = false, args: string[] = []) => (
+    <ContextMenuRow key={`${name}-${args.join('-')}`} disabled={unavailable || actionOf(name) === null} onClick={() => run(name, ...args)}>
       {Icon && <Icon size={ICON_SIZE.md} />}{label}
     </ContextMenuRow>
   );

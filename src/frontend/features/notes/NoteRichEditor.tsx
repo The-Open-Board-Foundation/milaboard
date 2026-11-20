@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { Extension } from '@tiptap/core';
+import { Extension, type Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { DOMParser as ProseMirrorDOMParser, Slice } from '@tiptap/pm/model';
-import { Plugin, TextSelection } from '@tiptap/pm/state';
+import { DOMParser as ProseMirrorDOMParser, Slice, type Node as PMNode, type Schema } from '@tiptap/pm/model';
+import type { EditorView } from '@tiptap/pm/view';
+import { Plugin, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { getNoteContent, getNoteText, isPlainTextNoteWithinLimits, validateNoteContent } from '../../../shared/domain/noteContent';
 import { isValidTaskDue } from '../../../shared/domain/taskDueDate';
 import { MAX_ITEM_DATA_BYTES } from '../../../shared/domain/limits';
-import { createTodoContent, validateTodoContent } from '../../../shared/domain/todoContent';
+import { createTodoContent, validateTodoContent, type TaskDue } from '../../../shared/domain/todoContent';
 import { MAX_TABLE_METADATA_TEXT_BYTES } from '../../../shared/domain/tableContent';
 import { TODO_TASK_COPY_MIME, TODO_TASK_CUT_MIME } from '../../../shared/domain/clipboardTypes';
 import { getTableCellTextStyle, normalizeTableCellTextStyle } from '../../../shared/domain/tableTextStyle';
@@ -23,11 +24,45 @@ import { CANVAS_SEARCH_HIGHLIGHT_KEY } from './CanvasSearchHighlight';
 import { mentionEditorExtensions, noteEditorExtensions } from './noteEditorSchema';
 import { collectBoardLinkIds, disposeEditorBoardLinkMetadataStore, getEditorBoardLinkMetadataStore } from './boardLinkMetadata';
 import CalloutIconPicker from './CalloutIconPicker';
+import type { NoteNode } from './noteTypes';
+import type { ItemData } from '../../tools/cardConfiguration';
 import { INTERNAL_NOTE_CLIPBOARD_MIME } from '../../../shared/domain/clipboardTypes';
 
-const MENTION_EDITOR_MODES = new Set<any>(['note', 'todo', 'comment']);
+/** The task data that goes to the clipboard with a copied to-do row. */
+interface TodoClipboardTask {
+  id: string;
+  completed: boolean;
+  due?: TaskDue;
+  showDueDate: boolean;
+  showAssignments: boolean;
+  assignmentCopySource?: AssignmentCopyDetails | null;
+  expectedTask: Record<string, unknown>;
+}
 
-const getMeasuredEditorHeight = (element: any, mode: any) => {
+/** Where a copied task assignment comes from, and what it was when copied. */
+interface AssignmentCopyDetails {
+  expectedAssigneeIds?: string[];
+  expectedTaskContent?: unknown;
+  expectedCompleted?: boolean;
+  [field: string]: unknown;
+}
+
+/** Names the source of a cut task so the move keeps its assignment. */
+interface CutReference {
+  sourceMutationId?: string;
+  [field: string]: unknown;
+}
+
+/** The open callout icon picker: where the callout is and where to place the picker. */
+interface CalloutPickerState {
+  position: number;
+  anchor: HTMLElement;
+  [field: string]: unknown;
+}
+
+const MENTION_EDITOR_MODES = new Set<string>(['note', 'todo', 'comment']);
+
+const getMeasuredEditorHeight = (element: HTMLElement, mode: string) => {
   if (mode === 'note' && element.closest('.mila-canvas-note')) {
     const height = Number.parseFloat(window.getComputedStyle(element).height);
     if (Number.isFinite(height) && height > 0) return height;
@@ -53,9 +88,9 @@ const tableTitleExtensions = [StarterKit.configure({
   trailingNode: false
 })];
 
-function createPlainTitleContent(value: any) {
+function createPlainTitleContent(value: unknown): NoteNode {
   const text = typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : '';
-  const content: any[] = [];
+  const content: NoteNode[] = [];
   for (const [index, line] of text.split('\n').entries()) {
     if (index) content.push({ type: 'hardBreak' });
     if (line) content.push({ type: 'text', text: line });
@@ -63,7 +98,7 @@ function createPlainTitleContent(value: any) {
   return { type: 'doc', content: [{ type: 'paragraph', ...(content.length ? { content } : {}) }] };
 }
 
-function getPlainTitleText(content: any) {
+function getPlainTitleText(content: NoteNode | null | undefined): string | null {
   const paragraph = content?.type === 'doc' && Array.isArray(content.content) && content.content.length === 1
     ? content.content[0]
     : null;
@@ -77,10 +112,10 @@ function getPlainTitleText(content: any) {
   return value;
 }
 
-function findCalloutPosition(editor: any, ordinal: any) {
+function findCalloutPosition(editor: Editor, ordinal: number) {
   let current = 0;
-  let found: any = null;
-  editor.state.doc.descendants((node: any, position: any) => {
+  let found: number | null = null;
+  editor.state.doc.descendants((node: PMNode, position: number) => {
     if (found !== null) return false;
     if (node.type.name !== 'callout') return true;
     if (current === ordinal) {
@@ -93,11 +128,11 @@ function findCalloutPosition(editor: any, ordinal: any) {
   return found;
 }
 
-function calloutAt(editor: any, position: any) {
-  return Number.isInteger(position) && editor.state.doc.nodeAt(position)?.type.name === 'callout';
+function calloutAt(editor: Editor, position: unknown) {
+  return typeof position === 'number' && Number.isInteger(position) && editor.state.doc.nodeAt(position)?.type.name === 'callout';
 }
 
-function currentEditorValue(editor: any, mode: any) {
+function currentEditorValue(editor: Editor, mode: string) {
   const content = editor.getJSON();
   if (mode !== 'table-title') return content;
   const text = getPlainTitleText(content);
@@ -107,15 +142,15 @@ function currentEditorValue(editor: any, mode: any) {
 
 const PASTE_BLOCK_TAGS = /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DIV|DL|FIELDSET|FIGURE|H[1-6]|LI|OL|P|PRE|SECTION|TABLE|TR|UL)$/;
 
-function flattenHtmlText(node: any) {
+function flattenHtmlText(node: Node): string {
   if (node.nodeType === 3) return node.nodeValue || '';
   if (node.nodeType !== 1 && node.nodeType !== 9 && node.nodeType !== 11) return '';
-  if (node.nodeType === 1 && node.tagName === 'BR') return '\n';
+  if (node instanceof Element && node.tagName === 'BR') return '\n';
   const children = Array.from(node.childNodes || []);
   let text = '';
   let previousWasBlock = false;
-  children.forEach((child: any, index) => {
-    const isBlock = child.nodeType === 1 && PASTE_BLOCK_TAGS.test(child.tagName);
+  children.forEach((child: ChildNode, index) => {
+    const isBlock = child instanceof Element && PASTE_BLOCK_TAGS.test(child.tagName);
     if (index > 0 && (previousWasBlock || isBlock)) text += '\n';
     text += flattenHtmlText(child);
     previousWasBlock = isBlock;
@@ -123,11 +158,12 @@ function flattenHtmlText(node: any) {
   return text;
 }
 
-function escapeHTML(text: any) {
-  return text.replace(/[&<>"']/g, (character: any) => (({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }) as any)[character]);
+function escapeHTML(text: string) {
+  const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return text.replace(/[&<>"']/g, (character: string) => entities[character]);
 }
 
-function titlePasteHTML(html: any, reportValidationError: any, rejectedPasteRef: any) {
+function titlePasteHTML(html: unknown, reportValidationError: (message: string) => void, rejectedPasteRef: { current: boolean }) {
   if (typeof html !== 'string' || html.length > MAX_ITEM_DATA_BYTES) {
     rejectedPasteRef.current = true;
     reportValidationError('Pasted title exceeds the allowed size.');
@@ -144,17 +180,17 @@ function titlePasteHTML(html: any, reportValidationError: any, rejectedPasteRef:
   return `<p>${text.split('\n').map(escapeHTML).join('<br>')}</p>`;
 }
 
-function equalJSON(left: any, right: any) {
+function equalJSON(left: unknown, right: unknown) {
   try { return JSON.stringify(left) === JSON.stringify(right); }
   catch { return false; }
 }
 
-function singleParagraphContent(inlineNodes: any) {
-  const content = Array.isArray(inlineNodes) ? inlineNodes.map(node => node.toJSON ? node.toJSON() : node) : [];
+function singleParagraphContent(inlineNodes: unknown): NoteNode {
+  const content: NoteNode[] = Array.isArray(inlineNodes) ? inlineNodes.map((node: { toJSON?: () => NoteNode } & NoteNode) => node.toJSON ? node.toJSON() : node) : [];
   return { type: 'doc', content: [{ type: 'paragraph', ...(content.length ? { content } : {}) }] };
 }
 
-function normalizeTaskEditorContent(value: any) {
+function normalizeTaskEditorContent(value: NoteNode | null | undefined): NoteNode | null {
   if (!value || value.type !== 'doc' || !Array.isArray(value.content) || value.content.length !== 1) return null;
   const [paragraph] = value.content;
   if (!paragraph || paragraph.type !== 'paragraph' || !Array.isArray(paragraph.content) && paragraph.content !== undefined) return null;
@@ -165,18 +201,18 @@ function normalizeTaskEditorContent(value: any) {
   return singleParagraphContent(paragraph.content || []);
 }
 
-function editorHasText(editor: any) {
+function editorHasText(editor: Editor) {
   return Boolean(getNoteText({ content: editor?.getJSON?.() }));
 }
 
-function isNativeEmptyCaptionDocument(editor: any) {
+function isNativeEmptyCaptionDocument(editor: Editor) {
   const document = editor?.getJSON?.();
   const paragraph = document?.content?.length === 1 ? document.content[0] : null;
   return document?.type === 'doc' && paragraph?.type === 'paragraph'
     && (!Array.isArray(paragraph.content) || paragraph.content.length === 0);
 }
 
-function isNativeEmptyCommentDocument(editor: any) {
+function isNativeEmptyCommentDocument(editor: Editor) {
   const content = editor?.state?.doc?.content;
   if (!content || content.childCount === 0) return true;
   if (content.childCount !== 1) return false;
@@ -186,15 +222,15 @@ function isNativeEmptyCommentDocument(editor: any) {
     && paragraph.nodeSize <= 2;
 }
 
-function selectionContainsMention(slice: any) {
+function selectionContainsMention(slice: Slice | undefined) {
   let found = false;
-  slice?.content?.descendants((node: any) => {
+  slice?.content?.descendants((node: PMNode) => {
     if (node.type.name === 'mention') found = true;
   });
   return found;
 }
 
-function copyMentionSelection(view: any, event: any, { canPreserveMention, cut = false }: any) {
+function copyMentionSelection(view: EditorView, event: ClipboardEvent, { canPreserveMention, cut = false }: { canPreserveMention: boolean; cut?: boolean }) {
   if (!canPreserveMention || !event.clipboardData) return false;
   const slice = view.state.selection.content();
   if (!selectionContainsMention(slice)) return false;
@@ -221,7 +257,7 @@ function copyMentionSelection(view: any, event: any, { canPreserveMention, cut =
   }
 }
 
-function isFullTodoTaskSelection(view: any) {
+function isFullTodoTaskSelection(view: EditorView) {
   const { selection, doc } = view.state;
   if (!(selection instanceof TextSelection) || selection.empty || doc.childCount !== 1) return false;
   const paragraph = doc.firstChild;
@@ -230,13 +266,13 @@ function isFullTodoTaskSelection(view: any) {
     && selection.$from.parentOffset === 0 && selection.$to.parentOffset === paragraph.content.size;
 }
 
-function todoTaskDueAttribute(due: any) {
-  if (!isValidTaskDue(due)) return null;
+function todoTaskDueAttribute(due: TaskDue | undefined) {
+  if (!due || !isValidTaskDue(due)) return null;
   const hasTime = Object.hasOwn(due, 'at');
   let timestamp;
-  if (hasTime) timestamp = Date.parse(due.at);
+  if (hasTime) timestamp = Date.parse(due.at ?? '');
   else {
-    const [year, month, day] = due.date.split('-').map(Number);
+    const [year, month, day] = (due.date ?? '').split('-').map(Number);
     const localDate = new Date(0);
     localDate.setHours(0, 0, 0, 0);
     localDate.setFullYear(year, month - 1, day);
@@ -250,7 +286,7 @@ function todoTaskDueAttribute(due: any) {
   return JSON.stringify({ timestamp, hasTime, reminder: reminder.type, reminderTimestamp });
 }
 
-function writeTodoTaskSelection(view: any, event: any, task: any, { includeAssignmentCopy = true, cutReference = null }: any = {}) {
+function writeTodoTaskSelection(view: EditorView, event: ClipboardEvent, task: TodoClipboardTask | null | undefined, { includeAssignmentCopy = true, cutReference = null }: { includeAssignmentCopy?: boolean; cutReference?: CutReference | null } = {}) {
   if (!task || !event.clipboardData || !isFullTodoTaskSelection(view)) return false;
   const slice = view.state.selection.content();
   try {
@@ -291,7 +327,7 @@ function writeTodoTaskSelection(view: any, event: any, task: any, { includeAssig
 }
 
 
-function splitTaskAtSelection(editor: any): [any, any] | null {
+function splitTaskAtSelection(editor: Editor): [NoteNode, NoteNode] | null {
   const { $from, $to } = editor.state.selection;
   if ($from.parent.type.name !== 'paragraph' || $from.parent !== $to.parent) return null;
   return [
@@ -301,17 +337,21 @@ function splitTaskAtSelection(editor: any): [any, any] | null {
 }
 
 
-export default function NoteRichEditor({ data, content: suppliedContent, value, placeholder, mode = 'note', editable = true, focusOnMount = false, itemPresentationKey = null, activeRecoveryScopeKey = null, recoveryTaskId = null, recoveryRowId = null, recoveryColumnId = null, recoverySourceData, searchQuery = null, searchMode = 'word', onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput = null, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible = false, onSetDueDate, todoTaskClipboard = null, todoTaskCutPending = false, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, calloutPickerRequest = null, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange }: {data?: any, content?: any, value?: any, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, focusOnMount?: boolean, itemPresentationKey?: string | null, activeRecoveryScopeKey?: string|null, recoveryTaskId?: string|null, recoveryRowId?: string|null, recoveryColumnId?: string|null, recoverySourceData?: any, searchQuery?: string|null, searchMode?: 'phrase'|'word', onChange?: (content: any, height?: number, reason?: 'document'|'measure') => void, onCompositionDraft?: (snapshot:{content:object,domText:string}) => boolean, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?: (before: any, after: any) => void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, todoTaskClipboard?: {id: string, completed: boolean, due?: any, showDueDate: boolean, showAssignments: boolean, assignmentCopySource?: object|null, expectedTask: object}|null, todoTaskCutPending?: boolean, createTodoTaskCutReference?: (details:{content:object,completed:boolean})=>object|null, onTodoTaskCut?: (request: {taskId:string,expectedTask:object,mutationId?:string,isCurrentEditor:()=>boolean}) => Promise<boolean>|boolean, onTodoTaskCutFailure?: (taskId:string,message:string)=>void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}) {
-  const { registerEditor, unregisterEditor, trackEditorFinish }: any = useNoteEditing();
-  const editorDraftRecovery: any = useEditorDraftRecovery();
+export default function NoteRichEditor({ data, content: suppliedContent, value, placeholder, mode = 'note', editable = true, focusOnMount = false, itemPresentationKey = null, activeRecoveryScopeKey = null, recoveryTaskId = null, recoveryRowId = null, recoveryColumnId = null, recoverySourceData, searchQuery = null, searchMode = 'word', onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput = null, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible = false, onSetDueDate, todoTaskClipboard = null, todoTaskCutPending = false, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, calloutPickerRequest = null, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange }: {data?: unknown, content?: NoteNode | string | null, value?: unknown, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, focusOnMount?: boolean, itemPresentationKey?: string | null, activeRecoveryScopeKey?: string|null, recoveryTaskId?: string|null, recoveryRowId?: string|null, recoveryColumnId?: string|null, recoverySourceData?: ItemData, searchQuery?: string|null, searchMode?: 'phrase'|'word', onChange?(content: NoteNode | string, height?: number, reason?: 'document'|'measure'): void, onCompositionDraft?: (snapshot:{content:object,domText:string}) => boolean, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?(before: NoteNode, after: NoteNode): void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, todoTaskClipboard?: TodoClipboardTask|null, todoTaskCutPending?: boolean, createTodoTaskCutReference?: (details:{content:object,completed:boolean})=>CutReference|null, onTodoTaskCut?: (request: {taskId:string,expectedTask:object,mutationId?:string,isCurrentEditor:()=>boolean}) => Promise<boolean>|boolean, onTodoTaskCutFailure?: (taskId:string,message:string)=>void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}) {
+  const { registerEditor, unregisterEditor, trackEditorFinish } = useNoteEditing();
+  const editorDraftRecovery: { saveDraft?: (draft: {
+    boardScope: string; containerId: string | null; itemId: string; baseContent: object;
+    domText: string; sourceSignature: string; editorKind?: string; taskId?: string;
+    rowId?: string; columnId?: string;
+  }) => boolean } | null = useEditorDraftRecovery();
   const saveEditorDraft = editorDraftRecovery?.saveDraft;
   const [hasValidationError, setHasValidationError] = useState(false);
-  const [calloutPicker, setCalloutPicker] = useState<any>(null);
-  const calloutPickerRef = useRef<any>(null);
+  const [calloutPicker, setCalloutPicker] = useState<CalloutPickerState | null>(null);
+  const calloutPickerRef = useRef<CalloutPickerState | null>(null);
   const initialCalloutRequestRef = useRef(calloutPickerRequest);
   const focusRequestHandledRef = useRef(false);
-  const initialInputProgressRef = useRef({ sessionId: null, sequence: 0 });
-  const reportValidationError = useCallback((error: any) => {
+  const initialInputProgressRef = useRef<{ sessionId: number | null; sequence: number }>({ sessionId: null, sequence: 0 });
+  const reportValidationError = useCallback((error: unknown) => {
     setHasValidationError(Boolean(error));
   }, []);
   const latest = useRef({ onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled, editable });
@@ -326,21 +366,21 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
   const pendingContentRef = useRef(null);
   const rejectedPasteRef = useRef(false);
   const lastEmittedJSONRef = useRef(JSON.stringify(initialContent));
-  const finishEditorRef = useRef<any>(null);
-  const mentionKeyHandlerRef = useRef<any>(null);
-  const lastReportedEmptyTextStyleRef = useRef<any>(null);
-  const emptyTextStyleSeedRef = useRef<any>({ editor: null, ready: false });
+  const finishEditorRef = useRef<(() => unknown) | null>(null);
+  const mentionKeyHandlerRef = useRef<((event: KeyboardEvent) => boolean) | null>(null);
+  const lastReportedEmptyTextStyleRef = useRef<string | null>(null);
+  const emptyTextStyleSeedRef = useRef<{ editor: Editor | null; ready: boolean }>({ editor: null, ready: false });
   const applyingEmptyTextStyleRef = useRef(false);
-  const metadataIdentityRef = useRef<any>({ editor: null, itemPresentationKey: null });
+  const metadataIdentityRef = useRef<{ editor: Editor | null; itemPresentationKey: string | null }>({ editor: null, itemPresentationKey: null });
   const allowingTaskCutSyncRef = useRef(false);
 
-  const readEmptyTextStyle = useCallback((current: any) => normalizeTableCellTextStyle({
+  const readEmptyTextStyle = useCallback((current: Editor) => normalizeTableCellTextStyle({
     bold: current.isActive('bold'),
     textColor: current.isActive('textColor') ? current.getAttributes('textColor')?.color : null,
     highlight: current.isActive('highlight') ? current.getAttributes('highlight')?.color : null
   }), []);
 
-  const applyEmptyTextStyle = useCallback((current: any, style: any) => {
+  const applyEmptyTextStyle = useCallback((current: Editor, style: unknown) => {
     const next = normalizeTableCellTextStyle(style);
     const chain = current.chain()
       .unsetMark('bold')
@@ -352,7 +392,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     chain.run();
   }, []);
 
-  const reportEmptyTextStyle = useCallback((current: any, transaction?: any) => {
+  const reportEmptyTextStyle = useCallback((current: Editor, transaction?: Transaction) => {
     const view = getMountedEditorView(current);
     if (mode !== 'table' || !view || view.composing || current.state.doc.textContent.length > 0
         || applyingEmptyTextStyleRef.current) return;
@@ -374,7 +414,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     latest.current.onEmptyTextStyleChange?.(style);
   }, [applyEmptyTextStyle, mode, readEmptyTextStyle]);
 
-  const acceptTaskPaste = useCallback((slice: any, schema: any) => {
+  const acceptTaskPaste = useCallback((slice: Slice | undefined, schema: Schema) => {
     if (rejectedPasteRef.current) return Slice.empty;
     const flattened = flattenTaskPasteSlice(slice, schema);
     const error = flattened && validateTodoContent(singleParagraphContent(flattened.content.content));
@@ -401,18 +441,18 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       ...(taskCutGuardExtension ? [taskCutGuardExtension] : []), NoteContentGuard.configure({
       onValidationError: reportValidationError,
       validateContent: mode === 'table-title'
-        ? (content: any) => {
+        ? (content: NoteNode) => {
           const text = getPlainTitleText(content);
           return text !== null && isPlainTextNoteWithinLimits(text)
             && new TextEncoder().encode(text).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES
             ? null : 'Table title is invalid or too long.';
         }
         : mode === 'table-caption'
-        ? (content: any) => validateNoteContent(content)
+        ? (content: NoteNode) => validateNoteContent(content)
           || (new TextEncoder().encode(getNoteText({ content })).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES
             ? null : 'Table caption is too long.')
         : mode === 'todo'
-        ? (taskContent: any) => {
+        ? (taskContent: NoteNode) => {
           const canonical = normalizeTaskEditorContent(taskContent);
           return canonical ? validateTodoContent(canonical) : 'To-do task content is invalid.';
         }
@@ -434,7 +474,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
           const task = latest.current.todoTaskClipboard;
           if (mode === 'todo' && task && typeof latest.current.onTodoTaskCut === 'function'
               && isFullTodoTaskSelection(view) && !view.composing) {
-            const failCut = (message: any) => {
+            const failCut = (message: string) => {
               event.preventDefault();
               latest.current.onTodoTaskCutFailure?.(task.id, message);
             };
@@ -447,7 +487,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
               failCut('The clipboard is unavailable. The row is unchanged.');
               return true;
             }
-            let cutReference: any = null;
+            let cutReference: CutReference | null = null;
             try { cutReference = latest.current.createTodoTaskCutReference?.({ content: expectedContent, completed: task.completed === true }) || null; }
             catch { /* Cut can proceed without assignment provenance. */ }
             if (!writeTodoTaskSelection(view, event, task, { includeAssignmentCopy: false, cutReference })) {
@@ -567,7 +607,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       },
       attributes: {
         class: 'note-rich-editor w-full outline-none select-text',
-        'data-placeholder': (placeholder || undefined) as any,
+        'data-placeholder': placeholder || '',
         'aria-label': mode === 'todo' ? 'Task text' : mode === 'comment' ? 'Comment text' : mode === 'table' ? 'Table cell text' : mode === 'table-title' ? 'Table title' : mode === 'table-caption' ? 'Table caption' : 'Note text'
       },
       handleKeyDown: (_view, event) => {
@@ -665,7 +705,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
         return false;
       }
     },
-    onUpdate: ({ editor: current }: any) => {
+    onUpdate: ({ editor: current }: { editor: Editor }) => {
       const view = getMountedEditorView(current);
       if (!view || view.composing) return;
       const rawContent = current.getJSON();
@@ -682,7 +722,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       lastEmittedJSONRef.current = JSON.stringify(rawContent);
       latest.current.onChange?.(nextContent, getMeasuredEditorHeight(view.dom, mode));
     },
-    onTransaction: ({ editor: current, transaction }: any) => {
+    onTransaction: ({ editor: current, transaction }: { editor: Editor; transaction: Transaction }) => {
       if (mode === 'note' && transaction.docChanged) {
         getEditorBoardLinkMetadataStore(current).setIds(collectBoardLinkIds(current.getJSON()));
       }
@@ -710,7 +750,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
 
   useEffect(() => {
     if (!editor || !initialInput?.sessionId || !Array.isArray(initialInput.chunks)) return;
-    const progress: any = initialInputProgressRef.current;
+    const progress = initialInputProgressRef.current;
     if (progress.sessionId !== initialInput.sessionId) {
       progress.sessionId = initialInput.sessionId;
       progress.sequence = 0;
@@ -721,17 +761,18 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     const lastSequence = pending[pending.length - 1].sequence;
     for (const chunk of pending) {
       if (typeof chunk.text === 'string' && chunk.text) {
-        editor.chain().focus('end').command(({ tr }: any) => {
+        const chunkText = chunk.text;
+        editor.chain().focus('end').command(({ tr }: { tr: Transaction }) => {
           const { from, to } = tr.selection;
-          tr.insertText(chunk.text, from, to);
+          tr.insertText(chunkText, from, to);
           return true;
         }).run();
       } else if (chunk.backspace) {
-        editor.chain().focus('end').command(({ tr }: any) => {
+        editor.chain().focus('end').command(({ tr }: { tr: Transaction }) => {
           const selection = tr.selection;
           const nodeBefore = selection.$from.nodeBefore;
           if (!selection.empty || !nodeBefore?.isText) return false;
-          const lastCharacter: any = Array.from(nodeBefore.text || '').at(-1);
+          const lastCharacter = Array.from<string>(nodeBefore.text || '').at(-1) ?? '';
           if (!lastCharacter) return false;
           tr.delete(selection.from - lastCharacter.length, selection.from);
           return true;
@@ -750,12 +791,12 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     getEditorBoardLinkMetadataStore(editor).setIds(collectBoardLinkIds(editor.getJSON()), identityChanged);
   }, [editor, itemPresentationKey, mode]);
 
-  const closeCalloutPicker = useCallback((reason: any) => {
+  const closeCalloutPicker = useCallback((reason?: string) => {
     calloutPickerRef.current = null;
     setCalloutPicker(null);
     if (reason === 'escape' && editor?.isEditable) editor.commands.focus();
   }, [editor]);
-  const openCalloutPickerAt = useCallback((position: any, anchor: any) => {
+  const openCalloutPickerAt = useCallback((position: number, anchor: HTMLElement) => {
     if (!editor || mode !== 'note' || !editable || !calloutAt(editor, position) || !(anchor instanceof HTMLElement)) return false;
     const selection = TextSelection.near(editor.state.doc.resolve(Math.min(position + 1, editor.state.doc.content.size)));
     const view = getMountedEditorView(editor);
@@ -766,14 +807,14 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     setCalloutPicker(next);
     return true;
   }, [editable, editor, mode]);
-  const chooseCalloutIcon = useCallback((icon: any) => {
-    const current: any = calloutPickerRef.current;
+  const chooseCalloutIcon = useCallback((icon: string) => {
+    const current = calloutPickerRef.current;
     if (!editor || !current || !calloutAt(editor, current.position)) {
       closeCalloutPicker('removed');
       return;
     }
-    const node: any = editor.state.doc.nodeAt(current.position);
-    const transaction = editor.state.tr.setNodeMarkup(current.position, undefined, { ...node.attrs, icon });
+    const node = editor.state.doc.nodeAt(current.position);
+    const transaction = editor.state.tr.setNodeMarkup(current.position, undefined, { ...node?.attrs, icon });
     const nextPosition = transaction.mapping.map(current.position, 1);
     if (transaction.doc.nodeAt(nextPosition)?.type.name !== 'callout') {
       closeCalloutPicker('removed');
@@ -789,9 +830,11 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
 
   useEffect(() => {
     if (!editor || mode !== 'note' || !editable) return undefined;
-    const onCalloutIcon = (event: any) => {
-      if (event.detail?.editor !== editor) return;
-      openCalloutPickerAt(event.detail.position, event.detail.anchor);
+    const onCalloutIcon = (event: Event) => {
+      // The extension sends this event with the editor, position and anchor.
+      const detail = (event as CustomEvent<{ editor?: Editor; position: number; anchor: HTMLElement }>).detail;
+      if (detail?.editor !== editor) return;
+      openCalloutPickerAt(detail.position, detail.anchor);
     };
     window.addEventListener(NOTE_CALLOUT_ICON_EVENT, onCalloutIcon);
     return () => window.removeEventListener(NOTE_CALLOUT_ICON_EVENT, onCalloutIcon);
@@ -799,8 +842,8 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
 
   useEffect(() => {
     if (!editor || !calloutPicker) return undefined;
-    const mapPosition = ({ transaction }: any) => {
-      const current: any = calloutPickerRef.current;
+    const mapPosition = ({ transaction }: { transaction: Transaction }) => {
+      const current = calloutPickerRef.current;
       if (!current) return;
       const result = transaction.mapping.mapResult(current.position, 1);
       if (result.deleted || transaction.doc.nodeAt(result.pos)?.type.name !== 'callout') {
@@ -902,7 +945,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       });
       return true;
     };
-    const beforeUnload = (event: any) => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
       if (mode !== 'comment' || typeof latest.current.onCompositionDraft !== 'function'
           || !getMountedEditorView(editor)?.composing || captureComposition()) return;
       event.preventDefault();
@@ -933,7 +976,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       onSetTitle: mode === 'todo' ? () => latest.current.onSetTitle?.() : null,
       titleVisible: mode === 'todo' && titleVisible,
       onFinish: () => finishEditorRef.current?.(),
-      onSetDueDate: mode === 'todo' ? (anchor: any) => latest.current.onSetDueDate?.(anchor) : null
+      onSetDueDate: mode === 'todo' ? (anchor?: HTMLElement) => latest.current.onSetDueDate?.(anchor) : null
     });
     return () => { unregisterEditor(editor); };
   }, [activeRecoveryScopeKey, editor, itemPresentationKey, mode, registerEditor, titleVisible, unregisterEditor]);
@@ -942,7 +985,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     const view = getMountedEditorView(editor);
     if (!editor || mode !== 'note' || !view?.dom?.isConnected) return undefined;
     const requestedOrdinal = initialCalloutRequestRef.current;
-    if (!Number.isInteger(requestedOrdinal)) {
+    if (typeof requestedOrdinal !== 'number' || !Number.isInteger(requestedOrdinal)) {
       editor.commands.focus('end');
       return undefined;
     }
@@ -951,9 +994,9 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       // effect frame during its setup/cleanup check.
       initialCalloutRequestRef.current = null;
       const position = findCalloutPosition(editor, requestedOrdinal);
-      const nodeDOM = Number.isInteger(position) ? view.nodeDOM(position) : null;
+      const nodeDOM = position !== null ? view.nodeDOM(position) : null;
       const anchor = nodeDOM instanceof Element ? nodeDOM.querySelector('.note-callout-icon') : null;
-      if (Number.isInteger(position) && anchor instanceof HTMLElement) openCalloutPickerAt(position, anchor);
+      if (position !== null && anchor instanceof HTMLElement) openCalloutPickerAt(position, anchor);
       else editor.commands.focus('end');
       latest.current.onCalloutPickerRequestHandled?.();
     };
@@ -1024,9 +1067,9 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     const view = getMountedEditorView(editor);
     if (!editor || !view) return undefined;
     const measure = () => {
-      const currentView: any = getMountedEditorView(editor);
+      const currentView = getMountedEditorView(editor);
       const element = currentView?.dom;
-      if (element?.isConnected && !currentView.composing) {
+      if (element?.isConnected && currentView && !currentView.composing) {
         const rawContent = editor.getJSON();
         const content = mode === 'table-title'
           ? currentEditorValue(editor, mode)

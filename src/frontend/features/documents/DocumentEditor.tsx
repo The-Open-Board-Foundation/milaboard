@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { FileText, X } from 'lucide-react';
 import { useNoteEditing } from '../notes/useNoteEditing';
@@ -12,13 +12,27 @@ import DocumentInsertMenu from './DocumentInsertMenu';
 import { useDocumentExport } from './useDocumentExport';
 import './document.css';
 import { ICON_SIZE } from '../../lib/uiScale';
+import type { ItemData, ToolItem } from '../../tools/cardConfiguration';
+import type { NoteNode } from '../notes/noteTypes';
 
 const DEFAULT_TITLE = 'New Document';
 
-export default function DocumentEditor({ item, readOnly = false, onUpdateData, onClose, scopeKey = '', status = 'open', error = '', onRetry, returnFocusRef }: any) {
-  const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor }: any = useNoteEditing();
-  const dialogRef = useRef<any>(null);
-  const closeButtonRef = useRef<any>(null);
+interface DocumentEditorProps {
+  item: ToolItem | null | undefined;
+  readOnly?: boolean;
+  onUpdateData?: (patch: ItemData) => void;
+  onClose?: () => void;
+  scopeKey?: string;
+  status?: string;
+  error?: string;
+  onRetry?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+}
+
+export default function DocumentEditor({ item, readOnly = false, onUpdateData, onClose, scopeKey = '', status = 'open', error = '', onRetry, returnFocusRef }: DocumentEditorProps) {
+  const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor } = useNoteEditing();
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const closingRef = useRef(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const canEdit = !readOnly && status === 'open' && !error && Boolean(item?.data);
@@ -49,7 +63,7 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
     return () => focusTarget?.focus?.({ preventScroll: true });
   }, [returnFocusRef]);
 
-  const onKeyDown = (event: any) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target instanceof Element && event.target.closest('[data-note-toolbar-menu]')) return;
     if (event.target instanceof Element && event.target.closest('[data-document-export-menu]')) return;
     if (event.target instanceof Element && event.target.closest('[data-document-insert-menu]')) return;
@@ -67,19 +81,19 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
     const insertMenu = document.querySelector('[data-document-insert-menu]');
     if (insertMenu) controls.push(...insertMenu.querySelectorAll('input:not(:disabled), button:not(:disabled), [contenteditable="true"]'));
     const visibleControls = controls
-      .filter(element => element instanceof HTMLElement && element.offsetParent !== null);
+      .filter((element): element is HTMLElement => element instanceof HTMLElement && element.offsetParent !== null);
     if (!visibleControls.length) return;
     const first = visibleControls[0];
     const last = visibleControls.at(-1);
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   };
 
-  const updateBody = (nextContent: any, _height: any, reason = 'document') => {
+  const updateBody = (nextContent: NoteNode | string, _height?: number, reason = 'document') => {
     if (reason === 'measure') return;
     onUpdateData?.({ content: nextContent });
   };
-  const updateTitle = (nextTitle: any) => onUpdateData?.({ title: nextTitle.trim() || DEFAULT_TITLE });
+  const updateTitle = (nextTitle: string) => onUpdateData?.({ title: nextTitle.trim() || DEFAULT_TITLE });
 
   return createPortal(
     <div className="mila-document-overlay" role="presentation"
@@ -88,7 +102,7 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Document ${title}`} className="mila-document-editor">
         <header className="mila-document-editor-header">
           <FileText size={ICON_SIZE.lg} aria-hidden="true" />
-          {canEdit && editingTitle ? <ItemTitleEditor key={`${item.id}:${title}`} value={item?.data?.title} defaultTitle={DEFAULT_TITLE} ariaLabel="Document title"
+          {canEdit && editingTitle ? <ItemTitleEditor key={`${item?.id}:${title}`} value={item?.data?.title} defaultTitle={DEFAULT_TITLE} ariaLabel="Document title"
             className="min-w-0 flex-1 border-b border-current/20 bg-transparent text-xl font-semibold outline-none select-text"
             onCommit={updateTitle} onFinish={() => setEditingTitle(false)} />
             : <button type="button" className="min-w-0 flex-1 truncate bg-transparent text-left text-xl font-semibold"

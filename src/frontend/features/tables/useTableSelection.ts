@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import type { TableColumn, TableData, TableRow } from './tableTypes';
 import {
   createTableSelection,
   isTableCellSelected,
@@ -8,20 +9,46 @@ import {
   tableSelectionSignature
 } from '../../../shared/domain/tableSelection';
 
-const getCellIndexes = (data: any, rowId: any, columnId: any) => ({
-  row: data.rows.findIndex((row: any) => row.id === rowId),
-  column: data.columns.findIndex((column: any) => column.id === columnId)
+type TableSelection = ReturnType<typeof createTableSelection>;
+
+const getCellIndexes = (data: TableData, rowId: string | null | undefined, columnId: string | null | undefined) => ({
+  row: data.rows.findIndex((row: TableRow) => row.id === rowId),
+  column: data.columns.findIndex((column: TableColumn) => column.id === columnId)
 });
 
+/** A pointer press that may become a drag across cells. */
+interface PendingPointer {
+  pointerId: number;
+  x: number;
+  y: number;
+  anchorRowId: string | undefined;
+  anchorColumnId: string | undefined;
+  moved: boolean;
+}
+
+interface SelectOptions {
+  extend?: boolean;
+  focus?: boolean;
+}
+
+interface KeyOptions {
+  readOnly?: boolean;
+  isActive?: boolean;
+  onEnter?: () => void;
+  onDelete?: () => void;
+  onInsertRow?: (where: 'above' | 'below') => void;
+  onInsertColumn?: (where: 'left' | 'right') => void;
+}
+
 /** Owns the selected table rectangle and pointer/keyboard movement. */
-export function useTableSelection(data: any, rootRef: any) {
-  const [selection, setSelection] = useState(null);
-  const selectionRef = useRef<any>(selection);
+export function useTableSelection(data: TableData, rootRef: RefObject<HTMLElement | null>) {
+  const [selection, setSelection] = useState<TableSelection | null>(null);
+  const selectionRef = useRef<TableSelection | null>(selection);
   const dataRef = useRef(data);
-  const pendingPointerRef = useRef<any>(null);
-  const suppressClickRef = useRef<any>(null);
-  const suppressClickTimerRef = useRef<any>(null);
-  const cleanupPointerRef = useRef<any>(null);
+  const pendingPointerRef = useRef<PendingPointer | null>(null);
+  const suppressClickRef = useRef<{ pointerId: number; cell: Element | null } | null>(null);
+  const suppressClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cleanupPointerRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     dataRef.current = data;
     selectionRef.current = selection;
@@ -30,19 +57,19 @@ export function useTableSelection(data: any, rootRef: any) {
   const bounds = useMemo(() => resolveTableSelection(data, selection), [data, selection]);
   const signature = tableSelectionSignature(selection);
 
-  const commitSelection = useCallback((next: any, focusRow: any = null, focusColumn: any = null) => {
+  const commitSelection = useCallback((next: TableSelection | null, focusRow: number | null | undefined = null, focusColumn: number | null | undefined = null) => {
     if (!next) return;
     const nextSignature = tableSelectionSignature(next);
     if (nextSignature !== tableSelectionSignature(selectionRef.current)) {
       selectionRef.current = next;
       setSelection(next);
     }
-    if (Number.isSafeInteger(focusRow) && Number.isSafeInteger(focusColumn)) requestAnimationFrame(() => {
-      rootRef?.current?.querySelector(`[aria-rowindex="${focusRow + 1}"][aria-colindex="${focusColumn + 1}"]`)?.focus?.({ preventScroll: true });
+    if (focusRow != null && focusColumn != null && Number.isSafeInteger(focusRow) && Number.isSafeInteger(focusColumn)) requestAnimationFrame(() => {
+      rootRef?.current?.querySelector<HTMLElement>(`[aria-rowindex="${focusRow + 1}"][aria-colindex="${focusColumn + 1}"]`)?.focus?.({ preventScroll: true });
     });
   }, [rootRef]);
 
-  const selectCell = useCallback((row: any, column: any, { extend = false, focus = false }: any = {}) => {
+  const selectCell = useCallback((row: number, column: number, { extend = false, focus = false }: SelectOptions = {}) => {
     const currentData = dataRef.current;
     const current = resolveTableSelection(currentData, selectionRef.current);
     const anchorRow = extend && current ? current.anchorRow : row;
@@ -51,7 +78,7 @@ export function useTableSelection(data: any, rootRef: any) {
     commitSelection(next, focus ? row : null, focus ? column : null);
   }, [commitSelection]);
 
-  const selectRow = useCallback((row: any, { extend = false, focus = false }: any = {}) => {
+  const selectRow = useCallback((row: number, { extend = false, focus = false }: SelectOptions = {}) => {
     const currentData = dataRef.current;
     if (!currentData.rows[row] || !currentData.columns.length) return;
     const current = resolveTableSelection(currentData, selectionRef.current);
@@ -60,7 +87,7 @@ export function useTableSelection(data: any, rootRef: any) {
     commitSelection(next, focus ? row : null, focus ? currentData.columns.length - 1 : null);
   }, [commitSelection]);
 
-  const selectColumn = useCallback((column: any, { extend = false, focus = false }: any = {}) => {
+  const selectColumn = useCallback((column: number, { extend = false, focus = false }: SelectOptions = {}) => {
     const currentData = dataRef.current;
     if (!currentData.columns[column] || !currentData.rows.length) return;
     const current = resolveTableSelection(currentData, selectionRef.current);
@@ -69,15 +96,15 @@ export function useTableSelection(data: any, rootRef: any) {
     commitSelection(next, focus ? currentData.rows.length - 1 : null, focus ? column : null);
   }, [commitSelection]);
 
-  const handlePointerDown = useCallback((event: any, row: any, column: any, root: any, enabled: any) => {
+  const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLElement>, row: number, column: number, root: HTMLElement | null, enabled: boolean | undefined) => {
     if (!enabled || event.button !== 0 || event.target instanceof Element && event.target.closest('[contenteditable="true"]')) return;
     event.stopPropagation();
     if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [data-note-toolbar]')) return;
     event.preventDefault();
     const currentData = dataRef.current;
     const prior = resolveTableSelection(currentData, selectionRef.current);
-    const anchorRowId = event.shiftKey && prior ? selectionRef.current.rowId : currentData.rows[row]?.id;
-    const anchorColumnId = event.shiftKey && prior ? selectionRef.current.columnId : currentData.columns[column]?.id;
+    const anchorRowId = event.shiftKey && prior ? selectionRef.current?.rowId : currentData.rows[row]?.id;
+    const anchorColumnId = event.shiftKey && prior ? selectionRef.current?.columnId : currentData.columns[column]?.id;
     const anchor = getCellIndexes(currentData, anchorRowId, anchorColumnId);
     const anchorRow = anchor.row;
     const anchorColumn = anchor.column;
@@ -91,8 +118,8 @@ export function useTableSelection(data: any, rootRef: any) {
       cleanupPointerRef.current?.();
       cleanupPointerRef.current = null;
     };
-    const onMove = (moveEvent: any) => {
-      const pointer: any = pendingPointerRef.current;
+    const onMove = (moveEvent: PointerEvent) => {
+      const pointer = pendingPointerRef.current;
       if (!pointer || pointer.pointerId !== moveEvent.pointerId) return;
       if ((moveEvent.pointerType === 'mouse' || moveEvent.pointerType === 'pen') && !(moveEvent.buttons & 1)) {
         cancelTracking();
@@ -102,15 +129,15 @@ export function useTableSelection(data: any, rootRef: any) {
       pointer.moved = true;
       const target = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY);
       const cell = target instanceof Element ? target.closest('[data-row-id][data-column-id]') : null;
-      if (!cell || !root.contains(cell)) return;
+      if (!cell || !root?.contains(cell)) return;
       const indexes = getCellIndexes(dataRef.current, cell.getAttribute('data-row-id'), cell.getAttribute('data-column-id'));
       const anchor = getCellIndexes(dataRef.current, pointer.anchorRowId, pointer.anchorColumnId);
       const movedSelection = createTableSelection(dataRef.current, anchor.row, anchor.column, indexes.row, indexes.column);
       if (!movedSelection) return;
       commitSelection(movedSelection);
     };
-    const onUp = (upEvent: any) => {
-      const pointer: any = pendingPointerRef.current;
+    const onUp = (upEvent: PointerEvent) => {
+      const pointer = pendingPointerRef.current;
       if (!pointer || pointer.pointerId !== upEvent.pointerId) return;
       if (pointer.moved && upEvent.type === 'pointerup') {
         const target = document.elementFromPoint(upEvent.clientX, upEvent.clientY);
@@ -146,17 +173,17 @@ export function useTableSelection(data: any, rootRef: any) {
     if (suppressClickTimerRef.current) clearTimeout(suppressClickTimerRef.current);
   }, []);
 
-  const consumeSuppressedClick = useCallback((event: any) => {
-    const suppressed: any = suppressClickRef.current;
+  const consumeSuppressedClick = useCallback((event: ReactMouseEvent<HTMLElement> | ReactPointerEvent<HTMLElement>) => {
+    const suppressed = suppressClickRef.current;
     if (!suppressed) return false;
     suppressClickRef.current = null;
     if (suppressClickTimerRef.current) clearTimeout(suppressClickTimerRef.current);
     suppressClickTimerRef.current = null;
     const targetCell = event?.target instanceof Element ? event.target.closest('[data-row-id][data-column-id]') : null;
-    return event?.detail > 0 && event.pointerId === suppressed.pointerId && targetCell === suppressed.cell;
+    return event?.detail > 0 && 'pointerId' in event && event.pointerId === suppressed.pointerId && targetCell === suppressed.cell;
   }, []);
 
-  const handleKeyDown = useCallback((event: any, row: any, column: any, options: Record<string, any> = {}) => {
+  const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLElement>, row: number, column: number, options: KeyOptions = {}) => {
     const { readOnly, isActive, onEnter, onDelete, onInsertRow, onInsertColumn } = options;
     if (isActive) return;
     const command = event.metaKey || event.ctrlKey;
@@ -223,7 +250,7 @@ export function useTableSelection(data: any, rootRef: any) {
     }
   }, [commitSelection, selectCell]);
 
-  const isCellSelected = useCallback((row: any, column: any) => isTableCellSelected(bounds, row, column), [bounds]);
+  const isCellSelected = useCallback((row: number, column: number) => isTableCellSelected(bounds, row, column), [bounds]);
 
   return { selection, bounds, signature, setSelection, selectCell, selectRow, selectColumn, handlePointerDown, handleKeyDown, consumeSuppressedClick, isCellSelected };
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../lib/api';
 import { getBoardIcon } from '../../lib/boardOptions';
@@ -10,21 +10,40 @@ import { ICON_SIZE } from '../../lib/uiScale';
 
 const PAGE_SIZE = 20;
 
-export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }: any) {
-  const panelRef = useRef<any>(null);
-  const inputRef = useRef<any>(null);
-  const listRef = useRef<any>(null);
+interface BoardCandidate {
+  boardId: string;
+  title: string;
+  icon?: string;
+  color?: string;
+  secondaryColor?: string;
+}
+
+interface DocumentBoardLinkPickerProps {
+  anchorRef: RefObject<HTMLElement | null>;
+  onClose?: () => void;
+  onChoose?: (board: BoardCandidate) => void;
+}
+
+const requestErrorMessage = (error: unknown, fallback: string) => {
+  if (!error || typeof error !== 'object' || !('message' in error) || typeof error.message !== 'string') return fallback;
+  return error.message || fallback;
+};
+
+export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }: DocumentBoardLinkPickerProps) {
+  const panelRef = useRef<HTMLElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const generationRef = useRef(0);
-  const requestRef = useRef<any>(null);
-  const moreRequestRef = useRef<any>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const moreRequestRef = useRef<AbortController | null>(null);
   const [query, setQuery] = useState('');
-  const [boards, setBoards] = useState<any>([]);
+  const [boards, setBoards] = useState<BoardCandidate[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [moreError, setMoreError] = useState('');
-  const [nextCursor, setNextCursor] = useState(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [retryVersion, setRetryVersion] = useState(0);
   usePopupPosition({ popupRef: panelRef, anchorRef, placement: 'bottom-end', gap: 4 });
@@ -36,8 +55,8 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
   }, []);
 
   useEffect(() => {
-    const outside = (event: any) => {
-      if (panelRef.current?.contains(event.target) || anchorRef?.current?.contains(event.target)) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && (panelRef.current?.contains(event.target) || anchorRef?.current?.contains(event.target))) return;
       onClose?.();
     };
     document.addEventListener('pointerdown', outside, true);
@@ -67,9 +86,9 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
         setHasMore(result?.hasMore === true);
         setNextCursor(typeof result?.nextCursor === 'string' ? result.nextCursor : null);
         setLoading(false);
-      } catch (requestError: any) {
+      } catch (requestError: unknown) {
         if (generation !== generationRef.current || controller.signal.aborted) return;
-        setError(requestError?.message || 'Could not load boards.');
+        setError(requestErrorMessage(requestError, 'Could not load boards.'));
         setLoading(false);
       }
     }, query ? 150 : 0);
@@ -92,17 +111,17 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
     try {
       const result = await api.get(`${boardLinkCandidatesPath}?${params}`, { signal: controller.signal });
       if (generation !== generationRef.current || controller.signal.aborted) return;
-      const nextBoards = Array.isArray(result?.boards) ? result.boards : [];
-      setBoards((current: any) => {
-        const seen = new Set<any>(current.map((board: any) => board.boardId));
-        return [...current, ...nextBoards.filter((board: any) => !seen.has(board.boardId))];
+      const nextBoards: BoardCandidate[] = Array.isArray(result?.boards) ? result.boards : [];
+      setBoards(current => {
+        const seen = new Set(current.map(board => board.boardId));
+        return [...current, ...nextBoards.filter(board => !seen.has(board.boardId))];
       });
       setHasMore(result?.hasMore === true);
       setNextCursor(typeof result?.nextCursor === 'string' ? result.nextCursor : null);
       setLoadingMore(false);
-    } catch (requestError: any) {
+    } catch (requestError: unknown) {
       if (generation !== generationRef.current || controller.signal.aborted) return;
-      setMoreError(requestError?.message || 'Could not load more boards.');
+      setMoreError(requestErrorMessage(requestError, 'Could not load more boards.'));
       setLoadingMore(false);
     }
   }, [hasMore, loadingMore, nextCursor, query]);
@@ -133,7 +152,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
           event.stopPropagation();
           escape();
         } else if (event.key === 'Tab') {
-          const controls = [...(panelRef.current?.querySelectorAll('input:not(:disabled), button:not(:disabled)') || [])];
+          const controls = [...(panelRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)') || [])];
           const first = controls[0];
           const last = controls.at(-1);
           if (!first || !last) { event.preventDefault(); return; }
@@ -187,7 +206,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
       <div ref={listRef} id="document-board-link-results" className="document-board-link-picker__results" role="listbox" aria-label="Boards">
         {loading && <div className="document-board-link-picker__message" role="status">Loading boards…</div>}
         {!loading && error && <div className="document-board-link-picker__message document-board-link-picker__error" role="alert">{error}<button type="button" onClick={() => { setLoading(true); setError(''); setRetryVersion(value => value + 1); }}>Retry</button></div>}
-        {!loading && !error && boards.map((board: any, index: any) => {
+        {!loading && !error && boards.map((board, index) => {
           const Icon = getBoardIcon(board.icon);
           return <button
             key={board.boardId}

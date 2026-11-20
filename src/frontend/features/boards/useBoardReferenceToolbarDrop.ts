@@ -8,6 +8,7 @@ import { resolveDropSpec, toolRegistry, isSupportedUnsortedToolbarDrop } from '.
 import { isValidColorSwatchData } from '../../../shared/domain/colorSwatch';
 import { selectBoardAutoColor } from '../../../shared/domain/boardAutoColor';
 import { sharedBoardPath } from '../../../shared/api/routes';
+import { isBoardReferenceType } from '../../tools/cardCapabilities';
 
 const cloneItems = (items: any) => structuredClone(items || []);
 
@@ -45,7 +46,7 @@ function currentReference(state: any, itemId: any, boardId: any, containerId: an
       }
     }
   }
-  return Boolean(item && currentContainerId === containerId && ['board', 'shortcut'].includes(item.type)
+  return Boolean(item && currentContainerId === containerId && isBoardReferenceType(item.type)
     && getBoardReferenceId(item) === boardId);
 }
 

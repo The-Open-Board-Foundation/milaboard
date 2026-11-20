@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from 'react';
+import type { ToolContext, ToolItem } from '../cardConfiguration';
+import type { LinkMedia } from '../../../shared/domain/linkMedia';
 import { getLinkMediaDimensions, getLinkMediaEmbedUrl } from '../../../shared/domain/linkMedia';
 import { LinkButton, ResizeGrabber } from '../shared';
 import './linkVideoMedia.css';
 
-const getPreviewUrl = (image: any) => {
+const getPreviewUrl = (image: string | { regular?: string } | null | undefined) => {
   const candidate = typeof image === 'string' ? image : image?.regular;
   if (typeof candidate !== 'string' || !candidate.trim()) return '';
   try {
@@ -14,14 +16,51 @@ const getPreviewUrl = (image: any) => {
   }
 };
 
-export default function LinkVideoMedia({ media, image, title, url, width, isSelected, isPreview, isTrashPreview, onOpenLink, titleNode, showCaption, renderCaption, onCaptionPointerDown, onCaptionClick, onCaptionDoubleClick, canEdit, isEditing, onEditClick, isColumnCard, onLinkStart, item, onResizeStart, onResizeReset, containerAttributes, headerStyle, headerLinkStyle, captionStyle, bottomSpacer, icon, mediaOnly, colorBar, labelChips, itemReactionControl, attachedComments }: any) {
-  const embedUrl: any = getLinkMediaEmbedUrl(media);
-  const mediaDimensions: any = getLinkMediaDimensions(media);
+interface LinkVideoMediaProps {
+  media: LinkMedia;
+  image?: string | { regular?: string } | null | undefined;
+  title?: string | undefined;
+  url?: string;
+  width?: number;
+  isSelected?: boolean | undefined;
+  isPreview?: boolean | undefined;
+  isTrashPreview?: boolean | undefined;
+  onOpenLink?: (event: ReactMouseEvent<HTMLElement>) => void;
+  titleNode?: ReactNode;
+  showCaption?: boolean;
+  renderCaption?: () => ReactNode;
+  onCaptionPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
+  onCaptionClick?: (event: ReactMouseEvent<HTMLElement>) => void;
+  onCaptionDoubleClick?: (event: ReactMouseEvent<HTMLElement>) => void;
+  canEdit: boolean;
+  isEditing?: boolean | undefined;
+  onEditClick?: () => void;
+  isColumnCard?: boolean | undefined;
+  onLinkStart?: ToolContext['onLinkStart'];
+  item: ToolItem;
+  onResizeStart?: ToolContext['onResizeStart'];
+  onResizeReset?: (event: ReactMouseEvent<HTMLElement>) => void;
+  containerAttributes?: HTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>; 'data-link-selected'?: string };
+  headerStyle?: CSSProperties;
+  headerLinkStyle?: CSSProperties;
+  captionStyle?: CSSProperties;
+  bottomSpacer?: ReactNode;
+  icon?: ReactNode;
+  mediaOnly?: boolean;
+  colorBar?: ReactNode;
+  labelChips?: ReactNode;
+  itemReactionControl?: ReactNode;
+  attachedComments?: ReactNode;
+}
+
+export default function LinkVideoMedia({ media, image, title, url, width, isSelected, isPreview, isTrashPreview, onOpenLink, titleNode, showCaption, renderCaption, onCaptionPointerDown, onCaptionClick, onCaptionDoubleClick, canEdit, isEditing, onEditClick, isColumnCard, onLinkStart, item, onResizeStart, onResizeReset, containerAttributes, headerStyle, headerLinkStyle, captionStyle, bottomSpacer, icon, mediaOnly, colorBar, labelChips, itemReactionControl, attachedComments }: LinkVideoMediaProps) {
+  const embedUrl = getLinkMediaEmbedUrl(media);
+  const mediaDimensions = getLinkMediaDimensions(media);
   const previewUrl = getPreviewUrl(image);
   const [activated, setActivated] = useState(false);
   const [frameReady, setFrameReady] = useState(false);
   const [rawResizePreview, setRawResizePreview] = useState(false);
-  const [resizeStartMedia, setResizeStartMedia] = useState(null);
+  const [resizeStartMedia, setResizeStartMedia] = useState<LinkMedia | null>(null);
 
   useEffect(() => {
     if (!activated || frameReady) return undefined;
@@ -37,7 +76,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
     window.addEventListener('pointerup', finishResizePreview);
     window.addEventListener('pointercancel', finishResizePreview);
     window.addEventListener('blur', finishResizePreview);
-    const finishOnEscape = (event: any) => { if (event.key === 'Escape') finishResizePreview(); };
+    const finishOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') finishResizePreview(); };
     window.addEventListener('keydown', finishOnEscape);
     return () => {
       window.removeEventListener('pointerup', finishResizePreview);
@@ -49,7 +88,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
 
   const canMountFrame = Boolean(embedUrl && activated && !isPreview && !isTrashPreview);
   const useRawResizeAspect = rawResizePreview && canEdit && resizeStartMedia !== media;
-  const posterHeight = `${(useRawResizeAspect ? mediaDimensions.height / mediaDimensions.width * 100 : Math.floor(mediaDimensions.height / mediaDimensions.width * 100))}%`;
+  const posterHeight = `${(useRawResizeAspect ? (mediaDimensions?.height ?? 0) / (mediaDimensions?.width ?? 1) * 100 : Math.floor((mediaDimensions?.height ?? 0) / (mediaDimensions?.width ?? 1) * 100))}%`;
   return (
     <div {...containerAttributes} className="link-video-card group" style={{ width }}>
       {colorBar}
@@ -57,7 +96,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
         {previewUrl && <img className="link-video-poster" src={previewUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />}
         {canMountFrame && <iframe
           className={`link-video-iframe ${frameReady ? 'is-ready' : ''}`}
-          src={`${embedUrl}${embedUrl.includes('?') ? '&' : '?'}autoplay=1`}
+          src={`${embedUrl}${embedUrl?.includes('?') ? '&' : '?'}autoplay=1`}
           title={title || `${media.provider} video`}
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
           allowFullScreen
@@ -79,7 +118,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
       {mediaOnly && url && <a className="sr-only" href={url} target="_blank" rel="noreferrer" onClick={onOpenLink}>Open video on {media.provider}</a>}
       {!mediaOnly && (titleNode || title) && <div className="link-video-title">{titleNode || title}</div>}
       {!mediaOnly && showCaption && <div className="link-video-caption-region" onPointerDown={onCaptionPointerDown} onClick={onCaptionClick} onDoubleClick={onCaptionDoubleClick}>
-        <div className="link-caption-region" style={captionStyle}>{renderCaption()}</div>
+        <div className="link-caption-region" style={captionStyle}>{renderCaption?.()}</div>
       </div>}
       {labelChips}
       {itemReactionControl}
@@ -87,7 +126,7 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
       {canEdit && isSelected && !isEditing && <button type="button" className="absolute right-2 top-2 z-raised rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={onEditClick}>Edit</button>}
       {attachedComments}
-      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => { setResizeStartMedia(media); setRawResizePreview(true); onResizeStart(event, item); }} onDoubleClick={onResizeReset} />}
+      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => { setResizeStartMedia(media); setRawResizePreview(true); onResizeStart(event, item); }} onDoubleClick={onResizeReset} />}
     </div>
   );
 }

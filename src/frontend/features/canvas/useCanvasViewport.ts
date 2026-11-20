@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getItemSize } from './interactions/geometry';
 import { getCanvasContentBounds } from './canvasBounds';
 import {
@@ -14,6 +14,7 @@ import { getItemDimensions as resolveSavedDimensions } from '../../../shared/dom
 
 export const MIN_CANVAS_SCALE = 0.1;
 export const MAX_CANVAS_SCALE = 4;
+const WHEEL_SMOOTHING_MS = 140;
 const PUBLIC_ZOOM_STEPS = Object.freeze([
   0.4,
   1 / 2.125,
@@ -55,6 +56,12 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
   const viewportCenterRef = useRef<any>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const canvasDocumentSizeRef = useRef<any>(null);
+  const [documentSize, setDocumentSize] = useState<any>(null);
+  const documentOriginRef = useRef({ x: 0, y: 0 });
+  const [documentOrigin, setDocumentOrigin] = useState({ x: 0, y: 0 });
+  const wheelRemainingRef = useRef({ x: 0, y: 0 });
+  const wheelFrameRef = useRef<number | null>(null);
+  const wheelLastTimeRef = useRef(0);
   const currentTransformRef = useRef(transform);
   const fitPositionRef = useRef<any>(null);
   const manualZoomEventPositionRef = useRef<any>(null);
@@ -183,6 +190,17 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
       currentTransformRef.current.scale / effectiveInterfaceScale
     );
     canvasDocumentSizeRef.current = documentSize;
+    // Cards above or left of the origin need scroll room too.
+    const originPadding = 5 * 10 * effectiveInterfaceScale;
+    const origin = {
+      x: bounds && bounds.minX < 0 ? Math.round(bounds.minX * effectiveInterfaceScale - originPadding) : 0,
+      y: bounds && bounds.minY < 0 ? Math.round(bounds.minY * effectiveInterfaceScale - originPadding) : 0
+    };
+    documentOriginRef.current = origin;
+    setDocumentOrigin(current => current.x === origin.x && current.y === origin.y ? current : origin);
+    setDocumentSize((current: any) => current && current.width === documentSize.width && current.height === documentSize.height
+      ? current
+      : documentSize);
     return documentSize;
   }, [effectiveInterfaceScale, fitPolicy, resolveDimensions]);
 
@@ -433,6 +451,31 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     applyFit(items, gridSize, margin, true);
   }, [applyFit]);
 
+  const panBy = useCallback((dx: number, dy: number) => {
+    setTransform((current: any) => ({ ...current, x: current.x - dx, y: current.y - dy }), 'preserve', { pan: true });
+  }, [setTransform]);
+
+  useEffect(() => () => {
+    if (wheelFrameRef.current !== null) cancelAnimationFrame(wheelFrameRef.current);
+  }, []);
+
+  // The wheel stops at the edge of the canvas document. A position the user
+  // reached by dragging beyond the edge stays valid, and the wheel can only
+  // move back toward the document.
+  const clampWheelOffset = useCallback((next: number, current: number, dimension: 'width' | 'height') => {
+    const documentLength = canvasDocumentSizeRef.current?.[dimension];
+    const board = boardRef.current;
+    if (fitPolicy !== 'authenticated' || !board || !Number.isFinite(documentLength)) return next;
+    const viewportLength = dimension === 'width' ? board.clientWidth : board.clientHeight;
+    const zoom = currentTransformRef.current.scale / interfaceScaleRef.current;
+    const originOffset = (dimension === 'width' ? documentOriginRef.current.x : documentOriginRef.current.y) * zoom;
+    const maxOffset = Math.max(originOffset, documentLength * zoom - viewportLength);
+    // The transform is the negative of the scroll offset.
+    const lowest = Math.min(-maxOffset, current);
+    const highest = Math.max(-originOffset, current);
+    return Math.min(highest, Math.max(lowest, next));
+  }, [fitPolicy]);
+
   const handleWheel = useCallback((event: any, items: any[] = [], gridSize = 0) => {
     event.preventDefault();
     const rect = boardRef.current?.getBoundingClientRect();
@@ -440,17 +483,40 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     const deltaX = (event.deltaX || 0) * unit;
     const deltaY = (event.deltaY || 0) * unit;
     if (event.ctrlKey || event.metaKey) {
+      wheelRemainingRef.current = { x: 0, y: 0 };
       const zoomDelta = deltaY || deltaX;
       zoomAt(event.clientX, event.clientY, Math.exp(-zoomDelta * 0.002), items, gridSize);
       return;
     }
     const horizontalDelta = event.shiftKey ? deltaX || deltaY : deltaX;
-    setTransform((current: any) => ({
-      ...current,
-      x: current.x - horizontalDelta,
-      y: current.y - (event.shiftKey ? 0 : deltaY)
-    }), 'preserve', { pan: true });
-  }, [setTransform, zoomAt]);
+    wheelRemainingRef.current.x += horizontalDelta;
+    wheelRemainingRef.current.y += event.shiftKey ? 0 : deltaY;
+    if (wheelFrameRef.current !== null) return;
+    wheelLastTimeRef.current = performance.now();
+    const step = (now: number) => {
+      const elapsed = Math.min(64, Math.max(1, now - wheelLastTimeRef.current));
+      wheelLastTimeRef.current = now;
+      const remaining = wheelRemainingRef.current;
+      const portion = 1 - Math.exp(-elapsed / WHEEL_SMOOTHING_MS);
+      let stepX = remaining.x * portion;
+      let stepY = remaining.y * portion;
+      if (Math.abs(remaining.x) < 0.5) stepX = remaining.x;
+      if (Math.abs(remaining.y) < 0.5) stepY = remaining.y;
+      const current = currentTransformRef.current;
+      const nextX = clampWheelOffset(current.x - stepX, current.x, 'width');
+      const nextY = clampWheelOffset(current.y - stepY, current.y, 'height');
+      // Drop the rest of the scroll on an axis that reached its edge.
+      remaining.x = nextX === current.x - stepX ? remaining.x - stepX : 0;
+      remaining.y = nextY === current.y - stepY ? remaining.y - stepY : 0;
+      setTransform((latest: any) => ({ ...latest, x: nextX, y: nextY }), 'preserve', { pan: true });
+      if (remaining.x === 0 && remaining.y === 0) {
+        wheelFrameRef.current = null;
+        return;
+      }
+      wheelFrameRef.current = requestAnimationFrame(step);
+    };
+    wheelFrameRef.current = requestAnimationFrame(step);
+  }, [clampWheelOffset, setTransform, zoomAt]);
 
-  return { boardRef, transform, setTransform, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel };
+  return { boardRef, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, fitContent, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel };
 }

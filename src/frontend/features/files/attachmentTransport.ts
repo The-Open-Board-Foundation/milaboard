@@ -1,12 +1,13 @@
+import type { Attachment } from '../../tools/cardConfiguration';
 import { boardAttachmentsPath } from '../../../shared/api/routes';
 
-const encode = (value: any) => encodeURIComponent(String(value));
+const encode = (value: unknown) => encodeURIComponent(String(value));
 
-export const attachmentBasePath = (namespace: any, boardId: any) =>
+export const attachmentBasePath = (namespace: string | null | undefined, boardId: string) =>
   boardAttachmentsPath(namespace === 'shared', boardId);
 
-export function uploadAttachment(path: any, file: any, uploadKey: any, onProgress: any, signal: any, verifiedMimeType = '') {
-  return new Promise((resolve, reject) => {
+export function uploadAttachment(path: string, file: File, uploadKey: string, onProgress: ((percent: number) => void) | undefined, signal: AbortSignal | undefined, verifiedMimeType = '') {
+  return new Promise<Attachment>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const abort = () => xhr.abort();
     if (signal?.aborted) return reject(new DOMException('Upload cancelled.', 'AbortError'));
@@ -37,17 +38,17 @@ export function uploadAttachment(path: any, file: any, uploadKey: any, onProgres
   });
 }
 
-export async function deleteUnclaimedAttachment(path: any, attachmentId: any) {
+export async function deleteUnclaimedAttachment(path: string, attachmentId: string) {
   try {
     await fetch(`${path}/${encode(attachmentId)}`, { method: 'DELETE', credentials: 'same-origin' });
   } catch { /* cleanup is best effort */ }
 }
 
-export const attachmentDownloadUrl = (path: any, attachmentId: any) => `${path}/${encode(attachmentId)}`;
-export const attachmentPreviewUrl = (path: any, attachmentId: any) => `${path}/${encode(attachmentId)}/preview`;
-export const attachmentPdfPreviewUrl = (path: any, itemOrAttachmentId: any) => `${path}/${encode(itemOrAttachmentId)}/preview/pdf`;
+export const attachmentDownloadUrl = (path: string, attachmentId: string) => `${path}/${encode(attachmentId)}`;
+export const attachmentPreviewUrl = (path: string, attachmentId: string) => `${path}/${encode(attachmentId)}/preview`;
+export const attachmentPdfPreviewUrl = (path: string, itemOrAttachmentId: string) => `${path}/${encode(itemOrAttachmentId)}/preview/pdf`;
 
-export const isPdfAttachment = (attachment: any) => {
+export const isPdfAttachment = (attachment: { name?: unknown; mimeType?: unknown } | null | undefined) => {
   const name = typeof attachment?.name === 'string' ? attachment.name : '';
   const mimeType = typeof attachment?.mimeType === 'string' ? attachment.mimeType.toLowerCase() : '';
   return name.toLowerCase().endsWith('.pdf') || mimeType === 'application/pdf';

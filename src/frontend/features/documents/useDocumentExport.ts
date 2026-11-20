@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getDocumentContent } from '../../../shared/domain/documentContent';
+import type { ToolItem } from '../../tools/cardConfiguration';
 
-function documentSignature({ item, scopeKey, status, error, readOnly }: any) {
+interface DocumentExportOptions {
+  item: ToolItem | null | undefined;
+  scopeKey: string;
+  status: string;
+  error: string;
+  readOnly: boolean;
+  finishActiveEditor: (scope?: string | null) => Promise<boolean>;
+}
+
+interface DocumentExportState extends DocumentExportOptions {
+  signature: string | null;
+  lifecycle: string;
+}
+
+function documentSignature({ item, scopeKey, status, error, readOnly }: Omit<DocumentExportOptions, 'finishActiveEditor'>) {
   try {
     return JSON.stringify([scopeKey, item?.id, item?.type, item?.data, status, error, readOnly]);
   } catch {
@@ -9,11 +24,11 @@ function documentSignature({ item, scopeKey, status, error, readOnly }: any) {
   }
 }
 
-function lifecycleSignature({ item, scopeKey, status, error, readOnly }: any) {
+function lifecycleSignature({ item, scopeKey, status, error, readOnly }: Omit<DocumentExportOptions, 'finishActiveEditor'>) {
   return JSON.stringify([scopeKey, item?.id, item?.type, status, error, readOnly]);
 }
 
-function downloadBlob(blob: any, filename: any) {
+function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -24,10 +39,10 @@ function downloadBlob(blob: any, filename: any) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function useDocumentExport({ item, scopeKey, status, error, readOnly, finishActiveEditor }: any) {
-  const [busyState, setBusyState] = useState<any>(null);
-  const [errorState, setErrorState] = useState<any>(null);
-  const currentRef = useRef<any>(null);
+export function useDocumentExport({ item, scopeKey, status, error, readOnly, finishActiveEditor }: DocumentExportOptions) {
+  const [busyState, setBusyState] = useState<{ lifecycle: string; phase?: string } | null>(null);
+  const [errorState, setErrorState] = useState<{ lifecycle: string; message: string } | null>(null);
+  const currentRef = useRef<Omit<DocumentExportState, 'finishActiveEditor'> | null>(null);
   const generationRef = useRef(0);
   const mountedRef = useRef(true);
   const busyRef = useRef(false);
@@ -58,11 +73,11 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
   }, [lifecycle]);
 
   const busy = busyState?.lifecycle === lifecycle;
-  const busyPhase = busy ? busyState.phase : '';
+  const busyPhase = busy ? busyState.phase || '' : '';
   const errorMessage = errorState?.lifecycle === lifecycle ? errorState.message : '';
-  const exportDocument = useCallback(async (format: any) => {
+  const exportDocument = useCallback(async (format: string) => {
     if (busyRef.current) return false;
-    const initial: any = currentRef.current;
+    const initial = currentRef.current;
     const valid = initial?.status === 'open' && !initial.error && initial.item?.type === 'document'
       && initial.item?.data && getDocumentContent(initial.item.data);
     if (!valid || typeof initial.signature !== 'string') {
@@ -76,11 +91,11 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
 
     const generation = ++generationRef.current;
     const snapshotLifecycle = initial.lifecycle;
-    let snapshotSignature: any = null;
+    let snapshotSignature: string | null = null;
     const isLifecycleCurrent = () => mountedRef.current
       && generationRef.current === generation
       && currentRef.current?.lifecycle === snapshotLifecycle;
-    const isCurrent: any = () => isLifecycleCurrent()
+    const isCurrent = () => isLifecycleCurrent()
       && (snapshotSignature === null || currentRef.current?.signature === snapshotSignature);
     busyRef.current = true;
     setBusyState({ lifecycle });
@@ -95,7 +110,7 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
       await Promise.resolve();
       await new Promise(resolve => window.requestAnimationFrame(resolve));
       if (!isCurrent()) return false;
-      const latest: any = currentRef.current;
+      const latest = currentRef.current;
       if (latest?.status !== 'open' || latest.error || latest.item?.type !== 'document' || !latest.item?.data) {
         throw new Error('This document is not available for export. Try again when it has loaded.');
       }
@@ -117,9 +132,11 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
       if (!isCurrent()) return false;
       downloadBlob(result.blob, result.filename);
       return true;
-    } catch (caught: any) {
-      if (isCurrent() && caught?.name !== 'AbortError') {
-        setErrorState({ lifecycle, message: caught?.message || 'Could not export this document. Try again.' });
+    } catch (caught: unknown) {
+      const error = caught && typeof caught === 'object' ? caught : null;
+      if (isCurrent() && !(error && 'name' in error && error.name === 'AbortError')) {
+        const message = error && 'message' in error && typeof error.message === 'string' ? error.message : '';
+        setErrorState({ lifecycle, message: message || 'Could not export this document. Try again.' });
       }
       return false;
     } finally {

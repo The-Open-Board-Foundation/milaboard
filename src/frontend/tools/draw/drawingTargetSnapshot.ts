@@ -1,3 +1,4 @@
+import type { ItemData } from '../cardConfiguration';
 interface DrawingPoint { x: number; y: number; [key: string]: unknown }
 interface DrawingStroke { points?: DrawingPoint[]; [key: string]: unknown }
 interface DrawingTargetSnapshot {
@@ -9,7 +10,7 @@ interface DrawingTargetSnapshot {
 }
 interface SnapshotOptions { containerId?: string | null; origin?: { x?: number; y?: number }; size?: { width?: number; height?: number } }
 
-const drawingDataSignature = (data: Record<string, any> | undefined) => JSON.stringify([
+const drawingDataSignature = (data: ItemData | undefined) => JSON.stringify([
   Array.isArray(data?.strokes) ? data.strokes : [],
   data?.width ?? null,
   data?.height ?? null,
@@ -21,7 +22,7 @@ const drawingDataSignature = (data: Record<string, any> | undefined) => JSON.str
 const finiteOr0 = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) ? value : 0;
 const validPoint = (point: DrawingPoint | undefined) => Number.isFinite(point?.x) && Number.isFinite(point?.y);
 
-export function createDrawingTargetSnapshot(item: { id: string; data: Record<string, any> }, { containerId = null, origin, size }: SnapshotOptions): DrawingTargetSnapshot {
+export function createDrawingTargetSnapshot(item: { id: string; data: ItemData }, { containerId = null, origin, size }: SnapshotOptions): DrawingTargetSnapshot {
   return {
     itemId: item.id,
     containerId,
@@ -38,7 +39,7 @@ export function createDrawingTargetSnapshot(item: { id: string; data: Record<str
 }
 
 
-export function matchesDrawingTargetSnapshot(snapshot: DrawingTargetSnapshot | null | undefined, item: { id: string; data: Record<string, any> } | null | undefined, options: { containerId?: string | null, size?: { width: number, height: number } } = {}) {
+export function matchesDrawingTargetSnapshot(snapshot: DrawingTargetSnapshot | null | undefined, item: { id: string; data: ItemData } | null | undefined, options: { containerId?: string | null, size?: { width: number, height: number } } = {}) {
   const { containerId = null, size } = options;
   return Boolean(snapshot && item && snapshot.itemId === item.id
     && snapshot.containerId === containerId

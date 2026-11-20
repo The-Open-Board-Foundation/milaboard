@@ -9,7 +9,7 @@
 
 ```sh
 bun install
-cp.env.example.env
+cp .env.example .env
 bun run dev:backend
 bun run dev:frontend
 ```
@@ -47,7 +47,6 @@ Registration is off by default. For a first local account, set
 | `src/frontend` | React app, hooks, tools and features. |
 | `src/shared` | Code and constants used by both sides. |
 | `scripts` | Database upgrade scripts and operator tools. |
-| `deploy` | Network rules for the container deployment. |
 | `docs` | Design notes and operator guides. |
 
 All source files are TypeScript. Imports have no file extension.
@@ -71,6 +70,7 @@ autoprefixer setup. The styles support Safari 16.4, Chrome 111 and Firefox 128 a
 | `MILABOARD_DATABASE_PATH` | SQLite file. Use a new path for a new database. |
 | `MILABOARD_FILE_STORAGE_PATH` | Folder for uploads. Keep it with the database. |
 | `MAX_FILE_BYTES` | Largest upload. Default 25 MiB. |
+| `MILABOARD_PEXELS_API_KEY` | Pexels API key for stock photos in the Add image menu. Leave it empty to hide stock photos. The server sends searches to Pexels. |
 | `FILE_QUOTA_BYTES` | Upload quota for each account. Default 1 GiB. It must be at least `MAX_FILE_BYTES`. |
 | `MILABOARD_ALLOW_REGISTRATION` | `true` allows new accounts. This is the starting value. The [admin panel](admin-panel.md) overrides it. |
 | `MILABOARD_ADMIN_PASSWORD` | Turns on the [admin panel](admin-panel.md). |

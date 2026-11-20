@@ -1,14 +1,50 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Users } from 'lucide-react';
 import { useMentionPickerContext } from '../mentions/MentionPickerContext';
 import { MAX_TODO_ASSIGNEES } from '../../../shared/domain/todoContent';
 import { useTaskAssigneeRoster } from './useTaskAssigneeRoster';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { errorMessage } from '../tables/tableTypes';
 
-const personLabel = (person: any) => `${person?.firstName || ''} ${person?.lastName || ''}`.trim() || 'Board member';
+/** A board member who can be assigned to a task. */
+export interface RosterPerson {
+  userId: string;
+  firstName?: string;
+  lastName?: string;
+  role?: string;
+}
 
-function getMenuPosition(anchor: any) {
+interface MentionPickerContextValue {
+  boardLoaded?: boolean;
+  boardId?: string;
+  boardKey?: string;
+  actorKey?: string;
+  readOnly?: boolean;
+}
+
+interface TaskAssignmentControlProps {
+  taskId: string;
+  assigneeIds?: string[];
+  showAssignments?: boolean;
+  canAssign?: boolean;
+  pending?: boolean;
+  scopeKey?: string;
+  onSetAssignees?: (assigneeIds: string[], showAssignments?: boolean) => unknown;
+  onActivate?: () => void;
+  mode?: 'inline' | 'toolbar';
+}
+
+interface MenuPosition {
+  left: number;
+  top: number;
+  width: number;
+  maxHeight: number;
+}
+
+const personLabel = (person: Partial<RosterPerson> | null | undefined) => `${person?.firstName || ''} ${person?.lastName || ''}`.trim() || 'Board member';
+
+function getMenuPosition(anchor: HTMLElement | null): MenuPosition | null {
   if (!anchor) return null;
   const rect = anchor.getBoundingClientRect();
   const width = Math.min(272, Math.max(220, window.innerWidth - 16));
@@ -31,29 +67,29 @@ export default function TaskAssignmentControl({
   onSetAssignees,
   onActivate,
   mode = 'inline'
-}: any) {
-  const context: any = useMentionPickerContext();
+}: TaskAssignmentControlProps) {
+  const context: MentionPickerContextValue | null = useMentionPickerContext();
   const { people, loading, error: loadError, loadRoster } = useTaskAssigneeRoster();
   const currentScopeRef = useRef('');
   const mountedRef = useRef(false);
-  const openerRef = useRef<any>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
   const focusIntentRef = useRef(0);
-  const popupRef = useRef<any>(null);
-  const rootRef = useRef<any>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
-  const [saveError, setSaveError] = useState<any>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [anchor, setAnchor] = useState<any>(null);
-  const [position, setPosition] = useState<any>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [position, setPosition] = useState<MenuPosition | null>(null);
   const [saving, setSaving] = useState(false);
   const selectedIds = Array.isArray(assigneeIds)
-    ? [...new Set<any>(assigneeIds.filter(id => typeof id === 'string' && id.length > 0))]
+    ? [...new Set<string>(assigneeIds.filter(id => typeof id === 'string' && id.length > 0))]
     : [];
-  const selectedSet = new Set<any>(selectedIds);
-  const selectedPeople = selectedIds.map(id => people.find((person: any) => person.userId === id)
+  const selectedSet = new Set<string>(selectedIds);
+  const selectedPeople = selectedIds.map(id => people.find((person: RosterPerson) => person.userId === id)
     || { userId: id, firstName: 'Former', lastName: 'member' });
   const normalizedQuery = query.trim().toLocaleLowerCase();
-  const filteredPeople = people.filter((person: any) => personLabel(person).toLocaleLowerCase().includes(normalizedQuery));
+  const filteredPeople = people.filter((person: RosterPerson) => personLabel(person).toLocaleLowerCase().includes(normalizedQuery));
   const rosterScope = context?.boardLoaded && context.boardId && context.boardKey
     ? `${context.actorKey || ''}\u0000${context.boardKey}\u0000${context.boardId}` : '';
   const currentScope = rosterScope && !context?.readOnly ? `${rosterScope}\u0000${scopeKey}` : '';
@@ -94,7 +130,7 @@ export default function TaskAssignmentControl({
 
   useEffect(() => {
     if (!open) return undefined;
-    const onPointerDown = (event: any) => {
+    const onPointerDown = (event: Event) => {
       focusIntentRef.current += 1;
       const target = event.target;
       if (target instanceof Node && (popupRef.current?.contains(target) || openerRef.current?.contains(target))) return;
@@ -104,11 +140,11 @@ export default function TaskAssignmentControl({
       setSaveError(null);
     };
     const onFocusIn = () => { focusIntentRef.current += 1; };
-    const onKeyDown = (event: any) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       const focusIntent = focusIntentRef.current;
-      const opener: any = openerRef.current;
+      const opener = openerRef.current;
       setOpen(false);
       setAnchor(null);
       setQuery('');
@@ -130,7 +166,7 @@ export default function TaskAssignmentControl({
     };
   }, [currentScope, open]);
 
-  const changeAssignees = async (nextIds: any, nextVisibility?: any) => {
+  const changeAssignees = async (nextIds: string[], nextVisibility?: boolean) => {
     if (!canAssign || pending || saving || typeof onSetAssignees !== 'function') return;
     if (nextIds.length > MAX_TODO_ASSIGNEES) {
       setSaveError(`A task can have up to ${MAX_TODO_ASSIGNEES} assignees.`);
@@ -138,7 +174,7 @@ export default function TaskAssignmentControl({
     }
     const requestedScope = currentScope;
     const focusIntent = focusIntentRef.current;
-    const opener: any = openerRef.current;
+    const opener = openerRef.current;
     setSaving(true);
     setSaveError(null);
     try {
@@ -157,13 +193,13 @@ export default function TaskAssignmentControl({
           if (!mountedRef.current || focusIntentRef.current !== focusIntent || !focusIsUnclaimed
               || currentScopeRef.current !== requestedScope) return;
           const target = opener?.isConnected ? opener
-            : rootRef.current?.querySelector('[data-task-assignment-trigger]');
+            : rootRef.current?.querySelector<HTMLButtonElement>('[data-task-assignment-trigger]');
           if (target?.isConnected && !target.disabled) target.focus();
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       if (mountedRef.current && currentScopeRef.current === requestedScope) {
-        setSaveError(error?.message || 'The assignment could not be saved.');
+        setSaveError(errorMessage(error, 'The assignment could not be saved.'));
       }
     } finally {
       if (mountedRef.current && currentScopeRef.current === requestedScope) setSaving(false);
@@ -173,7 +209,7 @@ export default function TaskAssignmentControl({
   const closeWithoutSaving = () => {
     const requestedScope = currentScope;
     const focusIntent = focusIntentRef.current;
-    const opener: any = openerRef.current;
+    const opener = openerRef.current;
     setOpen(false);
     setAnchor(null);
     setQuery('');
@@ -188,7 +224,7 @@ export default function TaskAssignmentControl({
     });
   };
 
-  const openPicker = (event: any) => {
+  const openPicker = (event: MouseEvent<HTMLButtonElement>) => {
     if (!canAssign || !currentScope || pending || saving) return;
     onActivate?.();
     openerRef.current = event.currentTarget;
@@ -199,7 +235,7 @@ export default function TaskAssignmentControl({
     void loadRoster();
   };
 
-  const chooseAssignee = (userId: any) => {
+  const chooseAssignee = (userId: string) => {
     if (selectedIds.length === 1 && selectedIds[0] === userId) {
       closeWithoutSaving();
       return;
@@ -258,7 +294,7 @@ export default function TaskAssignmentControl({
             aria-multiselectable={selectedIds.length > 1 ? 'true' : undefined}>
             {loading && <p role="status" className="px-3 py-2 text-xs opacity-70">Loading people…</p>}
             {loadError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{loadError}</p>}
-            {!loading && !loadError && filteredPeople.map((person: any) => {
+            {!loading && !loadError && filteredPeople.map((person: RosterPerson) => {
               const selected = selectedSet.has(person.userId);
               return <button key={person.userId} type="button" role="option" aria-selected={selected}
                 disabled={pending || saving} onClick={() => chooseAssignee(person.userId)}

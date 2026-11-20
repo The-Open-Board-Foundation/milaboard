@@ -1,4 +1,5 @@
-import { useContext } from 'react';
+import { useContext, type DragEvent, type SyntheticEvent } from 'react';
+import type { Attachment, CardProps, ItemData } from '../../tools/cardConfiguration';
 import { Download, FileText, UploadCloud } from 'lucide-react';
 import { attachmentDownloadUrl } from './attachmentTransport';
 import { ResizeGrabber } from '../../tools/shared';
@@ -10,19 +11,21 @@ import { isRasterImageMime } from './rasterImageUtils';
 import { useFileDropTarget } from './useFileDropTarget';
 import AttachedComments from '../comments/AttachedComments';
 import { ICON_SIZE } from '../../lib/uiScale';
+import type { FileData } from './fileTypes';
 
-const formatSize = (size: any) => {
-  if (!Number.isFinite(size) || size < 0) return '';
+const formatSize = (size: unknown) => {
+  if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) return '';
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-export function FileCard({ item, ctx, attachment }: any) {
-  const fileActions: any = useContext(FileCardActionsContext);
+export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: Attachment }) {
+  const fileData: FileData = item.data;
+  const fileActions = useContext(FileCardActionsContext);
   const uploadPlaceholder = fileActions?.uploadPlaceholder;
   const { readOnly, isSelected, isEditing, updateItemData, setEditing } = ctx;
-  const title = item.data?.title || attachment?.name || 'File';
+  const title = fileData.title || attachment?.name || 'File';
   const route = ctx.attachmentBasePath || '';
   const canEdit = !readOnly && !ctx.isPreview;
   const showDownloadLinks = ctx.showDownloadLinks !== false;
@@ -32,24 +35,24 @@ export function FileCard({ item, ctx, attachment }: any) {
   const dimensions = ctx.getItemDimensions?.(item) || { width: 288, height: 96 };
   const editing = Boolean(canEdit && isEditing);
   const placeholderDrop = useFileDropTarget({
-    enabled: canEdit && item.data?.attachmentId === null && Boolean(uploadPlaceholder),
-    onFiles: (files: any) => uploadPlaceholder?.(item.id, files)
+    enabled: canEdit && fileData.attachmentId === null && Boolean(uploadPlaceholder),
+    onFiles: files => uploadPlaceholder?.(item.id, files)
   });
 
-  const openPreview = (event: any) => {
-    event?.stopPropagation?.();
+  const openPreview = (event: SyntheticEvent) => {
+    event.stopPropagation();
     ctx.onOpenFilePreview?.(ctx.columnId ? { ...item, columnId: ctx.columnId } : item, event);
   };
 
-  const commitTitle = (value: any) => {
+  const commitTitle = (value: string) => {
     if (!canEdit) return;
-    updateItemData?.(item.id, (current: any) => ({ ...current, title: value.trim() || undefined }));
+    updateItemData?.(item.id, (current: ItemData) => ({ ...current, title: value.trim() || undefined }));
   };
 
-  if (item.data?.attachmentId === null) {
+  if (fileData.attachmentId === null) {
     const canUpload = canEdit && Boolean(uploadPlaceholder);
-    const sendFiles = (files: any) => {
-      if (canUpload && files?.length) uploadPlaceholder(item.id, files);
+    const sendFiles = (files: FileList | null) => {
+      if (canUpload && files?.length) uploadPlaceholder?.(item.id, files);
     };
     return (
       <div data-image-replacement-target={item.id} className={`relative flex items-center justify-center border shadow-sm ${isSelected ? 'mila-card-selected' : ''}`}
@@ -64,12 +67,12 @@ export function FileCard({ item, ctx, attachment }: any) {
             onChange={event => { sendFiles(event.target.files); event.target.value = ''; }} />}
         </div>
         <AttachedComments item={item} ctx={ctx} />
-        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => ctx.onResizeStart(event, item)} />}
+        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />}
       </div>
     );
   }
 
-  if (downloadUrl && isRasterImageMime(attachment?.mimeType)) {
+  if (attachment && downloadUrl && isRasterImageMime(attachment.mimeType)) {
     return <ImageFileCard item={item} ctx={ctx} attachment={attachment} downloadUrl={downloadUrl} title={title}
       dimensions={dimensions} onPasswordRequired={fileActions?.onPasswordRequired} onOpenPreview={openPreview} onReplaceImage={fileActions?.replaceImage} />;
   }
@@ -89,7 +92,7 @@ export function FileCard({ item, ctx, attachment }: any) {
           <FileText size={27} className="shrink-0" style={{ color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
           <div className="min-w-0 flex-1">
             {editing ? (
-              <ItemTitleEditor value={item.data?.title} defaultTitle={attachment?.name || 'File'} ariaLabel="File name"
+              <ItemTitleEditor value={fileData.title} defaultTitle={attachment?.name || 'File'} ariaLabel="File name"
                 className="w-full border-b border-current/30 bg-transparent text-sm font-semibold outline-none select-text"
                 maxLength={MAX_FILE_CARD_TITLE_LENGTH}
                 onCommit={commitTitle}
@@ -112,7 +115,7 @@ export function FileCard({ item, ctx, attachment }: any) {
             onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}><Download size={ICON_SIZE.lg} /></a>}
         </div>
         <AttachedComments item={item} ctx={ctx} />
-        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={(event: any) => ctx.onResizeStart(event, item)} />}
+        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />}
       </div>
     </>
   );

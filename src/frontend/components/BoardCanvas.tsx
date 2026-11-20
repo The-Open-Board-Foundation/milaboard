@@ -1,4 +1,5 @@
 import DrawingEraser from './DrawingEraser';
+import CanvasScrollbars from './CanvasScrollbars';
 import DrawingSelection from './DrawingSelection';
 import  { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BoardItem from './BoardItem';
@@ -13,6 +14,7 @@ import { useInterfaceScale } from '../hooks/useInterfaceSize';
 import { getDragMotionMode, useDragVisualMotion } from '../features/canvas/useDragVisualMotion';
 import { useLinkLabelContext } from '../features/labels/LabelContext';
 import { createColumnSearchMatcher } from '../features/labels/labelSearch';
+import { isLineType } from '../tools/cardCapabilities';
 
 const PresentationFocusLayer = lazy(() => import('../features/presentation/PresentationFocusLayer'));
 const PRESENTATION_FOCUS_TRANSFORM = Object.freeze({ x: 0, y: 0, scale: 1 });
@@ -79,6 +81,9 @@ export default function BoardCanvas({
   liveLinkRef,
   liveStrokeRef,
   onWheel,
+  documentSize = null,
+  documentOrigin,
+  onPanBy,
   onPointerDown,
   onPointerDownCapture,
   onClickCapture,
@@ -190,10 +195,16 @@ export default function BoardCanvas({
     const preventMiddleScroll = (e: any) => {
       if (e.button === 1) e.preventDefault();
     };
+    // On Linux the middle button pastes the primary selection when it is
+    // released, so mouseup and auxclick need the same guard as mousedown.
     boardEl.addEventListener('mousedown', preventMiddleScroll);
+    boardEl.addEventListener('mouseup', preventMiddleScroll);
+    boardEl.addEventListener('auxclick', preventMiddleScroll);
     boardEl.addEventListener('wheel', wheelHandler, { passive: false });
     return () => {
       boardEl.removeEventListener('mousedown', preventMiddleScroll);
+      boardEl.removeEventListener('mouseup', preventMiddleScroll);
+      boardEl.removeEventListener('auxclick', preventMiddleScroll);
       boardEl.removeEventListener('wheel', wheelHandler);
     };
   }, [boardRef, isPreview, onWheel]);
@@ -300,6 +311,10 @@ export default function BoardCanvas({
   const backgroundSize = gridSize * activeTransform.scale;
   const bgOffsetX = activeTransform.x - backgroundSize / 2;
   const bgOffsetY = activeTransform.y - backgroundSize / 2;
+  const gridTile = backgroundSize > 0 ? backgroundSize : 1;
+  const wrapGridOffset = (value: number) => ((value % gridTile) + gridTile) % gridTile;
+  const gridShiftX = wrapGridOffset(bgOffsetX);
+  const gridShiftY = wrapGridOffset(bgOffsetY);
   const gridBackgroundImage = useMemo(() => {
     const gridDotColor = 'var(--mila-grid-dot-color)';
     if (gridStyle === 'dots') {
@@ -358,7 +373,7 @@ export default function BoardCanvas({
       interfaceScale={interfaceScale}
       beginContentInteraction={beginContentInteraction}
       endContentInteraction={endContentInteraction}
-      geometryVersion={item.type === 'arrow' ? geometryVersion : 0}
+      geometryVersion={isLineType(item.type) ? geometryVersion : 0}
       getItemDimensions={getRenderItemDimensions}
       reportItemSize={reportItemSize}
       attachments={attachments}
@@ -384,7 +399,7 @@ export default function BoardCanvas({
       setNestedSelection={setNestedSelection}
       nestedSelection={nestedSelection}
       columnDisplay={columnDisplay}
-      itemById={item.type === 'arrow' ? itemById : EMPTY_ITEM_MAP}
+      itemById={isLineType(item.type) ? itemById : EMPTY_ITEM_MAP}
       onItemPointerDown={isPreview || focusOptions.isPresentationFocus ? undefined : onItemPointerDown}
       onDeleteItem={isPreview || focusOptions.isPresentationFocus ? undefined : onDeleteItem}
       onShowContextMenu={isPreview || focusOptions.isPresentationFocus ? undefined : onShowContextMenu}
@@ -484,16 +499,26 @@ export default function BoardCanvas({
       onDoubleClick={isPreview || focusKey ? undefined : onDoubleClick}
       onContextMenu={isPreview || focusKey ? undefined : onContextMenu}
     >
-      {/* Infinite Grid Background */}
+      {/* Infinite Grid Background. The tile pattern stays fixed inside an
+          oversized layer. Only a transform moves it, so the grid shifts by
+          sub-pixel amounts like the cards do. */}
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="absolute inset-0 overflow-hidden pointer-events-none"
         inert={focusKey ? true : undefined}
-        style={{
-          backgroundImage: gridBackgroundImage,
-          backgroundSize: `${backgroundSize}px ${backgroundSize}px`,
-          backgroundPosition: `${bgOffsetX}px ${bgOffsetY}px`,
-        }}
-      />
+      >
+        <div
+          className="absolute will-change-transform"
+          style={{
+            left: -gridTile,
+            top: -gridTile,
+            width: `calc(100% + ${gridTile}px)`,
+            height: `calc(100% + ${gridTile}px)`,
+            backgroundImage: gridBackgroundImage,
+            backgroundSize: `${backgroundSize}px ${backgroundSize}px`,
+            transform: `translate(${gridShiftX}px, ${gridShiftY}px)`
+          }}
+        />
+      </div>
       {/* Transform Container - Base Board Items Layer */}
       <div
         className="mila-world-content absolute top-0 left-0 transform-origin-top-left"
@@ -507,14 +532,14 @@ export default function BoardCanvas({
           // Cull items fully outside the padded viewport. Arrows stay: their
           // extent depends on their endpoints, not their own x/y. The item
           // being edited stays so its focused input never unmounts.
-          if (!isPreview && cullRect && item.type !== 'arrow' && item.id !== editingItemId && !getEditingCardId(item)) {
+          if (!isPreview && cullRect && !isLineType(item.type) && item.id !== editingItemId && !getEditingCardId(item)) {
             const shouldKeepUntilMeasured = !hasCurrentMeasurement(item);
             const { width: w, height: h } = getRenderItemDimensions(item, gridSize * 5);
             if (!shouldKeepUntilMeasured && (item.x > cullRect.maxX || item.x + w < cullRect.minX || item.y > cullRect.maxY || item.y + h < cullRect.minY)) {
               return null;
             }
           }
-          if (!isPreview && cullRect && item.type === 'arrow' && !arrowIntersectsRect(item, itemById, cullRect, gridSize, getRenderItemDimensions)) return null;
+          if (!isPreview && cullRect && isLineType(item.type) && !arrowIntersectsRect(item, itemById, cullRect, gridSize, getRenderItemDimensions)) return null;
 
           const rendered = renderItem(item);
           return isPreview ? <ItemPresentationRegistryContext.Provider key={item.id} value={null}>{rendered}</ItemPresentationRegistryContext.Provider> : rendered;
@@ -549,6 +574,17 @@ export default function BoardCanvas({
         >
           {renderedItems.filter((item: any) => draggedIds.has(item.id)).map(renderItem)}
         </div>
+      )}
+
+      {!isPreview && !focusKey && documentSize && onPanBy && viewport && (
+        <CanvasScrollbars
+          transform={transform}
+          documentSize={documentSize}
+          documentOrigin={documentOrigin}
+          viewportSize={{ width: viewport.w, height: viewport.h }}
+          interfaceScale={interfaceScale}
+          onPanBy={onPanBy}
+        />
       )}
 
       {/* Focus Mode Washout Overlay - Sits directly over the board items */}

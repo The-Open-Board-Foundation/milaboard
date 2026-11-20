@@ -1,4 +1,47 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef, type ClipboardEvent } from 'react';
+import type { CommentActions, ItemData, ToolItem, UpdateItemData } from '../../tools/cardConfiguration';
+import { asTableData, errorMessage, type SelectionBounds, type TableCell, type TableCellFormat, type TableCellPatch, type TableData } from './tableTypes';
+
+/** Names the selection a command started for, so a late result can be dropped. */
+interface CommandTicket {
+  itemId: string;
+  scopeKey: string | undefined;
+  selectionKey: string;
+  revision: number;
+}
+
+type ClipboardPayload = string | { text: string; internal: unknown };
+
+interface SelectedCell {
+  rowId: string;
+  columnId: string;
+  cell: TableCell;
+  type: string;
+}
+
+interface TableCellActionsOptions {
+  item: ToolItem;
+  itemPresentationKey: string | undefined;
+  selection: unknown;
+  readOnly: boolean | undefined;
+  updateItemData: UpdateItemData;
+  finishActiveEditor?: () => Promise<boolean>;
+  onError?: (message: string) => void;
+  currencyDefault?: string;
+  commentActions?: CommentActions | null;
+  containerId?: string | null;
+}
+
+interface ActionsLatest {
+  item: ToolItem;
+  selection: unknown;
+  readOnly: boolean | undefined;
+  updateItemData: UpdateItemData;
+  itemPresentationKey: string | undefined;
+  currencyDefault: string;
+  commentActions: CommentActions | null;
+  containerId: string | null;
+}
 import { getNoteText } from '../../../shared/domain/noteContent';
 import { clearTableSelection, copyTableSelection, validateInternalTableClipboard } from '../../../shared/domain/tableClipboard';
 import { patchTableCells } from '../../../shared/domain/tableContent';
@@ -10,15 +53,15 @@ import { TABLE_CELLS_CLIPBOARD_MIME } from '../../../shared/domain/clipboardType
 export { TABLE_CELLS_CLIPBOARD_MIME };
 
 const TABLE_CELLS_CLIPBOARD_WEB_MIME = `web ${TABLE_CELLS_CLIPBOARD_MIME}`;
-const parseInternalClipboard = (text: any) => {
+const parseInternalClipboard = (text: string) => {
   try { return validateInternalTableClipboard(JSON.parse(text)); }
   catch { return null; }
 };
 
 const resolveSelection = resolveTableSelection;
 
-const snapshotCells = (data: any, bounds: any) => {
-  const cells: any[] = [];
+const snapshotCells = (data: TableData, bounds: SelectionBounds) => {
+  const cells: unknown[] = [];
   for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
     for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
       const rowId = data.rows[row].id;
@@ -29,13 +72,13 @@ const snapshotCells = (data: any, bounds: any) => {
   return JSON.stringify(cells);
 };
 
-const selectedCellsMatch = (data: any, bounds: any, snapshot: any) => snapshotCells(data, bounds) === snapshot;
+const selectedCellsMatch = (data: TableData, bounds: SelectionBounds, snapshot: string) => snapshotCells(data, bounds) === snapshot;
 
-const isClipboardTypeSupported = (type: any) => typeof ClipboardItem?.supports === 'function' && ClipboardItem.supports(type);
+const isClipboardTypeSupported = (type: string) => typeof ClipboardItem?.supports === 'function' && ClipboardItem.supports(type);
 
 /** Commands for the current rectangular table selection. */
-export function useTableCellActions({ item, itemPresentationKey, selection, readOnly, updateItemData, finishActiveEditor, onError, currencyDefault = 'USD', commentActions = null, containerId = null }: any) {
-  const latestRef = useRef<any>(null);
+export function useTableCellActions({ item, itemPresentationKey, selection, readOnly, updateItemData, finishActiveEditor, onError, currencyDefault = 'USD', commentActions = null, containerId = null }: TableCellActionsOptions) {
+  const latestRef = useRef<ActionsLatest | null>(null);
   const revisionRef = useRef(0);
   const priorSelectionRef = useRef('');
   const mountedRef = useRef(false);
@@ -59,11 +102,11 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     };
   }, []);
 
-  const reportError = useCallback((error: any) => {
-    errorCallbackRef.current?.(error?.message || String(error || 'The table action failed.'));
+  const reportError = useCallback((error: unknown) => {
+    errorCallbackRef.current?.(errorMessage(error, String(error || 'The table action failed.')));
   }, []);
   const captureTarget = useCallback(() => {
-    const current: any = latestRef.current;
+    const current = latestRef.current;
     if (!current?.selection) return null;
     return {
       itemId: current.item.id,
@@ -72,18 +115,18 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
       revision: revisionRef.current
     };
   }, []);
-  const isTargetCurrent = useCallback((ticket: any) => {
-    const live: any = latestRef.current;
+  const isTargetCurrent = useCallback((ticket: CommandTicket | null) => {
+    const live = latestRef.current;
     return Boolean(mountedRef.current && ticket && live && !live.readOnly && live.item.id === ticket.itemId
       && live.itemPresentationKey === ticket.scopeKey && revisionRef.current === ticket.revision
       && tableSelectionSignature(live.selection) === ticket.selectionKey);
   }, []);
-  const clearErrorIfCurrent = useCallback((ticket: any) => {
+  const clearErrorIfCurrent = useCallback((ticket: CommandTicket | null) => {
     if (!isTargetCurrent(ticket)) return false;
     errorCallbackRef.current?.('');
     return true;
   }, [isTargetCurrent]);
-  const writeClipboard = useCallback(async (payload: any) => {
+  const writeClipboard = useCallback(async (payload: { text: string; internal: unknown }) => {
     if (navigator.clipboard?.write && typeof ClipboardItem === 'function'
         && isClipboardTypeSupported(TABLE_CELLS_CLIPBOARD_WEB_MIME)) {
       const clipboardItem = new ClipboardItem({
@@ -101,7 +144,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
   }, []);
 
   const prepare = useCallback(async () => {
-    const initial: any = latestRef.current;
+    const initial = latestRef.current;
     if (!mountedRef.current || !initial || initial.readOnly) return null;
     const selectionKey = tableSelectionSignature(initial.selection);
     const revision = revisionRef.current;
@@ -109,48 +152,48 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     const scopeKey = initial.itemPresentationKey;
     try {
       if (finishActiveEditor && (await finishActiveEditor()) === false) return null;
-    } catch (error: any) {
+    } catch (error) {
       reportError(error);
       return null;
     }
-    const current: any = latestRef.current;
+    const current = latestRef.current;
       if (!mountedRef.current || !current || current.readOnly || current.item.id !== itemId || current.itemPresentationKey !== scopeKey
         || revisionRef.current !== revision || tableSelectionSignature(current.selection) !== selectionKey) return null;
-    const bounds = resolveSelection(current.item.data, current.selection);
+    const bounds = resolveSelection(asTableData(current.item.data), current.selection);
     return bounds ? { current, bounds, itemId, scopeKey, revision, selectionKey } : null;
   }, [finishActiveEditor, reportError]);
 
-  const apply = useCallback(async (transform: any) => {
-    const target: any = await prepare();
+  const apply = useCallback(async (transform: (data: TableData, bounds: SelectionBounds) => ItemData) => {
+    const target = await prepare();
     if (!target) return false;
     let applied = false;
     try {
-      await target.current.updateItemData(target.itemId, (currentData: any) => {
-        const live: any = latestRef.current;
+      await target.current.updateItemData(target.itemId, (currentData: ItemData) => {
+        const live = latestRef.current;
         if (!mountedRef.current || !live || live.readOnly || live.item.id !== target.itemId || live.itemPresentationKey !== target.scopeKey
             || revisionRef.current !== target.revision || tableSelectionSignature(live.selection) !== target.selectionKey) return currentData;
-        const bounds = resolveSelection(currentData, live.selection);
+        const bounds = resolveSelection(asTableData(currentData), live.selection);
         if (!bounds) return currentData;
         applied = true;
-        return transform(currentData, bounds);
+        return transform(asTableData(currentData), bounds);
       });
       if (applied) clearErrorIfCurrent(target);
       return applied;
-    } catch (error: any) {
+    } catch (error) {
       reportError(error);
       return false;
     }
   }, [clearErrorIfCurrent, prepare, reportError]);
 
-  const setCellType = useCallback((type: any) => apply((data: any, bounds: any) => {
-    const patches: any[] = [];
+  const setCellType = useCallback((type: string) => apply((data: TableData, bounds: SelectionBounds) => {
+    const patches: TableCellPatch[] = [];
     for (let rowIndex = bounds.startRow; rowIndex <= bounds.endRow; rowIndex += 1) {
       for (let columnIndex = bounds.startColumn; columnIndex <= bounds.endColumn; columnIndex += 1) {
         const row = data.rows[rowIndex];
         const column = data.columns[columnIndex];
-        const currentCell = data.cells?.[row.id]?.[column.id] || {};
+        const currentCell: TableCell = data.cells?.[row.id]?.[column.id] || {};
         if ((currentCell.type || 'auto') === type) continue;
-        let replacement = { ...currentCell, type };
+        let replacement: TableCell = { ...currentCell, type };
         if (type === 'checkbox') {
           const text = currentCell.content ? getNoteText({ content: currentCell.content }).trim() : '';
           if (text && !['TRUE', 'FALSE'].includes(text.toUpperCase())) throw new TypeError('Only TRUE or FALSE cells can become checkboxes.');
@@ -167,25 +210,25 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     return patchTableCells(data, patches);
   }), [apply]);
 
-  const setCellNumberFormat = useCallback((patch: any) => apply((data: any, bounds: any) => {
+  const setCellNumberFormat = useCallback((patch: TableCellFormat) => apply((data: TableData, bounds: SelectionBounds) => {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
       throw new TypeError('Number format is invalid.');
     }
-    const selected: any[] = [];
+    const selected: SelectedCell[] = [];
     for (let rowIndex = bounds.startRow; rowIndex <= bounds.endRow; rowIndex += 1) {
       for (let columnIndex = bounds.startColumn; columnIndex <= bounds.endColumn; columnIndex += 1) {
         const row = data.rows[rowIndex];
         const column = data.columns[columnIndex];
-        const cell = data.cells?.[row?.id]?.[column?.id] || {};
+        const cell: TableCell = data.cells?.[row?.id]?.[column?.id] || {};
         const type = cell.type || 'auto';
         if (!isTableNumericCellType(type)) throw new TypeError('Number formatting applies only to numeric cells.');
         selected.push({ rowId: row.id, columnId: column.id, cell, type });
       }
     }
 
-    const patches = selected.map(({ rowId, columnId, cell, type }: any) => {
-      const format = { ...(cell.format || {}) };
-      for (const [key, value] of Object.entries<any>(patch)) {
+    const patches = selected.map(({ rowId, columnId, cell, type }: SelectedCell) => {
+      const format: Record<string, unknown> = { ...(cell.format || {}) };
+      for (const [key, value] of Object.entries(patch)) {
         if (key === 'decimals' && value === null) format.decimals = null;
         else format[key] = value;
       }
@@ -199,17 +242,17 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     return patchTableCells(data, patches);
   }), [apply]);
 
-  const setCellDateFormat = useCallback((patch: any) => apply((data: any, bounds: any) => {
+  const setCellDateFormat = useCallback((patch: TableCellFormat) => apply((data: TableData, bounds: SelectionBounds) => {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)
         || Object.keys(patch).some(key => !['dateFormat', 'timeFormat'].includes(key))) {
       throw new TypeError('Date format is invalid.');
     }
-    const patches: any[] = [];
+    const patches: TableCellPatch[] = [];
     for (let rowIndex = bounds.startRow; rowIndex <= bounds.endRow; rowIndex += 1) {
       for (let columnIndex = bounds.startColumn; columnIndex <= bounds.endColumn; columnIndex += 1) {
         const row = data.rows[rowIndex];
         const column = data.columns[columnIndex];
-        const cell = data.cells?.[row?.id]?.[column?.id] || {};
+        const cell: TableCell = data.cells?.[row?.id]?.[column?.id] || {};
         if ((cell.type || 'auto') !== 'datetime') {
           throw new TypeError('Date formatting applies only to date and time cells.');
         }
@@ -225,8 +268,8 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     return patchTableCells(data, patches);
   }), [apply]);
 
-  const setCellBackground = useCallback((backgroundColor: any) => apply((data: any, bounds: any) => {
-    const patches: any[] = [];
+  const setCellBackground = useCallback((backgroundColor: string | null) => apply((data: TableData, bounds: SelectionBounds) => {
+    const patches: TableCellPatch[] = [];
     for (let rowIndex = bounds.startRow; rowIndex <= bounds.endRow; rowIndex += 1) {
       for (let columnIndex = bounds.startColumn; columnIndex <= bounds.endColumn; columnIndex += 1) {
         patches.push({ rowId: data.rows[rowIndex].id, columnId: data.columns[columnIndex].id, patch: { backgroundColor } });
@@ -235,14 +278,14 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     return patchTableCells(data, patches);
   }), [apply]);
 
-  const setCellBold = useCallback((bold: any) => apply((data: any, bounds: any) => {
+  const setCellBold = useCallback((bold: boolean) => apply((data: TableData, bounds: SelectionBounds) => {
     if (typeof bold !== 'boolean') throw new TypeError('Cell bold state is invalid.');
-    const patches: any[] = [];
+    const patches: TableCellPatch[] = [];
     for (let rowIndex = bounds.startRow; rowIndex <= bounds.endRow; rowIndex += 1) {
       const row = data.rows[rowIndex];
       for (let columnIndex = bounds.startColumn; columnIndex <= bounds.endColumn; columnIndex += 1) {
         const column = data.columns[columnIndex];
-        const cell = data.cells?.[row?.id]?.[column?.id] || {};
+        const cell: TableCell = data.cells?.[row?.id]?.[column?.id] || {};
         if (getTableCellBold(cell) === bold) continue;
         patches.push({ rowId: row.id, columnId: column.id, replace: true, patch: setTableCellBold(cell, bold) });
       }
@@ -250,13 +293,13 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     return patchTableCells(data, patches);
   }), [apply]);
 
-  const setCellTextColor = useCallback((color: any) => apply((data: any, bounds: any) => {
-    const patches: any[] = [];
+  const setCellTextColor = useCallback((color: string | null) => apply((data: TableData, bounds: SelectionBounds) => {
+    const patches: TableCellPatch[] = [];
     for (let rowIndex = bounds.startRow; rowIndex <= bounds.endRow; rowIndex += 1) {
       const row = data.rows[rowIndex];
       for (let columnIndex = bounds.startColumn; columnIndex <= bounds.endColumn; columnIndex += 1) {
         const column = data.columns[columnIndex];
-        const cell = data.cells?.[row?.id]?.[column?.id] || {};
+        const cell: TableCell = data.cells?.[row?.id]?.[column?.id] || {};
         const replacement = setTableCellTextColor(cell, color);
         if (replacement !== cell) patches.push({ rowId: row.id, columnId: column.id, replace: true, patch: replacement });
       }
@@ -264,13 +307,13 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     return patchTableCells(data, patches);
   }), [apply]);
 
-  const setCellHighlight = useCallback((color: any) => apply((data: any, bounds: any) => {
-    const patches: any[] = [];
+  const setCellHighlight = useCallback((color: string | null) => apply((data: TableData, bounds: SelectionBounds) => {
+    const patches: TableCellPatch[] = [];
     for (let rowIndex = bounds.startRow; rowIndex <= bounds.endRow; rowIndex += 1) {
       const row = data.rows[rowIndex];
       for (let columnIndex = bounds.startColumn; columnIndex <= bounds.endColumn; columnIndex += 1) {
         const column = data.columns[columnIndex];
-        const cell = data.cells?.[row?.id]?.[column?.id] || {};
+        const cell: TableCell = data.cells?.[row?.id]?.[column?.id] || {};
         const replacement = setTableCellHighlight(cell, color);
         if (replacement !== cell) patches.push({ rowId: row.id, columnId: column.id, replace: true, patch: replacement });
       }
@@ -278,9 +321,9 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     return patchTableCells(data, patches);
   }), [apply]);
 
-  const setCellAlignment = useCallback((axis: any, value: any) => apply((data: any, bounds: any) => {
+  const setCellAlignment = useCallback((axis: 'textAlign' | 'verticalAlign', value: string) => apply((data: TableData, bounds: SelectionBounds) => {
     if (!['textAlign', 'verticalAlign'].includes(axis)) throw new TypeError('Cell alignment is invalid.');
-    const patches: any[] = [];
+    const patches: TableCellPatch[] = [];
     for (let rowIndex = bounds.startRow; rowIndex <= bounds.endRow; rowIndex += 1) {
       for (let columnIndex = bounds.startColumn; columnIndex <= bounds.endColumn; columnIndex += 1) {
         patches.push({ rowId: data.rows[rowIndex].id, columnId: data.columns[columnIndex].id, patch: { [axis]: value } });
@@ -289,51 +332,51 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     return patchTableCells(data, patches);
   }), [apply]);
 
-  const insertRow = useCallback((where: any) => apply((data: any, bounds: any) => {
+  const insertRow = useCallback((where: string) => apply((data: TableData, bounds: SelectionBounds) => {
     const index = where === 'below' ? bounds.endRow + 1 : bounds.startRow;
     return insertTableRows(data, index);
   }), [apply]);
-  const insertColumn = useCallback((where: any) => apply((data: any, bounds: any) => {
+  const insertColumn = useCallback((where: string) => apply((data: TableData, bounds: SelectionBounds) => {
     const index = where === 'right' ? bounds.endColumn + 1 : bounds.startColumn;
     return insertTableColumns(data, index);
   }), [apply]);
-  const deleteRow = useCallback(() => apply((data: any, bounds: any) => deleteTableRows(data, bounds.startRow, bounds.endRow - bounds.startRow + 1)), [apply]);
-  const deleteColumn = useCallback(() => apply((data: any, bounds: any) => deleteTableColumns(data, bounds.startColumn, bounds.endColumn - bounds.startColumn + 1)), [apply]);
-  const clearCells = useCallback(() => apply((data: any, bounds: any) => clearTableSelection(data, bounds)), [apply]);
+  const deleteRow = useCallback(() => apply((data: TableData, bounds: SelectionBounds) => deleteTableRows(data, bounds.startRow, bounds.endRow - bounds.startRow + 1)), [apply]);
+  const deleteColumn = useCallback(() => apply((data: TableData, bounds: SelectionBounds) => deleteTableColumns(data, bounds.startColumn, bounds.endColumn - bounds.startColumn + 1)), [apply]);
+  const clearCells = useCallback(() => apply((data: TableData, bounds: SelectionBounds) => clearTableSelection(data, bounds)), [apply]);
 
-  const clearCopiedCells = useCallback(async (ticket: any, sourceSnapshot: any) => {
+  const clearCopiedCells = useCallback(async (ticket: CommandTicket, sourceSnapshot: string) => {
     if (!isTargetCurrent(ticket)) return false;
-    const current: any = latestRef.current;
+    const current = latestRef.current;
     let applied = false;
     let sourceChanged = false;
     try {
-      await current.updateItemData(ticket.itemId, (currentData: any) => {
-        const live: any = latestRef.current;
+      await current?.updateItemData(ticket.itemId, (currentData: ItemData) => {
+        const live = latestRef.current;
         if (!mountedRef.current || !live || live.readOnly || live.item.id !== ticket.itemId
             || live.itemPresentationKey !== ticket.scopeKey || revisionRef.current !== ticket.revision
             || tableSelectionSignature(live.selection) !== ticket.selectionKey) return currentData;
-        const bounds = resolveSelection(currentData, live.selection);
+        const bounds = resolveSelection(asTableData(currentData), live.selection);
         if (!bounds) return currentData;
-        if (!selectedCellsMatch(currentData, bounds, sourceSnapshot)) {
+        if (!selectedCellsMatch(asTableData(currentData), bounds, sourceSnapshot)) {
           sourceChanged = true;
           return currentData;
         }
         applied = true;
-        return clearTableSelection(currentData, bounds);
+        return clearTableSelection(asTableData(currentData), bounds);
       });
       if (applied) clearErrorIfCurrent(ticket);
       else if (sourceChanged && isTargetCurrent(ticket)) {
         reportError(new Error('The selected cells changed before they could be cleared. The copied values remain on the clipboard.'));
       }
       return applied;
-    } catch (error: any) {
+    } catch (error) {
       reportError(error);
       return false;
     }
   }, [clearErrorIfCurrent, isTargetCurrent, reportError]);
 
   const copyCells = useCallback(async () => {
-    let current: any = latestRef.current;
+    let current = latestRef.current;
     if (!current || !current.selection) return false;
     let ticket;
     if (!current.readOnly) {
@@ -344,46 +387,46 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     } else {
       ticket = captureTarget();
     }
-    const bounds = resolveSelection(current.item.data, current.selection);
+    const bounds = resolveSelection(asTableData(current.item.data), current.selection);
     if (!bounds) return false;
     try {
       const payload = copyTableSelection(current.item.data, bounds);
       await writeClipboard(payload);
       clearErrorIfCurrent(ticket);
       return true;
-    } catch (error: any) {
+    } catch (error) {
       reportError(error);
       return false;
     }
   }, [captureTarget, clearErrorIfCurrent, prepare, reportError, writeClipboard]);
 
   const cutCells = useCallback(async () => {
-    const target: any = await prepare();
+    const target = await prepare();
     if (!target) return false;
     try {
       const payload = copyTableSelection(target.current.item.data, target.bounds);
-      const sourceSnapshot = snapshotCells(target.current.item.data, target.bounds);
+      const sourceSnapshot = snapshotCells(asTableData(target.current.item.data), target.bounds);
       await writeClipboard(payload);
       const cleared = await clearCopiedCells(target, sourceSnapshot);
       if (cleared) clearErrorIfCurrent(target);
       return cleared;
-    } catch (error: any) {
+    } catch (error) {
       reportError(error);
       return false;
     }
   }, [clearCopiedCells, clearErrorIfCurrent, prepare, reportError, writeClipboard]);
 
-  const pastePayload = useCallback(async (clipboard: any, ticket: any = captureTarget()) => {
-    if (!isTargetCurrent(ticket)) return false;
+  const pastePayload = useCallback(async (clipboard: ClipboardPayload, ticket: CommandTicket | null = captureTarget()) => {
+    if (!ticket || !isTargetCurrent(ticket)) return false;
     const { itemId, scopeKey, selectionKey, revision } = ticket;
     try {
-      const beforeFinish: any = latestRef.current;
+      const beforeFinish = latestRef.current;
       if (!mountedRef.current || !beforeFinish || beforeFinish.readOnly || beforeFinish.item.id !== itemId || beforeFinish.itemPresentationKey !== scopeKey
           || revisionRef.current !== revision || tableSelectionSignature(beforeFinish.selection) !== selectionKey) return false;
       const target = await prepare();
       if (!target || target.itemId !== itemId || target.scopeKey !== scopeKey || target.revision !== revision) return false;
       let applied = false;
-      const live: any = latestRef.current;
+      const live = latestRef.current;
       if (!mountedRef.current || !live || live.readOnly || live.item.id !== itemId || live.itemPresentationKey !== scopeKey
           || revisionRef.current !== revision || tableSelectionSignature(live.selection) !== selectionKey) return false;
       const bounds = resolveSelection(live.item.data, live.selection);
@@ -398,7 +441,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
       applied = true;
       if (applied) clearErrorIfCurrent(ticket);
       return true;
-    } catch (error: any) {
+    } catch (error) {
       reportError(error);
       return false;
     }
@@ -431,38 +474,38 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
         return isTargetCurrent(ticket) ? pastePayload(text, ticket) : false;
       }
       throw new Error('Clipboard access is not available.');
-    } catch (error: any) {
+    } catch (error) {
       reportError(error);
       return false;
     }
   }, [captureTarget, isTargetCurrent, pastePayload, reportError]);
 
-  const handleCopyEvent = useCallback((event: any, cut = false) => {
-    const current: any = latestRef.current;
+  const handleCopyEvent = useCallback((event: ClipboardEvent<HTMLElement>, cut = false) => {
+    const current = latestRef.current;
     if (!current?.selection) return;
-    const bounds = resolveSelection(current.item.data, current.selection);
+    const bounds = resolveSelection(asTableData(current.item.data), current.selection);
     if (!bounds) return;
     try {
       const payload = copyTableSelection(current.item.data, bounds);
       const ticket = captureTarget();
-      const sourceSnapshot = cut && !current.readOnly ? snapshotCells(current.item.data, bounds) : null;
+      const sourceSnapshot = cut && !current.readOnly ? snapshotCells(asTableData(current.item.data), bounds) : null;
       event.clipboardData?.setData('text/plain', payload.text);
       event.clipboardData?.setData(TABLE_CELLS_CLIPBOARD_MIME, JSON.stringify(payload.internal));
       event.preventDefault();
-      if (cut && !current.readOnly) void clearCopiedCells(ticket, sourceSnapshot);
-    } catch (error: any) {
+      if (cut && !current.readOnly && ticket && sourceSnapshot !== null) void clearCopiedCells(ticket, sourceSnapshot);
+    } catch (error) {
       event.preventDefault();
       reportError(error);
     }
   }, [captureTarget, clearCopiedCells, reportError]);
 
-  const handlePasteEvent = useCallback((event: any) => {
-    const current: any = latestRef.current;
+  const handlePasteEvent = useCallback((event: ClipboardEvent<HTMLElement>) => {
+    const current = latestRef.current;
     if (!current || current.readOnly || !current.selection) return;
     event.preventDefault();
     const internalText = event.clipboardData?.getData(TABLE_CELLS_CLIPBOARD_MIME) || '';
     const plain = event.clipboardData?.getData('text/plain') || '';
-    let payload = plain;
+    let payload: ClipboardPayload = plain;
     if (internalText) {
       const internal = parseInternalClipboard(internalText);
       if (internal) payload = { text: plain, internal };
@@ -497,7 +540,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     cutCells: readOnly ? null : cutCells,
     pasteCells: readOnly ? null : pasteCells,
     handleCopyEvent,
-    handleCutEvent: (event: any) => handleCopyEvent(event, true),
+    handleCutEvent: (event: ClipboardEvent<HTMLElement>) => handleCopyEvent(event, true),
     handlePasteEvent
   };
 }

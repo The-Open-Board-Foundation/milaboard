@@ -1,5 +1,6 @@
+import { cardCapabilities } from '../cardCapabilities';
 import { ArrowLeft, ArrowUpRight, ChevronRight, LayoutTemplate, MoreHorizontal, Palette, Pencil } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type MouseEventHandler } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type MouseEventHandler, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BOARD_PICKER_COLORS, createBoardData, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle } from '../../../shared/domain/containerContent';
@@ -22,7 +23,8 @@ import { BoardTool } from '../BoardTool';
 import { LinkButton } from '../shared';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { BoardToolbarIcon } from '../toolbarIcons';
-import type { ItemMenuProps, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
+import UnsortedBoardCard from '../../components/UnsortedBoardCard';
+import type { CardProps, ItemMenuProps, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemData } from '../cardConfiguration';
 
 export const boardToolbar = { type: 'board', label: 'Board', icon: BoardToolbarIcon, draggable: true, editOnCreate: true, accent: 'bg-tool-blue text-white' } as const;
 export const boardMenu: CardMenuDefinition = { boardReference: true, template: true };
@@ -40,10 +42,12 @@ export class BoardNodeTool extends BoardTool {
   }
 
   onDoubleClick(item: ToolItem, ctx: ToolContext) {
-    ctx.openBoard(item.id);
+    ctx.openBoard?.(item.id);
   }
 
-  render(item: ToolItem, ctx: ToolContext) {
+}
+
+export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?: ReactNode }) {
     const { isSelected, isEditing, setEditing, updateItemData, onLinkStart, readOnly } = ctx;
     const isColumnCard = Boolean(ctx.isColumnCard);
     const dimensions = getItemDimensions(item);
@@ -70,7 +74,7 @@ export class BoardNodeTool extends BoardTool {
             <Icon size={22} fill="currentColor" className="text-white/90" style={{ color: /^#[0-9a-f]{6}$/i.test(item.data.secondaryColor || '') ? item.data.secondaryColor : undefined }} />
           </div>}
 
-          {this.renderBadge(item, ctx)}
+          {badge}
 
           {isSelected && onLinkStart && !readOnly && (
             <LinkButton onPointerDown={onLinkStart} item={item} />
@@ -87,11 +91,11 @@ export class BoardNodeTool extends BoardTool {
               ariaLabel="Board title"
               addAnotherType="board"
               itemId={item.id}
-              containerId={ctx.columnId}
+              containerId={ctx.columnId ?? undefined}
               multiline
               className={`min-w-0 select-text whitespace-pre-wrap border-b border-white/40 bg-transparent text-ui-lg font-semibold leading-5 outline-none ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
               style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
-              onCommit={label => updateItemData?.(item.id, (data: Record<string, any>) => ({ ...data, label }))}
+              onCommit={label => updateItemData?.(item.id, (data: ItemData) => ({ ...data, label }))}
               onFinish={() => setEditing?.(false)}
             />
           ) : (
@@ -106,7 +110,7 @@ export class BoardNodeTool extends BoardTool {
       </div>
     );
   }
-}
+
 
 // Concrete Implementation: A Shortcut (alias pointing at another board)
 // Reuses BoardNodeTool's render almost verbatim (same tile/label/count
@@ -126,32 +130,37 @@ export class ShortcutTool extends BoardNodeTool {
 
   onDoubleClick(item: ToolItem, ctx: ToolContext) {
     const targetId = getAvailableBoardReferenceId(item, ctx.childCounts);
-    if (targetId) ctx.openBoard(targetId);
+    if (targetId) ctx.openBoard?.(targetId);
   }
 
   // Overrides the childCount source (target board's count, not our own id)
   // before delegating to BoardNodeTool's render for the shared markup.
-  render(item: ToolItem, ctx: ToolContext) {
-    const childCount = ctx.isPreview ? ctx.childCounts?.[item.data.targetBoardId] ?? null
-      : ctx.childCounts?.[item.data.targetBoardId] || EMPTY_CONTENT_COUNTS;
-    return super.render(item, { ...ctx, childCount, referenceUnavailable: !ctx.isPreview && !getAvailableBoardReferenceId(item, ctx.childCounts) });
-  }
+
 
   // Small circular arrow badge, bottom-left of the 58px tile (like an OS
   // shortcut overlay), marking this node as an alias rather than the board.
-  renderBadge() {
-    return (
-      <div
-        className="absolute -bottom-1 -left-1 w-5 h-5 rounded-full flex items-center justify-center shadow-sm"
-        style={{ backgroundColor: 'color-mix(in srgb, var(--mila-black) 55%, transparent)' }}
-      >
-        <ArrowUpRight size={ICON_SIZE.sm} strokeWidth={2.5} className="text-white/90" />
-      </div>
-    );
-  }
+
 }
 
-export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMore, onBack }: { board: ToolItem; suggestedColors?: any; onChange: (patch: Record<string, any>) => void; onRename: () => void; onMore: MouseEventHandler<HTMLElement>; onBack: () => void }) {
+// Small circular arrow badge, bottom-left of the tile, marks a shortcut.
+const ShortcutBadge = () => (
+  <div
+    className="absolute -bottom-1 -left-1 w-5 h-5 rounded-full flex items-center justify-center shadow-sm"
+    style={{ backgroundColor: 'color-mix(in srgb, var(--mila-black) 55%, transparent)' }}
+  >
+    <ArrowUpRight size={ICON_SIZE.sm} strokeWidth={2.5} className="text-white/90" />
+  </div>
+);
+
+// Same tile as a board. The child count comes from the target board.
+export function ShortcutCard({ item, ctx }: CardProps) {
+  const childCount = ctx.isPreview ? ctx.childCounts?.[item.data.targetBoardId] ?? null
+    : ctx.childCounts?.[item.data.targetBoardId] || EMPTY_CONTENT_COUNTS;
+  return <BoardNodeCard item={item} ctx={{ ...ctx, childCount, referenceUnavailable: !ctx.isPreview && !getAvailableBoardReferenceId(item, ctx.childCounts) }} badge={<ShortcutBadge />} />;
+}
+
+
+export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMore, onBack }: { board: ToolItem; suggestedColors?: string[] | null; onChange: (patch: ItemData) => void; onRename: () => void; onMore: MouseEventHandler<HTMLElement>; onBack: () => void }) {
   const [picker, setPicker] = useState<'color' | 'icon' | null>(null);
   const anchorRef = useRef<HTMLElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -192,7 +201,7 @@ export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMor
         <div className="my-4 h-px bg-edge" />
         <div className="grid grid-cols-5 gap-2" aria-label="Two-color combinations">{pairs.map(pair => swatch(pair.primary, pair.secondary))}</div>
         <div className="my-4 h-px bg-edge" />
-        <div className="grid grid-cols-5 gap-2" aria-label="Suggested colors">{palette.map((color: string) => swatch(color))}</div>
+        <div className="grid grid-cols-5 gap-2" aria-label="Suggested colors">{palette?.map((color: string) => swatch(color))}</div>
         <label className="relative mt-4 flex h-8 cursor-pointer items-center justify-center gap-2 rounded-ui-sm border border-edge text-ui-xs hover:bg-black/10 focus-within:outline focus-within:outline-2"><Palette size={ICON_SIZE.md} />Custom color…<input type="color" aria-label="Custom board color" value={/^#[\da-f]{6}$/i.test(board.data.color || '') ? board.data.color : FALLBACK_PICKER_HEX} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={event => setColor(event.currentTarget.value)} /></label>
       </> : <div className="grid grid-cols-4 gap-2">{boardIconOptions.map(option => { const ChoiceIcon = option.icon; return <button key={option.value} type="button" aria-label={`Set board icon ${option.label}`} aria-pressed={board.data.icon === option.value} className="flex h-8 w-8 items-center justify-center rounded hover:bg-black/10 focus-visible:outline focus-visible:outline-2" onClick={() => { onChange({ icon: option.value }); setPicker(null); }}><ChoiceIcon size={ICON_SIZE.md} /></button>; })}</div>}
     </ContextMenuSurface>, document.body)}
@@ -201,7 +210,7 @@ export function BoardToolbar({ board, suggestedColors, onChange, onRename, onMor
 
 interface BoardNodeMenuProps extends Omit<ItemMenuProps, 'item'> {
   contextItem: ToolItem;
-  onUpdateItemData: (...args: any[]) => void;
+  onUpdateItemData: (id: string, patch: ItemData) => void;
   onMoveToBoard?: () => void;
   onOpenInNewTab?: () => void;
   onCopyBoardLink?: () => void;
@@ -211,8 +220,8 @@ interface BoardNodeMenuProps extends Omit<ItemMenuProps, 'item'> {
   onCreateShortcut?: () => void;
   templateMenuActive?: boolean;
   canChangeBoardTemplate?: boolean;
-  getBoardTemplateState?: (...args: any[]) => any;
-  onSetBoardTemplate?: (...args: any[]) => any;
+  getBoardTemplateState?: (boardId: string) => Promise<{ isTemplate: boolean } | null> | { isTemplate: boolean } | null;
+  onSetBoardTemplate?: (boardId: string, isTemplate: boolean, wasTemplate?: boolean) => unknown;
   sidebarMenu?: boolean;
 }
 
@@ -287,6 +296,6 @@ export function BoardNodeMenu({
   );
 }
 
-export const boardCard: CardDefinition = { type: 'board', sidebar: boardSidebar, createTool: () => new BoardNodeTool(), menu: boardMenu, toolbar: boardToolbar };
+export const boardCard: CardDefinition = { type: 'board', capabilities: cardCapabilities.board, component: BoardNodeCard, unsortedComponent: UnsortedBoardCard, sidebar: boardSidebar, createTool: () => new BoardNodeTool(), menu: boardMenu, toolbar: boardToolbar };
 
-export const shortcutCard: CardDefinition = { type: 'shortcut', sidebar: boardSidebar, createTool: () => new ShortcutTool(), menu: shortcutMenu, hidden: true };
+export const shortcutCard: CardDefinition = { type: 'shortcut', capabilities: cardCapabilities.shortcut, component: ShortcutCard, unsortedComponent: UnsortedBoardCard, sidebar: boardSidebar, createTool: () => new ShortcutTool(), menu: shortcutMenu, hidden: true };

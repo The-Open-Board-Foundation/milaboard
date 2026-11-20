@@ -3,10 +3,11 @@ import { getTableCellFormat, TABLE_DATE_FORMATS, TABLE_TIME_FORMATS } from '../.
 import { parseTableDateValue } from '../../../shared/domain/tableDate';
 import { formatTableCellValue } from './tableCellFormatting';
 import { ContextMenuDivider } from '../../components/ContextMenuPrimitives';
+import type { TableCellFormat } from './tableTypes';
 
 const EXAMPLE_VALUE = parseTableDateValue('2016-02-29T13:24:56').value;
 
-const formatExample = (dateFormat: any, timeFormat: any, locale: any) => {
+const formatExample = (dateFormat: string, timeFormat: string, locale: string) => {
   if (EXAMPLE_VALUE === null) return '';
   const text = formatTableCellValue({ type: 'datetime', format: { dateFormat, timeFormat } }, { value: EXAMPLE_VALUE }, locale);
   return timeFormat !== 'none' && dateFormat === 'none' ? text.replace(/^\((.*)\)$/, '$1') : text;
@@ -14,7 +15,7 @@ const formatExample = (dateFormat: any, timeFormat: any, locale: any) => {
 
 
 export default function TableDateFormatControls({ format = {}, mixedFields = [], dateFormatEnabled = true,
-  canSetDateFormatNone = true, canSetTimeFormatNone = true, onChange, locale = 'en-US' }: {format?:Record<string, any>,mixedFields?:string[],dateFormatEnabled?:boolean,canSetDateFormatNone?:boolean,canSetTimeFormatNone?:boolean,locale?:string,onChange?:(patch:Record<string,string>)=>Promise<boolean|void>|boolean|void}) {
+  canSetDateFormatNone = true, canSetTimeFormatNone = true, onChange, locale = 'en-US' }: {format?:TableCellFormat,mixedFields?:string[],dateFormatEnabled?:boolean,canSetDateFormatNone?:boolean,canSetTimeFormatNone?:boolean,locale?:string,onChange?:(patch:TableCellFormat)=>Promise<boolean|void>|boolean|void}) {
   const resolved = getTableCellFormat('datetime', format);
   const dateOptions = useMemo(() => TABLE_DATE_FORMATS.map(value => ({
     value,
@@ -28,7 +29,7 @@ export default function TableDateFormatControls({ format = {}, mixedFields = [],
 
   const dateMixed = mixedFields.includes('dateFormat');
   const timeMixed = mixedFields.includes('timeFormat');
-  const change = async (patch: any) => onChange?.(patch);
+  const change = async (patch: TableCellFormat) => onChange?.(patch);
   return <div className="table-date-format-controls" data-note-toolbar aria-label="Date and time format options"
     onPointerDown={event => event.stopPropagation()}
     onKeyDown={event => {

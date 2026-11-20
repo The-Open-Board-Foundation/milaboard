@@ -1,8 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { RASTER_MIME_TYPES, sniffRasterMime } from './rasterImageUtils';
 
-export default function RasterImagePreview({ url, mimeType, identity, alt, onPasswordRequired = null, onImageLoad = null, variant = 'dialog', fallbackHeight = 0 }: any) {
-  const [imageState, setImageState] = useState<any>(null);
+interface RasterImagePreviewProps {
+  url: string;
+  mimeType: string;
+  identity: string;
+  alt: string;
+  onPasswordRequired?: ((...args: unknown[]) => void) | null;
+  onImageLoad?: ((element: HTMLImageElement) => void) | null;
+  variant?: 'dialog' | 'card';
+  fallbackHeight?: number;
+}
+
+/** The load state of one image. Which fields are set depends on the status. */
+interface ImageState {
+  identity: string;
+  status: string;
+  src?: string;
+  error?: string;
+}
+
+export default function RasterImagePreview({ url, mimeType, identity, alt, onPasswordRequired = null, onImageLoad = null, variant = 'dialog', fallbackHeight = 0 }: RasterImagePreviewProps) {
+  const [imageState, setImageState] = useState<ImageState | null>(null);
   const passwordHandlerRef = useRef(onPasswordRequired);
   useEffect(() => { passwordHandlerRef.current = onPasswordRequired; }, [onPasswordRequired]);
   const safeMimeType = typeof mimeType === 'string' ? mimeType.split(';', 1)[0].trim().toLowerCase() : '';
@@ -20,7 +39,7 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
       headers: { Accept: [...RASTER_MIME_TYPES].join(', ') }
     }).then(async response => {
       if (!response.ok) {
-        const data = await response.json().catch((): any => null);
+        const data = await response.json().catch(() => null) as { error?: string; code?: string } | null;
         throw Object.assign(new Error(data?.error || 'This image is not available.'), {
           status: response.status,
           code: data?.code
@@ -52,7 +71,7 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
     };
   }, [requestIdentity, safeMimeType, url]);
 
-  const currentState: any = imageState?.identity === requestIdentity ? imageState : null;
+  const currentState = imageState?.identity === requestIdentity ? imageState : null;
   let content;
   if (!currentState || (currentState.status === 'loading' && !currentState.src)) content = <p role="status">Loading image…</p>;
   else if (currentState.status === 'error') content = <p role="alert" className="text-danger-text">{currentState.error}</p>;
@@ -64,10 +83,10 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
     className={variant === 'card' ? 'block h-auto w-full' : 'block max-h-full max-w-full object-contain'}
     style={variant === 'card' ? undefined : { maxHeight: '100%' }}
     onLoad={event => {
-      setImageState((state: any) => state?.identity === requestIdentity ? { ...state, status: 'loaded' } : state);
+      setImageState((state: ImageState | null) => state?.identity === requestIdentity ? { ...state, status: 'loaded' } : state);
       onImageLoad?.(event.currentTarget);
     }}
-    onError={() => setImageState((state: any) => state?.identity === requestIdentity
+    onError={() => setImageState((state: ImageState | null) => state?.identity === requestIdentity
       ? { ...state, status: 'error', src: '', error: 'This image could not be decoded.' }
       : state)}
   />;

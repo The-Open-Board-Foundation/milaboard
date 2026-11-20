@@ -4,6 +4,8 @@ import { toolRegistry } from '../tools/registry';
 import ItemRenderBoundary from './ItemRenderBoundary';
 import { itemPresentationKey } from '../features/items/itemPresentationKeys';
 import { isMeasuredItemType } from '../features/canvas/useMeasuredItemGeometry';
+import { isBoardReferenceType } from '../tools/cardCapabilities';
+import { isLineType } from '../tools/cardCapabilities';
 
 const isReferenceControlTarget = (target: any) => target instanceof Element
   && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
@@ -248,10 +250,10 @@ const BoardItem = React.memo(
       data-board-item-id={isTrashPreview ? undefined : item.id}
       data-trash-preview-item-id={isTrashPreview ? item.id : undefined}
       tabIndex={isPresentationFocus ? -1 : undefined}
-      data-geometry-version={item.type === 'arrow' ? geometryVersion : undefined}
+      data-geometry-version={isLineType(item.type) ? geometryVersion : undefined}
       onPointerDown={(e) => {
         if (isPreview || isPresentationFocus) return;
-        if ((item.type === 'board' || item.type === 'shortcut') && (e.ctrlKey || e.metaKey) && e.altKey) {
+        if (isBoardReferenceType(item.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
           e.stopPropagation();
           return;
         }
@@ -266,22 +268,22 @@ const BoardItem = React.memo(
         e.preventDefault();
       }}
       onDoubleClick={(e) => {
-        if ((item.type === 'board' || item.type === 'shortcut') && isReferenceControlTarget(e.target)) {
+        if (isBoardReferenceType(item.type) && isReferenceControlTarget(e.target)) {
           e.stopPropagation();
           return;
         }
         e.stopPropagation();
         if (isPreview) return;
-        if ((item.type === 'board' || item.type === 'shortcut')
+        if (isBoardReferenceType(item.type)
             && onBoardReferenceGesture?.(item, e, 'doubleClick')) return;
-        if (!readOnly || item.type === 'board' || item.type === 'shortcut') tool.onDoubleClick(item, { isSelected, isEditing, setEditing, setDrawingMode, updateItemData, openBoard, readOnly, childCounts });
+        if (!readOnly || isBoardReferenceType(item.type)) tool.onDoubleClick(item, { isSelected, isEditing, setEditing, setDrawingMode, updateItemData, openBoard, readOnly, childCounts });
       }}
       onClick={event => {
-        if ((item.type === 'board' || item.type === 'shortcut') && isReferenceControlTarget(event.target)) {
+        if (isBoardReferenceType(item.type) && isReferenceControlTarget(event.target)) {
           event.stopPropagation();
           return;
         }
-        if (!isPreview && !isPresentationFocus && (item.type === 'board' || item.type === 'shortcut')
+        if (!isPreview && !isPresentationFocus && isBoardReferenceType(item.type)
             && onBoardReferenceGesture?.(item, event, 'click')) return;
         if (!presentationActive || isPresentationFocus) return;
         event.stopPropagation();

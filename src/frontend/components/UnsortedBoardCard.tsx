@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, type MouseEvent } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 
 import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle } from '../../shared/domain/containerContent';
@@ -6,21 +6,25 @@ import { EMPTY_CONTENT_COUNTS, formatContentCounts } from '../../shared/domain/c
 import { CARD_PICKUP_THRESHOLD } from '../features/canvas/interactions/constants';
 import { getAvailableBoardReferenceId } from '../lib/boardReferences';
 import { getBoardIcon } from '../lib/boardOptions';
+import type { CardProps } from '../tools/cardConfiguration';
 
-export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoardReferenceGesture, readOnly, presentationActive, onFocusPresentationItem, isToolbarDropTarget = false }: any) {
-  const rowRef = useRef<any>(null);
-  const pointerRef = useRef<any>(null);
+interface PointerState { id: number; x: number; y: number; dragged: boolean }
+
+export default function UnsortedBoardCard({ item, ctx }: CardProps) {
+  const { childCounts, openBoard, onBoardReferenceGesture, readOnly, presentationActive, onFocusPresentationItem, isToolbarDropTarget = false } = ctx;
+  const rowRef = useRef<HTMLButtonElement | null>(null);
+  const pointerRef = useRef<PointerState | null>(null);
   const ignoreClickRef = useRef(false);
   const boardId = getAvailableBoardReferenceId(item, childCounts);
   const isShortcut = item.type === 'shortcut';
   const data = item.data || {};
   const label = getBoardTitle(data.label || DEFAULT_BOARD_TITLE);
-  const itemCount = childCounts?.[boardId as any] ?? EMPTY_CONTENT_COUNTS;
+  const itemCount = (typeof boardId === 'string' ? childCounts?.[boardId] : undefined) ?? EMPTY_CONTENT_COUNTS;
   const Icon = getBoardIcon(data.icon || DEFAULT_BOARD_ICON);
 
   useEffect(() => {
-    const onPointerDown = (event: any) => {
-      if (!rowRef.current?.contains(event.target)) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || !rowRef.current?.contains(event.target)) return;
       pointerRef.current = null;
       ignoreClickRef.current = false;
       if (event.button !== 0 || !boardId || event.ctrlKey || event.metaKey) return;
@@ -31,8 +35,8 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
         dragged: false
       };
     };
-    const onPointerMove = (event: any) => {
-      const pointer: any = pointerRef.current;
+    const onPointerMove = (event: PointerEvent) => {
+      const pointer = pointerRef.current;
       if (!pointer || pointer.id !== event.pointerId || pointer.dragged) return;
       const distance = Math.abs(event.clientX - pointer.x) + Math.abs(event.clientY - pointer.y);
       if (distance >= CARD_PICKUP_THRESHOLD) {
@@ -40,8 +44,8 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
         ignoreClickRef.current = true;
       }
     };
-    const onPointerEnd = (event: any) => {
-      const pointer: any = pointerRef.current;
+    const onPointerEnd = (event: PointerEvent) => {
+      const pointer = pointerRef.current;
       if (!pointer || pointer.id !== event.pointerId) return;
       pointerRef.current = null;
     };
@@ -58,7 +62,7 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
     };
   }, [boardId]);
 
-  const handleClick = (event: any) => {
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (event.detail === 0) ignoreClickRef.current = false;
     if (event.detail > 0 && ignoreClickRef.current) {
       event.preventDefault();
@@ -74,14 +78,14 @@ export default function UnsortedBoardCard({ item, childCounts, openBoard, onBoar
     }
     event.stopPropagation();
     if (presentationActive) onFocusPresentationItem?.(item, null, event);
-    else if (boardId) openBoard(boardId);
+    else if (boardId) openBoard?.(boardId);
   };
 
-  const handleDoubleClick = (event: any) => {
+  const handleDoubleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (onBoardReferenceGesture?.(item, event, 'doubleClick')) return;
     if (presentationActive && boardId) {
       event.stopPropagation();
-      openBoard(boardId);
+      openBoard?.(boardId);
     }
   };
 

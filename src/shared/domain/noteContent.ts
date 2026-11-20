@@ -79,7 +79,7 @@ const isValidBoardLabel = (value: any) => typeof value === 'string'
   && value.trim().length > 0 && utf8Length(value) <= MAX_ITEM_DATA_BYTES && !hasMentionLabelControl(value);
 
 /** Validate the immutable board reference data stored by an inline board link. */
-export const isValidNoteBoardLinkAttrs = (attrs: any) => {
+export const isValidNoteBoardLinkAttrs = (attrs: any): attrs is { boardId: string; label: string; href: string } => {
   if (!isObject(attrs) || !keysOnly(attrs, ['boardId', 'label', 'href'])
       || !own(attrs, 'boardId') || !own(attrs, 'label') || !own(attrs, 'href')
       || !isValidBoardId(attrs.boardId) || !isValidBoardLabel(attrs.label)
@@ -103,7 +103,7 @@ export const createNoteContent = (text = '') => {
   return { type: 'doc', content: paragraphs.length ? paragraphs : [{ type: 'paragraph' }] };
 };
 
-export const isSafeNoteLink = (href: any) => {
+export const isSafeNoteLink = (href: any): href is string => {
   if (typeof href !== 'string' || !href || href.length > MAX_LINK_LENGTH || href.trim() !== href
       || href.startsWith('//') || hasControlChars(href)) return false;
   try {

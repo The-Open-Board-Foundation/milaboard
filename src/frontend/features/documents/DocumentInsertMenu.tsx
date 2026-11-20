@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
@@ -8,9 +8,21 @@ import DocumentBoardLinkPicker from './DocumentBoardLinkPicker';
 import { getSharedBoardPath } from '../../lib/routes';
 import { isValidNoteBoardLinkAttrs } from '../../../shared/domain/noteContent';
 import { TextSelection } from '@tiptap/pm/state';
+import type { Editor } from '@tiptap/core';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { TextRange } from '../notes/noteTypes';
 
-function InsertMenuPanel({ triggerRef, editor, selectionRef, onClose, onOpenEmoji, onOpenBoardLink }: any) {
-  const menuRef = useRef<any>(null);
+interface InsertMenuPanelProps {
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  editor: Editor | null;
+  selectionRef: RefObject<TextRange | null>;
+  onClose: (focusTrigger: boolean) => void;
+  onOpenEmoji: () => void;
+  onOpenBoardLink: () => void;
+}
+
+function InsertMenuPanel({ triggerRef, editor, selectionRef, onClose, onOpenEmoji, onOpenBoardLink }: InsertMenuPanelProps) {
+  const menuRef = useRef<HTMLDivElement | null>(null);
   usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-start', gap: 4 });
 
   useLayoutEffect(() => {
@@ -18,8 +30,8 @@ function InsertMenuPanel({ triggerRef, editor, selectionRef, onClose, onOpenEmoj
   }, []);
 
   useEffect(() => {
-    const outside = (event: any) => {
-      if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target))) return;
       onClose(false);
     };
     document.addEventListener('pointerdown', outside, true);
@@ -69,25 +81,25 @@ function InsertMenuPanel({ triggerRef, editor, selectionRef, onClose, onOpenEmoj
       })}
       onPointerDown={event => event.stopPropagation()}
     >
-      <ContextMenuRow onPointerDown={(event: any) => event.preventDefault()} onClick={onOpenEmoji}>Emoji</ContextMenuRow>
-      <ContextMenuRow onPointerDown={(event: any) => event.preventDefault()} onClick={insertDivider}>Divider line</ContextMenuRow>
-      <ContextMenuRow onPointerDown={(event: any) => event.preventDefault()} onClick={onOpenBoardLink}>Link to board</ContextMenuRow>
-      <ContextMenuRow onPointerDown={(event: any) => event.preventDefault()} onClick={insertMention}>Mention</ContextMenuRow>
+      <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={onOpenEmoji}>Emoji</ContextMenuRow>
+      <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertDivider}>Divider line</ContextMenuRow>
+      <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={onOpenBoardLink}>Link to board</ContextMenuRow>
+      <ContextMenuRow onPointerDown={(event: ReactPointerEvent) => event.preventDefault()} onClick={insertMention}>Mention</ContextMenuRow>
     </ContextMenuSurface>, document.body
   );
 }
 
-export default function DocumentInsertMenu({ editor, disabled = false }: any) {
-  const triggerRef = useRef<any>(null);
-  const selectionRef = useRef<any>(null);
-  const selectionEditorRef = useRef(null);
-  const selectionDocRef = useRef(null);
+export default function DocumentInsertMenu({ editor, disabled = false }: { editor: Editor | null; disabled?: boolean }) {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const selectionRef = useRef<TextRange | null>(null);
+  const selectionEditorRef = useRef<Editor | null>(null);
+  const selectionDocRef = useRef<ProseMirrorNode | null>(null);
   const [open, setOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [emojiAnchor, setEmojiAnchor] = useState(null);
+  const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null);
   const [boardLinkOpen, setBoardLinkOpen] = useState(false);
 
-  const close = useCallback((focusTrigger: any) => {
+  const close = useCallback((focusTrigger: boolean) => {
     setOpen(false);
     if (focusTrigger) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   }, []);
@@ -114,8 +126,8 @@ export default function DocumentInsertMenu({ editor, disabled = false }: any) {
     setBoardLinkOpen(true);
   }, []);
   const closeBoardLink = useCallback(() => setBoardLinkOpen(false), []);
-  const insertBoardLink = useCallback((board: any) => {
-    const activeEditor: any = selectionEditorRef.current;
+  const insertBoardLink = useCallback((board: { boardId?: string; title?: string } | null) => {
+    const activeEditor = selectionEditorRef.current;
     const view = activeEditor?.view;
     if (!activeEditor || activeEditor !== editor || activeEditor.isDestroyed || !view
         || activeEditor.state.doc !== selectionDocRef.current || !activeEditor.isEditable || view.composing || typeof board?.boardId !== 'string'
@@ -126,7 +138,7 @@ export default function DocumentInsertMenu({ editor, disabled = false }: any) {
     const href = new URL(getSharedBoardPath(board.boardId), window.location.origin).href;
     const attrs = { boardId: board.boardId, label: board.title, href };
     if (!isValidNoteBoardLinkAttrs(attrs)) return;
-    const saved: any = selectionRef.current;
+    const saved = selectionRef.current;
     const max = activeEditor.state.doc.content.size;
     const from = Math.min(saved?.from ?? activeEditor.state.selection.from, max);
     const to = Math.min(saved?.to ?? from, max);
@@ -143,14 +155,14 @@ export default function DocumentInsertMenu({ editor, disabled = false }: any) {
       if (!activeEditor.isDestroyed && activeEditor.isEditable && !activeEditor.view?.composing) activeEditor.commands.focus();
     });
   }, [editor]);
-  const insertEmoji = useCallback((emoji: any) => {
+  const insertEmoji = useCallback((emoji: string) => {
     const view = editor?.view;
     if (!editor || selectionEditorRef.current !== editor || editor.isDestroyed || !view || !editor.isEditable || view.composing) {
       setEmojiOpen(false);
       setEmojiAnchor(null);
       return;
     }
-    const selection: any = selectionRef.current;
+    const selection = selectionRef.current;
     const max = editor.state.doc.content.size;
     const from = Math.min(selection?.from ?? editor.state.selection.from, max);
     const to = Math.min(selection?.to ?? from, max);

@@ -1,20 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { getAdaptiveColor } from '../lib/colors';
-import DrawingStroke from './DrawingStroke';
 import { getItemDisplayText } from '../../shared/domain/itemText';
-import { TodoCard } from '../features/todos/TodoCard';
 import { itemPresentationKey } from '../features/items/itemPresentationKeys';
-import NoteCard from '../features/notes/NoteCard';
-import CommentCard from '../features/comments/CommentCard';
-import AttachedComments from '../features/comments/AttachedComments';
-import LazyTableCardRenderer from '../features/tables/LazyTableCard';
 import ItemRenderBoundary from './ItemRenderBoundary';
-import { FileCard } from '../features/files/FileCard';
-import DocumentCard from '../features/documents/DocumentCard';
-import ColorSwatchCard from '../features/colors/ColorSwatchCard';
 import { getItemDimensions } from '../../shared/domain/itemGeometry';
-import UnsortedBoardCard from './UnsortedBoardCard';
-import { ColumnCard } from '../tools/column/columnTool';
 import { isSupportedUnsortedToolbarDrop, toolRegistry } from '../tools/registry';
 import { getPresentationFocusSourceId, getPresentationHiddenItemIds } from '../features/presentation/presentationVisibility';
 import { TRASH_DRAG_TYPE } from '../features/trash/trashDragGesture';
@@ -22,6 +10,7 @@ import { uiPx } from '../lib/uiScale';
 import { getBoardReferenceDropTarget } from '../features/boards/boardReferenceDropTarget';
 import { getUnsortedDropPosition } from '../features/unsorted/dropPosition';
 import { COLOR_SWATCH_DRAG_MIME } from '../../shared/domain/clipboardTypes';
+import { isBoardReferenceType } from '../tools/cardCapabilities';
 
 
 function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClassName, innerStyle, children }: any) {
@@ -59,14 +48,15 @@ function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClass
   );
 }
 
+// Each type needs its own Unsorted context and, for some cards, a wrapper.
 function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, searchContext, attachments, attachmentBasePath, getFileDownloadUrl, showDownloadLinks = true, publicFileDetailNavigation = false, onShowContextMenu, onShowCardContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, onCardDragStart, columnDisplay, nestedSelection, setNestedSelection, drawingMode, deleteCompletedTasks = true, doubleClickNotes = true, isSpacePressed, setDrawingMode, boardRef, transform, commentActions, resizeContext, interfaceScale, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationActive, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null }: any) {
   const type = item.type || 'note';
-  const data = item.data || {};
   const displayText = getItemDisplayText(item);
   const unsortedResizeContext = resizeContext ? { ...resizeContext, viewportScale: interfaceScale } : undefined;
 
+  // Comments need the Unsorted resize and interaction context.
   if (type === 'comment') {
-    return <CommentCard item={item} ctx={{
+    return toolRegistry.comment.render(item, {
       isSelected,
       isEditing: editingItemId === item.id,
       readOnly,
@@ -81,12 +71,13 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
       itemPresentationScope,
       commentActions
-    }} />;
+    });
   }
 
+  // Tables need a scrolling wrapper and locale settings.
   if (type === 'table') {
     const activeTable = isSelected || editingItemId === item.id;
-    return <div data-table-unsorted className={`table-viewport-shell w-full overflow-x-auto ${activeTable ? 'table-viewport-shell-active' : ''}`}><LazyTableCardRenderer item={item} ctx={{
+    return <div data-table-unsorted className={`table-viewport-shell w-full overflow-x-auto ${activeTable ? 'table-viewport-shell-active' : ''}`}>{toolRegistry.table.render(item, {
       isSelected,
       isEditing: editingItemId === item.id,
       isColumnCard: false,
@@ -107,12 +98,12 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       tableLocale,
       currencyDefault,
       use24HourTime
-    }} /></div>;
+    })}</div>;
   }
 
+  // Files need attachment and preview services.
   if (type === 'file') {
-    const attachment = attachments instanceof Map ? attachments.get(data.attachmentId) : attachments?.[data.attachmentId];
-    return <FileCard key={`${item.id}:${data.attachmentId || ''}:${attachment?.createdAt || 'missing'}:${attachmentBasePath || ''}`} item={item} attachment={attachment} ctx={{
+    return toolRegistry.file.render(item, {
       attachments,
       attachmentBasePath,
       getFileDownloadUrl,
@@ -131,9 +122,10 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       updateItemData: onUpdateItemData,
       commentActions,
       presentationHideComments
-    }} />;
+    });
   }
 
+  // Links use presentation focus in place of their normal open action.
   if (type === 'link') {
     return toolRegistry.link.render(item, {
       isSelected,
@@ -157,8 +149,9 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
     });
   }
 
+  // To-do lists need task settings and assignment services.
   if (type === 'todo') {
-    return <TodoCard item={item} ctx={{
+    return toolRegistry.todo.render(item, {
       isSelected,
       isEditing: editingItemId === item.id,
       setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
@@ -177,10 +170,11 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       presentationHideComments,
       use24HourTime,
       onLinkStart: undefined
-    }} />;
+    });
   }
 
-  if (type === 'document') return <DocumentCard item={item} ctx={{
+  // Documents use a different context menu in presentation mode.
+  if (type === 'document') return toolRegistry.document.render(item, {
     isSelected,
     isEditing: editingItemId === item.id,
     readOnly,
@@ -192,10 +186,11 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
     itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
     commentActions,
     presentationHideComments
-  }} />;
+  });
 
+  // Notes need their Unsorted editing context.
   if (type === 'note') {
-    return <NoteCard item={item} ctx={{
+    return toolRegistry.note.render(item, {
       isSelected,
       isEditing: editingItemId === item.id,
       isUnsorted: true,
@@ -207,11 +202,12 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
       commentActions,
       presentationHideComments
-    }} />;
+    });
   }
 
+  // Color swatches use the available panel width.
   if (type === 'color') {
-    return <ColorSwatchCard item={item} ctx={{
+    return toolRegistry.color.render(item, {
       isSelected,
       isEditing: editingItemId === item.id,
       isUnsorted: true,
@@ -224,13 +220,15 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
       commentActions,
       presentationHideComments
-    }} />;
+    });
   }
 
-  if (type === 'board' || type === 'shortcut') {
-    return <UnsortedBoardCard item={item} childCounts={childCounts} openBoard={openBoard} onBoardReferenceGesture={onBoardReferenceGesture} readOnly={readOnly} presentationActive={presentationActive} onFocusPresentationItem={onFocusPresentationItem} isToolbarDropTarget={toolbarDropTargetItemId === item.id} />;
+  if (isBoardReferenceType(type)) {
+    return toolRegistry[type].renderUnsorted(item, { childCounts, openBoard, onBoardReferenceGesture, readOnly,
+      presentationActive, onFocusPresentationItem, isToolbarDropTarget: toolbarDropTargetItemId === item.id });
   }
 
+  // Columns adapt nested card selection and dimensions to the panel.
   if (type === 'column') {
     const editingCardId = editingItemId && (Array.isArray(item.data?.cards) ? item.data.cards : []).some((card: any) => card.id === editingItemId)
       ? editingItemId
@@ -239,7 +237,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       const dimensions = getItemDimensions(candidate);
       return candidate.id === item.id ? { ...dimensions, width: Math.min(dimensions.width, 272) } : dimensions;
     };
-    return <ColumnCard item={item} ctx={{
+    return toolRegistry.column.render(item, {
       isSelected,
       isEditing: editingItemId === item.id,
       editingCardId,
@@ -289,30 +287,16 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       presentationFocusEnabled,
       presentationHideComments,
       onFocusPresentationItem
-    }} />;
+    });
   }
 
+  // Drawings use a scaled stroke preview in Unsorted.
   if (type === 'draw') {
-    const w = data.originalWidth || data.width || 100;
-    const h = data.originalHeight || data.height || 100;
-    return (
-      <div className="relative p-2 select-none">
-        <svg className="w-full max-h-32 pointer-events-none" viewBox={`0 0 ${w} ${h}`} style={{ aspectRatio: `${w} / ${h}` }} preserveAspectRatio="xMidYMid meet">
-          {(data.strokes || []).map((s: any) => (
-            <DrawingStroke
-              key={s.id}
-              stroke={s}
-              color={getAdaptiveColor(s.color, theme)}
-            />
-          ))}
-        </svg>
-        <AttachedComments item={item} ctx={{ isUnsorted: true, readOnly, commentActions, presentationHideComments, updateItemData: onUpdateItemData }} />
-      </div>
-    );
+    return toolRegistry.draw.renderUnsorted(item, { isUnsorted: true, readOnly, commentActions,
+      presentationHideComments, updateItemData: onUpdateItemData, theme });
   }
 
-  const fallback = type === 'todo' ? 'Empty to-do list' : type === 'link' ? 'Link not set yet' : type === 'note' ? 'Empty note' : type;
-  return <div className="text-sm whitespace-pre-wrap overflow-hidden p-3 select-none max-h-40" style={{ color: 'var(--mila-column-card-text)' }}>{displayText || <span style={{ color: 'var(--mila-card-placeholder)' }}>{fallback}</span>}</div>;
+  return <div className="text-sm whitespace-pre-wrap overflow-hidden p-3 select-none max-h-40" style={{ color: 'var(--mila-column-card-text)' }}>{displayText || <span style={{ color: 'var(--mila-card-placeholder)' }}>{type}</span>}</div>;
 }
 
 // Per-board "Unsorted" area: a pill at the top-right of the canvas that
@@ -639,7 +623,7 @@ export default function UnsortedPanel({
                 onPointerDownCapture: (event: any) => {
                 const target = event.target instanceof Element ? event.target : null;
                 const boardReferenceTarget = target?.closest('[data-board-reference-item]');
-                const isBoardReference = item.type === 'board' || item.type === 'shortcut';
+                const isBoardReference = isBoardReferenceType(item.type);
                 const controlTarget = target?.closest('input, textarea, select, button, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], [data-column-card-id]');
                 if (event.button !== 0 || !canSelectItems || editingItemId === item.id
                     || (boardReferenceTarget && isBoardReference && (event.ctrlKey || event.metaKey))

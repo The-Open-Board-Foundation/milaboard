@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ImagePicker from './ImagePicker';
 import { createPortal } from 'react-dom';
 import { MessageSquare, Trash2 } from 'lucide-react';
 import { cardSidebars, defaultToolbarVisibleItems, getResponsiveToolbarLayout, isAvailableToolbarItem } from '../tools/registry';
@@ -262,6 +263,8 @@ export default function Sidebar({
   onCreateDocument,
   onStartDrawing,
   onUploadFiles,
+  onAddImageFiles,
+  boardImages = [],
   isMoreToolbarOpen,
   onToggleMoreToolbar,
   onCloseMoreToolbar,
@@ -351,6 +354,7 @@ export default function Sidebar({
   const [isHeadingTooltipPending, setIsHeadingTooltipPending] = useState(false);
   const hasColorSelection = selectedItemPresentation?.type === 'color';
   const uploadInputRef = useRef<any>(null);
+  const [imagePickerTop, setImagePickerTop] = useState<number | null>(null);
   const previousMoreItemsKeyRef = useRef<any>(null);
   const toolbarVisibility = Array.isArray(visibleToolbarItems) ? visibleToolbarItems : defaultToolbarVisibleItems;
   const { mainItems, moreItems } = useMemo(
@@ -398,6 +402,12 @@ export default function Sidebar({
     }
     if (item.action === 'draw') onStartDrawing();
     if (item.action === 'upload') uploadInputRef.current?.click();
+    if (item.action === 'image') {
+      const tile = event?.currentTarget?.getBoundingClientRect?.();
+      const pickerHeight = 464 * interfaceScale;
+      const centered = tile ? tile.top + tile.height / 2 - pickerHeight / 2 : 8;
+      setImagePickerTop(current => current === null ? Math.max(8, Math.min(centered, window.innerHeight - pickerHeight - 8)) : null);
+    }
     if (item.type === 'document') onCreateDocument?.();
   };
 
@@ -471,11 +481,12 @@ export default function Sidebar({
     : null;
   const presentation = selectedItemPresentation;
   const cardSidebar = presentation ? cardSidebars[presentation.type] : null;
-  const hideCardBackground = presentation?.type === 'document' || (Boolean(activeEditor) && presentation?.type === 'link');
-  const cardColorControl = !presentation || ['table', 'file'].includes(presentation.type) ? null
-    : presentation.type === 'color' ? colorControls
+  // A link card with an open text editor also has no background color.
+  const hideCardBackground = cardSidebar?.hidesBackground === true || (Boolean(activeEditor) && presentation?.type === 'link');
+  const cardColorControl = !presentation || cardSidebar?.colorControl === 'none' ? null
+    : cardSidebar?.colorControl === 'swatch' ? colorControls
     : <ItemColorControl key={presentation.key} type={presentation.type}
-      supportsBackground={presentation.type === 'note'}
+      supportsBackground={cardSidebar?.supportsBackground === true}
       backgroundColor={hideCardBackground ? undefined : presentation.backgroundColor} accentColor={presentation.accentColor}
       suggestedColors={itemColorSuggestedColors} onBackgroundChange={hideCardBackground ? undefined : presentation.setBackground}
       onAccentChange={presentation.type === 'link' ? selectedLinkAccentChange : presentation.setAccent} />;
@@ -599,6 +610,7 @@ export default function Sidebar({
             return (
               <div
                 key={item.id}
+                data-image-picker-trigger={item.action === 'image' ? '' : undefined}
                 draggable={isDraggable || preserveActiveDragSource}
                 role={item.action || !isDraggable || item.type === 'document' || item.type === 'heading' ? 'button' : undefined}
                 tabIndex={item.action || !isDraggable || item.type === 'document' || item.type === 'heading' ? 0 : undefined}
@@ -609,7 +621,7 @@ export default function Sidebar({
                 onClick={(event) => available && !disabled && handleItemClick(item, event)}
                 onKeyDown={(e) => { if (available && !disabled && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleItemClick(item, e); } }}
                 className={`mila-toolbar-tool group/tool relative flex w-full shrink-0 flex-col items-center text-center ${isDraggable ? 'mila-toolbar-draggable' : ''} ${!available || disabled ? 'cursor-not-allowed opacity-50' : isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-                title={!available ? `${item.label} — Not available` : item.action === 'upload' ? 'Upload a file' : isDraggable ? `Drag to add ${item.label}` : item.label}
+                title={!available ? `${item.label} — Not available` : item.action === 'upload' ? 'Upload a file' : item.action === 'image' ? 'Add an image' : isDraggable ? `Drag to add ${item.label}` : item.label}
               >
                 <div className={`mila-toolbar-icon ${getToolbarIconShapeClass(item.id)} flex items-center justify-center rounded-ui-sm transition-colors ${item.type === 'more' && isMoreToolbarOpen ? 'bg-n-600 text-white' : iconTileClass}`} style={item.type === 'more' && isMoreToolbarOpen ? {} : iconTileStyle}>
                   <Icon className={`${item.bareIcon ? '' : getToolbarIconShapeClass(item.id)}`} size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
@@ -740,6 +752,16 @@ export default function Sidebar({
             })}
           </div>
         </div>,
+        document.body
+      )}
+      {imagePickerTop !== null && !disabled && typeof document !== 'undefined' && createPortal(
+        <ImagePicker
+          left={sidebarWidth + 8}
+          top={imagePickerTop}
+          boardImages={boardImages}
+          onPickFiles={files => onAddImageFiles?.(files)}
+          onClose={() => setImagePickerTop(null)}
+        />,
         document.body
       )}
       {isHeadingTooltipOpen && typeof document !== 'undefined' && createPortal(

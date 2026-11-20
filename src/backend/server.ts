@@ -121,6 +121,13 @@ import {
   releaseLinkPreviewRequest,
   reserveLinkPreviewRequest
 } from './link-previews/link-preview.service';
+import {
+  fetchStockImageFile,
+  listStockImages,
+  reserveStockImageRequest,
+  StockImageError,
+  type StockImageMode
+} from './stock-images/pexels';
 
 const { port, frontendPort, host, isProduction, publicOrigin } = config;
 // Read on every request, so the admin panel can change it without a restart.
@@ -1417,6 +1424,38 @@ Bun.serve({
     }
 
     // ── Board routes (auth-protected) ────────────────────────────────────────
+
+    if (url.pathname === '/api/stock-images' || url.pathname === '/api/stock-images/file') {
+      if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+      const user = getSessionUser(request);
+      if (!user) return json({ error: 'Unauthorized' }, 401);
+      if (!reserveStockImageRequest(user.user_id)) return json({ error: 'Too many requests. Try again shortly.' }, 429);
+      try {
+        if (url.pathname === '/api/stock-images/file') {
+          const file = await fetchStockImageFile(url.searchParams.get('src') || '', config.maxFileBytes);
+          return new Response(file.bytes, {
+            status: 200,
+            headers: {
+              'Content-Type': file.type,
+              'Content-Length': String(file.bytes.byteLength),
+              'Cache-Control': 'private, max-age=86400',
+              'X-Content-Type-Options': 'nosniff'
+            }
+          });
+        }
+        const requestedMode = url.searchParams.get('mode');
+        const mode: StockImageMode = requestedMode === 'new' || requestedMode === 'search' ? requestedMode : 'recommended';
+        const query = (url.searchParams.get('query') || '').trim().slice(0, 100);
+        if (mode === 'search' && !query) return json({ error: 'A search term is required.' }, 400);
+        const page = Math.min(50, Math.max(1, Math.floor(Number(url.searchParams.get('page'))) || 1));
+        const result = await listStockImages(config.pexelsApiKey, mode, query, page);
+        return json(result, 200, { 'Cache-Control': 'private, no-store' });
+      } catch (error: any) {
+        if (error instanceof StockImageError) return json({ error: error.message }, error.status);
+        console.error('Stock image request failed.');
+        return json({ error: 'Stock photos could not be loaded.' }, 502);
+      }
+    }
 
     if (url.pathname === '/api/attachments/config' && request.method === 'GET') {
       const user = getSessionUser(request);

@@ -1,6 +1,20 @@
 import { getLinkMediaDimensions, isValidLinkMedia } from '../../../shared/domain/linkMedia';
 import { isValidLinkImageSize } from '../../../shared/domain/linkImage';
 
+export interface LinkFrameResizeOptions {
+  requestedWidthGU: number;
+  requestedHeightGU: number;
+  gridSizePx: number;
+  nonMediaHeightPx?: number;
+  sourceDimensions?: unknown;
+  minWidthGU?: number;
+  minHeightGU?: number;
+  isMultiResizingOrAnimating?: boolean;
+  mediaOnlyDisplay?: string;
+  allowMediaOnlyTooSmall?: boolean;
+  commit?: boolean;
+}
+
 export const LINK_MEDIA_ONLY_DISPLAY = Object.freeze({
   SHOW_ALL: 'showAll',
   TOO_SMALL: 'mediaOnly-tooSmall',
@@ -8,7 +22,7 @@ export const LINK_MEDIA_ONLY_DISPLAY = Object.freeze({
 });
 
 /** Remove an explicit resized frame on the first native-style double-click. */
-export const getLinkMediaResetPatch = (media: any) => {
+export const getLinkMediaResetPatch = (media: unknown) => {
   if (!isValidLinkMedia(media) || !Number.isFinite(media.width) || !Number.isFinite(media.height)) return null;
   const { width, height, ...rest } = media;
   return {
@@ -22,10 +36,10 @@ export const getLinkMediaResetPatch = (media: any) => {
 };
 
 /** Toggle between the native 34 GU default and the original media width. */
-export const getLinkMediaToggledDefaultWidthGU = (widthGU: any, media: any, gridSizePx: any) => {
+export const getLinkMediaToggledDefaultWidthGU = (widthGU: number, media: unknown, gridSizePx: number): number | null => {
   if (!Number.isFinite(widthGU) || !isValidLinkMedia(media) || !Number.isFinite(gridSizePx) || gridSizePx <= 0) return null;
-  const defaultMediaWidth = Number.isFinite(media.originalWidth) ? media.originalWidth : media.width;
-  if (!Number.isFinite(defaultMediaWidth)) return null;
+  const defaultMediaWidth = media.originalWidth !== undefined && Number.isFinite(media.originalWidth) ? media.originalWidth : media.width;
+  if (defaultMediaWidth === undefined || !Number.isFinite(defaultMediaWidth)) return null;
   return widthGU === 34 ? defaultMediaWidth / gridSizePx : 34;
 };
 
@@ -43,7 +57,7 @@ export const getLinkFrameResizeGeometry = ({
   mediaOnlyDisplay,
   allowMediaOnlyTooSmall = true,
   commit = true
-}: any = {}) => {
+}: LinkFrameResizeOptions) => {
   if (!isValidLinkImageSize(sourceDimensions)
       || !Number.isFinite(requestedWidthGU) || requestedWidthGU <= 0
       || !Number.isFinite(requestedHeightGU) || requestedHeightGU <= 0
@@ -80,10 +94,10 @@ export const getLinkFrameResizeGeometry = ({
 };
 
 /** Keep generic link image frame data separate from the provider media schema. */
-export const getLinkImageFrameResizePatch = (options: any) => {
+export const getLinkImageFrameResizePatch = (options: LinkFrameResizeOptions & { imageSize?: unknown }) => {
   const geometry = getLinkFrameResizeGeometry({
     ...options,
-    sourceDimensions: options?.sourceDimensions || options?.imageSize
+    sourceDimensions: options.sourceDimensions || options.imageSize
   });
   if (!geometry) return null;
   return {
@@ -112,7 +126,7 @@ export const getLinkMediaResizePatch = ({
   mediaOnlyDisplay,
   allowMediaOnlyTooSmall,
   commit = true
-}: any = {}) => {
+}: LinkFrameResizeOptions & { media: unknown }) => {
   if (!isValidLinkMedia(media)) return null;
   const currentDimensions = getLinkMediaDimensions(media);
   const geometry = getLinkFrameResizeGeometry({

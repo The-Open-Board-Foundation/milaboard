@@ -92,6 +92,7 @@ export const config = Object.freeze({
   publicRoot: join(import.meta.dir, '../../dist'),
   databasePath: Bun.env.MILABOARD_DATABASE_PATH || join(import.meta.dir, '../../milaboard.sqlite'),
   fileStoragePath: Bun.env.MILABOARD_FILE_STORAGE_PATH || '',
+  pexelsApiKey: (Bun.env.MILABOARD_PEXELS_API_KEY || '').trim(),
   maxFileBytes,
   fileQuotaBytes,
   maxBoardRequestBytes: MAX_BOARD_REQUEST_BYTES,

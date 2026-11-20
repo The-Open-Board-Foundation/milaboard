@@ -6,13 +6,13 @@ import { commentCard } from './comment/commentTool';
 import { colorCard } from './color/colorTool';
 import { drawCard } from './draw/drawTool';
 import { documentCard } from './document/documentTool';
-import { fileCard } from './file/fileTool';
+import { fileCard, imageToolbar } from './file/fileTool';
 import { linkCard } from './link/linkTool';
 import { noteCard } from './note/noteTool';
 import { todoCard } from './todo/todoTool';
 import { tableCard } from './table/tableTool';
 import { DEFAULT_TOOLBAR_VISIBLE_ITEMS } from '../../shared/domain/settings';
-import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolbarDefinition } from './cardConfiguration';
+import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ItemData, ToolbarDefinition } from './cardConfiguration';
 
 // Each card type exports one CardDefinition from its tool file. Everything
 // below is derived from this list.
@@ -20,6 +20,7 @@ const cardDefinitions: CardDefinition[] = [
   noteCard, linkCard, todoCard, commentCard, documentCard, fileCard, colorCard, tableCard,
   boardCard, shortcutCard, columnCard, drawCard, arrowCard
 ];
+
 export const cardSidebars: Record<string, CardSidebarDefinition> = Object.fromEntries(cardDefinitions.map(card => [card.type, card.sidebar]));
 export const cardMenus: Record<string, CardMenuDefinition> = Object.fromEntries(cardDefinitions.filter(card => card.menu).map(card => [card.type, card.menu as CardMenuDefinition]));
 
@@ -37,6 +38,8 @@ export const tools = cardDefinitions
   .sort((a, b) => toolOrder.indexOf(a.type) - toolOrder.indexOf(b.type))
   .map(card => {
     const tool = card.createTool();
+    tool.component = card.component;
+    tool.unsortedComponent = card.unsortedComponent;
     tool.editOnCreate = editOnCreateTypes.has(tool.type);
     return tool;
   });
@@ -46,7 +49,7 @@ export const tools = cardDefinitions
 // Neither gets a sidebar tile, a drag ghost, or a "New X" context-menu entry.
 export const toolRegistry = {
   ...Object.fromEntries(tools.map(tool => [tool.type, tool])),
-  ...Object.fromEntries(cardDefinitions.filter(card => card.hidden).map(card => [card.type, card.createTool()]))
+  ...Object.fromEntries(cardDefinitions.filter(card => card.hidden).map(card => [card.type, (() => { const tool = card.createTool(); tool.component = card.component; tool.unsortedComponent = card.unsortedComponent; return tool; })()]))
 };
 
 export const isToolbarItemVisible = (visibleItems: unknown, type: string) => Array.isArray(visibleItems)
@@ -54,7 +57,7 @@ export const isToolbarItemVisible = (visibleItems: unknown, type: string) => Arr
 
 // Resolve toolbar aliases to a concrete registered item and its initial data.
 // Heading is a note with a heading block. Audio and Video are link variants.
-export const resolveDropSpec = (type: string): { type: string; dataOverrides: Record<string, any> } => type === 'heading'
+export const resolveDropSpec = (type: string): { type: string; dataOverrides: ItemData } => type === 'heading'
   ? {
     type: 'note',
     dataOverrides: {
@@ -63,7 +66,7 @@ export const resolveDropSpec = (type: string): { type: string; dataOverrides: Re
     }
   }
   : type === 'audio' || type === 'video'
-    ? { type: 'link', dataOverrides: { linkType: type, url: null as any, width: 338, widthGU: 34, height: 68, minHeight: 58 } }
+    ? { type: 'link', dataOverrides: { linkType: type, url: null, width: 338, widthGU: 34, height: 68, minHeight: 58 } }
     : ({ type, dataOverrides: {} });
 
 const unsortedToolbarDropTypes = new Set<string>(['note', 'link', 'todo', 'board', 'column', 'comment', 'table', 'document', 'heading', 'color', 'audio', 'video']);
@@ -76,6 +79,7 @@ export const sidebarToolbarItems: ToolbarDefinition[] = [
   ...cardToolbars,
   { type: 'more', label: '', icon: MoreHorizontal, draggable: false, accent: 'bg-n-600 text-white', action: 'more' },
   { type: 'divider' },
+  imageToolbar as ToolbarDefinition,
   fileCard.toolbar as ToolbarDefinition,
   drawCard.toolbar as ToolbarDefinition
 ];
@@ -97,7 +101,26 @@ export const isAvailableToolbarItem = (id: string) => {
 const mainByType = Object.fromEntries(sidebarToolbarItems.map((item) => [item.type, item]));
 const moreById = Object.fromEntries(moreToolbarItems.map((item) => [item.id || item.type, item]));
 
-const responsiveToolbarDefinitions = [
+type ToolbarHeightKind = 'short' | 'square' | 'more' | 'divider';
+
+interface ResponsiveToolbarDefinition {
+  id: string;
+  source: ToolbarDefinition | undefined;
+  height: ToolbarHeightKind;
+  priority: number;
+  behavior?: 'hide';
+  action?: boolean;
+}
+
+/** A toolbar tile with the values that decide where it goes. */
+export interface ResponsiveToolbarEntry extends ToolbarDefinition {
+  heightKind: ToolbarHeightKind;
+  collapsePriority: number;
+  collapseBehavior: string;
+  canonicalIndex: number;
+}
+
+const responsiveToolbarDefinitions: ResponsiveToolbarDefinition[] = [
   { id: 'note', source: mainByType.note, height: 'short', priority: 100 },
   { id: 'link', source: mainByType.link, height: 'short', priority: 100 },
   { id: 'todo', source: mainByType.todo, height: 'short', priority: 100 },
@@ -115,11 +138,21 @@ const responsiveToolbarDefinitions = [
   { id: 'heading', source: moreById.heading, height: 'short', priority: 10000 },
   { id: 'more', source: mainByType.more, height: 'more', priority: 0 },
   { id: 'divider', source: mainByType.divider, height: 'divider', priority: 0 },
+  { id: 'image', source: mainByType.image, height: 'square', priority: 2, behavior: 'hide', action: true },
   { id: 'upload', source: mainByType.upload, height: 'square', priority: 2, behavior: 'hide', action: true },
   { id: 'draw', source: mainByType.draw, height: 'square', priority: 2, behavior: 'hide', action: true }
 ];
 
-const toolbarSizeMetrics: Record<string, any> = {
+interface ToolbarSizeMetrics {
+  short: number;
+  square: number;
+  more: number;
+  divider: number;
+  padding: number;
+  trash: number;
+}
+
+const toolbarSizeMetrics: Record<string, ToolbarSizeMetrics> = {
   small: { short: 35, square: 43, more: 14, divider: 1, padding: 13, trash: 40 },
   medium: { short: 38, square: 48, more: 16, divider: 1, padding: 18, trash: 45 },
   large: { short: 38, square: 48, more: 16, divider: 1, padding: 18, trash: 50 }
@@ -127,13 +160,12 @@ const toolbarSizeMetrics: Record<string, any> = {
 
 /** Return the native-order main and More lists for the current toolbar height. */
 
-export function getResponsiveToolbarLayout(toolbarSize: string, visibleHeight: number, visibleItems: unknown): { mainItems: any[], moreItems: any[] } {
+export function getResponsiveToolbarLayout(toolbarSize: string, visibleHeight: number, visibleItems: unknown): { mainItems: ResponsiveToolbarEntry[], moreItems: ResponsiveToolbarEntry[] } {
   const metrics = toolbarSizeMetrics[toolbarSize] || toolbarSizeMetrics.large;
   const selected = new Set<string>(Array.isArray(visibleItems) ? visibleItems : defaultToolbarVisibleItems);
   
-  const entries: any[] = responsiveToolbarDefinitions.flatMap((definition, index) => {
-    
-    const item: any = definition.source;
+  const entries: ResponsiveToolbarEntry[] = responsiveToolbarDefinitions.flatMap((definition, index) => {
+    const item = definition.source;
     if (!item) return [];
     if (definition.action && !selected.has(definition.id)) return [];
     const preferred = selected.has(definition.id);
@@ -155,7 +187,8 @@ export function getResponsiveToolbarLayout(toolbarSize: string, visibleHeight: n
     const collapsedForMore = collapsed.filter(item => item.collapseBehavior === 'collapse');
     const hasMore = collapsedForMore.length > 0;
     const rendered = main.filter(item => item.id !== 'more');
-    if (hasMore) rendered.push(entries.find(item => item.id === 'more'));
+    const moreEntry = entries.find(item => item.id === 'more');
+    if (hasMore && moreEntry) rendered.push(moreEntry);
     return { rendered, collapsedForMore, hasMore };
   };
   const getHeight = () => getRendered().rendered.reduce((height, item) => (

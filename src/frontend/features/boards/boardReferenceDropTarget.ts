@@ -1,4 +1,5 @@
-const isBoardReference = (item: any) => item && ['board', 'shortcut'].includes(item.type);
+const isBoardReference = (item: any) => item && isBoardReferenceType(item.type);
+import { isBoardReferenceType } from '../../tools/cardCapabilities';
 
 export function getBoardReferenceDropTarget(items: any, target: any) {
   if (!(target instanceof Element)) return null;

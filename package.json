@@ -7,14 +7,15 @@
     "dev": "bun --hot src/backend/server.ts",
     "dev:frontend": "vite",
     "dev:backend": "bun --hot src/backend/server.ts",
-    "build": "vite build",
+    "build": "bun run typecheck && bun run check:cards && vite build",
     "start": "NODE_ENV=production bun src/backend/server.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "check:theme": "bun scripts/check-theme.ts",
     "check:routes": "bun scripts/check-routes.ts",
-    "check": "bun run typecheck && bun run check:theme && bun run check:routes && bun test && bun run build"
+    "check:cards": "bun scripts/check-cards.ts",
+    "check": "bun run typecheck && bun run check:theme && bun run check:routes && bun run check:cards && bun test && bun run build"
   },
   "dependencies": {
     "@tiptap/core": "3.31.4",

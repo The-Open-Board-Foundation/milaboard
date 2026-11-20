@@ -8,12 +8,12 @@ import { ICON_SIZE } from '../../lib/uiScale';
 import { NoteToolbarIcon } from '../toolbarIcons';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { FlatLayerActionRows, ItemMetadataFooter, LockActionRow } from '../../components/ContextMenuActionRows';
-import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemMenuProps } from '../cardConfiguration';
+import type { CardProps, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemMenuProps } from '../cardConfiguration';
 
 export const noteToolbar = { type: 'note', label: 'Note', icon: NoteToolbarIcon, draggable: true, editOnCreate: true } as const;
 export const noteMenu: CardMenuDefinition = { syncedCopy: true, conversionLabel: 'Convert to Document' };
 export const headingToolbar = { type: 'heading', label: 'Heading', icon: Heading1, iconClass: 'text-white', tileClass: 'bg-transparent border border-dashed border-n-500', available: true, draggable: true } as const;
-export const noteSidebar: CardSidebarDefinition = {
+export const noteSidebar: CardSidebarDefinition = { supportsBackground: true,
   selected: slots => <>{!slots.presentation.containerId && <NoteBackButton onClick={slots.onBack} />}{slots.color}{slots.shared}{!slots.presentation.containerId && <NoteMoreButton onClick={slots.onMore} />}</>,
   editing: slots => <>{slots.shared}{slots.color}{!slots.presentation.containerId && <NoteMoreButton preserveFocus onClick={slots.onMore} />}{slots.formatting}</>
 };
@@ -56,9 +56,6 @@ export class NoteTool extends BoardTool {
     ctx.setEditing?.(true);
   }
 
-  render(item: ToolItem, ctx: ToolContext) {
-    return <NoteCard item={item} ctx={ctx} />;
-  }
 }
 
-export const noteCard: CardDefinition = { type: 'note', sidebar: noteSidebar, createTool: () => new NoteTool(), menu: noteMenu, toolbar: noteToolbar, moreToolbars: [headingToolbar] };
+export const noteCard: CardDefinition = { type: 'note', component: NoteCard, sidebar: noteSidebar, createTool: () => new NoteTool(), menu: noteMenu, toolbar: noteToolbar, moreToolbars: [headingToolbar] };

@@ -1,26 +1,30 @@
 import { getTableCellFormat, MAX_TABLE_DECIMALS } from '../../../shared/domain/tableCellFormat';
 import { tableDateFromSerial } from '../../../shared/domain/tableDate';
+import type { TableCell, TableCellFormat } from './tableTypes';
+
+/** A plain value, or an object with a value, an error or an inferred type. */
+type TableValueResult = unknown;
 
 const MAX_FORMATTER_CACHE_SIZE = 96;
-const numberFormatters = new Map<any, any>();
-const dateFormatters = new Map<any, any>();
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 
-const cachedFormatter: any = (cache: any, key: any, create: any) => {
-  if (cache.has(key)) {
-    const formatter = cache.get(key);
+const cachedFormatter = <F extends Intl.NumberFormat | Intl.DateTimeFormat>(cache: Map<string, F>, key: string, create: (locale?: string) => F): F => {
+  const cached = cache.get(key);
+  if (cached) {
     cache.delete(key);
-    cache.set(key, formatter);
-    return formatter;
+    cache.set(key, cached);
+    return cached;
   }
-  let formatter;
+  let formatter: F;
   try { formatter = create(); }
   catch { formatter = create('en-US'); }
   cache.set(key, formatter);
-  if (cache.size > MAX_FORMATTER_CACHE_SIZE) cache.delete(cache.keys().next().value);
+  if (cache.size > MAX_FORMATTER_CACHE_SIZE) cache.delete(String(cache.keys().next().value));
   return formatter;
 };
 
-const numberFormatter = (locale: any, type: any, format: Record<string, any> = {}) => {
+const numberFormatter = (locale: string, type: string, format: TableCellFormat = {}) => {
   const resolved = getTableCellFormat(type, format);
   const currency = resolved.currency;
   const decimals = Number.isInteger(resolved.decimals) && resolved.decimals >= 0 && resolved.decimals <= MAX_TABLE_DECIMALS
@@ -40,10 +44,10 @@ const numberFormatter = (locale: any, type: any, format: Record<string, any> = {
       ? { style: 'percent', ...fractionDigits, useGrouping: resolved.useGrouping }
       : { ...fractionDigits, useGrouping: resolved.useGrouping };
   const key = JSON.stringify([locale, options]);
-  return cachedFormatter(numberFormatters, key, (currentLocale: any) => new Intl.NumberFormat(currentLocale || locale, options));
+  return cachedFormatter(numberFormatters, key, (currentLocale?: string) => new Intl.NumberFormat(currentLocale || locale, options));
 };
 
-const dateFormatter = (locale: any, format: any) => {
+const dateFormatter = (locale: string, format: string) => {
   
   const dateOptions: Record<string, Intl.DateTimeFormatOptions> = {
     wordsLong: { dateStyle: 'long' },
@@ -62,10 +66,10 @@ const dateFormatter = (locale: any, format: any) => {
   };
   const options = { ...(dateOptions[format] || {}), ...(timeOptions[format] || {}), calendar: 'gregory', timeZone: 'UTC' };
   const key = JSON.stringify([locale, options]);
-  return cachedFormatter(dateFormatters, key, (currentLocale: any) => new Intl.DateTimeFormat(currentLocale || locale, options));
+  return cachedFormatter(dateFormatters, key, (currentLocale?: string) => new Intl.DateTimeFormat(currentLocale || locale, options));
 };
 
-const formatDateTimeValue = (date: any, dateFormat: any, timeFormat: any, locale: any) => {
+const formatDateTimeValue = (date: Date, dateFormat: string, timeFormat: string, locale: string) => {
   const dateText = dateFormat === 'none' ? '' : dateFormat === 'numericDashed'
     ? dateFormatter(locale, 'numericLong').format(date).replaceAll('/', '-')
     : dateFormatter(locale, dateFormat).format(date);
@@ -76,16 +80,18 @@ const formatDateTimeValue = (date: any, dateFormat: any, timeFormat: any, locale
 };
 
 /** Format a cell value without importing the formula parser or evaluator. */
-export const formatTableCellValue = (cell: any, result: any, locale = 'en-US') => {
-  if (result?.error) return result.error;
-  const value = result && Object.hasOwn(result, 'value') ? result.value : result;
+export const formatTableCellValue = (cell: TableCell | null | undefined, result: TableValueResult, locale = 'en-US') => {
+  // The formula engine returns a plain value or an object, so the shape is checked here.
+  const record = typeof result === 'object' && result !== null ? result as { value?: unknown; error?: string; inferredType?: string } : null;
+  if (record?.error) return record.error;
+  const value = record && Object.hasOwn(record, 'value') ? record.value : result;
   if (value === null || value === undefined) return '';
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   if (typeof value === 'string') return value;
   if (typeof value !== 'number' || !Number.isFinite(value)) return '#VALUE!';
 
   const storedType = cell?.type || 'auto';
-  const type = storedType === 'auto' && result?.inferredType === 'datetime'
+  const type = storedType === 'auto' && record?.inferredType === 'datetime'
     ? 'datetime'
     : storedType;
   if (type === 'currency' || type === 'percentage' || type === 'number') {

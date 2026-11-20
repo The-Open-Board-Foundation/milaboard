@@ -561,6 +561,7 @@
   --mila-tool-pink: #e55772;
   --mila-tool-red: #ef5350;
   --mila-tool-yellow: #f3d46b;
+  --mila-promo: #f45222;
 }
 
 :root[data-interface-size] {
@@ -2042,4 +2043,39 @@ body {
 [data-link-selected='true'] {
   outline: 2px solid var(--mila-selection-ring);
   outline-offset: 0;
+}
+
+.mila-canvas-scrollbar {
+  position: absolute;
+  background: var(--mila-scrollbar-track);
+  opacity: 0.85;
+}
+
+.mila-canvas-scrollbar-x {
+  left: 0;
+  right: calc(12px * var(--mila-ui-scale));
+  bottom: 0;
+  height: calc(12px * var(--mila-ui-scale));
+}
+
+.mila-canvas-scrollbar-y {
+  top: 0;
+  bottom: calc(12px * var(--mila-ui-scale));
+  right: 0;
+  width: calc(12px * var(--mila-ui-scale));
+}
+
+.mila-canvas-scrollbar-thumb {
+  margin: calc(2px * var(--mila-ui-scale));
+  border-radius: calc(4px * var(--mila-ui-scale));
+  background: var(--mila-scrollbar-thumb);
+  touch-action: none;
+}
+
+.mila-canvas-scrollbar-x .mila-canvas-scrollbar-thumb {
+  height: calc(8px * var(--mila-ui-scale));
+}
+
+.mila-canvas-scrollbar-y .mila-canvas-scrollbar-thumb {
+  width: calc(8px * var(--mila-ui-scale));
 }

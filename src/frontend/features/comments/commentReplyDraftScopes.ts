@@ -1,55 +1,68 @@
 import { validCommentReplyDraftScope } from '../notes/editorDraftRecovery';
 import { supportsAttachedComments } from '../../../shared/domain/itemTypes';
+import type { DraftRecoveryApi } from './commentTypes';
 
 type CommentReplyDraftScopeInput = {boardScope:string,rootItemId:string,hostItemId:string,threadId:string,taskId?:string|null,container?:string|null};
-type CommentReplyDraftScope = {boardScope:string,rootItemId:string,hostItemId:string,threadId:string,taskId:string|null,container:string|null,scopeKind:'attached'|'standalone'};
+export type CommentReplyDraftScope = {boardScope:string,rootItemId:string,hostItemId:string,threadId:string,taskId:string|null,container:string|null,scopeKind:'attached'|'standalone'};
 
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+type UnknownRecord = Record<string, unknown>;
+
+const isObject = (value: unknown): value is UnknownRecord => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Options for scope enumeration. */
+interface EnumerateOptions {
+  boardScope?: string;
+  rootItemId?: string;
+  container?: string | null;
+  maxScopes?: number;
+}
 
 /** Treat missing live editor state as active so scope changes fail closed. */
 
-export const hasActiveCommentEditor = (state: any) => !isObject(state) || state.activeCommentEditor !== false;
+export const hasActiveCommentEditor = (state: unknown) => !isObject(state) || state.activeCommentEditor !== false;
 
 
 export function createAttachedCommentReplyDraftScope({ boardScope, rootItemId, hostItemId, threadId, taskId = null, container = null }: Partial<CommentReplyDraftScopeInput>|undefined = {}): CommentReplyDraftScope|null {
-  
-  const scope: CommentReplyDraftScope = { scopeKind: 'attached', boardScope, rootItemId, hostItemId, threadId, taskId, container } as CommentReplyDraftScope;
+  if (typeof boardScope !== 'string' || typeof rootItemId !== 'string'
+      || typeof hostItemId !== 'string' || typeof threadId !== 'string') return null;
+  const scope: CommentReplyDraftScope = { scopeKind: 'attached', boardScope, rootItemId, hostItemId, threadId, taskId, container };
   return validCommentReplyDraftScope(scope) ? scope : null;
 }
 
-export function createStandaloneCommentReplyDraftScope(boardScope: string, threadId: string, { rootItemId = threadId, hostItemId = threadId, container = null }: any = {}): CommentReplyDraftScope|null {
-  
+export function createStandaloneCommentReplyDraftScope(boardScope: string | undefined, threadId: string, { rootItemId = threadId, hostItemId = threadId, container = null }: { rootItemId?: string; hostItemId?: string; container?: string | null } = {}): CommentReplyDraftScope|null {
+  if (typeof boardScope !== 'string') return null;
   const scope: CommentReplyDraftScope = { scopeKind: 'standalone', boardScope, rootItemId, hostItemId,
     threadId, taskId: null, container };
   return validCommentReplyDraftScope(scope) ? scope : null;
 }
 
 
-export function getAttachedCommentReplyDraftScope({ boardScope, target }: {boardScope?:string,target?:any}|undefined = {}): CommentReplyDraftScope|null {
-  if (!isObject(target) || !target.rootItemId || !target.hostItemId || !target.threadId
+export function getAttachedCommentReplyDraftScope({ boardScope, target }: {boardScope?:string,target?:unknown}|undefined = {}): CommentReplyDraftScope|null {
+  if (!isObject(target) || typeof target.rootItemId !== 'string' || !target.rootItemId || typeof target.hostItemId !== 'string' || !target.hostItemId
+      || typeof target.threadId !== 'string' || !target.threadId
       || (target.cardId != null
         ? target.cardId !== target.hostItemId || target.rootItemId === target.hostItemId
         : target.rootItemId !== target.hostItemId)) return null;
   return createAttachedCommentReplyDraftScope({ boardScope, rootItemId: target.rootItemId,
-    hostItemId: target.hostItemId, threadId: target.threadId, taskId: target.taskId ?? null,
+    hostItemId: target.hostItemId, threadId: target.threadId, taskId: typeof target.taskId === 'string' ? target.taskId : null,
     container: target.cardId != null ? target.rootItemId : null });
 }
 
-export const commentReplyDraftScopeKey = (scope: any) => JSON.stringify(scope.scopeKind === 'standalone'
+export const commentReplyDraftScopeKey = (scope: Partial<CommentReplyDraftScope>) => JSON.stringify(scope.scopeKind === 'standalone'
   ? ['standalone', scope.boardScope, scope.rootItemId, scope.hostItemId, scope.threadId, scope.taskId, scope.container]
   : [scope.boardScope, scope.rootItemId, scope.hostItemId, scope.threadId, scope.taskId, scope.container]);
 
 /** Check whether moving comment scopes can change their reply-draft identity. */
 
-export function checkCommentDraftScopeChange(state: any, sourceScopes: CommentReplyDraftScope[]|null|undefined, destinationScopes: CommentReplyDraftScope[]|null|undefined, recovery: any): {safe:boolean,reason:null|'invalid-scope'|'active-editor'|'draft-unavailable'|'unresolved-draft'} {
+export function checkCommentDraftScopeChange(state: unknown, sourceScopes: CommentReplyDraftScope[]|null|undefined, destinationScopes: CommentReplyDraftScope[]|null|undefined, recovery: DraftRecoveryApi | null | undefined): {safe:boolean,reason:null|'invalid-scope'|'active-editor'|'draft-unavailable'|'unresolved-draft'} {
   if (!Array.isArray(sourceScopes) || !Array.isArray(destinationScopes)
       || [...sourceScopes, ...destinationScopes].some(scope => !validCommentReplyDraftScope(scope))) {
     return { safe: false, reason: 'invalid-scope' };
   }
   if (sourceScopes.length === 0 && destinationScopes.length === 0) return { safe: true, reason: null };
 
-  const sourceKeys = [...new Set<any>(sourceScopes.map(commentReplyDraftScopeKey))].sort();
-  const destinationKeys = [...new Set<any>(destinationScopes.map(commentReplyDraftScopeKey))].sort();
+  const sourceKeys = [...new Set<string>(sourceScopes.map(commentReplyDraftScopeKey))].sort();
+  const destinationKeys = [...new Set<string>(destinationScopes.map(commentReplyDraftScopeKey))].sort();
   const changesScope = sourceKeys.length !== destinationKeys.length
     || sourceKeys.some((key, index) => key !== destinationKeys[index]);
   if (!changesScope) return { safe: true, reason: null };
@@ -57,8 +70,9 @@ export function checkCommentDraftScopeChange(state: any, sourceScopes: CommentRe
   if (!recovery?.actor || typeof recovery.hasUnresolvedCommentReplyDraft !== 'function') {
     return { safe: false, reason: 'draft-unavailable' };
   }
+  const hasUnresolvedDraft = recovery.hasUnresolvedCommentReplyDraft;
   try {
-    if ([...sourceScopes, ...destinationScopes].some(scope => recovery.hasUnresolvedCommentReplyDraft(scope))) {
+    if ([...sourceScopes, ...destinationScopes].some(scope => hasUnresolvedDraft.call(recovery, scope))) {
       return { safe: false, reason: 'unresolved-draft' };
     }
   } catch {
@@ -68,17 +82,17 @@ export function checkCommentDraftScopeChange(state: any, sourceScopes: CommentRe
 }
 
 /** Enumerate reply-draft scopes for one moved item and its known children. */
-export function enumerateCommentReplyDraftScopesForItem(item: any, { boardScope, rootItemId = item?.id, container = null, maxScopes = Number.POSITIVE_INFINITY }: any = {}): CommentReplyDraftScope[]|null {
+export function enumerateCommentReplyDraftScopesForItem(item: unknown, { boardScope, rootItemId = isObject(item) ? String(item.id) : undefined, container = null, maxScopes = Number.POSITIVE_INFINITY }: EnumerateOptions = {}): CommentReplyDraftScope[]|null {
   if (!(maxScopes === Number.POSITIVE_INFINITY || Number.isSafeInteger(maxScopes) && maxScopes >= 0)) return null;
   if (!isObject(item) || typeof item.id !== 'string' || !item.id.trim() || typeof item.type !== 'string'
       || !isObject(item.data) || !rootItemId || container !== null && container !== rootItemId) return null;
-  const scopes: any[] = [];
-  const appendScope = (scope: any) => {
+  const scopes: CommentReplyDraftScope[] = [];
+  const appendScope = (scope: CommentReplyDraftScope) => {
     if (scopes.length >= maxScopes) return false;
     scopes.push(scope);
     return true;
   };
-  const visit = (current: any, currentRootId: any, currentContainer: any, seen: any) => {
+  const visit = (current: unknown, currentRootId: string, currentContainer: string | null, seen: WeakSet<object>): boolean => {
     if (!isObject(current) || typeof current.id !== 'string' || !current.id.trim()
         || typeof current.type !== 'string' || !isObject(current.data) || seen.has(current)) return false;
     seen.add(current);
@@ -112,17 +126,17 @@ export function enumerateCommentReplyDraftScopesForItem(item: any, { boardScope,
   };
 
   if (!visit(item, rootItemId, container, new WeakSet())) return null;
-  const unique = new Map<any, any>();
+  const unique = new Map<string, CommentReplyDraftScope>();
   for (const scope of scopes) unique.set(commentReplyDraftScopeKey(scope), scope);
   return [...unique.values()];
 }
 
 /** Enumerate reply-draft scopes across a board payload. */
-export function enumerateCommentReplyDraftScopes(items: any[], { boardScope, maxScopes = Number.POSITIVE_INFINITY }: any = {}): CommentReplyDraftScope[]|null {
+export function enumerateCommentReplyDraftScopes(items: unknown[], { boardScope, maxScopes = Number.POSITIVE_INFINITY }: EnumerateOptions = {}): CommentReplyDraftScope[]|null {
   if (!(maxScopes === Number.POSITIVE_INFINITY || Number.isSafeInteger(maxScopes) && maxScopes >= 0)) return null;
   if (!Array.isArray(items)) return null;
-  const scopes: any[] = [];
-  const ids = new Set<any>();
+  const scopes: CommentReplyDraftScope[] = [];
+  const ids = new Set<string>();
   for (const item of items) {
     if (!isObject(item) || typeof item.id !== 'string' || ids.has(item.id)) return null;
     ids.add(item.id);
@@ -130,7 +144,7 @@ export function enumerateCommentReplyDraftScopes(items: any[], { boardScope, max
     if (!found) return null;
     scopes.push(...found);
   }
-  const unique = new Map<any, any>();
+  const unique = new Map<string, CommentReplyDraftScope>();
   for (const scope of scopes) unique.set(commentReplyDraftScopeKey(scope), scope);
   return [...unique.values()];
 }

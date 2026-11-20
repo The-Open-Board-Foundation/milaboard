@@ -1,10 +1,9 @@
 import type { PointerEvent } from 'react';
+import type { DrawPoint, DrawStroke } from '../cardConfiguration';
 import { Brush, Pen, Pencil } from 'lucide-react';
 
-interface DrawPoint { x: number; y: number; [key: string]: any }
-interface DrawStroke { size?: number; points: DrawPoint[]; [key: string]: any }
 
-import { getDrawingColor } from '../../lib/colors';
+import { getAdaptiveColor, getDrawingColor } from '../../lib/colors';
 import { getDefaultItemDimensions, getItemDimensions, getSafeItemDimension } from '../../../shared/domain/itemGeometry';
 import { getAnnotationInnerScale } from '../../lib/annotationGeometry';
 import DrawingStroke from '../../components/DrawingStroke';
@@ -14,7 +13,7 @@ import { createDrawingTargetSnapshot } from './drawingTargetSnapshot';
 import { BoardTool } from '../BoardTool';
 import { LinkButton, ResizeGrabber } from '../shared';
 import { ICON_SIZE } from '../../lib/uiScale';
-import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
+import type { CardProps, CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
 
 export const drawToolbar = { type: 'draw', label: 'Draw', icon: Pencil, draggable: false, action: 'draw', settingsGroup: 'actions' } as const;
 export const sketchToolbar = { id: 'sketch', type: 'draw', label: 'Sketch', icon: Brush, iconClass: 'text-n-200', action: 'draw', available: true } as const;
@@ -46,18 +45,20 @@ export class DrawTool extends BoardTool {
       ...(annotationScale !== null ? { size: (s.size || 4) * annotationScale } : {}),
       points: s.points.map((p: DrawPoint) => ({
         ...p,
-        x: item.x + p.x * (annotationScale ?? (dimensions.width / originalWidth)),
-        y: item.y + p.y * (annotationScale ?? (dimensions.height / originalHeight))
+        x: (item.x ?? 0) + p.x * (annotationScale ?? (dimensions.width / originalWidth)),
+        y: (item.y ?? 0) + p.y * (annotationScale ?? (dimensions.height / originalHeight))
       }))
     }));
-    ctx.setDrawingMode({ tool: 'pen', itemId: item.id, strokes: worldStrokes,
+    ctx.setDrawingMode?.({ tool: 'pen', itemId: item.id, strokes: worldStrokes,
       targetSnapshot: createDrawingTargetSnapshot(item, {
         origin: { x: item.x, y: item.y },
         size: dimensions
       }) });
   }
 
-  render(item: ToolItem, ctx: ToolContext) {
+}
+
+export function DrawCard({ item, ctx }: CardProps) {
     const { isSelected, onResizeStart, drawingMode, onLinkStart, theme, isColumnCard, readOnly } = ctx;
     const dimensions = getItemDimensions(item);
     const originalWidth = getSafeItemDimension(item.data.originalWidth, dimensions.width);
@@ -80,9 +81,9 @@ export class DrawTool extends BoardTool {
         style={{ width: dimensions.width, height: dimensions.height }}
       >
         <svg className="w-full h-full overflow-visible pointer-events-none" viewBox={`0 0 ${originalWidth} ${originalHeight}`} preserveAspectRatio="none">
-          {item.data.strokes.map((s: DrawStroke) => (
+          {item.data.strokes.map((s: DrawStroke, index: number) => (
             <DrawingStroke
-              key={s.id}
+              key={s.id ?? index}
               stroke={s}
               color={getDrawingColor(s.color, theme)}
               scaleCompensation={scalesStrokes ? 1 : 1 / Math.max(scaleX, scaleY)}
@@ -102,6 +103,18 @@ export class DrawTool extends BoardTool {
       </div>
     );
   }
+
+
+function UnsortedDrawCard({ item, ctx }: CardProps) {
+  const data = item.data || {};
+  const width = data.originalWidth || data.width || 100;
+  const height = data.originalHeight || data.height || 100;
+  return <div className="relative p-2 select-none">
+    <svg className="w-full max-h-32 pointer-events-none" viewBox={`0 0 ${width} ${height}`} style={{ aspectRatio: `${width} / ${height}` }} preserveAspectRatio="xMidYMid meet">
+      {(data.strokes || []).map((stroke: DrawStroke, index: number) => <DrawingStroke key={stroke.id ?? index} stroke={stroke} color={getAdaptiveColor(stroke.color, ctx.theme)} />)}
+    </svg>
+    <AttachedComments item={item} ctx={ctx} />
+  </div>;
 }
 
-export const drawCard: CardDefinition = { type: 'draw', sidebar: drawSidebar, createTool: () => new DrawTool(), toolbar: drawToolbar, moreToolbars: [sketchToolbar] };
+export const drawCard: CardDefinition = { type: 'draw', component: DrawCard, unsortedComponent: UnsortedDrawCard, sidebar: drawSidebar, createTool: () => new DrawTool(), toolbar: drawToolbar, moreToolbars: [sketchToolbar] };

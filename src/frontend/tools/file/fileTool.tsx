@@ -1,4 +1,5 @@
-import { Captions, FileText, FileUp } from 'lucide-react';
+import { cardCapabilities } from '../cardCapabilities';
+import { Captions, FileText, FileUp, ImagePlus } from 'lucide-react';
 import { getDefaultItemDimensions } from '../../../shared/domain/itemGeometry';
 import { FileCard } from '../../features/files/FileCard';
 import { BoardTool } from '../BoardTool';
@@ -6,10 +7,11 @@ import { ICON_SIZE } from '../../lib/uiScale';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, LockActionRow, RenameActionRow } from '../../components/ContextMenuActionRows';
 import SidebarActionControl from '../../components/SidebarActionControl';
-import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, SidebarControlProps, ItemMenuProps } from '../cardConfiguration';
+import type { CardProps, CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, SidebarControlProps, ItemMenuProps } from '../cardConfiguration';
 
+export const imageToolbar = { type: 'image', label: 'Add image', icon: ImagePlus, draggable: false, action: 'image', available: true, settingsGroup: 'actions' } as const;
 export const fileToolbar = { type: 'upload', label: 'Upload', icon: FileUp, draggable: false, action: 'upload', available: true, settingsGroup: 'actions' } as const;
-export const fileSidebar: CardSidebarDefinition = {
+export const fileSidebar: CardSidebarDefinition = { colorControl: 'none',
   selected: slots => <><FileCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.shared}</>,
   editing: slots => <>{slots.shared}<FileCaptionControl presentation={slots.presentation} disabled={slots.disabled} />{slots.formatting}</>
 };
@@ -25,12 +27,6 @@ export class FileTool extends BoardTool {
 
   onDoubleClick() {}
 
-  render(item: ToolItem, ctx: ToolContext) {
-    const attachment = ctx.attachments instanceof Map
-      ? ctx.attachments.get(item.data?.attachmentId)
-      : ctx.attachments?.[item.data?.attachmentId];
-    return <FileCard key={`${item.id}:${item.data?.attachmentId || ''}:${attachment?.createdAt || 'missing'}:${ctx.attachmentBasePath || ''}`} item={item} ctx={ctx} attachment={attachment} />;
-  }
 }
 
 const isImageFile = (item?: ToolItem) => Number.isFinite(item?.data?.imageAspectRatio) && item?.data?.imageAspectRatio > 0;
@@ -58,7 +54,7 @@ export function FileContextMenu({
   onMoveToBoard,
   onSendToFront,
   onSendToBack
-}: any) {
+}: ItemMenuProps & { readOnly?: boolean; nested?: boolean }) {
   const hasAttachment = typeof item?.data?.attachmentId === 'string' && Boolean(item.data.attachmentId);
   if (readOnly) {
     return <div className="w-full">
@@ -84,4 +80,12 @@ export function FileContextMenu({
   );
 }
 
-export const fileCard: CardDefinition = { type: 'file', sidebar: fileSidebar, createTool: () => new FileTool(), toolbar: fileToolbar };
+// Looks up the attachment. A change to it remounts the card.
+export function FileCardView({ item, ctx }: CardProps) {
+  const attachment = ctx.attachments instanceof Map
+    ? ctx.attachments.get(item.data?.attachmentId)
+    : ctx.attachments?.[item.data?.attachmentId];
+  return <FileCard key={`${item.id}:${item.data?.attachmentId || ''}:${attachment?.createdAt || 'missing'}:${ctx.attachmentBasePath || ''}`} item={item} ctx={ctx} attachment={attachment} />;
+}
+
+export const fileCard: CardDefinition = { type: 'file', capabilities: cardCapabilities.file, component: FileCardView, sidebar: fileSidebar, createTool: () => new FileTool(), toolbar: fileToolbar };

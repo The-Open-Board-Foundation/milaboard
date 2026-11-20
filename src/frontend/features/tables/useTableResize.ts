@@ -1,26 +1,28 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import type { ItemData, ResizeContext, UpdateItemData } from '../../tools/cardConfiguration';
+import { asTableData, errorMessage, type TableColumn, type TableData, type TableRow } from './tableTypes';
 import { getTableResizeCounts, resizeTableGrid, getTableResizedColumnWidth } from '../../../shared/domain/tableResize';
 import { getTableDimensions, TABLE_DEFAULT_ROW_HEIGHT, TABLE_NEW_COLUMN_WIDTH, TABLE_NEW_ROW_HEIGHT } from '../../../shared/domain/tableContent';
 import { resizeTableColumn } from '../../../shared/domain/tableStructure';
 
-const axisSignature = (data: any) => JSON.stringify({
-  rows: data.rows.map((row: any) => [row.id, row.height ?? null]),
-  columns: data.columns.map((column: any) => [column.id, column.width])
+const axisSignature = (data: TableData) => JSON.stringify({
+  rows: data.rows.map((row: TableRow) => [row.id, row.height ?? null]),
+  columns: data.columns.map((column: TableColumn) => [column.id, column.width])
 });
 
-const getPreviewAxes: any = (data: any, rowCount: any, columnCount: any) => ({
+const getPreviewAxes = (data: TableData, rowCount: number, columnCount: number): ResizePreview => ({
   rows: Array.from({ length: rowCount }, (_, index) => data.rows[index] || { id: `preview-row-${index}`, height: TABLE_NEW_ROW_HEIGHT }),
   columns: Array.from({ length: columnCount }, (_, index) => data.columns[index] || { id: `preview-column-${index}`, width: TABLE_NEW_COLUMN_WIDTH })
 });
 
-const snapshotRowHeights = (data: any, readRowHeights: any) => {
+const snapshotRowHeights = (data: TableData, readRowHeights: ResizeOptions['readRowHeights']) => {
   const measuredRows = readRowHeights?.() || {};
-  const renderedRowHeights = Object.create(null);
+  const renderedRowHeights: Record<string, number> = Object.create(null);
   let totalHeight = 0;
   for (const row of data.rows) {
-    const minimum = Number.isFinite(row.height) && row.height > 0 ? row.height : TABLE_DEFAULT_ROW_HEIGHT;
+    const minimum = row.height !== undefined && Number.isFinite(row.height) && row.height > 0 ? row.height : TABLE_DEFAULT_ROW_HEIGHT;
     const measured = measuredRows instanceof Map ? measuredRows.get(row.id) : measuredRows[row.id];
-    const height = Number.isFinite(measured) && measured >= minimum ? measured : minimum;
+    const height = measured !== undefined && Number.isFinite(measured) && measured >= minimum ? measured : minimum;
     renderedRowHeights[row.id] = height;
     totalHeight += height;
   }
@@ -28,25 +30,72 @@ const snapshotRowHeights = (data: any, readRowHeights: any) => {
 };
 
 /** Provides transient resize previews and commits one guarded operation on release. */
+interface ResizePreview {
+  rows: TableRow[];
+  columns: TableColumn[];
+}
+
+interface ResizeOptions {
+  data: TableData;
+  itemId: string;
+  itemPresentationKey?: string;
+  updateItemData: UpdateItemData;
+  readOnly?: boolean;
+  enabled?: boolean;
+  availableWidth?: number;
+  isColumnCard?: boolean;
+  resizeContext?: ResizeContext;
+  beginContentInteraction?: (...args: unknown[]) => unknown;
+  endContentInteraction?: (token: unknown) => unknown;
+  finishActiveEditor: () => Promise<boolean>;
+  onError: (message: string) => void;
+  readRowHeights?: () => Map<string, number> | Record<string, number>;
+}
+
+/** One pointer drag that resizes a column or the whole grid. */
+interface ResizeSession {
+  kind: 'column' | 'grid';
+  columnId?: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastY: number;
+  moved: boolean;
+  released: boolean;
+  active: boolean;
+  interactionToken: unknown;
+  data: TableData;
+  signature: string;
+  itemId: string;
+  itemPresentationKey?: string;
+  endContentInteraction?: ResizeOptions['endContentInteraction'];
+  resizeContext?: ResizeContext;
+  availableWidth?: number;
+  isColumnCard?: boolean;
+  totalRenderedHeight: number;
+  renderedRowHeights: Record<string, number>;
+}
+
 export function useTableResize({
   data, itemId, itemPresentationKey, updateItemData, readOnly, enabled, availableWidth, isColumnCard,
   resizeContext, beginContentInteraction, endContentInteraction, finishActiveEditor, onError, readRowHeights
-}: any) {
-  const [preview, setPreview] = useState<any>(null);
-  const latestRef = useRef<any>(null);
-  const sessionRef = useRef(null);
-  const cleanupRef = useRef<any>(null);
+}: ResizeOptions) {
+  const [preview, setPreview] = useState<ResizePreview | null>(null);
+  const latestRef = useRef<ResizeOptions | null>(null);
+  const sessionRef = useRef<ResizeSession | null>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
   const mountedRef = useRef(false);
 
   useLayoutEffect(() => {
     latestRef.current = {
       data, itemId, itemPresentationKey, updateItemData, readOnly, enabled, availableWidth, isColumnCard,
-      resizeContext, beginContentInteraction, endContentInteraction, onError, readRowHeights
+      resizeContext, beginContentInteraction, endContentInteraction, finishActiveEditor, onError, readRowHeights
     };
   }, [availableWidth, beginContentInteraction, data, enabled, endContentInteraction, isColumnCard, itemId, itemPresentationKey, onError, readOnly, readRowHeights, resizeContext, updateItemData]);
 
   const cancel = useCallback(() => {
-    const session: any = sessionRef.current;
+    const session = sessionRef.current;
     sessionRef.current = null;
     cleanupRef.current?.();
     cleanupRef.current = null;
@@ -58,7 +107,7 @@ export function useTableResize({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      const session: any = sessionRef.current;
+      const session = sessionRef.current;
       sessionRef.current = null;
       cleanupRef.current?.();
       cleanupRef.current = null;
@@ -66,17 +115,17 @@ export function useTableResize({
     };
   }, []);
 
-  const getScreenScales = useCallback((session: any) => {
+  const getScreenScales = useCallback((session: ResizeSession) => {
     const viewportScale = session.resizeContext?.viewportScale;
     const totalWidth = getTableDimensions(session.data).width;
-    const fitScale = session.isColumnCard && Number.isFinite(session.availableWidth) && totalWidth > session.availableWidth
+    const fitScale = session.isColumnCard && session.availableWidth !== undefined && Number.isFinite(session.availableWidth) && totalWidth > session.availableWidth
       ? Math.max(1, session.availableWidth) / totalWidth
       : 1;
-    const vertical = Number.isFinite(viewportScale) && viewportScale > 0 ? viewportScale : 1;
+    const vertical = viewportScale !== undefined && Number.isFinite(viewportScale) && viewportScale > 0 ? viewportScale : 1;
     return { horizontal: vertical * fitScale, vertical };
   }, []);
 
-  const updatePreview = useCallback((session: any, clientX: any, clientY: any) => {
+  const updatePreview = useCallback((session: ResizeSession, clientX: number, clientY: number) => {
     const screenScales = getScreenScales(session);
     const deltaX = (clientX - session.startX) / screenScales.horizontal;
     const deltaY = (clientY - session.startY) / screenScales.vertical;
@@ -85,12 +134,12 @@ export function useTableResize({
     const snappedY = session.resizeContext?.snapEnabled && typeof snapDelta === 'function' ? snapDelta(deltaY) : deltaY;
 
     if (session.kind === 'column') {
-      const columnIndex = session.data.columns.findIndex((column: any) => column.id === session.columnId);
+      const columnIndex = session.data.columns.findIndex((column: TableColumn) => column.id === session.columnId);
       if (columnIndex < 0) return;
       const column = session.data.columns[columnIndex];
       const gridSize = session.resizeContext?.snapEnabled ? session.resizeContext?.gridSize || 1 : 0;
       const width = getTableResizedColumnWidth(column.width, snappedX, gridSize);
-      const columns = session.data.columns.map((entry: any, index: any) => index === columnIndex ? { ...entry, width } : entry);
+      const columns = session.data.columns.map((entry: TableColumn, index: number) => index === columnIndex ? { ...entry, width } : entry);
       setPreview({ rows: session.data.rows, columns });
       return;
     }
@@ -102,9 +151,9 @@ export function useTableResize({
     setPreview(getPreviewAxes(session.data, counts.rowCount, counts.columnCount));
   }, [getScreenScales]);
 
-  const resizeColumnByKeyboard = useCallback(async (columnId: any, delta: any) => {
+  const resizeColumnByKeyboard = useCallback(async (columnId: string, delta: number) => {
     cancel();
-    const initial: any = latestRef.current;
+    const initial = latestRef.current;
     if (!mountedRef.current || !initial || initial.readOnly || !initial.enabled) return false;
     const snapshot = {
       data: initial.data,
@@ -115,18 +164,18 @@ export function useTableResize({
     };
     try {
       if ((await finishActiveEditor?.()) === false) return false;
-      const current: any = latestRef.current;
+      const current = latestRef.current;
       if (!mountedRef.current || !current || current.readOnly || !current.enabled || current.itemId !== snapshot.itemId
           || current.itemPresentationKey !== snapshot.itemPresentationKey || axisSignature(current.data) !== snapshot.signature) return false;
       const token = current.beginContentInteraction?.() ?? null;
       try {
-        await current.updateItemData(snapshot.itemId, (latestData: any) => {
-          const latest: any = latestRef.current;
+        await current.updateItemData(snapshot.itemId, (latestData: ItemData) => {
+          const latest = latestRef.current;
           if (!mountedRef.current || !latest || latest.readOnly || !latest.enabled || latest.itemId !== snapshot.itemId
-              || latest.itemPresentationKey !== snapshot.itemPresentationKey || axisSignature(latestData) !== snapshot.signature) return latestData;
+              || latest.itemPresentationKey !== snapshot.itemPresentationKey || axisSignature(asTableData(latestData)) !== snapshot.signature) return latestData;
           const snapDelta = snapshot.resizeContext?.snapEnabled ? snapshot.resizeContext?.snapDelta : null;
           const requestedDelta = typeof snapDelta === 'function' ? snapDelta(delta) : delta;
-          const column = snapshot.data.columns.find((entry: any) => entry.id === columnId);
+          const column = snapshot.data.columns.find((entry: TableColumn) => entry.id === columnId);
           if (!column) return latestData;
           const gridSize = snapshot.resizeContext?.snapEnabled ? snapshot.resizeContext?.gridSize || 1 : 0;
           const width = getTableResizedColumnWidth(column.width, requestedDelta, gridSize);
@@ -136,18 +185,18 @@ export function useTableResize({
       } finally {
         current.endContentInteraction?.(token);
       }
-    } catch (error: any) {
-      const current: any = latestRef.current;
+    } catch (error) {
+      const current = latestRef.current;
       if (mountedRef.current && current?.itemId === snapshot.itemId && current?.itemPresentationKey === snapshot.itemPresentationKey) {
-        current.onError?.(error?.message || 'The table size could not be saved.');
+        current.onError?.(errorMessage(error, 'The table size could not be saved.') || 'The table size could not be saved.');
       }
       return false;
     }
   }, [cancel, finishActiveEditor]);
 
-  const resizeGridAxisBy = useCallback(async (axis: any, direction: any) => {
+  const resizeGridAxisBy = useCallback(async (axis: 'row' | 'column', direction: number) => {
     cancel();
-    const initial: any = latestRef.current;
+    const initial = latestRef.current;
     if (!mountedRef.current || !initial || initial.readOnly || !initial.enabled || !['row', 'column'].includes(axis)
         || ![-1, 1].includes(direction)) return false;
     const snapshot = {
@@ -158,15 +207,15 @@ export function useTableResize({
     };
     try {
       if ((await finishActiveEditor?.()) === false) return false;
-      const current: any = latestRef.current;
+      const current = latestRef.current;
       if (!mountedRef.current || !current || current.readOnly || !current.enabled || current.itemId !== snapshot.itemId
           || current.itemPresentationKey !== snapshot.itemPresentationKey || axisSignature(current.data) !== snapshot.signature) return false;
       const token = current.beginContentInteraction?.() ?? null;
       try {
-        await current.updateItemData(snapshot.itemId, (latestData: any) => {
-          const latest: any = latestRef.current;
+        await current.updateItemData(snapshot.itemId, (latestData: ItemData) => {
+          const latest = latestRef.current;
           if (!mountedRef.current || !latest || latest.readOnly || !latest.enabled || latest.itemId !== snapshot.itemId
-              || latest.itemPresentationKey !== snapshot.itemPresentationKey || axisSignature(latestData) !== snapshot.signature) return latestData;
+              || latest.itemPresentationKey !== snapshot.itemPresentationKey || axisSignature(asTableData(latestData)) !== snapshot.signature) return latestData;
           const rowCount = snapshot.data.rows.length + (axis === 'row' ? direction : 0);
           const columnCount = snapshot.data.columns.length + (axis === 'column' ? direction : 0);
           return resizeTableGrid(latestData, rowCount, columnCount);
@@ -175,23 +224,23 @@ export function useTableResize({
       } finally {
         current.endContentInteraction?.(token);
       }
-    } catch (error: any) {
-      const current: any = latestRef.current;
+    } catch (error) {
+      const current = latestRef.current;
       if (mountedRef.current && current?.itemId === snapshot.itemId && current?.itemPresentationKey === snapshot.itemPresentationKey) {
-        current.onError?.(error?.message || 'The table size could not be saved.');
+        current.onError?.(errorMessage(error, 'The table size could not be saved.') || 'The table size could not be saved.');
       }
       return false;
     }
   }, [cancel, finishActiveEditor]);
 
-  const start = useCallback(async (event: any, options: any) => {
-    const current: any = latestRef.current;
+  const start = useCallback(async (event: ReactPointerEvent<HTMLElement>, options: { kind: 'column' | 'grid'; columnId?: string }) => {
+    const current = latestRef.current;
     if (!mountedRef.current || !current || current.readOnly || !current.enabled || event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     cancel();
 
-    const session: any = {
+    const session: ResizeSession = {
       kind: options.kind,
       columnId: options.columnId,
       pointerId: event.pointerId,
@@ -210,7 +259,9 @@ export function useTableResize({
       endContentInteraction: current.endContentInteraction,
       resizeContext: current.resizeContext,
       availableWidth: current.availableWidth,
-      isColumnCard: current.isColumnCard
+      isColumnCard: current.isColumnCard,
+      totalRenderedHeight: 0,
+      renderedRowHeights: {}
     };
     sessionRef.current = session;
 
@@ -227,7 +278,7 @@ export function useTableResize({
       clearListeners();
       cleanupRef.current = null;
     };
-    const onMove = (moveEvent: any) => {
+    const onMove = (moveEvent: PointerEvent) => {
       if (sessionRef.current !== session || moveEvent.pointerId !== session.pointerId) return;
       if ((moveEvent.pointerType === 'mouse' || moveEvent.pointerType === 'pen') && !(moveEvent.buttons & 1)) {
         onCancel();
@@ -239,7 +290,7 @@ export function useTableResize({
       session.moved = true;
       if (session.active) updatePreview(session, session.lastX, session.lastY);
     };
-    const onUp = (upEvent: any) => {
+    const onUp = (upEvent: PointerEvent) => {
       if (sessionRef.current !== session || upEvent.pointerId !== session.pointerId) return;
       session.released = true;
       if (!session.active || !session.moved) {
@@ -248,7 +299,7 @@ export function useTableResize({
         if (session.interactionToken != null) session.endContentInteraction?.(session.interactionToken);
         return;
       }
-      const live: any = latestRef.current;
+      const live = latestRef.current;
       if (!live || live.readOnly || !live.enabled || live.itemId !== session.itemId
           || live.itemPresentationKey !== session.itemPresentationKey
           || axisSignature(live.data) !== session.signature || live.resizeContext?.viewportScale !== session.resizeContext?.viewportScale
@@ -272,15 +323,15 @@ export function useTableResize({
       finishSession();
       setPreview(null);
       Promise.resolve().then(() => {
-        const latest: any = latestRef.current;
+        const latest = latestRef.current;
         if (!mountedRef.current || !latest || latest.readOnly || !latest.enabled || latest.itemId !== session.itemId
             || latest.itemPresentationKey !== session.itemPresentationKey) return false;
-        return latest.updateItemData(session.itemId, (currentData: any) => {
+        return latest.updateItemData(session.itemId, (currentData: ItemData) => {
         if (!mountedRef.current || latestRef.current?.readOnly || !latestRef.current?.enabled
             || latestRef.current?.itemId !== session.itemId || latestRef.current?.itemPresentationKey !== session.itemPresentationKey
-            || axisSignature(currentData) !== signature) return currentData;
+            || axisSignature(asTableData(currentData)) !== signature) return currentData;
         if (session.kind === 'column') {
-          const column = dataAtStart.columns.find((entry: any) => entry.id === columnId);
+          const column = dataAtStart.columns.find((entry: TableColumn) => entry.id === columnId);
           if (!column) return currentData;
           const gridSize = session.resizeContext?.snapEnabled ? session.resizeContext?.gridSize || 1 : 0;
           const width = getTableResizedColumnWidth(column.width, snappedX, gridSize);
@@ -293,9 +344,9 @@ export function useTableResize({
         return resizeTableGrid(currentData, counts.rowCount, counts.columnCount);
       });
       }).catch(error => {
-        const latest: any = latestRef.current;
+        const latest = latestRef.current;
         if (mountedRef.current && latest?.itemId === session.itemId && latest?.itemPresentationKey === session.itemPresentationKey) {
-          latest.onError?.(error?.message || 'The table size could not be saved.');
+          latest.onError?.(errorMessage(error, 'The table size could not be saved.') || 'The table size could not be saved.');
         }
       }).finally(() => endInteraction?.(token));
     };
@@ -305,7 +356,7 @@ export function useTableResize({
       setPreview(null);
       if (session.interactionToken != null) session.endContentInteraction?.(session.interactionToken);
     };
-    const onEscape = (escapeEvent: any) => {
+    const onEscape = (escapeEvent: KeyboardEvent) => {
       if (escapeEvent.key !== 'Escape' || sessionRef.current !== session) return;
       escapeEvent.preventDefault();
       escapeEvent.stopPropagation();
@@ -323,7 +374,7 @@ export function useTableResize({
         onCancel();
         return;
       }
-      const latest: any = latestRef.current;
+      const latest = latestRef.current;
       if (!mountedRef.current || sessionRef.current !== session || session.released || !latest || latest.readOnly || !latest.enabled
           || latest.itemId !== session.itemId || latest.itemPresentationKey !== session.itemPresentationKey
           || axisSignature(latest.data) !== session.signature || latest.resizeContext?.viewportScale !== session.resizeContext?.viewportScale
@@ -339,17 +390,17 @@ export function useTableResize({
       session.totalRenderedHeight = renderedRows.totalHeight;
       session.active = true;
       if (session.moved) updatePreview(session, session.lastX, session.lastY);
-    } catch (error: any) {
+    } catch (error) {
       if (mountedRef.current && latestRef.current?.itemId === session.itemId
           && latestRef.current?.itemPresentationKey === session.itemPresentationKey) {
-        latestRef.current?.onError?.(error?.message || 'Finish editing before resizing the table.');
+        latestRef.current?.onError?.(errorMessage(error, 'Finish editing before resizing the table.') || 'Finish editing before resizing the table.');
       }
       onCancel();
     }
   }, [cancel, finishActiveEditor, getScreenScales, updatePreview]);
 
   useEffect(() => {
-    const session: any = sessionRef.current;
+    const session = sessionRef.current;
     if (!session) return;
     if (readOnly || !enabled || itemId !== session.itemId || itemPresentationKey !== session.itemPresentationKey
         || axisSignature(data) !== session.signature || resizeContext?.viewportScale !== session.resizeContext?.viewportScale
@@ -359,9 +410,9 @@ export function useTableResize({
 
   return {
     preview,
-    startColumnResize: (event: any, columnId: any) => start(event, { kind: 'column', columnId }),
-    startGridResize: (event: any) => start(event, { kind: 'grid' }),
-    resizeColumnBy: (columnId: any, delta: any) => resizeColumnByKeyboard(columnId, delta),
+    startColumnResize: (event: ReactPointerEvent<HTMLElement>, columnId: string) => start(event, { kind: 'column', columnId }),
+    startGridResize: (event: ReactPointerEvent<HTMLElement>) => start(event, { kind: 'grid' }),
+    resizeColumnBy: (columnId: string, delta: number) => resizeColumnByKeyboard(columnId, delta),
     resizeGridAxisBy
   };
 }

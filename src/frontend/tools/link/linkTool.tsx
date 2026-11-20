@@ -1,3 +1,4 @@
+import { cardCapabilities } from '../cardCapabilities';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Captions, Image, Link2, Music, Pencil, Video } from 'lucide-react';
 
@@ -30,7 +31,7 @@ import { ICON_SIZE } from '../../lib/uiScale';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { isCopyableLinkAddress } from '../../lib/linkAddress';
 import SidebarActionControl from '../../components/SidebarActionControl';
-import type { CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
+import type { CardProps, CardDefinition, CardMenuDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemData } from '../cardConfiguration';
 
 export const linkToolbar = { type: 'link', label: 'Link', icon: Link2, draggable: true, editOnCreate: true } as const;
 export const linkMenu: CardMenuDefinition = { copyLinkAddress: true };
@@ -122,7 +123,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const LinkTypeIcon = isAudio ? Music : isVideo ? Video : Link2;
   const accentColor = getItemAccentColor(item.data.color);
   const colorBar = accentColor ? <div aria-hidden="true" className="link-color-bar" style={{ backgroundColor: accentColor }} /> : null;
-  const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
+  const interfaceScale = ctx.interfaceScale !== undefined && Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
   const interfaceSize = interfaceScale <= 0.84 ? 'small' : interfaceScale >= 0.96 ? 'large' : 'medium';
   const layout = {
     small: { header: [20, 18, 9], iconHeight: 13, titleBottom: 10, noCaptionBottom: 20, columnNoCaptionBottom: 22, caption: [2, 18, 16] },
@@ -132,7 +133,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const physicalCssPx = (value: number) => value / interfaceScale;
   const editorBottomPadding = isColumnCard ? 0 : physicalCssPx(2);
   const dimensions = getItemDimensions(item, 120, interfaceScale);
-  const displayDimensions = Number.isFinite(ctx.availableWidth) && ctx.availableWidth > 0
+  const displayDimensions = ctx.availableWidth !== undefined && Number.isFinite(ctx.availableWidth) && ctx.availableWidth > 0
     ? { ...dimensions, width: Math.min(dimensions.width, ctx.availableWidth) }
     : dimensions;
   const linkWidthGU = Number.isFinite(ctx.parentWidthGU)
@@ -261,7 +262,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     const live = latestRef.current;
     const nextTitle = String(value || '').trim().slice(0, 500);
     if (baseline && live?.canEdit && live.isSelected && live.itemId === baseline.itemId && live.scopeKey === baseline.scopeKey && nextTitle) {
-      live.ctx.updateItemData?.(baseline.itemId, (currentData: Record<string, any>) => {
+      live.ctx.updateItemData?.(baseline.itemId, (currentData: ItemData) => {
         const currentTitle = typeof currentData.title === 'string' ? currentData.title : '';
         if (currentTitle !== baseline.value && currentTitle !== nextTitle) return currentData;
         return currentTitle === nextTitle ? currentData : { ...currentData, title: nextTitle };
@@ -303,13 +304,13 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     return true;
   }, [canEdit, finishEditing, isSelected, item.data, item.id, scopeKey]);
 
-  const saveCaption = (nextCaption: any, _height: unknown, reason = 'document', expectedSessionId: number | null) => {
+  const saveCaption = (nextCaption: unknown, _height: unknown, reason = 'document', expectedSessionId: number | null) => {
     if (reason === 'measure' || !mountedRef.current || !canEditRef.current || validateNoteContent(nextCaption)) return;
     const session = captionSaveRef.current;
     const live = latestRef.current;
     if (!session || session.sessionId !== expectedSessionId || !live?.canEdit || !live.isSelected
       || live.itemId !== session.itemId || live.scopeKey !== session.scopeKey) return;
-    live.ctx.updateItemData?.(session.itemId, (currentData: Record<string, any>) => {
+    live.ctx.updateItemData?.(session.itemId, (currentData: ItemData) => {
       const currentCaption = currentData.caption;
       if (!sameCaptionContent(currentCaption, session.baseline) && !sameCaptionContent(currentCaption, session.lastSaved)) return currentData;
       if (sameCaptionContent(currentCaption, nextCaption)) return currentData;
@@ -375,7 +376,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     const content = captionContent || EMPTY_CAPTION;
     if (editingField === 'caption' && canEdit) {
       const captionSessionId = editingCaptionSessionId;
-      const onCaptionChange = (value: any, height: unknown, reason?: string) => saveCaption(value, height, reason, captionSessionId);
+      const onCaptionChange = (value: unknown, height: unknown, reason?: string) => saveCaption(value, height, reason, captionSessionId);
       return <Suspense fallback={<NoteContentView data={{ content }} searchQuery={textSearchQuery} />}>
         <NoteRichEditor
           key={`${item.id}:link-caption:${captionSessionId}`}
@@ -394,7 +395,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
             if (!editingCaptionSessionId || session?.sessionId !== editingCaptionSessionId
               || !canEditRef.current || !live?.canEdit || !live.isSelected
               || live.itemId !== session.itemId || live.scopeKey !== session.scopeKey) return;
-            live.ctx.updateItemData?.(session.itemId, (currentData: Record<string, any>) => {
+            live.ctx.updateItemData?.(session.itemId, (currentData: ItemData) => {
               if (!sameCaptionContent(currentData.caption, session.baseline) && !sameCaptionContent(currentData.caption, session.lastSaved)) return currentData;
               session.lastSaved = EMPTY_CAPTION;
               return { ...currentData, caption: EMPTY_CAPTION, showCaption: false };
@@ -433,7 +434,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     if (!isPendingBackspace && (!isSingleCharacter || (event.key === ' ' && !hasPendingInput))) return;
 
     if (item.data.showCaption !== true) {
-      live.ctx.updateItemData?.(item.id, (currentData: Record<string, any>) => currentData.showCaption === true
+      live.ctx.updateItemData?.(item.id, (currentData: ItemData) => currentData.showCaption === true
         ? currentData
         : { ...currentData, showCaption: true });
     }
@@ -547,7 +548,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
           || (live.item?.data?.url || '') !== request.savedUrlAtRequestStart) return;
 
         const metadata = normalizeLinkPreviewResult(result);
-        live.ctx.updateItemData?.(request.itemId, (currentData: Record<string, any>) => {
+        live.ctx.updateItemData?.(request.itemId, (currentData: ItemData) => {
           if ((currentData.url || '') !== request.savedUrlAtRequestStart) return currentData;
           return applyLinkPreviewMetadata(currentData, metadata);
         });
@@ -718,7 +719,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
         || live.item?.data?.url !== item.data.url || safeAssetUrl(live.item?.data?.image) !== imageUrl) return;
     setNaturalImageSize({ itemId: item.id, scopeKey, savedUrl: item.data.url, imageUrl, size: loadedSize });
     if (!canEdit || !live.canEdit || isValidLinkImageSize(live.item?.data?.imageSize)) return;
-    live.ctx.updateItemData?.(item.id, (currentData: Record<string, any>) => {
+    live.ctx.updateItemData?.(item.id, (currentData: ItemData) => {
       if (currentData.url !== item.data.url || safeAssetUrl(currentData.image) !== imageUrl
           || isValidLinkImageSize(currentData.imageSize)) return currentData;
       return { ...currentData, imageSize: loadedSize };
@@ -735,14 +736,14 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
     event.stopPropagation();
     const live = latestRef.current;
     if (!live?.canEdit || live.itemId !== item.id || live.scopeKey !== scopeKey) return;
-    live.ctx.updateItemData?.(item.id, (currentData: Record<string, any>) => {
+    live.ctx.updateItemData?.(item.id, (currentData: ItemData) => {
       if (currentData.url !== item.data.url || currentData.image !== item.data.image
           || currentData.mediaType === 'RICH'
           || (currentData.mediaType !== undefined && currentData.mediaType !== 'IMAGE')
           || currentData.imageSize?.width !== item.data.imageSize?.width
           || currentData.imageSize?.height !== item.data.imageSize?.height) return currentData;
       if (isValidLinkImageSize(currentData.imageFrameSize)) {
-        const next: Record<string, any> = { ...currentData, mediaOnlyDisplay: 'showAll' };
+        const next: ItemData = { ...currentData, mediaOnlyDisplay: 'showAll' };
         delete next.imageFrameSize;
         return next;
       }
@@ -792,7 +793,7 @@ const LinkPreview = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
       const live = latestRef.current;
       if (!live?.canEdit || live.itemId !== item.id || live.scopeKey !== scopeKey) return;
       const gridSize = 10 * interfaceScale;
-      live.ctx.updateItemData?.(item.id, (currentData: Record<string, any>) => {
+      live.ctx.updateItemData?.(item.id, (currentData: ItemData) => {
         if (currentData.mediaType !== 'RICH' || !isValidLinkMedia(currentData.media)
             || currentData.url !== item.data.url
             || currentData.media.provider !== item.data.media.provider
@@ -940,10 +941,12 @@ export class LinkTool extends BoardTool {
 
   onDoubleClick(item: ToolItem, ctx: ToolContext) { ctx.setEditing?.(true); }
 
-  render(item: ToolItem, ctx: ToolContext) {
-    const presentationKey = ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
-    return <LinkPreview key={presentationKey} item={item} ctx={ctx} />;
-  }
 }
 
-export const linkCard: CardDefinition = { type: 'link', sidebar: linkSidebar, createTool: () => new LinkTool(), menu: linkMenu, toolbar: linkToolbar, moreToolbars: [audioToolbar, videoToolbar] };
+// A new presentation key remounts the card.
+export function LinkCardView({ item, ctx }: CardProps) {
+  const presentationKey = ctx.itemPresentationKey || `${ctx.itemPresentationScope || ''}:${item.id}`;
+  return <LinkPreview key={presentationKey} item={item} ctx={ctx} />;
+}
+
+export const linkCard: CardDefinition = { type: 'link', capabilities: cardCapabilities.link, component: LinkCardView, sidebar: linkSidebar, createTool: () => new LinkTool(), menu: linkMenu, toolbar: linkToolbar, moreToolbars: [audioToolbar, videoToolbar] };

@@ -4,22 +4,33 @@ import CalendarDateGrid from '../../components/CalendarDateGrid';
 import CalendarTimeFields from '../../components/CalendarTimeFields';
 import ContextMenuSurface from '../../components/ContextMenuSurface';
 import { handleTableDateEditorKey } from './tableDateEditorKeys';
+import type { DateDraft, DatePickerParts } from './useTableDateEditing';
 
-const dateParts = (value: any) => {
+const dateParts = (value: string | null) => {
   const [year, month] = String(value || '0001-01-01').split('-').map(Number);
   return { year, month };
 };
-const getActiveIdentity = (current: any) => current
+const getActiveIdentity = (current: DateDraft | null) => current
   ? JSON.stringify([current.scopeKey, current.itemId, current.rowId, current.columnId])
   : '';
 
-export default function TableDateEditor({ active, error, onChange, onFinish, onCancel, onNavigate, use24HourTime = false }: any) {
-  const surfaceRef = useRef<any>(null);
-  const firstDayRef = useRef(null);
+interface TableDateEditorProps {
+  active: DateDraft | null;
+  error: string;
+  onChange: (patch: Partial<DatePickerParts>) => void;
+  onFinish: () => boolean | Promise<boolean>;
+  onCancel: () => void;
+  onNavigate: (direction: number, target: { rowId?: string; columnId?: string } | null | undefined) => void;
+  use24HourTime?: boolean;
+}
+
+export default function TableDateEditor({ active, error, onChange, onFinish, onCancel, onNavigate, use24HourTime = false }: TableDateEditorProps) {
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const firstDayRef = useRef<HTMLButtonElement | null>(null);
   const activeRef = useRef(active);
   const [position, setPosition] = useState({ left: 8, top: 8 });
   const [today] = useState(() => active?.today || null);
-  const [monthSelection, setMonthSelection] = useState<any>(null);
+  const [monthSelection, setMonthSelection] = useState<{ date: string | null; month: { year: number; month: number } } | null>(null);
   const activeIdentity = getActiveIdentity(active);
   const isActive = Boolean(active);
   const anchor = active?.anchor;
@@ -28,7 +39,7 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
   useLayoutEffect(() => {
     if (!isActive || !surfaceRef.current) return undefined;
     const update = () => {
-      const surface: any = surfaceRef.current;
+      const surface = surfaceRef.current;
       if (!surface) return;
       if (!anchor?.isConnected) {
         setPosition({ left: 8, top: 8 });
@@ -55,21 +66,21 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
 
   useEffect(() => {
     if (!isActive) return undefined;
-    const onPointerDown = (event: any) => {
+    const onPointerDown = (event: PointerEvent) => {
       const current = activeRef.current;
-      if (surfaceRef.current?.contains(event.target) || current?.anchor?.contains(event.target)) return;
+      if (event.target instanceof Node && (surfaceRef.current?.contains(event.target) || current?.anchor?.contains(event.target))) return;
       void onFinish();
     };
-    const onKeyDown = (event: any) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       const target = activeRef.current;
-      const inside = Boolean(surfaceRef.current?.contains(event.target) || target?.anchor?.contains(event.target));
+      const inside = event.target instanceof Node && Boolean(surfaceRef.current?.contains(event.target) || target?.anchor?.contains(event.target));
       handleTableDateEditorKey(event, {
         inside,
         target,
         onFinish,
         onCancel,
         onNavigate,
-        onFocusAfterFinish: (current: any) => current?.anchor?.focus?.({ preventScroll: true })
+        onFocusAfterFinish: current => current?.anchor?.focus?.({ preventScroll: true })
       });
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -86,7 +97,7 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
   const month = monthSelection?.date === date ? monthSelection.month : selectedMonth;
   const time = active.parts.time || '';
   const visibleTime = time ? time.slice(0, 5) : '';
-  const focusAfterDraftUpdate = (selector: any) => {
+  const focusAfterDraftUpdate = (selector: 'calendar' | 'time') => {
     requestAnimationFrame(() => {
       if (getActiveIdentity(activeRef.current) !== activeIdentity) return;
       const target = selector === 'calendar'
@@ -104,8 +115,8 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
       <div onPointerDownCapture={event => {
         if (event.target instanceof Element && event.target.closest('button[role="gridcell"]')) event.preventDefault();
       }}>
-        <CalendarDateGrid month={month} selectedDate={date} today={today} onMonthChange={(value: any) => setMonthSelection({ date, month: value })}
-          onSelect={(value: any) => {
+        <CalendarDateGrid month={month} selectedDate={date} today={today} onMonthChange={(value: { year: number; month: number }) => setMonthSelection({ date, month: value })}
+          onSelect={(value: string) => {
             setMonthSelection(null);
             onChange({ date: value });
             requestAnimationFrame(() => {
@@ -116,7 +127,7 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
           }} initialFocusRef={firstDayRef} showYearNavigation={false} compact />
       </div>
       {time ? <CalendarTimeFields value={visibleTime} idPrefix={`table-date-${active.rowId}-${active.columnId}`}
-        onChange={(value: any) => onChange({ time: value })} onClear={() => { onChange({ time: '' }); focusAfterDraftUpdate('calendar'); }} compact use24HourTime={use24HourTime} />
+        onChange={(value: string) => onChange({ time: value })} onClear={() => { onChange({ time: '' }); focusAfterDraftUpdate('calendar'); }} compact use24HourTime={use24HourTime} />
           : <button type="button" className="mt-1 w-full border-t pt-2 text-left text-xs underline focus-visible:outline focus-visible:outline-2"
           style={{ borderColor: 'var(--mila-ctx-divider)' }} onClick={() => { onChange({ time: '00:00' }); focusAfterDraftUpdate('time'); }}>Add time…</button>}
       {error && <p className="mt-2 text-xs" role="alert" style={{ color: 'var(--mila-danger)' }}>{error}</p>}

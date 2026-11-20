@@ -1,14 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 
-export function useFileDropTarget({ enabled, delay = 0, onFiles }: any) {
+interface FileDropTargetOptions {
+  enabled: boolean;
+  delay?: number;
+  onFiles?: (files: FileList) => void;
+}
+
+export function useFileDropTarget({ enabled, delay = 0, onFiles }: FileDropTargetOptions) {
   const [ready, setReady] = useState(false);
   const readyRef = useRef(false);
-  const timerRef = useRef<any>(null);
-  const positionRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const positionRef = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!enabled) return undefined;
     const clear = () => {
-      clearTimeout(timerRef.current);
+      if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = null;
       positionRef.current = null;
       readyRef.current = false;
@@ -19,7 +25,7 @@ export function useFileDropTarget({ enabled, delay = 0, onFiles }: any) {
     return () => {
       document.removeEventListener('dragend', clear);
       document.removeEventListener('drop', clear);
-      clearTimeout(timerRef.current);
+      if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = null;
       positionRef.current = null;
       readyRef.current = false;
@@ -28,21 +34,21 @@ export function useFileDropTarget({ enabled, delay = 0, onFiles }: any) {
   }, [enabled]);
 
   const clear = () => {
-    clearTimeout(timerRef.current);
+    if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
     positionRef.current = null;
     readyRef.current = false;
     setReady(false);
   };
   const handlers = {
-    onDragOver(event: any) {
+    onDragOver(event: DragEvent<HTMLElement>) {
       if (!enabled || !event.dataTransfer.types.includes('Files')) return;
       event.preventDefault();
       if (readyRef.current) { event.stopPropagation(); return; }
-      const position: any = positionRef.current;
+      const position = positionRef.current;
       if (position && position.x === event.clientX && position.y === event.clientY) return;
       positionRef.current = { x: event.clientX, y: event.clientY };
-      clearTimeout(timerRef.current);
+      if (timerRef.current) clearTimeout(timerRef.current);
       if (delay <= 0) {
         readyRef.current = true;
         setReady(true);
@@ -51,11 +57,11 @@ export function useFileDropTarget({ enabled, delay = 0, onFiles }: any) {
         timerRef.current = setTimeout(() => { timerRef.current = null; readyRef.current = true; setReady(true); }, delay);
       }
     },
-    onDragLeave(event: any) {
+    onDragLeave(event: DragEvent<HTMLElement>) {
       if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
       clear();
     },
-    onDrop(event: any) {
+    onDrop(event: DragEvent<HTMLElement>) {
       const accept = enabled && readyRef.current && event.dataTransfer.files.length > 0;
       clear();
       if (!accept) return;

@@ -34,7 +34,39 @@ export const createTodoContent = (text = '') => {
 };
 
 
-export const createTodoTask = ({ id, text = '', completed = false, depth = 0 }: {id: string, text?: string, completed?: boolean, depth?: number}): {id: string, content: Record<string, any>, completed: boolean, depth: number, due?: {date: string, reminder?: {type: string, at: string|null}}|{at: string, reminder?: {type: string, at: string|null}}, assigneeIds?: string[], showAssignments?: boolean, showDueDate?: boolean} => ({
+export interface TaskReminder {
+  type: string;
+  at: string | null;
+}
+
+/** A due date with a day, or a due time with an instant. */
+export interface TaskDue {
+  date?: string;
+  at?: string;
+  reminder?: TaskReminder;
+}
+
+/** A node in a task's rich text document. */
+export interface TodoContentNode {
+  type?: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>;
+  content?: readonly TodoContentNode[];
+}
+
+export interface TodoTask {
+  id: string;
+  content: TodoContentNode;
+  completed: boolean;
+  depth: number;
+  due?: TaskDue;
+  assigneeIds?: string[];
+  showAssignments?: boolean;
+  showDueDate?: boolean;
+}
+
+export const createTodoTask = ({ id, text = '', completed = false, depth = 0 }: {id: string, text?: string, completed?: boolean, depth?: number}): TodoTask => ({
   id,
   content: createTodoContent(text),
   completed,
@@ -42,12 +74,12 @@ export const createTodoTask = ({ id, text = '', completed = false, depth = 0 }: 
 });
 
 /** Missing assignment visibility follows the native empty-task default. */
-export const getTodoTaskShowAssignments = (task: any) => task?.showAssignments === undefined
+export const getTodoTaskShowAssignments = (task: Partial<TodoTask> | null | undefined) => task?.showAssignments === undefined
   ? (Array.isArray(task?.assigneeIds) && task.assigneeIds.length > 0)
   : task.showAssignments === true;
 
 /** Missing due-date visibility follows the existing due value. */
-export const getTodoTaskShowDueDate = (task: any) => task?.showDueDate === undefined
+export const getTodoTaskShowDueDate = (task: Partial<TodoTask> | null | undefined) => task?.showDueDate === undefined
   ? Boolean(task?.due)
   : task.showDueDate === true;
 
@@ -102,9 +134,9 @@ export const validateTodoTasks = (tasks: any) => {
 };
 
 /** Convert authoring input into the one persisted task representation. */
-export const normalizeTodoTasks = (tasks: any) => {
+export const normalizeTodoTasks = (tasks: unknown): TodoTask[] | null => {
   if (!Array.isArray(tasks)) return null;
-  const normalized: any[] = [];
+  const normalized: TodoTask[] = [];
   let tasksBytes = 2;
   for (const task of tasks) {
     if (!isObject(task) || !keysOnly(task, ['id', 'text', 'content', 'completed', 'depth', 'due', 'assigneeIds', 'showAssignments', 'showDueDate'])
@@ -144,7 +176,7 @@ export const normalizeTodoTasks = (tasks: any) => {
 };
 
 /** Clamp indentation after a local reorder, removal, or move. */
-export const normalizeTodoDepths = (tasks: any) => {
+export const normalizeTodoDepths = (tasks: TodoTask[]): TodoTask[] => {
   if (!Array.isArray(tasks)) return [];
   let previousDepth = -1;
   return tasks.map(task => {

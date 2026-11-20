@@ -149,6 +149,7 @@ export default {
         'tool-pink': 'var(--mila-tool-pink)',
         'tool-red': 'var(--mila-tool-red)',
         'tool-yellow': 'var(--mila-tool-yellow)',
+        promo: 'var(--mila-promo)',
         success: 'var(--mila-success)',
         danger: 'var(--mila-danger)',
         'danger-text': 'var(--mila-danger-text)'

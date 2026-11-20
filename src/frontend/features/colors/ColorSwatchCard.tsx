@@ -1,4 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import type { CardProps, ItemData } from '../../tools/cardConfiguration';
+import { getAvailableWidth, getInterfaceScale, getUpdateItemData } from '../../tools/toolContext';
 import { COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU, createColorSwatchCaption, getColorSwatchDisplayValue, getColorSwatchHex, normalizeColorSwatchColor, parseColorSwatchValue } from '../../../shared/domain/colorSwatch';
 import { ResizeGrabber } from '../../tools/shared';
 import NoteContentView from '../notes/NoteContentView';
@@ -7,9 +9,18 @@ import { useColorSwatchPreview } from './ColorSwatchPreviewContext';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 
-const getContrastColor = (color: any) => {
+/** One color in the space the swatch shows. The channels are 0 to 255. */
+interface SwatchColor {
+  space: string;
+  value: string;
+  r: number;
+  g: number;
+  b: number;
+}
+
+const getContrastColor = (color: SwatchColor | null | undefined) => {
   if (!color || ![color.r, color.g, color.b].every(Number.isFinite)) return '#3d4554';
-  const channel = (value: any) => {
+  const channel = (value: number) => {
     const normalized = value / 255;
     return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
   };
@@ -21,7 +32,7 @@ const getContrastColor = (color: any) => {
   return darkContrast >= lightContrast ? '#3d4554' : '#ffffff';
 };
 
-export default function ColorSwatchCard({ item, ctx }: any) {
+export default function ColorSwatchCard({ item, ctx }: CardProps) {
   const selectionPreview = useColorSwatchPreview();
   const data = item?.data || {};
   const color = data.color;
@@ -29,14 +40,15 @@ export default function ColorSwatchCard({ item, ctx }: any) {
     ? normalizeColorSwatchColor(parseColorSwatchValue(selectionPreview.previewHex, 'HEX'), color?.space || 'HEX')
     : null;
   const media = data.media || { width: 170, height: 120 };
-  const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
+  const interfaceScale = getInterfaceScale(ctx);
   const mediaWidth = Number.isFinite(media.width) && media.width > 0 ? media.width : 170;
   const mediaHeightValue = Number.isFinite(media.height) && media.height > 0 ? media.height : 120;
   const gridSize = 10 * interfaceScale;
   const widthGU = Math.max(COLOR_SWATCH_MIN_WIDTH_GU, Number.isFinite(data.width) ? data.width : 17);
   const canvasWidth = Math.max(2.01, widthGU * gridSize - 2) / interfaceScale;
-  const constrainedWidth = (ctx.isColumnCard || ctx.isUnsorted) && Number.isFinite(ctx.availableWidth) && ctx.availableWidth > 0
-    ? Math.min(canvasWidth, ctx.availableWidth)
+  const availableWidth = getAvailableWidth(ctx);
+  const constrainedWidth = (ctx.isColumnCard || ctx.isUnsorted) && availableWidth !== null
+    ? Math.min(canvasWidth, availableWidth)
     : canvasWidth;
   const mediaScreenWidth = constrainedWidth * interfaceScale;
   const roundedMediaHeight = Math.round(mediaScreenWidth * mediaHeightValue / mediaWidth);
@@ -51,11 +63,11 @@ export default function ColorSwatchCard({ item, ctx }: any) {
   const [pickerPreview, setPickerPreview] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const cancelValueRef = useRef(false);
-  const valueInputRef = useRef(null);
-  const pickerInputRef = useRef(null);
+  const valueInputRef = useRef<HTMLInputElement | null>(null);
+  const pickerInputRef = useRef<HTMLInputElement | null>(null);
   const pickerPreviewRef = useRef(null);
   const readOnly = Boolean(ctx.readOnly);
-  const updateItemData = ctx.updateItemData;
+  const updateItemData = getUpdateItemData(ctx);
   const renderColor = pickerPreview || globalPreview || color;
   const renderCaption = globalPreview && !data.captionModified ? createColorSwatchCaption(globalPreview) : data.caption;
   const hex = getColorSwatchHex(renderColor) || '#FFFFFF';
@@ -66,9 +78,9 @@ export default function ColorSwatchCard({ item, ctx }: any) {
   const captionEditorOpen = captionVisible && ctx.isEditing;
   const isSmall = interfaceScale <= 0.8;
 
-  const setColor = useCallback((nextColor: any) => {
+  const setColor = useCallback((nextColor: SwatchColor | null) => {
     if (readOnly || !nextColor) return;
-    updateItemData(item.id, (current: any) => ({
+    updateItemData(item.id, (current: ItemData) => ({
       ...current,
       color: nextColor,
       ...(!current.captionModified ? { caption: createColorSwatchCaption(nextColor) } : {})
@@ -96,7 +108,7 @@ export default function ColorSwatchCard({ item, ctx }: any) {
 
   useEffect(() => {
     if (!editingValue) return undefined;
-    const input: any = valueInputRef.current;
+    const input = valueInputRef.current;
     input?.focus();
     input?.select();
     return undefined;
@@ -104,7 +116,7 @@ export default function ColorSwatchCard({ item, ctx }: any) {
 
   useEffect(() => {
     if (!pickerOpen) return undefined;
-    const finish = (event: any) => {
+    const finish = (event: Event) => {
       if (event.target === pickerInputRef.current) return;
       commitPickerPreview();
     };
@@ -118,12 +130,12 @@ export default function ColorSwatchCard({ item, ctx }: any) {
     };
   }, [commitPickerPreview, pickerOpen]);
 
-  const openPicker = (event: any) => {
+  const openPicker = (event: SyntheticEvent) => {
     if (readOnly) return;
     event.preventDefault();
     event.stopPropagation();
     setPickerOpen(true);
-    const input: any = pickerInputRef.current;
+    const input = pickerInputRef.current;
     try {
       if (typeof input?.showPicker === 'function') input.showPicker();
       else input?.click();
@@ -132,14 +144,14 @@ export default function ColorSwatchCard({ item, ctx }: any) {
     }
   };
 
-  const updateCaption = useCallback((caption: any, _height: any, reason = 'document') => {
+  const updateCaption = useCallback((caption: unknown, _height: unknown, reason = 'document') => {
     if (reason === 'measure' || readOnly) return;
-    updateItemData(item.id, (current: any) => JSON.stringify(current.caption) === JSON.stringify(caption)
+    updateItemData(item.id, (current: ItemData) => JSON.stringify(current.caption) === JSON.stringify(caption)
       ? current
       : { ...current, caption, captionModified: true });
   }, [item.id, readOnly, updateItemData]);
 
-  const stopPointer = (event: any) => event.stopPropagation();
+  const stopPointer = (event: SyntheticEvent) => event.stopPropagation();
   
   const rootStyle: import('react').CSSProperties = {
     width: ctx.isUnsorted ? '100%' : constrainedWidth,
@@ -252,11 +264,11 @@ export default function ColorSwatchCard({ item, ctx }: any) {
       {!readOnly && !ctx.isColumnCard && !ctx.isUnsorted && ctx.onResizeStart && (
         <ResizeGrabber
           cursorClass="cursor-nwse-resize"
-          onPointerDown={(event: any) => ctx.onResizeStart(event, item)}
-          onDoubleClick={(event: any) => {
+          onPointerDown={event => ctx.onResizeStart?.(event, item)}
+          onDoubleClick={event => {
             event.preventDefault();
             event.stopPropagation();
-            updateItemData(item.id, (current: any) => ({
+            updateItemData(item.id, (current: ItemData) => ({
               ...current,
               width: COLOR_SWATCH_DEFAULT_WIDTH_GU,
               media: { width: 170, height: 120 }

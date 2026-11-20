@@ -64,7 +64,18 @@ export const parseLinkMediaUrl = (value: any) => {
   return null;
 };
 
-export const isValidLinkMedia = (media: any) => {
+/** A validated video descriptor. The size fields may be missing after a reset. */
+export interface LinkMedia {
+  provider: 'youtube' | 'vimeo';
+  videoId: string;
+  hash?: string;
+  width?: number;
+  height?: number;
+  originalWidth?: number;
+  originalHeight?: number;
+}
+
+export const isValidLinkMedia = (media: any): media is LinkMedia => {
   if (!isObject(media)) return false;
   const keys = Object.keys(media);
   if (keys.some(key => !ALLOWED_MEDIA_KEYS.has(key))) return false;
@@ -89,19 +100,20 @@ export const isValidLinkMedia = (media: any) => {
 };
 
 /** Return the current frame size, or the original size after native reset removes it. */
-export const getLinkMediaDimensions = (media: any) => {
+export const getLinkMediaDimensions = (media: unknown): { width: number; height: number } | null => {
   if (!isValidLinkMedia(media)) return null;
-  if (Number.isFinite(media.width) && Number.isFinite(media.height)) {
+  if (media.width !== undefined && media.height !== undefined && Number.isFinite(media.width) && Number.isFinite(media.height)) {
     return { width: media.width, height: media.height };
   }
-  if (Number.isFinite(media.originalWidth) && Number.isFinite(media.originalHeight)) {
+  if (media.originalWidth !== undefined && media.originalHeight !== undefined
+      && Number.isFinite(media.originalWidth) && Number.isFinite(media.originalHeight)) {
     return { width: media.originalWidth, height: media.originalHeight };
   }
   return null;
 };
 
 /** Build an embed URL only from a validated provider descriptor. */
-export const getLinkMediaEmbedUrl = (media: any) => {
+export const getLinkMediaEmbedUrl = (media: unknown): string | null => {
   if (!isValidLinkMedia(media)) return null;
   if (media.provider === 'youtube') return `https://www.youtube.com/embed/${media.videoId}`;
   const hash = media.hash ? `?h=${encodeURIComponent(media.hash)}` : '';

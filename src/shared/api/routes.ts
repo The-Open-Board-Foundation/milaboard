@@ -7,6 +7,8 @@ const enc = (value: unknown) => encodeURIComponent(String(value));
 export const configPath = '/api/config';
 export const attachmentsConfigPath = '/api/attachments/config';
 export const linkPreviewPath = '/api/link-preview';
+export const stockImagesPath = '/api/stock-images';
+export const stockImageFilePath = (source: string) => `/api/stock-images/file?src=${enc(source)}`;
 export const boardTemplatesPath = '/api/board-templates';
 export const boardsSubscribePath = '/api/boards/subscribe';
 export const sharedBoardsPath = '/api/shared-boards';

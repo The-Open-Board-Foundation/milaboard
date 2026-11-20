@@ -1,11 +1,24 @@
-import type { ElementType, MouseEvent, ReactNode } from 'react';
+import type { ComponentType, ElementType, MouseEvent, ReactNode } from 'react';
 
 /** Presentation state for the selected item. Fields depend on the card type. */
 export interface SidebarPresentation {
+  type?: string;
   containerId?: string | null;
   collapsed?: boolean;
   detailView?: boolean;
-  [key: string]: any;
+  captionAvailable?: boolean;
+  captionVisible?: boolean;
+  cellSelected?: boolean;
+  titleVisible?: boolean;
+  selectedTaskId?: string | null;
+  selectedTaskShowDueDate?: boolean;
+  selectedTaskShowAssignments?: boolean;
+  setCollapsed?: (collapsed: boolean) => void;
+  toggleCaption?: () => unknown;
+  toggleDisplayMode?: () => unknown;
+  toggleTitle?: () => unknown;
+  toggleTaskDueDate?: (show: boolean) => unknown;
+  toggleAssignments?: (show: boolean) => unknown;
 }
 
 export interface CardSidebarSlots {
@@ -24,6 +37,12 @@ export interface CardSidebarSlots {
 }
 
 export interface CardSidebarDefinition {
+  /** The color control offers a card background. */
+  supportsBackground?: boolean;
+  /** The card has no background color, so the control hides it. */
+  hidesBackground?: boolean;
+  /** 'none' hides the color control. 'swatch' uses the color card's own control. */
+  colorControl?: 'none' | 'swatch';
   selected: (slots: CardSidebarSlots) => ReactNode;
   editing: (slots: CardSidebarSlots) => ReactNode;
 }
@@ -58,35 +77,27 @@ export interface CardDefinition {
   type: string;
   sidebar: CardSidebarDefinition;
   menu?: CardMenuDefinition;
+  /** Draws the card. The tool's render() only creates this component. */
+  component: ComponentType<CardProps>;
+  /** Optional compact preview for the Unsorted panel. */
+  unsortedComponent?: ComponentType<CardProps>;
   createTool: () => CardTool;
   /** Hidden types get no entry in the tools list, only the registry lookup. */
   hidden?: boolean;
+  /** Facts that other code asks for, such as whether the card opens a board. */
+  capabilities?: CardCapabilities;
   toolbar?: ToolbarDefinition;
   moreToolbars?: ToolbarDefinition[];
 }
 
-/** A board item as a tool sees it. */
-export interface ToolItem {
-  id: string;
-  type: string;
-  data: Record<string, any>;
-  [key: string]: any;
-}
+export type { Attachment, CanvasTransform, CardPointerEvent, CommentActions, DrawingMode, DrawPoint, DrawStroke, ItemData, ResizeContext, Size, ToolContext, ToolItem, UpdateItemData } from './toolContext';
+import type { ItemData, ToolContext, ToolItem } from './toolContext';
+import type { CardCapabilities } from './cardCapabilities';
 
-/** Per-render state the canvas passes to a tool. Other keys are tool specific. */
-export interface ToolContext {
-  isSelected?: boolean;
-  isPreview?: boolean;
-  isTrashPreview?: boolean;
-  isEditing?: boolean;
-  isUnsorted?: boolean;
-  isColumnCard?: boolean;
-  isDropTarget?: boolean;
-  isBeingDragged?: boolean;
-  readOnly?: boolean;
-  setEditing?: (editing: boolean) => void;
-  updateItemData?: (id: string, update: (data: any) => any) => void;
-  [key: string]: any;
+/** Props of the component that draws a card. */
+export interface CardProps {
+  item: ToolItem;
+  ctx: ToolContext;
 }
 
 /** What the canvas needs from every card type. */
@@ -94,10 +105,13 @@ export interface CardTool {
   type: string;
   name: string;
   icon: ReactNode;
+  component: ComponentType<CardProps>;
+  unsortedComponent?: ComponentType<CardProps>;
   editOnCreate: boolean;
   selectOnCreate: boolean;
-  getInitialData(): Record<string, any>;
+  getInitialData(): ItemData;
   render(item: ToolItem, context: ToolContext): ReactNode;
+  renderUnsorted(item: ToolItem, context: ToolContext): ReactNode;
   onDoubleClick(item: ToolItem, context: ToolContext): void;
   renderBadge(item: ToolItem, context: ToolContext): ReactNode;
 }
@@ -110,7 +124,7 @@ export interface SidebarControlProps {
   canWrite?: boolean;
 }
 
-type MenuHandler = (...args: any[]) => void;
+type MenuHandler = (...args: unknown[]) => void;
 
 /** Props shared by the item context menus. Each menu uses the handlers it needs. */
 export interface ItemMenuProps {

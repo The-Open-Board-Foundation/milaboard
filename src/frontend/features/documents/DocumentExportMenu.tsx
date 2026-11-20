@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl } from '../../components/contextMenuKeyboard';
@@ -11,23 +11,37 @@ const FORMATS = [
   ['text', 'Plain text']
 ];
 
-function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error, onDismissError }: any) {
-  const menuRef = useRef<any>(null);
+interface ExportMenuProps {
+  onExport: (format: string) => Promise<boolean>;
+  busy?: boolean;
+  busyPhase?: string;
+  error?: string;
+  onDismissError?: () => void;
+  disabled?: boolean;
+}
+
+interface ExportMenuPanelProps extends ExportMenuProps {
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onClose: (focusTrigger: boolean) => void;
+}
+
+function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error, onDismissError }: ExportMenuPanelProps) {
+  const menuRef = useRef<HTMLDivElement | null>(null);
   usePopupPosition({ popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
 
   useLayoutEffect(() => {
-    menuRef.current?.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+    menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    const outside = (event: any) => {
-      if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target))) return;
       onClose(false);
     };
     document.addEventListener('pointerdown', outside, true);
     return () => document.removeEventListener('pointerdown', outside, true);
   }, [onClose, triggerRef]);
 
-  const onKeyDown = (event: any) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -35,9 +49,9 @@ function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error
       return;
     }
     if (!['Tab', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-    const controls = [...(menuRef.current?.querySelectorAll('button:not(:disabled)') || [])];
+    const controls = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])];
     if (!controls.length) return;
-    const index = controls.indexOf(document.activeElement);
+    const index = document.activeElement instanceof HTMLButtonElement ? controls.indexOf(document.activeElement) : -1;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? controls.length - 1
@@ -89,10 +103,10 @@ function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error
   );
 }
 
-export default function DocumentExportMenu({ onExport, busy = false, busyPhase = '', error = '', onDismissError, disabled = false }: any) {
-  const triggerRef = useRef<any>(null);
+export default function DocumentExportMenu({ onExport, busy = false, busyPhase = '', error = '', onDismissError, disabled = false }: ExportMenuProps) {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
-  const close = (focusTrigger: any) => {
+  const close = (focusTrigger: boolean) => {
     setOpen(false);
     if (focusTrigger) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   };

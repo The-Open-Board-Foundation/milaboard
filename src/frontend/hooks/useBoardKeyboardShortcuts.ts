@@ -110,6 +110,8 @@ const CANVAS_NUDGE_SHIFT_DISTANCE = 50;
 
 // Global board shortcuts read through a live state ref so the listener remains
 // stable while still operating on the latest selection and item snapshot.
+const MIDDLE_CLICK_PASTE_WINDOW_MS = 400;
+
 export function useBoardKeyboardShortcuts({
   stateRef,
   clipboardRef,
@@ -365,11 +367,30 @@ export function useBoardKeyboardShortcuts({
 
     };
 
+    // On Linux a middle click pastes the primary selection. That click pans the
+    // board, so drop paste events that follow a middle button event closely.
+    let lastMiddleButtonAt = -Infinity;
+    const noteMiddleButton = (event: MouseEvent) => {
+      if (event.button === 1) lastMiddleButtonAt = performance.now();
+    };
+    const blockMiddleClickPaste = (event: Event) => {
+      if (performance.now() - lastMiddleButtonAt > MIDDLE_CLICK_PASTE_WINDOW_MS) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener('mousedown', noteMiddleButton, true);
+    window.addEventListener('mouseup', noteMiddleButton, true);
+    window.addEventListener('auxclick', noteMiddleButton, true);
+    window.addEventListener('paste', blockMiddleClickPaste, true);
     document.addEventListener('copy', handleCopy);
     document.addEventListener('cut', handleCut);
     document.addEventListener('paste', handlePaste);
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.removeEventListener('mousedown', noteMiddleButton, true);
+      window.removeEventListener('mouseup', noteMiddleButton, true);
+      window.removeEventListener('auxclick', noteMiddleButton, true);
+      window.removeEventListener('paste', blockMiddleClickPaste, true);
       document.removeEventListener('copy', handleCopy);
       document.removeEventListener('cut', handleCut);
       document.removeEventListener('paste', handlePaste);

@@ -8,7 +8,7 @@ import { createId } from '../../../shared/id';
 import { ColumnToolbarIcon } from '../toolbarIcons';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, Kbd, LockActionRow, RenameActionRow } from '../../components/ContextMenuActionRows';
-import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemMenuProps } from '../cardConfiguration';
+import type { DrawingMode, DrawPoint, DrawStroke, CardProps, CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemMenuProps, ItemData } from '../cardConfiguration';
 
 export const columnToolbar = { type: 'column', label: 'Column', icon: ColumnToolbarIcon, draggable: true, editOnCreate: true } as const;
 export const columnSidebar: CardSidebarDefinition = {
@@ -26,6 +26,7 @@ import { useLinkLabelContext } from '../../features/labels/LabelContext';
 import { createColumnSearchMatcher } from '../../features/labels/labelSearch';
 import AttachedComments from '../../features/comments/AttachedComments';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { isBoardReferenceType } from '../cardCapabilities';
 
 const EMPTY_CARDS: ToolItem[] = [];
 const isReferenceControlTarget = (target: EventTarget | null) => target instanceof Element
@@ -63,7 +64,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     ? item
     : { ...item, data: { ...item.data, collapsed: isCollapsed } };
   const dimensions = ctx.getItemDimensions?.(displayItem) || getItemDimensions(displayItem);
-  const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
+  const interfaceScale = ctx.interfaceScale !== undefined && Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
   const parentWidthGU = (dimensions.width * interfaceScale + 2) / (10 * interfaceScale);
   const beginPresentationClick = usePresentationClick({
     enabled: ctx.presentationActive && ctx.presentationFocusEnabled,
@@ -79,7 +80,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   useEffect(() => {
     if (isCollapsed && editingCardId) setEditingItem?.(null);
   }, [editingCardId, isCollapsed, setEditingItem]);
-  const updateCards = (transformCards: (cards: ToolItem[]) => ToolItem[]) => updateItemData(item.id, (prevData: Record<string, any>) => {
+  const updateCards = (transformCards: (cards: ToolItem[]) => ToolItem[]) => updateItemData(item.id, (prevData: ItemData) => {
     const previousCards = Array.isArray(prevData.cards) ? prevData.cards : EMPTY_CARDS;
     const nextCards = transformCards(previousCards);
     return nextCards === previousCards ? prevData : { ...prevData, cards: nextCards };
@@ -160,7 +161,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       onBoardReferenceGesture: ctx.isPreview ? undefined : ctx.onBoardReferenceGesture,
       drawingMode: ctx.drawingMode,
       setEditing: (editing: boolean) => { if (!readOnly) setEditingItem?.(editing ? card.id : null); },
-      updateItemData: readOnly ? () => {} : (_id: string, nextData: Record<string, any> | ((data: any) => any)) => updateCards((currentCards: ToolItem[]) => {
+      updateItemData: readOnly ? () => {} : (_id: string, nextData: ItemData | ((data: ItemData) => ItemData)) => updateCards((currentCards: ToolItem[]) => {
         let changed = false;
         const nextCards = currentCards.map((current: ToolItem) => {
           if (current.id !== card.id) return current;
@@ -174,7 +175,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           if (current.data?.widthGU == null) delete persistedData.widthGU;
           else persistedData.widthGU = current.data.widthGU;
           const updatedCard = { ...current, type: card.type || type, data: persistedData };
-          if (type === 'note') delete (updatedCard as Record<string, any>).text;
+          if (type === 'note') delete (updatedCard as ItemData).text;
           changed = true;
           return updatedCard;
         });
@@ -195,12 +196,12 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         const cardRect = cardNode.getBoundingClientRect();
         const boardRect = boardNode.getBoundingClientRect();
         const scale = ctx.transform?.scale || 1;
-        ctx.onLinkStart(event, { ...cardItem,
+        ctx.onLinkStart?.(event, { ...cardItem,
           x: (cardRect.left - boardRect.left - (ctx.transform?.x || 0)) / scale,
           y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale,
           connectionDimensions: { width: cardRect.width / scale, height: cardRect.height / scale } });
       },
-      setDrawingMode: (mode: Record<string, any>) => {
+      setDrawingMode: (mode: DrawingMode | null) => {
         if (readOnly) return;
         if (!mode) return ctx.setDrawingMode?.(mode);
         const boardElement = ctx.boardRef?.current;
@@ -221,9 +222,9 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
             origin,
             size: { width: cardRect.width / scale, height: cardRect.height / scale }
           }),
-          strokes: (mode.strokes || []).map((stroke: any) => ({
+          strokes: (mode.strokes || []).map((stroke: DrawStroke) => ({
             ...stroke,
-            points: stroke.points.map((point: any) => ({ ...point, x: point.x + origin.x, y: point.y + origin.y }))
+            points: stroke.points.map((point: DrawPoint) => ({ ...point, x: point.x + origin.x, y: point.y + origin.y }))
           })) });
       }
     };
@@ -232,21 +233,21 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       <div
         className={`w-full ${type === 'table' ? `table-viewport-shell overflow-x-auto ${cardContext.isUnsorted ? 'table-viewport-shell-unsorted' : ''} ${cardContext.isSelected || cardContext.isEditing ? 'table-viewport-shell-active' : ''}` : ''}`}
         onDoubleClick={(event) => {
-          if ((type === 'board' || type === 'shortcut') && isReferenceControlTarget(event.target)) {
+          if (isBoardReferenceType(type) && isReferenceControlTarget(event.target)) {
             event.stopPropagation();
             return;
           }
           event.stopPropagation();
-          if ((type === 'board' || type === 'shortcut')
+          if (isBoardReferenceType(type)
               && cardContext.onBoardReferenceGesture?.(cardItem, event, 'doubleClick')) return;
-          if (!readOnly || type === 'board' || type === 'shortcut') tool.onDoubleClick(cardItem, cardContext);
+          if (!readOnly || isBoardReferenceType(type)) tool.onDoubleClick(cardItem, cardContext);
         }}
         onClick={event => {
-          if ((type === 'board' || type === 'shortcut') && isReferenceControlTarget(event.target)) {
+          if (isBoardReferenceType(type) && isReferenceControlTarget(event.target)) {
             event.stopPropagation();
             return;
           }
-          if ((type === 'board' || type === 'shortcut')
+          if (isBoardReferenceType(type)
               && cardContext.onBoardReferenceGesture?.(cardItem, event, 'click')) return;
           if (!ctx.presentationActive) {
             if (readOnly) {
@@ -307,7 +308,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
               if (activeEditingCardId) setEditingItem?.(null);
               setNestedSelection?.(null);
             }
-            ctx.columnDisplay.setCollapsed(item, !isCollapsed);
+            ctx.columnDisplay?.setCollapsed?.(item, !isCollapsed);
           }}
         >
           {isCollapsed ? <Plus size={ICON_SIZE.md} aria-hidden="true" /> : <Minus size={ICON_SIZE.md} aria-hidden="true" />}
@@ -325,7 +326,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
             multiline
             className="mila-column-header-title-input bg-transparent outline-none select-text text-center"
             style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}
-            onCommit={title => updateItemData(item.id, (data: Record<string, any>) => ({ ...data, title }))}
+            onCommit={title => updateItemData(item.id, (data: ItemData) => ({ ...data, title }))}
             onFinish={() => setEditing(false)}
           />
         ) : (
@@ -373,7 +374,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
               data-search-match={isSearchMatch ? '' : undefined}
               className={`group/card relative transition-all ${readOnly || item.data?.locked || card.data?.locked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
               onPointerDown={(e) => {
-                if ((card.type === 'board' || card.type === 'shortcut') && (e.ctrlKey || e.metaKey) && e.altKey) {
+                if (isBoardReferenceType(card.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
                   e.stopPropagation();
                   return;
                 }
@@ -425,9 +426,6 @@ export class ColumnTool extends BoardTool {
     ctx.setEditing?.(true);
   }
 
-  render(item: ToolItem, ctx: ToolContext) {
-    return <ColumnCard item={item} ctx={ctx} />;
-  }
 }
 
 export function ColumnNodeMenu({
@@ -451,4 +449,4 @@ export function ColumnNodeMenu({
   );
 }
 
-export const columnCard: CardDefinition = { type: 'column', sidebar: columnSidebar, createTool: () => new ColumnTool(), toolbar: columnToolbar };
+export const columnCard: CardDefinition = { type: 'column', component: ColumnCard, sidebar: columnSidebar, createTool: () => new ColumnTool(), toolbar: columnToolbar };

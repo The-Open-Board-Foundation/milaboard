@@ -29,6 +29,7 @@ import { usePopupPosition } from '../hooks/usePopupPosition';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from './contextMenuKeyboard';
 import { ICON_SIZE } from '../lib/uiScale';
 import { FALLBACK_PICKER_HEX } from '../lib/colors';
+import { isBoardReferenceType } from '../tools/cardCapabilities';
 
 const BOARD_BG_SWATCHES = ['#292929', '#f4f4f0', '#313f4a', '#353535', '#4f4f4f'];
 
@@ -50,7 +51,7 @@ export default function BoardContextMenu({
 }: any) {
   const menuRef = useRef(null);
   usePopupPosition({ popupRef: menuRef, x: contextMenu.x, y: contextMenu.y });
-  const isBoardItemMenu = Boolean(contextMenu.itemId && (contextItem?.type === 'board' || contextItem?.type === 'shortcut'));
+  const isBoardItemMenu = Boolean(contextMenu.itemId && isBoardReferenceType(contextItem?.type));
   const isNestedMenu = Boolean(contextMenu.columnId);
   const isItemMenu = Boolean(contextMenu.itemId);
   const isFileItemMenu = isItemMenu && contextItem?.type === 'file';

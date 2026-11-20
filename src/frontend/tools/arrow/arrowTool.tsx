@@ -1,3 +1,4 @@
+import { cardCapabilities } from '../cardCapabilities';
 import { ArrowUpRight } from 'lucide-react';
 
 import { GRID_SIZE } from '../../lib/grid';
@@ -10,7 +11,7 @@ import { resolveLineEndpoint } from '../../../shared/domain/lineEndpoints';
 import LineLabel from '../../features/lines/LineLabel';
 import { getVisibleLineGeometry, lineTargetRect } from '../../features/lines/lineGeometry';
 import { ICON_SIZE } from '../../lib/uiScale';
-import type { CardDefinition, CardSidebarDefinition, ToolContext, ToolItem } from '../cardConfiguration';
+import type { CardPointerEvent, CardProps, CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemData } from '../cardConfiguration';
 
 export { default as LineToolbar } from '../../features/lines/LineToolbar';
 
@@ -27,19 +28,21 @@ export class ArrowTool extends BoardTool {
     return { startId: null as string | null, startPoint: null as { x: number; y: number } | null, endId: null as string | null, endPoint: null as { x: number; y: number } | null, cpOffset: { x: 0, y: 0 } };
   }
 
-  render(item: ToolItem, ctx: ToolContext) {
+}
+
+export function ArrowCard({ item, ctx }: CardProps) {
     const { itemById, getItemDimensions = getSavedItemDimensions, isSelected, isEditing, setEditing, updateItemData, interfaceScale = 1, transform, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, readOnly } = ctx;
     const locked = item.data?.locked === true;
     const line = getLineStyle(item.data);
     const color = line.color || 'var(--mila-line-default)';
     const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
-    const canvasScale = Number.isFinite(transform?.scale) && transform.scale > 0 ? transform.scale : 1;
+    const canvasScale = transform && Number.isFinite(transform.scale) && transform.scale > 0 ? transform.scale : 1;
     const inverseCanvasScale = 1 / canvasScale;
     const weight = line.weight;
     const dashLength = 5 / scale;
     const markerSize = (line.weight <= 1 ? 8 : line.weight <= 2 ? 10 : 13) / line.weight;
-    const startItem = itemById.get(item.data.startId);
-    const endItem = itemById.get(item.data.endId);
+    const startItem = itemById?.get(item.data.startId);
+    const endItem = itemById?.get(item.data.endId);
     const startPoint = item.data.startPoint;
     const endPoint = item.data.endPoint;
 
@@ -78,8 +81,8 @@ export class ArrowTool extends BoardTool {
     const canMoveLine = !locked && !startItem && !endItem;
 
     // Offset relative to our wrapper bounds to prevent container clipping
-    const ox = item.x;
-    const oy = item.y;
+    const ox = item.x ?? 0;
+    const oy = item.y ?? 0;
 
     const pathD = `M ${p1.x - ox},${p1.y - oy} Q ${control.x - ox},${control.y - oy} ${p2.x - ox},${p2.y - oy}`;
 
@@ -103,10 +106,10 @@ export class ArrowTool extends BoardTool {
             stroke="transparent"
             strokeWidth={20 / scale}
             className={`pointer-events-auto ${canMoveLine ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-            onPointerDown={canMoveLine && !readOnly && !locked ? (e) => onArrowMoveStart(e, item) : undefined}
+            onPointerDown={canMoveLine && !readOnly && !locked ? (e) => onArrowMoveStart?.(e, item) : undefined}
             onDoubleClick={event => {
               event.stopPropagation();
-              if (!readOnly && !item.data?.locked) updateItemData?.(item.id, (data: Record<string, any>) => { const next: Record<string, any> = { ...data, cpOffset: { x: 0, y: 0 } }; delete next.lineCurve; return next; });
+              if (!readOnly && !item.data?.locked) updateItemData?.(item.id, (data: ItemData) => { const next: ItemData = { ...data, cpOffset: { x: 0, y: 0 } }; delete next.lineCurve; return next; });
             }}
           />
           <path
@@ -123,13 +126,13 @@ export class ArrowTool extends BoardTool {
 
         <LineLabel key={`${item.id}:${isEditing ? 'editing' : 'view'}`} line={line} item={item} locked={locked} x={curveHandle.x - ox} y={curveHandle.y - oy}
           editing={isEditing} selected={isSelected} readOnly={readOnly} onEdit={setEditing} onFinish={() => setEditing?.(false)}
-          onChange={updateItemData} onDrag={(event: any, draggedItem: any) => onArrowCurveStart?.(event, draggedItem, curveDrag)} />
+          onChange={updateItemData} onDrag={(event: CardPointerEvent, draggedItem: ToolItem) => onArrowCurveStart?.(event, draggedItem, curveDrag)} />
         {isSelected && !readOnly && (
           <>
             {[
               { edge: 'start', point: startHandle },
               { edge: 'end', point: endHandle }
-            ].map(({ edge, point }: any) => (
+            ].map(({ edge, point }: { edge: string; point: { x: number; y: number } }) => (
               <div key={edge} className="absolute z-float" style={{
                 left: point.x - ox, top: point.y - oy, width: 0, height: 0,
                 transform: `scale(${inverseCanvasScale})`, transformOrigin: 'top left'
@@ -140,7 +143,7 @@ export class ArrowTool extends BoardTool {
                   className="absolute pointer-events-auto cursor-grab active:cursor-grabbing"
                   style={{ left: 0, top: 0, width: 30 * scale, height: 30 * scale, padding: 0,
                     border: 0, borderRadius: '50%', background: 'transparent', transform: 'translate(-50%, -50%)' }}
-                  onPointerDown={(event) => onArrowAnchorStart(event, item, edge, curveDrag)}>
+                  onPointerDown={(event) => onArrowAnchorStart?.(event, item, edge, curveDrag)}>
                   <span aria-hidden="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
                     style={{ width: 8, height: 8, boxSizing: 'border-box', border: '1px solid var(--mila-n-700)', background: 'var(--mila-white)', pointerEvents: 'none' }} />
                 </button>}
@@ -159,7 +162,7 @@ export class ArrowTool extends BoardTool {
               className="absolute pointer-events-auto cursor-grab active:cursor-grabbing"
               style={{ left: 0, top: 0, width: 30 * scale, height: 30 * scale, padding: 0,
                 border: 0, borderRadius: '50%', background: 'transparent', transform: 'translate(-50%, -50%)' }}
-              onPointerDown={(event) => onArrowCurveStart(event, item, curveDrag)}>
+              onPointerDown={(event) => onArrowCurveStart?.(event, item, curveDrag)}>
               <span aria-hidden="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
                 style={{ width: 8, height: 8, boxSizing: 'border-box', border: '1px solid var(--mila-n-700)', background: 'var(--mila-white)', pointerEvents: 'none' }} />
             </button>
@@ -168,6 +171,6 @@ export class ArrowTool extends BoardTool {
       </div>
     );
   }
-}
 
-export const arrowCard: CardDefinition = { type: 'arrow', sidebar: arrowSidebar, createTool: () => new ArrowTool(), toolbar: arrowToolbar, hidden: true };
+
+export const arrowCard: CardDefinition = { type: 'arrow', capabilities: cardCapabilities.arrow, component: ArrowCard, sidebar: arrowSidebar, createTool: () => new ArrowTool(), toolbar: arrowToolbar, hidden: true };

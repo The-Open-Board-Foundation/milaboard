@@ -142,6 +142,7 @@ import { resolveTableLocale } from '../shared/domain/tableLocale';
 import { normalizeTableCurrency } from '../shared/domain/tableCurrency';
 import { accountPath, accountProfilePath, attachmentsConfigPath, boardPathFor, boardReferenceOriginalLocationPath, editorLinksAcceptPath, invitesAcceptPath } from '../shared/api/routes';
 import { COLOR_SWATCH_DRAG_MIME } from '../shared/domain/clipboardTypes';
+import { hasMenuInReadOnlyBoard, opensInReadOnlyBoard } from './tools/cardCapabilities';
 
 // Modal/gate views are code-split: they're not needed for the initial board render.
 const SettingsModal = lazy(() => import('./components/SettingsModal'));
@@ -439,7 +440,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   const geometryDimensionsRef = useRef(getSavedItemDimensions);
   const resolveCurrentDimensions = useCallback((item: any, fallback: any) => geometryDimensionsRef.current(item, fallback), []);
-  const { boardRef, transform, setTransform, viewMode, viewportSize, resetViewport, centerOnItem, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
+  const { boardRef, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
 
   const [isDraggingOverTrash, setIsDraggingOverTrash] = useState(false);
   const [isDraggingOverUnsorted, setIsDraggingOverUnsorted] = useState(false);
@@ -1878,7 +1879,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   });
 
   const showCardContextMenu = useCallback((e: any, column: any, card: any, onRenameNested: any) => {
-    if (isReadOnly && !['file', 'board', 'shortcut'].includes(card?.type)) return;
+    if (isReadOnly && !opensInReadOnlyBoard(card?.type)) return;
     e.preventDefault();
     e.stopPropagation();
     clearAttachedThreadSelection();
@@ -2443,6 +2444,20 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       y: container.y + dimensions.height / 2
     });
   }, [coordinatorBoardKey, getItemDimensions, itemPresentationActorIdentity, uploadFiles]);
+  // Images from the Add image menu land in the middle of the visible canvas.
+  const addImageFilesToCanvas = useCallback((files: File[]) => {
+    const rect = boardRef.current?.getBoundingClientRect();
+    const view = transform;
+    if (!rect || !view) {
+      uploadFiles(files, { section: SECTION_UNSORTED });
+      return;
+    }
+    uploadFiles(files, {
+      section: SECTION_CANVAS,
+      x: (rect.width / 2 - view.x) / view.scale,
+      y: (rect.height / 2 - view.y) / view.scale
+    });
+  }, [boardRef, transform, uploadFiles]);
   const fileCardActions = useMemo(() => ({
     uploadPlaceholder: (id: any, files: any) => uploadToFileCard(id, null, files),
     replaceImage: (id: any, attachmentId: any, files: any) => uploadToFileCard(id, attachmentId, files)
@@ -2485,6 +2500,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (filePreviewNavigation.containerId) columnDisplay.revealColumn(filePreviewNavigation.containerId);
   }, [columnDisplay, filePreviewNavigation.containerId, filePreviewNavigation.isOpen, filePreviewNavigation.request?.phase]);
   const boardAttachmentPath = attachmentBasePath(sharedBoardMode ? 'shared' : 'owner', stableBoardId);
+  const boardImages = useMemo(() => items
+    .filter((item: any) => item.type === 'file' && item.data?.attachmentId && item.data?.imageAspectRatio > 0)
+    .map((item: any) => ({
+      id: item.id,
+      name: item.data.title || 'Image',
+      url: attachmentDownloadUrl(boardAttachmentPath, item.data.attachmentId)
+    })), [boardAttachmentPath, items]);
   const downloadFile = useCallback((item: any) => {
     const attachmentId = item?.data?.attachmentId;
     if (!attachmentId) return;
@@ -3699,7 +3721,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
   // Selecting just-clicked items before opening the item context menu
   const showItemContextMenu = useCallback((e: any, item: any, isSelected: any) => {
-    if (isReadOnly && !['file', 'board', 'shortcut'].includes(item?.type)) return;
+    if (isReadOnly && !opensInReadOnlyBoard(item?.type)) return;
     e.preventDefault();
     e.stopPropagation();
     clearAttachedThreadSelection();
@@ -4918,6 +4940,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onToolDragEnd={handleToolbarDragEnd}
           onCreateDocument={createDocumentFromSidebar}
           onUploadFiles={(files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
+          onAddImageFiles={addImageFilesToCanvas}
+          boardImages={boardImages}
           onStartDrawing={isReadOnly ? () => {} : startDrawing}
           isMoreToolbarOpen={isMoreToolbarOpen}
           onToggleMoreToolbar={() => setIsMoreToolbarOpen(prev => !prev)}
@@ -4987,6 +5011,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           liveLinkRef={liveLinkRef}
           liveStrokeRef={liveStrokeRef}
           onWheel={handleBoardWheel}
+          documentSize={documentSize}
+          documentOrigin={documentOrigin}
+          onPanBy={panBy}
           onPointerDown={handlePointerDown}
           onPointerDownCapture={handleSpacePanPointerDown}
           onClickCapture={suppressSpacePanClick}
@@ -5099,7 +5126,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       </ColorSwatchPreviewProvider>
       </div>
 
-      {contextMenu.visible && !presentationActive && (!isReadOnly || ['file', 'board', 'shortcut', 'link'].includes(contextItem?.type)) && (
+      {contextMenu.visible && !presentationActive && (!isReadOnly || hasMenuInReadOnlyBoard(contextItem?.type)) && (
         <BoardContextMenu
           contextMenu={contextMenu}
           contextItem={contextItem}

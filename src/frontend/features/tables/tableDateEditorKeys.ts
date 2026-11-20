@@ -1,14 +1,34 @@
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+
 /** Handle keyboard actions shared by the inline date input and its calendar. */
-export const handleTableDateEditorKey = (event: any, {
+interface DateKeyTarget {
+  rowId?: string;
+  columnId?: string;
+  anchor?: HTMLElement | null;
+}
+
+interface DateKeyOptions {
+  inside: boolean;
+  target?: DateKeyTarget | null;
+  onFinish: () => unknown;
+  onCancel: () => void;
+  onNavigate?: (direction: number, target: DateKeyTarget | null | undefined) => void;
+  onFocusAfterFinish?: (target: DateKeyTarget | null | undefined) => void;
+}
+
+/** A React key event or a native one. */
+type DateKeyEvent = KeyboardEvent | ReactKeyboardEvent;
+
+export const handleTableDateEditorKey = (event: DateKeyEvent, {
   inside,
   target,
   onFinish,
   onCancel,
   onNavigate,
   onFocusAfterFinish
-}: any) => {
+}: DateKeyOptions) => {
   if (inside) event.stopPropagation();
-  const nativeEvent = event.nativeEvent || event;
+  const nativeEvent = 'nativeEvent' in event ? event.nativeEvent : event;
   if (!inside || event.defaultPrevented || nativeEvent.isComposing || nativeEvent.keyCode === 229) return false;
 
   if (event.key === 'Escape') {

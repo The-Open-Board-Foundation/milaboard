@@ -1,10 +1,10 @@
 import type { ToolContext, ToolItem } from '../cardConfiguration';
+import type { TableColumn, TableRow } from '../../features/tables/tableTypes';
 import { lazy, Suspense } from 'react';
 import { getTableDimensions } from '../../../shared/domain/tableContent';
 import { getTableDisplayWidth } from '../../features/tables/tableDisplayGeometry';
 import '../../features/tables/tables.css';
 
-interface TableAxis { id: string; width: number; height?: number; [key: string]: any }
 
 
 const TrashTableContentPreview = lazy(() => import('./TrashTableContentPreview'));
@@ -20,11 +20,11 @@ function TableShapePreview({ item, ctx, ghost }: { item: ToolItem; ctx: ToolCont
   return <div aria-hidden={ghost ? 'true' : undefined} role={ghost ? undefined : 'status'} aria-label={ghost ? undefined : 'Loading table'} aria-busy={ghost ? undefined : true}
     className="table-card table-preview" style={{ width: displayWidth, minHeight: dimensions.height, pointerEvents: 'none' }}>
     {ghost && rows.length > 0 && columns.length > 0 && <div className="table-grid" style={{
-      gridTemplateColumns: columns.map((column: TableAxis) => `${column.width * columnScale}px`).join(' '),
-      gridTemplateRows: rows.map((row: TableAxis) => `${row.height}px`).join(' ')
+      gridTemplateColumns: columns.map((column: TableColumn) => `${column.width * columnScale}px`).join(' '),
+      gridTemplateRows: rows.map((row: TableRow) => `${row.height}px`).join(' ')
     }}>
-      {rows.map((row: TableAxis) => <div className="table-grid-row" key={row.id}>
-        {columns.map((column: TableAxis) => {
+      {rows.map((row: TableRow) => <div className="table-grid-row" key={row.id}>
+        {columns.map((column: TableColumn) => {
           const cell = data.cells?.[row.id]?.[column.id] || {};
           return <div key={column.id} className="table-cell table-preview-cell" style={{
             width: column.width * columnScale,

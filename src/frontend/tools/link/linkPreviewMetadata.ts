@@ -1,3 +1,4 @@
+import type { ItemData } from '../cardConfiguration';
 import { getLinkCaptionContent } from '../../../shared/domain/linkContent';
 import { isValidLinkImageSize } from '../../../shared/domain/linkImage';
 import { isValidLinkMedia } from '../../../shared/domain/linkMedia';
@@ -5,7 +6,7 @@ import { isValidLinkMedia } from '../../../shared/domain/linkMedia';
 const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
 
 /** Normalize a response from the authenticated link-preview endpoint. */
-export function normalizeLinkPreviewResult(result: any) {
+export function normalizeLinkPreviewResult(result: Record<string, unknown> | null | undefined) {
   if (!result || typeof result !== 'object' || typeof result.url !== 'string' || !result.url.trim()) {
     throw new Error('The link preview did not return link details.');
   }
@@ -24,7 +25,7 @@ export function normalizeLinkPreviewResult(result: any) {
     image: typeof result.image === 'string' ? result.image : '',
     icon: typeof result.icon === 'string' ? result.icon : '',
     siteName: typeof result.siteName === 'string' ? result.siteName : '',
-    mediaType: ['RICH', 'IMAGE', 'NO_MEDIA'].includes(result.mediaType)
+    mediaType: (typeof result.mediaType === 'string' && ['RICH', 'IMAGE', 'NO_MEDIA'].includes(result.mediaType))
       ? result.mediaType : (typeof result.image === 'string' && result.image ? 'IMAGE' : 'NO_MEDIA'),
     media: result.mediaType === 'RICH' && isValidLinkMedia(result.media) ? result.media : null,
     imageSize: result.mediaType !== 'RICH' && isValidLinkImageSize(result.imageSize) ? result.imageSize : null
@@ -36,8 +37,8 @@ export function normalizeLinkPreviewResult(result: any) {
 }
 
 /** Apply normalized preview fields and the LinkTool caption defaults. */
-export function applyLinkPreviewMetadata(currentData: any, metadata: any) {
-  const next = { ...currentData, ...metadata };
+export function applyLinkPreviewMetadata(currentData: ItemData, metadata: ReturnType<typeof normalizeLinkPreviewResult>) {
+  const next: ItemData = { ...currentData, ...metadata };
   if (metadata.mediaType === 'RICH') delete next.imageFrameSize;
   else next.imageFrameSize = null;
   if (currentData.caption === undefined) {

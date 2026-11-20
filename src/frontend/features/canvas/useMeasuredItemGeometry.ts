@@ -5,6 +5,7 @@ import { getDocumentContent, isDocumentDetailView } from '../../../shared/domain
 import { getTodoTaskText } from '../../../shared/domain/todoContent';
 import { getTableDimensions } from '../../../shared/domain/tableContent';
 import { itemSection } from '../../../shared/domain/itemSections';
+import { isBoardReferenceType } from '../../tools/cardCapabilities';
 
 const MEASURED_TYPES = new Set<any>(['board', 'column', 'color', 'comment', 'document', 'draw', 'file', 'link', 'note', 'shortcut', 'table', 'todo']);
 const layoutSignatureCache = new WeakMap();
@@ -22,7 +23,7 @@ const projectNestedItem = (item: any, depth = 0, ancestors = new WeakSet(), inte
   else if (type === 'link') result = [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.showMedia, data.image, data.imageSize, data.imageFrameSize, data.icon, data.siteName, data.mediaType, data.media, data.mediaOnlyDisplay, data.labels];
   else if (type === 'draw') result = [type, data.width, data.height, data.originalWidth, data.originalHeight];
   else if (type === 'file') result = [type, data.width, data.height, data.imageAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename];
-  else if (type === 'board' || type === 'shortcut') result = [type, data.width, data.height, data.label, data.title, data.targetBoardId];
+  else if (isBoardReferenceType(type)) result = [type, data.width, data.height, data.label, data.title, data.targetBoardId];
   else if (type === 'column') result = [type, data.width, data.title, data.collapsed === true, Array.isArray(data.cards) ? data.cards.map((card: any) => projectNestedItem(card, depth + 1, ancestors, interfaceScale)) : []];
   else if (type === 'color') result = [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, interfaceScale];
   else if (type === 'comment') result = [type, data.width, Array.isArray(data.messages) ? data.messages : []];
@@ -66,7 +67,7 @@ export const getMeasuredItemLayoutSignature = (item: any, interfaceScale = 1) =>
     layout = [type, data.width, data.height, data.originalWidth, data.originalHeight];
   } else if (type === 'file') {
     layout = [type, data.width, data.height, data.imageAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename];
-  } else if (type === 'board' || type === 'shortcut') {
+  } else if (isBoardReferenceType(type)) {
     layout = [type, data.width, data.height, data.label, data.title, data.targetBoardId];
   } else {
     layout = [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.showMedia, data.image, data.imageSize, data.imageFrameSize, data.icon, data.siteName, data.mediaType, data.media, data.mediaOnlyDisplay, data.labels];

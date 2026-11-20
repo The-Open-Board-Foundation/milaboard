@@ -1,4 +1,5 @@
 import type { ToolContext, ToolItem } from '../cardConfiguration';
+import type { TableColumn, TableData, TableRow } from '../../features/tables/tableTypes';
 import { formatTableCellValue } from '../../features/tables/tableCellFormatting';
 import { getTableDimensions, TABLE_DEFAULT_ROW_HEIGHT, validateTableContent } from '../../../shared/domain/tableContent';
 import { getTableCellPresentation } from '../../features/tables/tableCellPresentation';
@@ -7,7 +8,6 @@ import useTableFormulaValues from '../../features/tables/useTableFormulaValues';
 import '../../features/tables/tables.css';
 import { resolveTableLocale } from '../../../shared/domain/tableLocale';
 
-interface TableAxis { id: string; width: number; height?: number; [key: string]: any }
 
 
 const MAX_PREVIEW_ROWS = 24;
@@ -15,11 +15,12 @@ const MAX_PREVIEW_COLUMNS = 12;
 
 export default function TrashTableContentPreview({ item, ctx }: { item: ToolItem; ctx: ToolContext }) {
   const tableLocale = resolveTableLocale(ctx?.tableLocale);
-  const data = item?.data || {};
+  // Saved table data. validateTableContent checks it below.
+  const data = (item?.data || {}) as TableData;
   const tableError = validateTableContent(data);
   const dimensions = getTableDimensions(data);
   const availableWidth = ctx?.isColumnCard ? ctx.availableWidth : ctx?.previewAvailableWidth;
-  const displayWidth = Number.isFinite(availableWidth) && availableWidth > 0
+  const displayWidth = availableWidth !== undefined && Number.isFinite(availableWidth) && availableWidth > 0
     ? Math.min(dimensions.width, availableWidth)
     : dimensions.width;
   const columnScale = 1;
@@ -36,11 +37,11 @@ export default function TrashTableContentPreview({ item, ctx }: { item: ToolItem
     </div>}
     {clipped && <div className="table-trash-preview-clipped">Preview is limited to {rows.length} rows and {columns.length} columns.</div>}
     <div className="table-grid" role="table" aria-label={data.title || 'Table'} style={{
-      gridTemplateColumns: columns.map((column: TableAxis) => `${column.width * columnScale}px`).join(' '),
-      gridTemplateRows: rows.map((row: TableAxis) => `${row.height || TABLE_DEFAULT_ROW_HEIGHT}px`).join(' ')
+      gridTemplateColumns: columns.map((column: TableColumn) => `${column.width * columnScale}px`).join(' '),
+      gridTemplateRows: rows.map((row: TableRow) => `${row.height || TABLE_DEFAULT_ROW_HEIGHT}px`).join(' ')
     }}>
-      {rows.map((row: TableAxis) => <div className="table-grid-row" role="row" key={row.id}>
-        {columns.map((column: TableAxis) => {
+      {rows.map((row: TableRow) => <div className="table-grid-row" role="row" key={row.id}>
+        {columns.map((column: TableColumn) => {
           const cell = data.cells?.[row.id]?.[column.id] || {};
           const { value, hasScalarValue, textStyleCss, formulaPending } = getTableCellPresentation(
             cell, formulas.values?.[row.id]?.[column.id], formulas.pending

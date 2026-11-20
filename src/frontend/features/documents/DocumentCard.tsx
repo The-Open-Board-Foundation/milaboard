@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { Copy, FileText } from 'lucide-react';
+import type { CardProps, ItemData, ToolItem, UpdateItemData } from '../../tools/cardConfiguration';
 import { EMPTY_DOCUMENT_CAPTION, getDocumentContent, getDocumentPreviewContent, getDocumentText, isDocumentDetailView, DOCUMENT_DISPLAY_MODES } from '../../../shared/domain/documentContent';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { areItemColorsEqual, getItemAccentColor, isItemAccentColor } from '../../../shared/domain/itemColor';
@@ -20,42 +21,79 @@ import { useSyncedNoteLocations } from '../notes/SyncedNoteLocationsContext';
 import { uiPx } from '../../lib/uiScale';
 import './document.css';
 import { ICON_SIZE } from '../../lib/uiScale';
+import type { DocumentData } from './documentTypes';
 
 const DEFAULT_TITLE = 'New Document';
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
-const getContrastLuminance = (color: any) => {
+/** The caption editing session of one card. */
+interface CaptionSession {
+  id: number;
+  itemId: string;
+  scopeKey: string;
+  baseline: unknown;
+  lastSaved: unknown;
+}
+
+/** Names the item and presentation that an action was started for. */
+interface ScopedTarget {
+  itemId: string;
+  scopeKey: string;
+}
+
+/** The newest props, so late callbacks can check that they are still current. */
+interface LatestState {
+  item: ToolItem;
+  canEdit: boolean;
+  isSelected: boolean | undefined;
+  detailView: boolean;
+  scopeKey: string | undefined;
+  updateItemData: UpdateItemData | undefined;
+  captionVisible: boolean;
+  accentActionRevision: number;
+}
+
+const getContrastLuminance = (color: string) => {
   const channels = [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16) / 255);
   const linear = channels.map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
   return (0.2126 * linear[0]) + (0.7152 * linear[1]) + (0.0722 * linear[2]);
 };
-const isDocumentIconColorLight = (color: any) => {
+const isDocumentIconColorLight = (color: string) => {
   const backgroundLuminance = getContrastLuminance(color);
-  const contrast = (foreground: any) => {
+  const contrast = (foreground: string) => {
     const luminance = getContrastLuminance(foreground);
     return (Math.max(backgroundLuminance, luminance) + 0.05) / (Math.min(backgroundLuminance, luminance) + 0.05);
   };
   return contrast('#3d4554') > contrast('#ffffff');
 };
-const countWords = (value: any) => String(value || '').trim().match(/\S+/gu)?.length || 0;
-const sameCaptionContent = (left: any, right: any): any => {
+const countWords = (value: unknown) => String(value || '').trim().match(/\S+/gu)?.length || 0;
+const sameCaptionContent = (left: unknown, right: unknown): boolean => {
   if (Object.is(left, right)) return true;
   if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
   if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right)
     && left.length === right.length && left.every((value, index) => sameCaptionContent(value, right[index]));
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length
-    && keys.every(key => Object.hasOwn(right, key) && sameCaptionContent(left[key], right[key]));
+  const leftRecord = left as Record<string, unknown>;
+  const rightRecord = right as Record<string, unknown>;
+  const keys = Object.keys(leftRecord);
+  return keys.length === Object.keys(rightRecord).length
+    && keys.every(key => Object.hasOwn(rightRecord, key) && sameCaptionContent(leftRecord[key], rightRecord[key]));
 };
-const hasDocumentPreviewText = (node: any) => Boolean(node && typeof node === 'object'
+interface PreviewNode {
+  type?: string;
+  text?: string;
+  content?: PreviewNode[];
+}
+
+const hasDocumentPreviewText = (node: PreviewNode | null | undefined): boolean => Boolean(node && typeof node === 'object'
   && (typeof node.text === 'string' && node.text || node.type === 'mention'
     || (Array.isArray(node.content) && node.content.some(hasDocumentPreviewText))));
 
-export default function DocumentCard({ item, ctx }: any) {
+export default function DocumentCard({ item, ctx }: CardProps) {
+  const documentData: DocumentData = item.data;
   const { isSelected, isEditing, setEditing, updateItemData, readOnly } = ctx;
-  const itemActions: any = useOptionalItemPresentationActions();
-  const { finishActiveEditor }: any = useNoteEditing();
+  const itemActions = useOptionalItemPresentationActions();
+  const { finishActiveEditor } = useNoteEditing();
   const { labels, searchContext } = useLinkLabelContext();
-  const syncedNoteLocations: any = useSyncedNoteLocations();
+  const syncedNoteLocations = useSyncedNoteLocations();
   const canEdit = !readOnly && !ctx.isPreview && !ctx.isTrashPreview;
   const detailView = isDocumentDetailView(item.data);
   const previewContent = useMemo(() => getDocumentPreviewContent(item.data), [item.data]);
@@ -63,20 +101,20 @@ export default function DocumentCard({ item, ctx }: any) {
   const detailWidth = ctx.isColumnCard || ctx.isUnsorted
     ? '100%'
     : (ctx.getItemDimensions?.(item)?.width ?? getItemDimensions(item).width);
-  const callbacksRef = useRef<any>(null);
-  const captionSessionRef = useRef<any>(null);
+  const callbacksRef = useRef<{ toggleDisplayMode: () => void; toggleCaption: () => Promise<void> } | null>(null);
+  const captionSessionRef = useRef<CaptionSession | null>(null);
   const captionSessionIdRef = useRef(0);
   const captionBeginTicketRef = useRef(0);
-  const captionBeginPromiseRef = useRef<any>(null);
+  const captionBeginPromiseRef = useRef<Promise<boolean> | null>(null);
   const captionToggleInFlightRef = useRef(false);
   const captionToggleTicketRef = useRef(0);
-  const pendingCaptionEditRef = useRef<any>(null);
-  const lastCaptionContextRef = useRef<any>(null);
+  const pendingCaptionEditRef = useRef<ScopedTarget | null>(null);
+  const lastCaptionContextRef = useRef<string | null>(null);
   const mountedRef = useRef(false);
-  const [captionEditSessionId, setCaptionEditSessionId] = useState<any>(null);
+  const [captionEditSessionId, setCaptionEditSessionId] = useState<number | null>(null);
   const [accentActionRevision, setAccentActionRevision] = useState(0);
-  const accentActionContextRef = useRef<any>(null);
-  const title = typeof item.data?.title === 'string' && item.data.title.trim() ? item.data.title : DEFAULT_TITLE;
+  const accentActionContextRef = useRef<string | null>(null);
+  const title = typeof documentData.title === 'string' && documentData.title.trim() ? documentData.title : DEFAULT_TITLE;
   const matchesPersistedItem = useMemo(() => createCanvasItemSearchMatcher(searchContext, { labels }), [labels, searchContext]);
   const titleSearchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
     && typeof searchContext?.query === 'string' && searchContext.query.trim()
@@ -87,10 +125,10 @@ export default function DocumentCard({ item, ctx }: any) {
     && typeof searchContext?.query === 'string' && searchContext.query.trim()
     ? searchContext.query
     : null;
-  const captionVisible = item.data?.showCaption === true;
-  const accentColor = getItemAccentColor(item.data?.color);
+  const captionVisible = documentData.showCaption === true;
+  const accentColor = getItemAccentColor(documentData.color);
   const accentIsLight = accentColor ? isDocumentIconColorLight(accentColor) : true;
-  const captionContent = item.data?.caption || EMPTY_DOCUMENT_CAPTION;
+  const captionContent = documentData.caption || EMPTY_DOCUMENT_CAPTION;
   const words = countWords(getDocumentText(item.data));
   const syncedNote = item.data?.syncedNote;
   const showSyncedBadge = Boolean(syncedNote && syncedNoteLocations && !ctx.isPreview && !ctx.isTrashPreview);
@@ -98,11 +136,11 @@ export default function DocumentCard({ item, ctx }: any) {
     && syncedNoteLocations?.active?.groupId === syncedNote?.groupId
     && syncedNoteLocations?.active?.revision === syncedNote?.revision;
   const syncedBadgeStyle = { width: uiPx(22), height: uiPx(22), padding: uiPx(5), color: 'var(--mila-text-secondary)' };
-  const commitTitle = (value: any) => {
+  const commitTitle = (value: string) => {
     if (!canEdit) return;
-    updateItemData?.(item.id, (data: any) => ({ ...data, title: value.trim() || DEFAULT_TITLE }));
+    updateItemData?.(item.id, (data: ItemData) => ({ ...data, title: value.trim() || DEFAULT_TITLE }));
   };
-  const latestRef = useRef<any>(null);
+  const latestRef = useRef<LatestState | null>(null);
   useLayoutEffect(() => {
     latestRef.current = { item, canEdit, isSelected, detailView, scopeKey: ctx.itemPresentationKey, updateItemData, captionVisible, accentActionRevision };
   }, [accentActionRevision, canEdit, captionVisible, ctx.itemPresentationKey, detailView, isSelected, item, updateItemData]);
@@ -122,20 +160,20 @@ export default function DocumentCard({ item, ctx }: any) {
     }
     accentActionContextRef.current = context;
   }, [canEdit, ctx.itemPresentationKey, isSelected, item.id]);
-  const finishCaptionEdit = useCallback((expectedSessionId: any) => {
+  const finishCaptionEdit = useCallback((expectedSessionId: number | null | undefined) => {
     if (expectedSessionId == null || captionSessionRef.current?.id !== expectedSessionId) return;
     captionSessionRef.current = null;
     if (mountedRef.current) setCaptionEditSessionId(null);
   }, []);
   const beginCaptionEdit = useCallback(async () => {
     if (captionBeginPromiseRef.current) return captionBeginPromiseRef.current;
-    const initial: any = latestRef.current;
+    const initial = latestRef.current;
     if (!initial?.canEdit || !initial.isSelected || !initial.detailView || !initial.scopeKey) return false;
     const expected = { itemId: initial.item.id, scopeKey: initial.scopeKey };
     const ticket = ++captionBeginTicketRef.current;
     const promise = (async () => {
       if ((await finishActiveEditor()) === false) return false;
-      const current: any = latestRef.current;
+      const current = latestRef.current;
       if (!mountedRef.current || ticket !== captionBeginTicketRef.current || !current?.canEdit || !current.isSelected || !current.detailView
         || !current.captionVisible || current.item.id !== expected.itemId || current.scopeKey !== expected.scopeKey) return false;
       const id = ++captionSessionIdRef.current;
@@ -149,14 +187,14 @@ export default function DocumentCard({ item, ctx }: any) {
     try { return await promise; }
     finally { if (captionBeginPromiseRef.current === promise) captionBeginPromiseRef.current = null; }
   }, [finishActiveEditor, itemActions]);
-  const saveCaption = useCallback((value: any, reason = 'document', expectedSessionId: any) => {
+  const saveCaption = useCallback((value: unknown, reason = 'document', expectedSessionId: number | null) => {
     if (reason === 'measure' || validateNoteContent(value)) return;
-    const session: any = captionSessionRef.current;
-    const current: any = latestRef.current;
+    const session = captionSessionRef.current;
+    const current = latestRef.current;
     if (!mountedRef.current || !session || session.id !== expectedSessionId || !current?.canEdit || !current.isSelected || !current.detailView || !current.captionVisible
       || current.item.id !== session.itemId || current.scopeKey !== session.scopeKey) return;
-    current.updateItemData?.(session.itemId, (currentData: any) => {
-      const live: any = latestRef.current;
+    current.updateItemData?.(session.itemId, (currentData: ItemData) => {
+      const live = latestRef.current;
       if (!mountedRef.current || !live?.canEdit || !live.isSelected || !live.detailView || !live.captionVisible || live.item.id !== session.itemId
         || live.scopeKey !== session.scopeKey || captionSessionRef.current !== session) return currentData;
       const stored = currentData.caption || null;
@@ -168,7 +206,7 @@ export default function DocumentCard({ item, ctx }: any) {
   }, []);
   const toggleCaption = useCallback(async () => {
     if (captionToggleInFlightRef.current) return;
-    const initial: any = latestRef.current;
+    const initial = latestRef.current;
     if (!initial?.canEdit || !initial.isSelected || !initial.detailView || !initial.scopeKey) return;
     const expected = { itemId: initial.item.id, scopeKey: initial.scopeKey };
     const wasVisible = initial.captionVisible;
@@ -176,12 +214,12 @@ export default function DocumentCard({ item, ctx }: any) {
     captionToggleInFlightRef.current = true;
     try {
       if (await finishActiveEditor() === false) return;
-      const current: any = latestRef.current;
+      const current = latestRef.current;
       if (!mountedRef.current || ticket !== captionToggleTicketRef.current || !current?.canEdit || !current.isSelected || !current.detailView
         || current.item.id !== expected.itemId || current.scopeKey !== expected.scopeKey
         || current.captionVisible !== wasVisible) return;
-      current.updateItemData?.(expected.itemId, (data: any) => {
-        const live: any = latestRef.current;
+      current.updateItemData?.(expected.itemId, (data: ItemData) => {
+        const live = latestRef.current;
         if (!mountedRef.current || !live?.canEdit || !live.isSelected || !live.detailView || live.item.id !== expected.itemId
           || live.scopeKey !== expected.scopeKey || (data.showCaption === true) !== wasVisible) return data;
         return { ...data, showCaption: !wasVisible };
@@ -196,7 +234,7 @@ export default function DocumentCard({ item, ctx }: any) {
   const toggleDisplayMode = useCallback(() => {
     if (!canEdit || !ctx.itemPresentationKey) return;
     itemActions?.setActiveItemPresentation(ctx.itemPresentationKey);
-    updateItemData?.(item.id, (data: any) => {
+    updateItemData?.(item.id, (data: ItemData) => {
       const nextDetailView = !isDocumentDetailView(data);
       const displayMode = nextDetailView ? DOCUMENT_DISPLAY_MODES.DETAIL_VIEW : DOCUMENT_DISPLAY_MODES.ICON_VIEW;
       const showMedia = nextDetailView;
@@ -204,15 +242,15 @@ export default function DocumentCard({ item, ctx }: any) {
       return { ...data, displayMode, showMedia };
     });
   }, [canEdit, ctx.itemPresentationKey, item.id, itemActions, updateItemData]);
-  const setAccent = useCallback((value: any) => {
+  const setAccent = useCallback((value: unknown) => {
     if (value !== null && !isItemAccentColor(value)) return;
-    const initial: any = latestRef.current;
+    const initial = latestRef.current;
     const expectedItemId = item.id;
     const expectedScopeKey = ctx.itemPresentationKey;
     if (!mountedRef.current || !initial?.canEdit || !initial.isSelected || initial.accentActionRevision !== accentActionRevision || !expectedScopeKey
       || initial.item.id !== expectedItemId || initial.scopeKey !== expectedScopeKey) return;
-    initial.updateItemData?.(expectedItemId, (currentData: any) => {
-      const live: any = latestRef.current;
+    initial.updateItemData?.(expectedItemId, (currentData: ItemData) => {
+      const live = latestRef.current;
       if (!mountedRef.current || !live?.canEdit || !live.isSelected || live.accentActionRevision !== accentActionRevision
         || live.item.id !== expectedItemId || live.scopeKey !== expectedScopeKey) return currentData;
       if (areItemColorsEqual(currentData.color, value)) return currentData;
@@ -231,9 +269,10 @@ export default function DocumentCard({ item, ctx }: any) {
   }), [captionVisible, ctx.columnId, detailView, item.id, setAccent]);
   useLayoutEffect(() => { callbacksRef.current = { toggleDisplayMode, toggleCaption }; }, [toggleCaption, toggleDisplayMode]);
   useLayoutEffect(() => {
-    if (!itemActions || !canEdit || !ctx.itemPresentationKey) return undefined;
-    itemActions.registerItemPresentation(ctx.itemPresentationKey, presentationEntry);
-    return () => itemActions.unregisterItemPresentation(ctx.itemPresentationKey, presentationEntry);
+    const key = ctx.itemPresentationKey;
+    if (!itemActions || !canEdit || !key) return undefined;
+    itemActions.registerItemPresentation(key, presentationEntry);
+    return () => itemActions.unregisterItemPresentation(key, presentationEntry);
   }, [canEdit, ctx.itemPresentationKey, itemActions, presentationEntry]);
   useLayoutEffect(() => {
     const context = `${item.id}\u0000${ctx.itemPresentationKey || ''}\u0000${canEdit}\u0000${isSelected}\u0000${detailView}`;
@@ -247,21 +286,21 @@ export default function DocumentCard({ item, ctx }: any) {
       captionBeginTicketRef.current += 1;
       pendingCaptionEditRef.current = null;
     }
-    const session: any = captionSessionRef.current;
+    const session = captionSessionRef.current;
     if (session && (!canEdit || !isSelected || !detailView || session.itemId !== item.id || session.scopeKey !== ctx.itemPresentationKey || !captionVisible)) {
       captionBeginTicketRef.current += 1;
       finishCaptionEdit(session.id);
     }
   }, [canEdit, captionVisible, ctx.itemPresentationKey, detailView, finishCaptionEdit, isSelected, item.id]);
   useLayoutEffect(() => {
-    const pending: any = pendingCaptionEditRef.current;
+    const pending = pendingCaptionEditRef.current;
     if (!pending || !captionVisible || !canEdit || !isSelected || !detailView
       || pending.itemId !== item.id || pending.scopeKey !== ctx.itemPresentationKey) return;
     pendingCaptionEditRef.current = null;
     void beginCaptionEdit();
   }, [beginCaptionEdit, canEdit, captionVisible, ctx.itemPresentationKey, detailView, isSelected, item.id]);
-  const openDocument = (event: any) => {
-    event?.stopPropagation?.();
+  const openDocument = (event: SyntheticEvent) => {
+    event.stopPropagation();
     ctx.onOpenFilePreview?.(item, event);
   };
 
@@ -294,7 +333,7 @@ export default function DocumentCard({ item, ctx }: any) {
         <div className="mila-document-detail-copy">
         <div className="mila-document-title">
         {canEdit && isEditing ? (
-          <ItemTitleEditor value={item.data?.title} defaultTitle={DEFAULT_TITLE} ariaLabel="Document title"
+          <ItemTitleEditor value={documentData.title} defaultTitle={DEFAULT_TITLE} ariaLabel="Document title"
             className={`w-full min-w-0 border-b border-current/30 bg-transparent ${detailView ? 'text-left' : 'text-center'} text-sm font-semibold outline-none select-text`}
             onCommit={commitTitle} onFinish={() => setEditing?.(false)} />
         ) : (
@@ -324,13 +363,13 @@ export default function DocumentCard({ item, ctx }: any) {
               placeholder="Add a description" editable emptyBackspaceBehavior="native-caption"
               onChange={(value, _height, reason) => saveCaption(value, reason, captionEditSessionId)}
               onEmptyBackspace={() => {
-                const session: any = captionSessionRef.current;
-                const latest: any = latestRef.current;
+                const session = captionSessionRef.current;
+                const latest = latestRef.current;
                 if (!session || session.id !== captionEditSessionId || !latest?.canEdit || !latest.isSelected || !latest.detailView
                   || latest.item.id !== session.itemId || latest.scopeKey !== session.scopeKey) return;
-                latest.updateItemData?.(session.itemId, (data: any) => {
+                latest.updateItemData?.(session.itemId, (data: ItemData) => {
                   const currentSession = captionSessionRef.current;
-                  const live: any = latestRef.current;
+                  const live = latestRef.current;
                   if (!mountedRef.current || currentSession !== session || !live?.canEdit || !live.isSelected || !live.detailView
                     || !live.captionVisible || live.item.id !== session.itemId || live.scopeKey !== session.scopeKey
                     || (!sameCaptionContent(data.caption || null, session.baseline)
@@ -351,7 +390,7 @@ export default function DocumentCard({ item, ctx }: any) {
           aria-expanded={popupOpen} aria-controls={popupOpen ? 'synced-note-locations-popup' : undefined}
           className="mila-document-synced-badge" style={syncedBadgeStyle}
           onPointerDown={event => event.stopPropagation()}
-          onClick={event => { event.stopPropagation(); syncedNoteLocations.toggle(item, event.currentTarget); }}
+          onClick={event => { event.stopPropagation(); syncedNoteLocations?.toggle(item, event.currentTarget); }}
           onDoubleClick={event => event.stopPropagation()} onContextMenu={event => event.stopPropagation()}>
           <Copy size={ICON_SIZE.sm} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
         </button>
@@ -370,7 +409,7 @@ export default function DocumentCard({ item, ctx }: any) {
         pending={ctx.commentActions?.hasPending === true}
         scopeKey={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
         showAdd={false}
-        onToggleReaction={(emoji: any) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />)}
+        onToggleReaction={(emoji: string) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />)}
     <AttachedComments item={item} ctx={{ ...ctx, attachedCommentsHidden: !detailView }} />
     </>
   );
