@@ -992,9 +992,7 @@ export function usePointerInteractions({
     commentActions?.clearAttachedThreadSelection?.();
     setNestedSelection?.(null);
 
-    const isImageFile = item?.type === 'file' && Number.isFinite(item?.data?.imageAspectRatio) && item.data.imageAspectRatio > 0;
-    const deferImageSelection = !preparedDragIds && !e.shiftKey
-      && isImageFile
+    const deferSelection = !preparedDragIds && !e.shiftKey
       && latest.current.canInteract
       && !item.data?.locked
       && e.pointerType !== 'touch';
@@ -1011,7 +1009,7 @@ export function usePointerInteractions({
       }
     } else if (!preparedDragIds && !dragIds.includes(item.id)) {
       dragIds = [item.id];
-      if (deferImageSelection) {
+      if (deferSelection) {
         pendingSelectId = item.id;
         if (latest.current.selectedItemIds.length > 0) setSelectedItemIds([]);
       } else {
@@ -1090,7 +1088,7 @@ export function usePointerInteractions({
       pointerType: e.pointerType,
       hasDuplicated: false,
       pendingSelectId,
-      deselectOnDrag: deferImageSelection && dragIds.length === 1 && dragIds[0] === item.id
+      deselectOnDrag: deferSelection && dragIds.length === 1 && dragIds[0] === item.id
     });
   }, [closeContextMenu, commentActions, setSelectedItemIds, setNestedSelection, getItemSize, beginInteraction, toWorld, boardRef, scheduleTouchCandidate]);
 
@@ -1599,7 +1597,7 @@ export function usePointerInteractions({
         handlePointerCancelRef.current?.();
         return;
       }
-      setSelectedItemIds([draggedItemId]);
+      setSelectedItemIds([]);
       dragStateRef.current = {
         ...activeDrag,
         type: 'drag',
