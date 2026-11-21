@@ -133,56 +133,56 @@ export default function TopBar({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-0" style={{ color: 'var(--mila-topbar-icon)' }}>
-        <button
-          ref={quickNotesTriggerRef}
-          type="button"
-          onClick={onToggleQuickNotes}
-          className={`relative flex h-[44px] w-[51px] items-center justify-center rounded ${isQuickNotesOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
-          aria-label={`Quick Notes, ${quickNotesCount} saved`}
-          aria-haspopup="dialog"
-          aria-expanded={Boolean(isQuickNotesOpen)}
-        >
-          <Smartphone size={ICON_SIZE.xl} strokeWidth={1.8} />
-          <span className="QuickNotesContentCount text-ui-sm font-medium opacity-80" aria-hidden="true">{quickNotesCount}</span>
-        </button>
-        <button
-          type="button"
-          onClick={onOpenKeyboardShortcuts}
-          className="flex h-[44px] w-[40px] items-center justify-center rounded hover:bg-white/10"
-          aria-label="Keyboard shortcuts"
-        >
-          <CircleHelp size={24} strokeWidth={1.8} />
-        </button>
-        <button ref={searchTriggerRef} onClick={onOpenSearch} className="flex h-[44px] w-[40px] items-center justify-center rounded hover:bg-white/10" aria-label="Search all boards">
-          <Search size={ICON_SIZE.lg} />
-        </button>
-        <button
-          ref={notificationTriggerRef}
-          type="button"
-          onClick={onToggleNotifications}
-          className={`relative flex h-[44px] w-[40px] items-center justify-center rounded ${isNotificationsOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
-          aria-label={notificationUnreadCount > 0 ? `Notifications, ${notificationUnreadCount} unread` : 'Notifications'}
-          aria-haspopup="dialog"
-          aria-expanded={Boolean(isNotificationsOpen)}
-        >
-          <Bell size={24} strokeWidth={1.8} />
-          {notificationUnreadCount > 0 && (
-            <span className="absolute right-0.5 top-0.5 flex min-h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-1 text-ui-2xs font-semibold leading-none text-white" aria-hidden="true">
-              {notificationUnreadCount > 99 ? '99+' : notificationUnreadCount}
-            </span>
-          )}
-        </button>
-        <button
-          ref={accountTriggerRef}
-          type="button"
-          onClick={onToggleAccountMenu}
-          className={`flex h-[44px] w-[32px] items-center justify-center rounded hover:bg-white/10 transition-all duration-normal active:scale-95 ${isAccountMenuOpen ? 'bg-white/10' : ''}`}
-          aria-label="Account menu"
-          aria-haspopup="dialog"
-          aria-expanded={Boolean(isAccountMenuOpen)}
-        >
-          <Settings size={ICON_SIZE.lg} />
-        </button>
+          <button
+            ref={quickNotesTriggerRef}
+            type="button"
+            onClick={onToggleQuickNotes}
+            className={`relative flex h-[44px] w-[51px] items-center justify-center rounded ${isQuickNotesOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
+            aria-label={`Quick Notes, ${quickNotesCount} saved`}
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(isQuickNotesOpen)}
+          >
+            <Smartphone size={ICON_SIZE.xl} strokeWidth={1.8} />
+            <span className="QuickNotesContentCount text-ui-sm font-medium opacity-80" aria-hidden="true">{quickNotesCount}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenKeyboardShortcuts}
+            className="flex h-[44px] w-[40px] items-center justify-center rounded hover:bg-white/10"
+            aria-label="Keyboard shortcuts"
+          >
+            <CircleHelp size={24} strokeWidth={1.8} />
+          </button>
+          <button ref={searchTriggerRef} onClick={onOpenSearch} className="flex h-[44px] w-[40px] items-center justify-center rounded hover:bg-white/10" aria-label="Search all boards">
+            <Search size={ICON_SIZE.lg} />
+          </button>
+          <button
+            ref={notificationTriggerRef}
+            type="button"
+            onClick={onToggleNotifications}
+            className={`relative flex h-[44px] w-[40px] items-center justify-center rounded ${isNotificationsOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
+            aria-label={notificationUnreadCount > 0 ? `Notifications, ${notificationUnreadCount} unread` : 'Notifications'}
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(isNotificationsOpen)}
+          >
+            <Bell size={24} strokeWidth={1.8} />
+            {notificationUnreadCount > 0 && (
+              <span className="absolute right-0.5 top-0.5 flex min-h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-1 text-ui-2xs font-semibold leading-none text-white" aria-hidden="true">
+                {notificationUnreadCount > 99 ? '99+' : notificationUnreadCount}
+              </span>
+            )}
+          </button>
+          <button
+            ref={accountTriggerRef}
+            type="button"
+            onClick={onToggleAccountMenu}
+            className={`flex h-[44px] w-[32px] items-center justify-center rounded hover:bg-white/10 transition-all duration-normal active:scale-95 ${isAccountMenuOpen ? 'bg-white/10' : ''}`}
+            aria-label="Account menu"
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(isAccountMenuOpen)}
+          >
+            <Settings size={ICON_SIZE.lg} />
+          </button>
       </div>
     </div>
   );

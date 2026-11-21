@@ -35,7 +35,7 @@ export default function BoardHeader({
   onDismissExportError,
   exportDisabled = false,
   presentationActive = false,
-  presentationSettings = (DEFAULT_SETTINGS.presentation as { focusSelected?: boolean, hideComments?: boolean, preventEditing?: boolean }),
+  presentationSettings = (DEFAULT_SETTINGS.presentation as {focusSelected?: boolean, hideComments?: boolean, preventEditing?: boolean}),
   onStartPresentation = undefined,
   onStopPresentation = undefined,
   onUpdatePresentationSetting = undefined,

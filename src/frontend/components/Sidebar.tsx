@@ -485,11 +485,11 @@ export default function Sidebar({
   const hideCardBackground = cardSidebar?.hidesBackground === true || (Boolean(activeEditor) && presentation?.type === 'link');
   const cardColorControl = !presentation || cardSidebar?.colorControl === 'none' ? null
     : cardSidebar?.colorControl === 'swatch' ? colorControls
-      : <ItemColorControl key={presentation.key} type={presentation.type}
-        supportsBackground={cardSidebar?.supportsBackground === true}
-        backgroundColor={hideCardBackground ? undefined : presentation.backgroundColor} accentColor={presentation.accentColor}
-        suggestedColors={itemColorSuggestedColors} onBackgroundChange={hideCardBackground ? undefined : presentation.setBackground}
-        onAccentChange={presentation.type === 'link' ? selectedLinkAccentChange : presentation.setAccent} />;
+    : <ItemColorControl key={presentation.key} type={presentation.type}
+      supportsBackground={cardSidebar?.supportsBackground === true}
+      backgroundColor={hideCardBackground ? undefined : presentation.backgroundColor} accentColor={presentation.accentColor}
+      suggestedColors={itemColorSuggestedColors} onBackgroundChange={hideCardBackground ? undefined : presentation.setBackground}
+      onAccentChange={presentation.type === 'link' ? selectedLinkAccentChange : presentation.setAccent} />;
   const cardSlots = {
     presentation,
     mode: activeEditorMode,
@@ -518,29 +518,27 @@ export default function Sidebar({
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <SidebarPanelSlider
           itemKey={selectedLines?.length ? 'lines' : multiSelectionActive ? 'multi' : selectedBoard ? `board:${selectedBoard.id}` : activeEditor ? 'editor' : selectedItemPresentation ? `item:${selectedItemPresentation.type}` : 'link'}
-          itemPanel={selectedLines?.length ? cardSidebars.arrow.selected({
-            ...cardSlots, extra: <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
-              onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} />
-          })
-            : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-1.25">{colorControls}</div>
-              : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
-                supportsBackground={bulkItemColorTarget.supportsBackground}
-                backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
-                accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
-                suggestedColors={itemColorSuggestedColors}
-                onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} />}{linkToolbarControls}</div>
-                : bulkItemColorTarget ? <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
-                  supportsBackground={bulkItemColorTarget.supportsBackground}
-                  backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
-                  accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
-                  suggestedColors={itemColorSuggestedColors}
-                  onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
-              : selectedBoard ? cardSidebars.board.selected({ ...cardSlots, extra: <BoardToolbar key={selectedBoard.id} board={selectedBoard} suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard} onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} /> })
-                : activeEditor ? <div className="flex w-full flex-col items-center gap-1.25">
-                  {cardSidebar ? cardSidebar.editing(cardSlots) : <>{linkToolbarControls}{cardColorControl}{cardSlots.formatting}</>}
-                </div> : presentation ? <div className="flex w-full flex-col items-center gap-1.25">
-                  {cardSidebar ? cardSidebar.selected(cardSlots) : <>{cardColorControl}{linkToolbarControls}</>}
-                </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : null}
+          itemPanel={selectedLines?.length ? cardSidebars.arrow.selected({ ...cardSlots, extra: <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
+            onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} /> })
+          : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-1.25">{colorControls}</div>
+          : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
+            supportsBackground={bulkItemColorTarget.supportsBackground}
+            backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
+            accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
+            suggestedColors={itemColorSuggestedColors}
+            onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} />}{linkToolbarControls}</div>
+          : bulkItemColorTarget ? <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
+            supportsBackground={bulkItemColorTarget.supportsBackground}
+            backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
+            accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
+            suggestedColors={itemColorSuggestedColors}
+            onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
+          : selectedBoard ? cardSidebars.board.selected({ ...cardSlots, extra: <BoardToolbar key={selectedBoard.id} board={selectedBoard} suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard} onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} /> })
+          : activeEditor ? <div className="flex w-full flex-col items-center gap-1.25">
+            {cardSidebar ? cardSidebar.editing(cardSlots) : <>{linkToolbarControls}{cardColorControl}{cardSlots.formatting}</>}
+          </div> : presentation ? <div className="flex w-full flex-col items-center gap-1.25">
+            {cardSidebar ? cardSidebar.selected(cardSlots) : <>{cardColorControl}{linkToolbarControls}</>}
+          </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : null}
           toolsPanel={mainItems.map((item: any) => {
             if (item.id === 'divider') {
               return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
@@ -601,9 +599,9 @@ export default function Sidebar({
               ? 'bg-transparent group-hover/tool:opacity-100 opacity-60'
               : item.type === 'heading'
                 ? 'bg-transparent border border-dashed border-n-500'
-                : hasAccent
-                  ? `${item.accent}`
-                  : '';
+              : hasAccent
+                ? `${item.accent}`
+                : '';
             const iconTileStyle = (!item.bareIcon && !hasAccent)
               ? { backgroundColor: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }
               : {};
@@ -627,7 +625,7 @@ export default function Sidebar({
                   <Icon className={`${item.bareIcon ? '' : getToolbarIconShapeClass(item.id)}`} size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
                 </div>
                 {item.label && (
-                  <span className="mila-toolbar-label block truncate" style={{ color: 'var(--mila-sidebar-label)' }}>
+                    <span className="mila-toolbar-label block truncate" style={{ color: 'var(--mila-sidebar-label)' }}>
                     {item.label}{!available && <span className="block text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
                   </span>
                 )}
@@ -646,10 +644,11 @@ export default function Sidebar({
             aria-pressed={isTrashOpen}
             aria-label="Open trash"
           >
-            <div className={`mila-toolbar-trash-icon flex items-center justify-center transition-all duration-slow ${isDraggingOverTrash
+            <div className={`mila-toolbar-trash-icon flex items-center justify-center transition-all duration-slow ${
+              isDraggingOverTrash
                 ? 'text-danger-text scale-105'
                 : selectedCount > 0 || isTrashOpen ? 'text-danger-text' : 'cursor-pointer'
-              }`} style={isDraggingOverTrash || selectedCount > 0 || isTrashOpen ? {} : { color: 'var(--mila-sidebar-trash)' }}>
+            }`} style={isDraggingOverTrash || selectedCount > 0 || isTrashOpen ? {} : { color: 'var(--mila-sidebar-trash)' }}>
               <Trash2
                 size={30}
                 fill="currentColor"
@@ -657,10 +656,11 @@ export default function Sidebar({
                 className={`mila-toolbar-trash-svg transition-all duration-slow ${isDraggingOverTrash ? 'animate-bounce text-danger-text' : ''}`}
               />
             </div>
-            <span className={`mila-toolbar-trash-label select-none ${isDraggingOverTrash
+            <span className={`mila-toolbar-trash-label select-none ${
+              isDraggingOverTrash
                 ? 'text-danger-text'
                 : selectedCount > 0 || isTrashOpen ? 'text-danger-text' : ''
-              }`} style={isDraggingOverTrash || selectedCount > 0 || isTrashOpen ? {} : { color: 'var(--mila-sidebar-trash)' }}>
+            }`} style={isDraggingOverTrash || selectedCount > 0 || isTrashOpen ? {} : { color: 'var(--mila-sidebar-trash)' }}>
               {isDraggingOverTrash ? 'Delete' : 'Trash'}
             </span>
           </button>
