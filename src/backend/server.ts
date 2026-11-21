@@ -237,6 +237,13 @@ const isRateLimited = (key: any) => {
 
 const clearRateLimit = (key: any) => authAttempts.delete(key);
 const boundedString = (value: any, max = 128) => typeof value === 'string' && value.length <= max ? value : null;
+const INLINE_IMAGE_SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'private, no-store',
+  'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'"
+};
+const SAFE_INLINE_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const PDF_PREVIEW_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -1463,6 +1470,58 @@ Bun.serve({
       return json({ maxFileBytes: config.maxFileBytes });
     }
 
+    const mediaImageRoute = url.pathname.match(/^\/media\/images\/([^/]+)(?:\/[^/]+)?$/);
+    if (mediaImageRoute && (request.method === 'GET' || request.method === 'HEAD')) {
+      const user = getSessionUser(request);
+      if (!user) return new Response(null, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+      const itemId = safeDecodeURIComponent(mediaImageRoute[1]);
+      if (itemId === null || !/^[0-9A-Za-z_-]{1,128}$/.test(itemId)) {
+        return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      }
+      const resolved = db.transaction(() => {
+        const location = resolveFileElementLocation({
+          db, actorId: user.user_id, itemId, getAccess: getBoardAccess
+        });
+        if (!location?.boardId) return null;
+        const ref = db.query('SELECT attachment_id FROM attachment_refs WHERE board_id = ? AND item_id = ? LIMIT 1')
+          .get(location.boardId, itemId);
+        return ref?.attachment_id ? { boardId: location.boardId, attachmentId: ref.attachment_id } : null;
+      })();
+      if (!resolved) {
+        return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      }
+      const { boardId, attachmentId } = resolved;
+      try {
+        const { attachment, file } = await getAttachmentForDownload({
+          db,
+          actorId: user.user_id,
+          boardId,
+          attachmentId,
+          reauthorize: (actorId: any, targetBoardId: any) => {
+            if (!getCurrentSessionUser(request, actorId)) return null;
+            const access = getBoardAccess(actorId, targetBoardId);
+            if (!access || access.boardId !== targetBoardId) return null;
+            return { ...access, actorId };
+          }
+        });
+        const mime = String(attachment.mimeType || '').toLowerCase();
+        if (!SAFE_INLINE_IMAGE_MIMES.has(mime)) {
+          return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        }
+        return new Response(request.method === 'HEAD' ? null : file, {
+          status: 200,
+          headers: {
+            'Content-Type': attachment.mimeType,
+            'Content-Length': String(attachment.size),
+            'Content-Disposition': 'inline',
+            ...INLINE_IMAGE_SECURITY_HEADERS
+          }
+        });
+      } catch {
+        return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+      }
+    }
+
     const fileElementRoute = url.pathname.match(/^\/api\/elements\/([^/]+)$/);
     if (fileElementRoute) {
       const user = getSessionUser(request);
@@ -1550,13 +1609,22 @@ Bun.serve({
           }
           const { attachment, file } = await getAttachmentForDownload({ db, actorId: user.user_id,
             boardId: decodedBoardId, attachmentId: decodedAttachmentId, reauthorize });
-          const headers = {
-            'Content-Type': 'application/octet-stream',
-            'Content-Length': String(attachment.size),
-            'Content-Disposition': attachmentDisposition(attachment.name),
-            'X-Content-Type-Options': 'nosniff',
-            'Cache-Control': 'private, no-store'
-          };
+          const safeInlineImage = url.searchParams.get('inline') === '1'
+            && SAFE_INLINE_IMAGE_MIMES.has(String(attachment.mimeType || '').toLowerCase());
+          const headers = safeInlineImage
+            ? {
+                'Content-Type': attachment.mimeType,
+                'Content-Length': String(attachment.size),
+                'Content-Disposition': 'inline',
+                ...INLINE_IMAGE_SECURITY_HEADERS
+              }
+            : {
+                'Content-Type': 'application/octet-stream',
+                'Content-Length': String(attachment.size),
+                'Content-Disposition': attachmentDisposition(attachment.name),
+                'X-Content-Type-Options': 'nosniff',
+                'Cache-Control': 'private, no-store'
+              };
           return new Response(request.method === 'HEAD' ? null : file, { status: 200, headers });
         } catch (error: any) {
           if (error?.status) return isPdfPreview

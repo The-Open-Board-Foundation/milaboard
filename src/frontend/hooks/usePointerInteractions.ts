@@ -420,19 +420,19 @@ export function usePointerInteractions({
   useLayoutEffect(() => {
     const activeDrag = dragStateRef.current;
     if (activeDrag?.type !== 'resize'
-        || (!activeDrag.linkRichMediaModel && !activeDrag.linkImageMediaModel)
-        || !activeDrag.latestResizeWorldPoint
-        || !activeDrag.latestResizeRequest
-        || !hasCurrentInteractionScope(latest.current, activeDrag, true)) return;
+      || (!activeDrag.linkRichMediaModel && !activeDrag.linkImageMediaModel)
+      || !activeDrag.latestResizeWorldPoint
+      || !activeDrag.latestResizeRequest
+      || !hasCurrentInteractionScope(latest.current, activeDrag, true)) return;
 
     const currentItem = items.find((item: any) => item.id === activeDrag.itemId && item.type === 'link');
     if (!currentItem) return;
     if (activeDrag.linkRichMediaModel) {
       const identity = activeDrag.startMediaIdentity;
       if (currentItem.data.url !== identity.url
-          || currentItem.data.media?.provider !== identity.provider
-          || currentItem.data.media?.videoId !== identity.videoId
-          || currentItem.data.media?.hash !== identity.hash) return;
+        || currentItem.data.media?.provider !== identity.provider
+        || currentItem.data.media?.videoId !== identity.videoId
+        || currentItem.data.media?.hash !== identity.hash) return;
     } else if (!hasSameLinkImageResizeIdentity(currentItem, activeDrag.startImageIdentity)) return;
 
     const historyNode = activeDrag.richCardElement || activeDrag.imageCardElement;
@@ -506,7 +506,7 @@ export function usePointerInteractions({
     } else if (visibility === 'mediaOnly-tooSmall') {
       shouldRecompute = false;
     } else if (visibility === 'showAll' && widthGU >= 12
-        && outerHeightGU - measuredHeightPx / (10 * interfaceScaleAtStart) < 4) {
+      && outerHeightGU - measuredHeightPx / (10 * interfaceScaleAtStart) < 4) {
       visibility = 'mediaOnly-tooSmall';
       effectiveNonMediaHeightPx = 0;
       shouldRecompute = true;
@@ -537,19 +537,19 @@ export function usePointerInteractions({
     if (Object.hasOwn(currentItem.data, 'height')) nextData.height = currentItem.data.height;
     else delete nextData.height;
     if (JSON.stringify(nextData.media) === JSON.stringify(currentItem.data.media)
-        && JSON.stringify(nextData.imageFrameSize) === JSON.stringify(currentItem.data.imageFrameSize)
-        && nextData.widthGU === currentItem.data.widthGU
-        && nextData.width === currentItem.data.width
-        && nextData.mediaOnlyDisplay === currentItem.data.mediaOnlyDisplay) return;
+      && JSON.stringify(nextData.imageFrameSize) === JSON.stringify(currentItem.data.imageFrameSize)
+      && nextData.widthGU === currentItem.data.widthGU
+      && nextData.width === currentItem.data.width
+      && nextData.mediaOnlyDisplay === currentItem.data.mediaOnlyDisplay) return;
 
     setItems((previous: any) => previous.map((item: any) => {
       if (dragStateRef.current !== activeDrag || !hasCurrentInteractionScope(latest.current, activeDrag, true)) return item;
       if (item.id !== activeDrag.itemId || item.type !== 'link') return item;
       const stillSame = activeDrag.linkRichMediaModel
         ? item.data.url === activeDrag.startMediaIdentity.url
-          && item.data.media?.provider === activeDrag.startMediaIdentity.provider
-          && item.data.media?.videoId === activeDrag.startMediaIdentity.videoId
-          && item.data.media?.hash === activeDrag.startMediaIdentity.hash
+        && item.data.media?.provider === activeDrag.startMediaIdentity.provider
+        && item.data.media?.videoId === activeDrag.startMediaIdentity.videoId
+        && item.data.media?.hash === activeDrag.startMediaIdentity.hash
         : hasSameLinkImageResizeIdentity(item, activeDrag.startImageIdentity);
       if (!stillSame) return item;
       const data = {
@@ -699,7 +699,7 @@ export function usePointerInteractions({
       }
       if (!candidate.activated) {
         if (Math.abs(touch.clientX - candidate.startX) > 10
-            || Math.abs(touch.clientY - candidate.startY) > 10) {
+          || Math.abs(touch.clientY - candidate.startY) > 10) {
           if (performance.now() < candidate.deadlineAt) {
             clearTouchCandidate(candidate.pointerId);
             return;
@@ -781,8 +781,8 @@ export function usePointerInteractions({
     const handleKeyDown = (event: any) => {
       updateImageResizeModifier(event);
       if (event.code !== 'Space' || event.repeat || event.defaultPrevented || !latest.current.canNavigate
-          || latest.current.drawingMode || latest.current.contextMenuVisible || dragStateRef.current
-          || isCanvasNavigationTargetExcluded(event.target)) return;
+        || latest.current.drawingMode || latest.current.contextMenuVisible || dragStateRef.current
+        || isCanvasNavigationTargetExcluded(event.target)) return;
       spacePressedRef.current = true;
       if (boardRef.current?.matches(':hover')) event.preventDefault();
     };
@@ -806,7 +806,7 @@ export function usePointerInteractions({
 
   const beginInteraction = useCallback((type: any, details: Record<string, any> = {}) => {
     if (dragStateRef.current || (type === 'pan' && !latest.current.canNavigate)
-        || (!latest.current.canInteract && type !== 'pan')) return;
+      || (!latest.current.canInteract && type !== 'pan')) return;
     const state = latest.current.stateRef?.current;
     if (type !== 'pan' && state && !hasCurrentInteractionScope(latest.current, {
       boardKey: latest.current.boardKey,
@@ -942,8 +942,8 @@ export function usePointerInteractions({
 
   const handleSpacePanPointerDown = useCallback((e: any) => {
     if (e.button !== 0 || !spacePressedRef.current || !latest.current.canNavigate
-        || latest.current.drawingMode || latest.current.contextMenuVisible || dragStateRef.current
-        || isCanvasNavigationTargetExcluded(e.target)) return;
+      || latest.current.drawingMode || latest.current.contextMenuVisible || dragStateRef.current
+      || isCanvasNavigationTargetExcluded(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
     spacePanPointerIdsRef.current.add(e.pointerId);
@@ -991,7 +991,14 @@ export function usePointerInteractions({
     commentActions?.clearAttachedThreadSelection?.();
     setNestedSelection?.(null);
 
+    const isImageFile = item?.type === 'file' && Number.isFinite(item?.data?.imageAspectRatio) && item.data.imageAspectRatio > 0;
+    const deferImageSelection = !preparedDragIds && !e.shiftKey
+      && isImageFile
+      && latest.current.canInteract
+      && !item.data?.locked
+      && e.pointerType !== 'touch';
     let dragIds = preparedDragIds || latest.current.selectedItemIds;
+    let pendingSelectId: string | null = null;
     if (!preparedDragIds && e.shiftKey) {
       if (dragIds.includes(item.id)) {
         dragIds = dragIds.filter((i: any) => i !== item.id);
@@ -1003,7 +1010,12 @@ export function usePointerInteractions({
       }
     } else if (!preparedDragIds && !dragIds.includes(item.id)) {
       dragIds = [item.id];
-      setSelectedItemIds(dragIds);
+      if (deferImageSelection) {
+        pendingSelectId = item.id;
+        if (latest.current.selectedItemIds.length > 0) setSelectedItemIds([]);
+      } else {
+        setSelectedItemIds(dragIds);
+      }
     }
 
     // A read-only viewer can select and copy items, but cannot start a board
@@ -1019,13 +1031,13 @@ export function usePointerInteractions({
         pointerType: e.pointerType,
         target: e.target,
         shiftKey: false,
-        preventDefault() {},
-        stopPropagation() {}
+        preventDefault() { },
+        stopPropagation() { }
       };
       scheduleTouchCandidate(e, 300, () => {
         const liveItem = latest.current.itemById.get(item.id);
         if (!liveItem || liveItem.data?.locked || !latest.current.canInteract
-            || itemSection(liveItem) !== sourceSection) return;
+          || itemSection(liveItem) !== sourceSection) return;
         handleItemPointerDownRef.current?.(eventSnapshot, liveItem, sourceSection, dragIds);
       });
       return;
@@ -1061,7 +1073,10 @@ export function usePointerInteractions({
       return { id: candidate.id, startX, startY, width: w, height: h, section };
     });
 
-    if (draggedItemsData.length === 0) return;
+    if (draggedItemsData.length === 0) {
+      if (pendingSelectId) setSelectedItemIds([pendingSelectId]);
+      return;
+    }
 
     beginInteraction('drag_pickup', {
       startX: e.clientX,
@@ -1072,7 +1087,9 @@ export function usePointerInteractions({
       unsortedIds: draggedItemsData.filter((dragItem: any) => dragItem.section === SECTION_UNSORTED).map((dragItem: any) => dragItem.id),
       pointerId: e.pointerId,
       pointerType: e.pointerType,
-      hasDuplicated: false
+      hasDuplicated: false,
+      pendingSelectId,
+      deselectOnDrag: deferImageSelection && dragIds.length === 1 && dragIds[0] === item.id
     });
   }, [closeContextMenu, commentActions, setSelectedItemIds, setNestedSelection, getItemSize, beginInteraction, toWorld, boardRef, scheduleTouchCandidate]);
 
@@ -1100,8 +1117,8 @@ export function usePointerInteractions({
         pointerId: e.pointerId,
         pointerType: e.pointerType,
         target: e.target,
-        preventDefault() {},
-        stopPropagation() {}
+        preventDefault() { },
+        stopPropagation() { }
       };
       const taskPart = Boolean(draggedPart) || containerItem.type === 'todo';
       scheduleTouchCandidate(e, taskPart ? 100 : 300, () => {
@@ -1306,10 +1323,10 @@ export function usePointerInteractions({
       } : {}),
       ...(item.type === 'note' && Number.isFinite(item.data?.widthGU) && item.data.widthGU > 0
         ? {
-            startWidthGU: item.data.widthGU,
-            resizeOriginX: item.x,
-            resizeStartDistance: worldPointer.x - item.x
-          }
+          startWidthGU: item.data.widthGU,
+          resizeOriginX: item.x,
+          resizeStartDistance: worldPointer.x - item.x
+        }
         : {}),
       pointerId: e.pointerId
     });
@@ -1348,10 +1365,12 @@ export function usePointerInteractions({
     const offset = item.data?.cpOffset;
     const lineCurve = !item.data?.lineCurve && offset && (offset.x || offset.y) && curve
       ? lineCurveFromPoint(curve.start, curve.end, curve.handle) : null;
-    beginInteraction('anchor_arrow', { itemId: item.id, anchor, pointerId: e.pointerId,
+    beginInteraction('anchor_arrow', {
+      itemId: item.id, anchor, pointerId: e.pointerId,
       curveEndpoints: curve ? { start: { ...curve.start }, end: { ...curve.end } } : null,
       shiftKey: Boolean(e.shiftKey),
-      legacyCurvePromotions: lineCurve ? new Map<any, any>([[item.id, { curve: lineCurve, offset: { ...offset } }]]) : new Map<any, any>() });
+      legacyCurvePromotions: lineCurve ? new Map<any, any>([[item.id, { curve: lineCurve, offset: { ...offset } }]]) : new Map<any, any>()
+    });
     try {
       boardRef.current?.setPointerCapture(e.pointerId);
     } catch {
@@ -1362,8 +1381,8 @@ export function usePointerInteractions({
   const handleArrowMovePointerDown = useCallback((e: any, item: any) => {
     if (e.button !== 0 || item.data?.locked) return;
     if (item.data.startId || item.data.endId || !item.data.startPoint || !item.data.endPoint
-        || !Number.isFinite(item.x) || !Number.isFinite(item.y)
-        || ![item.data.startPoint.x, item.data.startPoint.y, item.data.endPoint.x, item.data.endPoint.y].every(Number.isFinite)) return;
+      || !Number.isFinite(item.x) || !Number.isFinite(item.y)
+      || ![item.data.startPoint.x, item.data.startPoint.y, item.data.endPoint.x, item.data.endPoint.y].every(Number.isFinite)) return;
     e.stopPropagation();
     setSelectedItemIds([item.id]);
     beginInteraction('move_arrow', {
@@ -1409,7 +1428,7 @@ export function usePointerInteractions({
     const dyWorld = (move.clientY - activeDrag.startY) / transform.scale;
     const { x: worldX, y: worldY } = toWorld(move);
     if (activeDrag.type === 'resize' && !activeDrag.legacyCurvesCaptured
-        && (Math.abs(move.clientX - activeDrag.startX) > 0.5 || Math.abs(move.clientY - activeDrag.startY) > 0.5)) {
+      && (Math.abs(move.clientX - activeDrag.startX) > 0.5 || Math.abs(move.clientY - activeDrag.startY) > 0.5)) {
       activeDrag.legacyCurvesCaptured = true;
       activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, [activeDrag.itemId], {
         board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
@@ -1453,19 +1472,25 @@ export function usePointerInteractions({
         ? sourceTodo.data.attachedComments.filter((thread: any) => thread.taskId === card.id) : [];
       const draggedItemId = isTodoTask ? (activeDrag.rollbackDraggedItemId || createId()) : card.id;
       const taskDraftScopes = taskComments.flatMap((thread: any) => [
-        createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+        createAttachedCommentReplyDraftScope({
+          boardScope: latest.current.commentActions?.scopeKey,
           rootItemId: activeDrag.containerId, hostItemId: sourceTodo?.id, threadId: thread.id,
-          taskId: thread.taskId ?? card.id, container: activeDrag.sourceCardId ? activeDrag.containerId : null }),
-        createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+          taskId: thread.taskId ?? card.id, container: activeDrag.sourceCardId ? activeDrag.containerId : null
+        }),
+        createAttachedCommentReplyDraftScope({
+          boardScope: latest.current.commentActions?.scopeKey,
           rootItemId: draggedItemId, hostItemId: draggedItemId, threadId: thread.id,
-          taskId: thread.taskId ?? card.id })
+          taskId: thread.taskId ?? card.id
+        })
       ]);
       const nestedCardDraftScopes = !isTodoTask && activeDrag.containerType === 'column'
         ? [
-            ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope: latest.current.commentActions?.scopeKey,
-              rootItemId: activeDrag.containerId, container: activeDrag.containerId }) || [null]),
-            ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope: latest.current.commentActions?.scopeKey }) || [null])
-          ]
+          ...(enumerateCommentReplyDraftScopesForItem(card, {
+            boardScope: latest.current.commentActions?.scopeKey,
+            rootItemId: activeDrag.containerId, container: activeDrag.containerId
+          }) || [null]),
+          ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope: latest.current.commentActions?.scopeKey }) || [null])
+        ]
         : [];
       const extractionBlockReason = isTodoTask || activeDrag.containerType === 'column'
         ? commentScopeChangeBlock([...taskDraftScopes, ...nestedCardDraftScopes]) : null;
@@ -1477,23 +1502,23 @@ export function usePointerInteractions({
       const noteDefaultData = toolRegistry.note.getInitialData();
       const data = isTodoTask
         ? {
-            ...toolRegistry.todo.getInitialData(),
-            tasks: [normalizeTodoDepths([{ ...card }])[0]],
-            ...(taskComments.length ? { attachedComments: taskComments } : {}),
-            width: sourceCard?.data?.width || sourceContainer?.data.width || toolRegistry.todo.getInitialData().width
-          }
+          ...toolRegistry.todo.getInitialData(),
+          tasks: [normalizeTodoDepths([{ ...card }])[0]],
+          ...(taskComments.length ? { attachedComments: taskComments } : {}),
+          width: sourceCard?.data?.width || sourceContainer?.data.width || toolRegistry.todo.getInitialData().width
+        }
         : type === 'note'
           ? {
-              ...noteDefaultData,
-              ...(normalizeNoteData(card.data || {}) || {}),
-              widthGU: card.data?.widthGU,
-              autoHeight: card.data?.autoHeight,
-              width: Number.isFinite(card.data?.width) && card.data.width > 0
-                ? card.data.width
-                : (Number.isFinite(card.data?.widthGU) && card.data.widthGU > 0
-                  ? noteDefaultData.width
-                  : getDefaultItemDimensions('note').width)
-            }
+            ...noteDefaultData,
+            ...(normalizeNoteData(card.data || {}) || {}),
+            widthGU: card.data?.widthGU,
+            autoHeight: card.data?.autoHeight,
+            width: Number.isFinite(card.data?.width) && card.data.width > 0
+              ? card.data.width
+              : (Number.isFinite(card.data?.widthGU) && card.data.widthGU > 0
+                ? noteDefaultData.width
+                : getDefaultItemDimensions('note').width)
+          }
           : (card.data || toolRegistry.note.getInitialData());
       const { w, h } = getItemSize({ type, data });
       const x = worldX - w / 2;
@@ -1535,44 +1560,44 @@ export function usePointerInteractions({
           }
         }
         return keepSectionRenderableArrows(applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions)
-        .map((i: any) => {
-          if (i.id !== activeDrag.containerId) return i;
-          if (!isTodoTask) return { ...i, data: { ...i.data, cards: (i.data.cards || []).filter((c: any) => c.id !== card.id) } };
-          if (activeDrag.sourceCardId) {
+          .map((i: any) => {
+            if (i.id !== activeDrag.containerId) return i;
+            if (!isTodoTask) return { ...i, data: { ...i.data, cards: (i.data.cards || []).filter((c: any) => c.id !== card.id) } };
+            if (activeDrag.sourceCardId) {
+              return {
+                ...i,
+                data: {
+                  ...i.data,
+                  cards: (i.data.cards || []).map((source: any) => {
+                    if (source.id !== activeDrag.sourceCardId) return source;
+                    const remainingTasks = (source.data?.tasks || []).filter((task: any) => task.id !== card.id);
+                    return {
+                      ...source,
+                      data: {
+                        ...source.data,
+                        tasks: remainingTasks.length
+                          ? normalizeTodoDepths(remainingTasks)
+                          : [activeDrag.rollbackPlaceholderTask || createTodoTask({ id: createId() })],
+                        ...(Array.isArray(source.data?.attachedComments) ? { attachedComments: source.data.attachedComments.filter((thread: any) => thread.taskId !== card.id) } : {})
+                      }
+                    };
+                  })
+                }
+              };
+            }
+            const remainingTasks = (i.data.tasks || []).filter((task: any) => task.id !== card.id);
             return {
               ...i,
               data: {
                 ...i.data,
-                cards: (i.data.cards || []).map((source: any) => {
-                  if (source.id !== activeDrag.sourceCardId) return source;
-                  const remainingTasks = (source.data?.tasks || []).filter((task: any) => task.id !== card.id);
-                  return {
-                    ...source,
-                    data: {
-                      ...source.data,
-                      tasks: remainingTasks.length
-                        ? normalizeTodoDepths(remainingTasks)
-                        : [activeDrag.rollbackPlaceholderTask || createTodoTask({ id: createId() })],
-                      ...(Array.isArray(source.data?.attachedComments) ? { attachedComments: source.data.attachedComments.filter((thread: any) => thread.taskId !== card.id) } : {})
-                    }
-                  };
-                })
+                tasks: remainingTasks.length
+                  ? normalizeTodoDepths(remainingTasks)
+                  : [activeDrag.rollbackPlaceholderTask || createTodoTask({ id: createId() })],
+                ...(Array.isArray(i.data?.attachedComments) ? { attachedComments: i.data.attachedComments.filter((thread: any) => thread.taskId !== card.id) } : {})
               }
             };
-          }
-          const remainingTasks = (i.data.tasks || []).filter((task: any) => task.id !== card.id);
-          return {
-            ...i,
-            data: {
-              ...i.data,
-              tasks: remainingTasks.length
-                ? normalizeTodoDepths(remainingTasks)
-                : [activeDrag.rollbackPlaceholderTask || createTodoTask({ id: createId() })],
-              ...(Array.isArray(i.data?.attachedComments) ? { attachedComments: i.data.attachedComments.filter((thread: any) => thread.taskId !== card.id) } : {})
-            }
-          };
-        })
-        .concat([draggedItem]));
+          })
+          .concat([draggedItem]));
       };
       if (activeDrag.sourceSection === SECTION_UNSORTED) setAllItems(removeCardAndAppendItem);
       else setItems(removeCardAndAppendItem);
@@ -1601,6 +1626,10 @@ export function usePointerInteractions({
     if (activeDrag.type === 'drag_pickup') {
       if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < 6) return;
       activeDrag.type = 'drag';
+      activeDrag.pendingSelectId = null;
+      if (activeDrag.deselectOnDrag && latest.current.selectedItemIds.length > 0) {
+        setSelectedItemIds([]);
+      }
       setDragVisualInput?.(getDragVisualInput(activeDrag));
       setDraggedIds(new Set<any>(activeDrag.items.map((item: any) => item.id)));
     }
@@ -1698,8 +1727,10 @@ export function usePointerInteractions({
       setItems((prev: any) => applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions).map((item: any) => {
         if (item.id !== activeDrag.itemId) return item;
         const point = attached?.point || endpoint;
-        const data = { ...item.data, [`${activeDrag.anchor}Id`]: attached ? target.item.id : null,
-          [`${activeDrag.anchor}Point`]: attached ? null : point };
+        const data = {
+          ...item.data, [`${activeDrag.anchor}Id`]: attached ? target.item.id : null,
+          [`${activeDrag.anchor}Point`]: attached ? null : point
+        };
         if (attached) data[`${activeDrag.anchor}Anchor`] = attached.anchor;
         else delete data[`${activeDrag.anchor}Anchor`];
         return { ...item, data };
@@ -1741,7 +1772,7 @@ export function usePointerInteractions({
       if (trashEl) {
         const rect = trashEl.getBoundingClientRect();
         const isOver = move.clientX >= rect.left && move.clientX <= rect.right &&
-                       move.clientY >= rect.top && move.clientY <= rect.bottom;
+          move.clientY >= rect.top && move.clientY <= rect.bottom;
         setIsDraggingOverTrash(isOver);
       }
 
@@ -1799,7 +1830,7 @@ export function usePointerInteractions({
         const duplicates = latest.current.cloneForDrag?.(sources.map((source: any) => source.item));
         if (!duplicates?.length) { activeDrag.hasDuplicated = false; return; }
         if (activeDrag.interactionToken != null
-            && !latest.current.extendInteractionRollbackItems?.(activeDrag.boardKey, activeDrag.interactionToken, duplicates.map((item: any) => item.id))) {
+          && !latest.current.extendInteractionRollbackItems?.(activeDrag.boardKey, activeDrag.interactionToken, duplicates.map((item: any) => item.id))) {
           activeDrag.hasDuplicated = false;
           return;
         }
@@ -1823,7 +1854,7 @@ export function usePointerInteractions({
       if (!activeDrag.legacyCurvePromotions) {
         activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, activeDrag.items.map((item: any) => item.id), {
           board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
-        cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
+          cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
         });
       }
       const promoteUnsorted = activeDrag.unsortedIds?.length > 0 && !activeDrag.promoted;
@@ -1934,9 +1965,9 @@ export function usePointerInteractions({
         if (currentItem.type === 'link' && activeDrag.linkRichMediaModel) {
           const identity = activeDrag.startMediaIdentity;
           if (currentItem.data.url !== identity.url
-              || currentItem.data.media?.provider !== identity.provider
-              || currentItem.data.media?.videoId !== identity.videoId
-              || currentItem.data.media?.hash !== identity.hash) return prev;
+            || currentItem.data.media?.provider !== identity.provider
+            || currentItem.data.media?.videoId !== identity.videoId
+            || currentItem.data.media?.hash !== identity.hash) return prev;
           const mediaPatch = getRichMediaResizeData(
             activeDrag,
             currentItem,
@@ -1977,13 +2008,13 @@ export function usePointerInteractions({
           Object.assign(nextData, getColorResizeData(activeDrag, toWorld(move), currentItem.data));
         }
         if (currentItem.data.width !== nextData.width || currentItem.data.widthGU !== nextData.widthGU || currentItem.data.height !== nextData.height
-            || (activeDrag.linkRichMediaModel && (JSON.stringify(currentItem.data.media) !== JSON.stringify(nextData.media)
-              || currentItem.data.mediaOnlyDisplay !== nextData.mediaOnlyDisplay))
-            || (activeDrag.linkImageMediaModel && (JSON.stringify(currentItem.data.imageFrameSize) !== JSON.stringify(nextData.imageFrameSize)
-              || currentItem.data.mediaOnlyDisplay !== nextData.mediaOnlyDisplay))
-            || (currentItem.type === 'note' && !activeDrag.noteHeightModel && currentItem.data.minHeight !== newHeight)
-            || (currentItem.type === 'note' && activeDrag.noteHeightModel
-              && (currentItem.data.minHeightGU !== nextData.minHeightGU || currentItem.data.maxHeightGU !== nextData.maxHeightGU))) {
+          || (activeDrag.linkRichMediaModel && (JSON.stringify(currentItem.data.media) !== JSON.stringify(nextData.media)
+            || currentItem.data.mediaOnlyDisplay !== nextData.mediaOnlyDisplay))
+          || (activeDrag.linkImageMediaModel && (JSON.stringify(currentItem.data.imageFrameSize) !== JSON.stringify(nextData.imageFrameSize)
+            || currentItem.data.mediaOnlyDisplay !== nextData.mediaOnlyDisplay))
+          || (currentItem.type === 'note' && !activeDrag.noteHeightModel && currentItem.data.minHeight !== newHeight)
+          || (currentItem.type === 'note' && activeDrag.noteHeightModel
+            && (currentItem.data.minHeightGU !== nextData.minHeightGU || currentItem.data.maxHeightGU !== nextData.maxHeightGU))) {
           return prev.map((item: any) => item.id === activeDrag.itemId ? { ...item, data: nextData } : item);
         }
         return prev;
@@ -1996,8 +2027,8 @@ export function usePointerInteractions({
   const handlePointerMove = useCallback((e: any) => {
     const touchCandidate: any = touchCandidateRef.current;
     if (touchCandidate?.pointerId === e.pointerId && !touchCandidate.activated
-        && (Math.abs(e.clientX - touchCandidate.startX) > 10
-          || Math.abs(e.clientY - touchCandidate.startY) > 10)) {
+      && (Math.abs(e.clientX - touchCandidate.startX) > 10
+        || Math.abs(e.clientY - touchCandidate.startY) > 10)) {
       if (performance.now() < touchCandidate.deadlineAt) {
         clearTouchCandidate(e.pointerId);
         return;
@@ -2005,7 +2036,7 @@ export function usePointerInteractions({
       touchCandidate.activateWhenReady();
     }
     if (touchCandidate?.pointerId === e.pointerId
-        && touchCandidate.activated && !touchCandidate.acceptedTouchMove) return;
+      && touchCandidate.activated && !touchCandidate.acceptedTouchMove) return;
     const activeDrag = dragStateRef.current;
     if (!activeDrag) return;
     if (e.pointerId !== undefined && activeDrag.pointerId !== undefined && e.pointerId !== activeDrag.pointerId) return;
@@ -2099,7 +2130,7 @@ export function usePointerInteractions({
       flushSync(() => {
         flushPendingMove();
         if (hasMoved && dragStateRef.current === currentDrag
-            && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
+          && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
           processPointerMove(finalResizeMove);
         }
       });
@@ -2107,7 +2138,7 @@ export function usePointerInteractions({
       flushPendingMove();
     }
     if (currentDrag && (currentDrag.type === 'linking' || currentDrag.type === 'anchor_arrow')
-        && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
+      && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
       processPointerMove({ clientX: e.clientX, clientY: e.clientY, shiftKey: Boolean(e.shiftKey) });
     }
     const activeDrag = dragStateRef.current;
@@ -2206,6 +2237,9 @@ export function usePointerInteractions({
       }
     }
     if (activeDrag?.type === 'drag_pickup') {
+      if (activeDrag.pendingSelectId) {
+        setSelectedItemIds([activeDrag.pendingSelectId]);
+      }
       dragStateRef.current = null;
       finishInteraction(activeDrag);
       onDragEnd?.();
@@ -2230,8 +2264,8 @@ export function usePointerInteractions({
             width: Math.max(COLOR_SWATCH_MIN_WIDTH_GU, Math.round(previewPatch.width))
           };
           if (dataPatch.width === currentItem.data.width
-              && dataPatch.media.width === currentItem.data.media?.width
-              && dataPatch.media.height === currentItem.data.media?.height) return previous;
+            && dataPatch.media.width === currentItem.data.media?.width
+            && dataPatch.media.height === currentItem.data.media?.height) return previous;
           return previous.map((item: any) => item.id === activeDrag.itemId
             ? { ...item, data: { ...item.data, ...dataPatch } }
             : item);
@@ -2248,9 +2282,9 @@ export function usePointerInteractions({
           if (!currentItem) return previous;
           const identity = activeDrag.startMediaIdentity;
           if (currentItem.data.url !== identity.url
-              || currentItem.data.media.provider !== identity.provider
-              || currentItem.data.media.videoId !== identity.videoId
-              || currentItem.data.media.hash !== identity.hash) return previous;
+            || currentItem.data.media.provider !== identity.provider
+            || currentItem.data.media.videoId !== identity.videoId
+            || currentItem.data.media.hash !== identity.hash) return previous;
           const patch = getRichMediaResizeData(
             activeDrag,
             currentItem,
@@ -2261,13 +2295,15 @@ export function usePointerInteractions({
           );
           if (!patch) return previous;
           return previous.map((item: any) => item.id === activeDrag.itemId
-            ? { ...item, data: {
-              ...item.data,
-              widthGU: patch.widthGU,
-              width: patch.width,
-              media: patch.media,
-              mediaOnlyDisplay: patch.mediaOnlyDisplay
-            } }
+            ? {
+              ...item, data: {
+                ...item.data,
+                widthGU: patch.widthGU,
+                width: patch.width,
+                media: patch.media,
+                mediaOnlyDisplay: patch.mediaOnlyDisplay
+              }
+            }
             : item);
         });
       }
@@ -2403,8 +2439,10 @@ export function usePointerInteractions({
       if (targetColumn) {
         const columnDraftScopes = draggedTopItems.flatMap((item: any) => {
           const sourceScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey });
-          const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey,
-            rootItemId: targetColumn.id, container: targetColumn.id });
+          const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, {
+            boardScope: latest.current.commentActions?.scopeKey,
+            rootItemId: targetColumn.id, container: targetColumn.id
+          });
           return sourceScopes === null || destinationScopes === null ? [null] : [...sourceScopes, ...destinationScopes];
         });
         const columnBlockReason = commentScopeChangeBlock(columnDraftScopes);
@@ -2432,14 +2470,16 @@ export function usePointerInteractions({
           const liveById = new Map<any, any>(absorbable.map((item: any) => [item.id, item]));
           const orderedLiveItems = draggedTopItems.map((item: any) => liveById.get(item.id));
           if (!destination || absorbable.length !== draggedIds.size
-              || orderedLiveItems.some((item: any) => !item || !canBeColumnCard(item))) {
+            || orderedLiveItems.some((item: any) => !item || !canBeColumnCard(item))) {
             columnGuardFailure = 'stale';
             return prev;
           }
           const currentScopes = orderedLiveItems.flatMap((item: any) => {
             const sourceScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey });
-            const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey,
-              rootItemId: targetColumn.id, container: targetColumn.id });
+            const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, {
+              boardScope: latest.current.commentActions?.scopeKey,
+              rootItemId: targetColumn.id, container: targetColumn.id
+            });
             return sourceScopes === null || destinationScopes === null ? [null] : [...sourceScopes, ...destinationScopes];
           });
           if (JSON.stringify(currentScopes) !== JSON.stringify(columnDraftScopes)) {
@@ -2470,11 +2510,15 @@ export function usePointerInteractions({
           const next = prev
             .filter((item: any) => !absorbedIds.has(item.id))
             .map((item: any) => item.id === destination.id
-              ? { ...item, data: { ...item.data, cards: [
-                ...(item.data.cards || []).slice(0, insertionIndex),
-                ...newCards,
-                ...(item.data.cards || []).slice(insertionIndex)
-              ] } }
+              ? {
+                ...item, data: {
+                  ...item.data, cards: [
+                    ...(item.data.cards || []).slice(0, insertionIndex),
+                    ...newCards,
+                    ...(item.data.cards || []).slice(insertionIndex)
+                  ]
+                }
+              }
               : item);
           return activeDrag.promoted ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
         };
@@ -2520,10 +2564,14 @@ export function usePointerInteractions({
           const incomingComments = incomingCommentPairs.map(({ thread, destinationTaskId }: any) => thread.taskId
             ? { ...thread, taskId: destinationTaskId } : thread);
           const mergeDraftScopes = incomingCommentPairs.flatMap(({ sourceItem, thread, destinationTaskId }: any) => [
-            createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
-              rootItemId: sourceItem.id, hostItemId: sourceItem.id, threadId: thread.id, taskId: thread.taskId ?? null }),
-            createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
-              rootItemId: targetTodo.id, hostItemId: targetTodo.id, threadId: thread.id, taskId: destinationTaskId })
+            createAttachedCommentReplyDraftScope({
+              boardScope: latest.current.commentActions?.scopeKey,
+              rootItemId: sourceItem.id, hostItemId: sourceItem.id, threadId: thread.id, taskId: thread.taskId ?? null
+            }),
+            createAttachedCommentReplyDraftScope({
+              boardScope: latest.current.commentActions?.scopeKey,
+              rootItemId: targetTodo.id, hostItemId: targetTodo.id, threadId: thread.id, taskId: destinationTaskId
+            })
           ]);
           const mergeBlockReason = malformedSourceComments ? 'stale' : commentScopeChangeBlock(mergeDraftScopes);
           if (mergeBlockReason) {
@@ -2548,14 +2596,14 @@ export function usePointerInteractions({
                 return item.type === 'todo' && snapshot && item.data?.tasks === snapshot.data?.tasks;
               });
             if (!liveTarget || liveDragged.length !== draggedIds.size || !sameSourceTasks
-                || liveDragged.some((item: any) => item.type !== 'todo')
-                || liveTarget.data?.tasks !== targetTodo.data?.tasks
-                || liveTarget.data?.attachedComments !== targetTodo.data?.attachedComments
-                || incomingCommentPairs.some(({ sourceItem, thread }: any) => {
-                  const liveSource = liveDragged.find((item: any) => item.id === sourceItem.id);
-                  return !Array.isArray(liveSource?.data?.attachedComments)
-                    || !liveSource.data.attachedComments.some((current: any) => current === thread);
-                })) {
+              || liveDragged.some((item: any) => item.type !== 'todo')
+              || liveTarget.data?.tasks !== targetTodo.data?.tasks
+              || liveTarget.data?.attachedComments !== targetTodo.data?.attachedComments
+              || incomingCommentPairs.some(({ sourceItem, thread }: any) => {
+                const liveSource = liveDragged.find((item: any) => item.id === sourceItem.id);
+                return !Array.isArray(liveSource?.data?.attachedComments)
+                  || !liveSource.data.attachedComments.some((current: any) => current === thread);
+              })) {
               mergeGuardFailure = 'stale';
               return prev;
             }
@@ -2571,8 +2619,12 @@ export function usePointerInteractions({
             const next = prev
               .filter((item: any) => !absorbedIds.has(item.id))
               .map((item: any) => item.id === liveTarget.id
-                ? { ...item, data: { ...item.data, tasks: normalizeTodoDepths(nextTasks),
-                  ...(incomingComments.length ? { attachedComments: [...(item.data.attachedComments || []), ...incomingComments] } : {}) } }
+                ? {
+                  ...item, data: {
+                    ...item.data, tasks: normalizeTodoDepths(nextTasks),
+                    ...(incomingComments.length ? { attachedComments: [...(item.data.attachedComments || []), ...incomingComments] } : {})
+                  }
+                }
                 : item);
             return activeDrag.promoted ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
           };
@@ -2745,8 +2797,8 @@ export function usePointerInteractions({
     if (!activeDrag) return;
     if (event?.pointerId !== undefined && activeDrag.pointerId !== undefined && event.pointerId !== activeDrag.pointerId) return;
     if (activeDrag.interactionToken != null && activeDrag.restoreInteractionItems
-        && (activeDrag.boardIdentity !== latest.current.boardIdentity || !latest.current.canInteract
-          || !hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan'))) {
+      && (activeDrag.boardIdentity !== latest.current.boardIdentity || !latest.current.canInteract
+        || !hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan'))) {
       activeDrag.restoreInteractionItems(activeDrag.boardKey, activeDrag.interactionToken);
     }
     // Native pointer cancellation ends a pen path. Scope loss and explicit
@@ -2773,7 +2825,7 @@ export function usePointerInteractions({
         if (canUseWritePath || activeDrag.interactionToken == null) setAllItems(restore);
       } else if (activeDrag.itemsBefore) {
         if (activeDrag.boardIdentity === latest.current.boardIdentity
-            && hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan')) {
+          && hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan')) {
           setItems((current: any) => restoreCancelledInteraction(current, activeDrag));
         }
       }
@@ -2823,11 +2875,11 @@ export function usePointerInteractions({
   useEffect(() => {
     const candidate: any = touchCandidateRef.current;
     if (candidate && (candidate.boardIdentity !== boardIdentity
-        || candidate.boardKey !== boardKey || candidate.actorKey !== actorKey
-        || !canInteract || !hasCurrentInteractionScope(latest.current, {
-          boardKey: candidate.boardKey,
-          actorKey: candidate.actorKey
-        }))) {
+      || candidate.boardKey !== boardKey || candidate.actorKey !== actorKey
+      || !canInteract || !hasCurrentInteractionScope(latest.current, {
+        boardKey: candidate.boardKey,
+        actorKey: candidate.actorKey
+      }))) {
       clearTouchCandidate(candidate.pointerId);
     }
     if (dragStateRef.current && dragStateRef.current.boardIdentity !== boardIdentity) {

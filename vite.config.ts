@@ -18,7 +18,8 @@ export default defineConfig(({ mode }) => {
       port: frontendPort,
       strictPort: true,
       proxy: {
-        '/api': { target: `http://${proxyAddress}:${backendPort}`, ws: true }
+        '/api': { target: `http://${proxyAddress}:${backendPort}`, ws: true },
+        '/media': { target: `http://${proxyAddress}:${backendPort}` }
       },
       fs: {
         deny: ['.env', '.env.*', '*.sqlite*', '*.sqlite3*', '*.db*', '*.pem', '*.crt', '*.key', '**/.git/**', '**/src/backend/**', '**/*.map']

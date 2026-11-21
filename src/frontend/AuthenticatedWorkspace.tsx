@@ -4529,6 +4529,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         item={filePreviewNavigation.item}
         canNavigateImage={filePreviewNavigation.canNavigateImage}
         onNavigateImage={filePreviewNavigation.navigateImage}
+        onDrawOn={!isReadOnly ? () => {
+          filePreviewNavigation.closeFile();
+          startDrawing();
+        } : undefined}
+        onReplaceImage={!isReadOnly && filePreviewNavigation.item?.id && filePreviewNavigation.attachment?.id
+          ? (file: File) => uploadToFileCard(filePreviewNavigation.item.id, filePreviewNavigation.attachment.id, [file])
+          : undefined}
         scopeKey={filePreviewNavigation.scopeKey}
         title={filePreviewNavigation.title}
         status={filePreviewNavigation.request?.phase || 'error'}

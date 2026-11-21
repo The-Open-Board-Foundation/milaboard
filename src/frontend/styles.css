@@ -2117,8 +2117,8 @@ body {
 .mila-image-viewer-caption p { margin: 0 0 8px; }
 .mila-image-viewer-caption p:last-child { margin-bottom: 0; }
 .mila-image-modal { position: fixed; inset: 0; min-width: 0; color: var(--mila-white); }
-.mila-image-modal-content { position: absolute; inset: 0; min-height: 0; padding: 48px 60px; }
-.mila-image-modal-toolbar { position: absolute; z-index: 1; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; height: 40px; align-items: center; gap: 8px; padding: 0 10px; border-radius: 6px; background: var(--mila-n-850); color: var(--mila-white); box-shadow: 0 2px 8px color-mix(in srgb, var(--mila-black) 30%, transparent); }
+.mila-image-modal-content { position: absolute; inset: 0; min-height: 0; padding: 28px 48px 54px; }
+.mila-image-modal-toolbar { position: absolute; z-index: 1; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; height: 36px; align-items: center; gap: 14px; padding: 0 12px; color: var(--mila-white); }
 @media (max-width: 600px) { .mila-image-modal-content { padding-right: 20px; padding-left: 20px; } }
 .mila-image-caption [data-placeholder]::before { color: var(--mila-text-secondary); }
 :root[data-interface-size='small'] .mila-image-caption .note-rich-editor,

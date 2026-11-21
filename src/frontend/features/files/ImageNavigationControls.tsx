@@ -1,9 +1,9 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { ICON_SIZE } from '../../lib/uiScale';
 
 export default function ImageNavigationControls({ canNavigate = false, onNavigate }: any) {
-  return <div className="flex items-center gap-1">
-    <button type="button" aria-label="Previous image" disabled={!canNavigate} onClick={() => onNavigate?.(-1)} className="rounded p-1 hover:bg-black/5 disabled:opacity-40"><ChevronLeft size={ICON_SIZE.lg} /></button>
-    <button type="button" aria-label="Next image" disabled={!canNavigate} onClick={() => onNavigate?.(1)} className="rounded p-1 hover:bg-black/5 disabled:opacity-40"><ChevronRight size={ICON_SIZE.lg} /></button>
+  return <div className="flex items-center gap-2">
+    <button type="button" aria-label="Previous image" disabled={!canNavigate} onClick={() => onNavigate?.(-1)} className="cursor-pointer rounded p-1 text-white/75 transition-colors duration-fast hover:text-white disabled:cursor-default disabled:opacity-30"><ArrowLeft size={ICON_SIZE.md} /></button>
+    <button type="button" aria-label="Next image" disabled={!canNavigate} onClick={() => onNavigate?.(1)} className="cursor-pointer rounded p-1 text-white/75 transition-colors duration-fast hover:text-white disabled:cursor-default disabled:opacity-30"><ArrowRight size={ICON_SIZE.md} /></button>
   </div>;
 }

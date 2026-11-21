@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, FileText, X } from 'lucide-react';
+import { Crop, Download, ExternalLink, FileText, Pencil, X } from 'lucide-react';
 import { attachmentDownloadUrl, attachmentPdfPreviewUrl, attachmentPreviewUrl, isPdfAttachment } from './attachmentTransport';
 import ImageViewerContent from './ImageViewerContent';
+import ImageCropRotateEditor from './ImageCropRotateEditor';
 import { isRasterImageMime } from './rasterImageUtils';
 import ImageNavigationControls from './ImageNavigationControls';
 import { imageNavigationKey } from './imageNavigation';
@@ -12,12 +13,13 @@ import { ICON_SIZE } from '../../lib/uiScale';
 
 const PdfCanvasPreview = lazy(() => import('./PdfCanvasPreview'));
 
-export default function FilePreviewModal({ path, attachment, item, title, onClose, onRetry, returnFocusRef, canNavigateImage = false, onNavigateImage = undefined, status = 'open', error = '', scopeKey = '' }: any) {
+export default function FilePreviewModal({ path, attachment, item, title, onClose, onRetry, returnFocusRef, canNavigateImage = false, onNavigateImage = undefined, onDrawOn = undefined, onReplaceImage = undefined, status = 'open', error = '', scopeKey = '' }: any) {
   const [preview, setPreview] = useState<any>(null);
+  const [editingImage, setEditingImage] = useState(false);
   const closeRef = useRef<any>(null);
   const isPdf = isPdfAttachment(attachment);
   const { dialogRef, toolbarRef, zoomed, onZoomChange } = useImageViewerChrome();
-  const imageBackgroundClose = useImageBackgroundClose(isRasterImageMime(attachment?.mimeType), onClose);
+  const imageBackgroundClose = useImageBackgroundClose(isRasterImageMime(attachment?.mimeType) && !editingImage, onClose);
 
   useEffect(() => {
     if (status !== 'open' || !attachment?.id || !path || isRasterImageMime(attachment?.mimeType) || isPdf) {
@@ -44,10 +46,11 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
 
   const onKeyDown = (event: any) => {
     event.stopPropagation();
-    if (imageNavigationKey(event, canNavigateImage, onNavigateImage)) return;
+    if (!editingImage && imageNavigationKey(event, canNavigateImage, onNavigateImage)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      onClose();
+      if (editingImage) setEditingImage(false);
+      else onClose();
       return;
     }
     if (event.key === 'Tab' && zoomed) { event.preventDefault(); return; }
@@ -62,24 +65,90 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
   };
 
   const downloadUrl = attachment?.id && path ? attachmentDownloadUrl(path, attachment.id) : '';
+  const openInTabUrl = item?.id && downloadUrl
+    ? `/media/images/${encodeURIComponent(item.id)}/${encodeURIComponent(attachment?.name || title || 'image')}`
+    : downloadUrl ? `${downloadUrl}${downloadUrl.includes('?') ? '&' : '?'}inline=1` : '';
   const isRaster = isRasterImageMime(attachment?.mimeType);
   const requestKey = `${scopeKey}\u0000${path}\u0000${attachment?.id || ''}`;
   const isLoading = status !== 'error' && !error && (status === 'flushing' || status === 'resolving' || status === 'waiting' || (status === 'open' && !isRaster && !isPdf && (!preview || preview.requestKey !== requestKey || preview.loading)));
   return createPortal(
-    <div className={`fixed inset-0 z-banner flex items-center justify-center ${isRaster ? 'bg-black/70' : 'bg-black/55 p-4'}`} role="presentation"
+    <div className={`mila-backdrop-enter fixed inset-0 z-banner flex items-center justify-center ${isRaster ? 'bg-black/80' : 'bg-black/55 p-4'}`} role="presentation"
       onPointerDown={event => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
       onClick={event => event.stopPropagation()} onKeyDown={onKeyDown}>
-      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Preview ${title}`} className={isRaster ? 'mila-image-modal' : 'flex h-[90vh] w-[80vw] max-w-300 max-sm:w-[calc(100vw-32px)] flex-col overflow-hidden rounded border shadow-xl'} style={isRaster ? undefined : { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} {...imageBackgroundClose}>
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Preview ${title}`} className={isRaster ? 'mila-image-modal' : 'mila-modal-enter flex h-[90vh] w-[80vw] max-w-300 max-sm:w-[calc(100vw-32px)] flex-col overflow-hidden rounded border shadow-xl'} style={isRaster ? undefined : { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} {...imageBackgroundClose}>
+        {isRaster && (
+          <button
+            ref={closeRef}
+            type="button"
+            aria-label="Close preview"
+            onClick={onClose}
+            className="fixed right-4 top-4 z-raised cursor-pointer rounded p-1.5 text-white/60 transition-colors duration-fast hover:text-white"
+          >
+            <X size={ICON_SIZE.lg} />
+          </button>
+        )}
+        {!(isRaster && editingImage) && (
         <header ref={toolbarRef} inert={isRaster && zoomed} aria-hidden={isRaster && zoomed} className={isRaster ? 'mila-image-modal-toolbar' : 'flex items-center gap-3 border-b px-4 py-3'} style={isRaster ? { visibility: zoomed ? 'hidden' : 'visible' } : { borderColor: 'var(--mila-border)' }}>
           {!isRaster && <FileText size={ICON_SIZE.lg} aria-hidden="true" />}<h2 className={isRaster ? 'sr-only' : 'min-w-0 flex-1 truncate text-sm font-semibold'}>{title}</h2>
-          {isRaster && <ImageNavigationControls canNavigate={canNavigateImage} onNavigate={onNavigateImage} />}
-          {downloadUrl && <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label="Download" className="flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-white/10"><Download size={isRaster ? 18 : 14} />{!isRaster && 'Download'}</a>}
-          <button ref={closeRef} type="button" aria-label="Close preview" onClick={onClose} className="rounded p-1 hover:bg-black/5"><X size={ICON_SIZE.lg} /></button>
+          {isRaster ? (
+            <>
+              {onDrawOn && (
+                <button
+                  type="button"
+                  onClick={() => onDrawOn()}
+                  className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-ui-sm font-medium text-white/80 transition-colors duration-fast hover:text-white"
+                >
+                  <Pencil size={ICON_SIZE.sm} />
+                  <span>Draw on</span>
+                </button>
+              )}
+              {onReplaceImage && downloadUrl && (
+                <button
+                  type="button"
+                  onClick={() => setEditingImage(true)}
+                  className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-ui-sm font-medium text-white/80 transition-colors duration-fast hover:text-white"
+                >
+                  <Crop size={ICON_SIZE.sm} />
+                  <span>Edit</span>
+                </button>
+              )}
+              {(onDrawOn || (onReplaceImage && downloadUrl)) && (
+                <span aria-hidden="true" className="h-4 w-px bg-white/20" />
+              )}
+              {openInTabUrl && (
+                <a href={openInTabUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" aria-label="Open original image" className="flex cursor-pointer items-center rounded p-1 text-white/75 transition-colors duration-fast hover:text-white">
+                  <ExternalLink size={ICON_SIZE.md} />
+                </a>
+              )}
+              {downloadUrl && (
+                <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label="Download" className="flex cursor-pointer items-center rounded p-1 text-white/75 transition-colors duration-fast hover:text-white">
+                  <Download size={ICON_SIZE.md} />
+                </a>
+              )}
+              <ImageNavigationControls canNavigate={canNavigateImage} onNavigate={onNavigateImage} />
+            </>
+          ) : (
+            <>
+              {downloadUrl && <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label="Download" className="flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-white/10"><Download size={ICON_SIZE.sm} />Download</a>}
+              <button ref={closeRef} type="button" aria-label="Close preview" onClick={onClose} className="rounded p-1 hover:bg-hover-soft"><X size={ICON_SIZE.lg} /></button>
+            </>
+          )}
         </header>
-        <div className={isRaster ? 'mila-image-modal-content' : 'flex-1 min-h-40 overflow-auto p-4'}>
+        )}
+        <div className={isRaster ? 'mila-image-modal-content mila-modal-enter' : 'flex-1 min-h-40 overflow-auto p-4'}>
           {isLoading ? <p role="status">Loading file…</p>
             : status === 'error' || error ? <div className="flex flex-col items-start gap-3"><p role="alert" className="text-danger-text">{error || 'This file is not available.'}</p><button type="button" onClick={onRetry} className="rounded border px-3 py-1.5 text-sm">Retry</button></div>
               : isPdf ? <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfCanvasPreview key={requestKey} url={attachmentPdfPreviewUrl(path, attachment?.id)} scopeKey={requestKey} /></Suspense>
+              : isRaster && editingImage ? <ImageCropRotateEditor
+                url={downloadUrl}
+                mimeType={attachment?.mimeType || 'image/png'}
+                fileName={attachment?.name || title || 'image'}
+                onCancel={() => setEditingImage(false)}
+                onSave={file => {
+                  setEditingImage(false);
+                  onReplaceImage?.(file);
+                }}
+              />
               : isRaster ? <ImageViewerContent
                 item={item}
                 url={downloadUrl}
