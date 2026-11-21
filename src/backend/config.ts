@@ -1,5 +1,6 @@
 import { isAbsolute, join } from 'node:path';
 import { parseFileLimit } from './files/file-config';
+import { parseStockImageProvider } from './stock-images/provider';
 
 const maxFileBytes = parseFileLimit(Bun.env.MAX_FILE_BYTES, 25 * 1024 * 1024, 'MAX_FILE_BYTES', 1, 100 * 1024 * 1024);
 const fileQuotaBytes = parseFileLimit(Bun.env.FILE_QUOTA_BYTES, 1024 * 1024 * 1024, 'FILE_QUOTA_BYTES', 1, 100 * 1024 * 1024 * 1024);
@@ -93,6 +94,9 @@ export const config = Object.freeze({
   databasePath: Bun.env.MILABOARD_DATABASE_PATH || join(import.meta.dir, '../../milaboard.sqlite'),
   fileStoragePath: Bun.env.MILABOARD_FILE_STORAGE_PATH || '',
   pexelsApiKey: (Bun.env.MILABOARD_PEXELS_API_KEY || '').trim(),
+  stockImageProvider: parseStockImageProvider(Bun.env.MILABOARD_STOCK_IMAGE_PROVIDER)
+    || ((Bun.env.MILABOARD_PEXELS_API_KEY || '').trim() ? 'pexels' : ''),
+  stockImageApiKey: (Bun.env.MILABOARD_STOCK_IMAGE_API_KEY || Bun.env.MILABOARD_PEXELS_API_KEY || '').trim(),
   maxFileBytes,
   fileQuotaBytes,
   maxBoardRequestBytes: MAX_BOARD_REQUEST_BYTES,

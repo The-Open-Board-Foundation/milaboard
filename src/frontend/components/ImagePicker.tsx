@@ -11,7 +11,7 @@ export interface BoardImage {
 }
 
 interface StockPhoto {
-  id: number;
+  id: string;
   width: number;
   height: number;
   alt: string;
@@ -19,6 +19,12 @@ interface StockPhoto {
   photographerUrl: string;
   thumbnailUrl: string;
   fileUrl: string;
+}
+
+interface StockProviderMeta {
+  id: string;
+  name: string;
+  url: string;
 }
 
 type Tab = 'recommended' | 'new' | 'board' | 'upload';
@@ -62,6 +68,7 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [configured, setConfigured] = useState(true);
+  const [provider, setProvider] = useState<StockProviderMeta | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -88,6 +95,7 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
       const result = await api.get(`${stockImagesPath}?${params}`);
       if (requestId !== requestRef.current) return;
       setConfigured(result.configured !== false);
+      if (result.provider) setProvider(result.provider);
       setPhotos(current => nextPage === 1 ? result.photos : [...current, ...result.photos]);
       setHasMore(Boolean(result.hasMore));
       setPage(nextPage);
@@ -167,10 +175,10 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
           ))}
         </div>
         <div className="mt-auto flex flex-col gap-3">
-          {configured && (
+          {configured && provider && (
             <p className="text-ui-xs text-menu-muted">
               Free photos provided by{' '}
-              <a href="https://www.pexels.com" target="_blank" rel="noopener noreferrer" className="underline">Pexels</a>
+              <a href={provider.url} target="_blank" rel="noopener noreferrer" className="underline">{provider.name}</a>
             </p>
           )}
           {configured && (
@@ -202,7 +210,7 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
                   key={photo.id}
                   type="button"
                   disabled={busyId !== null}
-                  onClick={() => pickFromUrl(`stock-${photo.id}`, stockImageFilePath(photo.fileUrl), `pexels-${photo.id}`)}
+                  onClick={() => pickFromUrl(`stock-${photo.id}`, stockImageFilePath(photo.fileUrl), `${provider?.id || 'stock'}-${photo.id}`)}
                   className={`block w-full overflow-hidden bg-n-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${busyId === `stock-${photo.id}` ? 'opacity-50' : ''}`}
                   style={{ aspectRatio: photo.width && photo.height ? `${photo.width} / ${photo.height}` : '4 / 3' }}
                   title={photo.photographer ? `Photo by ${photo.photographer}` : undefined}
