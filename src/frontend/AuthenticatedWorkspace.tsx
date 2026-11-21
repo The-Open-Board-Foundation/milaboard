@@ -707,7 +707,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     changeInterfaceSize
   });
   const serverReadOnly = !boardCanEdit || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.recoveryUnavailable;
-  const isReadOnly = serverReadOnly || operationCoordinator.contentLocked || (presentationActive && presentationSettings.preventEditing === true);
+  const visualReadOnly = serverReadOnly || (presentationActive && presentationSettings.preventEditing === true);
+  const isReadOnly = visualReadOnly || operationCoordinator.contentLocked;
   const setAllItems = useCallback((updater: any) => isReadOnly ? false : rawSetItems(updater), [rawSetItems, isReadOnly]);
   const [movePicker, setMovePicker] = useState<{ x: number; y: number; itemId: string; columnId: string | null } | null>(null);
   const moveToBoard = useMoveToBoard({ stateRef, operationCoordinator, setAllItems, onNotice: setItemActionNotice });
@@ -844,7 +845,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     errorRevision: liveDrawingErrorRevision
   });
   const isHomeBoard = coordinatorBoard?.payload?.kind === 'home' || currentBoardId === 'home' || currentBoardId === homeBoardId;
-  const canShareBoard = !isReadOnly && !sharedBoardMode && accessRole === 'owner' && !isHomeBoard;
+  const canShareBoard = !serverReadOnly && !sharedBoardMode && accessRole === 'owner' && !isHomeBoard;
   const boardIdentity = `${sharedBoardMode ? 'shared:' : ''}${stableBoardId}`;
   const taskAssignmentCopySource = {
     boardId: stableBoardId,
@@ -3554,7 +3555,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
       const modifier = (e.ctrlKey || e.metaKey) && !e.altKey;
       const undoShortcut = modifier && !e.shiftKey && e.key.toLowerCase() === 'z';
-      const redoShortcut = modifier && e.shiftKey && e.key.toLowerCase() === 'z';
+      const redoShortcut = modifier && ((e.shiftKey && e.key.toLowerCase() === 'z') || (!e.shiftKey && e.key.toLowerCase() === 'y'));
       const saveShortcut = modifier && !e.shiftKey && e.key.toLowerCase() === 's';
       const cancelOnEscape = e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
       if (undoShortcut || redoShortcut) {
@@ -3833,7 +3834,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     redo: handleRedo,
     copyOnly: isReadOnly,
     allowHistory: !historyReadOnly,
-    disabled: (isReadOnly && !canSelectItems && historyReadOnly) || !boardLoaded || isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen || isKeyboardShortcutsOpen || filePreviewOverlayOpen || boardTemplates.open || isMoreToolbarOpen || isAccountMenuOpen || contextMenu.visible || Boolean(presentationFocusItem)
+    historyOnly: boardTemplates.open,
+    disabled: (isReadOnly && !canSelectItems && historyReadOnly) || !boardLoaded || isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen || isKeyboardShortcutsOpen || filePreviewOverlayOpen || isMoreToolbarOpen || isAccountMenuOpen || contextMenu.visible || Boolean(presentationFocusItem)
   });
 
   useBoardUtilityShortcuts({
@@ -4501,7 +4503,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     >
     <InterfaceScaleContext.Provider value={interfaceScale}>
     <FileCardActionsContext.Provider value={fileCardActions}>
-    <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${isReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel, searchContext: searchNavigation.searchContext, canvasSearchFormulaValues, previewScopeKey: linkLabelScopeKey }}>
+    <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${serverReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel, searchContext: searchNavigation.searchContext, canvasSearchFormulaValues, previewScopeKey: linkLabelScopeKey }}>
     <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
 
       <AttachmentUploadQueue uploads={uploads.filter((upload: any) => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
@@ -4863,7 +4865,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           <div className="fixed inset-0 z-under-bar" style={{ pointerEvents: isMoreToolbarDragging ? 'none' : undefined }} onPointerDown={() => setIsMoreToolbarOpen(false)} />
         )}
 
-        {(!isReadOnly || preserveToolbarDragSource) && !presentationActive && <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="Sidebar">
+        {(!serverReadOnly || preserveToolbarDragSource) && !presentationActive && <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="Sidebar">
         <Sidebar
           visibleToolbarItems={userSettings.toolbarVisibleItems || defaultToolbarVisibleItems}
           selectedBoard={selectedBoard}
@@ -4970,7 +4972,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onPreferredColorDisplayChange={handleColorDisplayChange}
           onSelectedColorPickerCommit={handleSelectedColorPickerCommit}
           onToggleColorCaption={handleToggleColorCaption}
-          disabled={isReadOnly}
+          disabled={visualReadOnly}
           preserveToolbarDragType={preserveToolbarDragSource ? toolbarDragState?.type : null}
           onToolDragStart={handleDragStart}
           onToolDragEnd={handleToolbarDragEnd}
@@ -5086,7 +5088,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onArrowMoveStart={isReadOnly ? () => {} : handleArrowMovePointerDown}
           presence={presence}
           liveDrawings={liveDrawings}
-          readOnly={isReadOnly}
+          readOnly={visualReadOnly}
         />
 
         <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="UnsortedPanel">
@@ -5137,7 +5139,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           openBoard={openBoard}
           onBoardReferenceGesture={handleBoardReferenceGesture}
           theme={theme}
-          readOnly={isReadOnly}
+          readOnly={visualReadOnly}
           onFilesDrop={isReadOnly ? undefined : (files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
           onTrashRestoreDrop={isReadOnly ? undefined : (event: any) => { void handleTrashRestoreDrop(event, SECTION_UNSORTED); }}
           onToolDrop={isReadOnly ? undefined : createUnsortedItemFromToolbar}

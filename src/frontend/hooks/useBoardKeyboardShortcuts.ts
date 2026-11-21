@@ -131,6 +131,7 @@ export function useBoardKeyboardShortcuts({
   redo,
   copyOnly = false,
   allowHistory = false,
+  historyOnly = false,
   disabled = false
 }: any) {
   useEffect(() => {
@@ -235,6 +236,10 @@ export function useBoardKeyboardShortcuts({
           return;
         }
         if (!(hasCommandModifier && ['z', 'y'].includes(key))) return;
+      }
+
+      if (historyOnly) {
+        if (!hasCommandModifier || event.altKey || !(allowHistory && (key === 'z' || key === 'y'))) return;
       }
 
       if (copyOnly) {
@@ -396,5 +401,5 @@ export function useBoardKeyboardShortcuts({
       document.removeEventListener('paste', handlePaste);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [clipboardRef, closeContextMenu, copyCommands, deleteAttachedThread, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, redo, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, undo, copyOnly, allowHistory, disabled]);
+  }, [clipboardRef, closeContextMenu, copyCommands, deleteAttachedThread, deleteItems, deleteNestedCard, dragState, moveSelectionBackward, moveSelectionForward, nudgeSelection, redo, setEditingItemId, setSelectedItemIds, setNestedSelection, stateRef, undo, copyOnly, allowHistory, historyOnly, disabled]);
 }

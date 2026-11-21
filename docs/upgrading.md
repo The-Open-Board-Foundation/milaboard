@@ -33,33 +33,33 @@ database, or fix the file owner afterward.
 
 | From | To | Script | Guide |
 | --- | --- | --- | --- |
-| 7 | 8 | `upgrade-column-containers.ts` | [column-container-upgrade.md](column-container-upgrade.md) |
-| 8 | 9 | `upgrade-board-notifications.ts` | [board-notifications-upgrade.md](board-notifications-upgrade.md) |
-| 9 | 10 | `upgrade-quick-notes.ts` | [quick-notes-upgrade.md](quick-notes-upgrade.md) |
-| 10 | 11 | `upgrade-profile-photos.ts` | [profile-photos-upgrade.md](profile-photos-upgrade.md) |
-| 11 | 12 | `upgrade-synced-notes.ts` | [synced-notes-design.md](synced-notes-design.md) |
+| 7 | 8 | `upgrade-column-containers.ts` | [column-container-upgrade.md](upgrades/column-container-upgrade.md) |
+| 8 | 9 | `upgrade-board-notifications.ts` | [board-notifications-upgrade.md](upgrades/board-notifications-upgrade.md) |
+| 9 | 10 | `upgrade-quick-notes.ts` | [quick-notes-upgrade.md](upgrades/quick-notes-upgrade.md) |
+| 10 | 11 | `upgrade-profile-photos.ts` | [profile-photos-upgrade.md](upgrades/profile-photos-upgrade.md) |
+| 11 | 12 | `upgrade-synced-notes.ts` | [synced-notes-design.md](design/synced-notes-design.md) |
 | 12 | 13 | `upgrade-document-types.ts` | |
-| 13 | 14 | `upgrade-public-links.ts` | [public-links-design.md](public-links-design.md) |
-| 14 | 15 | `upgrade-board-notification-preferences.ts` | [board-notification-preferences-upgrade.md](board-notification-preferences-upgrade.md) |
-| 15 | 16 | `upgrade-public-link-passwords.ts` | [public-link-password-upgrade.md](public-link-password-upgrade.md) |
-| 16 | 17 | `upgrade-color-search-documents.ts` | [color-search-documents-upgrade.md](color-search-documents-upgrade.md) |
-| 17 | 18 | `upgrade-label-catalog.ts` | [label-catalog-upgrade.md](label-catalog-upgrade.md) |
+| 13 | 14 | `upgrade-public-links.ts` | [public-links-design.md](design/public-links-design.md) |
+| 14 | 15 | `upgrade-board-notification-preferences.ts` | [board-notification-preferences-upgrade.md](upgrades/board-notification-preferences-upgrade.md) |
+| 15 | 16 | `upgrade-public-link-passwords.ts` | [public-link-password-upgrade.md](upgrades/public-link-password-upgrade.md) |
+| 16 | 17 | `upgrade-color-search-documents.ts` | [color-search-documents-upgrade.md](upgrades/color-search-documents-upgrade.md) |
+| 17 | 18 | `upgrade-label-catalog.ts` | [label-catalog-upgrade.md](upgrades/label-catalog-upgrade.md) |
 | 18 | 19 | `upgrade-document-search-documents.ts` | |
 | 19 | 20 | `upgrade-board-backgrounds.ts` | |
 | 20 | 21 | `upgrade-draw-search-documents.ts` | |
 | 21 | 22 | `upgrade-line-search-documents.ts` | |
-| 22 | 23 | `upgrade-task-reminders.ts` | [task-reminders-upgrade.md](task-reminders-upgrade.md) |
-| 23 | 24 | `upgrade-mention-notifications.ts` | [mention-notifications-upgrade.md](mention-notifications-upgrade.md) |
-| 24 | 25 | `upgrade-board-editor-links.ts` | [editor-links-design.md](editor-links-design.md) |
+| 22 | 23 | `upgrade-task-reminders.ts` | [task-reminders-upgrade.md](upgrades/task-reminders-upgrade.md) |
+| 23 | 24 | `upgrade-mention-notifications.ts` | [mention-notifications-upgrade.md](upgrades/mention-notifications-upgrade.md) |
+| 24 | 25 | `upgrade-board-editor-links.ts` | [editor-links-design.md](design/editor-links-design.md) |
 | 25 | 26 | `upgrade-public-link-downloads.ts` | |
 | 26 | 27 | `upgrade-password-resets.ts` | [password-reset.md](password-reset.md) |
 | 27 | 28 | `upgrade-google-auth.ts` | [google-sign-in.md](google-sign-in.md) |
 | 28 | 29 | `upgrade-apple-auth.ts` | [apple-sign-in.md](apple-sign-in.md) |
-| 29 | 30 | `upgrade-task-assignment-notifications.ts` | [task-assignment-notifications.md](task-assignment-notifications.md) |
-| 30 | 31 | `upgrade-board-templates.ts` | [board-templates-design.md](board-templates-design.md) |
+| 29 | 30 | `upgrade-task-assignment-notifications.ts` | [task-assignment-notifications.md](design/task-assignment-notifications.md) |
+| 30 | 31 | `upgrade-board-templates.ts` | [board-templates-design.md](design/board-templates-design.md) |
 | 31 | 32 | `upgrade-board-default-color-palettes.ts` | [board-color-palettes.md](board-color-palettes.md) |
-| 32 | 33 | `upgrade-published-feedback.ts` | [published-feedback-setting.md](published-feedback-setting.md) |
-| 33 | 34 | `upgrade-trash-purge-intents.ts` | [board-trash-design.md](board-trash-design.md) |
+| 32 | 33 | `upgrade-published-feedback.ts` | [published-feedback-setting.md](design/published-feedback-setting.md) |
+| 33 | 34 | `upgrade-trash-purge-intents.ts` | [board-trash-design.md](design/board-trash-design.md) |
 
 A database older than schema 7 has no supported upgrade path. For a new
 installation, use a new empty database path. The server creates schema 34 directly.

@@ -56,7 +56,7 @@ use `task.assign`, which checks active board access on the server. Generic
 item patches cannot change assignments or visibility, clones clear assignments,
 and cross-board moves retain only assignees with destination access. Toggling
 visibility clears only that task's assignees in the same operation. Reminders still go to the
-board owner. Due dates are not included in indexed task text. The current workspace uses schema 34 and search projection 16. See [upgrading.md](upgrading.md) for database upgrades. Reminder delivery to
+board owner. Due dates are not included in indexed task text. The current workspace uses schema 35 and search projection 16. See [upgrading.md](upgrading.md) for database upgrades. Reminder delivery to
 assignees is not supported.
 
 TODO items can also store optional `data.color` as `null` or a six-digit hex
@@ -285,10 +285,10 @@ sent to the server. Search reads do not update board data or revisions.
 
 ## SQLite storage
 
-The current workspace schema version is 34. `board_items_v2.section` stores
+The current workspace schema version is 35. `board_items_v2.section` stores
 each item's section and defaults to `canvas`. Schema 6 adds `table` to the
 allowed search-document types. Schema 17 adds `color` to the derived search
-documents. The current build uses schema 34, projection 16,
+documents. The current build uses schema 35, projection 16,
 and protocol 47. Protocol 12 adds the optional Auto-cell text marker for localized
 numeric input. Schema 8 adds container mode for reversible column conversion.
 Schema 9 adds grouped per-recipient board change alerts. Schema 10 adds private
@@ -352,7 +352,7 @@ to the backend.
 
 ### Board references and navigation
 
-`frontend/lib/boardReferences.js` resolves board and shortcut destinations.
+`src/frontend/lib/boardReferences.ts` resolves board and shortcut destinations.
 The access-filtered `childCounts` map contains existing destinations only;
 empty boards have zero counts, while missing boards have no entry. Canvas,
 column, Unsorted, and menu actions use the same reference check. New board
@@ -366,9 +366,10 @@ Copied links use the shared route, which still requires an authenticated user
 with current access. It carries no invitation token. New tabs clear their
 opener before asynchronous work. Viewer menus contain read actions only.
 `ItemActionNotice` supplies copy feedback and a manual clipboard fallback.
-# Link preview security
+
+## Link preview security
 
 Generic Link metadata is retrieved through an authenticated, bounded backend
 request. It validates DNS and pins the connection address to reduce SSRF risk.
-See [Link preview request boundary](link-preview-security.md) for the limits
+See [Link preview request boundary](design/link-preview-security.md) for the limits
 and remaining scope.

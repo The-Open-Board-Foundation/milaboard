@@ -20,280 +20,280 @@ function ItemToolRender({ tool, item, renderProps }: any) {
 // must be identity-stable, and `itemById` must be a stable empty map for
 // everything except arrows (the only tool that reads it).
 const BoardItem = React.memo(
-  
+
   function BoardItem({
-  item,
-  measurementItem = item,
-  liveDrawingTargetCardKeys = new Set<any>(),
-  itemPresentationScope,
-  use24HourTime = false,
-  tableLocale,
-  currencyDefault = 'USD',
-  titleTodoLists = true,
-  deleteCompletedTasks = true,
-  doubleClickNotes = true,
-  dragEffects3d = true,
-  draggedItemCount = 0,
-  dragMotionMode = 'none',
-  isSelected,
-  isEditing,
-  isDropTarget,
-  dropTargetBoardItemId = null,
-  isBeingDragged,
-  isOverValidDropTarget,
-  isDrawingActive,
-  nestedSelection,
-  columnDisplay,
-  drawingItemId,
-  drawingMode: activeDrawingMode,
-  theme,
-  childCount,
-  childCounts,
-  boardRef,
-  transform,
-  interfaceScale = 1,
-  resizeContext,
-  beginContentInteraction,
-  endContentInteraction,
-  geometryVersion = 0,
-  reportItemSize,
-  getItemDimensions,
-  itemById,
-  onItemPointerDown,
-  onDeleteItem,
-  onShowContextMenu,
-  onShowCardContextMenu,
-  setNestedSelection,
-  setEditingItem,
-  editingCardId,
-  setDrawingMode,
-  updateItemData,
-  openBoard,
-  onBoardReferenceGesture,
-  onResizeStart,
-  onLinkStart,
-  onCardDragStart,
-  onArrowCurveStart,
-  onArrowAnchorStart,
-  onArrowMoveStart,
-  readOnly = false,
-  attachments = {},
-  commentActions,
-  ownerPreviewReply = null,
-  ownerPreviewEdit = null,
-  ownerPreviewReaction = null,
-  taskAssignmentCopySource = null,
-  attachmentBasePath = '',
-  getFileDownloadUrl = undefined,
-  showDownloadLinks = true,
-  publicFileDetailNavigation = false,
-  onOpenFilePreview,
-  isPreview = false,
-  isTrashPreview = false,
-  previewAvailableWidth,
-  presentationActive = false,
-  presentationFocusEnabled = false,
-  presentationHideComments = false,
-  onFocusPresentationItem,
-  presentationContainerId = null,
-  isPresentationFocus = false,
-  focusNestedCardId = null,
-  presentationUnsorted = false
-}: Record<string, any>) {
-  const isMeasuredType = !isPreview && !isPresentationFocus && isMeasuredItemType(item.type);
-  const isThreeDimensionalDrag = dragEffects3d && draggedItemCount === 1 && dragMotionMode === '3d';
-  const dragVisualClass = isBeingDragged
-    ? `mila-drag-visual ${isThreeDimensionalDrag ? 'mila-drag-visual-3d' : ''} ${DRAG_SHADOW_CARD_TYPES.has(item.type) ? 'mila-drag-preview-shadow' : ''}`
-    : '';
-  const contentRef = useRef(null);
-  const measuredItemRef = useRef<any>(null);
-  const measuredSizeRef = useRef<any>(null);
-  useLayoutEffect(() => {
-    measuredItemRef.current = {
-      id: measurementItem.id,
-      type: measurementItem.type,
-      data: measurementItem.data,
-      x: measurementItem.x,
-      y: measurementItem.y,
-      section: measurementItem.section ?? 'canvas'
-    };
-  }, [item.id, item.type, measurementItem.data, measurementItem.id, measurementItem.section, measurementItem.type, measurementItem.x, measurementItem.y, item.x, item.y, item.section]);
-
-  useLayoutEffect(() => {
-    if (!isMeasuredType) return undefined;
-    const content: any = contentRef.current;
-    if (!content || !reportItemSize) return undefined;
-    let active = true;
-
-    const report = (entry?: any) => {
-      if (!active) return;
-      const box = entry?.borderBoxSize;
-      const borderBox = Array.isArray(box) ? box[0] : box;
-      const size = {
-        width: borderBox?.inlineSize || content.offsetWidth,
-        height: borderBox?.blockSize || content.offsetHeight
+    item,
+    measurementItem = item,
+    liveDrawingTargetCardKeys = new Set<any>(),
+    itemPresentationScope,
+    use24HourTime = false,
+    tableLocale,
+    currencyDefault = 'USD',
+    titleTodoLists = true,
+    deleteCompletedTasks = true,
+    doubleClickNotes = true,
+    dragEffects3d = true,
+    draggedItemCount = 0,
+    dragMotionMode = 'none',
+    isSelected,
+    isEditing,
+    isDropTarget,
+    dropTargetBoardItemId = null,
+    isBeingDragged,
+    isOverValidDropTarget,
+    isDrawingActive,
+    nestedSelection,
+    columnDisplay,
+    drawingItemId,
+    drawingMode: activeDrawingMode,
+    theme,
+    childCount,
+    childCounts,
+    boardRef,
+    transform,
+    interfaceScale = 1,
+    resizeContext,
+    beginContentInteraction,
+    endContentInteraction,
+    geometryVersion = 0,
+    reportItemSize,
+    getItemDimensions,
+    itemById,
+    onItemPointerDown,
+    onDeleteItem,
+    onShowContextMenu,
+    onShowCardContextMenu,
+    setNestedSelection,
+    setEditingItem,
+    editingCardId,
+    setDrawingMode,
+    updateItemData,
+    openBoard,
+    onBoardReferenceGesture,
+    onResizeStart,
+    onLinkStart,
+    onCardDragStart,
+    onArrowCurveStart,
+    onArrowAnchorStart,
+    onArrowMoveStart,
+    readOnly = false,
+    attachments = {},
+    commentActions,
+    ownerPreviewReply = null,
+    ownerPreviewEdit = null,
+    ownerPreviewReaction = null,
+    taskAssignmentCopySource = null,
+    attachmentBasePath = '',
+    getFileDownloadUrl = undefined,
+    showDownloadLinks = true,
+    publicFileDetailNavigation = false,
+    onOpenFilePreview,
+    isPreview = false,
+    isTrashPreview = false,
+    previewAvailableWidth,
+    presentationActive = false,
+    presentationFocusEnabled = false,
+    presentationHideComments = false,
+    onFocusPresentationItem,
+    presentationContainerId = null,
+    isPresentationFocus = false,
+    focusNestedCardId = null,
+    presentationUnsorted = false
+  }: Record<string, any>) {
+    const isMeasuredType = !isPreview && !isPresentationFocus && isMeasuredItemType(item.type);
+    const isThreeDimensionalDrag = dragEffects3d && draggedItemCount === 1 && dragMotionMode === '3d';
+    const dragVisualClass = isBeingDragged
+      ? `mila-drag-visual ${isThreeDimensionalDrag ? 'mila-drag-visual-3d' : ''} ${DRAG_SHADOW_CARD_TYPES.has(item.type) ? 'mila-drag-preview-shadow' : ''}`
+      : '';
+    const contentRef = useRef(null);
+    const measuredItemRef = useRef<any>(null);
+    const measuredSizeRef = useRef<any>(null);
+    useLayoutEffect(() => {
+      measuredItemRef.current = {
+        id: measurementItem.id,
+        type: measurementItem.type,
+        data: measurementItem.data,
+        x: measurementItem.x,
+        y: measurementItem.y,
+        section: measurementItem.section ?? 'canvas'
       };
-      measuredSizeRef.current = { itemId: item.id, type: item.type, size };
-      reportItemSize(measuredItemRef.current, size);
-    };
+    }, [item.id, item.type, measurementItem.data, measurementItem.id, measurementItem.section, measurementItem.type, measurementItem.x, measurementItem.y, item.x, item.y, item.section]);
 
-    report();
-    if (typeof ResizeObserver === 'undefined') return () => { active = false; };
-    const observer = new ResizeObserver(([entry]) => report(entry));
-    observer.observe(content, { box: 'border-box' });
-    return () => {
-      active = false;
-      observer.disconnect();
-    };
-  }, [isMeasuredType, item.data, item.id, item.type, reportItemSize]);
+    useLayoutEffect(() => {
+      if (!isMeasuredType) return undefined;
+      const content: any = contentRef.current;
+      if (!content || !reportItemSize) return undefined;
+      let active = true;
 
-  useLayoutEffect(() => {
-    const measured: any = measuredSizeRef.current;
-    if (!isMeasuredType || !measured || measured.itemId !== item.id || measured.type !== item.type) return;
-    reportItemSize?.(measuredItemRef.current, measured.size);
-  }, [isMeasuredType, item.id, item.type, item.x, item.y, item.section, reportItemSize]);
+      const report = (entry?: any) => {
+        if (!active) return;
+        const box = entry?.borderBoxSize;
+        const borderBox = Array.isArray(box) ? box[0] : box;
+        const size = {
+          width: borderBox?.inlineSize || content.offsetWidth,
+          height: borderBox?.blockSize || content.offsetHeight
+        };
+        measuredSizeRef.current = { itemId: item.id, type: item.type, size };
+        reportItemSize(measuredItemRef.current, size);
+      };
 
-  const tool = toolRegistry[item.type];
-  if (!tool) return null;
-  const previewNoop = isPreview ? () => {} : undefined;
+      report();
+      if (typeof ResizeObserver === 'undefined') return () => { active = false; };
+      const observer = new ResizeObserver(([entry]) => report(entry));
+      observer.observe(content, { box: 'border-box' });
+      return () => {
+        active = false;
+        observer.disconnect();
+      };
+    }, [isMeasuredType, item.data, item.id, item.type, reportItemSize]);
 
-  // Minimal stand-in for the drawing state; tools only read truthiness + itemId
-  const drawingMode = activeDrawingMode || (isDrawingActive ? { itemId: drawingItemId } : null);
-  // The focused copy is read-only only when the workspace says so. The
-  // background copy is unmounted while focus is open, so this copy can own
-  // the live editor and its single presentation-registry entry.
-  const presentationReadOnly = readOnly;
-  const setEditing = (state: any) => { if (!presentationReadOnly && !isPreview) setEditingItem(state ? item.id : null); };
-  const renderedTool = (
-    <ItemRenderBoundary resetType={item.type} resetKey={item.data}>
-      <ItemToolRender tool={tool} item={item} renderProps={{
-      isSelected: isPreview ? false : isSelected,
-      isEditing: isPreview ? false : isEditing,
-      isDropTarget,
-      dropTargetBoardItemId,
-      isBeingDragged,
-      isOverValidDropTarget,
-      drawingMode,
-      liveDrawingTargetCardKeys,
-      theme,
-      itemById,
-      getItemDimensions,
-      toolRegistry,
-      boardRef,
-      transform,
-      interfaceScale,
-      resizeContext,
-      beginContentInteraction: isPreview ? undefined : beginContentInteraction,
-      endContentInteraction: isPreview ? undefined : endContentInteraction,
-      onShowCardContextMenu: isPreview || presentationActive || isPresentationFocus ? undefined : onShowCardContextMenu,
-      onDelete: presentationReadOnly || isPreview ? undefined : (onDeleteItem ? () => onDeleteItem(item.id) : undefined),
-      setNestedSelection: isPreview ? previewNoop : setNestedSelection,
-      nestedSelection: isPreview ? null : nestedSelection,
-      columnDisplay: isPreview ? null : columnDisplay,
-      childCount,
-      childCounts,
-      onBoardReferenceGesture: isPreview ? undefined : onBoardReferenceGesture,
-      setEditing,
-      editingCardId,
-      setEditingItem: presentationReadOnly || isPreview ? undefined : setEditingItem,
-      setDrawingMode: isPreview || presentationReadOnly ? previewNoop || (() => {}) : setDrawingMode,
-      openBoard: isPreview ? previewNoop : openBoard,
-      updateItemData: isPreview || presentationReadOnly ? previewNoop || (() => {}) : updateItemData,
-      onResizeStart: isPreview || presentationReadOnly ? undefined : onResizeStart,
-      onLinkStart: isPreview || presentationReadOnly ? undefined : onLinkStart,
-      onCardDragStart: isPreview || presentationReadOnly ? undefined : onCardDragStart,
-      onArrowCurveStart: isPreview || presentationReadOnly ? undefined : onArrowCurveStart,
-      onArrowAnchorStart: isPreview || presentationReadOnly ? undefined : onArrowAnchorStart,
-      onArrowMoveStart: isPreview || presentationReadOnly ? undefined : onArrowMoveStart,
-      readOnly: presentationReadOnly || isPreview,
-      isPreview,
-      isTrashPreview,
-      previewAvailableWidth,
-      presentationActive: presentationActive || isPresentationFocus,
-      presentationFocusEnabled,
-      presentationHideComments,
-      onFocusPresentationItem,
-      presentationFocusCardId: focusNestedCardId,
-      presentationUnsorted,
-      itemPresentationScope,
-      use24HourTime,
-      tableLocale,
-      currencyDefault,
-      itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
-      titleTodoLists,
-      deleteCompletedTasks,
-      doubleClickNotes,
-      attachments,
-      commentActions,
-      ownerPreviewReply,
-      ownerPreviewEdit,
-      ownerPreviewReaction,
-      taskAssignmentCopySource,
-      attachmentBasePath,
-      getFileDownloadUrl,
-      showDownloadLinks,
-      publicFileDetailNavigation,
-      onOpenFilePreview: isPreview || isPresentationFocus ? undefined : presentationFocusEnabled
-        ? (_item: any, event: any) => { event?.stopPropagation?.(); onFocusPresentationItem?.(item, presentationContainerId, event); }
-        : onOpenFilePreview
-      }} />
-    </ItemRenderBoundary>
-  );
+    useLayoutEffect(() => {
+      const measured: any = measuredSizeRef.current;
+      if (!isMeasuredType || !measured || measured.itemId !== item.id || measured.type !== item.type) return;
+      reportItemSize?.(measuredItemRef.current, measured.size);
+    }, [isMeasuredType, item.id, item.type, item.x, item.y, item.section, reportItemSize]);
 
-  return (
-    <div
-      inert={isPreview || undefined}
-      className={`${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
-      style={isPresentationFocus
-        ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
-        : { transform: `translate3d(${item.x}px, ${item.y}px, 0)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined }}
-      data-board-item-id={isTrashPreview ? undefined : item.id}
-      data-trash-preview-item-id={isTrashPreview ? item.id : undefined}
-      tabIndex={isPresentationFocus ? -1 : undefined}
-      data-geometry-version={isLineType(item.type) ? geometryVersion : undefined}
-      onPointerDown={(e) => {
-        if (isPreview || isPresentationFocus) return;
-        if (isBoardReferenceType(item.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
+    const tool = toolRegistry[item.type];
+    if (!tool) return null;
+    const previewNoop = isPreview ? () => { } : undefined;
+
+    // Minimal stand-in for the drawing state; tools only read truthiness + itemId
+    const drawingMode = activeDrawingMode || (isDrawingActive ? { itemId: drawingItemId } : null);
+    // The focused copy is read-only only when the workspace says so. The
+    // background copy is unmounted while focus is open, so this copy can own
+    // the live editor and its single presentation-registry entry.
+    const presentationReadOnly = readOnly;
+    const setEditing = (state: any) => { if (!presentationReadOnly && !isPreview) setEditingItem(state ? item.id : null); };
+    const renderedTool = (
+      <ItemRenderBoundary resetType={item.type} resetKey={item.data}>
+        <ItemToolRender tool={tool} item={item} renderProps={{
+          isSelected: isPreview ? false : isSelected,
+          isEditing: isPreview ? false : isEditing,
+          isDropTarget,
+          dropTargetBoardItemId,
+          isBeingDragged,
+          isOverValidDropTarget,
+          drawingMode,
+          liveDrawingTargetCardKeys,
+          theme,
+          itemById,
+          getItemDimensions,
+          toolRegistry,
+          boardRef,
+          transform,
+          interfaceScale,
+          resizeContext,
+          beginContentInteraction: isPreview ? undefined : beginContentInteraction,
+          endContentInteraction: isPreview ? undefined : endContentInteraction,
+          onShowCardContextMenu: isPreview || presentationActive || isPresentationFocus ? undefined : onShowCardContextMenu,
+          onDelete: presentationReadOnly || isPreview ? undefined : (onDeleteItem ? () => onDeleteItem(item.id) : undefined),
+          setNestedSelection: isPreview ? previewNoop : setNestedSelection,
+          nestedSelection: isPreview ? null : nestedSelection,
+          columnDisplay: isPreview ? null : columnDisplay,
+          childCount,
+          childCounts,
+          onBoardReferenceGesture: isPreview ? undefined : onBoardReferenceGesture,
+          setEditing,
+          editingCardId,
+          setEditingItem: presentationReadOnly || isPreview ? undefined : setEditingItem,
+          setDrawingMode: isPreview || presentationReadOnly ? previewNoop || (() => { }) : setDrawingMode,
+          openBoard: isPreview ? previewNoop : openBoard,
+          updateItemData: isPreview || presentationReadOnly ? previewNoop || (() => { }) : updateItemData,
+          onResizeStart: isPreview || presentationReadOnly ? undefined : onResizeStart,
+          onLinkStart: isPreview || presentationReadOnly ? undefined : onLinkStart,
+          onCardDragStart: isPreview || presentationReadOnly ? undefined : onCardDragStart,
+          onArrowCurveStart: isPreview || presentationReadOnly ? undefined : onArrowCurveStart,
+          onArrowAnchorStart: isPreview || presentationReadOnly ? undefined : onArrowAnchorStart,
+          onArrowMoveStart: isPreview || presentationReadOnly ? undefined : onArrowMoveStart,
+          readOnly: presentationReadOnly || isPreview,
+          isPreview,
+          isTrashPreview,
+          previewAvailableWidth,
+          presentationActive: presentationActive || isPresentationFocus,
+          presentationFocusEnabled,
+          presentationHideComments,
+          onFocusPresentationItem,
+          presentationFocusCardId: focusNestedCardId,
+          presentationUnsorted,
+          itemPresentationScope,
+          use24HourTime,
+          tableLocale,
+          currencyDefault,
+          itemPresentationKey: itemPresentationKey(itemPresentationScope, item.id),
+          titleTodoLists,
+          deleteCompletedTasks,
+          doubleClickNotes,
+          attachments,
+          commentActions,
+          ownerPreviewReply,
+          ownerPreviewEdit,
+          ownerPreviewReaction,
+          taskAssignmentCopySource,
+          attachmentBasePath,
+          getFileDownloadUrl,
+          showDownloadLinks,
+          publicFileDetailNavigation,
+          onOpenFilePreview: isPreview || isPresentationFocus ? undefined : presentationFocusEnabled
+            ? (_item: any, event: any) => { event?.stopPropagation?.(); onFocusPresentationItem?.(item, presentationContainerId, event); }
+            : onOpenFilePreview
+        }} />
+      </ItemRenderBoundary>
+    );
+
+    return (
+      <div
+        inert={isPreview || undefined}
+        className={`${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
+        style={isPresentationFocus
+          ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
+          : { transform: `translate3d(${item.x}px, ${item.y}px, 0)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined }}
+        data-board-item-id={isTrashPreview ? undefined : item.id}
+        data-trash-preview-item-id={isTrashPreview ? item.id : undefined}
+        tabIndex={isPresentationFocus ? -1 : undefined}
+        data-geometry-version={isLineType(item.type) ? geometryVersion : undefined}
+        onPointerDown={(e) => {
+          if (isPreview || isPresentationFocus) return;
+          if (isBoardReferenceType(item.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
+            e.stopPropagation();
+            return;
+          }
+          onItemPointerDown?.(e, item);
+        }}
+        // Board items use pointer interactions for dragging. Prevent the
+        // browser's native text/image drag if a drag reaches this wrapper.
+        onDragStart={(e) => {
+          // Text editors own their native selection and drag behavior. Their
+          // pointer-down handlers stop before the board can start an item drag.
+          if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
+          e.preventDefault();
+        }}
+        onDoubleClick={(e) => {
+          if (isBoardReferenceType(item.type) && isReferenceControlTarget(e.target)) {
+            e.stopPropagation();
+            return;
+          }
           e.stopPropagation();
-          return;
-        }
-        onItemPointerDown?.(e, item);
-      }}
-      // Board items use pointer interactions for dragging. Prevent the
-      // browser's native text/image drag if a drag reaches this wrapper.
-      onDragStart={(e) => {
-        // Text editors own their native selection and drag behavior. Their
-        // pointer-down handlers stop before the board can start an item drag.
-        if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
-        e.preventDefault();
-      }}
-      onDoubleClick={(e) => {
-        if (isBoardReferenceType(item.type) && isReferenceControlTarget(e.target)) {
-          e.stopPropagation();
-          return;
-        }
-        e.stopPropagation();
-        if (isPreview) return;
-        if (isBoardReferenceType(item.type)
+          if (isPreview) return;
+          if (isBoardReferenceType(item.type)
             && onBoardReferenceGesture?.(item, e, 'doubleClick')) return;
-        if (!readOnly || isBoardReferenceType(item.type)) tool.onDoubleClick(item, { isSelected, isEditing, setEditing, setDrawingMode, updateItemData, openBoard, readOnly, childCounts });
-      }}
-      onClick={event => {
-        if (isBoardReferenceType(item.type) && isReferenceControlTarget(event.target)) {
-          event.stopPropagation();
-          return;
-        }
-        if (!isPreview && !isPresentationFocus && isBoardReferenceType(item.type)
+          if (!readOnly || isBoardReferenceType(item.type)) tool.onDoubleClick(item, { isSelected, isEditing, setEditing, setDrawingMode, updateItemData, openBoard, readOnly, childCounts });
+        }}
+        onClick={event => {
+          if (isBoardReferenceType(item.type) && isReferenceControlTarget(event.target)) {
+            event.stopPropagation();
+            return;
+          }
+          if (!isPreview && !isPresentationFocus && isBoardReferenceType(item.type)
             && onBoardReferenceGesture?.(item, event, 'click')) return;
-        if (!presentationActive || isPresentationFocus) return;
-        event.stopPropagation();
-        onFocusPresentationItem?.(item, presentationContainerId, event);
-      }}
-      onContextMenu={(e) => { if (!isPreview && !isPresentationFocus) onShowContextMenu?.(e, item, isSelected); }}
-    >
-      <div ref={isMeasuredType ? contentRef : undefined} className={`inline-block align-top ${dragVisualClass}`}>{renderedTool}</div>
-    </div>
-  );
-});
+          if (!presentationActive || isPresentationFocus) return;
+          event.stopPropagation();
+          onFocusPresentationItem?.(item, presentationContainerId, event);
+        }}
+        onContextMenu={(e) => { if (!isPreview && !isPresentationFocus) onShowContextMenu?.(e, item, isSelected); }}
+      >
+        <div ref={isMeasuredType ? contentRef : undefined} className={`inline-block align-top ${dragVisualClass}`}>{renderedTool}</div>
+      </div>
+    );
+  });
 
 export default BoardItem;

@@ -17,6 +17,8 @@ The backend uses Bun and SQLite. The frontend uses React and TypeScript.
 
 ## Documentation
 
+- [Documentation index](docs/README.md): full list of guides and references.
+- [Contributing](CONTRIBUTING.md): setup, checks, code boundaries, and pull request rules.
 - [Development](docs/development.md): install, run, test and lint.
 - [Container deployment](docs/container-deployment.md): run, back up and restore with Docker.
 - [Admin panel](docs/admin-panel.md): manage users and registration.
