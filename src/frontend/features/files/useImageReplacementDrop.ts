@@ -81,6 +81,12 @@ export function useImageReplacementDrop({ stateRef, setAllItems, attachments, se
   const findTarget = useCallback((x: any, y: any, sourceId: any, allowReadOnly = false) => {
     const live = stateRef.current;
     if (!live || (!allowReadOnly && live.isReadOnly) || !live.boardLoaded || live.loadedBoardKey !== live.boardKey) return null;
+    const hasCandidate = (live.allItems || []).some((item: any) =>
+      (item.id !== sourceId && item.type === 'file')
+      || (item.type === 'column' && Array.isArray(item.data?.cards)
+        && item.data.cards.some((card: any) => card.id !== sourceId && card.type === 'file'))
+    );
+    if (!hasCandidate) return null;
     for (const element of document.elementsFromPoint(x, y)) {
       if (element.closest('[role="dialog"], [role="menu"], [data-toolbar-size]')) return null;
       const owner = element.closest('[data-board-item-id], [data-unsorted-item-id]');

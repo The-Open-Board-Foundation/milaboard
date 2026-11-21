@@ -3,6 +3,7 @@ import { captureLegacyLineCurves, applyLegacyLineCurves } from '../features/line
 import { lineCurveFromPoint } from '../../shared/domain/lineCurve';
 import { snapLineEndpoint } from '../features/lines/lineSnap';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { clearPendingDirectDragMotion, notifyDirectDragMotion } from '../features/canvas/useDragVisualMotion';
 import { flushSync } from 'react-dom';
 import { toolRegistry } from '../tools/registry';
 import { keepRenderableArrows } from '../lib/items';
@@ -1619,6 +1620,22 @@ export function usePointerInteractions({
       if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < 6) return;
       activeDrag.type = 'drag';
       activeDrag.pendingSelectId = null;
+      activeDrag.trashRect = document.getElementById('sidebar-trash')?.getBoundingClientRect() || null;
+      activeDrag.unsortedEl = document.getElementById('unsorted-dropzone') || null;
+      activeDrag.unsortedRect = activeDrag.unsortedEl?.getBoundingClientRect() || null;
+      const draggedIdSet = new Set<any>(activeDrag.items.map((item: any) => item.id));
+      const hasConnectedArrows = latest.current.allItems.some((item: any) =>
+        item.type === 'arrow' && (
+          draggedIdSet.has(item.data?.startId) || draggedIdSet.has(item.data?.endId)
+          || draggedIdSet.has(item.data?.startContainerId) || draggedIdSet.has(item.data?.endContainerId)
+        )
+      );
+      activeDrag.directDomDrag = !hasConnectedArrows;
+      activeDrag.livePositions = new Map<string, { x: number; y: number }>();
+      activeDrag.domNodes = new Map<string, HTMLElement>();
+      activeDrag.anchorId = activeDrag.items.reduce((cur: string | null, item: any) => (
+        !cur || item.id.localeCompare(cur) < 0 ? item.id : cur
+      ), null);
       if (activeDrag.deselectOnDrag && latest.current.selectedItemIds.length > 0) {
         setSelectedItemIds([]);
       }
@@ -1758,38 +1775,48 @@ export function usePointerInteractions({
       dragStateRef.current.startY = move.clientY;
 
     } else if (activeDrag.type === 'drag') {
-      const trashEl = document.getElementById('sidebar-trash');
-      if (trashEl) {
-        const rect = trashEl.getBoundingClientRect();
-        const isOver = move.clientX >= rect.left && move.clientX <= rect.right &&
-                       move.clientY >= rect.top && move.clientY <= rect.bottom;
-        setIsDraggingOverTrash(isOver);
+      const trashRect = activeDrag.trashRect ?? document.getElementById('sidebar-trash')?.getBoundingClientRect() ?? null;
+      if (trashRect) {
+        const isOver = move.clientX >= trashRect.left && move.clientX <= trashRect.right &&
+                       move.clientY >= trashRect.top && move.clientY <= trashRect.bottom;
+        if (isOver !== activeDrag.lastOverTrash) {
+          activeDrag.lastOverTrash = isOver;
+          setIsDraggingOverTrash(isOver);
+        }
       }
 
       // The unsorted pill (closed) or panel (open), whichever is rendered
-      const unsortedEl = document.getElementById('unsorted-dropzone');
-      if (unsortedEl) {
-        const rect = unsortedEl.getBoundingClientRect();
+      const unsortedEl = activeDrag.unsortedEl?.isConnected ? activeDrag.unsortedEl : document.getElementById('unsorted-dropzone');
+      const unsortedRect = activeDrag.unsortedEl?.isConnected && activeDrag.unsortedRect
+        ? activeDrag.unsortedRect
+        : unsortedEl?.getBoundingClientRect() ?? null;
+      if (unsortedEl && unsortedRect) {
         const canMoveDraggedToUnsorted = activeDrag.items.some((dragItem: any) => {
           const item = latest.current.itemById.get(dragItem.id);
           return item && item.type !== 'arrow' && !item.data?.locked
             && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
         });
         const isOver = canMoveDraggedToUnsorted
-          && move.clientX >= rect.left && move.clientX <= rect.right
-          && move.clientY >= rect.top && move.clientY <= rect.bottom;
-        setIsDraggingOverUnsorted(isOver);
+          && move.clientX >= unsortedRect.left && move.clientX <= unsortedRect.right
+          && move.clientY >= unsortedRect.top && move.clientY <= unsortedRect.bottom;
+        if (isOver !== activeDrag.lastOverUnsorted) {
+          activeDrag.lastOverUnsorted = isOver;
+          setIsDraggingOverUnsorted(isOver);
+        }
         const unsortedPosition = isOver
           ? getUnsortedDropPosition(unsortedEl, move.clientY, new Set<any>(activeDrag.items.map((item: any) => item.id)))
           : null;
-        setUnsortedItemDropPreview?.((current: any) => {
-          if (!unsortedPosition) return current === null ? current : null;
-          const next = unsortedPosition.empty
-            ? { empty: true }
-            : { empty: false, lineTop: unsortedPosition.lineTop, lineLeft: unsortedPosition.lineLeft, lineWidth: unsortedPosition.lineWidth };
-          return current?.empty === next.empty && current?.lineTop === next.lineTop
-            && current?.lineLeft === next.lineLeft && current?.lineWidth === next.lineWidth ? current : next;
-        });
+        if (isOver || activeDrag.hadUnsortedPreview) {
+          activeDrag.hadUnsortedPreview = Boolean(unsortedPosition);
+          setUnsortedItemDropPreview?.((current: any) => {
+            if (!unsortedPosition) return current === null ? current : null;
+            const next = unsortedPosition.empty
+              ? { empty: true }
+              : { empty: false, lineTop: unsortedPosition.lineTop, lineLeft: unsortedPosition.lineLeft, lineWidth: unsortedPosition.lineWidth };
+            return current?.empty === next.empty && current?.lineTop === next.lineTop
+              && current?.lineLeft === next.lineLeft && current?.lineWidth === next.lineWidth ? current : next;
+          });
+        }
       }
 
       // Highlight the column under the pointer that would absorb the dragged cards
@@ -1806,8 +1833,15 @@ export function usePointerInteractions({
         && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !draggedIds.has(i.id));
       const isDraggingTodo = completeDraggedGroup && draggedTopItems.every((i: any) => i.type === 'todo');
       const hoverTodo = !hoverColumn && isDraggingTodo && findItemAt(worldX, worldY, (i: any) => i.type === 'todo' && !draggedIds.has(i.id));
-      setDropTargetColumnId(commentTargetReady || imageTargetReady ? null : hoverColumn?.id || hoverTodo?.id || null);
-      showTodoDropIndicator(hoverTodo?.id || null, move.clientY);
+      const nextDropTargetId = commentTargetReady || imageTargetReady ? null : hoverColumn?.id || hoverTodo?.id || null;
+      if (nextDropTargetId !== activeDrag.lastDropTargetColumnId) {
+        activeDrag.lastDropTargetColumnId = nextDropTargetId;
+        setDropTargetColumnId(nextDropTargetId);
+      }
+      if (hoverTodo?.id || activeDrag.hadTodoIndicator) {
+        activeDrag.hadTodoIndicator = Boolean(hoverTodo?.id);
+        showTodoDropIndicator(hoverTodo?.id || null, move.clientY);
+      }
 
       // Alt-drag duplicates the selection once, then keeps dragging the copies.
       // All dragStateRef mutation and follow-up setState happens OUTSIDE the items
@@ -1836,37 +1870,68 @@ export function usePointerInteractions({
         activeDrag.itemSnapshots = canvasDuplicates;
         activeDrag.unsortedIds = [];
         activeDrag.promoted = true;
+        activeDrag.domNodes?.clear();
+        activeDrag.livePositions?.clear();
+        activeDrag.anchorId = activeDrag.items.reduce((cur: string | null, item: any) => (
+          !cur || item.id.localeCompare(cur) < 0 ? item.id : cur
+        ), null);
         setDraggedIds(new Set<any>(duplicates.map((item: any) => item.id)));
         setSelectedItemIds(duplicates.map((item: any) => item.id));
         setAllItems((prev: any) => [...prev, ...canvasDuplicates]);
       }
 
-      if (!activeDrag.legacyCurvePromotions) {
-        activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, activeDrag.items.map((item: any) => item.id), {
-          board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
-        cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
-        });
-      }
       const promoteUnsorted = activeDrag.unsortedIds?.length > 0 && !activeDrag.promoted;
       if (promoteUnsorted) activeDrag.promoted = true;
-      const updateDraggedItems = (prev: any) => {
-        const newItems = [...applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions)];
-        activeDrag.items.forEach((dragItemInfo: any) => {
-          const targetX = dragItemInfo.startX + dxWorld;
-          const targetY = dragItemInfo.startY + dyWorld;
-          const currentItemIndex = newItems.findIndex(i => i.id === dragItemInfo.id);
-          if (currentItemIndex === -1) return;
-          newItems[currentItemIndex] = {
-            ...newItems[currentItemIndex],
-            ...(promoteUnsorted ? { section: SECTION_CANVAS } : {}),
-            x: targetX,
-            y: targetY
-          };
-        });
-        return promoteUnsorted ? keepSectionRenderableArrows(newItems) : newItems;
-      };
-      if (activeDrag.promoted) setAllItems(updateDraggedItems);
-      else setItems(updateDraggedItems);
+
+      if (activeDrag.directDomDrag && !promoteUnsorted) {
+        for (let i = 0; i < activeDrag.items.length; i += 1) {
+          const dragItemInfo = activeDrag.items[i];
+          activeDrag.livePositions?.set(dragItemInfo.id, {
+            x: dragItemInfo.startX + dxWorld,
+            y: dragItemInfo.startY + dyWorld
+          });
+        }
+        if (activeDrag.anchorId) {
+          const baseDx = activeDrag.baseOffsetX || 0;
+          const baseDy = activeDrag.baseOffsetY || 0;
+          notifyDirectDragMotion({
+            anchorId: activeDrag.anchorId,
+            deltaX: dxWorld - baseDx,
+            deltaY: dyWorld - baseDy,
+            movementX: move.clientX - activeDrag.startX,
+            movementY: move.clientY - activeDrag.startY
+          });
+        }
+      } else {
+        if (promoteUnsorted) {
+          activeDrag.baseOffsetX = dxWorld;
+          activeDrag.baseOffsetY = dyWorld;
+        }
+        if (!activeDrag.legacyCurvePromotions) {
+          activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, activeDrag.items.map((item: any) => item.id), {
+            board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
+            cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
+          });
+        }
+        const updateDraggedItems = (prev: any) => {
+          const newItems = [...applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions)];
+          activeDrag.items.forEach((dragItemInfo: any) => {
+            const targetX = dragItemInfo.startX + dxWorld;
+            const targetY = dragItemInfo.startY + dyWorld;
+            const currentItemIndex = newItems.findIndex(i => i.id === dragItemInfo.id);
+            if (currentItemIndex === -1) return;
+            newItems[currentItemIndex] = {
+              ...newItems[currentItemIndex],
+              ...(promoteUnsorted ? { section: SECTION_CANVAS } : {}),
+              x: targetX,
+              y: targetY
+            };
+          });
+          return promoteUnsorted ? keepSectionRenderableArrows(newItems) : newItems;
+        };
+        if (activeDrag.promoted) setAllItems(updateDraggedItems);
+        else setItems(updateDraggedItems);
+      }
 
     } else if (activeDrag.type === 'resize') {
       setItems((prev: any) => {
@@ -2614,11 +2679,11 @@ export function usePointerInteractions({
       // Items followed the pointer freely during the drag; settle them onto the grid now.
       const { snapToGrid } = latest.current;
       const settleDraggedItems = (prev: any) => {
-        const snapped = prev.map((i: any) =>
-          draggedIds.has(i.id) && itemSection(i) === SECTION_CANVAS
-            ? { ...i, x: snapToGrid(i.x), y: snapToGrid(i.y) }
-            : i
-        );
+        const snapped = prev.map((i: any) => {
+          if (!draggedIds.has(i.id) || itemSection(i) !== SECTION_CANVAS) return i;
+          const live = activeDrag.livePositions?.get(i.id);
+          return { ...i, x: snapToGrid(live ? live.x : i.x), y: snapToGrid(live ? live.y : i.y) };
+        });
         // Array order is stacking order: bump dragged items to the end so they
         // render on top. Arrows are left in place so connector lines don't jump
         // above cards.
@@ -2628,6 +2693,7 @@ export function usePointerInteractions({
       };
       if (activeDrag.promoted) setAllItems(settleDraggedItems);
       else setItems(settleDraggedItems);
+      clearPendingDirectDragMotion();
     }
 
     if (activeDrag?.type === 'linking') {
@@ -2783,6 +2849,7 @@ export function usePointerInteractions({
       spacePressedRef.current = false;
       spacePanPointerIdsRef.current.delete(activeDrag.pointerId);
     }
+    clearPendingDirectDragMotion();
     if (activeDrag.boardIdentity === latest.current.boardIdentity) {
       if (activeDrag.allItemsBefore) {
         const restore = (current: any) => {
