@@ -52,27 +52,24 @@ export default function ModalShell({
 }: ModalShellProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const priorFocusRef = useRef<HTMLElement | null>(null);
-  const closeTimerRef = useRef<number | null>(null);
-  const closingRef = useRef(false);
   const [closing, setClosing] = useState(false);
 
+  useEffect(() => {
+    if (!closing) return undefined;
+    const timer = window.setTimeout(() => {
+      onClose();
+    }, EXIT_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [closing, onClose]);
+
   const requestClose = useCallback(() => {
-    if (closingRef.current || closeDisabled) return;
+    if (closing || closeDisabled) return;
     if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       onClose();
       return;
     }
-    closingRef.current = true;
     setClosing(true);
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = null;
-      onClose();
-    }, EXIT_DURATION_MS);
-  }, [closeDisabled, onClose]);
-
-  useEffect(() => () => {
-    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
-  }, []);
+  }, [closing, closeDisabled, onClose]);
 
   useEffect(() => {
     if (!trapFocus) return undefined;
