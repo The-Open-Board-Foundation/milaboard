@@ -93,17 +93,31 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
               itemId={item.id}
               containerId={ctx.columnId ?? undefined}
               multiline
-              className={`min-w-0 select-text whitespace-pre-wrap border-b border-white/40 bg-transparent text-ui-lg font-semibold leading-5 outline-none ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
+              autoGrowBox
+              className={`min-w-0 select-text whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
               style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
               onCommit={label => updateItemData?.(item.id, (data: ItemData) => ({ ...data, label }))}
               onFinish={() => setEditing?.(false)}
             />
           ) : (
-            <h3 className={`min-w-0 whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`} style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }} onPointerDown={event => {
-              if (!isSelected || readOnly || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-              event.stopPropagation();
-              setEditing?.(true);
-            }}>{getBoardTitle(item.data.label)}</h3>
+            <h3
+              className={`min-w-0 whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`}
+              style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
+              onPointerDown={event => {
+                if (!isSelected || readOnly || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setEditing?.(true);
+              }}
+              onClick={event => {
+                if (!isSelected || readOnly) return;
+                event.stopPropagation();
+              }}
+              onDoubleClick={event => {
+                if (!isSelected || readOnly) return;
+                event.stopPropagation();
+              }}
+            >{getBoardTitle(item.data.label)}</h3>
           )}
           {!hideUnknownPreviewCount && <p className={`${isColumnCard ? 'mila-board-node-column-count text-left' : 'mila-board-node-canvas-count text-center'} whitespace-nowrap text-xs leading-[12px]`} style={{ color: 'var(--mila-board-node-count)' }}>{ctx.referenceUnavailable ? 'Board unavailable' : formatContentCounts(childCount)}</p>}
         </div>

@@ -217,7 +217,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
           createdAt: Date.now()
         }
       };
-      if (spec.type === 'board') Object.assign(item.data, selectBoardAutoColor({
+      if (spec.type === 'board' && item.data.label?.trim()) Object.assign(item.data, selectBoardAutoColor({
         title: item.data.label, locale: stateRef.current?.locale,
         createdAt: target.payload?.createdAt, palette: target.payload?.defaultColorPalette, items: target.items
       }));

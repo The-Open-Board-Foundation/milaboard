@@ -181,7 +181,7 @@ export function useAddAnotherItem(options: any) {
           y: 0,
           data: { ...defaultData, ...copiedStyle, createdAt: Date.now() }
         };
-        if (expectedType === 'board') {
+        if (expectedType === 'board' && insertedItem.data.label?.trim()) {
           const current = optionsRef.current.stateRef.current;
           Object.assign(insertedItem.data, selectBoardAutoColor({ title: insertedItem.data.label,
             locale: current?.locale, createdAt: current?.createdAt, palette: current?.defaultColorPalette,

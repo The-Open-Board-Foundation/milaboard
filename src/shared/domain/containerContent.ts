@@ -3,7 +3,7 @@ import { BOARD_TITLE_COLOR_VALUES } from './labelColor';
 
 export const DEFAULT_BOARD_TITLE = 'New Board';
 export const DEFAULT_COLUMN_TITLE = 'New Column';
-export const DEFAULT_BOARD_COLOR = '#dc9393';
+export const DEFAULT_BOARD_COLOR = '#808080';
 export const DEFAULT_BOARD_ICON = 'pen';
 
 export const BOARD_PICKER_COLORS = Object.freeze([

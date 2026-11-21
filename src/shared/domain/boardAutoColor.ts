@@ -134,3 +134,12 @@ export function selectBoardAutoColor({ title = '', locale = 'en', createdAt, pal
     ? { color: selected, autoColorIndex: colorIndex }
     : { color: selected.primary, secondaryColor: selected.secondary, autoColorIndex: colorIndex };
 }
+
+export function selectBoardAutoIcon(title = ''): string {
+  const normalized = title.trim().toLowerCase();
+  if (!normalized) return 'pen';
+  if (/\b(game|games|gaming|play|rpg|quest|level|minecraft|steam)\b/.test(normalized)) return 'gamepad';
+  if (/\b(folder|files|archive|docs|documents|assets|resources|storage|media)\b/.test(normalized)) return 'folder';
+  if (/\b(board|plan|planning|project|roadmap|sprint|brief|mood|moodboard|design|testing|test|tasks|workflow)\b/.test(normalized)) return 'layout';
+  return 'pen';
+}
