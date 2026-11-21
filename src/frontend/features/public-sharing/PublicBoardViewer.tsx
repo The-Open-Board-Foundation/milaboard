@@ -24,7 +24,7 @@ import useOwnerPreviewFeedback from './OwnerPreviewFeedback';
 import { publicBoardPath, publicFilesPath, publicSubBoardPath, publicUnlockPath, publishPreviewBoardPath, publishPreviewFilesPath, publishPreviewPath } from '../../../shared/api/routes';
 import { ICON_SIZE } from '../../lib/uiScale';
 
-const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const TOKEN = /^(?:[A-Za-z0-9_-]{43}|[0-9A-Za-z]{11})$/;
 const BOARD_ID = /^[0-9A-Za-z_-]{1,128}$/;
 const EMPTY_SET = new Set<any>();
 const errorText = 'This public board is unavailable. Its link may be invalid or disabled.';

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { createId } from '../../shared/id';
 import { db } from '../database/connection';
 import { getAttachmentForDownload, getAttachmentPdfPreview, getAttachmentPreview } from '../files/attachment.service';
 import { resolveFileElementLocation } from '../files/file-location.service';
@@ -12,7 +13,7 @@ import { getContentCounts } from '../../shared/domain/contentCounts';
 import { supportsAttachedComments } from '../../shared/domain/itemTypes';
 import { parseBoardBackground } from '../../shared/domain/boardBackground';
 
-const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
+const tokenPattern = /^(?:[A-Za-z0-9_-]{43}|[0-9A-Za-z]{11})$/;
 const boardIdPattern = /^[0-9A-Za-z_-]{1,128}$/;
 const parseData = (value: any) => {
   try { const parsed = JSON.parse(value); return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}; }
@@ -118,7 +119,7 @@ const updateOwnerPublicLink = db.transaction((userId, boardId, enabled) => {
   }
   if (current && !current.revoked_at) return { enabled: true, token: current.token,
     passwordProtected: Boolean(current.password_hash), showDownloadLinks: current.show_download_links !== 0, ...feedback };
-  const token = randomBytes(32).toString('base64url');
+  const token = createId(11);
   db.query(`INSERT INTO public_board_links(board_id, token) VALUES (?, ?)
     ON CONFLICT(board_id) DO UPDATE SET token = excluded.token, revoked_at = NULL, updated_at = CURRENT_TIMESTAMP`).run(board.id, token);
   db.query('DELETE FROM public_link_sessions WHERE board_id = ?').run(board.id);

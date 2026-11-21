@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { uiPx } from '../lib/uiScale';
-import { ICON_SIZE } from '../lib/uiScale';
+import { ICON_SIZE, uiPx } from '../lib/uiScale';
+import ModalShell from './ModalShell';
 
 const SECTIONS = [
   {
@@ -120,36 +119,11 @@ const SECTIONS = [
   }
 ];
 
-const getFocusable = (root: any) => root
-  ? [...root.querySelectorAll('button:not(:disabled), a[href]')].filter(element => element.getClientRects().length > 0)
-  : [];
-
 export default function KeyboardShortcutsModal({ onClose }: any) {
-  const dialogRef = useRef(null);
-  const closeButtonRef = useRef<any>(null);
-  const scrollRef = useRef(null);
-  const returnFocusRef = useRef<any>(null);
-  const restoreFrameRef = useRef<any>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const [activeSection, setActiveSection] = useState(SECTIONS[0].id);
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
-
-  useEffect(() => {
-    if (restoreFrameRef.current !== null) {
-      cancelAnimationFrame(restoreFrameRef.current);
-      restoreFrameRef.current = null;
-    }
-    if (!returnFocusRef.current) {
-      returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    }
-    closeButtonRef.current?.focus({ preventScroll: true });
-    return () => {
-      restoreFrameRef.current = requestAnimationFrame(() => {
-        restoreFrameRef.current = null;
-        if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus({ preventScroll: true });
-        returnFocusRef.current = null;
-      });
-    };
-  }, []);
 
   const jumpToSection = (event: any, id: any) => {
     event.preventDefault();
@@ -160,48 +134,28 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
     setActiveSection(id);
   };
 
-  const handleKeyDown = (event: any) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    const controls = getFocusable(dialogRef.current);
-    if (!controls.length) return;
-    const first = controls[0];
-    const last = controls[controls.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
-  return createPortal(
-    <div className="fixed inset-0 z-menu flex items-center justify-center" onPointerDown={event => event.stopPropagation()}>
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="keyboard-shortcuts-title"
-        className="flex max-h-[calc(100vh-24px)] max-w-[calc(100vw-24px)] flex-col overflow-hidden border shadow-2xl"
-        style={{
-          width: `min(${uiPx(650)}, calc(100vw - 24px))`,
-          height: `min(${uiPx(700)}, calc(100vh - 24px))`,
-          borderRadius: uiPx(5),
-          backgroundColor: 'var(--mila-ctx-bg)',
-          borderColor: 'var(--mila-ctx-border)',
-          color: 'var(--mila-ctx-text)'
-        }}
-        onKeyDown={handleKeyDown}
-      >
+  return (
+    <ModalShell
+      portal
+      layer="menu"
+      dimBackdrop={false}
+      closeOnBackdrop={false}
+      ariaLabelledBy="keyboard-shortcuts-title"
+      initialFocusRef={closeButtonRef}
+      onClose={onClose}
+      style={{
+        width: `min(${uiPx(650)}, calc(100vw - 24px))`,
+        height: `min(${uiPx(700)}, calc(100vh - 24px))`,
+        borderRadius: uiPx(5),
+        backgroundColor: 'var(--mila-ctx-bg)',
+        borderColor: 'var(--mila-ctx-border)',
+        color: 'var(--mila-ctx-text)'
+      }}
+    >
+      {(requestClose) => <>
         <header className="flex shrink-0 items-center justify-between border-b px-5" style={{ height: uiPx(72.5), borderColor: 'var(--mila-ctx-divider)' }}>
           <h2 id="keyboard-shortcuts-title" className="text-lg font-semibold">Keyboard shortcuts</h2>
-          <button ref={closeButtonRef} type="button" aria-label="Close keyboard shortcuts" className="rounded p-1 opacity-70 hover:bg-white/10 hover:opacity-100" onClick={onClose}>
+          <button ref={closeButtonRef} type="button" aria-label="Close keyboard shortcuts" className="rounded p-1 opacity-70 hover:bg-white/10 hover:opacity-100" onClick={requestClose}>
             <X size={ICON_SIZE.lg} />
           </button>
         </header>
@@ -250,8 +204,7 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
             <p className="border-t pt-3 text-xs opacity-65" style={{ borderColor: 'var(--mila-ctx-divider)' }}>Press / to show shortcuts</p>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+      </>}
+      </ModalShell>
   );
 }

@@ -1,9 +1,9 @@
-import { randomBytes } from 'node:crypto';
+import { createId } from '../../shared/id';
 import { db } from '../database/connection';
 import { getBoardAccess } from './access.service';
 import { revokePendingMemberInvites } from './invite-lifecycle.service';
 
-const tokenPattern = /^ed1_[A-Za-z0-9_-]{43}$/;
+const tokenPattern = /^(?:ed1_[A-Za-z0-9_-]{43}|[0-9A-Za-z]{11})$/;
 const boardForOwner = (userId: any, boardId: any) => {
   const access = getBoardAccess(userId, boardId);
   if (!access || access.role !== 'owner' || access.trashed || access.readOnly) return null;
@@ -23,7 +23,7 @@ const ownerAction = db.transaction((userId, boardId, action) => {
     return { enabled: false, boardId: board.id };
   }
   if (current && !current.revoked_at) return { enabled: true, token: current.token, boardId: board.id };
-  const token = `ed1_${randomBytes(32).toString('base64url')}`;
+  const token = createId(11);
   db.query(`INSERT INTO board_editor_links(board_id, token, revoked_at)
     VALUES (?, ?, NULL) ON CONFLICT(board_id) DO UPDATE SET token = excluded.token,
     revoked_at = NULL, updated_at = CURRENT_TIMESTAMP`).run(boardId, token);

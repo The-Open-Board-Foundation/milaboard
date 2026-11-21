@@ -1,14 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { uiPx } from '../lib/uiScale';
 import { boardPublicLinkPasswordPath, boardPublicLinkPath } from '../../shared/api/routes';
+import ShareToggleSwitch, { CollapsibleToggleContent, CopyLinkButton } from './ShareToggleSwitch';
 
 export default function PublicLinkControls({ boardId, onUnauthorized }: any) {
   return <PublicLinkControlsForBoard key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />;
 }
 
 function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
+  const enableLabelId = useId();
+  const feedbackLabelId = useId();
+  const downloadLabelId = useId();
+  const passwordLabelId = useId();
   const [link, setLink] = useState('');
+  const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -21,6 +27,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
   const requestVersionRef = useRef(0);
+  const copiedTimerRef = useRef<any>(null);
   const linkInputRef = useRef((null as HTMLInputElement | null));
   const passwordInputRef = useRef((null as HTMLInputElement | null));
 
@@ -53,6 +60,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
     return () => {
       mountedRef.current = false;
       requestVersionRef.current += 1;
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
     };
   }, [boardId, onUnauthorized]);
 
@@ -205,6 +213,11 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is not available.');
       await navigator.clipboard.writeText(link);
       if (!mountedRef.current || requestVersionRef.current !== version) return;
+      setCopied(true);
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current) setCopied(false);
+      }, 1800);
       setMessageKind('status');
       setMessage('Public link copied.');
     } catch {
@@ -215,100 +228,143 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
     }
   };
 
-  return <section className="mt-5" aria-label="Read-only link controls">
-    <label className="flex min-h-11 items-center justify-between gap-3" style={{ fontSize: uiPx(14) }}>
-      <input
-        type="checkbox"
+  const optionsDisabled = !link || loading || busy;
+
+  return <section className="mt-6" aria-label="Read-only link controls">
+    <div className="flex items-center justify-between gap-3">
+      <span id={enableLabelId} className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>Enable read-only link</span>
+      <ShareToggleSwitch
+        size="md"
         checked={Boolean(link)}
         disabled={loading || busy}
-        onChange={(event) => setEnabled(event.target.checked)}
-        aria-label="Enable read-only link"
-        className="h-5 w-9 shrink-0 accent-[var(--mila-accent)] disabled:opacity-50"
+        onChange={next => { void setEnabled(next); }}
+        ariaLabel="Enable read-only link"
+        ariaLabelledBy={enableLabelId}
       />
-      <span className="flex-1">Enable read-only link</span>
-    </label>
-    <div className="mt-2 flex min-w-0 gap-1.5">
+    </div>
+    <div
+      className="mt-2.5 flex min-w-0 transition-opacity duration-fast"
+      style={{ opacity: link ? 1 : 0.45 }}
+    >
       <input
         ref={linkInputRef}
         readOnly
         value={link}
-        disabled={!link || loading || busy}
-        placeholder="Enable link to show URL"
-        className="min-w-0 flex-1 rounded-ui-sm border px-2"
-        style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)', opacity: !link ? 0.58 : undefined }}
+        disabled={optionsDisabled}
+        placeholder={`${window.location.origin}/publish/…`}
+        className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-accent"
+        style={{
+          height: uiPx(36),
+          fontSize: uiPx(12.5),
+          backgroundColor: 'var(--mila-input-bg)',
+          borderColor: 'var(--mila-edge)',
+          color: 'var(--mila-text-muted-ink)'
+        }}
         aria-label="Public read-only link"
         onFocus={(event) => event.currentTarget.select()}
       />
-      <button type="button" disabled={!link || loading || busy} className="shrink-0 rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={copyLink}>Copy link</button>
+      <CopyLinkButton copied={copied} disabled={optionsDisabled} onClick={copyLink} />
     </div>
-    <label className="mt-3 flex min-h-8 items-center justify-between gap-3" style={{ fontSize: uiPx(14), opacity: !link || loading ? 0.5 : undefined }}>
-      <input
-        type="checkbox"
-        checked={showDownloadLinks}
-        disabled={!link || loading || busy}
-        onChange={event => { void setDownloadLinks(event.target.checked); }}
-        aria-label="Show download links on files"
-        className="h-5 w-5 shrink-0 accent-[var(--mila-accent)] disabled:opacity-50"
-      />
-      <span className="flex-1">Show download links on files</span>
-    </label>
-    <p className="ml-8 text-xs opacity-70">This hides download links and buttons. It does not prevent visitors from saving file content.</p>
-    <label className="mt-3 flex min-h-8 items-center justify-between gap-3" style={{ fontSize: uiPx(14), opacity: !link || loading ? 0.5 : undefined }}>
-      <input
-        type="checkbox"
-        checked={link ? publishedFeedbackEnabled : effectivePublishedFeedbackEnabled}
-        disabled={!link || loading || busy}
-        onChange={event => { void setPublishedFeedback(event.target.checked); }}
-        aria-label="Allow comments, reactions & drawing"
-        className="h-5 w-5 shrink-0 accent-[var(--mila-accent)] disabled:opacity-50"
-      />
-      <span className="flex-1">Allow comments, reactions &amp; drawing</span>
-    </label>
-    <div className="mt-5">
-      <div className="flex min-h-8 items-center gap-3" style={{ fontSize: uiPx(14), opacity: !link || loading ? 0.5 : undefined }}>
-        <label className="flex min-h-8 min-w-0 flex-1 items-center gap-3">
-        <input
-          type="checkbox"
-          checked={passwordProtected || editingPassword}
-          disabled={!link || loading || busy}
-          aria-label="Require a password"
-          className="h-5 w-5 shrink-0 accent-[var(--mila-accent)] disabled:opacity-50"
-          onChange={event => {
-            setMessage('');
-            if (event.target.checked) setEditingPassword(true);
-            else if (editingPassword && !passwordProtected) {
-              setEditingPassword(false);
-              if (passwordInputRef.current) passwordInputRef.current.value = '';
-            } else removePassword();
-          }}
+
+    <div className="mt-5 space-y-3">
+      <div className="flex items-center justify-between gap-3" style={{ opacity: !link || loading ? 0.5 : undefined }}>
+        <span id={feedbackLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+          Allow comments, reactions &amp; drawing
+        </span>
+        <ShareToggleSwitch
+          size="sm"
+          checked={link ? publishedFeedbackEnabled : effectivePublishedFeedbackEnabled}
+          disabled={optionsDisabled}
+          onChange={next => { void setPublishedFeedback(next); }}
+          ariaLabel="Allow comments, reactions & drawing"
+          ariaLabelledBy={feedbackLabelId}
         />
-        <span className="flex-1">Require a password</span>
-        </label>
-        {passwordProtected && !editingPassword && <button type="button" disabled={!link || busy || loading} className="shrink-0 text-xs underline disabled:opacity-50" onClick={() => { setMessage(''); setEditingPassword(true); }}>Change password</button>}
       </div>
-      {editingPassword && <div className="mt-2 ml-8 flex min-w-0 flex-wrap items-center gap-2">
-        <label className="sr-only" htmlFor={`public-link-password-${boardId}`}>{passwordProtected ? 'New password' : 'Password'}</label>
-        <input
-          ref={passwordInputRef}
-          id={`public-link-password-${boardId}`}
-          type="password"
-          autoComplete="new-password"
-          maxLength={128}
-          required
-          disabled={busy}
-          aria-label={passwordProtected ? 'New password' : 'Password'}
-          placeholder={passwordProtected ? 'New password' : 'Enter a password'}
-          className="min-w-0 flex-1 rounded-ui-sm border px-2"
-          style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}
-          onKeyDown={event => {
-            if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
-            if (event.key === 'Enter') { event.preventDefault(); savePassword(); }
-          }}
+
+      <div
+        className="flex items-center justify-between gap-3"
+        style={{ opacity: !link || loading ? 0.5 : undefined }}
+        title="Hiding download links and buttons does not prevent visitors from saving file content."
+      >
+        <span id={downloadLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+          Show download links on files
+        </span>
+        <ShareToggleSwitch
+          size="sm"
+          checked={showDownloadLinks}
+          disabled={optionsDisabled}
+          onChange={next => { void setDownloadLinks(next); }}
+          ariaLabel="Show download links on files"
+          ariaLabelledBy={downloadLabelId}
         />
-        <button type="button" disabled={busy} className="rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={savePassword}>Save</button>
-        <button type="button" disabled={busy} className="rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }} onClick={() => { setEditingPassword(false); if (passwordInputRef.current) passwordInputRef.current.value = ''; }}>Cancel</button>
-      </div>}
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between gap-3" style={{ opacity: !link || loading ? 0.5 : undefined }}>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span id={passwordLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+              Require a password
+            </span>
+            {passwordProtected && !editingPassword && (
+              <button
+                type="button"
+                disabled={optionsDisabled}
+                className="shrink-0 underline opacity-75 hover:opacity-100 disabled:opacity-50"
+                style={{ fontSize: uiPx(12), color: 'var(--mila-text-muted-ink)' }}
+                onClick={() => { setMessage(''); setEditingPassword(true); }}
+              >
+                Change
+              </button>
+            )}
+          </div>
+          <ShareToggleSwitch
+            size="sm"
+            checked={passwordProtected || editingPassword}
+            disabled={optionsDisabled}
+            ariaLabel="Require a password"
+            ariaLabelledBy={passwordLabelId}
+            onChange={next => {
+              setMessage('');
+              if (next) setEditingPassword(true);
+              else if (editingPassword && !passwordProtected) {
+                setEditingPassword(false);
+                if (passwordInputRef.current) passwordInputRef.current.value = '';
+              } else removePassword();
+            }}
+          />
+        </div>
+        <CollapsibleToggleContent open={editingPassword}>
+          <div className="mt-2.5 flex min-w-0 items-center gap-1.5">
+            <label className="sr-only" htmlFor={`public-link-password-${boardId}`}>{passwordProtected ? 'New password' : 'Password'}</label>
+            <input
+              ref={passwordInputRef}
+              id={`public-link-password-${boardId}`}
+              type="password"
+              autoComplete="new-password"
+              maxLength={128}
+              required={editingPassword}
+              disabled={busy || !editingPassword}
+              tabIndex={editingPassword ? 0 : -1}
+              aria-label={passwordProtected ? 'New password' : 'Password'}
+              placeholder={passwordProtected ? 'New password' : 'Enter a password'}
+              className="min-w-0 flex-1 rounded-ui-sm border px-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-accent"
+              style={{ height: uiPx(34), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}
+              onKeyDown={event => {
+                if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+                if (event.key === 'Enter') { event.preventDefault(); savePassword(); }
+              }}
+            />
+            <button type="button" disabled={busy || !editingPassword} tabIndex={editingPassword ? 0 : -1} className="rounded-ui-sm bg-accent px-3 font-semibold text-white hover:bg-accent-hover disabled:opacity-50" style={{ height: uiPx(34), fontSize: uiPx(12) }} onClick={savePassword}>Save</button>
+            <button type="button" disabled={busy || !editingPassword} tabIndex={editingPassword ? 0 : -1} className="rounded-ui-sm border px-2.5 hover:bg-hover-soft disabled:opacity-50" style={{ height: uiPx(34), fontSize: uiPx(12), borderColor: 'var(--mila-edge)' }} onClick={() => { setEditingPassword(false); if (passwordInputRef.current) passwordInputRef.current.value = ''; }}>Cancel</button>
+          </div>
+        </CollapsibleToggleContent>
+      </div>
     </div>
-    {message && <p className={`mt-3 ${messageKind === 'error' ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12) }} role={messageKind === 'error' ? 'alert' : 'status'}>{message}</p>}
+
+    {message && (
+      <p className={`mt-4 ${messageKind === 'error' ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12), color: messageKind === 'error' ? undefined : 'var(--mila-text-muted-ink)' }} role={messageKind === 'error' ? 'alert' : 'status'}>
+        {message}
+      </p>
+    )}
   </section>;
 }

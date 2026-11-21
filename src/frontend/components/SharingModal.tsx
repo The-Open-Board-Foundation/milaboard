@@ -1,13 +1,61 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { X, Trash2, Copy } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { X, ChevronDown } from 'lucide-react';
 import { api } from '../lib/api';
-import { uiPx } from '../lib/uiScale';
+import { ICON_SIZE, uiPx } from '../lib/uiScale';
 import PublicLinkControls from './PublicLinkControls';
 import BoardNotificationPreference from './BoardNotificationPreference';
+import ShareToggleSwitch, { CopyLinkButton } from './ShareToggleSwitch';
+import ModalShell from './ModalShell';
+import PopoverShell from './PopoverShell';
+import { useProfilePhoto } from '../features/profile/useProfilePhoto';
 import { boardAccessEntryPath, boardEditorLinkPath, boardInvitationSendEmailPath, boardMemberPath, boardMembersPath, sharedBoardsPath } from '../../shared/api/routes';
-import { ICON_SIZE } from '../lib/uiScale';
 
-const focusableSelector = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+const AVATAR_TONES = [
+  'var(--mila-tool-blue)',
+  'var(--mila-tool-pink)',
+  'var(--mila-tool-green)',
+  'var(--mila-tool-sky)',
+  'var(--mila-tool-comment)',
+  'var(--mila-tool-red)'
+];
+
+function getAvatarTone(seed: string) {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
+  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+}
+
+function getInitial(name: string, email: string) {
+  const source = (name || email || '?').trim();
+  return (source[0] || '?').toUpperCase();
+}
+
+function MemberAvatar({ name, email, photoUrl, avatarColor, avatarEmoji }: {
+  name: string;
+  email: string;
+  photoUrl?: string | null;
+  avatarColor?: string;
+  avatarEmoji?: string;
+}) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showPhoto = Boolean(photoUrl && failedUrl !== photoUrl);
+  return (
+    <div
+      aria-hidden="true"
+      className="flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-white select-none"
+      style={{
+        width: uiPx(30),
+        height: uiPx(30),
+        fontSize: uiPx(12.5),
+        background: avatarColor || getAvatarTone(email || name || 'member')
+      }}
+    >
+      {showPhoto
+        ? <img src={photoUrl!} alt="" className="h-full w-full object-cover" onError={() => setFailedUrl(photoUrl!)} />
+        : <span>{avatarEmoji || getInitial(name, email)}</span>}
+    </div>
+  );
+}
 
 function SharedBoardList({ boards, onOpenShared, openingSharedBoardId }: any) {
   return <div className="min-h-0 flex-1 overflow-y-auto" style={{ padding: uiPx(32) }}>
@@ -27,8 +75,13 @@ function SharedBoardList({ boards, onOpenShared, openingSharedBoardId }: any) {
   </div>;
 }
 
-export default function SharingModal({ boardId, boardTitle, onClose, onOpenShared, onUnauthorized, initialTab, notice }: any) {
+export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, onOpenShared, onUnauthorized, initialTab, notice }: any) {
+  const editorLinkLabelId = useId();
+  const ownerPhoto = useProfilePhoto(ownerUser?.userId);
   const [email, setEmail] = useState('');
+  const [editorLinkCopied, setEditorLinkCopied] = useState(false);
+  const [inviteLinkCopied, setInviteLinkCopied] = useState(false);
+  const [memberMenu, setMemberMenu] = useState<any>(null);
   const [members, setMembers] = useState([]);
   const [inheritedMembers, setInheritedMembers] = useState([]);
   const [pendingInvites, setPendingInvites] = useState([]);
@@ -50,11 +103,9 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
   const [editorLinkLoadFailedForBoardId, setEditorLinkLoadFailedForBoardId] = useState('');
   const [editorLinkLoadAttempt, setEditorLinkLoadAttempt] = useState(0);
   const [editorLinkBusy, setEditorLinkBusy] = useState(false);
-  const dialogRef = useRef<any>(null);
   const closeRef = useRef(null);
   const inviteEmailRef = useRef<any>(null);
   const sharedBoardsRef = useRef<any>(null);
-  const priorFocusRef = useRef<any>(null);
   const mountedRef = useRef(false);
   const tabFocusFrameRef = useRef(0);
   const editorLinkScopeRef = useRef(0);
@@ -93,7 +144,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     try {
       const data = await api.get(boardMembersPath(requestedBoardId));
       if (scope !== memberRosterScopeRef.current || request !== memberRosterRequestRef.current
-          || memberRosterBoardIdRef.current !== requestedBoardId) return data;
+        || memberRosterBoardIdRef.current !== requestedBoardId) return data;
       setMembers(data.members || []);
       setPendingInvites(data.pendingInvites || []);
       setInheritedMembers(data.inheritedMembers || []);
@@ -102,8 +153,8 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       return data;
     } catch (error: any) {
       if (scope === memberRosterScopeRef.current && request === memberRosterRequestRef.current
-          && memberRosterBoardIdRef.current === requestedBoardId
-          && (error.status === 401 || error.status === 403)) {
+        && memberRosterBoardIdRef.current === requestedBoardId
+        && (error.status === 401 || error.status === 403)) {
         if (error.status === 401) onUnauthorized?.();
         memberRosterAccessLostRef.current = true;
         setMembers([]);
@@ -120,11 +171,9 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
 
   useEffect(() => {
     mountedRef.current = true;
-    priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return () => {
       mountedRef.current = false;
       cancelAnimationFrame(tabFocusFrameRef.current);
-      requestAnimationFrame(() => priorFocusRef.current?.focus?.({ preventScroll: true }));
     };
   }, []);
 
@@ -137,26 +186,14 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     return () => cancelAnimationFrame(tabFocusFrameRef.current);
   }, [tab]);
 
-  const handleDialogKeyDown = (event: any) => {
+  const openMemberMenu = (event: any, payload: any) => {
     event.stopPropagation();
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      if (!openingSharedBoardRef.current) onClose();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    const controls = [...(dialogRef.current?.querySelectorAll(focusableSelector) || [])]
-      .filter(element => element instanceof HTMLElement && element.offsetParent !== null);
-    if (!controls.length) return;
-    const first = controls[0];
-    const last = controls[controls.length - 1];
-    if (event.shiftKey && (document.activeElement === first || !dialogRef.current?.contains(document.activeElement))) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current?.contains(document.activeElement))) {
-      event.preventDefault();
-      first.focus();
-    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    setMemberMenu((current: any) => (
+      current && current.key === payload.key
+        ? null
+        : { ...payload, x: rect.left + rect.width / 2, y: rect.bottom + 8 }
+    ));
   };
 
   useEffect(() => {
@@ -267,6 +304,8 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is not available.');
       await navigator.clipboard.writeText(editorLink);
+      setEditorLinkCopied(true);
+      window.setTimeout(() => { if (mountedRef.current) setEditorLinkCopied(false); }, 1800);
       setMessageKind('status');
       setMessage('Editor link copied.');
     } catch {
@@ -349,7 +388,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
       setMessage(error.message || 'Could not change member role.');
-      if (error.status === 403) loadMembers().catch(() => {});
+      if (error.status === 403) loadMembers().catch(() => { });
     } finally { if (isCurrent()) setBusy(false); }
   };
 
@@ -376,7 +415,7 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
       if (error.status === 401) onUnauthorized?.();
       setMessageKind('error');
       setMessage(error.message || 'Could not update sharing.');
-      if (error.status === 403) loadMembers().catch(() => {});
+      if (error.status === 403) loadMembers().catch(() => { });
     } finally { if (isCurrent()) setBusy(false); }
   };
 
@@ -385,6 +424,8 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is not available.');
       await navigator.clipboard.writeText(inviteLink);
+      setInviteLinkCopied(true);
+      window.setTimeout(() => { if (mountedRef.current) setInviteLinkCopied(false); }, 1800);
       setMessageKind('status');
       setMessage('Invite link copied.');
     } catch {
@@ -421,104 +462,425 @@ export default function SharingModal({ boardId, boardTitle, onClose, onOpenShare
 
   const showShare = Boolean(boardId) && tab === 'share';
   const title = boardId ? `Sharing settings for ${boardTitle || 'board'}` : 'Shared with me';
-  const panelStyle = { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-topbar-crumb)' };
-  const headingStyle = { color: 'var(--mila-note-text)', fontSize: uiPx(21), lineHeight: 1 };
-  const bodyStyle = { color: 'var(--mila-text-muted-ink)', fontSize: uiPx(14), lineHeight: uiPx(20) };
+  const headingStyle = { color: 'var(--mila-text-heading)', fontSize: uiPx(20), lineHeight: 1.25, letterSpacing: '-0.01em' };
+  const bodyStyle = { color: 'var(--mila-text-muted-ink)', fontSize: uiPx(13.5), lineHeight: uiPx(20) };
+  const hasOwnerRow = Boolean(ownerUser?.name || ownerUser?.email);
+  const currentEditorCount = (hasOwnerRow ? 1 : 0) + members.length + inheritedMembers.length;
 
   return <>
-    <div className="fixed inset-0 z-modal bg-black/70" onPointerDown={openingSharedBoardId ? undefined : onClose} aria-hidden="true" />
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className="fixed left-1/2 top-1/2 z-modal-top flex max-h-[calc(100dvh-24px)] max-w-[calc(100vw-24px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-ui-xl shadow-2xl" style={{ ...panelStyle, width: `min(${uiPx(880)}, calc(100vw - 24px))`, minHeight: showShare ? `min(${uiPx(540)}, calc(100dvh - 24px))` : `min(${uiPx(440)}, calc(100dvh - 24px))` }} onPointerDown={event => event.stopPropagation()} onKeyDown={handleDialogKeyDown}>
-      <button ref={closeRef} type="button" disabled={Boolean(openingSharedBoardId)} className="absolute right-0 top-0 z-raised flex items-center justify-center rounded opacity-70 hover:bg-black/5 hover:opacity-100 disabled:opacity-40" style={{ width: uiPx(51), height: uiPx(41) }} onClick={onClose} aria-label="Close sharing"><X size={ICON_SIZE.lg} /></button>
+    <ModalShell
+      ariaLabel={title}
+      onClose={onClose}
+      closeDisabled={Boolean(openingSharedBoardId)}
+      style={{
+        width: `min(${uiPx(880)}, calc(100vw - 24px))`,
+        minHeight: showShare ? `min(${uiPx(530)}, calc(100dvh - 24px))` : `min(${uiPx(440)}, calc(100dvh - 24px))`
+      }}
+    >
+      {(requestClose) => <>
+      <button
+        ref={closeRef}
+        type="button"
+        disabled={Boolean(openingSharedBoardId)}
+        className="absolute right-2 top-2 z-raised flex cursor-pointer items-center justify-center rounded-ui-sm opacity-60 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
+        style={{ width: uiPx(32), height: uiPx(32), color: 'var(--mila-text-muted-ink)' }}
+        onClick={requestClose}
+        aria-label="Close sharing"
+      >
+        <X size={ICON_SIZE.md} />
+      </button>
 
-      {showShare ? <>
+      {showShare ? (
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto min-[700px]:grid-cols-2 min-[700px]:overflow-hidden">
-          <section aria-labelledby="invite-people-heading" className="flex min-h-0 flex-col overflow-y-auto" style={{ padding: `${uiPx(34)} ${uiPx(40)} ${uiPx(40)}` }}>
-            <h2 id="invite-people-heading" style={headingStyle} className="font-semibold">Invite people</h2>
-            <p style={{ ...bodyStyle, marginTop: uiPx(15) }}>Anyone you invite can access this board with a free account.</p>
-            <form onSubmit={invite} className="mt-6 space-y-2">
-              <label htmlFor="sharing-invite-email" className="block font-semibold" style={{ fontSize: uiPx(14) }}>Invite via email</label>
-              <input ref={inviteEmailRef} id="sharing-invite-email" required disabled={busy} type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="Enter an email address" className="w-full rounded-ui-sm border px-2.5 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent" style={{ height: uiPx(32.5), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
-              <div className="grid grid-cols-[1fr_auto] gap-2">
-                <select value={inviteRole} disabled={busy} onChange={event => setInviteRole(event.target.value)} aria-label="Invitation role" className="min-w-0 rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}><option value="editor">Editor</option><option value="viewer">Viewer</option></select>
-                <button type="submit" disabled={busy} className="rounded-ui-sm bg-accent px-3 font-semibold text-white disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(12) }}>{busy ? 'Creating…' : 'Create invite'}</button>
+          <section aria-labelledby="invite-people-heading" className="flex min-h-0 flex-col overflow-y-auto" style={{ padding: `${uiPx(36)} ${uiPx(40)} ${uiPx(28)}` }}>
+            <h2 id="invite-people-heading" style={headingStyle} className="font-semibold">Add editors</h2>
+            <p style={{ ...bodyStyle, marginTop: uiPx(12) }}>Anyone you invite can edit this board with a free account.</p>
+
+            <form onSubmit={invite} className="mt-6">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="sharing-invite-email" className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
+                  Invite editors via email
+                </label>
+                <select
+                  value={inviteRole}
+                  disabled={busy}
+                  onChange={event => setInviteRole(event.target.value)}
+                  aria-label="Invitation role"
+                  className="rounded-ui-xs border-0 bg-transparent px-1 font-medium opacity-75 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+                  style={{ fontSize: uiPx(12), color: 'var(--mila-text-muted-ink)' }}
+                >
+                  <option value="editor">Editor</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+              </div>
+              <div className="mt-2.5 flex min-w-0">
+                <input
+                  ref={inviteEmailRef}
+                  id="sharing-invite-email"
+                  required
+                  disabled={busy}
+                  type="email"
+                  value={email}
+                  onChange={event => setEmail(event.target.value)}
+                  placeholder="Enter an email address"
+                  className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-accent"
+                  style={{
+                    height: uiPx(36),
+                    fontSize: uiPx(12.5),
+                    backgroundColor: 'var(--mila-input-bg)',
+                    borderColor: 'var(--mila-edge)',
+                    color: 'var(--mila-text-heading)'
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !email.trim()}
+                  className="shrink-0 cursor-pointer rounded-r-ui-sm bg-accent px-3 font-semibold text-white transition-colors duration-fast hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  style={{ height: uiPx(36), minWidth: uiPx(100), fontSize: uiPx(12.5) }}
+                >
+                  {busy ? 'Sending…' : 'Send invite'}
+                </button>
               </div>
             </form>
 
-            <div className="mt-6 space-y-2">
-              <h3 className="font-medium" style={{ fontSize: uiPx(14) }}>Invite editors with a link</h3>
-              <p style={bodyStyle}>Anyone with this link can join as an editor. Disabling the link stops new joins. Existing members keep access until you remove them.</p>
-              <label className="flex items-center gap-2" style={{ fontSize: uiPx(12) }}>
-                <input type="checkbox" checked={editorLinkSettingsReady && editorLinkEnabled} disabled={editorLinkBusy || !editorLinkSettingsReady || editorLinkLoadFailed} onChange={event => setEditorLink(event.target.checked)} />
-                <span>{editorLinkLoadFailed ? 'Unavailable' : !editorLinkSettingsReady ? 'Loading…' : editorLinkEnabled ? 'Enabled' : 'Disabled'}</span>
-              </label>
-              {editorLinkLoadFailed && <button type="button" className="text-xs underline" onClick={() => { setEditorLinkLoadFailedForBoardId(''); setEditorLinkLoadAttempt(value => value + 1); }}>Retry loading the editor link</button>}
-              <div className="flex min-w-0 gap-1.5">
-                <input readOnly disabled={!editorLink} value={editorLink || ''} aria-label="Editor invite link" onFocus={event => event.currentTarget.select()} className="min-w-0 flex-1 rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
-                <button type="button" disabled={!editorLink || editorLinkBusy} onClick={copyEditorLink} className="flex shrink-0 items-center gap-1 rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }}><Copy size={ICON_SIZE.sm} />Copy</button>
+            <div className="mt-6">
+              <div className="flex items-center justify-between gap-3">
+                <span id={editorLinkLabelId} className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
+                  Invite editors with a link
+                </span>
+                <ShareToggleSwitch
+                  size="md"
+                  checked={editorLinkSettingsReady && editorLinkEnabled}
+                  disabled={editorLinkBusy || !editorLinkSettingsReady || editorLinkLoadFailed}
+                  onChange={next => { void setEditorLink(next); }}
+                  ariaLabel="Invite editors with a link"
+                  ariaLabelledBy={editorLinkLabelId}
+                />
+              </div>
+              {editorLinkLoadFailed && (
+                <button
+                  type="button"
+                  className="mt-1.5 text-xs underline"
+                  style={{ color: 'var(--mila-text-muted-ink)' }}
+                  onClick={() => { setEditorLinkLoadFailedForBoardId(''); setEditorLinkLoadAttempt(value => value + 1); }}
+                >
+                  Retry loading the editor link
+                </button>
+              )}
+              <div
+                className="mt-2.5 flex min-w-0 transition-opacity duration-fast"
+                style={{ opacity: editorLink ? 1 : 0.45 }}
+              >
+                <input
+                  readOnly
+                  disabled={!editorLink}
+                  value={editorLink || ''}
+                  placeholder={editorLinkLoadFailed ? 'Unavailable' : !editorLinkSettingsReady ? 'Loading…' : `${window.location.origin}/${encodeURIComponent(editorLinkBoardId || boardId)}?p=…`}
+                  aria-label="Editor invite link"
+                  onFocus={event => event.currentTarget.select()}
+                  className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-accent"
+                  style={{
+                    height: uiPx(36),
+                    fontSize: uiPx(12.5),
+                    backgroundColor: 'var(--mila-input-bg)',
+                    borderColor: 'var(--mila-edge)',
+                    color: 'var(--mila-text-muted-ink)'
+                  }}
+                />
+                <CopyLinkButton copied={editorLinkCopied} disabled={!editorLink || editorLinkBusy} onClick={copyEditorLink} />
               </div>
             </div>
 
-            {inviteLink && <div className="mt-4 space-y-2">
-              <h3 className="font-medium" style={{ fontSize: uiPx(14) }}>Invite link</h3>
-              <p style={bodyStyle}>Share this link with the recipient.</p>
-              <div className="flex min-w-0 gap-1.5">
-                <input readOnly value={inviteLink} aria-label="Recipient invite link" onFocus={event => event.currentTarget.select()} className="min-w-0 flex-1 rounded-ui-sm border px-2" style={{ height: uiPx(32.5), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} />
-                <button type="button" onClick={copyInviteLink} className="flex shrink-0 items-center gap-1 rounded-ui-sm border px-2" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }}><Copy size={ICON_SIZE.sm} />Copy</button>
+            {inviteLink && (
+              <div className="mt-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-semibold" style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}>Invite link</h3>
+                  {recipientInvite && recipientInvite.boardId === boardId && (
+                    <button
+                      type="button"
+                      disabled={sendingInviteEmail}
+                      onClick={sendInviteEmail}
+                      className="underline opacity-80 hover:opacity-100 disabled:opacity-50"
+                      style={{ fontSize: uiPx(12), color: 'var(--mila-text-heading)' }}
+                    >
+                      {sendingInviteEmail ? 'Sending email…' : 'Send email'}
+                    </button>
+                  )}
+                </div>
+                <div className="mt-2 flex min-w-0">
+                  <input
+                    readOnly
+                    value={inviteLink}
+                    aria-label="Recipient invite link"
+                    onFocus={event => event.currentTarget.select()}
+                    className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3"
+                    style={{ height: uiPx(36), fontSize: uiPx(12.5), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-muted-ink)' }}
+                  />
+                  <CopyLinkButton copied={inviteLinkCopied} onClick={copyInviteLink} />
+                </div>
               </div>
-              {recipientInvite && recipientInvite.boardId === boardId && <button type="button" disabled={sendingInviteEmail} onClick={sendInviteEmail} className="rounded-ui-sm border px-2 disabled:opacity-50" style={{ height: uiPx(32.5), fontSize: uiPx(11), borderColor: 'var(--mila-edge)' }}>{sendingInviteEmail ? 'Sending…' : 'Send email'}</button>}
-            </div>}
+            )}
 
-            {memberRosterLoadedForBoardId === boardId && (members.length > 0 || pendingInvites.length > 0 || inheritedMembers.length > 0) && <div className="mt-6 space-y-3">
-              {members.length > 0 && <><h3 className="font-medium" style={{ fontSize: uiPx(14) }}>Members</h3>
-              {members.map((member: any) => <div key={member.userId} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(36), padding: `0 ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
-                <span className="min-w-0 truncate" style={{ fontSize: uiPx(12) }}>{member.email}</span>
-                <div className="flex shrink-0 items-center gap-1">
-                  <select value={member.role} onChange={event => changeRole(member, event.target.value)} disabled={busy} aria-label={`Direct role for ${member.email}`} className="rounded border px-1.5 disabled:opacity-50" style={{ height: uiPx(28), fontSize: uiPx(11), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}><option value="viewer">Direct: Viewer</option><option value="editor">Direct: Editor</option></select>
-                  <span title="Effective access includes grants inherited from parent boards." style={{ fontSize: uiPx(10), whiteSpace: 'nowrap' }}>Effective: {member.effectiveRole === 'editor' ? 'Editor' : 'Viewer'}</span>
-                  <button type="button" disabled={busy} onClick={() => revoke('members', member.userId)} aria-label={`Remove ${member.email}`} className="rounded p-1 disabled:opacity-50"><Trash2 size={ICON_SIZE.sm} /></button>
+            {(hasOwnerRow || (memberRosterLoadedForBoardId === boardId && (members.length > 0 || pendingInvites.length > 0 || inheritedMembers.length > 0))) && (
+              <div className="mt-6">
+                <h3 className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
+                  Current editors ({currentEditorCount})
+                </h3>
+                <div className="mt-3 space-y-3">
+                  {hasOwnerRow && (
+                    <div className="flex min-w-0 items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <MemberAvatar
+                          name={ownerUser?.name || ''}
+                          email={ownerUser?.email || ''}
+                          photoUrl={ownerPhoto.photoUrl}
+                          avatarColor={ownerUser?.avatarColor}
+                          avatarEmoji={ownerUser?.avatarEmoji}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+                              {ownerUser?.name || ownerUser?.email}
+                            </span>
+                            <span
+                              className="shrink-0 rounded-ui-xs border px-1.5 py-0.5 font-medium"
+                              style={{ fontSize: uiPx(10), lineHeight: 1.1, borderColor: 'var(--mila-edge)', color: 'var(--mila-text-muted-ink)' }}
+                            >
+                              Owner
+                            </span>
+                          </div>
+                          {ownerUser?.email && (
+                            <div className="truncate" style={{ fontSize: uiPx(11.5), color: 'var(--mila-text-muted-ink)' }}>
+                              {ownerUser.email}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {memberRosterLoadedForBoardId === boardId && members.map((member: any) => {
+                    const displayName = `${member.firstName || ''} ${member.lastName || ''}`.trim() || member.email;
+                    const shortName = member.firstName?.trim() || displayName;
+                    const hasInheritedOverride = member.effectiveRole && member.effectiveRole !== member.role;
+                    const roleLabel = member.role === 'editor' ? 'Editor' : 'Viewer';
+                    const menuKey = `member:${member.userId}`;
+                    return (
+                      <div key={member.userId} className="flex min-w-0 items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <MemberAvatar name={displayName} email={member.email} />
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+                              {displayName}
+                            </div>
+                            <div className="truncate" style={{ fontSize: uiPx(11.5), color: 'var(--mila-text-muted-ink)' }}>
+                              {member.email}
+                              {hasInheritedOverride ? ` · Effective: ${member.effectiveRole === 'editor' ? 'Editor' : 'Viewer'}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-haspopup="menu"
+                          aria-expanded={memberMenu?.key === menuKey}
+                          aria-label={`Manage ${displayName}`}
+                          onClick={event => openMemberMenu(event, { key: menuKey, kind: 'member', member, displayName, shortName })}
+                          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-ui-xs px-1.5 py-1 opacity-75 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
+                          style={{ fontSize: uiPx(12), color: 'var(--mila-text-muted-ink)' }}
+                        >
+                          <span>{roleLabel}</span>
+                          <ChevronDown size={ICON_SIZE.sm} />
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  {memberRosterLoadedForBoardId === boardId && inheritedMembers.map((member: any) => {
+                    const displayName = `${member.firstName || ''} ${member.lastName || ''}`.trim() || member.email;
+                    return (
+                      <div key={`inherited-${member.userId}`} className="flex min-w-0 items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <MemberAvatar name={displayName} email={member.email} />
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+                              {displayName}
+                            </div>
+                            <div className="truncate" style={{ fontSize: uiPx(11.5), color: 'var(--mila-text-muted-ink)' }}>
+                              {member.email} · From {member.inheritedFrom.map((source: any) => source.title).join(', ')}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="shrink-0" style={{ fontSize: uiPx(12), color: 'var(--mila-text-muted-ink)' }}>
+                          {member.effectiveRole === 'editor' ? 'Editor' : 'Viewer'}
+                        </span>
+                      </div>
+                    );
+                  })}
+
+                  {memberRosterLoadedForBoardId === boardId && pendingInvites.map((inviteItem: any) => {
+                    const menuKey = `invite:${inviteItem.id}`;
+                    return (
+                      <div key={inviteItem.id} className="flex min-w-0 items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <MemberAvatar name="" email={inviteItem.email} />
+                          <div className="min-w-0">
+                            <div className="truncate font-medium" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
+                              {inviteItem.email}
+                            </div>
+                            <div className="truncate" style={{ fontSize: uiPx(11.5), color: 'var(--mila-text-muted-ink)' }}>
+                              Pending {inviteItem.role || 'viewer'} invite
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-haspopup="menu"
+                          aria-expanded={memberMenu?.key === menuKey}
+                          aria-label={`Manage invitation for ${inviteItem.email}`}
+                          onClick={event => openMemberMenu(event, { key: menuKey, kind: 'invite', inviteItem })}
+                          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-ui-xs px-1.5 py-1 opacity-75 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
+                          style={{ fontSize: uiPx(12), color: 'var(--mila-text-muted-ink)' }}
+                        >
+                          <span>Pending</span>
+                          <ChevronDown size={ICON_SIZE.sm} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>)}</>}
-              {pendingInvites.length > 0 && <><h3 className="pt-2 font-medium" style={{ fontSize: uiPx(14) }}>Pending invitations</h3>
-              {pendingInvites.map((inviteItem: any) => <div key={inviteItem.id} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(36), padding: `0 ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
-                <span className="min-w-0 truncate" style={{ fontSize: uiPx(11) }}>{inviteItem.email} · pending {inviteItem.role || 'viewer'}</span>
-                <button type="button" disabled={busy} onClick={() => revoke('invites', inviteItem.id)} aria-label={`Revoke invitation for ${inviteItem.email}`} className="rounded p-1 disabled:opacity-50"><Trash2 size={ICON_SIZE.sm} /></button>
-              </div>)}</>}
-              {inheritedMembers.length > 0 && <><h3 className="pt-2 font-medium" style={{ fontSize: uiPx(14) }}>Inherited access</h3>
-              <p style={{ ...bodyStyle, fontSize: uiPx(12) }}>These people have access through a parent board. Their access is managed on the source board.</p>
-              {inheritedMembers.map((member: any) => <div key={member.userId} className="flex min-w-0 items-center justify-between gap-2 rounded" style={{ minHeight: uiPx(40), padding: `${uiPx(5)} ${uiPx(8)}`, backgroundColor: 'var(--mila-surface-raised)' }}>
-                <div className="min-w-0">
-                  <div className="truncate" style={{ fontSize: uiPx(12) }}>{`${member.firstName} ${member.lastName}`.trim() || member.email}</div>
-                  <div className="truncate" style={{ fontSize: uiPx(10), color: 'var(--mila-text-secondary)' }}>{member.email}</div>
-                  <div className="truncate" style={{ fontSize: uiPx(10), color: 'var(--mila-text-secondary)' }}>From {member.inheritedFrom.map((source: any) => `${source.title} (${source.role})`).join(', ')}</div>
-                </div>
-                <span className="shrink-0" style={{ fontSize: uiPx(10), whiteSpace: 'nowrap' }}>Effective: {member.effectiveRole === 'editor' ? 'Editor' : 'Viewer'}</span>
-              </div>)}</>}
-            </div>}
-            {boardId && <p className="mt-3" style={{ ...bodyStyle, fontSize: uiPx(12) }}>Direct members may also have access through a parent board. Their effective role includes all active grants on this board and its parents.</p>}
+              </div>
+            )}
+
             <BoardNotificationPreference key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />
           </section>
 
-          <section aria-labelledby="public-link-heading" className="min-h-0 overflow-y-auto border-t min-[700px]:border-l min-[700px]:border-t-0" style={{ padding: `${uiPx(34)} ${uiPx(40)} ${uiPx(40)}`, borderColor: 'var(--mila-divider)' }}>
+          <section
+            aria-labelledby="public-link-heading"
+            className="flex min-h-0 flex-col overflow-y-auto border-t min-[700px]:border-l min-[700px]:border-t-0"
+            style={{ padding: `${uiPx(36)} ${uiPx(40)} ${uiPx(28)}`, borderColor: 'var(--mila-edge)' }}
+          >
             <h2 id="public-link-heading" style={headingStyle} className="font-semibold">Share a read-only link</h2>
-            <p style={{ ...bodyStyle, marginTop: uiPx(15) }}>Perfect for sharing with clients. Anyone with the link can view this board without signing up.</p>
-            <a href={`/publish-preview/${encodeURIComponent(boardId)}`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block underline" style={{ ...bodyStyle, color: 'var(--mila-text-primary)' }}>Preview the link</a>
+            <p style={{ ...bodyStyle, marginTop: uiPx(12) }}>
+              Perfect for sharing with clients. No signup required to view.{' '}
+              <a
+                href={`/publish-preview/${encodeURIComponent(boardId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline transition-opacity duration-fast hover:opacity-100"
+                style={{ color: 'var(--mila-text-muted-ink)' }}
+              >
+                Preview the link
+              </a>
+            </p>
             <PublicLinkControls key={boardId} boardId={boardId} onUnauthorized={onUnauthorized} />
+
+            <div className="mt-auto flex items-center justify-between gap-3 pt-6">
+              <div className="min-w-0" aria-live="polite">
+                {(message || notice) && (
+                  <p
+                    role={messageKind === 'error' || notice ? 'alert' : 'status'}
+                    className={messageKind === 'error' || notice ? 'text-danger-text' : ''}
+                    style={{ fontSize: uiPx(12), color: messageKind === 'error' || notice ? undefined : 'var(--mila-text-muted-ink)' }}
+                  >
+                    {message || notice}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('shared')}
+                className="shrink-0 opacity-65 transition-opacity duration-fast hover:opacity-100"
+                style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-muted-ink)' }}
+              >
+                Shared with me
+              </button>
+            </div>
           </section>
         </div>
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t px-5" style={{ minHeight: uiPx(42), borderColor: 'var(--mila-divider)' }}>
-          <div className="min-w-0" aria-live="polite">{(message || notice) && <p role={messageKind === 'error' || notice ? 'alert' : 'status'} className={messageKind === 'error' || notice ? 'text-danger-text' : ''} style={{ fontSize: uiPx(12) }}>{message || notice}</p>}</div>
-          <button type="button" onClick={() => setTab('shared')} className="shrink-0 opacity-70 hover:opacity-100" style={{ fontSize: uiPx(12) }}>Shared with me</button>
-        </div>
-      </> : <>
-        <header className="flex shrink-0 items-center justify-between border-b px-8" style={{ minHeight: uiPx(56), borderColor: 'var(--mila-divider)' }}>
-          <h2 id="sharing-title" className="font-semibold" style={{ fontSize: uiPx(18) }}>Shared with me</h2>
-        </header>
-        {(message || notice) && <p role={messageKind === 'error' || notice ? 'alert' : 'status'} className={`mx-8 mt-4 ${messageKind === 'error' || notice ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12) }}>{message || notice}</p>}
-        <div ref={sharedBoardsRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-          <SharedBoardList boards={sharedBoards} onOpenShared={openSharedBoard} openingSharedBoardId={openingSharedBoardId} />
-        </div>
-        {boardId && <footer className="shrink-0 border-t px-8 py-3" style={{ borderColor: 'var(--mila-divider)' }}><button type="button" onClick={() => setTab('share')} className="opacity-70 hover:opacity-100" style={{ fontSize: uiPx(12) }}>Back to sharing</button></footer>}
+      ) : (
+        <>
+          <header className="flex shrink-0 items-center justify-between border-b px-8" style={{ minHeight: uiPx(56), borderColor: 'var(--mila-edge)' }}>
+            <h2 id="sharing-title" className="font-semibold" style={{ fontSize: uiPx(18), color: 'var(--mila-text-heading)' }}>Shared with me</h2>
+          </header>
+          {(message || notice) && <p role={messageKind === 'error' || notice ? 'alert' : 'status'} className={`mx-8 mt-4 ${messageKind === 'error' || notice ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12) }}>{message || notice}</p>}
+          <div ref={sharedBoardsRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+            <SharedBoardList boards={sharedBoards} onOpenShared={openSharedBoard} openingSharedBoardId={openingSharedBoardId} />
+          </div>
+          {boardId && (
+            <footer className="shrink-0 border-t px-8 py-3" style={{ borderColor: 'var(--mila-edge)' }}>
+              <button type="button" onClick={() => setTab('share')} className="opacity-70 hover:opacity-100" style={{ fontSize: uiPx(12.5) }}>
+                Back to sharing
+              </button>
+            </footer>
+          )}
+        </>
+      )}
       </>}
-    </section>
+    </ModalShell>
+
+    {memberMenu && (
+      <PopoverShell
+        anchor={{ x: memberMenu.x, y: memberMenu.y }}
+        align="center"
+        caret
+        layer="modal"
+        onClose={() => setMemberMenu(null)}
+        className="items-start gap-2.5 px-5 py-4"
+        style={{ minWidth: uiPx(230) }}
+      >
+        {memberMenu.kind === 'member' ? (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busy}
+              className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
+              style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}
+              onClick={() => {
+                const target = memberMenu.member;
+                const nextRole = target.role === 'editor' ? 'viewer' : 'editor';
+                setMemberMenu(null);
+                void changeRole(target, nextRole);
+              }}
+            >
+              {memberMenu.member.role === 'editor'
+                ? `Change ${memberMenu.shortName} to viewer`
+                : `Make ${memberMenu.shortName} an editor`}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busy}
+              className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
+              style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}
+              onClick={() => {
+                const userId = memberMenu.member.userId;
+                setMemberMenu(null);
+                void revoke('members', userId);
+              }}
+            >
+              Remove {memberMenu.shortName} from this board
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            role="menuitem"
+            disabled={busy}
+            className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
+            style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}
+            onClick={() => {
+              const inviteId = memberMenu.inviteItem.id;
+              setMemberMenu(null);
+              void revoke('invites', inviteId);
+            }}
+          >
+            Revoke invitation for {memberMenu.inviteItem.email}
+          </button>
+        )}
+      </PopoverShell>
+    )}
   </>;
 }

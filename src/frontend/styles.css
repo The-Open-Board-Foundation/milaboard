@@ -65,11 +65,16 @@
   transform: translateY(15px);
 }
 
-.mila-drawing-washout { background: color-mix(in srgb, var(--mila-white) 50%, transparent); }
-.dark .mila-drawing-washout { background: color-mix(in srgb, var(--mila-black) 50%, transparent); }
+.mila-drawing-washout {
+  background: color-mix(in srgb, var(--mila-white) 50%, transparent);
+}
+
+.dark .mila-drawing-washout {
+  background: color-mix(in srgb, var(--mila-black) 50%, transparent);
+}
 
 .mila-drawing-toolbar-icon,
-.mila-drawing-toolbar-option > button {
+.mila-drawing-toolbar-option>button {
   width: calc(32px * var(--mila-ui-scale));
   height: calc(32px * var(--mila-ui-scale));
   padding: 0;
@@ -80,26 +85,88 @@
   border-radius: var(--mila-radius-lg);
 }
 
-.mila-drawing-toolbar-icon > svg {
+.mila-drawing-toolbar-icon>svg {
   width: calc(20px * var(--mila-ui-scale));
   height: calc(20px * var(--mila-ui-scale));
 }
 
-.mila-drawing-toolbar-icon[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--mila-ink); }
-.mila-drawing-toolbar button:focus-visible { outline: 2px solid var(--mila-accent); outline-offset: 1px; }
-.mila-drawing-toolbar-icon:hover:not(:disabled) { background: var(--mila-menu-hover); }
-.mila-drawing-toolbar button:disabled { color: var(--mila-c-400); cursor: default; }
-.mila-drawing-toolbar-color { width: 18px; height: 18px; border-radius: var(--mila-radius-xs); }
-.mila-drawing-toolbar-divider { width: calc(12px * var(--mila-ui-scale)); height: calc(20px * var(--mila-ui-scale)); flex-shrink: 0; background: linear-gradient(var(--mila-menu-border), var(--mila-menu-border)) center / 1px 100% no-repeat; }
-.mila-drawing-toolbar-exit-gap { padding: 0 calc(8px * var(--mila-ui-scale)); flex-shrink: 0; }
-.mila-drawing-toolbar-exit { display: flex; gap: calc(6px * var(--mila-ui-scale)); flex-shrink: 0; }
-.mila-drawing-toolbar-exit button { height: calc(32px * var(--mila-ui-scale)); padding: 0; border-radius: var(--mila-radius-lg); font-size: var(--mila-text-sm); font-weight: 600; }
-.mila-drawing-toolbar-cancel { width: calc(68.36px * var(--mila-ui-scale)); color: var(--mila-c-600); box-shadow: inset 0 0 0 1px var(--mila-c-400); }
-.mila-drawing-toolbar-save { width: calc(52.4px * var(--mila-ui-scale)); color: white; background: var(--mila-accent); }
-.mila-drawing-toolbar-save:disabled { background: var(--mila-n-150); }
-.dark .mila-drawing-toolbar { color: var(--mila-menu-text); }
-.dark .mila-drawing-toolbar-icon[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--mila-menu-text); }
-.dark .mila-drawing-toolbar-cancel { color: var(--mila-menu-text); }
+.mila-drawing-toolbar-icon[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--mila-ink);
+}
+
+.mila-drawing-toolbar button:focus-visible {
+  outline: 2px solid var(--mila-accent);
+  outline-offset: 1px;
+}
+
+.mila-drawing-toolbar-icon:hover:not(:disabled) {
+  background: var(--mila-menu-hover);
+}
+
+.mila-drawing-toolbar button:disabled {
+  color: var(--mila-c-400);
+  cursor: default;
+}
+
+.mila-drawing-toolbar-color {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--mila-radius-xs);
+}
+
+.mila-drawing-toolbar-divider {
+  width: calc(12px * var(--mila-ui-scale));
+  height: calc(20px * var(--mila-ui-scale));
+  flex-shrink: 0;
+  background: linear-gradient(var(--mila-menu-border), var(--mila-menu-border)) center / 1px 100% no-repeat;
+}
+
+.mila-drawing-toolbar-exit-gap {
+  padding: 0 calc(8px * var(--mila-ui-scale));
+  flex-shrink: 0;
+}
+
+.mila-drawing-toolbar-exit {
+  display: flex;
+  gap: calc(6px * var(--mila-ui-scale));
+  flex-shrink: 0;
+}
+
+.mila-drawing-toolbar-exit button {
+  height: calc(32px * var(--mila-ui-scale));
+  padding: 0;
+  border-radius: var(--mila-radius-lg);
+  font-size: var(--mila-text-sm);
+  font-weight: 600;
+}
+
+.mila-drawing-toolbar-cancel {
+  width: calc(68.36px * var(--mila-ui-scale));
+  color: var(--mila-c-600);
+  box-shadow: inset 0 0 0 1px var(--mila-c-400);
+}
+
+.mila-drawing-toolbar-save {
+  width: calc(52.4px * var(--mila-ui-scale));
+  color: white;
+  background: var(--mila-accent);
+}
+
+.mila-drawing-toolbar-save:disabled {
+  background: var(--mila-n-150);
+}
+
+.dark .mila-drawing-toolbar {
+  color: var(--mila-menu-text);
+}
+
+.dark .mila-drawing-toolbar-icon[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--mila-menu-text);
+}
+
+.dark .mila-drawing-toolbar-cancel {
+  color: var(--mila-menu-text);
+}
 
 .mila-drawing-weight-popup {
   position: absolute;
@@ -152,8 +219,15 @@
   border-radius: var(--mila-radius-xs);
   cursor: pointer;
 }
-:root[data-interface-size='medium'] .mila-drawing-color-swatch { width: 22px; }
-:root[data-interface-size='small'] .mila-drawing-color-swatch { width: 19px; }
+
+:root[data-interface-size='medium'] .mila-drawing-color-swatch {
+  width: 22px;
+}
+
+:root[data-interface-size='small'] .mila-drawing-color-swatch {
+  width: 19px;
+}
+
 .mila-drawing-color-swatch[aria-pressed='true']::before {
   content: '';
   position: absolute;
@@ -162,7 +236,10 @@
   border-radius: calc(5px * var(--mila-ui-scale));
   pointer-events: none;
 }
-.dark .mila-drawing-color-swatch[aria-pressed='true']::before { border-color: var(--mila-menu-text); }
+
+.dark .mila-drawing-color-swatch[aria-pressed='true']::before {
+  border-color: var(--mila-menu-text);
+}
 
 .mila-drawing-custom-color {
   display: flex;
@@ -178,6 +255,7 @@
   font-size: var(--mila-text-sm);
   cursor: pointer;
 }
+
 .mila-drawing-custom-color-input {
   position: absolute;
   width: 0;
@@ -211,10 +289,22 @@
   stroke: var(--mila-c-500);
 }
 
-.mila-drawing-eraser-ink { stroke: transparent; stroke-width: calc(14px * var(--mila-ui-scale)); }
-.mila-drawing-eraser-fixed { pointer-events: stroke; }
-.mila-drawing-eraser-outline { stroke: red; }
-.mila-drawing-eraser-outline.ink { stroke-width: 3px; }
+.mila-drawing-eraser-ink {
+  stroke: transparent;
+  stroke-width: calc(14px * var(--mila-ui-scale));
+}
+
+.mila-drawing-eraser-fixed {
+  pointer-events: stroke;
+}
+
+.mila-drawing-eraser-outline {
+  stroke: red;
+}
+
+.mila-drawing-eraser-outline.ink {
+  stroke-width: 3px;
+}
 
 /* Keep the Tailwind 3 defaults used by existing utility classes. */
 @theme {
@@ -224,6 +314,7 @@
 }
 
 @layer base {
+
   *,
   ::before,
   ::after,
@@ -317,10 +408,9 @@
   --mila-ink: #323b4a;
   --mila-c-950: #232a35;
 
-  /* The reference app has no CSS transitions at rest, so these stay at zero. */
-  --mila-duration-fast: 0s;
-  --mila-duration-normal: 0s;
-  --mila-duration-slow: 0s;
+  --mila-duration-fast: 220ms;
+  --mila-duration-normal: 400ms;
+  --mila-duration-slow: 480ms;
   --mila-fade-duration: 100ms;
   --mila-sidebar-slide-duration: 250ms;
   --mila-sidebar-slide-ease: cubic-bezier(0.25, 0.8, 0.25, 1);
@@ -502,25 +592,35 @@
      Exposed as Tailwind colors (see tailwind.config.ts), so components
      write e.g. `bg-surface text-label border-edge` and never hardcode
      a theme color. --- */
-  --mila-surface: var(--mila-white);          /* modal / panel background */
-  --mila-surface-raised: var(--mila-n-100);   /* tiles, banners, active nav rows */
+  --mila-surface: var(--mila-white);
+  /* modal / panel background */
+  --mila-surface-raised: var(--mila-n-100);
+  /* tiles, banners, active nav rows */
   --mila-settings-tab-active: var(--mila-row-hover-light);
   --mila-text-muted-ink: var(--mila-muted-ink-light);
   --mila-share-icon-bg: var(--mila-share-icon-bg-light);
   --mila-share-icon-glyph: var(--mila-unsorted-button-text);
-  --mila-chip: var(--mila-c-200);             /* small icon chips */
+  --mila-chip: var(--mila-c-200);
+  /* small icon chips */
   --mila-divider: var(--mila-c-200);
   --mila-text-heading: var(--mila-c-800);
-  --mila-text-label: var(--mila-c-700);       /* bold row labels */
-  --mila-text-body: var(--mila-c-500);        /* descriptions */
-  --mila-text-muted: var(--mila-c-500);       /* captions, hints */
-  --mila-text-icon: var(--mila-c-600);        /* icons & icon-adjacent text */
-  --mila-edge: var(--mila-c-300);             /* input / tile borders */
+  --mila-text-label: var(--mila-c-700);
+  /* bold row labels */
+  --mila-text-body: var(--mila-c-500);
+  /* descriptions */
+  --mila-text-muted: var(--mila-c-500);
+  /* captions, hints */
+  --mila-text-icon: var(--mila-c-600);
+  /* icons & icon-adjacent text */
+  --mila-edge: var(--mila-c-300);
+  /* input / tile borders */
   --mila-edge-hover: var(--mila-c-400);
   --mila-edge-focus: var(--mila-c-500);
   --mila-line-default: var(--mila-ink);
-  --mila-outline-strong: var(--mila-c-950);   /* selected-state borders */
-  --mila-selection-ring: var(--mila-ink);     /* frame around a selected card */
+  --mila-outline-strong: var(--mila-c-950);
+  /* selected-state borders */
+  --mila-selection-ring: var(--mila-ink);
+  /* frame around a selected card */
   --mila-input-bg: var(--mila-white);
   --mila-kbd-bg: var(--mila-white);
   --mila-toggle-off: var(--mila-c-300);
@@ -640,6 +740,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .mila-sidebar-pane,
   .mila-sidebar-pane[data-offscreen] {
     transition: none;
@@ -800,7 +901,7 @@
   max-width: calc(74px * var(--mila-ui-scale));
 }
 
-.mila-toolbar-more-item .mila-toolbar-icon > .lucide {
+.mila-toolbar-more-item .mila-toolbar-icon>.lucide {
   width: 100%;
   height: 100%;
 }
@@ -963,31 +1064,32 @@
   --mila-text-secondary: var(--mila-n-400);
 
   /* --- Semantic tier --- */
-  --mila-surface: var(--mila-n-700);
+  --mila-surface: #2c2c2c;
   --mila-surface-raised: var(--mila-n-800);
   --mila-settings-tab-active: var(--mila-n-800);
   --mila-text-muted-ink: var(--mila-n-400);
-  --mila-share-icon-bg: var(--mila-n-700);
+  --mila-share-icon-bg: var(--mila-n-800);
   --mila-share-icon-glyph: var(--mila-unsorted-button-text);
-  --mila-chip: var(--mila-n-700);
+  --mila-chip: var(--mila-n-800);
   --mila-divider: var(--mila-n-700);
   --mila-text-heading: var(--mila-n-100);
   --mila-text-label: var(--mila-n-100);
   --mila-text-body: var(--mila-n-400);
   --mila-text-muted: var(--mila-n-500);
   --mila-text-icon: var(--mila-n-200);
-  --mila-edge: var(--mila-n-600);
+  --mila-edge: var(--mila-n-700);
   --mila-edge-hover: var(--mila-n-600);
   --mila-edge-focus: var(--mila-n-500);
   --mila-line-default: var(--mila-n-200);
   --mila-outline-strong: var(--mila-n-200);
-  --mila-selection-ring: #f2f2f2;           /* measured dark frame */
-  --mila-input-bg: var(--mila-n-700);
-  --mila-kbd-bg: var(--mila-n-700);
-  --mila-toggle-off: var(--mila-n-800);
+  --mila-selection-ring: #f2f2f2;
+  /* measured dark frame */
+  --mila-input-bg: var(--mila-n-850);
+  --mila-kbd-bg: var(--mila-n-800);
+  --mila-toggle-off: var(--mila-n-700);
   --mila-knob-off: var(--mila-n-500);
-  --mila-hover-soft: var(--mila-n-700);
-  --mila-preview-bg: var(--mila-n-700);
+  --mila-hover-soft: var(--mila-n-800);
+  --mila-preview-bg: var(--mila-n-850);
   --mila-scrollbar-thumb: var(--mila-n-500);
   --mila-scrollbar-track: var(--mila-n-800);
 
@@ -1066,13 +1168,13 @@ body {
   cursor: text;
 }
 
-.note-rich-content > :first-child,
-.note-rich-editor > :first-child {
+.note-rich-content> :first-child,
+.note-rich-editor> :first-child {
   margin-top: 0;
 }
 
-.note-rich-content > :last-child,
-.note-rich-editor > :last-child {
+.note-rich-content> :last-child,
+.note-rich-editor> :last-child {
   margin-bottom: 0;
 }
 
@@ -1125,7 +1227,7 @@ body {
   letter-spacing: -.1px;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) > pre {
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor)>pre {
   margin-right: var(--mila-note-margin-correct);
 }
 
@@ -1152,11 +1254,13 @@ body {
   font-size: 20px;
 }
 
-.note-rich-editor[data-placeholder]:has(> h1:only-child > br.ProseMirror-trailingBreak:only-child) > h1:only-child,
-.note-rich-editor[data-placeholder]:has(> h2:only-child > br.ProseMirror-trailingBreak:only-child) > h2:only-child { position: relative; }
+.note-rich-editor[data-placeholder]:has(> h1:only-child > br.ProseMirror-trailingBreak:only-child)>h1:only-child,
+.note-rich-editor[data-placeholder]:has(> h2:only-child > br.ProseMirror-trailingBreak:only-child)>h2:only-child {
+  position: relative;
+}
 
-.note-rich-editor[data-placeholder]:has(> h1:only-child > br.ProseMirror-trailingBreak:only-child) > h1:only-child::before,
-.note-rich-editor[data-placeholder]:has(> h2:only-child > br.ProseMirror-trailingBreak:only-child) > h2:only-child::before {
+.note-rich-editor[data-placeholder]:has(> h1:only-child > br.ProseMirror-trailingBreak:only-child)>h1:only-child::before,
+.note-rich-editor[data-placeholder]:has(> h2:only-child > br.ProseMirror-trailingBreak:only-child)>h2:only-child::before {
   content: 'Start typing...';
   position: absolute;
   inset: 0;
@@ -1184,9 +1288,18 @@ body {
   margin: 15px 0;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1:first-child { margin-top: -5px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1:last-child { margin-bottom: 5px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1:first-child:last-child { margin-top: -6px; margin-bottom: 6px; }
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1:first-child {
+  margin-top: -5px;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1:last-child {
+  margin-bottom: 5px;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1:first-child:last-child {
+  margin-top: -6px;
+  margin-bottom: 6px;
+}
 
 .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 {
   font-size: var(--mila-note-heading-two-size, 15px);
@@ -1194,8 +1307,14 @@ body {
   margin: 16px 0 9px;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2:first-child { margin-top: -4px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2:first-child:last-child { margin-top: -3px; margin-bottom: 8px; }
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2:first-child {
+  margin-top: -4px;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2:first-child:last-child {
+  margin-top: -3px;
+  margin-bottom: 8px;
+}
 
 :root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 {
   line-height: calc(22px / var(--mila-interface-scale));
@@ -1223,17 +1342,33 @@ body {
   margin-bottom: calc(7px / var(--mila-interface-scale));
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1 + h1 { margin-top: 20px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1 + h2 { margin-top: -4px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 + h2 { margin-top: 15px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 + h1 { margin-top: 14px; }
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1+h1 {
+  margin-top: 20px;
+}
 
-:root:is([data-interface-size='small'], [data-interface-size='medium']) .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1 + h2 {
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1+h2 {
+  margin-top: -4px;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2+h2 {
+  margin-top: 15px;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2+h1 {
+  margin-top: 14px;
+}
+
+:root:is([data-interface-size='small'], [data-interface-size='medium']) .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h1+h2 {
   margin-top: calc(-4px / var(--mila-interface-scale));
 }
 
-:root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 + h1 { margin-top: calc(13px / var(--mila-interface-scale)); }
-:root[data-interface-size='small'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2 + h1 { margin-top: calc(12px / var(--mila-interface-scale)); }
+:root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2+h1 {
+  margin-top: calc(13px / var(--mila-interface-scale));
+}
+
+:root[data-interface-size='small'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) h2+h1 {
+  margin-top: calc(12px / var(--mila-interface-scale));
+}
 
 .note-rich-content .note-small-text,
 .note-rich-editor p[data-size='small'] {
@@ -1241,8 +1376,8 @@ body {
   line-height: 18px;
 }
 
-.mila-canvas-note .note-rich-content > p.note-small-text,
-.mila-canvas-note .note-rich-editor > p[data-size='small'] {
+.mila-canvas-note .note-rich-content>p.note-small-text,
+.mila-canvas-note .note-rich-editor>p[data-size='small'] {
   font-size: 12px;
   line-height: 20px;
 }
@@ -1275,19 +1410,33 @@ body {
   background: var(--mila-note-secondary);
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p { text-align: unset !important; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:last-of-type { margin-bottom: 0; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote + blockquote { margin-top: 10px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote:first-child { margin-top: -5px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote:last-child { margin-bottom: 5px; }
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote>p {
+  text-align: unset !important;
+}
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:not(:empty):not(:has(.ProseMirror-trailingBreak:only-child)):first-child::before {
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote>p:last-of-type {
+  margin-bottom: 0;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote+blockquote {
+  margin-top: 10px;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote:first-child {
+  margin-top: -5px;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote:last-child {
+  margin-bottom: 5px;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote>p:not(:empty):not(:has(.ProseMirror-trailingBreak:only-child)):first-child::before {
   content: var(--mila-quote-open, open-quote);
   line-height: 1em;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:not(:empty):not(:has(.ProseMirror-trailingBreak:only-child)):last-child::after,
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:not(:first-child):last-child::after {
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote>p:not(:empty):not(:has(.ProseMirror-trailingBreak:only-child)):last-child::after,
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote>p:not(:first-child):last-child::after {
   content: var(--mila-quote-close, close-quote);
   line-height: 1em;
 }
@@ -1297,13 +1446,18 @@ body {
   --mila-quote-close: none;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:is(:empty, :has(br + br.ProseMirror-trailingBreak), :has(.ProseMirror-trailingBreak:only-child))::after {
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote>p:is(:empty, :has(br + br.ProseMirror-trailingBreak), :has(.ProseMirror-trailingBreak:only-child))::after {
   position: absolute;
   bottom: calc(8px / var(--mila-interface-scale, 1));
 }
 
-:root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:has(br + br.ProseMirror-trailingBreak)::after { bottom: calc(7px / var(--mila-interface-scale)); }
-:root[data-interface-size='small'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote > p:has(br + br.ProseMirror-trailingBreak)::after { bottom: calc(6px / var(--mila-interface-scale)); }
+:root[data-interface-size='medium'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote>p:has(br + br.ProseMirror-trailingBreak)::after {
+  bottom: calc(7px / var(--mila-interface-scale));
+}
+
+:root[data-interface-size='small'] .mila-canvas-note :is(.note-rich-content, .note-rich-editor) blockquote>p:has(br + br.ProseMirror-trailingBreak)::after {
+  bottom: calc(6px / var(--mila-interface-scale));
+}
 
 .note-rich-content .note-callout,
 .note-rich-editor .note-callout {
@@ -1339,13 +1493,22 @@ body {
 }
 
 .note-rich-content button.note-callout-icon,
-.note-rich-editor button.note-callout-icon { cursor: pointer; }
+.note-rich-editor button.note-callout-icon {
+  cursor: pointer;
+}
+
 .note-rich-content button.note-callout-icon:hover,
 .note-rich-content button.note-callout-icon:focus-visible,
 .note-rich-editor button.note-callout-icon:hover,
-.note-rich-editor button.note-callout-icon:focus-visible { background: color-mix(in srgb, var(--mila-black) 8%, transparent); outline: none; }
+.note-rich-editor button.note-callout-icon:focus-visible {
+  background: color-mix(in srgb, var(--mila-black) 8%, transparent);
+  outline: none;
+}
+
 .note-rich-content span.note-callout-icon,
-.note-rich-editor span.note-callout-icon { pointer-events: none; }
+.note-rich-editor span.note-callout-icon {
+  pointer-events: none;
+}
 
 .mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout {
   position: relative;
@@ -1358,7 +1521,7 @@ body {
   background: var(--mila-note-code-bg);
 }
 
-.mila-canvas-note .note-callout > .note-callout-content {
+.mila-canvas-note .note-callout>.note-callout-content {
   align-self: flex-start;
   min-width: 1em;
   max-width: 100%;
@@ -1402,7 +1565,9 @@ body {
   line-height: 18px;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) button.note-callout-icon { cursor: pointer; }
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) button.note-callout-icon {
+  cursor: pointer;
+}
 
 .mila-canvas-note :is(.note-rich-content, .note-rich-editor) button.note-callout-icon:hover,
 .mila-canvas-note :is(.note-rich-content, .note-rich-editor) button.note-callout-icon:focus-visible {
@@ -1410,9 +1575,17 @@ body {
   outline: none;
 }
 
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout:first-child { margin-top: 0; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout:last-child { margin-bottom: 10px; }
-.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout + p { margin-top: 10px; }
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout:first-child {
+  margin-top: 0;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout:last-child {
+  margin-bottom: 10px;
+}
+
+.mila-canvas-note :is(.note-rich-content, .note-rich-editor) .note-callout+p {
+  margin-top: 10px;
+}
 
 .note-rich-content ul,
 .note-rich-content ol,
@@ -1446,17 +1619,17 @@ body {
   list-style: none;
 }
 
-.note-rich-content .note-task-item > span {
+.note-rich-content .note-task-item>span {
   flex: 0 0 auto;
   color: var(--mila-text-muted);
 }
 
-.note-rich-editor li[data-type='taskItem'] > label {
+.note-rich-editor li[data-type='taskItem']>label {
   flex: 0 0 auto;
   margin-top: 2px;
 }
 
-.note-rich-editor li[data-type='taskItem'] > label input {
+.note-rich-editor li[data-type='taskItem']>label input {
   accent-color: var(--mila-accent);
 }
 
@@ -1484,8 +1657,8 @@ body {
   margin-bottom: 5px;
 }
 
-.note-rich-content pre + pre,
-.note-rich-editor pre + pre {
+.note-rich-content pre+pre,
+.note-rich-editor pre+pre {
   margin-top: 10px;
 }
 
@@ -1494,8 +1667,8 @@ body {
   margin-bottom: 10px;
 }
 
-.note-rich-content pre > code,
-.note-rich-editor pre > code {
+.note-rich-content pre>code,
+.note-rich-editor pre>code {
   display: block;
   min-height: 30px;
   padding: 5px .857143em;
@@ -1505,8 +1678,8 @@ body {
   touch-action: pan-x pan-y;
 }
 
-.note-rich-content pre > code::-webkit-scrollbar,
-.note-rich-editor pre > code::-webkit-scrollbar {
+.note-rich-content pre>code::-webkit-scrollbar,
+.note-rich-editor pre>code::-webkit-scrollbar {
   width: calc(6px / var(--mila-interface-scale, 1));
   height: calc(6px / var(--mila-interface-scale, 1));
 }
@@ -1517,7 +1690,7 @@ body {
 }
 
 .note-rich-content .note-inline-code,
-.note-rich-editor :not(pre) > code {
+.note-rich-editor :not(pre)>code {
   padding: 0 .6em .1em;
   border-radius: .5em;
   background: var(--mila-note-code-bg);
@@ -1539,11 +1712,13 @@ body {
   margin-bottom: 0;
   line-height: 20px;
 }
+
 .todo-task-content,
 .todo-task-editor .note-rich-editor {
   min-height: 20px;
   line-height: 20px;
 }
+
 .comment-message-content,
 .comment-composer .note-rich-editor,
 .comment-message-editor .note-rich-editor {
@@ -1571,7 +1746,7 @@ body {
     scrollbar-width: thin;
   }
 
-  .mila-topbar-secondary-actions > * {
+  .mila-topbar-secondary-actions>* {
     flex: 0 0 auto;
   }
 
@@ -1585,6 +1760,7 @@ body {
     font-size: var(--mila-text-lg);
     line-height: 1;
     max-width: calc(100vw - 16px);
+    animation: mila-popover-in var(--mila-duration-fast) cubic-bezier(0.16, 1, 0.3, 1) both;
     max-height: calc(100vh - 16px);
     overflow-y: auto;
     background-color: var(--mila-ctx-bg);
@@ -1612,6 +1788,7 @@ body {
 
 /* Lower priority than utility classes, so rows with their own color keep it. */
 @layer components {
+
   .mila-context-menu-row:enabled:hover,
   .mila-context-menu-row:enabled:focus-visible {
     color: var(--mila-ctx-text-hover);
@@ -1679,7 +1856,7 @@ body {
     gap: calc(4px * var(--mila-ui-scale));
   }
 
-  .mila-settings-tabs > button {
+  .mila-settings-tabs>button {
     width: auto;
     flex: 0 0 auto;
   }
@@ -1703,7 +1880,7 @@ body {
     align-items: flex-start;
   }
 
-  .mila-settings-appearance-toggle > button {
+  .mila-settings-appearance-toggle>button {
     flex: 0 0 auto;
   }
 
@@ -1741,10 +1918,7 @@ body {
 }
 
 .mila-drag-visual-3d {
-  transform: translate3d(var(--mila-drag-lag-x, 0px), var(--mila-drag-lag-y, 0px), 0)
-    perspective(var(--mila-drag-perspective, 2000px))
-    rotateX(var(--mila-drag-rotate-x, 0deg))
-    rotateY(var(--mila-drag-rotate-y, 0deg));
+  transform: translate3d(var(--mila-drag-lag-x, 0px), var(--mila-drag-lag-y, 0px), 0) perspective(var(--mila-drag-perspective, 2000px)) rotateX(var(--mila-drag-rotate-x, 0deg)) rotateY(var(--mila-drag-rotate-y, 0deg));
 }
 
 .mila-drag-preview-shadow {
@@ -1752,7 +1926,7 @@ body {
   position: relative;
 }
 
-.mila-drag-preview-shadow > * {
+.mila-drag-preview-shadow>* {
   box-shadow: var(--tw-ring-offset-shadow, 0 0 transparent), var(--tw-ring-shadow, 0 0 transparent), 0 0 transparent !important;
 }
 
@@ -1790,7 +1964,7 @@ body {
 }
 
 .mila-board-node-icon-can-drop,
-[data-toolbar-board-drop-target='true'] > span:first-child {
+[data-toolbar-board-drop-target='true']>span:first-child {
   filter: brightness(.8);
   transform: scale(1.1);
   box-shadow: 0 1px 2px -1px color-mix(in srgb, var(--mila-c-950) 10%, transparent), 0 1px 4px 0 color-mix(in srgb, var(--mila-c-950) 8%, transparent);
@@ -1800,19 +1974,141 @@ body {
   animation: mila-board-drop-dwell var(--mila-duration-slow) linear forwards;
 }
 
-@keyframes mila-board-drop-dwell {
-  0%, 50% { filter: brightness(.9); }
-  25%, 75%, 100% { filter: brightness(.8); }
+@keyframes mila-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
-.mila-board-node-icon-can-drop .mila-board-node-symbol > svg,
-[data-toolbar-board-drop-target='true'] > span:first-child .mila-board-reference-symbol > svg {
+@keyframes mila-backdrop-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes mila-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mila-modal-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+@keyframes mila-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mila-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mila-backdrop-enter {
+  animation: mila-backdrop-in var(--mila-duration-normal) ease-out both;
+}
+
+.mila-backdrop-exit {
+  animation: mila-backdrop-out var(--mila-duration-normal) ease-out both;
+  pointer-events: none;
+}
+
+.mila-modal-enter {
+  animation: mila-modal-in var(--mila-duration-normal) cubic-bezier(0.25, 0.8, 0.25, 1) both;
+}
+
+.mila-modal-exit {
+  animation: mila-modal-out var(--mila-duration-normal) cubic-bezier(0.25, 0.8, 0.25, 1) both;
+  pointer-events: none;
+}
+
+.mila-popover-enter {
+  animation: mila-popover-in var(--mila-duration-fast) cubic-bezier(0.25, 0.8, 0.25, 1) both;
+}
+
+.mila-tab-enter {
+  animation: mila-tab-in var(--mila-duration-fast) ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mila-duration-fast: 0s;
+    --mila-duration-normal: 0s;
+    --mila-duration-slow: 0s;
+  }
+
+  .mila-backdrop-enter,
+  .mila-backdrop-exit,
+  .mila-modal-enter,
+  .mila-modal-exit,
+  .mila-popover-enter,
+  .mila-tab-enter,
+  .mila-context-menu,
+  .profile-photo-menu {
+    animation: none;
+  }
+}
+
+@keyframes mila-board-drop-dwell {
+
+  0%,
+  50% {
+    filter: brightness(.9);
+  }
+
+  25%,
+  75%,
+  100% {
+    filter: brightness(.8);
+  }
+}
+
+.mila-board-node-icon-can-drop .mila-board-node-symbol>svg,
+[data-toolbar-board-drop-target='true']>span:first-child .mila-board-reference-symbol>svg {
   opacity: .5;
   transform: scale(.82);
 }
 
 .dark .mila-board-node-icon-can-drop,
-.dark [data-toolbar-board-drop-target='true'] > span:first-child {
+.dark [data-toolbar-board-drop-target='true']>span:first-child {
   box-shadow: 0 1px 2px -1px color-mix(in srgb, var(--mila-black) 16%, transparent), 0 1px 4px 0 color-mix(in srgb, var(--mila-black) 12%, transparent);
 }
 
@@ -1996,6 +2292,7 @@ body {
 :root[data-interface-size='medium'] .mila-board-node-column-count {
   min-height: calc(11px / var(--mila-interface-scale));
 }
+
 .mila-image-caption {
   box-sizing: border-box;
   width: 100%;
@@ -2004,7 +2301,15 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.mila-file-drop-outline { position: absolute; inset: -2px; z-index: var(--z-raised); border: 2px solid var(--mila-outline-strong); pointer-events: none; }
+
+.mila-file-drop-outline {
+  position: absolute;
+  inset: -2px;
+  z-index: var(--z-raised);
+  border: 2px solid var(--mila-outline-strong);
+  pointer-events: none;
+}
+
 .mila-image-caption .note-rich-editor,
 .mila-image-caption .note-rich-content {
   box-sizing: border-box;
@@ -2013,30 +2318,124 @@ body {
   font-size: 12px;
   line-height: 20px;
 }
-.mila-image-caption p { min-height: 20px; margin: 0 0 8px; line-height: inherit; }
-.mila-image-caption p:last-child { margin-bottom: 0; }
-.mila-image-viewer-caption { max-width: 100%; max-height: 50%; overflow-y: auto; padding: 14px 24px; background: var(--mila-card-bg); color: var(--mila-card-text); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
-.mila-image-viewer-caption p { margin: 0 0 8px; }
-.mila-image-viewer-caption p:last-child { margin-bottom: 0; }
-.mila-image-modal { position: fixed; inset: 0; min-width: 0; color: var(--mila-white); }
-.mila-image-modal-content { position: absolute; inset: 0; min-height: 0; padding: 48px 60px; }
-.mila-image-modal-toolbar { position: absolute; z-index: 1; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; height: 40px; align-items: center; gap: 8px; padding: 0 10px; border-radius: 6px; background: var(--mila-n-850); color: var(--mila-white); box-shadow: 0 2px 8px color-mix(in srgb, var(--mila-black) 30%, transparent); }
-@media (max-width: 600px) { .mila-image-modal-content { padding-right: 20px; padding-left: 20px; } }
-.mila-image-caption [data-placeholder]::before { color: var(--mila-text-secondary); }
+
+.mila-image-caption p {
+  min-height: 20px;
+  margin: 0 0 8px;
+  line-height: inherit;
+}
+
+.mila-image-caption p:last-child {
+  margin-bottom: 0;
+}
+
+.mila-image-viewer-caption {
+  max-width: 100%;
+  max-height: 50%;
+  overflow-y: auto;
+  padding: 14px 24px;
+  background: var(--mila-card-bg);
+  color: var(--mila-card-text);
+  font-size: 12px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.mila-image-viewer-caption p {
+  margin: 0 0 8px;
+}
+
+.mila-image-viewer-caption p:last-child {
+  margin-bottom: 0;
+}
+
+.mila-image-modal {
+  position: fixed;
+  inset: 0;
+  min-width: 0;
+  color: var(--mila-white);
+}
+
+.mila-image-modal-content {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 48px 60px;
+}
+
+.mila-image-modal-toolbar {
+  position: absolute;
+  z-index: 1;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--mila-n-850);
+  color: var(--mila-white);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--mila-black) 30%, transparent);
+}
+
+@media (max-width: 600px) {
+  .mila-image-modal-content {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+}
+
+.mila-image-caption [data-placeholder]::before {
+  color: var(--mila-text-secondary);
+}
+
 :root[data-interface-size='small'] .mila-image-caption .note-rich-editor,
 :root[data-interface-size='small'] .mila-image-caption .note-rich-content {
   padding: calc(2px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(18px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(16px * var(--mila-ui-scale) / var(--mila-interface-scale, 1));
 }
+
 :root[data-interface-size='large'] .mila-image-caption .note-rich-editor,
 :root[data-interface-size='large'] .mila-image-caption .note-rich-content {
   padding: calc(3px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(24px * var(--mila-ui-scale) / var(--mila-interface-scale, 1)) calc(20px * var(--mila-ui-scale) / var(--mila-interface-scale, 1));
 }
 
-.mila-line-label { position: absolute; z-index: 2; transform: translate(-50%, -50%); max-width: 150px; width: max-content; padding: 2px 5px; border-radius: 3px; font-size: 11px; font-weight: 600; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; cursor: move; }
-.mila-line-label textarea { display: block; width: 130px; min-height: 18px; padding: 0 2px; resize: vertical; outline: none; background: var(--mila-card-bg); color: var(--mila-card-text); text-align: center; cursor: text; }
+.mila-line-label {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  max-width: 150px;
+  width: max-content;
+  padding: 2px 5px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  cursor: move;
+}
+
+.mila-line-label textarea {
+  display: block;
+  width: 130px;
+  min-height: 18px;
+  padding: 0 2px;
+  resize: vertical;
+  outline: none;
+  background: var(--mila-card-bg);
+  color: var(--mila-card-text);
+  text-align: center;
+  cursor: text;
+}
 
 /* A paused line endpoint can be attached at a specific point on the card. */
-.mila-line-attachment-ready { outline: 2px solid var(--mila-c-500); outline-offset: 1px; }
+.mila-line-attachment-ready {
+  outline: 2px solid var(--mila-c-500);
+  outline-offset: 1px;
+}
 
 /* One frame for every selected card type: 2px, drawn outside the card edge. */
 .mila-card-selected,

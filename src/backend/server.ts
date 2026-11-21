@@ -2189,7 +2189,7 @@ Bun.serve({
       const role = parsed.body?.role === undefined ? 'viewer' : parsed.body.role;
       if (!['viewer', 'editor'].includes(role)) return json({ error: 'Role must be viewer or editor.' }, 400);
       if (validateEmail(email)) return json({ error: 'A valid email is required.' }, 400);
-      const token = randomBytes(16).toString('base64url');
+      const token = createId(11);
       const tokenHash = createHash('sha256').update(token).digest('hex');
       const inviteId = createId();
       const created = db.transaction(() => {
@@ -2397,7 +2397,17 @@ Bun.serve({
         }).immediate();
       } catch (error: any) {
         if (error.message === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
-        if (error.message === 'invalid') return json({ error: 'Invite is invalid or expired.' }, 400);
+        if (error.message === 'invalid') {
+          const editorLinkResult: any = acceptEditorLink(user.user_id, token, requestedBoardId,
+            () => Boolean(getCurrentSessionUser(request, user.user_id)));
+          if (editorLinkResult.status === 'unauthorized') return json({ error: 'Unauthorized' }, 401);
+          if (editorLinkResult.status === 'readonly') return json({ error: 'Sharing cannot be changed while this board is read-only.' }, 409);
+          if (editorLinkResult.status === 'ok') {
+            publishReferenceAccessChanges(user.user_id);
+            return json({ ok: true, boardId: editorLinkResult.boardId });
+          }
+          return json({ error: 'Invite is invalid or expired.' }, 400);
+        }
         throw error;
       }
       publishReferenceAccessChanges(user.user_id);

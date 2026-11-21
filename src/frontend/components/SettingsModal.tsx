@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Globe2, X } from 'lucide-react';
+import ModalShell from './ModalShell';
 import { api } from '../lib/api';
 import { defaultToolbarVisibleItems, toolbarSettingsItems, isToolbarItemVisible } from '../tools/registry';
 import { DEFAULT_INTERFACE_SIZE, DEFAULT_LOCALIZATION, DEFAULT_SETTINGS, LOCALIZATION_TIME_FORMATS } from '../../shared/domain/settings';
@@ -1569,24 +1570,26 @@ export default function SettingsModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 flex items-center justify-center bg-black/70"
-      style={{ zIndex: 'var(--z-popover)', padding: uiPx(24) }}
+    <ModalShell
+      ariaLabel="Account settings"
+      layer="popover"
+      onClose={onClose}
+      closeOnEscape={false}
+      backdropStyle={{ padding: uiPx(24) }}
+      className="mila-settings-dialog flex-row border-0 bg-surface text-label"
+      style={{
+        width: uiPx(820),
+        maxWidth: 'calc(100vw - 48px)',
+        height: uiPx(740),
+        maxHeight: 'calc(100vh - 48px)',
+        borderRadius: uiPx(8),
+        boxShadow: '0 24px 70px color-mix(in srgb, var(--mila-black) 55%, transparent)'
+      }}
     >
-      <div
-        className="mila-settings-dialog relative flex overflow-hidden bg-surface text-label"
-        style={{
-          width: uiPx(820),
-          maxWidth: 'calc(100vw - 48px)',
-          height: uiPx(740),
-          maxHeight: 'calc(100vh - 48px)',
-          borderRadius: uiPx(8),
-          boxShadow: '0 24px 70px color-mix(in srgb, var(--mila-black) 55%, transparent)'
-        }}
-      >
+      {(requestClose) => <>
         <button
-          onClick={onClose}
-          className="mila-settings-close absolute z-raised flex items-center justify-center text-muted hover:text-heading"
+          onClick={requestClose}
+          className="mila-settings-close absolute z-raised flex items-center justify-center text-muted transition-colors duration-fast hover:text-heading"
           aria-label="Close settings"
           title="Close"
         >
@@ -1602,7 +1605,7 @@ export default function SettingsModal({
                   if (item.id !== 'account') cancelEmailFlow();
                   onChangeActiveTab?.(item.id);
                 }}
-                className={`flex w-full items-center text-left ${
+                className={`flex w-full items-center text-left transition-colors duration-fast ${
                   (activeTab === item.id || (activeTab === 'delete' && item.id === 'account'))
                     ? 'bg-tab-active text-heading'
                     : 'text-label hover:bg-hover-soft'
@@ -1621,16 +1624,18 @@ export default function SettingsModal({
           {settingsSaveStatus === 'saving' && <p className="mb-4 text-sm text-muted" role="status">Saving settings…</p>}
           {settingsSaveStatus === 'error' && <div className="mb-4 flex items-center justify-between gap-3 rounded border border-danger/50 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><button type="button" className="font-bold underline" onClick={onRetrySettingsSave}>Retry</button></div>}
           {settingsSaveStatus === 'saved' && <p className="mb-4 text-sm text-muted" role="status">Settings saved.</p>}
-          {activeTab === 'account' && renderAccountPane()}
-          {activeTab === 'delete' && renderDeleteAccount()}
-          {activeTab === 'emails' && renderEmails()}
-          {activeTab === 'appearance' && renderAppearance()}
-          {activeTab === 'preferences' && renderPreferences()}
-          {activeTab === 'localization' && renderLocalization()}
-          {activeTab === 'toolbar' && renderToolbarOptions()}
-          {activeTab === 'privacy' && renderPrivacy()}
+          <div key={activeTab} className="mila-tab-enter">
+            {activeTab === 'account' && renderAccountPane()}
+            {activeTab === 'delete' && renderDeleteAccount()}
+            {activeTab === 'emails' && renderEmails()}
+            {activeTab === 'appearance' && renderAppearance()}
+            {activeTab === 'preferences' && renderPreferences()}
+            {activeTab === 'localization' && renderLocalization()}
+            {activeTab === 'toolbar' && renderToolbarOptions()}
+            {activeTab === 'privacy' && renderPrivacy()}
+          </div>
         </main>
-      </div>
-    </div>
+      </>}
+    </ModalShell>
   );
 }

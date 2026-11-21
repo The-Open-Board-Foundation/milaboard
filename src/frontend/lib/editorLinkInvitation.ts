@@ -1,8 +1,10 @@
 const STORAGE_KEY = 'milaboard-editor-link-invitation';
 const MAX_AGE_MS = 60 * 60 * 1000;
 
+const SHARE_TOKEN_PATTERN = /^(?:ed1_[A-Za-z0-9_-]{43}|[0-9A-Za-z_-]{11,64})$/;
+
 const parseEditorLinkLocation = (pathname: any, token: any) => {
-  if (typeof token !== 'string' || !token.startsWith('ed1_')) return null;
+  if (typeof token !== 'string' || !SHARE_TOKEN_PATTERN.test(token)) return null;
   const match = pathname.match(/^\/([^/]+)$/);
   if (!match || ['account', 'shared', 'login', 'register'].includes(match[1])) return null;
   let boardId;

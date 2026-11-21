@@ -9,6 +9,8 @@
   background: var(--mila-account-bg);
   color: var(--mila-account-name);
   box-shadow: var(--mila-ctx-shadow);
+  transform-origin: top right;
+  animation: mila-popover-in var(--mila-duration-fast) cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .profile-photo-menu__profile {

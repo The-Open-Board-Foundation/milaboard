@@ -180,7 +180,7 @@ function SearchPaletteSession({
         ref={panelRef}
         role="dialog"
         aria-label="Search all boards"
-        className="fixed flex max-h-[min(calc(600px*var(--mila-ui-scale)),calc(100vh-16px))] flex-col overflow-hidden rounded-ui-xl"
+        className="mila-popover-enter fixed flex max-h-[min(calc(600px*var(--mila-ui-scale)),calc(100vh-16px))] flex-col overflow-hidden rounded-ui-xl"
         style={{ top: 47, right: 8, backgroundColor: 'var(--mila-ctx-bg)', color: 'var(--mila-ctx-text)', boxShadow: 'var(--mila-ctx-shadow)' }}
         onKeyDown={event => {
           const target = event.target;

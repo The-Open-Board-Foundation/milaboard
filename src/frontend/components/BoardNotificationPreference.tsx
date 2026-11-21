@@ -68,7 +68,7 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized }:
   const busy = currentState.loading || currentState.saving || typeof currentState.enabled !== 'boolean';
   const trackColor = currentState.enabled ? 'var(--mila-success)' : 'var(--mila-toggle-off)';
 
-  return <div className="mt-auto flex w-max max-w-full shrink-0 flex-col items-start gap-1 pt-2">
+  return <div className="mt-auto flex w-max max-w-full shrink-0 flex-col items-start gap-1 pt-6">
     <button
       type="button"
       role="switch"
@@ -77,12 +77,12 @@ export default function BoardNotificationPreference({ boardId, onUnauthorized }:
       aria-busy={currentState.loading || currentState.saving}
       disabled={busy}
       onClick={updatePreference}
-      className="relative flex min-h-[16px] w-max max-w-full items-center p-0 text-left disabled:cursor-wait focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      style={{ gap: uiPx(2.5), color: 'var(--mila-text-secondary)', fontSize: uiPx(12), lineHeight: uiPx(12) }}
+      className="relative flex min-h-5 w-max max-w-full items-center p-0 text-left disabled:cursor-wait focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      style={{ gap: uiPx(10), color: 'var(--mila-text-muted-ink)', fontSize: uiPx(13), lineHeight: uiPx(16) }}
     >
-      <span aria-hidden="true" className="relative block h-[16px] w-[29px] shrink-0">
-        <span className="absolute left-0 top-1/2 block -translate-y-1/2 rounded-full" style={{ width: uiPx(29), height: uiPx(16), backgroundColor: trackColor }} />
-        <span className="absolute top-1/2 block -translate-y-1/2 rounded-full bg-white transition-[left]" style={{ width: uiPx(12), height: uiPx(12), left: currentState.enabled ? uiPx(15) : uiPx(2) }} />
+      <span aria-hidden="true" className="relative block shrink-0" style={{ width: uiPx(30), height: uiPx(16) }}>
+        <span className="absolute left-0 top-1/2 block -translate-y-1/2 rounded-full transition-colors duration-fast" style={{ width: uiPx(30), height: uiPx(16), backgroundColor: trackColor }} />
+        <span className="absolute top-1/2 block -translate-y-1/2 rounded-full bg-white transition-[left] duration-fast" style={{ width: uiPx(12), height: uiPx(12), left: currentState.enabled ? uiPx(16) : uiPx(2) }} />
       </span>
       <span id={labelId}>Notify me when someone edits this board</span>
     </button>
