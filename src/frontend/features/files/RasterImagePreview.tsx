@@ -163,9 +163,16 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
       setImageState((state: ImageState | null) => state?.identity === requestIdentity ? { ...state, status: 'loaded' } : state);
       onImageLoad?.(event.currentTarget);
     }}
-    onError={() => setImageState((state: ImageState | null) => state?.identity === requestIdentity
-      ? { ...state, status: 'error', src: '', error: 'This image could not be decoded.' }
-      : state)}
+    onError={() => {
+      const broken = imageCache.get(requestIdentity);
+      if (broken) {
+        URL.revokeObjectURL(broken);
+        imageCache.delete(requestIdentity);
+      }
+      setImageState((state: ImageState | null) => state?.identity === requestIdentity
+        ? { ...state, status: 'error', src: '', error: 'This image could not be decoded.' }
+        : state);
+    }}
   />;
   return <div className={variant === 'card' ? 'flex w-full items-center justify-center' : 'flex h-full min-h-0 w-full items-center justify-center'}
     style={variant === 'card' && currentState?.status !== 'loaded' ? { minHeight: fallbackHeight } : undefined}>{content}</div>;
