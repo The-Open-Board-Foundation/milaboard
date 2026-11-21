@@ -21,7 +21,7 @@ const normalizeCustomTemplates = (value: any) => {
   if (!Array.isArray(value)) return [];
   return value.flatMap(template => {
     if (!template || typeof template !== 'object' || typeof template.id !== 'string' || !TEMPLATE_ID_PATTERN.test(template.id)
-      || typeof template.title !== 'string' || !Number.isSafeInteger(template.revision) || template.revision < 0) return [];
+        || typeof template.title !== 'string' || !Number.isSafeInteger(template.revision) || template.revision < 0) return [];
     return [{
       id: customTemplateId(template.id),
       customBoardId: template.id,
@@ -134,7 +134,7 @@ export function useBoardTemplates({
 
   useEffect(() => {
     if (!open || accessRole !== 'owner' || !stableBoardId || !visitKey
-      || (customState.visitKey === visitKey && customState.loaded)) return undefined;
+        || (customState.visitKey === visitKey && customState.loaded)) return undefined;
     const controller = new AbortController();
     fetch(boardTemplatesPath, {
       credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
@@ -149,10 +149,8 @@ export function useBoardTemplates({
       .catch(cause => {
         if (controller.signal.aborted || cause?.name === 'AbortError') return;
         if (currentVisitRef.current === visitKey) {
-          setCustomState({
-            visitKey, templates: EMPTY_CUSTOM_TEMPLATES, loaded: true,
-            error: cause?.message || 'Custom templates could not be loaded.'
-          });
+          setCustomState({ visitKey, templates: EMPTY_CUSTOM_TEMPLATES, loaded: true,
+            error: cause?.message || 'Custom templates could not be loaded.' });
         }
       });
     return () => controller.abort();
@@ -169,7 +167,7 @@ export function useBoardTemplates({
       loading: customTemplatesLoading, error: customTemplatesError, ownerOnly: true
     }]
     : BOARD_TEMPLATE_CATEGORIES,
-    [customTemplates, customTemplatesError, customTemplatesLoading]);
+  [customTemplates, customTemplatesError, customTemplatesLoading]);
   const selectedCustomTemplate: any = customTemplates.find((template: any) => template.id === selectedTemplateId) || null;
 
   useEffect(() => {
@@ -183,31 +181,27 @@ export function useBoardTemplates({
       .then(payload => {
         const live = liveStateRef.current;
         if (payload?.boardId !== selectedCustomTemplate.customBoardId || !Array.isArray(payload?.items)
-          || !payload.attachments || typeof payload.attachments !== 'object' || Array.isArray(payload.attachments)
-          || payload.ownerUserId !== live?.ownerUserId
-          || payload.accessRole !== 'owner' || payload.isTemplate !== true
-          || payload.trashed === true || payload.readOnly === true
-          || payload.revision !== selectedCustomTemplate.revision) {
+            || !payload.attachments || typeof payload.attachments !== 'object' || Array.isArray(payload.attachments)
+            || payload.ownerUserId !== live?.ownerUserId
+            || payload.accessRole !== 'owner' || payload.isTemplate !== true
+            || payload.trashed === true || payload.readOnly === true
+            || payload.revision !== selectedCustomTemplate.revision) {
           throw new Error('This custom template changed. Close the chooser and open it again.');
         }
         if (!controller.signal.aborted && currentVisitRef.current === visitKey
-          && selectionState.visitKey === visitKey && selectionState.templateId === selectedId) {
-          setCustomPreviewState({
-            visitKey, templateId: selectedId, items: payload.items,
+            && selectionState.visitKey === visitKey && selectionState.templateId === selectedId) {
+          setCustomPreviewState({ visitKey, templateId: selectedId, items: payload.items,
             attachments: payload.attachments,
             attachmentPath: attachmentBasePath('owner', selectedCustomTemplate.customBoardId),
-            loading: false, error: ''
-          });
+            loading: false, error: '' });
         }
       })
       .catch(cause => {
         if (controller.signal.aborted || cause?.name === 'AbortError') return;
         if (currentVisitRef.current === visitKey && selectionState.visitKey === visitKey
-          && selectionState.templateId === selectedId) {
-          setCustomPreviewState({
-            visitKey, templateId: selectedId, items: null, attachments: null, attachmentPath: '', loading: false,
-            error: cause?.message || 'This custom template could not be previewed.'
-          });
+            && selectionState.templateId === selectedId) {
+          setCustomPreviewState({ visitKey, templateId: selectedId, items: null, attachments: null, attachmentPath: '', loading: false,
+            error: cause?.message || 'This custom template could not be previewed.' });
         }
       });
     return () => controller.abort();
@@ -231,7 +225,7 @@ export function useBoardTemplates({
 
   const selectTemplate = useCallback((templateId: any) => {
     if (templateId !== null && !BOARD_TEMPLATES.some(template => template.id === templateId)
-      && !customTemplates.some((template: any) => template.id === templateId)) return;
+        && !customTemplates.some((template: any) => template.id === templateId)) return;
     setSelectionState({ visitKey, templateId });
     if (isCustomTemplateId(templateId)) {
       setCustomPreviewState({ visitKey, templateId, items: null, attachments: null, attachmentPath: '', loading: true, error: '' });
@@ -245,10 +239,8 @@ export function useBoardTemplates({
   }, [visitKey]);
   const retryCustomPreview = useCallback(() => {
     if (!selectedCustomTemplate) return;
-    setCustomPreviewState({
-      visitKey, templateId: selectedCustomTemplate.id, items: null,
-      attachments: null, attachmentPath: '', loading: true, error: ''
-    });
+    setCustomPreviewState({ visitKey, templateId: selectedCustomTemplate.id, items: null,
+      attachments: null, attachmentPath: '', loading: true, error: '' });
     setPreviewRequestAttempt(current => current + 1);
   }, [selectedCustomTemplate, visitKey]);
   const setExampleContent = useCallback((keep: any) => {
@@ -279,7 +271,7 @@ export function useBoardTemplates({
       return isCurrent() && Array.isArray(current?.allItems) && current.allItems.length === 0;
     };
     if (!live || live.isReadOnly !== false || !isEmptyCurrent() || !open || live.allItems?.length !== 0
-      || operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
+        || operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
       setErrorState({ visitKey, message: 'This board changed. Keep its current content and try again on an empty board.' });
       return false;
     }
@@ -303,9 +295,9 @@ export function useBoardTemplates({
         const manifest = await readJsonResponse(manifestResponse, 'The custom template could not be prepared.');
         if (!isEmptyCurrent()) return false;
         if (manifest?.ownerUserId !== live.ownerUserId
-          || !Array.isArray(manifest.sources)
-          || !manifest.sources.some((source: any) => source?.boardId === selectedCustomTemplate.customBoardId)
-          || !validateSourceRevisions(manifest.revisions, selectedCustomTemplate.customBoardId)) {
+            || !Array.isArray(manifest.sources)
+            || !manifest.sources.some((source: any) => source?.boardId === selectedCustomTemplate.customBoardId)
+            || !validateSourceRevisions(manifest.revisions, selectedCustomTemplate.customBoardId)) {
           throw new Error('The custom template changed. Close the chooser and open it again.');
         }
         if (manifest.revisions[selectedCustomTemplate.customBoardId] !== selectedCustomTemplate.revision) {
