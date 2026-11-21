@@ -34,7 +34,8 @@ export default function TopBar({
   isQuickNotesOpen,
   onToggleQuickNotes,
   quickNotesTriggerRef,
-  onOpenShared
+  onOpenShared,
+  showBottomBorder = true
 }: any) {
   const { activeEditor }: any = useNoteEditing();
   const firstCrumb = breadcrumbs?.[0];
@@ -68,7 +69,15 @@ export default function TopBar({
   const undoAvailable = activeEditor ? localCanUndo : canUndo;
   const redoAvailable = activeEditor ? localCanRedo : canRedo;
   return (
-    <div data-presentation-topbar className="relative z-bar flex h-[44px] w-full shrink-0 select-none items-center justify-between pl-[5px] pr-[14px]" style={{ backgroundColor: 'var(--mila-topbar-bg)', color: 'var(--mila-topbar-text)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}>
+    <div
+      data-presentation-topbar
+      className="relative z-bar flex h-[40px] w-full shrink-0 select-none items-center justify-between pl-[5px] pr-[14px]"
+      style={{
+        backgroundColor: 'var(--mila-topbar-bg)',
+        color: 'var(--mila-topbar-text)',
+        boxShadow: showBottomBorder ? '0 1px 0 var(--mila-topbar-shadow)' : 'none'
+      }}
+    >
       <div
         ref={breadcrumbsRef}
         role="navigation"
@@ -102,13 +111,13 @@ export default function TopBar({
 
       <div className="mila-topbar-secondary-actions ml-auto flex shrink-0 items-center gap-2" style={{ color: 'var(--mila-topbar-icon)' }}>
         {onOpenShared && <button onClick={onOpenShared} className="shrink-0 rounded px-2 py-1 text-xs hover:bg-white/10" title="Shared with me">Shared</button>}
-        {saveStatus !== 'saved' && (
+        {(saveStatus === 'error' || saveStatus === 'conflict') && (
           <span
-            className={`shrink-0 text-ui-xs font-medium ${saveStatus === 'error' || saveStatus === 'conflict' ? 'text-danger-text' : 'opacity-60'}`}
+            className="shrink-0 text-ui-xs font-medium text-danger-text"
             role="status"
-            title={saveStatus === 'conflict' ? 'Changes are kept for recovery. Use the recovery bar below to retry or download them.' : saveStatus === 'error' ? 'Changes could not be saved. Milaboard will retry automatically.' : 'Saving changes'}
+            title={saveStatus === 'conflict' ? 'Changes are kept for recovery. Use the recovery bar below to retry or download them.' : 'Changes could not be saved. Milaboard will retry automatically.'}
           >
-            {saveStatus === 'conflict' ? 'Unsaved changes — conflict' : saveStatus === 'error' ? 'Save failed — retrying' : 'Saving…'}
+            {saveStatus === 'conflict' ? 'Unsaved changes: conflict' : 'Save failed, retrying'}
           </span>
         )}
         {onRefresh && <button onClick={onRefresh} disabled={refreshBusy} className="shrink-0 rounded p-0.5 enabled:hover:bg-white/10 disabled:opacity-30" title="Refresh saved board" aria-label="Refresh saved board"><RefreshCw size={ICON_SIZE.lg} className={refreshBusy ? 'animate-spin' : ''} /></button>}

@@ -318,7 +318,7 @@ export default function BoardCanvas({
   const gridBackgroundImage = useMemo(() => {
     const gridDotColor = 'var(--mila-grid-dot-color)';
     if (gridStyle === 'dots') {
-      const dotSize = Math.max(1, 1.15 * activeTransform.scale);
+      const dotSize = Math.max(0.9, 0.95 * activeTransform.scale);
       return `radial-gradient(circle, ${gridDotColor} ${dotSize}px, transparent ${dotSize}px)`;
     }
     if (gridStyle === 'lines') {
@@ -576,7 +576,7 @@ export default function BoardCanvas({
         </div>
       )}
 
-      {!isPreview && !focusKey && documentSize && onPanBy && viewport && (
+      {!isPreview && !focusKey && documentSize && onPanBy && viewport && (renderedItems.length > 0 || Math.abs(transform.x) > 1 || Math.abs(transform.y) > 1) && (
         <CanvasScrollbars
           transform={transform}
           documentSize={documentSize}

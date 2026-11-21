@@ -8,6 +8,12 @@ const finiteSize = (size: any) => Number.isFinite(size) && size >= 0;
 
 /** Keep the authenticated canvas document at least as large as the viewport. */
 export function getAuthenticatedCanvasDocumentSize(bounds: any, viewport: any, interfaceScale = 1, previousSize: any = null, zoomScale = 1) {
+  if (!bounds) {
+    return {
+      width: viewport.width,
+      height: viewport.height
+    };
+  }
   const unitScale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
   const nativeGridUnit = 10 * unitScale;
   const previousWidth = finiteSize(previousSize?.width) ? previousSize.width : 0;

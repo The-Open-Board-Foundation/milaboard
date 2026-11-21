@@ -898,7 +898,7 @@
   --mila-board-unsorted-bg: var(--mila-n-850);
   --mila-board-unsorted-border: var(--mila-n-700);
   --mila-board-unsorted-text: var(--mila-n-500);
-  --mila-unsorted-button-bg: var(--mila-shell-dark);
+  --mila-unsorted-button-bg: var(--mila-n-850);
   --mila-unsorted-button-text: #bcbcbc;
   --mila-comment-bg: var(--mila-ink);
   --mila-comment-text: #f2f2f2;
@@ -906,7 +906,7 @@
   --mila-table-axis-text: #a3a3a3;
   --mila-unsorted-placeholder-bg: color-mix(in srgb, var(--mila-black) 12.16%, transparent);
   --mila-unsorted-drop-color: var(--mila-n-100);
-  --mila-grid-dot-color: color-mix(in srgb, var(--mila-white) 7%, transparent);
+  --mila-grid-dot-color: color-mix(in srgb, var(--mila-white) 2.5%, transparent);
 
   /* --- Cards / Items --- */
   --mila-card-bg: var(--mila-shell-raised-dark);

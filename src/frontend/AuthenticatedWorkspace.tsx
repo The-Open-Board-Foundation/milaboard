@@ -4590,6 +4590,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         onToggleQuickNotes={() => { setIsNotificationsOpen(false); setIsAccountMenuOpen(false); setIsQuickNotesOpen(value => !value); }}
         quickNotesTriggerRef={quickNotesTriggerRef}
         onOpenShared={!presentationActive ? () => { setSharingModalMode('shared'); setSharedModalOpen(true); } : undefined}
+        showBottomBorder={isHomeBoard || operationCoordinator.status === 'conflict' || operationCoordinator.status === 'error' || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.legacyRecovery}
       />
       </div>
 
@@ -4670,14 +4671,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
       <EditorDraftRecoveryPanel boardScope={boardIdentity} items={allItems} boardLoaded={boardLoaded && loadedBoardKey === coordinatorBoardKey} />
 
-      {!isHomeBoard && <div className={operationCoordinator.status === 'conflict' || operationCoordinator.status === 'error' || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.legacyRecovery ? 'shrink-0' : '-mt-[4px] shrink-0'}>
+      {!isHomeBoard && <div className="shrink-0">
       <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="BoardHeader">
         <BoardHeader
         key={boardIdentity}
         title={getBoardTitle(breadcrumbs[breadcrumbs.length - 1]?.title)}
         saveStatus={boardSaveStatus}
         isTemplate={coordinatorBoard?.payload?.isTemplate === true}
-        backgroundColor={boardBackgroundColor}
+        backgroundColor={backgroundValue?.color || canvasSettings.boardBackgroundColor || 'var(--mila-topbar-bg)'}
         scale={transform.scale / interfaceScale}
         zoomMinimum={manualZoomMinScale}
         viewMode={viewMode}

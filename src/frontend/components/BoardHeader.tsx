@@ -44,9 +44,61 @@ export default function BoardHeader({
   const triggerRef = useRef<any>(null);
   const menuRef = useRef<any>(null);
   const [isViewOpen, setIsViewOpen] = useState(false);
+  const [saveIndicator, setSaveIndicator] = useState<{ label: string; visible: boolean; settled: boolean }>({
+    label: '',
+    visible: false,
+    settled: false
+  });
+  const wasSavingRef = useRef(false);
+  const savingStartedAtRef = useRef(0);
+  const saveTimersRef = useRef<number[]>([]);
   usePopupPosition({ open: isViewOpen, popupRef: menuRef, anchorRef: triggerRef, placement: 'bottom-end', gap: 4 });
   const zoomPercent = `${Math.round(scale * 100)}%`;
   const isFitView = viewMode === 'fit';
+
+  useEffect(() => {
+    const clearPendingTimers = () => {
+      for (const id of saveTimersRef.current) window.clearTimeout(id);
+      saveTimersRef.current = [];
+    };
+
+    if (saveStatus === 'saving') {
+      clearPendingTimers();
+      if (!wasSavingRef.current) {
+        wasSavingRef.current = true;
+        savingStartedAtRef.current = Date.now();
+      }
+      const frame = requestAnimationFrame(() => {
+        setSaveIndicator({ label: 'Saving…', visible: true, settled: false });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+
+    if (saveStatus === 'saved' && wasSavingRef.current) {
+      wasSavingRef.current = false;
+      clearPendingTimers();
+      const elapsed = Date.now() - savingStartedAtRef.current;
+      const minSavingRemaining = Math.max(0, 900 - elapsed);
+      const ensureSavingVisible = window.setTimeout(() => {
+        setSaveIndicator((current) => current.visible ? current : { label: 'Saving…', visible: true, settled: false });
+      }, 0);
+      const toSavedTimer = window.setTimeout(() => {
+        setSaveIndicator({ label: 'Saved', visible: true, settled: true });
+      }, minSavingRemaining);
+      const fadeOutTimer = window.setTimeout(() => {
+        setSaveIndicator((current) => ({ ...current, visible: false }));
+      }, minSavingRemaining + 4000);
+      saveTimersRef.current = [ensureSavingVisible, toSavedTimer, fadeOutTimer];
+      return undefined;
+    }
+
+    return undefined;
+  }, [saveStatus]);
+
+  useEffect(() => () => {
+    for (const id of saveTimersRef.current) window.clearTimeout(id);
+    saveTimersRef.current = [];
+  }, []);
 
   const zoomIn = () => {
     if (disabled || !onZoomIn) return;
@@ -168,15 +220,22 @@ export default function BoardHeader({
   return (
     <header
       className="mila-board-header relative z-sticky grid w-full shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3"
-      style={{ height: uiPx(50), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
+      style={{ height: uiPx(44), backgroundColor, color: 'var(--mila-topbar-crumb)', boxShadow: '0 1px 0 var(--mila-topbar-shadow)' }}
     >
       <div
         role="status"
         aria-live="polite"
         className="hidden text-ui-sm min-[700px]:col-start-1 min-[700px]:row-start-1 min-[700px]:block"
-        style={{ alignSelf: 'start', marginTop: uiPx(21), paddingLeft: uiPx(6), lineHeight: uiPx(13), color: 'var(--mila-text-muted-ink)' }}
+        style={{
+          alignSelf: 'center',
+          paddingLeft: uiPx(6),
+          lineHeight: uiPx(14),
+          color: saveIndicator.settled ? 'var(--mila-text-muted-ink)' : 'var(--mila-text-heading)',
+          opacity: saveIndicator.visible ? (saveIndicator.settled ? 0.85 : 1) : 0,
+          transition: 'opacity var(--mila-duration-normal) ease-out, color var(--mila-duration-normal) ease-out'
+        }}
       >
-        {saveStatus === 'saved' ? 'Saved' : null}
+        {saveIndicator.label}
       </div>
       <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-header-title font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center" title={title}>
         <span className="truncate">{title}</span>
@@ -198,9 +257,11 @@ export default function BoardHeader({
         )}
         {onExport && !presentationActive && <BoardExportMenu onExport={onExport} busy={exportBusy} error={exportError} onDismissError={onDismissExportError} disabled={exportDisabled} attachmentCount={exportAttachmentCount} />}
         <div className="relative flex items-center gap-1">
-          <span className="min-w-10 text-right text-ui-sm tabular-nums opacity-75" aria-label={`Zoom ${zoomPercent}`}>
-            {zoomPercent}
-          </span>
+          {Math.round(scale * 100) !== 100 && (
+            <span className="min-w-10 text-right text-ui-sm tabular-nums opacity-75" aria-label={`Zoom ${zoomPercent}`}>
+              {zoomPercent}
+            </span>
+          )}
           <button
             ref={triggerRef}
             type="button"
