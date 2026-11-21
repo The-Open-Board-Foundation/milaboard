@@ -6,7 +6,7 @@ import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, getBoardTitle } from '../share
 import { selectBoardAutoColor, selectBoardAutoIcon } from '../shared/domain/boardAutoColor';
 import { resolveLabelLocale } from '../shared/domain/labelColor';
 import { resolveBoardBackground } from '../shared/domain/boardBackground';
-import { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import  { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import SharingModal from './components/SharingModal';
 import TopBar from './components/TopBar';
 import BoardHeader from './components/BoardHeader';
@@ -592,7 +592,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setIsAccountMenuOpen(false);
     setIsNotificationsOpen(previous => !previous);
   }, []);
-  const [itemActionNotice, setItemActionNotice] = useState<any>(('' as string | { message: string, url: string }));
+  const [itemActionNotice, setItemActionNotice] = useState<any>(('' as string | {message: string, url: string}));
 
   // Settings States
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => Boolean(getSettingsTabFromPath()));
@@ -736,7 +736,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const reference = findWorkspaceItem(source?.allItems, itemId);
     const targetId = getBoardReferenceId(reference);
     if (!source || !reference || !targetId || !isSupportedUnsortedToolbarDrop(rawType)
-      || source.stableBoardId === targetId) {
+        || source.stableBoardId === targetId) {
       clearBoardDropHover();
       const isCurrentNestedCard = containerId && source?.allItems?.some((item: any) => item?.id === containerId
         && item.type === 'column' && item.data?.cards?.some((card: any) => card?.id === itemId));
@@ -748,20 +748,18 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       return;
     }
     if (boardDropHoverRef.current.itemId !== itemId || boardDropHoverRef.current.containerId !== containerId
-      || boardDropHoverRef.current.token !== token) {
+        || boardDropHoverRef.current.token !== token) {
       setDropTargetBoardItemId(null);
     }
     const request = boardDropHoverRef.current.request + 1;
     boardDropHoverRef.current = { request, itemId, containerId, targetId, token };
     const acceptedPromise = boardReferenceToolbarDrop.canDrop({ itemId, boardId: targetId, rawType, containerId });
-    toolbarDwellScheduleRef.current?.({
-      itemId, boardId: targetId, rawType, containerId, token,
-      hasNavigated: toolbarDragStateRef.current?.hasNavigated === true
-    }, acceptedPromise);
+    toolbarDwellScheduleRef.current?.({ itemId, boardId: targetId, rawType, containerId, token,
+      hasNavigated: toolbarDragStateRef.current?.hasNavigated === true }, acceptedPromise);
     void acceptedPromise.then(allowed => {
       const current = boardDropHoverRef.current;
       if (current.request !== request || current.itemId !== itemId || current.containerId !== containerId
-        || current.targetId !== targetId || current.token !== token) return;
+          || current.targetId !== targetId || current.token !== token) return;
       setDropTargetBoardItemId(allowed ? itemId : null);
       const isCurrentNestedCard = containerId && stateRef.current?.allItems?.some((item: any) => item?.id === containerId
         && item.type === 'column' && item.data?.cards?.some((card: any) => card?.id === itemId));
@@ -921,14 +919,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const presentationPointerItems = useMemo(() => presentationHiddenItemIds.size
     ? items.filter(item => !presentationHiddenItemIds.has(item.id))
     : items,
-    [items, presentationHiddenItemIds]);
+  [items, presentationHiddenItemIds]);
   const presentationFocusItem = useMemo(() => {
     const target: any = presentationFocusTarget;
     if (!presentationActive || !presentationSettings.focusSelected || !canResolvePresentationFocus
-      || !boardLoaded || loadedBoardKey !== coordinatorBoardKey
-      || target?.actorIdentity !== itemPresentationActorIdentity
-      || target?.boardKey !== coordinatorBoardKey || target?.stableBoardId !== stableBoardId
-      || presentationHiddenItemIds.has(target.itemId)) return null;
+        || !boardLoaded || loadedBoardKey !== coordinatorBoardKey
+        || target?.actorIdentity !== itemPresentationActorIdentity
+        || target?.boardKey !== coordinatorBoardKey || target?.stableBoardId !== stableBoardId
+        || presentationHiddenItemIds.has(target.itemId)) return null;
     if (target.containerId) {
       const column: any = allItems.find((item: any) => item.id === target.containerId && item.type === 'column');
       const child = Array.isArray(column?.data?.cards)
@@ -942,9 +940,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   useEffect(() => {
     if (!presentationFocusTarget) return;
     if (!presentationActive || !presentationSettings.focusSelected || !canResolvePresentationFocus
-      || presentationFocusTarget.actorIdentity !== itemPresentationActorIdentity
-      || presentationFocusTarget.boardKey !== coordinatorBoardKey
-      || presentationFocusTarget.stableBoardId !== stableBoardId || !presentationFocusItem) {
+        || presentationFocusTarget.actorIdentity !== itemPresentationActorIdentity
+        || presentationFocusTarget.boardKey !== coordinatorBoardKey
+        || presentationFocusTarget.stableBoardId !== stableBoardId || !presentationFocusItem) {
       // The focus target is transient UI state. Clear it when its source item,
       // board, or access scope no longer resolves.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -964,7 +962,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       if (!workspaceMountedRef.current || intent !== presentationFocusIntentRef.current) return;
       const current: any = stateRef.current;
       if (!current?.presentationActive || current.boardKey !== expectedBoardKey
-        || current.actorIdentity !== expectedActor || !current.canSelectItems) return;
+          || current.actorIdentity !== expectedActor || !current.canSelectItems) return;
       const currentItem = containerId
         ? current.allItems?.find((entry: any) => entry.id === containerId)?.data?.cards?.find((entry: any) => entry?.id === item.id)
         : current.allItems?.find((entry: any) => entry.id === item.id);
@@ -1003,7 +1001,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     }
     const current: any = stateRef.current;
     if (!workspaceMountedRef.current || intent !== presentationFocusIntentRef.current
-      || `${current?.actorIdentity || ''}\u0000${current?.boardKey || ''}` !== expectedScope) return false;
+        || `${current?.actorIdentity || ''}\u0000${current?.boardKey || ''}` !== expectedScope) return false;
     return true;
   }, [finishActiveEditor, presentationFocusTarget]);
   const onClearPresentationFocus = useCallback(async () => {
@@ -1014,7 +1012,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const current: any = stateRef.current;
     const expectedScope = `${target.actorIdentity}\u0000${target.boardKey}`;
     if (!workspaceMountedRef.current || intent !== presentationFocusIntentRef.current
-      || `${current?.actorIdentity || ''}\u0000${current?.boardKey || ''}` !== expectedScope) return false;
+        || `${current?.actorIdentity || ''}\u0000${current?.boardKey || ''}` !== expectedScope) return false;
     setPresentationFocusTarget(null);
     setPresentationMessage('');
     return true;
@@ -1175,8 +1173,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   // Live mirror for identity-stable callbacks (global hotkeys, openBoard)
   useLayoutEffect(() => {
     const confirmedItems = coordinatorBoard?.payload?.items || [];
-    stateRef.current = {
-      items, allItems, childCounts, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity, attachedThreadSelection, drawingMode, gridSize, breadcrumbs, breadcrumbDetached, homeBoardId, editingItemId, boardRef, transform, snapToGrid, boardLoaded, loadedBoardKey,
+    stateRef.current = { items, allItems, childCounts, selectedItemIds, nestedSelection, itemPresentationActions, boardIdentity, attachedThreadSelection, drawingMode, gridSize, breadcrumbs, breadcrumbDetached, homeBoardId, editingItemId, boardRef, transform, snapToGrid, boardLoaded, loadedBoardKey,
       actorIdentity: homeBoardId || authState?.email || authState?.username, actorId: authState?.userId, ownerUserId: coordinatorBoard?.payload?.ownerUserId,
       attachments: coordinatorBoard?.payload?.attachments || {},
       boardKey: coordinatorBoardKey, stableBoardId, revision: coordinatorBoard?.revision,
@@ -1189,8 +1186,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       canWriteComments: !isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey && ['owner', 'editor'].includes(accessRole),
       canWriteBoardItems: !isReadOnly && boardLoaded && loadedBoardKey === coordinatorBoardKey && ['owner', 'editor'].includes(accessRole),
       canSelectItems, presentationSettings,
-      confirmedItems: selectSectionItems(confirmedItems, SECTION_CANVAS), confirmedAllItems: confirmedItems
-    };
+      confirmedItems: selectSectionItems(confirmedItems, SECTION_CANVAS), confirmedAllItems: confirmedItems };
     const keyboardAllItems = presentationHiddenItemIds.size === 0 ? allItems : allItems.flatMap((item: any) => {
       if (presentationHiddenItemIds.has(item.id)) return [];
       if (item.type !== 'column' || !Array.isArray(item.data?.cards)) return [item];
@@ -1204,11 +1200,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const expectedActor = authState?.homeBoardId || authState?.email || '';
     const live: any = stateRef.current;
     if (!expectedActor || editorDraftRecovery?.actor !== expectedActor
-      || live?.actorIdentity !== expectedActor || !Array.isArray(affectedBoards)
-      || typeof editorDraftRecovery?.hasUnresolvedCommentReplyDraft !== 'function'
-      || typeof editorDraftRecovery?.canReadCommentReplyDraftStorage !== 'function'
-      || !editorDraftRecovery.canReadCommentReplyDraftStorage()
-      || editorDraftRecovery.storageError) {
+        || live?.actorIdentity !== expectedActor || !Array.isArray(affectedBoards)
+        || typeof editorDraftRecovery?.hasUnresolvedCommentReplyDraft !== 'function'
+        || typeof editorDraftRecovery?.canReadCommentReplyDraftStorage !== 'function'
+        || !editorDraftRecovery.canReadCommentReplyDraftStorage()
+        || editorDraftRecovery.storageError) {
       return block('Comment reply drafts could not be checked safely. Restore browser storage before using Undo or Redo.');
     }
     if (hasActiveCommentEditor(live)) return block('Finish or save the active comment reply before using Undo or Redo.');
@@ -1252,12 +1248,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (!attachedThreadSelection) return;
     const current: any = stateRef.current;
     if (!current?.boardLoaded || current.loadedBoardKey !== current.boardKey
-      || attachedThreadSelection.boardKey !== current.boardKey
-      || attachedThreadSelection.actorIdentity !== current.actorIdentity
-      || attachedThreadSelection.scopeKey !== boardIdentity
-      || presentationHiddenItemIds.has(attachedThreadSelection.hostItemId)
-      || presentationHiddenItemIds.has(attachedThreadSelection.rootItemId)
-      || !findAttachedThread(current.allItems, attachedThreadSelection)) {
+        || attachedThreadSelection.boardKey !== current.boardKey
+        || attachedThreadSelection.actorIdentity !== current.actorIdentity
+        || attachedThreadSelection.scopeKey !== boardIdentity
+        || presentationHiddenItemIds.has(attachedThreadSelection.hostItemId)
+        || presentationHiddenItemIds.has(attachedThreadSelection.rootItemId)
+        || !findAttachedThread(current.allItems, attachedThreadSelection)) {
       setAttachedThreadSelection(null);
     }
   }, [allItems, attachedThreadSelection, boardIdentity, boardLoaded, coordinatorBoardKey, loadedBoardKey, presentationHiddenItemIds, stateRef]);
@@ -1335,17 +1331,15 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     clearAttachedThreadSelection,
     attachedThreadSelection
   });
-  const commentActions = useAttachedCommentTransfer({
-    stateRef, setAllItems, setIsDraggingOverUnsorted, setUnsortedItemDropPreview,
-    commentActions: baseCommentActions, operationCoordinator, onNotice: setItemActionNotice
-  });
+  const commentActions = useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggingOverUnsorted, setUnsortedItemDropPreview,
+    commentActions: baseCommentActions, operationCoordinator, onNotice: setItemActionNotice });
   const commentToolbarDrop = useCommentToolbarDrop({ stateRef, setAllItems, commentActions });
   const deleteSelectedAttachedThread = useCallback(async () => {
     const current: any = stateRef.current;
     const target = current?.attachedThreadSelection;
     if (!current || !target || target.boardKey !== current.boardKey || target.actorIdentity !== current.actorIdentity
-      || target.scopeKey !== boardIdentity || current.isReadOnly || !current.canWriteComments
-      || !commentActions.isCurrent?.()) return false;
+        || target.scopeKey !== boardIdentity || current.isReadOnly || !current.canWriteComments
+        || !commentActions.isCurrent?.()) return false;
     const thread = findAttachedThread(current.allItems, target);
     if (!thread) return false;
     const messages = Array.isArray(thread.data?.messages) ? thread.data.messages : [];
@@ -1417,8 +1411,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   useLayoutEffect(() => {
     itemPresentationActions.setActiveItemPresentation(null);
   }, [itemPresentationActorIdentity, boardIdentity, itemPresentationActions]);
-
-  const selectedColorTargets: Array<{ type: 'top-level', itemId: string } | { type: 'nested', columnId: string, itemId: string }> = useMemo(
+  
+  const selectedColorTargets: Array<{type: 'top-level', itemId: string} | {type: 'nested', columnId: string, itemId: string}> = useMemo(
     () => getSelectedColorTargets(allItems, selectedItemIds, nestedSelection),
     [allItems, nestedSelection, selectedItemIds]
   );
@@ -1491,23 +1485,23 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const target = selectedLinkColorTarget;
     const initial: any = stateRef.current;
     if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
-      || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
-      || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey) return;
+        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey) return;
     const initialData = getLinkTargetData(initial.allItems, target);
     if (!initialData || areItemColorsEqual(initialData.color, value)) return;
     if (await finishActiveEditor(boardIdentity) === false) return;
     const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-      || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-      || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
     const currentData = getLinkTargetData(live.allItems, target);
     if (!currentData || !areItemColorsEqual(currentData.color, initialData.color)) return;
     const modifiedAt = Date.now();
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-        || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
       return previous.map((item: any) => {
         if (target.type === 'top-level' && item.type === 'link' && item.id === target.itemId) {
           if (!areItemColorsEqual(item.data?.color, initialData.color)) return item;
@@ -1665,17 +1659,17 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   })();
   const selectedItemPresentation = selectedItemPresentationKey
     ? itemPresentationActions.getItemPresentation(selectedItemPresentationKey)
-    || (selectedColorTarget ? {
-      key: selectedItemPresentationKey,
-      type: 'color',
-      itemId: selectedColorTarget.itemId,
-      ...(selectedColorTarget.type === 'nested' ? { containerId: selectedColorTarget.columnId } : {})
-    } : selectedLinkColorTarget ? {
-      key: selectedItemPresentationKey,
-      type: 'link',
-      itemId: selectedLinkColorTarget.itemId,
-      ...(selectedLinkColorTarget.type === 'nested' ? { containerId: selectedLinkColorTarget.columnId } : {})
-    } : null)
+      || (selectedColorTarget ? {
+        key: selectedItemPresentationKey,
+        type: 'color',
+        itemId: selectedColorTarget.itemId,
+        ...(selectedColorTarget.type === 'nested' ? { containerId: selectedColorTarget.columnId } : {})
+      } : selectedLinkColorTarget ? {
+        key: selectedItemPresentationKey,
+        type: 'link',
+        itemId: selectedLinkColorTarget.itemId,
+        ...(selectedLinkColorTarget.type === 'nested' ? { containerId: selectedLinkColorTarget.columnId } : {})
+      } : null)
     : null;
   const selectedItemPresentationData = selectedItemPresentation
     ? selectedItemPresentation.containerId
@@ -1800,21 +1794,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const targetIsEligible = (items: any, data: any) => Boolean(data?.url)
       && isLinkDetailsVisible(data, getLinkTargetWidthGU(items, target, data, interfaceScale));
     if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
-      || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
-      || initial.editingItemId === target.itemId
-      || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
-      || !targetIsEligible(initial.allItems, initialData)) return;
+        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
+        || initial.editingItemId === target.itemId
+        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
+        || !targetIsEligible(initial.allItems, initialData)) return;
     const finished = await finishActiveEditor(boardIdentity);
     if (finished === false) return;
     const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-      || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-      || live.editingItemId === target.itemId
-      || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
-      || linkCaptionEdit.getCurrentContext().scopeKey !== expectedScopeKey
-      || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey
-      || !targetIsEligible(live.allItems, getLinkTargetData(live.allItems, target))
-      || linkCaptionEdit.isTitleEditing(expectedScopeKey, expectedSelectionKey)) return;
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || live.editingItemId === target.itemId
+        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
+        || linkCaptionEdit.getCurrentContext().scopeKey !== expectedScopeKey
+        || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey
+        || !targetIsEligible(live.allItems, getLinkTargetData(live.allItems, target))
+        || linkCaptionEdit.isTitleEditing(expectedScopeKey, expectedSelectionKey)) return;
     const presentationKey = target.type === 'nested'
       ? nestedItemPresentationKey(boardIdentity, target.columnId, target.itemId)
       : itemPresentationKey(boardIdentity, target.itemId);
@@ -1823,8 +1817,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   useEffect(() => {
     const openSearch = (event: any) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey
-        || !canNavigateCanvasBase || isSearchOpen || dragState.current
-        || !(event.metaKey || event.ctrlKey)) return;
+          || !canNavigateCanvasBase || isSearchOpen || dragState.current
+          || !(event.metaKey || event.ctrlKey)) return;
       const key = event.key.toLowerCase();
       if (key !== 'f') return;
       const isBoardTextEditor = (target: any) => {
@@ -1834,7 +1828,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       };
       const editingBoardText = isBoardTextEditor(event.target) || isBoardTextEditor(document.activeElement);
       if (key === 'f' && !editingBoardText && (isCanvasNavigationEditorOrOverlayTarget(document.activeElement)
-        || isCanvasNavigationEditorOrOverlayTarget(event.target))) return;
+          || isCanvasNavigationEditorOrOverlayTarget(event.target))) return;
       event.preventDefault();
       setSearchLaunch(null);
       if (key === 'f' && editingBoardText && document.activeElement instanceof HTMLElement) {
@@ -1849,8 +1843,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   useEffect(() => {
     const handleCanvasKeys = (event: any) => {
       if (event.defaultPrevented || event.altKey || !canNavigateCanvas || dragState.current
-        || isCanvasNavigationEditorOrOverlayTarget(document.activeElement)
-        || isCanvasNavigationEditorOrOverlayTarget(event.target)) return;
+          || isCanvasNavigationEditorOrOverlayTarget(document.activeElement)
+          || isCanvasNavigationEditorOrOverlayTarget(event.target)) return;
 
       const key = event.key.toLowerCase();
       if ((event.ctrlKey || event.metaKey) && ['+', '=', '-', '_'].includes(key)) {
@@ -1964,7 +1958,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           : item));
       }
       if (beforeId !== undefined && beforeId !== null
-        && !prev.some((item: any) => item.id === beforeId && itemSection(item) === SECTION_UNSORTED && !movedIds.has(item.id))) return prev;
+          && !prev.some((item: any) => item.id === beforeId && itemSection(item) === SECTION_UNSORTED && !movedIds.has(item.id))) return prev;
       const orderedMoved = liveMoved.map((item: any) => itemSection(item) === SECTION_UNSORTED
         ? item
         : { ...item, section: SECTION_UNSORTED });
@@ -1992,7 +1986,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         ];
         const currentUnsortedIds = prev.filter((item: any) => itemSection(item) === SECTION_UNSORTED).map((item: any) => item.id);
         if (nextUnsortedIds.length === currentUnsortedIds.length
-          && nextUnsortedIds.every((id, index) => id === currentUnsortedIds[index])) return prev;
+            && nextUnsortedIds.every((id, index) => id === currentUnsortedIds[index])) return prev;
       }
       const insertAt = beforeIndex >= 0
         ? beforeIndex
@@ -2034,8 +2028,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.isReadOnly || !current.boardLoaded || current.boardKey !== expectedKey
-        || current.loadedBoardKey !== expectedKey || current.actorIdentity !== expectedActor || current.nestedSelection
-        || current.selectedItemIds.length !== ids.length || ids.some((id: any) => !current.selectedItemIds.includes(id))) return previous;
+          || current.loadedBoardKey !== expectedKey || current.actorIdentity !== expectedActor || current.nestedSelection
+          || current.selectedItemIds.length !== ids.length || ids.some((id: any) => !current.selectedItemIds.includes(id))) return previous;
       return previous.map((item: any) => ids.includes(item.id) && item.type === 'arrow'
         ? { ...item, data: { ...item.data, ...patch, modifiedAt: Date.now() } } : item);
     });
@@ -2053,14 +2047,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (selectedColorTargets.length === 0 || !['HEX', 'RGB', 'HSL', 'Off'].includes(preferredColorDisplay) || isReadOnly) return;
     const current: any = stateRef.current;
     if (!current || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
-      || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return;
+        || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return;
     setPreferredColorDisplay(preferredColorDisplay);
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-        || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return previous;
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return previous;
       const updateData = (data: any) => {
         const color = preferredColorDisplay === 'Off'
           ? data?.color
@@ -2093,11 +2087,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, [coordinatorBoardKey, isReadOnly, itemPresentationActorIdentity, selectedColorTargets, setAllItems, setPreferredColorDisplay, stateRef]);
   const handleSelectedColorPickerCommit = useCallback((hex: any, expectedScopeKey: any, expectedSelectionKey: any) => {
     if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex) || isReadOnly
-      || expectedSelectionKey !== selectedColorSelectionKey || expectedScopeKey !== colorPickerScopeKey) return;
+        || expectedSelectionKey !== selectedColorSelectionKey || expectedScopeKey !== colorPickerScopeKey) return;
     const live: any = stateRef.current;
     if (!live || live.boardKey !== coordinatorBoardKey || live.loadedBoardKey !== coordinatorBoardKey
-      || live.actorIdentity !== itemPresentationActorIdentity || live.isReadOnly || !live.boardLoaded
-      || colorTargetsKey(getSelectedColorTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
+        || live.actorIdentity !== itemPresentationActorIdentity || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedColorTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
     const expectedBoardKey = coordinatorBoardKey;
     const expectedActor = itemPresentationActorIdentity;
     const parsed = parseColorSwatchValue(hex, 'HEX');
@@ -2105,16 +2099,16 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-        || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-        || colorTargetsKey(getSelectedColorTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey
-        || makeColorPickerScopeKey(current.actorIdentity, current.boardKey,
-          current.boardLoaded && current.loadedBoardKey === current.boardKey, current.isReadOnly, expectedSelectionKey) !== expectedScopeKey) return previous;
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedColorTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey
+          || makeColorPickerScopeKey(current.actorIdentity, current.boardKey,
+            current.boardLoaded && current.loadedBoardKey === current.boardKey, current.isReadOnly, expectedSelectionKey) !== expectedScopeKey) return previous;
       const updateData = (data: any) => {
         const color = normalizeColorSwatchColor(parsed, data?.color?.space || 'HEX');
         if (!color) return data;
         const next = { ...data, color, ...(!data.captionModified ? { caption: createColorSwatchCaption(color) } : {}) };
         if (JSON.stringify(next.color) === JSON.stringify(data.color)
-          && JSON.stringify(next.caption) === JSON.stringify(data.caption)) return data;
+            && JSON.stringify(next.caption) === JSON.stringify(data.caption)) return data;
         next.modifiedAt = Date.now();
         return next;
       };
@@ -2144,7 +2138,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const expectedActor = itemPresentationActorIdentity;
     const initial: any = stateRef.current;
     if (isReadOnly || !initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
-      || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded) return;
+        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded) return;
     const targets = getSelectedColorTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection);
     if (targets.length === 0) return;
     const expectedSelectionKey = colorTargetsKey(targets);
@@ -2156,8 +2150,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
     const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-      || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-      || colorTargetsKey(getSelectedColorTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedColorTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey) return;
     const currentFirstData = getColorTargetData(live.allItems, targets[0]);
     if (!currentFirstData || (currentFirstData.showCaption !== false) === showCaption) return;
 
@@ -2167,8 +2161,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-        || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-        || colorTargetsKey(getSelectedColorTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedColorTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
       const previousFirstData = getColorTargetData(previous, targets[0]);
       if (!previousFirstData || (previousFirstData.showCaption !== false) === showCaption) return previous;
       return previous.map((item: any) => {
@@ -2191,8 +2185,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (showCaption && targets.length === 1 && !getColorSwatchCaptionText(currentFirstData)) {
       const latest: any = stateRef.current;
       if (latest && latest.boardKey === expectedBoardKey && latest.loadedBoardKey === expectedBoardKey
-        && latest.actorIdentity === expectedActor && !latest.isReadOnly && latest.boardLoaded
-        && colorTargetsKey(getSelectedColorTargets(latest.allItems, latest.selectedItemIds, latest.nestedSelection)) === expectedSelectionKey) {
+          && latest.actorIdentity === expectedActor && !latest.isReadOnly && latest.boardLoaded
+          && colorTargetsKey(getSelectedColorTargets(latest.allItems, latest.selectedItemIds, latest.nestedSelection)) === expectedSelectionKey) {
         setEditingItemId(targets[0].itemId);
       }
     } else if (!showCaption) {
@@ -2208,8 +2202,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const expectedSelectionKey = selectedLinkCaptionSelectionKey;
     const initialState: any = stateRef.current;
     if (!initialState || initialState.boardKey !== expectedBoardKey || initialState.loadedBoardKey !== expectedBoardKey
-      || initialState.actorIdentity !== expectedActor || initialState.isReadOnly || !initialState.boardLoaded
-      || colorTargetsKey(getSelectedLinkTargets(initialState.allItems, initialState.selectedItemIds, initialState.nestedSelection)) !== expectedSelectionKey) return;
+        || initialState.actorIdentity !== expectedActor || initialState.isReadOnly || !initialState.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(initialState.allItems, initialState.selectedItemIds, initialState.nestedSelection)) !== expectedSelectionKey) return;
     const targets = selectedLinkCaptionTargets;
     const firstData = getLinkTargetData(initialState.allItems, targets[0]);
     if (!firstData) return;
@@ -2218,10 +2212,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (finished === false) return;
     const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-      || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-      || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
-      || linkCaptionEdit.getCurrentContext().scopeKey !== expectedScopeKey
-      || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey) return;
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
+        || linkCaptionEdit.getCurrentContext().scopeKey !== expectedScopeKey
+        || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey) return;
     const currentFirstData = getLinkTargetData(live.allItems, targets[0]);
     if (!currentFirstData || isLinkCaptionVisible(currentFirstData) === showCaption) return;
     const topLevelTargets = new Set<any>(targets.filter((target: any) => target.type === 'top-level').map((target: any) => target.itemId));
@@ -2230,8 +2224,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-        || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
       return previous.map((item: any) => {
         if (item.type === 'link' && topLevelTargets.has(item.id)) {
           if (isLinkCaptionVisible(item.data) === showCaption) return item;
@@ -2265,9 +2259,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const expectedSelectionKey = selectedLinkCaptionSelectionKey;
     const initial: any = stateRef.current;
     if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
-      || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
-      || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
-      || !selectedLinkCaptionTargets.every((target: any) => canToggleRichLinkInfo(initial.allItems, target, interfaceScale))) return;
+        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
+        || !selectedLinkCaptionTargets.every((target: any) => canToggleRichLinkInfo(initial.allItems, target, interfaceScale))) return;
     const targets = selectedLinkCaptionTargets;
     const firstData = getLinkTargetData(initial.allItems, targets[0]);
     const mediaOnlyDisplay = isLinkMediaOnlyPreferred(firstData) ? 'showAll' : 'mediaOnly-preference';
@@ -2275,11 +2269,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (finished === false) return;
     const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-      || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-      || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
-      || linkCaptionEdit.getCurrentContext().scopeKey !== linkCaptionScopeKey
-      || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey
-      || !targets.every((target: any) => canToggleRichLinkInfo(live.allItems, target, interfaceScale))) return;
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
+        || linkCaptionEdit.getCurrentContext().scopeKey !== linkCaptionScopeKey
+        || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey
+        || !targets.every((target: any) => canToggleRichLinkInfo(live.allItems, target, interfaceScale))) return;
     const liveFirst = getLinkTargetData(live.allItems, targets[0]);
     if (!liveFirst || isLinkMediaOnlyPreferred(liveFirst) !== isLinkMediaOnlyPreferred(firstData)) return;
     const topLevelTargets = new Set<any>(targets.filter((target: any) => target.type === 'top-level').map((target: any) => target.itemId));
@@ -2288,9 +2282,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-        || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey
-        || !targets.every((target: any) => canToggleRichLinkInfo(current.allItems, target, interfaceScale))) return previous;
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey
+          || !targets.every((target: any) => canToggleRichLinkInfo(current.allItems, target, interfaceScale))) return previous;
       return previous.map((item: any) => {
         if (item.type === 'link' && topLevelTargets.has(item.id)) {
           const data = item.data || {};
@@ -2319,29 +2313,29 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const targets = selectedLinkCaptionTargets;
     const initial: any = stateRef.current;
     if (!initial || initial.boardKey !== expectedBoardKey || initial.loadedBoardKey !== expectedBoardKey
-      || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
-      || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
-      || !canToggleLinkPreview(getLinkTargetData(initial.allItems, targets[0]))) return;
+        || initial.actorIdentity !== expectedActor || initial.isReadOnly || !initial.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(initial.allItems, initial.selectedItemIds, initial.nestedSelection)) !== expectedSelectionKey
+        || !canToggleLinkPreview(getLinkTargetData(initial.allItems, targets[0]))) return;
     const firstData = getLinkTargetData(initial.allItems, targets[0]);
     const showMedia = firstData.showMedia === false;
     const finished = await finishActiveEditor(boardIdentity);
     if (finished === false) return;
     const live: any = stateRef.current;
     if (!live || live.boardKey !== expectedBoardKey || live.loadedBoardKey !== expectedBoardKey
-      || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
-      || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
-      || linkCaptionEdit.getCurrentContext().scopeKey !== linkCaptionScopeKey
-      || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey) return;
+        || live.actorIdentity !== expectedActor || live.isReadOnly || !live.boardLoaded
+        || colorTargetsKey(getSelectedLinkTargets(live.allItems, live.selectedItemIds, live.nestedSelection)) !== expectedSelectionKey
+        || linkCaptionEdit.getCurrentContext().scopeKey !== linkCaptionScopeKey
+        || linkCaptionEdit.getCurrentContext().selectionKey !== expectedSelectionKey) return;
     const currentData = getLinkTargetData(live.allItems, targets[0]);
     if (!currentData || !canToggleLinkPreview(currentData)
-      || currentData.showMedia !== firstData.showMedia) return;
+        || currentData.showMedia !== firstData.showMedia) return;
     const target = targets[0];
     const modifiedAt = Date.now();
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-        || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
-        || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded
+          || colorTargetsKey(getSelectedLinkTargets(current.allItems, current.selectedItemIds, current.nestedSelection)) !== expectedSelectionKey) return previous;
       return previous.map((item: any) => {
         if (target.type === 'top-level' && item.type === 'link' && item.id === target.itemId) {
           if (!canToggleLinkPreview(item.data) || item.data.showMedia !== firstData.showMedia) return item;
@@ -2351,7 +2345,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         let changed = false;
         const cards = (Array.isArray(item.data?.cards) ? item.data.cards : []).map((card: any) => {
           if (card?.id !== target.itemId || card.type !== 'link'
-            || !canToggleLinkPreview(card.data) || card.data.showMedia !== firstData.showMedia) return card;
+              || !canToggleLinkPreview(card.data) || card.data.showMedia !== firstData.showMedia) return card;
           changed = true;
           return { ...card, data: { ...card.data, showMedia, mediaOnlyDisplay: 'showAll', modifiedAt } };
         });
@@ -2367,7 +2361,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setAllItems((prev: any) => {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== expectedBoardKey || current.loadedBoardKey !== expectedBoardKey
-        || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return prev;
+          || current.actorIdentity !== expectedActor || current.isReadOnly || !current.boardLoaded) return prev;
       const itemInState = findWorkspaceItem(prev, id);
       const coordinatorItems = operationCoordinator.getBoard(expectedBoardKey)?.items;
       const itemInCoordinator = findWorkspaceItem(coordinatorItems, id);
@@ -2421,7 +2415,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (placement?.targetId) {
       const current: any = stateRef.current;
       if (!current || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
-        || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return false;
+          || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return false;
       if (placement.offset === 0) return setAllItems((previous: any) => {
         let changed = false;
         const replace = (card: any) => {
@@ -2474,7 +2468,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const uploadToFileCard = useCallback((targetId: any, expectedAttachmentId: any, files: any) => {
     const current: any = stateRef.current;
     if (!current || current.boardKey !== coordinatorBoardKey || current.loadedBoardKey !== coordinatorBoardKey
-      || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return;
+        || current.actorIdentity !== itemPresentationActorIdentity || current.isReadOnly || !current.boardLoaded) return;
     const container = current.allItems.find((item: any) => item.id === targetId || (item.type === 'column'
       && (item.data?.cards || []).some((card: any) => card.id === targetId && card.type === 'file')));
     const target = container?.id === targetId ? container : container?.data?.cards?.find((card: any) => card.id === targetId);
@@ -2570,7 +2564,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const sourceUrl = item?.data?.url;
     const current: any = stateRef.current;
     if (item?.type !== 'link' || !item.id || !current?.boardLoaded
-      || current.loadedBoardKey !== current.boardKey || current.actorIdentity !== itemPresentationActorIdentity) return;
+        || current.loadedBoardKey !== current.boardKey || current.actorIdentity !== itemPresentationActorIdentity) return;
     const liveItem = findWorkspaceItem(current.allItems, item.id);
     if (!liveItem || liveItem.data?.url !== sourceUrl || !isCopyableLinkAddress(sourceUrl)) {
       closeContextMenu();
@@ -2676,8 +2670,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           const sourceMarker = previous.marker;
           const destinationMarker = requested.marker;
           if (sourceMarker && destinationMarker
-            && sourceMarker.sessionId === destinationMarker.sessionId
-            && sourceMarker.index !== destinationMarker.index) {
+              && sourceMarker.sessionId === destinationMarker.sessionId
+              && sourceMarker.index !== destinationMarker.index) {
             pendingHistoryRollbackRef.current = [...(pendingHistoryRollbackRef.current || []), {
               url: previous.url,
               marker: sourceMarker,
@@ -2741,9 +2735,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const boardTitle = boardId === 'home'
       ? 'Home'
       : current.allItems.find((item: any) => item.id === boardId && item.type === 'board')?.data?.label
-      || current.allItems.find((item: any) => item.type === 'shortcut' && item.data.targetBoardId === boardId)?.data?.label
-      || current.breadcrumbs.find((crumb: any) => crumb.id === boardId)?.title
-      || 'Board';
+        || current.allItems.find((item: any) => item.type === 'shortcut' && item.data.targetBoardId === boardId)?.data?.label
+        || current.breadcrumbs.find((crumb: any) => crumb.id === boardId)?.title
+        || 'Board';
     const nextPath = sharedBoardMode ? getSharedBoardPath(boardId) : getBoardPathForId(boardId, boardTitle, current.homeBoardId);
     dismissFilePreviewForNavigation();
     lastBoardPathRef.current = nextPath;
@@ -2780,14 +2774,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const beforeNavigation: any = stateRef.current;
     const hover = boardDropHoverRef.current;
     if (!beforeNavigation || hover.token !== target.token || hover.itemId !== target.itemId
-      || hover.containerId !== target.containerId || hover.targetId !== target.boardId
-      || prepared.actorIdentity !== beforeNavigation.actorIdentity
-      || prepared.sourceBoardKey !== beforeNavigation.boardKey
-      || prepared.sourceStableBoardId !== beforeNavigation.stableBoardId) return false;
+        || hover.containerId !== target.containerId || hover.targetId !== target.boardId
+        || prepared.actorIdentity !== beforeNavigation.actorIdentity
+        || prepared.sourceBoardKey !== beforeNavigation.boardKey
+        || prepared.sourceStableBoardId !== beforeNavigation.stableBoardId) return false;
 
     const freshTarget = await boardReferenceToolbarDrop.prepareNavigation(target);
     if (!isDwellCurrent() || freshTarget.status !== 'eligible' || freshTarget.targetBoardKey !== prepared.targetBoardKey
-      || freshTarget.targetAccessRole !== prepared.targetAccessRole) return false;
+        || freshTarget.targetAccessRole !== prepared.targetAccessRole) return false;
     const current = await prepareBoardNavigation(target.boardId);
     if (!current || !isDwellCurrent()) return false;
     const latest: any = stateRef.current;
@@ -2798,16 +2792,16 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         && item.data?.cards?.some((card: any) => card?.id === target.itemId))
       : !latest?.allItems?.some((item: any) => item?.type === 'column' && item.data?.cards?.some((card: any) => card?.id === target.itemId));
     if (!latest || latest.actorIdentity !== prepared.actorIdentity || latest.actorId !== toolbarAuthUserId || latest.boardKey !== prepared.sourceBoardKey
-      || latest.stableBoardId !== prepared.sourceStableBoardId || !containerMatches
-      || !latest.boardLoaded || latest.loadedBoardKey !== latest.boardKey
-      || !['owner', 'editor'].includes(latest.accessRole) || latest.isReadOnly || latest.boardTrashed
-      || !reference || getBoardReferenceId(reference) !== target.boardId
-      || toolbarDragStateRef.current?.token !== target.token
-      || toolbarDragStateRef.current?.actorIdentity !== latest.actorIdentity
-      || toolbarDragStateRef.current?.authUserId !== toolbarAuthUserId
-      || latestHover.token !== target.token || latestHover.itemId !== target.itemId
-      || latestHover.containerId !== target.containerId || latestHover.targetId !== target.boardId
-      || !isDwellCurrent()) return false;
+        || latest.stableBoardId !== prepared.sourceStableBoardId || !containerMatches
+        || !latest.boardLoaded || latest.loadedBoardKey !== latest.boardKey
+        || !['owner', 'editor'].includes(latest.accessRole) || latest.isReadOnly || latest.boardTrashed
+        || !reference || getBoardReferenceId(reference) !== target.boardId
+        || toolbarDragStateRef.current?.token !== target.token
+        || toolbarDragStateRef.current?.actorIdentity !== latest.actorIdentity
+        || toolbarDragStateRef.current?.authUserId !== toolbarAuthUserId
+        || latestHover.token !== target.token || latestHover.itemId !== target.itemId
+        || latestHover.containerId !== target.containerId || latestHover.targetId !== target.boardId
+        || !isDwellCurrent()) return false;
 
     const targetIsShared = prepared.targetAccessRole !== 'owner';
     const title = reference.data?.label || latest.breadcrumbs.find((crumb: any) => crumb.id === target.boardId)?.title || 'Board';
@@ -2864,10 +2858,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     await operationCoordinator.flush();
     const current: any = stateRef.current;
     if (!workspaceMountedRef.current || !isEditorNavigationCurrent(ticket)
-      || current?.actorId !== actor || current?.boardKey !== sourceBoardKey
-      || current?.stableBoardId !== sourceStableId || !current?.boardLoaded || current?.loadedBoardKey !== sourceBoardKey
-      || operationCoordinator.getBoard(sourceBoardKey)?.requestId !== sourceRequestId
-      || operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
+        || current?.actorId !== actor || current?.boardKey !== sourceBoardKey
+        || current?.stableBoardId !== sourceStableId || !current?.boardLoaded || current?.loadedBoardKey !== sourceBoardKey
+        || operationCoordinator.getBoard(sourceBoardKey)?.requestId !== sourceRequestId
+        || operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
       setRefreshMessage(operationCoordinator.error || 'Finish saving board changes before opening Quick Notes.');
       return false;
     }
@@ -2932,11 +2926,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (typeof boardId !== 'string' || !boardId) return false;
     if (notification?.type === 'mention') {
       if (typeof notification.itemId !== 'string' || !notification.itemId
-        || !['item', 'task', 'comment'].includes(notification.contextType)
-        || (notification.contextType === 'task' && (typeof notification.contextId !== 'string' || !notification.contextId))
-        || (notification.contextType === 'comment'
-          && (typeof notification.contextId !== 'string' || !notification.contextId
-            || typeof notification.threadId !== 'string' || !notification.threadId))) return false;
+          || !['item', 'task', 'comment'].includes(notification.contextType)
+          || (notification.contextType === 'task' && (typeof notification.contextId !== 'string' || !notification.contextId))
+          || (notification.contextType === 'comment'
+            && (typeof notification.contextId !== 'string' || !notification.contextId
+              || typeof notification.threadId !== 'string' || !notification.threadId))) return false;
     }
     const current = await prepareBoardNavigation(boardId);
     if (!current) return false;
@@ -2954,8 +2948,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setIsNotificationsOpen(false);
     setCurrentBoardId(boardId);
     if ((notification?.type === 'task-reminder' || notification?.type === 'task-assignment')
-      && typeof notification.itemId === 'string' && notification.itemId
-      && typeof notification.taskId === 'string' && notification.taskId) {
+        && typeof notification.itemId === 'string' && notification.itemId
+        && typeof notification.taskId === 'string' && notification.taskId) {
       setPendingTaskNotification({ requestId: ++taskNotificationNavigationRef.current, boardId, itemId: notification.itemId, taskId: notification.taskId });
     }
     if (notification?.type === 'mention') {
@@ -2970,7 +2964,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   useEffect(() => {
     const target: any = pendingTaskNotification;
     if (!target || handledTaskNotificationRef.current === target.requestId
-      || !boardLoaded || loadedBoardKey !== coordinatorBoardKey || stableBoardId !== target.boardId) return;
+        || !boardLoaded || loadedBoardKey !== coordinatorBoardKey || stableBoardId !== target.boardId) return;
     // A missing todo or task is terminal only after this board's data has loaded.
     // Until then, keep the request pending so the next committed board snapshot can retry it.
     handledTaskNotificationRef.current = target.requestId;
@@ -3009,7 +3003,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   useEffect(() => {
     const target: any = pendingMentionNotification;
     if (!target || handledMentionNotificationRef.current === target.requestId
-      || !boardLoaded || loadedBoardKey !== coordinatorBoardKey || stableBoardId !== target.boardId) return;
+        || !boardLoaded || loadedBoardKey !== coordinatorBoardKey || stableBoardId !== target.boardId) return;
     handledMentionNotificationRef.current = target.requestId;
     const requestedColumn: any = typeof target.containerId === 'string'
       ? allItems.find((item: any) => item?.id === target.containerId && item.type === 'column')
@@ -3108,7 +3102,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, [drawingMode, isAccountMenuOpen, isKeyboardShortcutsOpen, isNotificationsOpen, isSearchOpen, isSettingsOpen,
     isTrashOpen, presentationActive, presentationFocusItem, sharedModalOpen]);
 
-
+  
   const navigateToSearchBoard: (target: { boardId: string, namespace: string, title?: string }, options?: { query?: string, labelId?: string | null, context?: string | null, match?: { itemId?: string, containerId?: string | null, section?: string } | null }) => void = useCallback((target, options: Record<string, any> = {}) => {
     const { query, match, labelId, context } = options;
     const params = new URLSearchParams();
@@ -3208,8 +3202,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       return false;
     };
     if (!source || !source.boardLoaded || !['owner', 'editor', 'viewer'].includes(source.accessRole)
-      || currentShortcut?.type !== 'shortcut' || !targetBoardId
-      || currentShortcut.data?.targetBoardId !== targetBoardId) return unavailable();
+        || currentShortcut?.type !== 'shortcut' || !targetBoardId
+        || currentShortcut.data?.targetBoardId !== targetBoardId) return unavailable();
 
     closeContextMenu();
     let ticket = null;
@@ -3228,7 +3222,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       }
       if (!isEditorNavigationCurrent(ticket) || !sourceIsCurrent(stateRef.current)) return false;
       if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending
-        || operationCoordinator.getBoard(source.boardKey)?.hasLocalChanges || !shortcutIsCurrent(stateRef.current)) {
+          || operationCoordinator.getBoard(source.boardKey)?.hasLocalChanges || !shortcutIsCurrent(stateRef.current)) {
         setItemActionNotice(operationCoordinator.error || 'Save board changes before finding the original board.');
         return false;
       }
@@ -3241,8 +3235,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         location = await api.get(boardReferenceOriginalLocationPath(targetBoardId), { cache: 'no-store' });
         if (!isEditorNavigationCurrent(ticket) || !sourceIsCurrent(stateRef.current)) return false;
         if (!location || location.targetBoardId !== targetBoardId || !location.parentBoardId
-          || !['owner', 'shared'].includes(location.namespace)
-          || !['canvas', 'unsorted'].includes(location.section)) return unavailable(ticket);
+            || !['owner', 'shared'].includes(location.namespace)
+            || !['canvas', 'unsorted'].includes(location.section)) return unavailable(ticket);
         parentPayload = await api.get(boardPathFor(location.namespace === 'shared', location.parentBoardId), { cache: 'no-store' });
         if (!isEditorNavigationCurrent(ticket) || !sourceIsCurrent(stateRef.current)) return false;
         if (!parentPayload || parentPayload.boardId !== location.parentBoardId) return unavailable(ticket);
@@ -3251,7 +3245,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         // drain its writes, and retry if the source board changed in the meantime.
         const refreshedTicket = await prepareEditorNavigationTicket();
         if (!refreshedTicket || !isEditorNavigationCurrent(refreshedTicket)
-          || !sourceIsCurrent(stateRef.current)) return false;
+            || !sourceIsCurrent(stateRef.current)) return false;
         ticket = refreshedTicket;
         try {
           await operationCoordinator.flush();
@@ -3264,7 +3258,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         if (!isEditorNavigationCurrent(ticket) || !sourceIsCurrent(stateRef.current)) return false;
         const savedBoard = operationCoordinator.getBoard(source.boardKey);
         if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending
-          || savedBoard?.hasLocalChanges || !shortcutIsCurrent(stateRef.current)) {
+            || savedBoard?.hasLocalChanges || !shortcutIsCurrent(stateRef.current)) {
           setItemActionNotice(operationCoordinator.error || 'Save board changes before finding the original board.');
           return false;
         }
@@ -3483,13 +3477,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         applied = true;
         if (drawingMode.columnId) {
           return previous.map((item: any) => item.id === drawingMode.columnId
-            ? {
-              ...item, data: {
-                ...item.data, cards: (item.data.cards || []).map((card: any) => card.id === drawingMode.itemId
-                  ? { ...card, type: 'draw', data: createAnnotationData(drawingStrokes, crop, target.data) }
-                  : card)
-              }
-            }
+            ? { ...item, data: { ...item.data, cards: (item.data.cards || []).map((card: any) => card.id === drawingMode.itemId
+                ? { ...card, type: 'draw', data: createAnnotationData(drawingStrokes, crop, target.data) }
+                : card) } }
             : item);
         }
         return previous.map((item: any) => item.id === drawingMode.itemId
@@ -3557,10 +3547,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     const handleDrawKeys = (e: any) => {
       if (isKeyboardShortcutsOpen || e.defaultPrevented || (e.repeat && !(drawingMode.tool === 'select' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key))) || e.isComposing || e.keyCode === 229) return;
       if (isSettingsOpen || sharedModalOpen || isSearchOpen || isTrashOpen || isNotificationsOpen || isFilePreviewPath()
-        || filePreviewOverlayOpen || boardTemplates.open || isAccountMenuOpen || isMoreToolbarOpen
-        || contextMenu.visible || presentationActive || presentationFocusItem) return;
+          || filePreviewOverlayOpen || boardTemplates.open || isAccountMenuOpen || isMoreToolbarOpen
+          || contextMenu.visible || presentationActive || presentationFocusItem) return;
       if (isCanvasNavigationEditorOrOverlayTarget(e.target)
-        || isCanvasNavigationEditorOrOverlayTarget(document.activeElement)) return;
+          || isCanvasNavigationEditorOrOverlayTarget(document.activeElement)) return;
 
       const modifier = (e.ctrlKey || e.metaKey) && !e.altKey;
       const undoShortcut = modifier && !e.shiftKey && e.key.toLowerCase() === 'z';
@@ -3640,10 +3630,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     presentationActive, presentationFocusItem, setDrawingMode, changeDrawingBrush]);
 
   // --- POINTER INTERACTIONS (drag state machine lives in the hook) ---
-  const imageReplacementDrop = useImageReplacementDrop({
-    stateRef, setAllItems, attachments: boardAttachments,
-    setSelectedItemIds, setNestedSelection, onNotice: setItemActionNotice
-  });
+  const imageReplacementDrop = useImageReplacementDrop({ stateRef, setAllItems, attachments: boardAttachments,
+    setSelectedItemIds, setNestedSelection, onNotice: setItemActionNotice });
   const clearImageReplacementHover = imageReplacementDrop.clear;
   const clearStandaloneCommentHover = commentActions.clearStandaloneCommentHover;
   const handleItemDragEnd = useCallback(() => {
@@ -3744,12 +3732,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     handlePointerMove(event);
     if (!boardRef.current || !sendPresence) return;
     const rect = boardRef.current.getBoundingClientRect();
-    sendPresence({
-      cursor: {
-        x: (event.clientX - rect.left - transform.x) / transform.scale,
-        y: (event.clientY - rect.top - transform.y) / transform.scale
-      }
-    });
+    sendPresence({ cursor: {
+      x: (event.clientX - rect.left - transform.x) / transform.scale,
+      y: (event.clientY - rect.top - transform.y) / transform.scale
+    } });
   }, [handlePointerMove, boardRef, sendPresence, transform]);
   const handleLivePointerLeave = useCallback((event: any) => {
     handlePointerLeave(event);
@@ -3949,7 +3935,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const getBoardTemplateState = useCallback(async (targetBoardId: any) => {
     const source: any = stateRef.current;
     if (!source || source.namespace !== 'owner' || source.accessRole !== 'owner' || source.isReadOnly
-      || typeof targetBoardId !== 'string') return null;
+        || typeof targetBoardId !== 'string') return null;
     const { actorIdentity, boardKey } = source;
     const isCurrent = () => stateRef.current?.actorIdentity === actorIdentity
       && stateRef.current?.boardKey === boardKey
@@ -3961,7 +3947,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const setBoardTemplate = useCallback(async (targetBoardId: any, isTemplate: any, expectedCurrent: any) => {
     const source: any = stateRef.current;
     if (!source || source.namespace !== 'owner' || source.accessRole !== 'owner' || source.isReadOnly
-      || typeof targetBoardId !== 'string') return false;
+        || typeof targetBoardId !== 'string') return false;
     const { actorIdentity, boardKey } = source;
     closeContextMenu();
     const ticket = await prepareEditorNavigationTicket();
@@ -3982,7 +3968,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const createDocumentFromSidebar = useCallback(async () => {
     const source: any = stateRef.current;
     if (!source || source.isReadOnly || isReadOnly || !boardLoaded || !source.boardLoaded
-      || source.loadedBoardKey !== source.boardKey) return false;
+        || source.loadedBoardKey !== source.boardKey) return false;
     const { actorIdentity, boardKey } = source;
     const ticket = await prepareEditorNavigationTicket();
     const isCurrent = () => Boolean(ticket && isEditorNavigationCurrent(ticket)
@@ -4004,7 +3990,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.actorIdentity !== actorIdentity || current.boardKey !== boardKey
-        || current.loadedBoardKey !== boardKey || current.isReadOnly || !current.boardLoaded) return previous;
+          || current.loadedBoardKey !== boardKey || current.isReadOnly || !current.boardLoaded) return previous;
       return [item, ...previous];
     });
     setIsUnsortedOpen(true);
@@ -4031,7 +4017,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
 
     const source: any = stateRef.current;
     if (!source || source.isReadOnly || isReadOnly || !boardLoaded || !source.boardLoaded
-      || source.loadedBoardKey !== source.boardKey) return false;
+        || source.loadedBoardKey !== source.boardKey) return false;
     const dragSession: any = toolbarDragStateRef.current;
     const colorData = rawType === 'color' && isValidColorSwatchData(suppliedColorData)
       ? suppliedColorData
@@ -4054,16 +4040,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       y: 0,
       data: { ...tool.getInitialData(), ...spec.dataOverrides, ...(colorData || {}), createdAt: Date.now() }
     };
-    if (spec.type === 'board' && item.data.label?.trim()) Object.assign(item.data, selectBoardAutoColor({
-      title: item.data.label,
+    if (spec.type === 'board' && item.data.label?.trim()) Object.assign(item.data, selectBoardAutoColor({ title: item.data.label,
       locale: source.locale, createdAt: source.createdAt, palette: source.defaultColorPalette,
-      items: source.allItems || source.items
-    }));
+      items: source.allItems || source.items }));
 
     setAllItems((previous: any) => {
       const current: any = stateRef.current;
       if (!current || current.actorIdentity !== actorIdentity || current.boardKey !== boardKey
-        || current.loadedBoardKey !== boardKey || current.isReadOnly || !current.boardLoaded) return previous;
+          || current.loadedBoardKey !== boardKey || current.isReadOnly || !current.boardLoaded) return previous;
       const unsortedIndexes: any[] = [];
       previous.forEach((candidate: any, index: any) => {
         if (itemSection(candidate) === SECTION_UNSORTED) unsortedIndexes.push(index);
@@ -4107,7 +4091,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const placeCanvasToolbarItem = (dragType: any, worldX: any, worldY: any, createdAt: any, suppliedColorData: any = null) => {
     const current: any = stateRef.current;
     if (isReadOnly || !boardLoaded || !current?.boardLoaded
-      || current.loadedBoardKey !== current.boardKey || current.isReadOnly) return;
+        || current.loadedBoardKey !== current.boardKey || current.isReadOnly) return;
     const dropSpec = resolveDropSpec(dragType);
     const type = dropSpec.type;
     if (!toolRegistry[type]) return;
@@ -4119,11 +4103,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         ? dragSession.creationData
         : null;
     const initialData = { ...tool.getInitialData(), ...dropSpec.dataOverrides, ...(colorData || {}) };
-    if (type === 'board' && initialData.label?.trim()) Object.assign(initialData, selectBoardAutoColor({
-      title: initialData.label,
+    if (type === 'board' && initialData.label?.trim()) Object.assign(initialData, selectBoardAutoColor({ title: initialData.label,
       locale: current.locale, createdAt: current.createdAt, palette: current.defaultColorPalette,
-      items: current.allItems || current.items
-    }));
+      items: current.allItems || current.items }));
     const { w: itemWidth, h: itemHeight } = getItemSize({ type, data: initialData });
 
     if (type === 'arrow') {
@@ -4357,14 +4339,14 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       if (event.currentTarget.contains(nextTarget)) return;
       const nextTargetReference = getBoardReferenceDropTarget(stateRef.current?.allItems, nextTarget);
       if (nextTargetReference && boardDropHoverRef.current.itemId === nextTargetReference.itemId
-        && boardDropHoverRef.current.containerId === nextTargetReference.containerId) {
+          && boardDropHoverRef.current.containerId === nextTargetReference.containerId) {
         setDropTargetColumnId(null);
         return;
       }
     } else {
       const bounds = event.currentTarget.getBoundingClientRect();
       if (event.clientX >= bounds.left && event.clientX < bounds.right
-        && event.clientY >= bounds.top && event.clientY < bounds.bottom) return;
+          && event.clientY >= bounds.top && event.clientY < bounds.bottom) return;
     }
     setDropTargetColumnId(null);
     commentToolbarDrop.clear();
@@ -4505,817 +4487,817 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         setSharedModalOpen(true);
       } : null
     }}>
-      <TaskAssigneeRosterProvider boardId={stableBoardId} boardKey={coordinatorBoardKey} actorKey={itemPresentationActorIdentity}
-        boardLoaded={boardLoaded && loadedBoardKey === coordinatorBoardKey}>
-        <SyncedNoteLocationsProvider
-          actorKey={itemPresentationActorIdentity}
-          boardId={stableBoardId}
-          boardKey={coordinatorBoardKey}
-          boardLoaded={boardLoaded && loadedBoardKey === coordinatorBoardKey}
-          allItems={allItems}
+    <TaskAssigneeRosterProvider boardId={stableBoardId} boardKey={coordinatorBoardKey} actorKey={itemPresentationActorIdentity}
+      boardLoaded={boardLoaded && loadedBoardKey === coordinatorBoardKey}>
+    <SyncedNoteLocationsProvider
+      actorKey={itemPresentationActorIdentity}
+      boardId={stableBoardId}
+      boardKey={coordinatorBoardKey}
+      boardLoaded={boardLoaded && loadedBoardKey === coordinatorBoardKey}
+      allItems={allItems}
+      openBoard={openBoard}
+      sharedBoardMode={sharedBoardMode}
+      homeBoardId={homeBoardId}
+    >
+    <InterfaceScaleContext.Provider value={interfaceScale}>
+    <FileCardActionsContext.Provider value={fileCardActions}>
+    <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${isReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel, searchContext: searchNavigation.searchContext, canvasSearchFormulaValues, previewScopeKey: linkLabelScopeKey }}>
+    <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
+
+      <AttachmentUploadQueue uploads={uploads.filter((upload: any) => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
+      {filePreviewNavigation.isOpen && filePreviewNavigation.isDocument && <Suspense fallback={null}><DocumentEditor
+        item={filePreviewNavigation.document}
+        readOnly={isReadOnly}
+        onUpdateData={(dataPatch: any) => updateDocumentData(filePreviewNavigation.document?.id, dataPatch)}
+        onClose={() => {
+          if (!filePreviewNavigation.request?.returnPath) {
+            lastBoardPathRef.current = filePreviewNavigation.request?.location?.namespace === 'shared'
+              ? getSharedBoardPath(filePreviewNavigation.request.location.boardId)
+              : getBoardPathForId(currentBoardId, breadcrumbs[breadcrumbs.length - 1]?.title, homeBoardId);
+          }
+          filePreviewNavigation.closeFile();
+        }}
+        scopeKey={filePreviewNavigation.scopeKey}
+        status={filePreviewNavigation.request?.phase || 'error'}
+        error={filePreviewNavigation.error}
+        onRetry={filePreviewNavigation.retry}
+        returnFocusRef={filePreviewNavigation.returnFocusRef}
+      /></Suspense>}
+      {filePreviewNavigation.isOpen && !filePreviewNavigation.isDocument && <Suspense fallback={null}><FilePreviewModal
+        path={filePreviewNavigation.path}
+        attachment={filePreviewNavigation.attachment}
+        item={filePreviewNavigation.item}
+        canNavigateImage={filePreviewNavigation.canNavigateImage}
+        onNavigateImage={filePreviewNavigation.navigateImage}
+        scopeKey={filePreviewNavigation.scopeKey}
+        title={filePreviewNavigation.title}
+        status={filePreviewNavigation.request?.phase || 'error'}
+        error={filePreviewNavigation.error}
+        onClose={() => {
+          if (!filePreviewNavigation.request?.returnPath) {
+            lastBoardPathRef.current = filePreviewNavigation.request?.location?.namespace === 'shared'
+              ? getSharedBoardPath(filePreviewNavigation.request.location.boardId)
+              : getBoardPathForId(currentBoardId, breadcrumbs[breadcrumbs.length - 1]?.title, homeBoardId);
+          }
+          filePreviewNavigation.closeFile();
+        }}
+        onRetry={filePreviewNavigation.retry}
+        returnFocusRef={filePreviewNavigation.returnFocusRef}
+      /></Suspense>}
+      <ItemActionNotice notice={itemActionNotice} onDismiss={() => setItemActionNotice('')} />
+
+      {drawingMode && !isReadOnly && <DrawingWorkspaceShield boardRef={boardRef} />}
+      {drawingMode && !isReadOnly && (
+        <DrawingToolbar
+          drawingMode={drawingMode}
+          setDrawingMode={setDrawingMode}
+          hidden={drawingToolbarHidden && drawingMode.tool === 'pen'}
+          canUndo={canUndoDrawing}
+          canRedo={canRedoDrawing}
+          onUndo={() => { cancelDrawingPathRef.current?.(); undoDrawing(); }}
+          onRedo={() => { cancelDrawingPathRef.current?.(); redoDrawing(); }}
+          brushSettings={brushSettings}
+          suggestedColors={getDrawingPalette(coordinatorBoard?.payload?.createdAt,
+            coordinatorBoard?.payload?.defaultColorPalette)}
+          setBrushSettings={changeDrawingBrush}
+          getAdaptiveColor={getDrawingToolbarColor}
+          onDiscard={discardDrawing}
+          onSave={saveDrawing}
+        />
+      )}
+
+      {/* OFF-SCREEN GHOST RENDERER FOR DRAG PREVIEWS */}
+      <div className="mila-world-content absolute top-[-9999px] left-[-9999px] pointer-events-none" aria-hidden="true" inert={true}>
+        {tools.map((tool: any) => {
+          const mockItem = { id: `ghost-${tool.type}`, type: tool.type, x: 0, y: 0, data: tool.getInitialData() };
+          return <div id={`ghost-${tool.type}`} key={tool.type} className="opacity-70 scale-100">{tool.render(mockItem, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}</div>;
+        })}
+        {toolRegistry.note && (() => {
+          const headingData = { ...toolRegistry.note.getInitialData(), ...resolveDropSpec('heading').dataOverrides };
+          const headingItem = { id: 'ghost-heading', type: 'note', x: 0, y: 0, data: headingData };
+          return <div id="ghost-heading" key="ghost-heading" className="opacity-70 scale-100">{toolRegistry.note.render(headingItem, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}</div>;
+        })()}
+        <div id="ghost-arrow" className="opacity-70">
+          <svg width="160" height="32" viewBox="0 0 160 32">
+            <defs>
+              <marker id="ghost-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="var(--mila-c-400)" />
+              </marker>
+            </defs>
+            <path d="M 16 16 L 144 16" fill="none" stroke="var(--mila-c-400)" strokeWidth="2" markerEnd="url(#ghost-arrowhead)" />
+          </svg>
+        </div>
+      </div>
+
+      <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="TopBar">
+        <TopBar
+        breadcrumbs={breadcrumbs}
+        homeBoardId={homeBoardId}
+        saveStatus={boardSaveStatus}
+        onOpenBoard={openWorkspaceBoard}
+        isAccountMenuOpen={isAccountMenuOpen}
+        onToggleAccountMenu={toggleAccountMenu}
+        accountTriggerRef={accountTriggerRef}
+        showUndoRedo={(!serverReadOnly || (isColumnContainer && !boardTrashed && ['owner', 'editor'].includes(accessRole))) && userSettings.undoRedoArrows !== false}
+        canUndo={canUndo && !historyReadOnly && !drawingMode}
+        canRedo={canRedo && !historyReadOnly && !drawingMode}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onRefresh={handleRefresh}
+        refreshBusy={refreshBusy}
+        refreshMessage={presentationMessage || refreshMessage}
+        onOpenSearch={() => { setIsNotificationsOpen(false); setIsQuickNotesOpen(false); setSearchLaunch(null); setIsSearchOpen(true); }}
+        onOpenKeyboardShortcuts={() => { setIsNotificationsOpen(false); setIsQuickNotesOpen(false); setIsKeyboardShortcutsOpen(true); }}
+        isNotificationsOpen={isNotificationsOpen}
+        notificationUnreadCount={notifications.unreadCount}
+        onToggleNotifications={toggleNotifications}
+        notificationTriggerRef={notificationTriggerRef}
+        searchTriggerRef={searchTriggerRef}
+        quickNotesCount={quickNotes.totalCount}
+        isQuickNotesOpen={isQuickNotesOpen}
+        onToggleQuickNotes={() => { setIsNotificationsOpen(false); setIsAccountMenuOpen(false); setIsQuickNotesOpen(value => !value); }}
+        quickNotesTriggerRef={quickNotesTriggerRef}
+        onOpenShared={!presentationActive ? () => { setSharingModalMode('shared'); setSharedModalOpen(true); } : undefined}
+        showBottomBorder={isHomeBoard || operationCoordinator.status === 'conflict' || operationCoordinator.status === 'error' || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.legacyRecovery}
+      />
+      </div>
+
+      <QuickNotesPanel
+        isOpen={isQuickNotesOpen}
+        items={quickNotes.items}
+        totalCount={quickNotes.totalCount}
+        loading={quickNotes.loading}
+        error={quickNotes.error}
+        hasMore={Boolean(quickNotes.nextCursor)}
+        loadingMore={quickNotes.loadingMore}
+        onRetry={quickNotes.refresh}
+        onLoadMore={quickNotes.loadMore}
+        onOpenCapture={openQuickNotesCapture}
+        onTransfer={transferQuickNote}
+        canTransfer={!isReadOnly && !boardTrashed && !isColumnContainer && boardLoaded && loadedBoardKey === coordinatorBoardKey}
+        boardRef={boardRef}
+        transform={transform}
+        triggerRef={quickNotesTriggerRef}
+        onClose={closeQuickNotes}
+      />
+
+      <NotificationInbox
+        isOpen={isNotificationsOpen}
+        items={notifications.items}
+        unreadCount={notifications.unreadCount}
+        status={notifications.status}
+        error={notifications.error}
+        paginationWarning={notifications.paginationWarning}
+        newCount={notifications.newCount}
+        latestAvailable={notifications.latestAvailable}
+        notice={notifications.notice}
+        hasMore={notifications.hasMore}
+        onRetry={notifications.refresh}
+        onShowNew={() => { void notifications.refresh(); }}
+        onLoadMore={notifications.loadMore}
+        onNavigate={openNotificationBoard}
+        onMarkRead={markNotificationRead}
+        onClose={closeNotifications}
+        triggerRef={notificationTriggerRef}
+      />
+
+      <SaveRecoveryBanner
+        status={operationCoordinator.status}
+        message={operationCoordinator.retryBlockedMessage || operationCoordinator.error}
+        canRetry={operationCoordinator.canRetryPending}
+        protocolBlocked={operationCoordinator.protocolBlocked}
+        updateRequired={operationCoordinator.protocolBlocked || (operationCoordinator.recoveryInvalid && !operationCoordinator.legacyRecovery && !operationCoordinator.recoveryUnavailable)}
+        canReloadApp={operationCoordinator.canReloadApp}
+        legacyRecovery={operationCoordinator.legacyRecovery}
+        legacyRecoveryVersion={operationCoordinator.legacyRecoveryVersion}
+        legacyRecoveryRemaining={operationCoordinator.legacyRecoveryRemaining}
+        legacyRecoveryCheckFailed={operationCoordinator.legacyRecoveryCheckFailed}
+        storageUnavailable={operationCoordinator.recoveryUnavailable}
+        onRetry={() => { void operationCoordinator.retryPending?.(); }}
+        onReloadApp={() => operationCoordinator.reloadApp?.()}
+        onExport={() => operationCoordinator.exportRecovery?.()}
+        onDiscard={() => {
+          const prompt = operationCoordinator.legacyRecovery
+            ? `Discard only the legacy v${operationCoordinator.legacyRecoveryVersion} recovery data and reload? Other legacy records and v4 recovery data will be kept.`
+            : 'Discard unsaved work and reload saved boards?';
+          if (window.confirm(prompt)) operationCoordinator.discardAndReload?.();
+        }}
+        abovePresentationFocus={Boolean(presentationFocusItem)}
+      />
+      <RecoveryArchivePanel
+        actorId={authState?.homeBoardId || authState?.email || ''}
+        revision={operationCoordinator.recoveryArchiveRevision}
+        showUnavailable={Boolean(operationCoordinator.storageWriteWarning)}
+        archiveError={operationCoordinator.recoveryArchiveError}
+        currentRuntimeId={operationCoordinator.recoveryRuntimeId}
+        getRestoreContext={getRecoveryArchiveRestoreContext}
+      />
+      <OwnerPreviewFeedbackArchivePanel
+        previewActorId={authState?.userId || ''}
+        revision={operationCoordinator.recoveryArchiveRevision}
+      />
+
+      <EditorDraftRecoveryPanel boardScope={boardIdentity} items={allItems} boardLoaded={boardLoaded && loadedBoardKey === coordinatorBoardKey} />
+
+      {!isHomeBoard && <div className="shrink-0">
+      <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="BoardHeader">
+        <BoardHeader
+        key={boardIdentity}
+        title={getBoardTitle(breadcrumbs[breadcrumbs.length - 1]?.title)}
+        saveStatus={boardSaveStatus}
+        isTemplate={coordinatorBoard?.payload?.isTemplate === true}
+        backgroundColor={backgroundValue?.color || canvasSettings.boardBackgroundColor || 'var(--mila-topbar-bg)'}
+        scale={transform.scale / interfaceScale}
+        zoomMinimum={manualZoomMinScale}
+        viewMode={viewMode}
+        onZoomIn={() => zoomByStep(1, items, gridSize)}
+        onZoomOut={() => zoomByStep(-1, items, gridSize)}
+        onSetZoomPercent={(percent: any) => setZoomPercent(percent, items, gridSize)}
+        onFitContent={() => toggleFitContent(items, gridSize)}
+        onShare={canShareBoard && !presentationActive ? () => { setSharingModalMode('share'); setSharedModalOpen(true); } : undefined}
+        onExport={!presentationActive ? boardExport.exportBoard : undefined}
+        exportBusy={boardExport.busy}
+        exportAttachmentCount={exportAttachmentCount}
+        exportError={boardExport.error}
+        onDismissExportError={boardExport.dismissError}
+        exportDisabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
+        presentationActive={presentationActive}
+        presentationSettings={presentationSettings}
+        onStartPresentation={startPresentation}
+        onStopPresentation={stopPresentation}
+        onUpdatePresentationSetting={updatePresentationOption}
+        disabled={!canNavigateCanvas}
+      />
+      </div>
+      </div>}
+
+      {authError && (
+        <div role="alert" className="fixed bottom-4 right-4 z-modal max-w-sm rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
+          <p>{authError}</p>
+          <button onClick={logout} className="mt-2 rounded bg-white/15 px-3 py-1 text-xs font-semibold hover:bg-white/25">Try log out again</button>
+        </div>
+      )}
+      {settingsSaveStatus === 'error' && !isSettingsOpen && (
+        <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
+          <span>{settingsSaveError || 'Settings could not be saved.'}</span>
+          <button onClick={retrySettingsSave} className="shrink-0 font-semibold underline">Retry</button>
+        </div>
+      )}
+      {copyCommands.commandError && (
+        <div role="alert" className="absolute left-1/2 top-[76px] z-bar flex -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/50 bg-ink px-4 py-2 text-sm text-white shadow-xl">
+          <span>{copyCommands.commandError}</span>
+          <button type="button" className="rounded px-2 py-1 hover:bg-white/10" onClick={copyCommands.clearCommandError}>Dismiss</button>
+        </div>
+      )}
+      {operationCoordinator.storageWriteWarning && (
+        <div className="fixed bottom-4 left-4 z-notice flex max-w-md flex-wrap items-center gap-3 rounded border-l-4 border-accent bg-ink px-4 py-3 text-sm text-white shadow-xl">
+          <span role="status" className="min-w-0 flex-1">{operationCoordinator.storageWriteWarning}</span>
+          <button
+            type="button"
+            onClick={() => operationCoordinator.exportRecovery?.()}
+            aria-label="Download unsaved work"
+            title="Download a manual recovery copy. It may include a save already sent to the server."
+            className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            Download recovery
+          </button>
+        </div>
+      )}
+      {copyCommands.syncPromptOpen && <Suspense fallback={null}>
+        <SyncDuplicatePrompt targetIds={copyCommands.syncPromptTargetIds} onChoose={copyCommands.resolveSyncPreference} />
+      </Suspense>}
+      {isSearchOpen && (
+        <Suspense fallback={<div role="status" aria-live="polite" className="fixed right-2 top-12 z-modal rounded-ui-sm border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>}>
+          <SearchPalette
+            actorKey={workspaceSearchActorKey}
+            optimisticBoard={optimisticSearchBoard}
+            triggerRef={searchTriggerRef}
+            initialQuery={activeSearchLaunch?.labelName ?? routeSearchParams.get('filter_query') ?? ''}
+            initialLabelId={initialSearchLabelId}
+            onClose={closeSearchPalette}
+            onLabelFilterCleared={() => { searchLabelFilterClearedRef.current = true; }}
+            onChoose={searchNavigation.chooseSearchResult}
+          />
+        </Suspense>
+      )}
+      {movePicker && (
+        <Suspense fallback={null}>
+          <MoveToBoardPicker
+            x={movePicker.x}
+            y={movePicker.y}
+            actorKey={workspaceSearchActorKey}
+            currentBoardId={stableBoardId}
+            onClose={() => setMovePicker(null)}
+            onPick={boardId => {
+              const request = movePicker;
+              setMovePicker(null);
+              void moveToBoard({ itemId: request.itemId, containerId: request.columnId, boardId });
+            }}
+          />
+        </Suspense>
+      )}
+      {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={() => setIsKeyboardShortcutsOpen(false)} />}
+      {searchNavigation.searchContext?.query && <div role="status" className="fixed bottom-4 left-1/2 z-overlay flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl"><span className="truncate">Showing results for “{searchNavigation.searchContext.query}”</span><button type="button" className="shrink-0 underline" onClick={clearSearchUrl}>Clear</button></div>}
+      {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-overlay -translate-x-1/2 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
+
+      {isAccountMenuOpen && (
+        <AccountMenu
+          userSettings={userSettings}
+          userId={authState?.userId}
+          username={authState?.username}
+          accountName={accountName}
+          accountEmail={authState?.email}
+          onOpenSettings={openSettings}
+          onLogout={logout}
+          onClose={closeAccountMenu}
+        />
+      )}
+
+      {sharedModalOpen && <SharingModal key={isReadOnly || sharingModalMode !== 'share' ? 'shared' : currentBoardId} boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} ownerUser={{ userId: authState?.userId, name: accountName || authState?.username || userSettings?.name, email: authState?.email || userSettings?.email, avatarColor: userSettings?.avatarColor, avatarEmoji: userSettings?.avatarEmoji }} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onUnauthorized={handleUnauthorized} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={async (id: any) => {
+        const ticket = await prepareEditorNavigationTicket();
+        if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
+        dismissFilePreviewForNavigation();
+        const path = getSharedBoardPath(id);
+        pushWorkspaceHistoryEntry(path);
+        recordCommittedLocation();
+        setSharedBoardMode(true);
+        setCurrentBoardId(id);
+        return true;
+      }} />}
+      {isTrashOpen && <Suspense fallback={null}><TrashPanel
+        {...trashPanel}
+        theme={theme}
+        tableLocale={tableLocale}
+        scopeKey={trashIdentity}
+        dragScope={{
+          actorIdentity: itemPresentationActorIdentity,
+          targetBoardKey: coordinatorBoardKey,
+          targetStableBoardId: stableBoardId,
+          targetNamespace: sharedBoardMode ? 'shared' : 'owner'
+        }}
+        canUndo={canUndo && !historyReadOnly && !drawingMode}
+        canRedo={canRedo && !historyReadOnly && !drawingMode}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onClose={() => setTrashOpenIdentity(null)}
+      /></Suspense>}
+
+      {/* MAIN CONTAINER */}
+      <div className="flex-1 min-h-0 flex flex-row overflow-hidden relative" style={{ backgroundColor: boardBackgroundColor }}>
+      <ColorSwatchPreviewProvider scopeKey={colorPickerScopeKey}>
+        {serverReadOnly && <div className="absolute left-1/2 top-2 z-raised -translate-x-1/2 rounded-full bg-ink/90 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Legacy recovery data is present · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Recovery storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Recovery data is invalid · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>}
+        {Object.keys(presence || {}).length > 0 && (
+          <div className="absolute right-3 top-2 z-raised rounded-full px-3 py-1 text-ui-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} title="People viewing this board">
+            {new Set<any>(Object.values<any>(presence).map((member: any) => member.userId)).size} online
+          </div>
+        )}
+        {isReadOnly && loadError && <div className="absolute inset-0 z-panel flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">{sharedBoardMode ? 'This shared board is no longer available.' : 'This board is no longer available.'}</p><p className="mt-2 text-sm opacity-70">{sharedBoardMode ? 'Access may have been removed.' : 'Check the board link or return to Home.'}</p><button className="mt-4 rounded bg-accent px-4 py-2 text-sm text-white" onClick={async () => { const ticket = await prepareEditorNavigationTicket(); if (!ticket || !isEditorNavigationCurrent(ticket)) return; dismissFilePreviewForNavigation(); setSharedBoardMode(false); pushWorkspaceHistoryEntry(getBoardPathForId('home', undefined, homeBoardId)); recordCommittedLocation(); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
+        {isMoreToolbarOpen && (
+          <div className="fixed inset-0 z-under-bar" style={{ pointerEvents: isMoreToolbarDragging ? 'none' : undefined }} onPointerDown={() => setIsMoreToolbarOpen(false)} />
+        )}
+
+        {(!isReadOnly || preserveToolbarDragSource) && !presentationActive && <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="Sidebar">
+        <Sidebar
+          visibleToolbarItems={userSettings.toolbarVisibleItems || defaultToolbarVisibleItems}
+          selectedBoard={selectedBoard}
+          onSelectedBoardChange={(patch: any) => selectedBoard && updateItemData(selectedBoard.id, (data: any) => ({ ...data, ...patch }))}
+          onRenameSelectedBoard={() => selectedBoard && setEditingItemId(selectedBoard.id)}
+          onClearBoardSelection={() => { setSelectedItemIds([]); setEditingItemId(null); }}
+          onClearNoteSelection={() => { setSelectedItemIds([]); setEditingItemId(null); itemPresentationActions.setActiveItemPresentation(null); }}
+          onMoreSelectedNote={(event: any) => {
+            if (selectedItemPresentation?.type !== 'note' || selectedItemPresentation.containerId) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            setContextMenu({ visible: true, x: rect.right + 4, y: rect.top, itemId: selectedItemPresentation.itemId, columnId: null, sidebarNoteMenu: true });
+          }}
+          onMoreSelectedBoard={(event: any) => {
+            if (!selectedBoard) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            setContextMenu({ visible: true, x: rect.right + 4, y: rect.top, itemId: selectedBoard.id, columnId: null, sidebarBoardMenu: true });
+          }}
+          selectedLines={selectedLines}
+          onLineChange={handleLineChange}
+          onLineLabel={handleLineLabel}
+          multiSelectionActive={selectedItemIds.length > 1 && !nestedSelection}
+          bulkItemColorTarget={bulkItemColorTarget}
+          selectedItemPresentation={selectedItemPresentation && selectedItemPresentationData ? {
+            ...selectedItemPresentation,
+            key: selectedItemPresentationKey,
+            type: selectedItemPresentation.type,
+            reactions: selectedItemPresentationData.reactions,
+            titleVisible: selectedItemPresentationData.showTitle === true,
+            backgroundColor: getNoteBackgroundColor(selectedItemPresentationData.backgroundColor),
+            accentColor: getItemAccentColor(selectedItemPresentationData.color),
+            collapsed: selectedItemPresentationData.collapsed === true,
+            toggleTitle: selectedItemPresentation.toggleTitle,
+            setBackground: selectedItemPresentation.setBackground,
+            setAccent: selectedItemPresentation.setAccent,
+            setCollapsed: selectedItemPresentation.type === 'comment' && !selectedItemPresentation.containerId
+              ? selectedItemPresentation.setCollapsed
+              : undefined
+          } : null}
+          itemReactionActorId={authState?.userId}
+          itemReactionCanWrite={commentActions.canWriteItems}
+          itemReactionPending={commentActions.hasPending}
+          itemReactionScope={commentActions.scopeToken}
+          onToggleItemReaction={(emoji: any) => selectedItemPresentation && commentActions.sendItemReaction?.({
+            itemId: selectedItemPresentation.containerId || selectedItemPresentation.itemId,
+            ...(selectedItemPresentation.containerId ? { cardId: selectedItemPresentation.itemId } : {}),
+            emoji
+          })}
+          selectedLinkAccentChange={handleSelectedLinkAccentChange}
+          preferredColorDisplay={userSettings.preferredColorDisplay}
+          selectedColorDisplay={selectedColorDisplay}
+          selectedColorCaptionVisible={selectedColorCaptionVisible}
+          selectedColorSelectionKey={selectedColorSelectionKey}
+          hasSelectedLinkCaption={selectedLinkCaptionAvailable}
+          selectedLinkCaptionVisible={selectedLinkCaptionVisible}
+          onToggleLinkCaption={handleToggleLinkCaption}
+          hasSelectedLinkDisplayInfo={selectedLinkDisplayInfoAvailable}
+          selectedLinkMediaOnlyPreferred={selectedLinkMediaOnlyPreferred}
+          onToggleLinkDisplayInfo={handleToggleLinkDisplayInfo}
+          hasSelectedLinkPreview={selectedLinkPreviewAvailable}
+          selectedLinkPreviewActive={selectedLinkPreviewActive}
+          onToggleLinkPreview={handleToggleLinkPreview}
+          hasSelectedLinkRename={selectedLinkRenameAvailable}
+          onRenameSelectedLink={handleRenameSelectedLink}
+          hasSelectedComment={selectedCommentAvailable || Boolean(selectedItemPresentation?.type === 'todo'
+            && selectedItemPresentation.selectedTaskId && !activeEditor && commentActions.canWrite)}
+          onCommentSelectedItem={selectedItemPresentation?.type === 'todo' && selectedItemPresentation.selectedTaskId
+            ? selectedItemPresentation.commentOnTask : handleCommentSelectedItem}
+          hasSelectedItemLabels={selectedItemLabelsAvailable}
+          linkLabelLocale={resolveLabelLocale(userSettings.localization.language)}
+          linkLabelSuggestedColors={coordinatorBoard?.payload?.defaultColorPalette}
+          itemColorSuggestedColors={coordinatorBoard?.payload?.defaultColorPalette}
+          linkLabelCatalog={linkLabelCatalog.labels}
+          linkLabelScopeKey={linkLabelScopeKey}
+          linkLabelUsageScopeKey={`${authState?.userId || ''}\u0000${coordinatorBoardKey}\u0000${stableBoardId}\u0000${sharedBoardMode ? 'shared' : 'owner'}`}
+          selectedItemLabelStates={selectedItemLabelStates}
+          linkLabelError={linkLabelCatalog.error}
+          linkLabelSuggestionGroups={linkLabelSuggestions.groups}
+          linkLabelSuggestionsLoading={linkLabelSuggestions.loading}
+          linkLabelSuggestionsError={linkLabelSuggestions.error}
+          onRetryLinkLabelSuggestions={linkLabelSuggestions.retry}
+          onLinkLabelPickerOpenChange={setLinkLabelPickerOpen}
+          onToggleLinkLabel={handleToggleLinkLabel}
+          onSubmitLinkLabel={handleSubmitLinkLabel}
+          onRenameLinkLabel={handleRenameLinkLabel}
+          onRecolorLinkLabel={handleRecolorLinkLabel}
+          onDeleteLinkLabel={handleDeleteLinkLabel}
+          onSearchLinkLabel={(label: any) => {
+            const currentLabel: any = linkLabelCatalog.labels.find((item: any) => item.id === label?.id && item.readOnly !== true);
+            if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !authState?.userId
+                || !isValidLabelId(currentLabel?.id)) return;
+            searchLabelFilterClearedRef.current = false;
+            setSearchLaunch({
+              labelId: currentLabel.id,
+              labelName: currentLabel.name,
+              actorKey: workspaceSearchActorKey,
+              boardId: stableBoardId,
+              boardKey: coordinatorBoardKey,
+              namespace: sharedBoardMode ? 'shared' : 'owner'
+            });
+            setIsSearchOpen(true);
+          }}
+          selectedColorScopeKey={colorPickerScopeKey}
+          selectedColorInitialHex={getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || FALLBACK_PICKER_HEX}
+          onPreferredColorDisplayChange={handleColorDisplayChange}
+          onSelectedColorPickerCommit={handleSelectedColorPickerCommit}
+          onToggleColorCaption={handleToggleColorCaption}
+          disabled={isReadOnly}
+          preserveToolbarDragType={preserveToolbarDragSource ? toolbarDragState?.type : null}
+          onToolDragStart={handleDragStart}
+          onToolDragEnd={handleToolbarDragEnd}
+          onCreateDocument={createDocumentFromSidebar}
+          onUploadFiles={(files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
+          onAddImageFiles={addImageFilesToCanvas}
+          boardImages={boardImages}
+          onStartDrawing={isReadOnly ? () => {} : startDrawing}
+          isMoreToolbarOpen={isMoreToolbarOpen}
+          onToggleMoreToolbar={() => setIsMoreToolbarOpen(prev => !prev)}
+          onCloseMoreToolbar={() => setIsMoreToolbarOpen(false)}
+          onMoreToolbarDragStateChange={setIsMoreToolbarDragging}
+          selectedCount={selectedItemIds.length}
+          isDraggingOverTrash={isDraggingOverTrash}
+          isTrashOpen={isTrashOpen}
+          onTrashClick={() => { if (canAccessTrash) setTrashOpenIdentity((current: any) => current === trashIdentity ? null : trashIdentity); }}
+          onPointerDown={() => { if (contextMenu.visible) closeContextMenu(); }}
+        />
+      </div>}
+
+        <BoardCanvas
+          boardRef={boardRef}
+          transform={transform}
+          items={items}
+          presentationItems={allItems}
+          previewItems={boardTemplates.previewItems}
+          presentationActive={presentationActive}
+          presentationSettings={presentationSettings}
+          presentationFocusItem={presentationFocusItem}
+          onFocusPresentationItem={onFocusPresentationItem}
+          onClearPresentationFocus={onClearPresentationFocus}
+          onFinishPresentationFocusEdit={finishPresentationFocusEdit}
+          itemPresentationScope={boardIdentity}
+          taskAssignmentCopySource={taskAssignmentCopySource}
+          columnLineCache={columnLineCache}
+          use24HourTime={use24HourTime}
+          tableLocale={tableLocale}
+          currencyDefault={currencyDefault}
+          titleTodoLists={userSettings.titleTodoLists !== false}
+          deleteCompletedTasks={userSettings.deleteCompletedTasks !== false}
+          doubleClickNotes={userSettings.doubleClickNotes !== false}
+          dragEffects3d={userSettings.dragEffects3d !== false}
+          columnDisplay={columnDisplay}
+          getItemDimensions={getItemDimensions}
+          resizeContext={{ gridSize, snapDelta: snapToGrid, snapEnabled: canvasSettings.snapToGrid, viewportScale: transform.scale }}
+          beginContentInteraction={beginContentInteraction}
+          endContentInteraction={endContentInteraction}
+          reportItemSize={reportItemSize}
+          geometryVersion={geometryVersion}
+          hasCurrentMeasurement={hasCurrentMeasurement}
+          attachments={boardTemplates.previewAttachments || boardAttachments}
+          commentActions={commentActions}
+          attachmentBasePath={boardTemplates.previewAttachmentBasePath || boardAttachmentPath}
+          onOpenFilePreview={boardTemplates.previewAttachmentBasePath ? undefined : filePreviewNavigation.openFile}
+          gridSize={gridSize}
+          gridStyle={presentationActive || viewMode === 'fit' ? 'none' : boardBackground.gridStyle}
+          boardBackgroundColor={boardBackgroundColor}
+          cursorMode={cursorMode}
+          selectedIdSet={selectedIdSet}
+          nestedSelection={nestedSelection}
+          editingItemId={editingItemId}
+          dropTargetColumnId={dropTargetColumnId}
+          dropTargetBoardItemId={dropTargetBoardItemId}
+          draggedIds={draggedIds}
+          dragPointerType={dragPointerType}
+          dragMovementX={dragMovementX}
+          dragMovementY={dragMovementY}
+          drawingMode={drawingMode}
+          onEraseDrawingStrokes={removeDrawingStrokes}
+          adapt={adapt}
+          theme={theme}
+          childCounts={childCounts}
+          selectionBox={selectionBox}
+          liveLinkRef={liveLinkRef}
+          liveStrokeRef={liveStrokeRef}
+          onWheel={handleBoardWheel}
+          documentSize={documentSize}
+          documentOrigin={documentOrigin}
+          onPanBy={panBy}
+          onPointerDown={handlePointerDown}
+          onPointerDownCapture={handleSpacePanPointerDown}
+          onClickCapture={suppressSpacePanClick}
+          onDoubleClickCapture={suppressSpacePanDoubleClick}
+          onPointerMove={handleLivePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={handleLivePointerLeave}
+          onDragEnter={isReadOnly ? undefined : handleCanvasDragOver}
+          onDragOver={isReadOnly ? undefined : handleCanvasDragOver}
+          onDragLeave={isReadOnly ? undefined : handleCanvasDragLeave}
+          onDrop={isReadOnly ? undefined : handleDrop}
+          onDoubleClick={isReadOnly ? undefined : handleDoubleClick}
+          onContextMenu={isReadOnly ? undefined : (e: any) => {
+            e.preventDefault();
+            if (drawingMode) return;
+            setNestedSelection(null);
+            setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null, columnId: null });
+          }}
+    onItemPointerDown={canSelectItems ? handleItemPointerDown : () => {}}
+          onDeleteItem={isReadOnly ? undefined : deleteItem}
+          onShowContextMenu={showItemContextMenu}
+          onShowCardContextMenu={showCardContextMenu}
+          setNestedSelection={setNestedSelection}
+          setEditingItem={isReadOnly ? () => {} : setEditingItemId}
+          setDrawingMode={isReadOnly ? () => {} : setDrawingMode}
+          updateItemData={isReadOnly ? () => {} : updateItemData}
           openBoard={openBoard}
-          sharedBoardMode={sharedBoardMode}
-          homeBoardId={homeBoardId}
-        >
-          <InterfaceScaleContext.Provider value={interfaceScale}>
-            <FileCardActionsContext.Provider value={fileCardActions}>
-              <LinkLabelProvider key={`${itemPresentationActorIdentity || ''}:${coordinatorBoardKey}:${stableBoardId}:${isReadOnly ? 'readonly' : accessRole}`} value={{ labels: linkLabelCatalog.labels, canEdit: labelCatalogCanWrite, renameLabel: handleInlineRenameLinkLabel, searchContext: searchNavigation.searchContext, canvasSearchFormulaValues, previewScopeKey: linkLabelScopeKey }}>
-                <div className="flex flex-col h-screen w-full overflow-hidden font-sans relative selection:bg-accent/30" style={{ backgroundColor: 'var(--mila-page-bg)', color: 'var(--mila-text-primary)' }}>
+          onBoardReferenceGesture={handleBoardReferenceGesture}
+          onResizeStart={isReadOnly ? () => {} : handleResizePointerDown}
+          onLinkStart={isReadOnly ? () => {} : handleLinkPointerDown}
+          onCardDragStart={isReadOnly ? () => {} : handleCardPointerDown}
+          onArrowCurveStart={isReadOnly ? () => {} : handleArrowCurvePointerDown}
+          onArrowAnchorStart={isReadOnly ? () => {} : handleArrowAnchorPointerDown}
+          onArrowMoveStart={isReadOnly ? () => {} : handleArrowMovePointerDown}
+          presence={presence}
+          liveDrawings={liveDrawings}
+          readOnly={isReadOnly}
+        />
 
-                  <AttachmentUploadQueue uploads={uploads.filter((upload: any) => upload.scope?.key === fileUploadScopeKey)} onCancel={cancelUpload} onRetry={retryUpload} onDismiss={dismissUploads} />
-                  {filePreviewNavigation.isOpen && filePreviewNavigation.isDocument && <Suspense fallback={null}><DocumentEditor
-                    item={filePreviewNavigation.document}
-                    readOnly={isReadOnly}
-                    onUpdateData={(dataPatch: any) => updateDocumentData(filePreviewNavigation.document?.id, dataPatch)}
-                    onClose={() => {
-                      if (!filePreviewNavigation.request?.returnPath) {
-                        lastBoardPathRef.current = filePreviewNavigation.request?.location?.namespace === 'shared'
-                          ? getSharedBoardPath(filePreviewNavigation.request.location.boardId)
-                          : getBoardPathForId(currentBoardId, breadcrumbs[breadcrumbs.length - 1]?.title, homeBoardId);
-                      }
-                      filePreviewNavigation.closeFile();
-                    }}
-                    scopeKey={filePreviewNavigation.scopeKey}
-                    status={filePreviewNavigation.request?.phase || 'error'}
-                    error={filePreviewNavigation.error}
-                    onRetry={filePreviewNavigation.retry}
-                    returnFocusRef={filePreviewNavigation.returnFocusRef}
-                  /></Suspense>}
-                  {filePreviewNavigation.isOpen && !filePreviewNavigation.isDocument && <Suspense fallback={null}><FilePreviewModal
-                    path={filePreviewNavigation.path}
-                    attachment={filePreviewNavigation.attachment}
-                    item={filePreviewNavigation.item}
-                    canNavigateImage={filePreviewNavigation.canNavigateImage}
-                    onNavigateImage={filePreviewNavigation.navigateImage}
-                    scopeKey={filePreviewNavigation.scopeKey}
-                    title={filePreviewNavigation.title}
-                    status={filePreviewNavigation.request?.phase || 'error'}
-                    error={filePreviewNavigation.error}
-                    onClose={() => {
-                      if (!filePreviewNavigation.request?.returnPath) {
-                        lastBoardPathRef.current = filePreviewNavigation.request?.location?.namespace === 'shared'
-                          ? getSharedBoardPath(filePreviewNavigation.request.location.boardId)
-                          : getBoardPathForId(currentBoardId, breadcrumbs[breadcrumbs.length - 1]?.title, homeBoardId);
-                      }
-                      filePreviewNavigation.closeFile();
-                    }}
-                    onRetry={filePreviewNavigation.retry}
-                    returnFocusRef={filePreviewNavigation.returnFocusRef}
-                  /></Suspense>}
-                  <ItemActionNotice notice={itemActionNotice} onDismiss={() => setItemActionNotice('')} />
+        <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="UnsortedPanel">
+        <UnsortedPanel
+          key={coordinatorBoardKey}
+          interfaceScale={interfaceScale}
+          use24HourTime={use24HourTime}
+          tableLocale={tableLocale}
+          currencyDefault={currencyDefault}
+          titleTodoLists={userSettings.titleTodoLists !== false}
+          deleteCompletedTasks={userSettings.deleteCompletedTasks !== false}
+          doubleClickNotes={userSettings.doubleClickNotes !== false}
+          isSpacePressed={isSpacePressed}
+          isOpen={showUnsortedPanel}
+          presentationActive={presentationActive}
+          presentationSettings={presentationSettings}
+          presentationFocusItem={presentationFocusItem}
+          onFocusPresentationItem={onFocusPresentationItem}
+          onClearPresentationFocus={onClearPresentationFocus}
+          itemPresentationScope={boardIdentity}
+          taskAssignmentCopySource={taskAssignmentCopySource}
+          onOpen={() => setIsUnsortedOpen(true)}
+          onClose={() => setIsUnsortedOpen(false)}
+          items={unsortedItems}
+          columnDisplay={columnDisplay}
+          nestedSelection={nestedSelection}
+          setNestedSelection={setNestedSelection}
+          drawingMode={drawingMode}
+          setDrawingMode={setDrawingMode}
+          boardRef={boardRef}
+          transform={transform}
+          resizeContext={{ gridSize, snapDelta: snapToGrid, snapEnabled: canvasSettings.snapToGrid, viewportScale: interfaceScale }}
+          beginContentInteraction={beginContentInteraction}
+          endContentInteraction={endContentInteraction}
+          onCardDragStart={isReadOnly ? undefined : handleCardPointerDown}
+          selectedItemIds={selectedItemIds}
+          canSelectItems={canSelectItems}
+          onItemPointerDown={canSelectItems ? handleUnsortedItemPointerDown : () => {}}
+          onPrepareUnsortedItemPointerDown={prepareUnsortedItemPointerDown}
+          onClearUnsortedSelection={clearUnsortedSelection}
+          attachments={boardAttachments}
+          commentActions={commentActions}
+          attachmentBasePath={boardAttachmentPath}
+          onOpenFilePreview={filePreviewNavigation.openFile}
+          childCounts={childCounts}
+          isDraggingOver={isDraggingOverUnsorted}
+          itemDropPreview={unsortedItemDropPreview}
+          openBoard={openBoard}
+          onBoardReferenceGesture={handleBoardReferenceGesture}
+          theme={theme}
+          readOnly={isReadOnly}
+          onFilesDrop={isReadOnly ? undefined : (files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
+          onTrashRestoreDrop={isReadOnly ? undefined : (event: any) => { void handleTrashRestoreDrop(event, SECTION_UNSORTED); }}
+          onToolDrop={isReadOnly ? undefined : createUnsortedItemFromToolbar}
+          onBoardToolbarDrop={isReadOnly ? undefined : handleUnsortedBoardToolbarDrop}
+          onBoardToolbarDragHover={isReadOnly ? undefined : updateBoardDropHover}
+          onClearBoardToolbarDragHover={clearBoardDropHover}
+          onCommentToolbarDragHover={commentToolbarDrop.hover}
+          onCommentToolbarDrop={commentToolbarDrop.drop}
+          onClearCommentToolbarDragHover={commentToolbarDrop.clear}
+          activeToolbarDragType={activeToolbarDragType}
+          activeToolbarDragToken={activeToolbarDragToken}
+          toolbarDropTargetItemId={dropTargetBoardItemId}
+          onShowContextMenu={showItemContextMenu}
+          onShowCardContextMenu={showCardContextMenu}
+          editingItemId={editingItemId}
+          onSetEditingItem={setAnyEditingItem}
+          onUpdateItemData={updateAnyItemData}
+          onDeleteItem={deleteItem}
+          searchContext={searchNavigation.searchContext}
+        />
+      </div>
+      </ColorSwatchPreviewProvider>
+      </div>
 
-                  {drawingMode && !isReadOnly && <DrawingWorkspaceShield boardRef={boardRef} />}
-                  {drawingMode && !isReadOnly && (
-                    <DrawingToolbar
-                      drawingMode={drawingMode}
-                      setDrawingMode={setDrawingMode}
-                      hidden={drawingToolbarHidden && drawingMode.tool === 'pen'}
-                      canUndo={canUndoDrawing}
-                      canRedo={canRedoDrawing}
-                      onUndo={() => { cancelDrawingPathRef.current?.(); undoDrawing(); }}
-                      onRedo={() => { cancelDrawingPathRef.current?.(); redoDrawing(); }}
-                      brushSettings={brushSettings}
-                      suggestedColors={getDrawingPalette(coordinatorBoard?.payload?.createdAt,
-                        coordinatorBoard?.payload?.defaultColorPalette)}
-                      setBrushSettings={changeDrawingBrush}
-                      getAdaptiveColor={getDrawingToolbarColor}
-                      onDiscard={discardDrawing}
-                      onSave={saveDrawing}
-                    />
-                  )}
+      {contextMenu.visible && !presentationActive && (!isReadOnly || hasMenuInReadOnlyBoard(contextItem?.type)) && (
+        <BoardContextMenu
+          contextMenu={contextMenu}
+          contextItem={contextItem}
+          selectedItems={contextSelection}
+          selectionHasUnsorted={contextSelectionHasUnsorted}
+          selectionCanGroup={contextSelectionCanGroup}
+          selectionCanConnectWithLines={contextSelectionCanConnectWithLines}
+          selectionAllLocked={contextSelectionAllLocked}
+          boardBackgroundColor={boardBackgroundColor}
+          gridStyle={boardBackground.gridStyle}
+          onClose={closeContextMenu}
+          onUndo={() => { handleUndo(); closeContextMenu(); }}
+          canUndo={canUndo && !historyReadOnly && !drawingMode}
+          onRedo={() => { handleRedo(); closeContextMenu(); }}
+          canRedo={canRedo && !historyReadOnly && !drawingMode}
+          onUpdateItemData={updateItemData}
+          onSendToFront={sendSelectionToFront}
+          onSendToBack={sendSelectionToBack}
+          onDuplicate={duplicateSelection}
+          onCreateSyncedCopy={cardMenus[contextItem?.type]?.syncedCopy
+            ? () => copyCommands.run(copyCommands.createSyncedCopy(contextItem, contextMenu.columnId))
+            : undefined}
+          onDelete={contextMenu.columnId
+            ? () => { deleteNestedCard({ columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
+            : deleteSelection}
+          onSelectAll={selectAllItems}
+          onCreateItem={createFromContextMenu}
+          onSetBoardBackground={setBoardBackgroundColor}
+          onToggleDotGrid={toggleDotGrid}
+          onResetBoardBackground={resetBoardBackground}
+          canResetBoardBackground={boardBackground.gridStyle !== canvasSettings.gridStyle || Boolean(backgroundValue?.color)}
+          onOpenInNewTab={openBoardInNewTab}
+          onCopyBoardLink={copyBoardLink}
+          onFindOriginalBoard={findOriginalBoard}
+          boardReferenceAvailable={Boolean(getAvailableBoardReferenceId(contextItem, childCounts))}
+          canChangeBoardTemplate={!isReadOnly && !sharedBoardMode && accessRole === 'owner'
+            && !boardTrashed && !presentationActive}
+          getBoardTemplateState={getBoardTemplateState}
+          onSetBoardTemplate={setBoardTemplate}
+          onCopy={() => {
+            if (copySelection()) void copyCommands.writeClipboardToSystem();
+          }}
+          onCut={() => {
+            if (cutSelection()) void copyCommands.writeClipboardToSystem();
+          }}
+          onRename={contextMenu.columnId ? contextMenu.onRenameNested : renameItem}
+          onConvertColumn={convertColumn}
+          onConvertNoteOrDocument={convertNoteOrDocument}
+          onMoveToBoard={!isReadOnly && !sharedBoardMode && accessRole === 'owner' && contextMenu.itemId
+            ? () => { setMovePicker({ x: contextMenu.x, y: contextMenu.y, itemId: contextMenu.itemId, columnId: contextMenu.columnId || null }); closeContextMenu(); }
+            : undefined}
+          onToggleLock={contextMenu.columnId
+            ? () => { toggleNestedCardLock({ columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
+            : toggleLockSelection}
+          onGroupIntoColumn={groupSelectionIntoColumn}
+          onConnectWithLines={connectSelectionWithLines}
+          onCreateShortcut={createShortcut}
+          onDownloadFile={downloadFile}
+          onCopyFileLink={copyFileLink}
+          onCopyLinkAddress={copyLinkAddress}
+          canPasteStyles={canPasteStyles}
+          canPaste={canPasteContextMenu}
+          onPaste={() => {
+            const options = contextMenu.itemId
+              ? undefined
+              : { section: 'canvas', point: toWorld({ clientX: contextMenu.x, clientY: contextMenu.y }), forceCanvas: true };
+            copyCommands.run(copyCommands.paste(options));
+            closeContextMenu();
+          }}
+          onPasteStyles={() => {
+            copyCommands.run(copyCommands.pasteStyles());
+            closeContextMenu();
+          }}
+          readOnly={isReadOnly}
+        />
+      )}
 
-                  {/* OFF-SCREEN GHOST RENDERER FOR DRAG PREVIEWS */}
-                  <div className="mila-world-content absolute top-[-9999px] left-[-9999px] pointer-events-none" aria-hidden="true" inert={true}>
-                    {tools.map((tool: any) => {
-                      const mockItem = { id: `ghost-${tool.type}`, type: tool.type, x: 0, y: 0, data: tool.getInitialData() };
-                      return <div id={`ghost-${tool.type}`} key={tool.type} className="opacity-70 scale-100">{tool.render(mockItem, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}</div>;
-                    })}
-                    {toolRegistry.note && (() => {
-                      const headingData = { ...toolRegistry.note.getInitialData(), ...resolveDropSpec('heading').dataOverrides };
-                      const headingItem = { id: 'ghost-heading', type: 'note', x: 0, y: 0, data: headingData };
-                      return <div id="ghost-heading" key="ghost-heading" className="opacity-70 scale-100">{toolRegistry.note.render(headingItem, { readOnly: true, isPreview: true, isEditing: false, isSelected: false })}</div>;
-                    })()}
-                    <div id="ghost-arrow" className="opacity-70">
-                      <svg width="160" height="32" viewBox="0 0 160 32">
-                        <defs>
-                          <marker id="ghost-arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                            <polygon points="0 0, 10 3.5, 0 7" fill="var(--mila-c-400)" />
-                          </marker>
-                        </defs>
-                        <path d="M 16 16 L 144 16" fill="none" stroke="var(--mila-c-400)" strokeWidth="2" markerEnd="url(#ghost-arrowhead)" />
-                      </svg>
-                    </div>
-                  </div>
+      {/* Settings Modal Overlay */}
+      {boardTemplates.open && (
+        <Suspense fallback={null}>
+          <BoardTemplateChooser
+            open={boardTemplates.open}
+            templates={boardTemplates.templates}
+            categories={boardTemplates.categories}
+            selectedTemplateId={boardTemplates.selectedTemplateId}
+            onSelectTemplate={boardTemplates.selectTemplate}
+            keepExampleContent={boardTemplates.keepExampleContent}
+            onKeepExampleContentChange={boardTemplates.setKeepExampleContent}
+            onApply={boardTemplates.apply}
+            onClose={boardTemplates.close}
+            applying={boardTemplates.applying}
+            customTemplatesLoading={boardTemplates.customTemplatesLoading}
+            customTemplatesError={boardTemplates.customTemplatesError}
+            customPreviewLoading={boardTemplates.customPreviewLoading}
+            customPreviewError={boardTemplates.customPreviewError}
+            onRetryCustomTemplates={boardTemplates.retryCustomTemplates}
+            onRetryCustomPreview={boardTemplates.retryCustomPreview}
+            disabled={isReadOnly || !boardLoaded || loadedBoardKey !== coordinatorBoardKey}
+            error={boardTemplates.error}
+          />
+        </Suspense>
+      )}
 
-                  <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="TopBar">
-                    <TopBar
-                      breadcrumbs={breadcrumbs}
-                      homeBoardId={homeBoardId}
-                      saveStatus={boardSaveStatus}
-                      onOpenBoard={openWorkspaceBoard}
-                      isAccountMenuOpen={isAccountMenuOpen}
-                      onToggleAccountMenu={toggleAccountMenu}
-                      accountTriggerRef={accountTriggerRef}
-                      showUndoRedo={(!serverReadOnly || (isColumnContainer && !boardTrashed && ['owner', 'editor'].includes(accessRole))) && userSettings.undoRedoArrows !== false}
-                      canUndo={canUndo && !historyReadOnly && !drawingMode}
-                      canRedo={canRedo && !historyReadOnly && !drawingMode}
-                      onUndo={handleUndo}
-                      onRedo={handleRedo}
-                      onRefresh={handleRefresh}
-                      refreshBusy={refreshBusy}
-                      refreshMessage={presentationMessage || refreshMessage}
-                      onOpenSearch={() => { setIsNotificationsOpen(false); setIsQuickNotesOpen(false); setSearchLaunch(null); setIsSearchOpen(true); }}
-                      onOpenKeyboardShortcuts={() => { setIsNotificationsOpen(false); setIsQuickNotesOpen(false); setIsKeyboardShortcutsOpen(true); }}
-                      isNotificationsOpen={isNotificationsOpen}
-                      notificationUnreadCount={notifications.unreadCount}
-                      onToggleNotifications={toggleNotifications}
-                      notificationTriggerRef={notificationTriggerRef}
-                      searchTriggerRef={searchTriggerRef}
-                      quickNotesCount={quickNotes.totalCount}
-                      isQuickNotesOpen={isQuickNotesOpen}
-                      onToggleQuickNotes={() => { setIsNotificationsOpen(false); setIsAccountMenuOpen(false); setIsQuickNotesOpen(value => !value); }}
-                      quickNotesTriggerRef={quickNotesTriggerRef}
-                      onOpenShared={!presentationActive ? () => { setSharingModalMode('shared'); setSharedModalOpen(true); } : undefined}
-                      showBottomBorder={isHomeBoard || operationCoordinator.status === 'conflict' || operationCoordinator.status === 'error' || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.legacyRecovery}
-                    />
-                  </div>
+      {/* Settings Modal Overlay */}
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            isOpen={isSettingsOpen}
+            onClose={closeSettings}
+            activeTab={settingsTab}
+            onChangeActiveTab={changeSettingsTab}
+            userSettings={userSettings}
+            accountName={accountName}
+            accountEmail={authState?.email}
+            onUpdateAccount={updateAccount}
+            onDeleteAccount={deleteAccount}
+            onSaveUserSettings={saveUserSettings}
+            settingsSaveStatus={settingsSaveStatus}
+            settingsSaveError={settingsSaveError}
+            onRetrySettingsSave={retrySettingsSave}
+            canvasSettings={canvasSettings}
+            onSaveCanvasSettings={saveCanvasSettings}
+            setItems={setAllItems}
+            boardId={boardIdentity}
+            isReadOnly={isReadOnly || !boardLoaded}
+            onExportJSON={() => boardExport.exportBoard({ format: 'json' })}
+            exportBusy={boardExport.busy}
+            exportDisabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
+            exportError={boardExport.error}
+            onDismissExportError={boardExport.dismissError}
+            themeMode={themeMode}
+            onChangeThemeMode={setThemeMode}
+          />
+        </Suspense>
+      )}
 
-                  <QuickNotesPanel
-                    isOpen={isQuickNotesOpen}
-                    items={quickNotes.items}
-                    totalCount={quickNotes.totalCount}
-                    loading={quickNotes.loading}
-                    error={quickNotes.error}
-                    hasMore={Boolean(quickNotes.nextCursor)}
-                    loadingMore={quickNotes.loadingMore}
-                    onRetry={quickNotes.refresh}
-                    onLoadMore={quickNotes.loadMore}
-                    onOpenCapture={openQuickNotesCapture}
-                    onTransfer={transferQuickNote}
-                    canTransfer={!isReadOnly && !boardTrashed && !isColumnContainer && boardLoaded && loadedBoardKey === coordinatorBoardKey}
-                    boardRef={boardRef}
-                    transform={transform}
-                    triggerRef={quickNotesTriggerRef}
-                    onClose={closeQuickNotes}
-                  />
-
-                  <NotificationInbox
-                    isOpen={isNotificationsOpen}
-                    items={notifications.items}
-                    unreadCount={notifications.unreadCount}
-                    status={notifications.status}
-                    error={notifications.error}
-                    paginationWarning={notifications.paginationWarning}
-                    newCount={notifications.newCount}
-                    latestAvailable={notifications.latestAvailable}
-                    notice={notifications.notice}
-                    hasMore={notifications.hasMore}
-                    onRetry={notifications.refresh}
-                    onShowNew={() => { void notifications.refresh(); }}
-                    onLoadMore={notifications.loadMore}
-                    onNavigate={openNotificationBoard}
-                    onMarkRead={markNotificationRead}
-                    onClose={closeNotifications}
-                    triggerRef={notificationTriggerRef}
-                  />
-
-                  <SaveRecoveryBanner
-                    status={operationCoordinator.status}
-                    message={operationCoordinator.retryBlockedMessage || operationCoordinator.error}
-                    canRetry={operationCoordinator.canRetryPending}
-                    protocolBlocked={operationCoordinator.protocolBlocked}
-                    updateRequired={operationCoordinator.protocolBlocked || (operationCoordinator.recoveryInvalid && !operationCoordinator.legacyRecovery && !operationCoordinator.recoveryUnavailable)}
-                    canReloadApp={operationCoordinator.canReloadApp}
-                    legacyRecovery={operationCoordinator.legacyRecovery}
-                    legacyRecoveryVersion={operationCoordinator.legacyRecoveryVersion}
-                    legacyRecoveryRemaining={operationCoordinator.legacyRecoveryRemaining}
-                    legacyRecoveryCheckFailed={operationCoordinator.legacyRecoveryCheckFailed}
-                    storageUnavailable={operationCoordinator.recoveryUnavailable}
-                    onRetry={() => { void operationCoordinator.retryPending?.(); }}
-                    onReloadApp={() => operationCoordinator.reloadApp?.()}
-                    onExport={() => operationCoordinator.exportRecovery?.()}
-                    onDiscard={() => {
-                      const prompt = operationCoordinator.legacyRecovery
-                        ? `Discard only the legacy v${operationCoordinator.legacyRecoveryVersion} recovery data and reload? Other legacy records and v4 recovery data will be kept.`
-                        : 'Discard unsaved work and reload saved boards?';
-                      if (window.confirm(prompt)) operationCoordinator.discardAndReload?.();
-                    }}
-                    abovePresentationFocus={Boolean(presentationFocusItem)}
-                  />
-                  <RecoveryArchivePanel
-                    actorId={authState?.homeBoardId || authState?.email || ''}
-                    revision={operationCoordinator.recoveryArchiveRevision}
-                    showUnavailable={Boolean(operationCoordinator.storageWriteWarning)}
-                    archiveError={operationCoordinator.recoveryArchiveError}
-                    currentRuntimeId={operationCoordinator.recoveryRuntimeId}
-                    getRestoreContext={getRecoveryArchiveRestoreContext}
-                  />
-                  <OwnerPreviewFeedbackArchivePanel
-                    previewActorId={authState?.userId || ''}
-                    revision={operationCoordinator.recoveryArchiveRevision}
-                  />
-
-                  <EditorDraftRecoveryPanel boardScope={boardIdentity} items={allItems} boardLoaded={boardLoaded && loadedBoardKey === coordinatorBoardKey} />
-
-                  {!isHomeBoard && <div className="shrink-0">
-                    <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="BoardHeader">
-                      <BoardHeader
-                        key={boardIdentity}
-                        title={getBoardTitle(breadcrumbs[breadcrumbs.length - 1]?.title)}
-                        saveStatus={boardSaveStatus}
-                        isTemplate={coordinatorBoard?.payload?.isTemplate === true}
-                        backgroundColor={backgroundValue?.color || canvasSettings.boardBackgroundColor || 'var(--mila-topbar-bg)'}
-                        scale={transform.scale / interfaceScale}
-                        zoomMinimum={manualZoomMinScale}
-                        viewMode={viewMode}
-                        onZoomIn={() => zoomByStep(1, items, gridSize)}
-                        onZoomOut={() => zoomByStep(-1, items, gridSize)}
-                        onSetZoomPercent={(percent: any) => setZoomPercent(percent, items, gridSize)}
-                        onFitContent={() => toggleFitContent(items, gridSize)}
-                        onShare={canShareBoard && !presentationActive ? () => { setSharingModalMode('share'); setSharedModalOpen(true); } : undefined}
-                        onExport={!presentationActive ? boardExport.exportBoard : undefined}
-                        exportBusy={boardExport.busy}
-                        exportAttachmentCount={exportAttachmentCount}
-                        exportError={boardExport.error}
-                        onDismissExportError={boardExport.dismissError}
-                        exportDisabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
-                        presentationActive={presentationActive}
-                        presentationSettings={presentationSettings}
-                        onStartPresentation={startPresentation}
-                        onStopPresentation={stopPresentation}
-                        onUpdatePresentationSetting={updatePresentationOption}
-                        disabled={!canNavigateCanvas}
-                      />
-                    </div>
-                  </div>}
-
-                  {authError && (
-                    <div role="alert" className="fixed bottom-4 right-4 z-modal max-w-sm rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
-                      <p>{authError}</p>
-                      <button onClick={logout} className="mt-2 rounded bg-white/15 px-3 py-1 text-xs font-semibold hover:bg-white/25">Try log out again</button>
-                    </div>
-                  )}
-                  {settingsSaveStatus === 'error' && !isSettingsOpen && (
-                    <div role="alert" className="fixed bottom-20 left-4 z-notice flex max-w-md items-center gap-3 rounded border-l-4 border-danger bg-ink px-4 py-3 text-sm text-white shadow-xl">
-                      <span>{settingsSaveError || 'Settings could not be saved.'}</span>
-                      <button onClick={retrySettingsSave} className="shrink-0 font-semibold underline">Retry</button>
-                    </div>
-                  )}
-                  {copyCommands.commandError && (
-                    <div role="alert" className="absolute left-1/2 top-[76px] z-bar flex -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/50 bg-ink px-4 py-2 text-sm text-white shadow-xl">
-                      <span>{copyCommands.commandError}</span>
-                      <button type="button" className="rounded px-2 py-1 hover:bg-white/10" onClick={copyCommands.clearCommandError}>Dismiss</button>
-                    </div>
-                  )}
-                  {operationCoordinator.storageWriteWarning && (
-                    <div className="fixed bottom-4 left-4 z-notice flex max-w-md flex-wrap items-center gap-3 rounded border-l-4 border-accent bg-ink px-4 py-3 text-sm text-white shadow-xl">
-                      <span role="status" className="min-w-0 flex-1">{operationCoordinator.storageWriteWarning}</span>
-                      <button
-                        type="button"
-                        onClick={() => operationCoordinator.exportRecovery?.()}
-                        aria-label="Download unsaved work"
-                        title="Download a manual recovery copy. It may include a save already sent to the server."
-                        className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                      >
-                        Download recovery
-                      </button>
-                    </div>
-                  )}
-                  {copyCommands.syncPromptOpen && <Suspense fallback={null}>
-                    <SyncDuplicatePrompt targetIds={copyCommands.syncPromptTargetIds} onChoose={copyCommands.resolveSyncPreference} />
-                  </Suspense>}
-                  {isSearchOpen && (
-                    <Suspense fallback={<div role="status" aria-live="polite" className="fixed right-2 top-12 z-modal rounded-ui-sm border px-4 py-3 text-sm shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>Loading search…</div>}>
-                      <SearchPalette
-                        actorKey={workspaceSearchActorKey}
-                        optimisticBoard={optimisticSearchBoard}
-                        triggerRef={searchTriggerRef}
-                        initialQuery={activeSearchLaunch?.labelName ?? routeSearchParams.get('filter_query') ?? ''}
-                        initialLabelId={initialSearchLabelId}
-                        onClose={closeSearchPalette}
-                        onLabelFilterCleared={() => { searchLabelFilterClearedRef.current = true; }}
-                        onChoose={searchNavigation.chooseSearchResult}
-                      />
-                    </Suspense>
-                  )}
-                  {movePicker && (
-                    <Suspense fallback={null}>
-                      <MoveToBoardPicker
-                        x={movePicker.x}
-                        y={movePicker.y}
-                        actorKey={workspaceSearchActorKey}
-                        currentBoardId={stableBoardId}
-                        onClose={() => setMovePicker(null)}
-                        onPick={boardId => {
-                          const request = movePicker;
-                          setMovePicker(null);
-                          void moveToBoard({ itemId: request.itemId, containerId: request.columnId, boardId });
-                        }}
-                      />
-                    </Suspense>
-                  )}
-                  {isKeyboardShortcutsOpen && <KeyboardShortcutsModal onClose={() => setIsKeyboardShortcutsOpen(false)} />}
-                  {searchNavigation.searchContext?.query && <div role="status" className="fixed bottom-4 left-1/2 z-overlay flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl"><span className="truncate">Showing results for “{searchNavigation.searchContext.query}”</span><button type="button" className="shrink-0 underline" onClick={clearSearchUrl}>Clear</button></div>}
-                  {searchNavigation.navigationMessage && <div role="status" className="fixed bottom-16 left-1/2 z-overlay -translate-x-1/2 rounded bg-ink px-4 py-2 text-sm text-white shadow-xl">{searchNavigation.navigationMessage}</div>}
-
-                  {isAccountMenuOpen && (
-                    <AccountMenu
-                      userSettings={userSettings}
-                      userId={authState?.userId}
-                      username={authState?.username}
-                      accountName={accountName}
-                      accountEmail={authState?.email}
-                      onOpenSettings={openSettings}
-                      onLogout={logout}
-                      onClose={closeAccountMenu}
-                    />
-                  )}
-
-                  {sharedModalOpen && <SharingModal key={isReadOnly || sharingModalMode !== 'share' ? 'shared' : currentBoardId} boardId={isReadOnly || sharingModalMode !== 'share' ? null : currentBoardId} boardTitle={breadcrumbs[breadcrumbs.length - 1]?.title} ownerUser={{ userId: authState?.userId, name: accountName || authState?.username || userSettings?.name, email: authState?.email || userSettings?.email, avatarColor: userSettings?.avatarColor, avatarEmoji: userSettings?.avatarEmoji }} notice={inviteNotice} initialTab={sharingModalMode === 'share' ? 'share' : 'shared'} onUnauthorized={handleUnauthorized} onClose={() => { setSharedModalOpen(false); setInviteNotice(''); }} onOpenShared={async (id: any) => {
-                    const ticket = await prepareEditorNavigationTicket();
-                    if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
-                    dismissFilePreviewForNavigation();
-                    const path = getSharedBoardPath(id);
-                    pushWorkspaceHistoryEntry(path);
-                    recordCommittedLocation();
-                    setSharedBoardMode(true);
-                    setCurrentBoardId(id);
-                    return true;
-                  }} />}
-                  {isTrashOpen && <Suspense fallback={null}><TrashPanel
-                    {...trashPanel}
-                    theme={theme}
-                    tableLocale={tableLocale}
-                    scopeKey={trashIdentity}
-                    dragScope={{
-                      actorIdentity: itemPresentationActorIdentity,
-                      targetBoardKey: coordinatorBoardKey,
-                      targetStableBoardId: stableBoardId,
-                      targetNamespace: sharedBoardMode ? 'shared' : 'owner'
-                    }}
-                    canUndo={canUndo && !historyReadOnly && !drawingMode}
-                    canRedo={canRedo && !historyReadOnly && !drawingMode}
-                    onUndo={handleUndo}
-                    onRedo={handleRedo}
-                    onClose={() => setTrashOpenIdentity(null)}
-                  /></Suspense>}
-
-                  {/* MAIN CONTAINER */}
-                  <div className="flex-1 min-h-0 flex flex-row overflow-hidden relative" style={{ backgroundColor: boardBackgroundColor }}>
-                    <ColorSwatchPreviewProvider scopeKey={colorPickerScopeKey}>
-                      {serverReadOnly && <div className="absolute left-1/2 top-2 z-raised -translate-x-1/2 rounded-full bg-ink/90 px-4 py-1 text-xs text-white">{operationCoordinator.legacyRecovery ? 'Legacy recovery data is present · read only' : operationCoordinator.protocolBlocked ? 'Saving unavailable · read only' : operationCoordinator.recoveryUnavailable ? 'Recovery storage is unavailable · read only' : operationCoordinator.recoveryInvalid ? 'Recovery data is invalid · read only' : boardTrashed ? 'This board is in trash · read only' : isColumnContainer ? 'This board is now a column' : sharedBoardMode ? 'Viewing shared board · read only' : 'This board is read only'}</div>}
-                      {Object.keys(presence || {}).length > 0 && (
-                        <div className="absolute right-3 top-2 z-raised rounded-full px-3 py-1 text-ui-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} title="People viewing this board">
-                          {new Set<any>(Object.values<any>(presence).map((member: any) => member.userId)).size} online
-                        </div>
-                      )}
-                      {isReadOnly && loadError && <div className="absolute inset-0 z-panel flex items-center justify-center bg-black/20"><div className="rounded-lg p-6 text-center shadow-xl" style={{ backgroundColor: 'var(--mila-surface)' }}><p className="font-semibold">{sharedBoardMode ? 'This shared board is no longer available.' : 'This board is no longer available.'}</p><p className="mt-2 text-sm opacity-70">{sharedBoardMode ? 'Access may have been removed.' : 'Check the board link or return to Home.'}</p><button className="mt-4 rounded bg-accent px-4 py-2 text-sm text-white" onClick={async () => { const ticket = await prepareEditorNavigationTicket(); if (!ticket || !isEditorNavigationCurrent(ticket)) return; dismissFilePreviewForNavigation(); setSharedBoardMode(false); pushWorkspaceHistoryEntry(getBoardPathForId('home', undefined, homeBoardId)); recordCommittedLocation(); setCurrentBoardId('home'); }}>Go to Home</button></div></div>}
-                      {isMoreToolbarOpen && (
-                        <div className="fixed inset-0 z-under-bar" style={{ pointerEvents: isMoreToolbarDragging ? 'none' : undefined }} onPointerDown={() => setIsMoreToolbarOpen(false)} />
-                      )}
-
-                      {(!isReadOnly || preserveToolbarDragSource) && !presentationActive && <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="Sidebar">
-                        <Sidebar
-                          visibleToolbarItems={userSettings.toolbarVisibleItems || defaultToolbarVisibleItems}
-                          selectedBoard={selectedBoard}
-                          onSelectedBoardChange={(patch: any) => selectedBoard && updateItemData(selectedBoard.id, (data: any) => ({ ...data, ...patch }))}
-                          onRenameSelectedBoard={() => selectedBoard && setEditingItemId(selectedBoard.id)}
-                          onClearBoardSelection={() => { setSelectedItemIds([]); setEditingItemId(null); }}
-                          onClearNoteSelection={() => { setSelectedItemIds([]); setEditingItemId(null); itemPresentationActions.setActiveItemPresentation(null); }}
-                          onMoreSelectedNote={(event: any) => {
-                            if (selectedItemPresentation?.type !== 'note' || selectedItemPresentation.containerId) return;
-                            const rect = event.currentTarget.getBoundingClientRect();
-                            setContextMenu({ visible: true, x: rect.right + 4, y: rect.top, itemId: selectedItemPresentation.itemId, columnId: null, sidebarNoteMenu: true });
-                          }}
-                          onMoreSelectedBoard={(event: any) => {
-                            if (!selectedBoard) return;
-                            const rect = event.currentTarget.getBoundingClientRect();
-                            setContextMenu({ visible: true, x: rect.right + 4, y: rect.top, itemId: selectedBoard.id, columnId: null, sidebarBoardMenu: true });
-                          }}
-                          selectedLines={selectedLines}
-                          onLineChange={handleLineChange}
-                          onLineLabel={handleLineLabel}
-                          multiSelectionActive={selectedItemIds.length > 1 && !nestedSelection}
-                          bulkItemColorTarget={bulkItemColorTarget}
-                          selectedItemPresentation={selectedItemPresentation && selectedItemPresentationData ? {
-                            ...selectedItemPresentation,
-                            key: selectedItemPresentationKey,
-                            type: selectedItemPresentation.type,
-                            reactions: selectedItemPresentationData.reactions,
-                            titleVisible: selectedItemPresentationData.showTitle === true,
-                            backgroundColor: getNoteBackgroundColor(selectedItemPresentationData.backgroundColor),
-                            accentColor: getItemAccentColor(selectedItemPresentationData.color),
-                            collapsed: selectedItemPresentationData.collapsed === true,
-                            toggleTitle: selectedItemPresentation.toggleTitle,
-                            setBackground: selectedItemPresentation.setBackground,
-                            setAccent: selectedItemPresentation.setAccent,
-                            setCollapsed: selectedItemPresentation.type === 'comment' && !selectedItemPresentation.containerId
-                              ? selectedItemPresentation.setCollapsed
-                              : undefined
-                          } : null}
-                          itemReactionActorId={authState?.userId}
-                          itemReactionCanWrite={commentActions.canWriteItems}
-                          itemReactionPending={commentActions.hasPending}
-                          itemReactionScope={commentActions.scopeToken}
-                          onToggleItemReaction={(emoji: any) => selectedItemPresentation && commentActions.sendItemReaction?.({
-                            itemId: selectedItemPresentation.containerId || selectedItemPresentation.itemId,
-                            ...(selectedItemPresentation.containerId ? { cardId: selectedItemPresentation.itemId } : {}),
-                            emoji
-                          })}
-                          selectedLinkAccentChange={handleSelectedLinkAccentChange}
-                          preferredColorDisplay={userSettings.preferredColorDisplay}
-                          selectedColorDisplay={selectedColorDisplay}
-                          selectedColorCaptionVisible={selectedColorCaptionVisible}
-                          selectedColorSelectionKey={selectedColorSelectionKey}
-                          hasSelectedLinkCaption={selectedLinkCaptionAvailable}
-                          selectedLinkCaptionVisible={selectedLinkCaptionVisible}
-                          onToggleLinkCaption={handleToggleLinkCaption}
-                          hasSelectedLinkDisplayInfo={selectedLinkDisplayInfoAvailable}
-                          selectedLinkMediaOnlyPreferred={selectedLinkMediaOnlyPreferred}
-                          onToggleLinkDisplayInfo={handleToggleLinkDisplayInfo}
-                          hasSelectedLinkPreview={selectedLinkPreviewAvailable}
-                          selectedLinkPreviewActive={selectedLinkPreviewActive}
-                          onToggleLinkPreview={handleToggleLinkPreview}
-                          hasSelectedLinkRename={selectedLinkRenameAvailable}
-                          onRenameSelectedLink={handleRenameSelectedLink}
-                          hasSelectedComment={selectedCommentAvailable || Boolean(selectedItemPresentation?.type === 'todo'
-                            && selectedItemPresentation.selectedTaskId && !activeEditor && commentActions.canWrite)}
-                          onCommentSelectedItem={selectedItemPresentation?.type === 'todo' && selectedItemPresentation.selectedTaskId
-                            ? selectedItemPresentation.commentOnTask : handleCommentSelectedItem}
-                          hasSelectedItemLabels={selectedItemLabelsAvailable}
-                          linkLabelLocale={resolveLabelLocale(userSettings.localization.language)}
-                          linkLabelSuggestedColors={coordinatorBoard?.payload?.defaultColorPalette}
-                          itemColorSuggestedColors={coordinatorBoard?.payload?.defaultColorPalette}
-                          linkLabelCatalog={linkLabelCatalog.labels}
-                          linkLabelScopeKey={linkLabelScopeKey}
-                          linkLabelUsageScopeKey={`${authState?.userId || ''}\u0000${coordinatorBoardKey}\u0000${stableBoardId}\u0000${sharedBoardMode ? 'shared' : 'owner'}`}
-                          selectedItemLabelStates={selectedItemLabelStates}
-                          linkLabelError={linkLabelCatalog.error}
-                          linkLabelSuggestionGroups={linkLabelSuggestions.groups}
-                          linkLabelSuggestionsLoading={linkLabelSuggestions.loading}
-                          linkLabelSuggestionsError={linkLabelSuggestions.error}
-                          onRetryLinkLabelSuggestions={linkLabelSuggestions.retry}
-                          onLinkLabelPickerOpenChange={setLinkLabelPickerOpen}
-                          onToggleLinkLabel={handleToggleLinkLabel}
-                          onSubmitLinkLabel={handleSubmitLinkLabel}
-                          onRenameLinkLabel={handleRenameLinkLabel}
-                          onRecolorLinkLabel={handleRecolorLinkLabel}
-                          onDeleteLinkLabel={handleDeleteLinkLabel}
-                          onSearchLinkLabel={(label: any) => {
-                            const currentLabel: any = linkLabelCatalog.labels.find((item: any) => item.id === label?.id && item.readOnly !== true);
-                            if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !authState?.userId
-                              || !isValidLabelId(currentLabel?.id)) return;
-                            searchLabelFilterClearedRef.current = false;
-                            setSearchLaunch({
-                              labelId: currentLabel.id,
-                              labelName: currentLabel.name,
-                              actorKey: workspaceSearchActorKey,
-                              boardId: stableBoardId,
-                              boardKey: coordinatorBoardKey,
-                              namespace: sharedBoardMode ? 'shared' : 'owner'
-                            });
-                            setIsSearchOpen(true);
-                          }}
-                          selectedColorScopeKey={colorPickerScopeKey}
-                          selectedColorInitialHex={getColorSwatchHex(getColorTargetData(allItems, selectedColorTarget)?.color) || FALLBACK_PICKER_HEX}
-                          onPreferredColorDisplayChange={handleColorDisplayChange}
-                          onSelectedColorPickerCommit={handleSelectedColorPickerCommit}
-                          onToggleColorCaption={handleToggleColorCaption}
-                          disabled={isReadOnly}
-                          preserveToolbarDragType={preserveToolbarDragSource ? toolbarDragState?.type : null}
-                          onToolDragStart={handleDragStart}
-                          onToolDragEnd={handleToolbarDragEnd}
-                          onCreateDocument={createDocumentFromSidebar}
-                          onUploadFiles={(files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
-                          onAddImageFiles={addImageFilesToCanvas}
-                          boardImages={boardImages}
-                          onStartDrawing={isReadOnly ? () => { } : startDrawing}
-                          isMoreToolbarOpen={isMoreToolbarOpen}
-                          onToggleMoreToolbar={() => setIsMoreToolbarOpen(prev => !prev)}
-                          onCloseMoreToolbar={() => setIsMoreToolbarOpen(false)}
-                          onMoreToolbarDragStateChange={setIsMoreToolbarDragging}
-                          selectedCount={selectedItemIds.length}
-                          isDraggingOverTrash={isDraggingOverTrash}
-                          isTrashOpen={isTrashOpen}
-                          onTrashClick={() => { if (canAccessTrash) setTrashOpenIdentity((current: any) => current === trashIdentity ? null : trashIdentity); }}
-                          onPointerDown={() => { if (contextMenu.visible) closeContextMenu(); }}
-                        />
-                      </div>}
-
-                      <BoardCanvas
-                        boardRef={boardRef}
-                        transform={transform}
-                        items={items}
-                        presentationItems={allItems}
-                        previewItems={boardTemplates.previewItems}
-                        presentationActive={presentationActive}
-                        presentationSettings={presentationSettings}
-                        presentationFocusItem={presentationFocusItem}
-                        onFocusPresentationItem={onFocusPresentationItem}
-                        onClearPresentationFocus={onClearPresentationFocus}
-                        onFinishPresentationFocusEdit={finishPresentationFocusEdit}
-                        itemPresentationScope={boardIdentity}
-                        taskAssignmentCopySource={taskAssignmentCopySource}
-                        columnLineCache={columnLineCache}
-                        use24HourTime={use24HourTime}
-                        tableLocale={tableLocale}
-                        currencyDefault={currencyDefault}
-                        titleTodoLists={userSettings.titleTodoLists !== false}
-                        deleteCompletedTasks={userSettings.deleteCompletedTasks !== false}
-                        doubleClickNotes={userSettings.doubleClickNotes !== false}
-                        dragEffects3d={userSettings.dragEffects3d !== false}
-                        columnDisplay={columnDisplay}
-                        getItemDimensions={getItemDimensions}
-                        resizeContext={{ gridSize, snapDelta: snapToGrid, snapEnabled: canvasSettings.snapToGrid, viewportScale: transform.scale }}
-                        beginContentInteraction={beginContentInteraction}
-                        endContentInteraction={endContentInteraction}
-                        reportItemSize={reportItemSize}
-                        geometryVersion={geometryVersion}
-                        hasCurrentMeasurement={hasCurrentMeasurement}
-                        attachments={boardTemplates.previewAttachments || boardAttachments}
-                        commentActions={commentActions}
-                        attachmentBasePath={boardTemplates.previewAttachmentBasePath || boardAttachmentPath}
-                        onOpenFilePreview={boardTemplates.previewAttachmentBasePath ? undefined : filePreviewNavigation.openFile}
-                        gridSize={gridSize}
-                        gridStyle={presentationActive || viewMode === 'fit' ? 'none' : boardBackground.gridStyle}
-                        boardBackgroundColor={boardBackgroundColor}
-                        cursorMode={cursorMode}
-                        selectedIdSet={selectedIdSet}
-                        nestedSelection={nestedSelection}
-                        editingItemId={editingItemId}
-                        dropTargetColumnId={dropTargetColumnId}
-                        dropTargetBoardItemId={dropTargetBoardItemId}
-                        draggedIds={draggedIds}
-                        dragPointerType={dragPointerType}
-                        dragMovementX={dragMovementX}
-                        dragMovementY={dragMovementY}
-                        drawingMode={drawingMode}
-                        onEraseDrawingStrokes={removeDrawingStrokes}
-                        adapt={adapt}
-                        theme={theme}
-                        childCounts={childCounts}
-                        selectionBox={selectionBox}
-                        liveLinkRef={liveLinkRef}
-                        liveStrokeRef={liveStrokeRef}
-                        onWheel={handleBoardWheel}
-                        documentSize={documentSize}
-                        documentOrigin={documentOrigin}
-                        onPanBy={panBy}
-                        onPointerDown={handlePointerDown}
-                        onPointerDownCapture={handleSpacePanPointerDown}
-                        onClickCapture={suppressSpacePanClick}
-                        onDoubleClickCapture={suppressSpacePanDoubleClick}
-                        onPointerMove={handleLivePointerMove}
-                        onPointerUp={handlePointerUp}
-                        onPointerLeave={handleLivePointerLeave}
-                        onDragEnter={isReadOnly ? undefined : handleCanvasDragOver}
-                        onDragOver={isReadOnly ? undefined : handleCanvasDragOver}
-                        onDragLeave={isReadOnly ? undefined : handleCanvasDragLeave}
-                        onDrop={isReadOnly ? undefined : handleDrop}
-                        onDoubleClick={isReadOnly ? undefined : handleDoubleClick}
-                        onContextMenu={isReadOnly ? undefined : (e: any) => {
-                          e.preventDefault();
-                          if (drawingMode) return;
-                          setNestedSelection(null);
-                          setContextMenu({ visible: true, x: e.clientX, y: e.clientY, itemId: null, columnId: null });
-                        }}
-                        onItemPointerDown={canSelectItems ? handleItemPointerDown : () => { }}
-                        onDeleteItem={isReadOnly ? undefined : deleteItem}
-                        onShowContextMenu={showItemContextMenu}
-                        onShowCardContextMenu={showCardContextMenu}
-                        setNestedSelection={setNestedSelection}
-                        setEditingItem={isReadOnly ? () => { } : setEditingItemId}
-                        setDrawingMode={isReadOnly ? () => { } : setDrawingMode}
-                        updateItemData={isReadOnly ? () => { } : updateItemData}
-                        openBoard={openBoard}
-                        onBoardReferenceGesture={handleBoardReferenceGesture}
-                        onResizeStart={isReadOnly ? () => { } : handleResizePointerDown}
-                        onLinkStart={isReadOnly ? () => { } : handleLinkPointerDown}
-                        onCardDragStart={isReadOnly ? () => { } : handleCardPointerDown}
-                        onArrowCurveStart={isReadOnly ? () => { } : handleArrowCurvePointerDown}
-                        onArrowAnchorStart={isReadOnly ? () => { } : handleArrowAnchorPointerDown}
-                        onArrowMoveStart={isReadOnly ? () => { } : handleArrowMovePointerDown}
-                        presence={presence}
-                        liveDrawings={liveDrawings}
-                        readOnly={isReadOnly}
-                      />
-
-                      <div className="contents" inert={Boolean(drawingMode)} data-drawing-controls="UnsortedPanel">
-                        <UnsortedPanel
-                          key={coordinatorBoardKey}
-                          interfaceScale={interfaceScale}
-                          use24HourTime={use24HourTime}
-                          tableLocale={tableLocale}
-                          currencyDefault={currencyDefault}
-                          titleTodoLists={userSettings.titleTodoLists !== false}
-                          deleteCompletedTasks={userSettings.deleteCompletedTasks !== false}
-                          doubleClickNotes={userSettings.doubleClickNotes !== false}
-                          isSpacePressed={isSpacePressed}
-                          isOpen={showUnsortedPanel}
-                          presentationActive={presentationActive}
-                          presentationSettings={presentationSettings}
-                          presentationFocusItem={presentationFocusItem}
-                          onFocusPresentationItem={onFocusPresentationItem}
-                          onClearPresentationFocus={onClearPresentationFocus}
-                          itemPresentationScope={boardIdentity}
-                          taskAssignmentCopySource={taskAssignmentCopySource}
-                          onOpen={() => setIsUnsortedOpen(true)}
-                          onClose={() => setIsUnsortedOpen(false)}
-                          items={unsortedItems}
-                          columnDisplay={columnDisplay}
-                          nestedSelection={nestedSelection}
-                          setNestedSelection={setNestedSelection}
-                          drawingMode={drawingMode}
-                          setDrawingMode={setDrawingMode}
-                          boardRef={boardRef}
-                          transform={transform}
-                          resizeContext={{ gridSize, snapDelta: snapToGrid, snapEnabled: canvasSettings.snapToGrid, viewportScale: interfaceScale }}
-                          beginContentInteraction={beginContentInteraction}
-                          endContentInteraction={endContentInteraction}
-                          onCardDragStart={isReadOnly ? undefined : handleCardPointerDown}
-                          selectedItemIds={selectedItemIds}
-                          canSelectItems={canSelectItems}
-                          onItemPointerDown={canSelectItems ? handleUnsortedItemPointerDown : () => { }}
-                          onPrepareUnsortedItemPointerDown={prepareUnsortedItemPointerDown}
-                          onClearUnsortedSelection={clearUnsortedSelection}
-                          attachments={boardAttachments}
-                          commentActions={commentActions}
-                          attachmentBasePath={boardAttachmentPath}
-                          onOpenFilePreview={filePreviewNavigation.openFile}
-                          childCounts={childCounts}
-                          isDraggingOver={isDraggingOverUnsorted}
-                          itemDropPreview={unsortedItemDropPreview}
-                          openBoard={openBoard}
-                          onBoardReferenceGesture={handleBoardReferenceGesture}
-                          theme={theme}
-                          readOnly={isReadOnly}
-                          onFilesDrop={isReadOnly ? undefined : (files: any) => uploadFiles(files, { section: SECTION_UNSORTED })}
-                          onTrashRestoreDrop={isReadOnly ? undefined : (event: any) => { void handleTrashRestoreDrop(event, SECTION_UNSORTED); }}
-                          onToolDrop={isReadOnly ? undefined : createUnsortedItemFromToolbar}
-                          onBoardToolbarDrop={isReadOnly ? undefined : handleUnsortedBoardToolbarDrop}
-                          onBoardToolbarDragHover={isReadOnly ? undefined : updateBoardDropHover}
-                          onClearBoardToolbarDragHover={clearBoardDropHover}
-                          onCommentToolbarDragHover={commentToolbarDrop.hover}
-                          onCommentToolbarDrop={commentToolbarDrop.drop}
-                          onClearCommentToolbarDragHover={commentToolbarDrop.clear}
-                          activeToolbarDragType={activeToolbarDragType}
-                          activeToolbarDragToken={activeToolbarDragToken}
-                          toolbarDropTargetItemId={dropTargetBoardItemId}
-                          onShowContextMenu={showItemContextMenu}
-                          onShowCardContextMenu={showCardContextMenu}
-                          editingItemId={editingItemId}
-                          onSetEditingItem={setAnyEditingItem}
-                          onUpdateItemData={updateAnyItemData}
-                          onDeleteItem={deleteItem}
-                          searchContext={searchNavigation.searchContext}
-                        />
-                      </div>
-                    </ColorSwatchPreviewProvider>
-                  </div>
-
-                  {contextMenu.visible && !presentationActive && (!isReadOnly || hasMenuInReadOnlyBoard(contextItem?.type)) && (
-                    <BoardContextMenu
-                      contextMenu={contextMenu}
-                      contextItem={contextItem}
-                      selectedItems={contextSelection}
-                      selectionHasUnsorted={contextSelectionHasUnsorted}
-                      selectionCanGroup={contextSelectionCanGroup}
-                      selectionCanConnectWithLines={contextSelectionCanConnectWithLines}
-                      selectionAllLocked={contextSelectionAllLocked}
-                      boardBackgroundColor={boardBackgroundColor}
-                      gridStyle={boardBackground.gridStyle}
-                      onClose={closeContextMenu}
-                      onUndo={() => { handleUndo(); closeContextMenu(); }}
-                      canUndo={canUndo && !historyReadOnly && !drawingMode}
-                      onRedo={() => { handleRedo(); closeContextMenu(); }}
-                      canRedo={canRedo && !historyReadOnly && !drawingMode}
-                      onUpdateItemData={updateItemData}
-                      onSendToFront={sendSelectionToFront}
-                      onSendToBack={sendSelectionToBack}
-                      onDuplicate={duplicateSelection}
-                      onCreateSyncedCopy={cardMenus[contextItem?.type]?.syncedCopy
-                        ? () => copyCommands.run(copyCommands.createSyncedCopy(contextItem, contextMenu.columnId))
-                        : undefined}
-                      onDelete={contextMenu.columnId
-                        ? () => { deleteNestedCard({ columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
-                        : deleteSelection}
-                      onSelectAll={selectAllItems}
-                      onCreateItem={createFromContextMenu}
-                      onSetBoardBackground={setBoardBackgroundColor}
-                      onToggleDotGrid={toggleDotGrid}
-                      onResetBoardBackground={resetBoardBackground}
-                      canResetBoardBackground={boardBackground.gridStyle !== canvasSettings.gridStyle || Boolean(backgroundValue?.color)}
-                      onOpenInNewTab={openBoardInNewTab}
-                      onCopyBoardLink={copyBoardLink}
-                      onFindOriginalBoard={findOriginalBoard}
-                      boardReferenceAvailable={Boolean(getAvailableBoardReferenceId(contextItem, childCounts))}
-                      canChangeBoardTemplate={!isReadOnly && !sharedBoardMode && accessRole === 'owner'
-                        && !boardTrashed && !presentationActive}
-                      getBoardTemplateState={getBoardTemplateState}
-                      onSetBoardTemplate={setBoardTemplate}
-                      onCopy={() => {
-                        if (copySelection()) void copyCommands.writeClipboardToSystem();
-                      }}
-                      onCut={() => {
-                        if (cutSelection()) void copyCommands.writeClipboardToSystem();
-                      }}
-                      onRename={contextMenu.columnId ? contextMenu.onRenameNested : renameItem}
-                      onConvertColumn={convertColumn}
-                      onConvertNoteOrDocument={convertNoteOrDocument}
-                      onMoveToBoard={!isReadOnly && !sharedBoardMode && accessRole === 'owner' && contextMenu.itemId
-                        ? () => { setMovePicker({ x: contextMenu.x, y: contextMenu.y, itemId: contextMenu.itemId, columnId: contextMenu.columnId || null }); closeContextMenu(); }
-                        : undefined}
-                      onToggleLock={contextMenu.columnId
-                        ? () => { toggleNestedCardLock({ columnId: contextMenu.columnId, cardId: contextMenu.itemId }); closeContextMenu(); }
-                        : toggleLockSelection}
-                      onGroupIntoColumn={groupSelectionIntoColumn}
-                      onConnectWithLines={connectSelectionWithLines}
-                      onCreateShortcut={createShortcut}
-                      onDownloadFile={downloadFile}
-                      onCopyFileLink={copyFileLink}
-                      onCopyLinkAddress={copyLinkAddress}
-                      canPasteStyles={canPasteStyles}
-                      canPaste={canPasteContextMenu}
-                      onPaste={() => {
-                        const options = contextMenu.itemId
-                          ? undefined
-                          : { section: 'canvas', point: toWorld({ clientX: contextMenu.x, clientY: contextMenu.y }), forceCanvas: true };
-                        copyCommands.run(copyCommands.paste(options));
-                        closeContextMenu();
-                      }}
-                      onPasteStyles={() => {
-                        copyCommands.run(copyCommands.pasteStyles());
-                        closeContextMenu();
-                      }}
-                      readOnly={isReadOnly}
-                    />
-                  )}
-
-                  {/* Settings Modal Overlay */}
-                  {boardTemplates.open && (
-                    <Suspense fallback={null}>
-                      <BoardTemplateChooser
-                        open={boardTemplates.open}
-                        templates={boardTemplates.templates}
-                        categories={boardTemplates.categories}
-                        selectedTemplateId={boardTemplates.selectedTemplateId}
-                        onSelectTemplate={boardTemplates.selectTemplate}
-                        keepExampleContent={boardTemplates.keepExampleContent}
-                        onKeepExampleContentChange={boardTemplates.setKeepExampleContent}
-                        onApply={boardTemplates.apply}
-                        onClose={boardTemplates.close}
-                        applying={boardTemplates.applying}
-                        customTemplatesLoading={boardTemplates.customTemplatesLoading}
-                        customTemplatesError={boardTemplates.customTemplatesError}
-                        customPreviewLoading={boardTemplates.customPreviewLoading}
-                        customPreviewError={boardTemplates.customPreviewError}
-                        onRetryCustomTemplates={boardTemplates.retryCustomTemplates}
-                        onRetryCustomPreview={boardTemplates.retryCustomPreview}
-                        disabled={isReadOnly || !boardLoaded || loadedBoardKey !== coordinatorBoardKey}
-                        error={boardTemplates.error}
-                      />
-                    </Suspense>
-                  )}
-
-                  {/* Settings Modal Overlay */}
-                  {isSettingsOpen && (
-                    <Suspense fallback={null}>
-                      <SettingsModal
-                        isOpen={isSettingsOpen}
-                        onClose={closeSettings}
-                        activeTab={settingsTab}
-                        onChangeActiveTab={changeSettingsTab}
-                        userSettings={userSettings}
-                        accountName={accountName}
-                        accountEmail={authState?.email}
-                        onUpdateAccount={updateAccount}
-                        onDeleteAccount={deleteAccount}
-                        onSaveUserSettings={saveUserSettings}
-                        settingsSaveStatus={settingsSaveStatus}
-                        settingsSaveError={settingsSaveError}
-                        onRetrySettingsSave={retrySettingsSave}
-                        canvasSettings={canvasSettings}
-                        onSaveCanvasSettings={saveCanvasSettings}
-                        setItems={setAllItems}
-                        boardId={boardIdentity}
-                        isReadOnly={isReadOnly || !boardLoaded}
-                        onExportJSON={() => boardExport.exportBoard({ format: 'json' })}
-                        exportBusy={boardExport.busy}
-                        exportDisabled={!boardLoaded || loadedBoardKey !== coordinatorBoardKey}
-                        exportError={boardExport.error}
-                        onDismissExportError={boardExport.dismissError}
-                        themeMode={themeMode}
-                        onChangeThemeMode={setThemeMode}
-                      />
-                    </Suspense>
-                  )}
-
-                </div>
-              </LinkLabelProvider>
-            </FileCardActionsContext.Provider>
-          </InterfaceScaleContext.Provider>
-        </SyncedNoteLocationsProvider>
-      </TaskAssigneeRosterProvider>
+    </div>
+    </LinkLabelProvider>
+    </FileCardActionsContext.Provider>
+    </InterfaceScaleContext.Provider>
+    </SyncedNoteLocationsProvider>
+    </TaskAssigneeRosterProvider>
     </MentionPickerProvider>
   );
 }

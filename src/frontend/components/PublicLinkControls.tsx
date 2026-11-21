@@ -284,7 +284,6 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
       <div
         className="flex items-center justify-between gap-3"
         style={{ opacity: !link || loading ? 0.5 : undefined }}
-        title="Hiding download links and buttons does not prevent visitors from saving file content."
       >
         <span id={downloadLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
           Show download links on files

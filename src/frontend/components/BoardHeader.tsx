@@ -35,7 +35,7 @@ export default function BoardHeader({
   onDismissExportError,
   exportDisabled = false,
   presentationActive = false,
-  presentationSettings = (DEFAULT_SETTINGS.presentation as {focusSelected?: boolean, hideComments?: boolean, preventEditing?: boolean}),
+  presentationSettings = (DEFAULT_SETTINGS.presentation as { focusSelected?: boolean, hideComments?: boolean, preventEditing?: boolean }),
   onStartPresentation = undefined,
   onStopPresentation = undefined,
   onUpdatePresentationSetting = undefined,
@@ -237,7 +237,7 @@ export default function BoardHeader({
       >
         {saveIndicator.label}
       </div>
-      <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-header-title font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center" title={title}>
+      <h1 className="mila-board-header-title col-start-1 row-start-1 flex min-w-0 items-center gap-2 truncate text-left text-header-title font-semibold min-[700px]:col-start-2 min-[700px]:justify-center min-[700px]:text-center">
         <span className="truncate">{title}</span>
         {isTemplate && <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 text-ui-2xs font-medium opacity-70">Template</span>}
       </h1>

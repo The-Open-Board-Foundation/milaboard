@@ -213,7 +213,6 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
                   onClick={() => pickFromUrl(`stock-${photo.id}`, stockImageFilePath(photo.fileUrl), `${provider?.id || 'stock'}-${photo.id}`)}
                   className={`block w-full overflow-hidden bg-n-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${busyId === `stock-${photo.id}` ? 'opacity-50' : ''}`}
                   style={{ aspectRatio: photo.width && photo.height ? `${photo.width} / ${photo.height}` : '4 / 3' }}
-                  title={photo.photographer ? `Photo by ${photo.photographer}` : undefined}
                 >
                   <img
                     src={stockImageFilePath(photo.thumbnailUrl)}
@@ -250,7 +249,6 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
                   disabled={busyId !== null}
                   onClick={() => pickFromUrl(`board-${image.id}`, image.url, image.name.replace(/\.[^.]+$/, '') || 'image')}
                   className={`block w-full overflow-hidden bg-n-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${busyId === `board-${image.id}` ? 'opacity-50' : ''}`}
-                  title={image.name}
                 >
                   <img src={image.url} alt={image.name} loading="lazy" draggable={false} className="w-full" />
                 </button>

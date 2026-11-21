@@ -21,7 +21,7 @@ export default function BoardTemplateChooser({
   customPreviewError = '',
   onRetryCustomTemplates,
   onRetryCustomPreview
-}: { open: boolean, templates?: readonly any[], categories?: readonly any[], selectedTemplateId?: string|null, onSelectTemplate?: (id: string|null) => void, keepExampleContent?: boolean, onKeepExampleContentChange?: (value: boolean) => void, onApply?: () => void, onClose?: () => void, applying?: boolean, disabled?: boolean, error?: string, customTemplatesLoading?: boolean, customTemplatesError?: string, customPreviewLoading?: boolean, customPreviewError?: string, onRetryCustomTemplates?: () => void, onRetryCustomPreview?: () => void }) {
+}: { open: boolean, templates?: readonly any[], categories?: readonly any[], selectedTemplateId?: string | null, onSelectTemplate?: (id: string | null) => void, keepExampleContent?: boolean, onKeepExampleContentChange?: (value: boolean) => void, onApply?: () => void, onClose?: () => void, applying?: boolean, disabled?: boolean, error?: string, customTemplatesLoading?: boolean, customTemplatesError?: string, customPreviewLoading?: boolean, customPreviewError?: string, onRetryCustomTemplates?: () => void, onRetryCustomPreview?: () => void }) {
   const [showMore, setShowMore] = useState(false);
   const [activeCategory, setActiveCategory] = useState(null);
   const quickTemplates = useMemo(() => templates.filter(template => template.quick), [templates]);
@@ -143,7 +143,6 @@ function TemplateChoice({ template, selected, onSelect, disabled = false }: any)
       aria-pressed={selected}
       onClick={() => onSelect?.(template.id)}
       data-template-choice
-      title={template.description}
       className={`flex h-7 w-full cursor-pointer items-center rounded-ui-xs px-2.5 text-left text-ui-md transition-colors duration-fast ${selected ? 'font-semibold' : 'opacity-90 hover:bg-hover-soft'}`}
       style={{ backgroundColor: selected ? 'var(--mila-hover-soft)' : undefined }}
     >
