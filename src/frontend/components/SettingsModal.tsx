@@ -5,7 +5,9 @@ import { api } from '../lib/api';
 import { defaultToolbarVisibleItems, toolbarSettingsItems, isToolbarItemVisible } from '../tools/registry';
 import { DEFAULT_INTERFACE_SIZE, DEFAULT_LOCALIZATION, DEFAULT_SETTINGS, LOCALIZATION_TIME_FORMATS } from '../../shared/domain/settings';
 import { cloneBoardItems } from '../../shared/domain/boardItems';
-import { MAX_BOARD_BACKUP_BYTES, parseBoardBackup } from './boardBackup';
+import { MAX_BOARD_BACKUP_BYTES, parseBoardImport } from './boardBackup';
+import { BOARD_OPERATION_PROTOCOL_HEADER, BOARD_OPERATION_PROTOCOL_VERSION } from '../../shared/config/boardProtocol';
+import { boardOperationsPath, boardPath } from '../../shared/api/routes';
 import ToggleIndicator from './ToggleIndicator';
 import { uiPx } from '../lib/uiScale';
 import { getBrowserLocale, TABLE_LOCALE_OPTIONS } from '../../shared/domain/tableLocale';
@@ -476,6 +478,8 @@ export default function SettingsModal({
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [importError, setImportError] = useState('');
+  const [importStatus, setImportStatus] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
   const [desktopReminderStatus, setDesktopReminderStatus] = useState('');
   const [desktopMentionStatus, setDesktopMentionStatus] = useState('');
   const [desktopReminderPermission, setDesktopReminderPermission] = useState(() => (
@@ -847,10 +851,82 @@ export default function SettingsModal({
       }
       try {
         const result = readerEvent.target?.result;
-        const importedItems = parseBoardBackup(typeof result === 'string' ? result : '');
-        setItems?.(cloneBoardItems(importedItems, 0));
+        const parsed = parseBoardImport(typeof result === 'string' ? result : '', {
+          authorId: accountEmail || 'imported',
+          authorName: accountName || 'Imported',
+          rootBoardId: capturedBoardId,
+        });
         setImportError('');
+        setImportStatus('');
+
+        if (!parsed.isArchive) {
+          setItems?.(cloneBoardItems(parsed.items, 0));
+          return;
+        }
+
+        // Archive items already have fresh IDs that match childBoards[].boardId.
+        setItems?.(parsed.items);
+
+        if (parsed.childBoards.length === 0) {
+          setImportStatus(`Imported 1 board (${parsed.itemCount} items).`);
+          return;
+        }
+
+        void (async () => {
+          setImportBusy(true);
+          try {
+            const totalChildren = parsed.childBoards.length;
+            const waitForChildBoard = async (childBoardId: string) => {
+              const deadline = Date.now() + 10_000;
+              while (Date.now() < deadline) {
+                try {
+                  return await api.get(boardPath(childBoardId));
+                } catch {
+                  await new Promise(resolve => setTimeout(resolve, 150));
+                }
+              }
+              throw new Error(`Timed out waiting for sub-board ${childBoardId} to be created.`);
+            };
+
+            let importedChildren = 0;
+            for (const child of parsed.childBoards) {
+              setImportStatus(`Importing sub-boards (${importedChildren + 1}/${totalChildren}): ${child.title}…`);
+              const childPayload = await waitForChildBoard(child.boardId);
+              if (child.items.length > 0) {
+                const epoch = childPayload.operationEpoch || 'import';
+                await api.post(
+                  boardOperationsPath(false, child.boardId),
+                  {
+                    mutationId: `${epoch}:${crypto.randomUUID()}`,
+                    baseRevision: childPayload.revision ?? 0,
+                    boardRevisions: { [child.boardId]: childPayload.revision ?? 0 },
+                    operations: child.items.map((item: any, position: number) => ({
+                      type: 'item.create',
+                      boardId: child.boardId,
+                      itemId: item.id,
+                      item,
+                      position,
+                    })),
+                  },
+                  {
+                    headers: {
+                      [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
+                    },
+                  }
+                );
+              }
+              importedChildren += 1;
+            }
+            setImportStatus(`Imported ${parsed.boardCount} boards (${parsed.itemCount} items).`);
+          } catch (childError: any) {
+            setImportStatus('');
+            setImportError(childError?.message || 'Could not import all sub-boards.');
+          } finally {
+            setImportBusy(false);
+          }
+        })();
       } catch (error: any) {
+        setImportStatus('');
         setImportError(error.message || 'Could not read that JSON file.');
       } finally {
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -1540,11 +1616,12 @@ export default function SettingsModal({
         </SettingsRow>
         <SettingsRow label="Restore board:">
           <div className="flex items-center gap-3">
-            <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={handleImportJSON} disabled={isReadOnly} />
-            <button className={accentLink} onClick={() => fileInputRef.current?.click()} disabled={isReadOnly}>Import JSON</button>
+            <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={handleImportJSON} disabled={isReadOnly || importBusy} />
+            <button className={accentLink} onClick={() => fileInputRef.current?.click()} disabled={isReadOnly || importBusy}>{importBusy ? 'Importing…' : 'Import JSON'}</button>
+            {importStatus && <span className="text-ui-sm text-body">{importStatus}</span>}
             {importError && <span className="text-ui-sm text-danger">{importError}</span>}
           </div>
-          <p className="mt-1 text-ui-sm text-body">Child board contents are not included. Imported item IDs are replaced.</p>
+          <p className="mt-1 text-ui-sm text-body">Accepts Milaboard backup JSON or .milaboard.json archives (including sub-boards). Imported item IDs are replaced.</p>
         </SettingsRow>
       </div>
       <SectionDivider />
