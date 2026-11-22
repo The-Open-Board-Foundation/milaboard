@@ -4869,6 +4869,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         <Sidebar
           visibleToolbarItems={userSettings.toolbarVisibleItems || defaultToolbarVisibleItems}
           selectedBoard={selectedBoard}
+          attachmentBasePath={boardAttachmentPath}
           onSelectedBoardChange={(patch: any) => selectedBoard && updateItemData(selectedBoard.id, (data: any) => ({ ...data, ...patch }))}
           onRenameSelectedBoard={() => selectedBoard && setEditingItemId(selectedBoard.id)}
           onClearBoardSelection={() => { setSelectedItemIds([]); setEditingItemId(null); }}

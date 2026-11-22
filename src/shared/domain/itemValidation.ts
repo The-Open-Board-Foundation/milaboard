@@ -1,4 +1,5 @@
 import { BOARD_ITEM_TYPE_SET, canBeColumnCard, ITEM_TYPES, supportsAttachedComments } from './itemTypes';
+import { isValidBoardCoverImageUrl } from './containerContent';
 import { MAX_BOARD_DATA_BYTES, MAX_BOARD_ITEMS, MAX_BOARD_REQUEST_BYTES, MAX_ITEM_DATA_BYTES } from './limits';
 import { hasValidItemSection, itemSection } from './itemSections';
 import { isPlainTextNoteWithinLimits, normalizeNoteData, validateNoteContent } from './noteContent';
@@ -128,13 +129,13 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
     if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) return `Link ${item.id || ''} has an invalid accent color.`;
     if (data.imageSize !== undefined && data.imageSize !== null && !isValidLinkImageSize(data.imageSize)) return `Link ${item.id || ''} has invalid image dimensions.`;
     if (data.imageFrameSize !== undefined && data.imageFrameSize !== null
-        && (data.mediaType === 'RICH' || !isValidLinkImageSize(data.imageFrameSize))) {
+      && (data.mediaType === 'RICH' || !isValidLinkImageSize(data.imageFrameSize))) {
       return `Link ${item.id || ''} has invalid image frame dimensions.`;
     }
     if (data.linkType !== undefined && !['audio', 'video'].includes(data.linkType)) return `Link ${item.id || ''} has an invalid link type.`;
     if (data.mediaType !== undefined && !['RICH', 'NO_MEDIA', 'IMAGE'].includes(data.mediaType)) return `Link ${item.id || ''} has an invalid media type.`;
     if (data.mediaOnlyDisplay !== undefined
-        && !['showAll', 'mediaOnly-tooSmall', 'mediaOnly-preference'].includes(data.mediaOnlyDisplay)) {
+      && !['showAll', 'mediaOnly-tooSmall', 'mediaOnly-preference'].includes(data.mediaOnlyDisplay)) {
       return `Link ${item.id || ''} has an invalid media display setting.`;
     }
     if (data.media !== undefined && data.media !== null && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} has invalid provider media.`;
@@ -143,9 +144,9 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
     if (!validDimension(data, 'widthGU')) return `Link ${item.id || ''} has invalid widthGU.`;
     if (!validDimension(data, 'minHeight')) return `Link ${item.id || ''} has invalid minHeight.`;
     if (data.caption !== undefined
-        && !(typeof data.caption === 'string'
-          ? isPlainTextNoteWithinLimits(data.caption)
-          : !validateNoteContent(data.caption))) return `Link ${item.id || ''} has invalid caption.`;
+      && !(typeof data.caption === 'string'
+        ? isPlainTextNoteWithinLimits(data.caption)
+        : !validateNoteContent(data.caption))) return `Link ${item.id || ''} has invalid caption.`;
     if (!validOptionalBoolean(data, 'showCaption')) return `Link ${item.id || ''} has invalid caption visibility.`;
     if (!validOptionalBoolean(data, 'showMedia')) return `Link ${item.id || ''} has invalid media visibility.`;
     if (!(data.url === undefined || typeof data.url === 'string' || (['audio', 'video'].includes(data.linkType) && data.url === null))) {
@@ -166,11 +167,11 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
     if ((data.attachedComments?.length || 0) > MAX_BOARD_ITEMS) return `${item.type} ${item.id || ''} has too many attached comments.`;
     for (const thread of data.attachedComments || []) {
       if (!isObject(thread) || typeof thread.id !== 'string' || !ID_PATTERN.test(thread.id)
-          || thread.type !== ITEM_TYPES.COMMENT || !isObject(thread.data) || Object.hasOwn(thread, 'section')
-          || (thread.taskId !== undefined && (item.type !== ITEM_TYPES.TODO || typeof thread.taskId !== 'string'
-            || !Array.isArray(data.tasks) || !data.tasks.some((task: any) => task?.id === thread.taskId)))
-          || ((thread.x !== undefined || thread.y !== undefined)
-            && (!Number.isFinite(thread.x) || !Number.isFinite(thread.y)))) {
+        || thread.type !== ITEM_TYPES.COMMENT || !isObject(thread.data) || Object.hasOwn(thread, 'section')
+        || (thread.taskId !== undefined && (item.type !== ITEM_TYPES.TODO || typeof thread.taskId !== 'string'
+          || !Array.isArray(data.tasks) || !data.tasks.some((task: any) => task?.id === thread.taskId)))
+        || ((thread.x !== undefined || thread.y !== undefined)
+          && (!Number.isFinite(thread.x) || !Number.isFinite(thread.y)))) {
         return `${item.type} ${item.id || ''} has an invalid attached comment.`;
       }
       const idError = registerId(thread.id);
@@ -181,16 +182,16 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
   }
   if (item.type === ITEM_TYPES.FILE) {
     if (data.attachmentId !== null
-        && (typeof data.attachmentId !== 'string' || !ATTACHMENT_ID_PATTERN.test(data.attachmentId))) {
+      && (typeof data.attachmentId !== 'string' || !ATTACHMENT_ID_PATTERN.test(data.attachmentId))) {
       return `File ${item.id || ''} must have a valid attachment id or be an empty placeholder.`;
     }
     if (data.title !== undefined && (typeof data.title !== 'string' || data.title.length > MAX_FILE_CARD_TITLE_LENGTH)) {
       return `File ${item.id || ''} has an invalid title.`;
     }
     if (!validDimension(data, 'imageAspectRatio')
-        || (data.imageAspectRatio !== undefined
-          && (!Number.isFinite((data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio)
-            || (data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio <= 0))) {
+      || (data.imageAspectRatio !== undefined
+        && (!Number.isFinite((data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio)
+          || (data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio <= 0))) {
       return `File ${item.id || ''} has an invalid image aspect ratio.`;
     }
     if (data.caption !== undefined && validateNoteContent(data.caption)) return `File ${item.id || ''} has an invalid caption.`;
@@ -199,134 +200,140 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
       if (Object.hasOwn(data, field)) return `File ${item.id || ''} cannot store attachment metadata or bytes in board data.`;
     }
   }
-  if (item.type === ITEM_TYPES.BOARD) {
-    for (const field of ['label', 'color', 'icon']) {
-      if (!validOptionalString(data, field)) return `Board ${item.id || ''} has invalid ${field}.`;
-    }
-  }
-  if (item.type === ITEM_TYPES.SHORTCUT) {
-    if (!(data.targetBoardId === undefined && allowRedactedShortcut)
-      && (typeof data.targetBoardId !== 'string' || !data.targetBoardId)) return `Shortcut ${item.id || ''} must have a target board id.`;
-    for (const field of ['label', 'color', 'icon']) {
-      if (!validOptionalString(data, field)) return `Shortcut ${item.id || ''} has invalid ${field}.`;
-    }
-  }
-  if (item.type === ITEM_TYPES.TODO) {
-    const taskError = validateTodoTasks(data.tasks);
-    if (taskError) return taskError;
-    if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) {
-      return `To-do ${item.id || ''} has an invalid accent color.`;
-    }
-    if (!validOptionalString(data, 'title') || !validOptionalBoolean(data, 'showTitle')
-        || !validOptionalBoolean(data, 'titlePromptDismissed') || !validOptionalBoolean(data, 'deleteTasksDismissed')) {
-      return `To-do ${item.id || ''} has invalid settings.`;
-    }
-  }
-  if (item.type === ITEM_TYPES.TABLE) {
-    const tableError = validateTableContent(data);
-    if (tableError) return `Table ${item.id || ''} has invalid content: ${tableError}`;
-  }
-  if (item.type === ITEM_TYPES.COLOR && !isValidColorSwatchData(data)) {
-    return `Color swatch ${item.id || ''} has invalid color data.`;
-  }
-  if (item.type === ITEM_TYPES.COMMENT) {
-    const messageError = validateCommentMessages(data.messages);
-    if (messageError) return messageError;
-    if (data.creatorId !== undefined && !isValidCommentCreatorId(data.creatorId)) {
-      return `Comment ${item.id || ''} has an invalid creator id.`;
-    }
-    if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) {
-      return `Comment ${item.id || ''} has an invalid accent color.`;
-    }
-    if (!validOptionalBoolean(data, 'collapsed')) return `Comment ${item.id || ''} has an invalid collapsed state.`;
-  }
-  if (item.type === ITEM_TYPES.COLUMN) {
-    if (data.cards !== undefined && !Array.isArray(data.cards)) return `Column ${item.id || ''} cards must be an array.`;
-    for (const card of data.cards || []) {
-      const cardError: any = validateCard(card, registerId, { allowRedactedShortcut });
-      if (cardError) return cardError;
-    }
-    if (!validOptionalString(data, 'title')) return `Column ${item.id || ''} has invalid title.`;
-    if (!validOptionalBoolean(data, 'collapsed')) return `Column ${item.id || ''} has invalid collapsed state.`;
-  }
-  if (item.type === ITEM_TYPES.DRAW) {
-    if (!validOptionalBoolean(data, 'scaleStrokes')) return `Drawing ${item.id || ''} has invalid stroke scaling.`;
-    if (data.scaleStrokes === true && !(data.width > 2)) return `Drawing ${item.id || ''} must have a positive inner width.`;
-    if (!Number.isFinite(data.width) || data.width <= 0 || !Number.isFinite(data.height) || data.height <= 0
-      || !Number.isFinite(data.originalWidth) || data.originalWidth <= 0 || !Number.isFinite(data.originalHeight) || data.originalHeight <= 0) {
-      return `Drawing ${item.id || ''} must have positive dimensions.`;
-    }
-    if (!Array.isArray(data.strokes)) return `Drawing ${item.id || ''} strokes must be an array.`;
-    for (const stroke of data.strokes) {
-      if (!isObject(stroke) || !Array.isArray(stroke.points) || stroke.points.length === 0) return `Drawing ${item.id || ''} has an invalid stroke.`;
-      if (stroke.id !== undefined && (typeof stroke.id !== 'string' || !ID_PATTERN.test(stroke.id))) return `Drawing ${item.id || ''} has an invalid stroke id.`;
-      if (stroke.color !== undefined && typeof stroke.color !== 'string') return `Drawing ${item.id || ''} has an invalid stroke color.`;
-      if (stroke.size !== undefined && (!Number.isFinite(stroke.size) || stroke.size <= 0)) return `Drawing ${item.id || ''} has an invalid stroke size.`;
-      if (stroke.hasPressure !== undefined && typeof stroke.hasPressure !== 'boolean') return `Drawing ${item.id || ''} has invalid pressure settings.`;
-      for (const field of ['thinning', 'smoothing', 'streamline']) {
-        if (stroke[field] !== undefined && (!Number.isFinite(stroke[field]) || stroke[field] < 0 || stroke[field] > 1)) {
-          return `Drawing ${item.id || ''} has invalid ${field} settings.`;
+      if (item.type === ITEM_TYPES.BOARD || item.type === ITEM_TYPES.SHORTCUT) {
+        const kind = item.type === ITEM_TYPES.BOARD ? 'Board' : 'Shortcut';
+        if (item.type === ITEM_TYPES.SHORTCUT
+          && !(data.targetBoardId === undefined && allowRedactedShortcut)
+          && (typeof data.targetBoardId !== 'string' || !data.targetBoardId)) {
+          return `Shortcut ${item.id || ''} must have a target board id.`;
+        }
+        for (const field of ['label', 'color', 'icon']) {
+          if (!validOptionalString(data, field)) return `${kind} ${item.id || ''} has invalid ${field}.`;
+        }
+        if (data.coverAttachmentId !== undefined && data.coverAttachmentId !== null
+          && (typeof data.coverAttachmentId !== 'string' || !ATTACHMENT_ID_PATTERN.test(data.coverAttachmentId))) {
+          return `${kind} ${item.id || ''} has an invalid cover attachment id.`;
+        }
+        if (data.coverImage !== undefined && data.coverImage !== null && !isValidBoardCoverImageUrl(data.coverImage)) {
+          return `${kind} ${item.id || ''} has an invalid cover image URL.`;
         }
       }
-      if (!stroke.points.every((point: any) => isFinitePoint(point)
-        && (point.pressure === undefined || (Number.isFinite(point.pressure) && point.pressure >= 0 && point.pressure <= 1)))) {
-        return `Drawing ${item.id || ''} has invalid stroke points.`;
+      if (item.type === ITEM_TYPES.TODO) {
+        const taskError = validateTodoTasks(data.tasks);
+        if (taskError) return taskError;
+        if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) {
+          return `To-do ${item.id || ''} has an invalid accent color.`;
+        }
+        if (!validOptionalString(data, 'title') || !validOptionalBoolean(data, 'showTitle')
+          || !validOptionalBoolean(data, 'titlePromptDismissed') || !validOptionalBoolean(data, 'deleteTasksDismissed')) {
+          return `To-do ${item.id || ''} has invalid settings.`;
+        }
       }
-    }
-  }
-  return null;
-};
+      if (item.type === ITEM_TYPES.TABLE) {
+        const tableError = validateTableContent(data);
+        if (tableError) return `Table ${item.id || ''} has invalid content: ${tableError}`;
+      }
+      if (item.type === ITEM_TYPES.COLOR && !isValidColorSwatchData(data)) {
+        return `Color swatch ${item.id || ''} has invalid color data.`;
+      }
+      if (item.type === ITEM_TYPES.COMMENT) {
+        const messageError = validateCommentMessages(data.messages);
+        if (messageError) return messageError;
+        if (data.creatorId !== undefined && !isValidCommentCreatorId(data.creatorId)) {
+          return `Comment ${item.id || ''} has an invalid creator id.`;
+        }
+        if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) {
+          return `Comment ${item.id || ''} has an invalid accent color.`;
+        }
+        if (!validOptionalBoolean(data, 'collapsed')) return `Comment ${item.id || ''} has an invalid collapsed state.`;
+      }
+      if (item.type === ITEM_TYPES.COLUMN) {
+        if (data.cards !== undefined && !Array.isArray(data.cards)) return `Column ${item.id || ''} cards must be an array.`;
+        for (const card of data.cards || []) {
+          const cardError: any = validateCard(card, registerId, { allowRedactedShortcut });
+          if (cardError) return cardError;
+        }
+        if (!validOptionalString(data, 'title')) return `Column ${item.id || ''} has invalid title.`;
+        if (!validOptionalBoolean(data, 'collapsed')) return `Column ${item.id || ''} has invalid collapsed state.`;
+      }
+      if (item.type === ITEM_TYPES.DRAW) {
+        if (!validOptionalBoolean(data, 'scaleStrokes')) return `Drawing ${item.id || ''} has invalid stroke scaling.`;
+        if (data.scaleStrokes === true && !(data.width > 2)) return `Drawing ${item.id || ''} must have a positive inner width.`;
+        if (!Number.isFinite(data.width) || data.width <= 0 || !Number.isFinite(data.height) || data.height <= 0
+          || !Number.isFinite(data.originalWidth) || data.originalWidth <= 0 || !Number.isFinite(data.originalHeight) || data.originalHeight <= 0) {
+          return `Drawing ${item.id || ''} must have positive dimensions.`;
+        }
+        if (!Array.isArray(data.strokes)) return `Drawing ${item.id || ''} strokes must be an array.`;
+        for (const stroke of data.strokes) {
+          if (!isObject(stroke) || !Array.isArray(stroke.points) || stroke.points.length === 0) return `Drawing ${item.id || ''} has an invalid stroke.`;
+          if (stroke.id !== undefined && (typeof stroke.id !== 'string' || !ID_PATTERN.test(stroke.id))) return `Drawing ${item.id || ''} has an invalid stroke id.`;
+          if (stroke.color !== undefined && typeof stroke.color !== 'string') return `Drawing ${item.id || ''} has an invalid stroke color.`;
+          if (stroke.size !== undefined && (!Number.isFinite(stroke.size) || stroke.size <= 0)) return `Drawing ${item.id || ''} has an invalid stroke size.`;
+          if (stroke.hasPressure !== undefined && typeof stroke.hasPressure !== 'boolean') return `Drawing ${item.id || ''} has invalid pressure settings.`;
+          for (const field of ['thinning', 'smoothing', 'streamline']) {
+            if (stroke[field] !== undefined && (!Number.isFinite(stroke[field]) || stroke[field] < 0 || stroke[field] > 1)) {
+              return `Drawing ${item.id || ''} has invalid ${field} settings.`;
+            }
+          }
+          if (!stroke.points.every((point: any) => isFinitePoint(point)
+            && (point.pressure === undefined || (Number.isFinite(point.pressure) && point.pressure >= 0 && point.pressure <= 1)))) {
+            return `Drawing ${item.id || ''} has invalid stroke points.`;
+          }
+        }
+      }
+      return null;
+    };
 
-/** Return an error string when known item fields are invalid, otherwise null. */
-export const validateItemData = (item: any, { nested = false, allowRedactedShortcut = false }: any = {}) => (
-  validateItemDataInternal(item, { nested, allowRedactedShortcut })
-);
+    /** Return an error string when known item fields are invalid, otherwise null. */
+    export const validateItemData = (item: any, { nested = false, allowRedactedShortcut = false }: any = {}) => (
+      validateItemDataInternal(item, { nested, allowRedactedShortcut })
+    );
 
-/** Validate a complete imported board, including nested ids and arrow targets. */
-export const validateImportedItems = (items: any) => {
-  if (!Array.isArray(items)) return 'Board items must be an array.';
-  const ids = new Set<any>();
-  const registerId = (id: any) => {
-    if (ids.has(id)) return `Duplicate item id: ${id}.`;
-    ids.add(id);
-    return null;
-  };
-  const placements = new Map<any, any>();
-  if (items.length > MAX_BOARD_ITEMS) return `A board may contain at most ${MAX_BOARD_ITEMS} items.`;
-  let totalDataBytes = 0;
-  for (const item of items) {
-    if (!isObject(item) || typeof item.id !== 'string' || !ID_PATTERN.test(item.id)) return 'Every item must have a valid id.';
-    const idError = registerId(item.id);
-    if (idError) return idError;
-    placements.set(item.id, { item, section: itemSection(item) });
-    let dataBytes;
-    try { dataBytes = new TextEncoder().encode(JSON.stringify(item.data)).byteLength; }
-    catch { return `Item ${item.id} contains invalid data.`; }
-    if (dataBytes > MAX_ITEM_DATA_BYTES) return `Item ${item.id} contains too much data.`;
-    totalDataBytes += dataBytes;
-    if (totalDataBytes > MAX_BOARD_DATA_BYTES) return 'Board item data is too large.';
-    const error = validateItemDataInternal(item, { registerId });
-    if (error) return error;
-    if (item.type === ITEM_TYPES.COLUMN) {
-      for (const card of item.data?.cards || []) placements.set(card.id, { item: card, section: itemSection(item) });
-    }
-  }
-  try {
-    if (new TextEncoder().encode(JSON.stringify(items)).byteLength > MAX_BOARD_REQUEST_BYTES) return 'Board backup is too large.';
-  } catch { return 'Board items contain invalid data.'; }
-  for (const item of items) {
-    if (item.type !== ITEM_TYPES.ARROW) continue;
-    for (const field of ['startId', 'endId']) {
-      const target = item.data[field];
-      if (target !== undefined && target !== null && !placements.has(target)) return `Arrow ${item.id} points to an unavailable item.`;
-      if (target !== undefined && target !== null && placements.get(target)?.item.type === ITEM_TYPES.ARROW) {
-        return `Arrow ${item.id} cannot point to another arrow.`;
+    /** Validate a complete imported board, including nested ids and arrow targets. */
+    export const validateImportedItems = (items: any) => {
+      if (!Array.isArray(items)) return 'Board items must be an array.';
+      const ids = new Set<any>();
+      const registerId = (id: any) => {
+        if (ids.has(id)) return `Duplicate item id: ${id}.`;
+        ids.add(id);
+        return null;
+      };
+      const placements = new Map<any, any>();
+      if (items.length > MAX_BOARD_ITEMS) return `A board may contain at most ${MAX_BOARD_ITEMS} items.`;
+      let totalDataBytes = 0;
+      for (const item of items) {
+        if (!isObject(item) || typeof item.id !== 'string' || !ID_PATTERN.test(item.id)) return 'Every item must have a valid id.';
+        const idError = registerId(item.id);
+        if (idError) return idError;
+        placements.set(item.id, { item, section: itemSection(item) });
+        let dataBytes;
+        try { dataBytes = new TextEncoder().encode(JSON.stringify(item.data)).byteLength; }
+        catch { return `Item ${item.id} contains invalid data.`; }
+        if (dataBytes > MAX_ITEM_DATA_BYTES) return `Item ${item.id} contains too much data.`;
+        totalDataBytes += dataBytes;
+        if (totalDataBytes > MAX_BOARD_DATA_BYTES) return 'Board item data is too large.';
+        const error = validateItemDataInternal(item, { registerId });
+        if (error) return error;
+        if (item.type === ITEM_TYPES.COLUMN) {
+          for (const card of item.data?.cards || []) placements.set(card.id, { item: card, section: itemSection(item) });
+        }
       }
-      if (target !== undefined && target !== null
-        && itemSection(item) !== placements.get(target)?.section) {
-        return `Arrow ${item.id} cannot connect across item sections.`;
+      try {
+        if (new TextEncoder().encode(JSON.stringify(items)).byteLength > MAX_BOARD_REQUEST_BYTES) return 'Board backup is too large.';
+      } catch { return 'Board items contain invalid data.'; }
+      for (const item of items) {
+        if (item.type !== ITEM_TYPES.ARROW) continue;
+        for (const field of ['startId', 'endId']) {
+          const target = item.data[field];
+          if (target !== undefined && target !== null && !placements.has(target)) return `Arrow ${item.id} points to an unavailable item.`;
+          if (target !== undefined && target !== null && placements.get(target)?.item.type === ITEM_TYPES.ARROW) {
+            return `Arrow ${item.id} cannot point to another arrow.`;
+          }
+          if (target !== undefined && target !== null
+            && itemSection(item) !== placements.get(target)?.section) {
+            return `Arrow ${item.id} cannot connect across item sections.`;
+          }
+        }
       }
-    }
-  }
-  return null;
-};
+      return null;
+    };

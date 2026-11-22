@@ -6,12 +6,14 @@ import {
   isMilaboardArchive,
   type ArchiveConvertOptions,
   type ConvertedChildBoard,
+  type ConvertedCommentPost,
 } from '../../shared/domain/milaboardArchive';
 
 export const MAX_BOARD_BACKUP_BYTES = MAX_BOARD_REQUEST_BYTES;
 
 export interface ParsedBoardImport {
   items: any[];
+  commentPosts: ConvertedCommentPost[];
   childBoards: ConvertedChildBoard[];
   isArchive: boolean;
   boardCount: number;
@@ -36,6 +38,7 @@ export const parseBoardImport = (text: any, options?: ArchiveConvertOptions): Pa
     const converted = convertMilaboardArchive(data, options);
     return {
       items: converted.items,
+      commentPosts: converted.commentPosts,
       childBoards: converted.childBoards,
       isArchive: true,
       boardCount: converted.boardCount,
@@ -49,6 +52,7 @@ export const parseBoardImport = (text: any, options?: ArchiveConvertOptions): Pa
   if (validationError) throw new Error(validationError);
   return {
     items,
+    commentPosts: [],
     childBoards: [],
     isArchive: false,
     boardCount: 1,

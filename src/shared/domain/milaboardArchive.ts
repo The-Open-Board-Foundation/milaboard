@@ -1,20 +1,31 @@
 import { createId } from '../id';
-import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON } from './containerContent';
+import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, isValidBoardCoverImageUrl } from './containerContent';
 import { normalizeItemContent } from './itemContent';
 import { canBeColumnCard } from './itemTypes';
 import { validateImportedItems } from './itemValidation';
 import { LINE_WEIGHTS, MAX_LINE_LABEL_LENGTH } from './lineStyle';
 import { MAX_ITEM_DATA_BYTES } from './limits';
+import { validateNoteContent } from './noteContent';
+
+export interface ConvertedCommentPost {
+  itemId: string;
+  cardId?: string;
+  messageId: string;
+  content: { type: 'doc'; content: any[] };
+}
 
 export interface ConvertedChildBoard {
   boardId: string;
   title: string;
   items: any[];
+  commentPosts: ConvertedCommentPost[];
+  isTemplate?: boolean;
 }
 
 export interface ConvertedArchiveResult {
   title: string;
   items: any[];
+  commentPosts: ConvertedCommentPost[];
   childBoards: ConvertedChildBoard[];
   boardCount: number;
   itemCount: number;
@@ -82,6 +93,124 @@ const textToNoteDoc = (rawText: unknown): { type: 'doc'; content: any[] } => {
   return { type: 'doc', content };
 };
 
+const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; content: any[] } => {
+  if (typeof rawHtml !== 'string' || !rawHtml.trim() || typeof DOMParser === 'undefined') {
+    return textToNoteDoc(rawText);
+  }
+  try {
+    const parsed = new DOMParser().parseFromString(rawHtml, 'text/html');
+    const collectInline = (node: Node, marks: any[]): any[] => {
+      if (node.nodeType === 3) {
+        const text = stripControlChars(node.textContent || '');
+        if (!text) return [];
+        return [marks.length > 0 ? { type: 'text', text, marks: [...marks] } : { type: 'text', text }];
+      }
+      if (node.nodeType !== 1) return [];
+      const el = node as Element;
+      const tag = el.tagName.toUpperCase();
+      if (tag === 'BR') {
+        return el.classList.contains('ProseMirror-trailingBreak') ? [] : [{ type: 'hardBreak' }];
+      }
+      const nextMarks = [...marks];
+      const pushMark = (mark: any) => {
+        if (!nextMarks.some(existing => existing.type === mark.type)) nextMarks.push(mark);
+      };
+      if (tag === 'STRONG' || tag === 'B') pushMark({ type: 'bold' });
+      else if (tag === 'EM' || tag === 'I') pushMark({ type: 'italic' });
+      else if (tag === 'U') pushMark({ type: 'underline' });
+      else if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') pushMark({ type: 'strike' });
+      else if (tag === 'CODE') pushMark({ type: 'code' });
+      else if (tag === 'A') {
+        const href = el.getAttribute('href')?.trim() || '';
+        if (isValidBoardCoverImageUrl(href)) pushMark({ type: 'link', attrs: { href } });
+      }
+      const out: any[] = [];
+      for (const child of Array.from(el.childNodes)) {
+        out.push(...collectInline(child, nextMarks));
+      }
+      return out;
+    };
+
+    const makeParagraph = (inlineNodes: any[]) => (
+      inlineNodes.length > 0 ? { type: 'paragraph', content: inlineNodes } : { type: 'paragraph' }
+    );
+
+    const convertBlocks = (parent: Element): any[] => {
+      const blocks: any[] = [];
+      let pendingInline: any[] = [];
+      const flushInline = () => {
+        if (pendingInline.length > 0) {
+          blocks.push(makeParagraph(pendingInline));
+          pendingInline = [];
+        }
+      };
+
+      for (const child of Array.from(parent.childNodes)) {
+        if (child.nodeType === 3) {
+          const text = stripControlChars(child.textContent || '');
+          if (text.trim()) pendingInline.push({ type: 'text', text });
+          continue;
+        }
+        if (child.nodeType !== 1) continue;
+        const el = child as Element;
+        const tag = el.tagName.toUpperCase();
+
+        if (tag === 'P' || tag === 'DIV') {
+          flushInline();
+          const hasBlockChild = Array.from(el.children).some(c =>
+            ['P', 'DIV', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'HR'].includes(c.tagName.toUpperCase())
+          );
+          if (hasBlockChild) {
+            blocks.push(...convertBlocks(el));
+          } else {
+            blocks.push(makeParagraph(collectInline(el, [])));
+          }
+        } else if (tag === 'H1' || tag === 'H2' || tag === 'H3' || tag === 'H4' || tag === 'H5' || tag === 'H6') {
+          flushInline();
+          const level = Math.min(3, Number(tag.slice(1)));
+          const inline = collectInline(el, []);
+          blocks.push(inline.length > 0 ? { type: 'heading', attrs: { level }, content: inline } : { type: 'heading', attrs: { level } });
+        } else if (tag === 'UL' || tag === 'OL') {
+          flushInline();
+          const listItems: any[] = [];
+          for (const li of Array.from(el.children)) {
+            if (li.tagName.toUpperCase() !== 'LI') continue;
+            const liBlocks = convertBlocks(li);
+            listItems.push({ type: 'listItem', content: liBlocks.length > 0 ? liBlocks : [{ type: 'paragraph' }] });
+          }
+          if (listItems.length > 0) {
+            blocks.push(
+              tag === 'OL'
+                ? { type: 'orderedList', attrs: { start: 1 }, content: listItems }
+                : { type: 'bulletList', content: listItems }
+            );
+          }
+        } else if (tag === 'BLOCKQUOTE') {
+          flushInline();
+          const quoteBlocks = convertBlocks(el);
+          blocks.push({ type: 'blockquote', content: quoteBlocks.length > 0 ? quoteBlocks : [{ type: 'paragraph' }] });
+        } else if (tag === 'HR') {
+          flushInline();
+          blocks.push({ type: 'horizontalRule' });
+        } else {
+          pendingInline.push(...collectInline(el, []));
+        }
+      }
+      flushInline();
+      return blocks;
+    };
+
+    const content = convertBlocks(parsed.body);
+    const doc = { type: 'doc' as const, content: content.length > 0 ? content : [{ type: 'paragraph' }] };
+    if (!validateNoteContent(doc)) {
+      return doc;
+    }
+  } catch {
+    // Fall back to plain text conversion when HTML cannot be parsed.
+  }
+  return textToNoteDoc(rawText);
+};
+
 const pickLineWeight = (raw: unknown): number => {
   const num = typeof raw === 'number' && Number.isFinite(raw) ? raw : 2;
   let best: number = LINE_WEIGHTS[0];
@@ -124,8 +253,10 @@ export const convertMilaboardArchive = (
     raw: any,
     idMap: Map<string, string>,
     nested: boolean,
-    pendingChildren: Array<{ newBoardId: string; archiveBoardId: string }>,
-    currentBoardContext: { archiveBoardId?: string; newBoardId?: string; title: string }
+    pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }>,
+    commentPosts: ConvertedCommentPost[],
+    currentBoardContext: { archiveBoardId?: string; newBoardId?: string; title: string },
+    parentColumnId?: string
   ): any | null => {
     if (!isObject(raw) || typeof raw.type !== 'string') return null;
     const data = isObject(raw.data) ? raw.data : {};
@@ -141,7 +272,7 @@ export const convertMilaboardArchive = (
         ...base,
         type: 'note',
         data: {
-          content: textToNoteDoc(data.text),
+          content: htmlToNoteDoc(data.html, data.text),
           ...(width ? { width } : {}),
           ...(height ? { height } : {}),
           autoHeight: true,
@@ -152,6 +283,7 @@ export const convertMilaboardArchive = (
     if (raw.type === 'board' || raw.type === 'shortcut') {
       const color = rgbToHex(data.iconBackgroundColor) || DEFAULT_BOARD_COLOR;
       const secondaryColor = rgbToHex(data.iconColor);
+      const coverImage = isValidBoardCoverImageUrl(data.coverImage) ? data.coverImage.trim() : undefined;
       const label = sanitizeSingleLine(data.title, 200);
       const explicitTarget = typeof data.targetBoardId === 'string' ? data.targetBoardId : undefined;
       const childBoardId = typeof data.childBoardId === 'string' ? data.childBoardId : undefined;
@@ -181,6 +313,7 @@ export const convertMilaboardArchive = (
             color,
             ...(secondaryColor ? { secondaryColor } : {}),
             icon: DEFAULT_BOARD_ICON,
+            ...(coverImage ? { coverImage } : {}),
             ...(width ? { width } : {}),
             ...(height ? { height } : {}),
           },
@@ -189,7 +322,7 @@ export const convertMilaboardArchive = (
 
       if (childBoardId && archiveBoards[childBoardId]) {
         archiveBoardIdToNewBoardId.set(childBoardId, newId);
-        pendingChildren.push({ newBoardId: newId, archiveBoardId: childBoardId });
+        pendingChildren.push({ newBoardId: newId, archiveBoardId: childBoardId, isTemplate: Boolean(data.isTemplate) });
       }
       return {
         ...base,
@@ -199,6 +332,7 @@ export const convertMilaboardArchive = (
           color,
           ...(secondaryColor ? { secondaryColor } : {}),
           icon: DEFAULT_BOARD_ICON,
+          ...(coverImage ? { coverImage } : {}),
           ...(width ? { width } : {}),
           ...(height ? { height } : {}),
         },
@@ -209,7 +343,7 @@ export const convertMilaboardArchive = (
       const rawCards = Array.isArray(data.cards) ? data.cards : [];
       const cards: any[] = [];
       for (const rawCard of rawCards) {
-        const convertedCard = convertItem(rawCard, idMap, true, pendingChildren, currentBoardContext);
+        const convertedCard = convertItem(rawCard, idMap, true, pendingChildren, commentPosts, currentBoardContext, newId);
         if (convertedCard && canBeColumnCard(convertedCard)) {
           cards.push(convertedCard);
         }
@@ -233,16 +367,18 @@ export const convertMilaboardArchive = (
       const startPoint = startId
         ? null
         : {
-            x: x + finiteNumber(data.start?.x, 0),
-            y: y + finiteNumber(data.start?.y, 0),
-          };
+          x: x + finiteNumber(data.start?.x, 0),
+          y: y + finiteNumber(data.start?.y, 0),
+        };
       const endPoint = endId
         ? null
         : {
-            x: x + finiteNumber(data.end?.x, 120),
-            y: y + finiteNumber(data.end?.y, 0),
-          };
+          x: x + finiteNumber(data.end?.x, 120),
+          y: y + finiteNumber(data.end?.y, 0),
+        };
       const label = sanitizeSingleLine(data.label, MAX_LINE_LABEL_LENGTH);
+      const startArrow = Boolean(data.startMarker);
+      const endArrow = data.endMarker !== undefined ? Boolean(data.endMarker) : !startArrow;
       return {
         ...base,
         type: 'arrow',
@@ -252,8 +388,8 @@ export const convertMilaboardArchive = (
           endId,
           endPoint,
           cpOffset: { x: 0, y: 0 },
-          startArrow: false,
-          endArrow: data.endMarker !== false,
+          startArrow,
+          endArrow,
           lineWeight: pickLineWeight(data.strokeWidth),
           ...(label ? { lineLabel: label, lineLabelEnabled: true } : {}),
         },
@@ -263,6 +399,8 @@ export const convertMilaboardArchive = (
     if (raw.type === 'link') {
       const url = typeof data.url === 'string' ? data.url.trim() : '';
       const image = typeof data.image === 'string' ? data.image.trim() : '';
+      const rawIcon = typeof data.icon === 'string' ? data.icon.trim() : (typeof data.favicon === 'string' ? data.favicon.trim() : '');
+      const icon = isValidBoardCoverImageUrl(rawIcon) ? rawIcon : '';
       const title = sanitizeSingleLine(data.title, 300);
       const description = sanitizeSingleLine(data.description, 1000);
       const siteName = sanitizeSingleLine(data.siteName, 200);
@@ -272,6 +410,7 @@ export const convertMilaboardArchive = (
         type: 'link',
         data: {
           url,
+          ...(icon ? { icon } : {}),
           ...(title ? { title } : {}),
           ...(description ? { description } : {}),
           ...(siteName ? { siteName } : {}),
@@ -346,144 +485,153 @@ export const convertMilaboardArchive = (
       const rawMessages = Array.isArray(data.messages) && data.messages.length > 0
         ? data.messages
         : (typeof data.text === 'string' && data.text.trim() ? [data.text] : []);
-      const commentText = rawMessages
+      const cleanedMessages = rawMessages
         .map((msg: unknown) => (typeof msg === 'string' ? stripControlChars(msg).trim() : ''))
-        .filter(Boolean)
-        .join('\n\n');
-      if (!commentText) return null;
-      // Milaboard requires new comment threads to start empty and be populated via
-      // server-authored comment.post operations, so import archived comments as notes.
-      return {
-        ...base,
-        type: 'note',
-        data: {
-          content: textToNoteDoc(commentText),
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-          autoHeight: true,
-        },
-      };
+        .filter(Boolean);
+if (cleanedMessages.length === 0) return null;
+for (const msg of cleanedMessages) {
+  commentPosts.push({
+    itemId: parentColumnId || newId,
+    ...(parentColumnId ? { cardId: newId } : {}),
+    messageId: createId(),
+    content: textToNoteDoc(msg),
+  });
+}
+return {
+  ...base,
+  type: 'comment',
+  data: {
+    messages: [],
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+  },
+};
     }
 
-    if (raw.type === 'color') {
-      const hex = rgbToHex(data.hex || data.color);
-      if (hex) {
-        return {
-          ...base,
-          type: 'color',
-          data: {
-            color: hex,
-            ...(typeof data.label === 'string' && data.label.trim() ? { label: sanitizeSingleLine(data.label, 120) } : {}),
-            ...(width ? { width } : {}),
-            ...(height ? { height } : {}),
-          },
-        };
-      }
-    }
-
-    if (raw.type === 'document') {
-      const title = sanitizeSingleLine(data.title, 200) || 'Untitled Document';
-      return {
-        ...base,
-        type: 'document',
-        data: {
-          title,
-          content: textToNoteDoc(data.text),
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-        },
-      };
-    }
-
-    // Fallback for table, draw, or unknown types: preserve readable text as a note
-    const fallbackText = typeof data.text === 'string'
-      ? data.text
-      : Array.isArray(data.rows)
-        ? data.rows.map((row: unknown) => (Array.isArray(row) ? row.join(' | ') : '')).filter(Boolean).join('\n')
-        : '';
-    if (!fallbackText && raw.type !== 'note') return null;
-    const clipped = fallbackText.slice(0, Math.floor(MAX_ITEM_DATA_BYTES / 2));
+if (raw.type === 'color') {
+  const hex = rgbToHex(data.hex || data.color);
+  if (hex) {
     return {
       ...base,
-      type: 'note',
+      type: 'color',
       data: {
-        content: textToNoteDoc(clipped),
+        color: hex,
+        ...(typeof data.label === 'string' && data.label.trim() ? { label: sanitizeSingleLine(data.label, 120) } : {}),
         ...(width ? { width } : {}),
         ...(height ? { height } : {}),
-        autoHeight: true,
       },
     };
-  };
-
-  const convertBoard = (
-    sourceBoard: Record<string, any>,
-    currentNewBoardId?: string
-  ): { items: any[]; pendingChildren: Array<{ newBoardId: string; archiveBoardId: string }> } => {
-    const rawItems = Array.isArray(sourceBoard.items) ? sourceBoard.items : [];
-    const idMap = new Map<string, string>();
-    for (const rawItem of rawItems) {
-      if (isObject(rawItem) && typeof rawItem.id === 'string') {
-        idMap.set(rawItem.id, createId());
-      }
-    }
-
-    const currentBoardContext = {
-      archiveBoardId: typeof sourceBoard.id === 'string' ? sourceBoard.id : undefined,
-      newBoardId: currentNewBoardId,
-      title: typeof sourceBoard.title === 'string' ? sourceBoard.title : '',
-    };
-
-    const pendingChildren: Array<{ newBoardId: string; archiveBoardId: string }> = [];
-    const convertedItems: any[] = [];
-    for (const rawItem of rawItems) {
-      const item = convertItem(rawItem, idMap, false, pendingChildren, currentBoardContext);
-      if (!item) continue;
-      const normalized = normalizeItemContent(item);
-      if (normalized) convertedItems.push(normalized);
-    }
-
-    // Create target items before arrows that reference them.
-    convertedItems.sort((a, b) => (a.type === 'arrow' ? 1 : 0) - (b.type === 'arrow' ? 1 : 0));
-
-    const validationError = validateImportedItems(convertedItems);
-    if (validationError) {
-      throw new Error(`Board "${sourceBoard.title || 'Untitled'}" failed validation: ${validationError}`);
-    }
-
-    totalItemCount += convertedItems.length;
-    return { items: convertedItems, pendingChildren };
-  };
-
-  if (typeof archive.board.id === 'string') {
-    visitedArchiveBoardIds.add(archive.board.id);
   }
-  const rootResult = convertBoard(archive.board, options.rootBoardId);
+}
 
-  // BFS queue ensures parent boards are always created before their child boards.
-  const queue = [...rootResult.pendingChildren];
-  while (queue.length > 0) {
-    const next = queue.shift()!;
-    if (visitedArchiveBoardIds.has(next.archiveBoardId)) continue;
-    const sourceChild = archiveBoards[next.archiveBoardId];
-    if (!isObject(sourceChild)) continue;
-    visitedArchiveBoardIds.add(next.archiveBoardId);
-
-    const convertedChild = convertBoard(sourceChild, next.newBoardId);
-    childBoards.push({
-      boardId: next.newBoardId,
-      title: typeof sourceChild.title === 'string' ? sourceChild.title : 'Untitled Board',
-      items: convertedChild.items,
-    });
-    for (const grandchild of convertedChild.pendingChildren) {
-      queue.push(grandchild);
-    }
-  }
-
+if (raw.type === 'document') {
+  const title = sanitizeSingleLine(data.title, 200) || 'Untitled Document';
   return {
-    title: typeof archive.board.title === 'string' ? archive.board.title : 'Imported Board',
-    items: rootResult.items,
-    childBoards,
-    boardCount: 1 + childBoards.length,
-    itemCount: totalItemCount,
+    ...base,
+    type: 'document',
+    data: {
+      title,
+      content: htmlToNoteDoc(data.html, data.text),
+      ...(width ? { width } : {}),
+      ...(height ? { height } : {}),
+    },
   };
+}
+
+// Fallback for table, draw, or unknown types: preserve readable text as a note
+const fallbackText = typeof data.text === 'string'
+  ? data.text
+  : Array.isArray(data.rows)
+    ? data.rows.map((row: unknown) => (Array.isArray(row) ? row.join(' | ') : '')).filter(Boolean).join('\n')
+    : '';
+if (!fallbackText && raw.type !== 'note') return null;
+const clipped = fallbackText.slice(0, Math.floor(MAX_ITEM_DATA_BYTES / 2));
+return {
+  ...base,
+  type: 'note',
+  data: {
+    content: textToNoteDoc(clipped),
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+    autoHeight: true,
+  },
+};
+  };
+
+const convertBoard = (
+  sourceBoard: Record<string, any>,
+  currentNewBoardId?: string
+  ): { items: any[]; commentPosts: ConvertedCommentPost[]; pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> } => {
+  const rawItems = Array.isArray(sourceBoard.items) ? sourceBoard.items : [];
+  const idMap = new Map<string, string>();
+  for (const rawItem of rawItems) {
+    if (isObject(rawItem) && typeof rawItem.id === 'string') {
+      idMap.set(rawItem.id, createId());
+    }
+  }
+
+  const currentBoardContext = {
+    archiveBoardId: typeof sourceBoard.id === 'string' ? sourceBoard.id : undefined,
+    newBoardId: currentNewBoardId,
+    title: typeof sourceBoard.title === 'string' ? sourceBoard.title : '',
+  };
+
+  const pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> = [];
+  const commentPosts: ConvertedCommentPost[] = [];
+  const convertedItems: any[] = [];
+  for (const rawItem of rawItems) {
+    const item = convertItem(rawItem, idMap, false, pendingChildren, commentPosts, currentBoardContext);
+    if (!item) continue;
+    const normalized = normalizeItemContent(item);
+    if (normalized) convertedItems.push(normalized);
+  }
+
+  // Create target items before arrows that reference them.
+  convertedItems.sort((a, b) => (a.type === 'arrow' ? 1 : 0) - (b.type === 'arrow' ? 1 : 0));
+
+  const validationError = validateImportedItems(convertedItems);
+  if (validationError) {
+    throw new Error(`Board "${sourceBoard.title || 'Untitled'}" failed validation: ${validationError}`);
+  }
+
+  totalItemCount += convertedItems.length;
+  return { items: convertedItems, commentPosts, pendingChildren };
+};
+
+if (typeof archive.board.id === 'string') {
+  visitedArchiveBoardIds.add(archive.board.id);
+}
+const rootResult = convertBoard(archive.board, options.rootBoardId);
+
+// BFS queue ensures parent boards are always created before their child boards.
+const queue = [...rootResult.pendingChildren];
+while (queue.length > 0) {
+  const next = queue.shift()!;
+  if (visitedArchiveBoardIds.has(next.archiveBoardId)) continue;
+  const sourceChild = archiveBoards[next.archiveBoardId];
+  if (!isObject(sourceChild)) continue;
+  visitedArchiveBoardIds.add(next.archiveBoardId);
+
+  const convertedChild = convertBoard(sourceChild, next.newBoardId);
+  const isTemplate = Boolean(next.isTemplate || sourceChild.isTemplate);
+  childBoards.push({
+    boardId: next.newBoardId,
+    title: typeof sourceChild.title === 'string' ? sourceChild.title : 'Untitled Board',
+    items: convertedChild.items,
+    commentPosts: convertedChild.commentPosts,
+    ...(isTemplate ? { isTemplate: true } : {}),
+  });
+  for (const grandchild of convertedChild.pendingChildren) {
+    queue.push(grandchild);
+  }
+}
+
+return {
+  title: typeof archive.board.title === 'string' ? archive.board.title : 'Imported Board',
+  items: rootResult.items,
+  commentPosts: rootResult.commentPosts,
+  childBoards,
+  boardCount: 1 + childBoards.length,
+  itemCount: totalItemCount,
+};
 };

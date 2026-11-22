@@ -277,6 +277,7 @@ export default function Sidebar({
   visibleToolbarItems = null,
   selectedItemPresentation = null,
   selectedBoard = null,
+  attachmentBasePath = '',
   onSelectedBoardChange,
   onRenameSelectedBoard,
   onMoreSelectedBoard,
@@ -533,7 +534,7 @@ export default function Sidebar({
             accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
             suggestedColors={itemColorSuggestedColors}
             onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
-          : selectedBoard ? cardSidebars.board.selected({ ...cardSlots, extra: <BoardToolbar key={selectedBoard.id} board={selectedBoard} suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard} onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} /> })
+          : selectedBoard ? cardSidebars.board.selected({ ...cardSlots, extra: <BoardToolbar key={selectedBoard.id} board={selectedBoard} attachmentBasePath={attachmentBasePath} suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard} onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} /> })
           : activeEditor ? <div className="flex w-full flex-col items-center gap-1.25">
             {cardSidebar ? cardSidebar.editing(cardSlots) : <>{linkToolbarControls}{cardColorControl}{cardSlots.formatting}</>}
           </div> : presentation ? <div className="flex w-full flex-col items-center gap-1.25">

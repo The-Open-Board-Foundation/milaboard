@@ -63,11 +63,13 @@ export const getOwnerPublicLink = (userId: any, boardId: any) => {
   if (!board) return null;
   const link = db.query('SELECT token, revoked_at, password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
   const effectivePublishedFeedbackEnabled = publishedFeedbackEnabledForBoard(board.id, userId);
-  return { enabled: Boolean(link && !link.revoked_at), passwordProtected: Boolean(link?.password_hash),
+  return {
+    enabled: Boolean(link && !link.revoked_at), passwordProtected: Boolean(link?.password_hash),
     showDownloadLinks: link ? link.show_download_links !== 0 : true,
     publishedFeedbackEnabled: board.published_feedback_enabled !== 0,
     effectivePublishedFeedbackEnabled,
-    ...(link && !link.revoked_at ? { token: link.token } : {}) };
+    ...(link && !link.revoked_at ? { token: link.token } : {})
+  };
 };
 
 const setOwnerPublishedFeedbackEnabledTransaction = db.transaction((userId, boardId, enabled) => {
@@ -78,8 +80,10 @@ const setOwnerPublishedFeedbackEnabledTransaction = db.transaction((userId, boar
   if (!link) return null;
   db.query('UPDATE boards_v2 SET published_feedback_enabled = ? WHERE id = ?')
     .run(enabled ? 1 : 0, board.id);
-  return { publishedFeedbackEnabled: enabled,
-    effectivePublishedFeedbackEnabled: publishedFeedbackEnabledForBoard(board.id, userId) };
+  return {
+    publishedFeedbackEnabled: enabled,
+    effectivePublishedFeedbackEnabled: publishedFeedbackEnabledForBoard(board.id, userId)
+  };
 });
 
 export const setOwnerPublishedFeedbackEnabled = (userId: any, boardId: any, enabled: any) =>
@@ -114,18 +118,24 @@ const updateOwnerPublicLink = db.transaction((userId, boardId, enabled) => {
       db.query('DELETE FROM public_link_sessions WHERE board_id = ?').run(board.id);
     }
     const updated = db.query('SELECT password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
-    return { enabled: false, passwordProtected: Boolean(updated?.password_hash), ...feedback,
-      showDownloadLinks: updated ? updated.show_download_links !== 0 : true };
+    return {
+      enabled: false, passwordProtected: Boolean(updated?.password_hash), ...feedback,
+      showDownloadLinks: updated ? updated.show_download_links !== 0 : true
+    };
   }
-  if (current && !current.revoked_at) return { enabled: true, token: current.token,
-    passwordProtected: Boolean(current.password_hash), showDownloadLinks: current.show_download_links !== 0, ...feedback };
+  if (current && !current.revoked_at) return {
+    enabled: true, token: current.token,
+    passwordProtected: Boolean(current.password_hash), showDownloadLinks: current.show_download_links !== 0, ...feedback
+  };
   const token = createId(11);
   db.query(`INSERT INTO public_board_links(board_id, token) VALUES (?, ?)
     ON CONFLICT(board_id) DO UPDATE SET token = excluded.token, revoked_at = NULL, updated_at = CURRENT_TIMESTAMP`).run(board.id, token);
   db.query('DELETE FROM public_link_sessions WHERE board_id = ?').run(board.id);
   const updated = db.query('SELECT password_hash, show_download_links FROM public_board_links WHERE board_id = ?').get(board.id);
-  return { enabled: true, passwordProtected: Boolean(updated?.password_hash), ...feedback,
-    showDownloadLinks: updated?.show_download_links !== 0, token };
+  return {
+    enabled: true, passwordProtected: Boolean(updated?.password_hash), ...feedback,
+    showDownloadLinks: updated?.show_download_links !== 0, token
+  };
 });
 
 export const setOwnerPublicLink = (userId: any, boardId: any, enabled: any) => updateOwnerPublicLink.immediate(userId, boardId, enabled);
@@ -210,7 +220,7 @@ const activeRoot = (token: any) => {
 const subtreeFor = (root: any, ownerId: any) => {
   // Restrict traversal to same-owner descendants with an actual placement in
   // visible board content. A parent link without a placement does not grant access.
-  const rows = db.query('SELECT id, parent_board_id, owner_user_id, kind, container_mode, background_json, trashed_at, title, revision, history_floor, created_at FROM boards_v2 WHERE owner_user_id = ?').all(ownerId);
+  const rows = db.query('SELECT id, parent_board_id, owner_user_id, kind, container_mode, is_template, background_json, trashed_at, title, revision, history_floor, created_at FROM boards_v2 WHERE owner_user_id = ?').all(ownerId);
   const byId = new Map<any, any>(rows.map(row => [row.id, row]));
   const children = new Map<any, any>();
   for (const row of rows) {
@@ -434,8 +444,10 @@ const projectBoardPayload = (resolveRoot: any, boardId: any, ownerPreviewActorId
       WHERE r.board_id = ? AND a.owner_user_id = ? AND r.item_id IN (${placeholders})`).all(board.id, scope.get(board.id)?.owner_user_id, ...batch);
     for (const row of fileRows) {
       if (!expectedReferences.has(`${row.item_id}\0${row.container_id || ''}\0${row.attachment_id}`)) continue;
-      attachments[row.id] = { id: row.id, name: row.original_name, size: row.size_bytes,
-        mimeType: row.media_type, createdAt: attachmentTimestamp(row.created_at) };
+      attachments[row.id] = {
+        id: row.id, name: row.original_name, size: row.size_bytes,
+        mimeType: row.media_type, createdAt: attachmentTimestamp(row.created_at)
+      };
     }
   }
   const childIds = collectBoardReferenceIds(items).filter(id => scope.has(id));
@@ -446,8 +458,12 @@ const projectBoardPayload = (resolveRoot: any, boardId: any, ownerPreviewActorId
       WHERE board_id = ? AND section IN ('canvas', 'unsorted') ORDER BY position`).all(childId);
     const childItems = projectSyncedNoteItems(childRows.map(row => ({ ...row, data: parseData(row.data) })), db);
     const cleanChildren = cleanItemReferences(childItems, scope);
-    childCounts[childId] = getContentCounts(cleanChildren);
-    childRevisions[childId] = scope.get(childId)?.revision ?? null;
+    const childMeta = scope.get(childId);
+    childCounts[childId] = {
+      ...getContentCounts(cleanChildren),
+      ...(childMeta?.is_template ? { isTemplate: true } : {})
+    };
+    childRevisions[childId] = childMeta?.revision ?? null;
   }
   return {
     boardId: board.id,
@@ -550,22 +566,28 @@ const ownerPreviewFileAuthorize = (userId: any, rootId: any, itemId: any, expect
 export const getOwnerPublishPreviewFileForDownload = async (userId: any, rootId: any, itemId: any, currentSession: any) => {
   const reference = resolveOwnerPreviewFileReference(userId, rootId, itemId, currentSession);
   if (!reference) return null;
-  return getAttachmentForDownload({ db, actorId: userId, ...reference,
-    reauthorize: ownerPreviewFileAuthorize(userId, rootId, itemId, reference.boardId, reference.attachmentId, currentSession) });
+  return getAttachmentForDownload({
+    db, actorId: userId, ...reference,
+    reauthorize: ownerPreviewFileAuthorize(userId, rootId, itemId, reference.boardId, reference.attachmentId, currentSession)
+  });
 };
 
 export const getOwnerPublishPreviewFilePreview = async (userId: any, rootId: any, itemId: any, currentSession: any) => {
   const reference = resolveOwnerPreviewFileReference(userId, rootId, itemId, currentSession);
   if (!reference) return null;
-  return getAttachmentPreview({ db, actorId: userId, ...reference,
-    reauthorize: ownerPreviewFileAuthorize(userId, rootId, itemId, reference.boardId, reference.attachmentId, currentSession) });
+  return getAttachmentPreview({
+    db, actorId: userId, ...reference,
+    reauthorize: ownerPreviewFileAuthorize(userId, rootId, itemId, reference.boardId, reference.attachmentId, currentSession)
+  });
 };
 
 export const getOwnerPublishPreviewPdf = async (userId: any, rootId: any, itemId: any, currentSession: any) => {
   const reference = resolveOwnerPreviewFileReference(userId, rootId, itemId, currentSession);
   if (!reference) return null;
-  return getAttachmentPdfPreview({ db, actorId: userId, ...reference,
-    reauthorize: ownerPreviewFileAuthorize(userId, rootId, itemId, reference.boardId, reference.attachmentId, currentSession) });
+  return getAttachmentPdfPreview({
+    db, actorId: userId, ...reference,
+    reauthorize: ownerPreviewFileAuthorize(userId, rootId, itemId, reference.boardId, reference.attachmentId, currentSession)
+  });
 };
 
 const resolvePublicFileReference = (token: any, itemId: any) => {
@@ -607,8 +629,10 @@ export const getPublicPdfPreview = async (token: any, itemId: any, sessionHash: 
   const reference = resolvePublicFileReference(token, itemId);
   if (!reference) return null;
   const { boardId, attachmentId } = reference;
-  return getAttachmentPdfPreview({ db, actorId: null, boardId, attachmentId,
-    reauthorize: publicFileAuthorize(token, itemId, boardId, attachmentId, sessionHash) });
+  return getAttachmentPdfPreview({
+    db, actorId: null, boardId, attachmentId,
+    reauthorize: publicFileAuthorize(token, itemId, boardId, attachmentId, sessionHash)
+  });
 };
 
 export const publicTokenIsValid = (token: any) => typeof token === 'string' && tokenPattern.test(token);

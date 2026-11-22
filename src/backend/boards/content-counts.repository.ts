@@ -10,7 +10,7 @@ export const getBoardReferenceMetadata = (db: any, boardIds: any, ownerUserId: a
     const batch = ids.slice(start, start + SQL_ID_BATCH_SIZE);
     const placeholders = batch.map(() => '?').join(',');
     const rows = db.query(`WITH requested_boards AS (
-        SELECT id, revision, container_mode FROM boards_v2 WHERE owner_user_id = ? AND id IN (${placeholders})
+        SELECT id, revision, container_mode, is_template FROM boards_v2 WHERE owner_user_id = ? AND id IN (${placeholders})
       ), content_types(board_id, type) AS (
         SELECT i.board_id, i.type
         FROM board_items_v2 i JOIN requested_boards b ON b.id = i.board_id
@@ -23,14 +23,16 @@ export const getBoardReferenceMetadata = (db: any, boardIds: any, ownerUserId: a
             ELSE '{"cards":[]}' END, '$.cards') card
         WHERE i.type = 'column' AND b.container_mode = 'board'
       )
-      SELECT b.id AS board_id, b.revision, b.container_mode, c.type, COUNT(c.type) AS count
+      SELECT b.id AS board_id, b.revision, b.container_mode, b.is_template, c.type, COUNT(c.type) AS count
       FROM requested_boards b LEFT JOIN content_types c ON c.board_id = b.id
       GROUP BY b.id, c.type`)
       .all(ownerUserId, ...batch);
     for (const row of rows) {
       childRevisions[row.board_id] = row.revision;
       if (row.container_mode !== 'board') continue;
-      if (!countsByBoard.has(row.board_id)) countsByBoard.set(row.board_id, { ...EMPTY_CONTENT_COUNTS });
+      if (!countsByBoard.has(row.board_id)) {
+        countsByBoard.set(row.board_id, { ...EMPTY_CONTENT_COUNTS, ...(row.is_template ? { isTemplate: true } : {}) });
+      }
       const boardCounts = countsByBoard.get(row.board_id);
       const contribution = getContentTypeCounts(row.type);
       boardCounts.boardCount += contribution.boardCount * row.count;

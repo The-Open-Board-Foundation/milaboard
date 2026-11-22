@@ -181,8 +181,8 @@ export interface ToolContext {
   // Board data
   attachments?: Map<string, Attachment> | Record<string, Attachment>;
   attachmentBasePath?: string;
-  childCounts?: Record<string, Record<string, number> | undefined>;
-  childCount?: Record<string, number> | null;
+  childCounts?: Record<string, { boardCount?: number; cardCount?: number; fileCount?: number; isTemplate?: boolean } | undefined>;
+  childCount?: { boardCount?: number; cardCount?: number; fileCount?: number; isTemplate?: boolean } | null;
   referenceUnavailable?: boolean;
   itemById?: Map<string, ToolItem>;
   onArrowCurveStart?: (event: CardPointerEvent, item: ToolItem, ...rest: unknown[]) => void;

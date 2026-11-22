@@ -518,6 +518,7 @@
   --mila-edge-hover: var(--mila-c-400);
   --mila-edge-focus: var(--mila-c-500);
   --mila-line-default: var(--mila-ink);
+  --mila-line-label-default-text: #ffffff;
   --mila-outline-strong: var(--mila-c-950);   /* selected-state borders */
   --mila-selection-ring: var(--mila-ink);     /* frame around a selected card */
   --mila-input-bg: var(--mila-white);
@@ -979,6 +980,7 @@
   --mila-edge-hover: var(--mila-n-600);
   --mila-edge-focus: var(--mila-n-500);
   --mila-line-default: var(--mila-n-200);
+  --mila-line-label-default-text: var(--mila-n-900);
   --mila-outline-strong: var(--mila-n-200);
   --mila-selection-ring: #f2f2f2;           /* measured dark frame */
   --mila-input-bg: var(--mila-n-850);

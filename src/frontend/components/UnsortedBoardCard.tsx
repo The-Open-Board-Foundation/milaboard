@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, type MouseEvent } from 'react';
+import React, { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 
-import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle } from '../../shared/domain/containerContent';
+import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle, resolveBoardCoverImageUrl } from '../../shared/domain/containerContent';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts } from '../../shared/domain/contentCounts';
 import { CARD_PICKUP_THRESHOLD } from '../features/canvas/interactions/constants';
 import { getAvailableBoardReferenceId } from '../lib/boardReferences';
@@ -21,6 +21,9 @@ export default function UnsortedBoardCard({ item, ctx }: CardProps) {
   const label = getBoardTitle(data.label || DEFAULT_BOARD_TITLE);
   const itemCount = (typeof boardId === 'string' ? childCounts?.[boardId] : undefined) ?? EMPTY_CONTENT_COUNTS;
   const Icon = getBoardIcon(data.icon || DEFAULT_BOARD_ICON);
+  const coverUrl = resolveBoardCoverImageUrl(data, ctx.attachmentBasePath);
+  const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
+  const showCover = Boolean(coverUrl && failedCoverUrl !== coverUrl);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -107,9 +110,20 @@ export default function UnsortedBoardCard({ item, ctx }: CardProps) {
         className="relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-board shadow-sm"
         style={{ backgroundColor: data.color || DEFAULT_BOARD_COLOR }}
       >
-        <span className="mila-board-reference-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
-          {React.createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(data.secondaryColor || '') ? data.secondaryColor : undefined } })}
-        </span>
+        {showCover ? (
+          <img
+            src={coverUrl!}
+            alt=""
+            draggable={false}
+            referrerPolicy="no-referrer"
+            className="h-full w-full rounded-board object-cover"
+            onError={() => setFailedCoverUrl(coverUrl)}
+          />
+        ) : (
+          <span className="mila-board-reference-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
+            {React.createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(data.secondaryColor || '') ? data.secondaryColor : undefined } })}
+          </span>
+        )}
         {isShortcut && (
           <span className="absolute -bottom-1 -left-1 flex h-4 w-4 items-center justify-center rounded-full shadow-sm" style={{ backgroundColor: 'color-mix(in srgb, var(--mila-black) 55%, transparent)' }}>
             <ArrowUpRight size={10} strokeWidth={2.5} className="text-white/90" />
@@ -118,9 +132,19 @@ export default function UnsortedBoardCard({ item, ctx }: CardProps) {
       </span>
       <span className="mila-board-node-column-details flex min-w-0 flex-1 flex-col items-start justify-center" style={{ marginLeft: 10 }}>
         <span className="mila-board-node-column-title whitespace-pre-wrap text-ui-lg font-semibold text-left" style={{ color: 'var(--mila-column-title)', wordBreak: 'break-word' }}>{label}</span>
-        <span className="mila-board-node-column-count whitespace-nowrap text-xs leading-[12px]" style={{ color: 'var(--mila-board-node-count)' }}>
-          {boardId ? formatContentCounts(itemCount) : 'Board unavailable'}
-        </span>
+        {boardId && Boolean((itemCount as { isTemplate?: boolean })?.isTemplate) ? (
+          <span
+            className="mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider leading-none"
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--mila-board-node-count) 18%, transparent)',
+              color: 'var(--mila-board-node-count)'
+            }}
+          >Template</span>
+        ) : (
+          <span className="mila-board-node-column-count whitespace-nowrap text-xs leading-[12px]" style={{ color: 'var(--mila-board-node-count)' }}>
+            {boardId ? formatContentCounts(itemCount) : 'Board unavailable'}
+          </span>
+        )}
       </span>
     </button>
   );

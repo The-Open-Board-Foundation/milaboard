@@ -50,7 +50,7 @@ export default function LineLabel({ line, item, locked = false, x, y, editing, s
       : { ...current, lineLabelEnabled: false });
     onFinish?.();
   };
-  return <div className="mila-line-label" style={{ left: x, top: y, backgroundColor: line.color || 'var(--mila-line-default)', color: getNoteForegroundColor(line.color) || '#fff' }}
+  return <div className="mila-line-label" style={{ left: x, top: y, backgroundColor: line.color || 'var(--mila-line-default)', color: line.color ? (getNoteForegroundColor(line.color) || '#fff') : 'var(--mila-line-label-default-text)' }}
     onPointerDown={event => {
       selectedAtPointerDown.current = selected;
       if (editing || (selected && !readOnly)) event.stopPropagation();
