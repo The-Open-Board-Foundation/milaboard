@@ -575,156 +575,156 @@ export const convertMilaboardArchive = (
       const cleanedMessages = rawMessages
         .map((msg: unknown) => (typeof msg === 'string' ? stripControlChars(msg).trim() : ''))
         .filter(Boolean);
-      if (cleanedMessages.length === 0) return null;
-      for (const msg of cleanedMessages) {
-        commentPosts.push({
-          itemId: parentColumnId || newId,
-          ...(parentColumnId ? { cardId: newId } : {}),
-          messageId: createId(),
-          content: textToNoteDoc(msg),
-        });
-      }
-      const accentColor = rgbToHex(data.accentColor);
-      return {
-        ...base,
-        type: 'comment',
-        data: {
-          messages: [],
-          ...(accentColor ? { color: accentColor } : {}),
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-        },
-      };
+if (cleanedMessages.length === 0) return null;
+for (const msg of cleanedMessages) {
+  commentPosts.push({
+    itemId: parentColumnId || newId,
+    ...(parentColumnId ? { cardId: newId } : {}),
+    messageId: createId(),
+    content: textToNoteDoc(msg),
+  });
+}
+const accentColor = rgbToHex(data.accentColor);
+return {
+  ...base,
+  type: 'comment',
+  data: {
+    messages: [],
+    ...(accentColor ? { color: accentColor } : {}),
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+  },
+};
     }
 
-    if (raw.type === 'color') {
-      const hex = rgbToHex(data.hex || data.color);
-      if (hex) {
-        return {
-          ...base,
-          type: 'color',
-          data: {
-            color: hex,
-            ...(typeof data.label === 'string' && data.label.trim() ? { label: sanitizeSingleLine(data.label, 120) } : {}),
-            ...(width ? { width } : {}),
-            ...(height ? { height } : {}),
-          },
-        };
-      }
-    }
-
-    if (raw.type === 'document') {
-      const title = sanitizeSingleLine(data.title, 200) || 'Untitled Document';
-      const accentColor = rgbToHex(data.accentColor);
-      const backgroundColor = data.transparent ? 'transparent' : rgbToHex(data.backgroundColor);
-      return {
-        ...base,
-        type: 'document',
-        data: {
-          title,
-          content: htmlToNoteDoc(data.html, data.text),
-          ...(accentColor ? { color: accentColor } : {}),
-          ...(backgroundColor ? { backgroundColor } : {}),
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-        },
-      };
-    }
-
-    // Fallback for table, draw, or unknown types: preserve readable text as a note
-    const fallbackText = typeof data.text === 'string'
-      ? data.text
-      : Array.isArray(data.rows)
-        ? data.rows.map((row: unknown) => (Array.isArray(row) ? row.join(' | ') : '')).filter(Boolean).join('\n')
-        : '';
-    if (!fallbackText && raw.type !== 'note') return null;
-    const clipped = fallbackText.slice(0, Math.floor(MAX_ITEM_DATA_BYTES / 2));
+if (raw.type === 'color') {
+  const hex = rgbToHex(data.hex || data.color);
+  if (hex) {
     return {
       ...base,
-      type: 'note',
+      type: 'color',
       data: {
-        content: textToNoteDoc(clipped),
+        color: hex,
+        ...(typeof data.label === 'string' && data.label.trim() ? { label: sanitizeSingleLine(data.label, 120) } : {}),
         ...(width ? { width } : {}),
         ...(height ? { height } : {}),
-        autoHeight: true,
       },
     };
-  };
-
-  const convertBoard = (
-    sourceBoard: Record<string, any>,
-    currentNewBoardId?: string
-  ): { items: any[]; commentPosts: ConvertedCommentPost[]; pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> } => {
-    const rawItems = Array.isArray(sourceBoard.items) ? sourceBoard.items : [];
-    const idMap = new Map<string, string>();
-    for (const rawItem of rawItems) {
-      if (isObject(rawItem) && typeof rawItem.id === 'string') {
-        idMap.set(rawItem.id, createId());
-      }
-    }
-
-    const currentBoardContext = {
-      archiveBoardId: typeof sourceBoard.id === 'string' ? sourceBoard.id : undefined,
-      newBoardId: currentNewBoardId,
-      title: typeof sourceBoard.title === 'string' ? sourceBoard.title : '',
-    };
-
-    const pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> = [];
-    const commentPosts: ConvertedCommentPost[] = [];
-    const convertedItems: any[] = [];
-    for (const rawItem of rawItems) {
-      const item = convertItem(rawItem, idMap, false, pendingChildren, commentPosts, currentBoardContext);
-      if (!item) continue;
-      const normalized = normalizeItemContent(item);
-      if (normalized) convertedItems.push(normalized);
-    }
-
-    // Create target items before arrows that reference them.
-    convertedItems.sort((a, b) => (a.type === 'arrow' ? 1 : 0) - (b.type === 'arrow' ? 1 : 0));
-
-    const validationError = validateImportedItems(convertedItems);
-    if (validationError) {
-      throw new Error(`Board "${sourceBoard.title || 'Untitled'}" failed validation: ${validationError}`);
-    }
-
-    totalItemCount += convertedItems.length;
-    return { items: convertedItems, commentPosts, pendingChildren };
-  };
-
-  if (typeof archive.board.id === 'string') {
-    visitedArchiveBoardIds.add(archive.board.id);
   }
-  const rootResult = convertBoard(archive.board, options.rootBoardId);
+}
 
-  // BFS queue ensures parent boards are always created before their child boards.
-  const queue = [...rootResult.pendingChildren];
-  while (queue.length > 0) {
-    const next = queue.shift()!;
-    if (visitedArchiveBoardIds.has(next.archiveBoardId)) continue;
-    const sourceChild = archiveBoards[next.archiveBoardId];
-    if (!isObject(sourceChild)) continue;
-    visitedArchiveBoardIds.add(next.archiveBoardId);
-
-    const convertedChild = convertBoard(sourceChild, next.newBoardId);
-    const isTemplate = Boolean(next.isTemplate || sourceChild.isTemplate);
-    childBoards.push({
-      boardId: next.newBoardId,
-      title: typeof sourceChild.title === 'string' ? sourceChild.title : 'Untitled Board',
-      items: convertedChild.items,
-      commentPosts: convertedChild.commentPosts,
-      ...(isTemplate ? { isTemplate: true } : {}),
-    });
-    for (const grandchild of convertedChild.pendingChildren) {
-      queue.push(grandchild);
-    }
-  }
-
+if (raw.type === 'document') {
+  const title = sanitizeSingleLine(data.title, 200) || 'Untitled Document';
+  const accentColor = rgbToHex(data.accentColor);
+  const backgroundColor = data.transparent ? 'transparent' : rgbToHex(data.backgroundColor);
   return {
-    title: typeof archive.board.title === 'string' ? archive.board.title : 'Imported Board',
-    items: rootResult.items,
-    commentPosts: rootResult.commentPosts,
-    childBoards,
-    boardCount: 1 + childBoards.length,
-    itemCount: totalItemCount,
+    ...base,
+    type: 'document',
+    data: {
+      title,
+      content: htmlToNoteDoc(data.html, data.text),
+      ...(accentColor ? { color: accentColor } : {}),
+      ...(backgroundColor ? { backgroundColor } : {}),
+      ...(width ? { width } : {}),
+      ...(height ? { height } : {}),
+    },
   };
+}
+
+// Fallback for table, draw, or unknown types: preserve readable text as a note
+const fallbackText = typeof data.text === 'string'
+  ? data.text
+  : Array.isArray(data.rows)
+    ? data.rows.map((row: unknown) => (Array.isArray(row) ? row.join(' | ') : '')).filter(Boolean).join('\n')
+    : '';
+if (!fallbackText && raw.type !== 'note') return null;
+const clipped = fallbackText.slice(0, Math.floor(MAX_ITEM_DATA_BYTES / 2));
+return {
+  ...base,
+  type: 'note',
+  data: {
+    content: textToNoteDoc(clipped),
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+    autoHeight: true,
+  },
+};
+  };
+
+const convertBoard = (
+  sourceBoard: Record<string, any>,
+  currentNewBoardId?: string
+  ): { items: any[]; commentPosts: ConvertedCommentPost[]; pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> } => {
+  const rawItems = Array.isArray(sourceBoard.items) ? sourceBoard.items : [];
+  const idMap = new Map<string, string>();
+  for (const rawItem of rawItems) {
+    if (isObject(rawItem) && typeof rawItem.id === 'string') {
+      idMap.set(rawItem.id, createId());
+    }
+  }
+
+  const currentBoardContext = {
+    archiveBoardId: typeof sourceBoard.id === 'string' ? sourceBoard.id : undefined,
+    newBoardId: currentNewBoardId,
+    title: typeof sourceBoard.title === 'string' ? sourceBoard.title : '',
+  };
+
+  const pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> = [];
+  const commentPosts: ConvertedCommentPost[] = [];
+  const convertedItems: any[] = [];
+  for (const rawItem of rawItems) {
+    const item = convertItem(rawItem, idMap, false, pendingChildren, commentPosts, currentBoardContext);
+    if (!item) continue;
+    const normalized = normalizeItemContent(item);
+    if (normalized) convertedItems.push(normalized);
+  }
+
+  // Create target items before arrows that reference them.
+  convertedItems.sort((a, b) => (a.type === 'arrow' ? 1 : 0) - (b.type === 'arrow' ? 1 : 0));
+
+  const validationError = validateImportedItems(convertedItems);
+  if (validationError) {
+    throw new Error(`Board "${sourceBoard.title || 'Untitled'}" failed validation: ${validationError}`);
+  }
+
+  totalItemCount += convertedItems.length;
+  return { items: convertedItems, commentPosts, pendingChildren };
+};
+
+if (typeof archive.board.id === 'string') {
+  visitedArchiveBoardIds.add(archive.board.id);
+}
+const rootResult = convertBoard(archive.board, options.rootBoardId);
+
+// BFS queue ensures parent boards are always created before their child boards.
+const queue = [...rootResult.pendingChildren];
+while (queue.length > 0) {
+  const next = queue.shift()!;
+  if (visitedArchiveBoardIds.has(next.archiveBoardId)) continue;
+  const sourceChild = archiveBoards[next.archiveBoardId];
+  if (!isObject(sourceChild)) continue;
+  visitedArchiveBoardIds.add(next.archiveBoardId);
+
+  const convertedChild = convertBoard(sourceChild, next.newBoardId);
+  const isTemplate = Boolean(next.isTemplate || sourceChild.isTemplate);
+  childBoards.push({
+    boardId: next.newBoardId,
+    title: typeof sourceChild.title === 'string' ? sourceChild.title : 'Untitled Board',
+    items: convertedChild.items,
+    commentPosts: convertedChild.commentPosts,
+    ...(isTemplate ? { isTemplate: true } : {}),
+  });
+  for (const grandchild of convertedChild.pendingChildren) {
+    queue.push(grandchild);
+  }
+}
+
+return {
+  title: typeof archive.board.title === 'string' ? archive.board.title : 'Imported Board',
+  items: rootResult.items,
+  commentPosts: rootResult.commentPosts,
+  childBoards,
+  boardCount: 1 + childBoards.length,
+  itemCount: totalItemCount,
+};
 };
