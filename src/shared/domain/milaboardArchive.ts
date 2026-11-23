@@ -1,5 +1,6 @@
 import { createId } from '../id';
 import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, isValidBoardCoverImageUrl } from './containerContent';
+import { ITEM_ACCENT_PRESETS } from './itemColor';
 import { normalizeItemContent } from './itemContent';
 import { canBeColumnCard } from './itemTypes';
 import { validateImportedItems } from './itemValidation';
@@ -48,6 +49,16 @@ export const isMilaboardArchive = (value: unknown): value is Record<string, any>
   && isObject(value.board)
   && Array.isArray(value.board.items);
 
+const ELEMENT_COLOR_VAR_HEX: Record<string, string> = (() => {
+  const map: Record<string, string> = {};
+  for (const preset of ITEM_ACCENT_PRESETS) {
+    const key = preset.name.toLowerCase().replace(/\s+/g, '-');
+    map[key] = preset.value.toLowerCase();
+  }
+  if (map.gray) map.grey = map.gray;
+  return map;
+})();
+
 const rgbToHex = (value: unknown): string | undefined => {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
@@ -56,7 +67,18 @@ const rgbToHex = (value: unknown): string | undefined => {
     const [, r, g, b] = trimmed;
     return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
   }
-  const match = trimmed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  const varMatch = trimmed.match(/^var\(\s*--([a-z0-9-]+)(?:\s*,\s*([^)]+))?\s*\)$/i);
+  if (varMatch) {
+    const varName = varMatch[1].toLowerCase();
+    const elementPrefix = 'color-element-';
+    if (varName.startsWith(elementPrefix)) {
+      const presetHex = ELEMENT_COLOR_VAR_HEX[varName.slice(elementPrefix.length)];
+      if (presetHex) return presetHex;
+    }
+    if (varMatch[2]) return rgbToHex(varMatch[2]);
+    return undefined;
+  }
+  const match = trimmed.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i);
   if (!match) return undefined;
   const hex = [match[1], match[2], match[3]]
     .map(part => Math.max(0, Math.min(255, Number(part))).toString(16).padStart(2, '0'))
@@ -301,13 +323,14 @@ export const convertMilaboardArchive = (
 
     if (raw.type === 'note') {
       const accentColor = rgbToHex(data.accentColor);
+      const backgroundColor = data.transparent ? 'transparent' : rgbToHex(data.backgroundColor);
       return {
         ...base,
         type: 'note',
         data: {
           content: htmlToNoteDoc(data.html, data.text),
           ...(accentColor ? { color: accentColor } : {}),
-          ...(data.transparent ? { backgroundColor: 'transparent' } : {}),
+          ...(backgroundColor ? { backgroundColor } : {}),
           ...(width ? { width } : {}),
           ...(height ? { height } : {}),
           autoHeight: true,
@@ -449,6 +472,7 @@ export const convertMilaboardArchive = (
       const description = sanitizeSingleLine(data.description, 1000);
       const siteName = sanitizeSingleLine(data.siteName, 200);
       const captionText = typeof data.caption === 'string' ? stripControlChars(data.caption).trim() : '';
+      const accentColor = rgbToHex(data.accentColor);
       return {
         ...base,
         type: 'link',
@@ -460,6 +484,7 @@ export const convertMilaboardArchive = (
           ...(siteName ? { siteName } : {}),
           ...(image ? { image, mediaType: 'IMAGE', showMedia: true } : { mediaType: 'NO_MEDIA' }),
           ...(captionText ? { caption: textToNoteDoc(captionText), showCaption: true } : {}),
+          ...(accentColor ? { color: accentColor } : {}),
           ...(width ? { width } : {}),
           ...(height ? { height } : {}),
         },
@@ -550,150 +575,156 @@ export const convertMilaboardArchive = (
       const cleanedMessages = rawMessages
         .map((msg: unknown) => (typeof msg === 'string' ? stripControlChars(msg).trim() : ''))
         .filter(Boolean);
-if (cleanedMessages.length === 0) return null;
-for (const msg of cleanedMessages) {
-  commentPosts.push({
-    itemId: parentColumnId || newId,
-    ...(parentColumnId ? { cardId: newId } : {}),
-    messageId: createId(),
-    content: textToNoteDoc(msg),
-  });
-}
-return {
-  ...base,
-  type: 'comment',
-  data: {
-    messages: [],
-    ...(width ? { width } : {}),
-    ...(height ? { height } : {}),
-  },
-};
+      if (cleanedMessages.length === 0) return null;
+      for (const msg of cleanedMessages) {
+        commentPosts.push({
+          itemId: parentColumnId || newId,
+          ...(parentColumnId ? { cardId: newId } : {}),
+          messageId: createId(),
+          content: textToNoteDoc(msg),
+        });
+      }
+      const accentColor = rgbToHex(data.accentColor);
+      return {
+        ...base,
+        type: 'comment',
+        data: {
+          messages: [],
+          ...(accentColor ? { color: accentColor } : {}),
+          ...(width ? { width } : {}),
+          ...(height ? { height } : {}),
+        },
+      };
     }
 
-if (raw.type === 'color') {
-  const hex = rgbToHex(data.hex || data.color);
-  if (hex) {
+    if (raw.type === 'color') {
+      const hex = rgbToHex(data.hex || data.color);
+      if (hex) {
+        return {
+          ...base,
+          type: 'color',
+          data: {
+            color: hex,
+            ...(typeof data.label === 'string' && data.label.trim() ? { label: sanitizeSingleLine(data.label, 120) } : {}),
+            ...(width ? { width } : {}),
+            ...(height ? { height } : {}),
+          },
+        };
+      }
+    }
+
+    if (raw.type === 'document') {
+      const title = sanitizeSingleLine(data.title, 200) || 'Untitled Document';
+      const accentColor = rgbToHex(data.accentColor);
+      const backgroundColor = data.transparent ? 'transparent' : rgbToHex(data.backgroundColor);
+      return {
+        ...base,
+        type: 'document',
+        data: {
+          title,
+          content: htmlToNoteDoc(data.html, data.text),
+          ...(accentColor ? { color: accentColor } : {}),
+          ...(backgroundColor ? { backgroundColor } : {}),
+          ...(width ? { width } : {}),
+          ...(height ? { height } : {}),
+        },
+      };
+    }
+
+    // Fallback for table, draw, or unknown types: preserve readable text as a note
+    const fallbackText = typeof data.text === 'string'
+      ? data.text
+      : Array.isArray(data.rows)
+        ? data.rows.map((row: unknown) => (Array.isArray(row) ? row.join(' | ') : '')).filter(Boolean).join('\n')
+        : '';
+    if (!fallbackText && raw.type !== 'note') return null;
+    const clipped = fallbackText.slice(0, Math.floor(MAX_ITEM_DATA_BYTES / 2));
     return {
       ...base,
-      type: 'color',
+      type: 'note',
       data: {
-        color: hex,
-        ...(typeof data.label === 'string' && data.label.trim() ? { label: sanitizeSingleLine(data.label, 120) } : {}),
+        content: textToNoteDoc(clipped),
         ...(width ? { width } : {}),
         ...(height ? { height } : {}),
+        autoHeight: true,
       },
     };
-  }
-}
-
-if (raw.type === 'document') {
-  const title = sanitizeSingleLine(data.title, 200) || 'Untitled Document';
-  return {
-    ...base,
-    type: 'document',
-    data: {
-      title,
-      content: htmlToNoteDoc(data.html, data.text),
-      ...(width ? { width } : {}),
-      ...(height ? { height } : {}),
-    },
-  };
-}
-
-// Fallback for table, draw, or unknown types: preserve readable text as a note
-const fallbackText = typeof data.text === 'string'
-  ? data.text
-  : Array.isArray(data.rows)
-    ? data.rows.map((row: unknown) => (Array.isArray(row) ? row.join(' | ') : '')).filter(Boolean).join('\n')
-    : '';
-if (!fallbackText && raw.type !== 'note') return null;
-const clipped = fallbackText.slice(0, Math.floor(MAX_ITEM_DATA_BYTES / 2));
-return {
-  ...base,
-  type: 'note',
-  data: {
-    content: textToNoteDoc(clipped),
-    ...(width ? { width } : {}),
-    ...(height ? { height } : {}),
-    autoHeight: true,
-  },
-};
   };
 
-const convertBoard = (
-  sourceBoard: Record<string, any>,
-  currentNewBoardId?: string
+  const convertBoard = (
+    sourceBoard: Record<string, any>,
+    currentNewBoardId?: string
   ): { items: any[]; commentPosts: ConvertedCommentPost[]; pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> } => {
-  const rawItems = Array.isArray(sourceBoard.items) ? sourceBoard.items : [];
-  const idMap = new Map<string, string>();
-  for (const rawItem of rawItems) {
-    if (isObject(rawItem) && typeof rawItem.id === 'string') {
-      idMap.set(rawItem.id, createId());
+    const rawItems = Array.isArray(sourceBoard.items) ? sourceBoard.items : [];
+    const idMap = new Map<string, string>();
+    for (const rawItem of rawItems) {
+      if (isObject(rawItem) && typeof rawItem.id === 'string') {
+        idMap.set(rawItem.id, createId());
+      }
+    }
+
+    const currentBoardContext = {
+      archiveBoardId: typeof sourceBoard.id === 'string' ? sourceBoard.id : undefined,
+      newBoardId: currentNewBoardId,
+      title: typeof sourceBoard.title === 'string' ? sourceBoard.title : '',
+    };
+
+    const pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> = [];
+    const commentPosts: ConvertedCommentPost[] = [];
+    const convertedItems: any[] = [];
+    for (const rawItem of rawItems) {
+      const item = convertItem(rawItem, idMap, false, pendingChildren, commentPosts, currentBoardContext);
+      if (!item) continue;
+      const normalized = normalizeItemContent(item);
+      if (normalized) convertedItems.push(normalized);
+    }
+
+    // Create target items before arrows that reference them.
+    convertedItems.sort((a, b) => (a.type === 'arrow' ? 1 : 0) - (b.type === 'arrow' ? 1 : 0));
+
+    const validationError = validateImportedItems(convertedItems);
+    if (validationError) {
+      throw new Error(`Board "${sourceBoard.title || 'Untitled'}" failed validation: ${validationError}`);
+    }
+
+    totalItemCount += convertedItems.length;
+    return { items: convertedItems, commentPosts, pendingChildren };
+  };
+
+  if (typeof archive.board.id === 'string') {
+    visitedArchiveBoardIds.add(archive.board.id);
+  }
+  const rootResult = convertBoard(archive.board, options.rootBoardId);
+
+  // BFS queue ensures parent boards are always created before their child boards.
+  const queue = [...rootResult.pendingChildren];
+  while (queue.length > 0) {
+    const next = queue.shift()!;
+    if (visitedArchiveBoardIds.has(next.archiveBoardId)) continue;
+    const sourceChild = archiveBoards[next.archiveBoardId];
+    if (!isObject(sourceChild)) continue;
+    visitedArchiveBoardIds.add(next.archiveBoardId);
+
+    const convertedChild = convertBoard(sourceChild, next.newBoardId);
+    const isTemplate = Boolean(next.isTemplate || sourceChild.isTemplate);
+    childBoards.push({
+      boardId: next.newBoardId,
+      title: typeof sourceChild.title === 'string' ? sourceChild.title : 'Untitled Board',
+      items: convertedChild.items,
+      commentPosts: convertedChild.commentPosts,
+      ...(isTemplate ? { isTemplate: true } : {}),
+    });
+    for (const grandchild of convertedChild.pendingChildren) {
+      queue.push(grandchild);
     }
   }
 
-  const currentBoardContext = {
-    archiveBoardId: typeof sourceBoard.id === 'string' ? sourceBoard.id : undefined,
-    newBoardId: currentNewBoardId,
-    title: typeof sourceBoard.title === 'string' ? sourceBoard.title : '',
+  return {
+    title: typeof archive.board.title === 'string' ? archive.board.title : 'Imported Board',
+    items: rootResult.items,
+    commentPosts: rootResult.commentPosts,
+    childBoards,
+    boardCount: 1 + childBoards.length,
+    itemCount: totalItemCount,
   };
-
-  const pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> = [];
-  const commentPosts: ConvertedCommentPost[] = [];
-  const convertedItems: any[] = [];
-  for (const rawItem of rawItems) {
-    const item = convertItem(rawItem, idMap, false, pendingChildren, commentPosts, currentBoardContext);
-    if (!item) continue;
-    const normalized = normalizeItemContent(item);
-    if (normalized) convertedItems.push(normalized);
-  }
-
-  // Create target items before arrows that reference them.
-  convertedItems.sort((a, b) => (a.type === 'arrow' ? 1 : 0) - (b.type === 'arrow' ? 1 : 0));
-
-  const validationError = validateImportedItems(convertedItems);
-  if (validationError) {
-    throw new Error(`Board "${sourceBoard.title || 'Untitled'}" failed validation: ${validationError}`);
-  }
-
-  totalItemCount += convertedItems.length;
-  return { items: convertedItems, commentPosts, pendingChildren };
-};
-
-if (typeof archive.board.id === 'string') {
-  visitedArchiveBoardIds.add(archive.board.id);
-}
-const rootResult = convertBoard(archive.board, options.rootBoardId);
-
-// BFS queue ensures parent boards are always created before their child boards.
-const queue = [...rootResult.pendingChildren];
-while (queue.length > 0) {
-  const next = queue.shift()!;
-  if (visitedArchiveBoardIds.has(next.archiveBoardId)) continue;
-  const sourceChild = archiveBoards[next.archiveBoardId];
-  if (!isObject(sourceChild)) continue;
-  visitedArchiveBoardIds.add(next.archiveBoardId);
-
-  const convertedChild = convertBoard(sourceChild, next.newBoardId);
-  const isTemplate = Boolean(next.isTemplate || sourceChild.isTemplate);
-  childBoards.push({
-    boardId: next.newBoardId,
-    title: typeof sourceChild.title === 'string' ? sourceChild.title : 'Untitled Board',
-    items: convertedChild.items,
-    commentPosts: convertedChild.commentPosts,
-    ...(isTemplate ? { isTemplate: true } : {}),
-  });
-  for (const grandchild of convertedChild.pendingChildren) {
-    queue.push(grandchild);
-  }
-}
-
-return {
-  title: typeof archive.board.title === 'string' ? archive.board.title : 'Imported Board',
-  items: rootResult.items,
-  commentPosts: rootResult.commentPosts,
-  childBoards,
-  boardCount: 1 + childBoards.length,
-  itemCount: totalItemCount,
-};
 };
