@@ -236,7 +236,7 @@ export function CommentMessage({
           {canWrite && isOwn && (editing ? (
             <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSave} disabled={pending || Boolean(validationError)}>Save</button>
           ) : (
-            <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.stopPropagation()} onClick={() => onEdit?.(message)}>Edit</button>
+            <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 group-hover/comment:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={() => onEdit?.(message)}>Edit</button>
           ))}
         </header>
         {editing ? (

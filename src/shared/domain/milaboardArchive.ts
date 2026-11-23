@@ -59,6 +59,16 @@ const ELEMENT_COLOR_VAR_HEX: Record<string, string> = (() => {
   return map;
 })();
 
+const NAMED_CSS_COLOR_HEX: Record<string, string> = {
+  ...ELEMENT_COLOR_VAR_HEX,
+  red: NOTE_TEXT_COLORS.red,
+  orange: NOTE_TEXT_COLORS.orange,
+  green: NOTE_TEXT_COLORS.green,
+  blue: NOTE_TEXT_COLORS.blue,
+  grey: NOTE_TEXT_COLORS.grey,
+  gray: NOTE_TEXT_COLORS.grey,
+};
+
 const rgbToHex = (value: unknown): string | undefined => {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
@@ -67,6 +77,8 @@ const rgbToHex = (value: unknown): string | undefined => {
     const [, r, g, b] = trimmed;
     return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
   }
+  const named = NAMED_CSS_COLOR_HEX[trimmed.toLowerCase()];
+  if (named) return named;
   const varMatch = trimmed.match(/^var\(\s*--([a-z0-9-]+)(?:\s*,\s*([^)]+))?\s*\)$/i);
   if (varMatch) {
     const varName = varMatch[1].toLowerCase();
@@ -117,6 +129,12 @@ const textToNoteDoc = (rawText: unknown): { type: 'doc'; content: any[] } => {
 };
 
 const mapCssColorToNoteTextColor = (cssColor: string | null | undefined): string | null => {
+  if (typeof cssColor !== 'string') return null;
+  const normalizedName = cssColor.trim().toLowerCase();
+  const directKey = normalizedName === 'gray' ? 'grey' : normalizedName;
+  if (directKey && directKey !== 'default' && Object.hasOwn(NOTE_TEXT_COLORS, directKey)) {
+    return directKey;
+  }
   const hex = rgbToHex(cssColor);
   if (!hex) return null;
   const r = Number.parseInt(hex.slice(1, 3), 16);
@@ -446,6 +464,21 @@ export const convertMilaboardArchive = (
       const label = sanitizeSingleLine(data.label, MAX_LINE_LABEL_LENGTH);
       const startArrow = Boolean(data.startMarker);
       const endArrow = data.endMarker !== undefined ? Boolean(data.endMarker) : !startArrow;
+      let cpOffset = { x: 0, y: 0 };
+      if (
+        isObject(data.start) && isObject(data.end) && isObject(data.control)
+        && Number.isFinite(data.start.x) && Number.isFinite(data.start.y)
+        && Number.isFinite(data.end.x) && Number.isFinite(data.end.y)
+        && Number.isFinite(data.control.x) && Number.isFinite(data.control.y)
+      ) {
+        const midX = (data.start.x + data.end.x) / 2;
+        const midY = (data.start.y + data.end.y) / 2;
+        const offsetX = Math.round((data.control.x - midX) * 100) / 100;
+        const offsetY = Math.round((data.control.y - midY) * 100) / 100;
+        if (Math.hypot(offsetX, offsetY) >= 1) {
+          cpOffset = { x: offsetX, y: offsetY };
+        }
+      }
       return {
         ...base,
         type: 'arrow',
@@ -454,7 +487,7 @@ export const convertMilaboardArchive = (
           startPoint,
           endId,
           endPoint,
-          cpOffset: { x: 0, y: 0 },
+          cpOffset,
           startArrow,
           endArrow,
           lineWeight: pickLineWeight(data.strokeWidth),

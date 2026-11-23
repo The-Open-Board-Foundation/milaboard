@@ -926,7 +926,7 @@
   --mila-column-inner-bg: color-mix(in srgb, var(--mila-black) 12%, transparent);
   --mila-column-title: #f2f2f2;
   --mila-column-subtitle: #808080;
-  --mila-column-card-bg: var(--mila-shell-raised-dark);
+  --mila-column-card-bg: color-mix(in srgb, var(--mila-white) 4%, var(--mila-shell-raised-dark));
   --mila-column-card-border: var(--mila-n-700);
   --mila-column-card-text: var(--mila-n-200);
   --mila-column-shadow: color-mix(in srgb, var(--mila-black) 35%, transparent);
@@ -1932,6 +1932,10 @@ body {
 
 .mila-board-node-column-card {
   padding: 16px 24px;
+  background-color: var(--mila-column-card-bg);
+  border: 1px solid var(--mila-column-card-border);
+  border-radius: 2px;
+  box-shadow: 0 1px 2px var(--mila-column-shadow);
 }
 
 .mila-board-node-column-details {

@@ -3,7 +3,7 @@ import type { CardProps, CommentActions, ItemData } from '../../tools/cardConfig
 import { getInterfaceScale, getSetEditing, getUpdateItemData } from '../../tools/toolContext';
 import type { AcceptedReplySnapshot, AttachedTarget, CapturedReplyCopy, CommentData, ObservedReplyDraft, PinGesture, PopupCloseOptions, PreservedReplyCopy, RichContent, SubmittedComment, ThreadMessage, CommentSession, DraftRecoveryApi, ReplyDraft, ReplyDraftOrigin, ReplyDraftRekeySource, SavedReplyDraftState } from './commentTypes';
 import { createPortal } from 'react-dom';
-import { Pin, Reply, X } from 'lucide-react';
+import { Pin, X } from 'lucide-react';
 import { createId } from '../../../shared/id';
 import { COMMENT_COLLAPSED_DIMENSIONS, getDefaultItemDimensions, getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { validateCommentMessageContent } from '../../../shared/domain/commentContent';
@@ -1218,8 +1218,8 @@ export default function CommentCard({ item, ctx }: CardProps) {
         </div>
       ))}
       {canWrite && !pending && messages.length > 0 && (!composerVisible || session?.kind === 'edit') && (
-        <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="inline-flex w-fit items-center gap-1 rounded px-6 py-2 text-xs hover:bg-black/5 disabled:opacity-60" disabled={savedReplyDraft === 'accepted'} onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()}>
-          <Reply size={ICON_SIZE.sm} aria-hidden="true" />{session ? 'Continue draft' : savedReplyDraft === 'accepted' ? 'Sent reply pending cleanup' : savedReplyDraft === 'invalid' ? 'Saved reply needs attention' : savedReplyDraft === 'conflict' ? 'Recover tab reply copy' : savedReplyDraft === 'unavailable' ? 'Reply storage unavailable' : savedReplyDraft === 'changed' ? 'Review saved reply' : savedReplyDraft === 'empty' ? 'Continue empty draft' : savedReplyDraft === 'volatile' ? 'Continue tab draft' : savedReplyDraft ? 'Continue saved draft' : 'Reply'}
+        <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="inline-flex w-fit items-center gap-1 rounded px-6 py-2 text-xs text-accent hover:underline disabled:opacity-60" disabled={savedReplyDraft === 'accepted'} onPointerDown={event => event.stopPropagation()} onClick={() => beginReply()}>
+          {session ? 'Continue draft' : savedReplyDraft === 'accepted' ? 'Sent reply pending cleanup' : savedReplyDraft === 'invalid' ? 'Saved reply needs attention' : savedReplyDraft === 'conflict' ? 'Recover tab reply copy' : savedReplyDraft === 'unavailable' ? 'Reply storage unavailable' : savedReplyDraft === 'changed' ? 'Review saved reply' : savedReplyDraft === 'empty' ? 'Continue empty draft' : savedReplyDraft === 'volatile' ? 'Continue tab draft' : savedReplyDraft ? 'Continue saved draft' : 'Reply'}
         </button>
       )}
       {canWrite && savedReplyDraft === 'conflict' && (

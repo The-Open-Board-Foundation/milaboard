@@ -54,18 +54,49 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
     const sendFiles = (files: FileList | null) => {
       if (canUpload && files?.length) uploadPlaceholder?.(item.id, files);
     };
+    const namedPlaceholder = Boolean(fileData.title?.trim());
+    const extension = namedPlaceholder
+      ? (fileData.title!.trim().match(/\.([a-z0-9]{1,6})$/i)?.[1]?.toLowerCase() || '')
+      : '';
     return (
-      <div data-image-replacement-target={item.id} className={`relative flex items-center justify-center border shadow-sm ${isSelected ? 'mila-card-selected' : ''}`}
-        style={{ width: dimensions.width, height: dimensions.height, backgroundColor: 'var(--mila-file-placeholder-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-file-placeholder-icon)' }}
+      <div data-image-replacement-target={item.id} className={`relative flex flex-col items-center justify-center border shadow-sm ${namedPlaceholder ? 'px-3 py-3 text-center' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
+        style={{
+          width: dimensions.width,
+          minHeight: dimensions.height,
+          height: namedPlaceholder ? undefined : dimensions.height,
+          backgroundColor: 'var(--mila-file-placeholder-bg)',
+          borderColor: 'var(--mila-card-border)',
+          color: namedPlaceholder ? 'var(--mila-card-text)' : 'var(--mila-file-placeholder-icon)'
+        }}
         {...placeholderDrop.handlers}>
         {placeholderDrop.ready && <span aria-hidden="true" className="mila-file-drop-outline" />}
-        <div className="relative flex h-20 w-20 items-center justify-center">
-          <UploadCloud width={54} height={44} strokeWidth={1} aria-hidden="true" />
-          {canUpload && <input type="file" multiple aria-label="Upload files to placeholder"
-            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-            onPointerDown={event => event.stopPropagation()}
-            onChange={event => { sendFiles(event.target.files); event.target.value = ''; }} />}
-        </div>
+        {namedPlaceholder ? (
+          <div className="relative flex w-full flex-col items-center justify-center gap-2">
+            <div className="relative flex h-14 w-12 items-center justify-center" style={{ color: 'var(--mila-file-placeholder-icon)' }}>
+              <FileText width={44} height={44} strokeWidth={1.25} aria-hidden="true" />
+              {extension && (
+                <span className="absolute bottom-1 rounded px-1 py-0.5 text-ui-2xs font-bold uppercase leading-none" style={{ backgroundColor: 'var(--mila-file-placeholder-bg)', color: 'var(--mila-card-text)' }}>
+                  {extension}
+                </span>
+              )}
+            </div>
+            <div className="max-w-full break-words text-xs font-semibold leading-4" style={{ color: 'var(--mila-card-text)' }}>
+              {fileData.title}
+            </div>
+            {canUpload && <input type="file" multiple aria-label={`Upload replacement for ${fileData.title}`}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              onPointerDown={event => event.stopPropagation()}
+              onChange={event => { sendFiles(event.target.files); event.target.value = ''; }} />}
+          </div>
+        ) : (
+          <div className="relative flex h-20 w-20 items-center justify-center">
+            <UploadCloud width={54} height={44} strokeWidth={1} aria-hidden="true" />
+            {canUpload && <input type="file" multiple aria-label="Upload files to placeholder"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              onPointerDown={event => event.stopPropagation()}
+              onChange={event => { sendFiles(event.target.files); event.target.value = ''; }} />}
+          </div>
+        )}
         <AttachedComments item={item} ctx={ctx} />
         {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />}
       </div>
