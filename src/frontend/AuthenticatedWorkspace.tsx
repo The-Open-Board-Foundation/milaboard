@@ -88,7 +88,7 @@ import { keepSectionRenderableArrows, removeItems } from '../shared/domain/board
 import { getLineStyle } from '../shared/domain/lineStyle';
 import { createDefaultLineGeometry } from './features/lines/defaultLineGeometry';
 import { matchesDrawingTargetSnapshot, translateDrawingStrokes } from './tools/draw/drawingTargetSnapshot';
-import { areItemColorsEqual, getItemAccentColor, getNoteBackgroundColor, isItemAccentColor } from '../shared/domain/itemColor';
+import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteBackgroundColor, isItemAccentColor } from '../shared/domain/itemColor';
 import { canBeColumnCard, supportsAttachedComments } from '../shared/domain/itemTypes';
 import { planLineConnections } from '../shared/domain/lineConnections';
 import { api } from './lib/api';
@@ -1699,7 +1699,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     if (selectedItemIds.length > 0) {
       if (selectedItemIds.length !== 1) return null;
       const selected: any = allItems.find((item: any) => item.id === selectedItemIds[0]);
-      return selected?.type === 'todo' || selected?.type === 'note' || selected?.type === 'comment' || selected?.type === 'table' || selected?.type === 'document' || selected?.type === 'file' ? itemPresentationKey(boardIdentity, selected.id) : null;
+      return selected?.type === 'todo' || selected?.type === 'note' || selected?.type === 'comment' || selected?.type === 'table' || selected?.type === 'document' || selected?.type === 'file' || selected?.type === 'column' ? itemPresentationKey(boardIdentity, selected.id) : null;
     }
     return null;
   })();
@@ -4919,10 +4919,21 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           onRenameSelectedBoard={() => selectedBoard && setEditingItemId(selectedBoard.id)}
           onClearBoardSelection={() => { setSelectedItemIds([]); setEditingItemId(null); }}
           onClearNoteSelection={() => { setSelectedItemIds([]); setEditingItemId(null); itemPresentationActions.setActiveItemPresentation(null); }}
+          onRenameSelectedItem={() => {
+            if (selectedItemPresentation?.type === 'column' && !selectedItemPresentation.containerId) setEditingItemId(selectedItemPresentation.itemId);
+          }}
           onMoreSelectedNote={(event: any) => {
-            if (selectedItemPresentation?.type !== 'note' || selectedItemPresentation.containerId) return;
+            if (!selectedItemPresentation || selectedItemPresentation.containerId) return;
+            if (selectedItemPresentation.type !== 'note' && selectedItemPresentation.type !== 'column') return;
             const rect = event.currentTarget.getBoundingClientRect();
-            setContextMenu({ visible: true, x: rect.right + 4, y: rect.top, itemId: selectedItemPresentation.itemId, columnId: null, sidebarNoteMenu: true });
+            setContextMenu({
+              visible: true,
+              x: rect.right + 4,
+              y: rect.top,
+              itemId: selectedItemPresentation.itemId,
+              columnId: null,
+              ...(selectedItemPresentation.type === 'column' ? { sidebarColumnMenu: true } : { sidebarNoteMenu: true })
+            });
           }}
           onMoreSelectedBoard={(event: any) => {
             if (!selectedBoard) return;
@@ -4940,7 +4951,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
             type: selectedItemPresentation.type,
             reactions: selectedItemPresentationData.reactions,
             titleVisible: selectedItemPresentationData.showTitle === true,
-            backgroundColor: getNoteBackgroundColor(selectedItemPresentationData.backgroundColor),
+            backgroundColor: selectedItemPresentation.type === 'column'
+              ? getColumnBackgroundColor(selectedItemPresentationData.backgroundColor)
+              : getNoteBackgroundColor(selectedItemPresentationData.backgroundColor),
             accentColor: getItemAccentColor(selectedItemPresentationData.color),
             collapsed: selectedItemPresentationData.collapsed === true,
             toggleTitle: selectedItemPresentation.toggleTitle,

@@ -389,6 +389,7 @@ export const convertMilaboardArchive = (
         }
       }
       const accentColor = rgbToHex(data.accentColor);
+      const backgroundColor = rgbToHex(data.backgroundColor);
       return {
         ...base,
         type: 'column',
@@ -396,6 +397,7 @@ export const convertMilaboardArchive = (
           title: sanitizeSingleLine(data.title, 200),
           collapsed: Boolean(data.collapsed),
           ...(accentColor ? { color: accentColor } : {}),
+          ...(backgroundColor ? { backgroundColor } : {}),
           cards,
           ...(width ? { width } : {}),
           ...(height ? { height } : {}),

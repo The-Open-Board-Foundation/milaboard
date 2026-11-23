@@ -43,6 +43,15 @@ export const getNoteBackgroundColor = (value: any) => (
   isNoteBackgroundColor(value) ? value : null
 );
 
+export const isColumnBackgroundColor = (value: any) => (
+  value === null || isItemAccentColor(value)
+);
+
+/** Return a safe column background value, or null when it is not valid. */
+export const getColumnBackgroundColor = (value: any) => (
+  isColumnBackgroundColor(value) ? value : null
+);
+
 /**
  * Select foreground text by sRGB relative luminance. The 0.29 cutoff matches
  * the note-card palette, including the gray boundary swatches.
@@ -56,3 +65,5 @@ export const getNoteForegroundColor = (value: any) => {
   const luminance = (0.2126 * linear[0]) + (0.7152 * linear[1]) + (0.0722 * linear[2]);
   return luminance <= 0.29 ? '#ffffff' : '#323b4a';
 };
+
+export const isLightItemForeground = (value: any) => value === '#ffffff';

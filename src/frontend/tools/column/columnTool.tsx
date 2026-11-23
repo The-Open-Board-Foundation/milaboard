@@ -1,7 +1,7 @@
 import { createColumnData, DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent';
-import { getItemAccentColor } from '../../../shared/domain/itemColor';
-import { useEffect, useMemo, useRef, type MouseEvent, type SyntheticEvent } from 'react';
-import { Minus, Plus, Rows3 } from 'lucide-react';
+import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteForegroundColor, isLightItemForeground } from '../../../shared/domain/itemColor';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type MouseEventHandler, type SyntheticEvent } from 'react';
+import { ArrowLeft, Minus, MoreHorizontal, Plus, Rows3, TextCursorInput } from 'lucide-react';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts';
 import { normalizeNoteData } from '../../../shared/domain/noteContent';
@@ -9,12 +9,36 @@ import { createId } from '../../../shared/id';
 import { ColumnToolbarIcon } from '../toolbarIcons';
 import { ContextMenuDivider, ContextMenuRow } from '../../components/ContextMenuPrimitives';
 import { ClipboardActionRows, FlatLayerActionRows, ItemMetadataFooter, Kbd, LockActionRow, RenameActionRow } from '../../components/ContextMenuActionRows';
+import SidebarActionControl from '../../components/SidebarActionControl';
+import { useOptionalItemPresentationActions } from '../../features/items/ItemPresentationActionsContext';
 import type { DrawingMode, DrawPoint, DrawStroke, CardProps, CardDefinition, CardSidebarDefinition, ToolContext, ToolItem, ItemMenuProps, ItemData } from '../cardConfiguration';
 
 export const columnToolbar = { type: 'column', label: 'Column', icon: ColumnToolbarIcon, draggable: true, editOnCreate: true } as const;
+
+export function ColumnBackButton({ onClick }: { onClick: () => void }) {
+  return <button type="button" aria-label="Back to tools" className="w-full border-b py-2 text-ui-sm" style={{ borderColor: 'var(--mila-sidebar-border)' }} onClick={onClick}><ArrowLeft size={ICON_SIZE.sm} className="mx-auto" /></button>;
+}
+
+export function ColumnMoreButton({ onClick, preserveFocus = false }: { onClick: MouseEventHandler<HTMLButtonElement>; preserveFocus?: boolean }) {
+  return <button type="button" aria-label="More column actions" data-note-toolbar className="mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm bg-n-600 text-white" onPointerDown={preserveFocus ? event => event.preventDefault() : undefined} onClick={onClick}><MoreHorizontal size={ICON_SIZE.md} /></button>;
+}
+
 export const columnSidebar: CardSidebarDefinition = {
-  selected: slots => <>{slots.color}{slots.shared}</>,
-  editing: slots => <>{slots.shared}{slots.color}{slots.formatting}</>
+  supportsBackground: true,
+  selected: slots => <>
+    <ColumnBackButton onClick={slots.onBack} />
+    {slots.color}
+    {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
+    {slots.shared}
+    <ColumnMoreButton onClick={slots.onMore} />
+  </>,
+  editing: slots => <>
+    <ColumnBackButton onClick={slots.onBack} />
+    {slots.color}
+    {slots.onRename && <SidebarActionControl label="Rename" Icon={TextCursorInput} disabled={slots.disabled} onToggle={slots.onRename} />}
+    {slots.shared}
+    <ColumnMoreButton preserveFocus onClick={slots.onMore} />
+  </>
 };
 
 import { BoardTool } from '../BoardTool';
@@ -39,7 +63,37 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   const updateItemData = ctx.updateItemData as NonNullable<ToolContext["updateItemData"]>;
   const { editingCardId, setEditingItem } = ctx;
   const { searchContext: providerSearchContext, labels: providerLabels, canvasSearchFormulaValues } = useLinkLabelContext();
+  const itemActions = useOptionalItemPresentationActions();
+  const callbacksRef = useRef<{ setBackground: (value: unknown) => void; setAccent: (value: unknown) => void } | null>(null);
   const columnRootRef = useRef<HTMLDivElement>(null);
+  const setBackground = useCallback((value: unknown) => {
+    if (!readOnly) updateItemData(item.id, (currentData: ItemData) => {
+      if (areItemColorsEqual(currentData.backgroundColor, value)) return currentData;
+      return { ...currentData, backgroundColor: value };
+    });
+  }, [item.id, readOnly, updateItemData]);
+  const setAccent = useCallback((value: unknown) => {
+    if (!readOnly) updateItemData(item.id, (currentData: ItemData) => {
+      if (areItemColorsEqual(currentData.color, value)) return currentData;
+      return { ...currentData, color: value };
+    });
+  }, [item.id, readOnly, updateItemData]);
+  const presentationEntry = useMemo(() => ({
+    type: 'column',
+    itemId: item.id,
+    containerId: null,
+    setBackground: (value: unknown) => callbacksRef.current?.setBackground?.(value),
+    setAccent: (value: unknown) => callbacksRef.current?.setAccent?.(value)
+  }), [item.id]);
+  useLayoutEffect(() => {
+    callbacksRef.current = { setBackground, setAccent };
+  }, [setAccent, setBackground]);
+  useLayoutEffect(() => {
+    const key = ctx.itemPresentationKey;
+    if (!itemActions || readOnly || !key) return undefined;
+    itemActions.registerItemPresentation(key, presentationEntry);
+    return () => itemActions.unregisterItemPresentation(key, presentationEntry);
+  }, [ctx.itemPresentationKey, itemActions, presentationEntry, readOnly]);
   const cards = Array.isArray(item.data.cards) ? item.data.cards : EMPTY_CARDS;
   const searchContext = ctx.isPreview || ctx.isTrashPreview ? null : providerSearchContext;
   const searchLabelId = searchContext?.labelId;
@@ -121,22 +175,24 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     const data = type === 'table'
       ? (card.data || {})
       : type === 'note'
-      ? { ...tool.getInitialData(), ...(normalizeNoteData(card.data || {}) || {}), widthGU: card.data?.widthGU, autoHeight: card.data?.autoHeight }
-      : { ...tool.getInitialData(), ...(card.data || {}) };
+        ? { ...tool.getInitialData(), ...(normalizeNoteData(card.data || {}) || {}), widthGU: card.data?.widthGU, autoHeight: card.data?.autoHeight }
+        : { ...tool.getInitialData(), ...(card.data || {}) };
     const borderWidth = 2;
     const availableWidth = Math.max(1, dimensions.width - borderWidth - 14);
     const cardWidth = (ctx.getItemDimensions?.({ ...card, type, data }) || getItemDimensions({ ...card, type, data })).width;
     const cardData = type === 'table'
       ? data
       : type === 'color'
-      ? data
-      : type === 'draw'
-      ? { ...data, width: availableWidth, height: data.scaleStrokes === true
-          ? getItemDimensions({ type: 'draw', data: { ...data, width: availableWidth } }).height
-          : Math.max(1, Math.round((data.height || data.originalHeight || 100) * availableWidth / cardWidth)) }
-      : type === 'link'
-      ? { ...data, width: availableWidth, widthGU: undefined }
-      : { ...data, width: availableWidth, ...(type === 'note' ? { widthGU: undefined } : {}) };
+        ? data
+        : type === 'draw'
+          ? {
+            ...data, width: availableWidth, height: data.scaleStrokes === true
+              ? getItemDimensions({ type: 'draw', data: { ...data, width: availableWidth } }).height
+              : Math.max(1, Math.round((data.height || data.originalHeight || 100) * availableWidth / cardWidth))
+          }
+          : type === 'link'
+            ? { ...data, width: availableWidth, widthGU: undefined }
+            : { ...data, width: availableWidth, ...(type === 'note' ? { widthGU: undefined } : {}) };
     const cardItem = {
       ...card,
       type: tool.type,
@@ -162,7 +218,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       onBoardReferenceGesture: ctx.isPreview ? undefined : ctx.onBoardReferenceGesture,
       drawingMode: ctx.drawingMode,
       setEditing: (editing: boolean) => { if (!readOnly) setEditingItem?.(editing ? card.id : null); },
-      updateItemData: readOnly ? () => {} : (_id: string, nextData: ItemData | ((data: ItemData) => ItemData)) => updateCards((currentCards: ToolItem[]) => {
+      updateItemData: readOnly ? () => { } : (_id: string, nextData: ItemData | ((data: ItemData) => ItemData)) => updateCards((currentCards: ToolItem[]) => {
         let changed = false;
         const nextCards = currentCards.map((current: ToolItem) => {
           if (current.id !== card.id) return current;
@@ -197,10 +253,12 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         const cardRect = cardNode.getBoundingClientRect();
         const boardRect = boardNode.getBoundingClientRect();
         const scale = ctx.transform?.scale || 1;
-        ctx.onLinkStart?.(event, { ...cardItem,
+        ctx.onLinkStart?.(event, {
+          ...cardItem,
           x: (cardRect.left - boardRect.left - (ctx.transform?.x || 0)) / scale,
           y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale,
-          connectionDimensions: { width: cardRect.width / scale, height: cardRect.height / scale } });
+          connectionDimensions: { width: cardRect.width / scale, height: cardRect.height / scale }
+        });
       },
       setDrawingMode: (mode: DrawingMode | null) => {
         if (readOnly) return;
@@ -217,7 +275,8 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           x: (cardRect.left - boardRect.left - (ctx.transform?.x || 0)) / scale,
           y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale
         };
-        ctx.setDrawingMode({ ...mode, columnId: item.id, itemId: card.id,
+        ctx.setDrawingMode({
+          ...mode, columnId: item.id, itemId: card.id,
           targetSnapshot: createDrawingTargetSnapshot(card, {
             containerId: item.id,
             origin,
@@ -226,7 +285,8 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           strokes: (mode.strokes || []).map((stroke: DrawStroke) => ({
             ...stroke,
             points: stroke.points.map((point: DrawPoint) => ({ ...point, x: point.x + origin.x, y: point.y + origin.y }))
-          })) });
+          }))
+        });
       }
     };
 
@@ -240,7 +300,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           }
           event.stopPropagation();
           if (isBoardReferenceType(type)
-              && cardContext.onBoardReferenceGesture?.(cardItem, event, 'doubleClick')) return;
+            && cardContext.onBoardReferenceGesture?.(cardItem, event, 'doubleClick')) return;
           if (!readOnly || isBoardReferenceType(type)) tool.onDoubleClick(cardItem, cardContext);
         }}
         onClick={event => {
@@ -249,7 +309,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
             return;
           }
           if (isBoardReferenceType(type)
-              && cardContext.onBoardReferenceGesture?.(cardItem, event, 'click')) return;
+            && cardContext.onBoardReferenceGesture?.(cardItem, event, 'click')) return;
           if (!ctx.presentationActive) {
             if (readOnly) {
               const target = event.target instanceof Element ? event.target : null;
@@ -279,6 +339,24 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   }
 
   const accentColor = getItemAccentColor(item.data.color);
+  const backgroundColor = getColumnBackgroundColor(item.data.backgroundColor);
+  const foregroundColor = getNoteForegroundColor(backgroundColor);
+  const lightForeground = isLightItemForeground(foregroundColor);
+  const columnStyle: CSSProperties & Record<string, string | number | undefined> = {
+    width: dimensions.width,
+    backgroundColor: backgroundColor || 'var(--mila-column-bg)',
+    boxShadow: `0 1px 2px var(--mila-column-shadow)`,
+    ...(backgroundColor ? { '--mila-column-bg': backgroundColor } : {}),
+    ...(foregroundColor ? {
+      '--mila-column-title': foregroundColor,
+      '--mila-column-subtitle': lightForeground
+        ? 'color-mix(in srgb, var(--mila-white) 65%, transparent)'
+        : 'color-mix(in srgb, var(--mila-black) 55%, transparent)',
+      '--mila-column-inner-bg': lightForeground
+        ? 'color-mix(in srgb, var(--mila-black) 16%, transparent)'
+        : 'color-mix(in srgb, var(--mila-black) 6%, transparent)'
+    } : {})
+  };
   return (
     <div
       ref={columnRootRef}
@@ -286,7 +364,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       data-column-selected={isSelected ? 'true' : undefined}
       data-column-collapsed={isCollapsed ? 'true' : undefined}
       className={`relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
-      style={{ width: dimensions.width, backgroundColor: 'var(--mila-column-bg)', boxShadow: `0 1px 2px var(--mila-column-shadow)` }}
+      style={columnStyle}
     >
       {accentColor && (
         <div
@@ -376,34 +454,34 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
               && ctx.searchContext.itemId === card.id;
             const isLiveDrawingTarget = ctx.liveDrawingTargetCardKeys?.has(`${item.id}\u0000${card.id}`) === true;
             return (
-            <div
-              key={card.id}
-              data-column-card-id={ctx.isPreview ? undefined : card.id}
-              tabIndex={-1}
-              data-search-match={isSearchMatch ? '' : undefined}
-              className={`group/card relative transition-all ${readOnly || item.data?.locked || card.data?.locked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
-              onPointerDown={(e) => {
-                if (isBoardReferenceType(card.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
-                  e.stopPropagation();
-                  return;
-                }
-                ctx.commentActions?.clearAttachedThreadSelection?.();
-                setNestedSelection?.({ columnId: item.id, cardId: card.id });
-                if (readOnly) e.stopPropagation();
-                const target = e.target instanceof Element ? e.target : null;
-                if (!target?.closest('button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar]')) {
-                  beginPresentationClick(e, card.id);
-                }
-                if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
-              }}
-              onContextMenu={(e) => onShowCardContextMenu?.(e, item, card, () => {
-                if (readOnly || isCollapsed || !cards.some((current: ToolItem) => current.id === card.id)) return;
-                setNestedSelection?.({ columnId: item.id, cardId: card.id });
-                setEditingItem?.(card.id);
-              })}
-            >
-              {renderCardContent(card)}
-            </div>
+              <div
+                key={card.id}
+                data-column-card-id={ctx.isPreview ? undefined : card.id}
+                tabIndex={-1}
+                data-search-match={isSearchMatch ? '' : undefined}
+                className={`group/card relative transition-all ${readOnly || item.data?.locked || card.data?.locked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
+                onPointerDown={(e) => {
+                  if (isBoardReferenceType(card.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
+                    e.stopPropagation();
+                    return;
+                  }
+                  ctx.commentActions?.clearAttachedThreadSelection?.();
+                  setNestedSelection?.({ columnId: item.id, cardId: card.id });
+                  if (readOnly) e.stopPropagation();
+                  const target = e.target instanceof Element ? e.target : null;
+                  if (!target?.closest('button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar]')) {
+                    beginPresentationClick(e, card.id);
+                  }
+                  if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
+                }}
+                onContextMenu={(e) => onShowCardContextMenu?.(e, item, card, () => {
+                  if (readOnly || isCollapsed || !cards.some((current: ToolItem) => current.id === card.id)) return;
+                  setNestedSelection?.({ columnId: item.id, cardId: card.id });
+                  setEditingItem?.(card.id);
+                })}
+              >
+                {renderCardContent(card)}
+              </div>
             );
           })}
         </div>
@@ -439,8 +517,20 @@ export class ColumnTool extends BoardTool {
 
 export function ColumnNodeMenu({
   item, onCut, onCopy, onDuplicate, onDelete, onRename, onConvertColumn, onToggleLock,
-  onSendToFront, onSendToBack, selectionHasUnsorted, canPaste, onPaste, canPasteStyles, onPasteStyles, onMoveToBoard
-}: ItemMenuProps) {
+  onSendToFront, onSendToBack, selectionHasUnsorted, canPaste, onPaste, canPasteStyles, onPasteStyles, onMoveToBoard,
+  sidebarMenu = false
+}: ItemMenuProps & { sidebarMenu?: boolean }) {
+  if (sidebarMenu) {
+    return (
+      <div className="w-full">
+        <ContextMenuRow onClick={() => onConvertColumn?.(item)}>Convert to Board</ContextMenuRow>
+        <ContextMenuDivider margin={4} />
+        <LockActionRow locked={Boolean(item.data?.locked)} onToggleLock={onToggleLock} />
+        <FlatLayerActionRows selectionHasUnsorted={selectionHasUnsorted} onSendToFront={onSendToFront} onSendToBack={onSendToBack} />
+        <ItemMetadataFooter data={item.data} />
+      </div>
+    );
+  }
   return (
     <div className="w-full">
       {canPaste && <ContextMenuRow onClick={onPaste}><span>Paste</span><span className="ml-auto flex gap-1 text-xs"><Kbd>Ctrl</Kbd><Kbd>V</Kbd></span></ContextMenuRow>}

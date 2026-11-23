@@ -34,6 +34,7 @@ export interface CardSidebarSlots {
   canWrite: boolean;
   onBack: () => void;
   onMore: (event: MouseEvent<HTMLElement>) => void;
+  onRename?: () => void;
 }
 
 export interface CardSidebarDefinition {

@@ -108,7 +108,7 @@ export default function BoardContextMenu({
             canChangeBoardTemplate={canChangeBoardTemplate} getBoardTemplateState={getBoardTemplateState} onSetBoardTemplate={onSetBoardTemplate}
             boardReferenceAvailable={boardReferenceAvailable} onCopyBoardLink={onCopyBoardLink} onFindOriginalBoard={onFindOriginalBoard} selectionHasUnsorted={selectionHasUnsorted} canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} onUpdateItemData={onUpdateItemData} onOpenInNewTab={onOpenInNewTab} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete} onRename={onRename} onGroupIntoColumn={onGroupIntoColumn} onToggleLock={onToggleLock} onSendToFront={onSendToFront} onSendToBack={onSendToBack} onCreateShortcut={onCreateShortcut} />
         ) : isColumnItemMenu ? (
-          <ColumnNodeMenu item={contextItem} onMoveToBoard={onMoveToBoard} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
+          <ColumnNodeMenu item={contextItem} sidebarMenu={contextMenu.sidebarColumnMenu} onMoveToBoard={onMoveToBoard} onCut={onCut} onCopy={onCopy} onDuplicate={onDuplicate} onDelete={onDelete}
             onRename={onRename} onConvertColumn={onConvertColumn} onToggleLock={onToggleLock}
             onSendToFront={onSendToFront} onSendToBack={onSendToBack} selectionHasUnsorted={selectionHasUnsorted}
             canPaste={canPaste} onPaste={onPaste} canPasteStyles={canPasteStyles} onPasteStyles={onPasteStyles} />

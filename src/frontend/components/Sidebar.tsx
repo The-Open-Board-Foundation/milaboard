@@ -284,6 +284,7 @@ export default function Sidebar({
   onClearBoardSelection,
   onMoreSelectedNote,
   onClearNoteSelection,
+  onRenameSelectedItem,
   selectedLines = null,
   onLineChange,
   onLineLabel,
@@ -503,7 +504,8 @@ export default function Sidebar({
     pending: itemReactionPending,
     canWrite: itemReactionCanWrite,
     onBack: onClearNoteSelection,
-    onMore: onMoreSelectedNote
+    onMore: onMoreSelectedNote,
+    onRename: onRenameSelectedItem
   };
 
   return (

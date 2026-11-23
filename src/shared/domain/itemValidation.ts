@@ -6,7 +6,7 @@ import { isPlainTextNoteWithinLimits, normalizeNoteData, validateNoteContent } f
 import { normalizeDocumentData } from './documentContent';
 import { validateTodoTasks } from './todoContent';
 import { isValidCommentCreatorId, validateCommentMessages } from './commentContent';
-import { isItemAccentColor, isNoteBackgroundColor } from './itemColor';
+import { isColumnBackgroundColor, isItemAccentColor, isNoteBackgroundColor } from './itemColor';
 import { validateTableContent } from './tableContent';
 import { isValidColorSwatchData } from './colorSwatch';
 import { isValidLinkMedia } from './linkMedia';
@@ -255,6 +255,12 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
         }
         if (!validOptionalString(data, 'title')) return `Column ${item.id || ''} has invalid title.`;
         if (!validOptionalBoolean(data, 'collapsed')) return `Column ${item.id || ''} has invalid collapsed state.`;
+        if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) {
+          return `Column ${item.id || ''} has an invalid accent color.`;
+        }
+        if (data.backgroundColor !== undefined && !isColumnBackgroundColor(data.backgroundColor)) {
+          return `Column ${item.id || ''} has an invalid background color.`;
+        }
       }
       if (item.type === ITEM_TYPES.DRAW) {
         if (!validOptionalBoolean(data, 'scaleStrokes')) return `Drawing ${item.id || ''} has invalid stroke scaling.`;
