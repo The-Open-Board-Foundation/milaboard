@@ -108,6 +108,8 @@ import { cardMenus, tools, toolRegistry, resolveDropSpec, isSupportedUnsortedToo
 import { createId } from '../shared/id';
 import { createCommentContent } from '../shared/domain/commentContent';
 import { useCanvasViewport } from './features/canvas/useCanvasViewport';
+import { computeInitialBoardViewport, loadSavedBoardViewport, saveBoardViewport } from './features/canvas/boardViewportStorage';
+import { getCanvasContentBounds } from './features/canvas/canvasBounds';
 import { useMeasuredItemGeometry } from './features/canvas/useMeasuredItemGeometry';
 import { usePreventOverlap } from './features/canvas/usePreventOverlap';
 import { isCanvasNavigationEditorOrOverlayTarget, isCanvasNavigationTargetExcluded } from './features/canvas/navigationGuards';
@@ -474,6 +476,12 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   const geometryDimensionsRef = useRef(getSavedItemDimensions);
   const resolveCurrentDimensions = useCallback((item: any, fallback: any) => geometryDimensionsRef.current(item, fallback), []);
   const { boardRef, transform, setTransform, panBy, documentSize, documentOrigin, viewMode, viewportSize, resetViewport, centerOnItem, toggleFitContent, getManualMinScale, clampToManualMinScale, updateCanvasDocumentSize, zoomByStep, setZoomPercent, resetZoomTo100, handleWheel } = useCanvasViewport(resolveCurrentDimensions, interfaceScale, { minZoom: 0.4, maxZoom: 3, fitPolicy: 'authenticated' });
+  const restoredViewportBoardKeyRef = useRef<string | null>(null);
+  const latestTransformRef = useRef(transform);
+  const [boardViewportLoadSeq, setBoardViewportLoadSeq] = useState(0);
+  useLayoutEffect(() => {
+    latestTransformRef.current = transform;
+  }, [transform]);
 
   const [isDraggingOverTrash, setIsDraggingOverTrash] = useState(false);
   const [isDraggingOverUnsorted, setIsDraggingOverUnsorted] = useState(false);
@@ -695,6 +703,11 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
       setPresentationFocusTarget(null);
       setPresentationMessage('');
       setContextMenu({ visible: false, x: 0, y: 0, itemId: null, columnId: null });
+      if (restoredViewportBoardKeyRef.current) {
+        saveBoardViewport(restoredViewportBoardKeyRef.current, latestTransformRef.current);
+      }
+      restoredViewportBoardKeyRef.current = null;
+      setBoardViewportLoadSeq(seq => seq + 1);
       resetViewport();
     }, [resetViewport]),
     operationCoordinator
@@ -717,6 +730,38 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     setItems: setAllItems
   });
   const coordinatorBoardKey = sharedBoardMode ? `shared:${currentBoardId}` : currentBoardId;
+
+  useEffect(() => {
+    if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !coordinatorBoardKey) return;
+    if (restoredViewportBoardKeyRef.current === coordinatorBoardKey) return;
+    restoredViewportBoardKeyRef.current = coordinatorBoardKey;
+    const saved = loadSavedBoardViewport(coordinatorBoardKey);
+    if (saved) {
+      setTransform(saved, 'default');
+      return;
+    }
+    if (items.length > 0) {
+      const rect = boardRef.current?.getBoundingClientRect();
+      const size = rect && rect.width > 0 && rect.height > 0
+        ? { width: rect.width, height: rect.height }
+        : (viewportSize.width > 0 && viewportSize.height > 0
+            ? viewportSize
+            : { width: window.innerWidth, height: window.innerHeight });
+      const bounds = getCanvasContentBounds(items, userSettings.gridSize || 10, resolveCurrentDimensions);
+      setTransform(computeInitialBoardViewport(bounds, size, interfaceScale), 'default');
+    }
+  }, [boardLoaded, boardRef, boardViewportLoadSeq, coordinatorBoardKey, interfaceScale, items, loadedBoardKey, resolveCurrentDimensions, setTransform, userSettings.gridSize, viewportSize]);
+
+  useEffect(() => {
+    if (!boardLoaded || loadedBoardKey !== coordinatorBoardKey || !coordinatorBoardKey) return undefined;
+    if (restoredViewportBoardKeyRef.current !== coordinatorBoardKey) return undefined;
+    const timer = window.setTimeout(() => {
+      if (restoredViewportBoardKeyRef.current === coordinatorBoardKey) {
+        saveBoardViewport(coordinatorBoardKey, transform);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [boardLoaded, coordinatorBoardKey, loadedBoardKey, transform]);
   const activeToolbarDragType = boardLoaded && loadedBoardKey === coordinatorBoardKey
     && toolbarDragState?.actorIdentity === workspaceActorIdentity
     && toolbarDragState?.authUserId === toolbarAuthUserId

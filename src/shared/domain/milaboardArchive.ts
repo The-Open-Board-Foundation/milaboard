@@ -5,7 +5,7 @@ import { canBeColumnCard } from './itemTypes';
 import { validateImportedItems } from './itemValidation';
 import { LINE_WEIGHTS, MAX_LINE_LABEL_LENGTH } from './lineStyle';
 import { MAX_ITEM_DATA_BYTES } from './limits';
-import { validateNoteContent } from './noteContent';
+import { NOTE_TEXT_COLORS, validateNoteContent } from './noteContent';
 
 export interface ConvertedCommentPost {
   itemId: string;
@@ -35,6 +35,7 @@ export interface ArchiveConvertOptions {
   authorId?: string;
   authorName?: string;
   rootBoardId?: string;
+  attachmentIdByAssetId?: Record<string, string>;
 }
 
 const isObject = (value: unknown): value is Record<string, any> =>
@@ -93,6 +94,34 @@ const textToNoteDoc = (rawText: unknown): { type: 'doc'; content: any[] } => {
   return { type: 'doc', content };
 };
 
+const mapCssColorToNoteTextColor = (cssColor: string | null | undefined): string | null => {
+  const hex = rgbToHex(cssColor);
+  if (!hex) return null;
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
+  // Ignore near-white or near-black default theme text colors.
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const spread = max - min;
+  if (spread < 24 && (max > 210 || max < 65)) return null;
+
+  let bestKey: string | null = null;
+  let bestDist = Infinity;
+  for (const [key, candidateHex] of Object.entries(NOTE_TEXT_COLORS)) {
+    if (!candidateHex) continue;
+    const cr = Number.parseInt(candidateHex.slice(1, 3), 16);
+    const cg = Number.parseInt(candidateHex.slice(3, 5), 16);
+    const cb = Number.parseInt(candidateHex.slice(5, 7), 16);
+    const dist = (r - cr) ** 2 + (g - cg) ** 2 + (b - cb) ** 2;
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestKey = key;
+    }
+  }
+  return bestKey;
+};
+
 const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; content: any[] } => {
   if (typeof rawHtml !== 'string' || !rawHtml.trim() || typeof DOMParser === 'undefined') {
     return textToNoteDoc(rawText);
@@ -124,6 +153,9 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
         const href = el.getAttribute('href')?.trim() || '';
         if (isValidBoardCoverImageUrl(href)) pushMark({ type: 'link', attrs: { href } });
       }
+      const inlineColor = (el as HTMLElement).style?.color || el.getAttribute('data-color');
+      const mappedTextColor = mapCssColorToNoteTextColor(inlineColor);
+      if (mappedTextColor) pushMark({ type: 'textColor', attrs: { color: mappedTextColor } });
       const out: any[] = [];
       for (const child of Array.from(el.childNodes)) {
         out.push(...collectInline(child, nextMarks));
@@ -268,11 +300,14 @@ export const convertMilaboardArchive = (
     const base = nested ? { id: newId } : { id: newId, x, y };
 
     if (raw.type === 'note') {
+      const accentColor = rgbToHex(data.accentColor);
       return {
         ...base,
         type: 'note',
         data: {
           content: htmlToNoteDoc(data.html, data.text),
+          ...(accentColor ? { color: accentColor } : {}),
+          ...(data.transparent ? { backgroundColor: 'transparent' } : {}),
           ...(width ? { width } : {}),
           ...(height ? { height } : {}),
           autoHeight: true,
@@ -283,7 +318,12 @@ export const convertMilaboardArchive = (
     if (raw.type === 'board' || raw.type === 'shortcut') {
       const color = rgbToHex(data.iconBackgroundColor) || DEFAULT_BOARD_COLOR;
       const secondaryColor = rgbToHex(data.iconColor);
-      const coverImage = isValidBoardCoverImageUrl(data.coverImage) ? data.coverImage.trim() : undefined;
+      const coverAttachmentId = typeof data.coverImageAssetId === 'string'
+        ? options.attachmentIdByAssetId?.[data.coverImageAssetId]
+        : undefined;
+      const coverImage = !coverAttachmentId && isValidBoardCoverImageUrl(data.coverImage)
+        ? data.coverImage.trim()
+        : undefined;
       const label = sanitizeSingleLine(data.title, 200);
       const explicitTarget = typeof data.targetBoardId === 'string' ? data.targetBoardId : undefined;
       const childBoardId = typeof data.childBoardId === 'string' ? data.childBoardId : undefined;
@@ -313,7 +353,7 @@ export const convertMilaboardArchive = (
             color,
             ...(secondaryColor ? { secondaryColor } : {}),
             icon: DEFAULT_BOARD_ICON,
-            ...(coverImage ? { coverImage } : {}),
+            ...(coverAttachmentId ? { coverAttachmentId } : (coverImage ? { coverImage } : {})),
             ...(width ? { width } : {}),
             ...(height ? { height } : {}),
           },
@@ -332,7 +372,7 @@ export const convertMilaboardArchive = (
           color,
           ...(secondaryColor ? { secondaryColor } : {}),
           icon: DEFAULT_BOARD_ICON,
-          ...(coverImage ? { coverImage } : {}),
+          ...(coverAttachmentId ? { coverAttachmentId } : (coverImage ? { coverImage } : {})),
           ...(width ? { width } : {}),
           ...(height ? { height } : {}),
         },
@@ -348,12 +388,14 @@ export const convertMilaboardArchive = (
           cards.push(convertedCard);
         }
       }
+      const accentColor = rgbToHex(data.accentColor);
       return {
         ...base,
         type: 'column',
         data: {
           title: sanitizeSingleLine(data.title, 200),
           collapsed: Boolean(data.collapsed),
+          ...(accentColor ? { color: accentColor } : {}),
           cards,
           ...(width ? { width } : {}),
           ...(height ? { height } : {}),
@@ -426,6 +468,22 @@ export const convertMilaboardArchive = (
       const url = typeof data.url === 'string' ? data.url.trim() : '';
       const title = sanitizeSingleLine(data.filename || data.alt, 255);
       const captionText = typeof data.caption === 'string' ? stripControlChars(data.caption).trim() : '';
+      const uploadedAttachmentId = typeof data.assetId === 'string'
+        ? options.attachmentIdByAssetId?.[data.assetId]
+        : undefined;
+      if (uploadedAttachmentId) {
+        return {
+          ...base,
+          type: 'file',
+          data: {
+            attachmentId: uploadedAttachmentId,
+            ...(title ? { title } : {}),
+            ...(captionText ? { caption: textToNoteDoc(captionText), showCaption: true } : {}),
+            ...(width ? { width } : {}),
+            ...(height ? { height } : {}),
+          },
+        };
+      }
       if (url) {
         return {
           ...base,
@@ -469,12 +527,14 @@ export const convertMilaboardArchive = (
         })
         .filter(Boolean);
       const title = sanitizeSingleLine(data.title, 200);
+      const accentColor = rgbToHex(data.accentColor);
       return {
         ...base,
         type: 'todo',
         data: {
           tasks,
           ...(title ? { title, showTitle: true } : {}),
+          ...(accentColor ? { color: accentColor } : {}),
           ...(width ? { width } : {}),
           ...(height ? { height } : {}),
         },

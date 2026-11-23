@@ -1,4 +1,5 @@
 import { createColumnData, DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent';
+import { getItemAccentColor } from '../../../shared/domain/itemColor';
 import { useEffect, useMemo, useRef, type MouseEvent, type SyntheticEvent } from 'react';
 import { Minus, Plus, Rows3 } from 'lucide-react';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
@@ -277,6 +278,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     return <div className="relative">{renderCardContent(focusCard)}</div>;
   }
 
+  const accentColor = getItemAccentColor(item.data.color);
   return (
     <div
       ref={columnRootRef}
@@ -286,6 +288,13 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
       className={`relative flex flex-col transition-all ${isSelected ? 'mila-card-selected' : ''} ${isDropTarget && isCollapsed ? 'ring-2 ring-white/50' : ''}`}
       style={{ width: dimensions.width, backgroundColor: 'var(--mila-column-bg)', boxShadow: `0 1px 2px var(--mila-column-shadow)` }}
     >
+      {accentColor && (
+        <div
+          aria-hidden="true"
+          className="h-[3px] w-full shrink-0"
+          style={{ backgroundColor: accentColor }}
+        />
+      )}
       {ctx.columnDisplay?.setCollapsed && (
         <button
           type="button"

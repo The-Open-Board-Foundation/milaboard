@@ -6,6 +6,7 @@ dist/
 *.sqlite*
 /deploy/
 /data/
+/files/
 /backups/
 /data.restore.*
 /.milaboard-maintenance.lock/

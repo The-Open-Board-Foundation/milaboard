@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import JSZip from 'jszip';
 import { Check, ChevronDown, Globe2, X } from 'lucide-react';
 import ModalShell from './ModalShell';
 import { api } from '../lib/api';
@@ -7,7 +8,9 @@ import { DEFAULT_INTERFACE_SIZE, DEFAULT_LOCALIZATION, DEFAULT_SETTINGS, LOCALIZ
 import { cloneBoardItems } from '../../shared/domain/boardItems';
 import { MAX_BOARD_BACKUP_BYTES, parseBoardImport } from './boardBackup';
 import { BOARD_OPERATION_PROTOCOL_HEADER, BOARD_OPERATION_PROTOCOL_VERSION } from '../../shared/config/boardProtocol';
-import { boardOperationsPath, boardPath } from '../../shared/api/routes';
+import { boardAttachmentsPath, boardOperationsPath, boardPath } from '../../shared/api/routes';
+import { uploadAttachment } from '../features/files/attachmentTransport';
+import { createId } from '../../shared/id';
 import ToggleIndicator from './ToggleIndicator';
 import { uiPx } from '../lib/uiScale';
 import { getBrowserLocale, TABLE_LOCALE_OPTIONS } from '../../shared/domain/tableLocale';
@@ -826,13 +829,234 @@ export default function SettingsModal({
   // ── Board backup / restore ────────────────────────────────────────────────
   const handleExportJSON = () => { void onExportJSON?.(); };
 
+  const runParsedBoardImport = (
+    archiveText: string,
+    capturedBoardId: string,
+    attachmentIdByAssetId?: Record<string, string>
+  ) => {
+    const parsed = parseBoardImport(archiveText, {
+      authorId: accountEmail || 'imported',
+      authorName: accountName || 'Imported',
+      rootBoardId: capturedBoardId,
+      attachmentIdByAssetId,
+    });
+    setImportError('');
+    setImportStatus('');
+
+    if (!parsed.isArchive) {
+      setItems?.(cloneBoardItems(parsed.items, 0));
+      return;
+    }
+
+    // Archive items already have fresh IDs that match childBoards[].boardId.
+    setItems?.(parsed.items);
+
+    if (parsed.childBoards.length === 0 && parsed.commentPosts.length === 0) {
+      setImportStatus(`Imported 1 board (${parsed.itemCount} items).`);
+      return;
+    }
+
+    void (async () => {
+      setImportBusy(true);
+      try {
+        if (parsed.commentPosts.length > 0 && capturedBoardId) {
+          const commentItemIds = new Set(parsed.commentPosts.map(post => post.itemId));
+          const deadline = Date.now() + 10_000;
+          let rootPayload: any = null;
+          while (Date.now() < deadline) {
+            try {
+              const candidate = await api.get(boardPath(capturedBoardId));
+              const existingIds = new Set((candidate?.items || []).map((item: any) => item.id));
+              if ([...commentItemIds].every(id => existingIds.has(id))) {
+                rootPayload = candidate;
+                break;
+              }
+            } catch { /* wait for sync */ }
+            await new Promise(resolve => setTimeout(resolve, 150));
+          }
+          if (rootPayload) {
+            const rootEpoch = rootPayload.operationEpoch || 'import';
+            const rootRev = rootPayload.revision ?? 0;
+            await api.post(
+              boardOperationsPath(false, capturedBoardId),
+              {
+                mutationId: `${rootEpoch}:${crypto.randomUUID()}`,
+                baseRevision: rootRev,
+                boardRevisions: { [capturedBoardId]: rootRev },
+                operations: parsed.commentPosts.map(post => ({
+                  type: 'comment.post',
+                  boardId: capturedBoardId,
+                  itemId: post.itemId,
+                  ...(post.cardId ? { cardId: post.cardId } : {}),
+                  messageId: post.messageId,
+                  content: post.content,
+                })),
+              },
+              {
+                headers: {
+                  [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
+                },
+              }
+            );
+          }
+        }
+
+        const totalChildren = parsed.childBoards.length;
+        const waitForChildBoard = async (childBoardId: string) => {
+          const deadline = Date.now() + 10_000;
+          while (Date.now() < deadline) {
+            try {
+              return await api.get(boardPath(childBoardId));
+            } catch {
+              await new Promise(resolve => setTimeout(resolve, 150));
+            }
+          }
+          throw new Error(`Timed out waiting for sub-board ${childBoardId} to be created.`);
+        };
+
+        let importedChildren = 0;
+        for (const child of parsed.childBoards) {
+          setImportStatus(`Importing sub-boards (${importedChildren + 1}/${totalChildren}): ${child.title}…`);
+          const childPayload = await waitForChildBoard(child.boardId);
+          const epoch = childPayload.operationEpoch || 'import';
+          let childRevision = childPayload.revision ?? 0;
+          if (child.items.length > 0) {
+            const operations: any[] = child.items.map((item: any, position: number) => ({
+              type: 'item.create',
+              boardId: child.boardId,
+              itemId: item.id,
+              item,
+              position,
+            }));
+            for (const post of child.commentPosts) {
+              operations.push({
+                type: 'comment.post',
+                boardId: child.boardId,
+                itemId: post.itemId,
+                ...(post.cardId ? { cardId: post.cardId } : {}),
+                messageId: post.messageId,
+                content: post.content,
+              });
+            }
+            const createResponse = await api.post(
+              boardOperationsPath(false, child.boardId),
+              {
+                mutationId: `${epoch}:${crypto.randomUUID()}`,
+                baseRevision: childRevision,
+                boardRevisions: { [child.boardId]: childRevision },
+                operations,
+              },
+              {
+                headers: {
+                  [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
+                },
+              }
+            );
+            if (typeof createResponse?.revision === 'number') {
+              childRevision = createResponse.revision;
+            }
+          }
+          if (child.isTemplate) {
+            await api.post(
+              boardOperationsPath(false, child.boardId),
+              {
+                mutationId: `${epoch}:${crypto.randomUUID()}`,
+                baseRevision: childRevision,
+                boardRevisions: { [child.boardId]: childRevision },
+                operations: [
+                  {
+                    type: 'board.template',
+                    boardId: child.boardId,
+                    expectedBoardRevision: childRevision,
+                    isTemplate: true,
+                  },
+                ],
+              },
+              {
+                headers: {
+                  [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
+                },
+              }
+            );
+          }
+          importedChildren += 1;
+        }
+        setImportStatus(`Imported ${parsed.boardCount} boards (${parsed.itemCount} items).`);
+      } catch (childError: any) {
+        setImportStatus('');
+        setImportError(childError?.message || 'Could not import all sub-boards.');
+      } finally {
+        setImportBusy(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+    })();
+  };
+
   const handleImportJSON = (event: any) => {
-    const file = event.target.files?.[0];
+    const file: File | undefined = event.target.files?.[0];
     const capturedBoardId = boardId;
     if (!file || isReadOnly || !capturedBoardId) return;
-    if (file.size > MAX_BOARD_BACKUP_BYTES) {
-      setImportError('Backup file must be 10 MB or smaller.');
+    const isZip = file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
+    const maxBytes = isZip ? 200 * 1024 * 1024 : MAX_BOARD_BACKUP_BYTES;
+    if (file.size > maxBytes) {
+      setImportError(isZip ? 'ZIP archive must be 200 MB or smaller.' : 'Backup file must be 10 MB or smaller.');
       event.target.value = '';
+      return;
+    }
+
+    if (isZip) {
+      activeImportRef.current?.reader.abort();
+      activeImportRef.current = null;
+      void (async () => {
+        setImportBusy(true);
+        setImportError('');
+        setImportStatus('Reading archive…');
+        try {
+          const zip = await JSZip.loadAsync(file);
+          const archiveEntry = zip.file('archive.json') || zip.file(/\.json$/i)[0];
+          if (!archiveEntry) {
+            throw new Error('ZIP archive does not contain an archive.json file.');
+          }
+          const archiveText = await archiveEntry.async('string');
+          const rawArchive = JSON.parse(archiveText);
+          const bundledAssets = Array.isArray(rawArchive?.assets)
+            ? rawArchive.assets.filter((asset: any) => typeof asset?.id === 'string' && typeof asset?.archivePath === 'string')
+            : [];
+
+          const attachmentIdByAssetId: Record<string, string> = {};
+          const attachPath = boardAttachmentsPath(false, capturedBoardId);
+          for (let i = 0; i < bundledAssets.length; i += 1) {
+            if (activeBoardIdRef.current !== capturedBoardId || activeReadOnlyRef.current) return;
+            const asset = bundledAssets[i];
+            const entry = zip.file(asset.archivePath);
+            if (!entry) continue;
+            setImportStatus(`Uploading images (${i + 1}/${bundledAssets.length})…`);
+            const blob = await entry.async('blob');
+            if (blob.size === 0) continue;
+            const mimeType = typeof asset.mimeType === 'string' && asset.mimeType ? asset.mimeType : (blob.type || 'application/octet-stream');
+            const fallbackName = asset.archivePath.split('/').pop() || `${asset.id}.bin`;
+            const filename = typeof asset.filename === 'string' && asset.filename.trim() ? asset.filename.trim() : fallbackName;
+            const uploadFile = new File([blob], filename, { type: mimeType });
+            try {
+              const uploaded = await uploadAttachment(attachPath, uploadFile, `imp_${createId()}`, undefined, undefined, mimeType);
+              if (uploaded?.id) {
+                attachmentIdByAssetId[asset.id] = uploaded.id;
+              }
+            } catch {
+              // Skip failed image uploads; archive converter falls back to external URL.
+            }
+          }
+
+          if (activeBoardIdRef.current !== capturedBoardId || activeReadOnlyRef.current) return;
+          setImportBusy(false);
+          runParsedBoardImport(archiveText, capturedBoardId, attachmentIdByAssetId);
+        } catch (err: any) {
+          setImportStatus('');
+          setImportError(err?.message || 'Could not import ZIP archive.');
+          setImportBusy(false);
+          if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+      })();
       return;
     }
 
@@ -848,179 +1072,26 @@ export default function SettingsModal({
       }
       try {
         const result = readerEvent.target?.result;
-        const parsed = parseBoardImport(typeof result === 'string' ? result : '', {
-          authorId: accountEmail || 'imported',
-          authorName: accountName || 'Imported',
-          rootBoardId: capturedBoardId,
-        });
-        setImportError('');
+        runParsedBoardImport(typeof result === 'string' ? result : '', capturedBoardId);
+      } catch (error: any) {
         setImportStatus('');
-
-        if (!parsed.isArchive) {
-          setItems?.(cloneBoardItems(parsed.items, 0));
-          return;
-        }
-
-        // Archive items already have fresh IDs that match childBoards[].boardId.
-        setItems?.(parsed.items);
-
-          if (parsed.childBoards.length === 0 && parsed.commentPosts.length === 0) {
-            setImportStatus(`Imported 1 board (${parsed.itemCount} items).`);
-            return;
-          }
-
-          void (async () => {
-            setImportBusy(true);
-            try {
-              if (parsed.commentPosts.length > 0 && capturedBoardId) {
-                const commentItemIds = new Set(parsed.commentPosts.map(post => post.itemId));
-                const deadline = Date.now() + 10_000;
-                let rootPayload: any = null;
-                while (Date.now() < deadline) {
-                  try {
-                    const candidate = await api.get(boardPath(capturedBoardId));
-                    const existingIds = new Set((candidate?.items || []).map((item: any) => item.id));
-                    if ([...commentItemIds].every(id => existingIds.has(id))) {
-                      rootPayload = candidate;
-                      break;
-                    }
-                  } catch { /* wait for sync */ }
-                  await new Promise(resolve => setTimeout(resolve, 150));
-                }
-                if (rootPayload) {
-                  const rootEpoch = rootPayload.operationEpoch || 'import';
-                  const rootRev = rootPayload.revision ?? 0;
-                  await api.post(
-                    boardOperationsPath(false, capturedBoardId),
-                    {
-                      mutationId: `${rootEpoch}:${crypto.randomUUID()}`,
-                      baseRevision: rootRev,
-                      boardRevisions: { [capturedBoardId]: rootRev },
-                      operations: parsed.commentPosts.map(post => ({
-                        type: 'comment.post',
-                        boardId: capturedBoardId,
-                        itemId: post.itemId,
-                        ...(post.cardId ? { cardId: post.cardId } : {}),
-                        messageId: post.messageId,
-                        content: post.content,
-                      })),
-                    },
-                    {
-                      headers: {
-                        [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
-                      },
-                    }
-                  );
-                }
-              }
-
-              const totalChildren = parsed.childBoards.length;
-              const waitForChildBoard = async (childBoardId: string) => {
-                const deadline = Date.now() + 10_000;
-                while (Date.now() < deadline) {
-                  try {
-                    return await api.get(boardPath(childBoardId));
-                  } catch {
-                    await new Promise(resolve => setTimeout(resolve, 150));
-                  }
-                }
-                throw new Error(`Timed out waiting for sub-board ${childBoardId} to be created.`);
-              };
-
-              let importedChildren = 0;
-              for (const child of parsed.childBoards) {
-                setImportStatus(`Importing sub-boards (${importedChildren + 1}/${totalChildren}): ${child.title}…`);
-                const childPayload = await waitForChildBoard(child.boardId);
-                const epoch = childPayload.operationEpoch || 'import';
-                let childRevision = childPayload.revision ?? 0;
-                if (child.items.length > 0) {
-                  const operations: any[] = child.items.map((item: any, position: number) => ({
-                    type: 'item.create',
-                    boardId: child.boardId,
-                    itemId: item.id,
-                    item,
-                    position,
-                  }));
-                  for (const post of child.commentPosts) {
-                    operations.push({
-                      type: 'comment.post',
-                      boardId: child.boardId,
-                      itemId: post.itemId,
-                      ...(post.cardId ? { cardId: post.cardId } : {}),
-                      messageId: post.messageId,
-                      content: post.content,
-                    });
-                  }
-                  const createResponse = await api.post(
-                    boardOperationsPath(false, child.boardId),
-                    {
-                      mutationId: `${epoch}:${crypto.randomUUID()}`,
-                      baseRevision: childRevision,
-                      boardRevisions: { [child.boardId]: childRevision },
-                      operations,
-                    },
-                    {
-                      headers: {
-                        [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
-                      },
-                    }
-                  );
-                  if (typeof createResponse?.revision === 'number') {
-                    childRevision = createResponse.revision;
-                  }
-                }
-                if (child.isTemplate) {
-                  await api.post(
-                    boardOperationsPath(false, child.boardId),
-                    {
-                      mutationId: `${epoch}:${crypto.randomUUID()}`,
-                      baseRevision: childRevision,
-                      boardRevisions: { [child.boardId]: childRevision },
-                      operations: [
-                        {
-                          type: 'board.template',
-                          boardId: child.boardId,
-                          expectedBoardRevision: childRevision,
-                          isTemplate: true,
-                        },
-                      ],
-                    },
-                    {
-                      headers: {
-                        [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
-                      },
-                    }
-                  );
-                }
-                importedChildren += 1;
-              }
-              setImportStatus(`Imported ${parsed.boardCount} boards (${parsed.itemCount} items).`);
-            } catch (childError: any) {
-              setImportStatus('');
-              setImportError(childError?.message || 'Could not import all sub-boards.');
-            } finally {
-              setImportBusy(false);
-            }
-          })();
-        } catch (error: any) {
-          setImportStatus('');
-          setImportError(error.message || 'Could not read that JSON file.');
-        } finally {
-          if (fileInputRef.current) fileInputRef.current.value = '';
-        }
-      };
-      reader.onerror = () => {
-        if (activeBoardIdRef.current !== capturedBoardId || activeImportRef.current?.reader !== reader) return;
-        activeImportRef.current = null;
-        if (activeReadOnlyRef.current) {
-          if (fileInputRef.current) fileInputRef.current.value = '';
-          return;
-        }
-        setImportError('Could not read that JSON file.');
+        setImportError(error.message || 'Could not read that JSON file.');
+      } finally {
         if (fileInputRef.current) fileInputRef.current.value = '';
-      };
-      reader.readAsText(file);
+      }
     };
+    reader.onerror = () => {
+      if (activeBoardIdRef.current !== capturedBoardId || activeImportRef.current?.reader !== reader) return;
+      activeImportRef.current = null;
+      if (activeReadOnlyRef.current) {
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
+      setImportError('Could not read that JSON file.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+    reader.readAsText(file);
+  };
 
     const clearBoard = () => {
       if (isReadOnly || !boardId || clearConfirmBoardId !== boardId) return;
@@ -1692,8 +1763,8 @@ export default function SettingsModal({
           </SettingsRow>
           <SettingsRow label="Restore board:">
             <div className="flex items-center gap-3">
-              <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={handleImportJSON} disabled={isReadOnly || importBusy} />
-              <button className={accentLink} onClick={() => fileInputRef.current?.click()} disabled={isReadOnly || importBusy}>{importBusy ? 'Importing…' : 'Import JSON'}</button>
+              <input ref={fileInputRef} type="file" accept=".json,.zip,application/json,application/zip" className="hidden" onChange={handleImportJSON} disabled={isReadOnly || importBusy} />
+              <button className={accentLink} onClick={() => fileInputRef.current?.click()} disabled={isReadOnly || importBusy}>{importBusy ? 'Importing…' : 'Import JSON / ZIP'}</button>
               {importStatus && <span className="text-ui-sm text-body">{importStatus}</span>}
               {importError && <span className="text-ui-sm text-danger">{importError}</span>}
             </div>
