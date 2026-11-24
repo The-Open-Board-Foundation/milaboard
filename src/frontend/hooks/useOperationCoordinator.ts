@@ -3068,6 +3068,11 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       return entries.length;
     },
     async runNoteSync(id: any, source: any, target: any, options: Record<string, any> = {}) {
+      if (!actor || !active || recoveryInvalid || !storageReadable || recovering || protocolBlocked
+          || interactionTokens.size > 0 || historyBusy) {
+        throw new Error('This change is unavailable while board recovery or editing is active.');
+      }
+      if (status === 'conflict') throw new Error(error || 'Resolve the current board conflict before syncing notes.');
       const key = boardKey(id);
       const initialActor = actor;
       const initialBoard = boards.get(key);
@@ -3594,7 +3599,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       clearTimeout(timer);
       let rescheduleAfterFlight = false;
       running = (async () => {
-        while (active && !recovering && interactionTokens.size === 0) {
+        while (active && !recovering && interactionTokens.size === 0 && status !== 'conflict') {
           flight ||= makeFlight();
           if (!flight) {
             status = 'saved'; update(); break;
@@ -3690,6 +3695,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       })().catch(cause => { status = 'conflict'; error = cause.message; update(); })
         .finally(() => {
           running = null;
+          if (!flight && status === 'saving') status = dirty() ? 'saving' : 'saved';
           drainRemote();
           emit();
           if (rescheduleAfterFlight && active && status !== 'conflict' && interactionTokens.size === 0 && (flight || dirty())) schedule();

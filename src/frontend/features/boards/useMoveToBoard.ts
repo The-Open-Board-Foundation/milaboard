@@ -52,7 +52,7 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
         throw new Error(operationCoordinator.error || 'Finish saving this board before moving an item.');
       }
-      const payload = await api.get(`${sharedBoardPath(boardId)}?intent=drop`, { cache: 'no-store' });
+      let payload = await api.get(`${sharedBoardPath(boardId)}?intent=drop`, { cache: 'no-store' });
       if (!isSourceCurrent()) return false;
       if (!canEditPayload(payload, boardId) || payload.accessRole !== 'owner'
           || payload.ownerUserId !== source.ownerUserId) {
@@ -69,6 +69,9 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
           if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
             throw new Error(operationCoordinator.error || 'Finish saving the target board before moving an item.');
           }
+          payload = await api.get(`${sharedBoardPath(boardId)}?intent=drop`, { cache: 'no-store' });
+          if (!isSourceCurrent() || !canEditPayload(payload, boardId) || payload.accessRole !== 'owner'
+              || payload.ownerUserId !== source.ownerUserId) throw new Error('This board cannot receive the item.');
         }
         await operationCoordinator.applyRemotePayload(targetKey, payload);
       }
@@ -81,7 +84,21 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
 
       const moved = structuredClone(found.item);
       Object.assign(moved, { section: SECTION_UNSORTED, x: 0, y: 0 });
-      const targetItems = prependUnsorted(structuredClone(target.items || []), moved);
+      const previousSourceItems = structuredClone(stateRef.current.allItems || []);
+      const previousTargetItems = structuredClone(target.items || []);
+      const targetItems = prependUnsorted(structuredClone(previousTargetItems), moved);
+
+      const rollbackMove = () => {
+        const current = stateRef.current;
+        if (current.boardKey !== source.boardKey || current.loadedBoardKey !== source.loadedBoardKey) return;
+        const rollbackToken = operationCoordinator.beginInteraction();
+        try {
+          setAllItems(previousSourceItems);
+          operationCoordinator.observeBoard(targetKey, previousTargetItems);
+        } finally {
+          operationCoordinator.endInteraction(rollbackToken);
+        }
+      };
 
       const token = operationCoordinator.beginInteraction();
       try {
@@ -100,10 +117,16 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
         operationCoordinator.endInteraction(token);
       }
 
-      await operationCoordinator.flush();
+      try {
+        await operationCoordinator.flush();
+      } catch (flushError) {
+        rollbackMove();
+        throw flushError;
+      }
       const saved = operationCoordinator.getBoard(targetKey);
       const arrived = saved?.payload?.items?.some((candidate: any) => candidate?.id === itemId);
       if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending || !arrived) {
+        if (!arrived) rollbackMove();
         throw new Error(operationCoordinator.error || 'The move was not saved.');
       }
       return true;

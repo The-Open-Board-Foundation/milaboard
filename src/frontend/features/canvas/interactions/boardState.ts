@@ -79,7 +79,7 @@ export const restoreCancelledInteraction = (items: any, interaction: any) => {
         if (Object.hasOwn(original.data || {}, field)) data[field] = original.data[field];
         else delete data[field];
       }
-      return [{ ...item, data }];
+      item = { ...item, data };
     }
     if (interaction?.type === 'drag' && draggedIds.has(item.id)) {
       if (!original) return [];

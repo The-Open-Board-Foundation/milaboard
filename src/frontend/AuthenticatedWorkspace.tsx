@@ -3581,7 +3581,10 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         data: createAnnotationData(strokes, crop, { createdAt })
       }));
       if (newItems.length) {
-        setItems((prev: any) => [...prev, ...newItems]);
+        if (setItems((prev: any) => [...prev, ...newItems]) === false) {
+          setItemActionNotice('The drawing could not be saved. Your draft is still open.');
+          return;
+        }
         setSelectedItemIds(newItems.map(item => item.id));
       }
     }

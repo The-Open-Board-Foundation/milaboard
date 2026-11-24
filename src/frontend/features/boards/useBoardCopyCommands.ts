@@ -443,7 +443,7 @@ export function useBoardCopyCommands({ stateRef, promptState, clipboardRef, uplo
     if (taskAssignmentEntries.length) operationCoordinator.registerTaskAssignmentCloneSources(sourceState.boardKey, taskAssignmentEntries);
     const mentionEntries = pairMentionCloneItems(sourceItems, cloneItems, sourceContainerId).flatMap(([source, copy, containerId]) => {
       if (source?.type === 'board' || !hasMentionOccurrencesInCloneTree(source)) return [];
-      if (!Number.isSafeInteger(sourceState.revision)) return;
+      if (!Number.isSafeInteger(sourceState.revision)) return [];
       return [{ itemId: copy.id, source: {
         boardId: sourceState.stableBoardId, itemId: source.id, containerId,
         ownerUserId: sourceState.ownerUserId, revision: sourceState.revision,

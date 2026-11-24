@@ -11,7 +11,7 @@ export function useBoardSections({ items, setItems }: any) {
   const unsortedItems = useMemo(() => selectSectionItems(items, SECTION_UNSORTED), [items]);
 
   const replaceSection = useCallback((section: any, update: any) => {
-    setItems((currentItems: any) => {
+    return setItems((currentItems: any) => {
       const canonicalItems = Array.isArray(currentItems) ? currentItems : [];
       const currentSectionItems = selectSectionItems(canonicalItems, section);
       const nextSectionItems = typeof update === 'function'

@@ -172,7 +172,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
         throw new Error(operationCoordinator.error || 'Finish saving this board before creating an item in another board.');
       }
 
-      const payload = await loadTarget(boardId);
+      let payload = await loadTarget(boardId);
       if (!isSourceCurrent()) return false;
       if (!canEditPayload(payload, boardId)) {
         throw new Error('This board is read-only, unavailable, or cannot receive items.');
@@ -187,6 +187,11 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
           await operationCoordinator.flush();
           if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
             throw new Error(operationCoordinator.error || 'Finish saving the target board before adding an item.');
+          }
+          payload = await loadTarget(boardId);
+          if (!isSourceCurrent() || !canEditPayload(payload, boardId)
+              || (payload.accessRole === 'owner' ? boardId : `shared:${boardId}`) !== targetKey) {
+            throw new Error('The target board changed before the item could be added.');
           }
           target = operationCoordinator.getBoard(targetKey);
         }

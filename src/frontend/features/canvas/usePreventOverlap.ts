@@ -316,47 +316,36 @@ export function usePreventOverlap({
       return;
     }
 
+    const coordinatorItems = operationCoordinator.getBoard(boardKey)?.items || [];
+    const coordinatorCanvasItems = coordinatorItems.filter((item: any) => itemSection(item) === 'canvas');
+    if (!sameItemGeometry(coordinatorCanvasItems, currentItems)
+        || coordinatorCanvasItems.length !== plannedGeometry.length
+        || coordinatorCanvasItems.some((item: any, index: number) => plannedGeometry[index]?.[0] !== item.id
+          || plannedGeometry[index]?.[1] !== itemPlanningSignature(item))) return;
+
     const capture = operationCoordinator.capturePositionFollowup?.(boardKey);
+    let accepted: boolean;
+    let nextItems: any;
     if (capture) {
-      const currentCoordinatorItems = operationCoordinator.getBoard(boardKey)?.items || [];
-      const currentCanvasItems = currentCoordinatorItems.filter((item: any) => itemSection(item) === 'canvas');
-      if (!sameItemGeometry(currentCanvasItems, currentItems)) return;
-      let request = null;
-      let accepted = false;
-      setAllItems((previous: any) => {
-        if (!Array.isArray(previous) || !isCurrentPositionPlan()) return previous;
-        const previousCanvasItems = previous.filter(item => itemSection(item) === 'canvas');
-        if (!sameItemGeometry(previousCanvasItems, currentCanvasItems)) return previous;
-        request = operationCoordinator.savePositionFollowup(capture, positions, { isCurrent: isCurrentPositionPlan });
-        const optimistic = operationCoordinator.getBoard(boardKey)?.items || [];
-        const optimisticById = new Map<any, any>(optimistic.map((item: any) => [item.id, item]));
-        accepted = positions.every(position => {
-          const item = optimisticById.get(position.id);
-          return item?.x === position.x && item?.y === position.y;
-        });
-        return accepted ? optimistic : previous;
+      const request = operationCoordinator.savePositionFollowup(capture, positions, { isCurrent: isCurrentPositionPlan });
+      nextItems = operationCoordinator.getBoard(boardKey)?.items || [];
+      const optimisticById = new Map<any, any>(nextItems.map((item: any) => [item.id, item]));
+      accepted = positions.every(position => {
+        const item = optimisticById.get(position.id);
+        return item?.x === position.x && item?.y === position.y;
       });
-      if (accepted) {
-        stagedOriginals.forEach(([key, value]) => originalYByActor.current.set(key, value));
-        for (const [id, item] of nextItemById) autoTargets.current.set(boardItemKey(actor, boardKey, id), itemPositionSignature(item));
-        consumeEvent();
-      }
       void Promise.resolve(request).catch(() => {});
-      return;
-    }
-    let positionAccepted = false;
-    setAllItems((previous: any) => {
-      if (!Array.isArray(previous) || !isCurrentPositionPlan()) return previous;
-      const previousCanvasItems = previous.filter(item => itemSection(item) === 'canvas');
-      if (previousCanvasItems.length !== plannedGeometry.length
-          || previousCanvasItems.some((item, index) => plannedGeometry[index]?.[0] !== item.id
-            || plannedGeometry[index]?.[1] !== itemPlanningSignature(item))) return previous;
+    } else {
       const result = operationCoordinator.applyPositionChanges?.(boardKey, positions, { isCurrent: isCurrentPositionPlan });
-      if (!result?.accepted || !Array.isArray(result.items)) return previous;
-      positionAccepted = true;
-      return result.items;
-    });
-    if (positionAccepted) {
+      accepted = Boolean(result?.accepted && Array.isArray(result.items));
+      nextItems = result?.items;
+    }
+    if (accepted) {
+      setAllItems((previous: any) => {
+        if (!Array.isArray(previous)) return previous;
+        const canvas = previous.filter((item: any) => itemSection(item) === 'canvas');
+        return sameItemGeometry(canvas, coordinatorCanvasItems) ? nextItems : previous;
+      });
       stagedOriginals.forEach(([key, value]) => originalYByActor.current.set(key, value));
       for (const [id, item] of nextItemById) autoTargets.current.set(boardItemKey(actor, boardKey, id), itemPositionSignature(item));
       consumeEvent();
