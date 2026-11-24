@@ -1,12 +1,14 @@
 import { Database } from 'bun:sqlite';
 import { config } from '../config';
 import { SCHEMA_DDL, SCHEMA_VERSION, validateCurrentDatabase } from './schema';
-import { initializeSearchIndex } from '../search/search.repository';
-import { initializeFileStorage, startAttachmentCleanup } from '../files/file-storage';
+import { initializeSearchIndex, SEARCH_PROJECTION_VERSION } from '../search/search.repository';
 import { initializeTrashIndexes } from './trash-indexes';
+import { applyPendingRestore } from '../restore/apply-pending-restore';
+import { initializeFileStorage, startAttachmentCleanup } from '../files/file-storage';
 
 export const createDatabase = (path = config.databasePath) => {
   const database = new Database(path);
+  const useWal = path !== ':memory:';
   const hasSchemaObjects = Boolean(database.query(`SELECT 1 FROM sqlite_master
     WHERE type IN ('table', 'index', 'trigger', 'view') AND name NOT LIKE 'sqlite_%' LIMIT 1`).get());
   const currentVersion = database.query('PRAGMA user_version').get()?.user_version;
@@ -18,7 +20,7 @@ export const createDatabase = (path = config.databasePath) => {
         throw new Error(`This build requires database schema version ${SCHEMA_VERSION}; found ${currentVersion}. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.`);
       }
       validateCurrentDatabase(database);
-      database.exec('PRAGMA journal_mode = WAL;');
+      if (useWal) database.exec('PRAGMA journal_mode = WAL;');
       initializeSearchIndex(database);
       initializeTrashIndexes(database);
       return database;
@@ -30,7 +32,7 @@ export const createDatabase = (path = config.databasePath) => {
 
   // Set the schema and version together. Existing data and schema are not
   // reset; startup may maintain focused indexes after schema validation.
-  database.exec('PRAGMA journal_mode = WAL;');
+  if (useWal) database.exec('PRAGMA journal_mode = WAL;');
   database.exec('BEGIN IMMEDIATE;');
   try {
     database.exec(SCHEMA_DDL);
@@ -43,7 +45,8 @@ export const createDatabase = (path = config.databasePath) => {
   }
   try {
     validateCurrentDatabase(database);
-    initializeSearchIndex(database);
+    if (useWal) initializeSearchIndex(database);
+    else database.query('UPDATE search_index_state SET projection_version = ? WHERE id = 1').run(SEARCH_PROJECTION_VERSION);
     initializeTrashIndexes(database);
   } catch (error: any) {
     database.close();
@@ -52,6 +55,42 @@ export const createDatabase = (path = config.databasePath) => {
   return database;
 };
 
-export const db = createDatabase();
-await initializeFileStorage(db);
-startAttachmentCleanup(db);
+let defaultDatabase: Database | undefined;
+let testDatabase: Database | undefined;
+
+const activeDatabase = () => testDatabase || (defaultDatabase ??= createDatabase());
+
+export const setTestDatabase = (testDb?: Database) => { testDatabase = testDb; };
+
+export const withTestDatabase = async <T>(testDb: Database, fn: () => T | Promise<T>): Promise<T> => {
+  const previous = testDatabase;
+  testDatabase = testDb;
+  try { return await fn(); }
+  finally { testDatabase = previous; }
+};
+
+export const db = new Proxy({} as Database, {
+  get(_target, property) {
+    if (property === 'transaction') {
+      return (callback: (...args: any[]) => any) => new Proxy(
+        (...callArgs: any[]) => (activeDatabase().transaction as any)(callback)(...callArgs),
+        {
+          get(_transaction, mode) {
+            if (mode === 'immediate' || mode === 'deferred' || mode === 'exclusive') {
+              return (...callArgs: any[]) => (activeDatabase().transaction as any)(callback)[mode](...callArgs);
+            }
+          }
+        }
+      );
+    }
+    const value = (activeDatabase() as any)[property];
+    return typeof value === 'function' ? value.bind(activeDatabase()) : value;
+  }
+});
+
+export const initializeServerStorage = async () => {
+  applyPendingRestore();
+  const database = activeDatabase();
+  await initializeFileStorage(database);
+  startAttachmentCleanup(database);
+};

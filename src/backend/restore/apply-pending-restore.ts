@@ -19,7 +19,7 @@ const relocate = (from: string, to: string) => {
   }
 };
 
-const applyPendingRestore = () => {
+export const applyPendingRestore = () => {
   if (!existsSync(pendingRestorePath)) return;
   let pending: any = null;
   const writeResult = (result: Record<string, unknown>) => {
@@ -82,5 +82,3 @@ const applyPendingRestore = () => {
     writeResult({ ok: false, error: `The restore failed and the old data was put back. ${String(error?.message || error).slice(0, 200)}` });
   }
 };
-
-applyPendingRestore();

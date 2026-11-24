@@ -15,7 +15,7 @@ export const createAdminStore = (path = adminDatabasePath) => {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const database = new Database(path, { strict: true });
   database.exec(`
-    PRAGMA journal_mode = WAL;
+    ${path === ':memory:' ? '' : 'PRAGMA journal_mode = WAL;'}
     PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,

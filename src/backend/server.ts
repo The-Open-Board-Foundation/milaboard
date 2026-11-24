@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 import { createRateLimiter } from './http/rateLimit';
-import './restore/apply-pending-restore';
+import { initializeServerStorage } from './database/connection';
 import { createId } from '../shared/id';
 import { createHash, randomBytes } from 'node:crypto';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../shared/domain/settings';
@@ -132,6 +132,7 @@ import {
 } from './stock-images/provider';
 
 const { port, frontendPort, host, isProduction, publicOrigin } = config;
+await initializeServerStorage();
 // Read on every request, so the admin panel can change it without a restart.
 const registrationMode = () => adminStore.getRegistrationMode();
 const oauthRegistrationAllowed = () => registrationMode() === 'open';
