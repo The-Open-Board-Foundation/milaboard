@@ -1,3 +1,4 @@
+import { readSessionStorage, removeSessionStorage, writeSessionStorage } from '../../lib/durableClientStorage';
 import { createId } from '../../../shared/id';
 import { validateCommentMessageContent } from '../../../shared/domain/commentContent';
 import { normalizeOwnerPreviewCommentTarget, ownerPreviewCommentTargetMatchesOperation } from './ownerPreviewCommentTarget';
@@ -70,9 +71,9 @@ export function readOwnerPreviewEditFlight(actor: any, rootId: any, boardId: any
       || !ID_PATTERN.test(threadId || '') || !ID_PATTERN.test(messageId || '')) return null;
   let raw;
   try {
-    raw = sessionStorage.getItem(recordKey(actor, rootId, boardId, threadId, messageId, target));
+    raw = readSessionStorage(recordKey(actor, rootId, boardId, threadId, messageId, target));
     if (raw === null && target && !target.cardId && !target.threadId && target.itemId === threadId) {
-      raw = sessionStorage.getItem(recordKey(actor, rootId, boardId, threadId, messageId));
+      raw = readSessionStorage(recordKey(actor, rootId, boardId, threadId, messageId));
       if (raw !== null) return parseOwnerPreviewEditRaw(raw, actor, rootId, boardId, threadId, messageId);
     }
   }
@@ -135,7 +136,7 @@ export function storeOwnerPreviewEditFlight(actor: any, rootId: any, boardId: an
       ...(rejected ? { rejected: true } : {}), timestamp: new Date().toISOString() };
     const raw = JSON.stringify(value);
     if (byteLength(raw) > MAX_RECORD_BYTES) return false;
-    sessionStorage.setItem(recordKey(actor, rootId, boardId, threadId, messageId, target), raw);
+    writeSessionStorage(recordKey(actor, rootId, boardId, threadId, messageId, target), raw);
     if (mirror) mirrorOwnerPreviewEdit({ actorId: actor, rootId, boardId, kind: 'edit', threadId, messageId,
       scopeId: normalizedTarget || null, raw });
     return raw;
@@ -146,12 +147,12 @@ export function markOwnerPreviewEditFlightRejected(actor: any, rootId: any, boar
   if (typeof expectedRaw !== 'string') return null;
   try {
     const key = recordKey(actor, rootId, boardId, threadId, messageId, target);
-    if (sessionStorage.getItem(key) !== expectedRaw) return null;
+    if (readSessionStorage(key) !== expectedRaw) return null;
     const current = JSON.parse(expectedRaw);
     if (!validRecord(current, actor, rootId, boardId, threadId, messageId, target)
         || !current.request || current.outcomeUnknown === true) return null;
     const raw = JSON.stringify({ ...current, rejected: true, timestamp: new Date().toISOString() });
-    sessionStorage.setItem(key, raw);
+    writeSessionStorage(key, raw);
     if (mirror) mirrorOwnerPreviewEdit({ actorId: actor, rootId, boardId, kind: 'edit', threadId, messageId,
       scopeId: target || null, raw });
     return raw;
@@ -162,14 +163,14 @@ export function markOwnerPreviewEditFlightUnknown(actor: any, rootId: any, board
   if (typeof expectedRaw !== 'string') return null;
   try {
     const key = recordKey(actor, rootId, boardId, threadId, messageId, target);
-    if (sessionStorage.getItem(key) !== expectedRaw) return null;
+    if (readSessionStorage(key) !== expectedRaw) return null;
     const current = JSON.parse(expectedRaw);
     if (!validRecord(current, actor, rootId, boardId, threadId, messageId, target)
         || !current.request || current.rejected === true) return null;
     if (current.outcomeUnknown === true) return expectedRaw;
     const raw = JSON.stringify({ ...current, outcomeUnknown: true, timestamp: new Date().toISOString() });
     if (byteLength(raw) > MAX_RECORD_BYTES) return null;
-    sessionStorage.setItem(key, raw);
+    writeSessionStorage(key, raw);
     if (mirror) mirrorOwnerPreviewEdit({ actorId: actor, rootId, boardId, kind: 'edit', threadId, messageId,
       scopeId: target || null, raw });
     return raw;
@@ -180,7 +181,7 @@ export function recoverOwnerPreviewEditFlight(actor: any, rootId: any, boardId: 
   if (typeof expectedRaw !== 'string' || !validOwnerPreviewEditDraft(draft, threadId, messageId)) return null;
   try {
     const key = recordKey(actor, rootId, boardId, threadId, messageId, target);
-    if (sessionStorage.getItem(key) !== expectedRaw) return null;
+    if (readSessionStorage(key) !== expectedRaw) return null;
     const value = JSON.parse(expectedRaw);
     if (validRecord(value, actor, rootId, boardId, threadId, messageId, target)) return null;
     const normalizedTarget = target && normalizeOwnerPreviewCommentTarget(target);
@@ -190,7 +191,7 @@ export function recoverOwnerPreviewEditFlight(actor: any, rootId: any, boardId: 
       draft, timestamp: new Date().toISOString() };
     const raw = JSON.stringify(recovered);
     if (byteLength(raw) > MAX_RECORD_BYTES) return null;
-    sessionStorage.setItem(key, raw);
+    writeSessionStorage(key, raw);
     mirrorOwnerPreviewEdit({ actorId: actor, rootId, boardId, kind: 'edit', threadId, messageId,
       scopeId: normalizedTarget || null, raw });
     return raw;
@@ -201,8 +202,8 @@ export function clearOwnerPreviewEditFlight(actor: any, rootId: any, boardId: an
   if (typeof expectedRaw !== 'string') return false;
   try {
     const key = recordKey(actor, rootId, boardId, threadId, messageId, target);
-    if (sessionStorage.getItem(key) !== expectedRaw) return false;
-    sessionStorage.removeItem(key);
+    if (readSessionStorage(key) !== expectedRaw) return false;
+    removeSessionStorage(key);
     return true;
   } catch { return false; }
 }

@@ -1,3 +1,4 @@
+import { readSessionStorage, removeSessionStorage, writeSessionStorage } from '../../lib/durableClientStorage';
 import { createId } from '../../../shared/id';
 import { validateCommentMessageContent, MAX_COMMENT_MESSAGE_TEXT_BYTES } from '../../../shared/domain/commentContent';
 import { validateItemReactionOperation } from '../../../shared/domain/itemReactions';
@@ -150,9 +151,9 @@ export function readOwnerPreviewFeedbackFlight(actor: any, rootId: any, boardId:
       || kind === 'reaction' && !normalizeOwnerPreviewReactionTarget(scopeId)) return null;
   let raw;
   try {
-    raw = sessionStorage.getItem(storageKey(actor, rootId, boardId, kind, scopeId));
+    raw = readSessionStorage(storageKey(actor, rootId, boardId, kind, scopeId));
     if (raw === null && isScopedKind(kind) && typeof scopeId === 'string' && scopeId.startsWith('target-')) {
-      raw = sessionStorage.getItem(`milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:${kind}:${encodeURIComponent(scopeId)}`);
+      raw = readSessionStorage(`milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:${kind}:${encodeURIComponent(scopeId)}`);
     }
   } catch {
     return { raw: null, invalid: true, error: 'Browser storage could not be read.', draft: null, request: null };
@@ -168,10 +169,10 @@ export function restoreOwnerPreviewFeedbackFlight(actor: any, rootId: any, board
   if (parsed.invalid) return false;
   try {
     const key = storageKey(actor, rootId, boardId, kind, scopeId);
-    const current = sessionStorage.getItem(key);
+    const current = readSessionStorage(key);
     if (current !== null && current !== raw) return false;
     if (current === raw) return true;
-    sessionStorage.setItem(key, raw);
+    writeSessionStorage(key, raw);
     return true;
   } catch {
     return false;
@@ -243,7 +244,7 @@ export function storeOwnerPreviewFeedbackFlight(actor: any, rootId: any, boardId
       ...(rejected ? { rejected: true } : {}), timestamp: new Date().toISOString() };
     const raw = JSON.stringify(value);
     if (byteLength(raw) > MAX_FEEDBACK_RECORD_BYTES) return false;
-    sessionStorage.setItem(storageKey(actor, rootId, boardId, kind, scopeId), raw);
+    writeSessionStorage(storageKey(actor, rootId, boardId, kind, scopeId), raw);
     if (mirror) mirrorOwnerPreviewFeedback({ actorId: actor, rootId, boardId, kind, scopeId, raw });
     return raw;
   } catch {
@@ -258,7 +259,7 @@ export function replaceRejectedOwnerPreviewFeedbackFlight(actor: any, rootId: an
       || !validOwnerPreviewFeedbackRequest(kind, request, scopeId) || !validOwnerPreviewFeedbackDraft(kind, draft)) return null;
   try {
     const key = storageKey(actor, rootId, boardId, kind, scopeId);
-    if (sessionStorage.getItem(key) !== expectedRaw) return null;
+    if (readSessionStorage(key) !== expectedRaw) return null;
     const previous = JSON.parse(expectedRaw);
     if (!recordFieldsAreValid(previous, actor, rootId, boardId, kind, scopeId)
         || !previous.request || previous.rejected !== true) return null;
@@ -266,7 +267,7 @@ export function replaceRejectedOwnerPreviewFeedbackFlight(actor: any, rootId: an
       target: normalizeOwnerPreviewReactionTarget(scopeId), timestamp: new Date().toISOString() };
     const raw = JSON.stringify(value);
     if (byteLength(raw) > MAX_FEEDBACK_RECORD_BYTES) return null;
-    sessionStorage.setItem(key, raw);
+    writeSessionStorage(key, raw);
     if (mirror) mirrorOwnerPreviewFeedback({ actorId: actor, rootId, boardId, kind, scopeId, raw });
     return raw;
   } catch { return null; }
@@ -278,12 +279,12 @@ export function markOwnerPreviewFeedbackFlightRejected(actor: any, rootId: any, 
       || kind === 'reaction' && !normalizeOwnerPreviewReactionTarget(scopeId)) return null;
   try {
     const key = storageKey(actor, rootId, boardId, kind, scopeId);
-    if (sessionStorage.getItem(key) !== expectedRaw) return null;
+    if (readSessionStorage(key) !== expectedRaw) return null;
     const current = JSON.parse(expectedRaw);
     if (!recordFieldsAreValid(current, actor, rootId, boardId, kind, scopeId) || !current.request
         || current.outcomeUnknown === true) return null;
     const raw = JSON.stringify({ ...current, rejected: true, timestamp: new Date().toISOString() });
-    sessionStorage.setItem(key, raw);
+    writeSessionStorage(key, raw);
     if (mirror) mirrorOwnerPreviewFeedback({ actorId: actor, rootId, boardId, kind, scopeId, raw });
     return raw;
   } catch {
@@ -298,13 +299,13 @@ export function markOwnerPreviewFeedbackFlightUnknown(actor: any, rootId: any, b
       || typeof expectedRaw !== 'string') return null;
   try {
     const key = storageKey(actor, rootId, boardId, kind, scopeId);
-    if (sessionStorage.getItem(key) !== expectedRaw) return null;
+    if (readSessionStorage(key) !== expectedRaw) return null;
     const current = JSON.parse(expectedRaw);
     if (!recordFieldsAreValid(current, actor, rootId, boardId, kind, scopeId) || !current.request
         || current.rejected === true) return null;
     if (current.outcomeUnknown === true) return expectedRaw;
     const raw = JSON.stringify({ ...current, outcomeUnknown: true, timestamp: new Date().toISOString() });
-    sessionStorage.setItem(key, raw);
+    writeSessionStorage(key, raw);
     if (mirror) mirrorOwnerPreviewFeedback({ actorId: actor, rootId, boardId, kind, scopeId, raw });
     return raw;
   } catch {
@@ -318,8 +319,8 @@ export function clearOwnerPreviewFeedbackFlight(actor: any, rootId: any, boardId
       || kind === 'reaction' && !normalizeOwnerPreviewReactionTarget(scopeId)) return false;
   try {
     const key = storageKey(actor, rootId, boardId, kind, scopeId);
-    if (sessionStorage.getItem(key) !== expectedRaw) return false;
-    sessionStorage.removeItem(key);
+    if (readSessionStorage(key) !== expectedRaw) return false;
+    removeSessionStorage(key);
     return true;
   } catch {
     return false;

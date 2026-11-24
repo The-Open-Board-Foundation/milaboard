@@ -10,7 +10,7 @@ const CONTENT_COLOR_FILES = new Set([
   'lib/drawingPalette.ts', 'lib/strokes.ts', 'lib/colors.ts',
   'components/DrawingToolbar.tsx', 'components/DrawingStroke.tsx', 'components/DrawingEraser.tsx',
   'components/DrawingSelection.tsx', 'components/BoardCanvas.tsx', 'components/BoardContextMenu.tsx',
-  'components/Sidebar.tsx', 'components/SettingsModal.tsx', 'components/LandingPage.tsx',
+  'components/Sidebar.tsx', 'features/settings/SettingsPanelParts.tsx', 'components/LandingPage.tsx',
   'features/colors/ColorSwatchCard.tsx', 'features/items/ItemColorControl.tsx',
   'features/labels/LabelRowActions.tsx', 'features/labels/LinkLabelChips.tsx', 'features/labels/LinkLabelsControl.tsx',
   'features/lines/LineLabel.tsx', 'features/tables/TableCellToolbar.tsx', 'features/documents/DocumentCard.tsx',

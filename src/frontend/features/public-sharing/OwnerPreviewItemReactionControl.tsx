@@ -11,8 +11,9 @@ import {
 } from './ownerPreviewFeedback';
 import { clearAcknowledgedOwnerPreviewFeedback, discardOwnerPreviewFeedbackDraft } from './ownerPreviewFeedbackArchive';
 import { claimOwnerPreviewFeedbackWriter, isOwnerPreviewFeedbackLeaseCurrent,
-  persistOwnerPreviewFeedbackSnapshot, prepareOwnerPreviewFeedbackWriter,
+  persistOwnerPreviewFeedbackSnapshot,
   subscribeOwnerPreviewFeedbackCoordination } from './ownerPreviewFeedbackCoordination';
+import useOwnerPreviewFeedbackMutation from './useOwnerPreviewFeedbackMutation';
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
 import { BOARD_OPERATION_PROTOCOL_HEADER, BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol';
 import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
@@ -38,12 +39,11 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
   const [invalidError, setInvalidError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const [coordination, setCoordination] = useState({ status: 'idle', reason: '' });
-  const mountedRef = useRef(false);
-  const identityRef = useRef(identity);
+  const { coordination, setCoordination, scopeRef: identityRef, mountedRef, writerRef, prepareWriter } =
+    useOwnerPreviewFeedbackMutation(identity, { guard: busy, mounted: false, coordination: { status: 'idle', reason: '' },
+      writer: { identity, lease: null, archive: null, sequence: 0 } });
   const flightRef = useRef<any>(null);
   const busyRef = useRef(false);
-  const writerRef = useRef({ identity, lease: null, archive: null, sequence: 0 });
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   useEffect(() => {
     identityRef.current = identity;
@@ -69,7 +69,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
         if (saved.outcomeUnknown) setNotice('The reaction may already be applied. Inspect the current board. Keep this request saved and retry only to check the saved result.');
       }
       setHydratedIdentity(identity);
-      if (saved && !saved.invalid) void prepareOwnerPreviewFeedbackWriter({ actorId: actions.actorId,
+      if (saved && !saved.invalid) void prepareWriter({ actorId: actions.actorId,
         rootId: actions.rootId, boardId: actions.boardId, kind: 'reaction', scopeId,
         raw: saved.raw, snapshotSequence: 1 }).then(result => {
         if (!mountedRef.current || identityRef.current !== identity) return;
@@ -139,7 +139,7 @@ export default function OwnerPreviewItemReactionControl({ item, containerId = nu
       let writer = writerRef.current;
       if (writer.identity !== identity || !writer.lease) {
         setCoordination({ status: 'preparing', reason: '' });
-        const prepared = await prepareOwnerPreviewFeedbackWriter({ actorId: actions.actorId,
+        const prepared = await prepareWriter({ actorId: actions.actorId,
           rootId: actions.rootId, boardId: actions.boardId, kind: 'reaction', scopeId, raw, snapshotSequence: 1 });
         if (!prepared.ready) throw new Error('Shared recovery storage has another writer. The reaction was not sent.');
         writer = { identity, lease: prepared.lease, archive: prepared.archive, sequence: prepared.snapshotSequence };

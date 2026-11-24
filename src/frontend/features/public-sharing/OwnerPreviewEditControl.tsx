@@ -12,9 +12,10 @@ import {
   storeOwnerPreviewEditFlight
 } from './ownerPreviewEditRecovery';
 import { clearAcknowledgedOwnerPreviewFeedback, discardOwnerPreviewFeedbackDraft } from './ownerPreviewFeedbackArchive';
-import { claimOwnerPreviewFeedbackWriter, inspectOwnerPreviewFeedbackSlot, prepareOwnerPreviewFeedbackWriter,
+import { claimOwnerPreviewFeedbackWriter, inspectOwnerPreviewFeedbackSlot,
   persistOwnerPreviewFeedbackSnapshot, isOwnerPreviewFeedbackLeaseCurrent,
   subscribeOwnerPreviewFeedbackCoordination } from './ownerPreviewFeedbackCoordination';
+import useOwnerPreviewFeedbackMutation from './useOwnerPreviewFeedbackMutation';
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
 import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
 
@@ -42,12 +43,10 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
     scopeId: storageTarget, threadId, messageId });
   const [state, setState] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [coordination, setCoordination] = useState<any>({ status: 'idle', message: '' });
+  const { coordination, setCoordination, scopeRef, mountedRef, writerRef, prepareWriter } =
+    useOwnerPreviewFeedbackMutation(scope, { guard: busy, writer: { scope: null, lease: null, sequence: 0 } });
   const [hydratedScope, setHydratedScope] = useState<any>(null);
-  const scopeRef = useRef(scope);
-  const mountedRef = useRef(true);
   const flightRef = useRef<any>(null);
-  const writerRef = useRef<any>({ scope: null, lease: null, sequence: 0 });
   const persistQueueRef = useRef(Promise.resolve());
   const isHydrated = hydratedScope === scope;
   const canEdit = Boolean(isHydrated && ['idle', 'ready'].includes(coordination.status) && canWrite && message?.ownerPreviewCanEdit === true);
@@ -72,7 +71,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
     setHydratedScope(scope);
     let active = true;
     if (saved && !saved.invalid) {
-      void prepareOwnerPreviewFeedbackWriter({ actorId, rootId, boardId, kind: 'edit', scopeId: storageTarget,
+      void prepareWriter({ actorId, rootId, boardId, kind: 'edit', scopeId: storageTarget,
         threadId, messageId, raw: saved.raw, snapshotSequence: 1 }).then(result => {
         if (!active || scopeRef.current !== scope || !mountedRef.current) return;
         if (!result.ready) {
@@ -312,7 +311,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
           setState(current => ({ ...current, draft, error: 'Browser storage could not save this edit.' }));
           return;
         }
-        const prepared = await prepareOwnerPreviewFeedbackWriter({ actorId, rootId, boardId, kind: 'edit',
+        const prepared = await prepareWriter({ actorId, rootId, boardId, kind: 'edit',
           scopeId: storageTarget, threadId, messageId, raw, snapshotSequence: 1 });
         if (scopeRef.current !== scope || !mountedRef.current) return;
         if (!prepared.ready) {

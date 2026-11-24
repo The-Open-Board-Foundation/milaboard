@@ -1,49 +1,16 @@
+import { createDurableDatabase } from '../../lib/durableClientStorage';
 import { parseRecoveryEnvelope } from './recovery';
 
 const DATABASE_NAME = 'milaboard-recovery-archive';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'archives';
 
-let databasePromise: any = null;
 
 const archiveId = (actorId: any, runtimeId: any) => JSON.stringify([actorId, runtimeId]);
 
-const openDatabase: any = () => {
-  if (databasePromise) return databasePromise;
-  databasePromise = new Promise((resolve, reject) => {
-    if (!globalThis.indexedDB) {
-      reject(new Error('IndexedDB is unavailable.'));
-      return;
-    }
-    let request;
-    let blocked = false;
-    try { request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION); }
-    catch (error: any) { reject(error); return; }
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains(STORE_NAME)) {
-        const store = database.createObjectStore(STORE_NAME, { keyPath: 'id' });
-        store.createIndex('actorId', 'actorId', { unique: false });
-      }
-    };
-    request.onsuccess = () => {
-      const database = request.result;
-      if (blocked) { database.close(); return; }
-      database.onversionchange = () => { databasePromise = null; database.close(); };
-      database.onclose = () => { databasePromise = null; };
-      resolve(database);
-    };
-    request.onerror = () => reject(request.error || new Error('IndexedDB could not be opened.'));
-    request.onblocked = () => {
-      blocked = true;
-      reject(new Error('IndexedDB upgrade is blocked by another page.'));
-    };
-  }).catch(error => {
-    databasePromise = null;
-    throw error;
-  });
-  return databasePromise;
-};
+const openDatabase = createDurableDatabase(DATABASE_NAME, DATABASE_VERSION, STORE_NAME, {
+  open: 'IndexedDB could not be opened.', blocked: 'IndexedDB upgrade is blocked by another page.'
+});
 
 const transactionResult: any = (transaction: any, request: any, onSuccess: any) => new Promise((resolve, reject) => {
   let value: any;

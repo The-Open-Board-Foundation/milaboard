@@ -1,3 +1,4 @@
+import { actorStoragePrefix, readSessionStorage, removeSessionStorage, writeSessionStorage, parseActorScopedKey } from '../../lib/durableClientStorage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   COMMENT_REPLY_DRAFT_STORAGE_PREFIX,
@@ -48,17 +49,17 @@ const validRecord = (value: any) => value && typeof value === 'object'
     || (value.editorKind === 'table' && typeof value.rowId === 'string' && value.rowId.length > 0
       && typeof value.columnId === 'string' && value.columnId.length > 0 && value.taskId === undefined));
 
-const actorPrefix = (actor: any) => `${STORAGE_PREFIX}${encodeURIComponent(actor)}:`;
+const actorPrefix = (actor: any) => actorStoragePrefix(STORAGE_PREFIX, actor);
 const recordKey = ({ actor, boardScope, containerId = null, itemId, draftId }: any) => `${actorPrefix(actor)}${encodeURIComponent(JSON.stringify([boardScope, containerId, itemId, draftId]))}`;
-const commentReplyDraftPrefix = (actor: any) => `${COMMENT_REPLY_DRAFT_STORAGE_PREFIX}${encodeURIComponent(actor)}:`;
+const commentReplyDraftPrefix = (actor: any) => actorStoragePrefix(COMMENT_REPLY_DRAFT_STORAGE_PREFIX, actor);
 const commentReplyDraftKey = (actor: any, scope: any) => `${commentReplyDraftPrefix(actor)}${encodeURIComponent(JSON.stringify(scope.scopeKind === 'standalone'
   ? ['standalone', scope.boardScope, scope.rootItemId, scope.hostItemId, scope.threadId, scope.taskId, scope.container]
   : [scope.boardScope, scope.rootItemId, scope.hostItemId, scope.threadId, scope.taskId, scope.container]))}`;
 const parseCommentReplyDraftKey = (actor: any, key: any) => {
-  const prefix = commentReplyDraftPrefix(actor);
-  if (typeof key !== 'string' || !key.startsWith(prefix)) return null;
+  const encoded = parseActorScopedKey(key, COMMENT_REPLY_DRAFT_STORAGE_PREFIX, actor);
+  if (encoded === null) return null;
   try {
-    const tuple = JSON.parse(decodeURIComponent(key.slice(prefix.length)));
+    const tuple = JSON.parse(encoded);
     const standalone = Array.isArray(tuple) && tuple.length === 7 && tuple[0] === 'standalone';
     if (!Array.isArray(tuple) || (!standalone && tuple.length !== 6)) return null;
     const values = standalone ? tuple.slice(1) : tuple;
@@ -111,8 +112,8 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         const stored = { ...record, version: VERSION, actor, draftId, timestamp: new Date().toISOString() };
         if (!validRecord(stored)) throw new Error('Invalid draft record.');
         const key = recordKey(stored);
-        if (sessionStorage.getItem(key) !== null) continue;
-        sessionStorage.setItem(key, JSON.stringify(stored));
+        if (readSessionStorage(key) !== null) continue;
+        writeSessionStorage(key, JSON.stringify(stored));
         saved = true;
       }
       if (!saved) throw new Error('Could not allocate a unique editor draft key.');
@@ -138,7 +139,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
     try {
       const key = commentReplyDraftKey(actor, scope);
       let volatile: any = volatileCommentReplyDraftsByActor.get(actor)?.get(key);
-      const raw = sessionStorage.getItem(key);
+      const raw = readSessionStorage(key);
       if (volatile?.acceptedMessageId) {
         if (raw === null) {
           volatileCommentReplyDraftsByActor.get(actor)?.delete(key);
@@ -169,7 +170,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         }
         if (raw === volatile.acceptedExpectedRaw && current.messageId === volatile.acceptedMessageId
             && JSON.stringify(current.content) === JSON.stringify(volatile.acceptedContent)) {
-          sessionStorage.removeItem(key);
+          removeSessionStorage(key);
           volatileCommentReplyDraftsByActor.get(actor)?.delete(key);
           if (volatileCommentReplyDraftsByActor.get(actor)?.size === 0) volatileCommentReplyDraftsByActor.delete(actor);
           protectVolatileDrafts();
@@ -242,7 +243,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
     if (conflictCopies.some(entry => !validStoredCommentReplyDraft(entry.record)
         || commentReplyDraftKey(actor, entry.record) === key)) return true;
     try {
-      return sessionStorage.getItem(key) !== null;
+      return readSessionStorage(key) !== null;
     } catch {
       return true;
     }
@@ -439,7 +440,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
   const canReadCommentReplyDraftStorage = useCallback(() => {
     if (!actor) return false;
     try {
-      sessionStorage.getItem(`${commentReplyDraftPrefix(actor)}__history_check__`);
+      readSessionStorage(`${commentReplyDraftPrefix(actor)}__history_check__`);
       return true;
     } catch {
       return false;
@@ -482,7 +483,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
       return false;
     };
     try {
-      const existingRaw = sessionStorage.getItem(key);
+      const existingRaw = readSessionStorage(key);
       if (existingVolatile) {
         if (expectedRaw !== undefined && expectedRaw !== existingVolatile.raw) {
           setScanError('The comment reply draft changed in this tab. Reload it before updating.');
@@ -524,7 +525,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
       }
       const record = createRecord();
       const raw = JSON.stringify(record);
-      sessionStorage.setItem(key, raw);
+      writeSessionStorage(key, raw);
       const volatile = volatileCommentReplyDraftsByActor.get(actor);
       volatile?.delete(key);
       if (volatile?.size === 0) volatileCommentReplyDraftsByActor.delete(actor);
@@ -571,7 +572,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
           setScanError('The reply was sent, but its tab copy changed before cleanup. The newer copy was left unchanged.');
           return false;
         }
-        const currentRaw = sessionStorage.getItem(key);
+        const currentRaw = readSessionStorage(key);
         if (currentRaw === expectedRaw && currentRaw !== null) {
           let current;
           try { current = JSON.parse(currentRaw); } catch { current = null; }
@@ -579,7 +580,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
             setScanError('The reply was sent, but its saved content changed before cleanup. The saved value was left unchanged.');
             return false;
           }
-          sessionStorage.removeItem(key);
+          removeSessionStorage(key);
         } else if (currentRaw !== expectedRaw) {
           if (currentRaw !== null) {
             let current;
@@ -623,7 +624,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
           return true;
         }
         let currentRaw;
-        try { currentRaw = sessionStorage.getItem(key); }
+        try { currentRaw = readSessionStorage(key); }
         catch {
           setWriteError('The comment reply draft could not be discarded because browser storage is unavailable. It remains in this tab.');
           return false;
@@ -641,7 +642,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
           setScanError('The saved comment reply changed while a newer tab copy was active. Both copies were left unchanged.');
           return false;
         }
-        if (currentRaw !== null) sessionStorage.removeItem(key);
+        if (currentRaw !== null) removeSessionStorage(key);
         volatile.delete(key);
         if (volatile.size === 0) volatileCommentReplyDraftsByActor.delete(actor);
         protectVolatileDrafts();
@@ -649,7 +650,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         return true;
       }
       if (discardVolatileOnly) return false;
-      const rawBeforeClear = sessionStorage.getItem(key);
+      const rawBeforeClear = readSessionStorage(key);
       if (rawBeforeClear !== null) {
         let currentRecord;
         try { currentRecord = JSON.parse(rawBeforeClear); } catch { currentRecord = null; }
@@ -660,13 +661,13 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         }
       }
       if (expectedRaw !== undefined) {
-        const currentRaw = sessionStorage.getItem(key);
+        const currentRaw = readSessionStorage(key);
         if (currentRaw !== expectedRaw) {
           setScanError('The comment reply draft changed in browser storage. Reload the draft before clearing it.');
           return false;
         }
       }
-      sessionStorage.removeItem(key);
+      removeSessionStorage(key);
       refresh();
       return true;
     } catch {
@@ -738,11 +739,11 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         setScanError('A reply draft record has a different account identity. It was left unchanged.');
         return false;
       }
-      if (sessionStorage.getItem(record.key) !== record.storageRaw) {
+      if (readSessionStorage(record.key) !== record.storageRaw) {
         setScanError('The comment reply draft changed in browser storage. Reload the draft list before discarding it.');
         return false;
       }
-      sessionStorage.removeItem(record.key);
+      removeSessionStorage(record.key);
       refresh();
       return true;
     } catch {
@@ -764,7 +765,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         for (let index = 0; index < sessionStorage.length; index += 1) {
           const key = sessionStorage.key(index);
           if (!key?.startsWith(prefix)) continue;
-          const raw = sessionStorage.getItem(key);
+          const raw = readSessionStorage(key);
           let value;
           try { value = JSON.parse(raw || 'null'); } catch { value = null; }
           if (value && typeof value === 'object' && typeof value.actor === 'string' && value.actor !== actor) {
@@ -813,7 +814,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
     }
     if (typeof key !== 'string' || !key.startsWith(actorPrefix(actor || ''))) return false;
     try {
-      if (sessionStorage.getItem(key) !== expectedRaw) {
+      if (readSessionStorage(key) !== expectedRaw) {
         setScanError('The editor draft changed in browser storage. Reload the draft list before removing it.');
         refresh();
         return false;
@@ -825,7 +826,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         refresh();
         return false;
       }
-      sessionStorage.removeItem(key);
+      removeSessionStorage(key);
       refresh();
       return true;
     } catch {

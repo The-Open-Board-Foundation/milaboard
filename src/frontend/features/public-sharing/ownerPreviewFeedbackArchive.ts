@@ -1,3 +1,4 @@
+import { createDurableDatabase, createStorageSync } from '../../lib/durableClientStorage';
 import { normalizeOwnerPreviewReactionTarget, parseOwnerPreviewFeedbackRaw } from './ownerPreviewFeedback';
 import { parseOwnerPreviewEditRaw } from './ownerPreviewEditRecovery';
 import { normalizeOwnerPreviewCommentTarget } from './ownerPreviewCommentTarget';
@@ -15,36 +16,14 @@ const generationBySlot = new Map<any, any>();
 const operationById = new Map<any, any>();
 const failedMirrorKeys = new Set<any>();
 const latestLeaseById = new Map<any, any>();
-let databasePromise: any = null;
 let runtimeId: any;
 
 export const OWNER_PREVIEW_FEEDBACK_ARCHIVE_STATUS_EVENT = 'milaboard-owner-preview-feedback-archive-status';
 export const OWNER_PREVIEW_FEEDBACK_ARCHIVE_CHANGE_EVENT = 'milaboard:owner-preview-feedback-archive-change';
 export const OWNER_PREVIEW_COORDINATION_CHANGE_EVENT = 'milaboard:owner-preview-coordination-change';
 
-let coordinationBroadcastChannel: any = null;
-let coordinationSubscribers = 0;
-export const subscribeOwnerPreviewCoordination: any = (listener: any) => {
-  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return () => {};
-  window.addEventListener(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT, listener);
-  coordinationSubscribers += 1;
-  if (!coordinationBroadcastChannel && typeof globalThis.BroadcastChannel === 'function') {
-    try {
-      coordinationBroadcastChannel = new BroadcastChannel(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT);
-      coordinationBroadcastChannel.onmessage = (event: any) => {
-        window.dispatchEvent(new CustomEvent(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT, { detail: event.data }));
-      };
-    } catch { coordinationBroadcastChannel = null; }
-  }
-  return () => {
-    window.removeEventListener(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT, listener);
-    coordinationSubscribers = Math.max(0, coordinationSubscribers - 1);
-    if (!coordinationSubscribers && coordinationBroadcastChannel) {
-      coordinationBroadcastChannel.close();
-      coordinationBroadcastChannel = null;
-    }
-  };
-};
+const coordinationSync = createStorageSync(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT);
+export const subscribeOwnerPreviewCoordination = coordinationSync.subscribe;
 
 const hasId = (value: any) => typeof value === 'string' && value.length > 0 && value.length <= 128;
 const isSnapshotSequence = (value: any) => Number.isSafeInteger(value) && value > 0;
@@ -75,17 +54,7 @@ const dispatchArchiveChange = (actorId: any) => {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
   window.dispatchEvent(new CustomEvent(OWNER_PREVIEW_FEEDBACK_ARCHIVE_CHANGE_EVENT, { detail: { actorId } }));
 };
-const dispatchCoordinationChange = (actorId: any) => {
-  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
-  window.dispatchEvent(new CustomEvent(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT, { detail: { actorId } }));
-  try {
-    if (typeof globalThis.BroadcastChannel === 'function') {
-      const channel = new BroadcastChannel(OWNER_PREVIEW_COORDINATION_CHANGE_EVENT);
-      channel.postMessage({ actorId });
-      channel.close();
-    }
-  } catch { /* The durable IndexedDB check remains authoritative. */ }
-};
+const dispatchCoordinationChange = (actorId: any) => coordinationSync.dispatch({ actorId });
 const markMirrorFailed = (input: any, error: any) => {
   failedMirrorKeys.add(mirrorFailureKey(input));
   dispatchArchiveStatus(input, 'failed', error?.message || 'Shared recovery storage is unavailable.');
@@ -125,42 +94,10 @@ export const getOwnerPreviewFeedbackArchiveRuntimeId: any = () => {
   return runtimeId;
 };
 
-const openDatabase: any = () => {
-  if (databasePromise) return databasePromise;
-  databasePromise = new Promise((resolve, reject) => {
-    if (!globalThis.indexedDB) {
-      reject(new Error('IndexedDB is unavailable.'));
-      return;
-    }
-    let request;
-    let blocked = false;
-    try { request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION); }
-    catch (error: any) { reject(error); return; }
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains(STORE_NAME)) {
-        const store = database.createObjectStore(STORE_NAME, { keyPath: 'id' });
-        store.createIndex('actorId', 'actorId', { unique: false });
-      }
-    };
-    request.onsuccess = () => {
-      const database = request.result;
-      if (blocked) { database.close(); return; }
-      database.onversionchange = () => { databasePromise = null; database.close(); };
-      database.onclose = () => { databasePromise = null; };
-      resolve(database);
-    };
-    request.onerror = () => reject(request.error || new Error('Preview feedback archive could not be opened.'));
-    request.onblocked = () => {
-      blocked = true;
-      reject(new Error('Preview feedback archive upgrade is blocked by another page.'));
-    };
-  }).catch(error => {
-    databasePromise = null;
-    throw error;
-  });
-  return databasePromise;
-};
+const openDatabase = createDurableDatabase(DATABASE_NAME, DATABASE_VERSION, STORE_NAME, {
+  open: 'Preview feedback archive could not be opened.',
+  blocked: 'Preview feedback archive upgrade is blocked by another page.'
+});
 
 const transactionResult: any = (transaction: any, request: any, onSuccess: any) => new Promise((resolve, reject) => {
   let value: any;

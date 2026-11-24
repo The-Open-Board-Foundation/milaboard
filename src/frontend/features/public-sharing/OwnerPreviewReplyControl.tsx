@@ -15,8 +15,9 @@ import {
 } from './ownerPreviewFeedback';
 import { clearAcknowledgedOwnerPreviewFeedback, discardOwnerPreviewFeedbackDraft } from './ownerPreviewFeedbackArchive';
 import { claimOwnerPreviewReplyWriter, persistOwnerPreviewReplySnapshot,
-  inspectOwnerPreviewReplySlot, isOwnerPreviewReplyLeaseCurrent, prepareOwnerPreviewReplyWriter,
+  inspectOwnerPreviewReplySlot, isOwnerPreviewReplyLeaseCurrent,
   subscribeOwnerPreviewReplyCoordination } from './ownerPreviewReplyCoordination';
+import useOwnerPreviewFeedbackMutation from './useOwnerPreviewFeedbackMutation';
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
 import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
 
@@ -38,14 +39,12 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
   const archiveWarning = useOwnerPreviewArchiveWarning({ actorId, rootId, boardId, kind: 'reply', scopeId });
   const scope = `${actorId || ''}\u0000${rootId || ''}\u0000${boardId || ''}\u0000${locatorKey}`;
   const [state, setState] = useState({ ...emptyState });
-  const [coordination, setCoordination] = useState<any>({ status: 'idle', message: '' });
-  const scopeRef = useRef(scope);
+  const [busy, setBusy] = useState(false);
+  const { coordination, setCoordination, scopeRef, mountedRef, writerRef, prepareReplyWriter } =
+    useOwnerPreviewFeedbackMutation(scope, { guard: busy || Boolean(state.error && volatileReplyDrafts.has(scope)) });
   const flightRef = useRef<any>({ scope, flight: null });
-  const writerRef = useRef<any>({ scope, lease: null, archive: null, sequence: 0, starting: false });
   const persistQueueRef = useRef(Promise.resolve());
   const openingRef = useRef(false);
-  const mountedRef = useRef(true);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     mountedRef.current = true;
     scopeRef.current = scope;
@@ -71,7 +70,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     });
     let active = true;
     if (saved && !saved.invalid) {
-      void prepareOwnerPreviewReplyWriter({ actorId, rootId, boardId, kind: 'reply', scopeId,
+      void prepareReplyWriter({ actorId, rootId, boardId, kind: 'reply', scopeId,
         raw: saved.raw, snapshotSequence: 1 }).then(result => {
         if (!active || scopeRef.current !== scope || !mountedRef.current) return;
         if (!result.ready) {
@@ -160,7 +159,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     writerRef.current = { scope, lease: null, archive: null, sequence: 0, starting: true };
     setCoordination({ status: 'preparing', message: '' });
     try {
-      const result = await prepareOwnerPreviewReplyWriter({ actorId, rootId, boardId, kind: 'reply', scopeId,
+      const result = await prepareReplyWriter({ actorId, rootId, boardId, kind: 'reply', scopeId,
         raw, snapshotSequence: 1 });
       if (scopeRef.current !== scope || !mountedRef.current) return false;
       if (!result.ready) {
