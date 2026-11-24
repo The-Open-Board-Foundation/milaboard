@@ -4,7 +4,7 @@ APP_PORT=4000
 umask 077
 
 if [ "$#" -ne 0 ]; then
-  printf 'Usage: scripts/container-upgrade-published-feedback.sh\n' >&2
+  printf 'Usage: scripts/container-upgrade.sh\n' >&2
   exit 2
 fi
 if [ ! -f ./compose.yaml ] || [ ! -f ./scripts/container-backup.sh ]; then
@@ -65,8 +65,8 @@ docker compose build app
 migration_started=1
 docker compose stop app
 MILABOARD_MAINTENANCE_OWNER="$owner_nonce" scripts/container-backup.sh --locked
-docker compose run --rm --no-deps app bun scripts/upgrade-published-feedback.ts /data/milaboard.sqlite
-docker compose run --rm --no-deps app bun scripts/upgrade-published-feedback.ts --apply /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-db.ts /data/milaboard.sqlite
+docker compose run --rm --no-deps app bun scripts/upgrade-db.ts --apply /data/milaboard.sqlite
 docker compose up -d --force-recreate app
 
 healthy=0
@@ -90,4 +90,4 @@ else
   trap - INT TERM HUP
   exit 1
 fi
-printf 'Published feedback setting schema upgrade completed and the app is healthy.\n'
+printf 'Database schema upgrade completed and the app is healthy.\n'

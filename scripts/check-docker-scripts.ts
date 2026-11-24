@@ -14,6 +14,12 @@ for (const name of containerScripts) {
 }
 
 const errors: string[] = [];
+if (!containerScripts.includes('container-upgrade.sh') || !referencedScripts.has('upgrade-db.ts')) {
+  errors.push('The unified container upgrade must include scripts/upgrade-db.ts');
+}
+if (containerScripts.some(name => name.startsWith('container-upgrade-'))) {
+  errors.push('Obsolete container upgrade scripts remain');
+}
 for (const name of [...referencedScripts].sort()) {
   if (!dockerignore.split(/\r?\n/).includes(`!scripts/${name}`)) {
     errors.push(`.dockerignore does not allow scripts/${name}`);

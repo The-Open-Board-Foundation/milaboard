@@ -10,14 +10,7 @@
 !scripts/
 !scripts/reset-password.ts
 !scripts/create-admin.ts
-!scripts/upgrade-password-resets.ts
-!scripts/upgrade-google-auth.ts
-!scripts/upgrade-apple-auth.ts
-!scripts/upgrade-task-assignment-notifications.ts
-!scripts/upgrade-board-templates.ts
-!scripts/upgrade-board-default-color-palettes.ts
-!scripts/upgrade-published-feedback.ts
-!scripts/upgrade-trash-purge-intents.ts
+!scripts/upgrade-db.ts
 !public/
 !public/**
 !patches/

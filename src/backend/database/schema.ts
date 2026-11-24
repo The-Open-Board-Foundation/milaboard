@@ -707,84 +707,10 @@ export const SCHEMA_DDL = `
 const validateDatabase = (db: any, expectedVersion: any) => {
   const version = db.query('PRAGMA user_version').get()?.user_version;
   if (version !== expectedVersion) {
-    const upgradeHint = expectedVersion === SCHEMA_VERSION && version === 33
-      ? ''
-      : expectedVersion === SCHEMA_VERSION && version === 7
-      ? ' Run scripts/upgrade-column-containers.ts, scripts/upgrade-board-notifications.ts, scripts/upgrade-quick-notes.ts, scripts/upgrade-profile-photos.ts, scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 8
-      ? ' Run scripts/upgrade-board-notifications.ts, scripts/upgrade-quick-notes.ts, scripts/upgrade-profile-photos.ts, scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 9
-      ? ' Run scripts/upgrade-quick-notes.ts, scripts/upgrade-profile-photos.ts, scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 10
-      ? ' Run scripts/upgrade-profile-photos.ts, scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 11
-      ? ' Run scripts/upgrade-synced-notes.ts, scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 12
-      ? ' Run scripts/upgrade-document-types.ts, scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 13
-      ? ' Run scripts/upgrade-public-links.ts, scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 14
-      ? ' Run scripts/upgrade-board-notification-preferences.ts, scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts in order while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 15
-      ? ' Run scripts/upgrade-public-link-passwords.ts, scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 16
-      ? ' Run scripts/upgrade-color-search-documents.ts, scripts/upgrade-label-catalog.ts, and scripts/upgrade-document-search-documents.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 17
-      ? ' Run scripts/upgrade-label-catalog.ts and scripts/upgrade-document-search-documents.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 19
-      ? ' Run scripts/upgrade-board-backgrounds.ts, then scripts/upgrade-draw-search-documents.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 20
-      ? ' Run scripts/upgrade-draw-search-documents.ts, then scripts/upgrade-line-search-documents.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 21
-      ? ' Run scripts/upgrade-line-search-documents.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 22
-      ? ' Run scripts/upgrade-task-reminders.ts, then scripts/upgrade-mention-notifications.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 24
-      ? ' Run scripts/upgrade-board-editor-links.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 25
-      ? ' Run scripts/upgrade-public-link-downloads.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 26
-      ? ' Run scripts/upgrade-password-resets.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 27
-      ? ' Run scripts/upgrade-google-auth.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 28
-      ? ' Run scripts/upgrade-apple-auth.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 29
-      ? ' Run scripts/upgrade-task-assignment-notifications.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 23
-      ? ' Run scripts/upgrade-mention-notifications.ts while the service is stopped.'
-      : expectedVersion === SCHEMA_VERSION && version === 18
-      ? ' Run scripts/upgrade-document-search-documents.ts while the service is stopped.'
-      : ' Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.';
-    const backgroundHint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < 18
-      ? ' Then run scripts/upgrade-board-backgrounds.ts and scripts/upgrade-draw-search-documents.ts.' : '';
-    const lineSearchHint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < 20
-      ? ' Then run scripts/upgrade-line-search-documents.ts.' : '';
-    const drawSearchHint = expectedVersion === SCHEMA_VERSION && version === 18
-      ? ' Then run scripts/upgrade-board-backgrounds.ts and scripts/upgrade-draw-search-documents.ts.' : '';
-    const taskReminderHint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < 22
-      ? ' Then run scripts/upgrade-task-reminders.ts after the listed upgrades.' : '';
-    const mentionNotificationHint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < 22
-      ? ' Then run scripts/upgrade-mention-notifications.ts after the task-reminder upgrade.' : '';
-    const downloadHint = expectedVersion === SCHEMA_VERSION && version < 25
-      ? ' Then run scripts/upgrade-public-link-downloads.ts while the service is stopped.' : '';
-    const laterUpgradeScripts = expectedVersion === SCHEMA_VERSION && Number.isSafeInteger(version) && version < 32
-      ? [
-        ...(version < 27 ? ['scripts/upgrade-google-auth.ts'] : []),
-        ...(version < 28 ? ['scripts/upgrade-apple-auth.ts'] : []),
-        ...(version < 29 ? ['scripts/upgrade-task-assignment-notifications.ts'] : []),
-        ...(version < 31 ? ['scripts/upgrade-board-templates.ts'] : []),
-        'scripts/upgrade-board-default-color-palettes.ts'
-      ] : [];
-    if (expectedVersion === SCHEMA_VERSION && Number.isSafeInteger(version) && version < 33) {
-      laterUpgradeScripts.push('scripts/upgrade-published-feedback.ts');
-    }
-    if (expectedVersion === SCHEMA_VERSION && Number.isSafeInteger(version) && version < 34) {
-      laterUpgradeScripts.push('scripts/upgrade-trash-purge-intents.ts');
-    }
-    const laterUpgradeHint = laterUpgradeScripts.length
-      ? ` Then run ${laterUpgradeScripts.join(', then ')} while the service is stopped.` : '';
-    throw new Error(`This build requires database schema version ${expectedVersion}; found ${version ?? 'unknown'}.${upgradeHint}${backgroundHint}${drawSearchHint}${lineSearchHint}${taskReminderHint}${mentionNotificationHint}${downloadHint}${laterUpgradeHint}`);
+    const hint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < SCHEMA_VERSION
+      ? ' Stop the service and run scripts/upgrade-db.ts, or use scripts/container-upgrade.sh for Docker.'
+      : ' Check the database and restore a compatible backup if needed.';
+    throw new Error(`This build requires database schema version ${expectedVersion}; found ${version ?? 'unknown'}.${hint}`);
   }
   const required = [
     'users', 'sessions', 'account_security_locks', 'boards_v2', 'board_items_v2', 'entity_ids',
@@ -820,7 +746,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
   }
   const boardColumns = new Set<any>(db.query('PRAGMA table_info(boards_v2)').all().map((column: any) => column.name));
   if (expectedVersion >= 20 && !boardColumns.has('background_json')) {
-    throw new Error('This database is missing board backgrounds. Run scripts/upgrade-board-backgrounds.ts while the service is stopped.');
+    throw new Error('This database is missing board backgrounds. Check the database and restore a compatible backup if needed.');
   }
   if (expectedVersion >= 20) {
     for (const row of db.query('SELECT background_json FROM boards_v2 WHERE background_json IS NOT NULL').iterate()) {
@@ -832,15 +758,15 @@ const validateDatabase = (db: any, expectedVersion: any) => {
   const entityColumns = new Set<any>(db.query('PRAGMA table_info(entity_ids)').all().map((column: any) => column.name));
   if (!boardColumns.has('container_mode') || db.query(`SELECT 1 FROM boards_v2
       WHERE container_mode NOT IN ('board', 'column') OR (kind = 'home' AND container_mode != 'board') LIMIT 1`).get()) {
-    throw new Error('This build requires schema 8 container modes. Run scripts/upgrade-column-containers.ts while the service is stopped.');
+    throw new Error('This build requires schema 8 container modes. Check the database and restore a compatible backup if needed.');
   }
   if (expectedVersion >= 31 && (!boardColumns.has('is_template') || db.query(`SELECT 1 FROM boards_v2
       WHERE typeof(is_template) != 'integer' OR is_template NOT IN (0, 1)
         OR (kind = 'home' AND is_template != 0) LIMIT 1`).get())) {
-    throw new Error('This database is missing valid board template status. Run scripts/upgrade-board-templates.ts while the service is stopped.');
+    throw new Error('This database is missing valid board template status. Check the database and restore a compatible backup if needed.');
   }
   if (expectedVersion >= 32 && !boardColumns.has('default_color_palette_json')) {
-    throw new Error('This database is missing board color palettes. Run scripts/upgrade-board-default-color-palettes.ts while the service is stopped.');
+    throw new Error('This database is missing board color palettes. Check the database and restore a compatible backup if needed.');
   }
   if (expectedVersion >= 32) {
     for (const row of db.query('SELECT default_color_palette_json FROM boards_v2 WHERE default_color_palette_json IS NOT NULL').iterate()) {
@@ -855,7 +781,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
     if (!feedbackColumn?.notnull || Number(feedbackColumn.dflt_value) !== 1
         || !boardsSql.includes('CHECK (published_feedback_enabled IN (0, 1))')
         || db.query("SELECT 1 FROM boards_v2 WHERE typeof(published_feedback_enabled) != 'integer' OR published_feedback_enabled NOT IN (0, 1) LIMIT 1").get()) {
-      throw new Error('This database is missing valid published feedback settings. Run scripts/upgrade-published-feedback.ts while the service is stopped.');
+      throw new Error('This database is missing valid published feedback settings. Check the database and restore a compatible backup if needed.');
     }
   }
   if (!boardColumns.has('history_floor') || !entityColumns.has('retired_at')
@@ -878,20 +804,20 @@ const validateDatabase = (db: any, expectedVersion: any) => {
     const notificationIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'user_board_notifications_recent'").get();
     if (!['id', 'recipient_user_id', 'board_id', 'version', 'seen_version', 'actor_user_id', 'updated_at'].every(column => notificationColumns.has(column))
         || !notificationIndex) {
-      throw new Error('This build requires the current board-notification schema. Run scripts/upgrade-board-notifications.ts while the service is stopped.');
+      throw new Error('This build requires the current board-notification schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 10) {
     const columns = new Set<any>(db.query('PRAGMA table_info(quick_notes)').all().map((column: any) => column.name));
     const index = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'quick_notes_active_page'").get();
     if (!['id', 'user_id', 'create_key', 'create_hash', 'content_json', 'revision', 'state', 'created_at', 'updated_at'].every(column => columns.has(column)) || !index) {
-      throw new Error('This build requires the current Quick Notes schema. Run scripts/upgrade-quick-notes.ts while the service is stopped.');
+      throw new Error('This build requires the current Quick Notes schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 11) {
     const columns = new Set<any>(db.query('PRAGMA table_info(user_profile_photos)').all().map((column: any) => column.name));
     if (!['user_id', 'revision', 'content', 'content_type', 'sha256', 'updated_at'].every(column => columns.has(column))) {
-      throw new Error('This build requires the current profile-photo schema. Run scripts/upgrade-profile-photos.ts while the service is stopped.');
+      throw new Error('This build requires the current profile-photo schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 12) {
@@ -929,7 +855,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || !objects.get('synced_note_groups_owner').sql.includes('ON synced_note_groups(owner_user_id, id)')
         || !objects.get('synced_note_members_group').sql.includes('ON synced_note_members(group_id, note_id)')
         || !objects.get('synced_note_undo_revision_links_group').sql.includes('ON synced_note_undo_revision_links(group_id, actor_user_id, from_revision)')) {
-      throw new Error('This build requires the current synced-note schema. Run scripts/upgrade-synced-notes.ts while the service is stopped.');
+      throw new Error('This build requires the current synced-note schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 14) {
@@ -947,7 +873,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || foreignKeys[0].table !== 'boards_v2' || foreignKeys[0].from !== 'board_id'
         || foreignKeys[0].to !== 'id' || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
         || db.query(`SELECT 1 FROM public_board_links WHERE board_id IS NULL OR token IS NULL LIMIT 1`).get()) {
-      throw new Error('This build requires the current public-board-link schema. Run scripts/upgrade-public-links.ts while the service is stopped.');
+      throw new Error('This build requires the current public-board-link schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 15) {
@@ -968,7 +894,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || !foreignKeys.some((key: any) => key.table === 'boards_v2' && key.from === 'board_id' && key.to === 'id' && key.on_delete.toUpperCase() === 'CASCADE')
         || !index?.sql?.includes('ON user_board_notification_preferences(board_id, user_id)')
         || db.query('SELECT 1 FROM user_board_notification_preferences WHERE enabled NOT IN (0, 1) LIMIT 1').get()) {
-      throw new Error('This build requires the current board-notification-preference schema. Run scripts/upgrade-board-notification-preferences.ts while the service is stopped.');
+      throw new Error('This build requires the current board-notification-preference schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 16) {
@@ -983,7 +909,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || foreignKeys[0].from !== 'board_id' || foreignKeys[0].to !== 'board_id'
         || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
         || !index?.sql?.includes('ON public_link_sessions(board_id, expires_at)')) {
-      throw new Error('This build requires the current public-link-password schema. Run scripts/upgrade-public-link-passwords.ts while the service is stopped.');
+      throw new Error('This build requires the current public-link-password schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 26) {
@@ -994,7 +920,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || String(downloadColumn.dflt_value) !== '1'
         || !tableSql.includes('CHECK (show_download_links IN (0, 1))')
         || db.query('SELECT 1 FROM public_board_links WHERE show_download_links NOT IN (0, 1) LIMIT 1').get()) {
-      throw new Error('This build requires the current public-link-download schema. Run scripts/upgrade-public-link-downloads.ts while the service is stopped.');
+      throw new Error('This build requires the current public-link-download schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 27) {
@@ -1016,7 +942,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || cooldownForeignKeys.length !== 1 || cooldownForeignKeys[0].table !== 'users'
         || cooldownForeignKeys[0].from !== 'user_id' || cooldownForeignKeys[0].to !== 'id'
         || cooldownForeignKeys[0].on_delete.toUpperCase() !== 'CASCADE') {
-      throw new Error('This build requires the current password-reset schema. Run scripts/upgrade-password-resets.ts while the service is stopped.');
+      throw new Error('This build requires the current password-reset schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 18) {
@@ -1028,7 +954,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || !index || indexColumns.join(',') !== 'creator_user_id,deleted_at,updated_at,id'
         || !sql.includes('creator_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE')
         || !sql.includes('CHECK (length(name) BETWEEN 1 AND 30)') || !sql.includes('CHECK (length(color) = 7)')) {
-      throw new Error('This build requires the current label-catalog schema. Run scripts/upgrade-label-catalog.ts while the service is stopped.');
+      throw new Error('This build requires the current label-catalog schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 23) {
@@ -1038,7 +964,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
     if (!['id', 'recipient_user_id', 'board_id', 'item_id', 'task_id', 'reminder_at', 'reminder_type', 'task_text', 'list_title', 'state', 'delivered_at', 'read_at', 'created_at', 'updated_at'].every(column => columns.has(column))
         || !dueIndex || !inboxIndex
         || db.query("SELECT 1 FROM task_reminder_notifications WHERE reminder_type NOT IN ('9am', '9am_-1_day', '0', '-10', '-60') OR state NOT IN ('pending', 'delivered') LIMIT 1").get()) {
-      throw new Error('This build requires the current task-reminder notification schema. Run scripts/upgrade-task-reminders.ts while the service is stopped.');
+      throw new Error('This build requires the current task-reminder notification schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 24) {
@@ -1047,7 +973,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
     if (!['id', 'recipient_user_id', 'board_id', 'actor_user_id', 'item_id', 'container_id', 'context_type', 'context_id', 'thread_id', 'task_id', 'context_path', 'mutation_id', 'updated_at', 'read_at'].every(column => columns.has(column))
         || !inboxIndex
         || db.query("SELECT 1 FROM mention_notifications WHERE context_type NOT IN ('item', 'task', 'comment') LIMIT 1").get()) {
-      throw new Error('This build requires the current mention-notification schema. Run scripts/upgrade-mention-notifications.ts while the service is stopped.');
+      throw new Error('This build requires the current mention-notification schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 30) {
@@ -1055,7 +981,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
     const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_assignment_notifications_inbox'").get();
     if (!['id', 'recipient_user_id', 'board_id', 'item_id', 'task_id', 'actor_user_id', 'mutation_id', 'updated_at', 'read_at'].every(column => columns.has(column))
         || !inboxIndex) {
-      throw new Error('This build requires the current task-assignment notification schema. Run scripts/upgrade-task-assignment-notifications.ts while the service is stopped.');
+      throw new Error('This build requires the current task-assignment notification schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 34) {
@@ -1071,7 +997,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || foreignKeys[0].to !== 'id' || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
         || !tableSql.includes('scope_key TEXT NOT NULL') || !tableSql.includes('fingerprint TEXT NOT NULL')
         || !tableSql.includes('result_json TEXT NOT NULL') || !receiptIndex) {
-      throw new Error('This build requires the current Trash purge receipt schema. Run scripts/upgrade-trash-purge-intents.ts while the service is stopped.');
+      throw new Error('This build requires the current Trash purge receipt schema. Check the database and restore a compatible backup if needed.');
     }
     for (const row of db.query('SELECT intent_id, scope_key, fingerprint, result_json FROM trash_purge_receipts').iterate()) {
       let scope;
@@ -1098,7 +1024,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
     if (!['board_id', 'token', 'created_at', 'updated_at', 'revoked_at'].every(column => columns.has(column))
         || !sql.includes('board_id TEXT NOT NULL PRIMARY KEY REFERENCES boards_v2(id) ON DELETE CASCADE')
         || !sql.includes('token TEXT NOT NULL UNIQUE') || !tokenIndex) {
-      throw new Error('This build requires the current board editor-link schema. Run scripts/upgrade-board-editor-links.ts while the service is stopped.');
+      throw new Error('This build requires the current board editor-link schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 28) {
@@ -1113,7 +1039,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || !identityIndex || !stateIndex
         || (expectedVersion === 28 && !identitySql.includes("CHECK (provider = 'google')"))
         || !stateSql.includes("CHECK (purpose IN ('login', 'link'))")) {
-      throw new Error('This build requires the current Google sign-in schema. Run scripts/upgrade-google-auth.ts while the service is stopped.');
+      throw new Error('This build requires the current Google sign-in schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 29) {
@@ -1137,7 +1063,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || !identitySql.includes("CHECK (provider IN ('google', 'apple'))")
         || !appleStateSql.includes("CHECK (purpose IN ('login', 'link'))")
         || !appleCompletionSql.includes('credential_hash TEXT NOT NULL')) {
-      throw new Error('This build requires the current Apple sign-in schema. Run scripts/upgrade-apple-auth.ts while the service is stopped.');
+      throw new Error('This build requires the current Apple sign-in schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 17 && expectedVersion < 19) {
@@ -1148,7 +1074,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || db.query(`SELECT 1 FROM search_documents
           WHERE type NOT IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color') LIMIT 1`).get()
         || triggerNames.size !== 3) {
-      throw new Error('This build requires the current Color Swatch search schema. Run scripts/upgrade-color-search-documents.ts while the service is stopped.');
+      throw new Error('This build requires the current Color Swatch search schema. Check the database and restore a compatible backup if needed.');
     }
   }
   if (expectedVersion >= 19) {
@@ -1164,10 +1090,10 @@ const validateDatabase = (db: any, expectedVersion: any) => {
         || db.query(`SELECT 1 FROM search_documents WHERE type NOT IN (${types}) LIMIT 1`).get()
         || triggerNames.size !== 3) {
       throw new Error(expectedVersion >= 22
-        ? 'This build requires the current line search schema. Run scripts/upgrade-line-search-documents.ts while the service is stopped.'
+        ? 'This build requires the current line search schema. Check the database and restore a compatible backup if needed.'
         : expectedVersion >= 21
-        ? 'This build requires the current sketch search schema. Run scripts/upgrade-draw-search-documents.ts while the service is stopped.'
-        : 'This build requires the current Document search schema. Run scripts/upgrade-document-search-documents.ts while the service is stopped.');
+        ? 'This build requires the current sketch search schema. Check the database and restore a compatible backup if needed.'
+        : 'This build requires the current Document search schema. Check the database and restore a compatible backup if needed.');
     }
   }
   const attachmentColumns = new Set<any>(db.query('PRAGMA table_info(attachments)').all().map((column: any) => column.name));
