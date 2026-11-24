@@ -1,3 +1,8 @@
+import { useDragItemsGesture } from '../features/canvas/interactions/dragItemsGesture';
+import { useColumnCardGesture } from '../features/canvas/interactions/columnCardGesture';
+import { updateMarqueeGesture } from '../features/canvas/interactions/marqueeGesture';
+import { useArrowGesture } from '../features/canvas/interactions/arrowGesture';
+import { useResizeGesture } from '../features/canvas/interactions/resizeGesture';
 import { clearLineAttachmentHover, findLineAttachmentTarget, getFixedLineAttachment, updateLineAttachmentHover } from '../features/lines/lineAttachment';
 import { captureLegacyLineCurves, applyLegacyLineCurves } from '../features/lines/legacyLineCurves';
 import { lineCurveFromPoint } from '../../shared/domain/lineCurve';
@@ -5,7 +10,7 @@ import { snapLineEndpoint } from '../features/lines/lineSnap';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clearPendingDirectDragMotion, notifyDirectDragMotion } from '../features/canvas/useDragVisualMotion';
 import { flushSync } from 'react-dom';
-import { toolRegistry } from '../tools/registry';
+import { getCardTool, toolRegistry } from '../tools/registry';
 import { keepRenderableArrows } from '../lib/items';
 import { createId } from '../../shared/id';
 import { normalizeNoteData } from '../../shared/domain/noteContent';
@@ -20,174 +25,18 @@ import { isPointerOverElement as pointerOverElement } from '../features/canvas/i
 import { CARD_PICKUP_THRESHOLD } from '../features/canvas/interactions/constants';
 import { isCanvasNavigationTargetExcluded } from '../features/canvas/navigationGuards';
 import { updateLiveStroke } from '../lib/strokes';
-import { getDefaultItemDimensions, getNoteGridUnitsFromWidth, getNoteWidthFromGridUnits, IMAGE_MIN_DIMENSION, LINK_MIN_WIDTH_GU, NOTE_DEFAULT_MIN_HEIGHT_GU, NOTE_MULTILINE_MIN_HEIGHT_GU, NOTE_MIN_WIDTH_GU, NOTE_RESIZE_PADDING_GU } from '../../shared/domain/itemGeometry';
-import { COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU } from '../../shared/domain/colorSwatch';
+import { getDefaultItemDimensions, getNoteGridUnitsFromWidth, getNoteWidthFromGridUnits, IMAGE_MIN_DIMENSION, LINK_MIN_WIDTH_GU, NOTE_DEFAULT_MIN_HEIGHT_GU, NOTE_MIN_WIDTH_GU } from '../../shared/domain/itemGeometry';
+import { COLOR_SWATCH_MIN_WIDTH_GU } from '../../shared/domain/colorSwatch';
 import { hasLinkMediaPoster, isRichLinkMediaVisible } from '../../shared/domain/linkMediaDisplay';
 import { isValidLinkImageSize } from '../../shared/domain/linkImage';
-import { getLinkFrameResizeGeometry, getLinkImageFrameResizePatch, getLinkMediaResizePatch } from '../tools/link/linkMediaResize';
+import { measureNoteResizeContent } from '../tools/note/noteResize';
+import { getColorResizeData } from '../tools/color/colorResize';
+import { getLinkImageResizeData, getRichMediaNonMediaHeight, getRichMediaResizeData, hasSameLinkImageResizeIdentity, isImageResizeUnlockModifierDown } from '../tools/link/linkResize';
 import { getUnsortedDropPosition } from '../features/unsorted/dropPosition';
 import { createAttachedCommentReplyDraftScope, enumerateCommentReplyDraftScopesForItem, hasActiveCommentEditor } from '../features/comments/commentReplyDraftScopes';
 import { useEditorDraftRecovery } from '../features/notes/editorDraftRecovery';
 
 const SAVE_GESTURES = new Set<any>(['drag', 'drag_pickup', 'card_pickup', 'resize', 'linking', 'curve_arrow', 'anchor_arrow', 'move_arrow', 'drawing']);
-
-const measureNoteResizeContent = (target: any, zoomScale: any, interfaceScale: any, transparent = false) => {
-  const card = target?.matches?.('.mila-canvas-note')
-    ? target
-    : target?.closest?.('.mila-canvas-note') || target?.querySelector?.('.mila-canvas-note');
-  if (!card) return null;
-  const scale = Number.isFinite(zoomScale) && zoomScale > 0 ? zoomScale : 1;
-  const uiScale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
-  const content = card.querySelector('.note-rich-editor, .note-rich-content');
-  if (!content) return null;
-  const contentRect = content.getBoundingClientRect();
-  const contentHeight = contentRect.height / scale * uiScale;
-  const nativeGrid = 10 * uiScale;
-  const editorHeight = contentHeight - NOTE_RESIZE_PADDING_GU * nativeGrid;
-  return {
-    contentHeight,
-    minimumHeightGU: editorHeight > 3.3 * nativeGrid && !transparent
-      ? NOTE_MULTILINE_MIN_HEIGHT_GU
-      : NOTE_DEFAULT_MIN_HEIGHT_GU
-  };
-};
-
-const getColorResizeData = (activeDrag: any, worldPoint: any, currentData: any) => {
-  const interfaceScale = Number.isFinite(activeDrag.startInterfaceScale) && activeDrag.startInterfaceScale > 0
-    ? activeDrag.startInterfaceScale
-    : 1;
-  const gridSize = 10 * interfaceScale;
-  const scaleX = Number.isFinite(activeDrag.resizeStartDistance) && activeDrag.resizeStartDistance > 0
-    ? Math.max(0, (worldPoint.x - activeDrag.resizeOriginX) / activeDrag.resizeStartDistance)
-    : 1;
-  const scaleY = Number.isFinite(activeDrag.resizeStartDistanceY) && activeDrag.resizeStartDistanceY > 0
-    ? Math.max(0, (worldPoint.y - activeDrag.resizeOriginY) / activeDrag.resizeStartDistanceY)
-    : 1;
-  const width = Math.max(COLOR_SWATCH_MIN_WIDTH_GU, Math.round(activeDrag.startWidthGU * scaleX * 100) / 100);
-  const requestedMediaWidth = width * gridSize - 2;
-  const requestedMediaHeight = Math.max(COLOR_SWATCH_MIN_HEIGHT_GU * gridSize,
-    activeDrag.startOuterHeightGU * scaleY * gridSize - activeDrag.nonMediaHeightCSS);
-  const snapMediaSize = (requested: any) => Math.max(COLOR_SWATCH_MIN_HEIGHT_GU * gridSize - 2,
-    Math.round(Math.max(COLOR_SWATCH_MIN_HEIGHT_GU * gridSize, requested) / gridSize) * gridSize - 2);
-  const previousMedia = currentData?.media && typeof currentData.media === 'object' ? currentData.media : { width: 170, height: 120 };
-  return {
-    width,
-    media: {
-      ...previousMedia,
-      width: snapMediaSize(requestedMediaWidth),
-      height: snapMediaSize(requestedMediaHeight)
-    }
-  };
-};
-
-
-const getRichMediaResizeData = (activeDrag: any, currentItem: any, worldPoint: any, interfaceScale: any, nonMediaHeightPx: any, commit = false): any => {
-  const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
-  const distanceX = worldPoint.x - activeDrag.resizeOriginX;
-  const distanceY = worldPoint.y - activeDrag.resizeOriginY;
-  const requestedWidthGU = Math.max(4, Number.isFinite(activeDrag.resizeStartDistance) && activeDrag.resizeStartDistance > 0
-    ? activeDrag.startWidthGU * distanceX / activeDrag.resizeStartDistance
-    : activeDrag.startWidthGU);
-  const requestedHeightGU = Math.max(4, Number.isFinite(activeDrag.resizeStartDistanceY) && activeDrag.resizeStartDistanceY > 0
-    ? activeDrag.startOuterHeightGU * distanceY / activeDrag.resizeStartDistanceY
-    : activeDrag.startOuterHeightGU);
-  const mediaOnlyDisplay = activeDrag.contentVisibility || currentItem.data.mediaOnlyDisplay || 'showAll';
-  const measuredNonMediaHeightPx = requestedWidthGU < 12 || mediaOnlyDisplay !== 'showAll'
-    ? 0
-    : (activeDrag.measuredNonMediaHeightPx ?? nonMediaHeightPx);
-  const patch = getLinkMediaResizePatch({
-    requestedWidthGU,
-    requestedHeightGU,
-    gridSizePx: 10 * scale,
-    nonMediaHeightPx: measuredNonMediaHeightPx,
-    media: currentItem.data.media,
-    mediaOnlyDisplay,
-    allowMediaOnlyTooSmall: false,
-    commit
-  });
-  return patch ? {
-    ...patch,
-    mediaOnlyDisplay,
-    requestedOuterWidthGU: patch.widthGU,
-    requestedOuterHeightGU: requestedHeightGU
-  } : null;
-};
-
-const getRichMediaNonMediaHeight = (activeDrag: any, zoomScale: any, interfaceScale: any) => {
-  const card = activeDrag.richCardElement || activeDrag.imageCardElement;
-  const frame = card?.querySelector?.(activeDrag.imageCardElement ? '.link-image-frame' : '.link-video-frame');
-  const cardRect = card?.getBoundingClientRect?.();
-  const frameRect = frame?.getBoundingClientRect?.();
-  if (!cardRect || !frameRect) return activeDrag.latestNonMediaHeightPx ?? activeDrag.startNonMediaHeightPx ?? 0;
-  const zoom = Number.isFinite(zoomScale) && zoomScale > 0 ? zoomScale : 1;
-  const measured = Math.max(0, (cardRect.height - frameRect.height) / zoom * (interfaceScale || 1));
-  if (measured > 0) activeDrag.latestNonMediaHeightPx = measured;
-  return activeDrag.latestNonMediaHeightPx ?? activeDrag.startNonMediaHeightPx ?? measured;
-};
-
-const hasSameLinkImageResizeIdentity = (item: any, identity: any) => item?.type === 'link'
-  && item.data?.url === identity?.url
-  && item.data?.image === identity?.image
-  && item.data?.mediaType === identity?.mediaType
-  && item.data?.imageSize?.width === identity?.imageSize?.width
-  && item.data?.imageSize?.height === identity?.imageSize?.height;
-
-const isImageResizeUnlockModifierDown = (event: any) => {
-  const platform = typeof navigator !== 'undefined' ? `${navigator.platform || ''} ${navigator.userAgent || ''}` : '';
-  return /Mac|iPhone|iPad/i.test(platform) ? Boolean(event?.metaKey) : Boolean(event?.ctrlKey);
-};
-
-
-const getLinkImageResizeData = (activeDrag: any, currentItem: any, worldPoint: any, interfaceScale: any, nonMediaHeightPx: any, commit = false): any => {
-  const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
-  const distanceX = worldPoint.x - activeDrag.resizeOriginX;
-  const distanceY = worldPoint.y - activeDrag.resizeOriginY;
-  const rawScaleX = Number.isFinite(activeDrag.resizeStartDistance) && activeDrag.resizeStartDistance > 0
-    ? distanceX / activeDrag.resizeStartDistance
-    : 1;
-  const rawScaleY = Number.isFinite(activeDrag.resizeStartDistanceY) && activeDrag.resizeStartDistanceY > 0
-    ? distanceY / activeDrag.resizeStartDistanceY
-    : 1;
-  const unlockModifier = Boolean(activeDrag.imageResizeModifierDown);
-  const aspectLocked = activeDrag.imageAspectLockEnabled && !unlockModifier;
-  const mediaOnlyDisplay = activeDrag.contentVisibility === 'mediaOnly-preference'
-    ? 'mediaOnly-preference'
-    : (aspectLocked ? 'showAll' : (activeDrag.contentVisibility || currentItem.data.mediaOnlyDisplay || 'showAll'));
-  if (aspectLocked && activeDrag.contentVisibility !== 'mediaOnly-preference') activeDrag.contentVisibility = 'showAll';
-  const minimumWidthScale = 4 / activeDrag.startWidthGU;
-  const minimumHeightScale = 4 / activeDrag.startOuterHeightGU;
-  const minimumLockedScale = Math.max(minimumWidthScale, 4 / activeDrag.startMediaHeightGU);
-  const scaleX = Math.max(aspectLocked ? minimumLockedScale : minimumWidthScale, rawScaleX);
-  const scaleY = aspectLocked ? scaleX : Math.max(minimumHeightScale, rawScaleY);
-  const requestedWidthGU = Math.max(4, activeDrag.startWidthGU * scaleX);
-  const requestedHeightGU = Math.max(4, activeDrag.startOuterHeightGU * scaleY);
-  const measuredNonMediaHeightPx = requestedWidthGU < 12 || mediaOnlyDisplay !== 'showAll'
-    ? 0
-    : (activeDrag.measuredNonMediaHeightPx ?? nonMediaHeightPx);
-  const options = {
-    requestedWidthGU,
-    requestedHeightGU,
-    gridSizePx: 10 * scale,
-    nonMediaHeightPx: measuredNonMediaHeightPx,
-    imageSize: activeDrag.startImageSize,
-    mediaOnlyDisplay,
-    allowMediaOnlyTooSmall: false,
-    commit
-  };
-  if (!aspectLocked) {
-    const patch = getLinkImageFrameResizePatch(options);
-    return patch ? { ...patch, mediaOnlyDisplay, requestedOuterWidthGU: patch.widthGU, requestedOuterHeightGU: requestedHeightGU } : null;
-  }
-  const geometry = getLinkFrameResizeGeometry({ ...options, sourceDimensions: activeDrag.startImageSize });
-  return geometry ? {
-    widthGU: geometry.widthGU,
-    width: geometry.width,
-    updateFrameSize: false,
-    mediaOnlyDisplay,
-    requestedOuterWidthGU: geometry.widthGU,
-    requestedOuterHeightGU: requestedHeightGU
-  } : null;
-};
 
 const getDragVisualInput = (drag: any) => ({
   pointerType: drag.pointerType,
@@ -977,427 +826,22 @@ export function usePointerInteractions({
     event.stopPropagation();
   }, []);
 
-  const handleItemPointerDown = useCallback((e: any, item: any, sourceSection = SECTION_CANVAS, preparedDragIds: any = null) => {
-    const { drawingMode, contextMenuVisible, allItems } = latest.current;
-    if (e.button !== 0 || drawingMode || !latest.current.canSelectItems) return;
-    const eventTarget = e.target instanceof Element ? e.target : null;
-    if (!latest.current.canInteract && eventTarget?.closest('[data-column-card-id]')) return;
-    // The item is draggable, so prevent the browser from selecting or
-    // starting a native drag of text beneath the pointer. Editing controls
-    // stop propagation before this handler and keep their normal behavior.
-    if (e.pointerType !== 'touch' || preparedDragIds) e.preventDefault();
-    e.stopPropagation();
-    if (sourceSection === SECTION_CANVAS) boardRef.current?.focus({ preventScroll: true });
-    if (contextMenuVisible) closeContextMenu();
-    commentActions?.clearAttachedThreadSelection?.();
-    setNestedSelection?.(null);
+  const { handleItemPointerDown, handleUnsortedItemPointerDown } = useDragItemsGesture({ latest, boardRef, closeContextMenu, commentActions, setNestedSelection, setSelectedItemIds, scheduleTouchCandidate, handleItemPointerDownRef, toWorld, getItemSize, beginInteraction });
 
-    const deferSelection = !preparedDragIds && !e.shiftKey
-      && latest.current.canInteract
-      && !item.data?.locked
-      && e.pointerType !== 'touch';
-    let dragIds = preparedDragIds || latest.current.selectedItemIds;
-    let pendingSelectId: string | null = null;
-    if (!preparedDragIds && e.shiftKey) {
-      if (dragIds.includes(item.id)) {
-        dragIds = dragIds.filter((i: any) => i !== item.id);
-        setSelectedItemIds(dragIds);
-        return;
-      } else {
-        dragIds = [...dragIds, item.id];
-        setSelectedItemIds(dragIds);
-      }
-    } else if (!preparedDragIds && !dragIds.includes(item.id)) {
-      dragIds = [item.id];
-      if (deferSelection) {
-        pendingSelectId = item.id;
-        if (latest.current.selectedItemIds.length > 0) setSelectedItemIds([]);
-      } else {
-        setSelectedItemIds(dragIds);
-      }
-    }
-
-    // A read-only viewer can select and copy items, but cannot start a board
-    // interaction or change board content.
-    if (!latest.current.canInteract) return;
-
-    if (e.pointerType === 'touch' && !preparedDragIds) {
-      const eventSnapshot = {
-        button: e.button,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        pointerId: e.pointerId,
-        pointerType: e.pointerType,
-        target: e.target,
-        shiftKey: false,
-        preventDefault() {},
-        stopPropagation() {}
-      };
-      scheduleTouchCandidate(e, 300, () => {
-        const liveItem = latest.current.itemById.get(item.id);
-        if (!liveItem || liveItem.data?.locked || !latest.current.canInteract
-            || itemSection(liveItem) !== sourceSection) return;
-        handleItemPointerDownRef.current?.(eventSnapshot, liveItem, sourceSection, dragIds);
-      });
-      return;
-    }
-
-    // Locked items can still be selected, just not dragged. Other selected
-    // (unlocked) items in a multi-select still move.
-    const candidates = allItems.filter((i: any) => dragIds.includes(i.id)
-      && !i.data?.locked
-      && (itemSection(i) === SECTION_CANVAS || itemSection(i) === SECTION_UNSORTED)
-      && (itemSection(i) !== SECTION_UNSORTED || i.type !== 'arrow'));
-    const unsortedRowRects = new Map<any, any>([...document.querySelectorAll('[data-unsorted-item-id]')]
-      .map(element => [element.getAttribute('data-unsorted-item-id'), element.getBoundingClientRect()]));
-    const originWorld = toWorld(e);
-    const draggedItemsData = candidates.map((candidate: any, index: any) => {
-      const { w, h } = getItemSize(candidate);
-      let startX = Number.isFinite(candidate.x) ? candidate.x : 0;
-      let startY = Number.isFinite(candidate.y) ? candidate.y : 0;
-      const section = itemSection(candidate);
-      if (section === SECTION_UNSORTED) {
-        const rect = unsortedRowRects.get(candidate.id);
-        if (rect && boardRef.current) {
-          const position = clientToWorld({ clientX: rect.left, clientY: rect.top }, boardRef.current.getBoundingClientRect(), latest.current.transform);
-          startX = position.x;
-          startY = position.y;
-        } else {
-          // An unmounted selected row can occur after a virtualized selection.
-          // Use a stable offset from the pickup point until it is rendered.
-          startX = originWorld.x + index * latest.current.gridSize;
-          startY = originWorld.y + index * latest.current.gridSize;
-        }
-      }
-      return { id: candidate.id, startX, startY, width: w, height: h, section };
-    });
-
-    if (draggedItemsData.length === 0) {
-      if (pendingSelectId) setSelectedItemIds([pendingSelectId]);
-      return;
-    }
-
-    beginInteraction('drag_pickup', {
-      startX: e.clientX,
-      startY: e.clientY,
-      items: draggedItemsData,
-      itemSnapshots: candidates,
-      originSection: sourceSection,
-      unsortedIds: draggedItemsData.filter((dragItem: any) => dragItem.section === SECTION_UNSORTED).map((dragItem: any) => dragItem.id),
-      pointerId: e.pointerId,
-      pointerType: e.pointerType,
-      hasDuplicated: false,
-      pendingSelectId,
-      deselectOnDrag: deferSelection && dragIds.length === 1 && dragIds[0] === item.id
-    });
-  }, [closeContextMenu, commentActions, setSelectedItemIds, setNestedSelection, getItemSize, beginInteraction, toWorld, boardRef, scheduleTouchCandidate]);
-
-  const handleUnsortedItemPointerDown = useCallback((event: any, item: any) => (
-    handleItemPointerDown(event, item, SECTION_UNSORTED)
-  ), [handleItemPointerDown]);
-
-  // Picking up a card inside a column: becomes a real drag once the pointer moves
-  const handleCardPointerDown = useCallback((e: any, containerItem: any, card: any, draggedPart: any, preparedTouch = false) => {
-    if (e.button !== 0 || latest.current.drawingMode) return;
-    if (containerItem.data?.locked || card.data?.locked) {
-      e.stopPropagation();
-      return;
-    }
-    // A card pickup becomes a board drag after the movement threshold. Do not
-    // let the browser select the card's text during that pending drag.
-    if (e.pointerType !== 'touch' || preparedTouch) e.preventDefault();
-    e.stopPropagation();
-    if (latest.current.contextMenuVisible) closeContextMenu();
-    if (e.pointerType === 'touch' && !preparedTouch) {
-      const eventSnapshot = {
-        button: e.button,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        pointerId: e.pointerId,
-        pointerType: e.pointerType,
-        target: e.target,
-        preventDefault() {},
-        stopPropagation() {}
-      };
-      const taskPart = Boolean(draggedPart) || containerItem.type === 'todo';
-      scheduleTouchCandidate(e, taskPart ? 100 : 300, () => {
-        const liveContainer = latest.current.itemById.get(containerItem.id);
-        if (!liveContainer || liveContainer.data?.locked || !latest.current.canInteract) return;
-        let liveCard = card;
-        let liveDraggedPart = draggedPart;
-        if (liveContainer.type === 'column') {
-          liveCard = (liveContainer.data.cards || []).find((current: any) => current.id === card.id);
-          if (!liveCard || liveCard.data?.locked) return;
-          if (draggedPart) {
-            liveDraggedPart = (liveCard.data?.tasks || []).find((task: any) => task.id === draggedPart.id);
-            if (!liveDraggedPart) return;
-          }
-        } else if (liveContainer.type === 'todo') {
-          liveCard = (liveContainer.data?.tasks || []).find((task: any) => task.id === card.id);
-          if (!liveCard) return;
-        }
-        handleCardPointerDownRef.current?.(eventSnapshot, liveContainer, liveCard, liveDraggedPart, true);
-      });
-      return;
-    }
-    const isTodoTask = containerItem.type === 'todo' || Boolean(draggedPart && card.type === 'todo');
-    const rollbackPlaceholderTask = isTodoTask ? createTodoTask({ id: createId() }) : null;
-    beginInteraction('card_pickup', {
-      containerId: containerItem.id,
-      containerType: containerItem.type,
-      sourceSection: itemSection(containerItem),
-      sourceCardId: draggedPart && containerItem.type === 'column' && card.type === 'todo' ? card.id : null,
-      card: draggedPart || card,
-      cardItem: draggedPart ? card : null,
-      rollbackDraggedItemId: isTodoTask ? createId() : card.id,
-      rollbackPlaceholderTask,
-      startX: e.clientX,
-      startY: e.clientY,
-      pointerId: e.pointerId,
-      pointerType: e.pointerType
-    });
-  }, [closeContextMenu, beginInteraction, scheduleTouchCandidate]);
+  const handleCardPointerDown = useColumnCardGesture({ latest, closeContextMenu, beginInteraction, scheduleTouchCandidate, handleCardPointerDownRef });
 
   useLayoutEffect(() => {
     handleItemPointerDownRef.current = handleItemPointerDown;
     handleCardPointerDownRef.current = handleCardPointerDown;
   }, [handleItemPointerDown, handleCardPointerDown]);
 
-  const handleResizePointerDown = useCallback((e: any, item: any) => {
-    if (e.button !== 0) return;
-    // Resizing must never create a native text selection from nearby content.
-    e.preventDefault();
-    e.stopPropagation();
-    const { w, h } = getItemSize(item);
-    const fileImage = item.type === 'file' ? e.currentTarget.parentElement?.querySelector('img') : null;
-    const fileImageAspectRatio = fileImage?.naturalWidth > 0 && fileImage?.naturalHeight > 0
-      ? fileImage.naturalWidth / fileImage.naturalHeight : null;
-    const worldPointer = toWorld(e);
-    const colorWidthModel = item.type === 'color' && Number.isFinite(item.data?.width) && item.data.width > 0;
-    const colorCard = colorWidthModel ? e.currentTarget.closest?.('[data-color-swatch-card]') : null;
-    const colorMedia = colorCard?.querySelector?.('.color-swatch-card__media');
-    const colorMediaRect = colorMedia?.getBoundingClientRect?.();
-    const colorCardRect = colorCard?.getBoundingClientRect?.();
-    const zoomScale = Number.isFinite(latest.current.transform?.scale) && latest.current.transform.scale > 0
-      ? latest.current.transform.scale
-      : 1;
-    const interfaceScaleAtStart = latest.current.interfaceScale || 1;
-    const mediaHeightCSS = colorMediaRect ? colorMediaRect.height / zoomScale * interfaceScaleAtStart : h * interfaceScaleAtStart;
-    const cardHeightCSS = colorCardRect ? colorCardRect.height / zoomScale * interfaceScaleAtStart : h * interfaceScaleAtStart;
-    const noteHeightModel = item.type === 'note' && typeof item.data?.autoHeight === 'boolean';
-    const linkWidthModel = item.type === 'link'
-      && Number.isFinite(item.data?.widthGU) && item.data.widthGU > 0;
-    const linkRichMediaModel = item.type === 'link'
-      && isRichLinkMediaVisible(item.data);
-    const hasVisibleLinkImage = item.type === 'link'
-      && item.data?.showMedia !== false
-      && hasLinkMediaPoster(item.data);
-    const startImageSize = isValidLinkImageSize(item.data?.imageFrameSize)
-      ? item.data.imageFrameSize
-      : (isValidLinkImageSize(item.data?.imageSize) ? item.data.imageSize : null);
-    const linkImageMediaModel = hasVisibleLinkImage
-      && item.data?.mediaType !== 'RICH'
-      && (item.data?.mediaType === 'IMAGE' || item.data?.mediaType === undefined)
-      && Boolean(startImageSize);
-    const imageCard = linkImageMediaModel ? e.currentTarget.closest?.('.link-image-card') : null;
-    const imageFrame = imageCard?.querySelector?.('.link-image-frame');
-    const imageFrameRect = imageFrame?.getBoundingClientRect?.();
-    const imageAspectLockEnabled = item.data?.mediaType === 'IMAGE';
-    const richCard = linkRichMediaModel ? e.currentTarget.closest?.('.link-video-card') : null;
-    const richFrame = richCard?.querySelector?.('.link-video-frame');
-    const richCardRect = richCard?.getBoundingClientRect?.();
-    const richFrameRect = richFrame?.getBoundingClientRect?.();
-    const noteResizeMetrics = noteHeightModel
-      ? measureNoteResizeContent(e.currentTarget, latest.current.transform?.scale, latest.current.interfaceScale, item.data?.backgroundColor === 'transparent')
-      : null;
-    beginInteraction('resize', {
-      itemId: item.id,
-      startX: e.clientX,
-      startY: e.clientY,
-      startWidth: w,
-      startHeight: fileImageAspectRatio ? w / fileImageAspectRatio : h,
-      ...(fileImageAspectRatio ? { fileImageAspectRatio, fileAttachmentId: item.data?.attachmentId } : {}),
-      ...(colorWidthModel ? {
-        colorWidthModel: true,
-        startInterfaceScale: interfaceScaleAtStart,
-        startWidthGU: item.data.width,
-        startOuterHeightGU: cardHeightCSS / (10 * interfaceScaleAtStart),
-        nonMediaHeightCSS: Math.max(0, cardHeightCSS - mediaHeightCSS),
-        resizeOriginX: item.x,
-        resizeOriginY: item.y,
-        resizeStartDistance: worldPointer.x - item.x,
-        resizeStartDistanceY: worldPointer.y - item.y
-      } : {}),
-      ...(noteHeightModel ? {
-        noteHeightModel: true,
-        startHeightGU: h / 10,
-        resizeOriginY: item.y,
-        resizeStartDistanceY: worldPointer.y - item.y,
-        startInterfaceScale: latest.current.interfaceScale,
-        startContentHeight: noteResizeMetrics?.contentHeight ?? h,
-        minimumHeightGU: noteResizeMetrics?.minimumHeightGU ?? NOTE_DEFAULT_MIN_HEIGHT_GU
-      } : {}),
-      ...(linkWidthModel ? {
-        linkWidthModel: true,
-        startWidthGU: item.data.widthGU,
-        minimumWidthGU: hasVisibleLinkImage ? 3 : LINK_MIN_WIDTH_GU,
-        resizeOriginX: item.x,
-        resizeStartDistance: worldPointer.x - item.x
-      } : {}),
-      ...(linkRichMediaModel ? {
-        linkRichMediaModel: true,
-        startWidthGU: Number.isFinite(item.data.widthGU) && item.data.widthGU > 0
-          ? item.data.widthGU
-          : getNoteGridUnitsFromWidth(w, interfaceScaleAtStart),
-        startMediaIdentity: {
-          url: item.data.url,
-          provider: item.data.media.provider,
-          videoId: item.data.media.videoId,
-          hash: item.data.media.hash
-        },
-        startInterfaceScale: interfaceScaleAtStart,
-        startOuterHeightGU: h / 10,
-        richCardElement: richCard,
-        startNonMediaHeightPx: richCardRect && richFrameRect
-          ? Math.max(0, (richCardRect.height - richFrameRect.height) / zoomScale * interfaceScaleAtStart)
-          : 0,
-        measuredNonMediaHeightPx: richCardRect && richFrameRect
-          ? Math.max(0, (richCardRect.height - richFrameRect.height) / zoomScale * interfaceScaleAtStart)
-          : 0,
-        contentVisibility: item.data.mediaOnlyDisplay === 'mediaOnly-preference'
-          ? 'mediaOnly-preference'
-          : (item.data.mediaOnlyDisplay === 'mediaOnly-tooSmall' ? 'mediaOnly-tooSmall' : 'showAll'),
-        nonMediaHeightToWidthMap: richCard
-          ? (nonMediaResizeHistoryRef.current.get(richCard) || (() => {
-            const history = new Map<any, any>();
-            nonMediaResizeHistoryRef.current.set(richCard, history);
-            return history;
-          })())
-          : new Map<any, any>(),
-        maxRecordedWidthGU: 0,
-        resizeOriginX: item.x,
-        resizeOriginY: item.y,
-        resizeStartDistance: worldPointer.x - item.x,
-        resizeStartDistanceY: worldPointer.y - item.y
-      } : {}),
-      ...(linkImageMediaModel ? {
-        linkImageMediaModel: true,
-        startWidthGU: Number.isFinite(item.data.widthGU) && item.data.widthGU > 0
-          ? item.data.widthGU
-          : getNoteGridUnitsFromWidth(w, interfaceScaleAtStart),
-        startImageIdentity: {
-          url: item.data.url,
-          image: item.data.image,
-          mediaType: item.data.mediaType,
-          imageSize: item.data.imageSize
-        },
-        startImageSize,
-        ...(Object.hasOwn(item.data, 'imageFrameSize') ? { startImageFrameSize: item.data.imageFrameSize } : {}),
-        startInterfaceScale: interfaceScaleAtStart,
-        startOuterHeightGU: h / 10,
-        startMediaHeightGU: Math.max(0.01, imageFrameRect ? imageFrameRect.height / zoomScale / 10 : startImageSize.height / startImageSize.width * w / 10),
-        imageCardElement: imageCard,
-        measuredNonMediaHeightPx: imageCard && imageFrameRect
-          ? Math.max(0, (imageCard.getBoundingClientRect().height - imageFrameRect.height) / zoomScale * interfaceScaleAtStart)
-          : 0,
-        contentVisibility: item.data.mediaOnlyDisplay === 'mediaOnly-preference'
-          ? 'mediaOnly-preference'
-          : (imageAspectLockEnabled && !isImageResizeUnlockModifierDown(e)
-            ? 'showAll'
-            : (item.data.mediaOnlyDisplay === 'mediaOnly-tooSmall' ? 'mediaOnly-tooSmall' : 'showAll')),
-        nonMediaHeightToWidthMap: imageCard
-          ? (nonMediaResizeHistoryRef.current.get(imageCard) || (() => {
-            const history = new Map<any, any>();
-            nonMediaResizeHistoryRef.current.set(imageCard, history);
-            return history;
-          })())
-          : new Map<any, any>(),
-        maxRecordedWidthGU: 0,
-        imageAspectLockEnabled,
-        imageResizeModifierDown: isImageResizeUnlockModifierDown(e),
-        resizeOriginX: item.x,
-        resizeOriginY: item.y,
-        resizeStartDistance: worldPointer.x - item.x,
-        resizeStartDistanceY: worldPointer.y - item.y
-      } : {}),
-      ...(item.type === 'note' && Number.isFinite(item.data?.widthGU) && item.data.widthGU > 0
-        ? {
-            startWidthGU: item.data.widthGU,
-            resizeOriginX: item.x,
-            resizeStartDistance: worldPointer.x - item.x
-          }
-        : {}),
-      pointerId: e.pointerId
-    });
-    setCursorMode('nwse-resize');
-  }, [getItemSize, toWorld, setCursorMode, beginInteraction]);
+  const handleResizePointerDown = useResizeGesture({
+    getItemSize, toWorld, setCursorMode, beginInteraction, latest, nonMediaResizeHistoryRef
+  });
 
-  const handleLinkPointerDown = useCallback((e: any, item: any) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
-    const { w, h } = item.connectionDimensions
-      ? { w: item.connectionDimensions.width, h: item.connectionDimensions.height } : getItemSize(item);
-    const cx = item.x + w / 2;
-    const cy = item.y + h / 2;
-    beginInteraction('linking', { startItemId: item.id, startConnectionPoint: { x: cx, y: cy }, pointerId: e.pointerId });
-    try {
-      boardRef.current?.setPointerCapture(e.pointerId);
-    } catch {
-      // The link drag still works through normal bubbling if pointer capture is unavailable.
-    }
-
-    const { x: worldX, y: worldY } = toWorld(e);
-
-    if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', `M ${cx},${cy} L ${worldX},${worldY}`);
-  }, [boardRef, getItemSize, toWorld, liveLinkRef, beginInteraction]);
-
-  const handleArrowCurvePointerDown = useCallback((e: any, item: any, curve: any) => {
-    if (e.button !== 0 || !curve || item.data?.locked) return;
-    e.stopPropagation();
-    beginInteraction('curve_arrow', { itemId: item.id, startX: e.clientX, startY: e.clientY, curve, pointerId: e.pointerId });
-  }, [beginInteraction]);
-
-  const handleArrowAnchorPointerDown = useCallback((e: any, item: any, anchor: any, curve: any) => {
-    if (e.button !== 0 || item.data?.locked) return;
-    e.stopPropagation();
-    setSelectedItemIds([item.id]);
-    const offset = item.data?.cpOffset;
-    const lineCurve = !item.data?.lineCurve && offset && (offset.x || offset.y) && curve
-      ? lineCurveFromPoint(curve.start, curve.end, curve.handle) : null;
-    beginInteraction('anchor_arrow', { itemId: item.id, anchor, pointerId: e.pointerId,
-      curveEndpoints: curve ? { start: { ...curve.start }, end: { ...curve.end } } : null,
-      shiftKey: Boolean(e.shiftKey),
-      legacyCurvePromotions: lineCurve ? new Map<any, any>([[item.id, { curve: lineCurve, offset: { ...offset } }]]) : new Map<any, any>() });
-    try {
-      boardRef.current?.setPointerCapture(e.pointerId);
-    } catch {
-      // Endpoint dragging continues through the board/window handlers without capture.
-    }
-  }, [setSelectedItemIds, boardRef, beginInteraction]);
-
-  const handleArrowMovePointerDown = useCallback((e: any, item: any) => {
-    if (e.button !== 0 || item.data?.locked) return;
-    if (item.data.startId || item.data.endId || !item.data.startPoint || !item.data.endPoint
-        || !Number.isFinite(item.x) || !Number.isFinite(item.y)
-        || ![item.data.startPoint.x, item.data.startPoint.y, item.data.endPoint.x, item.data.endPoint.y].every(Number.isFinite)) return;
-    e.stopPropagation();
-    setSelectedItemIds([item.id]);
-    beginInteraction('move_arrow', {
-      itemId: item.id,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      startItemX: item.x,
-      startItemY: item.y,
-      startPoint: item.data.startPoint,
-      endPoint: item.data.endPoint
-    });
-    try {
-      boardRef.current?.setPointerCapture(e.pointerId);
-    } catch {
-      // Whole-line dragging continues through the board/window handlers without capture.
-    }
-  }, [setSelectedItemIds, boardRef, beginInteraction]);
+  const { handleLinkPointerDown, handleArrowCurvePointerDown, handleArrowAnchorPointerDown, handleArrowMovePointerDown } = useArrowGesture({
+    boardRef, getItemSize, toWorld, liveLinkRef, beginInteraction, setSelectedItemIds
+  });
 
   // Applies the latest coalesced pointer position for the active drag.
   const processPointerMove = useCallback((move: any) => {
@@ -1642,22 +1086,7 @@ export function usePointerInteractions({
     }
 
     if (activeDrag.type === 'marquee') {
-      setSelectionBox((prev: any) => ({ ...prev, endX: worldX, endY: worldY }));
-      const minX = Math.min(activeDrag.startX, worldX);
-      const maxX = Math.max(activeDrag.startX, worldX);
-      const minY = Math.min(activeDrag.startY, worldY);
-      const maxY = Math.max(activeDrag.startY, worldY);
-
-      const newSelectedIds = latest.current.items.filter((item: any) => {
-        const { w, h } = getItemSize(item);
-        return !(item.x > maxX || item.x + w < minX || item.y > maxY || item.y + h < minY);
-      }).map((i: any) => i.id);
-
-      // Only publish a new selection when membership actually changed
-      const prevIds = latest.current.selectedItemIds;
-      if (newSelectedIds.length !== prevIds.length || newSelectedIds.some((id: any, index: any) => id !== prevIds[index])) {
-        setSelectedItemIds(newSelectedIds);
-      }
+      updateMarqueeGesture({ activeDrag, worldX, worldY, setSelectionBox, latest, getItemSize, setSelectedItemIds });
       return;
     }
 
@@ -1973,6 +1402,13 @@ export function usePointerInteractions({
         const nextData = currentItem.type === 'color'
           ? { ...currentItem.data, width: newWidth }
           : { ...currentItem.data, width: newWidth, height: newHeight };
+        const cardResizePatch = getCardTool(currentItem.type)?.computeResize?.(
+          activeDrag,
+          currentItem,
+          { x: worldX, y: worldY },
+          { zoomScale: latest.current.transform?.scale }
+        );
+        if (cardResizePatch) Object.assign(nextData, cardResizePatch);
         if (currentItem.type === 'file' && Number.isFinite(fileAspectRatio) && fileAspectRatio > 0) {
           nextData.imageAspectRatio = fileAspectRatio;
         }

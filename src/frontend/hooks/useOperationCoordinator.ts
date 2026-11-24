@@ -1,7 +1,10 @@
-import { collectSyncedNoteChanges, diffBoard, notePlacements, rebaseItems } from '../features/boards/coordinatorState';
+import { readCoordinatorRecovery } from '../features/boards/coordinatorRecoveryStore';
+import { createCoordinatorUndoHistory } from '../features/boards/coordinatorUndoHistory';
+import { cloneSourceKey, findClonePlacement, findTodoPlacement } from '../features/boards/coordinatorCloneSources';
+import { collectSyncedNoteChanges, deepEqual, diffBoard, notePlacements, rebaseItems } from '../features/boards/coordinatorState';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { api } from '../lib/api';
-import { compactHistory, parseRecoveryEnvelope, pruneHistoryForFloors, RECOVERY_VERSION } from '../features/boards/recovery';
+import { compactHistory, RECOVERY_VERSION } from '../features/boards/recovery';
 import { deleteRecoveryArchive, listRecoveryArchives, writeRecoveryArchive } from '../features/boards/recoveryArchive';
 import { createOperationTransport } from '../features/boards/operationTransport';
 import { BOARD_OPERATION_PROTOCOL_MISMATCH, BOARD_OPERATION_PROTOCOL_VERSION } from '../../shared/config/boardProtocol';
@@ -57,11 +60,10 @@ import { boardCloneManifestPath, boardOperationsPath, boardPath, boardPathFor, q
 import { NOTE_CONVERT_TYPE_OPERATION } from '../../shared/domain/operationTypes';
 
 const clone = (value: any) => structuredClone(value);
-const equal = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
+const equal = deepEqual;
 const content = ({ id, type, x, y, data, section }: any) => ({ id, type, x, y, section: itemSection({ section }), data });
 const sameItems = (a: any, b: any) => equal(a.map(content), b.map(content));
 const revision = (item: any) => item.revision;
-const cloneSourceKey = (source: any) => `${source.namespace}\u0000${source.boardId}\u0000${source.ownerUserId}`;
 const startupHistoryResetActors = new Set<any>();
 const requiresDurableOperationStorage = (operation: any) => isCommentOperationType(operation?.type)
   || isItemReactionOperationType(operation?.type)
@@ -133,27 +135,6 @@ function findNotePlacement(items: any, itemId: any) {
   return null;
 }
 
-function findTodoPlacement(items: any, itemId: any) {
-  for (const item of items || []) {
-    if (item?.type === 'todo' && item.id === itemId) return { item, containerId: null };
-    if (item?.type !== 'column') continue;
-    const card = (item.data?.cards || []).find((candidate: any) => candidate?.type === 'todo' && candidate.id === itemId);
-    if (card) return { item: card, containerId: item.id };
-  }
-  return null;
-}
-
-function findClonePlacement(items: any, itemId: any) {
-  for (let index = 0; index < (items || []).length; index += 1) {
-    const item = items[index];
-    if (item?.id === itemId) return { item, containerId: null, position: index };
-    if (item?.type !== 'column') continue;
-    const cardIndex = (item.data?.cards || []).findIndex((card: any) => card?.id === itemId);
-    if (cardIndex >= 0) return { item: item.data.cards[cardIndex], containerId: item.id, position: cardIndex };
-  }
-  return null;
-}
-
 function pruneSyncedNoteCopies(value: any, desired: any, baseline: any) {
   const next = Object.create(null);
   for (const [itemId, intent] of Object.entries<any>(value || {})) {
@@ -184,32 +165,7 @@ function compactMoves(operations: any, boards: any) {
 }
 
 function createCoordinator(actor: any, onUnauthorized: any) {
-  const storageKey = `milaboard.operations.v${RECOVERY_VERSION}:${actor}`;
-  const recoveryRuntimeId = globalThis.crypto?.randomUUID?.()
-    || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  const legacyStorageKeys = actor ? [
-    { version: 2, key: `milaboard.operations.v2:${actor}` },
-    { version: 3, key: `milaboard.operations.v3:${actor}` }
-  ] : [];
-  const legacyRecoveryRecords: any[] = [];
-  let legacyStorageReadError = '';
-  try {
-    for (const entry of legacyStorageKeys) {
-      const raw = sessionStorage.getItem(entry.key);
-      if (raw !== null) legacyRecoveryRecords.push({ ...entry, raw });
-    }
-  } catch { legacyStorageReadError = 'Browser storage is unavailable. Legacy recovery data cannot be checked safely.'; }
-  let rawSaved = null;
-  let storageReadError = '';
-  try { rawSaved = actor ? sessionStorage.getItem(storageKey) : null; }
-  catch { storageReadError = 'Browser storage is unavailable. Unsaved changes cannot be kept for recovery.'; }
-  const parsedSaved = storageReadError || legacyStorageReadError
-    ? { envelope: null, error: storageReadError || legacyStorageReadError }
-    : parseRecoveryEnvelope(rawSaved);
-  const saved = parsedSaved.envelope;
-  const invalidRecoveryRaw = parsedSaved.error ? rawSaved : null;
-  const recoveryInvalid = Boolean(parsedSaved.error && rawSaved !== null) || legacyRecoveryRecords.length > 0;
-  const storageReadable = !storageReadError && !legacyStorageReadError;
+  const { storageKey, recoveryRuntimeId, legacyRecoveryRecords, legacyStorageReadError, parsedSaved, saved, invalidRecoveryRaw, recoveryInvalid, storageReadable } = readCoordinatorRecovery(actor);
   let storageWriteWarning = '';
   let recoveryArchiveError = '';
   let recoveryArchiveRevision = 0;
@@ -413,30 +369,7 @@ function createCoordinator(actor: any, onUnauthorized: any) {
   };
   const emit = () => { reconcileTaskCutSettlements(); version += 1; for (const listener of listeners) listener(); };
   const update = () => { persist(); emit(); };
-  const pruneHistoryAtFloor = (payload: any) => {
-    const boardId = payload?.boardId || payload?.sharedBoardId;
-    const floor = payload?.historyFloor;
-    if (typeof boardId !== 'string' || !Number.isSafeInteger(floor) || floor <= 0) return false;
-    const pruned = pruneHistoryForFloors(past, future, { [boardId]: floor });
-    if (!pruned.changed) return false;
-    past.splice(0, past.length, ...pruned.past);
-    future.splice(0, future.length, ...pruned.future);
-    return true;
-  };
-  const pruneHistoryForBoardSet = (boardIds: any) => {
-    if (!Array.isArray(boardIds) || boardIds.length === 0) return false;
-    const targets = new Set<any>(boardIds.filter(id => typeof id === 'string' && id));
-    for (const [key, board] of boards) {
-      if (targets.has(key) || targets.has(board.requestId) || targets.has(board.stableId)) targets.add(board.stableId);
-    }
-    const keep = (entry: any) => !entry.boardIds.some((id: any) => targets.has(id));
-    const nextPast = past.filter(keep);
-    const nextFuture = future.filter(keep);
-    if (nextPast.length === past.length && nextFuture.length === future.length) return false;
-    past.splice(0, past.length, ...nextPast);
-    future.splice(0, future.length, ...nextFuture);
-    return true;
-  };
+  const { pruneHistoryAtFloor, pruneHistoryForBoardSet } = createCoordinatorUndoHistory(past, future, boards);
   let startupHistoryPruned = false;
   for (const board of boards.values()) {
     startupHistoryPruned = pruneHistoryAtFloor(board.payload) || startupHistoryPruned;
@@ -2067,13 +2000,14 @@ function createCoordinator(actor: any, onUnauthorized: any) {
       }
       const taskIdSet = new Set<any>(taskIds);
       const currentTasks = Array.isArray(target.data?.tasks) ? target.data.tasks : [];
-      if (taskIds.some(taskId => !currentTasks.some((task: any) => task?.id === taskId))) {
-        throw new Error('A task changed before deletion. Retry from the current board.');
-      }
+      const currentTasksById = new Map<any, any>();
+      const expectedTasksById = new Map<any, any>();
+      for (const task of currentTasks) if (!currentTasksById.has(task?.id)) currentTasksById.set(task?.id, task);
+      for (const task of expectedTasks) if (!expectedTasksById.has(task?.id)) expectedTasksById.set(task?.id, task);
       if (taskIds.some(taskId => {
-        const currentTask = currentTasks.find((task: any) => task.id === taskId);
-        const expectedTask = expectedTasks.find(task => task?.id === taskId);
-        return !expectedTask || !equal(currentTask, expectedTask);
+        const currentTask = currentTasksById.get(taskId);
+        const expectedTask = expectedTasksById.get(taskId);
+        return !currentTask || !expectedTask || !equal(currentTask, expectedTask);
       })) throw new Error('A task changed before deletion. Retry from the current board.');
       const currentComments = Array.isArray(target.data?.attachedComments) ? target.data.attachedComments : [];
       const commentsToDelete = currentComments.filter((thread: any) => taskIdSet.has(thread?.taskId));
@@ -2295,6 +2229,10 @@ function createCoordinator(actor: any, onUnauthorized: any) {
     const seen = new Set<any>();
     const operations: any[] = [];
     const nextDesired = clone(board.desired);
+    const baselineById = new Map<any, any>();
+    const desiredById = new Map<any, any>();
+    for (const item of board.baseline) if (!baselineById.has(item.id)) baselineById.set(item.id, item);
+    for (const item of nextDesired) if (!desiredById.has(item.id)) desiredById.set(item.id, item);
     for (const position of positions) {
       if (!position || !isValidCloneEntityId(position.id) || seen.has(position.id)
           || ![position.expectedX, position.expectedY, position.x, position.y].every(Number.isFinite)
@@ -2302,8 +2240,8 @@ function createCoordinator(actor: any, onUnauthorized: any) {
         throw new Error('The position follow-up contains an invalid or unchanged item position.');
       }
       seen.add(position.id);
-      const baseline = board.baseline.find((item: any) => item.id === position.id);
-      const desired = nextDesired.find((item: any) => item.id === position.id);
+      const baseline = baselineById.get(position.id);
+      const desired = desiredById.get(position.id);
       if (!baseline || !desired || baseline.x !== position.expectedX || baseline.y !== position.expectedY
           || desired.x !== position.expectedX || desired.y !== position.expectedY
           || itemSection(baseline) !== 'canvas'

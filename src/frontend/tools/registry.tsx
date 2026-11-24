@@ -52,6 +52,8 @@ export const toolRegistry = {
   ...Object.fromEntries(cardDefinitions.filter(card => card.hidden).map(card => [card.type, (() => { const tool = card.createTool(); tool.component = card.component; tool.unsortedComponent = card.unsortedComponent; return tool; })()]))
 };
 
+export const getCardTool = (type: string) => toolRegistry[type as keyof typeof toolRegistry];
+
 export const isToolbarItemVisible = (visibleItems: unknown, type: string) => Array.isArray(visibleItems)
   && visibleItems.includes(type);
 

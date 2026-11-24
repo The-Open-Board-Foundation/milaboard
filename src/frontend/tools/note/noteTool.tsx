@@ -1,7 +1,8 @@
 import type { MouseEventHandler } from 'react';
 import { ArrowLeft, Heading1, MoreHorizontal, Type } from 'lucide-react';
-import { getDefaultItemDimensions, NOTE_DEFAULT_WIDTH_GU } from '../../../shared/domain/itemGeometry';
+import { getDefaultItemDimensions, NOTE_DEFAULT_WIDTH_GU, NOTE_MIN_WIDTH_GU } from '../../../shared/domain/itemGeometry';
 import { createNoteContent } from '../../../shared/domain/noteContent';
+import { measureNoteResizeContent } from './noteResize';
 import { BoardTool } from '../BoardTool';
 import NoteCard from '../../features/notes/NoteCard';
 import { ICON_SIZE } from '../../lib/uiScale';
@@ -50,6 +51,30 @@ export class NoteTool extends BoardTool {
       widthGU: NOTE_DEFAULT_WIDTH_GU,
       autoHeight: true
     };
+  }
+
+  beginResize(item: ToolItem, event: any, details: Record<string, any>) {
+    const metrics = measureNoteResizeContent(event?.currentTarget, details.transformScale, details.interfaceScale, item.data?.backgroundColor === 'transparent');
+    return { ...details, noteHeightModel: typeof item.data?.autoHeight === 'boolean', minimumHeightGU: metrics?.minimumHeightGU ?? details.minimumHeightGU };
+  }
+
+  computeResize(drag: Record<string, any>, item: ToolItem, point: { x: number; y: number }) {
+    if (item.type !== 'note') return null;
+    const patch: Record<string, any> = {};
+    if (drag.noteHeightModel) {
+      const distance = point.y - drag.resizeOriginY;
+      const heightGU = Math.max(drag.minimumHeightGU || 2, drag.startHeightGU * distance / (drag.resizeStartDistanceY || 1));
+      patch.height = heightGU * 10;
+      patch.autoHeight = false;
+      patch.minHeightGU = heightGU;
+      patch.maxHeightGU = heightGU;
+    }
+    if (Number.isFinite(drag.startWidthGU)) {
+      const widthGU = Math.max(NOTE_MIN_WIDTH_GU, drag.startWidthGU * (point.x - drag.resizeOriginX) / (drag.resizeStartDistance || 1));
+      patch.widthGU = Math.round(widthGU * 100) / 100;
+      patch.width = patch.widthGU * 10 - 2;
+    }
+    return Object.keys(patch).length ? patch : null;
   }
 
   onDoubleClick(item: ToolItem, ctx: ToolContext) {

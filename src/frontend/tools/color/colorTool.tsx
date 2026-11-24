@@ -1,5 +1,6 @@
 import { Palette } from 'lucide-react';
 import { createColorSwatchData } from '../../../shared/domain/colorSwatch';
+import { getColorResizeData } from './colorResize';
 import { BoardTool } from '../BoardTool';
 import ColorSwatchCard from '../../features/colors/ColorSwatchCard';
 import { ICON_SIZE } from '../../lib/uiScale';
@@ -19,6 +20,14 @@ export class ColorTool extends BoardTool {
 
   getInitialData() {
     return createColorSwatchData('#6592c5', 'HEX') ?? {};
+  }
+
+  beginResize(_item: ToolItem, _event: unknown, details: Record<string, any>) {
+    return details;
+  }
+
+  computeResize(drag: Record<string, any>, item: ToolItem, point: { x: number; y: number }) {
+    return item.type === 'color' ? getColorResizeData(drag, point, item.data) : null;
   }
 
   onDoubleClick() {}

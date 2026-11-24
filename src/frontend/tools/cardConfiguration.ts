@@ -115,6 +115,8 @@ export interface CardTool {
   renderUnsorted(item: ToolItem, context: ToolContext): ReactNode;
   onDoubleClick(item: ToolItem, context: ToolContext): void;
   renderBadge(item: ToolItem, context: ToolContext): ReactNode;
+  beginResize?(item: ToolItem, event: unknown, context: Record<string, any>): Record<string, any> | void;
+  computeResize?(drag: Record<string, any>, item: ToolItem, point: { x: number; y: number }, context: Record<string, any>): ItemData | null;
 }
 
 /** Props for a sidebar control that reads the selected item's presentation. */

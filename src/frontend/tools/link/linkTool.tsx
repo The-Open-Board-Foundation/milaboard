@@ -8,6 +8,7 @@ import { getItemAccentColor } from '../../../shared/domain/itemColor';
 import { getLinkImageFrameHeight, isValidLinkImageSize } from '../../../shared/domain/linkImage';
 import { isRichLinkMediaVisible, shouldShowLinkMediaOnly } from '../../../shared/domain/linkMediaDisplay';
 import { getLinkMediaResetPatch, getLinkMediaToggledDefaultWidthGU } from './linkMediaResize';
+import { getLinkImageResizeData, getRichMediaResizeData, getRichMediaNonMediaHeight } from './linkResize';
 import { getLinkCaptionContent, getLinkCaptionText, getVisibleLinkCaptionContent } from '../../../shared/domain/linkContent';
 import { applyLinkPreviewMetadata, normalizeLinkPreviewResult } from './linkPreviewMetadata';
 import { validateNoteContent } from '../../../shared/domain/noteContent';
@@ -939,6 +940,24 @@ export class LinkTool extends BoardTool {
 
   getInitialData() {
     return { url: '', title: '', description: '', image: '', icon: '', siteName: '', ...getDefaultItemDimensions(this.type) };
+  }
+
+  beginResize(_item: ToolItem, _event: unknown, details: Record<string, any>) {
+    return details;
+  }
+
+  computeResize(drag: Record<string, any>, item: ToolItem, point: { x: number; y: number }, context: Record<string, any>) {
+    if (item.type !== 'link') return null;
+    if (drag.linkRichMediaModel) {
+      return getRichMediaResizeData(drag, item, point, drag.startInterfaceScale, getRichMediaNonMediaHeight(drag, context.zoomScale, drag.startInterfaceScale), false);
+    }
+    if (drag.linkImageMediaModel) {
+      return getLinkImageResizeData(drag, item, point, drag.startInterfaceScale, getRichMediaNonMediaHeight(drag, context.zoomScale, drag.startInterfaceScale), false);
+    }
+    if (!drag.linkWidthModel) return null;
+    const distance = point.x - drag.resizeOriginX;
+    const widthGU = Math.max(drag.minimumWidthGU || 4, drag.startWidthGU * distance / (drag.resizeStartDistance || 1));
+    return { widthGU: Math.round(widthGU * 100) / 100, width: Math.round(widthGU) * 10 - 2 };
   }
 
   onDoubleClick(item: ToolItem, ctx: ToolContext) { ctx.setEditing?.(true); }

@@ -1,9 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import { collectSyncedNoteChanges, diffBoard, overlay, rebaseItems } from './coordinatorState';
+import { collectSyncedNoteChanges, deepEqual, diffBoard, overlay, rebaseItems } from './coordinatorState';
 
 const note = (id: string, data: any = {}) => ({ id, type: 'note', x: 0, y: 0, data, revision: 1 });
 
 describe('coordinator state', () => {
+  test('compares nested objects without depending on key order', () => {
+    expect(deepEqual({ a: 1, nested: { x: 2, y: [3, 4] } }, { nested: { y: [3, 4], x: 2 }, a: 1 })).toBe(true);
+    expect(deepEqual({ a: 1, b: undefined }, { a: 1 })).toBe(false);
+    expect(deepEqual([1, 2], [2, 1])).toBe(false);
+    expect(deepEqual({ a: { x: 1 } }, { a: { x: 2 } })).toBe(false);
+  });
   test('creates, patches, deletes and reorders items', () => {
     const operations = diffBoard('board', { baseline: [note('a'), note('b')], desired: [{ ...note('a'), x: 2 }, note('c')], revision: 4 });
     expect(operations.map((operation: any) => operation.type)).toEqual(['item.patch', 'item.create', 'item.delete', 'item.reorder']);
