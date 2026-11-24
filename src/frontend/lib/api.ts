@@ -31,7 +31,8 @@ const request = async (path: string, { method = 'GET', body, signal, keepalive =
       keepalive,
       ...(cache ? { cache } : {})
     });
-  } catch {
+  } catch (error: any) {
+    if (error?.name === 'AbortError') throw error;
     throw new ApiError(0, 'Cannot reach the server. Please check your connection.');
   }
 

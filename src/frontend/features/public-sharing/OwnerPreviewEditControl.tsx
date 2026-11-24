@@ -50,7 +50,7 @@ export default function OwnerPreviewEditControl({ actorId, rootId, boardId, oper
   const writerRef = useRef<any>({ scope: null, lease: null, sequence: 0 });
   const persistQueueRef = useRef(Promise.resolve());
   const isHydrated = hydratedScope === scope;
-  const canEdit = Boolean(isHydrated && coordination.status === 'ready' && canWrite && message?.ownerPreviewCanEdit === true);
+  const canEdit = Boolean(isHydrated && ['idle', 'ready'].includes(coordination.status) && canWrite && message?.ownerPreviewCanEdit === true);
 
   useEffect(() => {
     scopeRef.current = scope;

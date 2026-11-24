@@ -276,7 +276,7 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       drawInvalidRaw: draw?.invalid ? draw.raw : null,
       drawCanRecover: Boolean(draw?.invalid && draw.draft)
     } });
-  }, [actorId, route, payload, scope, persistCoordinatedSnapshot, setNotice]);
+  }, [actorId, route?.rootId, payload?.boardId, scope, persistCoordinatedSnapshot, setNotice]);
 
   const saveDraft = (kind: any, draft: any) => {
     if (!actorId || !route?.rootId || !payload?.boardId) return false;

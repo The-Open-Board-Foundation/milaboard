@@ -18,10 +18,13 @@ export const normalizeOwnerPreviewReactionTarget = (value: any) => {
   return { itemId: value.itemId, ...(value.cardId ? { cardId: value.cardId } : {}) };
 };
 const scopeKey = (scopeId: any, kind: any) => {
-  if (typeof scopeId === 'string') return scopeId;
+  if (typeof scopeId === 'string') return scopeId.startsWith('target-') ? `string-${scopeId}` : scopeId;
   const target = kind === 'reply' ? normalizeOwnerPreviewCommentTarget(scopeId)
     : kind === 'reaction' ? normalizeOwnerPreviewReactionTarget(scopeId) : null;
   return target ? `target-${encodeURIComponent(JSON.stringify(target))}` : '';
+};
+const decodeTargetScope = (scopeId: string) => {
+  try { return JSON.parse(decodeURIComponent(scopeId.slice(7))); } catch { return scopeId; }
 };
 const storageKey = (actor: any, rootId: any, boardId: any, kind: any, scopeId: any) => `milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:${kind}${isScopedKind(kind) ? `:${encodeURIComponent(scopeKey(scopeId, kind))}` : ''}`;
 
@@ -148,6 +151,9 @@ export function readOwnerPreviewFeedbackFlight(actor: any, rootId: any, boardId:
   let raw;
   try {
     raw = sessionStorage.getItem(storageKey(actor, rootId, boardId, kind, scopeId));
+    if (raw === null && isScopedKind(kind) && typeof scopeId === 'string' && scopeId.startsWith('target-')) {
+      raw = sessionStorage.getItem(`milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:${kind}:${encodeURIComponent(scopeId)}`);
+    }
   } catch {
     return { raw: null, invalid: true, error: 'Browser storage could not be read.', draft: null, request: null };
   }
@@ -205,8 +211,10 @@ export function listOwnerPreviewFeedbackFlights(actor: any, rootId: any, boardFi
       if (!encodedBoardId || !validKind(kind) || rest.length || isScopedKind(kind) !== Boolean(encodedScopeId)) continue;
       const boardId = decodeURIComponent(encodedBoardId);
       let scopeId: any = isScopedKind(kind) ? decodeURIComponent(encodedScopeId) : null;
-      if (isScopedKind(kind) && scopeId.startsWith('target-')) {
-        try { scopeId = JSON.parse(decodeURIComponent(scopeId.slice(7))); } catch { continue; }
+      if (isScopedKind(kind) && scopeId.startsWith('string-target-')) {
+        scopeId = scopeId.slice(7);
+      } else if (isScopedKind(kind) && scopeId.startsWith('target-')) {
+        scopeId = decodeTargetScope(scopeId);
       }
       if (boardFilter && boardId !== boardFilter) continue;
       const record = readOwnerPreviewFeedbackFlight(actor, rootId, boardId, kind, scopeId);

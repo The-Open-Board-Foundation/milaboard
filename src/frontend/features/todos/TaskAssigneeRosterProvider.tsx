@@ -12,6 +12,8 @@ export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardL
   const requestRef = useRef<any>(null);
   const mountedRef = useRef(false);
   const [state, setState] = useState<any>({ scope: '', people: [], loading: false, error: null, loadedAt: 0 });
+  const cacheRef = useRef(state);
+  useEffect(() => { cacheRef.current = state; }, [state]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -32,8 +34,9 @@ export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardL
 
   const loadRoster = useCallback(({ force = false }: any = {}) => {
     if (!scope) return Promise.resolve([]);
-    if (!force && state.scope === scope && state.loadedAt && Date.now() - state.loadedAt < CACHE_TTL_MS) {
-      return Promise.resolve(state.people);
+    const cached = cacheRef.current;
+    if (!force && cached.scope === scope && cached.loadedAt && Date.now() - cached.loadedAt < CACHE_TTL_MS) {
+      return Promise.resolve(cached.people);
     }
     if (requestRef.current?.scope === scope) return requestRef.current.promise;
     requestRef.current?.controller.abort();
@@ -75,7 +78,7 @@ export function TaskAssigneeRosterProvider({ boardId, boardKey, actorKey, boardL
     });
     requestRef.current = request;
     return request.promise;
-  }, [boardId, scope, state.loadedAt, state.people, state.scope]);
+  }, [boardId, scope]);
 
   const value = useMemo(() => ({
     people: scope && state.scope === scope ? state.people : [],

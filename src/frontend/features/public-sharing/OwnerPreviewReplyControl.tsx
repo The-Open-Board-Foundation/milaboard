@@ -42,6 +42,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
   const scopeRef = useRef(scope);
   const flightRef = useRef<any>({ scope, flight: null });
   const writerRef = useRef<any>({ scope, lease: null, archive: null, sequence: 0, starting: false });
+  const persistQueueRef = useRef(Promise.resolve());
   const openingRef = useRef(false);
   const mountedRef = useRef(true);
   const [busy, setBusy] = useState(false);
@@ -120,7 +121,8 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
   const hasSavedRecovery = Boolean(state.invalidRaw || state.flight?.request || state.text || state.open);
   if (!scopeId || !threadId || (!canWrite && !hasSavedRecovery)) return null;
 
-  const persistSnapshot = async (raw: any) => {
+  const persistSnapshot = (raw: any) => {
+    const task = async () => {
     const writer = writerRef.current;
     if (writer.scope !== scope || !writer.lease) throw new Error('The Reply writer is not ready.');
     const sequence = writer.sequence + 1;
@@ -146,6 +148,10 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       throw new Error('Another Reply recovery action took over this scope. This draft remains in the tab and was not sent.');
     }
     return saved;
+    };
+    const pending = persistQueueRef.current.catch(() => {}).then(task);
+    persistQueueRef.current = pending;
+    return pending;
   };
 
   const prepareWriter = async (raw: any, text: any) => {

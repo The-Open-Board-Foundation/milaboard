@@ -13,6 +13,8 @@ import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes
 const coordinatedKinds = new Set<any>(['comment', 'draw', 'reply', 'reaction']);
 const slotKeyFor = (record: any) => `${record.boardId}:${record.kind}:${JSON.stringify(record.scopeId || '')}`;
 const rowKeyFor = (record: any) => record.recoveryKey || `session:${slotKeyFor(record)}`;
+const displayScopeId = (scopeId: any) => typeof scopeId === 'string' ? scopeId
+  : scopeId && typeof scopeId === 'object' ? scopeId.threadId || scopeId.cardId || scopeId.itemId || 'item' : '';
 
 export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records, retryBoardId = null, onSaved }: any) {
   const [busyKey, setBusyKey] = useState(null);
@@ -124,6 +126,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
     setNotices(current => ({ ...current, [key]: '' }));
     let accepted = false;
     let sessionCleared = false;
+    let requestDispatched = false;
     let writer;
     try {
       writer = await getWriter(exactRecord);
@@ -137,6 +140,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
       if (!await isOwnerPreviewFeedbackLeaseCurrent(writer.lease)) {
         throw new Error('Another recovery action took over this scope. The saved request was not sent.');
       }
+      requestDispatched = true;
       const response = await fetch(publishPreviewFeedbackOperationsPath(rootId, exactRecord.boardId), {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json',
@@ -157,7 +161,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
       if (!cleared) throw new Error('Preview confirmed the request, but its exact shared recovery record could not be cleared. It remains saved.');
       setNotices(current => ({ ...current, [key]: 'The exact request was confirmed and removed from recovery.' }));
     } catch (error: any) {
-      const unknownOutcome = !accepted && (exactRecord.outcomeUnknown === true || error?.status === 410);
+      const unknownOutcome = requestDispatched && !accepted && (exactRecord.outcomeUnknown === true || error?.status === 410);
       const feedbackDisabledReaction = !accepted && exactRecord.kind === 'reaction'
         && error?.status === 403 && error?.code === 'OWNER_PREVIEW_FEEDBACK_DISABLED';
       const targetGoneReaction = !accepted && exactRecord.kind === 'reaction'
@@ -250,7 +254,7 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
       return <details key={record.recoveryKey || key} className="mt-2 rounded border p-2" style={{ borderColor: 'var(--mila-edge)' }}>
         <summary className="cursor-pointer">{record.kind === 'draw' ? 'Drawing' : record.kind === 'reply' ? 'Comment reply' : record.kind === 'reaction' ? `Item reaction on ${record.target?.cardId || record.target?.itemId || 'item'}` : 'New Comment'} on {record.boardId}</summary>
         {record.slotConflict && <p className="mt-1" role="alert">Conflicting saved copies exist for this action. This row is {record.recoverySource === 'archive' ? 'the archive copy' : 'the session copy'}. Both copies remain unchanged. Compare their exact data before recovery.</p>}
-        {record.kind === 'reply' && <p className="mt-1">Thread ID: {record.scopeId}</p>}
+        {record.kind === 'reply' && <p className="mt-1">Thread ID: {displayScopeId(record.scopeId)}</p>}
         {record.outcomeUnknown && <p className="mt-1" role="status">This request may already be applied. Inspect the current board. Retry only to check the saved result. Do not reapply or discard this request.</p>}
         {record.request && !record.rejected && !record.outcomeUnknown && <p className="mt-1" role="status">This exact request may already have reached the server. Retry it to check the saved result. Do not replace or discard it until the result is clear.</p>}
         <textarea readOnly rows={4} value={record.invalid || record.slotConflict ? record.raw || '' : JSON.stringify(record.draft, null, 2)}

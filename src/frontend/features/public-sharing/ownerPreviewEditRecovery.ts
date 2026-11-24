@@ -20,8 +20,7 @@ const mirrorOwnerPreviewEdit = (input: any) => {
 const targetKey = (target: any) => {
   const normalized = normalizeOwnerPreviewCommentTarget(target);
   if (!normalized) return '';
-  const legacy = !normalized.cardId && !normalized.threadId && normalized.itemId === target?.itemId;
-  return legacy ? '' : `:${encodeURIComponent(JSON.stringify(normalized))}`;
+  return `:${encodeURIComponent(JSON.stringify(normalized))}`;
 };
 const recordKey = (actor: any, rootId: any, boardId: any, threadId: any, messageId: any, target: any = null) =>
   `milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:edit:${encodeURIComponent(threadId)}:${encodeURIComponent(messageId)}${target ? targetKey(target) : ''}`;
@@ -70,7 +69,13 @@ export function readOwnerPreviewEditFlight(actor: any, rootId: any, boardId: any
   if (typeof actor !== 'string' || !actor || !ID_PATTERN.test(rootId || '') || !ID_PATTERN.test(boardId || '')
       || !ID_PATTERN.test(threadId || '') || !ID_PATTERN.test(messageId || '')) return null;
   let raw;
-  try { raw = sessionStorage.getItem(recordKey(actor, rootId, boardId, threadId, messageId, target)); }
+  try {
+    raw = sessionStorage.getItem(recordKey(actor, rootId, boardId, threadId, messageId, target));
+    if (raw === null && target && !target.cardId && !target.threadId && target.itemId === threadId) {
+      raw = sessionStorage.getItem(recordKey(actor, rootId, boardId, threadId, messageId));
+      if (raw !== null) return parseOwnerPreviewEditRaw(raw, actor, rootId, boardId, threadId, messageId);
+    }
+  }
   catch { return { raw: null, invalid: true, error: 'Browser storage could not be read.', draft: null, request: null }; }
   if (raw === null) return null;
   return parseOwnerPreviewEditRaw(raw, actor, rootId, boardId, threadId, messageId, target);
