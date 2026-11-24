@@ -374,7 +374,7 @@ export const convertMilaboardArchive = (
       let resolvedShortcutTargetId: string | undefined;
       if (explicitTarget) {
         resolvedShortcutTargetId = archiveBoardIdToNewBoardId.get(explicitTarget);
-      } else if (childBoardId && archiveBoardIdToNewBoardId.has(childBoardId)) {
+      } else if (raw.type === 'shortcut' && childBoardId && archiveBoardIdToNewBoardId.has(childBoardId)) {
         resolvedShortcutTargetId = archiveBoardIdToNewBoardId.get(childBoardId);
       } else if (
         !childBoardId

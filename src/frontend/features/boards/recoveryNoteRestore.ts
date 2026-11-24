@@ -6,6 +6,23 @@ import { validateNoteContent } from '../../../shared/domain/noteContent';
 import { validateTodoTasks } from '../../../shared/domain/todoContent';
 
 const equal = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);
+export const restoreBlockReason = (context: any) => {
+  if (!context?.actorId || !context.boardLoaded || context.loadedBoardKey !== context.boardKey) return 'Open the archived board in this account before restoring content.';
+  const role = context.namespace === 'shared' ? context.board?.payload?.accessRole : context.accessRole;
+  if (!context.canEdit || context.isReadOnly || !['owner', 'editor'].includes(role)
+      || context.boardTrashed || context.board?.payload?.trashed || context.board?.payload?.readOnly) {
+    return 'This board is not currently editable. The archive was kept unchanged.';
+  }
+  if (context.editingItemId || context.activeEditor) return 'Finish editing the current item before restoring archived text.';
+  if (context.coordinator?.protocolBlocked || context.coordinator?.recoveryInvalid || context.coordinator?.recoveryUnavailable) {
+    return 'Resolve the current recovery or app-version warning before restoring archived text.';
+  }
+  if (context.coordinator?.status !== 'saved' || context.coordinator?.hasPending || context.board?.hasLocalChanges) {
+    return 'Save or resolve current board changes before restoring archived text.';
+  }
+  if (!context.board || !Number.isSafeInteger(context.board.revision)) return 'The current board state is unavailable. Reload it and try again.';
+  return '';
+};
 const isSimpleNote = (item: any) => item?.type === 'note' && typeof item.id === 'string'
   && item.data && typeof item.data === 'object' && !Array.isArray(item.data)
   && !item.data.syncedNote && !validateNoteContent(item.data.content);

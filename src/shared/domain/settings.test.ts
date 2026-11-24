@@ -6,3 +6,7 @@ describe('settings', () => {
     expect(normalizeSettings({ canvas: { gridSize: 20 } }).canvas.gridSize).toBe(20);
   });
 });
+
+test('fills defaults for missing settings', () => {
+  expect(normalizeSettings({}).canvas).toEqual(normalizeSettings().canvas);
+});

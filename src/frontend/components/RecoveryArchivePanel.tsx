@@ -7,7 +7,7 @@ import { getNoteText } from '../../shared/domain/noteContent';
 import { getTodoTaskText } from '../../shared/domain/todoContent';
 import { getDocumentText } from '../../shared/domain/documentContent';
 import { api } from '../lib/api';
-import { applyRecoveredDocumentContent, applyRecoveredNewNote, applyRecoveredNoteContent, applyRecoveredTodoTaskContent, canApplyRecoveredDocument, canApplyRecoveredNewNote, canApplyRecoveredNote, canApplyRecoveredTodoTask, findRecoverableNoteChanges } from '../features/boards/recoveryNoteRestore';
+import { applyRecoveredDocumentContent, applyRecoveredNewNote, applyRecoveredNoteContent, applyRecoveredTodoTaskContent, canApplyRecoveredDocument, canApplyRecoveredNewNote, canApplyRecoveredNote, canApplyRecoveredTodoTask, findRecoverableNoteChanges, restoreBlockReason } from '../features/boards/recoveryNoteRestore';
 import { planArchivedCommentReplyDraft } from '../features/boards/recoveryCommentDraft';
 import { useEditorDraftRecovery, validCommentReplyDraftOrigin } from '../features/notes/editorDraftRecovery';
 import { boardPathFor } from '../../shared/api/routes';
@@ -111,24 +111,6 @@ const sameScope = (left: any, right: any) => Boolean(left && right
   && left.boardKey === right.boardKey && left.stableBoardId === right.stableBoardId
   && left.namespace === right.namespace);
 const sameJson = (left: any, right: any) => JSON.stringify(left) === JSON.stringify(right);
-
-const restoreBlockReason = (context: any) => {
-  if (!context?.actorId || !context.boardLoaded || context.loadedBoardKey !== context.boardKey) return 'Open the archived board in this account before restoring content.';
-  const role = context.namespace === 'shared' ? context.board?.payload?.accessRole : context.accessRole;
-  if (!context.canEdit || context.isReadOnly || !['owner', 'editor'].includes(role)
-      || context.boardTrashed || context.board?.payload?.trashed || context.board?.payload?.readOnly) {
-    return 'This board is not currently editable. The archive was kept unchanged.';
-  }
-  if (context.editingItemId || context.activeEditor) return 'Finish editing the current item before restoring archived text.';
-  if (context.coordinator?.protocolBlocked || context.coordinator?.recoveryInvalid || context.coordinator?.recoveryUnavailable) {
-    return 'Resolve the current recovery or app-version warning before restoring archived text.';
-  }
-  if (context.coordinator?.status !== 'saved' || context.coordinator?.hasPending || context.board?.hasLocalChanges) {
-    return 'Save or resolve current board changes before restoring archived text.';
-  }
-  if (!context.board || !Number.isSafeInteger(context.board.revision)) return 'The current board state is unavailable. Reload it and try again.';
-  return '';
-};
 
 const archiveStillMatches = async (actorId: any, record: any) => {
   const currentRecords: any = await listRecoveryArchives(actorId);

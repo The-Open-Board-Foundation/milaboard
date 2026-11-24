@@ -21,3 +21,7 @@ describe('presentation visibility', () => {
     expect(isPresentationFocusableItem({ type: 'arrow' })).toBe(false);
   });
 });
+
+test('does not focus a missing item', () => {
+  expect(isPresentationFocusableItem(null)).toBe(false);
+});

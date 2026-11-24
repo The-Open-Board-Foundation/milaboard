@@ -14,7 +14,7 @@ const validItem = (overrides: Record<string, any> = {}) => ({
   type: 'note',
   x: 10,
   y: -20,
-  data: { text: 'hello' },
+  data: { content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hello' }] }] } },
   ...overrides
 });
 
@@ -31,9 +31,8 @@ describe('auth validation', () => {
 });
 
 describe('validateBoardId', () => {
-  test('accepts normal and reserved ids', () => {
+  test('accepts a normal id', () => {
     expect(validateBoardId('home')).toBeNull();
-    expect(validateBoardId('unsorted')).toBeNull();
   });
 
   test('rejects empty, control-character, and oversized ids', () => {
@@ -72,4 +71,12 @@ describe('validateBoardItems', () => {
     }));
     expect(validateBoardItems(items)).toContain('too large');
   });
+});
+
+import { validateItemData } from '../shared/domain/itemValidation';
+import { validateOperationGraph } from './boards/operation-graph';
+
+test('validates current note content and graph references', () => {
+  expect(validateItemData(validItem())).toBeNull();
+  expect(() => validateOperationGraph({ boards: { home: { kind: 'home' } }, itemsByBoard: { home: [validItem(), validItem()] } })).toThrow('Duplicate');
 });

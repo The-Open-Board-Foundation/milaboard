@@ -8,3 +8,8 @@ describe('createId', () => {
     expect([...id].every((character) => BOARD_ID_ALPHABET.includes(character))).toBe(true);
   });
 });
+
+test('supports empty and default lengths', () => {
+  expect(createId(0)).toBe('');
+  expect(createId()).toHaveLength(14);
+});

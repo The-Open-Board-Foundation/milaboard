@@ -13,3 +13,9 @@ describe('color swatch parsing', () => {
     expect(parseColorSwatchValue('not a color')).toBeNull();
   });
 });
+
+test('rejects prototype keys and unbalanced functions', () => {
+  for (const value of ['toString', 'constructor', 'rgb(1, 2, 3', 'rgb1, 2, 3)', 'hsl(1, 2%, 3%']) {
+    expect(parseColorSwatchValue(value)).toBeNull();
+  }
+});

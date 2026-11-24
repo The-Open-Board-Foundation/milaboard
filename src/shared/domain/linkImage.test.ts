@@ -13,3 +13,8 @@ describe('isValidLinkImageSize', () => {
     expect(isValidLinkImageSize({ width: MAX_LINK_IMAGE_DIMENSION + 1, height: 50 })).toBe(false);
   });
 });
+
+test('accepts the maximum dimensions and rejects negative heights', () => {
+  expect(isValidLinkImageSize({ width: MAX_LINK_IMAGE_DIMENSION, height: MAX_LINK_IMAGE_DIMENSION })).toBe(true);
+  expect(isValidLinkImageSize({ width: 1, height: -1 })).toBe(false);
+});
