@@ -31,7 +31,7 @@ export const validateBoardId = (boardId: any) => {
   return null;
 };
 
-export const validateBoardItems = (items: any) => {
+export const validateBoardItems = (items: any, itemDataBytes?: (item: any) => number) => {
   if (!Array.isArray(items)) return 'Expected { items: [...] }';
   if (items.length > MAX_BOARD_ITEMS) return `A board may contain at most ${MAX_BOARD_ITEMS} items.`;
 
@@ -47,7 +47,7 @@ export const validateBoardItems = (items: any) => {
     if (!BOARD_ITEM_TYPE_SET.has(item.type)) return `Unsupported item type: ${String(item.type)}`;
     if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) return `Item ${item.id} has invalid coordinates.`;
     if (!isPlainObject(item.data)) return `Item ${item.id} must have an object data field.`;
-    const dataBytes = Buffer.byteLength(JSON.stringify(item.data), 'utf8');
+    const dataBytes = itemDataBytes ? itemDataBytes(item) : Buffer.byteLength(JSON.stringify(item.data), 'utf8');
     if (dataBytes > MAX_ITEM_DATA_BYTES) {
       return `Item ${item.id} contains too much data.`;
     }

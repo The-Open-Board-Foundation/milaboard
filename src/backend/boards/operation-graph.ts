@@ -23,7 +23,7 @@ const cardsOf = (item: any) => item.type === 'column' ? (item.data?.cards || [])
  * kind, parentBoardId, and title fields). The returned parent/title values can
  * be applied by the repository in the same transaction as item writes.
  */
-export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boards = new Map<any, any>(), shortcutTargets = new Set<any>(), externalShortcutTargets = new Set<any>(), unavailableShortcutTargets = new Set<any>(), unavailableShortcutItemIds = new Set<any>(), trashPlacements = new Map<any, any>() }: {itemsByBoard?: Map<string, unknown[]>|Record<string, unknown[]>, boards?: Map<string, Record<string, unknown>>|Record<string, Record<string, unknown>>, shortcutTargets?: Set<string>, externalShortcutTargets?: Set<string>, unavailableShortcutTargets?: Set<string>, unavailableShortcutItemIds?: Set<string>, trashPlacements?: Map<string, {parentBoardId: string, title?: string, containerMode?: string}>|Record<string, {parentBoardId: string, title?: string, containerMode?: string}>} = {}) => {
+export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boards = new Map<any, any>(), shortcutTargets = new Set<any>(), externalShortcutTargets = new Set<any>(), unavailableShortcutTargets = new Set<any>(), unavailableShortcutItemIds = new Set<any>(), trashPlacements = new Map<any, any>(), scoped = false, itemDataBytes }: {itemsByBoard?: Map<string, unknown[]>|Record<string, unknown[]>, boards?: Map<string, Record<string, unknown>>|Record<string, Record<string, unknown>>, shortcutTargets?: Set<string>, externalShortcutTargets?: Set<string>, unavailableShortcutTargets?: Set<string>, unavailableShortcutItemIds?: Set<string>, trashPlacements?: Map<string, {parentBoardId: string, title?: string, containerMode?: string}>|Record<string, {parentBoardId: string, title?: string, containerMode?: string}>, scoped?: boolean, itemDataBytes?: (item: any) => number} = {}) => {
   const itemSets = asMap(itemsByBoard);
   const boardRecords = asMap(boards);
   const trashAnchors = asMap(trashPlacements);
@@ -55,9 +55,9 @@ export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boa
       if (!hasValidItemSection(item)) fail(`Invalid section for item ${item.id}.`);
       if (!BOARD_ITEM_TYPE_SET.has(item.type) || !isObject(item.data)) fail(`Invalid item ${item.id}.`);
       if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) fail(`Invalid coordinates for ${item.id}.`);
-      const itemDataBytes = Buffer.byteLength(JSON.stringify(item.data), 'utf8');
-      if (itemDataBytes > MAX_ITEM_DATA_BYTES) fail(`Item ${item.id} contains too much data.`);
-      const totalDataBytes = (dataBytesByBoard.get(boardId) || 0) + itemDataBytes;
+      const bytes = itemDataBytes ? itemDataBytes(item) : Buffer.byteLength(JSON.stringify(item.data), 'utf8');
+      if (bytes > MAX_ITEM_DATA_BYTES) fail(`Item ${item.id} contains too much data.`);
+      const totalDataBytes = (dataBytesByBoard.get(boardId) || 0) + bytes;
       dataBytesByBoard.set(boardId, totalDataBytes);
       if (totalDataBytes > MAX_BOARD_DATA_BYTES) fail(`Board ${boardId} item data is too large.`);
       if (globalItems.has(item.id)) fail(`Duplicate item ID: ${item.id}.`);
@@ -143,6 +143,10 @@ export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boa
       if (boardPlacements.has(id)) fail(`Special board ${id} cannot be nested.`);
       derivedBoards.set(id, { ...board, parentBoardId: null });
     } else if (!derivedBoards.has(id)) {
+      if (scoped) {
+        derivedBoards.set(id, { ...board });
+        continue;
+      }
       if (isColumnContainer(board)) fail(`Column container ${id} has no live or trash placement.`);
       // A board card removed from the final graph is detached. The caller can
       // persist this as a parent change in the same transaction.

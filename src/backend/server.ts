@@ -94,7 +94,7 @@ import {
 } from './files/attachment.service';
 import { resolveFileElementLocation } from './files/file-location.service';
 import { resolveDocumentElementLocation } from './boards/document-location.service';
-import { applyBoardOperations, applyOwnerPreviewFeedbackOperations, ensureOperationEpoch, transferQuickNoteToBoard } from './boards/operation.service';
+import { applyBoardOperations, applyOwnerPreviewFeedbackOperations, ensureOperationEpoch, startMutationRetention, transferQuickNoteToBoard } from './boards/operation.service';
 import { getBoardAccess, getSharedBoardPayload, listBoardAssignees, listInheritedBoardMembers, listSharedBoards, resolveBoardForUser, isShareable } from './boards/access.service';
 import {
   getOwnerPublicLink, setOwnerPublicLink, setOwnerPublicLinkShowDownloadLinks, setOwnerPublishedFeedbackEnabled,
@@ -204,6 +204,7 @@ const websocketOriginAllowed = (request: any) => {
 purgeExpiredSessions();
 ensureOperationEpoch();
 startTrashRetention();
+startMutationRetention();
 startTaskReminderNotifications();
 
 const parseSettings = (value: any) => {

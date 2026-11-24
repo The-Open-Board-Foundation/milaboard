@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createTestWorkspace } from '../test-helpers/testWorkspace';
 import { applyBoardOperations, ensureOperationEpoch } from './operation.service';
 import { createTodoContent } from '../../shared/domain/todoContent';
+import { loadOwnerBoardGraph } from './board-graph.repository';
 
 describe('board operations', () => {
   let workspace: ReturnType<typeof createTestWorkspace>;
@@ -21,6 +22,39 @@ describe('board operations', () => {
     expect(result.revision).toBe(1);
     expect(applyBoardOperations('owner', 'root', body)).toEqual(result);
     expect(() => applyBoardOperations('owner', 'root', { ...body, operations: [{ ...body.operations[0], title: 'Other' }] })).toThrow();
+  });
+
+  test('patches one board without loading items from 99 other boards', () => {
+    workspace.insertShare('root', 'member', 'owner', 'viewer');
+    for (let board = 0; board < 100; board++) {
+      const boardId = board === 0 ? 'root' : `board-${board}`;
+      if (board) workspace.insertBoard(boardId, 'owner');
+      for (let item = 0; item < 50; item++) workspace.insertItem(`item-${board}-${item}`, boardId, 'note', { text: 'Hello' });
+    }
+    const scoped = loadOwnerBoardGraph(workspace.db, 'owner', ['root']);
+    expect(scoped.items.size).toBe(1);
+    expect(scoped.items.get('root')).toHaveLength(50);
+    expect(scoped.boards.size).toBe(101);
+    workspace.db.query("UPDATE board_items_v2 SET data = 'invalid' WHERE id = 'item-1-0'").run();
+    const body = { mutationId: `${ensureOperationEpoch()}:scoped`, baseRevision: 0, operations: [
+      { type: 'item.patch', itemId: 'item-0-0', expectedItemRevision: 0, changes: { x: 42 } }
+    ] };
+    const result = applyBoardOperations('owner', 'root', body);
+    expect(applyBoardOperations('owner', 'root', body)).toEqual(result);
+    expect(workspace.db.query("SELECT count(*) AS count FROM boards_v2 WHERE id <> 'root' AND revision <> 0").get()?.count).toBe(0);
+    expect(workspace.db.query("SELECT revision FROM boards_v2 WHERE id = 'root'").get()?.revision).toBe(1);
+    expect(workspace.db.query('SELECT count(*) AS count FROM mutation_dedup WHERE mutation_id = ?').get(body.mutationId)?.count).toBe(1);
+    expect(workspace.db.query("SELECT version, actor_user_id FROM user_board_notifications WHERE board_id = 'root' AND recipient_user_id = 'member'").get())
+      .toEqual({ version: 1, actor_user_id: 'owner' });
+  });
+
+  test('rejects an expired mutation before retention runs', () => {
+    const body = { mutationId: `${ensureOperationEpoch()}:expired`, baseRevision: 0,
+      operations: [{ type: 'board.metadata', title: 'Updated', expectedBoardRevision: 0 }] };
+    applyBoardOperations('owner', 'root', body);
+    workspace.db.query("UPDATE mutation_dedup SET expires_at = datetime('now', '-1 day') WHERE mutation_id = ?").run(body.mutationId);
+    expect(() => applyBoardOperations('owner', 'root', body)).toThrow(expect.objectContaining({ status: 410 }));
+    expect(workspace.db.query('SELECT 1 FROM mutation_dedup WHERE mutation_id = ?').get(body.mutationId)).not.toBeNull();
   });
 
   test('rejects viewer writes and accepts editor writes', () => {

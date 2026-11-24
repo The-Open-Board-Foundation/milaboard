@@ -168,10 +168,48 @@ function resolveRoot(actor: any, requested: any, shared = false) {
   return access.boardId;
 }
 
-function loadContext(actor: any, root: any, owner: any, shared = false) {
-  const { boards, items } = loadOwnerBoardGraph(db, owner);
-  const trashRecords = mapTrashRows(listActiveOwnerTrash(db, owner));
-  return { actor, root, owner, shared, boards, items, trashRecords,
+function isLocalSingleBoardBatch(body: any, root: any, transfer: any) {
+  if (transfer || !Array.isArray(body.operations)) return false;
+  const types = new Map<any, any>(db.query('SELECT id, type FROM board_items_v2 WHERE board_id = ?').all(root)
+    .map((row: any) => [row.id, row.type]));
+  for (const op of body.operations) {
+    if (!object(op) || (op.boardId !== undefined && op.boardId !== root)) return false;
+    if (op.type === 'item.create') {
+      if (!op.item || ['board', 'column'].includes(op.item.type)) return false;
+      types.set(op.item.id, op.item.type);
+    } else if (op.type === 'item.patch' || op.type === 'item.delete') {
+      if (['board', 'column'].includes(types.get(op.itemId)) || op.changes?.type !== undefined) return false;
+    } else if (op.type === 'item.move') {
+      if (op.toBoardId !== root || op.changes?.type !== undefined || ['board', 'column'].includes(types.get(op.itemId))) return false;
+    } else if (op.type !== 'item.translate' && op.type !== 'item.reorder'
+        && !isCommentOperationType(op.type) && !isItemReactionOperationType(op.type)
+        && !isTaskAssignmentOperationType(op.type)) return false;
+  }
+  return true;
+}
+
+function loadContext(actor: any, root: any, owner: any, shared = false, scoped = false) {
+  const { boards, items } = loadOwnerBoardGraph(db, owner, scoped ? [root] : undefined);
+  if (scoped) {
+    const ids = [...indexGraph(items).keys()];
+    for (const id of ids) {
+      const group = getSyncedNoteGroupForNote(id);
+      if (!group) continue;
+      const partners = db.query(`SELECT DISTINCT i.board_id FROM board_items_v2 i
+        JOIN boards_v2 b ON b.id = i.board_id
+        WHERE b.owner_user_id = ? AND (i.id IN (SELECT note_id FROM synced_note_members WHERE group_id = ?)
+          OR (i.type = 'column' AND EXISTS (SELECT 1 FROM json_each(i.data, '$.cards') card
+            JOIN synced_note_members m ON m.note_id = json_extract(card.value, '$.id') WHERE m.group_id = ?)))`)
+        .all(owner, group.id, group.id).map((row: any) => row.board_id)
+        .filter((id: any) => !items.has(id));
+      if (partners.length) {
+        const loaded = loadOwnerBoardGraph(db, owner, partners);
+        for (const [boardId, rows] of loaded.items) items.set(boardId, rows);
+      }
+    }
+  }
+  const trashRecords = scoped ? new Map<any, any>() : mapTrashRows(listActiveOwnerTrash(db, owner));
+  return { actor, root, owner, shared, scoped, boards, items, trashRecords,
     // Keep immutable before snapshots as references to the original rows. touch()
     // gives each mutated board its own rows and board record on first access.
     before: new Map<any, any>(items), beforeBoards: new Map<any, any>(boards), writableItems: new Set<any>(), writableBoards: new Set<any>(),
@@ -315,7 +353,7 @@ function applyTodoSharedCloneOperation(ctx: any, op: any, destinationBoardId: an
   if (op.boardId !== destinationBoardId || ctx.actor !== ctx.owner) {
     fail('Cross-owner To-do copies are available only on a Board owned by your account.', 403);
   }
-  const beforeIndex = indexGraph(ctx.before);
+  const beforeIndex = ctx.beforeGraphIndex ||= indexGraph(ctx.before);
   const currentIndex = indexGraph(ctx.items);
   ctx.todoCloneSourceBoardIds ||= new Set<any>();
   ctx.todoCloneTargets ||= new Set<any>();
@@ -367,7 +405,7 @@ function applyLabelCloneOperation(ctx: any, op: any, destinationBoardId: any) {
   const validationError = validateLabelCloneOperation(op);
   if (validationError) fail(validationError, 400);
   if (op.boardId !== destinationBoardId) fail('The label-copy destination is invalid.', 400);
-  const beforeIndex = indexGraph(ctx.before);
+  const beforeIndex = ctx.beforeGraphIndex ||= indexGraph(ctx.before);
   const currentIndex = indexGraph(ctx.items);
   ctx.labelCloneSourceBoardIds ||= new Set<any>();
   ctx.labelCloneTargets ||= new Set<any>();
@@ -785,7 +823,7 @@ function applyBoardClone(ctx: any, op: any) {
   const requestedSources: any[] = [];
   const uniqueSources = new Map<any, any>();
   const seenNewIds = new Set<any>();
-  const beforeIndex = indexGraph(ctx.before);
+  const beforeIndex = ctx.beforeGraphIndex ||= indexGraph(ctx.before);
   const newPlacements = boardItemPlacements(ctx.items);
   for (const entry of op.sources) {
     if (!object(entry) || typeof entry.sourceBoardId !== 'string' || typeof entry.newBoardId !== 'string'
@@ -1536,7 +1574,6 @@ function applyOperations(ctx: any, body: any) {
       if (patchGroup && op.changes?.type !== undefined && op.changes.type !== patchGroup.item_type) fail('A synced note cannot change type.');
       validateGroupedSharedPatch({ ...patchEntity, ...op.changes });
       if (op.type === 'item.patch') {
-        patchItem(rows[index], op.changes);
         const next = canonicalItemContent(preserveShortcutTarget(rows[index], patchItem(rows[index], op.changes)));
         rows[index] = next;
       } else {
@@ -1546,7 +1583,6 @@ function applyOperations(ctx: any, body: any) {
         const nested = cards(rows[index]);
         const cardIndex = nested.findIndex((card: any) => card.id === cardId);
         if (cardIndex < 0) fail('The card was deleted.');
-        patchItem(nested[cardIndex], op.changes);
         nested[cardIndex] = canonicalItemContent(preserveShortcutTarget(nested[cardIndex], patchItem(nested[cardIndex], op.changes)));
       }
     } else if (op.type === 'item.translate') {
@@ -1613,7 +1649,6 @@ function applyOperations(ctx: any, body: any) {
         if (hasSyncedMetadata({ ...moved, ...op.changes })) validatePatchSyncedMetadata({ ...moved, ...op.changes });
         validateGroupedSharedPatch({ ...moved, ...op.changes });
       }
-      if (op.changes) patchItem(moved, op.changes);
       const next = canonicalItemContent(op.changes ? preserveShortcutTarget(moved, patchItem(moved, op.changes)) : moved);
       insertAt(ctx.items.get(destination), next, op.position);
     } else if (op.type === 'item.reorder') {
@@ -1817,7 +1852,7 @@ function applyUndo(ctx: any, body: any) {
   if (body.operations.length !== 1) fail('Undo must be a separate batch.', 400);
   const op = body.operations[0];
   if (op.targetBoardId !== ctx.root || typeof op.targetMutationId !== 'string') fail('Invalid undo target.', 400);
-  const stored = db.query('SELECT inverse_json FROM mutation_dedup WHERE actor_user_id = ? AND board_id = ? AND mutation_id = ?')
+  const stored = db.query("SELECT inverse_json FROM mutation_dedup WHERE actor_user_id = ? AND board_id = ? AND mutation_id = ? AND datetime(expires_at) > datetime('now')")
     .get(ctx.actor, ctx.root, op.targetMutationId);
   if (!stored?.inverse_json) fail('This undo record has expired. Reload the saved boards.', 410);
   let inverse;
@@ -1929,7 +1964,7 @@ function validateGroupedUndoSnapshot(ctx: any, result: any, inverse: any) {
 
 function loadUndoGroupTarget(ctx: any, mutationId: any, shared: any) {
   const stored = db.query(`SELECT result_json, inverse_json FROM mutation_dedup
-    WHERE actor_user_id = ? AND board_id = ? AND mutation_id = ?`)
+    WHERE actor_user_id = ? AND board_id = ? AND mutation_id = ? AND datetime(expires_at) > datetime('now')`)
     .get(ctx.actor, ctx.root, mutationId);
   if (!stored) {
     const expired = db.query(`SELECT 1 FROM mutation_expired
@@ -2206,6 +2241,12 @@ function validateAttachmentReferenceUse(ctx: any, boardId: any, ref: any, before
 }
 
 function validateFinal(ctx: any) {
+  const beforeIndex = ctx.beforeGraphIndex ||= indexGraph(ctx.before);
+  const itemDataBytes = (item: any) => {
+    const old = beforeIndex.get(item.id)?.item;
+    return old && typeof old.data_bytes === 'number' && sameOperationJson(old.data, item.data)
+      ? old.data_bytes : Buffer.byteLength(JSON.stringify(item.data), 'utf8');
+  };
   for (const boardId of ctx.touched) {
     const rows = ctx.items.get(boardId) || [];
     for (const row of rows) {
@@ -2225,15 +2266,13 @@ function validateFinal(ctx: any) {
     if (rows.some((item: any) => !hasValidItemSection(item) || cards(item).some((card: any) => object(card) && Object.hasOwn(card, 'section')))) {
       fail('Invalid item section.', 400);
     }
-    const invalid = validateBoardItems(rows);
+    const invalid = validateBoardItems(rows, itemDataBytes);
     if (invalid) fail(invalid, 400);
   }
   for (const boardId of ctx.touched) {
     ctx.items.set(boardId, ctx.items.get(boardId).map(canonicalItemContent));
   }
   stampAttachedCommentCreators(ctx);
-  const beforeIndex = ctx.beforeGraphIndex || indexGraph(ctx.before);
-  ctx.beforeGraphIndex = beforeIndex;
   let nextIndex = indexGraph(ctx.items);
   cancelInvalidSyncDuplicatePrompts(ctx, beforeIndex, nextIndex);
   validateDuplicateSyncPromptChanges(ctx, beforeIndex, nextIndex);
@@ -2339,7 +2378,8 @@ function validateFinal(ctx: any) {
     const access = getBoardAccess(ctx.actor, target);
     if (access && access.containerMode !== 'column') externalShortcutTargets.add(target);
   }
-  const graph = validateOperationGraph({ itemsByBoard: ctx.items, boards: ctx.boards, trashPlacements,
+  const graph = validateOperationGraph({ itemsByBoard: ctx.items, boards: ctx.boards, trashPlacements, scoped: ctx.scoped,
+    itemDataBytes,
     externalShortcutTargets, unavailableShortcutItemIds,
     unavailableShortcutTargets: listRetiredBoardIds(db, ctx.owner) });
   // Validate shortcut targets only after the final graph is built. This lets
@@ -2394,7 +2434,7 @@ function validateFinal(ctx: any) {
     }
   }
   for (const [id, board] of ctx.boards) {
-    if (board.parentBoardId && board.trashed_at && !trashPlacements.has(id)) {
+    if (!ctx.scoped && board.parentBoardId && board.trashed_at && !trashPlacements.has(id)) {
       board.trashed_at = null;
       ctx.trashFlagChangedBoards.add(id);
     }
@@ -2405,7 +2445,7 @@ function validateFinal(ctx: any) {
     if (rows.some((item: any) => !hasValidItemSection(item) || cards(item).some((card: any) => object(card) && Object.hasOwn(card, 'section')))) {
       fail('Invalid item section.', 400);
     }
-    const invalid = validateBoardItems(rows);
+    const invalid = validateBoardItems(rows, itemDataBytes);
     if (invalid) fail(invalid, 400);
   }
   if (reprojectedBoards.size) nextIndex = indexGraph(ctx.items);
@@ -2632,7 +2672,7 @@ function apply(actor: any, requested: any, body: any, shared = false, publicatio
   }
   const epoch = db.query('SELECT value FROM operation_epoch WHERE id=1').get().value;
   if (!body.mutationId.startsWith(`${epoch}:`) || body.mutationId.length <= epoch.length + 1) fail('The mutation epoch has expired.', 410);
-  const duplicate = db.query('SELECT result_json, inverse_json FROM mutation_dedup WHERE actor_user_id=? AND board_id=? AND mutation_id=?').get(actor, root, body.mutationId);
+  const duplicate = db.query("SELECT result_json, inverse_json FROM mutation_dedup WHERE actor_user_id=? AND board_id=? AND mutation_id=? AND datetime(expires_at) > datetime('now')").get(actor, root, body.mutationId);
   if (duplicate) {
     const result = JSON.parse(duplicate.result_json);
     if (!object(result) || !Array.isArray(result.boards)
@@ -2736,7 +2776,7 @@ function apply(actor: any, requested: any, body: any, shared = false, publicatio
     if (shared) result.boards = result.boards.map((board: any) => sanitizeSharedPayload(actor, board));
     return result;
   }
-  if (db.query('SELECT 1 FROM mutation_expired WHERE actor_user_id=? AND board_id=? AND mutation_id=?').get(actor, root, body.mutationId)) {
+  if (db.query("SELECT 1 FROM mutation_expired WHERE actor_user_id=? AND board_id=? AND mutation_id=? UNION ALL SELECT 1 FROM mutation_dedup WHERE actor_user_id=? AND board_id=? AND mutation_id=? AND datetime(expires_at) <= datetime('now')").get(actor, root, body.mutationId, actor, root, body.mutationId)) {
     fail('The mutation result has expired. Reload saved boards before making another change.', 410);
   }
   if (preview) validateOwnerPreviewFeedbackContext(actor, requested, preview, true);
@@ -2758,7 +2798,7 @@ function apply(actor: any, requested: any, body: any, shared = false, publicatio
     };
     transfer.source = source;
   }
-  const ctx: any = loadContext(actor, root, access.ownerId, shared);
+  const ctx: any = loadContext(actor, root, access.ownerId, shared, isLocalSingleBoardBatch(body, root, transfer));
   if (preview && ctx.boards.get(root)?.revision !== body.baseRevision) {
     fail('The board has changed. Download your work, then reload the saved boards.');
   }
@@ -3019,8 +3059,16 @@ function cleanupExpiredMutations() {
   if (cleanup > 0) void processAttachmentCleanupQueue(db).catch(() => {});
 }
 
+export function startMutationRetention() {
+  const timer = setInterval(() => {
+    try { cleanupExpiredMutations(); }
+    catch { console.warn('Mutation retention failed.'); }
+  }, 60 * 60 * 1000);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
 export function applyBoardOperations(actor: any, boardId: any, body: any, { shared = false }: any = {}) {
-  cleanupExpiredMutations();
   const publication: Record<string, any> = {};
   const result = db.transaction(() => apply(actor, boardId, body, shared, publication)).immediate();
   publishBoardChanges(publication.changedBoardIds || (result.boards || []).map((board: any) => board.sharedBoardId || board.boardId),
@@ -3031,7 +3079,6 @@ export function applyBoardOperations(actor: any, boardId: any, body: any, { shar
 }
 
 export function applyOwnerPreviewFeedbackOperations(actor: any, rootBoardId: any, targetBoardId: any, body: any, currentSession: any) {
-  cleanupExpiredMutations();
   const publication: Record<string, any> = {};
   const preview = { rootBoardId, targetBoardId, currentSession };
   const result = db.transaction(() => apply(actor, targetBoardId, body, false, publication, null, preview)).immediate();
@@ -3072,7 +3119,6 @@ export function transferQuickNoteToBoard(actor: any, sourceNoteId: any, body: an
       item: { id: destinationItemId, type: 'note', x: body.x, y: body.y,
         section, data: { content: { type: 'doc', content: [{ type: 'paragraph' }] } } } }]
   };
-  cleanupExpiredMutations();
   const publication: Record<string, any> = {};
   const result = db.transaction(() => apply(actor, body.targetBoardId, operationBody, shared, publication, transfer)).immediate();
   publishBoardChanges(publication.changedBoardIds || (result.boards || []).map((board: any) => board.sharedBoardId || board.boardId),
