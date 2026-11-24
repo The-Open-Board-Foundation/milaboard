@@ -378,6 +378,7 @@ const cleanItemReferences = (items: any, scope: any, ownerPreviewActorId: any = 
     if (ownerPreviewActorId === null) delete next.data.reactions;
     if (next.type === 'todo') stripTaskAssigneeIds(next.data);
     if (next.type === 'shortcut' && !scope.has(next.data.targetBoardId)) delete next.data.targetBoardId;
+    delete next.data.syncDuplicatePrompt;
     delete next.data.syncedNote;
     if (next.type === 'column' && Array.isArray(next.data.cards)) next.data.cards = next.data.cards.map(cleanEmbeddedItem).filter(Boolean);
     if (supportsAttachedComments(next) && Array.isArray(next.data.attachedComments)) {
@@ -394,6 +395,7 @@ const cleanItemReferences = (items: any, scope: any, ownerPreviewActorId: any = 
     return next;
   };
   if (item.type === 'shortcut' && !scope.has(data.targetBoardId)) delete data.targetBoardId;
+  delete data.syncDuplicatePrompt;
   delete data.syncedNote;
   if (item.type === 'column' && Array.isArray(data.cards)) data.cards = data.cards.map(cleanEmbeddedItem).filter(Boolean);
   if (supportsAttachedComments(item) && Array.isArray(data.attachedComments)) {

@@ -14,6 +14,7 @@ const done = (result: { ok: boolean; error?: string; attachments?: number }) => 
   process.exit(result.ok ? 0 : 1);
 };
 const fail = (message: string): never => { throw new Error(message); };
+const safeBlobName = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
 
 try {
   if (!archive || !staging || !Number.isInteger(expected)) fail('Missing arguments.');
@@ -62,7 +63,8 @@ try {
     const buffer = Buffer.alloc(1024 * 1024);
     for (const row of database.query('SELECT owner_user_id, blob_key, size_bytes, sha256 FROM attachments').all() as any[]) {
       const owner = createHash('sha256').update(String(row.owner_user_id)).digest('hex');
-      const path = join(filesPath, owner, String(row.blob_key));
+      if (!safeBlobName(row.blob_key)) fail('The backup has an invalid upload file name.');
+      const path = join(filesPath, owner, row.blob_key);
       let stat;
       try { stat = lstatSync(path); } catch { stat = null; }
       if (!stat || !stat.isFile()) fail(`An upload file is missing: ${owner}/${row.blob_key}`);

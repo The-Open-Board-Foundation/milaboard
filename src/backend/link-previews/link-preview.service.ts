@@ -112,7 +112,8 @@ const remainingTime = (deadline: any) => {
 const requestBody = async (url: any, addresses: any, deadline: any, {
   accept = 'text/html,application/xhtml+xml;q=0.9',
   contentTypes = ['text/html', 'application/xhtml+xml'],
-  maxBytes = MAX_RESPONSE_BYTES
+  maxBytes = MAX_RESPONSE_BYTES,
+  binary = false
 }: any = {}) => {
   const requestTimeout = remainingTime(deadline);
   const transport = url.protocol === 'https:' ? https : http;
@@ -179,20 +180,21 @@ const requestBody = async (url: any, addresses: any, deadline: any, {
       const contentEncoding = String(incoming.headers['content-encoding'] || 'identity').toLowerCase();
       if (contentEncoding !== 'identity') return fail(fetchFailed());
       const contentLength = Number(incoming.headers['content-length']);
-      if (Number.isFinite(contentLength) && contentLength > maxBytes) return fail(fetchFailed());
+      if (Number.isFinite(contentLength) && contentLength > maxBytes) return fail(binary ? new LinkPreviewError(413, 'Response is too large.') : fetchFailed());
 
       const chunks: any[] = [];
       let byteCount = 0;
       incoming.on('data', (chunk) => {
         byteCount += chunk.length;
-        if (byteCount > maxBytes) return fail(fetchFailed());
+        if (byteCount > maxBytes) return fail(binary ? new LinkPreviewError(413, 'Response is too large.') : fetchFailed());
         chunks.push(chunk);
       });
       incoming.on('end', () => {
         if (settled) return;
         clearTimeout(timeout);
         settled = true;
-        resolve({ status, body: Buffer.concat(chunks, byteCount).toString('utf8') });
+        const body = Buffer.concat(chunks, byteCount);
+        resolve({ status, body: binary ? body : body.toString('utf8'), contentType });
       });
       incoming.on('error', fail);
       incoming.on('aborted', () => fail(fetchFailed()));
@@ -201,13 +203,13 @@ const requestBody = async (url: any, addresses: any, deadline: any, {
   });
 };
 
-const fetchPublicDocument = async (inputUrl: any, deadline: any, options: Record<string, any> = {}) => {
+export const fetchPublicDocument = async (inputUrl: any, deadline: any, options: Record<string, any> = {}) => {
   let current = parsePublicUrl(inputUrl);
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
     if (options.allowedHosts && !options.allowedHosts.has(current.hostname.toLowerCase())) throw fetchFailed();
     const addresses = await resolvePublicAddresses(current.hostname, deadline);
     const response: any = await requestBody(current, addresses, deadline, options);
-    if (response.body !== undefined) return { html: response.body, finalUrl: current };
+    if (response.body !== undefined) return { html: response.body, finalUrl: current, contentType: response.contentType };
     if (redirect === MAX_REDIRECTS || !response.location) throw fetchFailed();
     let next;
     try { next = parsePublicUrl(new URL(response.location, current).href); }

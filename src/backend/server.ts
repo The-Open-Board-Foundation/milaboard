@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+import { createRateLimiter } from './http/rateLimit';
 import './restore/apply-pending-restore';
 import { createId } from '../shared/id';
 import { createHash, randomBytes } from 'node:crypto';
@@ -211,31 +213,13 @@ const parseSettings = (value: any) => {
   }
 };
 
-// Per-IP sliding window for the credential endpoints, enough to blunt brute
-// force on a self-hosted instance without adding a dependency.
-const RATE_LIMIT_WINDOW_MS = 5 * 60_000;
-const RATE_LIMIT_MAX_ATTEMPTS = 10;
-const authAttempts = new Map<any, any>();
-
-const isRateLimited = (key: any) => {
-  const now = Date.now();
-  if (authAttempts.size > 1000) {
-    for (const [key, hits] of authAttempts) {
-      if (!hits.some((t: any) => now - t < RATE_LIMIT_WINDOW_MS)) authAttempts.delete(key);
-    }
-  }
-  const hits = (authAttempts.get(key) || []).filter((t: any) => now - t < RATE_LIMIT_WINDOW_MS);
-  if (authAttempts.size >= 10_000 && !authAttempts.has(key)) authAttempts.delete(authAttempts.keys().next().value);
-  if (hits.length >= RATE_LIMIT_MAX_ATTEMPTS) {
-    authAttempts.set(key, hits);
-    return true;
-  }
-  hits.push(now);
-  authAttempts.set(key, hits);
-  return false;
+const { isLimited: isRateLimited, clear: clearRateLimit } = createRateLimiter(5 * 60_000, 10, 10_000);
+// Set only when a trusted proxy replaces this header on every request.
+const trustedProxyIpHeader = (Bun.env.MILABOARD_TRUSTED_PROXY_IP_HEADER || '').trim();
+const clientIp = (request: Request, server: any) => {
+  const forwarded = trustedProxyIpHeader ? request.headers.get(trustedProxyIpHeader)?.trim() : '';
+  return (forwarded && isIP(forwarded) ? forwarded : server.requestIP(request)?.address) || 'unknown';
 };
-
-const clearRateLimit = (key: any) => authAttempts.delete(key);
 const boundedString = (value: any, max = 128) => typeof value === 'string' && value.length <= max ? value : null;
 const INLINE_IMAGE_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -663,7 +647,7 @@ Bun.serve({
     }
 
     if (url.pathname === '/api/auth/password-reset/request' && request.method === 'POST') {
-      const ip = server.requestIP(request)?.address || 'unknown';
+      const ip = clientIp(request, server);
       const limited = isRateLimited(`password-reset:${ip}`);
       const parsed = await readJson(request, 8 * 1024);
       const email = parsed.error ? '' : boundedString(parsed.body?.email, 254)?.trim().toLowerCase() || '';
@@ -681,7 +665,7 @@ Bun.serve({
     }
 
     if (url.pathname === '/api/auth/password-reset/confirm' && request.method === 'POST') {
-      const limited = isRateLimited(`password-reset-confirm:${server.requestIP(request)?.address || 'unknown'}`);
+      const limited = isRateLimited(`password-reset-confirm:${clientIp(request, server)}`);
       if (limited) return json({ ok: false }, 429, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
       const parsed = await readJson(request, 8 * 1024);
       if (parsed.error) return json({ ok: false }, 400, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
@@ -732,7 +716,7 @@ Bun.serve({
 
     if (url.pathname === '/api/auth/apple/start' && request.method === 'GET') {
       if (!appleSignInEnabled) return Response.redirect(new URL('/login?appleError=unavailable', config.publicOrigin || url.origin), 302);
-      const rateLimitKey = `apple-start:${server.requestIP(request)?.address || 'unknown'}`;
+      const rateLimitKey = `apple-start:${clientIp(request, server)}`;
       if (isRateLimited(rateLimitKey)) return Response.redirect(new URL('/login?appleError=rate_limited', config.publicOrigin || url.origin), 302);
       try {
         const authorization = await startAppleAuthorization({
@@ -903,7 +887,7 @@ Bun.serve({
 
     if (url.pathname === '/api/auth/google/start' && request.method === 'GET') {
       if (!googleSignInEnabled) return Response.redirect(new URL('/login?googleError=unavailable', config.publicOrigin || url.origin), 302);
-      const rateLimitKey = `google-start:${server.requestIP(request)?.address || 'unknown'}`;
+      const rateLimitKey = `google-start:${clientIp(request, server)}`;
       if (isRateLimited(rateLimitKey)) return Response.redirect(new URL('/login?googleError=rate_limited', config.publicOrigin || url.origin), 302);
       try {
         const authorization = await startGoogleAuthorization({
@@ -1238,7 +1222,7 @@ Bun.serve({
       if (!password) {
         return json({ error: 'Password is required.' }, 400);
       }
-      const rateLimitKey = `verify:${sessionUser.user_id}`;
+      const rateLimitKey = `verify:${clientIp(request, server)}:${sessionUser.user_id}`;
       if (isRateLimited(rateLimitKey)) {
         return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
       }
@@ -1257,6 +1241,7 @@ Bun.serve({
       const current = db.query('SELECT password_hash FROM users WHERE id = ?').get(sessionUser.user_id);
       if (!current || current.password_hash !== user.password_hash) return json({ error: 'Incorrect password.' }, 401);
 
+      clearRateLimit(rateLimitKey);
       return json({ ok: true });
     }
 
@@ -1308,7 +1293,7 @@ Bun.serve({
     if (url.pathname === '/api/auth/register' && request.method === 'POST') {
       const mode = registrationMode();
       if (mode === 'closed') return json({ error: 'Registration is disabled.' }, 403);
-      const rateLimitKey = `register:${server.requestIP(request)?.address || 'unknown'}`;
+      const rateLimitKey = `register:${clientIp(request, server)}`;
       if (isRateLimited(rateLimitKey)) {
         return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
       }
@@ -1377,15 +1362,13 @@ Bun.serve({
 
     // POST /api/auth/login
     if (url.pathname === '/api/auth/login' && request.method === 'POST') {
-      const rateLimitKey = `login:${server.requestIP(request)?.address || 'unknown'}`;
-      if (isRateLimited(rateLimitKey)) {
-        return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
-      }
       const parsed = await readJson(request);
       if (parsed.error) return json({ error: parsed.error }, parsed.status);
       const body = parsed.body;
       const email = boundedString(body?.email, 254)?.trim().toLowerCase() || '';
       const password = boundedString(body?.password) || '';
+      const rateLimitKey = `login:${clientIp(request, server)}:${email}`;
+      if (isRateLimited(rateLimitKey)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
 
       const emailError = validateEmail(email);
       if (emailError) return json({ error: emailError }, 400);
@@ -1417,6 +1400,7 @@ Bun.serve({
         return { user: current, ...createSession(current.id) };
       }).immediate();
       if (!login) return json({ error: 'Invalid email or password.' }, 401);
+      clearRateLimit(rateLimitKey);
       return jsonWithCookie({ ok: true, ...buildAuthPayload(login.user) }, login.cookie);
     }
 
@@ -1729,7 +1713,7 @@ Bun.serve({
       if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, { 'Referrer-Policy': 'no-referrer' });
       const token = safeDecodeURIComponent(publicUnlockMatch[1]);
       if (!publicTokenIsValid(token)) return json({ error: 'Link was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
-      const ip = server.requestIP(request)?.address || 'unknown';
+      const ip = clientIp(request, server);
       const limitedByIp = isRateLimited(`public-link-unlock-ip:${ip}`);
       const limitedByPair = isRateLimited(`public-link-unlock-link:${ip}:${token}`);
       if (limitedByIp || limitedByPair) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429, { 'Referrer-Policy': 'no-referrer' });
@@ -1744,6 +1728,8 @@ Bun.serve({
       if (unlocked.status === 'invalid') return json({ error: 'Link was not found.' }, 404, { 'Referrer-Policy': 'no-referrer' });
       if (unlocked.status === 'unprotected') return json({ error: 'This link does not require a password.' }, 409, { 'Referrer-Policy': 'no-referrer' });
       if (unlocked.status !== 'ok') return json({ error: 'Incorrect password.', code: 'PUBLIC_LINK_PASSWORD_INCORRECT' }, 401, { 'Referrer-Policy': 'no-referrer' });
+      clearRateLimit(`public-link-unlock-ip:${ip}`);
+      clearRateLimit(`public-link-unlock-link:${ip}:${token}`);
       const cookie = `${publicLinkCookieName(token)}=${unlocked.sessionToken}; HttpOnly; SameSite=Lax; Path=/api/public/${token}; Max-Age=86400${isProduction ? '; Secure' : ''}`;
       const response = json({ ok: true }, 200, { 'Referrer-Policy': 'no-referrer' });
       response.headers.append('Set-Cookie', cookie);

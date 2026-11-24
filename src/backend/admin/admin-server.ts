@@ -4,6 +4,7 @@ import { db } from '../database/connection';
 import { readJson } from '../http/request';
 import { json } from '../http/responses';
 import { parseCookies } from '../http/cookies';
+import { createRateLimiter } from '../http/rateLimit';
 import { validateEmail, validateFirstName } from '../validation';
 import { deleteAccountData, insertAccount } from '../auth/account.service';
 import { removeOwnerAttachmentFiles } from '../files/attachment.service';
@@ -34,7 +35,7 @@ type PanelSession = { expires: number; actor: string; userId: string | null };
 const sessions = new Map<string, PanelSession>();
 // Name shown in the audit log when someone signs in with the operator password.
 const OPERATOR = 'operator';
-const attempts = new Map<string, number[]>();
+const { isLimited: rateLimited } = createRateLimiter(RATE_WINDOW_MS, RATE_MAX, 1000);
 let dummy: Promise<string> | null = null;
 const dummyHash = () => dummy ??= Bun.password.hash(randomBytes(16).toString('hex'), { algorithm: 'argon2id' });
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -47,16 +48,6 @@ const allowedHostnames = () => new Set([
   ...loopback,
   ...(Bun.env.MILABOARD_ADMIN_ALLOWED_HOSTS || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean)
 ]);
-
-const rateLimited = (key: string) => {
-  const now = Date.now();
-  const hits = (attempts.get(key) || []).filter(time => now - time < RATE_WINDOW_MS);
-  if (attempts.size > 1000) attempts.clear();
-  if (hits.length >= RATE_MAX) { attempts.set(key, hits); return true; }
-  hits.push(now);
-  attempts.set(key, hits);
-  return false;
-};
 
 const activeSession = (request: Request): PanelSession | null => {
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
@@ -76,8 +67,8 @@ const accountMayAdminister = (userId: string) => adminStore.isAdmin(userId)
   && Boolean(db.query('SELECT 1 FROM users WHERE id = ?').get(userId))
   && !db.query('SELECT 1 FROM account_security_locks WHERE user_id = ?').get(userId);
 
-const cookie = (value: string, maxAgeSeconds: number) =>
-  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}`;
+const cookie = (value: string, maxAgeSeconds: number, secure: boolean) =>
+  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${secure ? '; Secure' : ''}`;
 
 const maskCode = (code: string) => code.replace(/^([A-Z0-9]{4})-.*-([A-Z0-9]{4})$/, '$1-****-$2');
 
@@ -441,7 +432,7 @@ export const startAdminServer = () => {
         const token = randomBytes(32).toString('hex');
         sessions.set(token, { expires: Date.now() + SESSION_MS, ...signedIn });
         adminStore.audit({ actor: signedIn.actor, action: 'login', detail: ip });
-        return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION_MS / 1000) });
+        return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION_MS / 1000, url.protocol === 'https:') });
       }
 
       if (url.pathname === '/api/logout' && request.method === 'POST') {
@@ -449,7 +440,7 @@ export const startAdminServer = () => {
         const session = token ? sessions.get(token) : undefined;
         if (token) sessions.delete(token);
         if (session) adminStore.audit({ actor: session.actor, action: 'logout' });
-        return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
+        return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, url.protocol === 'https:') });
       }
 
       if (!url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);

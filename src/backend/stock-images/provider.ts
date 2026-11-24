@@ -1,3 +1,5 @@
+import { fetchPublicDocument } from '../link-previews/link-preview.service';
+
 // Multi-provider stock photo search (Unsplash, Pixabay, Pexels, Openverse).
 // The server holds any API key. Browsers never contact the provider directly;
 // photo files are fetched through this server with strict host/URL allowlists.
@@ -309,22 +311,21 @@ export async function fetchStockImageFile(
   }
   if (!allowed) throw new StockImageError('The photo address is not valid.', 400);
 
-  let response: Response;
+  let result: { html: Buffer; contentType: string };
   try {
-    response = await fetch(parsed.href, {
-      redirect: provider === 'openverse' ? 'follow' : 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS * 2)
+    result = await fetchPublicDocument(parsed.href, Date.now() + REQUEST_TIMEOUT_MS * 2, {
+      accept: 'image/jpeg,image/png,image/webp',
+      contentTypes: [...IMAGE_TYPES],
+      maxBytes,
+      binary: true,
+      allowedHosts: provider === 'openverse' ? undefined : new Set([parsed.hostname])
     });
-  } catch {
+  } catch (error: any) {
+    if (error?.status === 413) throw new StockImageError('The photo is too large.', 413);
     throw new StockImageError('The photo could not be loaded.', 502);
   }
-  if (!response.ok) throw new StockImageError('The photo could not be loaded.', 502);
-  const type = (response.headers.get('content-type') || '').split(';')[0]!.trim().toLowerCase();
-  if (!IMAGE_TYPES.has(type)) throw new StockImageError('The photo could not be loaded.', 502);
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > maxBytes) throw new StockImageError('The photo is too large.', 413);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > maxBytes) throw new StockImageError('The photo is too large.', 413);
+  const bytes = new Uint8Array(result.html);
+  const type = result.contentType;
   return { bytes, type };
 }
 
