@@ -1,6 +1,6 @@
 import { cardCapabilities } from '../cardCapabilities';
 import { ArrowLeft, ArrowUpRight, ChevronRight, ImagePlus, LayoutTemplate, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent, type MouseEventHandler, type ReactNode } from 'react';
+import { createElement, useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent, type MouseEventHandler, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { BOARD_PICKER_COLORS, createBoardData, DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, DEFAULT_BOARD_TITLE, getBoardTitle, resolveBoardCoverImageUrl } from '../../../shared/domain/containerContent';
@@ -85,7 +85,7 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
             onError={() => setFailedCoverUrl(coverUrl)}
           />
         ) : (item.type !== 'board' || Boolean(item.data.label?.trim())) && <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
-          <Icon size={22} fill="currentColor" className="text-white/90" style={{ color: /^#[0-9a-f]{6}$/i.test(item.data.secondaryColor || '') ? item.data.secondaryColor : undefined }} />
+          {createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(item.data.secondaryColor || '') ? item.data.secondaryColor : undefined } })}
         </div>}
 
         {badge}
@@ -136,7 +136,7 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
         {!hideUnknownPreviewCount && (
           !ctx.referenceUnavailable && Boolean((childCount as { isTemplate?: boolean })?.isTemplate) ? (
             <span
-              className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider leading-none ${isColumnCard ? 'self-start' : ''}`}
+              className={`mt-1 inline-block rounded px-1.5 py-0.5 text-ui-2xs font-semibold uppercase tracking-wider leading-none ${isColumnCard ? 'self-start' : ''}`}
               style={{
                 backgroundColor: 'color-mix(in srgb, var(--mila-board-node-count) 18%, transparent)',
                 color: 'var(--mila-board-node-count)'
@@ -266,7 +266,7 @@ export function BoardToolbar({ board, attachmentBasePath = '', suggestedColors, 
       <span className={tileClass}>
         {coverUrl
             ? <img src={coverUrl} alt="" referrerPolicy="no-referrer" className="h-5 w-5 rounded-ui-xs object-cover" />
-            : (board.data.label?.trim() && <Icon size={ICON_SIZE.md} fill="currentColor" style={{ color: /^#[\da-f]{6}$/i.test(board.data.secondaryColor || '') ? board.data.secondaryColor : undefined }} />)}
+            : (board.data.label?.trim() && createElement(Icon, { size: ICON_SIZE.md, fill: 'currentColor', style: { color: /^[\da-f]{6}$/i.test(board.data.secondaryColor || '') ? board.data.secondaryColor : undefined } }))}
       </span><span className="mila-toolbar-label">Icon</span>
     </button>
     <button type="button" className={buttonClass} onClick={onRename}>
@@ -282,7 +282,7 @@ export function BoardToolbar({ board, attachmentBasePath = '', suggestedColors, 
         <div className="grid grid-cols-5 gap-2" aria-label="Suggested colors">{palette?.map((color: string) => swatch(color))}</div>
         <label className="relative mt-4 flex h-8 cursor-pointer items-center justify-center gap-2 rounded-ui-sm border border-edge text-ui-xs hover:bg-black/10 focus-within:outline focus-within:outline-2"><Palette size={ICON_SIZE.md} />Custom color…<input type="color" aria-label="Custom board color" value={/^#[\da-f]{6}$/i.test(board.data.color || '') ? board.data.color : FALLBACK_PICKER_HEX} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={event => setColor(event.currentTarget.value)} /></label>
       </> : <>
-        <div className="grid grid-cols-4 gap-2">{boardIconOptions.map(option => { const ChoiceIcon = option.icon; return <button key={option.value} type="button" aria-label={`Set board icon ${option.label}`} aria-pressed={!coverUrl && board.data.icon === option.value} className="flex h-8 w-8 items-center justify-center rounded hover:bg-black/10 focus-visible:outline focus-visible:outline-2" onClick={() => { onChange({ icon: option.value, coverAttachmentId: null, coverImage: null }); setPicker(null); }}><ChoiceIcon size={ICON_SIZE.md} /></button>; })}</div>
+        <div className="grid grid-cols-4 gap-2">{boardIconOptions.map(option => <button key={option.value} type="button" aria-label={`Set board icon ${option.label}`} aria-pressed={!coverUrl && board.data.icon === option.value} className="flex h-8 w-8 items-center justify-center rounded hover:bg-black/10 focus-visible:outline focus-visible:outline-2" onClick={() => { onChange({ icon: option.value, coverAttachmentId: null, coverImage: null }); setPicker(null); }}>{createElement(option.icon, { size: ICON_SIZE.md })}</button>)}</div>
         {attachmentBasePath && <>
           <div className="my-3 h-px bg-edge" />
           <input ref={coverInputRef} type="file" accept="image/*" className="hidden" aria-label="Upload board cover image" onChange={handleCoverFileChange} />

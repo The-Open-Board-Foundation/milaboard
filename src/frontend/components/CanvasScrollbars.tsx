@@ -23,12 +23,11 @@ const getRange = (offset: number, origin: number, content: number, viewport: num
 
 export default function CanvasScrollbars({ transform, documentSize, documentOrigin = { x: 0, y: 0 }, viewportSize, interfaceScale, onPanBy }: CanvasScrollbarsProps) {
   const dragRef = useRef<{ axis: Axis; lastPointer: number; ratio: number } | null>(null);
-  if (!documentSize || viewportSize.width <= 0 || viewportSize.height <= 0) return null;
-
+  const valid = documentSize && viewportSize.width > 0 && viewportSize.height > 0;
   const zoom = transform.scale / interfaceScale;
   const metrics = (axis: Axis) => {
     const viewport = axis === 'x' ? viewportSize.width : viewportSize.height;
-    const content = (axis === 'x' ? documentSize.width : documentSize.height) * zoom;
+    const content = (axis === 'x' ? documentSize?.width ?? 0 : documentSize?.height ?? 0) * zoom;
     const offset = axis === 'x' ? -transform.x : -transform.y;
     const { low, span } = getRange(offset, (axis === 'x' ? documentOrigin.x : documentOrigin.y) * zoom, content, viewport);
     const thumb = Math.min(viewport, Math.max(MIN_THUMB_PX, viewport * viewport / span));
@@ -40,7 +39,7 @@ export default function CanvasScrollbars({ transform, documentSize, documentOrig
   const x = metrics('x');
   const y = metrics('y');
 
-  const onThumbPointerDown = (axis: Axis) => (event: React.PointerEvent<HTMLDivElement>) => {
+  const onThumbPointerDown = useCallback((axis: Axis, event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
     const m = axis === 'x' ? x : y;
@@ -50,7 +49,7 @@ export default function CanvasScrollbars({ transform, documentSize, documentOrig
       lastPointer: axis === 'x' ? event.clientX : event.clientY,
       ratio: (m.span - m.viewport) / Math.max(1, m.viewport - m.thumb)
     };
-  };
+  }, [x, y]);
 
   const onThumbPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
@@ -66,6 +65,8 @@ export default function CanvasScrollbars({ transform, documentSize, documentOrig
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }, []);
 
+  if (!valid) return null;
+
   const stopBoardEvents = (event: React.SyntheticEvent) => event.stopPropagation();
 
   return (
@@ -75,7 +76,7 @@ export default function CanvasScrollbars({ transform, documentSize, documentOrig
           <div
             className="mila-canvas-scrollbar-thumb"
             style={{ width: x.thumb, transform: `translateX(${x.position}px)` }}
-            onPointerDown={onThumbPointerDown('x')}
+            onPointerDown={event => onThumbPointerDown('x', event)}
             onPointerMove={onThumbPointerMove}
             onPointerUp={onThumbPointerUp}
             onPointerCancel={onThumbPointerUp}
@@ -87,7 +88,7 @@ export default function CanvasScrollbars({ transform, documentSize, documentOrig
           <div
             className="mila-canvas-scrollbar-thumb"
             style={{ height: y.thumb, transform: `translateY(${y.position}px)` }}
-            onPointerDown={onThumbPointerDown('y')}
+            onPointerDown={event => onThumbPointerDown('y', event)}
             onPointerMove={onThumbPointerMove}
             onPointerUp={onThumbPointerUp}
             onPointerCancel={onThumbPointerUp}

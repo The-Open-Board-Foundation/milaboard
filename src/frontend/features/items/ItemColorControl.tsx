@@ -166,8 +166,8 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
                             style={{ backgroundColor: active ? 'var(--mila-ctx-hover)' : 'transparent' }}
                             onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={() => setMode(tab)}>
                             {tab === 'background'
-                              ? <span aria-hidden="true" className="block h-3.5 w-5 rounded-[2px] bg-current" />
-                              : <span aria-hidden="true" className="relative block h-3.5 w-5 overflow-hidden rounded-[2px] border border-current">
+                              ? <span aria-hidden="true" className="block h-3.5 w-5 rounded-ui-xs bg-current" />
+                              : <span aria-hidden="true" className="relative block h-3.5 w-5 overflow-hidden rounded-ui-xs border border-current">
                                 <span className="absolute left-0 right-0 top-0 h-1 bg-current" />
                               </span>}
                             <span>{tab === 'background' ? 'Background' : 'Top strip'}</span>

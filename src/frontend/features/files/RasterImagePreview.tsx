@@ -87,11 +87,7 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
 
   useEffect(() => {
     if (!url || !RASTER_MIME_TYPES.has(safeMimeType)) return undefined;
-    const cached = imageCache.get(requestIdentity);
-    if (cached) {
-      setImageState({ identity: requestIdentity, status: 'loading', src: cached, error: '' });
-      return undefined;
-    }
+    if (imageCache.has(requestIdentity)) return undefined;
     const controller = new AbortController();
     const request = async () => {
       for (let attempt = 0; ; attempt += 1) {
@@ -160,7 +156,9 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
     className={variant === 'card' ? 'block h-auto w-full' : 'block max-h-full max-w-full object-contain'}
     style={variant === 'card' ? undefined : { maxHeight: '100%' }}
     onLoad={event => {
-      setImageState((state: ImageState | null) => state?.identity === requestIdentity ? { ...state, status: 'loaded' } : state);
+      setImageState((state: ImageState | null) => state?.identity === requestIdentity
+        ? { ...state, status: 'loaded' }
+        : { identity: requestIdentity, status: 'loaded', src: currentState.src, error: '' });
       onImageLoad?.(event.currentTarget);
     }}
     onError={() => {

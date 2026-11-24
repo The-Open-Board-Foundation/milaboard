@@ -194,19 +194,17 @@ function ColorPresentationControls({ selectionKey, initialColorHex, selectedColo
 // old controls out to the left. Deselecting slides them out to the right.
 function SidebarPanelSlider({ itemKey, itemPanel, toolsPanel }: any) {
   const activeKey = itemPanel == null ? null : itemKey;
-  const latest = useRef<any>({ key: activeKey, node: itemPanel });
-  const [prevKey, setPrevKey] = useState<any>(activeKey);
+  const [tracked, setTracked] = useState<any>({ key: activeKey, node: itemPanel });
   const [leaving, setLeaving] = useState<any>(null);
   const [enteredKey, setEnteredKey] = useState<any>(activeKey);
 
-  if (prevKey !== activeKey) {
-    setPrevKey(activeKey);
-    if (prevKey != null) setLeaving({ key: prevKey, node: latest.current.node, direction: activeKey != null ? 'left' : 'right', started: false });
+  if (tracked.key !== activeKey) {
+    if (tracked.key != null) setLeaving({ key: tracked.key, node: tracked.node, direction: activeKey != null ? 'left' : 'right', started: false });
+    setTracked({ key: activeKey, node: itemPanel });
   }
-  if (activeKey != null) latest.current = { key: activeKey, node: itemPanel };
 
   useEffect(() => {
-    if (activeKey == null) { setEnteredKey(null); return undefined; }
+    if (activeKey == null) return undefined;
     const frame = window.requestAnimationFrame(() => window.requestAnimationFrame(() => setEnteredKey(activeKey)));
     return () => window.cancelAnimationFrame(frame);
   }, [activeKey]);

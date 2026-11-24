@@ -40,12 +40,12 @@ function walk(dir: string) {
     if (statSync(path).isDirectory()) { walk(path); continue; }
     if (!/\.(tsx?|css)$/.test(name)) continue;
     const rel = path.slice(ROOT.length + 1);
-    if (rel.startsWith('exports/') || rel.includes('/exports/') || CONTENT_COLOR_FILES.has(rel)) continue;
+    if (rel.startsWith('exports/') || rel.includes('/exports/')) continue;
     readFileSync(path, 'utf8').split('\n').forEach((line, index) => {
       if (rel === 'styles.css' && /^\s*--mila-[\w-]+:\s*#[0-9a-fA-F]{3,8};/.test(line)) return;
       if (rel === 'styles.css' && /^\s*--mila-ctx-shadow:/.test(line)) return;
       for (const [pattern, hint] of LAYOUT) if (pattern.test(line)) bad.push(`${path}:${index + 1}: ${hint}`);
-      if (COLOR.test(line)) bad.push(`${path}:${index + 1}: ${line.trim().slice(0, 120)}`);
+      if (!CONTENT_COLOR_FILES.has(rel) && COLOR.test(line)) bad.push(`${path}:${index + 1}: ${line.trim().slice(0, 120)}`);
     });
   }
 }

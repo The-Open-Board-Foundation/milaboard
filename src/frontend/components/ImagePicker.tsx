@@ -109,9 +109,8 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
 
   useEffect(() => {
     if (!usesStock) return;
-    setPhotos([]);
-    setHasMore(false);
-    void load(1);
+    const timer = setTimeout(() => { void load(1); }, 0);
+    return () => clearTimeout(timer);
   }, [load, usesStock]);
 
   useEffect(() => {
@@ -167,7 +166,7 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
               type="button"
               role="tab"
               aria-selected={!searching && tab === item.id}
-              onClick={() => { setQuery(''); setActiveQuery(''); setTab(item.id); }}
+              onClick={() => { setQuery(''); setActiveQuery(''); setPhotos([]); setHasMore(false); setTab(item.id); }}
               className={`rounded-ui-sm px-3 py-2 text-left text-ui-sm whitespace-nowrap hover:bg-menu-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${!searching && tab === item.id ? 'bg-menu-hover' : ''}`}
             >
               {item.label}
@@ -186,7 +185,7 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
               <input
                 type="text"
                 value={query}
-                onChange={event => setQuery(event.target.value)}
+                onChange={event => { setPhotos([]); setHasMore(false); setQuery(event.target.value); }}
                 placeholder="Search images..."
                 aria-label="Search images"
                 maxLength={100}

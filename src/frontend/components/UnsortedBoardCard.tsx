@@ -134,7 +134,7 @@ export default function UnsortedBoardCard({ item, ctx }: CardProps) {
         <span className="mila-board-node-column-title whitespace-pre-wrap text-ui-lg font-semibold text-left" style={{ color: 'var(--mila-column-title)', wordBreak: 'break-word' }}>{label}</span>
         {boardId && Boolean((itemCount as { isTemplate?: boolean })?.isTemplate) ? (
           <span
-            className="mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider leading-none"
+            className="mt-1 inline-block rounded px-1.5 py-0.5 text-ui-2xs font-semibold uppercase tracking-wider leading-none"
             style={{
               backgroundColor: 'color-mix(in srgb, var(--mila-board-node-count) 18%, transparent)',
               color: 'var(--mila-board-node-count)'
