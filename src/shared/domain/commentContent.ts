@@ -12,17 +12,17 @@ export const MAX_COMMENT_REACTION_ENTRIES = 200;
 
 const COMMENT_REACTION_EMOJI_PATTERN = /^(?:(?:\p{Regional_Indicator}{2})|(?:[0-9#*]\uFE0F?\u20E3)|(?:\p{Extended_Pictographic}\uFE0F?(?:[\u{E0020}-\u{E007E}])+\u{E007F})|(?:\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*))$/u;
 const MAX_COMMENT_REACTION_EMOJI_LENGTH = 32;
-export const isValidCommentReactionEmoji = (emoji: any) => typeof emoji === 'string'
+export const isValidCommentReactionEmoji = (emoji: unknown) => typeof emoji === 'string'
   && emoji.length <= MAX_COMMENT_REACTION_EMOJI_LENGTH
   && COMMENT_REACTION_EMOJI_PATTERN.test(emoji);
 
 const MESSAGE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const own = (value: any, key: any) => Object.hasOwn(value, key);
-const utf8Length = (value: any) => new TextEncoder().encode(value).byteLength;
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+const own = (value: object, key: PropertyKey) => Object.hasOwn(value, key);
+const utf8Length = (value: string) => new TextEncoder().encode(value).byteLength;
 
-const hasControlCharacters = (value: any) => {
+const hasControlCharacters = (value: string) => {
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
     if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
@@ -30,14 +30,14 @@ const hasControlCharacters = (value: any) => {
   return false;
 };
 
-const isValidTimestamp = (value: any) => {
+const isValidTimestamp = (value: unknown): value is string => {
   if (typeof value !== 'string' || !ISO_TIMESTAMP_PATTERN.test(value)) return false;
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString() === value;
 };
 
 /** Validate the server-authored identity of a comment thread creator. */
-export const isValidCommentCreatorId = (value: any) => (
+export const isValidCommentCreatorId = (value: unknown) => (
   typeof value === 'string'
   && value.length > 0
   && value.length <= MAX_COMMENT_CREATOR_ID_LENGTH
@@ -45,10 +45,10 @@ export const isValidCommentCreatorId = (value: any) => (
 );
 
 /** Create a new, empty comment thread. */
-export const createCommentContent = () => ({ messages: [] as any });
+export const createCommentContent = () => ({ messages: [] as Record<string, unknown>[] });
 
 /** Clone messages without copying reactions from the source thread. */
-export const stripCommentMessageReactions = (messages: any) => (Array.isArray(messages) ? messages : [])
+export const stripCommentMessageReactions = (messages: unknown) => (Array.isArray(messages) ? messages : [])
   .map(message => {
     if (!isObject(message) || !own(message, 'reactions')) return message;
     const copy = { ...message };
@@ -57,7 +57,7 @@ export const stripCommentMessageReactions = (messages: any) => (Array.isArray(me
   });
 
 /** Validate message rich text before a server-authorized create or edit. */
-export const validateCommentMessageContent = (content: any) => {
+export const validateCommentMessageContent = (content: unknown) => {
   if (validateNoteContent(content)) return 'A comment message has invalid rich text.';
   const readableText = getNoteText({ content });
   if (!readableText.trim() || utf8Length(readableText) > MAX_COMMENT_MESSAGE_TEXT_BYTES) {
@@ -67,28 +67,28 @@ export const validateCommentMessageContent = (content: any) => {
 };
 
 /** Preserve a valid canonical message document; do not convert legacy text. */
-export const normalizeCommentMessageContent = (content: any) => (
+export const normalizeCommentMessageContent = (content: unknown) => (
   validateCommentMessageContent(content) ? null : content
 );
 
 /** Return message text from a canonical safe rich-text document. */
-export const getCommentMessageText = (message: any) => {
+export const getCommentMessageText = (message: unknown) => {
   if (!isObject(message) || validateCommentMessageContent(message.content)) return '';
   return getNoteText({ content: message.content });
 };
 
 /** Return all message text without author names or identifiers. */
-export const getCommentText = (data: any) => {
+export const getCommentText = (data: unknown) => {
   if (!isObject(data) || !Array.isArray(data.messages)) return '';
   return data.messages.map(getCommentMessageText).filter(Boolean).join('\n');
 };
 
 /** Validate the canonical message array. Return an error string or null. */
-export const validateCommentMessages = (messages: any) => {
+export const validateCommentMessages = (messages: unknown) => {
   if (!Array.isArray(messages) || messages.length > MAX_COMMENT_MESSAGES) {
     return `A comment thread must contain at most ${MAX_COMMENT_MESSAGES} messages.`;
   }
-  const ids = new Set<any>();
+  const ids = new Set<unknown>();
   for (const message of messages) {
     if (!isObject(message)) return 'A comment message is invalid.';
     const keys = Object.keys(message);
@@ -115,15 +115,15 @@ export const validateCommentMessages = (messages: any) => {
       if (!Array.isArray(reactions) || reactions.length === 0 || reactions.length > MAX_COMMENT_REACTION_EMOJIS) {
         return 'A comment message has invalid reactions.';
       }
-      const emojiValues = new Set<any>();
+      const emojiValues = new Set<unknown>();
       let userCount = 0;
       for (const reaction of reactions) {
         if (!isObject(reaction) || Object.keys(reaction).some(key => !['emoji', 'userIds'].includes(key))
             || !isValidCommentReactionEmoji(reaction.emoji)
             || emojiValues.has(reaction.emoji) || !Array.isArray(reaction.userIds)
-            || reaction.userIds.length === 0 || reaction.userIds.some((userId: any) => typeof userId !== 'string'
+            || reaction.userIds.length === 0 || reaction.userIds.some((userId: unknown) => typeof userId !== 'string'
               || userId.trim().length === 0 || userId.length > MAX_COMMENT_AUTHOR_ID_LENGTH || hasControlCharacters(userId))
-            || new Set<any>(reaction.userIds).size !== reaction.userIds.length) {
+            || new Set(reaction.userIds).size !== reaction.userIds.length) {
           return 'A comment message has invalid reactions.';
         }
         emojiValues.add(reaction.emoji);
@@ -135,7 +135,7 @@ export const validateCommentMessages = (messages: any) => {
       || (own(message, 'editedAt') && !isValidTimestamp(message.editedAt))) {
       return 'A comment message has an invalid timestamp.';
     }
-    if (own(message, 'editedAt') && Date.parse(message.editedAt) < Date.parse(message.createdAt)) {
+    if (isValidTimestamp(message.editedAt) && isValidTimestamp(message.createdAt) && Date.parse(message.editedAt) < Date.parse(message.createdAt)) {
       return 'A comment message edit time cannot be earlier than its creation time.';
     }
   }
@@ -143,7 +143,7 @@ export const validateCommentMessages = (messages: any) => {
 };
 
 /** Validate and preserve canonical comment data without converting legacy text. */
-export const normalizeCommentData = (data: any) => {
+export const normalizeCommentData = (data: unknown) => {
   if (!isObject(data) || validateCommentMessages(data.messages)) return null;
   if (data.color !== undefined && data.color !== null && !isItemAccentColor(data.color)) return null;
   if (data.collapsed !== undefined && typeof data.collapsed !== 'boolean') return null;

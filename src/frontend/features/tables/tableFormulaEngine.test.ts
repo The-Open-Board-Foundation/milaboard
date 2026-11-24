@@ -18,7 +18,7 @@ test('evaluates arithmetic and detects a cycle', () => {
 
 test('formats unknown currency codes and parses ISO dates', () => {
   expect(formatTableCellValue({ type: 'currency', format: { currency: 'ZZZ' } }, 12)).toContain('12.00');
-  expect(parseTableDateInput('2026-11-24', '')?.value).toBe('2026-11-24');
+  expect(parseTableDateInput('2026-11-24')?.value).toBe('2026-11-24');
 });
 
 test('blocks functions that can access indirect or external data', () => {

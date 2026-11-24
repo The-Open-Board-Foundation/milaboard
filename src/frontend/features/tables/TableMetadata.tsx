@@ -120,7 +120,7 @@ export default function TableMetadata({
     const value = latestDraftRef.current ?? current.draft;
     const baseline = originalValueRef.current;
     const storedAtFinish = field === 'title' ? current.data.title || '' : current.data.caption || null;
-    const text = field === 'title' ? value : getNoteText({ content: value });
+    const text = field === 'title' ? (typeof value === 'string' ? value : '') : getNoteText({ content: value });
     const valid = field === 'title'
       ? typeof value === 'string' && new TextEncoder().encode(value).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES
       : !validateNoteContent(value) && new TextEncoder().encode(text).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES;

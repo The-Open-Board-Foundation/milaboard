@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
-import EmojiPicker from '../notes/EmojiPicker';
+import EmojiPicker from '../notes/LazyEmojiPicker';
 import DocumentBoardLinkPicker from './DocumentBoardLinkPicker';
 import { getSharedBoardPath } from '../../lib/routes';
 import { isValidNoteBoardLinkAttrs } from '../../../shared/domain/noteContent';

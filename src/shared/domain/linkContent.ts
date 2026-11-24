@@ -1,11 +1,11 @@
 import { getNoteContent, getNoteText, isPlainTextNoteWithinLimits, validateNoteContent } from './noteContent';
 
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export const hasLinkCaption = (data: any) => isObject(data) && Object.hasOwn(data, 'caption');
+export const hasLinkCaption = (data: unknown) => isObject(data) && Object.hasOwn(data, 'caption');
 
 /** Return the saved caption doc, or a bounded doc made from legacy description text. */
-export const getLinkCaptionContent = (data: any) => {
+export const getLinkCaptionContent = (data: unknown) => {
   if (!isObject(data)) return null;
   if (hasLinkCaption(data)) {
     if (typeof data.caption === 'string') {
@@ -17,11 +17,11 @@ export const getLinkCaptionContent = (data: any) => {
   return getNoteContent({ text: data.description });
 };
 
-export const getLinkCaptionText = (data: any) => {
+export const getLinkCaptionText = (data: unknown) => {
   const content = getLinkCaptionContent(data);
   return content ? getNoteText({ content }) : '';
 };
 
-export const getVisibleLinkCaptionContent = (data: any) => (
-  data?.showCaption === false ? null : getLinkCaptionContent(data)
+export const getVisibleLinkCaptionContent = (data: unknown) => (
+  isObject(data) && data.showCaption === false ? null : getLinkCaptionContent(data)
 );

@@ -13,6 +13,7 @@ export interface TableColumn {
 
 /** Formatting fields stored on number, currency, percentage, or date cells. */
 export interface TableCellFormat {
+  [key: string]: unknown;
   decimals?: number | null;
   useGrouping?: boolean;
   currency?: string;
@@ -24,6 +25,7 @@ export interface TableCellFormat {
 
 /** Fields stored on a table cell. */
 export interface TableCell {
+  [key: string]: unknown;
   content?: NoteNode;
   type?: string;
   format?: TableCellFormat;

@@ -1,3 +1,4 @@
+import type { TableData, TableCell, ValidTableData } from './tableStructure';
 import { createNoteContent, getNoteText } from './noteContent';
 import { MAX_ITEM_DATA_BYTES } from './limits';
 import {
@@ -17,12 +18,17 @@ import { replaceTableCellText, withTableCellContent } from './tableTextStyle';
 export const TABLE_CLIPBOARD_TYPE = 'milaboard/table-cells';
 export const TABLE_CLIPBOARD_VERSION = 1;
 
-const utf8Length = (value: any) => new TextEncoder().encode(value).byteLength;
-const isRecord = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const utf8Length = (value: string) => new TextEncoder().encode(value).byteLength;
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
   && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
-const cellText = (cell: any) => cell?.content ? getNoteText({ content: cell.content }) : '';
+const cellText = (cell: TableCell) => cell?.content ? getNoteText({ content: cell.content }) : '';
 
-const validateSelection = (table: any, selection: any) => {
+const requireValidTable: (table: TableData) => asserts table is ValidTableData = (table) => {
+  const error = validateTableContent(table);
+  if (error) throw new TypeError(error);
+};
+
+const validateSelection = (table: ValidTableData, selection: { startRow: number; startColumn: number; endRow?: number; endColumn?: number }) => {
   const tableError = validateTableContent(table);
   if (tableError) throw new TypeError(tableError);
   const { startRow, startColumn, endRow = startRow, endColumn = startColumn } = selection || {};
@@ -37,9 +43,9 @@ const validateSelection = (table: any, selection: any) => {
   return { startRow, startColumn, rowCount, columnCount };
 };
 
-const serializeTsvCell = (value: any) => /[\t\r\n"]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+const serializeTsvCell = (value: string) => /[\t\r\n"]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 
-const validateMatrix = (matrix: any, rowCount: any, columnCount: any) => {
+const validateMatrix = (matrix: unknown, rowCount: number, columnCount: number) => {
   if (!Array.isArray(matrix) || matrix.length !== rowCount || rowCount < 1
       || rowCount > MAX_TABLE_ROWS || columnCount < 1 || columnCount > MAX_TABLE_COLUMNS
       || rowCount * columnCount > MAX_TABLE_CELLS) {
@@ -61,13 +67,13 @@ const validateMatrix = (matrix: any, rowCount: any, columnCount: any) => {
   if (error) throw new TypeError(error);
 };
 
-export const validateInternalTableClipboard = (payload: any) => {
+export const validateInternalTableClipboard = (payload: unknown) => {
   if (!isRecord(payload) || Object.keys(payload).some(key => !['type', 'version', 'sourceRow', 'sourceColumn', 'rowCount', 'columnCount', 'cells'].includes(key))
       || payload.type !== TABLE_CLIPBOARD_TYPE || payload.version !== TABLE_CLIPBOARD_VERSION
-      || !Number.isSafeInteger(payload.sourceRow) || payload.sourceRow < 0 || payload.sourceRow >= MAX_TABLE_ROWS
-      || !Number.isSafeInteger(payload.sourceColumn) || payload.sourceColumn < 0 || payload.sourceColumn >= MAX_TABLE_COLUMNS
-      || !Number.isSafeInteger(payload.rowCount) || payload.rowCount < 1 || payload.rowCount > MAX_TABLE_ROWS
-      || !Number.isSafeInteger(payload.columnCount) || payload.columnCount < 1 || payload.columnCount > MAX_TABLE_COLUMNS
+      || typeof payload.sourceRow !== 'number' || !Number.isSafeInteger(payload.sourceRow) || payload.sourceRow < 0 || payload.sourceRow >= MAX_TABLE_ROWS
+      || typeof payload.sourceColumn !== 'number' || !Number.isSafeInteger(payload.sourceColumn) || payload.sourceColumn < 0 || payload.sourceColumn >= MAX_TABLE_COLUMNS
+      || typeof payload.rowCount !== 'number' || !Number.isSafeInteger(payload.rowCount) || payload.rowCount < 1 || payload.rowCount > MAX_TABLE_ROWS
+      || typeof payload.columnCount !== 'number' || !Number.isSafeInteger(payload.columnCount) || payload.columnCount < 1 || payload.columnCount > MAX_TABLE_COLUMNS
       || payload.sourceRow + payload.rowCount > MAX_TABLE_ROWS
       || payload.sourceColumn + payload.columnCount > MAX_TABLE_COLUMNS
       || payload.rowCount * payload.columnCount > MAX_TABLE_CELLS) {
@@ -80,16 +86,16 @@ export const validateInternalTableClipboard = (payload: any) => {
   if (typeof serialized !== 'string' || utf8Length(serialized) > MAX_ITEM_DATA_BYTES) {
     throw new RangeError('Internal table clipboard data is too large.');
   }
-  return payload;
+  return payload as typeof payload & { sourceRow: number; sourceColumn: number; rowCount: number; columnCount: number; cells: TableCell[][] };
 };
 
 /** Parse bounded plain TSV. Quoted cells support escaped quotes and line breaks. */
-export const parseTableTsv = (text: any) => {
+export const parseTableTsv = (text: unknown) => {
   if (typeof text !== 'string' || utf8Length(text) > MAX_ITEM_DATA_BYTES) {
     throw new RangeError('Clipboard text is invalid or too large.');
   }
-  const matrix: any[] = [];
-  let row: any[] = [];
+  const matrix: TableCell[][] = [];
+  let row: TableCell[] = [];
   let field = '';
   let inQuotes = false;
   let afterQuote = false;
@@ -152,14 +158,14 @@ export const parseTableTsv = (text: any) => {
   return matrix;
 };
 
-const replaceFormulaContent = (cell: any, rowDelta: any, columnDelta: any) => {
+const replaceFormulaContent = (cell: TableCell, rowDelta: number, columnDelta: number) => {
   if (cell?.type === 'text') return cell;
   const text = cellText(cell);
   if (!text.startsWith('=')) return cell;
   if (text.length - 1 > MAX_TABLE_FORMULA_LENGTH) throw new RangeError('A copied formula exceeds the supported length.');
   const shifted = shiftFormulaReferences(text, { rowDelta, colDelta: columnDelta });
   if (shifted === text) return cell;
-  const doc = cell.content;
+  const doc = cell.content as { content?: { type?: string; content?: { type?: string; text?: string }[] }[] };
   if (doc.content?.length === 1 && doc.content[0]?.type === 'paragraph'
       && doc.content[0].content?.length === 1 && doc.content[0].content[0]?.type === 'text') {
     const content = { ...doc, content: [{ ...doc.content[0], content: [{ ...doc.content[0].content[0], text: shifted }] }] };
@@ -169,13 +175,14 @@ const replaceFormulaContent = (cell: any, rowDelta: any, columnDelta: any) => {
 };
 
 /** Copy a rectangular cell selection as plain TSV plus a validated internal rich-cell payload. */
-export const copyTableSelection = (table: any, selection: any) => {
+export const copyTableSelection = (table: TableData, selection: { startRow: number; startColumn: number; endRow?: number; endColumn?: number }) => {
+  requireValidTable(table);
   const { startRow, startColumn, rowCount, columnCount } = validateSelection(table, selection);
-  const cells: any[] = [];
-  const textRows: any[] = [];
+  const cells: TableCell[][] = [];
+  const textRows: string[] = [];
   for (let rowOffset = 0; rowOffset < rowCount; rowOffset += 1) {
-    const cellRow: any[] = [];
-    const textRow: any[] = [];
+    const cellRow: TableCell[] = [];
+    const textRow: string[] = [];
     for (let columnOffset = 0; columnOffset < columnCount; columnOffset += 1) {
       const cell = table.cells?.[table.rows[startRow + rowOffset].id]?.[table.columns[startColumn + columnOffset].id] || {};
       const copy = structuredClone(cell);
@@ -201,9 +208,8 @@ export const copyTableSelection = (table: any, selection: any) => {
 };
 
 /** Paste and tile clipboard cells within a selected rectangle, growing the grid when needed. */
-export const pasteTableClipboard = (table: any, clipboard: any, destination: any) => {
-  const tableError = validateTableContent(table);
-  if (tableError) throw new TypeError(tableError);
+export const pasteTableClipboard = (table: TableData, clipboard: unknown, destination: { row: number; column: number; endRow?: number; endColumn?: number }) => {
+  requireValidTable(table);
   const { row, column, endRow = row, endColumn = column } = destination || {};
   if (!Number.isSafeInteger(row) || !Number.isSafeInteger(column) || row < 0 || column < 0
       || row >= table.rows.length || column >= table.columns.length
@@ -234,7 +240,7 @@ export const pasteTableClipboard = (table: any, clipboard: any, destination: any
   if (outputRows * outputColumns > MAX_TABLE_CELLS) throw new RangeError('Pasted table cells exceed the supported limit.');
   const expanded = expandTableToSize(table, Math.max(table.rows.length, row + outputRows),
     Math.max(table.columns.length, column + outputColumns));
-  const patches: any[] = [];
+  const patches: { rowId: string; columnId: string; replace: boolean; patch: TableCell }[] = [];
   for (let rowOffset = 0; rowOffset < outputRows; rowOffset += 1) {
     for (let columnOffset = 0; columnOffset < outputColumns; columnOffset += 1) {
       const sourceRow = rowOffset % rowCount;
@@ -264,9 +270,10 @@ export const pasteTableClipboard = (table: any, clipboard: any, destination: any
 };
 
 /** Clear selected content but keep cell types and formatting. Checkboxes become FALSE. */
-export const clearTableSelection = (table: any, selection: any) => {
+export const clearTableSelection = (table: TableData, selection: { startRow: number; startColumn: number; endRow?: number; endColumn?: number }) => {
+  requireValidTable(table);
   const { startRow, startColumn, rowCount, columnCount } = validateSelection(table, selection);
-  const patches: any[] = [];
+  const patches: { rowId: string; columnId: string; replace: boolean; patch: TableCell }[] = [];
   for (let rowOffset = 0; rowOffset < rowCount; rowOffset += 1) {
     for (let columnOffset = 0; columnOffset < columnCount; columnOffset += 1) {
       const rowId = table.rows[startRow + rowOffset].id;

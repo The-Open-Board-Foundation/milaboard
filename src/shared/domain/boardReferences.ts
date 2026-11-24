@@ -1,7 +1,8 @@
+type ReferenceItem = { id?: string; type?: string; data?: {attachmentId?: unknown; coverAttachmentId?: unknown; targetBoardId?: unknown; cards?: ReferenceItem[]} };
 // Board cards and shortcuts share one target list across payloads and realtime.
-export const collectBoardReferenceIds = (items: any) => {
-  const ids = new Set<any>();
-  const add = (item: any) => {
+export const collectBoardReferenceIds = (items: ReferenceItem[]) => {
+  const ids = new Set<string>();
+  const add = (item: ReferenceItem) => {
     const id = item?.type === 'board' ? item.id : item?.type === 'shortcut' ? item.data?.targetBoardId : null;
     if (typeof id === 'string' && id) ids.add(id);
   };

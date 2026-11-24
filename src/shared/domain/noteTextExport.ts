@@ -2,25 +2,35 @@ import { getNoteContent, isSafeNoteLink } from './noteContent';
 import { getCalloutIcon } from './noteCallout';
 import { noteMarkdownToPlainText } from './noteMarkdownPlainText';
 
-const CALLOUT_ALERT_TYPES = new Map<any, any>([
+interface NoteMark { type: string; attrs: { href: string } }
+interface NoteNode {
+  type: string;
+  text: string;
+  attrs: { label: string; href: string; checked: boolean; level: number; language: string; icon: string };
+  marks?: NoteMark[];
+  content: NoteNode[];
+}
+interface RenderMark { key: string; open: string; close: string }
+
+const CALLOUT_ALERT_TYPES = new Map<string, string>([
   ['ℹ', 'NOTE'], ['💡', 'TIP'], ['❗', 'IMPORTANT'],
   ['⚠️', 'WARNING'], ['❌', 'CAUTION']
 ]);
 
-const inlineText = (nodes: any) => (nodes || []).map((node: any) => (
+const inlineText = (nodes: NoteNode[]) => (nodes || []).map((node: NoteNode) => (
   node.type === 'text' ? node.text
     : node.type === 'mention' ? `@${node.attrs?.label || ''}`
       : node.type === 'boardLink' ? node.attrs.label
       : node.type === 'hardBreak' ? '\n' : ''
 )).join('');
 
-export const escapeMarkdownText = (input: any) => String(input)
+export const escapeMarkdownText = (input: unknown) => String(input)
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;')
   .replace(/([\\`*_{}\x5B\x5D()#+\-.!|~])/g, '\\$1');
 
-const longestBacktickRun = (value: any) => {
+const longestBacktickRun = (value: string) => {
   let longest = 0;
   let current = 0;
   for (const char of value) {
@@ -32,7 +42,7 @@ const longestBacktickRun = (value: any) => {
   return longest;
 };
 
-const escapeCodeSpan = (value: any) => {
+const escapeCodeSpan = (value: string) => {
   if (!value) return '';
   const backticks = longestBacktickRun(value);
   const delimiter = '`'.repeat(backticks + 1);
@@ -40,8 +50,8 @@ const escapeCodeSpan = (value: any) => {
   return `${delimiter}${needsPadding ? ' ' : ''}${value}${needsPadding ? ' ' : ''}${delimiter}`;
 };
 
-const escapeNoteText = (value: any, startOfLine = false) => {
-  let escaped = value.replace(/[`*\\~[\]_]/g, (char: any, index: any) => (
+const escapeNoteText = (value: string, startOfLine = false) => {
+  let escaped = value.replace(/[`*\\~[\]_]/g, (char: string, index: number) => (
     char === '_' && /\w/.test(value[index - 1] || '') && /\w/.test(value[index + 1] || '')
       ? char : `\\${char}`
   ));
@@ -52,47 +62,48 @@ const escapeNoteText = (value: any, startOfLine = false) => {
   return escaped;
 };
 
-const encodeDestination = (href: any) => href.replace(/[()\\<>\s]/g, (char: any) => (
+const encodeDestination = (href: string) => href.replace(/[()\\<>\s]/g, (char: string) => (
   [...new TextEncoder().encode(char)].map(byte => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`).join('')
 ));
 
-const formatMarkdownLink = (escapedLabel: any, href: any) => (
+const formatMarkdownLink = (escapedLabel: string, href: unknown) => (
   isSafeNoteLink(href) ? `[${escapedLabel}](${encodeDestination(href)})` : escapedLabel
 );
 
-export const markdownLink = (label: any, href: any) => formatMarkdownLink(escapeMarkdownText(String(label)), href);
+export const markdownLink = (label: unknown, href: unknown) => formatMarkdownLink(escapeMarkdownText(String(label)), href);
 
 const INLINE_MARKS = [
   ['bold', '**', '**'], ['italic', '_', '_'],
   ['strike', '~~', '~~'], ['underline', '<u>', '</u>']
 ];
-const inlineMarks = (node: any) => {
+const inlineMarks = (node: NoteNode) => {
   const marks = node.marks || [];
-  const link = marks.find((mark: any) => mark.type === 'link' && isSafeNoteLink(mark.attrs?.href));
+  const link = marks.find((mark: NoteMark) => mark.type === 'link' && isSafeNoteLink(mark.attrs?.href));
   const result = link ? [{ key: `link:${link.attrs.href}`, open: '[', close: `](${encodeDestination(link.attrs.href)})` }] : [];
   for (const [type, open, close] of INLINE_MARKS) {
-    if (marks.some((mark: any) => mark.type === type)) result.push({ key: type, open, close });
+    if (marks.some((mark: NoteMark) => mark.type === type)) result.push({ key: type, open, close });
   }
   return result;
 };
-const commonMarks = (left: any, right: any) => {
+const commonMarks = (left: RenderMark[], right: RenderMark[]) => {
   let length = 0;
   while (length < left.length && length < right.length && left[length].key === right[length].key) length += 1;
   return left.slice(0, length);
 };
 
-const renderInline = (nodes: any) => {
-  let active: any[] = [];
+const renderInline = (nodes: NoteNode[]) => {
+  let active: RenderMark[] = [];
   let output = '';
-  const lastTextIndex = nodes.findLastIndex((node: any) => node.type !== 'hardBreak');
-  const write = (text: any, marks: any) => {
+  let lastTextIndex = nodes.length - 1;
+  while (lastTextIndex >= 0 && nodes[lastTextIndex].type === 'hardBreak') lastTextIndex -= 1;
+  const write = (text: string, marks: RenderMark[]) => {
     const shared = commonMarks(active, marks).length;
     for (let index = active.length - 1; index >= shared; index -= 1) output += active[index].close;
     for (let index = shared; index < marks.length; index += 1) output += marks[index].open;
     active = marks;
     output += text;
   };
-  nodes.forEach((node: any, index: any) => {
+  nodes.forEach((node: NoteNode, index: number) => {
     const marks = inlineMarks(node);
     if (node.type === 'hardBreak') {
       if (index < lastTextIndex) write('\\\n', marks);
@@ -106,12 +117,12 @@ const renderInline = (nodes: any) => {
       return;
     }
     const raw = node.type === 'mention' ? `@${node.attrs?.label || ''}` : node.text;
-    if (node.marks?.some((mark: any) => mark.type === 'code')) {
+    if (node.marks?.some((mark: NoteMark) => mark.type === 'code')) {
       write(escapeCodeSpan(raw), marks);
       return;
     }
-    const leading = raw.match(/^\s*/)[0];
-    const trailing = raw.match(/\s*$/)[0];
+    const leading = raw.match(/^\s*/)?.[0] || '';
+    const trailing = raw.match(/\s*$/)?.[0] || '';
     const core = raw.slice(leading.length, raw.length - trailing.length);
     const previous = index ? inlineMarks(nodes[index - 1]) : [];
     const next = index + 1 < nodes.length ? inlineMarks(nodes[index + 1]) : [];
@@ -127,13 +138,13 @@ const renderInline = (nodes: any) => {
   return output;
 };
 
-const indentLines = (value: any, indent: any) => value.split('\n').map((line: any) => `${' '.repeat(indent)}${line}`).join('\n');
-const prefixQuote = (value: any, alertType: any = null) => {
-  const body = value.split('\n').map((line: any) => line ? `> ${line}` : '>').join('\n');
+const indentLines = (value: string, indent: number) => value.split('\n').map((line: string) => `${' '.repeat(indent)}${line}`).join('\n');
+const prefixQuote = (value: string, alertType: string | null = null) => {
+  const body = value.split('\n').map((line: string) => line ? `> ${line}` : '>').join('\n');
   return alertType ? `> [!${alertType}]\n${body}` : body;
 };
 
-const renderCodeBlock = (node: any) => {
+const renderCodeBlock = (node: NoteNode) => {
   const value = inlineText(node.content);
   const fence = '`'.repeat(Math.max(3, longestBacktickRun(value) + 1));
   const rawLanguage = node.attrs?.language;
@@ -141,9 +152,9 @@ const renderCodeBlock = (node: any) => {
   return `${fence}${language}\n${value}\n${fence}`;
 };
 
-const renderList = (node: any, indent = 0) => {
+const renderList = (node: NoteNode, indent = 0): string => {
   let ordinal = 1;
-  return node.content.map((item: any) => {
+  return node.content.map((item: NoteNode) => {
     const marker = node.type === 'bulletList' ? '- '
       : node.type === 'taskList' ? (item.attrs.checked ? '- [x] ' : '- [ ] ')
         : `${ordinal++}. `;
@@ -152,7 +163,7 @@ const renderList = (node: any, indent = 0) => {
     const continuationIndent = indent + 4;
     const firstLines = firstText.split('\n');
     const lines = [`${' '.repeat(indent)}${marker}${firstLines[0]}`,
-      ...firstLines.slice(1).map((line: any) => `${' '.repeat(continuationIndent)}${line}`)];
+      ...firstLines.slice(1).map((line: string) => `${' '.repeat(continuationIndent)}${line}`)];
     for (const block of item.content.slice(1)) {
       const rendered = renderBlock(block, continuationIndent);
       lines.push('', ...rendered.split('\n'));
@@ -161,7 +172,7 @@ const renderList = (node: any, indent = 0) => {
   }).join('\n\n');
 };
 
-const renderBlock = (node: any, indent = 0) => {
+const renderBlock = (node: NoteNode, indent = 0): string => {
   if (node.type === 'paragraph') return indentLines(node.content?.length ? renderInline(node.content) : '\u00a0', indent);
   if (node.type === 'heading') return indentLines(`${'#'.repeat(node.attrs.level + 1)} ${renderInline(node.content || [])}`, indent);
   if (node.type === 'horizontalRule') return indentLines('---', indent);
@@ -176,11 +187,11 @@ const renderBlock = (node: any, indent = 0) => {
   return '';
 };
 
-const renderBlocks = (nodes: any, indent = 0) => nodes.map((node: any) => renderBlock(node, indent)).filter(Boolean).join('\n\n');
+const renderBlocks = (nodes: NoteNode[], indent = 0): string => nodes.map((node: NoteNode) => renderBlock(node, indent)).filter(Boolean).join('\n\n');
 
-export const noteToMarkdown = (data: any) => {
+export const noteToMarkdown = (data: unknown) => {
   const doc = getNoteContent(data);
-  return doc ? renderBlocks(doc.content).trim() : '';
+  return doc ? renderBlocks(doc.content as NoteNode[]).trim() : '';
 };
 
-export const noteToPlainText = (data: any) => noteMarkdownToPlainText(noteToMarkdown(data));
+export const noteToPlainText = (data: unknown) => noteMarkdownToPlainText(noteToMarkdown(data));

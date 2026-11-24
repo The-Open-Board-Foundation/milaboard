@@ -9,24 +9,28 @@ import { LINE_WEIGHTS, MAX_LINE_LABEL_LENGTH } from './lineStyle';
 import { MAX_ITEM_DATA_BYTES } from './limits';
 import { isSafeNoteLink, NOTE_TEXT_COLORS, validateNoteContent } from './noteContent';
 
+interface NoteMark { type: string; attrs?: Record<string, string> }
+interface NoteNode { type: string; text?: string; attrs?: Record<string, unknown>; marks?: NoteMark[]; content?: NoteNode[] }
+type ArchiveItem = Record<string, unknown>;
+
 export interface ConvertedCommentPost {
   itemId: string;
   cardId?: string;
   messageId: string;
-  content: { type: 'doc'; content: any[] };
+  content: { type: 'doc'; content: NoteNode[] };
 }
 
 export interface ConvertedChildBoard {
   boardId: string;
   title: string;
-  items: any[];
+  items: ArchiveItem[];
   commentPosts: ConvertedCommentPost[];
   isTemplate?: boolean;
 }
 
 export interface ConvertedArchiveResult {
   title: string;
-  items: any[];
+  items: ArchiveItem[];
   commentPosts: ConvertedCommentPost[];
   childBoards: ConvertedChildBoard[];
   boardCount: number;
@@ -40,10 +44,10 @@ export interface ArchiveConvertOptions {
   attachmentIdByAssetId?: Record<string, string>;
 }
 
-const isObject = (value: unknown): value is Record<string, any> =>
+const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export const isMilaboardArchive = (value: unknown): value is Record<string, any> =>
+export const isMilaboardArchive = (value: unknown): value is Record<string, unknown> & { board: Record<string, unknown> } =>
   isObject(value)
   && value.format === 'milaboard-archive'
   && value.schemaVersion === 1
@@ -115,7 +119,7 @@ const sanitizeSingleLine = (value: unknown, maxLength: number): string => {
   return stripControlChars(value).replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLength);
 };
 
-const textToNoteDoc = (rawText: unknown): { type: 'doc'; content: any[] } => {
+const textToNoteDoc = (rawText: unknown): { type: 'doc'; content: NoteNode[] } => {
   const cleaned = typeof rawText === 'string' ? stripControlChars(rawText).replace(/\r\n?/g, '\n') : '';
   if (!cleaned) {
     return { type: 'doc', content: [{ type: 'paragraph' }] };
@@ -163,13 +167,13 @@ const mapCssColorToNoteTextColor = (cssColor: string | null | undefined): string
   return bestKey;
 };
 
-const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; content: any[] } => {
+const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; content: NoteNode[] } => {
   if (typeof rawHtml !== 'string' || !rawHtml.trim() || typeof DOMParser === 'undefined') {
     return textToNoteDoc(rawText);
   }
   try {
     const parsed = new DOMParser().parseFromString(rawHtml, 'text/html');
-    const collectInline = (node: Node, marks: any[]): any[] => {
+    const collectInline = (node: Node, marks: NoteMark[]): NoteNode[] => {
       if (node.nodeType === 3) {
         const text = stripControlChars(node.textContent || '');
         if (!text) return [];
@@ -182,7 +186,7 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
         return el.classList.contains('ProseMirror-trailingBreak') ? [] : [{ type: 'hardBreak' }];
       }
       const nextMarks = [...marks];
-      const pushMark = (mark: any) => {
+      const pushMark = (mark: NoteMark) => {
         if (!nextMarks.some(existing => existing.type === mark.type)) nextMarks.push(mark);
       };
       if (tag === 'STRONG' || tag === 'B') pushMark({ type: 'bold' });
@@ -197,20 +201,20 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
       const inlineColor = (el as HTMLElement).style?.color || el.getAttribute('data-color');
       const mappedTextColor = mapCssColorToNoteTextColor(inlineColor);
       if (mappedTextColor) pushMark({ type: 'textColor', attrs: { color: mappedTextColor } });
-      const out: any[] = [];
+      const out: NoteNode[] = [];
       for (const child of Array.from(el.childNodes)) {
         out.push(...collectInline(child, nextMarks));
       }
       return out;
     };
 
-    const makeParagraph = (inlineNodes: any[]) => (
+    const makeParagraph = (inlineNodes: NoteNode[]) => (
       inlineNodes.length > 0 ? { type: 'paragraph', content: inlineNodes } : { type: 'paragraph' }
     );
 
-    const convertBlocks = (parent: Element): any[] => {
-      const blocks: any[] = [];
-      let pendingInline: any[] = [];
+    const convertBlocks = (parent: Element): NoteNode[] => {
+      const blocks: NoteNode[] = [];
+      let pendingInline: NoteNode[] = [];
       const flushInline = () => {
         if (pendingInline.length > 0) {
           blocks.push(makeParagraph(pendingInline));
@@ -245,7 +249,7 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
           blocks.push(inline.length > 0 ? { type: 'heading', attrs: { level }, content: inline } : { type: 'heading', attrs: { level } });
         } else if (tag === 'UL' || tag === 'OL') {
           flushInline();
-          const listItems: any[] = [];
+          const listItems: NoteNode[] = [];
           for (const li of Array.from(el.children)) {
             if (li.tagName.toUpperCase() !== 'LI') continue;
             const liBlocks = convertBlocks(li);
@@ -305,14 +309,14 @@ const finiteNumber = (value: unknown, fallback = 0): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
 export const convertMilaboardArchive = (
-  archive: Record<string, any>,
+  archive: Record<string, unknown>,
   options: ArchiveConvertOptions = {}
 ): ConvertedArchiveResult => {
   if (!isMilaboardArchive(archive)) {
     throw new Error('Invalid Milaboard archive file.');
   }
 
-  const archiveBoards: Record<string, any> = isObject(archive.boards) ? archive.boards : {};
+  const archiveBoards: Record<string, unknown> = isObject(archive.boards) ? archive.boards : {};
   const childBoards: ConvertedChildBoard[] = [];
   const visitedArchiveBoardIds = new Set<string>();
   const archiveBoardIdToNewBoardId = new Map<string, string>();
@@ -323,14 +327,14 @@ export const convertMilaboardArchive = (
   }
 
   const convertItem = (
-    raw: any,
+    raw: unknown,
     idMap: Map<string, string>,
     nested: boolean,
     pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }>,
     commentPosts: ConvertedCommentPost[],
     currentBoardContext: { archiveBoardId?: string; newBoardId?: string; title: string },
     parentColumnId?: string
-  ): any | null => {
+  ): ArchiveItem | null => {
     if (!isObject(raw) || typeof raw.type !== 'string') return null;
     const data = isObject(raw.data) ? raw.data : {};
     const newId = (typeof raw.id === 'string' && idMap.get(raw.id)) || createId();
@@ -423,7 +427,7 @@ export const convertMilaboardArchive = (
 
     if (raw.type === 'column' && !nested) {
       const rawCards = Array.isArray(data.cards) ? data.cards : [];
-      const cards: any[] = [];
+      const cards: ArchiveItem[] = [];
       for (const rawCard of rawCards) {
         const convertedCard = convertItem(rawCard, idMap, true, pendingChildren, commentPosts, currentBoardContext, newId);
         if (convertedCard && canBeColumnCard(convertedCard)) {
@@ -453,14 +457,14 @@ export const convertMilaboardArchive = (
       const startPoint = startId
         ? null
         : {
-          x: x + finiteNumber(data.start?.x, 0),
-          y: y + finiteNumber(data.start?.y, 0),
+          x: x + finiteNumber((isObject(data.start) ? data.start.x : undefined), 0),
+          y: y + finiteNumber((isObject(data.start) ? data.start.y : undefined), 0),
         };
       const endPoint = endId
         ? null
         : {
-          x: x + finiteNumber(data.end?.x, 120),
-          y: y + finiteNumber(data.end?.y, 0),
+          x: x + finiteNumber((isObject(data.end) ? data.end.x : undefined), 120),
+          y: y + finiteNumber((isObject(data.end) ? data.end.y : undefined), 0),
         };
       const label = sanitizeSingleLine(data.label, MAX_LINE_LABEL_LENGTH);
       const startArrow = Boolean(data.startMarker);
@@ -468,9 +472,9 @@ export const convertMilaboardArchive = (
       let cpOffset = { x: 0, y: 0 };
       if (
         isObject(data.start) && isObject(data.end) && isObject(data.control)
-        && Number.isFinite(data.start.x) && Number.isFinite(data.start.y)
-        && Number.isFinite(data.end.x) && Number.isFinite(data.end.y)
-        && Number.isFinite(data.control.x) && Number.isFinite(data.control.y)
+        && typeof data.start.x === 'number' && Number.isFinite(data.start.x) && typeof data.start.y === 'number' && Number.isFinite(data.start.y)
+        && typeof data.end.x === 'number' && Number.isFinite(data.end.x) && typeof data.end.y === 'number' && Number.isFinite(data.end.y)
+        && typeof data.control.x === 'number' && Number.isFinite(data.control.x) && typeof data.control.y === 'number' && Number.isFinite(data.control.y)
       ) {
         const midX = (data.start.x + data.end.x) / 2;
         const midY = (data.start.y + data.end.y) / 2;
@@ -577,13 +581,13 @@ export const convertMilaboardArchive = (
     if (raw.type === 'todo') {
       const rawTasks = Array.isArray(data.tasks) ? data.tasks : [];
       const tasks = rawTasks
-        .map((task: any) => {
-          const text = typeof task?.text === 'string' ? stripControlChars(task.text).trim() : '';
+        .map((task: unknown) => {
+          const text = isObject(task) && typeof task.text === 'string' ? stripControlChars(task.text).trim() : '';
           if (!text) return null;
           return {
             id: createId(),
             text,
-            completed: Boolean(task?.completed),
+            completed: Boolean(isObject(task) && task.completed),
           };
         })
         .filter(Boolean);
@@ -686,9 +690,9 @@ return {
   };
 
 const convertBoard = (
-  sourceBoard: Record<string, any>,
+  sourceBoard: Record<string, unknown>,
   currentNewBoardId?: string
-  ): { items: any[]; commentPosts: ConvertedCommentPost[]; pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> } => {
+  ): { items: ArchiveItem[]; commentPosts: ConvertedCommentPost[]; pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> } => {
   const rawItems = Array.isArray(sourceBoard.items) ? sourceBoard.items : [];
   const idMap = new Map<string, string>();
   for (const rawItem of rawItems) {
@@ -713,12 +717,12 @@ const convertBoard = (
 
   const pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> = [];
   const commentPosts: ConvertedCommentPost[] = [];
-  const convertedItems: any[] = [];
+  const convertedItems: Parameters<typeof keepSectionRenderableArrows>[0] = [];
   for (const rawItem of rawItems) {
     const item = convertItem(rawItem, idMap, false, pendingChildren, commentPosts, currentBoardContext);
     if (!item) continue;
     const normalized = normalizeItemContent(item);
-    if (normalized) convertedItems.push(normalized);
+    if (normalized) convertedItems.push(normalized as Parameters<typeof keepSectionRenderableArrows>[0][number]);
   }
 
   // Create target items before arrows that reference them.

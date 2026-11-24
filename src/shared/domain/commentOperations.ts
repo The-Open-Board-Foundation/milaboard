@@ -1,18 +1,18 @@
 import { isValidCommentReactionEmoji, validateCommentMessageContent } from './commentContent';
 
-const OPERATION_TYPES = new Set<any>(['comment.post', 'comment.edit', 'comment.delete', 'comment.react', 'comment.thread.delete', 'comment.thread.detach']);
-const OPERATION_KEYS = new Set<any>([
+const OPERATION_TYPES = new Set<unknown>(['comment.post', 'comment.edit', 'comment.delete', 'comment.react', 'comment.thread.delete', 'comment.thread.detach']);
+const OPERATION_KEYS = new Set<unknown>([
   'type', 'boardId', 'itemId', 'cardId', 'threadId', 'taskId', 'messageId', 'content', 'emoji', 'expectedItemRevision', 'x', 'y', 'section', 'beforeItemId'
 ]);
 const SAFE_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const isSafeId = (value: any) => typeof value === 'string' && SAFE_ID_PATTERN.test(value);
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isSafeId = (value: unknown) => typeof value === 'string' && SAFE_ID_PATTERN.test(value);
 
 /** Return true for a supported comment command type. */
-export const isCommentOperationType = (type: any) => OPERATION_TYPES.has(type);
+export const isCommentOperationType = (type: unknown) => OPERATION_TYPES.has(type);
 
 /** Validate the shared comment command DTO. Return an error string or null. */
-export const validateCommentOperation = (operation: any) => {
+export const validateCommentOperation = (operation: unknown) => {
   if (!isObject(operation)) return 'A comment operation must be an object.';
   if (!isCommentOperationType(operation.type)) return 'The comment operation type is invalid.';
   if (Object.keys(operation).some(key => !OPERATION_KEYS.has(key))) {
@@ -40,9 +40,9 @@ export const validateCommentOperation = (operation: any) => {
   if (Object.hasOwn(operation, 'threadId') && operation.cardId === operation.itemId) {
     return 'A comment thread has an invalid attached target.';
   }
-  if (!['comment.thread.delete', 'comment.thread.detach'].includes(operation.type) && !isSafeId(operation.messageId)) return 'A comment operation has an invalid message id.';
+  if (operation.type !== 'comment.thread.delete' && operation.type !== 'comment.thread.detach' && !isSafeId(operation.messageId)) return 'A comment operation has an invalid message id.';
   if (Object.hasOwn(operation, 'expectedItemRevision')
-    && (!Number.isSafeInteger(operation.expectedItemRevision) || operation.expectedItemRevision < 0)) {
+    && (typeof operation.expectedItemRevision !== 'number' || !Number.isSafeInteger(operation.expectedItemRevision) || operation.expectedItemRevision < 0)) {
     return 'A comment operation has an invalid item revision.';
   }
   if (operation.type !== 'comment.thread.detach'
@@ -68,7 +68,7 @@ export const validateCommentOperation = (operation: any) => {
   if (operation.type === 'comment.thread.detach') {
     if (!Object.hasOwn(operation, 'threadId') || Object.hasOwn(operation, 'messageId')
       || Object.hasOwn(operation, 'content') || Object.hasOwn(operation, 'emoji')
-      || (operation.section !== undefined && !['canvas', 'unsorted'].includes(operation.section))) {
+      || (operation.section !== undefined && operation.section !== 'canvas' && operation.section !== 'unsorted')) {
       return 'A comment thread detach operation is invalid.';
     }
     const section = operation.section || 'canvas';

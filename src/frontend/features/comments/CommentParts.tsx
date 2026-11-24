@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { validateCommentMessageContent } from '../../../shared/domain/commentContent';
 import { getNoteText } from '../../../shared/domain/noteContent';
 import { formatRelativeTime } from '../../lib/time';
-import EmojiPicker from '../notes/EmojiPicker';
+import EmojiPicker from '../notes/LazyEmojiPicker';
 import NoteContentView from '../notes/NoteContentView';
 import ReactionPillTooltip from '../items/ReactionPillTooltip';
 import { ICON_SIZE } from '../../lib/uiScale';

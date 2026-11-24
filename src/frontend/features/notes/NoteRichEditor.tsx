@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { Extension, type Editor } from '@tiptap/core';
+import { Extension, type Editor, type Content } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { DOMParser as ProseMirrorDOMParser, Slice, type Node as PMNode, type Schema } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
@@ -363,7 +363,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
   const [initialContent] = useState(() => mode === 'table-title'
     ? createPlainTitleContent(value)
     : suppliedContent || getNoteContent(data) || { type: 'doc', content: [{ type: 'paragraph' }] });
-  const pendingContentRef = useRef(null);
+  const pendingContentRef = useRef<NoteNode | string | null>(null);
   const rejectedPasteRef = useRef(false);
   const lastEmittedJSONRef = useRef(JSON.stringify(initialContent));
   const finishEditorRef = useRef<(() => unknown) | null>(null);
@@ -458,7 +458,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
         }
         : validateNoteContent
     })],
-    content: initialContent,
+    content: initialContent as Content,
     editable,
     immediatelyRender: mode === 'note',
     shouldRerenderOnTransaction: false,
@@ -1035,7 +1035,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       if (getMountedEditorView(editor)?.composing) pendingContentRef.current = nextContent;
       else {
         allowingTaskCutSyncRef.current = true;
-        try { editor.commands.setContent(nextContent, { emitUpdate: false }); }
+        try { editor.commands.setContent(nextContent as Content, { emitUpdate: false }); }
         finally { allowingTaskCutSyncRef.current = false; }
         if (mode === 'note') {
           getEditorBoardLinkMetadataStore(editor).setIds(collectBoardLinkIds(nextContent));
@@ -1090,7 +1090,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       const pending = pendingContentRef.current;
       pendingContentRef.current = null;
       if (pending && JSON.stringify(pending) !== lastEmittedJSONRef.current && !equalJSON(editor.getJSON(), pending)) {
-        editor.commands.setContent(pending, { emitUpdate: false });
+        editor.commands.setContent(pending as Content, { emitUpdate: false });
         lastEmittedJSONRef.current = JSON.stringify(pending);
       } else {
         const rawContent = editor.getJSON();

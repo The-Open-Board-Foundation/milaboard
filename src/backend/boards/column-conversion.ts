@@ -53,7 +53,7 @@ export const applyColumnConversion = (db: any, ctx: any, operation: any, boardId
   if (selection.secondaryColor) data.secondaryColor = selection.secondaryColor;
   // Keep identity metadata and the position lock, but not column dimensions.
   for (const key of ['createdAt', 'locked']) {
-    if (Object.hasOwn(column.data, key)) data[key] = column.data[key];
+    if (Object.hasOwn(column.data, key)) (data as Record<string, unknown>)[key] = column.data[key];
   }
   rows[index] = { id: column.id, type: 'board', x: column.x, y: column.y,
     section: itemSection(column), data };

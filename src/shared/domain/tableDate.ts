@@ -5,11 +5,11 @@ export const TABLE_EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);
 export const TABLE_MILLISECONDS_PER_DAY = 86_400_000;
 const DATE_TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|([+-])(\d{2}):(\d{2}))?$/;
 
-const error = () => ({ value: null as any, error: VALUE_ERROR });
-const serialFromDate = (date: any) => ({ value: (date.getTime() - TABLE_EXCEL_EPOCH_MS) / TABLE_MILLISECONDS_PER_DAY });
+const error = () => ({ value: null, error: VALUE_ERROR });
+const serialFromDate = (date: Date) => ({ value: (date.getTime() - TABLE_EXCEL_EPOCH_MS) / TABLE_MILLISECONDS_PER_DAY });
 
 /** Parse a table date or timestamp into an Excel-style serial using UTC civil arithmetic. */
-export const parseTableDateValue = (text: any) => {
+export const parseTableDateValue = (text: unknown) => {
   if (typeof text !== 'string' || !text) return error();
   const dateParts = parseCalendarDate(text);
   if (dateParts) {
@@ -45,7 +45,7 @@ export const parseTableDateValue = (text: any) => {
 };
 
 /** Convert a finite Excel-style serial to its UTC date representation. */
-export const tableDateFromSerial = (serial: any) => {
+export const tableDateFromSerial = (serial: unknown) => {
   if (typeof serial !== 'number' || !Number.isFinite(serial)) return null;
   const timestamp = TABLE_EXCEL_EPOCH_MS + serial * TABLE_MILLISECONDS_PER_DAY;
   if (!Number.isFinite(timestamp)) return null;

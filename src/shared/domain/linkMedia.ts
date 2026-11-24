@@ -2,11 +2,11 @@ const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 const VIMEO_ID_PATTERN = /^[0-9]{1,20}$/;
 const VIMEO_HASH_PATTERN = /^[A-Za-z0-9]{1,64}$/;
 const MAX_MEDIA_DIMENSION = 16_384;
-const ALLOWED_MEDIA_KEYS = new Set<any>(['provider', 'videoId', 'width', 'height', 'originalWidth', 'originalHeight', 'hash']);
+const ALLOWED_MEDIA_KEYS = new Set<string>(['provider', 'videoId', 'width', 'height', 'originalWidth', 'originalHeight', 'hash']);
 
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-const readVimeoHash = (url: any) => {
+const readVimeoHash = (url: URL) => {
   const queryHashes = url.searchParams.getAll('h');
   if (queryHashes.length > 1) return { valid: false };
   let pathHash;
@@ -21,7 +21,7 @@ const readVimeoHash = (url: any) => {
 };
 
 /** Parse only supported public video URL shapes. Embed URLs are always generated separately. */
-export const parseLinkMediaUrl = (value: any) => {
+export const parseLinkMediaUrl = (value: unknown) => {
   if (typeof value !== 'string' || value.length < 1 || value.length > 4096) return null;
   let url;
   try { url = new URL(value); } catch { return null; }
@@ -75,11 +75,11 @@ export interface LinkMedia {
   originalHeight?: number;
 }
 
-export const isValidLinkMedia = (media: any): media is LinkMedia => {
+export const isValidLinkMedia = (media: unknown): media is LinkMedia => {
   if (!isObject(media)) return false;
   const keys = Object.keys(media);
   if (keys.some(key => !ALLOWED_MEDIA_KEYS.has(key))) return false;
-  if (!['youtube', 'vimeo'].includes(media.provider) || typeof media.videoId !== 'string') return false;
+  if ((media.provider !== 'youtube' && media.provider !== 'vimeo') || typeof media.videoId !== 'string') return false;
   if (media.provider === 'youtube' && !VIDEO_ID_PATTERN.test(media.videoId)) return false;
   if (media.provider === 'vimeo' && !VIMEO_ID_PATTERN.test(media.videoId)) return false;
   const hasWidth = Object.hasOwn(media, 'width');
@@ -91,7 +91,7 @@ export const isValidLinkMedia = (media: any): media is LinkMedia => {
   if (!hasWidth && !hasOriginalWidth) return false;
   for (const field of ['width', 'height', 'originalWidth', 'originalHeight']) {
     if (Object.hasOwn(media, field)
-        && (!Number.isFinite(media[field]) || media[field] <= 0 || media[field] > MAX_MEDIA_DIMENSION)) return false;
+        && (typeof media[field] !== 'number' || !Number.isFinite(media[field]) || media[field] <= 0 || media[field] > MAX_MEDIA_DIMENSION)) return false;
   }
   if (media.provider === 'youtube' && Object.hasOwn(media, 'hash')) return false;
   if (media.hash !== undefined

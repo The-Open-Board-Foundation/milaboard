@@ -1,13 +1,13 @@
 import localeOptions from './localeOptions.json';
 
 export const TABLE_LOCALE_OPTIONS = Object.freeze(localeOptions.map(option => Object.freeze(option)));
-const tableLocaleValues = new Set<any>(TABLE_LOCALE_OPTIONS.map(option => option.value));
-export const isTableLocale = (value: any) => typeof value === 'string' && tableLocaleValues.has(value);
+const tableLocaleValues = new Set<string>(TABLE_LOCALE_OPTIONS.map(option => option.value));
+export const isTableLocale = (value: unknown) => typeof value === 'string' && tableLocaleValues.has(value);
 
-export const normalizeTableLocale = (value: any) => {
+export const normalizeTableLocale = (value: unknown) => {
   if (typeof value !== 'string') return '';
   if (value === '') return '';
-  const legacy: Record<string, any> = {
+  const legacy: Record<string, string> = {
     'Use browser language en-US': '',
     'English (United States)': 'en-US',
     'Deutsch (Deutschland)': 'de-DE',
@@ -25,8 +25,8 @@ export const normalizeTableLocale = (value: any) => {
 };
 
 export const getBrowserLocale = () => {
-  const canonicalize = (value: any) => {
-    try { return Intl.getCanonicalLocales(value)[0] || null; }
+  const canonicalize = (value: string | null) => {
+    try { return Intl.getCanonicalLocales(value as string)[0] || null; }
     catch { return null; }
   };
   if (typeof navigator !== 'undefined' && navigator.language) {
@@ -39,7 +39,7 @@ export const getBrowserLocale = () => {
   return canonicalize(resolvedLocale) || 'en-US';
 };
 
-export const resolveTableLocale = (selection: any, browserLocale?: any) => {
+export const resolveTableLocale = (selection: unknown, browserLocale?: unknown) => {
   const selected = normalizeTableLocale(selection);
   if (selected) return selected;
   if (typeof selection === 'string' && selection) {
@@ -50,7 +50,7 @@ export const resolveTableLocale = (selection: any, browserLocale?: any) => {
   }
   const requestedBrowserLocale = browserLocale || getBrowserLocale();
   try {
-    return Intl.getCanonicalLocales(requestedBrowserLocale)[0] || 'en-US';
+    return Intl.getCanonicalLocales(requestedBrowserLocale as string)[0] || 'en-US';
   } catch {
     return 'en-US';
   }

@@ -1,27 +1,32 @@
 import { isValidTableLocalId } from './tableIds';
 
-const getTableAxes = (data: any) => {
+type TableAxes = { rows?: { id: string }[]; columns?: { id: string }[] };
+type SelectionBounds = { startRow: number; endRow: number; startColumn: number; endColumn: number };
+
+const getTableAxes = (data: TableAxes | null | undefined) => {
   if (!data || !Array.isArray(data.rows) || !Array.isArray(data.columns)
       || data.rows.length === 0 || data.columns.length === 0) return null;
   return { rows: data.rows, columns: data.columns };
 };
 
-const getSelectionIds = (selection: any) => {
-  if (!selection || !isValidTableLocalId(selection.rowId) || !isValidTableLocalId(selection.columnId)) return null;
-  const endRowId = selection.endRowId === undefined ? selection.rowId : selection.endRowId;
-  const endColumnId = selection.endColumnId === undefined ? selection.columnId : selection.endColumnId;
-  const focusRowId = selection.focusRowId === undefined ? endRowId : selection.focusRowId;
-  const focusColumnId = selection.focusColumnId === undefined ? endColumnId : selection.focusColumnId;
+const getSelectionIds = (selection: unknown) => {
+  if (!selection || typeof selection !== 'object') return null;
+  const value = selection as Record<string, unknown>;
+  if (!isValidTableLocalId(value.rowId) || !isValidTableLocalId(value.columnId)) return null;
+  const endRowId = value.endRowId === undefined ? value.rowId : value.endRowId;
+  const endColumnId = value.endColumnId === undefined ? value.columnId : value.endColumnId;
+  const focusRowId = value.focusRowId === undefined ? endRowId : value.focusRowId;
+  const focusColumnId = value.focusColumnId === undefined ? endColumnId : value.focusColumnId;
   if (!isValidTableLocalId(endRowId) || !isValidTableLocalId(endColumnId)
       || !isValidTableLocalId(focusRowId) || !isValidTableLocalId(focusColumnId)) return null;
-  return { rowId: selection.rowId, columnId: selection.columnId, endRowId, endColumnId, focusRowId, focusColumnId };
+  return { rowId: value.rowId, columnId: value.columnId, endRowId, endColumnId, focusRowId, focusColumnId };
 };
 
-const indexById = (values: any, id: any) => values.findIndex((value: any) => value?.id === id);
-const clamp = (value: any, max: any) => Math.max(0, Math.min(max, value));
+const indexById = (values: { id: string }[], id: unknown) => values.findIndex((value) => value?.id === id);
+const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
 
 /** Resolve stable row/column IDs into a normalized rectangle and anchor/focus indices. */
-export const resolveTableSelection = (data: any, selection: any) => {
+export const resolveTableSelection = (data: TableAxes | null | undefined, selection: unknown) => {
   const axes = getTableAxes(data);
   const ids = getSelectionIds(selection);
   if (!axes || !ids) return null;
@@ -45,7 +50,7 @@ export const resolveTableSelection = (data: any, selection: any) => {
 };
 
 /** Create a selection using stable row and column IDs. */
-export const createTableSelection = (data: any, rowIndex: any, columnIndex: any, endRowIndex = rowIndex, endColumnIndex = columnIndex,
+export const createTableSelection = (data: TableAxes | null | undefined, rowIndex: number, columnIndex: number, endRowIndex = rowIndex, endColumnIndex = columnIndex,
   focusRowIndex = endRowIndex, focusColumnIndex = endColumnIndex) => {
   const axes = getTableAxes(data);
   if (!axes || !Number.isSafeInteger(rowIndex) || !Number.isSafeInteger(columnIndex)
@@ -68,14 +73,14 @@ export const createTableSelection = (data: any, rowIndex: any, columnIndex: any,
 };
 
 /** Stable signature for a selection; omitted endpoints resolve to the anchor IDs. */
-export const tableSelectionSignature = (selection: any) => {
+export const tableSelectionSignature = (selection: unknown) => {
   const ids = getSelectionIds(selection);
   return ids ? JSON.stringify([ids.rowId, ids.columnId, ids.endRowId, ids.endColumnId, ids.focusRowId, ids.focusColumnId]) : '';
 };
 
 /** Return whether a cell index is within a resolved inclusive rectangle. */
-export const isTableCellSelected = (bounds: any, rowIndex: any, columnIndex: any) => (
-  Boolean(bounds)
+export const isTableCellSelected = (bounds: SelectionBounds | null | undefined, rowIndex: number, columnIndex: number) => (
+  bounds != null
   && Number.isSafeInteger(rowIndex)
   && Number.isSafeInteger(columnIndex)
   && rowIndex >= bounds.startRow && rowIndex <= bounds.endRow
@@ -83,7 +88,7 @@ export const isTableCellSelected = (bounds: any, rowIndex: any, columnIndex: any
 );
 
 /** Move from the current focus. Without extension, collapse to that moved cell. */
-export const moveTableSelection = (data: any, selection: any, rowDelta: any, columnDelta: any, { extend = false }: any = {}) => {
+export const moveTableSelection = (data: TableAxes | null | undefined, selection: unknown, rowDelta: number, columnDelta: number, { extend = false }: { extend?: boolean } = {}) => {
   const axes = getTableAxes(data);
   const bounds = resolveTableSelection(data, selection);
   if (!axes || !bounds || !Number.isSafeInteger(rowDelta) || !Number.isSafeInteger(columnDelta)) return null;
@@ -95,7 +100,7 @@ export const moveTableSelection = (data: any, selection: any, rowDelta: any, col
 };
 
 /** Select the complete table while keeping the active cell as the focus. */
-export const selectAllTableCells = (data: any, focusRow = 0, focusColumn = 0) => {
+export const selectAllTableCells = (data: TableAxes | null | undefined, focusRow = 0, focusColumn = 0) => {
   const axes = getTableAxes(data);
   if (!axes || !Number.isSafeInteger(focusRow) || focusRow < 0 || focusRow >= axes.rows.length
       || !Number.isSafeInteger(focusColumn) || focusColumn < 0 || focusColumn >= axes.columns.length) return null;

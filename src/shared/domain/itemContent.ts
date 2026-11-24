@@ -5,10 +5,10 @@ import { normalizeCommentData } from './commentContent';
 import { validateTableContent } from './tableContent';
 import { canBeColumnCard, supportsAttachedComments } from './itemTypes';
 
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /** Normalize note and to-do content once, including supported column cards. */
-const normalizeItem = (item: any, nested = false) => {
+const normalizeItem = (item: unknown, nested = false) => {
   if (!isObject(item)) return null;
   if (nested && !canBeColumnCard(item)) return null;
 
@@ -22,9 +22,9 @@ const normalizeItem = (item: any, nested = false) => {
     if (!data) return null;
     normalized = { ...item, data };
   } else if (item.type === 'todo') {
-    const tasks = normalizeTodoTasks(item.data?.tasks);
+    const tasks = normalizeTodoTasks(isObject(item.data) ? item.data.tasks : undefined);
     if (!tasks) return null;
-    normalized = { ...item, data: { ...item.data, tasks } };
+    normalized = { ...item, data: { ...(isObject(item.data) ? item.data : {}), tasks } };
   } else if (item.type === 'comment') {
     const data = normalizeCommentData(item.data);
     if (!data) return null;
@@ -35,8 +35,8 @@ const normalizeItem = (item: any, nested = false) => {
     if (validateTableContent(item.data)) return null;
   }
 
-  if (normalized.type === 'column' && Array.isArray(normalized.data?.cards)) {
-    const cards: any[] = [];
+  if (normalized.type === 'column' && isObject(normalized.data) && Array.isArray(normalized.data.cards)) {
+    const cards: Record<string, unknown>[] = [];
     for (const card of normalized.data.cards) {
       const next = normalizeItem(card, true);
       if (!next) return null;
@@ -44,8 +44,8 @@ const normalizeItem = (item: any, nested = false) => {
     }
     normalized = { ...normalized, data: { ...normalized.data, cards } };
   }
-  if (supportsAttachedComments(normalized.type) && Array.isArray(normalized.data?.attachedComments)) {
-    const attachedComments: any[] = [];
+  if (supportsAttachedComments(normalized.type) && isObject(normalized.data) && Array.isArray(normalized.data.attachedComments)) {
+    const attachedComments: Record<string, unknown>[] = [];
     for (const thread of normalized.data.attachedComments) {
       if (!isObject(thread) || thread.type !== 'comment') return null;
       const data = normalizeCommentData(thread.data);
@@ -57,4 +57,4 @@ const normalizeItem = (item: any, nested = false) => {
   return normalized;
 };
 
-export const normalizeItemContent = (item: any) => normalizeItem(item);
+export const normalizeItemContent = (item: unknown) => normalizeItem(item);

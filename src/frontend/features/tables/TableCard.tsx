@@ -77,14 +77,14 @@ export function TableCard({ item, ctx }: CardProps) {
   const [editing, setEditingCell] = useState<EditingCell | null>(null);
   const [editingMetadata, setEditingMetadata] = useState<'title' | 'caption' | null>(null);
   const [draft, setDraft] = useState<NoteNode | string | null>(null);
-  const [draftEmptyTextStyle, setDraftEmptyTextStyle] = useState({ bold: false, textColor: null, highlight: null });
+  const [draftEmptyTextStyle, setDraftEmptyTextStyle] = useState<{ bold: boolean; textColor: string | null; highlight: string | null }>({ bold: false, textColor: null, highlight: null });
   const [error, setError] = useState('');
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef(null);
   const editSessionRef = useRef(0);
   const latestDraftRef = useRef<NoteNode | string | null>(null);
-  const latestEmptyTextStyleRef = useRef({ bold: false, textColor: null, highlight: null });
+  const latestEmptyTextStyleRef = useRef<{ bold: boolean; textColor: string | null; highlight: string | null }>({ bold: false, textColor: null, highlight: null });
   const finishCellRef = useRef<(() => Promise<boolean> | boolean) | null>(null);
   const finishPromiseRef = useRef<Promise<boolean> | null>(null);
   const tableDateInputRef = useRef<HTMLInputElement | null>(null);
@@ -230,7 +230,7 @@ export function TableCard({ item, ctx }: CardProps) {
       || (currentType === 'auto' && current?.autoValueType !== 'text' && !/^(?:TRUE|FALSE)$/i.test(currentText));
     if (!contentOverride && isEditableNumber && !currentText.startsWith('=') && isCanonicalTableNumber(currentText)) {
       const localizedText = formatTableNumberInput(currentText, tableLocale);
-      if (localizedText !== currentText) content = replaceTableCellText(current || {}, localizedText).content;
+      if (localizedText !== currentText) content = replaceTableCellText(current || {}, localizedText).content as NoteNode;
     }
     editSessionRef.current += 1;
     setSelectedTableCell(rowIndex, columnIndex);
@@ -327,7 +327,7 @@ export function TableCard({ item, ctx }: CardProps) {
           if (numeric) {
             const canonical = isCanonicalTableNumber(originalText) && draftText === formatTableNumberInput(originalText, activeCell.locale)
               ? originalText : numeric.canonical;
-            const numericCell = { ...replaceTableCellText(styledCell, canonical), type: 'number' };
+            const numericCell: Record<string, unknown> = { ...replaceTableCellText(styledCell, canonical), type: 'number' };
             delete numericCell.autoValueType;
             nextData = patchTableCells(currentData, [{ rowId: activeCell.rowId, columnId: activeCell.columnId, replace: true, patch: numericCell }]);
           } else if (keepMarkedText || isCanonicalTableNumber(draftText)) {
@@ -556,7 +556,7 @@ export function TableCard({ item, ctx }: CardProps) {
     const columnId = current.data.columns[columnIndex]?.id;
     const cell = current.data.cells?.[rowId]?.[columnId] || {};
     const formula = cell.content ? getNoteText({ content: cell.content }) : '';
-    const content = formula.startsWith('=') ? cell.content : replaceTableCellText(cell, '=').content;
+    const content = formula.startsWith('=') ? cell.content : replaceTableCellText(cell, '=').content as NoteNode;
     await openCell(rowIndex, columnIndex, rowId, columnId, content);
     return true;
   }, [finishActiveEditor, item.id, itemPresentationKey, openCell, readOnly, selected, selectionColumnIndex, selectionRowIndex]);

@@ -15,8 +15,8 @@ test('indexes rich notes and nested cards separately', () => {
     { id: 'n', type: 'note', data: { content: rich('Rich note') } },
     { id: 'c', type: 'column', data: { title: 'Column', cards: [{ id: 'child', type: 'note', data: { content: rich('Nested text') } }] } }
   ]);
-  expect(documents.find((doc: any) => doc.itemId === 'n').text).toContain('Rich note');
-  expect(documents.find((doc: any) => doc.itemId === 'child')).toMatchObject({ containerId: 'c', text: 'Nested text' });
+  expect(documents.find((doc) => doc.itemId === 'n')?.text).toContain('Rich note');
+  expect(documents.find((doc) => doc.itemId === 'child')).toMatchObject({ containerId: 'c', text: 'Nested text' });
 });
 
 test('finds a match in a bounded snippet', () => {
@@ -32,9 +32,9 @@ test('indexes nested column cards, tables, documents, and labels', () => {
     { id: 'doc', type: 'document', data: { title: 'Project brief', content: rich('document body'), labels: ['lbl_project'] } },
     { id: 'label-note', type: 'note', data: { content: rich('labeled'), labels: ['lbl_project'] } }
   ]);
-  expect(documents.find((entry: any) => entry.itemId === 'nested')?.text).toContain('nested card');
-  expect(documents.find((entry: any) => entry.itemId === 'table')).toBeTruthy();
-  expect(documents.find((entry: any) => entry.itemId === 'doc')?.text).toContain('document body');
-  expect(documents.find((entry: any) => entry.itemId === 'doc')?.labelIds).toEqual(['lbl_project']);
-  expect(documents.find((entry: any) => entry.itemId === 'label-note')?.labelIds).toEqual(['lbl_project']);
+  expect(documents.find((entry) => entry.itemId === 'nested')?.text).toContain('nested card');
+  expect(documents.find((entry) => entry.itemId === 'table')).toBeTruthy();
+  expect(documents.find((entry) => entry.itemId === 'doc')?.text).toContain('document body');
+  expect(documents.find((entry) => entry.itemId === 'doc')?.labelIds).toEqual(['lbl_project']);
+  expect(documents.find((entry) => entry.itemId === 'label-note')?.labelIds).toEqual(['lbl_project']);
 });

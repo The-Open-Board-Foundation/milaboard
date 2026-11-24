@@ -15,18 +15,18 @@ export const ITEM_TYPES = Object.freeze({
 });
 
 export const BOARD_ITEM_TYPES = Object.freeze(Object.values(ITEM_TYPES));
-export const BOARD_ITEM_TYPE_SET = new Set<any>(BOARD_ITEM_TYPES);
+export const BOARD_ITEM_TYPE_SET = new Set<unknown>(BOARD_ITEM_TYPES);
 
-const ATTACHED_COMMENT_HOST_TYPES = new Set<any>([ITEM_TYPES.LINK, ITEM_TYPES.NOTE, ITEM_TYPES.DOCUMENT, ITEM_TYPES.FILE, ITEM_TYPES.TABLE, ITEM_TYPES.COLOR, ITEM_TYPES.TODO, ITEM_TYPES.COLUMN, ITEM_TYPES.DRAW]);
-export const supportsAttachedComments = (itemOrType: any) => ATTACHED_COMMENT_HOST_TYPES.has(
-  typeof itemOrType === 'string' ? itemOrType : itemOrType?.type
+const ATTACHED_COMMENT_HOST_TYPES = new Set<unknown>([ITEM_TYPES.LINK, ITEM_TYPES.NOTE, ITEM_TYPES.DOCUMENT, ITEM_TYPES.FILE, ITEM_TYPES.TABLE, ITEM_TYPES.COLOR, ITEM_TYPES.TODO, ITEM_TYPES.COLUMN, ITEM_TYPES.DRAW]);
+const itemType = (value: unknown) => (
+  typeof value === 'string' ? value : value !== null && typeof value === 'object' && 'type' in value ? value.type : undefined
 );
 
-const ITEM_REACTION_TYPES = new Set<any>([ITEM_TYPES.DOCUMENT, ITEM_TYPES.LINK, ITEM_TYPES.NOTE, ITEM_TYPES.TABLE, ITEM_TYPES.TODO]);
-export const supportsItemReactions = (itemOrType: any) => ITEM_REACTION_TYPES.has(
-  typeof itemOrType === 'string' ? itemOrType : itemOrType?.type
-);
+export const supportsAttachedComments = (itemOrType: unknown) => ATTACHED_COMMENT_HOST_TYPES.has(itemType(itemOrType));
 
-export const isContainerItem = (item: any) => item?.type === ITEM_TYPES.COLUMN;
-export const isArrowItem = (item: any) => item?.type === ITEM_TYPES.ARROW;
-export const canBeColumnCard = (item: any) => Boolean(item) && !isContainerItem(item) && !isArrowItem(item);
+const ITEM_REACTION_TYPES = new Set<unknown>([ITEM_TYPES.DOCUMENT, ITEM_TYPES.LINK, ITEM_TYPES.NOTE, ITEM_TYPES.TABLE, ITEM_TYPES.TODO]);
+export const supportsItemReactions = (itemOrType: unknown) => ITEM_REACTION_TYPES.has(itemType(itemOrType));
+
+export const isContainerItem = (item: unknown) => item !== null && typeof item === 'object' && 'type' in item && item.type === ITEM_TYPES.COLUMN;
+export const isArrowItem = (item: unknown) => item !== null && typeof item === 'object' && 'type' in item && item.type === ITEM_TYPES.ARROW;
+export const canBeColumnCard = (item: unknown) => Boolean(item) && !isContainerItem(item) && !isArrowItem(item);

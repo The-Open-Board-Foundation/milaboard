@@ -638,7 +638,7 @@ export function TodoCard({ item, ctx }: CardProps) {
         if (event.target instanceof Element && !event.target.closest('[data-todo-task-id]')) setActiveTaskId(null);
       }}
       style={{ width: dimensions.width, minHeight: getDefaultItemDimensions('todo').height, backgroundColor: 'var(--mila-card-bg)' }}>
-      {getItemAccentColor(todoData.color) && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: getItemAccentColor(todoData.color) }} />}
+      {getItemAccentColor(todoData.color) && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: getItemAccentColor(todoData.color) ?? undefined }} />}
       {todoData.showTitle && (readOnly
         ? <div className="min-h-[46px] w-full whitespace-pre-wrap break-words px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5" style={{ color: 'var(--mila-card-text)' }}>{todoData.title || ''}<span aria-hidden="true" className="inline-block w-0" /></div>
         : <TaskListTitleEditor ref={titleInputRef} value={todoData.title} ownerId={item.id}

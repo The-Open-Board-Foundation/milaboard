@@ -10,16 +10,10 @@ import { useColorSwatchPreview } from './ColorSwatchPreviewContext';
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 
 /** One color in the space the swatch shows. The channels are 0 to 255. */
-interface SwatchColor {
-  space: string;
-  value: string;
-  r: number;
-  g: number;
-  b: number;
-}
+type SwatchColor = NonNullable<ReturnType<typeof parseColorSwatchValue>>;
 
 const getContrastColor = (color: SwatchColor | null | undefined) => {
-  if (!color || ![color.r, color.g, color.b].every(Number.isFinite)) return '#3d4554';
+  if (!color || !('r' in color) || ![color.r, color.g, color.b].every(Number.isFinite)) return '#3d4554';
   const channel = (value: number) => {
     const normalized = value / 255;
     return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
@@ -60,12 +54,12 @@ export default function ColorSwatchCard({ item, ctx }: CardProps) {
   const mediaHeight = mediaScreenHeight / interfaceScale;
   const [editingValue, setEditingValue] = useState(false);
   const [draftValue, setDraftValue] = useState('');
-  const [pickerPreview, setPickerPreview] = useState(null);
+  const [pickerPreview, setPickerPreview] = useState<SwatchColor | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const cancelValueRef = useRef(false);
   const valueInputRef = useRef<HTMLInputElement | null>(null);
   const pickerInputRef = useRef<HTMLInputElement | null>(null);
-  const pickerPreviewRef = useRef(null);
+  const pickerPreviewRef = useRef<SwatchColor | null>(null);
   const readOnly = Boolean(ctx.readOnly);
   const updateItemData = getUpdateItemData(ctx);
   const renderColor = pickerPreview || globalPreview || color;

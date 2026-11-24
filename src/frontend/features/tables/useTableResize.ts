@@ -332,7 +332,7 @@ export function useTableResize({
             || axisSignature(asTableData(currentData)) !== signature) return currentData;
         if (session.kind === 'column') {
           const column = dataAtStart.columns.find((entry: TableColumn) => entry.id === columnId);
-          if (!column) return currentData;
+          if (!column || !columnId) return currentData;
           const gridSize = session.resizeContext?.snapEnabled ? session.resizeContext?.gridSize || 1 : 0;
           const width = getTableResizedColumnWidth(column.width, snappedX, gridSize);
           return resizeTableColumn(currentData, columnId, width);

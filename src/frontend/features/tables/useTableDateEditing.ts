@@ -52,7 +52,7 @@ const snapshotCell = (cell: TableCell | null | undefined) => {
   try { return JSON.stringify(cell || {}); } catch { return null; }
 };
 const applyDatePatch = (cell: TableCell, patch: Partial<DatePickerParts>) => {
-  const updated = changeTableDateCell(cell, patch);
+  const updated: TableCell = changeTableDateCell(cell, patch);
   if (updated.format && Object.keys(updated.format).length === 0) delete updated.format;
   return updated;
 };

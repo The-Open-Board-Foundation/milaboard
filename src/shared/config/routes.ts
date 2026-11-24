@@ -11,6 +11,6 @@ export const RESERVED_ROUTE_IDS = Object.freeze([
   'assets'
 ]);
 
-const reservedRouteIds = new Set<any>(RESERVED_ROUTE_IDS);
+const reservedRouteIds = new Set<string>(RESERVED_ROUTE_IDS);
 
-export const isReservedRouteId = (id: any) => reservedRouteIds.has(id);
+export const isReservedRouteId = (id: unknown) => typeof id === 'string' && reservedRouteIds.has(id);

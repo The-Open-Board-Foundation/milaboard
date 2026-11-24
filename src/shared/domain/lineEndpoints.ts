@@ -1,27 +1,31 @@
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+type Point = { x: number; y: number };
+type LineAnchor = { x: Coordinate; y: Coordinate };
+type Coordinate = { unit: string; value: number };
+type Rect = Point & { width: number; height: number };
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export function isValidLineAnchor(anchor: any) {
+export function isValidLineAnchor(anchor: unknown): anchor is LineAnchor {
   if (!isObject(anchor)) return false;
   for (const axis of ['x', 'y']) {
     const coordinate = anchor[axis];
-    if (!isObject(coordinate) || !['ratio', 'offset'].includes(coordinate.unit)
-        || !Number.isFinite(coordinate.value) || coordinate.value < 0
+    if (!isObject(coordinate) || (typeof coordinate.unit !== 'string' || !['ratio', 'offset'].includes(coordinate.unit))
+        || typeof coordinate.value !== 'number' || !Number.isFinite(coordinate.value) || coordinate.value < 0
         || (coordinate.unit === 'ratio' && coordinate.value > 1)) return false;
   }
   return true;
 }
 
-const resolveCoordinate = (coordinate: any, size: any) => coordinate.unit === 'ratio'
+const resolveCoordinate = (coordinate: Coordinate, size: number) => coordinate.unit === 'ratio'
   ? coordinate.value * size
   : Math.min(coordinate.value, size);
 
 /** Resolve an attached endpoint in world coordinates. A missing anchor uses the item center. */
-export function resolveLineEndpoint(item: any, dimensions: any, anchor: any, freePoint: any) {
+export function resolveLineEndpoint(item: { x?: number; y?: number } | null | undefined, dimensions: { width: number; height: number } | null | undefined, anchor: unknown, freePoint: Point | null | undefined) {
   if (!item) return freePoint && Number.isFinite(freePoint.x) && Number.isFinite(freePoint.y) ? freePoint : null;
   const width = dimensions?.width;
   const height = dimensions?.height;
-  if (!Number.isFinite(item.x) || !Number.isFinite(item.y)
-      || !Number.isFinite(width) || !Number.isFinite(height)) return null;
+  if (typeof item.x !== 'number' || typeof item.y !== 'number' || !Number.isFinite(item.x) || !Number.isFinite(item.y)
+      || typeof width !== 'number' || typeof height !== 'number' || !Number.isFinite(width) || !Number.isFinite(height)) return null;
   if (!isValidLineAnchor(anchor)) {
     return { x: item.x + width / 2, y: item.y + height / 2 };
   }
@@ -32,10 +36,10 @@ export function resolveLineEndpoint(item: any, dimensions: any, anchor: any, fre
 }
 
 /** Create a stable local anchor from a world point and an item's world rectangle. */
-export function createLineAnchor(point: any, rect: any, isImage = false, gridSize = 10) {
+export function createLineAnchor(point: Point, rect: Rect, isImage = false, gridSize = 10) {
   if (!point || !rect || ![point.x, point.y, rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)
       || rect.width <= 0 || rect.height <= 0) return null;
-  const makeCoordinate = (value: any, origin: any, size: any) => {
+  const makeCoordinate = (value: number, origin: number, size: number) => {
     const local = Math.max(0, Math.min(size, value - origin));
     const snapSize = Number.isFinite(gridSize) && gridSize > 0 ? gridSize : 10;
     if (local <= snapSize / 2) return { unit: 'ratio', value: 0 };

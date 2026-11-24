@@ -1,6 +1,6 @@
 import { Plus, SmilePlus } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import EmojiPicker from '../notes/EmojiPicker';
+import EmojiPicker from '../notes/LazyEmojiPicker';
 import ReactionPillTooltip from './ReactionPillTooltip';
 import { ICON_SIZE } from '../../lib/uiScale';
 

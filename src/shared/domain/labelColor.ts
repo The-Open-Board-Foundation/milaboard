@@ -18,13 +18,13 @@ const LABEL_PALETTE = Object.freeze([
 const BOARD_TITLE_COLOR_NAMES = Object.freeze([
   'GREY', 'CYAN', 'GREEN', 'BROWN', 'YELLOW', 'ORANGE', 'RED', 'PINK', 'PURPLE', 'DEEP_BLUE', 'BLUE'
 ]);
-const boardTitleColor = (name: any) => LABEL_PALETTE.find(([candidate]) => candidate === name)?.[1] || null;
-const sentimentWords = new Map<any, any>(Object.entries(LABEL_SENTIMENT_WORDS).map(([locale, words]) => [locale, {
-  positive: new Set<any>(words.positive),
-  negative: new Set<any>(words.negative)
+const boardTitleColor = (name: unknown) => LABEL_PALETTE.find(([candidate]) => candidate === name)?.[1] || null;
+const sentimentWords = new Map<string, { positive: Set<string>; negative: Set<string> }>(Object.entries(LABEL_SENTIMENT_WORDS).map(([locale, words]) => [locale, {
+  positive: new Set<string>(words.positive),
+  negative: new Set<string>(words.negative)
 }]));
 
-const normalizeName = (name: any) => String(name || '')
+const normalizeName = (name: unknown) => String(name || '')
   .toLowerCase()
   .normalize('NFD')
   .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
@@ -37,23 +37,23 @@ const normalizeName = (name: any) => String(name || '')
   .filter(Boolean)
   .slice(0, 12);
 
-const getLocaleWords = (locale: any) => {
+const getLocaleWords = (locale: unknown) => {
   const normalizedLocale = String(locale || 'en').toLowerCase();
   return sentimentWords.get(normalizedLocale)
     || sentimentWords.get(normalizedLocale.split('-')[0])
-    || sentimentWords.get('en');
+    || sentimentWords.get('en')!;
 };
 
-const tokenVariants = (token: any) => {
+const tokenVariants = (token: string) => {
   if (!/s$/u.test(token) || !/^\p{Script=Latin}+$/u.test(token)) return [token];
   if (token.endsWith('ies')) return [token, `${token.slice(0, -3)}y`];
   if (token.endsWith('es')) return [token, token.slice(0, -2), token.slice(0, -1)];
   return [token, token.slice(0, -1)];
 };
 
-const containsWord = (tokens: any, words: any) => tokens.some((token: any) => tokenVariants(token).some(variant => words.has(variant)));
+const containsWord = (tokens: string[], words: Set<string>) => tokens.some((token: string) => tokenVariants(token).some(variant => words.has(variant)));
 
-export const getKeywordSentiment = (name: any, locale = 'en') => {
+export const getKeywordSentiment = (name: unknown, locale = 'en') => {
   if (!name) return 'neutral';
   const tokens = normalizeName(name);
   const words = getLocaleWords(locale);
@@ -72,7 +72,7 @@ const randomHexColor = () => {
   return `#${[...bytes].map(value => value.toString(16).padStart(2, '0')).join('')}`;
 };
 
-export const getDefaultLabelColor = (name: any, locale = 'en') => {
+export const getDefaultLabelColor = (name: unknown, locale = 'en') => {
   const upperName = String(name || '').toUpperCase();
   const matchingPaletteColor = LABEL_PALETTE.find(([word]) => upperName.includes(word));
   if (matchingPaletteColor) return matchingPaletteColor[1];
@@ -85,7 +85,7 @@ export const getDefaultLabelColor = (name: any, locale = 'en') => {
 
 // Board conversion uses the native Board token order, which excludes WHITE.
 // A null result means the caller must keep its current fallback color.
-export const getBoardTitleColor = (title: any, locale = 'en') => {
+export const getBoardTitleColor = (title: unknown, locale = 'en') => {
   if (typeof title !== 'string' || !title.trim()) return null;
   const upperName = title.toUpperCase();
   for (const name of BOARD_TITLE_COLOR_NAMES) {
@@ -97,14 +97,14 @@ export const getBoardTitleColor = (title: any, locale = 'en') => {
   return null;
 };
 
-const LABEL_LOCALE_BY_LANGUAGE: Record<string, any> = Object.freeze({
+const LABEL_LOCALE_BY_LANGUAGE: Record<string, string> = Object.freeze({
   english: 'en',
   deutsch: 'de',
   français: 'fr',
   español: 'es'
 });
 
-export const resolveLabelLocale = (language: any) => {
+export const resolveLabelLocale = (language: unknown) => {
   const normalized = String(language || '').toLowerCase();
   const mapped = LABEL_LOCALE_BY_LANGUAGE[normalized] || normalized;
   if (sentimentWords.has(mapped)) return mapped;
@@ -112,5 +112,5 @@ export const resolveLabelLocale = (language: any) => {
   return sentimentWords.has(baseLanguage) ? baseLanguage : 'en';
 };
 
-export const BOARD_TITLE_COLOR_VALUES = Object.freeze([...new Set<any>(BOARD_TITLE_COLOR_NAMES
-  .map(boardTitleColor).filter(Boolean))]);
+export const BOARD_TITLE_COLOR_VALUES = Object.freeze([...new Set<string>(BOARD_TITLE_COLOR_NAMES
+  .map(boardTitleColor).filter((color): color is string => Boolean(color)))]);

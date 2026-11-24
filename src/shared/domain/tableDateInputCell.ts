@@ -4,12 +4,12 @@ import { getTableDatePickerParts } from './tableDateEditing';
 import { parseTableDateInput } from './tableDateInput';
 import { replaceTableCellText, withTableCellContent } from './tableTextStyle';
 
-const inputText = (content: any) => content ? getNoteText({ content }) : '';
+const inputText = (content: unknown) => content ? getNoteText({ content }) : '';
 
 /**
  * Apply human date input to a table cell without changing unrelated cell fields.
  */
-export const applyTableDateInput = (cell: Record<string, any>, content: Record<string, any>, { today, locale }: any = {}) => {
+export const applyTableDateInput = (cell: Record<string, unknown>, content: unknown, { today, locale }: { today?: string; locale?: string } = {}) => {
   const current = cell && typeof cell === 'object' && !Array.isArray(cell) ? cell : {};
   const text = inputText(content);
   const type = current.type || 'auto';
@@ -25,8 +25,8 @@ export const applyTableDateInput = (cell: Record<string, any>, content: Record<s
     return next;
   }
 
-  const originalTimeFormat = getTableCellFormat('datetime', current.format || {}).timeFormat;
-  const priorTime = originalTimeFormat.startsWith('twelveHour') ? getTableDatePickerParts(current)?.time : null;
+  const originalTimeFormat = getTableCellFormat('datetime', (current.format && typeof current.format === 'object' && !Array.isArray(current.format) ? current.format : {}) as Record<string, unknown>).timeFormat;
+  const priorTime = originalTimeFormat?.startsWith('twelveHour') ? getTableDatePickerParts(current)?.time : null;
   const referenceTime = priorTime ? /^([01]\d|2[0-3]):/.exec(priorTime) : null;
   const referenceHour = referenceTime ? Number(referenceTime[1]) : undefined;
   const parsed = parseTableDateInput(text, { today, locale, referenceHour });
@@ -45,13 +45,13 @@ export const applyTableDateInput = (cell: Record<string, any>, content: Record<s
   if (type === 'auto') {
     format = { ...inferred };
   } else {
-    const existing = getTableCellFormat('datetime', current.format || {});
+    const existing = getTableCellFormat('datetime', (current.format && typeof current.format === 'object' && !Array.isArray(current.format) ? current.format : {}) as Record<string, unknown>);
     const hasTime = parsed.value.includes('T');
     let dateFormat = existing.dateFormat;
     let timeFormat = 'none';
     if (hasTime) {
-      const existingHourFamily = existing.timeFormat.startsWith('twelveHour') ? 'twelveHour'
-        : existing.timeFormat.startsWith('twentyFourHour') ? 'twentyFourHour'
+      const existingHourFamily = existing.timeFormat?.startsWith('twelveHour') ? 'twelveHour'
+        : existing.timeFormat?.startsWith('twentyFourHour') ? 'twentyFourHour'
           : inferred.timeFormat.startsWith('twelveHour') ? 'twelveHour' : 'twentyFourHour';
       const hasSeconds = inferred.timeFormat.endsWith('Seconds');
       timeFormat = `${existingHourFamily}${hasSeconds ? 'Seconds' : ''}`;

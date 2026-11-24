@@ -28,7 +28,7 @@ function getCurrencyExample(format: TableCellFormat, locale: string) {
   const display = resolved.currencyDisplay;
   
   const options: Intl.NumberFormatOptions = {
-    style: 'currency', currency, currencyDisplay: display,
+    style: 'currency', currency, currencyDisplay: display as Intl.NumberFormatOptions['currencyDisplay'],
     minimumFractionDigits: 2, maximumFractionDigits: 2,
     useGrouping: true,
     ...(format.accountingStyle ? { currencySign: 'accounting' } : {})
@@ -40,7 +40,7 @@ function getCurrencyExample(format: TableCellFormat, locale: string) {
 function getCurrencyDisplayLabel(currency: string, display: 'symbol' | 'code' | 'name', locale: string) {
   try {
     return `${new Intl.NumberFormat(locale, {
-      style: 'currency', currency, currencyDisplay: display,
+      style: 'currency', currency, currencyDisplay: display as Intl.NumberFormatOptions['currencyDisplay'],
       minimumFractionDigits: 2, maximumFractionDigits: 2
     }).format(12345)} (${display})`;
   } catch {

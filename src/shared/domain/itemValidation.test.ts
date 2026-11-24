@@ -22,7 +22,7 @@ test('enforces item byte and nested depth bounds', () => {
     type: 'paragraph', content: [{ type: 'text', text: 'x'.repeat(260_000) }]
   }] } } };
   expect(validateItemData(oversized)).toBeTruthy();
-  const deep: any = { id: 'leaf', type: 'note', data: { text: 'leaf' } };
+  const deep: { id: string; type: string; data: { text?: string; cards?: unknown[] } } = { id: 'leaf', type: 'note', data: { text: 'leaf' } };
   let card = deep;
   for (let index = 0; index < 70; index += 1) {
     card = { id: `column-${index}`, type: 'column', data: { cards: [card] } };

@@ -6,12 +6,15 @@ export const COLOR_SWATCH_DEFAULT_WIDTH_GU = 17;
 export const COLOR_SWATCH_MIN_WIDTH_GU = 4;
 export const COLOR_SWATCH_MIN_HEIGHT_GU = 4;
 
-const clamp = (value: any, minimum: any, maximum: any) => Math.min(maximum, Math.max(minimum, value));
-const roundChannel = (value: any) => Math.round(clamp(value, 0, 255));
+type RGB = {r: number; g: number; b: number};
+type SwatchInput = {space?: string; value?: string; r?: number; g?: number; b?: number; h?: number; s?: number; l?: number};
 
-const fromRgb = (r: any, g: any, b: any) => ({ r: roundChannel(r), g: roundChannel(g), b: roundChannel(b) });
+const clamp = (value: number, minimum: number, maximum: number) => Math.min(maximum, Math.max(minimum, value));
+const roundChannel = (value: number) => Math.round(clamp(value, 0, 255));
 
-const hslToRgb = (hue: any, saturation: any, lightness: any) => {
+const fromRgb = (r: number, g: number, b: number) => ({ r: roundChannel(r), g: roundChannel(g), b: roundChannel(b) });
+
+const hslToRgb = (hue: number, saturation: number, lightness: number) => {
   const h = ((hue % 360) + 360) % 360 / 360;
   const s = clamp(saturation, 0, 100) / 100;
   const l = clamp(lightness, 0, 100) / 100;
@@ -21,7 +24,7 @@ const hslToRgb = (hue: any, saturation: any, lightness: any) => {
   }
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
   const p = 2 * l - q;
-  const channel = (t: any) => {
+  const channel = (t: number) => {
     let value = t;
     if (value < 0) value += 1;
     if (value > 1) value -= 1;
@@ -33,7 +36,7 @@ const hslToRgb = (hue: any, saturation: any, lightness: any) => {
   return fromRgb(channel(h + 1 / 3) * 255, channel(h) * 255, channel(h - 1 / 3) * 255);
 };
 
-const rgbToHsl = ({ r, g, b }: any) => {
+const rgbToHsl = ({ r, g, b }: RGB) => {
   const red = r / 255;
   const green = g / 255;
   const blue = b / 255;
@@ -57,10 +60,10 @@ const rgbToHsl = ({ r, g, b }: any) => {
   };
 };
 
-const toHex = ({ r, g, b }: any) => `#${[r, g, b].map(value => value.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+const toHex = ({ r, g, b }: RGB) => `#${[r, g, b].map(value => value.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 
-const objectToRgb = (value: any) => {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || !COLOR_SWATCH_SPACES.includes(value.space)) return null;
+const objectToRgb = (value: SwatchInput | null | undefined) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !(typeof value.space === 'string' && COLOR_SWATCH_SPACES.includes(value.space))) return null;
   if (value.space === 'HEX') {
     if (typeof value.value !== 'string' || !/^#[\da-f]{6}$/i.test(value.value)) return null;
     const hex = value.value;
@@ -73,36 +76,37 @@ const objectToRgb = (value: any) => {
     return parsed;
   }
   if (value.space === 'RGB') {
+    if (typeof value.r !== 'number' || typeof value.g !== 'number' || typeof value.b !== 'number') return null;
     if (![value.r, value.g, value.b].every(channel => Number.isInteger(channel) && channel >= 0 && channel <= 255)) return null;
     return { r: value.r, g: value.g, b: value.b };
   }
-  if (![value.h, value.s, value.l].every(Number.isFinite)
+  if (typeof value.h !== 'number' || typeof value.s !== 'number' || typeof value.l !== 'number' || ![value.h, value.s, value.l].every(Number.isFinite)
       || value.h < 0 || value.h > 360 || value.s < 0 || value.s > 100 || value.l < 0 || value.l > 100) return null;
   return hslToRgb(value.h, value.s, value.l);
 };
 
-const inPreferredSpace = (rgb: any, preferredSpace = 'HEX') => {
-  if (preferredSpace === 'RGB') return { space: 'RGB', ...rgb };
-  if (preferredSpace === 'HSL') return { space: 'HSL', ...rgbToHsl(rgb) };
-  return { space: 'HEX', value: toHex(rgb), ...rgb };
+const inPreferredSpace = (rgb: RGB, preferredSpace = 'HEX') => {
+  if (preferredSpace === 'RGB') return { space: 'RGB' as const, ...rgb };
+  if (preferredSpace === 'HSL') return { space: 'HSL' as const, ...rgbToHsl(rgb) };
+  return { space: 'HEX' as const, value: toHex(rgb), ...rgb };
 };
 
 // Names mirror the swatch presets accepted by the native color parser.
-const presetColors: Record<string, any> = Object.freeze(Object.assign(Object.create(null), {
+const presetColors: Record<string, string> = Object.freeze(Object.assign(Object.create(null), {
   GREY: '#bbbec3', CYAN: '#62dbc8', GREEN: '#7cd651', BROWN: '#d58558',
   YELLOW: '#ffd14d', ORANGE: '#ff8d48', RED: '#ff5757', PINK: '#ff6ed4',
   PURPLE: '#ad6fff', BLUE: '#4ebafd', DEEP_BLUE: '#5882f8',
   TRANSPARENT: '#000000'
 }));
 
-const parseTextRgb = (value: any) => {
+const parseTextRgb = (value: string) => {
   const match = value.match(/^(?:rgba?\(\s*(\d{1,3}(?:\.\d+)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d+)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d+)?)(?:\s*(?:,\s*|\/\s*)(?:1|0?\.\d+)\s*)?\)|(?!(?:rgba?\())(\d{1,3}(?:\.\d+)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d+)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d+)?))$/i);
   if (!match) return null;
   const channels = match.slice(1).filter(Boolean).slice(0, 3).map(Number);
-  return channels.every((channel: any) => channel <= 255) ? fromRgb(...(channels as [number, number, number])) : null;
+  return channels.every((channel: number) => channel <= 255) ? fromRgb(...(channels as [number, number, number])) : null;
 };
 
-const parseTextHsl = (value: any) => {
+const parseTextHsl = (value: string) => {
   const match = value.match(/^(?:hsla?\(\s*(\d+(?:\.\d*)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*(?:,\s*|\/\s*)(?:1|0?\.\d+)\s*)?\)|(?!(?:hsla?\())(\d+(?:\.\d*)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%)$/i);
   if (!match) return null;
   const [hueText, saturationText, lightnessText] = match.slice(1).filter(Boolean);
@@ -114,9 +118,9 @@ const parseTextHsl = (value: any) => {
 };
 
 /** Parse supported HEX, RGB, HSL, and named color text to the requested storage space. */
-export function parseColorSwatchValue(input: any, preferredSpace?: any) {
+export function parseColorSwatchValue(input: unknown, preferredSpace?: string) {
   if (typeof input === 'object' && input !== null) {
-    return normalizeColorSwatchColor(input, preferredSpace || input.space);
+    return normalizeColorSwatchColor(input as SwatchInput, preferredSpace || (input as SwatchInput).space);
   }
   if (typeof input !== 'string') return null;
   const text = input.trim();
@@ -154,30 +158,31 @@ export function parseColorSwatchValue(input: any, preferredSpace?: any) {
   }
   if (!rgb) return null;
   const parsed = inferredSpace === 'HSL' ? parseTextHsl(text) : null;
-  if (!preferredSpace && parsed) return { space: 'HSL', ...parsed.hsl };
+  if (!preferredSpace && parsed) return { space: 'HSL' as const, ...parsed.hsl };
   return inPreferredSpace(rgb, preferredSpace || inferredSpace);
 }
 
 /** Return a canonical color object, or null when its fields are invalid. */
-export const normalizeColorSwatchColor = (value: any, preferredSpace = value?.space) => {
+export const normalizeColorSwatchColor = (value: SwatchInput | null | undefined, preferredSpace = value?.space) => {
   if (value?.space === 'HSL'
+      && typeof value.h === 'number' && typeof value.s === 'number' && typeof value.l === 'number'
       && [value.h, value.s, value.l].every(Number.isInteger)
       && value.h >= 0 && value.h <= 360 && value.s >= 0 && value.s <= 100
       && value.l >= 0 && value.l <= 100
       && (!preferredSpace || preferredSpace === 'HSL')) {
-    return { space: 'HSL', h: value.h, s: value.s, l: value.l };
+    return { space: 'HSL' as const, h: value.h, s: value.s, l: value.l };
   }
   const rgb = objectToRgb(value);
   return rgb ? inPreferredSpace(rgb, preferredSpace) : null;
 };
 
 /** Return the CSS hex value for a valid persisted color. */
-export const getColorSwatchHex = (value: any) => {
+export const getColorSwatchHex = (value: SwatchInput | null | undefined) => {
   const rgb = objectToRgb(value);
   return rgb ? toHex(rgb) : null;
 };
 
-export const getColorSwatchDisplayValue = (value: any, displaySpace = value?.space) => {
+export const getColorSwatchDisplayValue = (value: SwatchInput | null | undefined, displaySpace = value?.space) => {
   const color = normalizeColorSwatchColor(value, displaySpace);
   if (!color) return '';
   if (color.space === 'RGB') return `${color.r},${color.g},${color.b}`;
@@ -186,11 +191,11 @@ export const getColorSwatchDisplayValue = (value: any, displaySpace = value?.spa
 };
 
 /** Return the closest recognized color name. */
-export const getColorSwatchName = (value: any) => {
+export const getColorSwatchName = (value: SwatchInput | null | undefined) => {
   const hex = getColorSwatchHex(value);
   if (!hex) return '';
   const rawName = ntc.name(hex)[1];
-  const shortNames: Record<string, any> = {
+  const shortNames: Record<string, string> = {
     'Double Colonial White': 'Double Colonial',
     'Double Spanish White': 'Double Spanish',
     'International Klein Blue': 'International Klein',
@@ -204,7 +209,7 @@ export const getColorSwatchName = (value: any) => {
 };
 
 /** Build a plain Tiptap caption from the recognized color name. */
-export const createColorSwatchCaption = (value: any) => {
+export const createColorSwatchCaption = (value: SwatchInput | null | undefined) => {
   const name = getColorSwatchName(value);
   return {
     type: 'doc',
@@ -213,7 +218,7 @@ export const createColorSwatchCaption = (value: any) => {
 };
 
 /** Create native-shaped local data for one Color Swatch. */
-export function createColorSwatchData(color: any, preferredColorDisplay: any) {
+export function createColorSwatchData(color: unknown, preferredColorDisplay: string) {
   const display = COLOR_SWATCH_SPACES.includes(preferredColorDisplay) ? preferredColorDisplay : 'HEX';
   const normalizedColor = parseColorSwatchValue(color, display);
   if (!normalizedColor) return null;
@@ -229,16 +234,19 @@ export function createColorSwatchData(color: any, preferredColorDisplay: any) {
 }
 
 /** Check the bounded persisted color data shared by the card, editor, and server validator. */
-export function isValidColorSwatchData(data: any) {
+export function isValidColorSwatchData(data: unknown) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
-  if (!normalizeColorSwatchColor(data.color)) return false;
-  if (typeof data.showCaption !== 'boolean' || typeof data.showColorValue !== 'boolean') return false;
-  if (!Number.isFinite(data.width) || data.width < COLOR_SWATCH_MIN_WIDTH_GU) return false;
-  if (!data.media || typeof data.media !== 'object' || Array.isArray(data.media)
-      || !Number.isFinite(data.media.width) || data.media.width <= 0
-      || !Number.isFinite(data.media.height) || data.media.height <= 0) return false;
-  if (data.captionModified !== undefined && typeof data.captionModified !== 'boolean') return false;
-  const caption = data.caption;
+  const fields = data as Record<string, unknown>;
+  if (!normalizeColorSwatchColor(fields.color as SwatchInput)) return false;
+  if (typeof fields.showCaption !== 'boolean' || typeof fields.showColorValue !== 'boolean') return false;
+  if (typeof fields.width !== 'number' || !Number.isFinite(fields.width) || fields.width < COLOR_SWATCH_MIN_WIDTH_GU) return false;
+  if (!fields.media || typeof fields.media !== 'object' || Array.isArray(fields.media)) return false;
+  const media = fields.media as Record<string, unknown>;
+  if (typeof media.width !== 'number' || typeof media.height !== 'number'
+      || !Number.isFinite(media.width) || media.width <= 0
+      || !Number.isFinite(media.height) || media.height <= 0) return false;
+  if (fields.captionModified !== undefined && typeof fields.captionModified !== 'boolean') return false;
+  const caption = fields.caption;
   if (validateNoteContent(caption)) return false;
   return true;
 }

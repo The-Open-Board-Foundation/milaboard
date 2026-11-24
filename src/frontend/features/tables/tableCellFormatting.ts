@@ -27,7 +27,7 @@ const cachedFormatter = <F extends Intl.NumberFormat | Intl.DateTimeFormat>(cach
 const numberFormatter = (locale: string, type: string, format: TableCellFormat = {}) => {
   const resolved = getTableCellFormat(type, format);
   const currency = resolved.currency;
-  const decimals = Number.isInteger(resolved.decimals) && resolved.decimals >= 0 && resolved.decimals <= MAX_TABLE_DECIMALS
+  const decimals = typeof resolved.decimals === 'number' && Number.isInteger(resolved.decimals) && resolved.decimals >= 0 && resolved.decimals <= MAX_TABLE_DECIMALS
     ? resolved.decimals
     : null;
   const fractionDigits = decimals === null
@@ -36,7 +36,7 @@ const numberFormatter = (locale: string, type: string, format: TableCellFormat =
   
   const options: Intl.NumberFormatOptions = type === 'currency'
     ? {
-      style: 'currency', currency, currencyDisplay: resolved.currencyDisplay,
+      style: 'currency', currency, currencyDisplay: resolved.currencyDisplay as Intl.NumberFormatOptions['currencyDisplay'],
       currencySign: resolved.accountingStyle ? 'accounting' : 'standard',
       ...fractionDigits, useGrouping: resolved.useGrouping
     }
@@ -108,7 +108,7 @@ export const formatTableCellValue = (cell: TableCell | null | undefined, result:
     const date = tableDateFromSerial(value);
     if (!date) return '#VALUE!';
     const resolved = getTableCellFormat(type, cell?.format || {});
-    return formatDateTimeValue(date, resolved.dateFormat, resolved.timeFormat, locale);
+    return formatDateTimeValue(date, resolved.dateFormat || 'wordsShort', resolved.timeFormat || 'none', locale);
   }
   return numberFormatter(locale, 'number').format(value);
 };

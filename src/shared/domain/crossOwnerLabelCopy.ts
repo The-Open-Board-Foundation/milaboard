@@ -1,15 +1,15 @@
 import { collectItemMentionOccurrences } from './mentionOccurrences';
 import { isValidItemLabelIds } from './itemLabels';
 
-const hasBoardLinkNode = (value: any) => {
+const hasBoardLinkNode = (value: unknown) => {
   if (!value || typeof value !== 'object') return false;
   if (Array.isArray(value)) return value.some(hasBoardLinkNode);
-  return value.type === 'boardLink' || Object.values<any>(value).some(hasBoardLinkNode);
+  return ('type' in value && value.type === 'boardLink') || Object.values(value).some(hasBoardLinkNode);
 };
 
 /** Limit cross-owner copies to direct text and Link cards without linked or collaborative state. */
-export const isSafeCrossOwnerLabelCopyItem = (item: any) => {
-  if (!['note', 'document', 'link'].includes(item?.type) || !item.data || typeof item.data !== 'object'
+export const isSafeCrossOwnerLabelCopyItem = (item: { type?: string; data?: Record<string, unknown> } | null | undefined) => {
+  if (!item || typeof item.type !== 'string' || !['note', 'document', 'link'].includes(item.type) || !item.data || typeof item.data !== 'object'
       || (item.data.labels !== undefined && !isValidItemLabelIds(item.data.labels))) return false;
   if (item.data.attachedComments !== undefined
       && (!Array.isArray(item.data.attachedComments) || item.data.attachedComments.length > 0)) return false;
@@ -18,9 +18,9 @@ export const isSafeCrossOwnerLabelCopyItem = (item: any) => {
   return !hasBoardLinkNode({ content: item.data.content, caption: item.data.caption });
 };
 
-export const matchesCrossOwnerLabelCopySnapshot = (source: any, target: any) => {
+export const matchesCrossOwnerLabelCopySnapshot = (source: { type?: string; data?: Record<string, unknown> } | null | undefined, target: { type?: string; data?: Record<string, unknown> } | null | undefined) => {
   if (!isSafeCrossOwnerLabelCopyItem(source) || !isSafeCrossOwnerLabelCopyItem(target)
-      || source.type !== target.type) return false;
+      || !source?.data || !target?.data || source.type !== target.type) return false;
   const sourceData = { ...source.data };
   const targetData = { ...target.data };
   delete sourceData.createdAt;

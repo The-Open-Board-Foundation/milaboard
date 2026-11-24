@@ -8,22 +8,24 @@ import { getLinkCaptionText } from './linkContent';
 import { collectItemLabelIds, isValidLabelId } from './itemLabels';
 import { getDocumentText } from './documentContent';
 
-const SEARCHABLE_TYPES = new Set<any>(['note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw', 'arrow']);
+const SEARCHABLE_TYPES = new Set<unknown>(['note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw', 'arrow']);
 export const MAX_SEARCH_QUERY_LENGTH = 256;
 export const MAX_SEARCH_QUERY_TERMS = 12;
 export const MAX_SEARCH_SNIPPET_LENGTH = 160;
-const asText = (value: any) => typeof value === 'string' ? value.trim() : '';
-const itemData = (item: any) => item?.data && typeof item.data === 'object' && !Array.isArray(item.data) ? item.data : {};
+const asText = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+const itemData = (item: Record<string, unknown>): Record<string, unknown> => isObject(item.data) ? item.data : {};
+type Attachments = Map<string, { name?: unknown }> | Record<string, { name?: unknown }>;
 
-export function normalizeSearchText(value: any) {
+export function normalizeSearchText(value: unknown) {
   return (typeof value === 'string' ? value : '').normalize('NFKC').toLowerCase();
 }
 
-export function normalizeSearchQuery(value: any) {
+export function normalizeSearchQuery(value: unknown) {
   const normalized = normalizeSearchText(value).trim();
   const terms = normalized.split(/\s+/).filter(Boolean);
   const hasUnsupportedControl = [...normalized].some(char => {
-    const code: any = char.codePointAt(0);
+    const code = char.codePointAt(0)!;
     return (code < 0x20 && ![0x09, 0x0a, 0x0d].includes(code)) || (code >= 0x7f && code <= 0x9f);
   });
   const error = hasUnsupportedControl
@@ -36,7 +38,7 @@ export function normalizeSearchQuery(value: any) {
   return { normalized, terms, error };
 }
 
-const documentText = (item: any, attachments: any) => {
+const documentText = (item: Record<string, unknown>, attachments: Attachments | undefined) => {
   if (item.type === 'column') {
     const data = itemData(item);
     return getItemSearchText({ ...item, data: { title: data.title, attachedComments: data.attachedComments } });
@@ -48,25 +50,25 @@ const documentText = (item: any, attachments: any) => {
       ? getTableText(data)
       : [asText(data.title), getDocumentText(data), data.showCaption === true ? getNoteText({ content: data.caption }) : ''].filter(Boolean).join(' ');
     const comments = Array.isArray(data.attachedComments)
-      ? data.attachedComments.filter((thread: any) => thread?.type === 'comment').map((thread: any) => getCommentText(thread.data))
+      ? data.attachedComments.filter((thread: unknown): thread is Record<string, unknown> => isObject(thread) && thread.type === 'comment').map(thread => getCommentText(thread.data))
       : [];
     return [content, ...comments].filter(Boolean).join(' ');
   }
   return getItemSearchText(item, { attachments });
 };
 
-const boundedLabel = (value: any) => {
+const boundedLabel = (value: unknown) => {
   const label = asText(value).split(/\r?\n/, 1)[0];
   return label.length <= 200 ? label : `${label.slice(0, 197).trimEnd()}…`;
 };
 
-const documentLabel = (item: any, attachments: any) => {
+const documentLabel = (item: Record<string, unknown>, attachments: Attachments | undefined) => {
   const data = itemData(item);
   if (item.type === 'column') return boundedLabel(getColumnTitle(data.title));
   if (item.type === 'board' || item.type === 'shortcut') return boundedLabel(getBoardTitle(data.label));
   if (item.type === 'todo') return boundedLabel(data.title) || boundedLabel(getItemDisplayText(item)) || 'To-do list';
   if (item.type === 'link') return boundedLabel(data.title) || boundedLabel(data.siteName) || boundedLabel(getLinkCaptionText(data)) || boundedLabel(data.url) || 'Untitled link';
-  if (item.type === 'file') return boundedLabel(data.title) || boundedLabel(attachments instanceof Map ? attachments.get(data.attachmentId)?.name : attachments?.[data.attachmentId]?.name) || 'Untitled file';
+  if (item.type === 'file') return boundedLabel(data.title) || boundedLabel(attachments instanceof Map ? attachments.get(data.attachmentId as string)?.name : typeof data.attachmentId === 'string' ? attachments?.[data.attachmentId]?.name : undefined) || 'Untitled file';
   if (item.type === 'note') return boundedLabel(getNoteText(data)) || 'Empty note';
   if (item.type === 'comment') return boundedLabel(getCommentText(data)) || 'Comment';
   if (item.type === 'table') return boundedLabel(data.title) || boundedLabel(getTableText(data)) || 'Table';
@@ -76,11 +78,11 @@ const documentLabel = (item: any, attachments: any) => {
 };
 
 /** Project one searchable document per item, with nested cards kept distinct. */
-export function collectSearchDocuments(items: unknown, { attachments }: any = {}) {
+export function collectSearchDocuments(items: unknown, { attachments }: { attachments?: Attachments } = {}) {
   if (!Array.isArray(items)) return [];
-  const documents: any[] = [];
-  const add = (item: any, containerId: any, section: any) => {
-    if (!item || typeof item.id !== 'string' || !SEARCHABLE_TYPES.has(item.type)) return;
+  const documents: Array<{ itemId: string; containerId: unknown; section: unknown; type: unknown; label: string; text: string; labelIds: string[] }> = [];
+  const add = (item: unknown, containerId: unknown, section: unknown) => {
+    if (!isObject(item) || typeof item.id !== 'string' || !SEARCHABLE_TYPES.has(item.type)) return;
     documents.push({
       itemId: item.id,
       containerId,
@@ -93,18 +95,19 @@ export function collectSearchDocuments(items: unknown, { attachments }: any = {}
   };
 
   for (const item of items) {
-    if (!item || typeof item !== 'object') continue;
+    if (!isObject(item)) continue;
     const section = itemSection(item);
     add(item, null, section);
-    if (item.type === 'column' && Array.isArray(item.data?.cards)) {
-      for (const card of item.data.cards) add(card, item.id, section);
+    const data = itemData(item);
+    if (item.type === 'column' && Array.isArray(data.cards)) {
+      for (const card of data.cards) add(card, item.id, section);
     }
   }
   return documents;
 }
 
 /** Return a short plain-text excerpt that starts near the earliest match. */
-export function getSearchSnippet(value: any, terms: any[] = [], maxLength = MAX_SEARCH_SNIPPET_LENGTH) {
+export function getSearchSnippet(value: unknown, terms: unknown = [], maxLength = MAX_SEARCH_SNIPPET_LENGTH) {
   const text = asText(value).replace(/\s+/g, ' ');
   const limit = Number.isSafeInteger(maxLength) ? Math.max(24, Math.min(400, maxLength)) : MAX_SEARCH_SNIPPET_LENGTH;
   if (text.length <= limit) return text;

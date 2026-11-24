@@ -14,7 +14,7 @@ export const BOARD_PICKER_COLORS = Object.freeze([
 export const BOARD_COLOR_OPTIONS = Object.freeze([
   DEFAULT_BOARD_COLOR, '#d15ce7', '#91bfd9', '#f0a08e', '#f59e0b', '#22c55e', '#3b82f6', '#64748b'
 ]);
-export const BOARD_COLOR_VALUES = Object.freeze([...new Set<any>([...BOARD_COLOR_OPTIONS, ...BOARD_TITLE_COLOR_VALUES])]);
+export const BOARD_COLOR_VALUES = Object.freeze([...new Set<string>([...BOARD_COLOR_OPTIONS, ...BOARD_TITLE_COLOR_VALUES])]);
 export const BOARD_ICON_OPTIONS = Object.freeze([
   Object.freeze({ value: 'pen', label: 'Sketch' }),
   Object.freeze({ value: 'folder', label: 'Folder' }),
@@ -24,11 +24,11 @@ export const BOARD_ICON_OPTIONS = Object.freeze([
 
 // Store only entered text. A visible default is not a saved title or search text.
 // An explicit title such as "New Column" remains ordinary user content.
-export const storedContainerTitle = (value: any) => typeof value === 'string' ? value : '';
-export const getBoardTitle = (value: any) => storedContainerTitle(value).trim() ? value : DEFAULT_BOARD_TITLE;
-export const getColumnTitle = (value: any) => storedContainerTitle(value).trim() ? value : DEFAULT_COLUMN_TITLE;
+export const storedContainerTitle = (value: unknown) => typeof value === 'string' ? value : '';
+export const getBoardTitle = (value: unknown) => storedContainerTitle(value).trim() ? storedContainerTitle(value) : DEFAULT_BOARD_TITLE;
+export const getColumnTitle = (value: unknown) => storedContainerTitle(value).trim() ? storedContainerTitle(value) : DEFAULT_COLUMN_TITLE;
 
-export const createBoardData = () => ({
+export const createBoardData = (): { label: string; color: string; icon: string; width: number; height: number; autoColorIndex?: number; secondaryColor?: string; [key: string]: unknown } => ({
   label: '', color: DEFAULT_BOARD_COLOR, icon: DEFAULT_BOARD_ICON,
   ...getDefaultItemDimensions('board')
 });

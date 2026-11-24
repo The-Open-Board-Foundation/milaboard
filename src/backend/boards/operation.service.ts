@@ -84,7 +84,7 @@ import {
 } from '../quick-notes/quick-notes.service';
 import { NOTE_CONVERT_TYPE_OPERATION } from '../../shared/domain/operationTypes';
 
-const fail = (message: any, status = 409, code: any = undefined) => {
+const fail: (message: string, status?: number, code?: string) => never = (message, status = 409, code = undefined) => {
   throw Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 };
 const object = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -309,7 +309,7 @@ function getSavedSourceLabelItem(ctx: any, sourceBoardId: any, sourceItemId: any
   }
   const source = [...walkBoardItemTree(rows)].find(entry => entry.item?.id === sourceItemId
     && isLabelableItemType(entry.item));
-  if (!source) fail('The copied item source is not available.', 404);
+  if (!source || !source.item) fail('The copied item source is not available.', 404);
   return source;
 }
 
@@ -327,7 +327,7 @@ function getSavedSourceTodoItem(ctx: any, sourceBoardId: any, sourceItemId: any,
   });
   const source = [...walkBoardItemTree(rows)].find(entry => entry.item?.id === sourceItemId
     && entry.item?.type === 'todo');
-  if (!source) fail('The copied To-do source is not available.', 404);
+  if (!source || !source.item) fail('The copied To-do source is not available.', 404);
   return { ...source, ownerId: access.ownerId };
 }
 

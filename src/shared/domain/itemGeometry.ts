@@ -1,10 +1,12 @@
+interface GeometryData { [key: string]: unknown; type?: string; width?: number; height?: number; widthGU?: number; minHeight?: number; minHeightGU?: number; maxHeightGU?: number; autoHeight?: boolean; imageAspectRatio?: number; originalWidth?: number; originalHeight?: number; scaleStrokes?: boolean; collapsed?: boolean; media?: { width?: number; height?: number }; displayMode?: string }
+
 import { getTableDimensions } from './tableContent';
 import { COLOR_SWATCH_DEFAULT_WIDTH_GU, COLOR_SWATCH_MIN_HEIGHT_GU, COLOR_SWATCH_MIN_WIDTH_GU } from './colorSwatch';
 import { DOCUMENT_DETAIL_FALLBACK_HEIGHT, isDocumentDetailView } from './documentContent';
 
 const DEFAULT_TABLE_DIMENSIONS = Object.freeze(getTableDimensions(undefined));
 
-export const DEFAULT_ITEM_DIMENSIONS: Record<string, any> = Object.freeze({
+export const DEFAULT_ITEM_DIMENSIONS: Record<string, { width: number; height: number; widthGU?: number; minHeight?: number }> = Object.freeze({
   arrow: Object.freeze({ width: 120, height: 120 }),
   board: Object.freeze({ width: 98, height: 139 }),
   column: Object.freeze({ width: 337.5, height: 157.25 }),
@@ -28,9 +30,9 @@ export const COLUMN_COLLAPSED_HEIGHT = COLUMN_HEADER_HEIGHT + COLUMN_BORDER_WIDT
 
 // These are renderer minimums, not limits on saved data. Keep hit testing and
 // culling aligned with CSS min-height while preserving the stored dimensions.
-const RENDER_MIN_DIMENSIONS: Record<string, any> = Object.freeze({ todo: Object.freeze({ height: 68 }) });
+const RENDER_MIN_DIMENSIONS: Record<string, { width?: number; height?: number }> = Object.freeze({ todo: Object.freeze({ height: 68 }) });
 
-export const getDefaultItemDimensions = (type: any) => ({
+export const getDefaultItemDimensions = (type: string) => ({
   ...(DEFAULT_ITEM_DIMENSIONS[type] || DEFAULT_ITEM_DIMENSIONS.note)
 });
 
@@ -45,45 +47,45 @@ export const LINK_DEFAULT_MIN_HEIGHT_GU = 5.8;
 export const IMAGE_MIN_DIMENSION = 40;
 export const IMAGE_CAPTION_MIN_WIDTH = 80;
 
-export const getNoteHeightConstraints = (data: Record<string, any> = {}) => {
+export const getNoteHeightConstraints = (data: { autoHeight?: boolean; minHeightGU?: number; maxHeightGU?: number } = {}) => {
   const isModelNote = typeof data.autoHeight === 'boolean';
   return {
     isModelNote,
     autoHeight: isModelNote ? data.autoHeight : undefined,
-    minHeight: Number.isFinite(data.minHeightGU) && data.minHeightGU > 0
+    minHeight: typeof data.minHeightGU === 'number' && Number.isFinite(data.minHeightGU) && data.minHeightGU > 0
       ? data.minHeightGU * 10
       : undefined,
-    maxHeight: Number.isFinite(data.maxHeightGU) && data.maxHeightGU > 0
+    maxHeight: typeof data.maxHeightGU === 'number' && Number.isFinite(data.maxHeightGU) && data.maxHeightGU > 0
       ? data.maxHeightGU * 10
       : undefined
   };
 };
 
-export const getNoteWidthFromGridUnits = (widthGU: any, interfaceScale = 1) => {
+export const getNoteWidthFromGridUnits = (widthGU: unknown, interfaceScale = 1) => {
   const scale = getSafeItemDimension(interfaceScale, 1);
   return (getSafeItemDimension(widthGU, NOTE_DEFAULT_WIDTH_GU) * 10 * scale - 2) / scale;
 };
 
-export const getNoteGridUnitsFromWidth = (width: any, interfaceScale = 1) => {
+export const getNoteGridUnitsFromWidth = (width: unknown, interfaceScale = 1) => {
   const scale = getSafeItemDimension(interfaceScale, 1);
   return (getSafeItemDimension(width, DEFAULT_ITEM_DIMENSIONS.note.width) * scale + 2) / (10 * scale);
 };
 
-export const getSafeItemDimension = (value: any, fallback: any) => (
+export const getSafeItemDimension = (value: unknown, fallback: number) => (
   typeof value === 'number' && Number.isFinite(value) && value > 0
     ? value
     : fallback
 );
 
-export const getItemDimensions = (item: any, fallbackSize = 120, interfaceScale = 1) => {
+export const getItemDimensions = (item: string | { type?: string; data?: GeometryData } | GeometryData, fallbackSize = 120, interfaceScale = 1) => {
   const type = typeof item === 'string' ? item : item?.type;
-  const data = typeof item === 'object' && item !== null ? (item.data || item) : {};
+  const data: GeometryData = typeof item === 'object' && item !== null ? (('data' in item && item.data) || item) as GeometryData : {};
   const safeFallbackSize = getSafeItemDimension(fallbackSize, 120);
-  const fallback = DEFAULT_ITEM_DIMENSIONS[type] || { width: safeFallbackSize, height: safeFallbackSize };
+  const fallback = DEFAULT_ITEM_DIMENSIONS[type || ''] || { width: safeFallbackSize, height: safeFallbackSize };
   // Table bounds follow canonical row and column sizes; outer width/height
   // fields cannot replace the grid geometry. Titles/captions use measured UI bounds.
   if (type === 'table') return getTableDimensions(data);
-  if (type === 'link' && Number.isFinite(data.widthGU) && data.widthGU > 0) {
+  if (type === 'link' && typeof data.widthGU === 'number' && Number.isFinite(data.widthGU) && data.widthGU > 0) {
     const scale = getSafeItemDimension(interfaceScale, 1);
     const width = Math.max(2.01, (data.widthGU * 10 * scale - 2) / scale);
     const minimumHeight = getSafeItemDimension(data.minHeight, LINK_DEFAULT_MIN_HEIGHT_GU * 10);
@@ -112,7 +114,7 @@ export const getItemDimensions = (item: any, fallbackSize = 120, interfaceScale 
       height: DOCUMENT_DETAIL_FALLBACK_HEIGHT
     };
   }
-  if (type === 'note' && Number.isFinite(data.widthGU) && data.widthGU > 0) {
+  if (type === 'note' && typeof data.widthGU === 'number' && Number.isFinite(data.widthGU) && data.widthGU > 0) {
     const width = Math.max(2.01, getNoteWidthFromGridUnits(data.widthGU, interfaceScale));
     let height = getSafeItemDimension(data.height, fallback.height);
     if (data.autoHeight === false) {
@@ -133,7 +135,7 @@ export const getItemDimensions = (item: any, fallbackSize = 120, interfaceScale 
     const width = getSafeItemDimension(data.width, fallback.width);
     return { width: Math.max(2.01, width), height };
   }
-  if (type === 'file' && Number.isFinite(data.imageAspectRatio) && data.imageAspectRatio > 0) {
+  if (type === 'file' && typeof data.imageAspectRatio === 'number' && Number.isFinite(data.imageAspectRatio) && data.imageAspectRatio > 0) {
     const width = getSafeItemDimension(data.width, fallback.width);
     const height = width / data.imageAspectRatio;
     if (Number.isFinite(height) && height > 0) return { width, height };
@@ -144,7 +146,7 @@ export const getItemDimensions = (item: any, fallbackSize = 120, interfaceScale 
     const originalHeight = getSafeItemDimension(data.originalHeight, fallback.height);
     return { width, height: (width - 2) * originalHeight / originalWidth + 2 };
   }
-  const minimum = RENDER_MIN_DIMENSIONS[type] || {};
+  const minimum = RENDER_MIN_DIMENSIONS[type || ''] || {};
   const collapsedColumn = type === 'column' && data.collapsed === true;
   const collapsedComment = type === 'comment' && data.collapsed === true;
   return {

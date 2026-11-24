@@ -4,29 +4,29 @@ export const TABLE_DATE_FORMATS = Object.freeze(['none', 'wordsLong', 'wordsShor
 export const TABLE_TIME_FORMATS = Object.freeze(['none', 'twelveHourSeconds', 'twelveHour', 'twentyFourHourSeconds', 'twentyFourHour']);
 export const TABLE_NUMERIC_CELL_TYPES = Object.freeze(['number', 'currency', 'percentage']);
 
-const isRecord = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
   && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
-const NUMERIC_TYPES = new Set<any>(TABLE_NUMERIC_CELL_TYPES);
-const FORMAT_KEYS: Record<string, any> = Object.freeze({
-  number: new Set<any>(['decimals', 'useGrouping']),
-  currency: new Set<any>(['decimals', 'useGrouping', 'currency', 'currencyDisplay', 'accountingStyle']),
-  percentage: new Set<any>(['decimals', 'useGrouping']),
-  datetime: new Set<any>(['dateFormat', 'timeFormat'])
+const NUMERIC_TYPES = new Set<unknown>(TABLE_NUMERIC_CELL_TYPES);
+const FORMAT_KEYS: Record<string, Set<unknown>> = Object.freeze({
+  number: new Set<unknown>(['decimals', 'useGrouping']),
+  currency: new Set<unknown>(['decimals', 'useGrouping', 'currency', 'currencyDisplay', 'accountingStyle']),
+  percentage: new Set<unknown>(['decimals', 'useGrouping']),
+  datetime: new Set<unknown>(['dateFormat', 'timeFormat'])
 });
-const isCurrencyCode = (value: any) => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
-const validDecimals = (value: any) => Number.isInteger(value) && value >= 0 && value <= MAX_TABLE_DECIMALS;
+const isCurrencyCode = (value: unknown): value is string => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
+const validDecimals = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_TABLE_DECIMALS;
 
-export const isTableNumericCellType = (type: any) => NUMERIC_TYPES.has(type);
+export const isTableNumericCellType = (type: unknown) => NUMERIC_TYPES.has(type);
 
 /** Return applicable persisted format fields with source-aligned defaults. */
-export const getTableCellFormat = (type: any, format: Record<string, any> = {}) => {
+export const getTableCellFormat = (type: unknown, format: unknown = {}) => {
   const source = isRecord(format) ? format : {};
   if (type === 'currency') {
     return {
       decimals: validDecimals(source.decimals) ? source.decimals : 2,
       useGrouping: source.useGrouping !== false,
       currency: isCurrencyCode(source.currency) ? source.currency : 'USD',
-      currencyDisplay: TABLE_CURRENCY_DISPLAYS.includes(source.currencyDisplay) ? source.currencyDisplay : 'symbol',
+      currencyDisplay: typeof source.currencyDisplay === 'string' && TABLE_CURRENCY_DISPLAYS.includes(source.currencyDisplay) ? source.currencyDisplay : 'symbol',
       accountingStyle: source.accountingStyle === true
     };
   }
@@ -43,35 +43,35 @@ export const getTableCellFormat = (type: any, format: Record<string, any> = {}) 
     };
   }
   if (type === 'datetime') return {
-    dateFormat: TABLE_DATE_FORMATS.includes(source.dateFormat) ? source.dateFormat : 'wordsShort',
-    timeFormat: TABLE_TIME_FORMATS.includes(source.timeFormat) ? source.timeFormat : 'none'
+    dateFormat: typeof source.dateFormat === 'string' && TABLE_DATE_FORMATS.includes(source.dateFormat) ? source.dateFormat : 'wordsShort',
+    timeFormat: typeof source.timeFormat === 'string' && TABLE_TIME_FORMATS.includes(source.timeFormat) ? source.timeFormat : 'none'
   };
   return {};
 };
 
 /** Return an error when the cell format has fields that do not fit its type. */
-export const validateTableCellFormat = (format: any, type: any) => {
+export const validateTableCellFormat = (format: unknown, type: unknown) => {
   if (!isRecord(format)) return 'Table cell format must be an object.';
-  const allowed = FORMAT_KEYS[type] || new Set<any>();
+  const allowed = FORMAT_KEYS[typeof type === 'string' ? type : ''] || new Set<unknown>();
   if (Object.keys(format).some(key => !allowed.has(key))) return 'Table cell format has an unsupported field.';
   if (Object.hasOwn(format, 'decimals') && format.decimals !== null
-      && (!Number.isInteger(format.decimals) || format.decimals < 0 || format.decimals > MAX_TABLE_DECIMALS)) {
+      && (!validDecimals(format.decimals))) {
     return 'Table cell decimal places are invalid.';
   }
   if (Object.hasOwn(format, 'useGrouping') && typeof format.useGrouping !== 'boolean') {
     return 'Table cell grouping setting is invalid.';
   }
   if (Object.hasOwn(format, 'currency') && !isCurrencyCode(format.currency)) return 'Table cell currency is invalid.';
-  if (Object.hasOwn(format, 'currencyDisplay') && !TABLE_CURRENCY_DISPLAYS.includes(format.currencyDisplay)) {
+  if (Object.hasOwn(format, 'currencyDisplay') && (typeof format.currencyDisplay !== 'string' || !TABLE_CURRENCY_DISPLAYS.includes(format.currencyDisplay))) {
     return 'Table currency display is invalid.';
   }
   if (Object.hasOwn(format, 'accountingStyle') && typeof format.accountingStyle !== 'boolean') {
     return 'Table currency accounting setting is invalid.';
   }
-  if (Object.hasOwn(format, 'dateFormat') && !TABLE_DATE_FORMATS.includes(format.dateFormat)) {
+  if (Object.hasOwn(format, 'dateFormat') && (typeof format.dateFormat !== 'string' || !TABLE_DATE_FORMATS.includes(format.dateFormat))) {
     return 'Table cell date format is invalid.';
   }
-  if (Object.hasOwn(format, 'timeFormat') && !TABLE_TIME_FORMATS.includes(format.timeFormat)) {
+  if (Object.hasOwn(format, 'timeFormat') && (typeof format.timeFormat !== 'string' || !TABLE_TIME_FORMATS.includes(format.timeFormat))) {
     return 'Table cell time format is invalid.';
   }
   if (Object.hasOwn(format, 'decimals') && !NUMERIC_TYPES.has(type)) return 'Decimal places do not apply to this table cell type.';

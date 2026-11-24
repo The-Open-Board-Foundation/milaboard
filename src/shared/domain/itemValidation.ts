@@ -19,29 +19,29 @@ import { isValidLineAnchor } from './lineEndpoints';
 import { validateItemReactions } from './itemReactions';
 
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
-export const isValidSyncDuplicatePrompt = (value: any) => isObject(value)
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+export const isValidSyncDuplicatePrompt = (value: unknown) => isObject(value)
   && Object.keys(value).length === 3
   && Object.keys(value).every(key => ['state', 'sourceBoardId', 'sourceItemId'].includes(key))
-  && ['pending', 'dismissed'].includes(value.state)
+  && (value.state === 'pending' || value.state === 'dismissed')
   && typeof value.sourceBoardId === 'string' && ID_PATTERN.test(value.sourceBoardId)
   && typeof value.sourceItemId === 'string' && ID_PATTERN.test(value.sourceItemId);
 export const MAX_FILE_CARD_TITLE_LENGTH = 255;
 const ATTACHMENT_ID_PATTERN = /^att_[0-9A-Za-z_-]{16,128}$/;
-const isFinitePoint = (point: any) => isObject(point) && Number.isFinite(point.x) && Number.isFinite(point.y);
-const validOptionalString = (data: any, field: any) => data[field] === undefined || typeof data[field] === 'string';
-const validOptionalBoolean = (data: any, field: any) => data[field] === undefined || typeof data[field] === 'boolean';
-const validDimension = (data: any, field: any) => data[field] === undefined || (Number.isFinite(data[field]) && data[field] > 0);
-const defaultRegisterId = (id: any) => (typeof id === 'string' ? null : 'Invalid entity id.');
+const isFinitePoint = (point: unknown): point is Record<string, unknown> => isObject(point) && Number.isFinite(point.x) && Number.isFinite(point.y);
+const validOptionalString = (data: Record<string, unknown>, field: string) => data[field] === undefined || typeof data[field] === 'string';
+const validOptionalBoolean = (data: Record<string, unknown>, field: string) => data[field] === undefined || typeof data[field] === 'boolean';
+const validDimension = (data: Record<string, unknown>, field: string) => data[field] === undefined || (typeof data[field] === 'number' && Number.isFinite(data[field]) && data[field] > 0);
+const defaultRegisterId = (id: unknown) => (typeof id === 'string' ? null : 'Invalid entity id.');
 
-const validateArrowEndpoint = (data: any, idField: any, pointField: any) => {
+const validateArrowEndpoint = (data: Record<string, unknown>, idField: string, pointField: string) => {
   const id = data[idField];
   const point = data[pointField];
   if (id !== undefined && id !== null) return typeof id === 'string' && id.length > 0 && (point === undefined || point === null);
   return isFinitePoint(point);
 };
 
-const validateCard = (card: any, registerId: any, options: any) => {
+const validateCard = (card: unknown, registerId: (id: unknown) => string | null, options: ValidationOptions): string | null => {
   if (!isObject(card) || typeof card.id !== 'string' || !ID_PATTERN.test(card.id)) return 'Every column card must have a valid id.';
   if (!BOARD_ITEM_TYPE_SET.has(card.type) || !canBeColumnCard(card) || !isObject(card.data)) return `Column card ${card.id} has an unsupported type or data.`;
   const idError = registerId(card.id);
@@ -49,7 +49,9 @@ const validateCard = (card: any, registerId: any, options: any) => {
   return validateItemDataInternal(card, { ...options, nested: true, registerId });
 };
 
-const validateItemDataInternal = (item: any, { nested = false, allowRedactedShortcut = false, registerId = defaultRegisterId }: any = {}) => {
+type ValidationOptions = { nested?: boolean; allowRedactedShortcut?: boolean; registerId?: (id: unknown) => string | null };
+
+const validateItemDataInternal = (item: unknown, { nested = false, allowRedactedShortcut = false, registerId = defaultRegisterId }: ValidationOptions = {}): string | null => {
   if (!isObject(item) || !BOARD_ITEM_TYPE_SET.has(item.type) || !isObject(item.data)) return 'Item type or data is invalid.';
   if (nested && Object.hasOwn(item, 'section')) return `Nested item ${item.id || ''} cannot have a section.`;
   if (!nested && !hasValidItemSection(item)) return `Item ${item.id || ''} has an invalid section.`;
@@ -75,8 +77,8 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
     if (data.lineCurve !== undefined && !isValidLineCurve(data.lineCurve)) return `Arrow ${item.id || ''} has invalid curve data.`;
     if (!validOptionalBoolean(data, 'endArrow')) return `Arrow ${item.id || ''} has an invalid end arrow setting.`;
     if (!validOptionalBoolean(data, 'startArrow') || !validOptionalBoolean(data, 'lineLabelEnabled')) return `Arrow ${item.id || ''} has an invalid line setting.`;
-    if (data.lineStyle !== undefined && !['solid', 'dashed'].includes(data.lineStyle)) return `Arrow ${item.id || ''} has an invalid line style.`;
-    if (data.lineWeight !== undefined && !LINE_WEIGHTS.includes(data.lineWeight)) return `Arrow ${item.id || ''} has an invalid line weight.`;
+    if (data.lineStyle !== undefined && !(data.lineStyle === 'solid' || data.lineStyle === 'dashed')) return `Arrow ${item.id || ''} has an invalid line style.`;
+    if (data.lineWeight !== undefined && !(typeof data.lineWeight === 'number' && LINE_WEIGHTS.includes(data.lineWeight))) return `Arrow ${item.id || ''} has an invalid line weight.`;
     if (data.color != null && !isItemAccentColor(data.color)) return `Arrow ${item.id || ''} has an invalid color.`;
     if (data.lineLabel !== undefined && (typeof data.lineLabel !== 'string' || data.lineLabel.length > MAX_LINE_LABEL_LENGTH)) return `Arrow ${item.id || ''} has an invalid label.`;
   }
@@ -122,7 +124,7 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
       return `Document ${item.id || ''} has invalid duplicate prompt data.`;
     }
   }
-  if (![ITEM_TYPES.NOTE, ITEM_TYPES.DOCUMENT].includes(item.type) && Object.hasOwn(data, 'syncDuplicatePrompt')) {
+  if (item.type !== ITEM_TYPES.NOTE && item.type !== ITEM_TYPES.DOCUMENT && Object.hasOwn(data, 'syncDuplicatePrompt')) {
     return `Item ${item.id || ''} cannot contain duplicate prompt data.`;
   }
   if (item.type === ITEM_TYPES.LINK) {
@@ -132,10 +134,10 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
       && (data.mediaType === 'RICH' || !isValidLinkImageSize(data.imageFrameSize))) {
       return `Link ${item.id || ''} has invalid image frame dimensions.`;
     }
-    if (data.linkType !== undefined && !['audio', 'video'].includes(data.linkType)) return `Link ${item.id || ''} has an invalid link type.`;
-    if (data.mediaType !== undefined && !['RICH', 'NO_MEDIA', 'IMAGE'].includes(data.mediaType)) return `Link ${item.id || ''} has an invalid media type.`;
+    if (data.linkType !== undefined && !(typeof data.linkType === 'string' && ['audio', 'video'].includes(data.linkType))) return `Link ${item.id || ''} has an invalid link type.`;
+    if (data.mediaType !== undefined && !(typeof data.mediaType === 'string' && ['RICH', 'NO_MEDIA', 'IMAGE'].includes(data.mediaType))) return `Link ${item.id || ''} has an invalid media type.`;
     if (data.mediaOnlyDisplay !== undefined
-      && !['showAll', 'mediaOnly-tooSmall', 'mediaOnly-preference'].includes(data.mediaOnlyDisplay)) {
+      && !(typeof data.mediaOnlyDisplay === 'string' && ['showAll', 'mediaOnly-tooSmall', 'mediaOnly-preference'].includes(data.mediaOnlyDisplay))) {
       return `Link ${item.id || ''} has an invalid media display setting.`;
     }
     if (data.media !== undefined && data.media !== null && !isValidLinkMedia(data.media)) return `Link ${item.id || ''} has invalid provider media.`;
@@ -149,11 +151,11 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
         : !validateNoteContent(data.caption))) return `Link ${item.id || ''} has invalid caption.`;
     if (!validOptionalBoolean(data, 'showCaption')) return `Link ${item.id || ''} has invalid caption visibility.`;
     if (!validOptionalBoolean(data, 'showMedia')) return `Link ${item.id || ''} has invalid media visibility.`;
-    if (!(data.url === undefined || typeof data.url === 'string' || (['audio', 'video'].includes(data.linkType) && data.url === null))) {
+    if (!(data.url === undefined || typeof data.url === 'string' || ((typeof data.linkType === 'string' && ['audio', 'video'].includes(data.linkType)) && data.url === null))) {
       return `Link ${item.id || ''} has invalid url.`;
     }
-    if (['audio', 'video'].includes(data.linkType)
-      && (!Number.isFinite(data.widthGU) || data.widthGU <= 0 || !Number.isFinite(data.minHeight) || data.minHeight <= 0)) {
+    if ((typeof data.linkType === 'string' && ['audio', 'video'].includes(data.linkType))
+      && (typeof data.widthGU !== 'number' || !Number.isFinite(data.widthGU) || data.widthGU <= 0 || typeof data.minHeight !== 'number' || !Number.isFinite(data.minHeight) || data.minHeight <= 0)) {
       return `Media link ${item.id || ''} has invalid dimensions.`;
     }
     for (const field of ['title', 'description', 'image', 'icon', 'siteName']) {
@@ -169,14 +171,14 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
       if (!isObject(thread) || typeof thread.id !== 'string' || !ID_PATTERN.test(thread.id)
         || thread.type !== ITEM_TYPES.COMMENT || !isObject(thread.data) || Object.hasOwn(thread, 'section')
         || (thread.taskId !== undefined && (item.type !== ITEM_TYPES.TODO || typeof thread.taskId !== 'string'
-          || !Array.isArray(data.tasks) || !data.tasks.some((task: any) => task?.id === thread.taskId)))
+          || !Array.isArray(data.tasks) || !data.tasks.some((task: unknown) => isObject(task) && task.id === thread.taskId)))
         || ((thread.x !== undefined || thread.y !== undefined)
           && (!Number.isFinite(thread.x) || !Number.isFinite(thread.y)))) {
         return `${item.type} ${item.id || ''} has an invalid attached comment.`;
       }
       const idError = registerId(thread.id);
       if (idError) return idError;
-      const threadError: any = validateItemDataInternal(thread, { nested: true, allowRedactedShortcut, registerId });
+      const threadError: string | null = validateItemDataInternal(thread, { nested: true, allowRedactedShortcut, registerId });
       if (threadError) return `Attached comment ${thread.id} is invalid: ${threadError}`;
     }
   }
@@ -190,7 +192,8 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
     }
     if (!validDimension(data, 'imageAspectRatio')
       || (data.imageAspectRatio !== undefined
-        && (!Number.isFinite((data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio)
+        && (typeof data.imageAspectRatio !== 'number' || (data.width !== undefined && data.width !== null && typeof data.width !== 'number')
+          || !Number.isFinite((data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio)
           || (data.width ?? DEFAULT_ITEM_DIMENSIONS.file.width) / data.imageAspectRatio <= 0))) {
       return `File ${item.id || ''} has an invalid image aspect ratio.`;
     }
@@ -250,7 +253,7 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
       if (item.type === ITEM_TYPES.COLUMN) {
         if (data.cards !== undefined && !Array.isArray(data.cards)) return `Column ${item.id || ''} cards must be an array.`;
         for (const card of data.cards || []) {
-          const cardError: any = validateCard(card, registerId, { allowRedactedShortcut });
+          const cardError: string | null = validateCard(card, registerId, { allowRedactedShortcut });
           if (cardError) return cardError;
         }
         if (!validOptionalString(data, 'title')) return `Column ${item.id || ''} has invalid title.`;
@@ -264,9 +267,9 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
       }
       if (item.type === ITEM_TYPES.DRAW) {
         if (!validOptionalBoolean(data, 'scaleStrokes')) return `Drawing ${item.id || ''} has invalid stroke scaling.`;
-        if (data.scaleStrokes === true && !(data.width > 2)) return `Drawing ${item.id || ''} must have a positive inner width.`;
-        if (!Number.isFinite(data.width) || data.width <= 0 || !Number.isFinite(data.height) || data.height <= 0
-          || !Number.isFinite(data.originalWidth) || data.originalWidth <= 0 || !Number.isFinite(data.originalHeight) || data.originalHeight <= 0) {
+        if (data.scaleStrokes === true && !(typeof data.width === 'number' && data.width > 2)) return `Drawing ${item.id || ''} must have a positive inner width.`;
+        if (typeof data.width !== 'number' || !Number.isFinite(data.width) || data.width <= 0 || typeof data.height !== 'number' || !Number.isFinite(data.height) || data.height <= 0
+          || typeof data.originalWidth !== 'number' || !Number.isFinite(data.originalWidth) || data.originalWidth <= 0 || typeof data.originalHeight !== 'number' || !Number.isFinite(data.originalHeight) || data.originalHeight <= 0) {
           return `Drawing ${item.id || ''} must have positive dimensions.`;
         }
         if (!Array.isArray(data.strokes)) return `Drawing ${item.id || ''} strokes must be an array.`;
@@ -274,15 +277,15 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
           if (!isObject(stroke) || !Array.isArray(stroke.points) || stroke.points.length === 0) return `Drawing ${item.id || ''} has an invalid stroke.`;
           if (stroke.id !== undefined && (typeof stroke.id !== 'string' || !ID_PATTERN.test(stroke.id))) return `Drawing ${item.id || ''} has an invalid stroke id.`;
           if (stroke.color !== undefined && typeof stroke.color !== 'string') return `Drawing ${item.id || ''} has an invalid stroke color.`;
-          if (stroke.size !== undefined && (!Number.isFinite(stroke.size) || stroke.size <= 0)) return `Drawing ${item.id || ''} has an invalid stroke size.`;
+          if (stroke.size !== undefined && (typeof stroke.size !== 'number' || !Number.isFinite(stroke.size) || stroke.size <= 0)) return `Drawing ${item.id || ''} has an invalid stroke size.`;
           if (stroke.hasPressure !== undefined && typeof stroke.hasPressure !== 'boolean') return `Drawing ${item.id || ''} has invalid pressure settings.`;
           for (const field of ['thinning', 'smoothing', 'streamline']) {
-            if (stroke[field] !== undefined && (!Number.isFinite(stroke[field]) || stroke[field] < 0 || stroke[field] > 1)) {
+            if (stroke[field] !== undefined && (typeof stroke[field] !== 'number' || !Number.isFinite(stroke[field]) || stroke[field] < 0 || stroke[field] > 1)) {
               return `Drawing ${item.id || ''} has invalid ${field} settings.`;
             }
           }
-          if (!stroke.points.every((point: any) => isFinitePoint(point)
-            && (point.pressure === undefined || (Number.isFinite(point.pressure) && point.pressure >= 0 && point.pressure <= 1)))) {
+          if (!stroke.points.every((point: unknown) => isFinitePoint(point)
+            && (point.pressure === undefined || (typeof point.pressure === 'number' && Number.isFinite(point.pressure) && point.pressure >= 0 && point.pressure <= 1)))) {
             return `Drawing ${item.id || ''} has invalid stroke points.`;
           }
         }
@@ -291,20 +294,20 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
     };
 
     /** Return an error string when known item fields are invalid, otherwise null. */
-    export const validateItemData = (item: any, { nested = false, allowRedactedShortcut = false }: any = {}) => (
+    export const validateItemData = (item: unknown, { nested = false, allowRedactedShortcut = false }: ValidationOptions = {}) => (
       validateItemDataInternal(item, { nested, allowRedactedShortcut })
     );
 
     /** Validate a complete imported board, including nested ids and arrow targets. */
-    export const validateImportedItems = (items: any) => {
+    export const validateImportedItems = (items: unknown) => {
       if (!Array.isArray(items)) return 'Board items must be an array.';
-      const ids = new Set<any>();
-      const registerId = (id: any) => {
+      const ids = new Set<unknown>();
+      const registerId = (id: unknown) => {
         if (ids.has(id)) return `Duplicate item id: ${id}.`;
         ids.add(id);
         return null;
       };
-      const placements = new Map<any, any>();
+      const placements = new Map<unknown, { item: Record<string, unknown>; section: unknown }>();
       if (items.length > MAX_BOARD_ITEMS) return `A board may contain at most ${MAX_BOARD_ITEMS} items.`;
       let totalDataBytes = 0;
       for (const item of items) {
@@ -320,8 +323,8 @@ const validateItemDataInternal = (item: any, { nested = false, allowRedactedShor
         if (totalDataBytes > MAX_BOARD_DATA_BYTES) return 'Board item data is too large.';
         const error = validateItemDataInternal(item, { registerId });
         if (error) return error;
-        if (item.type === ITEM_TYPES.COLUMN) {
-          for (const card of item.data?.cards || []) placements.set(card.id, { item: card, section: itemSection(item) });
+        if (item.type === ITEM_TYPES.COLUMN && isObject(item.data) && Array.isArray(item.data.cards)) {
+          for (const card of item.data.cards) placements.set(card.id, { item: card, section: itemSection(item) });
         }
       }
       try {

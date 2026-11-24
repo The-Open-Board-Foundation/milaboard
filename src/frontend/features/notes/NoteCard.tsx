@@ -232,7 +232,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
               ? (() => {
                 const heading = content.content[0];
                 const Tag = heading.attrs?.level === 2 ? 'h2' : 'h1';
-                return <div className="note-rich-content w-full min-h-[24px] text-sm break-words" style={{ color: 'var(--mila-card-placeholder)' }}><Tag style={{ textAlign: heading.attrs?.textAlign }}>Start typing...</Tag></div>;
+                return <div className="note-rich-content w-full min-h-[24px] text-sm break-words" style={{ color: 'var(--mila-card-placeholder)' }}><Tag style={{ textAlign: heading.attrs?.textAlign === 'center' || heading.attrs?.textAlign === 'left' ? heading.attrs.textAlign : undefined }}>Start typing...</Tag></div>;
               })()
               : isCanvasNote
                 ? <div className="note-rich-content w-full" style={{ color: 'var(--mila-card-placeholder)' }}><p>Start typing...</p></div>

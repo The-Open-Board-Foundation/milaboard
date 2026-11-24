@@ -17,7 +17,7 @@ export const LOCALIZATION_TIME_FORMATS = Object.freeze([
   '12 hour e.g. 10:10pm',
   '24 hour e.g. 22:10'
 ]);
-export const is24HourTime = (value: any) => value === LOCALIZATION_TIME_FORMATS[1];
+export const is24HourTime = (value: unknown) => value === LOCALIZATION_TIME_FORMATS[1];
 export const DEFAULT_LOCALIZATION = Object.freeze({
   language: 'English',
   numbersDates: '',
@@ -25,7 +25,7 @@ export const DEFAULT_LOCALIZATION = Object.freeze({
   time: LOCALIZATION_TIME_FORMATS[0]
 });
 
-export const normalizeLocalization = (value: Record<string, any> = {}) => {
+export const normalizeLocalization = (value: unknown = {}) => {
   
   const source: Record<string, unknown> = value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -41,15 +41,15 @@ export const normalizeLocalization = (value: Record<string, any> = {}) => {
   };
 };
 
-const INTERFACE_SCALE: Record<string, any> = Object.freeze({ small: 0.8, medium: 0.9, large: 1 });
+const INTERFACE_SCALE: Record<string, number> = Object.freeze({ small: 0.8, medium: 0.9, large: 1 });
 
-export const normalizeInterfaceSize = (value: any) => (
-  INTERFACE_SIZES.includes(value) ? value : DEFAULT_INTERFACE_SIZE
+export const normalizeInterfaceSize = (value: unknown) => (
+  typeof value === 'string' && INTERFACE_SIZES.includes(value) ? value : DEFAULT_INTERFACE_SIZE
 );
 
-export const getInterfaceScale = (value: any) => INTERFACE_SCALE[normalizeInterfaceSize(value)];
+export const getInterfaceScale = (value: unknown) => INTERFACE_SCALE[normalizeInterfaceSize(value)];
 
-export const nextInterfaceSize = (value: any, direction: any) => {
+export const nextInterfaceSize = (value: unknown, direction: number) => {
   const sizes = INTERFACE_SIZES;
   const index = sizes.indexOf(normalizeInterfaceSize(value));
   const step = direction < 0 ? -1 : direction > 0 ? 1 : 0;
@@ -89,26 +89,26 @@ export const DEFAULT_SETTINGS = Object.freeze({
   themeMode: 'system'
 });
 
-const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-export const normalizeSettings = (value: Record<string, any> = {}) => {
+export const normalizeSettings = (value: unknown = {}) => {
   const source = isObject(value) ? value : {};
   const sourceCanvas = isObject(source.canvas) ? source.canvas : {};
   const sourcePresentation = isObject(source.presentation) ? source.presentation : {};
   const requestedGridSize = sourceCanvas.gridSize;
-  const themeMode = ['light', 'dark', 'system'].includes(source.themeMode)
+  const themeMode = typeof source.themeMode === 'string' && ['light', 'dark', 'system'].includes(source.themeMode)
     ? source.themeMode
     : DEFAULT_SETTINGS.themeMode;
   const sourceUser = isObject(source.user) ? source.user : {};
   const requestedToolbarItems = sourceUser.toolbarVisibleItems;
   const toolbarVisibleItems = Array.isArray(requestedToolbarItems)
-    ? [...new Set<any>(requestedToolbarItems.filter(id => TOOLBAR_ITEM_IDS.includes(id)))]
+    ? [...new Set<string>(requestedToolbarItems.filter((id): id is string => typeof id === 'string' && TOOLBAR_ITEM_IDS.includes(id)))]
     : [...DEFAULT_TOOLBAR_VISIBLE_ITEMS];
   return {
     ...source,
     user: {
       ...DEFAULT_SETTINGS.user,
-      ...sourceUser,
+      ...sourceUser as Record<string, unknown> & { gridSize?: number; notifications?: { reminderDesktop?: boolean; mentionDesktop?: boolean }; undoRedoArrows?: boolean; name?: string; email?: string },
       toolbarVisibleItems,
       templateSuggestions: typeof sourceUser.templateSuggestions === 'boolean'
         ? sourceUser.templateSuggestions
@@ -138,7 +138,7 @@ export const normalizeSettings = (value: Record<string, any> = {}) => {
         ? sourceUser.stylizedHeadings
         : DEFAULT_SETTINGS.user.stylizedHeadings,
       interfaceSize: normalizeInterfaceSize(sourceUser.interfaceSize),
-      preferredColorDisplay: ['HEX', 'RGB', 'HSL', 'Off'].includes(sourceUser.preferredColorDisplay)
+      preferredColorDisplay: typeof sourceUser.preferredColorDisplay === 'string' && ['HEX', 'RGB', 'HSL', 'Off'].includes(sourceUser.preferredColorDisplay)
         ? sourceUser.preferredColorDisplay
         : DEFAULT_SETTINGS.user.preferredColorDisplay,
       localization: normalizeLocalization(sourceUser.localization)
@@ -147,10 +147,10 @@ export const normalizeSettings = (value: Record<string, any> = {}) => {
       ...DEFAULT_SETTINGS.canvas,
       ...sourceCanvas,
       snapToGrid: typeof sourceCanvas.snapToGrid === 'boolean' ? sourceCanvas.snapToGrid : DEFAULT_SETTINGS.canvas.snapToGrid,
-      gridStyle: ['none', 'dots', 'lines'].includes(sourceCanvas.gridStyle)
+      gridStyle: typeof sourceCanvas.gridStyle === 'string' && ['none', 'dots', 'lines'].includes(sourceCanvas.gridStyle)
         ? sourceCanvas.gridStyle
         : DEFAULT_SETTINGS.canvas.gridStyle,
-      gridSize: Number.isFinite(requestedGridSize) && requestedGridSize >= 1 && requestedGridSize <= 1_000_000
+      gridSize: typeof requestedGridSize === 'number' && Number.isFinite(requestedGridSize) && requestedGridSize >= 1 && requestedGridSize <= 1_000_000
         ? requestedGridSize
         : DEFAULT_SETTINGS.canvas.gridSize
     },

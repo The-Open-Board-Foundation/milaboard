@@ -1,21 +1,21 @@
 import { walkBoardItemTree } from './boardItems';
 
 const LABEL_ID_PATTERN = /^lbl_[0-9A-Za-z_-]{1,128}$/;
-const LABELABLE_ITEM_TYPES = new Set<any>(['link', 'note', 'document']);
+const LABELABLE_ITEM_TYPES = new Set<unknown>(['link', 'note', 'document']);
 
-export const isLabelableItemType = (value: any) => LABELABLE_ITEM_TYPES.has(
-  typeof value === 'string' ? value : value?.type
+export const isLabelableItemType = (value: unknown) => LABELABLE_ITEM_TYPES.has(
+  typeof value === 'string' ? value : value && typeof value === 'object' && 'type' in value ? value.type : undefined
 );
 
-export const isValidLabelId = (value: any) => typeof value === 'string' && LABEL_ID_PATTERN.test(value);
+export const isValidLabelId = (value: unknown) => typeof value === 'string' && LABEL_ID_PATTERN.test(value);
 
-export const isValidItemLabelIds = (value: any) => Array.isArray(value)
+export const isValidItemLabelIds = (value: unknown) => Array.isArray(value)
   && value.every(isValidLabelId)
-  && new Set<any>(value).size === value.length;
+  && new Set<unknown>(value).size === value.length;
 
 /** Return label references on top-level and direct column items. */
-export const collectItemLabelReferences = (items: any) => {
-  const references: any[] = [];
+export const collectItemLabelReferences = (items: unknown) => {
+  const references: { itemId: string; containerId: string | null; labelId: string }[] = [];
   for (const entry of walkBoardItemTree(Array.isArray(items) ? items : [])) {
     const item = entry.item;
     if (!isLabelableItemType(item) || !Array.isArray(item.data?.labels)) continue;
@@ -26,6 +26,6 @@ export const collectItemLabelReferences = (items: any) => {
   return references;
 };
 
-export const collectItemLabelIds = (items: any) => new Set<any>(
+export const collectItemLabelIds = (items: unknown) => new Set<string>(
   collectItemLabelReferences(items).map(reference => reference.labelId)
 );
