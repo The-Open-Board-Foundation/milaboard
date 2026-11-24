@@ -384,8 +384,10 @@ function refreshEntryAccess(entry: any) {
 
 function boardPayload(entry: any, access: any) {
   if (entry.shared) return getSharedBoardPayload(entry.userId, access);
+  const payload = getBoardPayload(entry.requestId, entry.userId);
+  if (!payload) return null;
   return {
-    ...getBoardPayload(entry.requestId, entry.userId),
+    ...payload,
     sharedBoardId: entry.boardId, accessRole: access.role
   };
 }
@@ -502,7 +504,7 @@ export function publishSearchAccessChanges(userIds: any) {
       try {
         // This event carries no board or user data. Send before access
         // revalidation so a revoked board subscription can clear cached search.
-        if (entry.socket.send(message) !== 0) close(entry, 1013, 'Reconnect to refresh search access.');
+        if (entry.socket.send(message) === 0) close(entry, 1013, 'Reconnect to refresh search access.');
       } catch {
         close(entry, 1013, 'Reconnect to refresh search access.');
       }
@@ -707,6 +709,7 @@ export function publishBoardChanges(boardIds: any, referenceAccessChangedBoardId
       continue;
     }
     const payload = boardPayload(entry, access);
+    if (!payload) { close(entry); continue; }
     send(entry, { type: 'board.operation', boardId: entry.boardId, revision: payload.revision, payload });
   }
 }

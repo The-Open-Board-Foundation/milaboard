@@ -2,10 +2,10 @@
 // prepared in the panel, this swaps the prepared data in. If any step fails, it
 // puts the old data back and the server starts with it.
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { Database } from 'bun:sqlite';
 import {
-  dataDir, databaseFile, filesDir, pendingRestorePath, restoreResultPath, RESTORE_PREVIOUS_PREFIX
+  dataDir, databaseFile, filesDir, pendingRestorePath, restoreResultPath, RESTORE_PREVIOUS_PREFIX, RESTORE_STAGING_PREFIX
 } from '../backup/backup-paths';
 
 const relocate = (from: string, to: string) => {
@@ -27,13 +27,17 @@ const applyPendingRestore = () => {
   };
   try {
     pending = JSON.parse(readFileSync(pendingRestorePath, 'utf8'));
+    if (!pending || typeof pending !== 'object' || Array.isArray(pending) || Object.getPrototypeOf(pending) !== Object.prototype) {
+      throw new Error('Invalid restore request.');
+    }
   } catch {
     rmSync(pendingRestorePath, { force: true });
     writeResult({ ok: false, error: 'The restore request could not be read.' });
     return;
   }
 
-  const staging = resolve(String(pending.stagingDir || ''));
+  const staging = typeof pending.stagingDir === 'string' && pending.stagingDir.length > 0 ? resolve(pending.stagingDir) : '';
+  const validStaging = Boolean(staging && dirname(staging) === dataDir && basename(staging).startsWith(RESTORE_STAGING_PREFIX));
   const previous = join(dataDir, RESTORE_PREVIOUS_PREFIX + Date.now());
   const moved: Array<[string, string]> = [];
   const move = (from: string, to: string) => {
@@ -43,7 +47,7 @@ const applyPendingRestore = () => {
   };
   try {
     // The staging folder must be one that the app made inside its own data folder.
-    if (!staging.startsWith(dataDir + sep) || !existsSync(join(staging, 'milaboard.sqlite')) || !existsSync(join(staging, 'files'))) {
+    if (!validStaging || !existsSync(join(staging, 'milaboard.sqlite')) || !existsSync(join(staging, 'files'))) {
       throw new Error('The prepared restore data is missing.');
     }
     mkdirSync(previous, { recursive: true });
@@ -54,19 +58,26 @@ const applyPendingRestore = () => {
 
     // Everyone signs in again. Sessions from the backup must not work after a restore.
     const restored = new Database(databaseFile, { strict: true });
-    restored.exec('DELETE FROM sessions;');
-    restored.close();
+    try {
+      restored.exec('DELETE FROM sessions;');
+    } finally {
+      restored.close();
+    }
 
     rmSync(pendingRestorePath, { force: true });
     rmSync(staging, { recursive: true, force: true });
     writeResult({ ok: true, previous });
   } catch (error: any) {
+    if (moved.some(([from, to]) => from === join(staging, 'milaboard.sqlite') && to === databaseFile)) {
+      rmSync(databaseFile + '-wal', { force: true });
+      rmSync(databaseFile + '-shm', { force: true });
+    }
     // Put everything back, newest move first.
     for (const [from, to] of moved.reverse()) {
       try { rmSync(from, { recursive: true, force: true }); relocate(to, from); } catch { /* keep going */ }
     }
     rmSync(pendingRestorePath, { force: true });
-    rmSync(staging, { recursive: true, force: true });
+    if (validStaging) rmSync(staging, { recursive: true, force: true });
     rmSync(previous, { recursive: true, force: true });
     writeResult({ ok: false, error: `The restore failed and the old data was put back. ${String(error?.message || error).slice(0, 200)}` });
   }

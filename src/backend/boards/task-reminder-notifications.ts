@@ -111,7 +111,7 @@ export function retargetDeliveredTaskReminderNotifications(moves: any) {
     for (const row of rows) {
       const access = getBoardAccess(row.recipientId, entry.toBoardId);
       if (!access || access.trashed || access.readOnly || access.containerMode !== 'board') continue;
-      const target = findTarget.get(row.recipientId, entry.toBoardId, entry.itemId, entry.taskId, entry.reminderAt);
+      const target = findTarget.get(row.recipientId, entry.toBoardId, entry.itemId, entry.taskId, row.reminderAt);
       if (target) {
         if (target.state === 'pending') promotePending.run(row.deliveredAt, row.readAt, target.id);
         else merge.run(row.deliveredAt, row.readAt, row.readAt, target.id);

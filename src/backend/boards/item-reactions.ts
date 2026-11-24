@@ -51,7 +51,7 @@ export const applyItemReactionOperation = (ctx: any, operation: any, boardId: an
   originalItem(ctx, boardId, placement.parent.id, operation.expectedItemRevision);
   const beforeIndex = getBeforeReactionIndex(ctx);
   const authorized = ctx.authorizedItemReactions.get(item.id);
-  let trusted = authorized === undefined ? getTrustedReactions(ctx, item.id) : authorized;
+  let trusted = ctx.authorizedItemReactions.has(item.id) ? authorized : getTrustedReactions(ctx, item.id);
   if (!beforeIndex.has(item.id) && !ctx.restoredItemSnapshots.has(item.id)
       && !ctx.trustedCloneSnapshots.has(item.id) && !ctx.authorizedItemReactions.has(item.id)) {
     // Newly copied items must not import another item's actor memberships.

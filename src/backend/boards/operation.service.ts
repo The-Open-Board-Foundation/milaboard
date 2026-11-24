@@ -1644,7 +1644,7 @@ function applyOperations(ctx: any, body: any) {
         // touch() may replace that board's rows with a writable copy.
         placement = indexGraph(ctx.items).get(boardId);
         if (!placement) fail('The board placement changed during this operation.');
-        placement.item.data = { ...placement.item.data, label: op.title };
+        placement.item.data = { ...placement.item.data, [placement.item.type === 'column' ? 'title' : 'label']: op.title };
       }
     } else if (op.type === 'board.template') {
       if (ctx.shared || ctx.actor !== ctx.owner) fail('Only the board owner can change template status.', 403);
@@ -2308,6 +2308,10 @@ function validateFinal(ctx: any) {
   // each arrow together with its endpoint items.
   const trashPlacements = buildTrashPlacements(ctx.desiredTrashRecords, ctx.boards);
   const trashSnapshots = new Map<any, any>([...ctx.trashRecords.values()].map(record => [record.item_id, record]));
+  const restoredSnapshot = (record: any) => {
+    try { return JSON.parse(record.payload_json || 'null'); }
+    catch { fail('The saved trash item is invalid.', 409); }
+  };
   const externalShortcutTargets = new Set<any>();
   const unavailableShortcutItemIds = new Set<any>();
   for (const [id, entry] of nextIndex) {
@@ -2317,7 +2321,7 @@ function validateFinal(ctx: any) {
 
     const previous = beforeIndex.get(id);
     const restoredTrashItem = ctx.restoredItemIds.has(id) ? trashSnapshots.get(id) : null;
-    const restoredItem = restoredTrashItem ? JSON.parse(restoredTrashItem.payload_json || 'null') : null;
+    const restoredItem = restoredTrashItem ? restoredSnapshot(restoredTrashItem) : null;
     const oldTarget = previous?.item?.type === 'shortcut' ? previous.item.data?.targetBoardId
       : restoredItem?.type === 'shortcut' ? restoredItem.data?.targetBoardId : null;
     const trustedClone = ctx.trustedCloneSnapshots.get(id);
@@ -2363,7 +2367,7 @@ function validateFinal(ctx: any) {
   for (const [id, entry] of nextIndex) {
     const previous = previousItems.get(id);
     const trashSnapshot = ctx.restoredItemIds.has(id) ? trashSnapshots.get(id) : null;
-    const old = previous || (trashSnapshot ? { item: JSON.parse(trashSnapshot.payload_json || 'null') } : null);
+    const old = previous || (trashSnapshot ? { item: restoredSnapshot(trashSnapshot) } : null);
     checkShortcut(entry.item, old, entry);
   }
   for (const [id, next] of graph.boards) {

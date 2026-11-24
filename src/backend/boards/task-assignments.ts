@@ -84,7 +84,7 @@ const taskCutSnapshotFor = (ctx: any, target: any) => {
   const sourceTask = sourceTodo?.data?.tasks?.find((task: any) => task?.id === target.sourceTaskId);
   const expected = operation.expectedTask;
   if (!sourceTask || !expected || typeof expected !== 'object' || Array.isArray(expected)) return null;
-  for (const field of ['content', 'completed', 'due', 'assigneeIds', 'showAssignments', 'showDueDate']) {
+  for (const field of ['content', ...(Object.hasOwn(expected, 'completed') ? ['completed'] : []), 'due', 'assigneeIds', 'showAssignments', 'showDueDate']) {
     if (Object.hasOwn(sourceTask, field) !== Object.hasOwn(expected, field)
         || (Object.hasOwn(expected, field) && JSON.stringify(sourceTask[field]) !== JSON.stringify(expected[field]))) return null;
   }
@@ -101,14 +101,13 @@ export const applyTaskCutPasteOperation = (ctx: any, operation: any, destination
     const targetPlacement = findUniqueTodo(rows, target.targetItemId);
     const targetTodo = targetPlacement?.todo;
     const targetTask = targetTodo?.data?.tasks?.find((task: any) => task?.id === target.targetTaskId);
-    const previousTarget = findUniqueTodo(ctx.before.get(destinationBoardId) || [], target.targetItemId)?.todo;
-    if (!targetTodo || !targetTask || previousTarget || beforeTaskIndex.has(taskKey(targetTodo.id, targetTask.id))) {
+    if (!targetTodo || !targetTask || beforeTaskIndex.has(taskKey(targetTodo.id, targetTask.id))) {
       fail('A cut task paste target is not a new task.', 409);
     }
     if (taskAssignees(targetTask).length) fail('A cut task paste target already has assignments.', 403);
     const sourceTask = taskCutSnapshotFor(ctx, target);
     if (!sourceTask || !same(sourceTask.content, target.expectedContent)
-        || sourceTask.completed !== target.expectedCompleted
+        || (sourceTask.completed === true) !== target.expectedCompleted
         || !getTodoTaskShowAssignments(sourceTask) || targetTask.showAssignments === false) continue;
     const assigned = taskAssignees(sourceTask).filter((userId: any) => {
       const key = `${destinationBoardId}\u0000${userId}`;
@@ -252,8 +251,7 @@ export const applyTaskAssignmentCloneOperation = (ctx: any, operation: any, dest
     const targetPlacement = findUniqueTodo(rows, target.targetItemId);
     const targetTodo = targetPlacement?.todo;
     const targetTask = targetTodo?.data?.tasks?.find((task: any) => task?.id === target.targetTaskId);
-    const previousTarget = findUniqueTodo(ctx.before.get(destinationBoardId) || [], target.targetItemId)?.todo;
-    if (!targetTodo || !targetTask || previousTarget || beforeTaskIndex.has(taskKey(targetTodo.id, targetTask.id))) {
+    if (!targetTodo || !targetTask || beforeTaskIndex.has(taskKey(targetTodo.id, targetTask.id))) {
       fail('A copied task target is not a new task.', 409);
     }
     const sourceBoard = ctx.beforeBoards.get(target.sourceBoardId);
