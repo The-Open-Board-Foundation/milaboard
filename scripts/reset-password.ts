@@ -1,5 +1,6 @@
 /* global Bun, console, process */
 import { existsSync } from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
 import { Database } from 'bun:sqlite';
 import { validateCurrentDatabase } from '../src/backend/database/schema';
 
@@ -17,30 +18,35 @@ const readSecret = async (label: any) => {
   process.stdout.write(label);
   const stdin = process.stdin;
   if (!stdin.isTTY) throw new Error('Password input requires a TTY.');
+  const decoder = new StringDecoder('utf8');
   stdin.setRawMode(true);
   stdin.resume();
   let value = '';
   return new Promise((resolve, reject) => {
-    const onData = (chunk: any) => {
-      for (const code of chunk.toString()) {
-        if (code === '\u0003') { stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData); reject(new Error('Cancelled.')); return; }
+    const finish = () => { stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData); stdin.off('end', onEnd); };
+    const onEnd = () => { finish(); reject(new Error('Password input ended before Enter was pressed.')); };
+    const onData = (chunk: Buffer) => {
+      for (const code of decoder.write(chunk)) {
+        if (code === '\u0003') { finish(); reject(new Error('Cancelled.')); return; }
         if (code === '\r' || code === '\n') {
-          stdin.setRawMode(false); stdin.pause(); process.stdout.write('\n'); stdin.off('data', onData); resolve(value); return;
+          finish(); process.stdout.write('\n'); resolve(value); return;
         }
-        if (code === '\u007f') value = value.slice(0, -1);
+        if (code === '\u007f' || code === '\b') value = Array.from(value).slice(0, -1).join('');
         else if (code >= ' ') {
-          if (value.length >= 128) { stdin.setRawMode(false); stdin.pause(); stdin.off('data', onData); reject(new Error('Password must be 128 characters or fewer.')); return; }
+          if (value.length >= 128) { finish(); reject(new Error('Password must be 128 characters or fewer.')); return; }
           value += code;
         }
       }
     };
     stdin.on('data', onData);
+    stdin.once('end', onEnd);
   });
 };
 
 let database: any = null;
 try {
   database = new Database(dbPath, { strict: true, create: false });
+  database.exec('PRAGMA busy_timeout = 5000;');
   validateCurrentDatabase(database);
 
   const password: any = await readSecret('New password: ');
@@ -58,11 +64,10 @@ try {
     database.query('DELETE FROM sessions WHERE user_id = ?').run(user.id);
     database.query('DELETE FROM account_security_locks WHERE user_id = ?').run(user.id);
   }).immediate();
-  database.close();
-  database = null;
   console.log('Password reset complete.');
 } catch (error: any) {
-  database?.close();
   console.error(error.message || 'Password reset failed.');
-  process.exit(1);
+  process.exitCode = 1;
+} finally {
+  database?.close();
 }

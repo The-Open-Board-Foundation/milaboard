@@ -26,8 +26,6 @@ const isReservedPath = (pathname: any) => {
 
 export const serveStatic = async (pathname: any, { sensitive = false }: any = {}) => {
   const requestedPath = pathname === '/' ? '/index.html' : pathname;
-  const filePath = normalize(join(config.publicRoot, requestedPath));
-  const relativePath = relative(config.publicRoot, filePath);
   const headers: Record<string, any> = {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
@@ -37,7 +35,6 @@ export const serveStatic = async (pathname: any, { sensitive = false }: any = {}
   if (sensitive) headers['Cache-Control'] = 'no-store';
   if (config.isProduction) headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
   const errorHeaders = { ...headers, 'Cache-Control': 'no-store' };
-  if (relativePath.startsWith('..') || isAbsolute(relativePath)) return new Response('Forbidden', { status: 403, headers: errorHeaders });
   let decodedPathname;
   try {
     decodedPathname = decodeURIComponent(requestedPath);
@@ -46,6 +43,12 @@ export const serveStatic = async (pathname: any, { sensitive = false }: any = {}
   }
   if (decodedPathname.split('/').includes('..')) return new Response('Forbidden', { status: 403, headers: errorHeaders });
   if (isReservedPath(decodedPathname)) return new Response('Not found', { status: 404, headers: errorHeaders });
+  const filePath = normalize(join(config.publicRoot, decodedPathname));
+  const relativePath = relative(config.publicRoot, filePath);
+  if (sensitive) headers['Cache-Control'] = 'no-store';
+  else if (/^\/(?:assets|fonts)\//.test(decodedPathname)) headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+  else if (decodedPathname.endsWith('.html')) headers['Cache-Control'] = 'no-store';
+  if (relativePath.startsWith('..') || isAbsolute(relativePath)) return new Response('Forbidden', { status: 403, headers: errorHeaders });
   const resolvedPath = resolvePublicFile(filePath);
   if (resolvedPath) {
     const responseHeaders = decodedPathname.endsWith('.html') ? { ...headers, 'Cache-Control': 'no-store' } : headers;

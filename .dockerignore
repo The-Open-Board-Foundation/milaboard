@@ -17,7 +17,7 @@
 !scripts/upgrade-board-templates.ts
 !scripts/upgrade-board-default-color-palettes.ts
 !scripts/upgrade-published-feedback.ts
-!scripts/container-upgrade-board-templates.sh
+!scripts/upgrade-trash-purge-intents.ts
 !public/
 !public/**
 !patches/

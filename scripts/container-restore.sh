@@ -33,6 +33,7 @@ fi
 on_exit() {
   result=$?
   trap - EXIT
+  trap - INT TERM HUP
   if [ "$result" -ne 0 ] && [ "$stopped" -eq 1 ]; then
     safe_to_swap=1
     if [ "$new_installed" -eq 1 ]; then
@@ -101,6 +102,8 @@ on_exit() {
   fi
   exit "$result"
 }
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 trap on_exit EXIT
 
 if [ -L "$lock" ] || ! mkdir -m 700 "$lock" 2>/dev/null; then

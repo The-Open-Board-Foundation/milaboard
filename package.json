@@ -15,7 +15,8 @@
     "check:theme": "bun scripts/check-theme.ts",
     "check:routes": "bun scripts/check-routes.ts",
     "check:cards": "bun scripts/check-cards.ts",
-    "check": "bun run typecheck && bun run check:theme && bun run check:routes && bun run check:cards && bun test && bun run build"
+    "check:docker": "bun scripts/check-docker-scripts.ts",
+    "check": "bun run typecheck && bun run check:theme && bun run check:routes && bun run check:cards && bun run check:docker && bun test && bun run build"
   },
   "dependencies": {
     "@tiptap/core": "3.31.4",

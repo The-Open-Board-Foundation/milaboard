@@ -16,6 +16,7 @@ WORKDIR /app
 COPY --from=build --chown=bun:bun /app/package.json /app/bun.lock ./
 COPY --from=build --chown=bun:bun /app/node_modules ./node_modules
 COPY --from=build --chown=bun:bun /app/src ./src
+COPY --from=build --chown=bun:bun /app/scripts/create-admin.ts ./scripts/create-admin.ts
 COPY --from=build --chown=bun:bun /app/scripts/reset-password.ts ./scripts/reset-password.ts
 COPY --from=build --chown=bun:bun /app/scripts/upgrade-password-resets.ts ./scripts/upgrade-password-resets.ts
 COPY --from=build --chown=bun:bun /app/scripts/upgrade-google-auth.ts ./scripts/upgrade-google-auth.ts
@@ -26,7 +27,6 @@ COPY --from=build --chown=bun:bun /app/scripts/upgrade-board-default-color-palet
 COPY --from=build --chown=bun:bun /app/scripts/upgrade-published-feedback.ts ./scripts/upgrade-published-feedback.ts
 COPY --from=build --chown=bun:bun /app/scripts/upgrade-trash-purge-intents.ts ./scripts/upgrade-trash-purge-intents.ts
 COPY --from=build --chown=bun:bun /app/dist ./dist
-COPY --from=build --chown=bun:bun /app/public ./public
 RUN mkdir -p /data/files && chown -R bun:bun /data
 USER bun
 EXPOSE 4000
