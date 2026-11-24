@@ -11,12 +11,12 @@ const LABEL_PALETTE = Object.freeze([
   ['RED', '#ff5757'],
   ['PINK', '#ff6ed4'],
   ['PURPLE', '#ad6fff'],
-  ['BLUE', '#4ebafd'],
-  ['DEEP_BLUE', '#5882f8']
+  ['DEEP_BLUE', '#5882f8'],
+  ['BLUE', '#4ebafd']
 ]);
 
 const BOARD_TITLE_COLOR_NAMES = Object.freeze([
-  'GREY', 'CYAN', 'GREEN', 'BROWN', 'YELLOW', 'ORANGE', 'RED', 'PINK', 'PURPLE', 'BLUE', 'DEEP_BLUE'
+  'GREY', 'CYAN', 'GREEN', 'BROWN', 'YELLOW', 'ORANGE', 'RED', 'PINK', 'PURPLE', 'DEEP_BLUE', 'BLUE'
 ]);
 const boardTitleColor = (name: any) => LABEL_PALETTE.find(([candidate]) => candidate === name)?.[1] || null;
 const sentimentWords = new Map<any, any>(Object.entries(LABEL_SENTIMENT_WORDS).map(([locale, words]) => [locale, {
@@ -27,7 +27,8 @@ const sentimentWords = new Map<any, any>(Object.entries(LABEL_SENTIMENT_WORDS).m
 const normalizeName = (name: any) => String(name || '')
   .toLowerCase()
   .normalize('NFD')
-  .replace(/\p{Diacritic}/gu, '')
+  .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+  .normalize('NFC')
   .replace(/[_-]+/g, ' ')
   .replace(/[^\p{Letter}\p{Number}\s]/gu, ' ')
   .replace(/\s+/g, ' ')

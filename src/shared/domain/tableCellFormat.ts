@@ -14,6 +14,7 @@ const FORMAT_KEYS: Record<string, any> = Object.freeze({
   datetime: new Set<any>(['dateFormat', 'timeFormat'])
 });
 const isCurrencyCode = (value: any) => typeof value === 'string' && /^[A-Z]{3}$/.test(value);
+const validDecimals = (value: any) => Number.isInteger(value) && value >= 0 && value <= MAX_TABLE_DECIMALS;
 
 export const isTableNumericCellType = (type: any) => NUMERIC_TYPES.has(type);
 
@@ -22,7 +23,7 @@ export const getTableCellFormat = (type: any, format: Record<string, any> = {}) 
   const source = isRecord(format) ? format : {};
   if (type === 'currency') {
     return {
-      decimals: Object.hasOwn(source, 'decimals') ? source.decimals : 2,
+      decimals: validDecimals(source.decimals) ? source.decimals : 2,
       useGrouping: source.useGrouping !== false,
       currency: isCurrencyCode(source.currency) ? source.currency : 'USD',
       currencyDisplay: TABLE_CURRENCY_DISPLAYS.includes(source.currencyDisplay) ? source.currencyDisplay : 'symbol',
@@ -31,13 +32,13 @@ export const getTableCellFormat = (type: any, format: Record<string, any> = {}) 
   }
   if (type === 'percentage') {
     return {
-      decimals: Object.hasOwn(source, 'decimals') ? source.decimals : 2,
+      decimals: validDecimals(source.decimals) ? source.decimals : 2,
       useGrouping: source.useGrouping !== false
     };
   }
   if (type === 'number') {
     return {
-      decimals: Object.hasOwn(source, 'decimals') ? source.decimals : null,
+      decimals: source.decimals === null || validDecimals(source.decimals) ? source.decimals : null,
       useGrouping: source.useGrouping !== false
     };
   }

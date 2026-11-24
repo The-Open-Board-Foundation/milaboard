@@ -88,28 +88,28 @@ const inPreferredSpace = (rgb: any, preferredSpace = 'HEX') => {
 };
 
 // Names mirror the swatch presets accepted by the native color parser.
-const presetColors: Record<string, any> = Object.freeze({
+const presetColors: Record<string, any> = Object.freeze(Object.assign(Object.create(null), {
   GREY: '#bbbec3', CYAN: '#62dbc8', GREEN: '#7cd651', BROWN: '#d58558',
   YELLOW: '#ffd14d', ORANGE: '#ff8d48', RED: '#ff5757', PINK: '#ff6ed4',
   PURPLE: '#ad6fff', BLUE: '#4ebafd', DEEP_BLUE: '#5882f8',
   TRANSPARENT: '#000000'
-});
+}));
 
 const parseTextRgb = (value: any) => {
-  const match = value.match(/^(?:rgba?\(\s*)?(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*(?:,\s*|\/\s*)(?:1|0?\.\d+)\s*)?\)?$/i);
+  const match = value.match(/^(?:rgba?\(\s*(\d{1,3}(?:\.\d+)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d+)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d+)?)(?:\s*(?:,\s*|\/\s*)(?:1|0?\.\d+)\s*)?\)|(?!(?:rgba?\())(\d{1,3}(?:\.\d+)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d+)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d+)?))$/i);
   if (!match) return null;
-  const channels = match.slice(1, 4).map(Number);
+  const channels = match.slice(1).filter(Boolean).slice(0, 3).map(Number);
   return channels.every((channel: any) => channel <= 255) ? fromRgb(...(channels as [number, number, number])) : null;
 };
 
 const parseTextHsl = (value: any) => {
-  const match = value.match(/^(?:hsla?\(\s*)?(\d+(?:\.\d*)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*(?:,\s*|\/\s*)(?:1|0?\.\d+)\s*)?\)?$/i);
+  const match = value.match(/^(?:hsla?\(\s*(\d+(?:\.\d*)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*(?:,\s*|\/\s*)(?:1|0?\.\d+)\s*)?\)|(?!(?:hsla?\())(\d+(?:\.\d*)?)(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%(?:\s*,\s*|\s+)(\d{1,3}(?:\.\d*)?)%)$/i);
   if (!match) return null;
-  const [, hueText, saturationText, lightnessText] = match;
-  const saturation = Number.parseInt(saturationText, 10);
-  const lightness = Number.parseInt(lightnessText, 10);
+  const [hueText, saturationText, lightnessText] = match.slice(1).filter(Boolean);
+  const saturation = Number(saturationText);
+  const lightness = Number(lightnessText);
   if (saturation > 100 || lightness > 100) return null;
-  const hsl = { h: Number.parseInt(hueText, 10) || 0, s: saturation, l: lightness };
+  const hsl = { h: Math.round(Number(hueText)) || 0, s: Math.round(saturation), l: Math.round(lightness) };
   return { rgb: hslToRgb(hsl.h, hsl.s, hsl.l), hsl };
 };
 

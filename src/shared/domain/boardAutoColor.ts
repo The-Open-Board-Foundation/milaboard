@@ -8,7 +8,6 @@ const MAX_COLOR_LIGHTNESS = 0.8;
 const MIN_BG_COLOR_LIGHTNESS = 0.35;
 const MAX_PALETTE_SIZE = 18;
 const isHexColor = (value: any) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
-let colorIndex = Math.floor(Math.random() * COLOR_INDEX_MAX);
 const LOCAL_CARD_TYPES = new Set<any>(Object.values(ITEM_TYPES).filter((type): boolean =>
   type !== ITEM_TYPES.ARROW && type !== ITEM_TYPES.COLUMN && type !== ITEM_TYPES.BOARD && type !== ITEM_TYPES.SHORTCUT));
 
@@ -34,6 +33,7 @@ const pairUp = (base: any, suggestions: any, pairs: any) => {
 };
 
 export function generateDualColorList(suggestions: any) {
+  if (!Array.isArray(suggestions) || suggestions.length === 0) return [];
   const colors = suggestions.map((color: any) => lightness(color) > MAX_COLOR_LIGHTNESS
     ? chroma(color).set('hsl.l', MAX_COLOR_LIGHTNESS).hex() : color);
   const luminances = colors.map((color: any) => chroma(color).luminance());
@@ -72,15 +72,13 @@ export function generateDualColorList(suggestions: any) {
   });
   let index = 0;
   const remaining: any = [...adjustmentsA, ...adjustmentsB, ...adjustmentsC];
-  while (pairs.length < 7 && index <= 100) {
+  while (pairs.length < 7 && index < remaining.length && index <= 100) {
     const color = remaining[index];
     const pair = pairUp(color, remaining, pairs);
     if (pair && !isSimilar(pair.primary, pair.secondary, pairs)) {
-      remaining.splice(remaining.indexOf(color), 1);
+      remaining.splice(index, 1);
       pairs.push(pair);
-    }
-    index += 1;
-    remaining.push(chroma(color).set('hsl.s', saturation(color) - 0.1).hex());
+    } else index += 1;
   }
   return pairs;
 }
@@ -122,17 +120,19 @@ const visibleDualColors = (items: AutoColorItem[]) => {
  * Select a Board color from the no-image fallback palettes.
 */
 export function selectBoardAutoColor({ title = '', locale = 'en', createdAt, palette, items = [], advance = true }: {title?: string, locale?: string, createdAt?: string | number, palette?: string[], items?: AutoColorItem[], advance?: boolean} = {}): {color: string, secondaryColor?: string, autoColorIndex: number} {
+  const colorIndex = String(createdAt ?? title).split('').reduce((index, character) =>
+    (index * 31 + character.charCodeAt(0)) % COLOR_INDEX_MAX, 0);
   const named = getBoardTitleColor(title || null, resolveLabelLocale(locale));
   if (named) return { color: named, autoColorIndex: colorIndex };
-  if (advance) colorIndex = (colorIndex + 1) % COLOR_INDEX_MAX;
+  const selectedIndex = (colorIndex + (advance ? 1 : 0)) % COLOR_INDEX_MAX;
   const suggested = isValidBoardColorPalette(palette) ? palette : getDefaultBoardColorPalette(createdAt);
   const generated = generateDualColorList(suggested);
   const dual = dedupePairs([...generated, ...visibleDualColors(items)]).slice(-MAX_PALETTE_SIZE);
   const selection = combineDualColorAndSuggestionLists(suggested, dual);
-  const selected = selection[colorIndex % selection.length];
+  const selected = selection[selectedIndex % selection.length];
   return typeof selected === 'string'
-    ? { color: selected, autoColorIndex: colorIndex }
-    : { color: selected.primary, secondaryColor: selected.secondary, autoColorIndex: colorIndex };
+    ? { color: selected, autoColorIndex: selectedIndex }
+    : { color: selected.primary, secondaryColor: selected.secondary, autoColorIndex: selectedIndex };
 }
 
 export function selectBoardAutoIcon(title = ''): string {

@@ -3,10 +3,11 @@ import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, isValidBoardCoverImageUrl } fr
 import { ITEM_ACCENT_PRESETS } from './itemColor';
 import { normalizeItemContent } from './itemContent';
 import { canBeColumnCard } from './itemTypes';
+import { keepSectionRenderableArrows } from './boardItems';
 import { validateImportedItems } from './itemValidation';
 import { LINE_WEIGHTS, MAX_LINE_LABEL_LENGTH } from './lineStyle';
 import { MAX_ITEM_DATA_BYTES } from './limits';
-import { NOTE_TEXT_COLORS, validateNoteContent } from './noteContent';
+import { isSafeNoteLink, NOTE_TEXT_COLORS, validateNoteContent } from './noteContent';
 
 export interface ConvertedCommentPost {
   itemId: string;
@@ -191,7 +192,7 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
       else if (tag === 'CODE') pushMark({ type: 'code' });
       else if (tag === 'A') {
         const href = el.getAttribute('href')?.trim() || '';
-        if (isValidBoardCoverImageUrl(href)) pushMark({ type: 'link', attrs: { href } });
+        if (isSafeNoteLink(href)) pushMark({ type: 'link', attrs: { href } });
       }
       const inlineColor = (el as HTMLElement).style?.color || el.getAttribute('data-color');
       const mappedTextColor = mapCssColorToNoteTextColor(inlineColor);
@@ -239,7 +240,7 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
           }
         } else if (tag === 'H1' || tag === 'H2' || tag === 'H3' || tag === 'H4' || tag === 'H5' || tag === 'H6') {
           flushInline();
-          const level = Math.min(3, Number(tag.slice(1)));
+          const level = Math.min(2, Number(tag.slice(1)));
           const inline = collectInline(el, []);
           blocks.push(inline.length > 0 ? { type: 'heading', attrs: { level }, content: inline } : { type: 'heading', attrs: { level } });
         } else if (tag === 'UL' || tag === 'OL') {
@@ -702,6 +703,14 @@ const convertBoard = (
     title: typeof sourceBoard.title === 'string' ? sourceBoard.title : '',
   };
 
+  for (const rawItem of rawItems) {
+    const data = isObject(rawItem?.data) ? rawItem.data : {};
+    if (rawItem?.type === 'board' && typeof data.childBoardId === 'string'
+        && archiveBoards[data.childBoardId] && typeof rawItem.id === 'string') {
+      archiveBoardIdToNewBoardId.set(data.childBoardId, idMap.get(rawItem.id)!);
+    }
+  }
+
   const pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> = [];
   const commentPosts: ConvertedCommentPost[] = [];
   const convertedItems: any[] = [];
@@ -715,13 +724,14 @@ const convertBoard = (
   // Create target items before arrows that reference them.
   convertedItems.sort((a, b) => (a.type === 'arrow' ? 1 : 0) - (b.type === 'arrow' ? 1 : 0));
 
-  const validationError = validateImportedItems(convertedItems);
+  const renderableItems = keepSectionRenderableArrows(convertedItems);
+  const validationError = validateImportedItems(renderableItems);
   if (validationError) {
     throw new Error(`Board "${sourceBoard.title || 'Untitled'}" failed validation: ${validationError}`);
   }
 
-  totalItemCount += convertedItems.length;
-  return { items: convertedItems, commentPosts, pendingChildren };
+  totalItemCount += renderableItems.length;
+  return { items: renderableItems, commentPosts, pendingChildren };
 };
 
 if (typeof archive.board.id === 'string') {

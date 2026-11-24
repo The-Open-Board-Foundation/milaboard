@@ -56,9 +56,9 @@ export const validateMentionCloneOperation = (operation: any) => {
 };
 
 export const validMentionContextMapEntries = (map: any, source: any, target: any) => {
+  if (!Array.isArray(map) || source?.type !== target?.type) return [];
   const sourceContexts = buildMentionCloneContextMap(source, source);
   const targetContexts = buildMentionCloneContextMap(target, target);
-  if (!Array.isArray(map) || source?.type !== target?.type) return [];
   const sourceById = new Map<any, any>(sourceContexts.map(entry => [`${entry.contextType}\u0000${entry.sourceId}`, entry]));
   const targetById = new Map<any, any>(targetContexts.map(entry => [`${entry.contextType}\u0000${entry.sourceId}`, entry]));
   const ids = new Set<any>();

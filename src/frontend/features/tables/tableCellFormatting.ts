@@ -44,7 +44,14 @@ const numberFormatter = (locale: string, type: string, format: TableCellFormat =
       ? { style: 'percent', ...fractionDigits, useGrouping: resolved.useGrouping }
       : { ...fractionDigits, useGrouping: resolved.useGrouping };
   const key = JSON.stringify([locale, options]);
-  return cachedFormatter(numberFormatters, key, (currentLocale?: string) => new Intl.NumberFormat(currentLocale || locale, options));
+  return cachedFormatter(numberFormatters, key, (currentLocale?: string) => {
+    try { return new Intl.NumberFormat(currentLocale || locale, options); }
+    catch (error) {
+      if (type !== 'currency' || !(error instanceof RangeError)) throw error;
+      try { return new Intl.NumberFormat(currentLocale || locale, { ...options, currency: 'USD' }); }
+      catch { return new Intl.NumberFormat(currentLocale || locale, fractionDigits); }
+    }
+  });
 };
 
 const dateFormatter = (locale: string, format: string) => {

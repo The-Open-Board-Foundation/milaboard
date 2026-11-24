@@ -510,7 +510,7 @@ const findLocalizedTimeSuffix = (text: any, localeData: any, referenceHour: any 
 };
 
 /** Parse bounded human date input without changing canonical stored dates. */
-export const parseTableDateInput = (input: unknown, { today, locale, referenceHour }: any = {}) => {
+export const parseTableDateInput = (input: unknown, { today, locale = 'en-US', referenceHour }: any = {}) => {
   if (typeof input !== 'string' || utf8Length(input) > MAX_TABLE_CELL_TEXT_BYTES) return null;
   if (/[\r\n\u2028\u2029]/.test(input)) return null;
   const text = input.trim().replace(/\s+/g, ' ');
@@ -519,7 +519,7 @@ export const parseTableDateInput = (input: unknown, { today, locale, referenceHo
   let dateText = text;
   let time = null;
   let timeFormat = null;
-  const localeData = localeDateData(locale);
+  const localeData = localeDateData(typeof locale === 'string' && locale.trim() ? locale : 'en-US');
   let suffix = PAREN_SUFFIX.exec(text);
   if (suffix) {
     const timeText = suffix[2];
