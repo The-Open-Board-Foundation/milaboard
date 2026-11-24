@@ -147,5 +147,5 @@ export const createAdminStore = (path = adminDatabasePath) => {
       .run(new Date().toISOString());
   };
 
-  return { getSetting, setSetting, deleteSetting, startRun, finishRun, listRuns, interruptRunningRuns, adminIds, isAdmin, grantAdmin, revokeAdmin, audit, listAudit, getRegistrationMode, setRegistrationMode, listCodes, createCode, deleteCode, redeemCode, releaseCode };
+  return { close: () => database.close(), getSetting, setSetting, deleteSetting, startRun, finishRun, listRuns, interruptRunningRuns, adminIds, isAdmin, grantAdmin, revokeAdmin, audit, listAudit, getRegistrationMode, setRegistrationMode, listCodes, createCode, deleteCode, redeemCode, releaseCode };
 };

@@ -1,0 +1,50 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { createTestWorkspace } from '../test-helpers/testWorkspace';
+import { getBoardAccess, sanitizeSharedPayload } from './access.service';
+
+describe('board access', () => {
+  let workspace: ReturnType<typeof createTestWorkspace>;
+  beforeEach(() => {
+    workspace = createTestWorkspace();
+    workspace.insertAccount('owner');
+    workspace.insertAccount('member');
+    workspace.insertBoard('root', 'owner');
+    workspace.insertBoard('child', 'owner', 'root');
+  });
+  afterEach(() => workspace.close());
+
+  test('owner and direct member access', () => {
+    expect(getBoardAccess('owner', 'root')?.role).toBe('owner');
+    expect(getBoardAccess('member', 'root')).toBeNull();
+    workspace.insertShare('root', 'member', 'owner', 'viewer');
+    expect(getBoardAccess('member', 'root')?.role).toBe('viewer');
+  });
+
+  test('inherits the strongest active role', () => {
+    workspace.insertShare('root', 'member', 'owner', 'editor');
+    workspace.insertShare('child', 'member', 'owner', 'viewer');
+    expect(getBoardAccess('member', 'child')?.role).toBe('editor');
+    workspace.db.query("UPDATE board_members SET revoked_at = CURRENT_TIMESTAMP WHERE board_id = 'root'").run();
+    expect(getBoardAccess('member', 'child')?.role).toBe('viewer');
+    workspace.db.query("UPDATE board_members SET revoked_at = CURRENT_TIMESTAMP WHERE board_id = 'child'").run();
+    expect(getBoardAccess('member', 'child')).toBeNull();
+  });
+
+  test('trashed ancestors and column containers are read only', () => {
+    workspace.insertShare('root', 'member', 'owner', 'editor');
+    workspace.db.query("UPDATE boards_v2 SET trashed_at = CURRENT_TIMESTAMP WHERE id = 'root'").run();
+    expect(getBoardAccess('member', 'child')).toMatchObject({ trashed: true, readOnly: true });
+    workspace.insertBoard('column', 'owner', null, 'column');
+    expect(getBoardAccess('owner', 'column')).toMatchObject({ readOnly: true });
+  });
+  test('redacts inaccessible shortcut targets, including nested cards', () => {
+    workspace.insertShare('root', 'member', 'owner', 'viewer');
+    const payload = sanitizeSharedPayload('member', { items: [
+      { type: 'shortcut', data: { targetBoardId: 'child' } },
+      { type: 'column', data: { cards: [{ type: 'shortcut', data: { targetBoardId: 'private' } }] } }
+    ] });
+    expect(payload.items[0].data.targetBoardId).toBe('child');
+    expect(payload.items[1].data.cards[0].data).not.toHaveProperty('targetBoardId');
+  });
+
+});
