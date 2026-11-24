@@ -171,8 +171,8 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
     const hasPendingColor = () => Boolean(customColorDraftRef.current || colorCommitPromiseRef.current);
     const isOutsideActionPopup = (event: any) => !popupRef.current?.contains(event.target);
     const closeAfterCommit = async (restoreFocus: any) => {
-      const committed = await commitCustomColor();
-      if (committed && actionSessionRef.current === actionSession) {
+      await commitCustomColor();
+      if (actionSessionRef.current === actionSession) {
         onOpenChangeRef.current?.(false);
         if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
       }

@@ -29,7 +29,8 @@ const openDatabase: any = () => {
     request.onsuccess = () => {
       const database = request.result;
       if (blocked) { database.close(); return; }
-      database.onversionchange = () => database.close();
+      database.onversionchange = () => { databasePromise = null; database.close(); };
+      database.onclose = () => { databasePromise = null; };
       resolve(database);
     };
     request.onerror = () => reject(request.error || new Error('IndexedDB could not be opened.'));

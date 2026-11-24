@@ -329,10 +329,12 @@ export default function CommentCard({ item, ctx }: CardProps) {
   latestPendingRef.current = pending;
 
   const setSession = useCallback((next: CommentSession | null | ((current: CommentSession | null) => CommentSession | null)) => {
-    const nextSession = typeof next === 'function' ? next(session) : next;
-    const unchanged = session?.sessionToken === nextSession?.sessionToken
-      && session?.messageId === nextSession?.messageId
-      && JSON.stringify(session?.content) === JSON.stringify(nextSession?.content);
+    setScopeState(current => {
+    const currentSession = current.scopeKey === scopeIdentity ? current.session : null;
+    const nextSession = typeof next === 'function' ? next(currentSession) : next;
+    const unchanged = currentSession?.sessionToken === nextSession?.sessionToken
+      && currentSession?.messageId === nextSession?.messageId
+      && JSON.stringify(currentSession?.content) === JSON.stringify(nextSession?.content);
     if (nextSession && nextSession.kind !== 'edit') {
       replyDraftRef.current = nextSession;
       replyDraftOriginRef.current = { scopeIdentity, actor: editorDraftRecovery?.actor || null, scope: commentReplyDraftScope,
@@ -377,9 +379,11 @@ export default function CommentCard({ item, ctx }: CardProps) {
         }
       }
     }
-    setScopeState(current => ({ scopeKey: scopeIdentity, session: nextSession, error: '', submitted: unchanged ? current.submitted : null }));
+    const updated = { scopeKey: scopeIdentity, session: nextSession, error: '', submitted: unchanged ? current.submitted : null };
     if (nextSession?.sessionToken) setComposerVisible(true, nextSession.sessionToken);
-  }, [actions, canWrite, commentReplyDraftScope, editorDraftRecovery, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, session, setComposerVisible, setSavedReplyDraft]);
+    return updated;
+    });
+  }, [actions, canWrite, commentReplyDraftScope, editorDraftRecovery, preserveTabReplyCopy, savedReplyDraft, scopeIdentity, setComposerVisible, setSavedReplyDraft]);
 
   useEffect(() => {
     if (!canWrite || actions.isCurrent?.() !== true || !commentReplyDraftScope

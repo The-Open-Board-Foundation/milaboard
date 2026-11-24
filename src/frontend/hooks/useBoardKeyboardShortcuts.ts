@@ -227,6 +227,10 @@ export function useBoardKeyboardShortcuts({
 
       const key = event.key.toLowerCase();
       const hasCommandModifier = event.ctrlKey || event.metaKey;
+      const mutatingSelectionShortcut = event.key === 'Delete' || event.key === 'Backspace'
+        || (hasCommandModifier && !event.altKey && (key === 'a' || key === 'd'));
+      if (mutatingSelectionShortcut && (activeTag === 'SELECT' || targetTag === 'SELECT'
+          || (activeElement as any)?.isContentEditable || eventTarget?.isContentEditable || isOverlayOwnedEvent(event))) return;
 
       if (stateRef.current.attachedThreadSelection) {
         if (event.key === 'Delete' || event.key === 'Backspace') {

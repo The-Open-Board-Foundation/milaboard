@@ -664,6 +664,7 @@ export function TableCard({ item, ctx }: CardProps) {
     cellPresentation.mixedDateFormatFields, cellPresentation.canSetDateFormatNone, cellPresentation.canSetTimeFormatNone,
     cellPresentation.numberFormatMixed,
     cellPresentation.mixedNumberFormatFields, cellPresentation.tableLocale,
+    cellPresentation.toggleTitle, cellPresentation.toggleCaption, isSelected,
     cellPresentation.numericFormatEnabled, cellPresentation.currencyFormatEnabled, cellPresentation.textAlign, cellPresentation.verticalAlign,
     itemPresentationActions, itemPresentationKey, presentationEntry, selectedCellKey]);
 

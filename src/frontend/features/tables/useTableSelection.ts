@@ -180,7 +180,8 @@ export function useTableSelection(data: TableData, rootRef: RefObject<HTMLElemen
     if (suppressClickTimerRef.current) clearTimeout(suppressClickTimerRef.current);
     suppressClickTimerRef.current = null;
     const targetCell = event?.target instanceof Element ? event.target.closest('[data-row-id][data-column-id]') : null;
-    return event?.detail > 0 && 'pointerId' in event && event.pointerId === suppressed.pointerId && targetCell === suppressed.cell;
+    const pointerId = (event?.nativeEvent as any)?.pointerId ?? (event as any)?.pointerId;
+    return event?.detail > 0 && pointerId === suppressed.pointerId && targetCell === suppressed.cell;
   }, []);
 
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLElement>, row: number, column: number, options: KeyOptions = {}) => {

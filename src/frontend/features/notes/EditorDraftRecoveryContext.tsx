@@ -529,6 +529,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
       volatile?.delete(key);
       if (volatile?.size === 0) volatileCommentReplyDraftsByActor.delete(actor);
       protectVolatileDrafts();
+      refresh();
       return true;
     } catch {
       if (existingVolatile) return preserveRejectedDraft();
@@ -539,9 +540,10 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
       volatileCommentReplyDraftsByActor.set(actor, records);
       protectVolatileDrafts();
       setWriteError('A comment reply draft could not be stored in browser storage. It is available only in this tab and was not sent. It can be lost if you leave or reload.');
+      refresh();
       return false;
     }
-  }, [actor, preserveCommentReplyDraftCopy]);
+  }, [actor, preserveCommentReplyDraftCopy, refresh]);
 
   const saveCommentReplyDraft = upsertCommentReplyDraft;
 
@@ -617,6 +619,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
           volatile.delete(key);
           if (volatile.size === 0) volatileCommentReplyDraftsByActor.delete(actor);
           protectVolatileDrafts();
+          refresh();
           return true;
         }
         let currentRaw;
@@ -642,6 +645,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         volatile.delete(key);
         if (volatile.size === 0) volatileCommentReplyDraftsByActor.delete(actor);
         protectVolatileDrafts();
+        refresh();
         return true;
       }
       if (discardVolatileOnly) return false;
@@ -663,6 +667,7 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         }
       }
       sessionStorage.removeItem(key);
+      refresh();
       return true;
     } catch {
       const key = commentReplyDraftKey(actor, scope);
@@ -694,8 +699,9 @@ export function EditorDraftRecoveryProvider({ actor, children }: any) {
         setScanError('The reply was sent, but browser storage could not be checked. Its exact saved version will be reconciled when storage is available.');
         return false;
       }
-      if (volatileRecord) setWriteError('The comment reply draft could not be discarded because browser storage is unavailable. It remains in this tab.');
-      setWriteError('The comment reply draft could not be cleared because browser storage is unavailable.');
+      setWriteError(volatileRecord
+        ? 'The comment reply draft could not be discarded because browser storage is unavailable. It remains in this tab.'
+        : 'The comment reply draft could not be cleared because browser storage is unavailable.');
       return false;
     }
   }, [actor, refresh]);

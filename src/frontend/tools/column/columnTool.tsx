@@ -310,6 +310,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           }
           if (isBoardReferenceType(type)
             && cardContext.onBoardReferenceGesture?.(cardItem, event, 'click')) return;
+          if (ctx.presentationActive && (!ctx.presentationFocusEnabled || ctx.presentationFocusCardId === card.id)) return;
           if (!ctx.presentationActive) {
             if (readOnly) {
               const target = event.target instanceof Element ? event.target : null;

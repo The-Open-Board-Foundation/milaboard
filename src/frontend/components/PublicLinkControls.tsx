@@ -100,8 +100,8 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
       setMessageKind('error');
       setMessage(error.message || 'Could not update the public link.');
     } finally {
+      busyRef.current = false;
       if (mountedRef.current && requestVersionRef.current === version) {
-        busyRef.current = false;
         setBusy(false);
       }
     }
@@ -125,8 +125,8 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
       setMessageKind('error');
       setMessage(error.message || 'Could not update download links.');
     } finally {
+      busyRef.current = false;
       if (mountedRef.current && requestVersionRef.current === version) {
-        busyRef.current = false;
         setBusy(false);
       }
     }
@@ -155,8 +155,8 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
       setMessageKind('error');
       setMessage(error.message || 'Could not update Preview feedback.');
     } finally {
+      busyRef.current = false;
       if (mountedRef.current && requestVersionRef.current === version) {
-        busyRef.current = false;
         setBusy(false);
       }
     }
@@ -181,8 +181,8 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
       setMessageKind('error');
       setMessage(error.message || 'Could not update password protection.');
     } finally {
+      busyRef.current = false;
       if (mountedRef.current && requestVersionRef.current === version) {
-        busyRef.current = false;
         setBusy(false);
         if (passwordInputRef.current) passwordInputRef.current.value = '';
       }
