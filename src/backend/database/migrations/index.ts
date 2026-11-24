@@ -31,6 +31,7 @@ export const migrations: Migration[] = [
   { from: 31, to: 32, sql: schema.BOARD_DEFAULT_COLOR_PALETTE_SCHEMA_DDL },
   { from: 32, to: 33, sql: schema.BOARD_PUBLISHED_FEEDBACK_SCHEMA_DDL },
   { from: 33, to: 34, sql: schema.TRASH_PURGE_RECEIPT_SCHEMA_DDL },
+  { from: 34, to: 35, sql: schema.ITEM_LABEL_REFS_SCHEMA_DDL + schema.ITEM_LABEL_REFS_BACKFILL_DDL },
 ];
 
 const versionOf = (db: Database): number => Number(db.query('PRAGMA user_version').get()?.user_version);

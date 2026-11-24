@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createId } from '../../shared/id';
-import { db } from '../database/connection';
+import { activeDatabase, db } from '../database/connection';
+import type { Database } from 'bun:sqlite';
+import { MAX_CLONE_SUBTREE_DEPTH } from '../../shared/domain/limits';
 import { getAttachmentForDownload, getAttachmentPdfPreview, getAttachmentPreview } from '../files/attachment.service';
 import { resolveFileElementLocation } from '../files/file-location.service';
 import { collectAttachmentReferences, collectFileItemIds } from '../../shared/domain/attachmentReferences';
@@ -25,20 +27,27 @@ const attachmentTimestamp = (value: any) => {
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 };
 
+const shareableStatements = new WeakMap<Database, ReturnType<Database['query']>>();
 const shareableOwnerBoard = (userId: any, boardId: any) => {
-  const board = db.query('SELECT * FROM boards_v2 WHERE id = ?').get(boardId);
-  if (!board || board.owner_user_id !== userId || board.kind !== 'board' || isColumnContainer(board)) return null;
-  let current = board;
-  const visited = new Set<any>();
-  while (current) {
-    if (visited.has(current.id) || current.owner_user_id !== userId || current.trashed_at) return null;
-    visited.add(current.id);
-    if (current.parent_board_id) {
-      current = db.query('SELECT * FROM boards_v2 WHERE id = ?').get(current.parent_board_id);
-      if (!current) return null;
-    } else current = null;
+  const database = activeDatabase();
+  let statement = shareableStatements.get(database);
+  if (!statement) {
+    statement = database.query(`WITH RECURSIVE lineage AS (
+      SELECT b.*, 0 AS depth, json_array(b.id) AS path, 0 AS cycle FROM boards_v2 b WHERE b.id = ?1
+      UNION ALL
+      SELECT p.*, l.depth + 1, json_insert(l.path, '$[#]', p.id),
+        EXISTS(SELECT 1 FROM json_each(l.path) WHERE value = p.id)
+      FROM lineage l JOIN boards_v2 p ON p.id = l.parent_board_id
+      WHERE l.cycle = 0 AND l.depth < ?3
+    )
+    SELECT b.* FROM boards_v2 b JOIN lineage l WHERE b.id = ?1
+    GROUP BY b.id HAVING b.owner_user_id = ?2 AND b.kind = 'board' AND b.container_mode = 'board'
+      AND MAX(l.cycle OR l.owner_user_id != ?2 OR l.trashed_at IS NOT NULL
+        OR (l.parent_board_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM boards_v2 p WHERE p.id = l.parent_board_id))
+        OR (l.depth = ?3 AND l.parent_board_id IS NOT NULL)) = 0`);
+    shareableStatements.set(database, statement);
   }
-  return board;
+  return statement.get(boardId, userId, MAX_CLONE_SUBTREE_DEPTH) || null;
 };
 
 const publishedFeedbackEnabledForBoard = (boardId: any, ownerId: any) => {
@@ -220,7 +229,13 @@ const activeRoot = (token: any) => {
 const subtreeFor = (root: any, ownerId: any) => {
   // Restrict traversal to same-owner descendants with an actual placement in
   // visible board content. A parent link without a placement does not grant access.
-  const rows = db.query('SELECT id, parent_board_id, owner_user_id, kind, container_mode, is_template, background_json, trashed_at, title, revision, history_floor, created_at FROM boards_v2 WHERE owner_user_id = ?').all(ownerId);
+  const rows = db.query(`WITH RECURSIVE descendants(id) AS (
+    SELECT id FROM boards_v2 WHERE id = ? AND owner_user_id = ?
+    UNION
+    SELECT b.id FROM boards_v2 b JOIN descendants d ON b.parent_board_id = d.id WHERE b.owner_user_id = ?
+  ) SELECT b.id, b.parent_board_id, b.owner_user_id, b.kind, b.container_mode, b.is_template,
+    b.background_json, b.trashed_at, b.title, b.revision, b.history_floor, b.created_at
+    FROM boards_v2 b JOIN descendants d ON d.id = b.id`).all(root.id, ownerId, ownerId);
   const byId = new Map<any, any>(rows.map(row => [row.id, row]));
   const children = new Map<any, any>();
   for (const row of rows) {
@@ -230,16 +245,22 @@ const subtreeFor = (root: any, ownerId: any) => {
   }
   const allowed = new Map<any, any>();
   const active = new Set<any>();
+  const placements = new Map<any, Set<any>>();
   const visiblePlacement = (parentId: any, childId: any) => {
-    const rows = db.query(`SELECT id, type, data FROM board_items_v2
-      WHERE board_id = ? AND section IN ('canvas', 'unsorted')`).all(parentId);
-    for (const row of rows) {
-      if (row.id === childId && row.type === 'board') return true;
-      if (row.type !== 'column') continue;
-      const cards = parseData(row.data).cards;
-      if (Array.isArray(cards) && cards.some(card => card?.id === childId && card.type === 'board')) return true;
+    if (!placements.has(parentId)) {
+      const ids = new Set<any>();
+      const items = db.query(`SELECT id, type, data FROM board_items_v2
+        WHERE board_id = ? AND section IN ('canvas', 'unsorted')`).all(parentId);
+      for (const item of items) {
+        if (item.type === 'board') ids.add(item.id);
+        if (item.type === 'column') {
+          const cards = parseData(item.data).cards;
+          if (Array.isArray(cards)) for (const card of cards) if (card?.type === 'board') ids.add(card.id);
+        }
+      }
+      placements.set(parentId, ids);
     }
-    return false;
+    return placements.get(parentId)!.has(childId);
   };
   const visit = (id: any) => {
     if (active.has(id)) throw new Error('Board hierarchy contains a cycle.');
@@ -252,18 +273,6 @@ const subtreeFor = (root: any, ownerId: any) => {
     for (const childId of children.get(id) || []) visit(childId);
     active.delete(id);
   };
-  // Root ancestors affect access through trash state, but their names and data
-  // are never included in this public projection.
-  let ancestor = root;
-  const ancestorsSeen = new Set<any>();
-  while (ancestor) {
-    if (ancestorsSeen.has(ancestor.id) || ancestor.trashed_at || ancestor.owner_user_id !== ownerId) return null;
-    ancestorsSeen.add(ancestor.id);
-    if (ancestor.parent_board_id) {
-      ancestor = byId.get(ancestor.parent_board_id);
-      if (!ancestor) return null;
-    } else ancestor = null;
-  }
   visit(root.id);
   return allowed;
 };

@@ -37,6 +37,26 @@ describe('board access', () => {
     workspace.insertBoard('column', 'owner', null, 'column');
     expect(getBoardAccess('owner', 'column')).toMatchObject({ readOnly: true });
   });
+  test('rejects cycles and cross-owner parent chains', () => {
+    workspace.insertShare('root', 'member', 'owner', 'viewer');
+    workspace.db.query("UPDATE boards_v2 SET parent_board_id = 'child' WHERE id = 'root'").run();
+    expect(getBoardAccess('owner', 'child')).toBeNull();
+    expect(getBoardAccess('member', 'child')).toBeNull();
+    workspace.db.query("UPDATE boards_v2 SET parent_board_id = NULL WHERE id = 'root'").run();
+    workspace.insertAccount('other');
+    workspace.insertBoard('foreign', 'other');
+    workspace.db.query("UPDATE boards_v2 SET parent_board_id = 'foreign' WHERE id = 'child'").run();
+    expect(getBoardAccess('owner', 'child')).toBeNull();
+    expect(getBoardAccess('member', 'child')).toBeNull();
+  });
+
+  test('does not inherit access after a child is detached', () => {
+    workspace.insertShare('root', 'member', 'owner', 'viewer');
+    workspace.db.query("UPDATE boards_v2 SET parent_board_id = NULL WHERE id = 'child'").run();
+    expect(getBoardAccess('member', 'child')).toBeNull();
+    expect(getBoardAccess('owner', 'child')?.role).toBe('owner');
+  });
+
   test('redacts inaccessible shortcut targets, including nested cards', () => {
     workspace.insertShare('root', 'member', 'owner', 'viewer');
     const payload = sanitizeSharedPayload('member', { items: [

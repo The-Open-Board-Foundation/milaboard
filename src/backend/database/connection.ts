@@ -58,7 +58,7 @@ export const createDatabase = (path = config.databasePath) => {
 let defaultDatabase: Database | undefined;
 let testDatabase: Database | undefined;
 
-const activeDatabase = () => testDatabase || (defaultDatabase ??= createDatabase());
+export const activeDatabase = () => testDatabase || (defaultDatabase ??= createDatabase());
 
 export const setTestDatabase = (testDb?: Database) => { testDatabase = testDb; };
 

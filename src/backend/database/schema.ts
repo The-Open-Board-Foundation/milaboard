@@ -1,7 +1,7 @@
 import { isValidBoardBackground } from '../../shared/domain/boardBackground';
 import { parseBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette';
 
-export const SCHEMA_VERSION = 34;
+export const SCHEMA_VERSION = 35;
 
 export const GOOGLE_AUTH_SCHEMA_DDL = `
   CREATE TABLE auth_identities (
@@ -442,6 +442,54 @@ export const LINE_SEARCH_DOCUMENTS_SCHEMA_DDL = DRAW_SEARCH_DOCUMENTS_SCHEMA_DDL
   "'table', 'color', 'document', 'draw', 'arrow'"
 );
 
+const labelReferenceSelect = (source: string) => `
+  SELECT ${source}.board_id, ${source}.id, ${source}.id, labels.value
+  FROM json_each(CASE WHEN json_valid(${source}.data) THEN ${source}.data ELSE '{}' END, '$.labels') labels
+  WHERE ${source}.type IN ('link', 'note', 'document') AND labels.type = 'text'
+    AND json_type(CASE WHEN json_valid(${source}.data) THEN ${source}.data ELSE '{}' END, '$.labels') = 'array'
+  UNION
+  SELECT ${source}.board_id, ${source}.id, json_extract(cards.value, '$.id'), labels.value
+  FROM json_each(CASE WHEN json_valid(${source}.data) THEN ${source}.data ELSE '{}' END, '$.cards') cards
+  JOIN json_each(CASE WHEN json_valid(cards.value) THEN cards.value ELSE '{}' END, '$.data.labels') labels
+  WHERE ${source}.type = 'column' AND cards.type = 'object'
+    AND json_type(CASE WHEN json_valid(${source}.data) THEN ${source}.data ELSE '{}' END, '$.cards') = 'array'
+    AND json_extract(cards.value, '$.type') IN ('link', 'note', 'document')
+    AND json_type(cards.value, '$.id') = 'text' AND json_type(cards.value, '$.data.labels') = 'array' AND labels.type = 'text'`;
+
+export const ITEM_LABEL_REFS_SCHEMA_DDL = `
+  CREATE TABLE item_label_refs (
+    board_id TEXT NOT NULL REFERENCES boards_v2(id) ON DELETE CASCADE,
+    source_item_id TEXT NOT NULL REFERENCES board_items_v2(id) ON DELETE CASCADE,
+    item_id TEXT NOT NULL,
+    label_id TEXT NOT NULL,
+    PRIMARY KEY (source_item_id, item_id, label_id)
+  );
+  CREATE INDEX item_label_refs_label ON item_label_refs(label_id, board_id, item_id);
+  CREATE TRIGGER item_label_refs_insert AFTER INSERT ON board_items_v2 BEGIN
+    INSERT OR IGNORE INTO item_label_refs ${labelReferenceSelect('new')};
+  END;
+  CREATE TRIGGER item_label_refs_update AFTER UPDATE OF data, type, board_id ON board_items_v2 BEGIN
+    DELETE FROM item_label_refs WHERE source_item_id = old.id;
+    INSERT OR IGNORE INTO item_label_refs ${labelReferenceSelect('new')};
+  END;
+`;
+
+export const ITEM_LABEL_REFS_BACKFILL_DDL = `
+  INSERT OR IGNORE INTO item_label_refs
+  SELECT b.board_id, b.id, b.id, labels.value FROM board_items_v2 b,
+    json_each(CASE WHEN json_valid(b.data) THEN b.data ELSE '{}' END, '$.labels') labels
+  WHERE b.type IN ('link', 'note', 'document') AND labels.type = 'text'
+    AND json_type(CASE WHEN json_valid(b.data) THEN b.data ELSE '{}' END, '$.labels') = 'array'
+  UNION
+  SELECT b.board_id, b.id, json_extract(cards.value, '$.id'), labels.value FROM board_items_v2 b,
+    json_each(CASE WHEN json_valid(b.data) THEN b.data ELSE '{}' END, '$.cards') cards,
+    json_each(CASE WHEN json_valid(cards.value) THEN cards.value ELSE '{}' END, '$.data.labels') labels
+  WHERE b.type = 'column' AND cards.type = 'object'
+    AND json_type(CASE WHEN json_valid(b.data) THEN b.data ELSE '{}' END, '$.cards') = 'array'
+    AND json_extract(cards.value, '$.type') IN ('link', 'note', 'document')
+    AND json_type(cards.value, '$.id') = 'text' AND json_type(cards.value, '$.data.labels') = 'array' AND labels.type = 'text';
+`;
+
 export const SCHEMA_DDL = `
   CREATE TABLE users (
     id TEXT PRIMARY KEY,
@@ -702,6 +750,7 @@ export const SCHEMA_DDL = `
   ${GOOGLE_AUTH_SCHEMA_DDL}
   ${APPLE_AUTH_SCHEMA_DDL}
   ${TRASH_PURGE_RECEIPT_SCHEMA_DDL}
+  ${ITEM_LABEL_REFS_SCHEMA_DDL}
 `;
 
 const validateDatabase = (db: any, expectedVersion: any) => {
@@ -732,6 +781,7 @@ const validateDatabase = (db: any, expectedVersion: any) => {
     ...(expectedVersion >= 29 ? ['apple_auth_states', 'apple_link_completions'] : []),
     ...(expectedVersion >= 30 ? ['task_assignment_notifications'] : []),
     ...(expectedVersion >= 34 ? ['trash_purge_receipts'] : []),
+    ...(expectedVersion >= 35 ? ['item_label_refs'] : []),
     'search_documents', 'search_index_state', 'search_fts',
     'attachments', 'attachment_refs', 'attachment_uploads', 'attachment_cleanup_queue'
   ];
@@ -739,6 +789,14 @@ const validateDatabase = (db: any, expectedVersion: any) => {
   const rows = db.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${placeholders})`).all(...required);
   if (rows.length !== required.length) {
     throw new Error('This build requires a complete current database schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
+  }
+  if (expectedVersion >= 35) {
+    const columns = new Set(db.query('PRAGMA table_info(item_label_refs)').all().map((row: any) => row.name));
+    const objects = db.query(`SELECT name FROM sqlite_master WHERE name IN
+      ('item_label_refs_label', 'item_label_refs_insert', 'item_label_refs_update')`).all();
+    if (!['board_id', 'source_item_id', 'item_id', 'label_id'].every(name => columns.has(name)) || objects.length !== 3) {
+      throw new Error('This database is missing the item label reference index.');
+    }
   }
   const itemColumns = new Set<any>(db.query('PRAGMA table_info(board_items_v2)').all().map((column: any) => column.name));
   if (!itemColumns.has('section')) {

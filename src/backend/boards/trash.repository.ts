@@ -72,7 +72,14 @@ export const listPersonalTrashCandidates = (db: any, userId: any, { limit = 500,
       : [userId, pageSize]));
 };
 
-export const loadTrashPayloads = (db: any, rows: any) => rows.map(({ board_id, item_id }: any) => db.query(`
-  SELECT * FROM item_tombstones WHERE board_id = ? AND item_id = ? AND trash_state = 'active'
-`).get(board_id, item_id)).filter(Boolean);
-
+export const loadTrashPayloads = (db: any, rows: any) => {
+  const found = new Map<any, any>();
+  for (let start = 0; start < rows.length; start += 300) {
+    const batch = rows.slice(start, start + 300);
+    const result = db.query(`SELECT * FROM item_tombstones WHERE trash_state = 'active'
+      AND (board_id, item_id) IN (${batch.map(() => '(?, ?)').join(',')})`)
+      .all(...batch.flatMap(({ board_id, item_id }: any) => [board_id, item_id]));
+    for (const row of result) found.set(JSON.stringify([row.board_id, row.item_id]), row);
+  }
+  return rows.map(({ board_id, item_id }: any) => found.get(JSON.stringify([board_id, item_id]))).filter(Boolean);
+};

@@ -16,7 +16,7 @@ import { isValidSyncDuplicatePrompt, validateItemData } from '../../shared/domai
 import { normalizeItemContent } from '../../shared/domain/itemContent';
 import { collectAttachmentReferences } from '../../shared/domain/attachmentReferences';
 import { matchesCrossOwnerLabelCopySnapshot } from '../../shared/domain/crossOwnerLabelCopy';
-import { collectItemLabelIds, collectItemLabelReferences, isLabelableItemType } from '../../shared/domain/itemLabels';
+import { collectItemLabelReferences, isLabelableItemType } from '../../shared/domain/itemLabels';
 import { validateLabelCloneOperation } from '../../shared/domain/labelClone';
 import { isSafeCrossOwnerTodoCopyItem, matchesCrossOwnerTodoCopySnapshot, validateTodoSharedCloneOperation } from '../../shared/domain/todoSharedClone';
 import { LABEL_CREATE_AND_ASSIGN_OPERATION, validateLabelCreateAndAssignOperation } from '../../shared/domain/labelCreateAndAssign';
@@ -258,17 +258,10 @@ function canReuseVisibleLabelReference(actorId: any, labelId: any, cache: any) {
   if (cache.has(labelId)) return cache.get(labelId);
   const active = db.query('SELECT 1 FROM label_catalog WHERE id = ? AND deleted_at IS NULL').get(labelId);
   if (!active) { cache.set(labelId, false); return false; }
-  const candidates = db.query(`SELECT DISTINCT board_id FROM board_items_v2
-    WHERE instr(data, ?) > 0`).all(JSON.stringify(labelId));
+  const candidates = db.query('SELECT DISTINCT board_id FROM item_label_refs WHERE label_id = ?').all(labelId);
   for (const { board_id: boardId } of candidates) {
     const access = getBoardAccess(actorId, boardId);
-    if (!access || access.trashed) continue;
-    const rows = db.query('SELECT id, type, data FROM board_items_v2 WHERE board_id = ? ORDER BY position').all(boardId);
-    const items = rows.flatMap(row => {
-      try { return [{ id: row.id, type: row.type, data: JSON.parse(row.data) }]; }
-      catch { return []; }
-    });
-    if (collectItemLabelIds(items).has(labelId)) { cache.set(labelId, true); return true; }
+    if (access && !access.trashed) { cache.set(labelId, true); return true; }
   }
   cache.set(labelId, false);
   return false;

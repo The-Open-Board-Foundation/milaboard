@@ -1,3 +1,5 @@
+import type { Database } from 'bun:sqlite';
+import { activeDatabase, db as databaseProxy } from '../database/connection';
 import { collectSearchDocuments, normalizeSearchText } from '../../shared/domain/search';
 import { collectFileItemIds } from '../../shared/domain/attachmentReferences';
 import { getBoardAttachmentMetadata } from '../files/attachment.service';
@@ -12,17 +14,29 @@ const parseItem = (row: any) => ({
   data: (() => { try { return JSON.parse(row.data); } catch { return {}; } })()
 });
 
+const statements = new WeakMap<Database, any>();
+const boardStatements = (db: Database) => {
+  let cached = statements.get(db);
+  if (!cached) {
+    cached = {
+      previous: db.query(`SELECT id, item_id, container_id, section, type, label, text, search_text
+        FROM search_documents WHERE board_id = ?`),
+      insert: db.query(`INSERT INTO search_documents(board_id, item_id, container_id, section, type, label, text, search_text)
+        VALUES(?,?,?,?,?,?,?,?)`),
+      update: db.query('UPDATE search_documents SET section=?, type=?, label=?, text=?, search_text=? WHERE id=?'),
+      remove: db.query('DELETE FROM search_documents WHERE id = ?')
+    };
+    statements.set(db, cached);
+  }
+  return cached;
+};
+
 export function projectBoardSearchDocuments(db: any, boardId: any, items: any) {
   const fileItemIds = collectFileItemIds(items);
   const attachments = getBoardAttachmentMetadata(db, boardId, fileItemIds);
-  const previous = new Map<any, any>(db.query(`SELECT id, item_id, container_id, section, type, label, text, search_text
-    FROM search_documents WHERE board_id = ?`).all(boardId)
+  const { previous: previousQuery, insert, update, remove } = boardStatements(db === databaseProxy ? activeDatabase() : db);
+  const previous = new Map<any, any>(previousQuery.all(boardId)
     .map((row: any) => [`${row.item_id}\0${row.container_id || ''}`, row]));
-  const insert = db.query(`INSERT INTO search_documents(
-    board_id, item_id, container_id, section, type, label, text, search_text
-  ) VALUES(?,?,?,?,?,?,?,?)`);
-  const update = db.query(`UPDATE search_documents SET section=?, type=?, label=?, text=?, search_text=? WHERE id=?`);
-  const remove = db.query('DELETE FROM search_documents WHERE id = ?');
   const seen = new Set<any>();
   for (const document of collectSearchDocuments(items, { attachments })) {
     const label = typeof document.label === 'string' ? document.label : '';
@@ -68,7 +82,6 @@ export function rebuildSearchIndexInTransaction(db: any) {
     items.push(parseItem(row));
   }
   writeBoard();
-  db.query("INSERT INTO search_fts(search_fts) VALUES('rebuild')").run();
   db.query('UPDATE search_index_state SET projection_version = ? WHERE id = 1').run(SEARCH_PROJECTION_VERSION);
 }
 

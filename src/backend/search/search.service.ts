@@ -1,9 +1,10 @@
 import { BOARD_COLOR_VALUES, BOARD_ICON_OPTIONS, DEFAULT_BOARD_ICON, getBoardTitle } from '../../shared/domain/containerContent';
 import { getBoardAccess } from '../boards/access.service';
-import { db } from '../database/connection';
+import { activeDatabase, db } from '../database/connection';
+import type { Database } from 'bun:sqlite';
 import { getSearchSnippet, normalizeSearchQuery, normalizeSearchText } from '../../shared/domain/search';
 import { countBoardContents } from '../boards/content-counts.repository';
-import { collectItemLabelReferences, isValidLabelId } from '../../shared/domain/itemLabels';
+import { isValidLabelId } from '../../shared/domain/itemLabels';
 import { MAX_CLONE_SUBTREE_DEPTH } from '../../shared/domain/limits';
 
 const DEFAULT_LIMIT = 20;
@@ -72,29 +73,45 @@ const makeMatchesCursor = (userId: any, boardId: any, query: any, revision: any,
     : { kind: 'item', rank: item.rank, itemId: item.itemId }
 });
 
+const searchBoardStatements = new WeakMap<Database, ReturnType<Database['query']>>();
 function resolveSearchBoards(userId: any) {
-  const rows = db.query(`WITH RECURSIVE candidates(id) AS (
-      SELECT id FROM boards_v2 WHERE owner_user_id = ?
-      UNION
-      SELECT b.id FROM boards_v2 b JOIN board_members m ON m.board_id = b.id
-        WHERE m.user_id = ? AND m.revoked_at IS NULL AND b.kind = 'board'
-      UNION
-      SELECT child.id FROM boards_v2 child JOIN candidates parent ON child.parent_board_id = parent.id
+  const database = activeDatabase();
+  let statement = searchBoardStatements.get(database);
+  if (!statement) {
+    statement = database.query(`WITH RECURSIVE candidates(id) AS (
+      SELECT id FROM boards_v2 WHERE owner_user_id = ?1
+      UNION SELECT b.id FROM boards_v2 b JOIN board_members m ON m.board_id = b.id
+        WHERE m.user_id = ?1 AND m.revoked_at IS NULL AND b.kind = 'board'
+      UNION SELECT child.id FROM boards_v2 child JOIN candidates parent ON child.parent_board_id = parent.id
         WHERE child.kind = 'board'
+    ), lineage(board_id, id, owner_id, parent_id, kind, trashed_at, depth, path, cycle) AS (
+      SELECT b.id, b.id, b.owner_user_id, b.parent_board_id, b.kind, b.trashed_at, 0, json_array(b.id), 0
+      FROM candidates c JOIN boards_v2 b ON b.id = c.id WHERE b.container_mode = 'board'
+      UNION ALL
+      SELECT l.board_id, p.id, p.owner_user_id, p.parent_board_id, p.kind, p.trashed_at,
+        l.depth + 1, json_insert(l.path, '$[#]', p.id), EXISTS(SELECT 1 FROM json_each(l.path) WHERE value = p.id)
+      FROM lineage l JOIN boards_v2 p ON p.id = l.parent_id WHERE l.cycle = 0 AND l.depth < ?2
     )
-    SELECT b.id, b.owner_user_id, b.parent_board_id, b.kind, b.title, b.revision, b.updated_at
-    FROM candidates c JOIN boards_v2 b ON b.id = c.id WHERE b.container_mode = 'board'
-    ORDER BY b.id`).all(userId, userId);
-  const views = new Map<any, any>(db.query('SELECT board_id, last_viewed_at FROM user_board_views WHERE user_id = ?').all(userId)
-    .map(row => [row.board_id, row.last_viewed_at]));
-  const result: any[] = [];
-  for (const row of rows) {
-    const access = getBoardAccess(userId, row.id);
-    if (!access || access.trashed) continue;
-    const lastViewedAt = views.get(row.id) ?? null;
-    result.push({ ...row, access, lastViewedAt });
+    SELECT b.id, b.owner_user_id, b.parent_board_id, b.kind, b.title, b.revision, b.updated_at,
+      v.last_viewed_at AS lastViewedAt,
+      MAX(CASE WHEN m.role = 'editor' THEN 2 WHEN m.role = 'viewer' THEN 1 ELSE 0 END) AS grant_rank
+    FROM candidates c JOIN boards_v2 b ON b.id = c.id JOIN lineage l ON l.board_id = b.id
+    LEFT JOIN board_members m ON m.board_id = l.id AND m.user_id = ?1 AND m.revoked_at IS NULL AND l.kind = 'board'
+    LEFT JOIN user_board_views v ON v.board_id = b.id AND v.user_id = ?1
+    WHERE b.container_mode = 'board' AND (b.kind = 'board' OR b.owner_user_id = ?1)
+    GROUP BY b.id
+    HAVING MAX(l.cycle OR l.owner_id != b.owner_user_id OR l.trashed_at IS NOT NULL
+      OR (l.depth = ?2 AND l.parent_id IS NOT NULL)) = 0
+      AND (b.owner_user_id = ?1 OR grant_rank > 0)
+    ORDER BY b.id`);
+    searchBoardStatements.set(database, statement);
   }
-  return result;
+  return statement.all(userId, MAX_CLONE_SUBTREE_DEPTH).map((row: any) => {
+    const { grant_rank, ...board } = row;
+    const role = board.owner_user_id === userId ? 'owner' : grant_rank === 2 ? 'editor' : 'viewer';
+    return { ...board, access: { boardId: board.id, ownerId: board.owner_user_id, role,
+      trashed: false, containerMode: 'board', readOnly: false } };
+  });
 }
 
 /** Count boards that the actor and each candidate can both access. */
@@ -146,20 +163,9 @@ const labelUsageForUser = (userId: any, labelId: any) => {
   const counts = new Set<any>();
   for (let start = 0; start < boardIds.length; start += ID_BATCH) {
     const batch = boardIds.slice(start, start + ID_BATCH);
-    const rows = db.query(`SELECT board_id, id, type, data FROM board_items_v2
-      WHERE board_id IN (${batch.map(() => '?').join(',')}) AND instr(data, ?) > 0`).all(...batch, JSON.stringify(labelId));
-    const byBoard = new Map<any, any>();
-    for (const row of rows) {
-      if (!byBoard.has(row.board_id)) byBoard.set(row.board_id, []);
-      const data = parseObject(row.data);
-      if (data) byBoard.get(row.board_id).push({ id: row.id, type: row.type, data });
-    }
-    for (const [boardId, items] of byBoard) {
-      for (const ref of collectItemLabelReferences(items)) {
-        if (ref.labelId !== labelId) continue;
-        counts.add(`${boardId}\0${ref.itemId}`);
-      }
-    }
+    const rows = db.query(`SELECT DISTINCT board_id, item_id FROM item_label_refs
+      WHERE label_id = ? AND board_id IN (${batch.map(() => '?').join(',')})`).all(labelId, ...batch);
+    for (const row of rows) counts.add(`${row.board_id}\0${row.item_id}`);
   }
   if (!owned && counts.size === 0) throw Object.assign(new Error('Label was not found.'), { status: 404 });
   return { labelId, usageCount: counts.size };

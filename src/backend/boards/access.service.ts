@@ -1,7 +1,9 @@
+import type { Database } from 'bun:sqlite';
+import { MAX_CLONE_SUBTREE_DEPTH } from '../../shared/domain/limits';
 import { DEFAULT_BOARD_COLOR, DEFAULT_BOARD_ICON, getBoardTitle, getColumnTitle } from '../../shared/domain/containerContent';
 import { parseBoardBackground } from '../../shared/domain/boardBackground';
 import { getEffectiveBoardColorPalette } from '../../shared/domain/boardDefaultColorPalette';
-import { db } from '../database/connection';
+import { activeDatabase, db } from '../database/connection';
 import { getBoardNode } from './board.repository';
 import { getBoardAttachmentMetadata } from '../files/attachment.service';
 import { collectFileAttachmentIds, collectFileItemIds } from '../../shared/domain/attachmentReferences';
@@ -10,28 +12,33 @@ import { containerMode, isColumnContainer } from './container-mode';
 import { collectBoardReferenceIds } from '../../shared/domain/boardReferences';
 import { projectSyncedNoteItems } from './synced-notes.repository';
 
-// Return the strongest grant on a board or one of its parents. All board
-// references use canonical IDs.
+const accessStatements = new WeakMap<Database, ReturnType<Database['query']>>();
+
 export const getBoardAccess = (userId: any, boardId: any) => {
-  const board = db.query('SELECT * FROM boards_v2 WHERE id = ?').get(boardId);
-  if (!board) return null;
-  if (board.kind !== 'board' && board.owner_user_id !== userId) return null;
-  const isOwner = board.owner_user_id === userId;
-  let current = board;
-  let role = isOwner ? 'owner' : null;
-  let trashed = false;
-  const rank: Record<string, any> = { viewer: 1, editor: 2, owner: 3 };
-  const visited = new Set<any>();
-  while (current) {
-    if (visited.has(current.id) || current.owner_user_id !== board.owner_user_id) return null;
-    visited.add(current.id);
-    if (current.trashed_at) trashed = true;
-    if (!isOwner && current.kind === 'board') {
-      const grant = db.query("SELECT role FROM board_members WHERE board_id = ? AND user_id = ? AND revoked_at IS NULL").get(current.id, userId);
-      if (grant && (!role || rank[grant.role] > rank[role])) role = grant.role;
-    }
-    current = current.parent_board_id ? db.query('SELECT * FROM boards_v2 WHERE id = ?').get(current.parent_board_id) : null;
+  const database = activeDatabase();
+  let statement = accessStatements.get(database);
+  if (!statement) {
+    statement = database.query(`WITH RECURSIVE lineage AS (
+      SELECT b.*, 0 AS depth, json_array(b.id) AS path, 0 AS cycle FROM boards_v2 b WHERE b.id = ?1
+      UNION ALL
+      SELECT p.*, l.depth + 1, json_insert(l.path, '$[#]', p.id),
+        EXISTS(SELECT 1 FROM json_each(l.path) WHERE value = p.id)
+      FROM lineage l JOIN boards_v2 p ON p.id = l.parent_board_id
+      WHERE l.cycle = 0 AND l.depth < ?3
+    )
+    SELECT b.*, MAX(CASE WHEN l.trashed_at IS NOT NULL THEN 1 ELSE 0 END) AS inherited_trash,
+      MAX(CASE WHEN m.role = 'editor' THEN 2 WHEN m.role = 'viewer' THEN 1 ELSE 0 END) AS grant_rank,
+      MAX(CASE WHEN l.cycle OR l.owner_user_id != b.owner_user_id
+        OR (l.depth = ?3 AND l.parent_board_id IS NOT NULL) THEN 1 ELSE 0 END) AS invalid
+    FROM boards_v2 b JOIN lineage l
+    LEFT JOIN board_members m ON m.board_id = l.id AND m.user_id = ?2 AND m.revoked_at IS NULL AND l.kind = 'board'
+    WHERE b.id = ?1 GROUP BY b.id`);
+    accessStatements.set(database, statement);
   }
+  const board: any = statement.get(boardId, userId, MAX_CLONE_SUBTREE_DEPTH);
+  if (!board || board.invalid || (board.kind !== 'board' && board.owner_user_id !== userId)) return null;
+  const role = board.owner_user_id === userId ? 'owner' : board.grant_rank === 2 ? 'editor' : board.grant_rank === 1 ? 'viewer' : null;
+  const trashed = Boolean(board.inherited_trash);
   return role ? { boardId: board.id, ownerId: board.owner_user_id, role, trashed,
     containerMode: containerMode(board), readOnly: trashed || isColumnContainer(board) } : null;
 };

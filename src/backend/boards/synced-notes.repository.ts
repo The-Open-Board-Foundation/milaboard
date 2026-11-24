@@ -35,10 +35,22 @@ export function getSyncedNoteGroup(groupId: any) {
 const object = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export function projectSyncedNoteItems(items: any, database = db) {
+  const ids: any[] = [];
+  const collect = (item: any) => {
+    if (item.type === 'note' || item.type === 'document') ids.push(item.id);
+    if (item.type === 'column' && Array.isArray(item.data?.cards)) item.data.cards.forEach(collect);
+  };
+  (items || []).forEach(collect);
+  const groups = new Map<any, any>();
+  for (let start = 0; start < ids.length; start += 400) {
+    const batch = ids.slice(start, start + 400);
+    for (const row of database.query(`SELECT m.note_id, g.id, g.item_type, g.shared_data, g.revision
+      FROM synced_note_members m JOIN synced_note_groups g ON g.id = m.group_id
+      WHERE m.note_id IN (${batch.map(() => '?').join(',')})`).all(...batch)) groups.set(row.note_id, row);
+  }
   const project = (item: any) => {
     const canProject = item.type === 'note' || item.type === 'document';
-    const group = canProject ? database.query(`SELECT g.id, g.item_type, g.shared_data, g.revision FROM synced_note_members m
-      JOIN synced_note_groups g ON g.id=m.group_id WHERE m.note_id=?`).get(item.id) : null;
+    const group = canProject ? groups.get(item.id) : null;
     const next = { ...item, data: object(item.data) ? { ...item.data } : {} };
     if (group && canProject) {
       const shared = JSON.parse(group.shared_data);
