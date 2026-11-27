@@ -66,6 +66,7 @@ import { startTaskReminderNotifications } from './boards/task-reminder-notificat
 import { getLabelUsage } from './search/search.service';
 import { handleAccountRoutes } from './routes/account.routes';
 import { handleBoardRoutes } from './routes/boards.routes';
+import { handleClipperRoutes, isAllowedClipperOrigin, isClipperPath } from './routes/clipper.routes';
 import { handleSearchRoutes } from './routes/search.routes';
 import { handleNotificationRoutes } from './routes/notifications.routes';
 import { getMentionCandidates } from './boards/mention-candidates.service';
@@ -155,6 +156,9 @@ const requestIsAllowed = (request: any, url: any) => {
             || !developmentHostsAndPorts.has(requestHost || '')) return false;
       } catch { return false; }
     }
+  }
+  if (isClipperPath(url.pathname)) {
+    return isAllowedClipperOrigin(request.headers.get('origin'), requestHost, configuredOrigin, developmentOrigins, isProduction);
   }
   if (!mutatingMethods.has(request.method) || !url.pathname.startsWith('/api/')) return true;
   const appleFormCallback = request.method === 'POST' && url.pathname === '/api/auth/apple/callback';
@@ -337,6 +341,14 @@ Bun.serve({
         mode: isProduction ? 'production' : 'development'
       });
     }
+
+    const clipperResponse = await handleClipperRoutes(request, url, {
+      config,
+      clientIp: () => clientIp(request, server),
+      isRateLimited,
+      clearRateLimit
+    });
+    if (clipperResponse) return clipperResponse;
 
     const searchResponse = handleSearchRoutes(request, url);
     if (searchResponse) return searchResponse;
