@@ -1,5 +1,6 @@
 services:
   app:
+    image: ghcr.io/the-open-board-foundation/milaboard:latest
     build: .
     restart: unless-stopped
     read_only: true
