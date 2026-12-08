@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Button, ColorPicker, MenuItem, MenuSeparator } from '@the-open-board-foundation/milaboard-design/react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Check, ChevronRight, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
-import { ITEM_ACCENT_PRESETS } from '../../../shared/domain/itemColor';
+import { ArrowLeft, ChevronRight, MoreHorizontal, Palette, Pencil, Trash2 } from 'lucide-react';
 import { isValidBoardColorPalette } from '../../../shared/domain/boardDefaultColorPalette';
-import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
+import { ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { api } from '../../lib/api';
@@ -12,7 +12,7 @@ import { useLinkLabelContext } from './LabelContext';
 import { labelUsagePath } from '../../../shared/api/routes';
 import { ICON_SIZE } from '../../lib/uiScale';
 
-const LABEL_COLORS = [{ name: 'White', value: '#ffffff' }, ...ITEM_ACCENT_PRESETS];
+const LABEL_COLORS = [{ name: 'White', value: '#ffffff' }];
 
 export default function LabelRowActions({ label, open, disabled = false, busy = false, onOpenChange, onRename, onRecolor, onDelete, onSearchLabel, suggestedColors = [], usageScopeKey = '', popupRef, colorDraftCommitRef }: any) {
   const { createColorPreviewToken, updateColorPreview, clearColorPreview, getLabelColor } = useLinkLabelContext();
@@ -286,7 +286,7 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
   const menuBusy = busy && !customColorCommitPending;
 
   return <>
-    <button
+    <Button variant="ghost" size="small"
       ref={triggerRef}
       type="button"
       aria-label={`Open actions for ${label.name}`}
@@ -311,48 +311,27 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
         }
         void runAfterColorCommit(() => onOpenChangeRef.current?.(false));
       }}
-    ><MoreHorizontal size={ICON_SIZE.md} aria-hidden="true" /></button>
+    ><MoreHorizontal size={ICON_SIZE.md} aria-hidden="true" /></Button>
     {open && typeof document !== 'undefined' && createPortal(
       <div ref={popupRef} data-label-row-actions className="fixed z-menu-top flex flex-wrap items-start gap-1 overflow-y-auto" style={{ minWidth: 'calc(208px * var(--mila-ui-scale))', maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100vh - 16px)' }} onPointerDown={event => event.stopPropagation()}>
         <ContextMenuSurface data-label-action-page="actions" className="w-52 shrink-0" aria-label={`${label.name} actions`} onKeyDown={handleKeyDown}>
-          <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => { close(); onRename?.(labelRef.current); }); }}><Pencil size={ICON_SIZE.sm} />Rename</ContextMenuRow>
+          <MenuItem disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => { close(); onRename?.(labelRef.current); }); }}><Pencil size={ICON_SIZE.sm} />Rename</MenuItem>
           <ContextMenuRow ref={colorTriggerRef} disabled={disabled || menuBusy} aria-haspopup="menu" aria-expanded={page === 'color'} onClick={() => { void runAfterColorCommit(() => setPage(page === 'color' ? 'actions' : 'color')); }}><Palette size={ICON_SIZE.sm} />Change color<ChevronRight size={ICON_SIZE.sm} className="ml-auto" /></ContextMenuRow>
           <ContextMenuRow ref={deleteTriggerRef} disabled={disabled || menuBusy} aria-haspopup="menu" aria-expanded={page === 'delete'} className="text-danger-text" onClick={() => { void runAfterColorCommit(() => setPage(page === 'delete' ? 'actions' : 'delete')); }}><Trash2 size={ICON_SIZE.sm} />Delete<ChevronRight size={ICON_SIZE.sm} className="ml-auto" /></ContextMenuRow>
-          <ContextMenuDivider margin={4} />
+          <MenuSeparator className="my-1" />
           <div className="px-3 py-2 text-xs">
             <p role={usageState?.error ? 'alert' : 'status'} aria-live="polite" className={usageState?.error ? 'text-danger-text' : 'opacity-70'}>
               {!usageScopeKey ? '' : currentUsageState?.loading || !currentUsageState ? 'Loading usage…' : currentUsageState.error || (currentUsageState.count != null ? `Used on ${currentUsageState.count} items` : '')}
             </p>
-            <button type="button" disabled={disabled || menuBusy} className="mt-1 underline underline-offset-2 disabled:opacity-50" onClick={searchLabel}>Search this label</button>
+            <Button variant="link" size="small" type="button" disabled={disabled || menuBusy} className="mt-1 underline underline-offset-2 disabled:opacity-50" onClick={searchLabel}>Search this label</Button>
           </div>
         </ContextMenuSurface>
       {page === 'color' && <ContextMenuSurface data-label-action-page="color" className="w-52 shrink-0" aria-label={`${label.name} color`} onKeyDown={handleKeyDown}>
           <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}><ArrowLeft size={ICON_SIZE.sm} />Change color</ContextMenuRow>
-          <ContextMenuDivider margin={4} />
-          <div className="grid grid-cols-4 gap-2 px-2 py-2" aria-label="Label colors">
-            {LABEL_COLORS.map(color => <button key={color.name} type="button" aria-label={color.name} title={color.name}
-              aria-pressed={displayedColor?.toLowerCase() === color.value.toLowerCase()}
-              className="relative h-6 w-6 rounded-full border focus-visible:outline focus-visible:outline-2"
-              style={{ backgroundColor: color.value, borderColor: 'var(--mila-ctx-border)' }}
-              disabled={disabled || menuBusy}
-              onClick={() => { void runAfterColorCommit(() => chooseColor(color.value)); }}>
-              {displayedColor?.toLowerCase() === color.value.toLowerCase() && <Check size={ICON_SIZE.sm} className="absolute inset-0 m-auto" style={{ color: color.value.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
-            </button>)}
-          </div>
-          {boardSuggestedColors.length > 0 && <>
-            <ContextMenuDivider margin={4} />
-            <div className="grid grid-cols-4 gap-2 px-2 py-2" aria-label="Board suggested colors">
-              {boardSuggestedColors.map((color: any, index: any) => <button key={`suggested-${index}-${color}`} type="button" aria-label={`Suggested color ${index + 1} ${color}`} title={`Suggested color ${index + 1} ${color}`}
-                aria-pressed={displayedColor?.toLowerCase() === color.toLowerCase()}
-                className="relative h-6 w-6 rounded-full border focus-visible:outline focus-visible:outline-2"
-                style={{ backgroundColor: color, borderColor: 'var(--mila-ctx-border)' }}
-                disabled={disabled || menuBusy}
-                onClick={() => { void runAfterColorCommit(() => chooseColor(color)); }}>
-                {displayedColor?.toLowerCase() === color.toLowerCase() && <Check size={ICON_SIZE.sm} className="absolute inset-0 m-auto" style={{ color: color.toLowerCase() === '#ffffff' ? '#333333' : undefined }} aria-hidden="true" />}
-              </button>)}
-            </div>
-          </>}
-          <ContextMenuDivider margin={4} />
+          <MenuSeparator className="my-1" />
+          <ColorPicker value={displayedColor} onChange={color => { if (color && !disabled && !menuBusy) void runAfterColorCommit(() => chooseColor(color)); }}
+            presets={LABEL_COLORS} suggestedColors={boardSuggestedColors} allowDefault={false} allowTransparent={false} allowCustom={false} mode="accent" ariaLabel="Label colors" />
+          <MenuSeparator className="my-1" />
           <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-xs">
             <span className="relative h-5 w-5 shrink-0 rounded-full border" style={{ backgroundColor: customColorDraft || displayedColor, borderColor: 'var(--mila-ctx-border)' }}>
               <input key={`${label.id}:${label.color}`} type="color" aria-label="Choose custom label color" defaultValue={label.color || '#ffffff'} disabled={disabled || busy}
@@ -376,18 +355,18 @@ export default function LabelRowActions({ label, open, disabled = false, busy = 
         </ContextMenuSurface>}
         {page === 'delete' && <ContextMenuSurface data-label-action-page="delete" className="w-56 shrink-0" aria-label={`Delete ${label.name}`} onKeyDown={handleKeyDown}>
           <ContextMenuRow disabled={disabled || menuBusy} onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}><ArrowLeft size={ICON_SIZE.sm} />Delete label</ContextMenuRow>
-          <ContextMenuDivider margin={4} />
+          <MenuSeparator className="my-1" />
           <p className="px-3 py-2 text-center text-xs">Delete this label?</p>
           <div className="flex gap-2 px-2 pb-2">
-            <button type="button" disabled={menuBusy} className="mila-context-menu-row flex-1 rounded px-2 text-sm" onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}>Cancel</button>
-            <button type="button" disabled={disabled || menuBusy} className="mila-context-menu-row flex-1 rounded px-2 text-sm text-danger-text" onClick={() => {
+            <MenuItem type="button" disabled={menuBusy} className="mila-context-menu-row flex-1 rounded px-2 text-sm" onClick={() => { void runAfterColorCommit(() => setPage('actions')); }}>Cancel</MenuItem>
+            <MenuItem type="button" danger disabled={disabled || menuBusy} className="mila-context-menu-row flex-1 rounded px-2 text-sm text-danger-text" onClick={() => {
               void runAfterColorCommit(async () => {
                 if (deleteCommitRef.current) return;
                 deleteCommitRef.current = true;
                 try { const succeeded = await runAndKeepOpen(() => onDelete?.(labelRef.current)); if (succeeded) close(true); }
                 finally { deleteCommitRef.current = false; }
               });
-            }}>Delete</button>
+            }}>Delete</MenuItem>
           </div>
         </ContextMenuSurface>}
       </div>, document.body

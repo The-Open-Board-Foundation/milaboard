@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
-import { X } from 'lucide-react';
-import { ICON_SIZE, uiPx } from '../lib/uiScale';
+import { useRef } from 'react';
+import { ModalHeader, NavList, NavListItem, useScrollSpy } from '@the-open-board-foundation/milaboard-design/react';
+import { uiPx } from '../lib/uiScale';
 import ModalShell from './ModalShell';
 
 const SECTIONS = [
@@ -119,10 +119,11 @@ const SECTIONS = [
   }
 ];
 
+const SECTION_IDS = SECTIONS.map(section => section.id);
+
 export default function KeyboardShortcutsModal({ onClose }: any) {
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [activeSection, setActiveSection] = useState(SECTIONS[0].id);
+  const activeSection = useScrollSpy(SECTION_IDS, { root: scrollRef, offset: 24 }) ?? SECTIONS[0].id;
   const modifier = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
 
   const jumpToSection = (event: any, id: any) => {
@@ -131,7 +132,6 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
     const heading = scroll?.querySelector(`#${id}`);
     if (!scroll || !heading) return;
     scroll.scrollTo({ top: scroll.scrollTop + heading.getBoundingClientRect().top - scroll.getBoundingClientRect().top, behavior: 'smooth' });
-    setActiveSection(id);
   };
 
   return (
@@ -141,7 +141,6 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
       dimBackdrop={false}
       closeOnBackdrop={false}
       ariaLabelledBy="keyboard-shortcuts-title"
-      initialFocusRef={closeButtonRef}
       onClose={onClose}
       style={{
         width: `min(${uiPx(650)}, calc(100vw - 24px))`,
@@ -153,40 +152,32 @@ export default function KeyboardShortcutsModal({ onClose }: any) {
       }}
     >
       {(requestClose) => <>
-        <header className="flex shrink-0 items-center justify-between border-b px-5" style={{ height: uiPx(72.5), borderColor: 'var(--mila-ctx-divider)' }}>
-          <h2 id="keyboard-shortcuts-title" className="text-lg font-semibold">Keyboard shortcuts</h2>
-          <button ref={closeButtonRef} type="button" aria-label="Close keyboard shortcuts" className="rounded p-1 opacity-70 hover:bg-white/10 hover:opacity-100" onClick={requestClose}>
-            <X size={ICON_SIZE.lg} />
-          </button>
-        </header>
+        <ModalHeader
+          title="Keyboard shortcuts"
+          titleId="keyboard-shortcuts-title"
+          closeLabel="Close keyboard shortcuts"
+          onClose={requestClose}
+          className="shrink-0 px-5"
+          style={{ height: uiPx(72.5), borderColor: 'var(--mila-ctx-divider)' }}
+        />
         <div className="flex min-h-0 flex-1 max-[600px]:flex-col">
-          <nav aria-label="Shortcut sections" className="flex w-55.625 shrink-0 flex-col gap-1 overflow-y-auto border-r p-2 max-[600px]:grid max-[600px]:w-full max-[600px]:grid-cols-2 max-[600px]:border-r-0 max-[600px]:border-b" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
+          <NavList
+            aria-label="Shortcut sections"
+            className="w-55.625 shrink-0 overflow-y-auto border-r p-2 max-[600px]:grid max-[600px]:w-full max-[600px]:grid-cols-2 max-[600px]:border-r-0 max-[600px]:border-b"
+            style={{ borderColor: 'var(--mila-ctx-divider)' }}
+          >
             {SECTIONS.map(section => (
-              <a
+              <NavListItem
                 key={section.id}
                 href={`#${section.id}`}
-                aria-current={activeSection === section.id ? 'location' : undefined}
-                className={`flex min-h-8.125 items-center rounded px-2.5 text-ui-sm leading-tight ${activeSection === section.id ? 'bg-white/10 font-semibold' : 'opacity-75 hover:bg-white/5 hover:opacity-100'}`}
+                current={activeSection === section.id ? 'location' : false}
                 onClick={event => jumpToSection(event, section.id)}
-              >{section.label}</a>
+              >
+                {section.label}
+              </NavListItem>
             ))}
-          </nav>
-          <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4 max-[600px]:px-3" onScroll={() => {
-            const scroll: any = scrollRef.current;
-            if (!scroll) return;
-            if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 2) {
-              setActiveSection(SECTIONS[SECTIONS.length - 1].id);
-              return;
-            }
-            const scrollTop = scroll.getBoundingClientRect().top;
-            const headingTop = scroll.querySelector('h3')?.getBoundingClientRect().top ?? scrollTop;
-            const threshold = scrollTop + Math.max(16, headingTop - scrollTop);
-            const visible = SECTIONS.filter(section => {
-              const heading = scroll.querySelector(`#${section.id}`);
-              return heading && heading.getBoundingClientRect().top <= threshold;
-            });
-            if (visible.length) setActiveSection(visible[visible.length - 1].id);
-          }}>
+          </NavList>
+          <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-4 max-[600px]:px-3">
             {SECTIONS.map(section => (
               <section key={section.id} className="mb-8 scroll-mt-4" aria-labelledby={section.id}>
                 <h3 id={section.id} className="mb-3 text-ui-xl font-semibold">{section.label}</h3>

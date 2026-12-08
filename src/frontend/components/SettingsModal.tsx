@@ -8,6 +8,7 @@ import { uiPx } from '../lib/uiScale';
 import { accountAppleLinkStartPath, accountApplePath, accountGoogleLinkStartPath, accountGooglePath, accountPasswordPath, authVerifyPasswordPath, configPath } from '../../shared/api/routes';
 import { ICON_SIZE } from '../lib/uiScale';
 import { useBoardArchiveImport } from '../features/exports/useBoardArchiveImport';
+import { Banner, Button, NavList, NavListItem, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
 const EmailsTab = lazy(() => import('../features/settings/EmailsTab'));
 const AppearanceTab = lazy(() => import('../features/settings/AppearanceTab'));
@@ -598,41 +599,43 @@ export default function SettingsModal({
         }}
       >
         {(requestClose) => <>
-          <button
+          <Button
+            size="default"
+            type="button"
+            variant="ghost"
             onClick={requestClose}
             className="mila-settings-close absolute z-raised flex items-center justify-center text-muted transition-colors duration-fast hover:text-heading"
             aria-label="Close settings"
             title="Close"
           >
             <X size={ICON_SIZE.xl} strokeWidth={1.8} />
-          </button>
+          </Button>
 
-          <nav className="mila-settings-tabs-nav shrink-0">
+          <NavList aria-label="Settings" className="mila-settings-tabs-nav shrink-0">
             <div className="mila-settings-tabs">
               {NAV_ITEMS.map((item) => (
-                <button
+                <NavListItem
                   key={item.id}
+                  type="button"
+                  current={activeTab === item.id || (activeTab === 'delete' && item.id === 'account')}
+                  className={`flex w-full items-center text-left transition-colors duration-fast ${(activeTab === item.id || (activeTab === 'delete' && item.id === 'account')) ? 'bg-tab-active text-heading' : 'text-label hover:bg-hover-soft'}`}
                   onClick={() => {
                     if (item.id !== 'account') cancelEmailFlow();
                     onChangeActiveTab?.(item.id);
                   }}
-                  className={`flex w-full items-center text-left transition-colors duration-fast ${(activeTab === item.id || (activeTab === 'delete' && item.id === 'account'))
-                      ? 'bg-tab-active text-heading'
-                      : 'text-label hover:bg-hover-soft'
-                    }`}
                   style={{ height: uiPx(38), borderRadius: uiPx(4), padding: `0 ${uiPx(16)}`, fontSize: uiPx(14) }}
                 >
                   {item.label}
-                </button>
+                </NavListItem>
               ))}
             </div>
-          </nav>
+          </NavList>
 
           <main
             className="mila-settings-main min-h-0 min-w-0 flex-1 overflow-y-auto"
           >
-            {settingsSaveStatus === 'saving' && <p className="mb-4 text-sm text-muted" role="status">Saving settings…</p>}
-            {settingsSaveStatus === 'error' && <div className="mb-4 flex items-center justify-between gap-3 rounded border border-danger/50 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><button type="button" className="font-bold underline" onClick={onRetrySettingsSave}>Retry</button></div>}
+            {settingsSaveStatus === 'saving' && <p className="mb-4 text-sm text-muted" role="status"><Spinner size="sm" label="Saving settings" /> Saving settings…</p>}
+            {settingsSaveStatus === 'error' && <Banner variant="err" className="mb-4 flex items-center justify-between gap-3 text-sm" role="alert"><span>{settingsSaveError || 'Could not save settings.'}</span><Button type="button" variant="link" size="small" className="font-bold underline" onClick={onRetrySettingsSave}>Retry</Button></Banner>}
             {settingsSaveStatus === 'saved' && <p className="mb-4 text-sm text-muted" role="status">Settings saved.</p>}
             <div key={activeTab} className="mila-tab-enter">
               {activeTab === 'account' && <AccountTab passwordDraft={passwordDraft} setPasswordDraft={setPasswordDraft} setEmailFlowError={setEmailFlowError} handlePasswordKeyDown={handlePasswordKeyDown} emailFlowError={emailFlowError} verifyPasswordForEmail={verifyPasswordForEmail} isVerifyingPassword={isVerifyingPassword} cancelEmailFlow={cancelEmailFlow} emailDraft={emailDraft} setEmailDraft={setEmailDraft} handleEmailKeyDown={handleEmailKeyDown} saveEmail={saveEmail} passwordResetDraft={passwordResetDraft} setPasswordResetDraft={setPasswordResetDraft} setPasswordResetError={setPasswordResetError} resetPassword={resetPassword} cancelPasswordReset={cancelPasswordReset} passwordResetError={passwordResetError} isResettingPassword={isResettingPassword} passwordResetSuccess={passwordResetSuccess} isEditingName={isEditingName} nameDraft={nameDraft} setNameDraft={setNameDraft} handleNameKeyDown={handleNameKeyDown} saveName={saveName} displayName={displayName} updateName={updateName} displayEmail={displayEmail} updateEmail={updateEmail} openPasswordReset={openPasswordReset} googleConfigured={googleConfigured} googleLinked={googleLinked} googleAccountLoaded={googleAccountLoaded} showGoogleLink={showGoogleLink} googleLinkPassword={googleLinkPassword} googleLinkError={googleLinkError} googleLinkStatus={googleLinkStatus} isLinkingGoogle={isLinkingGoogle} setShowGoogleLink={setShowGoogleLink} setGoogleLinkError={setGoogleLinkError} setGoogleLinkPassword={setGoogleLinkPassword} startGoogleLink={startGoogleLink} appleConfigured={appleConfigured} appleLinked={appleLinked} appleAccountLoaded={appleAccountLoaded} showAppleLink={showAppleLink} appleLinkPassword={appleLinkPassword} appleLinkError={appleLinkError} appleLinkStatus={appleLinkStatus} isLinkingApple={isLinkingApple} setShowAppleLink={setShowAppleLink} setAppleLinkError={setAppleLinkError} setAppleLinkPassword={setAppleLinkPassword} startAppleLink={startAppleLink} onChangeActiveTab={onChangeActiveTab} emailFlowStep={emailFlowStep} />}

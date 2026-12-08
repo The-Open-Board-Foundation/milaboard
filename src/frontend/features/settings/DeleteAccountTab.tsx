@@ -1,4 +1,5 @@
 import { uiPx } from '../../lib/uiScale';
+import { Button, Input, PasswordInput, Banner } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function DeleteAccountTab({ deleteEmail, displayEmail, setDeleteEmail, setDeleteError, deleteAccount, cancelDeleteAccount, deletePassword, setDeletePassword, deleteError, isDeletingAccount }: any) {
     const renderDeleteAccount = () => {
@@ -15,7 +16,7 @@ export default function DeleteAccountTab({ deleteEmail, displayEmail, setDeleteE
           <label className="mt-5 block text-ui-lg text-heading" htmlFor="delete-account-email">
             Please confirm your email:
           </label>
-          <input
+          <Input
             id="delete-account-email"
             type="email"
             autoComplete="email"
@@ -32,9 +33,8 @@ export default function DeleteAccountTab({ deleteEmail, displayEmail, setDeleteE
           <label className="mt-5 block text-ui-lg text-heading" htmlFor="delete-account-password">
             Enter your current password:
           </label>
-          <input
+          <PasswordInput
             id="delete-account-password"
-            type="password"
             autoComplete="current-password"
             value={deletePassword}
             onChange={(event) => { setDeletePassword(event.target.value); setDeleteError(''); }}
@@ -44,9 +44,11 @@ export default function DeleteAccountTab({ deleteEmail, displayEmail, setDeleteE
             }}
             className="mt-2.25 h-9.75 w-full rounded-ui-xs border border-edge bg-input px-3.75 text-ui-lg text-heading outline-none placeholder:text-muted focus:border-edge-focus"
           />
-          {deleteError && <div role="alert" className="mt-2.25 text-ui-md text-danger">{deleteError}</div>}
+          {deleteError && <Banner role="alert" variant="err" className="mt-2.25 text-ui-md">{deleteError}</Banner>}
           <div className="mt-6.5 flex items-center gap-6">
-            <button
+            <Button
+              variant="danger"
+              size="default"
               type="button"
               onClick={deleteAccount}
               disabled={!emailMatches || !deletePassword || isDeletingAccount}
@@ -56,10 +58,10 @@ export default function DeleteAccountTab({ deleteEmail, displayEmail, setDeleteE
                 }`}
             >
               {isDeletingAccount ? 'Deleting...' : 'Yes, delete my account'}
-            </button>
-            <button type="button" className="text-ui-lg font-bold text-label hover:text-heading" onClick={cancelDeleteAccount} disabled={isDeletingAccount}>
+            </Button>
+            <Button type="button" variant="ghost" size="default" className="text-ui-lg font-bold text-label hover:text-heading" onClick={cancelDeleteAccount} disabled={isDeletingAccount}>
               No, I&apos;ve changed my mind
-            </button>
+            </Button>
           </div>
         </div>
       );

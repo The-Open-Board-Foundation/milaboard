@@ -4,6 +4,7 @@ import { clientToWorld } from '../canvas/interactions/geometry';
 import { getNoteText } from '../../../shared/domain/noteContent';
 import './quick-notes-panel.css';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { Button } from '@the-open-board-foundation/milaboard-design/react';
 
 const noteText = (item: any) => getNoteText({ content: item?.content }).trim() || 'Empty note';
 
@@ -98,15 +99,15 @@ export default function QuickNotesPanel({
       className="quick-notes-panel fixed z-panel-top" style={{ top: 'calc(58.75px * var(--mila-ui-scale))', width: 'min(calc(385.5px * var(--mila-ui-scale)), calc(100vw - 16px))', height: 'min(calc(437.4px * var(--mila-ui-scale)), calc(100vh - 60px))', color: 'var(--mila-text-primary)' }}>
       <header className="quick-notes-panel-header">
         <span className="flex min-w-0 items-center gap-2"><Smartphone size={ICON_SIZE.md} aria-hidden="true" /><span>From your phone</span></span>
-        <button type="button" onClick={onOpenCapture} className="quick-notes-capture-link">Open</button>
+        <Button type="button" onClick={onOpenCapture} className="quick-notes-capture-link">Open</Button>
       </header>
       <div className="quick-notes-panel-content">
         {loading && items.length === 0 ? <p role="status" className="quick-notes-panel-state"><Loader2 size={ICON_SIZE.md} className="animate-spin" /> Loading Quick Notes…</p>
-          : error && items.length === 0 ? <div className="quick-notes-panel-state" role="alert"><span>{error}</span><button type="button" onClick={onRetry}>Retry</button></div>
-            : items.length === 0 ? <div className="quick-notes-panel-empty"><p>No Quick Notes yet.</p><button type="button" onClick={onOpenCapture}>Capture a note</button></div>
+          : error && items.length === 0 ? <div className="quick-notes-panel-state" role="alert"><span>{error}</span><Button type="button" onClick={onRetry}>Retry</Button></div>
+            : items.length === 0 ? <div className="quick-notes-panel-empty"><p>No Quick Notes yet.</p><Button type="button" onClick={onOpenCapture}>Capture a note</Button></div>
               : <ul className="quick-notes-panel-list">{items.map((item: any) => <li key={item.id} className="quick-notes-panel-row">
                 <div className="min-w-0 flex-1"><FileText size={ICON_SIZE.md} aria-hidden="true" /><span className="quick-notes-panel-note" title={noteText(item)}>{noteText(item)}</span></div>
-                {canTransfer && <button type="button" className="quick-notes-move" disabled={Boolean(busyId)} onClick={() => {
+                {canTransfer && <Button type="button" className="quick-notes-move" disabled={Boolean(busyId)} onClick={() => {
                   const rect = boardRef?.current?.getBoundingClientRect();
                   if (!rect) return;
                   const clientX = rect.left + rect.width / 2;
@@ -114,18 +115,18 @@ export default function QuickNotesPanel({
                   void transfer(item, clientToWorld({ clientX, clientY }, rect, transform));
                 }} aria-label={`Move ${noteText(item)} to this board`} title="Move to board">
                   {busyId === item.id ? <Loader2 size={ICON_SIZE.md} className="animate-spin" /> : <ArrowUpRight size={ICON_SIZE.md} />}
-                </button>}
-                {canTransfer && <button type="button" className="quick-notes-drag" disabled={Boolean(busyId)} aria-label={`Drag ${noteText(item)} to board`} title="Drag to board"
+                </Button>}
+                {canTransfer && <Button type="button" className="quick-notes-drag" disabled={Boolean(busyId)} aria-label={`Drag ${noteText(item)} to board`} title="Drag to board"
                   onPointerDown={event => {
                     if (event.button !== 0) return;
                     event.preventDefault();
                     event.stopPropagation();
                     dragRef.current = { item, label: noteText(item), pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
-                  }} onClick={event => event.preventDefault()}>⋮⋮</button>}
+                  }} onClick={event => event.preventDefault()}>⋮⋮</Button>}
               </li>)}</ul>}
-        {hasMore && <button type="button" className="quick-notes-load-more" disabled={loadingMore} onClick={onLoadMore}>{loadingMore ? 'Loading…' : 'Load more'}</button>}
+        {hasMore && <Button type="button" className="quick-notes-load-more" disabled={loadingMore} onClick={onLoadMore}>{loadingMore ? 'Loading…' : 'Load more'}</Button>}
         {(transferError || dragMessage) && <p role={transferError ? 'alert' : 'status'} className="quick-notes-panel-message">{transferError || dragMessage}</p>}
-        {items.length > 0 && <button type="button" className="quick-notes-all" onClick={onOpenCapture}>Open Quick Notes <span>({totalCount})</span></button>}
+        {items.length > 0 && <Button type="button" className="quick-notes-all" onClick={onOpenCapture}>Open Quick Notes <span>({totalCount})</span></Button>}
       </div>
     </section>
   </>;

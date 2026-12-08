@@ -19,6 +19,7 @@
     "check": "bun run typecheck && bun run check:theme && bun run check:routes && bun run check:cards && bun run check:docker && bun test && bun run build"
   },
   "dependencies": {
+    "@the-open-board-foundation/milaboard-design": "^0.1.0",
     "@tiptap/core": "3.31.4",
     "@tiptap/extension-code-block": "3.31.4",
     "@tiptap/extension-link": "^3.31.4",

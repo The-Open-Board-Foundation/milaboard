@@ -1,3 +1,4 @@
+import { Banner, Button } from '@the-open-board-foundation/milaboard-design/react';
 import { useEffect, useState } from 'react';
 import { deleteRecoveryArchive, listRecoveryArchives } from '../features/boards/recoveryArchive';
 import { parseRecoveryEnvelope } from '../features/boards/recovery';
@@ -411,7 +412,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
   const visibleLoadError = showUnavailable ? loadError : '';
   if (!visibleLoadError && !archiveError && records.length === 0) return null;
   return (
-    <section aria-label="Recovery archives" className="mx-4 mt-2 rounded border border-accent/40 bg-ink px-4 py-3 text-sm text-white shadow-sm">
+    <Banner aria-label="Recovery archives" className="mx-4 mt-2 rounded border border-accent/40 bg-ink px-4 py-3 text-sm text-white shadow-sm">
       <h2 className="font-semibold">Board recovery archives</h2>
       <p className="mt-1 text-xs">
         Unresolved board work is mirrored here when browser storage permits. Mirroring is asynchronous, so another tab may not see the latest changes immediately. Older copies can remain after a reload and save. Inspect a copy and compare it with the current board. The check covers supported text changes only. Download it if you are unsure. Delete it only after you confirm you do not need its contents. Nothing is applied automatically, and a copy may include a save that already reached the server.
@@ -441,15 +442,15 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
               <li key={record.id || `${record.updatedAt || 'archive'}-${index}`} className="border-t border-white/15 pt-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="min-w-0 flex-1">{archiveDate(record.updatedAt)}. {details}</span>
-                  {valid && <button type="button" onClick={() => { const close = isInspected; setInspection(close ? { actorId, id: '', generation: null, raw: null, result: null } : { actorId, id: record.id, generation: record.generation, raw: record.raw, result: inspectArchive(record) }); if (close) setRestorePlan(null); }} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</button>}
-                  {typeof record.raw === 'string' && <button type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Download copy</button>}
-                  {valid && <button type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</button>}
+                  {valid && <Button variant="link" size="small" type="button" onClick={() => { const close = isInspected; setInspection(close ? { actorId, id: '', generation: null, raw: null, result: null } : { actorId, id: record.id, generation: record.generation, raw: record.raw, result: inspectArchive(record) }); if (close) setRestorePlan(null); }} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</Button>}
+                  {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Download copy</Button>}
+                  {valid && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</Button>}
                 </div>
                 {selected?.error && <p role="alert" className="mt-2 text-xs">{selected.error}</p>}
                 {selected?.boards && <div className="mt-3 space-y-3 border-t border-white/15 pt-3">
                   <p className="text-xs">This is saved local text. It may already be on the server, or access may have changed. Inspection does not restore or change content. Links are shown as text only.</p>
                   {selected.truncated && <p role="status" className="text-xs">This preview reached its archive-wide size limit. Some boards or text are not shown. Download the archive for a complete copy.</p>}
-                  {typeof getRestoreContext === 'function' && <button type="button" disabled={busyId === record.id} onClick={() => { void checkRestore(record); }} className="font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Check current board for supported changes</button>}
+                  {typeof getRestoreContext === 'function' && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => { void checkRestore(record); }} className="font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Check current board for supported changes</Button>}
                   {selectedRestorePlan && <div className="space-y-2 rounded border border-white/15 p-2">
                     <p className="text-xs">The archived request is never sent. This check compares supported archived content with the current server copy. Apply creates a new save from the current board.</p>
                     {hasRestorePlan && !isRestorePlanCurrent && <p role="status" className="text-xs">The board changed since this preview. Check the current board again before restoring.</p>}
@@ -466,11 +467,11 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
                       </div>
                       {selectedRestorePlan.commentDraft.state === 'safe' && <>
                         <p className="mt-2 text-xs">Sending later uses the normal comment action. Any @mentions can notify their recipients. The archive stays available.</p>
-                        <button type="button" disabled={!isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext))}
+                        <Button variant="link" size="small" type="button" disabled={!isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext))}
                           onClick={() => { void continueArchivedCommentAsDraft(record); }}
                           className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                           Continue this comment as a draft
-                        </button>
+                        </Button>
                       </>}
                     </article>}
                     {selectedRestorePlan.changes.map((change: any) => (
@@ -490,7 +491,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
                           <div><span className="font-semibold">Current text</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{change.kind === 'todo-task' ? getTodoTaskText({ content: change.currentContent }).slice(0, 2_000) : change.kind === 'document-body' ? getDocumentText({ content: change.currentContent }).slice(0, 2_000) : change.currentContent ? getNoteText({ content: change.currentContent }).slice(0, 2_000) : '(not available)'}</pre></div>
                           <div><span className="font-semibold">Archived text</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{change.kind === 'todo-task' ? getTodoTaskText({ content: change.desiredContent }).slice(0, 2_000) : change.kind === 'document-body' ? getDocumentText({ content: change.desiredContent }).slice(0, 2_000) : getNoteText({ content: change.desiredContent }).slice(0, 2_000)}</pre></div>
                         </div>
-                        {change.state === 'safe' && <button type="button" disabled={!isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext))} onClick={() => { void applyRestore(record, change); }} className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{change.kind === 'new' ? 'Restore this new Note' : change.kind === 'todo-task' ? `Restore text for task ${change.taskId}` : change.kind === 'document-body' ? 'Restore this Document body' : 'Restore this Note body'}</button>}
+                        {change.state === 'safe' && <Button variant="link" size="small" type="button" disabled={!isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext))} onClick={() => { void applyRestore(record, change); }} className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{change.kind === 'new' ? 'Restore this new Note' : change.kind === 'todo-task' ? `Restore text for task ${change.taskId}` : change.kind === 'document-body' ? 'Restore this Document body' : 'Restore this Note body'}</Button>}
                       </article>
                     ))}
                   </div>}
@@ -504,6 +505,6 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
           })}
         </ul>
       )}
-    </section>
+    </Banner>
   );
 }

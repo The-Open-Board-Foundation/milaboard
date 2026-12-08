@@ -9,6 +9,7 @@ import ReactionPillTooltip from '../items/ReactionPillTooltip';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { errorMessage } from '../tables/tableTypes';
 import type { RichContent, ThreadMessage } from './commentTypes';
+import { Avatar, Button, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
 /** Props shared by the message editor and the composer editor. */
 interface EditorBehavior {
@@ -96,16 +97,12 @@ function relativeTime(value: unknown) {
 }
 
 export function CommentAvatar({ name }: { name?: string }) {
-  return (
-    <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ui-2xs font-semibold" style={{ background: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }}>
-      {getInitials(name)}
-    </span>
-  );
+  return <Avatar name={getInitials(name)} size="sm" alt="" className="h-6 w-6 shrink-0 text-ui-2xs font-semibold" />;
 }
 
 function CommentEditor({ content, pending, presentationKey, activeRecoveryScopeKey = null, onChange, onCompositionDraft = undefined, onFinish, onSubmit, onEscape, onEmptyBackspace, emptyBackspaceBehavior, autoFocus = true }: CommentEditorProps) {
   return (
-    <Suspense fallback={<div className="min-h-10 rounded border p-2 text-sm" style={{ borderColor: 'var(--mila-card-border)' }}>Loading editor…</div>}>
+    <Suspense fallback={<div className="flex min-h-10 items-center gap-2 rounded border p-2 text-sm" style={{ borderColor: 'var(--mila-card-border)' }}><Spinner size="sm" />Loading editor…</div>}>
       <NoteRichEditor
         mode="comment"
         focusOnMount={autoFocus}
@@ -234,9 +231,9 @@ export function CommentMessage({
           <span className="min-w-0 truncate font-medium text-comment-text">{message.authorName || 'Member'}</span>
           {created && <time className="shrink-0" dateTime={typeof message.createdAt === 'string' ? message.createdAt : undefined}>{created}</time>}
           {canWrite && isOwn && (editing ? (
-            <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSave} disabled={pending || Boolean(validationError)}>Save</button>
+            <Button type="button" variant="ghost" size="small" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSave} disabled={pending || Boolean(validationError)}>Save</Button>
           ) : (
-            <button type="button" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 group-hover/comment:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={() => onEdit?.(message)}>Edit</button>
+            <Button type="button" variant="ghost" size="small" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 group-hover/comment:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={() => onEdit?.(message)}>Edit</Button>
           ))}
         </header>
         {editing ? (
@@ -321,7 +318,7 @@ export function CommentComposer({ session, authorName, pending, error, onChange,
           autoFocus={autoFocus}
           onSubmit={onSubmit}
           />
-          <button type="button" className="absolute right-2 top-1 text-ui-sm text-comment-text disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSubmit} disabled={pending || Boolean(validationError)}>{submitLabel}</button>
+          <Button type="button" variant="ghost" size="small" className="absolute right-2 top-1 text-ui-sm text-comment-text disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSubmit} disabled={pending || Boolean(validationError)}>{submitLabel}</Button>
         </div>
         {visibleError && <p role="alert" className="mt-1 text-xs text-danger-text">{visibleError}</p>}
       </div>

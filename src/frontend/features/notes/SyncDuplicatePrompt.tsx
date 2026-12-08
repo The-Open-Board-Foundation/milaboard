@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
+import { Button } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function SyncDuplicatePrompt({ targetIds = [], onChoose }: any) {
   const [position, setPosition] = useState<any>(null);
@@ -57,12 +58,12 @@ export default function SyncDuplicatePrompt({ targetIds = [], onChoose }: any) {
       style={{ left: position.left, top: position.top, width: position.width, height: promptPx(40), marginTop: promptPx(-2), paddingTop: promptPx(2),
         fontSize: promptPx(12), lineHeight: 1.2, color: 'var(--mila-c-600)', background: 'transparent' }}>
       <span>Keep this copy in sync?</span>
-      <button type="button" style={{ marginLeft: promptPx(10), padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }} onClick={() => onChoose(true, position.targetId)}>
+      <Button type="button" variant="link" size="small" style={{ marginLeft: promptPx(10), padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }} onClick={() => onChoose(true, position.targetId)}>
         Yes
-      </button>
-      <button type="button" style={{ marginLeft: promptPx(10), padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }} onClick={() => onChoose(false, position.targetId)}>
+      </Button>
+      <Button type="button" variant="link" size="small" style={{ marginLeft: promptPx(10), padding: 0, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer' }} onClick={() => onChoose(false, position.targetId)}>
         No thanks
-      </button>
+      </Button>
     </div>
   );
 }

@@ -23,6 +23,7 @@ import { useAuth } from '../../hooks/useAuth';
 import useOwnerPreviewFeedback from './OwnerPreviewFeedback';
 import { publicBoardPath, publicFilesPath, publicSubBoardPath, publicUnlockPath, publishPreviewBoardPath, publishPreviewFilesPath, publishPreviewPath } from '../../../shared/api/routes';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { Button } from '@the-open-board-foundation/milaboard-design/react';
 
 const TOKEN = /^(?:[A-Za-z0-9_-]{43}|[0-9A-Za-z]{11})$/;
 const BOARD_ID = /^[0-9A-Za-z_-]{1,128}$/;
@@ -151,7 +152,7 @@ function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired,
       <header ref={toolbarRef} inert={isRaster && zoomed} aria-hidden={isRaster && zoomed} className={isRaster ? 'mila-image-modal-toolbar' : 'flex items-center gap-3 border-b px-4 py-3'} style={isRaster ? { visibility: zoomed ? 'hidden' : 'visible' } : undefined}><h2 className={isRaster ? 'sr-only' : 'min-w-0 flex-1 truncate text-sm font-semibold'}>{title}</h2>
         {isRaster && <ImageNavigationControls canNavigate={canNavigateImage} onNavigate={onNavigateImage} />}
         {downloadUrl && showDownloadLinks && <a href={downloadUrl} download={title} referrerPolicy="no-referrer" aria-label="Download" className="flex items-center gap-1 rounded px-2 py-1 text-xs"><Download size={isRaster ? 18 : 14} />{!isRaster && 'Download'}</a>}
-        <button ref={closeRef} type="button" aria-label="Close preview" onClick={onClose} className="rounded p-1"><X size={ICON_SIZE.lg} /></button></header>
+        <Button ref={closeRef} type="button" variant="ghost" size="small" aria-label="Close preview" onClick={onClose} className="rounded p-1"><X size={ICON_SIZE.lg} /></Button></header>
       <div className={isRaster ? 'mila-image-modal-content' : `${isPdf ? 'min-h-0' : 'min-h-40'} flex-1 overflow-auto p-5`}>
         {isDocument ? <NoteContentView data={item.data} />
           : isPdf ? <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfCanvasPreview key={`${route.mode}:${route.path}:${item.id}:${attachment?.id || ''}`}
@@ -505,7 +506,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   />;
   if (!payload) return <main className="min-h-screen bg-[var(--mila-page-bg)]" aria-busy="true" aria-label={mode === 'preview' ? 'Loading owner preview' : 'Loading public board'} />;
 
-  if (route.detailItemId && !detailItem) return <main className="flex min-h-screen items-center justify-center bg-[var(--mila-page-bg)] px-6 text-center text-heading"><div className="space-y-3"><h1 className="text-xl font-semibold">Public file unavailable</h1><p className="max-w-md text-sm text-body">This file is not available in this board.</p><button type="button" className="underline" onClick={closeFileDetail}>Return to board</button></div></main>;
+  if (route.detailItemId && !detailItem) return <main className="flex min-h-screen items-center justify-center bg-[var(--mila-page-bg)] px-6 text-center text-heading"><div className="space-y-3"><h1 className="text-xl font-semibold">Public file unavailable</h1><p className="max-w-md text-sm text-body">This file is not available in this board.</p><Button type="button" variant="link" onClick={closeFileDetail}>Return to board</Button></div></main>;
 
   const attachments = payload.attachments || {};
   const childCounts = payload.childCounts || {};
@@ -594,7 +595,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const parentBoard = payload.breadcrumbs?.at(-2);
   return <NoteEditingProvider><BoardLinkPresentationContext.Provider value={publicPresentation}><FileCardActionsContext.Provider value={{ onPasswordRequired }}><main className="relative flex h-screen min-h-[480px] flex-col" style={{ backgroundColor: 'var(--mila-board-bg)', color: 'var(--mila-note-text)' }} data-public-board-viewer="true">
     <header className="relative z-raised flex h-12 shrink-0 items-center justify-between border-b px-3" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-heading)', borderColor: 'var(--mila-card-border)' }}>
-      {parentBoard ? <button type="button" aria-label={`Open ${parentBoard.title}`} onClick={navigateParent} className="flex h-7 w-10 items-center justify-center rounded hover:bg-black/10"><Grid2X2 size={ICON_SIZE.md} /></button> : <span className="h-7 w-10" />}
+      {parentBoard ? <Button type="button" variant="ghost" size="small" aria-label={`Open ${parentBoard.title}`} onClick={navigateParent} className="flex h-7 w-10 items-center justify-center rounded hover:bg-black/10"><Grid2X2 size={ICON_SIZE.md} /></Button> : <span className="h-7 w-10" />}
       <h1 className="absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-center font-semibold" style={{ fontFamily: 'var(--mila-heading-font, Georgia, "Times New Roman", serif)', fontSize: '17.6px', lineHeight: '24px' }}>{currentTitle}</h1>
       {ownerPreviewFeedback.toolbar}
       <span className={`${ownerPreviewFeedback.canWrite ? 'shrink-0' : 'ml-auto shrink-0'} text-xs`} style={{ color: 'var(--mila-text-secondary)' }}>Made with Milaboard</span>

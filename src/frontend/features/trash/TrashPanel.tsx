@@ -10,6 +10,7 @@ import {
   rotateTrashDragSession, TRASH_DRAG_TYPE
 } from './trashDragGesture';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { Button } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function TrashPanel({
   entries = [],
@@ -203,7 +204,7 @@ export default function TrashPanel({
             { id: 'mine', label: 'Deleted by me' },
             { id: 'others', label: 'Deleted by others' },
           ].map((item, index, tabs) => (
-            <button
+            <Button
               key={item.id}
               id={`trash-tab-${item.id}`}
               type="button"
@@ -230,24 +231,24 @@ export default function TrashPanel({
               style={{ backgroundColor: tab === item.id ? 'var(--mila-ctx-bg)' : 'transparent', color: tab === item.id ? 'var(--mila-ctx-text)' : 'var(--mila-text-muted)' }}
             >
               {item.label}
-            </button>
+            </Button>
           ))}
         </div>
           <div className="flex shrink-0 items-center gap-1.5 pl-1 text-xs" style={{ color: 'var(--mila-text-muted)' }}>
           <span aria-live="polite">{totalCount === null ? `${entries.length}${hasMore ? '+' : ''}` : totalCount}</span>
-          <button type="button" onClick={onReload} disabled={trashBusy || purgeLocked} className="inline-flex items-center justify-center rounded p-1.5 hover:bg-[var(--mila-ctx-hover)] disabled:opacity-50" aria-label="Reload trash" title="Reload trash">
+          <Button type="button" onClick={onReload} disabled={trashBusy || purgeLocked} className="inline-flex items-center justify-center rounded p-1.5 hover:bg-[var(--mila-ctx-hover)] disabled:opacity-50" aria-label="Reload trash" title="Reload trash">
             {isLoading ? <LoaderCircle size={ICON_SIZE.md} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={ICON_SIZE.sm} aria-hidden="true" />}
-          </button>
-          <button type="button" onClick={handleClose} className="rounded p-1.5 hover:bg-[var(--mila-ctx-hover)] focus-visible:outline focus-visible:outline-2" aria-label="Close trash" title="Close trash"><X size={ICON_SIZE.md} /></button>
+          </Button>
+          <Button type="button" onClick={handleClose} className="rounded p-1.5 hover:bg-[var(--mila-ctx-hover)] focus-visible:outline focus-visible:outline-2" aria-label="Close trash" title="Close trash"><X size={ICON_SIZE.md} /></Button>
           </div>
         </div>
 
         {error ? (
           <div className="mx-3 my-2 rounded border px-2.5 py-2 text-xs" style={{ borderColor: 'var(--mila-danger, var(--mila-danger-text))', color: 'var(--mila-danger, var(--mila-danger-text))' }} role="alert">
             <p className="flex items-center gap-2"><AlertCircle size={ICON_SIZE.md} aria-hidden="true" />{error}</p>
-            <button type="button" onClick={onReload} disabled={isLoading} className="mt-2 inline-flex items-center gap-2 rounded px-2 py-1 underline disabled:opacity-50">
+            <Button type="button" onClick={onReload} disabled={isLoading} className="mt-2 inline-flex items-center gap-2 rounded px-2 py-1 underline disabled:opacity-50">
               Try again
-            </button>
+            </Button>
           </div>
         ) : null}
 
@@ -291,7 +292,7 @@ export default function TrashPanel({
                     {tab === 'mine' && entry.boardTitle ? <span className="sr-only">From {entry.boardTitle}</span> : null}
                     {!canRestore && entry.restoreBlockedReason ? <span id={`trash-blocked-${entry.id}`} className="sr-only">{entry.restoreBlockedReason}</span> : null}
                     {!entry.canDragRestore && entry.dragRestoreBlockedReason ? <span id={`trash-drag-blocked-${entry.id}`} className="sr-only">{entry.dragRestoreBlockedReason}</span> : null}
-                    <button
+                    <Button
                       type="button"
                       onClick={() => onRestore?.(entry.id)}
                       disabled={!canRestore || busyId !== null || purgeLocked || isPurging}
@@ -302,7 +303,7 @@ export default function TrashPanel({
                       aria-describedby={[!canRestore && entry.restoreBlockedReason ? `trash-blocked-${entry.id}` : '', !entry.canDragRestore && entry.dragRestoreBlockedReason ? `trash-drag-blocked-${entry.id}` : ''].filter(Boolean).join(' ') || undefined}
                     >
                       {isBusy ? <LoaderCircle size={ICON_SIZE.md} className="animate-spin" aria-hidden="true" /> : <RotateCcw size={ICON_SIZE.md} aria-hidden="true" />}
-                    </button>
+                    </Button>
                     {!canRestore && entry.restoreBlockedReason ? (
                       <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 bottom-1 rounded px-2 py-1 text-ui-xs opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" style={{ backgroundColor: 'var(--mila-ctx-bg)', color: 'var(--mila-text-muted)' }}>
                         {entry.restoreBlockedReason}
@@ -317,7 +318,7 @@ export default function TrashPanel({
             </div>
           )}
           {hasMore ? (
-            <button
+            <Button
               type="button"
               onClick={onLoadMore}
               disabled={!onLoadMore || isLoadingMore || isLoading || busyId !== null || purgeLocked || isPurging}
@@ -326,7 +327,7 @@ export default function TrashPanel({
             >
               {isLoadingMore ? <LoaderCircle size={ICON_SIZE.md} className="animate-spin" aria-hidden="true" /> : null}
               {isLoadingMore ? 'Loading…' : 'Load more'}
-            </button>
+            </Button>
           ) : null}
         </div>
 
@@ -342,17 +343,17 @@ export default function TrashPanel({
                 {purgePlan.blockedCount > 0 ? <p className="mt-1 text-xs" role="note" style={{ color: 'var(--mila-text-muted)' }}>{purgePlan.blockedCount} read-only item{purgePlan.blockedCount === 1 ? ' is' : 's are'} blocked and will remain.</p> : null}
                 {purgePlan.stale ? <p className="mt-1 text-xs" role="status" style={{ color: 'var(--mila-text-muted)' }}>The trash changed. Review the updated plan before you continue.</p> : null}
                 <div className="mt-3 flex justify-end gap-2">
-                  <button autoFocus type="button" onClick={onCancelPurge} disabled={isPurging} className="rounded px-2.5 py-1.5 text-xs hover:bg-[var(--mila-ctx-hover)] disabled:opacity-50">Cancel</button>
-                  <button type="button" onClick={onConfirmPurge} disabled={isPurging || purgePlan.count === 0} className="inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium disabled:opacity-50" style={{ backgroundColor: 'var(--mila-danger, var(--mila-danger-text))', color: 'white' }}>
+                  <Button autoFocus type="button" onClick={onCancelPurge} disabled={isPurging} className="rounded px-2.5 py-1.5 text-xs hover:bg-[var(--mila-ctx-hover)] disabled:opacity-50">Cancel</Button>
+                  <Button type="button" onClick={onConfirmPurge} disabled={isPurging || purgePlan.count === 0} className="inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-medium disabled:opacity-50" style={{ backgroundColor: 'var(--mila-danger, var(--mila-danger-text))', color: 'white' }}>
                     {isPurging ? <LoaderCircle size={ICON_SIZE.sm} className="animate-spin" aria-hidden="true" /> : <Trash2 size={ICON_SIZE.sm} aria-hidden="true" />}
                     {isPurging ? 'Deleting…' : 'Continue'}
-                  </button>
+                  </Button>
                 </div>
               </section>
             ) : (
-              <button type="button" onClick={onRequestPurgePlan} disabled={trashBusy || purgeLocked || !onRequestPurgePlan} className="inline-flex w-full items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-medium disabled:opacity-50" style={{ borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-text-muted)' }}>
+              <Button type="button" onClick={onRequestPurgePlan} disabled={trashBusy || purgeLocked || !onRequestPurgePlan} className="inline-flex w-full items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-medium disabled:opacity-50" style={{ borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-text-muted)' }}>
                 <Trash2 size={ICON_SIZE.sm} aria-hidden="true" />Empty trash
-              </button>
+              </Button>
             )}
           </div>
         ) : null}

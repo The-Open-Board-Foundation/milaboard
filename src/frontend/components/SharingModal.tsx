@@ -9,6 +9,7 @@ import ModalShell from './ModalShell';
 import PopoverShell from './PopoverShell';
 import { useProfilePhoto } from '../features/profile/useProfilePhoto';
 import { boardAccessEntryPath, boardEditorLinkPath, boardInvitationSendEmailPath, boardMemberPath, boardMembersPath, sharedBoardsPath } from '../../shared/api/routes';
+import { Avatar, Badge, Button, Input, Select } from '@the-open-board-foundation/milaboard-design/react';
 
 const AVATAR_TONES = [
   'var(--mila-tool-blue)',
@@ -25,11 +26,6 @@ function getAvatarTone(seed: string) {
   return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
 }
 
-function getInitial(name: string, email: string) {
-  const source = (name || email || '?').trim();
-  return (source[0] || '?').toUpperCase();
-}
-
 function MemberAvatar({ name, email, photoUrl, avatarColor, avatarEmoji }: {
   name: string;
   email: string;
@@ -37,23 +33,8 @@ function MemberAvatar({ name, email, photoUrl, avatarColor, avatarEmoji }: {
   avatarColor?: string;
   avatarEmoji?: string;
 }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const showPhoto = Boolean(photoUrl && failedUrl !== photoUrl);
   return (
-    <div
-      aria-hidden="true"
-      className="flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold text-white select-none"
-      style={{
-        width: uiPx(30),
-        height: uiPx(30),
-        fontSize: uiPx(12.5),
-        background: avatarColor || getAvatarTone(email || name || 'member')
-      }}
-    >
-      {showPhoto
-        ? <img src={photoUrl!} alt="" className="h-full w-full object-cover" onError={() => setFailedUrl(photoUrl!)} />
-        : <span>{avatarEmoji || getInitial(name, email)}</span>}
-    </div>
+    <Avatar name={name} email={email} src={photoUrl ?? null} color={avatarColor || getAvatarTone(email || name || 'member')} emoji={avatarEmoji} size="sm" className="shrink-0" />
   );
 }
 
@@ -65,10 +46,10 @@ function SharedBoardList({ boards, onOpenShared, openingSharedBoardId }: any) {
         const id = typeof board.id === 'string' ? board.id : typeof board.boardId === 'string' ? board.boardId : '';
         const validId = /^[a-zA-Z0-9_-]{1,128}$/.test(id);
         return validId
-          ? <button key={id} type="button" disabled={Boolean(openingSharedBoardId)} aria-busy={openingSharedBoardId === id} className="block w-full rounded text-left hover:opacity-80 disabled:opacity-60" style={{ padding: uiPx(14), backgroundColor: 'var(--mila-surface-raised)' }} onClick={() => onOpenShared(id)}>
+          ? <Button key={id} type="button" variant="ghost" size="default" disabled={Boolean(openingSharedBoardId)} aria-busy={openingSharedBoardId === id} className="block w-full rounded text-left hover:opacity-80 disabled:opacity-60" style={{ padding: uiPx(14), backgroundColor: 'var(--mila-surface-raised)' }} onClick={() => onOpenShared(id)}>
             <span className="block font-medium">{openingSharedBoardId === id ? 'Opening…' : board.title || 'Shared board'}</span>
             <span className="mt-1 block text-xs" style={{ color: 'var(--mila-text-secondary)' }}>by {board.ownerEmail || board.owner || 'another member'}</span>
-          </button>
+          </Button>
           : <p key={`invalid-${index}`} className="rounded text-sm" style={{ padding: uiPx(14), color: 'var(--mila-text-secondary)' }}>This shared board cannot be opened because its ID is invalid.</p>;
       })}
     </div>
@@ -478,9 +459,9 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
       }}
     >
       {(requestClose) => <>
-      <button
+      <Button type="button" variant="ghost" size="small"
         ref={closeRef}
-        type="button"
+
         disabled={Boolean(openingSharedBoardId)}
         className="absolute right-2 top-2 z-raised flex cursor-pointer items-center justify-center rounded-ui-sm opacity-60 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
         style={{ width: uiPx(32), height: uiPx(32), color: 'var(--mila-text-muted-ink)' }}
@@ -488,7 +469,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
         aria-label="Close sharing"
       >
         <X size={ICON_SIZE.md} />
-      </button>
+      </Button>
 
       {showShare ? (
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto min-[700px]:grid-cols-2 min-[700px]:overflow-hidden">
@@ -501,7 +482,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                 <label htmlFor="sharing-invite-email" className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>
                   Invite editors via email
                 </label>
-                <select
+                <Select
                   value={inviteRole}
                   disabled={busy}
                   onChange={event => setInviteRole(event.target.value)}
@@ -511,10 +492,10 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                 >
                   <option value="editor">Editor</option>
                   <option value="viewer">Viewer</option>
-                </select>
+                </Select>
               </div>
               <div className="mt-2.5 flex min-w-0">
-                <input
+                <Input
                   ref={inviteEmailRef}
                   id="sharing-invite-email"
                   required
@@ -532,14 +513,16 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                     color: 'var(--mila-text-heading)'
                   }}
                 />
-                <button
+                <Button
+                  variant="primary"
+                  size="small"
                   type="submit"
                   disabled={busy || !email.trim()}
                   className="shrink-0 cursor-pointer rounded-r-ui-sm bg-accent px-3 font-semibold text-white transition-colors duration-fast hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
                   style={{ height: uiPx(36), minWidth: uiPx(100), fontSize: uiPx(12.5) }}
                 >
                   {busy ? 'Sending…' : 'Send invite'}
-                </button>
+                </Button>
               </div>
             </form>
 
@@ -558,20 +541,19 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                 />
               </div>
               {editorLinkLoadFailed && (
-                <button
-                  type="button"
+                <Button type="button" variant="ghost" size="small"
                   className="mt-1.5 text-xs underline"
                   style={{ color: 'var(--mila-text-muted-ink)' }}
                   onClick={() => { setEditorLinkLoadFailedForBoardId(''); setEditorLinkLoadAttempt(value => value + 1); }}
                 >
                   Retry loading the editor link
-                </button>
+                </Button>
               )}
               <div
                 className="mt-2.5 flex min-w-0 transition-opacity duration-fast"
                 style={{ opacity: editorLink ? 1 : 0.45 }}
               >
-                <input
+                <Input
                   readOnly
                   disabled={!editorLink}
                   value={editorLink || ''}
@@ -596,19 +578,19 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-semibold" style={{ fontSize: uiPx(13), color: 'var(--mila-text-heading)' }}>Invite link</h3>
                   {recipientInvite && recipientInvite.boardId === boardId && (
-                    <button
-                      type="button"
+                    <Button type="button" variant="ghost" size="small"
+
                       disabled={sendingInviteEmail}
                       onClick={sendInviteEmail}
                       className="underline opacity-80 hover:opacity-100 disabled:opacity-50"
                       style={{ fontSize: uiPx(12), color: 'var(--mila-text-heading)' }}
                     >
                       {sendingInviteEmail ? 'Sending email…' : 'Send email'}
-                    </button>
+                    </Button>
                   )}
                 </div>
                 <div className="mt-2 flex min-w-0">
-                  <input
+                  <Input
                     readOnly
                     value={inviteLink}
                     aria-label="Recipient invite link"
@@ -642,12 +624,9 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                             <span className="truncate font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
                               {ownerUser?.name || ownerUser?.email}
                             </span>
-                            <span
-                              className="shrink-0 rounded-ui-xs border px-1.5 py-0.5 font-medium"
-                              style={{ fontSize: uiPx(10), lineHeight: 1.1, borderColor: 'var(--mila-edge)', color: 'var(--mila-text-muted-ink)' }}
-                            >
+                            <Badge variant="default" className="shrink-0 rounded-ui-xs border px-1.5 py-0.5 font-medium" style={{ fontSize: uiPx(10), lineHeight: 1.1, borderColor: 'var(--mila-edge)', color: 'var(--mila-text-muted-ink)' }}>
                               Owner
-                            </span>
+                            </Badge>
                           </div>
                           {ownerUser?.email && (
                             <div className="truncate" style={{ fontSize: uiPx(11.5), color: 'var(--mila-text-muted-ink)' }}>
@@ -679,8 +658,8 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                             </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
+                        <Button type="button" variant="ghost" size="small"
+
                           disabled={busy}
                           aria-haspopup="menu"
                           aria-expanded={memberMenu?.key === menuKey}
@@ -691,7 +670,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                         >
                           <span>{roleLabel}</span>
                           <ChevronDown size={ICON_SIZE.sm} />
-                        </button>
+                        </Button>
                       </div>
                     );
                   })}
@@ -733,8 +712,8 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                             </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
+                        <Button type="button" variant="ghost" size="small"
+
                           disabled={busy}
                           aria-haspopup="menu"
                           aria-expanded={memberMenu?.key === menuKey}
@@ -745,7 +724,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                         >
                           <span>Pending</span>
                           <ChevronDown size={ICON_SIZE.sm} />
-                        </button>
+                        </Button>
                       </div>
                     );
                   })}
@@ -788,14 +767,13 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
                   </p>
                 )}
               </div>
-              <button
-                type="button"
+              <Button type="button" variant="ghost" size="small"
                 onClick={() => setTab('shared')}
                 className="shrink-0 opacity-65 transition-opacity duration-fast hover:opacity-100"
                 style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-muted-ink)' }}
               >
                 Shared with me
-              </button>
+              </Button>
             </div>
           </section>
         </div>
@@ -810,9 +788,9 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
           </div>
           {boardId && (
             <footer className="shrink-0 border-t px-8 py-3" style={{ borderColor: 'var(--mila-edge)' }}>
-              <button type="button" onClick={() => setTab('share')} className="opacity-70 hover:opacity-100" style={{ fontSize: uiPx(12.5) }}>
+              <Button type="button" variant="ghost" size="small" onClick={() => setTab('share')} className="opacity-70 hover:opacity-100" style={{ fontSize: uiPx(12.5) }}>
                 Back to sharing
-              </button>
+              </Button>
             </footer>
           )}
         </>
@@ -832,8 +810,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
       >
         {memberMenu.kind === 'member' ? (
           <>
-            <button
-              type="button"
+            <Button type="button" variant="ghost" size="small"
               role="menuitem"
               disabled={busy}
               className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
@@ -848,9 +825,8 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
               {memberMenu.member.role === 'editor'
                 ? `Change ${memberMenu.shortName} to viewer`
                 : `Make ${memberMenu.shortName} an editor`}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button type="button" variant="ghost" size="small"
               role="menuitem"
               disabled={busy}
               className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
@@ -862,11 +838,11 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
               }}
             >
               Remove {memberMenu.shortName} from this board
-            </button>
+            </Button>
           </>
         ) : (
-          <button
-            type="button"
+          <Button type="button" variant="ghost" size="small"
+
             role="menuitem"
             disabled={busy}
             className="cursor-pointer text-left underline opacity-85 transition-opacity duration-fast hover:opacity-100 disabled:opacity-40"
@@ -878,7 +854,7 @@ export default function SharingModal({ boardId, boardTitle, ownerUser, onClose, 
             }}
           >
             Revoke invitation for {memberMenu.inviteItem.email}
-          </button>
+          </Button>
         )}
       </PopoverShell>
     )}

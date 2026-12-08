@@ -1,72 +1,28 @@
-const MENU_CONTROL_SELECTOR = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"]';
+import type { KeyboardEvent } from 'react';
+import {
+  focusFirstMenuControl,
+  handleContextMenuKeyDown as designHandleContextMenuKeyDown,
+  type ContextMenuKeyOptions
+} from '@the-open-board-foundation/milaboard-design/react';
 
-function getVisibleMenuControls(menu: any) {
-  if (!menu) return [];
-  return [...menu.querySelectorAll(MENU_CONTROL_SELECTOR)]
-    .filter((control) => control.getClientRects().length > 0 && control.getAttribute('aria-disabled') !== 'true');
-}
+export { focusFirstMenuControl };
 
-export function focusFirstMenuControl(menu: any) {
-  const control = getVisibleMenuControls(menu)[0] || menu;
-  if (control instanceof HTMLElement) control.focus({ preventScroll: true });
-}
+export function handleContextMenuKeyDown(
+  event: KeyboardEvent<HTMLElement>,
+  menu: HTMLElement | null,
+  { onClose, onEscape, onTab }: ContextMenuKeyOptions = {}
+) {
+  const handleTab = onTab ?? (() => {
+    onClose?.();
+    requestAnimationFrame(() => {
+      const boardSurface = document.querySelector('[data-board-surface]');
+      if (boardSurface instanceof HTMLElement) boardSurface.focus({ preventScroll: true });
+    });
+  });
 
-export function handleContextMenuKeyDown(event: import('react').KeyboardEvent, menu: HTMLElement | null, { onClose, onEscape, onTab }: any = {}) {
-  // All menu keys belong to the popup, including native input and clipboard keys.
-  event.stopPropagation();
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    event.stopPropagation();
-    if (onEscape) onEscape();
-    else onClose?.();
-    return;
-  }
-
-  if (event.key === 'Tab') {
-    const controls = getVisibleMenuControls(menu);
-    const index = controls.indexOf(document.activeElement);
-    const next = controls[index + (event.shiftKey ? -1 : 1)];
-    // Popovers also contain forms. Keep their fields reachable by Tab.
-    if (menu?.querySelector('input, select, textarea, [contenteditable="true"]') && next instanceof HTMLElement) {
-      event.preventDefault();
-      next.focus();
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    if (onTab) {
-      onTab();
-    } else {
-      onClose?.();
-      requestAnimationFrame(() => {
-        const boardSurface = document.querySelector('[data-board-surface]');
-        if (boardSurface instanceof HTMLElement) boardSurface.focus({ preventScroll: true });
-      });
-    }
-    return;
-  }
-
-  const target = event.target;
-  if (target instanceof HTMLElement && (target.matches('input, select, textarea') || target.isContentEditable)) return;
-
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.stopPropagation();
-    return;
-  }
-
-  const controls = getVisibleMenuControls(menu);
-  if (!controls.length) return;
-  const index = controls.indexOf(document.activeElement);
-  let nextIndex;
-  if (event.key === 'ArrowDown') nextIndex = index < 0 ? 0 : (index + 1) % controls.length;
-  else if (event.key === 'ArrowUp') nextIndex = index < 0 ? controls.length - 1 : (index - 1 + controls.length) % controls.length;
-  else if (event.key === 'Home') nextIndex = 0;
-  else if (event.key === 'End') nextIndex = controls.length - 1;
-
-  if (nextIndex !== undefined) {
-    event.preventDefault();
-    event.stopPropagation();
-    const control = controls[nextIndex];
-    if (control instanceof HTMLElement) control.focus();
-  }
+  designHandleContextMenuKeyDown(event, menu, {
+    onClose,
+    onEscape,
+    onTab: handleTab
+  });
 }

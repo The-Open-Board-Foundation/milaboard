@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Button } from '@the-open-board-foundation/milaboard-design/react';
 import { ITEM_ACCENT_PRESETS, getColumnBackgroundColor, getItemAccentColor, getNoteBackgroundColor } from '../../../shared/domain/itemColor';
 import { isValidBoardColorPalette } from '../../../shared/domain/boardDefaultColorPalette';
 import ContextMenuSurface from '../../components/ContextMenuSurface';
@@ -113,7 +114,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
                   </button>
                 ))}
               </div>
-            </>}
+          </>}
                 <label className="relative mt-4 flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-ui-sm border text-xs hover:bg-black/10 focus-within:outline focus-within:outline-2"
                   style={{ borderColor: 'var(--mila-ctx-border)' }}>
                   <span aria-hidden="true" className="relative flex h-4 w-4 shrink-0 items-center justify-center rounded-full" style={{ background: COLOR_WHEEL_BG }}>
@@ -133,7 +134,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
               return (
     <>
                 {hasMixedColors && <span id="item-color-mixed-description" className="sr-only">Colors differ. The picker shows the first selected card.</span>}
-                <button ref={anchorRef} type="button" data-note-toolbar aria-label="Item color" aria-describedby={hasMixedColors ? 'item-color-mixed-description' : undefined} title="Color"
+                <Button ref={anchorRef} variant="ghost" size="small" type="button" data-note-toolbar aria-label="Item color" aria-describedby={hasMixedColors ? 'item-color-mixed-description' : undefined} title="Color"
                   aria-haspopup="dialog" aria-expanded={open} aria-controls="item-color-picker" aria-pressed={Boolean(hasAnyColor || open)}
                   className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2"
                   onPointerDown={event => event.preventDefault()} onKeyDown={stopColorMenuKeyPropagation}
@@ -152,7 +153,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
                       </span>
                     </span>
                     <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Color</span>
-                </button>
+                </Button>
 
                 {open && createPortal(
                   <ContextMenuSurface ref={surfaceRef} id="item-color-picker" role="dialog" aria-label="Item color"
@@ -161,7 +162,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
                       {supportsBackground && <div className="mb-3.5 grid grid-cols-2 gap-1.5">
                         {(['background', 'accent'] as const).map(tab => {
                           const active = mode === tab;
-                          return <button key={tab} type="button" aria-pressed={active}
+                          return <Button key={tab} variant="ghost" size="small" type="button" aria-pressed={active}
                             className={`flex flex-col items-center justify-center gap-1.5 rounded-ui-sm px-2 py-2.5 text-xs transition-colors ${active ? 'font-medium opacity-100' : 'opacity-55 hover:opacity-85'}`}
                             style={{ backgroundColor: active ? 'var(--mila-ctx-hover)' : 'transparent' }}
                             onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={() => setMode(tab)}>
@@ -171,7 +172,7 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
                                 <span className="absolute left-0 right-0 top-0 h-1 bg-current" />
                               </span>}
                             <span>{tab === 'background' ? 'Background' : 'Top strip'}</span>
-                          </button>;
+                          </Button>;
                         })}
                       </div>}
                       {renderColorChoices(safeMode)}

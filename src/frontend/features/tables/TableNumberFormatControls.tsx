@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { Checkbox, Divider, Input, Select } from '@the-open-board-foundation/milaboard-design/react';
 import { getTableCellFormat, isTableNumericCellType, MAX_TABLE_DECIMALS } from '../../../shared/domain/tableCellFormat';
-import { ContextMenuDivider } from '../../components/ContextMenuPrimitives';
 import type { TableCellFormat } from './tableTypes';
 
 function getCurrencyOptions(selectedCode: string | undefined) {
@@ -50,13 +50,9 @@ function getCurrencyDisplayLabel(currency: string, display: 'symbol' | 'code' | 
 
 function MixedCheckbox({ label, checked, mixed, onChange }: { label: string; checked: boolean; mixed: boolean; onChange: (checked: boolean) => void }) {
   const controlName = label.toLowerCase().replaceAll(' ', '-');
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  useEffect(() => {
-    if (inputRef.current) inputRef.current.indeterminate = mixed;
-  }, [mixed]);
   return <label className="flex items-center gap-2 px-3 py-1.5 text-xs" data-note-toolbar>
-    <input ref={inputRef} type="checkbox" data-table-format-control={controlName} checked={mixed ? false : Boolean(checked)} aria-checked={mixed ? 'mixed' : Boolean(checked)}
-      onChange={event => onChange(event.currentTarget.checked)} />
+      <Checkbox data-table-format-control={controlName} checked={mixed ? false : Boolean(checked)} aria-checked={mixed ? 'mixed' : Boolean(checked)} indeterminate={mixed}
+      onCheckedChange={onChange} />
     <span>{label}{mixed ? ' · Mixed' : ''}</span>
   </label>;
 }
@@ -123,10 +119,10 @@ export default function TableNumberFormatControls({ type, format = {}, numberFor
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) event.stopPropagation();
       }
     }}>
-    <ContextMenuDivider />
+    <Divider />
     <label className="flex flex-col gap-1 px-3 py-2 text-xs">
       <span>Decimals</span>
-      <input data-table-number-format-decimals data-table-format-control="decimals" type="number" min="0" max={MAX_TABLE_DECIMALS} step="1"
+      <Input data-table-number-format-decimals data-table-format-control="decimals" type="number" min="0" max={MAX_TABLE_DECIMALS} step="1"
         value={displayedDecimalDraft} placeholder={decimalsMixed ? 'Mixed' : 'Auto'} aria-label="Decimals"
         aria-invalid={Boolean(error)} className="h-7 rounded border px-2 text-xs"
         onChange={event => { decimalRevisionRef.current += 1; decimalDirtyRef.current = true; setDecimalDirty(true); setDecimalDraft(event.currentTarget.value); setError(''); }}
@@ -157,21 +153,21 @@ export default function TableNumberFormatControls({ type, format = {}, numberFor
         onChange={accountingStyle => { void changeFormat({ accountingStyle }); }} />
       <label className="flex flex-col gap-1 px-3 py-1.5 text-xs">
         <span>Currency</span>
-        <select data-table-format-control="currency" aria-label="Currency" className="h-7 rounded border px-2 text-xs" value={mixedFields.includes('currency') ? '' : (format.currency || 'USD')}
+        <Select data-table-format-control="currency" aria-label="Currency" className="h-7 rounded border px-2 text-xs" value={mixedFields.includes('currency') ? '' : (format.currency || 'USD')}
           onChange={event => { void changeFormat({ currency: event.currentTarget.value }); }}>
           {mixedFields.includes('currency') && <option value="" disabled>Mixed</option>}
           {currencies.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="flex flex-col gap-1 px-3 py-1.5 text-xs">
         <span>Currency display</span>
-        <select data-table-format-control="currency-display" aria-label="Currency display" className="h-7 rounded border px-2 text-xs" value={mixedFields.includes('currencyDisplay') ? '' : (format.currencyDisplay || 'symbol')}
+        <Select data-table-format-control="currency-display" aria-label="Currency display" className="h-7 rounded border px-2 text-xs" value={mixedFields.includes('currencyDisplay') ? '' : (format.currencyDisplay || 'symbol')}
           onChange={event => { void changeFormat({ currencyDisplay: event.currentTarget.value }); }}>
           {mixedFields.includes('currencyDisplay') && <option value="" disabled>Mixed</option>}
           {(['symbol', 'code', 'name'] as const).map(display => <option key={display} value={display}>
             {getCurrencyDisplayLabel(format.currency || 'USD', display, locale)}
           </option>)}
-        </select>
+        </Select>
       </label>
       <p className="px-3 pb-2 text-xs text-[var(--mila-ctx-muted)]" aria-live="polite">{getCurrencyExample(format, locale)}</p>
     </>}

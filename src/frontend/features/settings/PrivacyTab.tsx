@@ -1,5 +1,6 @@
 import { uiPx } from '../../lib/uiScale';
 import { Toggle, SettingsRow, SectionDivider, accentLink, sectionStyle } from './SettingsPanelParts';
+import { Button, Divider, Input, Banner } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function PrivacyTab({ privacy, updateUserSetting, handleExportJSON, exportBusy, exportDisabled, exportError, onDismissExportError, fileInputRef, handleImportJSON, isReadOnly, importBusy, importStatus, importError, boardId, clearConfirmBoardId, setClearConfirmBoardId, clearBoard }: any) { return (
       <div style={{ maxWidth: uiPx(532) }}>
@@ -24,17 +25,16 @@ export default function PrivacyTab({ privacy, updateUserSetting, handleExportJSO
           </div>
         </div>
 
-        <div className="h-px bg-divider" style={{ margin: `${uiPx(33)} 0 ${uiPx(31)}` }} />
+        <Divider style={{ margin: `${uiPx(33)} 0 ${uiPx(31)}` }} />
 
-        <button
-          type="button"
+        <Button type="button" variant="link" size="default"
           disabled
           aria-disabled="true"
           title="Not available"
           className="mb-7.75 text-ui-lg font-bold text-accent hover:text-accent-hover"
         >
           Modify cookie settings... <span className="ml-1 text-xs font-normal">Not available</span>
-        </button>
+        </Button>
 
         <div style={sectionStyle}>
           <SettingsRow label="Analytics (Not available):">
@@ -45,15 +45,15 @@ export default function PrivacyTab({ privacy, updateUserSetting, handleExportJSO
           </SettingsRow>
           <SettingsRow label="Board backup:">
             <div>
-              <button className={accentLink} onClick={handleExportJSON} disabled={exportBusy || exportDisabled}>{exportBusy ? 'Preparing export…' : 'Export current board JSON'}</button>
-              {exportError && <span className="text-ui-sm text-danger" role="alert">{exportError} <button type="button" className="underline" onClick={onDismissExportError}>Dismiss</button></span>}
+              <Button type="button" variant="link" size="small" className={accentLink} onClick={handleExportJSON} disabled={exportBusy || exportDisabled}>{exportBusy ? 'Preparing export…' : 'Export current board JSON'}</Button>
+              {exportError && <Banner className="text-ui-sm" variant="err" role="alert">{exportError} <Button type="button" variant="link" size="small" className="underline" onClick={onDismissExportError}>Dismiss</Button></Banner>}
               <p className="mt-1 text-ui-sm text-body">This backup contains this board only.</p>
             </div>
           </SettingsRow>
           <SettingsRow label="Restore board:">
             <div className="flex items-center gap-3">
-              <input ref={fileInputRef} type="file" accept=".json,.zip,application/json,application/zip" className="hidden" onChange={handleImportJSON} disabled={isReadOnly || importBusy} />
-              <button className={accentLink} onClick={() => fileInputRef.current?.click()} disabled={isReadOnly || importBusy}>{importBusy ? 'Importing…' : 'Import JSON / ZIP'}</button>
+              <Input ref={fileInputRef} type="file" accept=".json,.zip,application/json,application/zip" className="hidden" onChange={handleImportJSON} disabled={isReadOnly || importBusy} />
+              <Button type="button" variant="link" size="small" className={accentLink} onClick={() => fileInputRef.current?.click()} disabled={isReadOnly || importBusy}>{importBusy ? 'Importing…' : 'Import JSON / ZIP'}</Button>
               {importStatus && <span className="text-ui-sm text-body">{importStatus}</span>}
               {importError && <span className="text-ui-sm text-danger">{importError}</span>}
             </div>
@@ -63,13 +63,13 @@ export default function PrivacyTab({ privacy, updateUserSetting, handleExportJSO
         <SectionDivider />
         <div className="text-ui-lg font-bold text-label">Danger zone!</div>
         {!boardId || clearConfirmBoardId !== boardId ? (
-          <button disabled={isReadOnly || !boardId} className="mt-6 text-ui-lg font-bold text-accent hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-50" onClick={() => setClearConfirmBoardId(boardId)}>
+          <Button type="button" variant="link" size="default" disabled={isReadOnly || !boardId} className="mt-6 text-ui-lg font-bold text-accent hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-50" onClick={() => setClearConfirmBoardId(boardId)}>
             Clear this board
-          </button>
+          </Button>
         ) : (
           <div className="mt-5 flex items-center gap-4 text-ui-md">
-            <button className={accentLink} onClick={clearBoard} disabled={isReadOnly}>Confirm clear</button>
-            <button className="font-bold text-label hover:text-heading" onClick={() => setClearConfirmBoardId(null)}>Cancel</button>
+            <Button type="button" variant="link" size="small" className={accentLink} onClick={clearBoard} disabled={isReadOnly}>Confirm clear</Button>
+            <Button type="button" variant="ghost" size="small" className="font-bold text-label hover:text-heading" onClick={() => setClearConfirmBoardId(null)}>Cancel</Button>
           </div>
         )}
       </div>

@@ -1,16 +1,18 @@
-import { forwardRef } from 'react';
+import { forwardRef, type HTMLAttributes, type Ref } from 'react';
+import { MenuSurface } from '@the-open-board-foundation/milaboard-design/react';
 
-const renderContextMenuSurface = ({ children, className = '', style = {}, ...props }: React.HTMLAttributes<HTMLDivElement>, ref: React.Ref<HTMLDivElement>) => (
-  <div
+const renderContextMenuSurface = (
+  { children, className = '', style = {}, ...props }: HTMLAttributes<HTMLDivElement>,
+  ref: Ref<HTMLDivElement>
+) => (
+  <MenuSurface
     ref={ref}
-    role="menu"
-    tabIndex={-1}
-    className={`mila-context-menu ${className}`}
+    className={`mila-context-menu ${className}`.trim()}
     style={style}
     {...props}
   >
     {children}
-  </div>
+  </MenuSurface>
 );
 
 const ContextMenuSurface = forwardRef(renderContextMenuSurface);

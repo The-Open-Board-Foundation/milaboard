@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Button, MenuSurface } from '@the-open-board-foundation/milaboard-design/react';
 import CalendarDateGrid from '../../components/CalendarDateGrid';
 import CalendarTimeFields from '../../components/CalendarTimeFields';
-import ContextMenuSurface from '../../components/ContextMenuSurface';
 import { handleTableDateEditorKey } from './tableDateEditorKeys';
 import type { DateDraft, DatePickerParts } from './useTableDateEditing';
 
@@ -107,7 +107,7 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
     });
   };
   return createPortal(
-    <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Date and time cell editor"
+    <MenuSurface ref={surfaceRef} role="dialog" aria-label="Date and time cell editor"
       data-note-toolbar className="fixed z-menu-high w-55 max-h-[min(90vh,calc(560px*var(--mila-ui-scale)))] overflow-y-auto p-2 shadow-lg"
       style={{ left: position.left, top: position.top }}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
@@ -128,9 +128,9 @@ export default function TableDateEditor({ active, error, onChange, onFinish, onC
       </div>
       {time ? <CalendarTimeFields value={visibleTime} idPrefix={`table-date-${active.rowId}-${active.columnId}`}
         onChange={(value: string) => onChange({ time: value })} onClear={() => { onChange({ time: '' }); focusAfterDraftUpdate('calendar'); }} compact use24HourTime={use24HourTime} />
-          : <button type="button" className="mt-1 w-full border-t pt-2 text-left text-xs underline focus-visible:outline focus-visible:outline-2"
-          style={{ borderColor: 'var(--mila-ctx-divider)' }} onClick={() => { onChange({ time: '00:00' }); focusAfterDraftUpdate('time'); }}>Add time…</button>}
+          : <Button type="button" variant="link" size="small" className="mt-1 w-full border-t pt-2 text-left text-xs underline focus-visible:outline focus-visible:outline-2"
+          style={{ borderColor: 'var(--mila-ctx-divider)' }} onClick={() => { onChange({ time: '00:00' }); focusAfterDraftUpdate('time'); }}>Add time…</Button>}
       {error && <p className="mt-2 text-xs" role="alert" style={{ color: 'var(--mila-danger)' }}>{error}</p>}
-    </ContextMenuSurface>, document.body
+    </MenuSurface>, document.body
   );
 }

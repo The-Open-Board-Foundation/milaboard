@@ -1,3 +1,4 @@
+import { Button, Input, Select } from '@the-open-board-foundation/milaboard-design/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, FileText, MessageSquare, Search, SquareStack, Users, X } from 'lucide-react';
@@ -191,7 +192,7 @@ function SearchPaletteSession({
       >
         <div className="relative shrink-0" style={{ padding: `${uiPx(16)} ${uiPx(16)} 0` }}>
           <Search size={ICON_SIZE.md} aria-hidden="true" className="pointer-events-none absolute" style={{ right: uiPx(26), top: uiPx(30), color: 'var(--mila-text-muted)' }} />
-          <input
+          <Input
             ref={inputRef}
             role="combobox"
             aria-label="Search all boards"
@@ -215,23 +216,23 @@ function SearchPaletteSession({
             style={{ height: uiPx(39), padding: `${uiPx(6)} ${uiPx(35)} ${uiPx(6)} ${uiPx(15)}`, borderColor: 'var(--mila-topbar-crumb)', color: 'var(--mila-topbar-crumb)' }}
             placeholder="Search all boards"
           />
-          <button type="button" onClick={() => closeSearch(true)} className="sr-only" aria-label="Close search"><X size={ICON_SIZE.md} /></button>
+          <Button type="button" variant="ghost" size="small" onClick={() => closeSearch(true)} className="sr-only" aria-label="Close search"><X size={ICON_SIZE.md} /></Button>
         </div>
 
         <div className="flex shrink-0 items-start gap-2 text-xs" style={{ height: uiPx(35), padding: `${uiPx(7)} ${uiPx(24)} 0`, color: 'var(--mila-text-secondary)' }}>
           <label htmlFor="search-sort" className="sr-only">Sort</label>
-          <select id="search-sort" value={sort} onChange={event => { setSort(event.target.value); setActiveRowIdentity(null); setHasKeyboardFocus(false); }} className="h-5 min-w-0 flex-1 rounded bg-transparent px-0 py-0 font-semibold outline-none" style={{ color: 'var(--mila-ctx-text)' }}>
+          <Select id="search-sort" value={sort} onChange={event => { setSort(event.target.value); setActiveRowIdentity(null); setHasKeyboardFocus(false); }} className="h-5 min-w-0 flex-1 rounded bg-transparent px-0 py-0 font-semibold outline-none" style={{ color: 'var(--mila-ctx-text)' }}>
             <option value="viewed">Last viewed</option>
             <option value="modified">Last modified</option>
             <option value="relevance">Relevance</option>
-          </select>
+          </Select>
         </div>
 
         <div className="relative flex h-9 shrink-0 items-center border-b px-3" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
           <div className="flex items-center gap-1">
-            <button
+            <Button type="button" variant="ghost" size="small"
               ref={peopleTriggerRef}
-              type="button"
+
               className="flex min-w-0 items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-black/5"
               aria-expanded={isPeopleOpen}
               aria-controls={isPeopleOpen ? 'search-people-picker' : undefined}
@@ -239,12 +240,12 @@ function SearchPaletteSession({
             >
               <Users size={ICON_SIZE.sm} aria-hidden="true" />
               <span className="truncate">{sharedWith ? `Shared with ${[sharedWith.firstName, sharedWith.lastName].filter(Boolean).join(' ') || 'person'}` : 'Shared with people'}</span>
-            </button>
-            {sharedWith && <button type="button" className="rounded px-1 text-xs opacity-60 hover:opacity-100" aria-label="Clear collaborator filter" onClick={() => { setSharedWith(null); setActiveRowIdentity(null); setHasKeyboardFocus(false); }}>×</button>}
+            </Button>
+            {sharedWith && <Button type="button" variant="ghost" size="small" className="rounded px-1 text-xs opacity-60 hover:opacity-100" aria-label="Clear collaborator filter" onClick={() => { setSharedWith(null); setActiveRowIdentity(null); setHasKeyboardFocus(false); }}>×</Button>}
           </div>
           {isPeopleOpen && <div id="search-people-picker" data-search-people-picker className="absolute left-2 top-full z-raised mt-1 w-[calc(100%-16px)] overflow-hidden rounded-ui-sm border shadow-xl" style={{ backgroundColor: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-border)', color: 'var(--mila-ctx-text)' }}>
             <label className="sr-only" htmlFor="search-people-query">Filter by collaborator</label>
-            <input
+            <Input
               ref={peopleInputRef}
               id="search-people-query"
               value={peopleQuery}
@@ -260,10 +261,10 @@ function SearchPaletteSession({
               {!peopleLoading && !peopleError && people.length === 0 && <p className="px-2 py-3 text-xs opacity-60">No collaborators found</p>}
               {people.map((person: any) => {
                 const name = [person.firstName, person.lastName].filter(Boolean).join(' ') || 'Collaborator';
-                return <button key={person.userId} type="button" role="option" aria-selected={sharedWith?.userId === person.userId} className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-xs hover:bg-black/5" onClick={() => { setSharedWith(person); setActiveRowIdentity(null); setHasKeyboardFocus(false); setIsPeopleOpen(false); focusSearchInput(); }}>
+                return <Button type="button" variant="ghost" size="small" key={person.userId} role="option" aria-selected={sharedWith?.userId === person.userId} className="flex w-full items-center justify-between rounded px-2 py-2 text-left text-xs hover:bg-black/5" onClick={() => { setSharedWith(person); setActiveRowIdentity(null); setHasKeyboardFocus(false); setIsPeopleOpen(false); focusSearchInput(); }}>
                   <span className="truncate">{name}</span>
                   {sharedWith?.userId === person.userId && <Check size={ICON_SIZE.sm} aria-hidden="true" />}
-                </button>;
+                </Button>;
               })}
               {!peopleLoading && !peopleError && morePeopleAvailable && <p className="px-2 py-2 text-ui-2xs opacity-60">Type a name to find more collaborators</p>}
             </div>
@@ -283,9 +284,9 @@ function SearchPaletteSession({
             const boardRowIndex = selectableRows.findIndex((row: any) => row.group === group && row.match === null);
             return (
               <div key={`${group.namespace}:${group.boardId}`} role="group" aria-label={group.pathLabel || group.title}>
-                <button
+                <Button type="button" variant="ghost" size="small"
                   id={`search-result-${boardRowIndex}`}
-                  type="button"
+
                   role="option"
                   aria-selected={boardRowIndex === selectedIndex}
                   className={`flex w-full items-center gap-3.5 rounded py-2 text-left ${keyboardFocusedRow && boardRowIndex === selectedIndex ? 'focused' : ''}`}
@@ -300,15 +301,15 @@ function SearchPaletteSession({
                     <span className="block truncate text-ui-lg font-semibold" style={{ color: 'var(--mila-topbar-crumb)' }}>{group.pathLabel || group.title || 'Board'}</span>
                     <span className="block text-ui-sm" style={{ color: 'var(--mila-text-muted-ink)' }}>{formatContentCounts({ boardCount: group.boardCount || 0, cardCount: group.cardCount || 0, fileCount: group.fileCount || 0 })}{group.matchCount > 0 ? ` · ${group.matchCount} ${group.matchCount === 1 ? 'match' : 'matches'}` : ''}</span>
                   </span>
-                </button>
+                </Button>
                 {(group.matches || []).map((match: any) => {
                   const rowIndex = selectableRows.findIndex((row: any) => row.group === group && row.match?.itemId === match.itemId && row.match?.containerId === match.containerId);
                   const Icon = match.type === 'board' ? getBoardIcon(group.icon || 'pen') : (icons[match.type] || FileText);
                   return (
-                    <button
+                    <Button type="button" variant="ghost" size="small"
                       key={`${match.itemId}:${match.containerId || ''}`}
                       id={`search-result-${rowIndex}`}
-                      type="button"
+
                       role="option"
                       aria-selected={rowIndex === selectedIndex}
                       className={`flex w-full items-start gap-2 rounded py-1.5 pl-13.5 pr-0 text-left ${keyboardFocusedRow && rowIndex === selectedIndex ? 'focused' : ''}`}
@@ -321,29 +322,29 @@ function SearchPaletteSession({
                         <span className="block truncate text-xs font-medium">{match.label || match.type || 'Item'}</span>
                         {typeof match.snippet === 'string' && match.snippet.trim() !== (match.label || '').trim() && <span className="block line-clamp-2 text-ui-xs opacity-70">{match.snippet}</span>}
                       </span>
-                    </button>
+                    </Button>
                   );
                 })}
                 {group.truncated && <div className="pl-13.5">
                   {getMatchState(group)?.error && <p className="mb-1 text-ui-xs text-danger-text" role="alert">{getMatchState(group).error}</p>}
-                  <button
-                    type="button"
+                  <Button type="button" variant="ghost" size="small"
+
                     className="py-1 text-ui-xs font-medium opacity-70 hover:opacity-100 disabled:opacity-50"
                     disabled={getMatchState(group)?.loading}
                     onClick={() => { loadMoreMatches(group); focusSearchInput(); }}
                     aria-label={`Show more matches in ${group.title || 'board'}`}
                   >
                     {getMatchState(group)?.loading ? 'Loading matches…' : 'Show more matches'}
-                  </button>
+                  </Button>
                 </div>}
               </div>
             );
           })}
           {!isLoading && searchError && groups.length > 0 && <p className="px-3 py-2 text-xs text-danger-text" role="alert">{searchError}</p>}
-          {hasMore && <button type="button" className="mt-2 w-full rounded px-3 py-2 text-left text-xs hover:bg-black/5" disabled={loadingMore} onClick={() => { loadMore(); focusSearchInput(); }}>{loadingMore ? 'Loading…' : 'Load more results'}</button>}
+          {hasMore && <Button type="button" variant="ghost" size="small" className="mt-2 w-full rounded px-3 py-2 text-left text-xs hover:bg-black/5" disabled={loadingMore} onClick={() => { loadMore(); focusSearchInput(); }}>{loadingMore ? 'Loading…' : 'Load more results'}</Button>}
         </div>
 
-        
+
       </section>
     </div>,
     document.body

@@ -1,10 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Banner, Button, Field, PasswordInput, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 import { api } from '../lib/api';
 import { authPasswordResetConfirmPath } from '../../shared/api/routes';
-import { ICON_SIZE } from '../lib/uiScale';
-
-const inputClass = 'w-full h-10 px-3 bg-white border border-c-300 rounded-ui-sm text-ink text-sm outline-none transition focus:border-c-500 focus:ring-1 focus:ring-c-500/20';
 
 export default function ResetPasswordPage() {
   const tokenRef = useRef<any>(null);
@@ -76,14 +73,16 @@ export default function ResetPasswordPage() {
         <p className="mt-3 text-center text-sm leading-relaxed text-c-600">This reset link is invalid or has expired. Request a new link.</p>
         <a href="/forgotten-password" className="mt-6 flex h-10 w-full items-center justify-center rounded-ui-md bg-accent text-sm font-bold text-white hover:bg-accent">Request a new link</a>
       </> : <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-        <div><label htmlFor="reset-password" className="mb-1.5 block text-ui-md font-medium text-c-600">New password</label>
-          <input id="reset-password" name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={password} onChange={event => { setPassword(event.target.value); setError(''); }} className={inputClass} /></div>
-        <div><label htmlFor="reset-password-confirm" className="mb-1.5 block text-ui-md font-medium text-c-600">Confirm new password</label>
-          <input id="reset-password-confirm" name="confirmPassword" type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={confirmPassword} onChange={event => { setConfirmPassword(event.target.value); setError(''); }} className={inputClass} /></div>
-        {error && <div role="alert" className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-ui-md text-[var(--mila-danger-text)]">{error}</div>}
-        <button type="submit" disabled={loading} className="flex h-10 w-full items-center justify-center gap-2 rounded-ui-md bg-accent text-sm font-bold text-white transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60">
-          {loading && <Loader2 size={ICON_SIZE.md} className="animate-spin" />}{loading ? 'Updating…' : 'Update password'}
-        </button>
+        <Field label="New password" htmlFor="reset-password">
+          <PasswordInput id="reset-password" name="password" autoComplete="new-password" required minLength={12} maxLength={128} value={password} onChange={event => { setPassword(event.target.value); setError(''); }} className="h-10 bg-white text-ink" />
+        </Field>
+        <Field label="Confirm new password" htmlFor="reset-password-confirm">
+          <PasswordInput id="reset-password-confirm" name="confirmPassword" autoComplete="new-password" required minLength={12} maxLength={128} value={confirmPassword} onChange={event => { setConfirmPassword(event.target.value); setError(''); }} className="h-10 bg-white text-ink" />
+        </Field>
+        {error && <Banner role="alert" variant="err">{error}</Banner>}
+        <Button type="submit" variant="primary" disabled={loading} className="h-10 w-full font-bold">
+          {loading && <Spinner size="sm" />}{loading ? 'Updating…' : 'Update password'}
+        </Button>
       </form>}
       {!submitted && <p className="mt-6 text-center text-ui-md"><a href="/login" className="font-semibold text-accent hover:underline">Return to login</a></p>}
       <p className="mt-6 text-center text-ui-xs leading-relaxed text-c-400">Self-hosted · Your data stays on your server</p>

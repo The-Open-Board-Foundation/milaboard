@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Button, PasswordInput } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function PublicPasswordPrompt({ busy = false, message = '', onSubmit }: any) {
   const inputRef = useRef<any>(null);
@@ -27,10 +28,9 @@ export default function PublicPasswordPrompt({ busy = false, message = '', onSub
       <p className="mt-2 text-sm" style={{ color: 'var(--mila-text-secondary)' }}>Enter the password to view this board.</p>
       <form className="mt-5 space-y-3" onSubmit={submit}>
         <label className="block text-sm" htmlFor="public-board-password">Password</label>
-        <input
+        <PasswordInput
           ref={inputRef}
           id="public-board-password"
-          type="password"
           name="password"
           autoComplete="current-password"
           maxLength={128}
@@ -42,9 +42,9 @@ export default function PublicPasswordPrompt({ busy = false, message = '', onSub
           style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}
         />
         {message && <p role="alert" className="text-sm text-danger-text">{message}</p>}
-        <button type="submit" disabled={busy} className="w-full rounded px-3 py-2 text-sm font-semibold text-white disabled:opacity-60" style={{ backgroundColor: 'var(--mila-accent)' }}>
+        <Button type="submit" variant="primary" fullWidth disabled={busy} className="text-sm font-semibold">
           {busy ? 'Checking…' : 'View board'}
-        </button>
+        </Button>
       </form>
     </section>
   </main>;

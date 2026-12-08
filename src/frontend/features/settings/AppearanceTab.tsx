@@ -1,5 +1,6 @@
 import { uiPx } from '../../lib/uiScale';
 import { Toggle, ShortcutHint, InterfacePreview, ThemePreview } from './SettingsPanelParts';
+import { Divider } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function AppearanceTab({ themeMode, appearance, updateUserSetting, onChangeThemeMode }: any) {
       const interfaceOptions = [
@@ -49,7 +50,7 @@ export default function AppearanceTab({ themeMode, appearance, updateUserSetting
             </div>
           </section>
 
-          <div className="h-px bg-divider" style={{ margin: `${uiPx(34)} 0 ${uiPx(31)}` }} />
+          <Divider style={{ margin: `${uiPx(34)} 0 ${uiPx(31)}` }} />
 
           <section>
             <div className="mb-5.25 flex items-center justify-between">

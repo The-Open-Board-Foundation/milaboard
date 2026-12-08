@@ -7,6 +7,7 @@ import { usePopupPosition } from '../../hooks/usePopupPosition';
 import './document-board-link-picker.css';
 import { boardLinkCandidatesPath } from '../../../shared/api/routes';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { Button, Input, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
 const PAGE_SIZE = 20;
 
@@ -180,7 +181,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
       }}
     >
       <div className="document-board-link-picker__search">
-        <input
+        <Input
           ref={inputRef}
           type="search"
           role="combobox"
@@ -204,15 +205,16 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
         />
       </div>
       <div ref={listRef} id="document-board-link-results" className="document-board-link-picker__results" role="listbox" aria-label="Boards">
-        {loading && <div className="document-board-link-picker__message" role="status">Loading boards…</div>}
-        {!loading && error && <div className="document-board-link-picker__message document-board-link-picker__error" role="alert">{error}<button type="button" onClick={() => { setLoading(true); setError(''); setRetryVersion(value => value + 1); }}>Retry</button></div>}
+        {loading && <div className="document-board-link-picker__message flex items-center gap-2" role="status"><Spinner size="sm" />Loading boards…</div>}
+        {!loading && error && <div className="document-board-link-picker__message document-board-link-picker__error" role="alert">{error}<Button type="button" variant="link" size="small" onClick={() => { setLoading(true); setError(''); setRetryVersion(value => value + 1); }}>Retry</Button></div>}
         {!loading && !error && boards.map((board, index) => {
           const Icon = getBoardIcon(board.icon);
-          return <button
+          return <Button
             key={board.boardId}
             id={`document-board-link-option-${index}`}
             data-board-option-index={index}
             type="button"
+            variant="ghost"
             role="option"
             aria-selected={index === activeIndex}
             className="document-board-link-picker__option"
@@ -221,12 +223,12 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
           >
             <Icon size={ICON_SIZE.md} aria-hidden="true" style={{ color: /^#[0-9a-f]{6}$/i.test(board.secondaryColor || '') ? board.secondaryColor : board.color || DEFAULT_BOARD_COLOR }} />
             <span>{board.title}</span>
-          </button>;
+          </Button>;
         })}
         {!loading && !error && boards.length === 0 && <div className="document-board-link-picker__message" role="status">No boards found.</div>}
         {!loading && !error && hasMore && <div className="document-board-link-picker__more">
           {moreError && <span role="alert">{moreError}</span>}
-          <button type="button" disabled={loadingMore} onClick={loadMore}>{loadingMore ? 'Loading…' : moreError ? 'Try again' : 'Load more boards'}</button>
+          <Button type="button" variant="secondary" size="small" disabled={loadingMore} onClick={loadMore}>{loadingMore ? 'Loading…' : moreError ? 'Try again' : 'Load more boards'}</Button>
         </div>}
       </div>
     </section>, document.body

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import './notifications.css';
+import { Button } from '@the-open-board-foundation/milaboard-design/react';
 
 const scale = 'var(--mila-ui-scale, 1)';
 
@@ -114,13 +115,13 @@ export default function NotificationInbox({
         ) : error && items.length === 0 ? (
           <div className="flex min-h-0 flex-col items-center justify-center gap-3 overflow-auto px-6 text-center" style={{ minHeight: maxHeight, fontSize: scalePx(12) }}>
             <p role="alert" className="m-0">{error}</p>
-            <button type="button" className="underline" onClick={onRetry}>Retry</button>
+            <Button type="button" className="underline" onClick={onRetry}>Retry</Button>
           </div>
         ) : (newCount > 0 || latestAvailable || notice || hasMore) && items.length === 0 ? (
           <div className="flex min-h-0 flex-col items-center justify-center gap-3 overflow-auto px-6 text-center" style={{ minHeight: maxHeight, fontSize: scalePx(12) }}>
             {notice && <p role="status" className="m-0">{notice}</p>}
-            {(newCount > 0 || latestAvailable) && <button type="button" className="underline" onClick={onShowNew}>{latestAvailable ? 'Show latest notifications' : `Show ${newCount} new notification${newCount === 1 ? '' : 's'}`}</button>}
-            {hasMore && <button type="button" className="underline" onClick={onLoadMore} disabled={status === 'loading-more'}>{status === 'loading-more' ? 'Loading…' : 'Load more'}</button>}
+            {(newCount > 0 || latestAvailable) && <Button type="button" className="underline" onClick={onShowNew}>{latestAvailable ? 'Show latest notifications' : `Show ${newCount} new notification${newCount === 1 ? '' : 's'}`}</Button>}
+            {hasMore && <Button type="button" className="underline" onClick={onLoadMore} disabled={status === 'loading-more'}>{status === 'loading-more' ? 'Loading…' : 'Load more'}</Button>}
           </div>
         ) : items.length === 0 ? (
           <div className="flex min-h-0 flex-col items-center justify-end overflow-auto text-center" style={{ minHeight: maxHeight, padding: `0 ${scalePx(45)} ${scalePx(34)}` }}>
@@ -136,7 +137,7 @@ export default function NotificationInbox({
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
               {items.map((item: any) => (
-                <button
+                <Button
                   key={`${item.type || 'board-change'}:${item.id}`}
                   type="button"
                   className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-black/5 focus-visible:outline focus-visible:outline-2"
@@ -157,17 +158,17 @@ export default function NotificationInbox({
                     {(item.type === 'task-reminder' || item.type === 'task-assignment' || item.type === 'mention') && item.boardTitle && <span className="mt-1 block" style={{ fontSize: scalePx(10), color: 'var(--mila-text-secondary)' }}>{item.boardTitle}</span>}
                     <span className="mt-1 block" style={{ fontSize: scalePx(10), color: 'var(--mila-text-secondary)' }}>{relativeTime(item.updatedAt)}</span>
                   </span>
-                </button>
+                </Button>
               ))}
             </div>
             {(error || hasMore || paginationWarning || newCount > 0 || latestAvailable || notice) && <div className="flex shrink-0 flex-col gap-2 px-4 py-2" style={{ borderTop: '1px solid var(--mila-ctx-border)' }}>
               {notice && <p role="status" className="m-0" style={{ fontSize: scalePx(10), color: 'var(--mila-text-secondary)' }}>{notice}</p>}
               {paginationWarning && <p role="note" className="m-0" style={{ fontSize: scalePx(10), color: 'var(--mila-text-secondary)' }}>{paginationWarning}</p>}
-              {(newCount > 0 || latestAvailable) && <button type="button" className="w-full px-3 py-2 text-center hover:bg-black/5" style={{ fontSize: scalePx(11) }} onClick={onShowNew}>{latestAvailable ? 'Show latest notifications' : `Show ${newCount} new notification${newCount === 1 ? '' : 's'}`}</button>}
+              {(newCount > 0 || latestAvailable) && <Button type="button" className="w-full px-3 py-2 text-center hover:bg-black/5" style={{ fontSize: scalePx(11) }} onClick={onShowNew}>{latestAvailable ? 'Show latest notifications' : `Show ${newCount} new notification${newCount === 1 ? '' : 's'}`}</Button>}
               <div className="flex items-center justify-between gap-2">
                 {error && <p role="alert" className="m-0 min-w-0" style={{ fontSize: scalePx(11) }}>{error}</p>}
-                {error && <button type="button" className="shrink-0 underline" onClick={onRetry} style={{ fontSize: scalePx(11) }}>Retry</button>}
-                {!error && hasMore && <button type="button" className="w-full px-4 py-2 text-center hover:bg-black/5" style={{ fontSize: scalePx(12) }} onClick={onLoadMore} disabled={status === 'loading-more'}>{status === 'loading-more' ? 'Loading…' : 'Load more'}</button>}
+                {error && <Button type="button" className="shrink-0 underline" onClick={onRetry} style={{ fontSize: scalePx(11) }}>Retry</Button>}
+                {!error && hasMore && <Button type="button" className="w-full px-4 py-2 text-center hover:bg-black/5" style={{ fontSize: scalePx(12) }} onClick={onLoadMore} disabled={status === 'loading-more'}>{status === 'loading-more' ? 'Loading…' : 'Load more'}</Button>}
               </div>
             </div>}
             {status === 'refreshing' && <span className="sr-only" role="status">Updating notifications</span>}

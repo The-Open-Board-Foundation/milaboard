@@ -7,6 +7,7 @@ import { useWorkspaceSearch } from '../features/search/useWorkspaceSearch';
 import { ContextMenuSurface } from './ContextMenuPrimitives';
 import { usePopupPosition } from '../hooks/usePopupPosition';
 import { ICON_SIZE, uiPx } from '../lib/uiScale';
+import { EmptyState, Input, Row } from '@the-open-board-foundation/milaboard-design/react';
 
 interface MoveToBoardPickerProps {
   x: number;
@@ -46,7 +47,7 @@ export default function MoveToBoardPicker({ x, y, actorKey, currentBoardId, onPi
         <div className="relative shrink-0" style={{ padding: uiPx(8) }}>
           <Search size={ICON_SIZE.lg} aria-hidden="true" className="pointer-events-none absolute"
             style={{ left: uiPx(22), top: uiPx(18), color: 'var(--mila-topbar-icon)' }} />
-          <input ref={inputRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search boards"
+          <Input ref={inputRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search boards"
             aria-label="Search boards" className="w-full rounded-ui-lg bg-transparent text-ui-md outline-none"
             style={{ height: uiPx(40), padding: `0 ${uiPx(12)} 0 ${uiPx(42)}`, color: 'var(--mila-topbar-crumb)' }} />
         </div>
@@ -54,7 +55,7 @@ export default function MoveToBoardPicker({ x, y, actorKey, currentBoardId, onPi
           {boards.map((group: any) => {
             const BoardIcon = getBoardIcon(group.icon || 'pen');
             return (
-              <button key={group.boardId} type="button" role="option" aria-selected={false} onClick={() => onPick(group.boardId)}
+              <Row key={group.boardId} type="button" role="option" aria-selected={false} onClick={() => onPick(group.boardId)}
                 className="mila-context-menu-row flex w-full items-center rounded-ui-lg text-left" style={{ minHeight: uiPx(44), gap: uiPx(12), padding: `0 ${uiPx(6)}` }}>
                 <span className="flex shrink-0 items-center justify-center text-white"
                   style={{ width: uiPx(32), height: uiPx(32), borderRadius: uiPx(7), backgroundColor: group.color || DEFAULT_BOARD_COLOR }}>
@@ -63,13 +64,11 @@ export default function MoveToBoardPicker({ x, y, actorKey, currentBoardId, onPi
                 <span className="min-w-0 flex-1 truncate text-ui-md" style={{ color: 'var(--mila-ctx-text)' }}>
                   {group.pathLabel || group.title || 'Board'}
                 </span>
-              </button>
+              </Row>
             );
           })}
           {!boards.length && (
-            <div className="text-ui-sm" style={{ padding: uiPx(12), color: 'var(--mila-text-muted-ink)' }}>
-              {loading ? 'Loading boards' : 'No boards found'}
-            </div>
+            <EmptyState title={loading ? 'Loading boards' : 'No boards found'} className="text-ui-sm" />
           )}
         </div>
       </ContextMenuSurface>

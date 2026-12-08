@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
-import ToggleIndicator from '../../components/ToggleIndicator';
+import { Banner, Button, Checkbox, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function BoardExportMenuPanel({ onExport, busy = false, error = '', onDismissError, disabled = false, attachmentCount = 0, includeSubboards, onIncludeSubboardsChange, triggerRef, onClose }: any) {
   const menuRef = useRef<any>(null);
@@ -34,10 +34,7 @@ export default function BoardExportMenuPanel({ onExport, busy = false, error = '
       onPointerDown={event => event.stopPropagation()}
     >
       <div className="px-4 pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-wide opacity-65">Convert to a linear document</div>
-      <ContextMenuRow role="menuitemcheckbox" aria-checked={includeSubboards} disabled={disabled || busy} onClick={() => onIncludeSubboardsChange((value: any) => !value)} className="justify-between">
-        <span>Include sub-boards</span>
-        <ToggleIndicator checked={includeSubboards} compact />
-      </ContextMenuRow>
+      <Checkbox checked={includeSubboards} disabled={disabled || busy} onCheckedChange={onIncludeSubboardsChange} label="Include sub-boards" className="mx-3 my-2" />
       <ContextMenuDivider margin={4} />
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'docx', includeSubboards }); }}>Word document</ContextMenuRow>
       <ContextMenuRow disabled={disabled || busy} onClick={() => { void onExport?.({ format: 'markdown', includeSubboards }); }}>Markdown</ContextMenuRow>
@@ -47,12 +44,12 @@ export default function BoardExportMenuPanel({ onExport, busy = false, error = '
       {attachmentCount === 0 && <ContextMenuRow disabled>No files found on this board</ContextMenuRow>}
       {error && <>
         <ContextMenuDivider margin={4} />
-        <div className="px-4 py-2 text-xs text-danger" role="alert">
+        <Banner variant="err" className="px-4 py-2 text-xs">
           <span>{error}</span>
-          <button type="button" aria-label="Dismiss export error" className="ml-2 underline" onClick={onDismissError}>Dismiss</button>
-        </div>
+          <Button type="button" variant="link" size="small" aria-label="Dismiss export error" className="ml-2 underline" onClick={onDismissError}>Dismiss</Button>
+        </Banner>
       </>}
-      {busy && <div className="px-4 py-2 text-xs opacity-70" role="status" aria-live="polite">Preparing export…</div>}
+      {busy && <div className="flex items-center gap-2 px-4 py-2 text-xs opacity-70" role="status" aria-live="polite"><Spinner size="sm" />Preparing export…</div>}
     </ContextMenuSurface>, document.body
   );
 }

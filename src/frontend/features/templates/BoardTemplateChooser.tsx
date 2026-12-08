@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Button, Checkbox } from '@the-open-board-foundation/milaboard-design/react';
 
 /** A local chooser. Selecting an entry only changes the canvas preview. */
 
@@ -59,13 +60,13 @@ export default function BoardTemplateChooser({
     >
       <header className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-3.5">
         <h2 id="board-template-title" className="text-ui-lg font-semibold">Choose a template</h2>
-        <button type="button" aria-label="Close template chooser" onClick={onClose} className="cursor-pointer rounded px-1 text-base leading-none opacity-65 transition-opacity duration-fast hover:opacity-100 focus-visible:outline focus-visible:outline-2">
+        <Button type="button" aria-label="Close template chooser" onClick={onClose} className="cursor-pointer rounded px-1 text-base leading-none opacity-65 transition-opacity duration-fast hover:opacity-100 focus-visible:outline focus-visible:outline-2">
           ×
-        </button>
+        </Button>
       </header>
 
       <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2.5 py-1">
-        <button
+        <Button
           type="button"
           disabled={applying}
           aria-pressed={!selectedTemplateId}
@@ -75,33 +76,33 @@ export default function BoardTemplateChooser({
           style={{ backgroundColor: !selectedTemplateId ? 'var(--mila-hover-soft)' : undefined }}
         >
           Empty board
-        </button>
+        </Button>
 
         {!showMore && quickTemplates.map(template => (
           <TemplateChoice key={template.id} template={template} selected={selectedTemplateId === template.id} onSelect={onSelectTemplate} disabled={applying} />
         ))}
         {!showMore && (
-          <button type="button" disabled={applying} data-template-choice onClick={() => setShowMore(true)} className="mt-1 flex h-7 w-full cursor-pointer items-center justify-between rounded-ui-xs px-2.5 text-left text-ui-md opacity-70 transition-colors duration-fast hover:bg-hover-soft hover:opacity-100">
+          <Button type="button" disabled={applying} data-template-choice onClick={() => setShowMore(true)} className="mt-1 flex h-7 w-full cursor-pointer items-center justify-between rounded-ui-xs px-2.5 text-left text-ui-md opacity-70 transition-colors duration-fast hover:bg-hover-soft hover:opacity-100">
             <span>More templates…</span>
             <span aria-hidden="true">›</span>
-          </button>
+          </Button>
         )}
         {showMore && (
-          <button type="button" disabled={applying} data-template-choice onClick={() => { setShowMore(false); setActiveCategory(null); }} className="flex h-7 w-full cursor-pointer items-center rounded-ui-xs px-2.5 text-left text-ui-sm opacity-70 transition-colors duration-fast hover:bg-hover-soft">
+          <Button type="button" disabled={applying} data-template-choice onClick={() => { setShowMore(false); setActiveCategory(null); }} className="flex h-7 w-full cursor-pointer items-center rounded-ui-xs px-2.5 text-left text-ui-sm opacity-70 transition-colors duration-fast hover:bg-hover-soft">
             ‹ Quick templates
-          </button>
+          </Button>
         )}
         {showMore && !activeCategory && categories.map(category => (
-          <button key={category.id} type="button" disabled={applying} data-template-choice onClick={() => setActiveCategory(category.id)} className="flex h-7 w-full cursor-pointer items-center justify-between rounded-ui-xs px-2.5 text-left text-ui-md transition-colors duration-fast hover:bg-hover-soft">
+          <Button key={category.id} type="button" disabled={applying} data-template-choice onClick={() => setActiveCategory(category.id)} className="flex h-7 w-full cursor-pointer items-center justify-between rounded-ui-xs px-2.5 text-left text-ui-md transition-colors duration-fast hover:bg-hover-soft">
             {category.name}<span className="flex items-center gap-1 opacity-60">{category.loading ? 'Loading…' : Number.isSafeInteger(category.count) ? category.count : null}<span aria-hidden="true">›</span></span>
-          </button>
+          </Button>
         ))}
         {showMore && activeCategory && (
           <>
-            <button type="button" disabled={applying} data-template-choice onClick={() => setActiveCategory(null)} className="h-7 w-full cursor-pointer rounded-ui-xs px-2.5 text-left text-ui-sm opacity-70 transition-colors duration-fast hover:bg-hover-soft">‹ Back to categories</button>
+            <Button type="button" disabled={applying} data-template-choice onClick={() => setActiveCategory(null)} className="h-7 w-full cursor-pointer rounded-ui-xs px-2.5 text-left text-ui-sm opacity-70 transition-colors duration-fast hover:bg-hover-soft">‹ Back to categories</Button>
             {activeCategory === 'custom' && <p className="px-2.5 py-1 text-ui-2xs opacity-60">Custom templates are available to board owners only.</p>}
             {activeCategory === 'custom' && customTemplatesLoading && <p role="status" className="px-2.5 py-1 text-ui-xs opacity-70">Loading custom templates…</p>}
-            {activeCategory === 'custom' && customTemplatesError && <div className="px-2.5 py-1 text-ui-xs text-danger-text"><p role="alert">{customTemplatesError}</p><button type="button" onClick={onRetryCustomTemplates} disabled={applying} className="mt-1 underline">Retry</button></div>}
+            {activeCategory === 'custom' && customTemplatesError && <div className="px-2.5 py-1 text-ui-xs text-danger-text"><p role="alert">{customTemplatesError}</p><Button type="button" onClick={onRetryCustomTemplates} disabled={applying} className="mt-1 underline">Retry</Button></div>}
             {categoryTemplates.map(template => <TemplateChoice key={template.id} template={template} selected={selectedTemplateId === template.id} onSelect={onSelectTemplate} disabled={applying} />)}
             {activeCategory === 'custom' && !customTemplatesLoading && !customTemplatesError && categoryTemplates.length === 0 && <p className="px-2.5 py-1 text-ui-xs opacity-60">No custom templates are available.</p>}
           </>
@@ -109,7 +110,7 @@ export default function BoardTemplateChooser({
       </div>
 
       <footer className="shrink-0 px-4 pb-3.5 pt-2.5">
-        <button
+        <Button
           type="button"
           disabled={applyDisabled}
           onClick={selectedTemplateId ? onApply : onClose}
@@ -117,10 +118,9 @@ export default function BoardTemplateChooser({
           style={{ backgroundColor: 'var(--mila-accent)' }}
         >
           {applying ? 'Applying…' : selectedTemplate ? 'Use this template' : 'Continue'}
-        </button>
+        </Button>
         {!selectedIsCustom && <label className={`mt-2.5 flex items-center justify-center gap-2 text-ui-xs ${selectedTemplate ? 'cursor-pointer opacity-80' : 'opacity-45'}`}>
-          <input
-            type="checkbox"
+          <Checkbox
             checked={keepExampleContent}
             onChange={event => onKeepExampleContentChange?.(event.target.checked)}
             disabled={!selectedTemplate || !canApply}
@@ -128,7 +128,7 @@ export default function BoardTemplateChooser({
           <span>Keep example content</span>
         </label>}
         {selectedIsCustom && customPreviewLoading && <p role="status" className="mt-1.5 text-center text-ui-xs opacity-70">Loading preview…</p>}
-        {selectedIsCustom && customPreviewError && <div className="mt-1.5 text-center text-ui-xs text-danger-text"><p role="alert">{customPreviewError}</p><button type="button" onClick={onRetryCustomPreview} disabled={applying} className="underline">Retry preview</button></div>}
+        {selectedIsCustom && customPreviewError && <div className="mt-1.5 text-center text-ui-xs text-danger-text"><p role="alert">{customPreviewError}</p><Button type="button" onClick={onRetryCustomPreview} disabled={applying} className="underline">Retry preview</Button></div>}
         {error && <p role="alert" className="mt-1.5 text-center text-ui-xs text-danger-text">{error}</p>}
       </footer>
     </section>
@@ -137,7 +137,7 @@ export default function BoardTemplateChooser({
 
 function TemplateChoice({ template, selected, onSelect, disabled = false }: any) {
   return (
-    <button
+    <Button
       type="button"
       disabled={disabled}
       aria-pressed={selected}
@@ -147,6 +147,6 @@ function TemplateChoice({ template, selected, onSelect, disabled = false }: any)
       style={{ backgroundColor: selected ? 'var(--mila-hover-soft)' : undefined }}
     >
       {template.name}
-    </button>
+    </Button>
   );
 }

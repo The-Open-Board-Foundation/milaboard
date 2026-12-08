@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ContextMenuDivider, ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl } from '../../components/contextMenuKeyboard';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
+import { Banner, Button, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
 const FORMATS = [
   ['pdf', 'PDF'],
@@ -86,18 +87,18 @@ function ExportMenuPanel({ triggerRef, onClose, onExport, busy, busyPhase, error
       {FORMATS.map(([format, label]) => <ContextMenuRow key={format} onClick={() => { void onExport(format); }}>
         {label}
       </ContextMenuRow>)}
-      {busy && <div className="px-4 py-2 text-xs opacity-70" role="status" aria-live="polite">{busyPhase === 'downloading' ? 'Downloading…' : 'Preparing download…'}</div>}
+      {busy && <div className="flex items-center gap-2 px-4 py-2 text-xs opacity-70" role="status" aria-live="polite"><Spinner size="sm" />{busyPhase === 'downloading' ? 'Downloading…' : 'Preparing download…'}</div>}
       {error && <>
         <ContextMenuDivider margin={4} />
-        <div className="px-4 py-2 text-xs text-danger" role="alert">
+        <Banner variant="err" className="px-4 py-2 text-xs">
           <span>{error}</span>
-          <button type="button" aria-label="Dismiss export error" className="ml-2 underline" onClick={() => {
+          <Button type="button" variant="link" size="small" aria-label="Dismiss export error" className="ml-2 underline" onClick={() => {
             onDismissError?.();
             requestAnimationFrame(() => {
               if (menuRef.current?.isConnected) focusFirstMenuControl(menuRef.current);
             });
-          }}>Dismiss</button>
-        </div>
+          }}>Dismiss</Button>
+        </Banner>
       </>}
     </ContextMenuSurface>, document.body
   );
@@ -112,9 +113,10 @@ export default function DocumentExportMenu({ onExport, busy = false, busyPhase =
   };
 
   return <>
-    <button
+    <Button
       ref={triggerRef}
       type="button"
+      variant="ghost"
       aria-haspopup="menu"
       aria-expanded={open && !disabled}
       aria-controls="document-export-menu"
@@ -122,7 +124,7 @@ export default function DocumentExportMenu({ onExport, busy = false, busyPhase =
       className="rounded px-3 py-2 text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
       onClick={() => setOpen(value => !value)}
       onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); setOpen(true); } }}
-    >Export<span aria-hidden="true" className="ml-1">⌄</span></button>
+    >Export<span aria-hidden="true" className="ml-1">⌄</span></Button>
     {open && !disabled && <ExportMenuPanel triggerRef={triggerRef} onClose={close} onExport={onExport} busy={busy} busyPhase={busyPhase} error={error} onDismissError={onDismissError} />}
   </>;
 }

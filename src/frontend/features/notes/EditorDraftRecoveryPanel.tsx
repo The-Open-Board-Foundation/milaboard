@@ -1,4 +1,5 @@
 import { Download, Trash2 } from 'lucide-react';
+import { Button, Banner, EmptyState } from '@the-open-board-foundation/milaboard-design/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useEditorDraftRecovery } from './editorDraftRecovery';
 import { getNoteText } from '../../../shared/domain/noteContent';
@@ -167,12 +168,13 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
     <section role="region" aria-label="Local editor drafts" className="flex w-full shrink-0 flex-wrap items-start justify-between gap-2 border-b border-accent/40 bg-ink px-4 py-2 text-xs text-white shadow-sm">
       <div className="min-w-0 flex-1">
         <p className="font-semibold">Local composing drafts. They are not restored automatically.</p>
-        {recovery.storageError && <div role="alert" className="flex flex-wrap items-center gap-2"><span>{recovery.storageError}</span><button type="button" onClick={recovery.acknowledgeStorageError} className="underline underline-offset-2">Dismiss warning</button></div>}
+        {recovery.storageError && <Banner role="alert" variant="warn" className="flex flex-wrap items-center gap-2"><span>{recovery.storageError}</span><Button variant="link" size="small" type="button" onClick={recovery.acknowledgeStorageError} className="underline underline-offset-2">Dismiss warning</Button></Banner>}
+        {!drafts.length && !replyDrafts.length && replyInventory.complete && <EmptyState title="No local drafts" />}
         {drafts.map((draft: any) => {
           if (draft.invalid) return <div key={draft.key} className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>Invalid local editor draft record. It was left unchanged.</span>
-            <button type="button" onClick={() => download(draft)} className="inline-flex items-center gap-1 underline underline-offset-2"><Download size={ICON_SIZE.sm} />Download raw</button>
-            <button type="button" onClick={() => recovery.discardDraft(draft.key, draft.raw)} className="inline-flex items-center gap-1 underline underline-offset-2"><Trash2 size={ICON_SIZE.sm} />Discard</button>
+            <Button variant="link" size="small" type="button" onClick={() => download(draft)} className="inline-flex items-center gap-1 underline underline-offset-2"><Download size={ICON_SIZE.sm} />Download raw</Button>
+            <Button variant="link" size="small" type="button" onClick={() => recovery.discardDraft(draft.key, draft.raw)} className="inline-flex items-center gap-1 underline underline-offset-2"><Trash2 size={ICON_SIZE.sm} />Discard</Button>
           </div>;
           const container = draft.containerId
             ? items.find((item: any) => item.id === draft.containerId)
@@ -191,14 +193,14 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
             : draft.editorKind === 'table' ? ` · table cell ${draft.rowId}/${draft.columnId}` : '';
           return <div key={draft.key} className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>{draft.boardScope}{draft.containerId ? ` · container ${draft.containerId}` : ''} · item {draft.itemId}{editorTarget}: uncommitted plain-text snapshot{draft.volatile ? ' · not stored. Available only to this account in this page. Download before leaving or reloading.' : ''}{stale ? ' · item changed since capture' : ''}</span>
-            <button type="button" onClick={() => download(draft)} className="inline-flex items-center gap-1 underline underline-offset-2"><Download size={ICON_SIZE.sm} />Download</button>
-            <button type="button" onClick={() => recovery.discardDraft(draft.key, draft.raw)} className="inline-flex items-center gap-1 underline underline-offset-2"><Trash2 size={ICON_SIZE.sm} />Discard</button>
+            <Button variant="link" size="small" type="button" onClick={() => download(draft)} className="inline-flex items-center gap-1 underline underline-offset-2"><Download size={ICON_SIZE.sm} />Download</Button>
+            <Button variant="link" size="small" type="button" onClick={() => recovery.discardDraft(draft.key, draft.raw)} className="inline-flex items-center gap-1 underline underline-offset-2"><Trash2 size={ICON_SIZE.sm} />Discard</Button>
           </div>;
         })}
         {(replyDrafts.length > 0 || !replyInventory.complete) && <div className="mt-3 border-t border-accent/40 pt-2">
-          <button type="button" aria-expanded={showReplyDrafts} onClick={() => setShowReplyDrafts(value => !value)} className="font-semibold underline underline-offset-2">
+          <Button variant="link" size="small" type="button" aria-expanded={showReplyDrafts} onClick={() => setShowReplyDrafts(value => !value)} className="font-semibold underline underline-offset-2">
             {showReplyDrafts ? 'Hide' : 'Show'} comment reply drafts in this tab ({replyDrafts.length})
-          </button>
+          </Button>
           {volatileReplyCount > 0 && <p className="mt-1">{volatileReplyCount} reply {volatileReplyCount === 1 ? 'draft is' : 'drafts are'} only in this page. Download before leaving or reloading.</p>}
           {showReplyDrafts && <>
           <p className="mt-1">These drafts are local to this tab. They are not sent automatically. A thread may be unavailable because it was deleted or your access changed.</p>
@@ -213,14 +215,14 @@ export default function EditorDraftRecoveryPanel({ boardScope, items = [], board
                 ? `Invalid reply draft record · ${draft.key}`
               : `${draft.boardScope} · host ${draft.hostItemId} · thread ${draft.threadId}${draft.taskId ? ` · task ${draft.taskId}` : ''} · ${replyLocation(draft)}${draft.volatile ? ' · only in this page. Download before leaving or reloading.' : ' · stored in this tab only'}${draft.conflict ? ' · another stored value was left unchanged' : ''}${draft.hasPersistedBaseline ? ' · an earlier saved version remains' : ''}${draft.foreignPersistedBaseline ? ' · a different-account value was left unchanged' : ''}`}</span>
             {!draft.foreignActor && <>
-              <button type="button" onClick={() => downloadReply(draft)} className="inline-flex items-center gap-1 underline underline-offset-2"><Download size={ICON_SIZE.sm} />{draft.invalid ? 'Download raw' : 'Download rich draft'}</button>
-              {!draft.invalid && draft.content && <button type="button" onClick={() => void copyReply(draft)} className="underline underline-offset-2">Copy text</button>}
+              <Button variant="link" size="small" type="button" onClick={() => downloadReply(draft)} className="inline-flex items-center gap-1 underline underline-offset-2"><Download size={ICON_SIZE.sm} />{draft.invalid ? 'Download raw' : 'Download rich draft'}</Button>
+              {!draft.invalid && draft.content && <Button variant="link" size="small" type="button" onClick={() => void copyReply(draft)} className="underline underline-offset-2">Copy text</Button>}
               {draft.persistedBaseline?.content && <>
-                <button type="button" onClick={() => downloadReply({ ...draft, ...draft.persistedBaseline, volatile: false })} className="inline-flex items-center gap-1 underline underline-offset-2"><Download size={ICON_SIZE.sm} />Download saved version</button>
-                <button type="button" onClick={() => void copyReply({ ...draft, ...draft.persistedBaseline })} className="underline underline-offset-2">Copy saved text</button>
+                <Button variant="link" size="small" type="button" onClick={() => downloadReply({ ...draft, ...draft.persistedBaseline, volatile: false })} className="inline-flex items-center gap-1 underline underline-offset-2"><Download size={ICON_SIZE.sm} />Download saved version</Button>
+                <Button variant="link" size="small" type="button" onClick={() => void copyReply({ ...draft, ...draft.persistedBaseline })} className="underline underline-offset-2">Copy saved text</Button>
               </>}
               {draftGuard && <span role="status">{replyDraftGuardMessage(draftGuard)}</span>}
-              <button type="button" onClick={() => discardReply(draft)} disabled={Boolean(draftGuard)} className="inline-flex items-center gap-1 underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"><Trash2 size={ICON_SIZE.sm} />{draft.volatile ? 'Discard page copy' : 'Discard'}</button>
+              <Button variant="link" size="small" type="button" onClick={() => discardReply(draft)} disabled={Boolean(draftGuard)} className="inline-flex items-center gap-1 underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"><Trash2 size={ICON_SIZE.sm} />{draft.volatile ? 'Discard page copy' : 'Discard'}</Button>
             </>}
           </div>;
           })}

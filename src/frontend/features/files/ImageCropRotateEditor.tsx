@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlipHorizontal2, RotateCcw, RotateCw } from 'lucide-react';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { Button, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
 interface CropBox {
   x: number;
@@ -179,7 +180,7 @@ export default function ImageCropRotateEditor({
         {loadError ? (
           <p role="alert" className="text-sm text-danger-text">{loadError}</p>
         ) : !image ? (
-          <p role="status" className="text-sm text-white/70">Loading editor…</p>
+          <p role="status" className="text-sm text-white/70"><Spinner size="sm" label="Loading editor" /></p>
         ) : (
           <div
             ref={stageRef}
@@ -210,7 +211,7 @@ export default function ImageCropRotateEditor({
               <div className="pointer-events-none absolute inset-y-0 left-1/3 w-px bg-white/25" />
               <div className="pointer-events-none absolute inset-y-0 left-2/3 w-px bg-white/25" />
               {(['nw', 'ne', 'sw', 'se'] as const).map(corner => (
-                <button
+                <Button
                   key={corner}
                   type="button"
                   aria-label={`Resize crop ${corner}`}
@@ -232,56 +233,56 @@ export default function ImageCropRotateEditor({
       </div>
 
       <div className="flex shrink-0 items-center gap-3">
-        <button
+        <Button
           type="button"
           onClick={() => { setRotation(r => (r + 270) % 360); setCrop(FULL_CROP); }}
           className="flex cursor-pointer items-center gap-1.5 rounded-ui-sm px-2.5 py-1.5 text-ui-sm text-white/80 transition-colors duration-fast hover:bg-white/10 hover:text-white"
         >
           <RotateCcw size={ICON_SIZE.sm} />
           <span>Rotate left</span>
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           onClick={() => { setRotation(r => (r + 90) % 360); setCrop(FULL_CROP); }}
           className="flex cursor-pointer items-center gap-1.5 rounded-ui-sm px-2.5 py-1.5 text-ui-sm text-white/80 transition-colors duration-fast hover:bg-white/10 hover:text-white"
         >
           <RotateCw size={ICON_SIZE.sm} />
           <span>Rotate right</span>
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           onClick={() => setFlipH(v => !v)}
           className="flex cursor-pointer items-center gap-1.5 rounded-ui-sm px-2.5 py-1.5 text-ui-sm text-white/80 transition-colors duration-fast hover:bg-white/10 hover:text-white"
         >
           <FlipHorizontal2 size={ICON_SIZE.sm} />
           <span>Flip</span>
-        </button>
+        </Button>
         {isDirty && (
-          <button
+          <Button
             type="button"
             onClick={() => { setRotation(0); setFlipH(false); setCrop(FULL_CROP); }}
             className="cursor-pointer rounded-ui-sm px-2.5 py-1.5 text-ui-sm text-white/70 transition-colors duration-fast hover:text-white"
           >
             Reset
-          </button>
+          </Button>
         )}
         <span aria-hidden="true" className="mx-1 h-4 w-px bg-white/20" />
-        <button
+        <Button
           type="button"
           disabled={saving}
           onClick={onCancel}
           className="cursor-pointer rounded-ui-sm px-3 py-1.5 text-ui-sm text-white/80 transition-colors duration-fast hover:bg-white/10 hover:text-white disabled:opacity-50"
         >
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           disabled={saving || !image || !isDirty}
           onClick={handleSave}
           className="cursor-pointer rounded-ui-sm bg-accent px-4 py-1.5 text-ui-sm font-semibold text-white transition-colors duration-fast hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {saving ? 'Saving…' : 'Save'}
-        </button>
+        </Button>
       </div>
     </div>
   );

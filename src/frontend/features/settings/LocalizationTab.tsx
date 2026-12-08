@@ -4,6 +4,7 @@ import { LOCALIZATION_TIME_FORMATS } from '../../../shared/domain/settings';
 import { getBrowserLocale, TABLE_LOCALE_OPTIONS } from '../../../shared/domain/tableLocale';
 import { TABLE_CURRENCY_OPTIONS } from '../../../shared/domain/tableCurrency';
 import { ICON_SIZE, uiPx } from '../../lib/uiScale';
+import { Select } from '@the-open-board-foundation/milaboard-design/react';
 
 const NUMBER_DATE_LOCALE_OPTIONS = TABLE_LOCALE_OPTIONS.map(option => ({
   value: option.value,
@@ -21,7 +22,7 @@ const LocalizationSelect = ({ label, value, onChange, options, icon = null, disa
             {icon}
           </span>
         )}
-        <select
+        <Select
           id={id}
           disabled={disabled}
           value={value}
@@ -35,7 +36,7 @@ const LocalizationSelect = ({ label, value, onChange, options, icon = null, disa
               <option key={optionValue} value={optionValue}>{optionLabel}</option>
             );
           })}
-        </select>
+        </Select>
         <ChevronDown
           size={ICON_SIZE.md}
           strokeWidth={2}

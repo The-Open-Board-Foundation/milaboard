@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
+import { Switch } from '@the-open-board-foundation/milaboard-design/react';
 import { ICON_SIZE, uiPx } from '../lib/uiScale';
 
 export default function ShareToggleSwitch({
@@ -17,40 +18,16 @@ export default function ShareToggleSwitch({
   ariaLabelledBy?: string;
   size?: 'sm' | 'md';
 }) {
-  const width = size === 'sm' ? 28 : 36;
-  const height = size === 'sm' ? 16 : 20;
-  const knob = size === 'sm' ? 12 : 16;
-  const inset = 2;
-  const left = checked ? width - knob - inset : inset;
-
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={ariaLabel}
-      aria-labelledby={ariaLabelledBy}
+    <Switch
+      checked={checked}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="relative inline-flex shrink-0 cursor-pointer items-center rounded-full transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      style={{
-        width: uiPx(width),
-        height: uiPx(height),
-        backgroundColor: checked ? 'var(--mila-success)' : 'var(--mila-toggle-off)'
-      }}
-    >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none block rounded-full bg-white shadow-xs transition-[left] duration-fast"
-        style={{
-          position: 'absolute',
-          top: uiPx(inset),
-          left: uiPx(left),
-          width: uiPx(knob),
-          height: uiPx(knob)
-        }}
-      />
-    </button>
+      onCheckedChange={onChange}
+      ariaLabel={ariaLabel}
+      ariaLabelledBy={ariaLabelledBy}
+      size={size}
+      variant="success"
+    />
   );
 }
 

@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
+import { Divider, Select } from '@the-open-board-foundation/milaboard-design/react';
 import { getTableCellFormat, TABLE_DATE_FORMATS, TABLE_TIME_FORMATS } from '../../../shared/domain/tableCellFormat';
 import { parseTableDateValue } from '../../../shared/domain/tableDate';
 import { formatTableCellValue } from './tableCellFormatting';
-import { ContextMenuDivider } from '../../components/ContextMenuPrimitives';
 import type { TableCellFormat } from './tableTypes';
 
 const EXAMPLE_VALUE = parseTableDateValue('2016-02-29T13:24:56').value;
@@ -36,10 +36,10 @@ export default function TableDateFormatControls({ format = {}, mixedFields = [],
       if ((event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)
           && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) event.stopPropagation();
     }}>
-    <ContextMenuDivider />
+    <Divider />
     <label className="flex flex-col gap-1 px-3 py-2 text-xs">
       <span>Date format</span>
-      <select data-table-format-control="date-format" aria-label="Date format" className="h-7 rounded border px-2 text-xs"
+      <Select data-table-format-control="date-format" aria-label="Date format" className="h-7 rounded border px-2 text-xs"
         value={dateMixed ? '' : resolved.dateFormat}
         onChange={event => { void change({ dateFormat: event.currentTarget.value }); }}>
         {dateMixed && <option value="" disabled>Mixed</option>}
@@ -47,11 +47,11 @@ export default function TableDateFormatControls({ format = {}, mixedFields = [],
           disabled={option.value === 'none' && !canSetDateFormatNone}>
           {option.label}
         </option>)}
-      </select>
+      </Select>
     </label>
     <label className="flex flex-col gap-1 px-3 py-2 text-xs">
       <span>Time format</span>
-      <select data-table-format-control="time-format" aria-label="Time format" className="h-7 rounded border px-2 text-xs"
+      <Select data-table-format-control="time-format" aria-label="Time format" className="h-7 rounded border px-2 text-xs"
         value={timeMixed ? '' : resolved.timeFormat}
         onChange={event => { void change({ timeFormat: event.currentTarget.value }); }}>
         {timeMixed && <option value="" disabled>Mixed</option>}
@@ -59,7 +59,7 @@ export default function TableDateFormatControls({ format = {}, mixedFields = [],
           disabled={option.value === 'none' && !canSetTimeFormatNone}>
           {option.label}
         </option>)}
-      </select>
+      </Select>
     </label>
   </div>;
 }

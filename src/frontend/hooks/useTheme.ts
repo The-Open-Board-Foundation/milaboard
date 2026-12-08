@@ -31,6 +31,7 @@ export function useTheme(themeMode = 'system', { persist = false } = {}) {
     if (applied.current) root.classList.add('theme-transition');
     applied.current = true;
     root.classList.toggle('dark', theme === 'dark');
+    root.classList.toggle('light', theme !== 'dark');
   }, [theme]);
 
   // index.html reads this before first paint.

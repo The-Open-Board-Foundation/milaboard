@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { Button, Input } from '@the-open-board-foundation/milaboard-design/react';
 import { api } from '../lib/api';
 import { uiPx } from '../lib/uiScale';
 import { boardPublicLinkPasswordPath, boardPublicLinkPath } from '../../shared/api/routes';
@@ -335,7 +336,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
         <CollapsibleToggleContent open={editingPassword}>
           <div className="mt-2.5 flex min-w-0 items-center gap-1.5">
             <label className="sr-only" htmlFor={`public-link-password-${boardId}`}>{passwordProtected ? 'New password' : 'Password'}</label>
-            <input
+            <Input
               ref={passwordInputRef}
               id={`public-link-password-${boardId}`}
               type="password"
@@ -346,15 +347,15 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
               tabIndex={editingPassword ? 0 : -1}
               aria-label={passwordProtected ? 'New password' : 'Password'}
               placeholder={passwordProtected ? 'New password' : 'Enter a password'}
-              className="min-w-0 flex-1 rounded-ui-sm border px-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-accent"
-              style={{ height: uiPx(34), fontSize: uiPx(12), backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}
+              className="min-w-0 flex-1 rounded-ui-sm px-2.5"
+              style={{ height: uiPx(34), fontSize: uiPx(12) }}
               onKeyDown={event => {
                 if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
                 if (event.key === 'Enter') { event.preventDefault(); savePassword(); }
               }}
             />
-            <button type="button" disabled={busy || !editingPassword} tabIndex={editingPassword ? 0 : -1} className="rounded-ui-sm bg-accent px-3 font-semibold text-white hover:bg-accent-hover disabled:opacity-50" style={{ height: uiPx(34), fontSize: uiPx(12) }} onClick={savePassword}>Save</button>
-            <button type="button" disabled={busy || !editingPassword} tabIndex={editingPassword ? 0 : -1} className="rounded-ui-sm border px-2.5 hover:bg-hover-soft disabled:opacity-50" style={{ height: uiPx(34), fontSize: uiPx(12), borderColor: 'var(--mila-edge)' }} onClick={() => { setEditingPassword(false); if (passwordInputRef.current) passwordInputRef.current.value = ''; }}>Cancel</button>
+            <Button variant="primary" size="small" disabled={busy || !editingPassword} tabIndex={editingPassword ? 0 : -1} style={{ height: uiPx(34), fontSize: uiPx(12) }} onClick={savePassword}>Save</Button>
+            <Button variant="secondary" size="small" disabled={busy || !editingPassword} tabIndex={editingPassword ? 0 : -1} style={{ height: uiPx(34), fontSize: uiPx(12) }} onClick={() => { setEditingPassword(false); if (passwordInputRef.current) passwordInputRef.current.value = ''; }}>Cancel</Button>
           </div>
         </CollapsibleToggleContent>
       </div>

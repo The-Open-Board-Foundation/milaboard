@@ -1,3 +1,4 @@
+import { Banner, Button, Checkbox } from '@the-open-board-foundation/milaboard-design/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   deleteOwnerPreviewFeedbackArchive,
@@ -148,11 +149,11 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
   if (!actorId || (!loadError && records.length === 0)) return null;
 
   return (
-    <section aria-label="Owner Preview feedback archives" className="mx-4 mt-2 rounded border border-accent/40 bg-ink px-4 py-3 text-sm text-white shadow-sm">
+    <Banner aria-label="Owner Preview feedback archives" className="mx-4 mt-2 rounded border border-accent/40 bg-ink px-4 py-3 text-sm text-white shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="min-w-0 flex-1 font-semibold">Owner Preview feedback archives</h2>
-        <button type="button" onClick={() => { setMessage(''); setReviewedRows(new Set<any>()); void loadArchives(); }} disabled={loading || Boolean(busyRow)}
-          className="rounded px-2 py-1 text-xs font-medium underline underline-offset-2 disabled:opacity-50">Refresh</button>
+        <Button variant="link" size="small" type="button" onClick={() => { setMessage(''); setReviewedRows(new Set<any>()); void loadArchives(); }} disabled={loading || Boolean(busyRow)}
+          className="rounded px-2 py-1 text-xs font-medium underline underline-offset-2 disabled:opacity-50">Refresh</Button>
       </div>
       <p className="mt-1 text-xs">These are browser copies of Preview comments, drawings, replies, reactions, and message edits. Nothing is sent or restored by inspecting a copy. A pending or unknown-result exact request may be needed to retry safely.</p>
       {loading && <p role="status" className="mt-2 text-xs">Loading Preview feedback archives…</p>}
@@ -177,10 +178,10 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
                   <strong className="capitalize">{label}</strong>
                   <span className="text-xs">Board {record.boardId}. Runtime {record.runtimeId || 'unknown'}. {recordDate(record.updatedAt)}. Generation {record.generation}.</span>
                   <span className="min-w-0 flex-1 text-xs">{archiveStatus(record, parsed)}</span>
-                  {typeof record.raw === 'string' && <button type="button" onClick={() => { void copyArchive(record.raw).then(() => setMessage('The exact archive text was copied.')).catch(error => setMessage(error.message)); }}
-                    className="font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2">Copy</button>}
-                  {typeof record.raw === 'string' && <button type="button" onClick={() => downloadArchive(record)}
-                    className="font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2">Download</button>}
+                  {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => { void copyArchive(record.raw).then(() => setMessage('The exact archive text was copied.')).catch(error => setMessage(error.message)); }}
+                    className="font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2">Copy</Button>}
+                  {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)}
+                    className="font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2">Download</Button>}
                 </div>
                 <details className="mt-2" onToggle={event => { if (!event.currentTarget.open) setReviewed(key, false); }}>
                   <summary className="cursor-pointer text-xs font-semibold underline underline-offset-2">Inspect stored record ({bytes.toLocaleString()} bytes)</summary>
@@ -190,21 +191,21 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
                   {truncated && <p role="status" className="mt-2 text-xs">Only the first {MAX_INSPECTION_CHARS.toLocaleString()} characters are shown. Copy or download the full record before confirming deletion.</p>}
                   <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-ui-xs">{preview || '(No readable raw content is available.)'}</pre>
                   <label className="mt-2 flex items-start gap-2 text-xs">
-                    <input type="checkbox" checked={reviewed} onChange={event => setReviewed(key, event.target.checked)} />
+                    <Checkbox checked={reviewed} onChange={event => setReviewed(key, event.target.checked)} aria-label="Review archive before deletion" />
                     <span>{truncated ? 'I reviewed or saved the full archive content and understand deletion removes this browser copy.' : 'I reviewed this record and understand deletion removes this browser copy.'}</span>
                   </label>
-                  <button type="button" disabled={!reviewed || Boolean(busyRow) || !record.id || !record.runtimeId
+                  <Button variant="link" size="small" type="button" disabled={!reviewed || Boolean(busyRow) || !record.id || !record.runtimeId
                       || !Number.isSafeInteger(record.generation) || typeof record.raw !== 'string'}
                     onClick={() => { void handleDelete(record); }}
                     className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2">
                     {busyRow === key ? 'Deleting…' : 'Delete this exact archive record'}
-                  </button>
+                  </Button>
                 </details>
               </li>
             );
           })}
         </ul>
       )}
-    </section>
+    </Banner>
   );
 }

@@ -1,30 +1,8 @@
-import ToggleIndicator from '../../components/ToggleIndicator';
 import { uiPx } from '../../lib/uiScale';
-
-const Toggle = ({ checked, onChange, variant = 'orange', disabled = false, ariaLabel = undefined }: any) => (
-  <button
-    type="button"
-    disabled={disabled}
-    onClick={() => onChange(!checked)}
-    aria-pressed={checked}
-    aria-label={ariaLabel || (disabled ? 'Not available' : undefined)}
-    title={disabled ? 'Not available' : undefined}
-    className="inline-flex h-5 w-9.5 items-center justify-center p-0 disabled:opacity-50"
-  >
-    <ToggleIndicator checked={checked} variant={variant} />
-  </button>
-);
+import { PreferenceRow as DesignPreferenceRow } from '@the-open-board-foundation/milaboard-design/react';
 
 const PreferenceRow = ({ title = '', description, checked, onChange, compact = false, disabled = false }: any) => (
-  <div className={`flex items-start justify-between gap-8 ${compact ? 'min-h-7' : 'min-h-13.25'}`} aria-disabled={disabled} title={disabled ? 'Not available' : undefined}>
-    <div className="min-w-0">
-      {title && <div className="text-ui-lg font-bold leading-[calc(18px*var(--mila-ui-scale))] text-label">{title}</div>}
-      <div className={`${title ? 'mt-2' : ''} text-ui-md leading-[calc(18px*var(--mila-ui-scale))] text-body`}>{description}{disabled && <span className="ml-2 font-semibold">Not available</span>}</div>
-    </div>
-    <div className="shrink-0 pt-0.5">
-      <Toggle checked={checked} onChange={onChange} variant="green" disabled={disabled} ariaLabel={title || description} />
-    </div>
-  </div>
+  <DesignPreferenceRow title={title || undefined} description={<>{description}{disabled && <span className="ml-2 font-semibold">Not available</span>}</>} checked={checked} onCheckedChange={onChange} variant="success" disabled={disabled} compact={compact} className={`${title ? 'text-ui-lg' : 'text-ui-md'} leading-[calc(18px*var(--mila-ui-scale))]`} />
 );
 
 export default function PreferencesTab({ preferences, canvasSettings, updateUserSetting, updateCanvasSetting }: any) {

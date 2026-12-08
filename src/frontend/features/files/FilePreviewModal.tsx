@@ -10,6 +10,7 @@ import { imageNavigationKey } from './imageNavigation';
 import { useImageBackgroundClose } from './useImageBackgroundClose';
 import { useImageViewerChrome } from './useImageViewerChrome';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { Button, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 
 const PdfCanvasPreview = lazy(() => import('./PdfCanvasPreview'));
 
@@ -77,7 +78,7 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
       onClick={event => event.stopPropagation()} onKeyDown={onKeyDown}>
       <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Preview ${title}`} className={isRaster ? 'mila-image-modal' : 'mila-modal-enter flex h-[90vh] w-[80vw] max-w-300 max-sm:w-[calc(100vw-32px)] flex-col overflow-hidden rounded border shadow-xl'} style={isRaster ? undefined : { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text)' }} {...imageBackgroundClose}>
         {isRaster && (
-          <button
+          <Button
             ref={closeRef}
             type="button"
             aria-label="Close preview"
@@ -85,7 +86,7 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
             className="fixed right-4 top-4 z-raised cursor-pointer rounded p-1.5 text-white/60 transition-colors duration-fast hover:text-white"
           >
             <X size={ICON_SIZE.lg} />
-          </button>
+          </Button>
         )}
         {!(isRaster && editingImage) && (
         <header ref={toolbarRef} inert={isRaster && zoomed} aria-hidden={isRaster && zoomed} className={isRaster ? 'mila-image-modal-toolbar' : 'flex items-center gap-3 border-b px-4 py-3'} style={isRaster ? { visibility: zoomed ? 'hidden' : 'visible' } : { borderColor: 'var(--mila-border)' }}>
@@ -93,24 +94,24 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
           {isRaster ? (
             <>
               {onDrawOn && (
-                <button
+                <Button variant="ghost" size="small"
                   type="button"
                   onClick={() => onDrawOn()}
                   className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-ui-sm font-medium text-white/80 transition-colors duration-fast hover:text-white"
                 >
                   <Pencil size={ICON_SIZE.sm} />
                   <span>Draw on</span>
-                </button>
+                </Button>
               )}
               {onReplaceImage && downloadUrl && (
-                <button
+                <Button variant="ghost" size="small"
                   type="button"
                   onClick={() => setEditingImage(true)}
                   className="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-ui-sm font-medium text-white/80 transition-colors duration-fast hover:text-white"
                 >
                   <Crop size={ICON_SIZE.sm} />
                   <span>Edit</span>
-                </button>
+                </Button>
               )}
               {(onDrawOn || (onReplaceImage && downloadUrl)) && (
                 <span aria-hidden="true" className="h-4 w-px bg-white/20" />
@@ -130,15 +131,15 @@ export default function FilePreviewModal({ path, attachment, item, title, onClos
           ) : (
             <>
               {downloadUrl && <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label="Download" className="flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-white/10"><Download size={ICON_SIZE.sm} />Download</a>}
-              <button ref={closeRef} type="button" aria-label="Close preview" onClick={onClose} className="rounded p-1 hover:bg-hover-soft"><X size={ICON_SIZE.lg} /></button>
+              <Button ref={closeRef} variant="ghost" size="small" type="button" aria-label="Close preview" onClick={onClose} className="rounded p-1 hover:bg-hover-soft"><X size={ICON_SIZE.lg} /></Button>
             </>
           )}
         </header>
         )}
         <div className={isRaster ? 'mila-image-modal-content mila-modal-enter' : 'flex-1 min-h-40 overflow-auto p-4'}>
-          {isLoading ? <p role="status">Loading file…</p>
-            : status === 'error' || error ? <div className="flex flex-col items-start gap-3"><p role="alert" className="text-danger-text">{error || 'This file is not available.'}</p><button type="button" onClick={onRetry} className="rounded border px-3 py-1.5 text-sm">Retry</button></div>
-              : isPdf ? <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfCanvasPreview key={requestKey} url={attachmentPdfPreviewUrl(path, attachment?.id)} scopeKey={requestKey} /></Suspense>
+          {isLoading ? <p role="status"><Spinner size="sm" label="Loading file" /></p>
+            : status === 'error' || error ? <div className="flex flex-col items-start gap-3"><p role="alert" className="text-danger-text">{error || 'This file is not available.'}</p><Button variant="secondary" size="small" type="button" onClick={onRetry}>Retry</Button></div>
+              : isPdf ? <Suspense fallback={<p role="status"><Spinner size="sm" label="Loading PDF viewer" /></p>}><PdfCanvasPreview key={requestKey} url={attachmentPdfPreviewUrl(path, attachment?.id)} scopeKey={requestKey} /></Suspense>
               : isRaster && editingImage ? <ImageCropRotateEditor
                 url={downloadUrl}
                 mimeType={attachment?.mimeType || 'image/png'}

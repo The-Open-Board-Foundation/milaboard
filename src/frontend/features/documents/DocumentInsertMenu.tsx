@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ContextMenuRow, ContextMenuSurface } from '../../components/ContextMenuPrimitives';
 import { focusFirstMenuControl, handleContextMenuKeyDown } from '../../components/contextMenuKeyboard';
 import { usePopupPosition } from '../../hooks/usePopupPosition';
+import { Button } from '@the-open-board-foundation/milaboard-design/react';
 import EmojiPicker from '../notes/LazyEmojiPicker';
 import DocumentBoardLinkPicker from './DocumentBoardLinkPicker';
 import { getSharedBoardPath } from '../../lib/routes';
@@ -180,9 +181,10 @@ export default function DocumentInsertMenu({ editor, disabled = false }: { edito
   }, []);
 
   return <>
-    <button
+    <Button
       ref={triggerRef}
       type="button"
+      variant="ghost"
       aria-haspopup="menu"
       aria-expanded={open && !disabled}
       aria-controls="document-insert-menu"
@@ -191,7 +193,7 @@ export default function DocumentInsertMenu({ editor, disabled = false }: { edito
       onPointerDown={event => event.preventDefault()}
       onClick={toggle}
       onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); toggle(); } }}
-    >Insert<span aria-hidden="true" className="ml-1">⌄</span></button>
+    >Insert<span aria-hidden="true" className="ml-1">⌄</span></Button>
     {open && !disabled && <InsertMenuPanel triggerRef={triggerRef} editor={editor} selectionRef={selectionRef} onClose={close} onOpenEmoji={openEmoji} onOpenBoardLink={openBoardLink} />}
     {emojiOpen && !disabled && <EmojiPicker anchor={emojiAnchor} selectedIcon={null} ariaLabel="Insert emoji" storagePrefix="mila:document-emoji" variant="compact" onSelect={insertEmoji} onClose={closeEmoji} />}
     {boardLinkOpen && !disabled && <DocumentBoardLinkPicker anchorRef={triggerRef} onClose={closeBoardLink} onChoose={insertBoardLink} />}

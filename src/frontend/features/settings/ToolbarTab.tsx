@@ -1,10 +1,13 @@
 import { defaultToolbarVisibleItems, toolbarSettingsItems, isToolbarItemVisible } from '../../tools/registry';
 import { ICON_SIZE, uiPx } from '../../lib/uiScale';
+import { Button, Divider } from '@the-open-board-foundation/milaboard-design/react';
 
 const ToolbarTile = ({ item, selected, onToggle }: any) => {
   const Icon = item.icon;
   return (
-    <button
+    <Button
+      variant="secondary"
+      size="default"
       type="button"
       disabled={!item.available}
       onClick={onToggle}
@@ -22,7 +25,7 @@ const ToolbarTile = ({ item, selected, onToggle }: any) => {
         {item.customIcon || <Icon size={ICON_SIZE.xl} strokeWidth={1.8} />}
       </span>
       <span className="max-w-full truncate px-1 text-ui-xs leading-none text-heading">{item.label}{!item.available && <span className="block text-ui-2xs">Not available</span>}</span>
-    </button>
+    </Button>
   );
 };
 
@@ -57,7 +60,7 @@ export default function ToolbarTab({ visibleToolbarItems, toggleToolbarItem, upd
           ))}
         </div>
 
-        <div className="h-px bg-divider" style={{ margin: `${uiPx(31)} 0 ${uiPx(32)}` }} />
+        <Divider style={{ margin: `${uiPx(31)} 0 ${uiPx(32)}` }} />
 
         <div className="flex gap-4">
           {TOOLBAR_ACTION_ITEMS.map((item) => (
@@ -70,13 +73,12 @@ export default function ToolbarTab({ visibleToolbarItems, toggleToolbarItem, upd
           ))}
         </div>
 
-        <button
-          type="button"
+        <Button type="button" variant="link" size="default"
           onClick={() => updateToolbarItems(defaultToolbarVisibleItems)}
           className="mt-7 text-ui-md font-bold text-accent hover:text-accent-hover"
         >
           Reset to default toolbar
-        </button>
+        </Button>
       </div>
     );
 }

@@ -32,6 +32,7 @@ import { isOwnerPreviewFeedbackLeaseCurrent, persistOwnerPreviewFeedbackSnapshot
 import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
 import { ICON_SIZE } from '../../lib/uiScale';
 import { COMMENT_DRAG_TYPE } from '../../../shared/domain/clipboardTypes';
+import { Banner, Button, Textarea } from '@the-open-board-foundation/milaboard-design/react';
 
 const textForError = (error: any) => error?.status === 401
   ? 'Preview sign in expired. Sign in again, then retry the saved request.'
@@ -766,24 +767,24 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
     setNotice('The invalid saved record was removed.');
   };
 
-  const storageRecoveryPanel = (kind: any, error: any, raw: any, canRecover: any) => error && <section key={kind} role="alert" className="fixed bottom-16 left-1/2 z-banner-top w-[min(92vw,620px)] -translate-x-1/2 rounded border p-3 text-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-heading)' }}>
+  const storageRecoveryPanel = (kind: any, error: any, raw: any, canRecover: any) => error && <Banner key={kind} variant="err" role="alert" className="fixed bottom-16 left-1/2 z-banner-top w-[min(92vw,620px)] -translate-x-1/2 rounded border p-3 text-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-heading)' }}>
     <p className="font-semibold">Saved {kind === 'draw' ? 'drawing' : kind} data could not be loaded: {error}</p>
     <p className="mt-1">The original record remains in browser storage. Copy it before you remove it.</p>
-    {typeof raw === 'string' && <details className="mt-2"><summary>View saved record</summary><textarea readOnly rows={4} value={raw} className="mt-2 w-full select-text rounded border p-2 font-mono text-ui-2xs" style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} /></details>}
+    {typeof raw === 'string' && <details className="mt-2"><summary>View saved record</summary><Textarea readOnly rows={4} value={raw} className="mt-2 w-full select-text rounded border p-2 font-mono text-ui-2xs" style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} /></details>}
     <div className="mt-2 flex justify-end gap-2">
-      {canRecover && <button type="button" onClick={() => recoverInvalidRecord(kind)} className="rounded border px-2 py-1">Recover valid draft</button>}
-      {typeof raw === 'string' && <button type="button" onClick={() => removeInvalidRecord(kind)} className="rounded border px-2 py-1">Remove invalid record</button>}
+      {canRecover && <Button type="button" variant="secondary" size="small" onClick={() => recoverInvalidRecord(kind)} className="rounded border px-2 py-1">Recover valid draft</Button>}
+      {typeof raw === 'string' && <Button type="button" variant="secondary" size="small" onClick={() => removeInvalidRecord(kind)} className="rounded border px-2 py-1">Remove invalid record</Button>}
     </div>
-  </section>;
+  </Banner>;
 
   const toolbar = canWrite ? <>
     <div className="ml-auto flex items-center gap-1">
-      <button type="button" draggable={!commentStorageError} onDragStart={onCommentDragStart} onDragEnd={clearCommentDrag}
-        onClick={onCommentClick} className="flex h-7 items-center gap-1 rounded border px-2 text-xs hover:bg-black/5" style={{ borderColor: 'var(--mila-edge)' }}><MessageCircle size={ICON_SIZE.sm} />Comment</button>
-      <button type="button" disabled={Boolean(drawStorageError)} onClick={() => { setDrawActive((value: any) => !value); setNotice(''); }} aria-pressed={drawActive} className="flex h-7 items-center gap-1 rounded border px-2 text-xs hover:bg-black/5 disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Pen size={ICON_SIZE.sm} />Draw</button>
+      <Button type="button" variant="secondary" size="small" draggable={!commentStorageError} onDragStart={onCommentDragStart} onDragEnd={clearCommentDrag}
+        onClick={onCommentClick} className="flex h-7 items-center gap-1 rounded border px-2 text-xs hover:bg-black/5" style={{ borderColor: 'var(--mila-edge)' }}><MessageCircle size={ICON_SIZE.sm} />Comment</Button>
+      <Button type="button" variant={drawActive ? 'primary' : 'secondary'} size="small" disabled={Boolean(drawStorageError)} onClick={() => { setDrawActive((value: any) => !value); setNotice(''); }} aria-pressed={drawActive} className="flex h-7 items-center gap-1 rounded border px-2 text-xs hover:bg-black/5 disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Pen size={ICON_SIZE.sm} />Draw</Button>
       {(drawActive || drawStrokes.length > 0 || drawFlight?.request) && <>
-        <button type="button" onClick={saveDrawing} disabled={busyKind === 'draw' || (!drawFlight?.request && drawStrokes.length === 0)} className="flex h-7 items-center gap-1 rounded border px-2 text-xs disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Save size={ICON_SIZE.sm} />{busyKind === 'draw' ? 'Saving…' : drawFlight?.request ? 'Retry drawing' : 'Save drawing'}</button>
-        <button type="button" onClick={discardDrawing} disabled={busyKind === 'draw' || Boolean(drawFlight?.request && !drawFlight.rejected)} aria-label="Discard drawing draft" className="flex h-7 items-center rounded border px-2 text-xs disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Trash2 size={ICON_SIZE.sm} /></button>
+        <Button type="button" variant="secondary" size="small" onClick={saveDrawing} disabled={busyKind === 'draw' || (!drawFlight?.request && drawStrokes.length === 0)} className="flex h-7 items-center gap-1 rounded border px-2 text-xs disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Save size={ICON_SIZE.sm} />{busyKind === 'draw' ? 'Saving…' : drawFlight?.request ? 'Retry drawing' : 'Save drawing'}</Button>
+        <Button type="button" variant="ghost" size="small" onClick={discardDrawing} disabled={busyKind === 'draw' || Boolean(drawFlight?.request && !drawFlight.rejected)} aria-label="Discard drawing draft" className="flex h-7 items-center rounded border px-2 text-xs disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}><Trash2 size={ICON_SIZE.sm} /></Button>
       </>}
     </div>
     {commentFlight?.outcomeUnknown && <p role="status" className="fixed bottom-16 left-1/2 z-banner max-w-[min(90vw,620px)] -translate-x-1/2 rounded border px-3 py-2 text-xs shadow" style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-heading)' }}>The Comment may already be saved. Keep the exact request and retry only to check its saved result.</p>}
@@ -795,11 +796,11 @@ export default function useOwnerPreviewFeedback({ actorId, route, payload, board
       <form onSubmit={submitComment} className="w-full max-w-md rounded border p-4 shadow-xl" style={{ backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-edge)', color: 'var(--mila-text-heading)' }}>
         <div className="mb-3 flex items-center"><h2 className="flex-1 text-sm font-semibold">New Comment</h2><button type="button" aria-label="Close comment composer" disabled={busyKind === 'comment' || Boolean(commentFlight?.request && !commentFlight.rejected)} onClick={() => setCommentOpen(false)}><X size={ICON_SIZE.md} /></button></div>
         <label className="sr-only" htmlFor="owner-preview-comment">Comment</label>
-        <textarea id="owner-preview-comment" autoFocus rows={5} value={commentText} onChange={updateComment} disabled={Boolean(commentStorageError) || busyKind === 'comment' || Boolean(commentFlight?.request && !commentFlight.rejected)} className="w-full resize-y rounded border p-2 text-sm disabled:opacity-75" style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} placeholder="Write a comment…" />
+        <Textarea id="owner-preview-comment" autoFocus rows={5} value={commentText} onChange={updateComment} disabled={Boolean(commentStorageError) || busyKind === 'comment' || Boolean(commentFlight?.request && !commentFlight.rejected)} className="w-full resize-y rounded border p-2 text-sm disabled:opacity-75" style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }} placeholder="Write a comment…" />
         {commentFlight?.request && <p className="mt-2 text-xs">{commentFlight.outcomeUnknown
           ? 'This request may already be saved. Keep it unchanged. Retry only to check the saved result.'
           : 'This exact request is saved. Retry sends the same request again.'}</p>}
-        <div className="mt-3 flex justify-end gap-2"><button type="button" disabled={busyKind === 'comment' || Boolean(commentFlight?.request && !commentFlight.rejected)} onClick={() => setCommentOpen(false)} className="rounded px-3 py-1.5 text-xs">Cancel</button><button type="submit" disabled={Boolean(commentStorageError) || busyKind === 'comment' || (!commentFlight?.request && !commentText.trim())} className="rounded bg-accent px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{busyKind === 'comment' ? 'Sending…' : commentFlight?.rejected ? 'Send as new request' : commentFlight?.request ? 'Retry exact request' : 'Send comment'}</button></div>
+        <div className="mt-3 flex justify-end gap-2"><Button type="button" variant="ghost" size="small" disabled={busyKind === 'comment' || Boolean(commentFlight?.request && !commentFlight.rejected)} onClick={() => setCommentOpen(false)} className="rounded px-3 py-1.5 text-xs">Cancel</Button><Button type="submit" variant="primary" size="small" disabled={Boolean(commentStorageError) || busyKind === 'comment' || (!commentFlight?.request && !commentText.trim())} className="rounded px-3 py-1.5 text-xs font-semibold">{busyKind === 'comment' ? 'Sending…' : commentFlight?.rejected ? 'Send as new request' : commentFlight?.request ? 'Retry exact request' : 'Send comment'}</Button></div>
       </form>
     </div>}
     <span className="sr-only" aria-live="polite">{drawActive ? 'Draw mode active. Draw on the canvas, then save.' : ''}</span>

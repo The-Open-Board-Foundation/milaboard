@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { api } from '../lib/api';
 import { ICON_SIZE } from '../lib/uiScale';
+import { Button, Input, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 import { stockImageFilePath, stockImagesPath } from '../../shared/api/routes';
 
 export interface BoardImage {
@@ -161,16 +162,17 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
       <div className="flex w-48 shrink-0 flex-col p-4">
         <div role="tablist" aria-orientation="vertical" className="flex flex-col gap-1">
           {TABS.map(item => (
-            <button
+            <Button
               key={item.id}
-              type="button"
               role="tab"
+              variant="ghost"
+              size="small"
               aria-selected={!searching && tab === item.id}
               onClick={() => { setQuery(''); setActiveQuery(''); setPhotos([]); setHasMore(false); setTab(item.id); }}
               className={`rounded-ui-sm px-3 py-2 text-left text-ui-sm whitespace-nowrap hover:bg-menu-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${!searching && tab === item.id ? 'bg-menu-hover' : ''}`}
             >
               {item.label}
-            </button>
+            </Button>
           ))}
         </div>
         <div className="mt-auto flex flex-col gap-3">
@@ -182,7 +184,7 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
           )}
           {configured && (
             <label className="flex items-center rounded-ui-sm border border-menu-border bg-menu-input px-2">
-              <input
+              <Input
                 type="text"
                 value={query}
                 onChange={event => { setPhotos([]); setHasMore(false); setQuery(event.target.value); }}
@@ -205,9 +207,8 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
             {stockMessage && <p className="text-ui-sm text-menu-muted">{stockMessage}</p>}
             <div className="flex flex-col gap-1">
               {photos.map(photo => (
-                <button
+                <Button type="button" variant="ghost" size="small"
                   key={photo.id}
-                  type="button"
                   disabled={busyId !== null}
                   onClick={() => pickFromUrl(`stock-${photo.id}`, stockImageFilePath(photo.fileUrl), `${provider?.id || 'stock'}-${photo.id}`)}
                   className={`block w-full overflow-hidden bg-n-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${busyId === `stock-${photo.id}` ? 'opacity-50' : ''}`}
@@ -220,20 +221,19 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
                     draggable={false}
                     className="h-full w-full object-cover"
                   />
-                </button>
+                </Button>
               ))}
             </div>
             {hasMore && (
-              <button
-                type="button"
+              <Button type="button" variant="ghost" size="small"
                 disabled={loading}
                 onClick={() => load(page + 1)}
                 className="mt-3 w-full rounded-ui-sm border border-menu-border py-2 text-ui-sm hover:bg-menu-hover disabled:opacity-50"
               >
                 {loading ? 'Loading...' : 'Load more'}
-              </button>
+              </Button>
             )}
-            {loading && photos.length === 0 && <p className="text-ui-sm text-menu-muted">Loading...</p>}
+            {loading && photos.length === 0 && <Spinner size="sm" label="Loading photos" className="text-menu-muted" />}
           </>
         )}
 
@@ -242,15 +242,14 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
             ? <p className="text-ui-sm text-menu-muted">This board has no images yet.</p>
             : <div className="flex flex-col gap-1">
               {boardImages.map(image => (
-                <button
+                <Button type="button" variant="ghost" size="small"
                   key={image.id}
-                  type="button"
                   disabled={busyId !== null}
                   onClick={() => pickFromUrl(`board-${image.id}`, image.url, image.name.replace(/\.[^.]+$/, '') || 'image')}
                   className={`block w-full overflow-hidden bg-n-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${busyId === `board-${image.id}` ? 'opacity-50' : ''}`}
                 >
                   <img src={image.url} alt={image.name} loading="lazy" draggable={false} className="w-full" />
-                </button>
+                </Button>
               ))}
             </div>
         )}
@@ -258,13 +257,12 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
         {!searching && tab === 'upload' && (
           <div className="flex h-full flex-col items-center justify-center gap-6 px-4 text-center">
             <UploadIllustration />
-            <button
-              type="button"
+            <Button type="button" variant="ghost" size="small"
               onClick={() => fileInputRef.current?.click()}
               className="w-full rounded-ui-xs bg-promo py-2 text-ui-md font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus"
             >
               Upload an image
-            </button>
+            </Button>
             <p className="text-ui-xs text-menu-muted">Tip: the easiest way to upload an image is to drag it straight into a board.</p>
             <input
               ref={fileInputRef}

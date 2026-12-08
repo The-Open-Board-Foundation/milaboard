@@ -9,6 +9,7 @@ import { clearAcknowledgedOwnerPreviewFeedback, discardOwnerPreviewFeedbackDraft
 import { claimOwnerPreviewFeedbackWriter, isOwnerPreviewFeedbackLeaseCurrent,
   persistOwnerPreviewFeedbackSnapshot, prepareOwnerPreviewFeedbackWriter } from './ownerPreviewFeedbackCoordination';
 import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
+import { Button, Textarea } from '@the-open-board-foundation/milaboard-design/react';
 
 const coordinatedKinds = new Set<any>(['comment', 'draw', 'reply', 'reaction']);
 const slotKeyFor = (record: any) => `${record.boardId}:${record.kind}:${JSON.stringify(record.scopeId || '')}`;
@@ -257,14 +258,14 @@ export default function OwnerPreviewFeedbackRecovery({ actorId, rootId, records,
         {record.kind === 'reply' && <p className="mt-1">Thread ID: {displayScopeId(record.scopeId)}</p>}
         {record.outcomeUnknown && <p className="mt-1" role="status">This request may already be applied. Inspect the current board. Retry only to check the saved result. Do not reapply or discard this request.</p>}
         {record.request && !record.rejected && !record.outcomeUnknown && <p className="mt-1" role="status">This exact request may already have reached the server. Retry it to check the saved result. Do not replace or discard it until the result is clear.</p>}
-        <textarea readOnly rows={4} value={record.invalid || record.slotConflict ? record.raw || '' : JSON.stringify(record.draft, null, 2)}
+        <Textarea readOnly rows={4} value={record.invalid || record.slotConflict ? record.raw || '' : JSON.stringify(record.draft, null, 2)}
           aria-label="Saved Preview feedback data" className="mt-2 w-full rounded border p-2 font-mono text-ui-2xs" />
         {record.invalid && <p className="mt-1">The record format is invalid. Copy it before you remove or change browser data.</p>}
         {record.rejected && <p className="mt-1" role="status">This request was rejected. Its exact request remains saved. Use the matching feedback control to reapply it.</p>}
         {(notices as any)[key] && <p role="status" className="mt-1">{(notices as any)[key]}</p>}
         <div className="mt-2 flex justify-end gap-2">
-          {canRetry && <button type="button" disabled={Boolean(busyKey)} onClick={() => void retry(record)} className="rounded border px-2 py-1">{busyKey === key ? 'Checking…' : `Take over and retry exact ${record.kind === 'reply' ? 'reply' : 'request'}`}</button>}
-          {canDiscard && <button type="button" disabled={Boolean(busyKey)} onClick={() => void discard(record)} className="rounded border px-2 py-1">Discard saved draft</button>}
+          {canRetry && <Button type="button" variant="secondary" size="small" disabled={Boolean(busyKey)} onClick={() => void retry(record)}>{busyKey === key ? 'Checking…' : `Take over and retry exact ${record.kind === 'reply' ? 'reply' : 'request'}`}</Button>}
+          {canDiscard && <Button type="button" variant="secondary" size="small" disabled={Boolean(busyKey)} onClick={() => void discard(record)}>Discard saved draft</Button>}
         </div>
       </details>;
     })}

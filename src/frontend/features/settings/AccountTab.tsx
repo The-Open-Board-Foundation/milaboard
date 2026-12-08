@@ -1,5 +1,6 @@
 import { uiPx } from '../../lib/uiScale';
 import { AccountProviderLink, EmailFlowInput, accentLink } from './SettingsPanelParts';
+import { Button, Input, PasswordInput, Banner, Divider } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFlowError, handlePasswordKeyDown, emailFlowError, verifyPasswordForEmail, isVerifyingPassword, cancelEmailFlow, emailDraft, setEmailDraft, handleEmailKeyDown, saveEmail, passwordResetDraft, setPasswordResetDraft, setPasswordResetError, resetPassword, cancelPasswordReset, passwordResetError, isResettingPassword, passwordResetSuccess, isEditingName, nameDraft, setNameDraft, handleNameKeyDown, saveName, displayName, updateName, displayEmail, updateEmail, openPasswordReset, googleConfigured, googleLinked, googleAccountLoaded, showGoogleLink, googleLinkPassword, googleLinkError, googleLinkStatus, isLinkingGoogle, setShowGoogleLink, setGoogleLinkError, setGoogleLinkPassword, startGoogleLink, appleConfigured, appleLinked, appleAccountLoaded, showAppleLink, appleLinkPassword, appleLinkError, appleLinkStatus, isLinkingApple, setShowAppleLink, setAppleLinkError, setAppleLinkPassword, startAppleLink, onChangeActiveTab, emailFlowStep }: any) {
     const renderEmailPasswordScreen = () => (
@@ -21,21 +22,23 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
         />
         {emailFlowError && <div className="mt-2.5 text-ui-md text-danger">{emailFlowError}</div>}
         <div className="mt-8 flex items-center gap-6">
-          <button
+          <Button
+            variant="primary"
+            size="default"
             type="button"
             className="h-9.25 w-30 rounded-ui-md bg-accent text-ui-lg font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-70"
             onClick={verifyPasswordForEmail}
             disabled={isVerifyingPassword}
           >
             {isVerifyingPassword ? 'Checking...' : 'Continue'}
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost" size="default"
             type="button"
             className="text-ui-lg font-bold text-label hover:text-heading"
             onClick={cancelEmailFlow}
           >
             Cancel
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -59,20 +62,20 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
         />
         {emailFlowError && <div className="mt-2.5 text-ui-md text-danger">{emailFlowError}</div>}
         <div className="mt-10.5 flex items-center gap-6">
-          <button
+          <Button variant="primary" size="default"
             type="button"
             className="h-9.25 w-30 rounded-ui-md bg-accent text-ui-lg font-bold text-white hover:bg-accent-hover"
             onClick={saveEmail}
           >
             Save
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost" size="default"
             type="button"
             className={accentLink}
             onClick={cancelEmailFlow}
           >
             Cancel
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -88,8 +91,7 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
           ].map((field) => (
             <label key={field.key} className="block text-ui-lg font-bold text-label">
               {field.label}
-              <input
-                type="password"
+              <PasswordInput
                 autoComplete={field.autoComplete}
                 minLength={field.key === 'next' ? 12 : undefined}
                 maxLength={128}
@@ -111,15 +113,15 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
         <div className="mt-2.25 text-ui-sm text-body">Use 12 to 128 characters.</div>
         {passwordResetError && <div role="alert" className="mt-2.5 text-ui-md text-danger">{passwordResetError}</div>}
         <div className="mt-7.5 flex items-center gap-6">
-          <button
+          <Button variant="primary" size="default"
             type="button"
             onClick={resetPassword}
             disabled={isResettingPassword}
             className="h-9.5 rounded-ui-md bg-accent px-5 text-ui-lg font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isResettingPassword ? 'Changing...' : 'Change password'}
-          </button>
-          <button type="button" className="text-ui-lg font-bold text-label hover:text-heading" onClick={cancelPasswordReset} disabled={isResettingPassword}>Cancel</button>
+          </Button>
+          <Button type="button" variant="ghost" size="default" className="text-ui-lg font-bold text-label hover:text-heading" onClick={cancelPasswordReset} disabled={isResettingPassword}>Cancel</Button>
         </div>
       </div>
     );
@@ -131,9 +133,9 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
         </h2>
 
         {passwordResetSuccess && (
-          <div role="status" className="mb-5.5 rounded-ui-md bg-success/15 px-4 py-3 text-ui-md font-bold text-success">
+          <Banner role="status" variant="ok" className="mb-5.5 text-ui-md font-bold">
             {passwordResetSuccess}
-          </div>
+          </Banner>
         )}
 
         <div className="text-ui-lg" style={{ display: 'grid', gap: 18 }}>
@@ -142,7 +144,7 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
             {isEditingName ? (
               <>
                 <div className="flex min-w-0 gap-2.5">
-                  <input
+                  <Input
                     className="h-8.75 min-w-0 flex-1 rounded-ui-sm border border-edge bg-input px-2.5 text-ui-lg text-heading outline-none focus:border-edge-focus"
                     value={nameDraft.firstName}
                     onChange={(event) => setNameDraft({ ...nameDraft, firstName: event.target.value })}
@@ -150,7 +152,7 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
                     autoFocus
                     aria-label="First name"
                   />
-                  <input
+                  <Input
                     className="h-8.75 min-w-0 flex-1 rounded-ui-sm border border-edge bg-input px-2.5 text-ui-lg text-heading outline-none focus:border-edge-focus"
                     value={nameDraft.lastName}
                     onChange={(event) => setNameDraft({ ...nameDraft, lastName: event.target.value })}
@@ -158,24 +160,24 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
                     aria-label="Last name"
                   />
                 </div>
-                <button type="button" className={accentLink} onClick={saveName}>Done</button>
+                <Button type="button" variant="link" size="small" className={accentLink} onClick={saveName}>Done</Button>
               </>
             ) : (
               <>
                 <div className="truncate text-heading">{displayName}</div>
-                <button type="button" className={accentLink} onClick={updateName}>Change</button>
+                <Button type="button" variant="link" size="small" className={accentLink} onClick={updateName}>Change</Button>
               </>
             )}
           </div>
           <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(54)} minmax(0, 1fr) ${uiPx(58)}` }}>
             <div className="font-bold text-label">Email:</div>
             <div className="truncate text-heading">{displayEmail}</div>
-            <button type="button" className={accentLink} onClick={updateEmail}>Change</button>
+            <Button type="button" variant="link" size="small" className={accentLink} onClick={updateEmail}>Change</Button>
           </div>
           <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(82)} minmax(0, 1fr) ${uiPx(58)}` }}>
             <div className="font-bold text-label">Password:</div>
             <div className="tracking-[3px] text-heading">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
-            <button type="button" className={accentLink} onClick={openPasswordReset}>Reset</button>
+            <Button type="button" variant="link" size="small" className={accentLink} onClick={openPasswordReset}>Reset</Button>
           </div>
           <AccountProviderLink
             provider="Google"
@@ -207,15 +209,15 @@ export default function AccountTab({ passwordDraft, setPasswordDraft, setEmailFl
           />
         </div>
 
-        <div className="h-px bg-divider" style={{ margin: `${uiPx(42)} 0` }} />
+        <Divider style={{ margin: `${uiPx(42)} 0` }} />
 
         <div className="text-ui-lg font-bold text-label">Danger zone!</div>
-        <button
+        <Button type="button" variant="link" size="default"
           className="mt-6 text-ui-lg font-bold text-accent hover:text-accent-hover"
           onClick={() => onChangeActiveTab?.('delete')}
         >
           Delete your account
-        </button>
+        </Button>
       </div>
     );
 

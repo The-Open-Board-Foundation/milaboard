@@ -1,4 +1,6 @@
 @import "tailwindcss" source(none);
+@import "@the-open-board-foundation/milaboard-design/tokens.css" layer(base);
+@import "@the-open-board-foundation/milaboard-design/primitives.css" layer(components);
 @config "../../tailwind.config.ts";
 @source "../../index.html";
 @source "../../src/**/*.{js,jsx,ts,tsx}";

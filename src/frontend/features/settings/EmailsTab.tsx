@@ -1,5 +1,6 @@
 import { uiPx } from '../../lib/uiScale';
 import { NotificationRow } from './SettingsPanelParts';
+import { Divider } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function EmailsTab({ notifications, updateNotification, updateMentionDesktop, updateReminderDesktop, desktopMentionStatus, desktopReminderStatus, desktopReminderPermission }: any) { return (
       <div style={{ maxWidth: uiPx(532) }}>
@@ -20,7 +21,7 @@ export default function EmailsTab({ notifications, updateNotification, updateMen
           <NotificationRow label="Adds a comment to a board you share" desktopKey="commentDesktop" emailKey="commentEmail" notifications={notifications} onChangeNotification={updateNotification} />
         </div>
 
-        <div className="h-px bg-divider" style={{ margin: `${uiPx(38)} 0 ${uiPx(31)}` }} />
+        <Divider style={{ margin: `${uiPx(38)} 0 ${uiPx(31)}` }} />
 
         <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', marginBottom: uiPx(14) }}>
           <div className="text-ui-lg font-bold text-label">We'll send you...</div>

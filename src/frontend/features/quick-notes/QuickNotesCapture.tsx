@@ -5,6 +5,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { NoteEditingProvider } from '../notes/NoteEditingContext';
 import { useQuickNotes } from './useQuickNotes';
 import { ICON_SIZE } from '../../lib/uiScale';
+import { Button } from '@the-open-board-foundation/milaboard-design/react';
 
 const NoteRichEditor = lazy(() => import('../notes/NoteRichEditor'));
 const encode = (content: any) => JSON.stringify(content);
@@ -183,43 +184,43 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
     <main className="mx-auto flex min-h-[100dvh] w-full max-w-5xl flex-col gap-4 p-4 sm:p-6" style={{ color: 'var(--mila-text-primary)' }}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <button type="button" onClick={goBack} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded border px-3 text-sm hover:bg-black/5 dark:hover:bg-white/10" style={{ borderColor: 'var(--mila-edge)' }}>
+          <Button type="button" onClick={goBack} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded border px-3 text-sm hover:bg-black/5 dark:hover:bg-white/10" style={{ borderColor: 'var(--mila-edge)' }}>
             <ArrowLeft size={ICON_SIZE.md} aria-hidden="true" /> Boards
-          </button>
+          </Button>
           <div className="min-w-0">
             <h1 className="truncate text-xl font-semibold">Quick Notes</h1>
             <p className="text-xs opacity-70">Private to your account</p>
           </div>
         </div>
-          <button type="button" onClick={startNew} disabled={saving || deleting} className="inline-flex min-h-10 items-center gap-2 rounded px-3 text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: 'var(--mila-accent)' }}>
+          <Button type="button" onClick={startNew} disabled={saving || deleting} className="inline-flex min-h-10 items-center gap-2 rounded px-3 text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: 'var(--mila-accent)' }}>
           <FilePlus2 size={ICON_SIZE.md} aria-hidden="true" /> New note
-        </button>
+        </Button>
       </header>
 
       {collection.error && <div role="alert" className="rounded border p-3 text-sm" style={{ borderColor: 'var(--mila-edge)' }}>
-        <p>{collection.error}</p><button type="button" onClick={collection.refresh} className="mt-2 underline">Retry list</button>
+        <p>{collection.error}</p><Button type="button" onClick={collection.refresh} className="mt-2 underline">Retry list</Button>
       </div>}
 
       <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-[minmax(180px,240px)_minmax(0,1fr)]">
         <section aria-label="Quick Notes list" className="min-w-0 rounded border p-3" style={{ borderColor: 'var(--mila-edge)', backgroundColor: 'var(--mila-surface)' }}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Your notes <span className="font-normal opacity-60">({collection.totalCount})</span></h2>
-            <button type="button" onClick={collection.refresh} disabled={saving || deleting || collection.loading} aria-label="Refresh Quick Notes" title="Refresh" className="rounded p-2 hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"><RefreshCw size={ICON_SIZE.md} /></button>
+            <Button type="button" onClick={collection.refresh} disabled={saving || deleting || collection.loading} aria-label="Refresh Quick Notes" title="Refresh" className="rounded p-2 hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"><RefreshCw size={ICON_SIZE.md} /></Button>
           </div>
           {collection.loading && collection.items.length === 0 ? <p className="p-2 text-sm opacity-70">Loading…</p>
             : collection.items.length === 0 ? <p className="p-2 text-sm opacity-70">No saved notes yet.</p>
               : <ul className="flex max-h-[35dvh] flex-col gap-1 overflow-y-auto md:max-h-[calc(100dvh-190px)]">
                 {collection.items.map((item: any) => <li key={item.id}>
-                  <button type="button" onClick={() => openItem(item)} disabled={saving || deleting} aria-current={draft?.id === item.id ? 'page' : undefined}
+                  <Button type="button" onClick={() => openItem(item)} disabled={saving || deleting} aria-current={draft?.id === item.id ? 'page' : undefined}
                     className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-black/5 aria-[current=page]:bg-black/10 dark:hover:bg-white/10 dark:aria-[current=page]:bg-white/10">
                     <span className="block truncate font-medium">{getNoteText({ content: item.content }) || 'Empty note'}</span>
                     <span className="mt-1 block text-xs opacity-60">{new Date(item.updatedAt).toLocaleDateString()}</span>
-                  </button>
+                  </Button>
                 </li>)}
               </ul>}
-          {collection.nextCursor && <button type="button" onClick={collection.loadMore} disabled={collection.loadingMore || saving || deleting} className="mt-2 w-full rounded border px-3 py-2 text-xs disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}>
+          {collection.nextCursor && <Button type="button" onClick={collection.loadMore} disabled={collection.loadingMore || saving || deleting} className="mt-2 w-full rounded border px-3 py-2 text-xs disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}>
             {collection.loadingMore ? 'Loading…' : 'Load more'}
-          </button>}
+          </Button>}
         </section>
 
         <section aria-label="Quick Note editor" className="flex min-h-[45dvh] min-w-0 flex-col rounded border p-3 sm:p-5" style={{ borderColor: 'var(--mila-edge)', backgroundColor: 'var(--mila-surface)' }}>
@@ -227,13 +228,13 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs opacity-60">{updatedLabel}</p>
               <div className="flex items-center gap-2">
-                {hasUnsaved && <button type="button" onClick={discardDraft} disabled={saving || deleting} className="inline-flex min-h-9 items-center gap-2 rounded border px-3 text-sm disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}>Discard changes</button>}
-                {draft.id && <button type="button" onClick={remove} disabled={deleting || saving} className="inline-flex min-h-9 items-center gap-2 rounded border px-3 text-sm disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}>
+                {hasUnsaved && <Button type="button" onClick={discardDraft} disabled={saving || deleting} className="inline-flex min-h-9 items-center gap-2 rounded border px-3 text-sm disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}>Discard changes</Button>}
+                {draft.id && <Button type="button" onClick={remove} disabled={deleting || saving} className="inline-flex min-h-9 items-center gap-2 rounded border px-3 text-sm disabled:opacity-50" style={{ borderColor: 'var(--mila-edge)' }}>
                   <Trash2 size={ICON_SIZE.md} /> Delete
-                </button>}
-                <button type="button" onClick={save} disabled={!hasUnsaved || saving || deleting} className="inline-flex min-h-9 items-center gap-2 rounded px-3 text-sm font-medium text-white disabled:opacity-45" style={{ backgroundColor: 'var(--mila-accent)' }}>
+                </Button>}
+                <Button type="button" onClick={save} disabled={!hasUnsaved || saving || deleting} className="inline-flex min-h-9 items-center gap-2 rounded px-3 text-sm font-medium text-white disabled:opacity-45" style={{ backgroundColor: 'var(--mila-accent)' }}>
                   <Save size={ICON_SIZE.md} /> {saving ? 'Saving…' : 'Save'}
-                </button>
+                </Button>
               </div>
             </div>
             <div className="min-h-0 flex-1" onPointerDown={event => event.stopPropagation()}>
@@ -246,13 +247,13 @@ function QuickNotesCaptureBody({ userId, themeMode = 'system', onStateChange, on
           </> : <div className="m-auto max-w-sm text-center">
             <h2 className="text-lg font-semibold">Capture a note</h2>
             <p className="mt-2 text-sm opacity-70">Your Quick Notes are private to your account. Save one to keep it here.</p>
-              <button type="button" onClick={startNew} disabled={saving || deleting} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded px-4 text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: 'var(--mila-accent)' }}>
+              <Button type="button" onClick={startNew} disabled={saving || deleting} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded px-4 text-sm font-medium text-white disabled:opacity-50" style={{ backgroundColor: 'var(--mila-accent)' }}>
               <FilePlus2 size={ICON_SIZE.md} /> New note
-            </button>
+            </Button>
           </div>}
           {(saveError || conflictRemote) && <div role="alert" className="mt-3 rounded border p-3 text-sm" style={{ borderColor: 'var(--mila-edge)' }}>
             <p className="flex items-start gap-2"><AlertCircle size={ICON_SIZE.md} className="mt-0.5 shrink-0" />{saveError || 'A newer saved version exists. Your draft is still here.'}</p>
-            {conflictRemote && !conflictRemote.unavailable && <button type="button" onClick={loadConflictVersion} className="mt-2 underline">Load saved version and discard my draft</button>}
+            {conflictRemote && !conflictRemote.unavailable && <Button type="button" onClick={loadConflictVersion} className="mt-2 underline">Load saved version and discard my draft</Button>}
             {conflictRemote?.unavailable && <p className="mt-2 text-xs">The saved note is no longer available. Your draft remains open.</p>}
           </div>}
         </section>

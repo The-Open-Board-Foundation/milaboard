@@ -11,6 +11,7 @@ import { getBoardReferenceDropTarget } from '../features/boards/boardReferenceDr
 import { getUnsortedDropPosition } from '../features/unsorted/dropPosition';
 import { COLOR_SWATCH_DRAG_MIME } from '../../shared/domain/clipboardTypes';
 import { isBoardReferenceType } from '../tools/cardCapabilities';
+import { Button, EmptyState } from '@the-open-board-foundation/milaboard-design/react';
 
 
 function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClassName, innerStyle, children }: any) {
@@ -525,9 +526,12 @@ export default function UnsortedPanel({
 
   if (!isOpen) {
     return (
-      <button
+      <Button
+        type="button"
+        variant="ghost"
+        size="small"
         id="unsorted-dropzone"
-        className={`absolute right-5 top-5 z-bar rounded-ui-sm bg-unsorted-button pb-1.75 pl-2 pr-2.75 pt-1.25 text-ui-sm leading-[1.25] text-unsorted-button-text ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
+        className={`absolute right-5 top-5 z-bar h-auto rounded-ui-sm border-0 bg-unsorted-button pb-1.75 pl-2 pr-2.75 pt-1.25 text-ui-sm font-normal leading-[1.25] text-unsorted-button-text ${isDraggingOver ? 'scale-105 ring-2 ring-white' : ''}`}
         onClick={onOpen}
         onDragEnter={handleDragOver}
         onDragOver={handleDragOver}
@@ -535,7 +539,7 @@ export default function UnsortedPanel({
         onDrop={handleDrop}
       >
         <span className="font-bold">{count}</span>{'\u00a0'}Unsorted
-      </button>
+      </Button>
     );
   }
 
@@ -566,13 +570,16 @@ export default function UnsortedPanel({
       {/* Header */}
       <div className="relative flex shrink-0 items-center justify-center" style={{ height: uiPx(50), boxShadow: '0 1px 0 var(--mila-board-unsorted-border)' }}>
         <span className="font-semibold select-none" style={{ fontSize: uiPx(14), color: 'var(--mila-text-primary)' }}>Unsorted</span>
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="small"
           className="absolute right-3 hover:opacity-100 opacity-70"
           style={{ fontSize: uiPx(12), color: 'var(--mila-board-unsorted-text)' }}
           onClick={onClose}
         >
           Close
-        </button>
+        </Button>
       </div>
 
       {/* Item list / empty state */}
@@ -590,9 +597,7 @@ export default function UnsortedPanel({
               }}
             />
           )}
-          <p className="relative z-[1] text-center select-none" style={{ width: '18em', maxWidth: '100%', fontSize: uiPx(14), lineHeight: uiPx(19.6), marginBottom: uiPx(7), color: 'var(--mila-board-unsorted-text)' }}>
-            A place to put things while you decide where they should go
-          </p>
+          <EmptyState title="A place to put things while you decide where they should go" className="relative text-center select-none" />
         </div>
       ) : (
         <div

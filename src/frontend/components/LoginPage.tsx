@@ -1,11 +1,10 @@
-import  { useEffect, useState } from 'react';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Banner, Button, Divider, Input, PasswordInput, Spinner } from '@the-open-board-foundation/milaboard-design/react';
 import { api } from '../lib/api';
 import { hasAuthDestinationInPath } from '../lib/routes';
 import { authFromPayload } from '../lib/authPayload';
 import { getAuthReturnTo, getSafeAuthReturnTo } from '../lib/authNavigation';
 import { authAppleStartPath, authGoogleStartPath, authModePath } from '../../shared/api/routes';
-import { ICON_SIZE } from '../lib/uiScale';
 
 const modeFromPath = (pathname: any, registrationAllowed: any) =>
   registrationAllowed && (pathname === '/register' || pathname === '/register/') ? 'register' : 'login';
@@ -27,7 +26,6 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.has('googleError')) return googleCallbackErrorMessage(params.get('googleError'));
@@ -115,7 +113,7 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
 
   const isLogin = mode === 'login';
   const clearError = () => setError('');
-  const inputClass = 'w-full h-10 px-3.5 bg-white border border-auth-input-border rounded-ui-md text-ink text-sm outline-none transition focus:border-c-500 focus:ring-1 focus:ring-c-500/20';
+  const inputClass = 'h-10 px-3.5 bg-white border-auth-input-border rounded-ui-md text-ink text-sm';
   const currentDestination = hasAuthDestinationInPath() ? getAuthReturnTo() : '';
   const forgotHref = currentDestination ? `/forgotten-password?returnTo=${encodeURIComponent(currentDestination)}` : '/forgotten-password';
   const enabledProviders = [
@@ -141,11 +139,11 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
         {!isLogin && <p className="mt-1.5 text-center text-ui-md text-c-500">Free with no time limit</p>}
 
         {isLogin && enabledProviders.length > 0 && <div className="mt-6 space-y-3">
-          {enabledProviders.map(provider => <button key={provider.name} type="button" onClick={provider.onClick} disabled={provider.disabled} className="flex h-10 w-full items-center justify-center gap-2 rounded-ui-md border border-c-300 bg-white text-sm font-semibold text-ink hover:bg-n-50 disabled:cursor-not-allowed disabled:opacity-60">
-            {provider.loading && <Loader2 size={ICON_SIZE.md} className="animate-spin" />}
+          {enabledProviders.map(provider => <Button key={provider.name} variant="secondary" onClick={provider.onClick} disabled={provider.disabled} className="h-10 w-full bg-white text-ink">
+            {provider.loading && <Spinner size="sm" />}
             Log in with {provider.name}
-          </button>)}
-          <div className="mt-4 flex items-center gap-3 text-ui-xs text-c-400" aria-hidden="true"><span className="h-px flex-1 bg-n-150" />or<span className="h-px flex-1 bg-n-150" /></div>
+          </Button>)}
+          <Divider label="or" className="mt-4 text-ui-xs text-c-400" />
         </div>}
 
         <form onSubmit={handleSubmit} className={(googleLoginEnabled || appleLoginEnabled) && isLogin ? 'mt-4 space-y-5' : 'mt-6 space-y-5'}>
@@ -153,24 +151,24 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="first-name" className="mb-1.5 block text-ui-lg font-medium text-auth-label">First name</label>
-                <input id="first-name" type="text" autoComplete="given-name" autoFocus required maxLength={50} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError(); }} className={inputClass} />
+                <Input id="first-name" type="text" autoComplete="given-name" autoFocus required maxLength={50} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError(); }} className={inputClass} />
               </div>
               <div>
                 <label htmlFor="last-name" className="mb-1.5 block text-ui-lg font-medium text-auth-label">Last name</label>
-                <input id="last-name" type="text" autoComplete="family-name" maxLength={50} value={lastName} onChange={(e) => { setLastName(e.target.value); clearError(); }} className={inputClass} />
+                <Input id="last-name" type="text" autoComplete="family-name" maxLength={50} value={lastName} onChange={(e) => { setLastName(e.target.value); clearError(); }} className={inputClass} />
               </div>
             </div>
           )}
 
           <div>
             <label htmlFor="email" className="mb-1.5 block text-ui-lg font-medium text-auth-label">Email address</label>
-            <input id="email" type="email" inputMode="email" autoComplete="email" autoFocus={isLogin} required value={email} onChange={(e) => { setEmail(e.target.value); clearError(); }} className={inputClass} />
+            <Input id="email" type="email" inputMode="email" autoComplete="email" autoFocus={isLogin} required value={email} onChange={(e) => { setEmail(e.target.value); clearError(); }} className={inputClass} />
           </div>
 
           {!isLogin && registrationRequiresCode && (
             <div>
               <label htmlFor="invite-code" className="mb-1.5 block text-ui-lg font-medium text-auth-label">Registration code</label>
-              <input id="invite-code" type="text" autoComplete="off" required maxLength={64} value={inviteCode} onChange={(e) => { setInviteCode(e.target.value); clearError(); }} className={inputClass} />
+              <Input id="invite-code" type="text" autoComplete="off" required maxLength={64} value={inviteCode} onChange={(e) => { setInviteCode(e.target.value); clearError(); }} className={inputClass} />
             </div>
           )}
 
@@ -179,20 +177,15 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
               <label htmlFor="password" className="block text-ui-lg font-medium text-auth-label">{isLogin ? 'Password' : 'Choose a password'}</label>
               {isLogin && <a href={forgotHref} className="text-ui-sm font-medium text-auth-primary hover:underline">Forgot your password?</a>}
             </div>
-            <div className="relative">
-              <input id="password" type={showPassword ? 'text' : 'password'} autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={isLogin ? undefined : 12} maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); clearError(); }} className={`${inputClass} pr-10`} />
-              <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword((shown) => !shown)} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-c-500 hover:text-c-600">
-                {showPassword ? <EyeOff size={ICON_SIZE.md} /> : <Eye size={ICON_SIZE.md} />}
-              </button>
-            </div>
+            <PasswordInput id="password" autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={isLogin ? undefined : 12} maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); clearError(); }} className={inputClass} />
           </div>
 
-          {error && <div role="alert" className="rounded border border-danger/40 bg-danger/10 px-3 py-2 text-ui-md text-[var(--mila-danger-text)]">{error}</div>}
+          {error && <Banner role="alert" variant="err">{error}</Banner>}
 
-          <button id="login-submit" type="submit" disabled={loading} className="flex h-10 w-full items-center justify-center gap-2 rounded-ui-lg bg-auth-primary text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60">
-            {loading && <Loader2 size={ICON_SIZE.md} className="animate-spin" />}
+          <Button id="login-submit" type="submit" variant="primary" disabled={loading} className="h-10 w-full rounded-ui-lg bg-auth-primary text-sm font-semibold text-white hover:opacity-90">
+            {loading && <Spinner size="sm" />}
             {loading ? (isLogin ? 'Logging in…' : 'Registering…') : (isLogin ? 'Log in' : 'Register')}
-          </button>
+          </Button>
 
           {registrationAllowed && <p className="text-center text-ui-md text-c-600">
             {isLogin ? "Don't have an account? " : 'Already have an account? '}

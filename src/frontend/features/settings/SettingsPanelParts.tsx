@@ -1,9 +1,17 @@
 import { Check } from 'lucide-react';
+import {
+  Banner,
+  Button,
+  Divider,
+  Input,
+  PasswordInput,
+  SettingRow,
+  ShortcutHint as DesignShortcutHint
+} from '@the-open-board-foundation/milaboard-design/react';
 import ToggleIndicator from '../../components/ToggleIndicator';
 import { uiPx, ICON_SIZE } from '../../lib/uiScale';
 
 const accentLink = 'text-ui-md font-bold text-accent hover:text-accent-hover';
-const rowStyle = { display: 'grid', gridTemplateColumns: `${uiPx(156)} 1fr`, alignItems: 'center', gap: uiPx(14) };
 const sectionStyle = { display: 'grid', gap: uiPx(18) };
 const Toggle = ({ checked, onChange, variant = 'orange', disabled = false, ariaLabel = undefined }: any) => (
   <button
@@ -19,22 +27,7 @@ const Toggle = ({ checked, onChange, variant = 'orange', disabled = false, ariaL
   </button>
 );
 
-const ShortcutHint = ({ keys }: any) => (
-  <div className="flex items-center gap-1" aria-hidden="true">
-    {keys.map((key: any, index: any) => (
-      key === 'or'
-        ? <span key={`${key}-${index}`} className="px-0.25 text-ui-xs text-muted">or</span>
-        : (
-          <span
-            key={`${key}-${index}`}
-            className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-ui-xs border border-edge bg-kbd px-1.5 text-ui-xs leading-none text-muted"
-          >
-            {key}
-          </span>
-        )
-    ))}
-  </div>
-);
+const ShortcutHint = ({ keys }: any) => <DesignShortcutHint keys={keys} />;
 
 const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeNotification, desktopAvailable = false, onDesktopChange = undefined }: any) => (
   <div style={{ display: 'grid', gridTemplateColumns: `1fr ${uiPx(90)} ${uiPx(74)}`, alignItems: 'center', minHeight: uiPx(30) }}>
@@ -59,17 +52,16 @@ const NotificationRow = ({ label, desktopKey, emailKey, notifications, onChangeN
 );
 
 const SettingsRow = ({ label, children }: any) => (
-  <div className="mila-settings-row text-ui-lg" style={rowStyle}>
-    <div className="font-bold text-label">{label}</div>
-    <div>{children}</div>
-  </div>
+  <SettingRow label={label} className="mila-settings-row text-ui-lg">
+    {children}
+  </SettingRow>
 );
 
 const AccountProviderLink = ({ provider, configured, linked, loaded, showForm, password, error, status, pending, onToggle, onPasswordChange, onSubmit }: any) => {
   if (!configured) return null;
   const passwordInputId = `account-link-${provider.toLowerCase()}-password`;
   return <>
-    {status && <div role="status" className="mb-5.5 rounded-ui-md bg-success/15 px-4 py-3 text-ui-md font-bold text-success">{status}</div>}
+    {status && <Banner role="status" variant="ok" className="mb-5.5 font-bold">{status}</Banner>}
     <div className="mila-settings-account-row items-center" style={{ display: 'grid', gridTemplateColumns: `${uiPx(82)} minmax(0, 1fr) ${uiPx(58)}` }}>
       <div className="font-bold text-label">{provider}:</div>
       <div className="text-heading">{!loaded ? 'Loading…' : linked ? 'Connected' : 'Not connected'}</div>
@@ -77,20 +69,20 @@ const AccountProviderLink = ({ provider, configured, linked, loaded, showForm, p
     </div>
     {showForm && !linked && <form onSubmit={onSubmit} className="mt-3 max-w-90">
       <label htmlFor={passwordInputId} className="mb-1.5 block text-ui-md text-label">Enter your current password to link {provider}.</label>
-      <input id={passwordInputId} type="password" autoComplete="current-password" value={password} onChange={event => onPasswordChange(event.target.value)} disabled={pending} className="h-8.75 w-full rounded-ui-sm border border-edge bg-input px-2.5 text-ui-lg text-heading outline-none focus:border-edge-focus" />
+      <PasswordInput id={passwordInputId} autoComplete="current-password" value={password} onChange={event => onPasswordChange(event.target.value)} disabled={pending} className="h-8.75" />
       {error && <div role="alert" className="mt-2 text-ui-md text-danger">{error}</div>}
-      <button type="submit" disabled={pending} className="mt-3 h-8.75 rounded-ui-md bg-accent px-4 text-ui-md font-bold text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60">{pending ? 'Connecting…' : `Continue with ${provider}`}</button>
+      <Button type="submit" variant="primary" disabled={pending} className="mt-3 h-8.75 px-4 text-ui-md font-bold">{pending ? 'Connecting…' : `Continue with ${provider}`}</Button>
     </form>}
     {error && !showForm && <div role="alert" className="mt-3 text-ui-md text-danger">{error}</div>}
   </>;
 };
 
-const SectionDivider = () => <div className="h-px bg-divider" style={{ margin: `${uiPx(34)} 0 ${uiPx(28)}` }} />;
+const SectionDivider = () => <Divider style={{ margin: `${uiPx(34)} 0 ${uiPx(28)}` }} />;
 
 const EmailFlowInput = (props: any) => (
-  <input
+  <Input
     {...props}
-    className="h-9.75 w-full rounded-ui-xs border border-edge bg-input px-3.75 text-ui-lg text-heading outline-none placeholder:text-muted focus:border-edge-focus"
+    className="h-9.75 w-full rounded-ui-xs px-3.75 text-ui-lg"
   />
 );
 

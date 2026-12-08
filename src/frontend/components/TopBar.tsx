@@ -6,6 +6,7 @@ import { DEFAULT_BOARD_COLOR } from '../../shared/domain/containerContent';
 import { getBoardIcon } from '../lib/boardOptions';
 import { useNoteEditing, useEditorRevision } from '../features/notes/useNoteEditing';
 import { ICON_SIZE } from '../lib/uiScale';
+import { Badge, Button, TopBarButton } from '@the-open-board-foundation/milaboard-design/react';
 
 export default function TopBar({
   breadcrumbs,
@@ -90,7 +91,8 @@ export default function TopBar({
           return (
             <React.Fragment key={crumb.id}>
               {index > 0 && <span className="text-sm shrink-0" style={{ opacity: 0.25, color: 'var(--mila-topbar-crumb)' }}>/</span>}
-              <button
+              <TopBarButton
+                type="button"
                 className="mx-[4px] flex h-[28px] shrink-0 items-center gap-2 rounded px-[6px] py-[5px] text-ui-sm font-semibold hover:opacity-80"
                 style={{ color: 'var(--mila-topbar-crumb)' }}
                 onClick={() => onOpenBoard(isHomeCrumb ? 'home' : crumb.id)}
@@ -102,14 +104,14 @@ export default function TopBar({
                   <Icon size={ICON_SIZE.sm} fill="currentColor" />
                 </span>
                 <span className="truncate max-w-[calc(11rem*var(--mila-ui-scale))]">{crumb.title}</span>
-              </button>
+              </TopBarButton>
             </React.Fragment>
           );
         })}
       </div>
 
       <div className="mila-topbar-secondary-actions ml-auto flex shrink-0 items-center gap-2" style={{ color: 'var(--mila-topbar-icon)' }}>
-        {onOpenShared && <button onClick={onOpenShared} className="shrink-0 rounded px-2 py-1 text-xs hover:bg-white/10">Shared</button>}
+        {onOpenShared && <Button variant="ghost" size="small" onClick={onOpenShared} className="shrink-0 rounded px-2 py-1 text-xs font-normal text-topbar-icon hover:bg-white/10">Shared</Button>}
         {(saveStatus === 'error' || saveStatus === 'conflict') && (
           <span
             className="shrink-0 text-ui-xs font-medium text-danger-text"
@@ -118,71 +120,71 @@ export default function TopBar({
             {saveStatus === 'conflict' ? 'Unsaved changes: conflict' : 'Save failed, retrying'}
           </span>
         )}
-        {onRefresh && <button onClick={onRefresh} disabled={refreshBusy} className="shrink-0 rounded p-0.5 enabled:hover:bg-white/10 disabled:opacity-30" aria-label="Refresh saved board"><RefreshCw size={ICON_SIZE.lg} className={refreshBusy ? 'animate-spin' : ''} /></button>}
+        {onRefresh && <TopBarButton type="button" onClick={onRefresh} disabled={refreshBusy} className="shrink-0 rounded p-0.5 text-topbar-icon enabled:hover:bg-white/10 disabled:opacity-30" aria-label="Refresh saved board"><RefreshCw size={ICON_SIZE.lg} className={refreshBusy ? 'animate-spin' : ''} /></TopBarButton>}
         {refreshMessage && <span className="shrink-0 text-ui-xs text-danger-text" role="status">{refreshMessage}</span>}
         {showUndoRedo && (
           <span data-note-toolbar className="flex h-[44px] items-center">
-            <button onPointerDown={event => { if (activeEditor) event.preventDefault(); }} onClick={handleUndo} disabled={!undoAvailable} className="flex h-[44px] w-[34px] items-center justify-center rounded enabled:hover:bg-white/10 disabled:opacity-30" aria-label="Undo">
+            <TopBarButton type="button" onPointerDown={event => { if (activeEditor) event.preventDefault(); }} onClick={handleUndo} disabled={!undoAvailable} className="flex h-[44px] w-[34px] items-center justify-center rounded text-topbar-icon enabled:hover:bg-white/10 disabled:opacity-30" aria-label="Undo">
               <RotateCcw size={ICON_SIZE.lg} />
-            </button>
-            <button onPointerDown={event => { if (activeEditor) event.preventDefault(); }} onClick={handleRedo} disabled={!redoAvailable} className="flex h-[44px] w-[34px] items-center justify-center rounded enabled:hover:bg-white/10 disabled:opacity-30" aria-label="Redo">
+            </TopBarButton>
+            <TopBarButton type="button" onPointerDown={event => { if (activeEditor) event.preventDefault(); }} onClick={handleRedo} disabled={!redoAvailable} className="flex h-[44px] w-[34px] items-center justify-center rounded text-topbar-icon enabled:hover:bg-white/10 disabled:opacity-30" aria-label="Redo">
               <RotateCw size={ICON_SIZE.lg} />
-            </button>
+            </TopBarButton>
             <span className="flex h-[44px] w-[11px] items-center justify-center" aria-hidden="true"><span className="h-5 w-px" style={{ backgroundColor: 'var(--mila-topbar-divider)' }} /></span>
           </span>
         )}
       </div>
       <div className="flex shrink-0 items-center gap-0" style={{ color: 'var(--mila-topbar-icon)' }}>
-          <button
+          <TopBarButton
             ref={quickNotesTriggerRef}
             type="button"
             onClick={onToggleQuickNotes}
-            className={`relative flex h-[44px] w-[51px] items-center justify-center rounded ${isQuickNotesOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
+            className={`relative flex h-[44px] w-[51px] items-center justify-center rounded text-topbar-icon ${isQuickNotesOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
             aria-label={`Quick Notes, ${quickNotesCount} saved`}
             aria-haspopup="dialog"
             aria-expanded={Boolean(isQuickNotesOpen)}
           >
             <Smartphone size={ICON_SIZE.xl} strokeWidth={1.8} />
             <span className="QuickNotesContentCount text-ui-sm font-medium opacity-80" aria-hidden="true">{quickNotesCount}</span>
-          </button>
-          <button
+          </TopBarButton>
+          <TopBarButton
             type="button"
             onClick={onOpenKeyboardShortcuts}
-            className="flex h-[44px] w-[40px] items-center justify-center rounded hover:bg-white/10"
+            className="flex h-[44px] w-[40px] items-center justify-center rounded text-topbar-icon hover:bg-white/10"
             aria-label="Keyboard shortcuts"
           >
             <CircleHelp size={24} strokeWidth={1.8} />
-          </button>
-          <button ref={searchTriggerRef} onClick={onOpenSearch} className="flex h-[44px] w-[40px] items-center justify-center rounded hover:bg-white/10" aria-label="Search all boards">
+          </TopBarButton>
+          <TopBarButton type="button" ref={searchTriggerRef} onClick={onOpenSearch} className="flex h-[44px] w-[40px] items-center justify-center rounded text-topbar-icon hover:bg-white/10" aria-label="Search all boards">
             <Search size={ICON_SIZE.lg} />
-          </button>
-          <button
+          </TopBarButton>
+          <TopBarButton
             ref={notificationTriggerRef}
             type="button"
             onClick={onToggleNotifications}
-            className={`relative flex h-[44px] w-[40px] items-center justify-center rounded ${isNotificationsOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
+            className={`relative flex h-[44px] w-[40px] items-center justify-center rounded text-topbar-icon ${isNotificationsOpen ? 'bg-white/10' : 'hover:bg-white/10'}`}
             aria-label={notificationUnreadCount > 0 ? `Notifications, ${notificationUnreadCount} unread` : 'Notifications'}
             aria-haspopup="dialog"
             aria-expanded={Boolean(isNotificationsOpen)}
           >
             <Bell size={24} strokeWidth={1.8} />
             {notificationUnreadCount > 0 && (
-              <span className="absolute right-0.5 top-0.5 flex min-h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-1 text-ui-2xs font-semibold leading-none text-white" aria-hidden="true">
+              <Badge className="absolute right-0.5 top-0.5 flex min-h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-1 text-ui-2xs font-semibold leading-none text-white" aria-hidden="true">
                 {notificationUnreadCount > 99 ? '99+' : notificationUnreadCount}
-              </span>
+              </Badge>
             )}
-          </button>
-          <button
+          </TopBarButton>
+          <TopBarButton
             ref={accountTriggerRef}
             type="button"
             onClick={onToggleAccountMenu}
-            className={`flex h-[44px] w-[32px] items-center justify-center rounded hover:bg-white/10 transition-all duration-normal active:scale-95 ${isAccountMenuOpen ? 'bg-white/10' : ''}`}
+            className={`flex h-[44px] w-[32px] items-center justify-center rounded text-topbar-icon hover:bg-white/10 transition-all duration-normal active:scale-95 ${isAccountMenuOpen ? 'bg-white/10' : ''}`}
             aria-label="Account menu"
             aria-haspopup="dialog"
             aria-expanded={Boolean(isAccountMenuOpen)}
           >
             <Settings size={ICON_SIZE.lg} />
-          </button>
+          </TopBarButton>
       </div>
     </div>
   );
