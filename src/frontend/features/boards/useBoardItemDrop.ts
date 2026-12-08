@@ -269,7 +269,7 @@ export function useBoardItemDrop({
     clear();
     if (!target) return null;
     const permission = getPermissionEntry(target.boardId);
-    if (!permission || permission.allowed === false) return null;
+    if (!permission || permission.allowed !== true) return null;
     return { target, boardId: target.boardId };
   }, [clear, findTarget, getPermissionEntry]);
 

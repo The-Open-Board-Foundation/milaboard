@@ -1,7 +1,7 @@
 import DrawingEraser from './DrawingEraser';
 import CanvasScrollbars from './CanvasScrollbars';
 import DrawingSelection from './DrawingSelection';
-import  { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import  { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BoardItem from './BoardItem';
 import DrawingStroke from './DrawingStroke';
@@ -280,6 +280,27 @@ export default function BoardCanvas({
     { isColumnCollapsed, hideUnmeasured: !isPreview }),
   [sourceItems, columnLineGeometry, getRenderItemDimensions, isColumnCollapsed, isPreview]);
   const dragVisualRef = useRef(null);
+  const dragPortalRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!draggedIds || !dragPortalRef.current) return;
+
+    const updateOrigin = () => {
+      const rect = boardRef?.current?.getBoundingClientRect();
+      if (!rect || !dragPortalRef.current) return;
+      dragPortalRef.current.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
+    };
+
+    updateOrigin();
+    window.addEventListener('resize', updateOrigin);
+    const observer = boardRef?.current ? new ResizeObserver(updateOrigin) : null;
+    if (observer && boardRef?.current) observer.observe(boardRef.current);
+
+    return () => {
+      window.removeEventListener('resize', updateOrigin);
+      observer?.disconnect();
+    };
+  }, [boardRef, draggedIds]);
   const draggedVisibleItems = useMemo(() => !isPreview && draggedIds
     ? renderedItems.filter((item: any) => draggedIds.has(item.id))
     : [], [draggedIds, isPreview, renderedItems]);
@@ -567,14 +588,10 @@ export default function BoardCanvas({
       {/* Transform Container - Drag Layer. Portaled to document.body at the
           canvas origin so dragged cards float cleanly above TopBar,
           BoardHeader, Sidebar, Trash, and Unsorted without clipping. */}
-      {!isPreview && draggedIds && typeof document !== 'undefined' && (() => {
-        const surfaceRect = boardRef?.current?.getBoundingClientRect();
-        const originLeft = surfaceRect?.left ?? 0;
-        const originTop = surfaceRect?.top ?? 0;
-        return createPortal(
+      {!isPreview && draggedIds && typeof document !== 'undefined' && createPortal(
           <div
-            className="pointer-events-none fixed left-0 top-0 z-[70]"
-            style={{ transform: `translate3d(${originLeft}px, ${originTop}px, 0)` }}
+            ref={dragPortalRef}
+            className="pointer-events-none fixed left-0 top-0 z-drag"
           >
             <div
               ref={dragVisualRef}
@@ -586,8 +603,7 @@ export default function BoardCanvas({
             </div>
           </div>,
           document.body
-        );
-      })()}
+        )}
 
       {!isPreview && !focusKey && documentSize && onPanBy && viewport && (renderedItems.length > 0 || Math.abs(transform.x) > 1 || Math.abs(transform.y) > 1) && (
         <CanvasScrollbars

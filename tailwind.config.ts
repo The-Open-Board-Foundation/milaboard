@@ -34,6 +34,7 @@ export default {
         'modal': 'var(--z-modal)',
         'modal-top': 'var(--z-modal-top)',
         'dialog': 'var(--z-dialog)',
+        'drag': 'var(--z-drag)',
         'toast': 'var(--z-toast)',
         'sidebar-popup': 'var(--z-sidebar-popup)',
         'sidebar-popup-top': 'var(--z-sidebar-popup-top)',

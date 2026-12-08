@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 
-import { SECTION_CANVAS, SECTION_UNSORTED } from '../../../shared/domain/itemSections';
-import { keepRenderableArrows, removeItems } from '../../../shared/domain/boardItems';
+import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../shared/domain/itemSections';
+import { keepRenderableArrows, keepSectionRenderableArrows, removeItems } from '../../../shared/domain/boardItems';
 import { canBeColumnCard } from '../../../shared/domain/itemTypes';
 import { sharedBoardPath } from '../../../shared/api/routes';
 import { api } from '../../lib/api';
@@ -101,6 +101,78 @@ function removeMovedFromSource(sourceItems: any[], liveFound: Array<{ item: any;
   return next;
 }
 
+function toColumnCard(item: any) {
+  const card = { ...item };
+  delete card.x;
+  delete card.y;
+  delete card.section;
+  return card;
+}
+
+type SameBoardDrop = {
+  section: typeof SECTION_UNSORTED | typeof SECTION_CANVAS;
+  canvasPositions?: Record<string, { x: number; y: number }>;
+  targetColumnId: string | null;
+};
+
+/** Apply a drop on the board the items already belong to. Returns the input array when nothing changes. */
+function applySameBoardDrop(previous: any[], entries: MoveItemEntry[], drop: SameBoardDrop): any[] {
+  const found: Array<{ item: any; containerId: string | null }> = [];
+  for (const entry of entries) {
+    const match = findMovable(previous, entry.itemId, entry.containerId);
+    if (match) found.push(match);
+  }
+  if (!found.length) return previous;
+
+  const targetColumn = drop.targetColumnId
+    ? previous.find(item => item?.id === drop.targetColumnId && item.type === 'column')
+    : null;
+  if (targetColumn && found.every(entry => canBeColumnCard(entry.item))) {
+    const toInsert = found.filter(entry => entry.containerId !== targetColumn.id);
+    if (!toInsert.length) return previous;
+    const cards = toInsert.map(entry => toColumnCard(structuredClone(entry.item)));
+    return removeMovedFromSource(previous, toInsert).map(item => item.id === targetColumn.id
+      ? { ...item, data: { ...item.data, cards: [...(item.data?.cards || []), ...cards] } }
+      : item);
+  }
+
+  if (drop.section === SECTION_UNSORTED) {
+    const toMove = found.filter(entry => entry.containerId || itemSection(entry.item) !== SECTION_UNSORTED);
+    if (!toMove.length) return previous;
+    const topLevelIds = new Set(toMove.filter(entry => !entry.containerId).map(entry => entry.item.id));
+    // Filter top-level items directly so arrows to them are kept when they come back.
+    let next = removeMovedFromSource(
+      previous.filter(item => !topLevelIds.has(item?.id)),
+      toMove.filter(entry => entry.containerId)
+    );
+    for (let index = toMove.length - 1; index >= 0; index -= 1) {
+      const moved = { ...structuredClone(toMove[index].item), section: SECTION_UNSORTED, x: 0, y: 0 };
+      next = prependUnsorted(next, moved);
+    }
+    return keepSectionRenderableArrows(next);
+  }
+
+  const positionFor = (id: string) => {
+    const pos = drop.canvasPositions?.[id];
+    return pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) ? pos : null;
+  };
+  const nested = found.filter(entry => entry.containerId);
+  const topLevel = found.filter(entry => !entry.containerId && positionFor(entry.item.id));
+  if (!nested.length && !topLevel.length) return previous;
+  let next = nested.length ? removeMovedFromSource(previous, nested) : previous;
+  if (topLevel.length) {
+    next = next.map(item => {
+      const pos = positionFor(item?.id);
+      return pos ? { ...item, section: SECTION_CANVAS, x: pos.x, y: pos.y } : item;
+    });
+  }
+  const placed = nested.map(({ item }) => {
+    const pos = positionFor(item.id);
+    return { ...structuredClone(item), section: SECTION_CANVAS, x: pos?.x ?? 0, y: pos?.y ?? 0 };
+  });
+  return placed.length ? [...next, ...placed] : next;
+}
+
 /**
  * Move one or more items to another board of the same owner. Supports moving
  * from the currently open board or from a previously visited source board
@@ -122,27 +194,38 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
     if (!sourceCanSave(currentView)) return fail('You cannot move items out of this board.');
 
     const sourceBoardId = request.sourceBoardId || currentView.stableBoardId;
-    const sourceBoardKey = request.sourceBoardKey || currentView.boardKey;
-    const isSourceOpen = sourceBoardId === currentView.stableBoardId
-      && sourceBoardKey.startsWith('shared:') === Boolean(currentView.boardKey?.startsWith('shared:'));
+    const shared = String(request.sourceBoardKey || currentView.boardKey || '').startsWith('shared:');
+    // Map a stable board ID to the key the coordinator and the open view use for it.
+    const resolveBoardKey = (stableId: string) => {
+      const view = stateRef.current;
+      if (view?.boardKey && view.stableBoardId === stableId
+        && String(view.boardKey).startsWith('shared:') === shared) {
+        return view.boardKey as string;
+      }
+      if (!shared) {
+        const home = operationCoordinator.getBoard('home');
+        const homeId = home?.payload?.boardId;
+        if (home?.payload?.kind === 'home' && homeId && homeId === stableId) return 'home';
+      }
+      return shared ? `shared:${stableId}` : stableId;
+    };
+    const sourceBoardKey = resolveBoardKey(sourceBoardId);
+    const isSourceOpen = currentView.boardKey === sourceBoardKey;
     const actorIdentity = currentView.actorIdentity;
     const ownerUserId = currentView.ownerUserId;
 
     if (sourceBoardId === boardId) {
-      // Allow dropping back onto the same board after dwelling back via breadcrumb.
-      if (section === SECTION_CANVAS && canvasPositions && isSourceOpen) {
-        setAllItems((previous: any[]) => previous.map(item => {
-          const pos = canvasPositions[item.id];
-          if (!pos) return item;
-          return { ...item, section: SECTION_CANVAS, x: pos.x, y: pos.y };
-        }));
-        return true;
+      if (!request.sourceBoardId) return fail('The item is already on this board.');
+      // A cross-board drag came back to its source board. Apply the drop locally when
+      // that board is open; otherwise the items are already where they belong.
+      if (!isSourceOpen || currentView.loadedBoardKey !== sourceBoardKey) return true;
+      const token = operationCoordinator.beginInteraction();
+      try {
+        setAllItems((previous: any[]) => applySameBoardDrop(previous, entries, { section, canvasPositions, targetColumnId }));
+      } finally {
+        operationCoordinator.endInteraction(token);
       }
-      if (request.sourceBoardId) {
-        // Cross-board drag dropped back onto its original source board; item is already there.
-        return true;
-      }
-      return fail('The item is already on this board.');
+      return true;
     }
 
     const resolveFound = (items: any[]) => {
@@ -155,11 +238,14 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       return resolved;
     };
 
-    const ensureFreshBoard = async (key: string, stableId: string) => {
+    const ensureFreshBoard = async (key: string, stableId: string, role: 'source' | 'target') => {
+      const accessMessage = role === 'source'
+        ? 'This board can no longer send the item.'
+        : 'This board cannot receive the item.';
       let payload = await api.get(`${sharedBoardPath(stableId)}?intent=drop`, { cache: 'no-store' });
       if (stateRef.current?.actorIdentity !== actorIdentity) return null;
       if (!canEditPayload(payload, stableId) || payload.ownerUserId !== ownerUserId) {
-        throw new Error('This board cannot receive the item.');
+        throw new Error(accessMessage);
       }
       let board = operationCoordinator.getBoard(key);
       if (!board) {
@@ -173,7 +259,7 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
           payload = await api.get(`${sharedBoardPath(stableId)}?intent=drop`, { cache: 'no-store' });
           if (stateRef.current?.actorIdentity !== actorIdentity) return null;
           if (!canEditPayload(payload, stableId) || payload.ownerUserId !== ownerUserId) {
-            throw new Error('This board cannot receive the item.');
+            throw new Error(accessMessage);
           }
         }
         await operationCoordinator.applyRemotePayload(key, payload);
@@ -193,16 +279,16 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
         throw new Error(operationCoordinator.error || 'Finish saving this board before moving an item.');
       }
 
-      const targetKey = sourceBoardKey.startsWith('shared:') ? `shared:${boardId}` : boardId;
+      const targetKey = resolveBoardKey(boardId);
       const sourceBoard = isSourceOpen
         ? operationCoordinator.getBoard(sourceBoardKey)
-        : await ensureFreshBoard(sourceBoardKey, sourceBoardId);
+        : await ensureFreshBoard(sourceBoardKey, sourceBoardId, 'source');
       if (!sourceBoard) return false;
 
-      const targetIsOpen = stateRef.current?.boardKey === targetKey && stateRef.current?.stableBoardId === boardId;
+      const targetIsOpen = stateRef.current?.boardKey === targetKey;
       const targetBoard = targetIsOpen
         ? operationCoordinator.getBoard(targetKey)
-        : await ensureFreshBoard(targetKey, boardId);
+        : await ensureFreshBoard(targetKey, boardId, 'target');
       if (!targetBoard) return false;
 
       if (stateRef.current?.actorIdentity !== actorIdentity) return false;
@@ -225,13 +311,7 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
         ? nextTargetItems.find((item: any) => item?.id === targetColumnId && item.type === 'column')
         : null;
       if (destinationColumn && movedItems.every(canBeColumnCard)) {
-        const cardsToInsert = movedItems.map(item => {
-          const card = { ...item };
-          delete card.x;
-          delete card.y;
-          delete card.section;
-          return card;
-        });
+        const cardsToInsert = movedItems.map(toColumnCard);
         nextTargetItems = nextTargetItems.map((item: any) => item.id === destinationColumn.id
           ? { ...item, data: { ...item.data, cards: [...(item.data.cards || []), ...cardsToInsert] } }
           : item);
