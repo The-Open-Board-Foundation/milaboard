@@ -2,6 +2,7 @@ import DrawingEraser from './DrawingEraser';
 import CanvasScrollbars from './CanvasScrollbars';
 import DrawingSelection from './DrawingSelection';
 import  { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import BoardItem from './BoardItem';
 import DrawingStroke from './DrawingStroke';
 import { ItemPresentationRegistryContext } from '../features/items/ItemPresentationActionsContext';
@@ -58,6 +59,7 @@ export default function BoardCanvas({
   editingItemId,
   dropTargetColumnId,
   dropTargetBoardItemId = null,
+  isOverBoardDropTarget = false,
   draggedIds,
   dragPointerType = null,
   dragMovementX = 0,
@@ -360,7 +362,8 @@ export default function BoardCanvas({
       isDropTarget={!isPreview && !focusOptions.isPresentationFocus && (dropTargetColumnId === item.id || dropTargetBoardItemId === item.id)}
       dropTargetBoardItemId={!isPreview && !focusOptions.isPresentationFocus ? dropTargetBoardItemId : null}
       isBeingDragged={!isPreview && !focusOptions.isPresentationFocus && draggedIds ? draggedIds.has(item.id) : false}
-      isOverValidDropTarget={!isPreview && !focusOptions.isPresentationFocus && Boolean(dropTargetColumnId)}
+      isOverValidDropTarget={!isPreview && !focusOptions.isPresentationFocus && Boolean(dropTargetColumnId || isOverBoardDropTarget)}
+      isOverBoardDropTarget={!isPreview && !focusOptions.isPresentationFocus && Boolean(isOverBoardDropTarget)}
       isDrawingActive={!isPreview && !focusOptions.isPresentationFocus && Boolean(drawingMode)}
       drawingItemId={!isPreview && !focusOptions.isPresentationFocus ? drawingMode?.itemId ?? null : null}
       drawingMode={isPreview || focusOptions.isPresentationFocus ? null : drawingMode}
@@ -561,20 +564,30 @@ export default function BoardCanvas({
         ))}
       </div>}
 
-      {/* Transform Container - Drag Layer. Dragged items float above the
-          overlays that sit on top of the canvas (unsorted panel at z-bar) so
-          they visibly hover over their drop target; the transform container
-          is a stacking context, so items can't escape it from within. */}
-      {!isPreview && draggedIds && (
-        <div
-          ref={dragVisualRef}
-          className="mila-world-content absolute top-0 left-0 transform-origin-top-left z-panel"
-          inert={focusKey ? true : undefined}
-          style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
-        >
-          {renderedItems.filter((item: any) => draggedIds.has(item.id)).map(renderItem)}
-        </div>
-      )}
+      {/* Transform Container - Drag Layer. Portaled to document.body at the
+          canvas origin so dragged cards float cleanly above TopBar,
+          BoardHeader, Sidebar, Trash, and Unsorted without clipping. */}
+      {!isPreview && draggedIds && typeof document !== 'undefined' && (() => {
+        const surfaceRect = boardRef?.current?.getBoundingClientRect();
+        const originLeft = surfaceRect?.left ?? 0;
+        const originTop = surfaceRect?.top ?? 0;
+        return createPortal(
+          <div
+            className="pointer-events-none fixed left-0 top-0 z-[70]"
+            style={{ transform: `translate3d(${originLeft}px, ${originTop}px, 0)` }}
+          >
+            <div
+              ref={dragVisualRef}
+              className="mila-world-content absolute top-0 left-0 transform-origin-top-left"
+              inert={focusKey ? true : undefined}
+              style={{ transform: `translate(${activeTransform.x}px, ${activeTransform.y}px) scale(${activeTransform.scale})` }}
+            >
+              {renderedItems.filter((item: any) => draggedIds.has(item.id)).map(renderItem)}
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
 
       {!isPreview && !focusKey && documentSize && onPanBy && viewport && (renderedItems.length > 0 || Math.abs(transform.x) > 1 || Math.abs(transform.y) > 1) && (
         <CanvasScrollbars

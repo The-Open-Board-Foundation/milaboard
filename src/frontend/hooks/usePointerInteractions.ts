@@ -153,6 +153,7 @@ export function usePointerInteractions({
   cloneForDrag,
   commentActions,
   imageReplacementDrop,
+  boardItemDrop,
   onDrawingPathStart,
   onDrawingPathUpdate,
   onDrawingPathEnd,
@@ -232,10 +233,10 @@ export function usePointerInteractions({
       moveItemsToUnsorted,
       deleteItems,
       cloneForDrag,
-      commentActions, imageReplacementDrop,
+      commentActions, imageReplacementDrop, boardItemDrop,
       onDrawingPathStart, onDrawingPathUpdate, onDrawingPathEnd, onDrawingPathCancel
     };
-  }, [items, allItems, boardIdentity, stateRef, restoreInteractionItems, extendInteractionRollbackItems, boardKey, actorKey, canInteract, canSelectItems, canNavigate, getItemDimensions, columnLineCache, selectedItemIds, nestedSelection, transform, drawingMode, captureDrawingHistory, restoreDrawingHistory, brushSettings, inkEffect, adaptStrokeColor, contextMenu.visible, gridSize, interfaceScale, snapToGrid, isDraggingOverTrash, isDraggingOverUnsorted, moveItemsToUnsorted, deleteItems, cloneForDrag, commentActions, imageReplacementDrop, onDrawingPathStart, onDrawingPathUpdate, onDrawingPathEnd, onDrawingPathCancel]);
+  }, [items, allItems, boardIdentity, stateRef, restoreInteractionItems, extendInteractionRollbackItems, boardKey, actorKey, canInteract, canSelectItems, canNavigate, getItemDimensions, columnLineCache, selectedItemIds, nestedSelection, transform, drawingMode, captureDrawingHistory, restoreDrawingHistory, brushSettings, inkEffect, adaptStrokeColor, contextMenu.visible, gridSize, interfaceScale, snapToGrid, isDraggingOverTrash, isDraggingOverUnsorted, moveItemsToUnsorted, deleteItems, cloneForDrag, commentActions, imageReplacementDrop, boardItemDrop, onDrawingPathStart, onDrawingPathUpdate, onDrawingPathEnd, onDrawingPathCancel]);
 
   const clearLiveDrawingStroke = useCallback(() => {
     if (drawingToolbarHiddenRef.current) {
@@ -1256,11 +1257,24 @@ export function usePointerInteractions({
       const commentTargetReady = completeDraggedGroup && draggedTopItems.length === 1 && draggedTopItems[0].type === 'comment'
         ? latest.current.commentActions?.hoverStandaloneComment?.(activeDrag, draggedTopItems[0], move.clientX, move.clientY)
         : (latest.current.commentActions?.clearStandaloneCommentHover?.(), false);
-      const hoverColumn = completeDraggedGroup && draggedTopItems.every(canBeColumnCard)
+      const boardTargetReady = !activeDrag.lastOverTrash && !imageTargetReady && !commentTargetReady && completeDraggedGroup
+        ? Boolean(latest.current.boardItemDrop?.hover?.(activeDrag, draggedTopItems, move.clientX, move.clientY))
+        : (latest.current.boardItemDrop?.clear?.(), false);
+      if (boardTargetReady) {
+        if (activeDrag.lastOverUnsorted) {
+          activeDrag.lastOverUnsorted = false;
+          setIsDraggingOverUnsorted(false);
+        }
+        if (activeDrag.hadUnsortedPreview) {
+          activeDrag.hadUnsortedPreview = false;
+          setUnsortedItemDropPreview?.(null);
+        }
+      }
+      const hoverColumn = !boardTargetReady && completeDraggedGroup && draggedTopItems.every(canBeColumnCard)
         && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !draggedIds.has(i.id));
       const isDraggingTodo = completeDraggedGroup && draggedTopItems.every((i: any) => i.type === 'todo');
-      const hoverTodo = !hoverColumn && isDraggingTodo && findItemAt(worldX, worldY, (i: any) => i.type === 'todo' && !draggedIds.has(i.id));
-      const nextDropTargetId = commentTargetReady || imageTargetReady ? null : hoverColumn?.id || hoverTodo?.id || null;
+      const hoverTodo = !boardTargetReady && !hoverColumn && isDraggingTodo && findItemAt(worldX, worldY, (i: any) => i.type === 'todo' && !draggedIds.has(i.id));
+      const nextDropTargetId = commentTargetReady || imageTargetReady || boardTargetReady ? null : hoverColumn?.id || hoverTodo?.id || null;
       if (nextDropTargetId !== activeDrag.lastDropTargetColumnId) {
         activeDrag.lastDropTargetColumnId = nextDropTargetId;
         setDropTargetColumnId(nextDropTargetId);
@@ -1850,6 +1864,7 @@ export function usePointerInteractions({
     const droppedOnUnsorted = activeDrag?.type === 'drag' && isPointerOverElement('unsorted-dropzone', e);
 
     if (droppedOnTrash) {
+      latest.current.boardItemDrop?.clear?.();
       clearTodoDropIndicator();
       deleteItems(activeDrag.items.map((item: any) => item.id));
       setIsDraggingOverTrash(false);
@@ -1865,6 +1880,7 @@ export function usePointerInteractions({
     }
 
     if (activeDrag?.type === 'drag' && latest.current.commentActions?.dropStandaloneComment?.(activeDrag, e.clientX, e.clientY)) {
+      latest.current.boardItemDrop?.clear?.();
       clearTodoDropIndicator();
       dragStateRef.current = null;
       setSelectedItemIds([]);
@@ -1881,6 +1897,7 @@ export function usePointerInteractions({
     }
 
     if (activeDrag?.type === 'drag' && latest.current.imageReplacementDrop?.drop(activeDrag, e.clientX, e.clientY)) {
+      latest.current.boardItemDrop?.clear?.();
       clearTodoDropIndicator();
       dragStateRef.current = null;
       finishInteraction(activeDrag);
@@ -1891,6 +1908,42 @@ export function usePointerInteractions({
       setDropTargetColumnId(null);
       setSelectionBox(null);
       setCursorMode('auto');
+      return;
+    }
+
+    // Dropping onto a board card, shortcut, or breadcrumb moves the dragged items into that board's Unsorted section.
+    const boardDrop = activeDrag?.type === 'drag'
+      ? latest.current.boardItemDrop?.drop?.(activeDrag, resolveDraggedItems(latest.current.allItems, activeDrag), e.clientX, e.clientY)
+      : null;
+    if (boardDrop) {
+      clearPendingDirectDragMotion();
+      clearTodoDropIndicator();
+      const isExtractedTodoTask = activeDrag.containerType === 'todo' || Boolean(activeDrag.sourceCardId);
+      const isCreatedDuringDrag = Boolean(activeDrag.hasDuplicated || isExtractedTodoTask);
+      let moveRequests: Array<{ itemId: string; containerId: string | null }>;
+      if (!isCreatedDuringDrag) {
+        setAllItems((previous: any) => restoreCancelledInteraction(previous, {
+          ...activeDrag,
+          itemsBefore: activeDrag.allItemsBefore ?? activeDrag.itemsBefore
+        }));
+        moveRequests = activeDrag.containerType === 'column' && !activeDrag.sourceCardId && activeDrag.card?.id
+          ? [{ itemId: activeDrag.card.id, containerId: activeDrag.containerId }]
+          : activeDrag.items.map((item: any) => ({ itemId: item.id, containerId: null }));
+      } else {
+        moveRequests = activeDrag.items.map((item: any) => ({ itemId: item.id, containerId: null }));
+      }
+      dragStateRef.current = null;
+      setSelectedItemIds([]);
+      setNestedSelection?.(null);
+      finishInteraction(activeDrag);
+      onDragEnd?.();
+      setIsDraggingOverTrash(false);
+      setIsDraggingOverUnsorted(false);
+      setUnsortedItemDropPreview?.(null);
+      setDropTargetColumnId(null);
+      setSelectionBox(null);
+      setCursorMode('auto');
+      void latest.current.boardItemDrop?.move?.({ items: moveRequests, boardId: boardDrop.boardId });
       return;
     }
 
@@ -2248,6 +2301,7 @@ export function usePointerInteractions({
       clearLiveDrawingStroke();
     }
 
+    latest.current.boardItemDrop?.clear?.();
     dragStateRef.current = null;
     finishInteraction(activeDrag);
     onDragEnd?.();
@@ -2319,6 +2373,7 @@ export function usePointerInteractions({
     if (activeDrag.type === 'drawing') cancelLiveDrawingStroke();
     else clearLiveDrawingStroke();
     if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', '');
+    latest.current.boardItemDrop?.clear?.();
     dragStateRef.current = null;
     finishInteraction(activeDrag);
     onDragEnd?.();
@@ -2443,6 +2498,76 @@ export function usePointerInteractions({
     dragStateRef.current = null;
   }, [dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke]);
 
+  const finishDragForBoardTransfer = useCallback((clientX: number, clientY: number) => {
+    const activeDrag = dragStateRef.current;
+    if (activeDrag?.type !== 'drag') return null;
+    const draggedTopItems = resolveDraggedItems(latest.current.allItems, activeDrag);
+    if (!draggedTopItems.length || draggedTopItems.some((item: any) => !item || item.type === 'arrow')) return null;
+
+    const pointerWorld = boardRef.current ? toWorld({ clientX, clientY }) : null;
+    const offsets: Record<string, { dx: number; dy: number }> = {};
+    const itemSizes: Record<string, { w: number; h: number }> = {};
+    for (const item of draggedTopItems) {
+      const livePos = activeDrag.livePositions?.get(item.id);
+      const itemX = Number.isFinite(livePos?.x) ? livePos.x : (Number.isFinite(item.x) ? item.x : 0);
+      const itemY = Number.isFinite(livePos?.y) ? livePos.y : (Number.isFinite(item.y) ? item.y : 0);
+      const { w, h } = getItemSize(item);
+      itemSizes[item.id] = { w, h };
+      offsets[item.id] = pointerWorld
+        ? { dx: pointerWorld.x - itemX, dy: pointerWorld.y - itemY }
+        : { dx: w / 2, dy: h / 2 };
+    }
+    const itemSnapshots = draggedTopItems.map((item: any) => structuredClone(item));
+
+    const isExtractedTodoTask = activeDrag.containerType === 'todo' || Boolean(activeDrag.sourceCardId);
+    const isCreatedDuringDrag = Boolean(activeDrag.hasDuplicated || isExtractedTodoTask);
+    let moveRequests: Array<{ itemId: string; containerId: string | null }>;
+    if (!isCreatedDuringDrag) {
+      setAllItems((previous: any) => restoreCancelledInteraction(previous, {
+        ...activeDrag,
+        itemsBefore: activeDrag.allItemsBefore ?? activeDrag.itemsBefore
+      }));
+      moveRequests = activeDrag.containerType === 'column' && !activeDrag.sourceCardId && activeDrag.card?.id
+        ? [{ itemId: activeDrag.card.id, containerId: activeDrag.containerId }]
+        : activeDrag.items.map((item: any) => ({ itemId: item.id, containerId: null }));
+    } else {
+      moveRequests = activeDrag.items.map((item: any) => ({ itemId: item.id, containerId: null }));
+    }
+
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    pendingMoveRef.current = null;
+    clearPendingDirectDragMotion();
+    if (activeDrag.pointerId !== undefined) {
+      try {
+        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) boardRef.current.releasePointerCapture(activeDrag.pointerId);
+      } catch { /* Pointer capture may already be released. */ }
+    }
+    latest.current.boardItemDrop?.clear?.();
+    clearTodoDropIndicator();
+    dragStateRef.current = null;
+    setSelectedItemIds([]);
+    setNestedSelection?.(null);
+    finishInteraction(activeDrag);
+    onDragEnd?.();
+    setIsDraggingOverTrash(false);
+    setIsDraggingOverUnsorted(false);
+    setUnsortedItemDropPreview?.(null);
+    setDropTargetColumnId(null);
+    setSelectionBox(null);
+    setCursorMode('auto');
+
+    return {
+      moveRequests,
+      itemIds: moveRequests.map(entry => entry.itemId),
+      items: itemSnapshots,
+      offsets,
+      itemSizes,
+      pointerId: activeDrag.pointerId,
+      pointerType: activeDrag.pointerType || 'mouse'
+    };
+  }, [boardRef, clearTodoDropIndicator, dragStateRef, finishInteraction, getItemSize, onDragEnd, setAllItems, setCursorMode, setDropTargetColumnId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setNestedSelection, setSelectedItemIds, setSelectionBox, setUnsortedItemDropPreview, toWorld]);
+
   return {
     drawingToolbarHidden,
     toWorld,
@@ -2465,6 +2590,7 @@ export function usePointerInteractions({
     handleLinkPointerDown,
     handleArrowCurvePointerDown,
     handleArrowAnchorPointerDown,
-    handleArrowMovePointerDown
+    handleArrowMovePointerDown,
+    finishDragForBoardTransfer
   };
 }

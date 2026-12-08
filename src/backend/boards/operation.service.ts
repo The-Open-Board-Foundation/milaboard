@@ -1066,10 +1066,11 @@ function validateFinal(ctx: any) {
   for (const [id, entry] of nextIndex) {
     const previous = beforeIndex.get(id);
     if (previous && previous.boardId !== entry.boardId) {
-      if (ctx.actor !== ctx.owner && !ctx.restore) {
-        fail('Only the board owner can move an active item between boards.', 403);
-      }
       if (!ctx.touched.has(previous.boardId) || !ctx.touched.has(entry.boardId)) fail('A move requires both board revisions.');
+      if (ctx.actor !== ctx.owner && !ctx.restore) {
+        requireEditor(ctx.actor, previous.boardId);
+        requireEditor(ctx.actor, entry.boardId);
+      }
     }
     if (entry.item.type === 'board' && !ctx.boards.has(id)) {
       ctx.boards.set(id, { id, kind: 'board', title: storedContainerTitle(entry.item.data.label), parentBoardId: null, revision: 0 });
@@ -1148,7 +1149,13 @@ function validateFinal(ctx: any) {
   for (const [id, next] of graph.boards) {
     const previous = ctx.beforeBoards.get(id);
     if (previous && previous.parentBoardId !== next.parentBoardId && ctx.actor !== ctx.owner) {
-      fail('Only the owner can move or remove a nested board.', 403);
+      if (!previous.parentBoardId || !next.parentBoardId
+          || !ctx.touched.has(previous.parentBoardId) || !ctx.touched.has(next.parentBoardId)) {
+        fail('Only the owner can move or remove a nested board.', 403);
+      }
+      requireEditor(ctx.actor, id);
+      requireEditor(ctx.actor, previous.parentBoardId);
+      requireEditor(ctx.actor, next.parentBoardId);
     }
   }
   ctx.boards = graph.boards;

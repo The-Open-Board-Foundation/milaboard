@@ -36,7 +36,10 @@ export default function TopBar({
   onToggleQuickNotes,
   quickNotesTriggerRef,
   onOpenShared,
-  showBottomBorder = true
+  showBottomBorder = true,
+  isDraggingItems = false,
+  dropTargetBreadcrumbBoardId = null,
+  sharedBoardMode = false
 }: any) {
   const { activeEditor }: any = useNoteEditing();
   const firstCrumb = breadcrumbs?.[0];
@@ -87,13 +90,21 @@ export default function TopBar({
       >
         {breadcrumbTrail.map((crumb: any, index: any) => {
           const isHomeCrumb = crumb.id === 'home' || (homeBoardId && crumb.id === homeBoardId);
+          const resolvedBoardId = isHomeCrumb && homeBoardId ? homeBoardId : crumb.id;
+          const isCurrentCrumb = index === breadcrumbTrail.length - 1;
+          const isSyntheticSharedHome = sharedBoardMode && isHomeCrumb && crumb.id === 'home'
+            && (!firstCrumb || (firstCrumb.id !== 'home' && firstCrumb.id !== homeBoardId));
+          const isDropEligibleCrumb = !isCurrentCrumb && !isSyntheticSharedHome && Boolean(resolvedBoardId) && resolvedBoardId !== 'home';
+          const isDropHoveredCrumb = isDropEligibleCrumb && dropTargetBreadcrumbBoardId === resolvedBoardId;
           const Icon = getBoardIcon(isHomeCrumb ? 'home' : crumb.icon);
           return (
             <React.Fragment key={crumb.id}>
               {index > 0 && <span className="text-sm shrink-0" style={{ opacity: 0.25, color: 'var(--mila-topbar-crumb)' }}>/</span>}
               <TopBarButton
                 type="button"
-                className="mx-[4px] flex h-[28px] shrink-0 items-center gap-2 rounded px-[6px] py-[5px] text-ui-sm font-semibold hover:opacity-80"
+                data-breadcrumb-board-id={isDropEligibleCrumb ? resolvedBoardId : undefined}
+                data-breadcrumb-board-title={isDropEligibleCrumb ? crumb.title : undefined}
+                className={`mx-[4px] flex h-[28px] shrink-0 items-center gap-2 rounded px-[6px] py-[5px] text-ui-sm font-semibold transition-[background-color,box-shadow] duration-fast hover:opacity-80 ${isDropHoveredCrumb ? 'mila-breadcrumb-drop-target' : (isDraggingItems && isDropEligibleCrumb ? 'mila-breadcrumb-drop-candidate' : '')}`}
                 style={{ color: 'var(--mila-topbar-crumb)' }}
                 onClick={() => onOpenBoard(isHomeCrumb ? 'home' : crumb.id)}
               >

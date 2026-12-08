@@ -36,6 +36,9 @@ import ItemActionNotice from './components/ItemActionNotice';
 import { useBoardReferenceActions } from './features/navigation/useBoardReferenceActions';
 import { getAvailableBoardReferenceId, getBoardReferenceId } from './lib/boardReferences';
 import BoardCanvas from './components/BoardCanvas';
+import BoardItem from './components/BoardItem';
+import { clientToWorld, findTopItemAt } from './features/canvas/interactions/geometry';
+import { isPointerOverElement } from './features/canvas/interactions/dropZones';
 import { createAnnotationData, getAnnotationCrop, groupAnnotationStrokes } from './lib/annotationGeometry';
 import UnsortedPanel from './components/UnsortedPanel';
 const TrashPanel = lazy(() => import('./features/trash/TrashPanel'));
@@ -71,6 +74,7 @@ import { useBoardTrash } from './features/trash/useBoardTrash';
 import { isTrashDragSessionActive, takeTrashDragGesture, TRASH_DRAG_TYPE } from './features/trash/trashDragGesture';
 import { useBoardCopyCommands } from './features/boards/useBoardCopyCommands';
 import { useMoveToBoard } from './features/boards/useMoveToBoard';
+import { useBoardItemDrop } from './features/boards/useBoardItemDrop';
 import { useBoardReferenceToolbarDrop } from './features/boards/useBoardReferenceToolbarDrop';
 import { useToolbarBoardDwell } from './features/boards/useToolbarBoardDwell';
 import { getBoardReferenceDropTarget } from './features/boards/boardReferenceDropTarget';
@@ -450,8 +454,13 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   }, []);
   const [dropTargetColumnId, setDropTargetColumnId] = useState(null);
   const [dropTargetBoardItemId, setDropTargetBoardItemId] = useState(null);
+  const [dropTargetBreadcrumbBoardId, setDropTargetBreadcrumbBoardId] = useState<string | null>(null);
+  const finishDragForBoardTransferRef = useRef<any>(null);
+  const [crossBoardDrag, setCrossBoardDrag] = useState<any>(null);
+  const crossBoardDragRef = useRef<any>(null);
+  const crossBoardOverlayRef = useRef<HTMLDivElement | null>(null);
   const boardDropHoverRef = useRef<any>({ request: 0, itemId: null, containerId: null, targetId: null, token: null });
-  const [draggedIds, setDraggedIds] = useState(null);
+  const [draggedIds, setDraggedIds] = useState<Set<string> | null>(null);
   const [dragVisualInput, setDragVisualInput] = useState<any>(null);
   const clearDraggedIds = useCallback(() => {
     setDraggedIds(null);
@@ -831,6 +840,28 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.recoveryUnavailable
     || operationCoordinator.contentLocked || (presentationActive && presentationSettings.preventEditing === true);
   const stableBoardId = coordinatorBoard?.payload?.sharedBoardId || coordinatorBoard?.payload?.boardId || currentBoardId;
+  const crossBoardHiddenIds = useMemo(() => {
+    if (!crossBoardDrag || crossBoardDrag.sourceBoardId !== stableBoardId) return null;
+    return new Set<string>(crossBoardDrag.moveRequests.map((entry: any) => entry.itemId));
+  }, [crossBoardDrag, stableBoardId]);
+  const filterCrossBoardHidden = useCallback((list: any[]) => {
+    if (!crossBoardHiddenIds) return list;
+    return list
+      .filter((candidate: any) => !crossBoardHiddenIds.has(candidate.id))
+      .map((candidate: any) => {
+        if (candidate.type !== 'column' || !Array.isArray(candidate.data?.cards)) return candidate;
+        if (!candidate.data.cards.some((card: any) => crossBoardHiddenIds.has(card.id))) return candidate;
+        return {
+          ...candidate,
+          data: {
+            ...candidate.data,
+            cards: candidate.data.cards.filter((card: any) => !crossBoardHiddenIds.has(card.id))
+          }
+        };
+      });
+  }, [crossBoardHiddenIds]);
+  const visibleCanvasItems = useMemo(() => filterCrossBoardHidden(items), [filterCrossBoardHidden, items]);
+  const visibleUnsortedItems = useMemo(() => filterCrossBoardHidden(unsortedItems), [filterCrossBoardHidden, unsortedItems]);
   const liveDrawing = useLiveDrawing({
     drawingMode,
     enabled: Boolean(boardLoaded && loadedBoardKey === coordinatorBoardKey && boardCanEdit && !isReadOnly && liveDrawingReady),
@@ -2803,6 +2834,98 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     return () => icon?.classList.remove('mila-board-node-icon-dwell');
   }, [toolbarDwell.feedbackTarget]);
 
+  const handleBoardItemDwellEnter = useCallback(async ({ target, accessRole, clientX, clientY }: any) => {
+    const source: any = stateRef.current;
+    if (!source || !target?.boardId || source.stableBoardId === target.boardId) return;
+
+    const existingSession = crossBoardDragRef.current;
+    const preparedNav = await prepareBoardNavigation(target.boardId);
+    if (!preparedNav) return;
+    if (existingSession && crossBoardDragRef.current !== existingSession) return;
+
+    let session = existingSession;
+    if (!session) {
+      const transfer = finishDragForBoardTransferRef.current?.(clientX, clientY);
+      if (!transfer?.moveRequests?.length) return;
+      session = {
+        sourceBoardKey: source.boardKey,
+        sourceBoardId: source.stableBoardId,
+        actorIdentity: source.actorIdentity,
+        items: transfer.items,
+        moveRequests: transfer.moveRequests,
+        offsets: transfer.offsets,
+        itemSizes: transfer.itemSizes,
+        pointerId: transfer.pointerId,
+        pointerType: transfer.pointerType || 'mouse',
+        clientX,
+        clientY,
+        pendingTargetBoardId: target.boardId,
+        childCounts: source.childCounts || {},
+        attachments: source.attachments || {}
+      };
+      crossBoardDragRef.current = session;
+      setCrossBoardDrag(session);
+    } else {
+      session.clientX = clientX;
+      session.clientY = clientY;
+      session.pendingTargetBoardId = target.boardId;
+    }
+
+    const targetIsShared = accessRole ? accessRole !== 'owner' : source.boardKey?.startsWith('shared:');
+    const title = target.title || source.breadcrumbs.find((crumb: any) => crumb.id === target.boardId)?.title || 'Board';
+    const nextPath = targetIsShared
+      ? getSharedBoardPath(target.boardId)
+      : getBoardPathForId(target.boardId, title, source.homeBoardId);
+
+    dismissFilePreviewForNavigation();
+    lastBoardPathRef.current = nextPath;
+    setRefreshMessage('');
+    pushWorkspaceHistoryEntry(nextPath);
+    recordCommittedLocation();
+    setSharedBoardMode(targetIsShared);
+    setIsSettingsOpen(false);
+    setCurrentBoardId(target.boardId);
+  }, [dismissFilePreviewForNavigation, prepareBoardNavigation, recordCommittedLocation, setCurrentBoardId, setSharedBoardMode, stateRef]);
+
+  const boardItemDrop = useBoardItemDrop({
+    stateRef,
+    setDropTargetBoardItemId,
+    setDropTargetBreadcrumbBoardId,
+    setDropTargetColumnId,
+    moveToBoard,
+    onDwellEnter: handleBoardItemDwellEnter
+  });
+
+  const {
+    clear: clearBoardItemDrop,
+    clearPermissionCache: clearBoardItemDropPermissionCache,
+    hover: hoverBoardItemDrop,
+    drop: dropBoardItemDrop
+  } = boardItemDrop;
+  useEffect(() => {
+    clearBoardItemDrop();
+    clearBoardItemDropPermissionCache();
+  }, [clearBoardItemDrop, clearBoardItemDropPermissionCache, coordinatorBoardKey, toolbarActorIdentity]);
+
+  useEffect(() => {
+    const target: any = boardItemDrop.dwellFeedbackTarget;
+    if (!target) return undefined;
+    const escape = (value: any) => window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
+    if (target.kind === 'breadcrumb') {
+      const node = document.querySelector(`[data-breadcrumb-board-id="${escape(target.boardId)}"]`);
+      node?.classList.add('mila-board-node-icon-dwell');
+      return () => node?.classList.remove('mila-board-node-icon-dwell');
+    }
+    const selector = target.containerId
+      ? `[data-column-card-id="${escape(target.itemId)}"]`
+      : `[data-board-item-id="${escape(target.itemId)}"], [data-unsorted-item-id="${escape(target.itemId)}"]`;
+    const wrapper = Array.from(document.querySelectorAll(selector)).find(node => node.getAttribute(target.containerId ? 'data-column-card-id' : 'data-board-item-id') === target.itemId
+      || !target.containerId && node.getAttribute('data-unsorted-item-id') === target.itemId);
+    const icon = wrapper?.querySelector('.mila-board-node-icon, [data-board-reference-item] > span:first-child');
+    icon?.classList.add('mila-board-node-icon-dwell');
+    return () => icon?.classList.remove('mila-board-node-icon-dwell');
+  }, [boardItemDrop.dwellFeedbackTarget]);
+
   const openQuickNotesCapture = useCallback(async () => {
     const ticket = await prepareEditorNavigationTicket();
     if (!ticket || !isEditorNavigationCurrent(ticket)) return false;
@@ -3620,7 +3743,8 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     handleLinkPointerDown,
     handleArrowCurvePointerDown,
     handleArrowAnchorPointerDown,
-    handleArrowMovePointerDown
+    handleArrowMovePointerDown,
+    finishDragForBoardTransfer
   } = usePointerInteractions({
     dragState,
     setDraggedIds,
@@ -3678,6 +3802,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
     cloneForDrag: copyCommands.cloneForDrag,
     commentActions,
     imageReplacementDrop,
+    boardItemDrop,
     onDrawingPathStart: liveDrawing.onPathStart,
     onDrawingPathUpdate: liveDrawing.onPathUpdate,
     onDrawingPathEnd: liveDrawing.onPathEnd,
@@ -3686,7 +3811,189 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
   });
   useLayoutEffect(() => {
     cancelDrawingPathRef.current = cancelCurrentDrawingPath;
-  }, [cancelCurrentDrawingPath]);
+    finishDragForBoardTransferRef.current = finishDragForBoardTransfer;
+  }, [cancelCurrentDrawingPath, finishDragForBoardTransfer]);
+
+  useEffect(() => {
+    const session = crossBoardDrag;
+    if (!session) return undefined;
+
+    const endSession = () => {
+      clearBoardItemDrop();
+      setIsDraggingOverUnsorted(false);
+      setDropTargetColumnId(null);
+      crossBoardDragRef.current = null;
+      setCrossBoardDrag(null);
+    };
+
+    const matchesPointer = (event: PointerEvent) => (
+      session.pointerType === 'mouse' || event.pointerType === 'mouse'
+      || session.pointerId === undefined || event.pointerId === session.pointerId
+    );
+
+    const onUp = (event: PointerEvent) => {
+      if (crossBoardDragRef.current !== session) return;
+      if (!matchesPointer(event)) return;
+      const current: any = stateRef.current;
+      const boardDrop = dropBoardItemDrop(session, session.items, event.clientX, event.clientY);
+      const droppedOnUnsorted = !boardDrop && isPointerOverElement(document.getElementById('unsorted-dropzone'), event);
+      endSession();
+
+      if (!current || current.actorIdentity !== session.actorIdentity) return;
+
+      if (boardDrop) {
+        void moveToBoard({
+          sourceBoardId: session.sourceBoardId,
+          sourceBoardKey: session.sourceBoardKey,
+          items: session.moveRequests,
+          boardId: boardDrop.boardId,
+          section: SECTION_UNSORTED
+        });
+        return;
+      }
+
+      const targetLoaded = Boolean(
+        current.boardLoaded
+        && current.loadedBoardKey === current.boardKey
+        && (!session.pendingTargetBoardId || current.stableBoardId === session.pendingTargetBoardId)
+      );
+
+      if (!targetLoaded) {
+        if (session.pendingTargetBoardId && session.pendingTargetBoardId !== session.sourceBoardId) {
+          void moveToBoard({
+            sourceBoardId: session.sourceBoardId,
+            sourceBoardKey: session.sourceBoardKey,
+            items: session.moveRequests,
+            boardId: session.pendingTargetBoardId,
+            section: SECTION_UNSORTED
+          });
+        }
+        return;
+      }
+
+      if (droppedOnUnsorted) {
+        void moveToBoard({
+          sourceBoardId: session.sourceBoardId,
+          sourceBoardKey: session.sourceBoardKey,
+          items: session.moveRequests,
+          boardId: current.stableBoardId,
+          section: SECTION_UNSORTED
+        });
+        return;
+      }
+
+      const boardEl = current.boardRef?.current;
+      if (!boardEl) return;
+      const world = clientToWorld(event, boardEl.getBoundingClientRect(), current.transform);
+
+      if (session.items.every(canBeColumnCard)) {
+        const targetColumn = findTopItemAt(
+          current.items || [],
+          world.x,
+          world.y,
+          current.gridSize || 10,
+          (candidate: any) => candidate.type === 'column',
+          getItemDimensions
+        );
+        if (targetColumn) {
+          void moveToBoard({
+            sourceBoardId: session.sourceBoardId,
+            sourceBoardKey: session.sourceBoardKey,
+            items: session.moveRequests,
+            boardId: current.stableBoardId,
+            targetColumnId: targetColumn.id
+          });
+          return;
+        }
+      }
+
+      const grid = current.gridSize || 10;
+      const canvasPositions: Record<string, { x: number; y: number }> = {};
+      for (const item of session.items) {
+        const offset = session.offsets?.[item.id];
+        const size = session.itemSizes?.[item.id];
+        const rawX = world.x - (Number.isFinite(offset?.dx) ? offset.dx : (size?.w || 0) / 2);
+        const rawY = world.y - (Number.isFinite(offset?.dy) ? offset.dy : (size?.h || 0) / 2);
+        canvasPositions[item.id] = {
+          x: current.snapToGrid ? Math.round(rawX / grid) * grid : rawX,
+          y: current.snapToGrid ? Math.round(rawY / grid) * grid : rawY
+        };
+      }
+      void moveToBoard({
+        sourceBoardId: session.sourceBoardId,
+        sourceBoardKey: session.sourceBoardKey,
+        items: session.moveRequests,
+        boardId: current.stableBoardId,
+        section: SECTION_CANVAS,
+        canvasPositions
+      });
+    };
+
+    const onMove = (event: PointerEvent) => {
+      if (crossBoardDragRef.current !== session) return;
+      if (!matchesPointer(event)) return;
+      // Failsafe: if the primary mouse button was released before pointerup reached us, drop now.
+      if (event.pointerType === 'mouse' && (event.buttons & 1) === 0) {
+        onUp(event);
+        return;
+      }
+      session.clientX = event.clientX;
+      session.clientY = event.clientY;
+      if (crossBoardOverlayRef.current) {
+        crossBoardOverlayRef.current.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
+      }
+
+      const current: any = stateRef.current;
+      if (!current || !current.boardLoaded || current.loadedBoardKey !== current.boardKey) return;
+      if (session.pendingTargetBoardId && current.stableBoardId !== session.pendingTargetBoardId) return;
+      if (session.pendingTargetBoardId && current.stableBoardId === session.pendingTargetBoardId) {
+        session.pendingTargetBoardId = null;
+      }
+
+      const boardTargetReady = Boolean(hoverBoardItemDrop(session, session.items, event.clientX, event.clientY));
+      const overUnsorted = !boardTargetReady && isPointerOverElement(document.getElementById('unsorted-dropzone'), event);
+      setIsDraggingOverUnsorted(overUnsorted);
+
+      if (!boardTargetReady && !overUnsorted && session.items.every(canBeColumnCard) && current.boardRef?.current) {
+        const world = clientToWorld(event, current.boardRef.current.getBoundingClientRect(), current.transform);
+        const hoverColumn = findTopItemAt(
+          current.items || [],
+          world.x,
+          world.y,
+          current.gridSize || 10,
+          (candidate: any) => candidate.type === 'column',
+          getItemDimensions
+        );
+        setDropTargetColumnId(hoverColumn?.id || null);
+      } else {
+        setDropTargetColumnId(null);
+      }
+    };
+
+    const onCancel = (event: PointerEvent) => {
+      if (crossBoardDragRef.current !== session) return;
+      if (!matchesPointer(event)) return;
+      endSession();
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && crossBoardDragRef.current === session) {
+        event.preventDefault();
+        endSession();
+      }
+    };
+
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [clearBoardItemDrop, crossBoardDrag, dropBoardItemDrop, getItemDimensions, hoverBoardItemDrop, moveToBoard, stateRef]);
 
   const handleLivePointerMove = useCallback((event: any) => {
     handlePointerMove(event);
@@ -4587,6 +4894,9 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         quickNotesTriggerRef={quickNotesTriggerRef}
         onOpenShared={!presentationActive ? () => { setSharingModalMode('shared'); setSharedModalOpen(true); } : undefined}
         showBottomBorder={isHomeBoard || operationCoordinator.status === 'conflict' || operationCoordinator.status === 'error' || operationCoordinator.protocolBlocked || operationCoordinator.recoveryInvalid || operationCoordinator.legacyRecovery}
+        isDraggingItems={Boolean(crossBoardDrag) || Boolean(draggedIds && draggedIds.size > 0 && !isReadOnly && [...draggedIds].every(id => allItems.find((candidate: any) => candidate.id === id)?.type !== 'arrow'))}
+        dropTargetBreadcrumbBoardId={dropTargetBreadcrumbBoardId}
+        sharedBoardMode={sharedBoardMode}
       />
       </div>
 
@@ -4748,6 +5058,52 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           />
         </Suspense>
       )}
+      {crossBoardDrag && (
+        <div
+          ref={crossBoardOverlayRef}
+          className="pointer-events-none fixed left-0 top-0 z-[70]"
+          style={{ transform: `translate3d(${crossBoardDrag.clientX}px, ${crossBoardDrag.clientY}px, 0)` }}
+        >
+          <div style={{ transform: `scale(${transform.scale || 1})`, transformOrigin: '0 0' }}>
+            {crossBoardDrag.items.map((draggedItem: any) => {
+              const offset = crossBoardDrag.offsets?.[draggedItem.id];
+              const size = crossBoardDrag.itemSizes?.[draggedItem.id];
+              const offsetX = Number.isFinite(offset?.dx) ? offset.dx : (size?.w || 0) / 2;
+              const offsetY = Number.isFinite(offset?.dy) ? offset.dy : (size?.h || 0) / 2;
+              const isOverTarget = Boolean(dropTargetBoardItemId || dropTargetBreadcrumbBoardId || dropTargetColumnId);
+              return (
+                <div
+                  key={draggedItem.id}
+                  className={`absolute transition-opacity duration-normal ${isOverTarget ? 'opacity-60' : 'opacity-95'}`}
+                  style={{ transform: `translate3d(${-offsetX}px, ${-offsetY}px, 0)` }}
+                >
+                  <div className={`mila-drag-visual-inner ${isOverTarget ? 'mila-drag-visual-over-board' : ''}`}>
+                    <BoardItem
+                      item={{ ...draggedItem, x: 0, y: 0, section: SECTION_CANVAS }}
+                      measurementItem={{ ...draggedItem, x: 0, y: 0, section: SECTION_CANVAS }}
+                      isPreview
+                      theme={theme}
+                      adapt={adapt}
+                      childCount={crossBoardDrag.childCounts?.[draggedItem.id]}
+                      childCounts={crossBoardDrag.childCounts || {}}
+                      attachments={crossBoardDrag.attachments || {}}
+                      attachmentBasePath={boardAttachmentPath}
+                      interfaceScale={interfaceScale}
+                      use24HourTime={use24HourTime}
+                      tableLocale={userSettings.localization.language}
+                      currencyDefault={userSettings.localization.currency}
+                      titleTodoLists={userSettings.titleTodoLists === true}
+                      deleteCompletedTasks={userSettings.deleteCompletedTasks === true}
+                      doubleClickNotes={userSettings.doubleClickNotes === true}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {movePicker && (
         <Suspense fallback={null}>
           <MoveToBoardPicker
@@ -4969,7 +5325,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
         <BoardCanvas
           boardRef={boardRef}
           transform={transform}
-          items={items}
+          items={visibleCanvasItems}
           presentationItems={allItems}
           previewItems={boardTemplates.previewItems}
           presentationActive={presentationActive}
@@ -5009,6 +5365,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           editingItemId={editingItemId}
           dropTargetColumnId={dropTargetColumnId}
           dropTargetBoardItemId={dropTargetBoardItemId}
+          isOverBoardDropTarget={Boolean(dropTargetBoardItemId || dropTargetBreadcrumbBoardId)}
           draggedIds={draggedIds}
           dragPointerType={dragPointerType}
           dragMovementX={dragMovementX}
@@ -5085,7 +5442,7 @@ function WorkspaceContent({ authState, setAuthState, logout, authError }: any) {
           taskAssignmentCopySource={taskAssignmentCopySource}
           onOpen={() => setIsUnsortedOpen(true)}
           onClose={() => setIsUnsortedOpen(false)}
-          items={unsortedItems}
+          items={visibleUnsortedItems}
           columnDisplay={columnDisplay}
           nestedSelection={nestedSelection}
           setNestedSelection={setNestedSelection}

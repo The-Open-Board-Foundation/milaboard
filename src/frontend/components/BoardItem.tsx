@@ -41,6 +41,7 @@ const BoardItem = React.memo(
     dropTargetBoardItemId = null,
     isBeingDragged,
     isOverValidDropTarget,
+    isOverBoardDropTarget = false,
     isDrawingActive,
     nestedSelection,
     columnDisplay,
@@ -103,7 +104,10 @@ const BoardItem = React.memo(
     const isMeasuredType = !isPreview && !isPresentationFocus && isMeasuredItemType(item.type);
     const isThreeDimensionalDrag = dragEffects3d && draggedItemCount === 1 && dragMotionMode === '3d';
     const dragVisualClass = isBeingDragged
-      ? `mila-drag-visual ${isThreeDimensionalDrag ? 'mila-drag-visual-3d' : ''} ${DRAG_SHADOW_CARD_TYPES.has(item.type) ? 'mila-drag-preview-shadow' : ''}`
+      ? `mila-drag-visual ${isThreeDimensionalDrag ? 'mila-drag-visual-3d' : ''}`
+      : '';
+    const dragShadowClass = isBeingDragged && DRAG_SHADOW_CARD_TYPES.has(item.type)
+      ? 'mila-drag-preview-shadow'
       : '';
     const contentRef = useRef(null);
     const measuredItemRef = useRef<any>(null);
@@ -291,7 +295,11 @@ const BoardItem = React.memo(
         }}
         onContextMenu={(e) => { if (!isPreview && !isPresentationFocus) onShowContextMenu?.(e, item, isSelected); }}
       >
-        <div ref={isMeasuredType ? contentRef : undefined} className={`inline-block align-top ${dragVisualClass}`}>{renderedTool}</div>
+        <div ref={isMeasuredType ? contentRef : undefined} className={`inline-block align-top ${dragVisualClass}`}>
+          {isBeingDragged ? (
+            <div className={`mila-drag-visual-inner ${dragShadowClass} ${isOverBoardDropTarget ? 'mila-drag-visual-over-board' : ''}`}>{renderedTool}</div>
+          ) : renderedTool}
+        </div>
       </div>
     );
   });
