@@ -1,5 +1,7 @@
 # Milaboard
 
+*Name subject to change.*
+
 Milaboard is a self-hosted board app. You arrange notes, to-dos, links, files,
 tables, drawings and columns on a canvas. Boards can contain other boards.
 The backend uses Bun and SQLite. The frontend uses React and TypeScript.
