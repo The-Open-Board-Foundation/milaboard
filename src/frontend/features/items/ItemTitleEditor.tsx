@@ -1,3 +1,4 @@
+import type { ChangeEvent, FocusEvent, KeyboardEvent, SyntheticEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 
@@ -69,6 +70,43 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
   }, [onCommit, onFinish]);
   useLayoutEffect(() => { finishRef.current = finish; }, [finish]);
 
+  const inputProps = {
+    ref: inputRef,
+    autoFocus: true,
+    value: draft,
+    'aria-label': ariaLabel,
+    'data-add-another-item-type': addAnotherType,
+    'data-add-another-item-id': itemId,
+    'data-add-another-item-container-id': containerId,
+    maxLength,
+    onFocus: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => event.currentTarget.select(),
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const nextValue = event.currentTarget.value;
+      draftRef.current = nextValue;
+      dirtyRef.current = true;
+      setDraft(nextValue);
+    },
+    onPointerDown: (event: SyntheticEvent) => event.stopPropagation(),
+    onClick: (event: SyntheticEvent) => event.stopPropagation(),
+    onDoubleClick: (event: SyntheticEvent) => event.stopPropagation(),
+    onBlur: () => {
+      if (preserveOnRenameBlurRef.current) {
+        preserveOnRenameBlurRef.current = false;
+        return;
+      }
+      finish(draftRef.current);
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      event.stopPropagation();
+      if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+      if (shiftEnterInsertsNewline && multiline && event.key === 'Enter' && event.shiftKey) return;
+      if (event.key === 'Enter' || event.key === 'Escape') {
+        event.preventDefault();
+        finish(event.currentTarget.value);
+      }
+    },
+  };
+
   if (autoGrowBox) {
     return (
       <span
@@ -94,8 +132,6 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
           {`${draft || ' '}\u200b`}
         </span>
         <textarea
-          ref={inputRef}
-          autoFocus
           rows={1}
           className="absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent text-inherit outline-none"
           style={{
@@ -107,38 +143,7 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
             wordBreak: 'break-word',
             padding: 'calc(3px / var(--mila-interface-scale, 1)) calc(3px / var(--mila-interface-scale, 1)) calc(2px / var(--mila-interface-scale, 1))'
           }}
-          value={draft}
-          aria-label={ariaLabel}
-          data-add-another-item-type={addAnotherType}
-          data-add-another-item-id={itemId}
-          data-add-another-item-container-id={containerId}
-          maxLength={maxLength}
-          onFocus={event => event.currentTarget.select()}
-          onChange={event => {
-            const nextValue = event.currentTarget.value;
-            draftRef.current = nextValue;
-            dirtyRef.current = true;
-            setDraft(nextValue);
-          }}
-          onPointerDown={event => event.stopPropagation()}
-          onClick={event => event.stopPropagation()}
-          onDoubleClick={event => event.stopPropagation()}
-          onBlur={() => {
-            if (preserveOnRenameBlurRef.current) {
-              preserveOnRenameBlurRef.current = false;
-              return;
-            }
-            finish(draftRef.current);
-          }}
-          onKeyDown={event => {
-            event.stopPropagation();
-            if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
-            if (shiftEnterInsertsNewline && multiline && event.key === 'Enter' && event.shiftKey) return;
-            if (event.key === 'Enter' || event.key === 'Escape') {
-              event.preventDefault();
-              finish(event.currentTarget.value);
-            }
-          }}
+          {...inputProps}
         />
       </span>
     );
@@ -146,43 +151,10 @@ export default function ItemTitleEditor({ value = '', defaultTitle, ariaLabel, c
 
   return (
     <Input
-      ref={inputRef}
-      autoFocus
       {...(multiline ? { rows: 1 } : {})}
       className={className}
       style={multiline ? { ...style, resize: 'none', overflow: 'hidden' } : style}
-      value={draft}
-      aria-label={ariaLabel}
-      data-add-another-item-type={addAnotherType}
-      data-add-another-item-id={itemId}
-      data-add-another-item-container-id={containerId}
-      maxLength={maxLength}
-      onFocus={event => event.currentTarget.select()}
-      onChange={event => {
-        const nextValue = event.currentTarget.value;
-        draftRef.current = nextValue;
-        dirtyRef.current = true;
-        setDraft(nextValue);
-      }}
-      onPointerDown={event => event.stopPropagation()}
-      onClick={event => event.stopPropagation()}
-      onDoubleClick={event => event.stopPropagation()}
-      onBlur={() => {
-        if (preserveOnRenameBlurRef.current) {
-          preserveOnRenameBlurRef.current = false;
-          return;
-        }
-        finish(draftRef.current);
-      }}
-      onKeyDown={event => {
-        event.stopPropagation();
-        if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
-        if (shiftEnterInsertsNewline && multiline && event.key === 'Enter' && event.shiftKey) return;
-        if (event.key === 'Enter' || event.key === 'Escape') {
-          event.preventDefault();
-          finish(event.currentTarget.value);
-        }
-      }}
+      {...inputProps}
     />
   );
 }

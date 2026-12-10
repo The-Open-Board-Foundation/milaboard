@@ -98,6 +98,11 @@ export const getTodoTaskText = (task: unknown) => {
   return isObject(task) && !Object.hasOwn(task, 'content') && typeof task.text === 'string' ? task.text : '';
 };
 
+const validAssignees = (value: unknown) => value === undefined || !(!Array.isArray(value)
+        || value.length > MAX_TODO_ASSIGNEES
+        || value.some((id: unknown) => typeof id !== 'string' || !TASK_ID_PATTERN.test(id))
+        || new Set(value).size !== value.length);
+
 export const validateTodoTasks = (tasks: unknown) => {
   if (!Array.isArray(tasks)) return 'To-do tasks must be an array.';
   const taskIds = new Set<string>();
@@ -122,15 +127,40 @@ export const validateTodoTasks = (tasks: unknown) => {
     if (task.showDueDate !== undefined && typeof task.showDueDate !== 'boolean') {
       return `To-do task ${task.id} has invalid due-date visibility.`;
     }
-    if (task.assigneeIds !== undefined && (!Array.isArray(task.assigneeIds)
-        || task.assigneeIds.length > MAX_TODO_ASSIGNEES
-        || task.assigneeIds.some((id: unknown) => typeof id !== 'string' || !TASK_ID_PATTERN.test(id))
-        || new Set(task.assigneeIds).size !== task.assigneeIds.length)) {
+    if (!validAssignees(task.assigneeIds)) {
       return `To-do task ${task.id} has invalid assignees.`;
     }
     previousDepth = task.depth;
   }
   return null;
+};
+
+const normalizeTodoTask = (task: unknown) => {
+  if (!isObject(task) || !keysOnly(task, ['id', 'text', 'content', 'completed', 'depth', 'due', 'assigneeIds', 'showAssignments', 'showDueDate'])
+      || Object.hasOwn(task, 'text') === Object.hasOwn(task, 'content')) return null;
+  if (Object.hasOwn(task, 'text') && (typeof task.text !== 'string' || !isPlainTextNoteWithinLimits(task.text))) return null;
+  if (Object.hasOwn(task, 'due') && !isValidTaskDue(task.due)) return null;
+  if (task.showAssignments !== undefined && typeof task.showAssignments !== 'boolean') return null;
+  if (task.showDueDate !== undefined && typeof task.showDueDate !== 'boolean') return null;
+  if (!validAssignees(task.assigneeIds)) return null;
+  const due = task.due as TaskDue | undefined;
+  const assigneeIds = task.assigneeIds as string[] | undefined;
+  const normalizedTask = {
+    id: task.id,
+    content: Object.hasOwn(task, 'text') ? createTodoContent(task.text as string) : task.content,
+    completed: task.completed,
+    depth: task.depth === undefined ? 0 : task.depth,
+    ...(Object.hasOwn(task, 'due') ? {
+      due: {
+        ...(Object.hasOwn(due!, 'date') ? { date: due!.date } : { at: due!.at }),
+        ...(Object.hasOwn(due!, 'reminder') ? { reminder: { ...due!.reminder! } } : {})
+      }
+    } : {}),
+    ...(Object.hasOwn(task, 'assigneeIds') && assigneeIds?.length ? { assigneeIds: [...assigneeIds] } : {}),
+    ...(Object.hasOwn(task, 'showAssignments') ? { showAssignments: task.showAssignments } : {}),
+    ...(Object.hasOwn(task, 'showDueDate') ? { showDueDate: task.showDueDate } : {})
+  };
+  return normalizedTask;
 };
 
 /** Convert authoring input into the one persisted task representation. */
@@ -139,33 +169,8 @@ export const normalizeTodoTasks = (tasks: unknown): TodoTask[] | null => {
   const normalized: TodoTask[] = [];
   let tasksBytes = 2;
   for (const task of tasks) {
-    if (!isObject(task) || !keysOnly(task, ['id', 'text', 'content', 'completed', 'depth', 'due', 'assigneeIds', 'showAssignments', 'showDueDate'])
-        || Object.hasOwn(task, 'text') === Object.hasOwn(task, 'content')) return null;
-    if (Object.hasOwn(task, 'text') && (typeof task.text !== 'string' || !isPlainTextNoteWithinLimits(task.text))) return null;
-    if (Object.hasOwn(task, 'due') && !isValidTaskDue(task.due)) return null;
-    if (task.showAssignments !== undefined && typeof task.showAssignments !== 'boolean') return null;
-    if (task.showDueDate !== undefined && typeof task.showDueDate !== 'boolean') return null;
-    if (task.assigneeIds !== undefined && (!Array.isArray(task.assigneeIds)
-        || task.assigneeIds.length > MAX_TODO_ASSIGNEES
-        || task.assigneeIds.some((id: unknown) => typeof id !== 'string' || !TASK_ID_PATTERN.test(id))
-        || new Set(task.assigneeIds).size !== task.assigneeIds.length)) return null;
-    const due = task.due as TaskDue | undefined;
-    const assigneeIds = task.assigneeIds as string[] | undefined;
-    const normalizedTask = {
-      id: task.id,
-      content: Object.hasOwn(task, 'text') ? createTodoContent(task.text as string) : task.content,
-      completed: task.completed,
-      depth: task.depth === undefined ? 0 : task.depth,
-      ...(Object.hasOwn(task, 'due') ? {
-        due: {
-          ...(Object.hasOwn(due!, 'date') ? { date: due!.date } : { at: due!.at }),
-          ...(Object.hasOwn(due!, 'reminder') ? { reminder: { ...due!.reminder! } } : {})
-        }
-      } : {}),
-      ...(Object.hasOwn(task, 'assigneeIds') && assigneeIds?.length ? { assigneeIds: [...assigneeIds] } : {}),
-      ...(Object.hasOwn(task, 'showAssignments') ? { showAssignments: task.showAssignments } : {}),
-      ...(Object.hasOwn(task, 'showDueDate') ? { showDueDate: task.showDueDate } : {})
-    };
+    const normalizedTask = normalizeTodoTask(task);
+    if (!normalizedTask) return null;
     if (validateTodoContent(normalizedTask.content)) return null;
     let taskBytes;
     try { taskBytes = new TextEncoder().encode(JSON.stringify(normalizedTask)).byteLength; }

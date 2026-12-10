@@ -11,9 +11,11 @@ const matches = (detail: any, identity: any) => detail?.actorId === identity.act
   && (identity.threadId === undefined || detail.threadId === identity.threadId)
   && (identity.messageId === undefined || detail.messageId === identity.messageId);
 
-export default function useOwnerPreviewArchiveWarning(identity: any) {
-  const identityKey = JSON.stringify([identity?.actorId, identity?.rootId, identity?.boardId,
+const archiveIdentityKey = (identity: any) => JSON.stringify([identity?.actorId, identity?.rootId, identity?.boardId,
     identity?.kind, identity?.scopeId ?? null, identity?.threadId, identity?.messageId]);
+
+export default function useOwnerPreviewArchiveWarning(identity: any) {
+  const identityKey = archiveIdentityKey(identity);
   const [status, setStatus] = useState(() => ({
     identityKey,
     warning: identity?.actorId && identity.rootId && identity.boardId && identity.kind

@@ -179,6 +179,7 @@
 }
 
 .table-row-labels button {
+  overflow: visible;
   border-bottom: 1px solid var(--mila-c-300);
 }
 
@@ -194,10 +195,6 @@
 .table-column-resize-handle:hover,
 .table-column-resize-handle:focus-visible {
   background: color-mix(in srgb, var(--mila-card-text, var(--mila-ink)) 20%, transparent) !important;
-}
-
-.table-row-labels button {
-  overflow: visible;
 }
 
 .table-row-labels {

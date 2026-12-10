@@ -90,6 +90,23 @@ export const validateInternalTableClipboard = (payload: unknown) => {
 };
 
 /** Parse bounded plain TSV. Quoted cells support escaped quotes and line breaks. */
+const readTsvQuotedCharacter = (character: string, next: string | undefined) => {
+  if (character !== '"') return { value: character, skip: 0, closed: false };
+  return next === '"' ? { value: '"', skip: 1, closed: false } : { value: '', skip: 0, closed: true };
+};
+
+const isTsvDelimiter = (character: string) => ['\t', '\r', '\n'].includes(character);
+
+const padTsvMatrix = (matrix: TableCell[][]) => {
+  const columnCount = matrix.reduce((count, current) => Math.max(count, current.length), 0);
+  if (columnCount < 1 || columnCount > MAX_TABLE_COLUMNS || matrix.length * columnCount > MAX_TABLE_CELLS) {
+    throw new RangeError('Clipboard table dimensions exceed the supported limits.');
+  }
+  for (const current of matrix) while (current.length < columnCount) current.push({});
+  validateMatrix(matrix, matrix.length, columnCount);
+  return matrix;
+};
+
 export const parseTableTsv = (text: unknown) => {
   if (typeof text !== 'string' || utf8Length(text) > MAX_ITEM_DATA_BYTES) {
     throw new RangeError('Clipboard text is invalid or too large.');
@@ -120,16 +137,15 @@ export const parseTableTsv = (text: unknown) => {
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index];
     if (inQuotes) {
-      if (character === '"') {
-        if (text[index + 1] === '"') { field += '"'; index += 1; }
-        else { inQuotes = false; afterQuote = true; }
-      } else field += character;
+      const quoted = readTsvQuotedCharacter(character, text[index + 1]);
+      field += quoted.value;
+      index += quoted.skip;
+      afterQuote = quoted.closed;
+      inQuotes = !quoted.closed;
       endedRow = false;
       continue;
     }
-    if (afterQuote && character !== '\t' && character !== '\r' && character !== '\n') {
-      throw new TypeError('Quoted clipboard cells have invalid trailing text.');
-    }
+    if (afterQuote && !isTsvDelimiter(character)) throw new TypeError('Quoted clipboard cells have invalid trailing text.');
     if (character === '"' && field === '' && !afterQuote) {
       inQuotes = true;
       endedRow = false;
@@ -149,13 +165,7 @@ export const parseTableTsv = (text: unknown) => {
     appendField();
     matrix.push(row);
   }
-  const columnCount = matrix.reduce((count, current) => Math.max(count, current.length), 0);
-  if (columnCount < 1 || columnCount > MAX_TABLE_COLUMNS || matrix.length * columnCount > MAX_TABLE_CELLS) {
-    throw new RangeError('Clipboard table dimensions exceed the supported limits.');
-  }
-  for (const current of matrix) while (current.length < columnCount) current.push({});
-  validateMatrix(matrix, matrix.length, columnCount);
-  return matrix;
+  return padTsvMatrix(matrix);
 };
 
 const replaceFormulaContent = (cell: TableCell, rowDelta: number, columnDelta: number) => {
@@ -208,16 +218,7 @@ export const copyTableSelection = (table: TableData, selection: { startRow: numb
 };
 
 /** Paste and tile clipboard cells within a selected rectangle, growing the grid when needed. */
-export const pasteTableClipboard = (table: TableData, clipboard: unknown, destination: { row: number; column: number; endRow?: number; endColumn?: number }) => {
-  requireValidTable(table);
-  const { row, column, endRow = row, endColumn = column } = destination || {};
-  if (!Number.isSafeInteger(row) || !Number.isSafeInteger(column) || row < 0 || column < 0
-      || row >= table.rows.length || column >= table.columns.length
-      || !Number.isSafeInteger(endRow) || !Number.isSafeInteger(endColumn)
-      || endRow < row || endColumn < column || endRow >= table.rows.length || endColumn >= table.columns.length) {
-    throw new RangeError('Table paste destination is outside the table.');
-  }
-
+const readTableClipboard = (clipboard: unknown) => {
   let matrix;
   let internal = null;
   if (typeof clipboard === 'string') matrix = parseTableTsv(clipboard);
@@ -229,7 +230,20 @@ export const pasteTableClipboard = (table: TableData, clipboard: unknown, destin
   } else if (isRecord(clipboard) && Object.keys(clipboard).every((key): boolean => key === 'text')
       && typeof clipboard.text === 'string') matrix = parseTableTsv(clipboard.text);
   else throw new TypeError('Table clipboard data is invalid.');
+  return { matrix, internal };
+};
 
+const validPasteAxis = (start: number, end: number, length: number) =>
+  Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end >= start && end < length;
+
+export const pasteTableClipboard = (table: TableData, clipboard: unknown, destination: { row: number; column: number; endRow?: number; endColumn?: number }) => {
+  requireValidTable(table);
+  const { row, column, endRow = row, endColumn = column } = destination || {};
+  if (!validPasteAxis(row, endRow, table.rows.length) || !validPasteAxis(column, endColumn, table.columns.length)) {
+    throw new RangeError('Table paste destination is outside the table.');
+  }
+
+  const { matrix, internal } = readTableClipboard(clipboard);
   const rowCount = matrix.length;
   const columnCount = matrix[0]?.length || 0;
   if (!rowCount || !columnCount) {
@@ -246,24 +260,16 @@ export const pasteTableClipboard = (table: TableData, clipboard: unknown, destin
       const sourceRow = rowOffset % rowCount;
       const sourceColumn = columnOffset % columnCount;
       const sourceCell = matrix[sourceRow][sourceColumn];
-      if (internal) {
-        const finalCell = replaceFormulaContent(sourceCell,
-          row + rowOffset - (internal.sourceRow + sourceRow),
-          column + columnOffset - (internal.sourceColumn + sourceColumn));
-        patches.push({
-          rowId: expanded.rows[row + rowOffset].id,
-          columnId: expanded.columns[column + columnOffset].id,
-          replace: true,
-          patch: finalCell
-        });
-      } else {
-        patches.push({
-          rowId: expanded.rows[row + rowOffset].id,
-          columnId: expanded.columns[column + columnOffset].id,
-          replace: true,
-          patch: structuredClone(sourceCell)
-        });
-      }
+      const patch = internal ? replaceFormulaContent(sourceCell,
+        row + rowOffset - (internal.sourceRow + sourceRow),
+        column + columnOffset - (internal.sourceColumn + sourceColumn))
+        : structuredClone(sourceCell);
+      patches.push({
+        rowId: expanded.rows[row + rowOffset].id,
+        columnId: expanded.columns[column + columnOffset].id,
+        replace: true,
+        patch
+      });
     }
   }
   return patchTableCells(expanded, patches);

@@ -134,20 +134,25 @@ export function useQuickNotes(userId: any) {
       rememberItem(resolved.item, { incrementCount: true });
       return resolved.item;
     };
+    const handleCreateError = (error: any): never => {
+      if (!isCurrent(epoch)) throw accountChanged();
+      if (error?.status >= 400 && error.status < 500) pendingCreateRef.current = null;
+      throw error;
+    };
+    const finishCreate = () => {
+      if (mutationTokenRef.current !== mutationToken) return;
+      mutationLockRef.current = false;
+      if (createdSuccessfully && isCurrent(epoch)) void refresh();
+    };
     if (pending && (pending.draftKey !== draftKey || pending.signature !== signature)) {
       try {
         const resolved = await resolvePending(pending);
         if (pending.draftKey === draftKey) return resolved;
         pending = null;
       } catch (error: any) {
-        if (!isCurrent(epoch)) throw accountChanged();
-        if (error?.status >= 400 && error.status < 500) pendingCreateRef.current = null;
-        throw error;
+        handleCreateError(error);
       } finally {
-        if (mutationTokenRef.current === mutationToken) {
-          mutationLockRef.current = false;
-          if (createdSuccessfully && isCurrent(epoch)) void refresh();
-        }
+        finishCreate();
       }
       if (pending === null && mutationTokenRef.current === mutationToken) {
         mutationLockRef.current = true;
@@ -166,14 +171,9 @@ export function useQuickNotes(userId: any) {
       rememberItem(result.item, { incrementCount: true });
       return result.item;
     } catch (error: any) {
-      if (!isCurrent(epoch)) throw accountChanged();
-      if (error?.status >= 400 && error.status < 500) pendingCreateRef.current = null;
-      throw error;
+      return handleCreateError(error);
     } finally {
-      if (mutationTokenRef.current === mutationToken) {
-        mutationLockRef.current = false;
-        if (createdSuccessfully && isCurrent(epoch)) void refresh();
-      }
+      finishCreate();
     }
   }, [invalidateListRequests, isCurrent, refresh, rememberItem, userId]);
 

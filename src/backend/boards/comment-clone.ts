@@ -12,10 +12,7 @@ const findCommentThread = (items: any, threadId: any) => {
 };
 
 /** Copy trusted server snapshots into comment threads created in this batch. */
-export const applyCommentCloneOperation = (ctx: any, operation: any, destinationBoardId: any, rows: any, { beforeIndex, getBoardAccess }: any) => {
-  const validationError = validateCommentCloneOperation(operation);
-  if (validationError) fail(validationError, 400);
-  if (!ctx.touched.has(destinationBoardId)) fail('The comment destination board is not part of this operation.', 409);
+function validateCommentSourceBoards(ctx: any, operation: any, getBoardAccess: any) {
   const sourceBoards = new Set<any>(operation.sources.map((source: any) => source.sourceBoardId));
   for (const sourceBoardId of sourceBoards) {
     const access = getBoardAccess(ctx.actor, sourceBoardId);
@@ -26,10 +23,9 @@ export const applyCommentCloneOperation = (ctx: any, operation: any, destination
       fail('A comment source board has changed.', 409);
     }
   }
+}
 
-  ctx.commentCloneSourceBoardIds ||= new Set<any>();
-  ctx.commentCloneNewIds ||= new Set<any>();
-  ctx.beforeGraphIndex ||= beforeIndex;
+function prepareCommentClones(ctx: any, operation: any, rows: any) {
   const beforeThreads = indexCommentThreads(ctx.before);
   const prepared: any[] = [];
   for (const source of operation.sources) {
@@ -53,7 +49,18 @@ export const applyCommentCloneOperation = (ctx: any, operation: any, destination
     }
     prepared.push({ source, sourceItem, target });
   }
+  return prepared;
+}
 
+export const applyCommentCloneOperation = (ctx: any, operation: any, destinationBoardId: any, rows: any, { beforeIndex, getBoardAccess }: any) => {
+  const validationError = validateCommentCloneOperation(operation);
+  if (validationError) fail(validationError, 400);
+  if (!ctx.touched.has(destinationBoardId)) fail('The comment destination board is not part of this operation.', 409);
+  validateCommentSourceBoards(ctx, operation, getBoardAccess);
+  ctx.commentCloneSourceBoardIds ||= new Set<any>();
+  ctx.commentCloneNewIds ||= new Set<any>();
+  ctx.beforeGraphIndex ||= beforeIndex;
+  const prepared = prepareCommentClones(ctx, operation, rows);
   for (const { source, sourceItem, target } of prepared) {
     target.data = { ...target.data, messages: stripCommentMessageReactions(structuredClone(sourceItem.data.messages)) };
     ctx.trustedCloneSnapshots.set(source.newThreadId, structuredClone(target));

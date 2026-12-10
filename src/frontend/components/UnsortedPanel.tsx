@@ -50,11 +50,9 @@ function ScaledUnsortedItem({ scale, width, initialHeight, itemProps, innerClass
 }
 
 // Each type needs its own Unsorted context and, for some cards, a wrapper.
-function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, searchContext, attachments, attachmentBasePath, getFileDownloadUrl, showDownloadLinks = true, publicFileDetailNavigation = false, onShowContextMenu, onShowCardContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, onCardDragStart, columnDisplay, draggedColumnCard, draggedTodoTask, nestedSelection, setNestedSelection, drawingMode, deleteCompletedTasks = true, doubleClickNotes = true, isSpacePressed, setDrawingMode, boardRef, transform, commentActions, resizeContext, interfaceScale, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationActive, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null }: any) {
-  const type = item.type || 'note';
-  const displayText = getItemDisplayText(item);
-  const unsortedResizeContext = resizeContext ? { ...resizeContext, viewportScale: interfaceScale } : undefined;
+const NOT_HANDLED = Symbol('not handled');
 
+function renderUnsortedServiceItem(type: string, { item, isSelected, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, attachments, attachmentBasePath, getFileDownloadUrl, showDownloadLinks = true, publicFileDetailNavigation = false, onShowContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, deleteCompletedTasks = true, commentActions, interfaceScale, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem }: any, unsortedResizeContext: any) {
   // Comments need the Unsorted resize and interaction context.
   if (type === 'comment') {
     return toolRegistry.comment.render(item, {
@@ -173,6 +171,80 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
       onLinkStart: undefined
     });
   }
+  return NOT_HANDLED;
+}
+
+function renderUnsortedColumn({ item, isSelected, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, searchContext, attachments, attachmentBasePath, getFileDownloadUrl, onShowCardContextMenu, onOpenFilePreview, itemPresentationScope, taskAssignmentCopySource, onCardDragStart, columnDisplay, draggedColumnCard, draggedTodoTask, nestedSelection, setNestedSelection, drawingMode, deleteCompletedTasks = true, doubleClickNotes = true, isSpacePressed, setDrawingMode, boardRef, transform, commentActions, use24HourTime = false, tableLocale, currencyDefault = 'USD', titleTodoLists = true, beginContentInteraction, endContentInteraction, presentationActive, presentationFocusEnabled, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null }: any, unsortedResizeContext: any) {
+  const editingCardId = editingItemId && (Array.isArray(item.data?.cards) ? item.data.cards : []).some((card: any) => card.id === editingItemId)
+    ? editingItemId
+    : null;
+  const displayDimensions = (candidate: any) => {
+    const dimensions = getItemDimensions(candidate);
+    return candidate.id === item.id ? { ...dimensions, width: Math.min(dimensions.width, 272) } : dimensions;
+  };
+  return toolRegistry.column.render(item, {
+    isSelected,
+    isEditing: editingItemId === item.id,
+    editingCardId,
+    setEditingItem: readOnly ? undefined : onSetEditingItem,
+    isDropTarget: false,
+    dropTargetBoardItemId: toolbarDropTargetItemId,
+    setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
+    updateItemData: onUpdateItemData,
+    onResizeStart: undefined,
+    onLinkStart: undefined,
+    onCardDragStart: readOnly ? undefined : onCardDragStart,
+    onShowCardContextMenu,
+    setNestedSelection,
+    readOnly,
+    drawingMode,
+    isUnsorted: true,
+    taskAssignmentCopySource,
+    getItemDimensions: displayDimensions,
+    columnDisplay,
+    draggedColumnCard,
+    draggedTodoTask,
+    nestedSelection,
+    titleTodoLists,
+    deleteCompletedTasks,
+    doubleClickNotes,
+    use24HourTime,
+    tableLocale,
+    currencyDefault,
+    isSpacePressed,
+    itemPresentationScope,
+    childCounts,
+    openBoard,
+    onBoardReferenceGesture,
+    theme,
+    attachments,
+    attachmentBasePath,
+    getFileDownloadUrl,
+    onOpenFilePreview,
+    commentActions,
+    resizeContext: unsortedResizeContext,
+    beginContentInteraction,
+    endContentInteraction,
+    setDrawingMode,
+    boardRef,
+    transform,
+    toolRegistry,
+    searchContext,
+    presentationActive,
+    presentationFocusEnabled,
+    presentationHideComments,
+    onFocusPresentationItem
+  });
+}
+
+function UnsortedItemPreview(props: any) {
+  const { item, isSelected, childCounts, openBoard, onBoardReferenceGesture, theme, readOnly, editingItemId, onSetEditingItem, onUpdateItemData, onDeleteItem, onShowContextMenu, onOpenFilePreview, itemPresentationScope, commentActions, resizeContext, interfaceScale, presentationActive, presentationHideComments, onFocusPresentationItem, toolbarDropTargetItemId = null } = props;
+  const type = item.type || 'note';
+  const displayText = getItemDisplayText(item);
+  const unsortedResizeContext = resizeContext ? { ...resizeContext, viewportScale: interfaceScale } : undefined;
+
+  const serviceItem = renderUnsortedServiceItem(type, props, unsortedResizeContext);
+  if (serviceItem !== NOT_HANDLED) return serviceItem;
 
   // Documents use a different context menu in presentation mode.
   if (type === 'document') return toolRegistry.document.render(item, {
@@ -230,68 +302,7 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
   }
 
   // Columns adapt nested card selection and dimensions to the panel.
-  if (type === 'column') {
-    const editingCardId = editingItemId && (Array.isArray(item.data?.cards) ? item.data.cards : []).some((card: any) => card.id === editingItemId)
-      ? editingItemId
-      : null;
-    const displayDimensions = (candidate: any) => {
-      const dimensions = getItemDimensions(candidate);
-      return candidate.id === item.id ? { ...dimensions, width: Math.min(dimensions.width, 272) } : dimensions;
-    };
-    return toolRegistry.column.render(item, {
-      isSelected,
-      isEditing: editingItemId === item.id,
-      editingCardId,
-      setEditingItem: readOnly ? undefined : onSetEditingItem,
-      isDropTarget: false,
-      dropTargetBoardItemId: toolbarDropTargetItemId,
-      setEditing: (editing: any) => onSetEditingItem?.(editing ? item.id : null),
-      updateItemData: onUpdateItemData,
-      onResizeStart: undefined,
-      onLinkStart: undefined,
-      onCardDragStart: readOnly ? undefined : onCardDragStart,
-      onShowCardContextMenu,
-      setNestedSelection,
-      readOnly,
-      drawingMode,
-      isUnsorted: true,
-      taskAssignmentCopySource,
-      getItemDimensions: displayDimensions,
-      columnDisplay,
-      draggedColumnCard,
-      draggedTodoTask,
-      nestedSelection,
-      titleTodoLists,
-      deleteCompletedTasks,
-      doubleClickNotes,
-      use24HourTime,
-      tableLocale,
-      currencyDefault,
-      isSpacePressed,
-      itemPresentationScope,
-      childCounts,
-      openBoard,
-      onBoardReferenceGesture,
-      theme,
-      attachments,
-      attachmentBasePath,
-      getFileDownloadUrl,
-      onOpenFilePreview,
-      commentActions,
-      resizeContext: unsortedResizeContext,
-      beginContentInteraction,
-      endContentInteraction,
-      setDrawingMode,
-      boardRef,
-      transform,
-      toolRegistry,
-      searchContext,
-      presentationActive,
-      presentationFocusEnabled,
-      presentationHideComments,
-      onFocusPresentationItem
-    });
-  }
+  if (type === 'column') return renderUnsortedColumn(props, unsortedResizeContext);
 
   // Drawings use a scaled stroke preview in Unsorted.
   if (type === 'draw') {
@@ -301,6 +312,19 @@ function UnsortedItemPreview({ item, isSelected, childCounts, openBoard, onBoard
 
   return <div className="text-sm whitespace-pre-wrap overflow-hidden p-3 select-none max-h-40" style={{ color: 'var(--mila-column-card-text)' }}>{displayText || <span style={{ color: 'var(--mila-card-placeholder)' }}>{type}</span>}</div>;
 }
+
+const readColorSwatchDragData = (dataTransfer: any) => {
+  try { return JSON.parse(dataTransfer.getData(COLOR_SWATCH_DRAG_MIME) || 'null'); }
+  catch { return null; }
+};
+
+const getActiveToolbarDropPreview = (preview: any, dragToken: any, dropTargetItemId: any) => {
+  if (preview?.token !== dragToken) return null;
+  if (dropTargetItemId && preview?.targetItemId && dropTargetItemId === preview.targetItemId) return null;
+  return preview;
+};
+
+const isUnsortedListItem = (item: any) => item && typeof item === 'object' && item.type !== 'arrow';
 
 // Per-board "Unsorted" area: a pill at the top-right of the canvas that
 // expands into a side panel. Items remain in the current board and use the
@@ -379,7 +403,7 @@ export default function UnsortedPanel({
 }: any) {
   void presentationFocusItem;
   void onClearPresentationFocus;
-  const count = items.filter((item: any) => item && typeof item === 'object' && item.type !== 'arrow').length;
+  const count = items.filter(isUnsortedListItem).length;
   const [toolbarDropPreview, setToolbarDropPreview] = useState<any>(null);
   const [unsortedListContentWidth, setUnsortedListContentWidth] = useState(0);
   const unsortedListRef = useRef(null);
@@ -389,7 +413,7 @@ export default function UnsortedPanel({
   const focusSourceId = getPresentationFocusSourceId(items, presentationActive, presentationSettings, presentationFocusItem, hiddenItemIds);
   const presentationFocusEnabled = presentationActive && presentationSettings?.focusSelected !== false;
   const presentationHideComments = presentationActive && presentationSettings?.hideComments === true;
-  const visibleItems = items.filter((item: any) => item && typeof item === 'object' && item.type !== 'arrow' && !hiddenItemIds.has(item.id) && item.id !== focusSourceId);
+  const visibleItems = items.filter((item: any) => isUnsortedListItem(item) && !hiddenItemIds.has(item.id) && item.id !== focusSourceId);
 
   useLayoutEffect(() => {
     if (!isOpen || visibleItems.length === 0) return undefined;
@@ -409,10 +433,7 @@ export default function UnsortedPanel({
   }, [interfaceScale, isOpen, visibleItems.length]);
 
   const showToolbarDropPreview: any = isOpen && hasSupportedToolbarDrag
-    && toolbarDropPreview?.token === activeToolbarDragToken
-    && !(toolbarDropTargetItemId && toolbarDropPreview?.targetItemId
-      && toolbarDropTargetItemId === toolbarDropPreview.targetItemId)
-    ? toolbarDropPreview
+    ? getActiveToolbarDropPreview(toolbarDropPreview, activeToolbarDragToken, toolbarDropTargetItemId)
     : null;
 
   const handleDrop = (event: any) => {
@@ -431,26 +452,23 @@ export default function UnsortedPanel({
       onFilesDrop?.(event.dataTransfer.files);
       return;
     }
-    if (types.includes('application/board-item')) {
-      event.preventDefault();
-      event.stopPropagation();
-      const type = event.dataTransfer.getData('application/board-item');
-      if (!readOnly && type === 'comment' && onCommentToolbarDrop?.(event, activeToolbarDragToken)) return;
-      onClearCommentToolbarDragHover?.();
-      let creationData = null;
-      if (type === 'color') {
-        try { creationData = JSON.parse(event.dataTransfer.getData(COLOR_SWATCH_DRAG_MIME) || 'null'); }
-        catch { creationData = null; }
-      }
-      const targetReference = getBoardReferenceDropTarget(items, event.target);
-      const beforeId = getUnsortedDropPosition(event.currentTarget, event.clientY)?.beforeId || null;
-      if (targetReference) {
-        if (!readOnly) onBoardToolbarDrop?.(targetReference.itemId, type, beforeId, targetReference.containerId, creationData);
-        return;
-      }
-      if (!readOnly && isSupportedUnsortedToolbarDrop(type)) {
-        onToolDrop?.(type, beforeId, creationData);
-      }
+    if (types.includes('application/board-item')) handleBoardItemDrop(event);
+  };
+  const handleBoardItemDrop = (event: any) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const type = event.dataTransfer.getData('application/board-item');
+    if (!readOnly && type === 'comment' && onCommentToolbarDrop?.(event, activeToolbarDragToken)) return;
+    onClearCommentToolbarDragHover?.();
+    const creationData = type === 'color' ? readColorSwatchDragData(event.dataTransfer) : null;
+    const targetReference = getBoardReferenceDropTarget(items, event.target);
+    const beforeId = getUnsortedDropPosition(event.currentTarget, event.clientY)?.beforeId || null;
+    if (targetReference) {
+      if (!readOnly) onBoardToolbarDrop?.(targetReference.itemId, type, beforeId, targetReference.containerId, creationData);
+      return;
+    }
+    if (!readOnly && isSupportedUnsortedToolbarDrop(type)) {
+      onToolDrop?.(type, beforeId, creationData);
     }
   };
   const handleDragOver = (event: any) => {

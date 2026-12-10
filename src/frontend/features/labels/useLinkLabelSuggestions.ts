@@ -77,6 +77,24 @@ const isValidBoardPayload = (payload: any, boardId: any, actorId: any, shared: a
     ? ['owner', 'editor', 'viewer'].includes(payload.accessRole)
     : payload.ownerUserId === actorId && payload.accessRole === 'owner'));
 
+function resolveSuggestionError(catalogError: string, requestError: boolean) {
+  return catalogError || (requestError ? GENERIC_ERROR : '');
+}
+
+function suggestionScope(scopeKey: string, actorId: string, boardKey: string, boardId: string) {
+  return `${scopeKey || ''}\u0000${actorId || ''}\u0000${boardKey || ''}\u0000${boardId || ''}`;
+}
+
+function ownedAncestorItems(current: any, id: string, actorId: string) {
+  const payload = current?.payload;
+  const items = current?.items || payload?.items;
+  if (Array.isArray(items) && payload?.boardId === id
+      && payload.ownerUserId === actorId && payload.accessRole === 'owner' && !payload.trashed) {
+    return items;
+  }
+  return null;
+}
+
 export function useLinkLabelSuggestions({
   actorId,
   boardId,
@@ -95,7 +113,7 @@ export function useLinkLabelSuggestions({
 }: any) {
   const crumbList = useMemo(() => (Array.isArray(breadcrumbs) ? breadcrumbs : [])
     .filter(crumb => typeof crumb?.id === 'string' && crumb.id), [breadcrumbs]);
-  const activeScope = `${scopeKey || ''}\u0000${actorId || ''}\u0000${boardKey || ''}\u0000${boardId || ''}`;
+  const activeScope = suggestionScope(scopeKey, actorId, boardKey, boardId);
   const scopeRef = useRef(activeScope);
   const requestRef = useRef(0);
   const [boardCache, setBoardCache] = useState({ scope: '', boards: {} });
@@ -115,12 +133,8 @@ export function useLinkLabelSuggestions({
         continue;
       }
       const current = operationCoordinator?.getBoard?.(crumb.id);
-      const payload = current?.payload;
-      const items = current?.items || payload?.items;
-      if (Array.isArray(items) && payload?.boardId === crumb.id
-        && payload.ownerUserId === actorId && payload.accessRole === 'owner' && !payload.trashed) {
-        result.set(crumb.id, { items, title: crumb.title || 'Board' });
-      }
+      const items = ownedAncestorItems(current, crumb.id, actorId);
+      if (items) result.set(crumb.id, { items, title: crumb.title || 'Board' });
     }
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -198,7 +212,7 @@ export function useLinkLabelSuggestions({
   const recentGroups = useMemo(() => makeRecentGroup(labels, actorId), [actorId, labels]);
   const loading = !pathComplete || catalogLoading || (requestState.scope === activeScope && requestState.loading);
   const requestError = requestState.scope === activeScope && requestState.error;
-  const error = catalogError || (requestError ? GENERIC_ERROR : '');
+  const error = resolveSuggestionError(catalogError, requestError);
 
   useEffect(() => {
     if (!open) {
@@ -209,6 +223,17 @@ export function useLinkLabelSuggestions({
     sessionWasOpenRef.current = true;
     // These rows depend on async board data and the current catalog. Equal
     // results return the prior state to prevent a render loop while loading.
+    const combineRecentAndPath = (priorGroups: any[]) => {
+      const oldRecent = priorGroups.find((group: any) => group.id === 'recent-labels');
+      const refreshedRecent = oldRecent ? refreshGroup(oldRecent, labelsById) : recentGroups[0];
+      const recentIds = new Set<any>((refreshedRecent?.labels || []).map((label: any) => label.id));
+      const pathLatest = latestPathGroups
+        .map(group => ({ ...group, labels: group.labels.filter((label: any) => !recentIds.has(label.id)) }))
+        .filter(group => group.labels.length);
+      const pathGroups = mergePathGroups(priorGroups.filter((group: any) => group.id !== 'recent-labels'), pathLatest, labelsById);
+      const combined = [...pathGroups, ...(refreshedRecent?.labels.length ? [refreshedRecent] : [])];
+      return { scope: activeScope, groups: combined, source: combined.some(group => group.id === 'recent-labels') ? 'combined' : 'current-path' };
+    };
     setSession(previous => {
       const prior = !startsNewSession && previous.scope === activeScope
         ? previous : { scope: activeScope, groups: [], source: 'none' };
@@ -220,15 +245,7 @@ export function useLinkLabelSuggestions({
       let next;
       if (latestPathGroups.length) {
         if (prior.source === 'recent' || prior.source === 'combined') {
-          const oldRecent = prior.groups.find((group: any) => group.id === 'recent-labels');
-          const refreshedRecent = oldRecent ? refreshGroup(oldRecent, labelsById) : recentGroups[0];
-          const recentIds = new Set<any>((refreshedRecent?.labels || []).map((label: any) => label.id));
-          const pathLatest = latestPathGroups
-            .map(group => ({ ...group, labels: group.labels.filter((label: any) => !recentIds.has(label.id)) }))
-            .filter(group => group.labels.length);
-          const pathGroups = mergePathGroups(prior.groups.filter((group: any) => group.id !== 'recent-labels'), pathLatest, labelsById);
-          const combined = [...pathGroups, ...(refreshedRecent?.labels.length ? [refreshedRecent] : [])];
-          next = { scope: activeScope, groups: combined, source: combined.some(group => group.id === 'recent-labels') ? 'combined' : 'current-path' };
+          next = combineRecentAndPath(prior.groups);
         } else if (prior.source === 'current-path') {
           next = { scope: activeScope, groups: mergePathGroups(prior.groups, latestPathGroups, labelsById), source: 'current-path' };
         } else {
@@ -254,10 +271,14 @@ export function useLinkLabelSuggestions({
     refreshCatalog?.();
   }, [activeScope, refreshCatalog]);
 
-  return {
+  const getVisibleSuggestions = () => ({
     groups: open && session.scope === activeScope ? session.groups : [],
     loading: open && loading && !error,
-    error: open ? error : '',
+    error: open ? error : ''
+  });
+
+  return {
+    ...getVisibleSuggestions(),
     retry
   };
 }

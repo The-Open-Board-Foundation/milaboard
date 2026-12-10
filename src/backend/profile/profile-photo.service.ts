@@ -29,17 +29,7 @@ const detectProfilePhotoType = (bytes: any) => {
 };
 
 export const readProfilePhotoBody = async (request: any, userId: any) => {
-  if (!request.body) fail('Profile photo bytes are required.');
-  const contentEncoding = request.headers.get('content-encoding');
-  if (contentEncoding && contentEncoding.toLowerCase() !== 'identity') fail('Compressed profile photos are not supported.', 415);
-  const rawLength = request.headers.get('content-length');
-  if (rawLength !== null) {
-    if (!/^(?:0|[1-9]\d*)$/.test(rawLength)) fail('Invalid Content-Length.');
-    const declared = Number(rawLength);
-    if (!Number.isSafeInteger(declared)) fail('Invalid Content-Length.');
-    if (declared > MAX_PROFILE_PHOTO_BYTES) fail('Profile photo is larger than 2 MiB.', 413);
-    if (declared === 0) fail('Profile photo bytes are required.');
-  }
+  const rawLength = validatePhotoRequest(request);
 
   const userUploads = uploadsByUser.get(userId) || 0;
   if (userUploads >= MAX_PROFILE_PHOTO_UPLOADS_PER_USER || activeProfilePhotoUploads >= MAX_PROFILE_PHOTO_UPLOADS_GLOBAL) {
@@ -144,3 +134,18 @@ export const deleteProfilePhoto = (userId: any, expectedRevision: any, reauthori
     fail('Profile photo changed. Reload it and try again.', 409);
   }).immediate();
 };
+
+function validatePhotoRequest(request: Request) {
+  if (!request.body) fail('Profile photo bytes are required.');
+  const contentEncoding = request.headers.get('content-encoding');
+  if (contentEncoding && contentEncoding.toLowerCase() !== 'identity') fail('Compressed profile photos are not supported.', 415);
+  const rawLength = request.headers.get('content-length');
+  if (rawLength !== null) {
+    if (!/^(?:0|[1-9]\d*)$/.test(rawLength)) fail('Invalid Content-Length.');
+    const declared = Number(rawLength);
+    if (!Number.isSafeInteger(declared)) fail('Invalid Content-Length.');
+    if (declared > MAX_PROFILE_PHOTO_BYTES) fail('Profile photo is larger than 2 MiB.', 413);
+    if (declared === 0) fail('Profile photo bytes are required.');
+  }
+  return rawLength;
+}

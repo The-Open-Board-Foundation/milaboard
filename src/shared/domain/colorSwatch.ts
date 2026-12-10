@@ -117,6 +117,20 @@ const parseTextHsl = (value: string) => {
   return { rgb: hslToRgb(hsl.h, hsl.s, hsl.l), hsl };
 };
 
+const parseHexRgb = (text: string) => {
+  const value = text.startsWith('#') ? text : `#${text}`;
+  let digits = value.slice(1);
+  if (digits.length === 4) digits = digits.slice(0, 3);
+  if (digits.length === 8) digits = digits.slice(0, 6);
+  if (digits.length === 3) digits = [...digits].map(character => character + character).join('');
+  const expanded = `#${digits}`;
+  return fromRgb(
+    Number.parseInt(expanded.slice(1, 3), 16),
+    Number.parseInt(expanded.slice(3, 5), 16),
+    Number.parseInt(expanded.slice(5, 7), 16)
+  );
+};
+
 /** Parse supported HEX, RGB, HSL, and named color text to the requested storage space. */
 export function parseColorSwatchValue(input: unknown, preferredSpace?: string) {
   if (typeof input === 'object' && input !== null) {
@@ -125,41 +139,15 @@ export function parseColorSwatchValue(input: unknown, preferredSpace?: string) {
   if (typeof input !== 'string') return null;
   const text = input.trim();
   if (!text || text.length > 80) return null;
-  let rgb;
-  let inferredSpace = 'HEX';
   if (/^#?(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(text)) {
-    const value = text.startsWith('#') ? text : `#${text}`;
-    let digits = value.slice(1);
-    if (digits.length === 4) digits = digits.slice(0, 3);
-    if (digits.length === 8) digits = digits.slice(0, 6);
-    if (digits.length === 3) digits = [...digits].map(character => character + character).join('');
-    const expanded = `#${digits}`;
-    rgb = fromRgb(
-      Number.parseInt(expanded.slice(1, 3), 16),
-      Number.parseInt(expanded.slice(3, 5), 16),
-      Number.parseInt(expanded.slice(5, 7), 16)
-    );
-  } else {
-    const parsedHsl = parseTextHsl(text);
-    if (parsedHsl) {
-      rgb = parsedHsl.rgb;
-      inferredSpace = 'HSL';
-    } else {
-      rgb = parseTextRgb(text);
-      if (rgb) inferredSpace = 'RGB';
-    }
-    if (!rgb) {
-      const namedHex = presetColors[text];
-      if (namedHex) rgb = objectToRgb({ space: 'HEX', value: namedHex,
-        r: Number.parseInt(namedHex.slice(1, 3), 16),
-        g: Number.parseInt(namedHex.slice(3, 5), 16),
-        b: Number.parseInt(namedHex.slice(5, 7), 16) });
-    }
+    return inPreferredSpace(parseHexRgb(text), preferredSpace || 'HEX');
   }
-  if (!rgb) return null;
-  const parsed = inferredSpace === 'HSL' ? parseTextHsl(text) : null;
-  if (!preferredSpace && parsed) return { space: 'HSL' as const, ...parsed.hsl };
-  return inPreferredSpace(rgb, preferredSpace || inferredSpace);
+  const hsl = parseTextHsl(text);
+  if (hsl) return preferredSpace ? inPreferredSpace(hsl.rgb, preferredSpace) : { space: 'HSL' as const, ...hsl.hsl };
+  const rgb = parseTextRgb(text);
+  if (rgb) return inPreferredSpace(rgb, preferredSpace || 'RGB');
+  const namedHex = presetColors[text];
+  return namedHex ? inPreferredSpace(parseHexRgb(namedHex), preferredSpace || 'HEX') : null;
 }
 
 /** Return a canonical color object, or null when its fields are invalid. */

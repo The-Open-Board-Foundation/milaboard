@@ -55,7 +55,7 @@ async function readFont(response: any, name: any, maxBytes = MAX_FONT_BYTES) {
 
 function registerFonts(pdfMake: any, entries: any, families: any) {
   pdfMake.addVirtualFileSystem(entries);
-  pdfMake.fonts = { ...(pdfMake.fonts || {}), ...families };
+  pdfMake.fonts = { ...pdfMake.fonts, ...families };
 }
 
 async function loadFonts(pdfMake: any) {

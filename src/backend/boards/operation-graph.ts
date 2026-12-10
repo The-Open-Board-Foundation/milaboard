@@ -15,26 +15,16 @@ const fail = (message: any) => {
 
 const cardsOf = (item: any) => item.type === 'column' ? (item.data?.cards || []) : [];
 
-/**
- * Validate the complete item graph for the affected account and derive board
- * metadata from board cards. This function is deliberately storage agnostic.
- * `itemsByBoard` contains final item arrays with canonical board and item IDs.
- * `boards` contains final board records keyed by id (or an object with id,
- * kind, parentBoardId, and title fields). The returned parent/title values can
- * be applied by the repository in the same transaction as item writes.
- */
-export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boards = new Map<any, any>(), shortcutTargets = new Set<any>(), externalShortcutTargets = new Set<any>(), unavailableShortcutTargets = new Set<any>(), unavailableShortcutItemIds = new Set<any>(), trashPlacements = new Map<any, any>(), scoped = false, itemDataBytes }: {itemsByBoard?: Map<string, unknown[]>|Record<string, unknown[]>, boards?: Map<string, Record<string, unknown>>|Record<string, Record<string, unknown>>, shortcutTargets?: Set<string>, externalShortcutTargets?: Set<string>, unavailableShortcutTargets?: Set<string>, unavailableShortcutItemIds?: Set<string>, trashPlacements?: Map<string, {parentBoardId: string, title?: string, containerMode?: string}>|Record<string, {parentBoardId: string, title?: string, containerMode?: string}>, scoped?: boolean, itemDataBytes?: (item: any) => number} = {}) => {
-  const itemSets = asMap(itemsByBoard);
-  const boardRecords = asMap(boards);
-  const trashAnchors = asMap(trashPlacements);
-  const knownBoards = new Set<any>(boardRecords.keys());
-  const globalItems = new Map<any, any>();
-  const topLevelByBoard = new Map<any, any>();
-  const sectionByBoardItem = new Map<any, any>();
-  const boardPlacements = new Map<any, any>();
-  const derivedBoards = new Map<any, any>();
-  const dataBytesByBoard = new Map<any, any>();
-  const unavailableTargets = new Set<any>(unavailableShortcutTargets);
+type GraphMap = Map<any, any>;
+
+type ItemGraphIndex = {
+  globalItems: GraphMap;
+  topLevelByBoard: GraphMap;
+  sectionByBoardItem: GraphMap;
+  boardPlacements: GraphMap;
+};
+
+function validateContainerRecords(boardRecords: GraphMap, itemSets: GraphMap, unavailableTargets: Set<any>) {
   for (const [id, board] of boardRecords) {
     if (!['board', 'column'].includes(containerMode(board)) || (board.kind === 'home' && isColumnContainer(board))) {
       fail(`Invalid container mode for ${id}.`);
@@ -44,50 +34,69 @@ export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boa
       unavailableTargets.add(id);
     }
   }
+}
 
+function indexTopLevelItem(item: any, boardId: string, topLevel: Set<any>, index: ItemGraphIndex, dataBytesByBoard: GraphMap, itemDataBytes?: (item: any) => number) {
+  const { globalItems, sectionByBoardItem } = index;
+  if (!isObject(item) || typeof item.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(item.id)) fail('Invalid board item.');
+  if (!hasValidItemSection(item)) fail(`Invalid section for item ${item.id}.`);
+  if (!BOARD_ITEM_TYPE_SET.has(item.type) || !isObject(item.data)) fail(`Invalid item ${item.id}.`);
+  if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) fail(`Invalid coordinates for ${item.id}.`);
+  const bytes = itemDataBytes ? itemDataBytes(item) : Buffer.byteLength(JSON.stringify(item.data), 'utf8');
+  if (bytes > MAX_ITEM_DATA_BYTES) fail(`Item ${item.id} contains too much data.`);
+  const totalDataBytes = (dataBytesByBoard.get(boardId) || 0) + bytes;
+  dataBytesByBoard.set(boardId, totalDataBytes);
+  if (totalDataBytes > MAX_BOARD_DATA_BYTES) fail(`Board ${boardId} item data is too large.`);
+  if (globalItems.has(item.id)) fail(`Duplicate item ID: ${item.id}.`);
+  globalItems.set(item.id, { item, boardId, embedded: false });
+  sectionByBoardItem.set(`${boardId}\u0000${item.id}`, itemSection(item));
+  topLevel.add(item.id);
+}
+
+function validateColumnCard(card: any, columnId: string) {
+  if (isObject(card) && Object.hasOwn(card, 'section')) fail(`Column cards do not have a section in ${columnId}.`);
+  if (!isObject(card) || typeof card.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(card.id) || !BOARD_ITEM_TYPE_SET.has(card.type) || !isObject(card.data)) {
+    fail(`Invalid column card in ${columnId}.`);
+  }
+  if (!canBeColumnCard(card) || card.data.cards !== undefined) fail(`Invalid column card type in ${columnId}.`);
+}
+
+function indexColumnCards(item: any, boardId: string, { globalItems, sectionByBoardItem, boardPlacements }: ItemGraphIndex) {
+  if (item.type === 'column' && item.data.cards !== undefined && !Array.isArray(item.data.cards)) {
+    fail(`Column cards must be an array in ${item.id}.`);
+  }
+  for (const card of cardsOf(item)) {
+    validateColumnCard(card, item.id);
+    if (globalItems.has(card.id)) fail(`Duplicate item ID: ${card.id}.`);
+    globalItems.set(card.id, { item: card, boardId, containerId: item.id, embedded: true });
+    sectionByBoardItem.set(`${boardId}\u0000${card.id}`, itemSection(item));
+    if (card.type === 'board') {
+      if (boardPlacements.has(card.id)) fail(`Board ${card.id} appears more than once.`);
+      boardPlacements.set(card.id, boardId);
+    }
+  }
+}
+
+function indexItems(itemSets: GraphMap, knownBoards: Set<any>, boardRecords: GraphMap, index: ItemGraphIndex, itemDataBytes?: (item: any) => number) {
+  const { topLevelByBoard, boardPlacements } = index;
+  const dataBytesByBoard = new Map<any, any>();
   for (const [boardId, rawItems] of itemSets) {
     if (!knownBoards.has(boardId)) fail(`Board ${boardId} was not found.`);
     if (!Array.isArray(rawItems)) fail(`Items for board ${boardId} must be an array.`);
     const topLevel = new Set<any>();
     topLevelByBoard.set(boardId, topLevel);
     for (const item of rawItems) {
-      if (!isObject(item) || typeof item.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(item.id)) fail('Invalid board item.');
-      if (!hasValidItemSection(item)) fail(`Invalid section for item ${item.id}.`);
-      if (!BOARD_ITEM_TYPE_SET.has(item.type) || !isObject(item.data)) fail(`Invalid item ${item.id}.`);
-      if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) fail(`Invalid coordinates for ${item.id}.`);
-      const bytes = itemDataBytes ? itemDataBytes(item) : Buffer.byteLength(JSON.stringify(item.data), 'utf8');
-      if (bytes > MAX_ITEM_DATA_BYTES) fail(`Item ${item.id} contains too much data.`);
-      const totalDataBytes = (dataBytesByBoard.get(boardId) || 0) + bytes;
-      dataBytesByBoard.set(boardId, totalDataBytes);
-      if (totalDataBytes > MAX_BOARD_DATA_BYTES) fail(`Board ${boardId} item data is too large.`);
-      if (globalItems.has(item.id)) fail(`Duplicate item ID: ${item.id}.`);
-      globalItems.set(item.id, { item, boardId, embedded: false });
-      sectionByBoardItem.set(`${boardId}\u0000${item.id}`, itemSection(item));
-      topLevel.add(item.id);
-      if (item.type === 'column' && item.data.cards !== undefined && !Array.isArray(item.data.cards)) {
-        fail(`Column cards must be an array in ${item.id}.`);
-      }
-      for (const card of cardsOf(item)) {
-        if (isObject(card) && Object.hasOwn(card, 'section')) fail(`Column cards do not have a section in ${item.id}.`);
-        if (!isObject(card) || typeof card.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(card.id) || !BOARD_ITEM_TYPE_SET.has(card.type) || !isObject(card.data)) {
-          fail(`Invalid column card in ${item.id}.`);
-        }
-        if (!canBeColumnCard(card) || card.data.cards !== undefined) fail(`Invalid column card type in ${item.id}.`);
-        if (globalItems.has(card.id)) fail(`Duplicate item ID: ${card.id}.`);
-        globalItems.set(card.id, { item: card, boardId, containerId: item.id, embedded: true });
-        sectionByBoardItem.set(`${boardId}\u0000${card.id}`, itemSection(item));
-        if (card.type === 'board') {
-          if (boardPlacements.has(card.id)) fail(`Board ${card.id} appears more than once.`);
-          boardPlacements.set(card.id, boardId);
-        }
-      }
+      indexTopLevelItem(item, boardId, topLevel, index, dataBytesByBoard, itemDataBytes);
+      indexColumnCards(item, boardId, index);
       if (item.type === 'board' || (item.type === 'column' && boardRecords.has(item.id))) {
         if (boardPlacements.has(item.id)) fail(`Board ${item.id} appears more than once.`);
         boardPlacements.set(item.id, boardId);
       }
     }
   }
+}
 
+function validateArrowEndpoints(itemSets: GraphMap, globalItems: GraphMap, sectionByBoardItem: GraphMap) {
   for (const [boardId, rawItems] of itemSets) {
     for (const item of rawItems) {
       if (item.type !== 'arrow') continue;
@@ -103,7 +112,9 @@ export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boa
       }
     }
   }
+}
 
+function deriveLivePlacements(boardPlacements: GraphMap, boardRecords: GraphMap, globalItems: GraphMap, derivedBoards: GraphMap) {
   for (const [id, parentId] of boardPlacements) {
     const board = boardRecords.get(id);
     if (!board) fail(`Nested board ${id} was not found.`);
@@ -119,7 +130,9 @@ export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boa
       title: storedContainerTitle(isColumnContainer(board) ? placed.data?.title : placed.data?.label)
     });
   }
+}
 
+function deriveTrashPlacements(trashAnchors: GraphMap, boardRecords: GraphMap, boardPlacements: GraphMap, derivedBoards: GraphMap) {
   const derivedTrashPlacements = new Map<any, any>();
   for (const [id, anchor] of trashAnchors) {
     const board = boardRecords.get(id);
@@ -137,7 +150,10 @@ export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boa
       title: storedContainerTitle(anchor.title ?? board.title)
     });
   }
+  return derivedTrashPlacements;
+}
 
+function deriveUnplacedBoards(boardRecords: GraphMap, boardPlacements: GraphMap, derivedBoards: GraphMap, scoped: boolean) {
   for (const [id, board] of boardRecords) {
     if (board.kind === 'home') {
       if (boardPlacements.has(id)) fail(`Special board ${id} cannot be nested.`);
@@ -153,7 +169,9 @@ export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boa
       derivedBoards.set(id, { ...board, parentBoardId: null });
     }
   }
+}
 
+function validateBoardParents(derivedBoards: GraphMap) {
   const resolvedParents = new Set<any>();
   for (const [id] of derivedBoards) {
     if (resolvedParents.has(id)) continue;
@@ -172,18 +190,53 @@ export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boa
     }
     for (const pathId of path) resolvedParents.add(pathId);
   }
+}
 
+const isMissingShortcutTarget = (knownBoards: Set<any>, boardRecords: GraphMap, target: any) =>
+  !knownBoards.has(target) || isColumnContainer(boardRecords.get(target));
+
+function validateShortcutTargets(knownBoards: Set<any>, boardRecords: GraphMap, globalItems: GraphMap, shortcutTargets: Set<any>, unavailableTargets: Set<any>, externalShortcutTargets: Set<any>, unavailableShortcutItemIds: Set<any>) {
   for (const target of shortcutTargets) {
-    if (!knownBoards.has(target) || isColumnContainer(boardRecords.get(target))) fail(`Shortcut target board ${target} was not found.`);
+    if (isMissingShortcutTarget(knownBoards, boardRecords, target)) fail(`Shortcut target board ${target} was not found.`);
   }
   for (const { item } of globalItems.values()) {
-    if (item.type === 'shortcut' && (!knownBoards.has(item.data?.targetBoardId) || isColumnContainer(boardRecords.get(item.data?.targetBoardId)))
+    if (item.type === 'shortcut' && isMissingShortcutTarget(knownBoards, boardRecords, item.data?.targetBoardId)
         && !unavailableTargets.has(item.data?.targetBoardId)
         && !externalShortcutTargets.has(item.data?.targetBoardId)
         && !unavailableShortcutItemIds.has(item.id)) {
       fail(`Shortcut target board ${item.data?.targetBoardId || ''} was not found.`);
     }
   }
+}
+
+/**
+ * Validate the complete item graph for the affected account and derive board
+ * metadata from board cards. This function is deliberately storage agnostic.
+ * `itemsByBoard` contains final item arrays with canonical board and item IDs.
+ * `boards` contains final board records keyed by id (or an object with id,
+ * kind, parentBoardId, and title fields). The returned parent/title values can
+ * be applied by the repository in the same transaction as item writes.
+ */
+export const validateOperationGraph = ({ itemsByBoard = new Map<any, any>(), boards = new Map<any, any>(), shortcutTargets = new Set<any>(), externalShortcutTargets = new Set<any>(), unavailableShortcutTargets = new Set<any>(), unavailableShortcutItemIds = new Set<any>(), trashPlacements = new Map<any, any>(), scoped = false, itemDataBytes }: {itemsByBoard?: Map<string, unknown[]>|Record<string, unknown[]>, boards?: Map<string, Record<string, unknown>>|Record<string, Record<string, unknown>>, shortcutTargets?: Set<string>, externalShortcutTargets?: Set<string>, unavailableShortcutTargets?: Set<string>, unavailableShortcutItemIds?: Set<string>, trashPlacements?: Map<string, {parentBoardId: string, title?: string, containerMode?: string}>|Record<string, {parentBoardId: string, title?: string, containerMode?: string}>, scoped?: boolean, itemDataBytes?: (item: any) => number} = {}) => {
+  const itemSets = asMap(itemsByBoard);
+  const boardRecords = asMap(boards);
+  const trashAnchors = asMap(trashPlacements);
+  const knownBoards = new Set<any>(boardRecords.keys());
+  const globalItems = new Map<any, any>();
+  const topLevelByBoard = new Map<any, any>();
+  const sectionByBoardItem = new Map<any, any>();
+  const boardPlacements = new Map<any, any>();
+  const derivedBoards = new Map<any, any>();
+  const unavailableTargets = new Set<any>(unavailableShortcutTargets);
+  validateContainerRecords(boardRecords, itemSets, unavailableTargets);
+  indexItems(itemSets, knownBoards, boardRecords, { globalItems, topLevelByBoard, sectionByBoardItem, boardPlacements }, itemDataBytes);
+
+  validateArrowEndpoints(itemSets, globalItems, sectionByBoardItem);
+  deriveLivePlacements(boardPlacements, boardRecords, globalItems, derivedBoards);
+  const derivedTrashPlacements = deriveTrashPlacements(trashAnchors, boardRecords, boardPlacements, derivedBoards);
+  deriveUnplacedBoards(boardRecords, boardPlacements, derivedBoards, scoped);
+  validateBoardParents(derivedBoards);
+  validateShortcutTargets(knownBoards, boardRecords, globalItems, shortcutTargets, unavailableTargets, externalShortcutTargets, unavailableShortcutItemIds);
 
   return {
     boards: derivedBoards,

@@ -257,6 +257,38 @@ function SidebarPanelSlider({ itemKey, itemPanel, toolsPanel }: any) {
   );
 }
 
+const getToolIconTileClass = (item: any) => {
+  if (item.bareIcon) return 'bg-transparent group-hover/tool:opacity-100 opacity-60';
+  if (item.type === 'heading') return 'bg-transparent border border-dashed border-n-500';
+  return item.accent ? `${item.accent}` : '';
+};
+
+const getToolIconTileStyle = (item: any) => ((!item.bareIcon && !item.accent)
+  ? { backgroundColor: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }
+  : {});
+
+const getToolbarPickerTriggerProps = (action: any, githubPickerTop: any) => {
+  if (action === 'image') return { 'data-image-picker-trigger': '' };
+  if (action === 'github') {
+    return { 'data-github-picker-trigger': '', 'aria-expanded': githubPickerTop !== null, 'aria-haspopup': 'dialog' as const };
+  }
+  return {};
+};
+
+function ToolbarToolIcon({ item, isMoreOpen }: any) {
+  const Icon = item.icon;
+  return (
+    <div className={`mila-toolbar-icon ${getToolbarIconShapeClass(item.id)} flex items-center justify-center rounded-ui-sm transition-colors ${isMoreOpen ? 'bg-n-600 text-white' : getToolIconTileClass(item)}`} style={isMoreOpen ? {} : getToolIconTileStyle(item)}>
+      <Icon className={`${item.bareIcon ? '' : getToolbarIconShapeClass(item.id)}`} size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
+    </div>
+  );
+}
+
+const getToolCursorClass = (isInactive: boolean, isDraggable: boolean) => {
+  if (isInactive) return 'cursor-not-allowed opacity-50';
+  return isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer';
+};
+
 export default function Sidebar({
   onToolDragStart,
   onToolDragEnd,
@@ -475,76 +507,389 @@ export default function Sidebar({
     if (moreTriggerRef.current?.contains(nextTarget) || moreFlyoutRef.current?.contains(nextTarget)) return;
     closeMoreToolbar();
   };
-  const colorControls = hasColorSelection ? <ColorPresentationControls
-    key={`${selectedColorScopeKey}:${selectedColorSelectionKey}:${selectedColorInitialHex}`}
-    selectionKey={selectedColorSelectionKey}
-    initialColorHex={selectedColorInitialHex}
-    selectedColorDisplay={selectedColorDisplay}
-    captionVisible={selectedColorCaptionVisible}
-    disabled={disabled}
-    onDisplayChange={onPreferredColorDisplayChange}
-    onCaptionToggle={onToggleColorCaption}
-    onColorCommit={onSelectedColorPickerCommit}
-  /> : null;
-  const selectedItemSupportsReactions = supportsItemReactions(selectedItemPresentation?.type)
-    && (selectedItemPresentation?.type !== 'document' || selectedItemPresentation.detailView === true);
-  const selectedItemReactionControl = selectedItemSupportsReactions
-    ? <ItemReactionControl key={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`} mode="toolbar"
-      itemId={selectedItemPresentation.itemId} containerId={selectedItemPresentation.containerId}
-      reactions={selectedItemPresentation.reactions} actorId={itemReactionActorId}
-      canReact={!disabled && itemReactionCanWrite && typeof onToggleItemReaction === 'function'}
-      pending={itemReactionPending}
-      scopeKey={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`}
-      onToggleReaction={onToggleItemReaction} />
-    : null;
-  const githubAttachmentsControl = supportsGitAttachments(selectedItemPresentation?.type) && !multiSelectionActive
-    && typeof updateSelectedItemGitAttachments === 'function'
-    ? <GitHubAttachmentsControl key={`${githubBoardScope}:${selectedItemPresentation.key}`}
-      boardId={githubBoardId} canEdit={githubCanEdit && !selectedItemPresentation.gitAttachmentsReadOnly}
-      disabled={disabled && !githubInspectorOnly} attachments={selectedItemGitAttachments}
-      draft={selectedItemDraftText} onUpdate={updateSelectedItemGitAttachments} onIssueAttachmentFailed={onGitHubIssueAttachmentFailed} />
-    : null;
-  const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedComment || hasSelectedItemLabels || selectedItemSupportsReactions || githubAttachmentsControl
-    ? <div className="mila-link-toolbar-controls">
-      {hasSelectedItemLabels && <LinkLabelsControl key={linkLabelScopeKey} labels={linkLabelCatalog} locale={linkLabelLocale} suggestedColors={linkLabelSuggestedColors} selectedLabelStates={selectedItemLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />}
-      {selectedItemReactionControl}
-      {githubAttachmentsControl}
-      {hasSelectedComment && <SidebarActionControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedItem} dataAttachedCommentRequest />}
-      <LinkSidebarControls disabled={disabled} hasPreview={hasSelectedLinkPreview} previewActive={selectedLinkPreviewActive} onPreview={onToggleLinkPreview} hasDisplayInfo={hasSelectedLinkDisplayInfo} mediaOnlyPreferred={selectedLinkMediaOnlyPreferred} onDisplayInfo={onToggleLinkDisplayInfo} hasRename={hasSelectedLinkRename} onRename={onRenameSelectedLink} hasCaption={hasSelectedLinkCaption} captionVisible={selectedLinkCaptionVisible} onCaption={onToggleLinkCaption} />
-    </div>
-    : null;
+  const renderColorControls = () => {
+    return hasColorSelection ? <ColorPresentationControls
+      key={`${selectedColorScopeKey}:${selectedColorSelectionKey}:${selectedColorInitialHex}`}
+      selectionKey={selectedColorSelectionKey}
+      initialColorHex={selectedColorInitialHex}
+      selectedColorDisplay={selectedColorDisplay}
+      captionVisible={selectedColorCaptionVisible}
+      disabled={disabled}
+      onDisplayChange={onPreferredColorDisplayChange}
+      onCaptionToggle={onToggleColorCaption}
+      onColorCommit={onSelectedColorPickerCommit}
+    /> : null;
+  };
+  const colorControls = renderColorControls();
+  const renderGitHubAttachments = () => {
+    return supportsGitAttachments(selectedItemPresentation?.type) && !multiSelectionActive
+      && typeof updateSelectedItemGitAttachments === 'function'
+      ? <GitHubAttachmentsControl key={`${githubBoardScope}:${selectedItemPresentation.key}`}
+        boardId={githubBoardId} canEdit={githubCanEdit && !selectedItemPresentation.gitAttachmentsReadOnly}
+        disabled={disabled && !githubInspectorOnly} attachments={selectedItemGitAttachments}
+        draft={selectedItemDraftText} onUpdate={updateSelectedItemGitAttachments} onIssueAttachmentFailed={onGitHubIssueAttachmentFailed} />
+      : null;
+  };
+  const githubAttachmentsControl = renderGitHubAttachments();
+  const renderSharedControls = () => {
+    const selectedItemSupportsReactions = supportsItemReactions(selectedItemPresentation?.type)
+      && (selectedItemPresentation?.type !== 'document' || selectedItemPresentation.detailView === true);
+    const selectedItemReactionControl = selectedItemSupportsReactions
+      ? <ItemReactionControl key={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`} mode="toolbar"
+        itemId={selectedItemPresentation.itemId} containerId={selectedItemPresentation.containerId}
+        reactions={selectedItemPresentation.reactions} actorId={itemReactionActorId}
+        canReact={!disabled && itemReactionCanWrite && typeof onToggleItemReaction === 'function'}
+        pending={itemReactionPending}
+        scopeKey={`${itemReactionScope}:${selectedItemPresentation.containerId || ''}:${selectedItemPresentation.itemId}`}
+        onToggleReaction={onToggleItemReaction} />
+      : null;
+    const linkToolbarControls = hasSelectedLinkCaption || hasSelectedLinkDisplayInfo || hasSelectedLinkPreview || hasSelectedLinkRename || hasSelectedComment || hasSelectedItemLabels || selectedItemSupportsReactions || githubAttachmentsControl
+      ? <div className="mila-link-toolbar-controls">
+        {hasSelectedItemLabels && <LinkLabelsControl key={linkLabelScopeKey} labels={linkLabelCatalog} locale={linkLabelLocale} suggestedColors={linkLabelSuggestedColors} selectedLabelStates={selectedItemLabelStates} disabled={disabled} error={linkLabelError} suggestionGroups={linkLabelSuggestionGroups} suggestionsLoading={linkLabelSuggestionsLoading} suggestionsError={linkLabelSuggestionsError} onRetrySuggestions={onRetryLinkLabelSuggestions} onOpenChange={onLinkLabelPickerOpenChange} onToggleLabel={onToggleLinkLabel} onSubmitLabel={onSubmitLinkLabel} onRenameLabel={onRenameLinkLabel} onRecolorLabel={onRecolorLinkLabel} onDeleteLabel={onDeleteLinkLabel} usageScopeKey={linkLabelUsageScopeKey} onSearchLabel={onSearchLinkLabel} />}
+        {selectedItemReactionControl}
+        {githubAttachmentsControl}
+        {hasSelectedComment && <SidebarActionControl label="Comment" Icon={MessageSquare} disabled={disabled} onToggle={onCommentSelectedItem} dataAttachedCommentRequest />}
+        <LinkSidebarControls disabled={disabled} hasPreview={hasSelectedLinkPreview} previewActive={selectedLinkPreviewActive} onPreview={onToggleLinkPreview} hasDisplayInfo={hasSelectedLinkDisplayInfo} mediaOnlyPreferred={selectedLinkMediaOnlyPreferred} onDisplayInfo={onToggleLinkDisplayInfo} hasRename={hasSelectedLinkRename} onRename={onRenameSelectedLink} hasCaption={hasSelectedLinkCaption} captionVisible={selectedLinkCaptionVisible} onCaption={onToggleLinkCaption} />
+      </div>
+      : null;
+    return { selectedItemReactionControl, linkToolbarControls };
+  };
+  const { selectedItemReactionControl, linkToolbarControls } = renderSharedControls();
   const presentation = selectedItemPresentation;
   const cardSidebar = presentation ? cardSidebars[presentation.type] : null;
-  // A link card with an open text editor also has no background color.
-  const hideCardBackground = cardSidebar?.hidesBackground === true || (Boolean(activeEditor) && presentation?.type === 'link');
-  const cardColorControl = !presentation || cardSidebar?.colorControl === 'none' ? null
-    : cardSidebar?.colorControl === 'swatch' ? colorControls
-    : <ItemColorControl key={presentation.key} type={presentation.type}
-      supportsBackground={cardSidebar?.supportsBackground === true}
-      backgroundColor={hideCardBackground ? undefined : presentation.backgroundColor} accentColor={presentation.accentColor}
-      suggestedColors={itemColorSuggestedColors} onBackgroundChange={hideCardBackground ? undefined : presentation.setBackground}
-      onAccentChange={presentation.type === 'link' ? selectedLinkAccentChange : presentation.setAccent} />;
-  const cardSlots = {
-    presentation,
-    mode: activeEditorMode,
-    color: cardColorControl,
-    shared: linkToolbarControls,
-    formatting: activeEditor && activeEditorMode !== 'table-title' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={presentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} /> : null,
-    reaction: selectedItemReactionControl,
-    extra: null,
-    disabled,
-    pending: itemReactionPending,
-    canWrite: itemReactionCanWrite,
-    onBack: onClearNoteSelection,
-    onMore: onMoreSelectedNote,
-    onRename: onRenameSelectedItem
+  const getCardSlots = () => {
+    // A link card with an open text editor also has no background color.
+    const hideCardBackground = cardSidebar?.hidesBackground === true || (Boolean(activeEditor) && presentation?.type === 'link');
+    const cardColorControl = !presentation || cardSidebar?.colorControl === 'none' ? null
+      : cardSidebar?.colorControl === 'swatch' ? colorControls
+      : <ItemColorControl key={presentation.key} type={presentation.type}
+        supportsBackground={cardSidebar?.supportsBackground === true}
+        backgroundColor={hideCardBackground ? undefined : presentation.backgroundColor} accentColor={presentation.accentColor}
+        suggestedColors={itemColorSuggestedColors} onBackgroundChange={hideCardBackground ? undefined : presentation.setBackground}
+        onAccentChange={presentation.type === 'link' ? selectedLinkAccentChange : presentation.setAccent} />;
+    const cardSlots = {
+      presentation,
+      mode: activeEditorMode,
+      color: cardColorControl,
+      shared: linkToolbarControls,
+      formatting: activeEditor && activeEditorMode !== 'table-title' ? <NoteFormattingToolbar key={activeEditorMode} editor={activeEditor} mode={activeEditorMode === 'table-caption' ? 'note' : activeEditorMode} onSetTitle={activeEditorActions.onSetTitle} titleVisible={presentation?.titleVisible ?? activeEditorActions.titleVisible} onSetDueDate={activeEditorActions.onSetDueDate} /> : null,
+      reaction: selectedItemReactionControl,
+      extra: null,
+      disabled,
+      pending: itemReactionPending,
+      canWrite: itemReactionCanWrite,
+      onBack: onClearNoteSelection,
+      onMore: onMoreSelectedNote,
+      onRename: onRenameSelectedItem
+    };
+
+    return { cardColorControl, cardSlots };
   };
+  const { cardColorControl, cardSlots } = getCardSlots();
 
   if (githubInspectorOnly) {
     return githubAttachmentsControl && <div className="absolute left-0 top-0 z-sticky rounded-ui-sm bg-menu p-2 text-menu-text">
       {githubAttachmentsControl}
     </div>;
   }
+
+  const getItemPanelKey = () => {
+    if (selectedLines?.length) return 'lines';
+    if (multiSelectionActive) return 'multi';
+    if (selectedBoard) return `board:${selectedBoard.id}`;
+    if (activeEditor) return 'editor';
+    return presentation ? `item:${presentation.type}` : 'link';
+  };
+
+  const renderMultiSelection = () => {
+    if (hasColorSelection) return <div className="flex w-full flex-col items-center gap-1.25">{colorControls}</div>;
+
+    const bulkColorControl = bulkItemColorTarget ? <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
+      supportsBackground={bulkItemColorTarget.supportsBackground}
+      backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
+      accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
+      suggestedColors={itemColorSuggestedColors}
+      onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null;
+    return linkToolbarControls
+      ? <div className="flex w-full flex-col items-center gap-1.25">{bulkColorControl}{linkToolbarControls}</div>
+      : bulkColorControl;
+  };
+
+  const renderItemPanel = () => {
+    if (selectedLines?.length) return cardSidebars.arrow.selected({
+      ...cardSlots,
+      extra: <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data}
+        onChange={onLineChange} onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} />
+    });
+    if (multiSelectionActive) return renderMultiSelection();
+    if (selectedBoard) return cardSidebars.board.selected({
+      ...cardSlots,
+      extra: <BoardToolbar key={selectedBoard.id} board={selectedBoard} attachmentBasePath={attachmentBasePath}
+        suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard}
+        onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} />
+    });
+    if (activeEditor) return <div className="flex w-full flex-col items-center gap-1.25">
+      {cardSidebar ? cardSidebar.editing(cardSlots) : <>{linkToolbarControls}{cardColorControl}{cardSlots.formatting}</>}
+    </div>;
+    if (presentation) return <div className="flex w-full flex-col items-center gap-1.25">
+      {cardSidebar ? cardSidebar.selected(cardSlots) : <>{cardColorControl}{linkToolbarControls}</>}
+    </div>;
+    return linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : null;
+  };
+
+  const renderMoreToolbar = () => isMoreToolbarOpen && typeof document !== 'undefined' && createPortal(
+    <div
+      ref={moreFlyoutRef}
+      id="sidebar-more-toolbar"
+      data-toolbar-size={toolbarSize}
+      role="group"
+      aria-label="More tools"
+      className="mila-toolbar-more fixed z-bar max-h-[calc(100vh-16px)] w-auto overflow-y-auto rounded-ui-md p-0"
+      style={{ left: sidebarWidth + 8, top: 8, backgroundColor: 'var(--mila-more-bg)', boxShadow: '0 14px 32px var(--mila-more-shadow)' }}
+      onBlur={closeMoreToolbarOnBlur}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeMoreToolbar(true);
+        }
+      }}
+    >
+      <div className="mila-toolbar-more-grid grid" style={{
+        gridTemplateColumns: `repeat(${Math.max(1, Math.ceil(moreItems.length / 3))}, minmax(0, 1fr))`,
+        margin: 'calc(12px * var(--mila-ui-scale)) calc(16px * var(--mila-ui-scale))',
+        columnGap: 'calc(16px * var(--mila-ui-scale))',
+        rowGap: 'calc(8px * var(--mila-ui-scale))'
+      }}>
+        {moreItems.map((moreItem: any) => {
+          const MoreIcon = moreItem.icon;
+          const moreAvailable = moreItem.available !== false;
+          const moreDraggable = Boolean(moreItem.draggable) && moreAvailable && !disabled;
+          return (
+            <button
+              key={moreItem.id}
+              type="button"
+              draggable={moreDraggable}
+              disabled={!moreAvailable || disabled}
+              aria-disabled={!moreAvailable || disabled}
+              data-github-picker-trigger={moreItem.action === 'github' ? '' : undefined}
+              aria-haspopup={moreItem.action === 'github' ? 'dialog' : undefined}
+              className={`mila-toolbar-more-item flex min-w-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${moreDraggable ? 'mila-toolbar-draggable' : ''} ${!moreAvailable || disabled ? 'cursor-not-allowed opacity-50' : moreDraggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
+              onPointerDown={() => { if (moreItem.id === 'heading' || moreItem.id === 'color' || moreItem.id === 'audio' || moreItem.id === 'video') hideHeadingTooltip(); }}
+              onDragStart={event => {
+                if (!moreDraggable) return;
+                moreDragActiveRef.current = true;
+                onMoreToolbarDragStateChange?.(true);
+                onToolDragStart?.(event, moreItem.type);
+              }}
+              onDragEnd={() => {
+                moreDragActiveRef.current = false;
+                onMoreToolbarDragStateChange?.(false);
+                onToolDragEnd?.();
+                closeMoreToolbar();
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (moreItem.id === 'heading' && moreAvailable && !disabled) {
+                  nudgeHeading(event);
+                  return;
+                }
+                if (moreItem.id === 'color' && moreAvailable && !disabled) {
+                  nudgeHeading(event);
+                  return;
+                }
+                if (moreItem.id === 'audio' && moreAvailable && !disabled) {
+                  nudgeHeading(event);
+                  return;
+                }
+                if (moreItem.id === 'video' && moreAvailable && !disabled) {
+                  nudgeHeading(event);
+                  return;
+                }
+                if (moreAvailable && !disabled && moreItem.action === 'github') handleItemClick(moreItem, event);
+                if (moreAvailable && !disabled && moreItem.action === 'draw') onStartDrawing();
+                if (moreAvailable && !disabled && moreItem.type === 'document') onCreateDocument?.();
+                closeMoreToolbar();
+              }}
+            >
+              <span className={`mila-toolbar-icon ${getToolbarIconShapeClass(moreItem.id)} flex items-center justify-center rounded-ui-xs ${moreItem.tileClass || ''}`} style={moreItem.tileClass ? {} : { backgroundColor: 'var(--mila-more-tile-bg)' }}>
+                <MoreIcon size={32} strokeWidth={moreItem.id === 'heading' ? 2.6 : 2} className={`${moreItem.iconClass || ''} ${getToolbarIconShapeClass(moreItem.id)}`} />
+              </span>
+              <span className="mila-toolbar-label" style={{ color: 'var(--mila-more-tile-label)' }}>
+                {moreItem.label}{!moreAvailable && <span className="block text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>,
+    document.body
+  );
+
+  const renderGitHubPicker = () => githubPickerTop !== null && typeof document !== 'undefined' && createPortal(
+    <Suspense fallback={null}>
+      <GitHubPicker
+        left={sidebarWidth + 8}
+        top={githubPickerTop}
+        boardScope={githubBoardScope}
+        boardId={githubBoardId}
+        canEdit={githubCanEdit}
+        onRefreshBoardGitHub={onRefreshBoardGitHub}
+        onAddCard={onAddGitHubCard}
+        onAddColumn={onAddGitHubColumn}
+        onOpenIntegrations={() => {
+          closeGitHubPicker();
+          onOpenIntegrationsSettings();
+        }}
+        onClose={closeGitHubPicker}
+      />
+    </Suspense>,
+    document.body
+  );
+
+  const renderImagePicker = () => imagePickerTop !== null && !disabled && typeof document !== 'undefined' && createPortal(
+    <ImagePicker
+      left={sidebarWidth + 8}
+      top={imagePickerTop}
+      boardImages={boardImages}
+      onPickFiles={files => onAddImageFiles?.(files)}
+      onClose={() => setImagePickerTop(null)}
+    />,
+    document.body
+  );
+
+  const renderHeadingTooltip = () => isHeadingTooltipOpen && typeof document !== 'undefined' && createPortal(
+    <div ref={headingTooltipRef} role="tooltip" className="fixed z-sidebar-popup rounded bg-n-900 px-2 py-1 text-xs text-white shadow-lg pointer-events-none">Drag me</div>,
+    document.body
+  );
+
+  const renderMoreToolbarTool = (item: any) => {
+    const Icon = item.icon;
+    return (
+      <div
+        key={item.id}
+        className="mila-toolbar-tool relative flex w-full shrink-0 flex-col items-center"
+        onBlur={closeMoreToolbarOnBlur}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && isMoreToolbarOpen) {
+            event.preventDefault();
+            event.stopPropagation();
+            closeMoreToolbar(true);
+          }
+        }}
+      >
+        <button
+          ref={moreTriggerRef}
+          type="button"
+          disabled={disabled}
+          aria-expanded={isMoreToolbarOpen}
+          aria-controls="sidebar-more-toolbar"
+          aria-label="More tools"
+          className={`group/tool relative flex w-full flex-col items-center gap-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+          onClick={() => {
+            if (isMoreToolbarOpen) closeMoreToolbar();
+            else {
+              closeGitHubPicker();
+              setImagePickerTop(null);
+              onToggleMoreToolbar?.();
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' && !isMoreToolbarOpen && !disabled) {
+              event.preventDefault();
+              event.stopPropagation();
+              closeGitHubPicker();
+              setImagePickerTop(null);
+              onToggleMoreToolbar?.();
+              requestAnimationFrame(() => {
+                const firstOption = document.getElementById('sidebar-more-toolbar')?.querySelector('button:not(:disabled)');
+                if (firstOption instanceof HTMLElement) firstOption.focus();
+              });
+            }
+          }}
+        >
+          <span className={`mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm transition-colors ${isMoreToolbarOpen ? 'bg-n-600 text-white' : `${item.accent || ''}`} `}>
+            <Icon size={21} strokeWidth={2} />
+          </span>
+        </button>
+      </div>
+    );
+  };
+
+  const renderToolbarItem = (item: any) => {
+    if (item.id === 'divider') {
+      return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
+    }
+    if (item.id === 'more') return renderMoreToolbarTool(item);
+
+    const available = item.available !== false && isAvailableToolbarItem(item.id === 'sketch' ? item.id : item.type);
+    const isDraggable = item.draggable && !disabled && available;
+    const preserveActiveDragSource = disabled && item.type === preserveToolbarDragType && item.draggable && available;
+    const isButtonRole = Boolean(item.action) || !isDraggable || item.type === 'document' || item.type === 'heading';
+    const isInactive = !available || disabled;
+
+    return (
+      <div
+        key={item.id}
+        {...getToolbarPickerTriggerProps(item.action, githubPickerTop)}
+        draggable={isDraggable || preserveActiveDragSource}
+        role={isButtonRole ? 'button' : undefined}
+        tabIndex={isButtonRole ? 0 : undefined}
+        aria-disabled={isInactive}
+        onDragStart={(e) => isDraggable && onToolDragStart(e, item.type)}
+        onDragEnd={isDraggable ? onToolDragEnd : undefined}
+        onPointerDown={() => { if (item.type === 'heading') hideHeadingTooltip(); }}
+        onClick={(event) => !isInactive && handleItemClick(item, event)}
+        onKeyDown={(e) => { if (!isInactive && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleItemClick(item, e); } }}
+        className={`mila-toolbar-tool group/tool relative flex w-full shrink-0 flex-col items-center text-center ${isDraggable ? 'mila-toolbar-draggable' : ''} ${getToolCursorClass(isInactive, isDraggable)}`}
+      >
+        <ToolbarToolIcon item={item} isMoreOpen={item.type === 'more' && isMoreToolbarOpen} />
+        {item.label && (
+            <span className="mila-toolbar-label block truncate" style={{ color: 'var(--mila-sidebar-label)' }}>
+            {item.label}{!available && <span className="block text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const renderTrash = () => {
+    const trashActive = selectedCount > 0 || isTrashOpen;
+    const trashStyle = isDraggingOverTrash || trashActive ? {} : { color: 'var(--mila-sidebar-trash)' };
+    return (
+      <div className="mila-toolbar-trash-container flex w-full shrink-0 flex-col items-center">
+        <button
+          type="button"
+          id="sidebar-trash"
+          className={`mila-toolbar-trash group/tool flex w-full shrink-0 flex-col items-center ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+          onClick={onTrashClick}
+          disabled={disabled}
+          aria-pressed={isTrashOpen}
+          aria-label="Open trash"
+        >
+          <div className={`mila-toolbar-trash-icon flex items-center justify-center transition-all duration-slow ${
+            isDraggingOverTrash
+              ? 'text-danger-text scale-105'
+              : trashActive ? 'text-danger-text' : 'cursor-pointer'
+          }`} style={trashStyle}>
+            <Trash2
+              size={30}
+              fill="currentColor"
+              strokeWidth={1.2}
+              className={`mila-toolbar-trash-svg transition-all duration-slow ${isDraggingOverTrash ? 'animate-bounce text-danger-text' : ''}`}
+            />
+          </div>
+          <span className={`mila-toolbar-trash-label select-none ${
+            isDraggingOverTrash
+              ? 'text-danger-text'
+              : trashActive ? 'text-danger-text' : ''
+          }`} style={trashStyle}>
+            {isDraggingOverTrash ? 'Delete' : 'Trash'}
+          </span>
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div
@@ -558,286 +903,17 @@ export default function Sidebar({
         <input ref={uploadInputRef} type="file" multiple className="hidden" aria-label="Choose files to upload"
           onChange={event => { if (event.currentTarget.files?.length) onUploadFiles?.(event.currentTarget.files); event.currentTarget.value = ''; }} />
         <SidebarPanelSlider
-          itemKey={selectedLines?.length ? 'lines' : multiSelectionActive ? 'multi' : selectedBoard ? `board:${selectedBoard.id}` : activeEditor ? 'editor' : selectedItemPresentation ? `item:${selectedItemPresentation.type}` : 'link'}
-          itemPanel={selectedLines?.length ? cardSidebars.arrow.selected({ ...cardSlots, extra: <LineToolbar key={selectedLines.map((item: any) => item.id).join(':')} data={selectedLines[0].data} onChange={onLineChange}
-            onLabel={onLineLabel} canLabel={selectedLines.length === 1} disabled={disabled} /> })
-          : multiSelectionActive ? (hasColorSelection ? <div className="flex w-full flex-col items-center gap-1.25">{colorControls}</div>
-          : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{bulkItemColorTarget && <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
-            supportsBackground={bulkItemColorTarget.supportsBackground}
-            backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
-            accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
-            suggestedColors={itemColorSuggestedColors}
-            onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} />}{linkToolbarControls}</div>
-          : bulkItemColorTarget ? <ItemColorControl key={bulkItemColorTarget.key} type={bulkItemColorTarget.type}
-            supportsBackground={bulkItemColorTarget.supportsBackground}
-            backgroundColor={bulkItemColorTarget.backgroundColor} backgroundMixed={bulkItemColorTarget.backgroundMixed}
-            accentColor={bulkItemColorTarget.accentColor} accentMixed={bulkItemColorTarget.accentMixed}
-            suggestedColors={itemColorSuggestedColors}
-            onBackgroundChange={bulkItemColorTarget.setBackground} onAccentChange={bulkItemColorTarget.setAccent} /> : null)
-          : selectedBoard ? cardSidebars.board.selected({ ...cardSlots, extra: <BoardToolbar key={selectedBoard.id} board={selectedBoard} attachmentBasePath={attachmentBasePath} suggestedColors={itemColorSuggestedColors} onChange={onSelectedBoardChange} onRename={onRenameSelectedBoard} onMore={onMoreSelectedBoard} onBack={onClearBoardSelection} /> })
-          : activeEditor ? <div className="flex w-full flex-col items-center gap-1.25">
-            {cardSidebar ? cardSidebar.editing(cardSlots) : <>{linkToolbarControls}{cardColorControl}{cardSlots.formatting}</>}
-          </div> : presentation ? <div className="flex w-full flex-col items-center gap-1.25">
-            {cardSidebar ? cardSidebar.selected(cardSlots) : <>{cardColorControl}{linkToolbarControls}</>}
-          </div> : linkToolbarControls ? <div className="flex w-full flex-col items-center gap-1.25">{linkToolbarControls}</div> : null}
-          toolsPanel={mainItems.map((item: any) => {
-            if (item.id === 'divider') {
-              return <div key={item.id} className="mila-toolbar-separator shrink-0"><span className="mila-toolbar-separator-line" /></div>;
-            }
-
-            const Icon = item.icon;
-            if (item.id === 'more') {
-              return (
-                <div
-                  key={item.id}
-                  className="mila-toolbar-tool relative flex w-full shrink-0 flex-col items-center"
-                  onBlur={closeMoreToolbarOnBlur}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape' && isMoreToolbarOpen) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      closeMoreToolbar(true);
-                    }
-                  }}
-                >
-                  <button
-                    ref={moreTriggerRef}
-                    type="button"
-                    disabled={disabled}
-                    aria-expanded={isMoreToolbarOpen}
-                    aria-controls="sidebar-more-toolbar"
-                    aria-label="More tools"
-                    className={`group/tool relative flex w-full flex-col items-center gap-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-                    onClick={() => {
-                      if (isMoreToolbarOpen) closeMoreToolbar();
-                      else {
-                        closeGitHubPicker();
-                        setImagePickerTop(null);
-                        onToggleMoreToolbar?.();
-                      }
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'ArrowDown' && !isMoreToolbarOpen && !disabled) {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        closeGitHubPicker();
-                        setImagePickerTop(null);
-                        onToggleMoreToolbar?.();
-                        requestAnimationFrame(() => {
-                          const firstOption = document.getElementById('sidebar-more-toolbar')?.querySelector('button:not(:disabled)');
-                          if (firstOption instanceof HTMLElement) firstOption.focus();
-                        });
-                      }
-                    }}
-                  >
-                    <span className={`mila-toolbar-more-trigger-icon flex items-center justify-center rounded-ui-sm transition-colors ${isMoreToolbarOpen ? 'bg-n-600 text-white' : `${item.accent || ''}`} `}>
-                      <Icon size={21} strokeWidth={2} />
-                    </span>
-                  </button>
-                </div>
-              );
-            }
-
-            const available = item.available !== false && isAvailableToolbarItem(item.id === 'sketch' ? item.id : item.type);
-            const isDraggable = item.draggable && !disabled && available;
-            const preserveActiveDragSource = disabled && item.type === preserveToolbarDragType && item.draggable && available;
-            const hasAccent = Boolean(item.accent);
-            const iconTileClass = item.bareIcon
-              ? 'bg-transparent group-hover/tool:opacity-100 opacity-60'
-              : item.type === 'heading'
-                ? 'bg-transparent border border-dashed border-n-500'
-              : hasAccent
-                ? `${item.accent}`
-                : '';
-            const iconTileStyle = (!item.bareIcon && !hasAccent)
-              ? { backgroundColor: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-sidebar-icon-text)' }
-              : {};
-
-            return (
-              <div
-                key={item.id}
-                data-image-picker-trigger={item.action === 'image' ? '' : undefined}
-                data-github-picker-trigger={item.action === 'github' ? '' : undefined}
-                aria-expanded={item.action === 'github' ? githubPickerTop !== null : undefined}
-                aria-haspopup={item.action === 'github' ? 'dialog' : undefined}
-                draggable={isDraggable || preserveActiveDragSource}
-                role={item.action || !isDraggable || item.type === 'document' || item.type === 'heading' ? 'button' : undefined}
-                tabIndex={item.action || !isDraggable || item.type === 'document' || item.type === 'heading' ? 0 : undefined}
-                aria-disabled={!available || disabled}
-                onDragStart={(e) => isDraggable && onToolDragStart(e, item.type)}
-                onDragEnd={isDraggable ? onToolDragEnd : undefined}
-                onPointerDown={() => { if (item.type === 'heading') hideHeadingTooltip(); }}
-                onClick={(event) => available && !disabled && handleItemClick(item, event)}
-                onKeyDown={(e) => { if (available && !disabled && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); handleItemClick(item, e); } }}
-                className={`mila-toolbar-tool group/tool relative flex w-full shrink-0 flex-col items-center text-center ${isDraggable ? 'mila-toolbar-draggable' : ''} ${!available || disabled ? 'cursor-not-allowed opacity-50' : isDraggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-              >
-                <div className={`mila-toolbar-icon ${getToolbarIconShapeClass(item.id)} flex items-center justify-center rounded-ui-sm transition-colors ${item.type === 'more' && isMoreToolbarOpen ? 'bg-n-600 text-white' : iconTileClass}`} style={item.type === 'more' && isMoreToolbarOpen ? {} : iconTileStyle}>
-                  <Icon className={`${item.bareIcon ? '' : getToolbarIconShapeClass(item.id)}`} size={item.bareIcon ? 29 : 21} strokeWidth={item.bareIcon ? 1.5 : 2} />
-                </div>
-                {item.label && (
-                    <span className="mila-toolbar-label block truncate" style={{ color: 'var(--mila-sidebar-label)' }}>
-                    {item.label}{!available && <span className="block text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+          itemKey={getItemPanelKey()}
+          itemPanel={renderItemPanel()}
+          toolsPanel={mainItems.map(renderToolbarItem)}
         />
 
-        <div className="mila-toolbar-trash-container flex w-full shrink-0 flex-col items-center">
-          <button
-            type="button"
-            id="sidebar-trash"
-            className={`mila-toolbar-trash group/tool flex w-full shrink-0 flex-col items-center ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-            onClick={onTrashClick}
-            disabled={disabled}
-            aria-pressed={isTrashOpen}
-            aria-label="Open trash"
-          >
-            <div className={`mila-toolbar-trash-icon flex items-center justify-center transition-all duration-slow ${
-              isDraggingOverTrash
-                ? 'text-danger-text scale-105'
-                : selectedCount > 0 || isTrashOpen ? 'text-danger-text' : 'cursor-pointer'
-            }`} style={isDraggingOverTrash || selectedCount > 0 || isTrashOpen ? {} : { color: 'var(--mila-sidebar-trash)' }}>
-              <Trash2
-                size={30}
-                fill="currentColor"
-                strokeWidth={1.2}
-                className={`mila-toolbar-trash-svg transition-all duration-slow ${isDraggingOverTrash ? 'animate-bounce text-danger-text' : ''}`}
-              />
-            </div>
-            <span className={`mila-toolbar-trash-label select-none ${
-              isDraggingOverTrash
-                ? 'text-danger-text'
-                : selectedCount > 0 || isTrashOpen ? 'text-danger-text' : ''
-            }`} style={isDraggingOverTrash || selectedCount > 0 || isTrashOpen ? {} : { color: 'var(--mila-sidebar-trash)' }}>
-              {isDraggingOverTrash ? 'Delete' : 'Trash'}
-            </span>
-          </button>
-        </div>
+        {renderTrash()}
       </div>
-      {isMoreToolbarOpen && typeof document !== 'undefined' && createPortal(
-        <div
-          ref={moreFlyoutRef}
-          id="sidebar-more-toolbar"
-          data-toolbar-size={toolbarSize}
-          role="group"
-          aria-label="More tools"
-          className="mila-toolbar-more fixed z-bar max-h-[calc(100vh-16px)] w-auto overflow-y-auto rounded-ui-md p-0"
-          style={{ left: sidebarWidth + 8, top: 8, backgroundColor: 'var(--mila-more-bg)', boxShadow: '0 14px 32px var(--mila-more-shadow)' }}
-          onBlur={closeMoreToolbarOnBlur}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              event.stopPropagation();
-              closeMoreToolbar(true);
-            }
-          }}
-        >
-          <div className="mila-toolbar-more-grid grid" style={{
-            gridTemplateColumns: `repeat(${Math.max(1, Math.ceil(moreItems.length / 3))}, minmax(0, 1fr))`,
-            margin: 'calc(12px * var(--mila-ui-scale)) calc(16px * var(--mila-ui-scale))',
-            columnGap: 'calc(16px * var(--mila-ui-scale))',
-            rowGap: 'calc(8px * var(--mila-ui-scale))'
-          }}>
-            {moreItems.map((moreItem: any) => {
-              const MoreIcon = moreItem.icon;
-              const moreAvailable = moreItem.available !== false;
-              const moreDraggable = Boolean(moreItem.draggable) && moreAvailable && !disabled;
-              return (
-                <button
-                  key={moreItem.id}
-                  type="button"
-                  draggable={moreDraggable}
-                  disabled={!moreAvailable || disabled}
-                  aria-disabled={!moreAvailable || disabled}
-                  data-github-picker-trigger={moreItem.action === 'github' ? '' : undefined}
-                  aria-haspopup={moreItem.action === 'github' ? 'dialog' : undefined}
-                  className={`mila-toolbar-more-item flex min-w-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${moreDraggable ? 'mila-toolbar-draggable' : ''} ${!moreAvailable || disabled ? 'cursor-not-allowed opacity-50' : moreDraggable ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                  onPointerDown={() => { if (moreItem.id === 'heading' || moreItem.id === 'color' || moreItem.id === 'audio' || moreItem.id === 'video') hideHeadingTooltip(); }}
-                  onDragStart={event => {
-                    if (!moreDraggable) return;
-                    moreDragActiveRef.current = true;
-                    onMoreToolbarDragStateChange?.(true);
-                    onToolDragStart?.(event, moreItem.type);
-                  }}
-                  onDragEnd={() => {
-                    moreDragActiveRef.current = false;
-                    onMoreToolbarDragStateChange?.(false);
-                    onToolDragEnd?.();
-                    closeMoreToolbar();
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (moreItem.id === 'heading' && moreAvailable && !disabled) {
-                      nudgeHeading(event);
-                      return;
-                    }
-                    if (moreItem.id === 'color' && moreAvailable && !disabled) {
-                      nudgeHeading(event);
-                      return;
-                    }
-                    if (moreItem.id === 'audio' && moreAvailable && !disabled) {
-                      nudgeHeading(event);
-                      return;
-                    }
-                    if (moreItem.id === 'video' && moreAvailable && !disabled) {
-                      nudgeHeading(event);
-                      return;
-                    }
-                    if (moreAvailable && !disabled && moreItem.action === 'github') handleItemClick(moreItem, event);
-                    if (moreAvailable && !disabled && moreItem.action === 'draw') onStartDrawing();
-                    if (moreAvailable && !disabled && moreItem.type === 'document') onCreateDocument?.();
-                    closeMoreToolbar();
-                  }}
-                >
-                  <span className={`mila-toolbar-icon ${getToolbarIconShapeClass(moreItem.id)} flex items-center justify-center rounded-ui-xs ${moreItem.tileClass || ''}`} style={moreItem.tileClass ? {} : { backgroundColor: 'var(--mila-more-tile-bg)' }}>
-                    <MoreIcon size={32} strokeWidth={moreItem.id === 'heading' ? 2.6 : 2} className={`${moreItem.iconClass || ''} ${getToolbarIconShapeClass(moreItem.id)}`} />
-                  </span>
-                  <span className="mila-toolbar-label" style={{ color: 'var(--mila-more-tile-label)' }}>
-                    {moreItem.label}{!moreAvailable && <span className="block text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))]">Not available</span>}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>,
-        document.body
-      )}
-      {githubPickerTop !== null && typeof document !== 'undefined' && createPortal(
-        <Suspense fallback={null}>
-          <GitHubPicker
-            left={sidebarWidth + 8}
-            top={githubPickerTop}
-            boardScope={githubBoardScope}
-            boardId={githubBoardId}
-            canEdit={githubCanEdit}
-            onRefreshBoardGitHub={onRefreshBoardGitHub}
-            onAddCard={onAddGitHubCard}
-            onAddColumn={onAddGitHubColumn}
-            onOpenIntegrations={() => {
-              closeGitHubPicker();
-              onOpenIntegrationsSettings();
-            }}
-            onClose={closeGitHubPicker}
-          />
-        </Suspense>,
-        document.body
-      )}
-      {imagePickerTop !== null && !disabled && typeof document !== 'undefined' && createPortal(
-        <ImagePicker
-          left={sidebarWidth + 8}
-          top={imagePickerTop}
-          boardImages={boardImages}
-          onPickFiles={files => onAddImageFiles?.(files)}
-          onClose={() => setImagePickerTop(null)}
-        />,
-        document.body
-      )}
-      {isHeadingTooltipOpen && typeof document !== 'undefined' && createPortal(
-        <div ref={headingTooltipRef} role="tooltip" className="fixed z-sidebar-popup rounded bg-n-900 px-2 py-1 text-xs text-white shadow-lg pointer-events-none">Drag me</div>,
-        document.body
-      )}
+      {renderMoreToolbar()}
+      {renderGitHubPicker()}
+      {renderImagePicker()}
+      {renderHeadingTooltip()}
     </div>
   );
 }

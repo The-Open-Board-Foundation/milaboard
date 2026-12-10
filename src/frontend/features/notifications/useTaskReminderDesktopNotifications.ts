@@ -33,6 +33,14 @@ const bodyFor = (item: any) => item.type === 'mention'
   : [item.taskText || 'Task reminder', item.listTitle ? `in ${item.listTitle}` : '', item.boardTitle || '']
     .filter(Boolean).join(' · ');
 
+const desktopNotificationsAllowed = () => window.isSecureContext && 'Notification' in window
+  && window.Notification.permission === 'granted';
+
+const canShowForState = (current: any, actorKey: any, type: any) => Boolean(current)
+  && current.actorKey === actorKey && current.settingsLoaded
+  && enabledFor(current.enabled, type) && ['ready', 'refreshing'].includes(current.status)
+  && desktopNotificationsAllowed();
+
 /** Show new task reminder and mention alerts while the authenticated app is open. */
 export function useTaskReminderDesktopNotifications({ actorKey, items, status, firstPageRevision, settingsLoaded,
   reminderEnabled, mentionEnabled, onNavigate, onMarkRead }: any) {
@@ -62,7 +70,7 @@ export function useTaskReminderDesktopNotifications({ actorKey, items, status, f
 
     const state = stateRef.current;
     const canShow = (item: any, enabledSettings: any) => enabledFor(enabledSettings, item?.type)
-      && window.isSecureContext && 'Notification' in window && window.Notification.permission === 'granted'
+      && desktopNotificationsAllowed()
       && item?.unread === true && Number.isFinite(Date.parse(item.updatedAt))
       && Date.parse(item.updatedAt) >= state.sessionStartedAt;
     const processItem = async (item: any) => {
@@ -72,10 +80,7 @@ export function useTaskReminderDesktopNotifications({ actorKey, items, status, f
       const storageKey = storageKeyFor(actorKey, item.type);
       const show = async () => {
         const current: any = latestRef.current;
-        if (!mountedRef.current || !current || current.actorKey !== actorKey || !current.settingsLoaded
-            || !enabledFor(current.enabled, item.type) || !['ready', 'refreshing'].includes(current.status)
-            || !window.isSecureContext || !('Notification' in window)
-            || window.Notification.permission !== 'granted') return;
+        if (!mountedRef.current || !canShowForState(current, actorKey, item.type)) return;
         const currentItem = current.items.find((candidate: any) => candidate?.id === item.id && candidate.type === item.type);
         if (!currentItem || !canShow(currentItem, current.enabled) || stateRef.current.actorKey !== actorKey
             || stateRef.current.seen.has(seenKey)) return;

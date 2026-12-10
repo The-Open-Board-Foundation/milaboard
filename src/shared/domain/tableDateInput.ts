@@ -151,6 +151,109 @@ const makeTimePattern = (locale: string, options: Intl.DateTimeFormatOptions, ho
   return { regex: new RegExp(`^${pieces}$`, 'iu'), format, hasPeriod: periodParts.length > 0 };
 };
 
+const localeDateWords = (locale: string) => {
+  const monthNames: Record<string, Map<string, number>> = { long: new Map<string, number>(), short: new Map<string, number>() };
+  for (const width of (['long', 'short'] as const)) {
+    const standalone = new Intl.DateTimeFormat(locale, { calendar: 'gregory', month: width, timeZone: 'UTC' });
+    const contextual = new Intl.DateTimeFormat(locale, {
+      calendar: 'gregory', year: 'numeric', month: width, day: 'numeric', timeZone: 'UTC'
+    });
+    for (let month = 1; month <= 12; month += 1) {
+      const date = utcCalendarDate(2024, month, 17)!;
+      addMonthName(monthNames[width], standalone.formatToParts(date).find(part => part.type === 'month')?.value || '', month, locale);
+      addMonthName(monthNames[width], contextual.formatToParts(date).find(part => part.type === 'month')?.value || '', month, locale);
+    }
+  }
+
+  const weekdayFormatter = new Intl.DateTimeFormat(locale, { calendar: 'gregory', weekday: 'long', timeZone: 'UTC' });
+  const contextualWeekdayFormatter = new Intl.DateTimeFormat(locale, {
+    calendar: 'gregory', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'
+  });
+  const weekdays = new Set<string>();
+  const weekdayStart = utcCalendarDate(2024, 1, 7)!;
+  for (let offset = 0; offset < 7; offset += 1) {
+    const date = new Date(weekdayStart.getTime() + offset * 86_400_000);
+    weekdays.add(normalizeLocaleText(weekdayFormatter.format(date), locale));
+    const contextualName = contextualWeekdayFormatter.formatToParts(date).find(part => part.type === 'weekday')?.value;
+    if (contextualName) weekdays.add(normalizeLocaleText(contextualName, locale));
+  }
+
+  const words = {} as LocaleData['words'];
+  for (const width of (['long', 'short'] as const)) {
+    words[width] = {
+      plain: makeNamedDatePattern(locale, width, monthNames[width]),
+      weekday: makeNamedDatePattern(locale, width, monthNames[width], weekdays)
+    };
+  }
+  const allMonthNames = new Map<string, number>([...monthNames.long, ...monthNames.short]);
+  words.longStyle = makeDateStylePattern(locale, 'long', allMonthNames);
+  words.mediumStyle = makeDateStylePattern(locale, 'medium', allMonthNames);
+
+  const weekdayStyleOptions: Intl.DateTimeFormatOptions = {
+    calendar: 'gregory', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'
+  };
+  words.weekdayStyle = makeDatePattern(locale,
+    new Intl.DateTimeFormat(locale, weekdayStyleOptions), allMonthNames, weekdays, 'weekday');
+  return { monthNames, weekdays, words };
+};
+
+const localeTimeData = (locale: string) => {
+  const dayPeriodFormatter = new Intl.DateTimeFormat(locale, {
+    calendar: 'gregory', hour: 'numeric', minute: '2-digit', hourCycle: 'h12', timeZone: 'UTC'
+  });
+  const dayPeriods: Record<string, Set<string>> = { am: new Set<string>(), pm: new Set<string>() };
+  const timeSeparators = new Set<string>([':']);
+  const readLocaleTimeParts = (formatter: Intl.DateTimeFormat, hour: number, periodKey: string) => {
+    const parts = formatter.formatToParts(utcCalendarDate(2024, 1, 1, hour, 30)!);
+    const hourIndex = parts.findIndex((part) => part.type === 'hour');
+    const minuteIndex = parts.findIndex((part) => part.type === 'minute');
+    if (hourIndex >= 0 && minuteIndex > hourIndex) {
+      timeSeparators.add(stripBidi(parts.slice(hourIndex + 1, minuteIndex).map((part) => part.value).join('')));
+    }
+    const periodIndex = parts.findIndex((part) => part.type === 'dayPeriod');
+    if (periodIndex < 0) return;
+    const period = parts[periodIndex].value;
+    const before = parts[periodIndex - 1]?.type === 'literal' ? parts[periodIndex - 1].value : '';
+    const after = parts[periodIndex + 1]?.type === 'literal' ? parts[periodIndex + 1].value : '';
+    for (const value of [period, `${before}${period}${after}`, `${before}${period}`, `${period}${after}`]) {
+      const normalized = normalizeDayPeriod(value, locale);
+      if (normalized) dayPeriods[periodKey].add(normalized);
+    }
+  };
+  readLocaleTimeParts(dayPeriodFormatter, 1, 'am');
+  readLocaleTimeParts(dayPeriodFormatter, 13, 'pm');
+  for (const hourCycle of (['h12', 'h23'] as const)) {
+
+    const timeOptions: Intl.DateTimeFormatOptions = { calendar: 'gregory', hour: 'numeric', minute: '2-digit', hourCycle, timeZone: 'UTC' };
+    const formatter = new Intl.DateTimeFormat(locale, timeOptions);
+    readLocaleTimeParts(formatter, 20, 'pm');
+  }
+
+  const timePatterns: TimePattern[] = [];
+  for (const hourCycle of (['h12', 'h23'] as const)) {
+    for (const withSeconds of [false, true]) {
+
+      const options: Intl.DateTimeFormatOptions = {
+        calendar: 'gregory', hour: 'numeric', minute: '2-digit',
+        ...(withSeconds ? { second: '2-digit' } : {}), hourCycle, timeZone: 'UTC'
+      };
+      const format = `${hourCycle === 'h12' ? 'twelveHour' : 'twentyFourHour'}${withSeconds ? 'Seconds' : ''}`;
+      timePatterns.push(makeTimePattern(locale, options, 20, format));
+      if (hourCycle === 'h12') {
+        for (const hour of [1, 13]) {
+          const period = new Intl.DateTimeFormat(locale, options).formatToParts(utcCalendarDate(2024, 1, 1, hour, 24, 56)!)
+            .find(part => part.type === 'dayPeriod')?.value;
+          if (period) {
+            const normalized = normalizeDayPeriod(period, locale);
+            dayPeriods[hour < 12 ? 'am' : 'pm'].add(normalized);
+          }
+        }
+      }
+    }
+  }
+  return { dayPeriods, timePatterns, timeSeparators: [...timeSeparators].filter(Boolean) };
+};
+
 const localeDateData = (rawLocale: unknown) => {
   if (typeof rawLocale !== 'string' || !rawLocale.trim() || rawLocale.length > 128) return null;
   const key = rawLocale.trim();
@@ -188,103 +291,8 @@ const localeDateData = (rawLocale: unknown) => {
       numericPatterns.short.regex.source.replace('(?<year>[0-9]{1,4})', '(?<year>[0-9]{1,2})'), 'iu'
     );
 
-    const monthNames: Record<string, Map<string, number>> = { long: new Map<string, number>(), short: new Map<string, number>() };
-    for (const width of (['long', 'short'] as const)) {
-      const standalone = new Intl.DateTimeFormat(locale, { calendar: 'gregory', month: width, timeZone: 'UTC' });
-      const contextual = new Intl.DateTimeFormat(locale, {
-        calendar: 'gregory', year: 'numeric', month: width, day: 'numeric', timeZone: 'UTC'
-      });
-      for (let month = 1; month <= 12; month += 1) {
-        const date = utcCalendarDate(2024, month, 17)!;
-        addMonthName(monthNames[width], standalone.formatToParts(date).find(part => part.type === 'month')?.value || '', month, locale);
-        addMonthName(monthNames[width], contextual.formatToParts(date).find(part => part.type === 'month')?.value || '', month, locale);
-      }
-    }
-
-    const weekdayFormatter = new Intl.DateTimeFormat(locale, { calendar: 'gregory', weekday: 'long', timeZone: 'UTC' });
-    const contextualWeekdayFormatter = new Intl.DateTimeFormat(locale, {
-      calendar: 'gregory', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'
-    });
-    const weekdays = new Set<string>();
-    const weekdayStart = utcCalendarDate(2024, 1, 7)!;
-    for (let offset = 0; offset < 7; offset += 1) {
-      const date = new Date(weekdayStart.getTime() + offset * 86_400_000);
-      weekdays.add(normalizeLocaleText(weekdayFormatter.format(date), locale));
-      const contextualName = contextualWeekdayFormatter.formatToParts(date).find(part => part.type === 'weekday')?.value;
-      if (contextualName) weekdays.add(normalizeLocaleText(contextualName, locale));
-    }
-
-    const words = {} as LocaleData['words'];
-    for (const width of (['long', 'short'] as const)) {
-      words[width] = {
-        plain: makeNamedDatePattern(locale, width, monthNames[width]),
-        weekday: makeNamedDatePattern(locale, width, monthNames[width], weekdays)
-      };
-    }
-    const allMonthNames = new Map<string, number>([...monthNames.long, ...monthNames.short]);
-    words.longStyle = makeDateStylePattern(locale, 'long', allMonthNames);
-    words.mediumStyle = makeDateStylePattern(locale, 'medium', allMonthNames);
-    
-    const weekdayStyleOptions: Intl.DateTimeFormatOptions = {
-      calendar: 'gregory', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC'
-    };
-    words.weekdayStyle = makeDatePattern(locale,
-      new Intl.DateTimeFormat(locale, weekdayStyleOptions), allMonthNames, weekdays, 'weekday');
-
-    const dayPeriodFormatter = new Intl.DateTimeFormat(locale, {
-      calendar: 'gregory', hour: 'numeric', minute: '2-digit', hourCycle: 'h12', timeZone: 'UTC'
-    });
-    const dayPeriods: Record<string, Set<string>> = { am: new Set<string>(), pm: new Set<string>() };
-    const timeSeparators = new Set<string>([':']);
-    const readLocaleTimeParts = (formatter: Intl.DateTimeFormat, hour: number, periodKey: string) => {
-      const parts = formatter.formatToParts(utcCalendarDate(2024, 1, 1, hour, 30)!);
-      const hourIndex = parts.findIndex((part) => part.type === 'hour');
-      const minuteIndex = parts.findIndex((part) => part.type === 'minute');
-      if (hourIndex >= 0 && minuteIndex > hourIndex) {
-        timeSeparators.add(stripBidi(parts.slice(hourIndex + 1, minuteIndex).map((part) => part.value).join('')));
-      }
-      const periodIndex = parts.findIndex((part) => part.type === 'dayPeriod');
-      if (periodIndex < 0) return;
-      const period = parts[periodIndex].value;
-      const before = parts[periodIndex - 1]?.type === 'literal' ? parts[periodIndex - 1].value : '';
-      const after = parts[periodIndex + 1]?.type === 'literal' ? parts[periodIndex + 1].value : '';
-      for (const value of [period, `${before}${period}${after}`, `${before}${period}`, `${period}${after}`]) {
-        const normalized = normalizeDayPeriod(value, locale);
-        if (normalized) dayPeriods[periodKey].add(normalized);
-      }
-    };
-    readLocaleTimeParts(dayPeriodFormatter, 1, 'am');
-    readLocaleTimeParts(dayPeriodFormatter, 13, 'pm');
-    for (const hourCycle of (['h12', 'h23'] as const)) {
-      
-      const timeOptions: Intl.DateTimeFormatOptions = { calendar: 'gregory', hour: 'numeric', minute: '2-digit', hourCycle, timeZone: 'UTC' };
-      const formatter = new Intl.DateTimeFormat(locale, timeOptions);
-      readLocaleTimeParts(formatter, 20, 'pm');
-    }
-
-    const timePatterns: TimePattern[] = [];
-    for (const hourCycle of (['h12', 'h23'] as const)) {
-      for (const withSeconds of [false, true]) {
-        
-        const options: Intl.DateTimeFormatOptions = {
-          calendar: 'gregory', hour: 'numeric', minute: '2-digit',
-          ...(withSeconds ? { second: '2-digit' } : {}), hourCycle, timeZone: 'UTC'
-        };
-        const format = `${hourCycle === 'h12' ? 'twelveHour' : 'twentyFourHour'}${withSeconds ? 'Seconds' : ''}`;
-        timePatterns.push(makeTimePattern(locale, options, 20, format));
-        if (hourCycle === 'h12') {
-          for (const hour of [1, 13]) {
-            const period = new Intl.DateTimeFormat(locale, options).formatToParts(utcCalendarDate(2024, 1, 1, hour, 24, 56)!)
-              .find(part => part.type === 'dayPeriod')?.value;
-            if (period) {
-              const normalized = normalizeDayPeriod(period, locale);
-              dayPeriods[hour < 12 ? 'am' : 'pm'].add(normalized);
-            }
-          }
-        }
-      }
-    }
-
+    const { monthNames, weekdays, words } = localeDateWords(locale);
+    const timeData = localeTimeData(locale);
     data = {
       locale,
       baseLocale: locale.split('-u-')[0],
@@ -296,9 +304,7 @@ const localeDateData = (rawLocale: unknown) => {
       monthNames,
       words,
       weekdays,
-      dayPeriods,
-      timePatterns,
-      timeSeparators: [...timeSeparators].filter(Boolean)
+      ...timeData
     };
   } catch {
     data = null;
@@ -337,34 +343,56 @@ const normalizeLocaleDigits = (value: string, localeData: LocaleData) => {
 const normalizeDayPeriod = (value: string, locale: string) => normalizeLocaleText(stripBidi(value).trim(), locale)
   .replace(/[\s\p{P}\p{S}]/gu, '');
 
+const formatCanonicalTime = (hour: number, minute: number, second: number) =>
+  [hour, minute, second].map(value => String(value).padStart(2, '0')).join(':');
+
+const timeHour = (hour: number, meridiem: string | undefined, localeData: LocaleData | null) => {
+  if (meridiem) {
+    if (hour < 1 || hour > 12) return null;
+    const normalizedMarker = localeData ? normalizeDayPeriod(meridiem, localeData.locale) : meridiem.toLowerCase();
+    const isPm = localeData
+      ? localeData.dayPeriods.pm.has(normalizedMarker) || normalizedMarker === 'pm'
+      : normalizedMarker === 'pm';
+    const isAm = localeData
+      ? localeData.dayPeriods.am.has(normalizedMarker) || normalizedMarker === 'am'
+      : normalizedMarker === 'am';
+    if (!isPm && !isAm) return null;
+    return (hour % 12) + (isPm ? 12 : 0);
+  }
+  return hour > 23 ? null : hour;
+};
+
+const parseLocaleTimePattern = (trimmed: string, localeData: LocaleData, referenceTime: number | null) => {
+  for (const pattern of localeData.timePatterns) {
+    const match = pattern.regex.exec(trimmed);
+    if (!match) continue;
+    const { hour: hourText, minute: minuteText, second: secondText, period } = match.groups!;
+    let hour = Number(hourText);
+    const minute = Number(minuteText);
+    const second = Number(secondText || '0');
+    if (minute > 59 || second > 59) return null;
+    if (period) {
+      const convertedHour = timeHour(hour, period, localeData);
+      if (convertedHour === null) return null;
+      hour = convertedHour;
+    } else if (pattern.format.startsWith('twelveHour')) {
+      // Some locales omit AM/PM. Only an existing formatted cell can supply that lost half-day.
+      if (referenceTime === null || hour < 1 || hour > 12) continue;
+      if (referenceTime < 0 || referenceTime > 23) return null;
+      hour = (hour % 12) + (referenceTime >= 12 ? 12 : 0);
+    } else if (hour > 23) return null;
+    const time = formatCanonicalTime(hour, minute, second);
+    return { time, format: pattern.format };
+  }
+  return undefined;
+};
+
 const parseTime = (value: string, localeData: LocaleData | null = null, referenceTime: number | null = null) => {
   const trimmed = localeData ? normalizeLocaleDigits(stripBidi(value), localeData).trim() : value.trim();
   let match;
   if (localeData) {
-    for (const pattern of localeData.timePatterns) {
-      match = pattern.regex.exec(trimmed);
-      if (!match) continue;
-      const { hour: hourText, minute: minuteText, second: secondText, period } = match.groups!;
-      let hour = Number(hourText);
-      const minute = Number(minuteText);
-      const second = Number(secondText || '0');
-      if (minute > 59 || second > 59) return null;
-      const normalizedMarker = period ? normalizeDayPeriod(period, localeData.locale) : '';
-      const isPm = normalizedMarker && (localeData.dayPeriods.pm.has(normalizedMarker) || normalizedMarker === 'pm');
-      const isAm = normalizedMarker && (localeData.dayPeriods.am.has(normalizedMarker) || normalizedMarker === 'am');
-      if (period && !isPm && !isAm) return null;
-      if (isPm || isAm) {
-        if (hour < 1 || hour > 12) return null;
-        hour = (hour % 12) + (isPm ? 12 : 0);
-      } else if (pattern.format.startsWith('twelveHour')) {
-        // Some locales omit AM/PM. Only an existing formatted cell can supply that lost half-day.
-        if (referenceTime === null || hour < 1 || hour > 12) continue;
-        if (referenceTime < 0 || referenceTime > 23) return null;
-        hour = (hour % 12) + (referenceTime >= 12 ? 12 : 0);
-      } else if (hour > 23) return null;
-      const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}`;
-      return { time, format: pattern.format };
-    }
+    const localized = parseLocaleTimePattern(trimmed, localeData, referenceTime);
+    if (localized !== undefined) return localized;
     const separators = [...new Set<string>(localeData.timeSeparators)].sort((left, right) => right.length - left.length)
       .map(separator => regexEscape(separator));
     const separatorPattern = [...new Set<string>([...separators, ':'])].join('|');
@@ -391,23 +419,11 @@ const parseTime = (value: string, localeData: LocaleData | null = null, referenc
     [, hourText, minuteText, secondText = '0', meridiem] = match;
     hasSeconds = match[3] !== undefined;
   }
-  let hour = Number(hourText);
+  const hour = timeHour(Number(hourText), meridiem, localeData);
   const minute = Number(minuteText);
   const second = Number(secondText);
-  if (minute > 59 || second > 59) return null;
-  if (meridiem) {
-    if (hour < 1 || hour > 12) return null;
-    const normalizedMarker = localeData ? normalizeDayPeriod(meridiem, localeData.locale) : meridiem.toLowerCase();
-    const isPm = localeData
-      ? localeData.dayPeriods.pm.has(normalizedMarker) || normalizedMarker === 'pm'
-      : normalizedMarker === 'pm';
-    const isAm = localeData
-      ? localeData.dayPeriods.am.has(normalizedMarker) || normalizedMarker === 'am'
-      : normalizedMarker === 'am';
-    if (!isPm && !isAm) return null;
-    hour = (hour % 12) + (isPm ? 12 : 0);
-  } else if (hour > 23) return null;
-  const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}`;
+  if (hour === null || minute > 59 || second > 59) return null;
+  const time = formatCanonicalTime(hour, minute, second);
   return { time, format: meridiem ? (hasSeconds ? 'twelveHourSeconds' : 'twelveHour')
     : (hasSeconds ? 'twentyFourHourSeconds' : 'twentyFourHour') };
 };
@@ -420,20 +436,16 @@ const localizedNumericDate = (value: string, localeData: LocaleData) => {
   const numeric = /^\s*(\d{1,4})([\s./,·\u066b\u066c-]+)(\d{1,4})([\s./,·\u066b\u066c-]+)(\d{1,4})([.·。．]*)\s*$/u.exec(normalized);
   if (!numeric) return null;
   const numberMatches = [numeric[1], numeric[3], numeric[5]];
-  if (numberMatches.some(part => part.length > 4)) return null;
   const fields: Record<string, string> = {};
   const longYearIndex = localeData.numberOrder.indexOf('year');
-  const shortYearIndex = localeData.shortNumberOrder.indexOf('year');
   const fieldOrder = numberMatches[longYearIndex]?.length > 2
     ? localeData.numberOrder
-    : numberMatches[shortYearIndex]?.length > 2
-      ? localeData.shortNumberOrder
-      : localeData.shortNumberOrder;
+    : localeData.shortNumberOrder;
   numberMatches.forEach((part, index) => { fields[fieldOrder[index]] = part; });
   const monthText = fields.month;
   const dayText = fields.day;
   const yearText = fields.year;
-  if (monthText.length > 2 || dayText.length > 2 || !monthText || !dayText || !yearText) return null;
+  if (monthText.length > 2 || dayText.length > 2) return null;
   const shortYear = yearText.length === 2;
   const yearValue = Number(yearText);
   const year = shortYear ? (yearValue < 50 ? 2000 + yearValue : 1900 + yearValue) : yearValue;
@@ -514,64 +526,39 @@ const findLocalizedTimeSuffix = (text: string, localeData: LocaleData, reference
 };
 
 /** Parse bounded human date input without changing canonical stored dates. */
+const splitDateAndTime = (text: string, localeData: LocaleData | null, referenceHour: number | null) => {
+  const suffix = PAREN_SUFFIX.exec(text) ?? (localeData ? null : PLAIN_SUFFIX.exec(text));
+  if (suffix) {
+    const parsedTime = parseTime(suffix[2], localeData, referenceHour);
+    return parsedTime ? { dateText: suffix[1].trim(), parsedTime } : null;
+  }
+  if (localeData) {
+    const localizedSuffix = findLocalizedTimeSuffix(text, localeData, referenceHour);
+    if (localizedSuffix) return localizedSuffix;
+  }
+  const onlyTime = PAREN_TIME.exec(text);
+  if (onlyTime) return { dateText: null, parsedTime: parseTime(onlyTime[1], localeData, referenceHour) };
+  return { dateText: text, parsedTime: null };
+};
+
 export const parseTableDateInput = (input: unknown, { today, locale = 'en-US', referenceHour }: { today?: string; locale?: string; referenceHour?: number } = {}) => {
   if (typeof input !== 'string' || utf8Length(input) > MAX_TABLE_CELL_TEXT_BYTES) return null;
   if (/[\r\n\u2028\u2029]/.test(input)) return null;
   const text = input.trim().replace(/\s+/g, ' ');
   if (!text || text.startsWith('=')) return null;
 
-  let dateText = text;
-  let time = null;
-  let timeFormat = null;
   const localeData = localeDateData(typeof locale === 'string' && locale.trim() ? locale : 'en-US');
-  let suffix = PAREN_SUFFIX.exec(text);
-  if (suffix) {
-    const timeText = suffix[2];
-    const parsedTime = parseTime(timeText, localeData, referenceHour ?? null);
-    if (!parsedTime) return null;
-    dateText = suffix[1].trim();
-    time = parsedTime.time;
-    timeFormat = parsedTime.format;
-  } else if (localeData) {
-    const localizedSuffix = findLocalizedTimeSuffix(text, localeData, referenceHour ?? null);
-    if (localizedSuffix) {
-      dateText = localizedSuffix.dateText;
-      time = localizedSuffix.parsedTime.time;
-      timeFormat = localizedSuffix.parsedTime.format;
-    } else {
-      const onlyTime = PAREN_TIME.exec(text);
-      if (onlyTime) {
-        const parsedTime = parseTime(onlyTime[1], localeData, referenceHour ?? null);
-        const currentDate = parseCalendarDate(today) ? today : null;
-        if (!parsedTime || !currentDate) return null;
-        return {
-          value: `${currentDate}T${parsedTime.time}`,
-          format: { dateFormat: 'wordsShort', timeFormat: parsedTime.format }
-        };
-      }
-    }
-  } else {
-    suffix = PLAIN_SUFFIX.exec(text);
-    if (suffix) {
-      const parsedTime = parseTime(suffix[2]);
-      if (!parsedTime) return null;
-      dateText = suffix[1].trim();
-      time = parsedTime.time;
-      timeFormat = parsedTime.format;
-    } else {
-      const onlyTime = PAREN_TIME.exec(text);
-      if (onlyTime) {
-        const parsedTime = parseTime(onlyTime[1]);
-        const currentDate = parseCalendarDate(today) ? today : null;
-        if (!parsedTime || !currentDate) return null;
-        return {
-          value: `${currentDate}T${parsedTime.time}`,
-          format: { dateFormat: 'wordsShort', timeFormat: parsedTime.format }
-        };
-      }
-    }
+  const split = splitDateAndTime(text, localeData, referenceHour ?? null);
+  if (!split) return null;
+  let { dateText } = split;
+  const { parsedTime } = split;
+  if (dateText === null) {
+    if (!parsedTime || !parseCalendarDate(today)) return null;
+    return {
+      value: `${today}T${parsedTime.time}`,
+      format: { dateFormat: 'wordsShort', timeFormat: parsedTime.format }
+    };
   }
-
   let weekday = false;
   const weekdayPrefix = !localeData && WEEKDAY_PREFIX.exec(dateText);
   if (weekdayPrefix) {
@@ -582,7 +569,7 @@ export const parseTableDateInput = (input: unknown, { today, locale = 'en-US', r
   if (!parsedDate?.date) return null;
   const dateFormat = weekday || parsedDate.format === 'weekday' ? 'weekday' : parsedDate.format;
   return {
-    value: time ? `${parsedDate.date}T${time}` : parsedDate.date,
-    format: { dateFormat, timeFormat: timeFormat || 'none' }
+    value: parsedTime ? `${parsedDate.date}T${parsedTime.time}` : parsedDate.date,
+    format: { dateFormat, timeFormat: parsedTime?.format || 'none' }
   };
 };

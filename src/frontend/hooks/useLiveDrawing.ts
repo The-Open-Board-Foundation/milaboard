@@ -81,29 +81,56 @@ export function useLiveDrawing({
     session.snapshotPending = true;
     if (session.snapshotWorkerQueued || session.snapshotWorkerRunning) return true;
 
+    const isCurrentSession = () => sessionRef.current === session && !session.closed;
+    const encodeSnapshot = () => new TextEncoder().encode(JSON.stringify({
+      paths: session.latestPaths || [],
+      editedDrawingId: session.targetItemId
+    }));
+
+    const sendSnapshotChunks = async (bytes: Uint8Array, snapshotId: string, sequence: number, chunkCount: number) => {
+    let sent = await sendLiveDrawing?.('drawing.snapshot.start', {
+      sessionId: session.sessionId,
+      snapshotId,
+      targetItemId: session.targetItemId,
+      targetContainerId: session.targetContainerId,
+      baseRevision: session.baseRevision,
+      byteLength: bytes.byteLength,
+      chunkCount,
+      sequence
+    });
+    for (let index = 0; sent && index < chunkCount && !session.closed; index += 1) {
+      const part = bytes.subarray(index * LIVE_DRAWING_CHUNK_BYTES, (index + 1) * LIVE_DRAWING_CHUNK_BYTES);
+      sent = await sendLiveDrawing?.('drawing.snapshot.chunk', {
+        sessionId: session.sessionId, snapshotId, index, data: toBase64(part)
+      });
+    }
+      return sent;
+    };
+
+    const closeOversizedSession = (bytes: Uint8Array) => {
+      if (bytes.byteLength <= LIVE_DRAWING_MAX_BYTES) return false;
+      session.closed = true;
+      if (sessionRef.current === session) sessionRef.current = null;
+      enqueue('drawing.end', { sessionId: session.sessionId }, session);
+      return true;
+    };
+
     session.snapshotWorkerQueued = true;
     queueRef.current = queueRef.current.then(async () => {
       session.snapshotWorkerQueued = false;
       session.snapshotWorkerRunning = true;
       try {
-        while (session.snapshotPending && sessionRef.current === session && !session.closed) {
+        while (session.snapshotPending && isCurrentSession()) {
           const now = Date.now();
           const minIntervalDelay = SNAPSHOT_INTERVAL_MS - (now - session.lastSnapshotAt);
-          const currentSnapshot = { paths: session.latestPaths || [], editedDrawingId: session.targetItemId };
-          const currentBytes = new TextEncoder().encode(JSON.stringify(currentSnapshot));
+          const currentBytes = encodeSnapshot();
           const budgetDelay = snapshotBudgetDelay(snapshotByteHistoryRef, currentBytes.byteLength, now);
           const delay = Math.max(minIntervalDelay, budgetDelay);
           if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
-          if (sessionRef.current !== session || session.closed) break;
+          if (!isCurrentSession()) break;
 
-          const snapshot = { paths: session.latestPaths || [], editedDrawingId: session.targetItemId };
-          const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
-          if (bytes.byteLength > LIVE_DRAWING_MAX_BYTES) {
-            session.closed = true;
-            if (sessionRef.current === session) sessionRef.current = null;
-            enqueue('drawing.end', { sessionId: session.sessionId }, session);
-            break;
-          }
+          const bytes = encodeSnapshot();
+          if (closeOversizedSession(bytes)) break;
           const latestBudgetDelay = snapshotBudgetDelay(snapshotByteHistoryRef, bytes.byteLength, Date.now());
           if (latestBudgetDelay > 0) {
             await new Promise(resolve => setTimeout(resolve, latestBudgetDelay));
@@ -117,28 +144,13 @@ export function useLiveDrawing({
           session.sequence = sequence;
           session.snapshotId = snapshotId;
           await claimControlSlot();
-          if (session.closed || sessionRef.current !== session) break;
+          if (!isCurrentSession()) break;
           snapshotByteHistoryRef.current.push({ at: Date.now(), bytes: bytes.byteLength });
-          let sent = await sendLiveDrawing?.('drawing.snapshot.start', {
-            sessionId: session.sessionId,
-            snapshotId,
-            targetItemId: session.targetItemId,
-            targetContainerId: session.targetContainerId,
-            baseRevision: session.baseRevision,
-            byteLength: bytes.byteLength,
-            chunkCount,
-            sequence
-          });
-          for (let index = 0; sent && index < chunkCount && !session.closed; index += 1) {
-            const part = bytes.subarray(index * LIVE_DRAWING_CHUNK_BYTES, (index + 1) * LIVE_DRAWING_CHUNK_BYTES);
-            sent = await sendLiveDrawing?.('drawing.snapshot.chunk', {
-              sessionId: session.sessionId, snapshotId, index, data: toBase64(part)
-            });
-          }
+          let sent = await sendSnapshotChunks(bytes, snapshotId, sequence, chunkCount);
           if (sent && !session.closed) {
             await claimControlSlot();
           }
-          if (sent && !session.closed && sessionRef.current === session) {
+          if (sent && isCurrentSession()) {
             sent = await sendLiveDrawing?.('drawing.snapshot.commit', { sessionId: session.sessionId, snapshotId });
           }
           session.lastSnapshotAt = Date.now();

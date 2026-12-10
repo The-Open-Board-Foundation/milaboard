@@ -118,6 +118,22 @@ type SameBoardDrop = {
   columnDropSlot?: ColumnDropSlot;
 };
 
+function moveToUnsorted(previous: any[], found: Array<{ item: any; containerId: string | null }>) {
+  const toMove = found.filter(entry => entry.containerId || itemSection(entry.item) !== SECTION_UNSORTED);
+  if (!toMove.length) return previous;
+  const topLevelIds = new Set(toMove.filter(entry => !entry.containerId).map(entry => entry.item.id));
+  // Filter top-level items directly so arrows to them are kept when they come back.
+  let next = removeMovedFromSource(
+    previous.filter(item => !topLevelIds.has(item?.id)),
+    toMove.filter(entry => entry.containerId)
+  );
+  for (let index = toMove.length - 1; index >= 0; index -= 1) {
+    const moved = { ...structuredClone(toMove[index].item), section: SECTION_UNSORTED, x: 0, y: 0 };
+    next = prependUnsorted(next, moved);
+  }
+  return keepSectionRenderableArrows(next);
+}
+
 /** Apply a drop on the board the items already belong to. Returns the input array when nothing changes. */
 function applySameBoardDrop(previous: any[], entries: MoveItemEntry[], drop: SameBoardDrop): any[] {
   const found: Array<{ item: any; containerId: string | null }> = [];
@@ -139,21 +155,7 @@ function applySameBoardDrop(previous: any[], entries: MoveItemEntry[], drop: Sam
       : item);
   }
 
-  if (drop.section === SECTION_UNSORTED) {
-    const toMove = found.filter(entry => entry.containerId || itemSection(entry.item) !== SECTION_UNSORTED);
-    if (!toMove.length) return previous;
-    const topLevelIds = new Set(toMove.filter(entry => !entry.containerId).map(entry => entry.item.id));
-    // Filter top-level items directly so arrows to them are kept when they come back.
-    let next = removeMovedFromSource(
-      previous.filter(item => !topLevelIds.has(item?.id)),
-      toMove.filter(entry => entry.containerId)
-    );
-    for (let index = toMove.length - 1; index >= 0; index -= 1) {
-      const moved = { ...structuredClone(toMove[index].item), section: SECTION_UNSORTED, x: 0, y: 0 };
-      next = prependUnsorted(next, moved);
-    }
-    return keepSectionRenderableArrows(next);
-  }
+  if (drop.section === SECTION_UNSORTED) return moveToUnsorted(previous, found);
 
   const positionFor = (id: string) => {
     const pos = drop.canvasPositions?.[id];
@@ -174,6 +176,100 @@ function applySameBoardDrop(previous: any[], entries: MoveItemEntry[], drop: Sam
     return { ...structuredClone(item), section: SECTION_CANVAS, x: pos?.x ?? 0, y: pos?.y ?? 0 };
   });
   return placed.length ? [...next, ...placed] : next;
+}
+
+function resolveMoveBoardKey(view: any, operationCoordinator: any, stableId: string, shared: boolean) {
+  if (view?.boardKey && view.stableBoardId === stableId
+    && String(view.boardKey).startsWith('shared:') === shared) {
+    return view.boardKey as string;
+  }
+  if (!shared) {
+    const home = operationCoordinator.getBoard('home');
+    const homeId = home?.payload?.boardId;
+    if (home?.payload?.kind === 'home' && homeId && homeId === stableId) return 'home';
+  }
+  return shared ? `shared:${stableId}` : stableId;
+}
+
+/** Place moved items into the target board items as column cards, unsorted items, or canvas items. */
+function placeMovedItems(targetItems: any[], movedItems: any[], drop: SameBoardDrop): any[] {
+  const destinationColumn = drop.targetColumnId
+    ? targetItems.find((item: any) => item?.id === drop.targetColumnId && item.type === 'column')
+    : null;
+  if (destinationColumn && movedItems.every(canBeColumnCard)) {
+    const cardsToInsert = movedItems.map(toColumnCard);
+    return targetItems.map((item: any) => item.id === destinationColumn.id
+      ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], cardsToInsert, drop.columnDropSlot) } }
+      : item);
+  }
+  if (drop.section === SECTION_UNSORTED) {
+    let next = targetItems;
+    for (let index = movedItems.length - 1; index >= 0; index -= 1) {
+      const moved = movedItems[index];
+      Object.assign(moved, { section: SECTION_UNSORTED, x: 0, y: 0 });
+      next = prependUnsorted(next, moved);
+    }
+    return next;
+  }
+  for (const moved of movedItems) {
+    const pos = drop.canvasPositions?.[moved.id];
+    Object.assign(moved, {
+      section: SECTION_CANVAS,
+      x: Number.isFinite(pos?.x) ? pos!.x : 0,
+      y: Number.isFinite(pos?.y) ? pos!.y : 0
+    });
+  }
+  return [...targetItems, ...movedItems];
+}
+
+/** Write items to the open view when it shows the board, otherwise to the coordinator. */
+function applyDropOnSourceBoard(operationCoordinator: any, setAllItems: any, entries: MoveItemEntry[], drop: SameBoardDrop) {
+  const token = operationCoordinator.beginInteraction();
+  try {
+    setAllItems((previous: any[]) => applySameBoardDrop(previous, entries, drop));
+  } finally {
+    operationCoordinator.endInteraction(token);
+  }
+}
+
+async function saveMoveOrRollback(operationCoordinator: any, targetKey: string, movedItems: any[], rollbackMove: () => void) {
+  try {
+    await operationCoordinator.flush();
+  } catch (flushError) {
+    rollbackMove();
+    throw flushError;
+  }
+  const savedIds = collectSavedItemIds(operationCoordinator.getBoard(targetKey)?.payload?.items);
+  const allArrived = movedItems.every(moved => savedIds.has(moved.id));
+  if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending || !allArrived) {
+    if (!allArrived) rollbackMove();
+    throw new Error(operationCoordinator.error || 'The move was not saved.');
+  }
+}
+
+function writeBoardItems(current: any, operationCoordinator: any, setAllItems: any, key: string, items: any[]) {
+  if (current?.boardKey === key && current?.loadedBoardKey === key) setAllItems(items);
+  else operationCoordinator.observeBoard(key, items);
+}
+
+function collectSavedItemIds(items: any) {
+  const savedIds = new Set<string>();
+  for (const candidate of items || []) {
+    if (candidate?.id) savedIds.add(candidate.id);
+    if (candidate?.type === 'column' && Array.isArray(candidate.data?.cards)) {
+      for (const card of candidate.data.cards) {
+        if (card?.id) savedIds.add(card.id);
+      }
+    }
+  }
+  return savedIds;
+}
+
+function getMoveSource(request: MoveToBoardRequest, currentView: any) {
+  return {
+    sourceBoardId: request.sourceBoardId || currentView.stableBoardId,
+    shared: String(request.sourceBoardKey || currentView.boardKey || '').startsWith('shared:')
+  };
 }
 
 /**
@@ -197,40 +293,24 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
     if (!entries.length) return false;
     if (!sourceCanSave(currentView)) return fail('You cannot move items out of this board.');
 
-    const sourceBoardId = request.sourceBoardId || currentView.stableBoardId;
-    const shared = String(request.sourceBoardKey || currentView.boardKey || '').startsWith('shared:');
+    const { sourceBoardId, shared } = getMoveSource(request, currentView);
     // Map a stable board ID to the key the coordinator and the open view use for it.
-    const resolveBoardKey = (stableId: string) => {
-      const view = stateRef.current;
-      if (view?.boardKey && view.stableBoardId === stableId
-        && String(view.boardKey).startsWith('shared:') === shared) {
-        return view.boardKey as string;
-      }
-      if (!shared) {
-        const home = operationCoordinator.getBoard('home');
-        const homeId = home?.payload?.boardId;
-        if (home?.payload?.kind === 'home' && homeId && homeId === stableId) return 'home';
-      }
-      return shared ? `shared:${stableId}` : stableId;
-    };
+    const resolveBoardKey = (stableId: string) => resolveMoveBoardKey(stateRef.current, operationCoordinator, stableId, shared);
     const sourceBoardKey = resolveBoardKey(sourceBoardId);
     const isSourceOpen = currentView.boardKey === sourceBoardKey;
     const actorIdentity = currentView.actorIdentity;
     const ownerUserId = currentView.ownerUserId;
 
-    if (sourceBoardId === boardId) {
+    const handleSourceDrop = () => {
       if (!request.sourceBoardId) return fail('The item is already on this board.');
       // A cross-board drag came back to its source board. Apply the drop locally when
       // that board is open; otherwise the items are already where they belong.
-      if (!isSourceOpen || currentView.loadedBoardKey !== sourceBoardKey) return true;
-      const token = operationCoordinator.beginInteraction();
-      try {
-        setAllItems((previous: any[]) => applySameBoardDrop(previous, entries, { section, canvasPositions, targetColumnId, columnDropSlot }));
-      } finally {
-        operationCoordinator.endInteraction(token);
+      if (isSourceOpen && currentView.loadedBoardKey === sourceBoardKey) {
+        applyDropOnSourceBoard(operationCoordinator, setAllItems, entries, { section, canvasPositions, targetColumnId, columnDropSlot });
       }
       return true;
-    }
+    };
+    if (sourceBoardId === boardId) return handleSourceDrop();
 
     const resolveFound = (items: any[]) => {
       const resolved: Array<{ item: any; containerId: string | null }> = [];
@@ -246,11 +326,15 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       const accessMessage = role === 'source'
         ? 'This board can no longer send the item.'
         : 'This board cannot receive the item.';
+      const actorIsCurrent = () => stateRef.current?.actorIdentity === actorIdentity;
+      const assertBoardAccess = (payload: any) => {
+        if (!canEditPayload(payload, stableId) || payload.ownerUserId !== ownerUserId) {
+          throw new Error(accessMessage);
+        }
+      };
       let payload = await api.get(`${sharedBoardPath(stableId)}?intent=drop`, { cache: 'no-store' });
-      if (stateRef.current?.actorIdentity !== actorIdentity) return null;
-      if (!canEditPayload(payload, stableId) || payload.ownerUserId !== ownerUserId) {
-        throw new Error(accessMessage);
-      }
+      if (!actorIsCurrent()) return null;
+      assertBoardAccess(payload);
       let board = operationCoordinator.getBoard(key);
       if (!board) {
         operationCoordinator.registerBoard(key, payload);
@@ -261,10 +345,8 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
             throw new Error(operationCoordinator.error || 'Finish saving the board before moving an item.');
           }
           payload = await api.get(`${sharedBoardPath(stableId)}?intent=drop`, { cache: 'no-store' });
-          if (stateRef.current?.actorIdentity !== actorIdentity) return null;
-          if (!canEditPayload(payload, stableId) || payload.ownerUserId !== ownerUserId) {
-            throw new Error(accessMessage);
-          }
+          if (!actorIsCurrent()) return null;
+          assertBoardAccess(payload);
         }
         await operationCoordinator.applyRemotePayload(key, payload);
       }
@@ -276,124 +358,67 @@ export function useMoveToBoard({ stateRef, operationCoordinator, setAllItems, on
       return board;
     };
 
-    try {
+    const loadMoveBoards = async () => {
       await operationCoordinator.flush();
-      if (stateRef.current?.actorIdentity !== actorIdentity) return false;
+      if (stateRef.current?.actorIdentity !== actorIdentity) return null;
       if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
         throw new Error(operationCoordinator.error || 'Finish saving this board before moving an item.');
       }
-
       const targetKey = resolveBoardKey(boardId);
       const sourceBoard = isSourceOpen
         ? operationCoordinator.getBoard(sourceBoardKey)
         : await ensureFreshBoard(sourceBoardKey, sourceBoardId, 'source');
-      if (!sourceBoard) return false;
-
+      if (!sourceBoard) return null;
       const targetIsOpen = stateRef.current?.boardKey === targetKey;
       const targetBoard = targetIsOpen
         ? operationCoordinator.getBoard(targetKey)
         : await ensureFreshBoard(targetKey, boardId, 'target');
-      if (!targetBoard) return false;
+      if (!targetBoard) return null;
+      if (stateRef.current?.actorIdentity !== actorIdentity) return null;
+      return { targetKey, sourceBoard, targetBoard };
+    };
 
-      if (stateRef.current?.actorIdentity !== actorIdentity) return false;
+    const findMoveBlocker = (liveFound: Array<{ item: any }> | null) => {
+      if (!liveFound) return 'The item is no longer on this board.';
+      if (liveFound.some(entry => entry.item.type === 'arrow')) return 'Lines cannot be moved to another board.';
+      if (collectMovedBoardIds(liveFound.map(entry => entry.item)).has(boardId)) return 'A board cannot be moved into itself.';
+      return null;
+    };
+
+    try {
+      const boards = await loadMoveBoards();
+      if (!boards) return false;
+      const { targetKey, sourceBoard, targetBoard } = boards;
 
       const liveSourceItems = sourceBoard.items || [];
       const liveFound = resolveFound(liveSourceItems);
-      if (!liveFound) return fail('The item is no longer on this board.');
-      if (liveFound.some(entry => entry.item.type === 'arrow')) return fail('Lines cannot be moved to another board.');
-      if (collectMovedBoardIds(liveFound.map(entry => entry.item)).has(boardId)) {
-        return fail('A board cannot be moved into itself.');
-      }
+      const blocker = findMoveBlocker(liveFound);
+      if (blocker) return fail(blocker);
+      if (!liveFound) return false;
 
       const previousSourceItems = structuredClone(liveSourceItems);
       const previousTargetItems = structuredClone(targetBoard.items || []);
       const nextSourceItems = removeMovedFromSource(structuredClone(previousSourceItems), liveFound);
 
       const movedItems = liveFound.map(({ item }) => structuredClone(item));
-      let nextTargetItems = structuredClone(previousTargetItems);
-      const destinationColumn = targetColumnId
-        ? nextTargetItems.find((item: any) => item?.id === targetColumnId && item.type === 'column')
-        : null;
-      if (destinationColumn && movedItems.every(canBeColumnCard)) {
-        const cardsToInsert = movedItems.map(toColumnCard);
-        nextTargetItems = nextTargetItems.map((item: any) => item.id === destinationColumn.id
-          ? { ...item, data: { ...item.data, cards: insertAtColumnDropSlot(item.data.cards || [], cardsToInsert, columnDropSlot) } }
-          : item);
-      } else if (section === SECTION_UNSORTED) {
-        for (let index = movedItems.length - 1; index >= 0; index -= 1) {
-          const moved = movedItems[index];
-          Object.assign(moved, { section: SECTION_UNSORTED, x: 0, y: 0 });
-          nextTargetItems = prependUnsorted(nextTargetItems, moved);
-        }
-      } else {
-        for (const moved of movedItems) {
-          const pos = canvasPositions?.[moved.id];
-          Object.assign(moved, {
-            section: SECTION_CANVAS,
-            x: Number.isFinite(pos?.x) ? pos!.x : 0,
-            y: Number.isFinite(pos?.y) ? pos!.y : 0
-          });
-        }
-        nextTargetItems = [...nextTargetItems, ...movedItems];
-      }
+      const nextTargetItems = placeMovedItems(structuredClone(previousTargetItems), movedItems,
+        { section, canvasPositions, targetColumnId, columnDropSlot });
 
-      const rollbackMove = () => {
+      const writeBoards = (sourceItems: any[], targetItems: any[]) => {
         const current = stateRef.current;
-        const rollbackToken = operationCoordinator.beginInteraction();
+        const token = operationCoordinator.beginInteraction();
         try {
-          if (current?.boardKey === sourceBoardKey && current?.loadedBoardKey === sourceBoardKey) {
-            setAllItems(previousSourceItems);
-          } else {
-            operationCoordinator.observeBoard(sourceBoardKey, previousSourceItems);
-          }
-          if (current?.boardKey === targetKey && current?.loadedBoardKey === targetKey) {
-            setAllItems(previousTargetItems);
-          } else {
-            operationCoordinator.observeBoard(targetKey, previousTargetItems);
-          }
+          writeBoardItems(current, operationCoordinator, setAllItems, sourceBoardKey, sourceItems);
+          writeBoardItems(current, operationCoordinator, setAllItems, targetKey, targetItems);
         } finally {
-          operationCoordinator.endInteraction(rollbackToken);
+          operationCoordinator.endInteraction(token);
         }
       };
+      const rollbackMove = () => writeBoards(previousSourceItems, previousTargetItems);
 
-      const token = operationCoordinator.beginInteraction();
-      try {
-        const current = stateRef.current;
-        if (current?.boardKey === sourceBoardKey && current?.loadedBoardKey === sourceBoardKey) {
-          setAllItems(nextSourceItems);
-        } else {
-          operationCoordinator.observeBoard(sourceBoardKey, nextSourceItems);
-        }
-        if (current?.boardKey === targetKey && current?.loadedBoardKey === targetKey) {
-          setAllItems(nextTargetItems);
-        } else {
-          operationCoordinator.observeBoard(targetKey, nextTargetItems);
-        }
-      } finally {
-        operationCoordinator.endInteraction(token);
-      }
+      writeBoards(nextSourceItems, nextTargetItems);
 
-      try {
-        await operationCoordinator.flush();
-      } catch (flushError) {
-        rollbackMove();
-        throw flushError;
-      }
-      const saved = operationCoordinator.getBoard(targetKey);
-      const savedIds = new Set<string>();
-      for (const candidate of saved?.payload?.items || []) {
-        if (candidate?.id) savedIds.add(candidate.id);
-        if (candidate?.type === 'column' && Array.isArray(candidate.data?.cards)) {
-          for (const card of candidate.data.cards) {
-            if (card?.id) savedIds.add(card.id);
-          }
-        }
-      }
-      const allArrived = movedItems.every(moved => savedIds.has(moved.id));
-      if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending || !allArrived) {
-        if (!allArrived) rollbackMove();
-        throw new Error(operationCoordinator.error || 'The move was not saved.');
-      }
+      await saveMoveOrRollback(operationCoordinator, targetKey, movedItems, rollbackMove);
       return true;
     } catch (error: any) {
       return fail(error?.message || 'The item could not be moved to the other board.');

@@ -23,6 +23,10 @@ const parseItem = (row: any) => {
 };
 
 const MAX_DRAFT_SCOPE_TARGETS = 10_000;
+const isDraftRootTarget = (root: any) => root && typeof root.boardId === 'string' && root.boardId
+  && typeof root.itemId === 'string' && root.itemId
+  && (root.containerId === null || typeof root.containerId === 'string' && root.containerId);
+
 // Include every tombstone row that purge deletes. Historical copies may keep
 // an item's prior board and nested-container scope after it moves elsewhere.
 const buildDraftScopeTargets = (actorId: any, owners: any, getAccess: any) => {
@@ -41,9 +45,7 @@ const buildDraftScopeTargets = (actorId: any, owners: any, getAccess: any) => {
 
   for (const owner of owners) {
     for (const root of owner.draftRootTargets || []) {
-      if (!root || typeof root.boardId !== 'string' || !root.boardId
-          || typeof root.itemId !== 'string' || !root.itemId
-          || !(root.containerId === null || typeof root.containerId === 'string' && root.containerId)) {
+      if (!isDraftRootTarget(root)) {
         targets.complete = false;
         continue;
       }
@@ -74,13 +76,7 @@ const buildDraftScopeTargets = (actorId: any, owners: any, getAccess: any) => {
   return targets;
 };
 
-// Keep selection separate from closure. A trashed board owns both live content
-// and saved trash below it; its parent anchor is the authority for that subtree.
-const buildOwnerClosure = (db: any, ownerId: any, selected: any) => {
-  const { boards, items } = loadOwnerBoardGraph(db, ownerId);
-  const rows = db.query(`SELECT t.* FROM item_tombstones t JOIN boards_v2 b ON b.id=t.board_id
-    WHERE b.owner_user_id=? ORDER BY t.board_id,t.item_id`).all(ownerId);
-  const active = rows.filter((row: any) => row.trash_state === 'active');
+function indexActiveTrash(active: any[], boards: Map<any, any>) {
   const snapshots = new Map<any, any>();
   const anchors = new Map<any, any>();
   const groups = new Map<any, any>();
@@ -99,13 +95,10 @@ const buildOwnerClosure = (db: any, ownerId: any, selected: any) => {
       anchors.set(card.id, row.board_id);
     }
   }
-  const graph = validateOperationGraph({ itemsByBoard: items, boards,
-    unavailableShortcutTargets: listRetiredBoardIds(db, ownerId),
-    trashPlacements: buildTrashPlacements(mapTrashRows(active), boards) });
-  for (const [id, derived] of graph.boards) {
-    if ((derived.parentBoardId || null) !== (boards.get(id).parent_board_id || null)) fail();
-  }
+  return { snapshots, groups };
+}
 
+function collectRemovedBoardIds(boards: Map<any, any>, selected: any[], snapshots: Map<any, any>) {
   const descendants = new Map<any, any>();
   for (const board of boards.values()) {
     if (!board.parent_board_id) continue;
@@ -129,7 +122,10 @@ const buildOwnerClosure = (db: any, ownerId: any, selected: any) => {
       if (item.type === 'board' || isContainerPlacement(item, boards.get(item.id))) visitBoard(item.id);
     }
   }
+  return removed;
+}
 
+function collectRetiredTrashEntries(selected: any[], active: any[], snapshots: Map<any, any>, groups: Map<any, any>, boards: Map<any, any>, items: Map<any, any>, removed: Set<any>) {
   const entries = new Map<any, any>();
   const attachments = new Set<any>();
   const affected = new Set<any>(selected.map((row: any) => row.board_id));
@@ -162,15 +158,22 @@ const buildOwnerClosure = (db: any, ownerId: any, selected: any) => {
     }
     retireItem(item);
   }
-  // Historical snapshots can follow an item after it moves to another board.
-  // Delete these copies, but never retire a live item outside the removed tree.
-  for (const [boardId, boardItems] of items) {
-    if (removed.has(boardId)) continue;
-    for (const item of boardItems) {
-      if (flatten(item).some(card => entries.has(card.id))) fail();
-      if (flatten(item).some(card => card.type === 'shortcut' && removed.has(card.data?.targetBoardId))) affected.add(boardId);
-    }
+  return { entries, affected, deletedKeys, attachments, addAttachments };
+}
+
+function overlapsRetiredEntries(row: any, entries: Map<any, any>) {
+  let overlaps = entries.has(row.item_id);
+  if (!overlaps && row.payload_json) {
+    let item;
+    try { item = JSON.parse(row.payload_json); } catch { fail(); }
+    if (!item || typeof item !== 'object') fail();
+    overlaps = [item, ...(item.type === 'column' && Array.isArray(item.data?.cards) ? item.data.cards : [])]
+      .some(card => entries.has(card?.id));
   }
+  return overlaps;
+}
+
+function collectOverlappingTombstones(rows: any[], removed: Set<any>, entries: Map<any, any>, deletedKeys: Set<any>, affected: Set<any>, addAttachments: (item: any) => void) {
   for (const row of rows) {
     if (removed.has(row.board_id)) {
       deletedKeys.add(keyOf(row));
@@ -180,23 +183,49 @@ const buildOwnerClosure = (db: any, ownerId: any, selected: any) => {
       }
       continue;
     }
-    let overlaps = entries.has(row.item_id);
-    if (!overlaps && row.payload_json) {
-      let item;
-      try { item = JSON.parse(row.payload_json); } catch { fail(); }
-      if (!item || typeof item !== 'object') fail();
-      overlaps = [item, ...(item.type === 'column' && Array.isArray(item.data?.cards) ? item.data.cards : [])]
-        .some(card => entries.has(card?.id));
-    }
+    const overlaps = overlapsRetiredEntries(row, entries);
     if (!overlaps) continue;
     if (row.trash_state === 'active' && !deletedKeys.has(keyOf(row))) fail();
     deletedKeys.add(keyOf(row));
     affected.add(row.board_id);
   }
+}
+
+function collectHistoricalTrashCopies(items: Map<any, any>, rows: any[], active: any[], removed: Set<any>, entries: Map<any, any>, deletedKeys: Set<any>, affected: Set<any>, addAttachments: (item: any) => void) {
+  // Historical snapshots can follow an item after it moves to another board.
+  // Delete these copies, but never retire a live item outside the removed tree.
+  for (const [boardId, boardItems] of items) {
+    if (removed.has(boardId)) continue;
+    for (const item of boardItems) {
+      if (flatten(item).some(card => entries.has(card.id))) fail();
+      if (flatten(item).some(card => card.type === 'shortcut' && removed.has(card.data?.targetBoardId))) affected.add(boardId);
+    }
+  }
+  collectOverlappingTombstones(rows, removed, entries, deletedKeys, affected, addAttachments);
   // A deleted group member without a root is corrupt; do not silently lose it.
   for (const row of active) {
     if (removed.has(row.board_id) && !entries.has(row.item_id)) fail();
   }
+}
+
+// Keep selection separate from closure. A trashed board owns both live content
+// and saved trash below it; its parent anchor is the authority for that subtree.
+const buildOwnerClosure = (db: any, ownerId: any, selected: any) => {
+  const { boards, items } = loadOwnerBoardGraph(db, ownerId);
+  const rows = db.query(`SELECT t.* FROM item_tombstones t JOIN boards_v2 b ON b.id=t.board_id
+    WHERE b.owner_user_id=? ORDER BY t.board_id,t.item_id`).all(ownerId);
+  const active = rows.filter((row: any) => row.trash_state === 'active');
+  const { snapshots, groups } = indexActiveTrash(active, boards);
+  const graph = validateOperationGraph({ itemsByBoard: items, boards,
+    unavailableShortcutTargets: listRetiredBoardIds(db, ownerId),
+    trashPlacements: buildTrashPlacements(mapTrashRows(active), boards) });
+  for (const [id, derived] of graph.boards) {
+    if ((derived.parentBoardId || null) !== (boards.get(id).parent_board_id || null)) fail();
+  }
+
+  const removed = collectRemovedBoardIds(boards, selected, snapshots);
+  const { entries, affected, deletedKeys, attachments, addAttachments } = collectRetiredTrashEntries(selected, active, snapshots, groups, boards, items, removed);
+  collectHistoricalTrashCopies(items, rows, active, removed, entries, deletedKeys, affected, addAttachments);
   for (const id of removed) affected.delete(id);
   const tombstones = rows.filter((row: any) => deletedKeys.has(keyOf(row)));
   const boardVersions = [...new Set<any>([...affected, ...removed])].sort().map(id => [id, boards.get(id).revision]);
@@ -215,8 +244,7 @@ const buildOwnerClosure = (db: any, ownerId: any, selected: any) => {
   };
 };
 
-export const buildTrashPurgePlan = (db: any, actorId: any, scope: any, { getAccess = null }: any = {}) => {
-  if (typeof actorId !== 'string' || typeof getAccess !== 'function') fail('Invalid trash scope.', 400);
+function listPurgeCandidates(db: any, actorId: any, scope: any, getAccess: any) {
   let candidates;
   if (scope?.kind === 'mine') {
     candidates = db.query(`SELECT t.*,b.owner_user_id FROM item_tombstones t JOIN boards_v2 b ON b.id=t.board_id
@@ -233,7 +261,12 @@ export const buildTrashPurgePlan = (db: any, actorId: any, scope: any, { getAcce
       AND (t.deletion_root_id IS NULL OR t.deletion_root_id=t.item_id)
       ORDER BY t.board_id,t.item_id`).all(scope.boardId, actorId);
   } else fail('Invalid trash scope.', 400);
+  return candidates;
+}
 
+export const buildTrashPurgePlan = (db: any, actorId: any, scope: any, { getAccess = null }: any = {}) => {
+  if (typeof actorId !== 'string' || typeof getAccess !== 'function') fail('Invalid trash scope.', 400);
+  const candidates = listPurgeCandidates(db, actorId, scope, getAccess);
   const accessCache = new Map<any, any>();
   const selected: any[] = [];
   const blocked: any[] = [];

@@ -7,6 +7,43 @@ import { boardAttachmentsPath, boardOperationsPath, boardPath } from '../../../s
 import { uploadAttachment } from '../files/attachmentTransport';
 import { createId } from '../../../shared/id';
 
+function postArchiveOperations(boardId: string, epoch: string, revision: number, operations: any[], signal?: AbortSignal) {
+  return api.post(
+    boardOperationsPath(false, boardId),
+    {
+      mutationId: `${epoch}:${crypto.randomUUID()}`,
+      baseRevision: revision,
+      boardRevisions: { [boardId]: revision },
+      operations
+    },
+    { headers: { [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) }, signal }
+  );
+}
+
+function importedCommentOperation(boardId: string, post: any) {
+  return {
+    type: 'comment.post',
+    boardId,
+    itemId: post.itemId,
+    ...(post.cardId ? { cardId: post.cardId } : {}),
+    messageId: post.messageId,
+    content: post.content
+  };
+}
+
+function bundledArchiveAssets(archive: any) {
+  return Array.isArray(archive?.assets)
+    ? archive.assets.filter((asset: any) => typeof asset?.id === 'string' && typeof asset?.archivePath === 'string')
+    : [];
+}
+
+function prepareAssetUpload(asset: any, blob: Blob) {
+  const mimeType = typeof asset.mimeType === 'string' && asset.mimeType ? asset.mimeType : (blob.type || 'application/octet-stream');
+  const fallbackName = asset.archivePath.split('/').pop() || `${asset.id}.bin`;
+  const name = typeof asset.filename === 'string' && asset.filename.trim() ? asset.filename.trim() : fallbackName;
+  return { file: new File([blob], name, { type: mimeType }), mimeType };
+}
+
 export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmail, accountName, setItems }: any) {
   const [importError, setImportError] = useState('');
   const [importStatus, setImportStatus] = useState('');
@@ -69,7 +106,7 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
             throw new DOMException('Import was cancelled.', 'AbortError');
           }
         };
-        if (parsed.commentPosts.length > 0 && capturedBoardId) {
+        const importRootComments = async () => {
           const commentItemIds = new Set(parsed.commentPosts.map(post => post.itemId));
           const deadline = Date.now() + 10_000;
           let rootPayload: any = null;
@@ -88,29 +125,11 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
           if (rootPayload) {
             const rootEpoch = rootPayload.operationEpoch || 'import';
             const rootRev = rootPayload.revision ?? 0;
-            await api.post(
-              boardOperationsPath(false, capturedBoardId),
-              {
-                mutationId: `${rootEpoch}:${crypto.randomUUID()}`,
-                baseRevision: rootRev,
-                boardRevisions: { [capturedBoardId]: rootRev },
-                operations: parsed.commentPosts.map(post => ({
-                  type: 'comment.post',
-                  boardId: capturedBoardId,
-                  itemId: post.itemId,
-                  ...(post.cardId ? { cardId: post.cardId } : {}),
-                  messageId: post.messageId,
-                  content: post.content,
-                })),
-              },
-              {
-                headers: {
-                  [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
-                }, signal,
-              }
-            );
+            await postArchiveOperations(capturedBoardId, rootEpoch, rootRev,
+              parsed.commentPosts.map(post => importedCommentOperation(capturedBoardId, post)), signal);
           }
-        }
+        };
+        if (parsed.commentPosts.length > 0 && capturedBoardId) await importRootComments();
 
         const totalChildren = parsed.childBoards.length;
         const waitForChildBoard = async (childBoardId: string) => {
@@ -126,10 +145,7 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
           throw new Error(`Timed out waiting for sub-board ${childBoardId} to be created.`);
         };
 
-        let importedChildren = 0;
-        for (const child of parsed.childBoards) {
-          ensureActive();
-          setImportStatus(`Importing sub-boards (${importedChildren + 1}/${totalChildren}): ${child.title}…`);
+        const importChild = async (child: (typeof parsed.childBoards)[number]) => {
           const childPayload = await waitForChildBoard(child.boardId);
           const epoch = childPayload.operationEpoch || 'import';
           let childRevision = childPayload.revision ?? 0;
@@ -142,56 +158,28 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
               position,
             }));
             for (const post of child.commentPosts) {
-              operations.push({
-                type: 'comment.post',
-                boardId: child.boardId,
-                itemId: post.itemId,
-                ...(post.cardId ? { cardId: post.cardId } : {}),
-                messageId: post.messageId,
-                content: post.content,
-              });
+              operations.push(importedCommentOperation(child.boardId, post));
             }
-            const createResponse = await api.post(
-              boardOperationsPath(false, child.boardId),
-              {
-                mutationId: `${epoch}:${crypto.randomUUID()}`,
-                baseRevision: childRevision,
-                boardRevisions: { [child.boardId]: childRevision },
-                operations,
-              },
-              {
-                headers: {
-                  [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
-                }, signal,
-              }
-            );
+            const createResponse = await postArchiveOperations(child.boardId, epoch, childRevision, operations, signal);
             if (typeof createResponse?.revision === 'number') {
               childRevision = createResponse.revision;
             }
           }
           if (child.isTemplate) {
-            await api.post(
-              boardOperationsPath(false, child.boardId),
-              {
-                mutationId: `${epoch}:${crypto.randomUUID()}`,
-                baseRevision: childRevision,
-                boardRevisions: { [child.boardId]: childRevision },
-                operations: [
-                  {
-                    type: 'board.template',
-                    boardId: child.boardId,
-                    expectedBoardRevision: childRevision,
-                    isTemplate: true,
-                  },
-                ],
-              },
-              {
-                headers: {
-                  [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION),
-                }, signal,
-              }
-            );
+            await postArchiveOperations(child.boardId, epoch, childRevision, [{
+              type: 'board.template',
+              boardId: child.boardId,
+              expectedBoardRevision: childRevision,
+              isTemplate: true
+            }], signal);
           }
+        };
+
+        let importedChildren = 0;
+        for (const child of parsed.childBoards) {
+          ensureActive();
+          setImportStatus(`Importing sub-boards (${importedChildren + 1}/${totalChildren}): ${child.title}…`);
+          await importChild(child);
           importedChildren += 1;
         }
         setImportStatus(`Imported ${parsed.boardCount} boards (${parsed.itemCount} items).`);
@@ -206,11 +194,18 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
     })();
   };
 
+  const clearFileInput = () => {
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const isZipFile = (file: File) => file.name.toLowerCase().endsWith('.zip')
+    || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
+
   const handleImportJSON = (event: any) => {
     const file: File | undefined = event.target.files?.[0];
     const capturedBoardId = boardId;
     if (!file || isReadOnly || !capturedBoardId) { event.target.value = ''; return; }
-    const isZip = file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
+    const isZip = isZipFile(file);
     const maxBytes = isZip ? 200 * 1024 * 1024 : MAX_BOARD_BACKUP_BYTES;
     if (file.size > maxBytes) {
       setImportError(isZip ? 'ZIP archive must be 200 MB or smaller.' : 'Backup file must be 10 MB or smaller.');
@@ -224,6 +219,36 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
       const controller = new AbortController();
       const activeImport = { controller, reader: null as FileReader | null, boardId: capturedBoardId };
       activeImportRef.current = activeImport;
+      const isInactive = () => controller.signal.aborted
+        || activeBoardIdRef.current !== capturedBoardId || activeReadOnlyRef.current;
+
+      const uploadBundledAssets = async (zip: import('jszip'), archiveText: string) => {
+      const bundledAssets = bundledArchiveAssets(JSON.parse(archiveText));
+
+      const attachmentIdByAssetId: Record<string, string> = {};
+      const attachPath = boardAttachmentsPath(false, capturedBoardId);
+      for (let i = 0; i < bundledAssets.length; i += 1) {
+        if (isInactive()) return;
+        const asset = bundledAssets[i];
+        const entry = zip.file(asset.archivePath);
+        if (!entry) continue;
+        setImportStatus(`Uploading images (${i + 1}/${bundledAssets.length})…`);
+        const blob = await entry.async('blob');
+        if (controller.signal.aborted) return;
+        if (blob.size === 0) continue;
+        const { file: uploadFile, mimeType } = prepareAssetUpload(asset, blob);
+        try {
+          const uploaded = await uploadAttachment(attachPath, uploadFile, `imp_${createId()}`, undefined, controller.signal, mimeType);
+          if (uploaded?.id) {
+            attachmentIdByAssetId[asset.id] = uploaded.id;
+          }
+        } catch {
+          // Skip failed image uploads; archive converter falls back to external URL.
+        }
+      }
+        return attachmentIdByAssetId;
+      };
+
       void (async () => {
         setImportBusy(true);
         setImportError('');
@@ -239,46 +264,19 @@ export function useBoardArchiveImport({ boardId, isReadOnly, isOpen, accountEmai
           }
           const archiveText = await archiveEntry.async('string');
           if (controller.signal.aborted) return;
-          const rawArchive = JSON.parse(archiveText);
-          const bundledAssets = Array.isArray(rawArchive?.assets)
-            ? rawArchive.assets.filter((asset: any) => typeof asset?.id === 'string' && typeof asset?.archivePath === 'string')
-            : [];
+          const attachmentIdByAssetId = await uploadBundledAssets(zip, archiveText);
+          if (!attachmentIdByAssetId) return;
 
-          const attachmentIdByAssetId: Record<string, string> = {};
-          const attachPath = boardAttachmentsPath(false, capturedBoardId);
-          for (let i = 0; i < bundledAssets.length; i += 1) {
-            if (controller.signal.aborted || activeBoardIdRef.current !== capturedBoardId || activeReadOnlyRef.current) return;
-            const asset = bundledAssets[i];
-            const entry = zip.file(asset.archivePath);
-            if (!entry) continue;
-            setImportStatus(`Uploading images (${i + 1}/${bundledAssets.length})…`);
-            const blob = await entry.async('blob');
-            if (controller.signal.aborted) return;
-            if (blob.size === 0) continue;
-            const mimeType = typeof asset.mimeType === 'string' && asset.mimeType ? asset.mimeType : (blob.type || 'application/octet-stream');
-            const fallbackName = asset.archivePath.split('/').pop() || `${asset.id}.bin`;
-            const filename = typeof asset.filename === 'string' && asset.filename.trim() ? asset.filename.trim() : fallbackName;
-            const uploadFile = new File([blob], filename, { type: mimeType });
-            try {
-              const uploaded = await uploadAttachment(attachPath, uploadFile, `imp_${createId()}`, undefined, controller.signal, mimeType);
-              if (uploaded?.id) {
-                attachmentIdByAssetId[asset.id] = uploaded.id;
-              }
-            } catch {
-              // Skip failed image uploads; archive converter falls back to external URL.
-            }
-          }
-
-          if (controller.signal.aborted || activeBoardIdRef.current !== capturedBoardId || activeReadOnlyRef.current) return;
+          if (isInactive()) return;
           setImportBusy(false);
-          if (fileInputRef.current) fileInputRef.current.value = '';
+          clearFileInput();
           runParsedBoardImport(archiveText, capturedBoardId, attachmentIdByAssetId, controller.signal);
         } catch (err: any) {
           if (controller.signal.aborted) return;
           setImportStatus('');
           setImportError(err?.message || 'Could not import ZIP archive.');
           setImportBusy(false);
-          if (fileInputRef.current) fileInputRef.current.value = '';
+          clearFileInput();
         }
       })();
       return;

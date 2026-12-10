@@ -32,6 +32,146 @@ function parseRepository(value: string) {
 }
 
 export default function GitHubPicker({ left, top, boardScope, boardId, canEdit, onClose, onAddCard, onAddColumn, onRefreshBoardGitHub, onOpenIntegrations }: GitHubPickerProps) {
+  const renderBoardDefaultControls = () => (
+    canEdit && boardDefault !== null && (repository || boardDefault) && <div className="flex flex-wrap gap-2">
+      {repository && repository.toLowerCase() !== boardDefault.toLowerCase() && <Button type="button" variant="ghost" size="small"
+        disabled={busy} onClick={() => void runAction(async () => {
+          const { repo } = await api.put(githubBoardRepoPath, { boardId, ...parseRepository(repository) });
+          setBoardDefault(`${repo.owner}/${repo.repo}`);
+        })}>Set board default</Button>}
+      {boardDefault && <Button type="button" variant="ghost" size="small" disabled={busy}
+        onClick={() => void runAction(async () => {
+          await api.put(githubBoardRepoPath, { boardId, owner: '', repo: '' });
+          setBoardDefault('');
+        })}>Clear default</Button>}
+    </div>
+  );
+
+  const renderResultStatus = () => (
+    <>
+      {activeResult?.error && <p role="alert" className="text-ui-xs text-danger-text">{activeResult.error}</p>}
+      {repository && !activeResult && <p role="status" className="text-ui-xs text-menu-muted">Loading issues and pull requests…</p>}
+      {activeResult && !activeResult.error && visible.length === 0 && <p className="text-ui-xs text-menu-muted">No matching issues or pull requests.</p>}
+    </>
+  );
+
+  const renderBrowsePanel = () => (
+    <>
+      {connected === false && <div className="rounded-ui-sm bg-menu-hover px-2 py-1 text-ui-xs text-menu-muted">
+        Browse public repositories here. Connect GitHub to browse private repositories and create issues. {integrationButton}
+      </div>}
+      {repos.length > 0 && <select aria-label="Recent repositories" className={`${fieldClass} w-full`}
+        value={repos.some(repo => repo.fullName === repository) ? repository : ''}
+        onChange={event => { if (event.target.value) selectRepository(event.target.value); }}>
+        <option value="">Recent repositories</option>
+        {repos.map(repo => <option key={repo.fullName} value={repo.fullName}>{repo.fullName}</option>)}
+      </select>}
+      <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); selectRepository(repositoryInput); }}>
+        <Input required aria-label="Repository" placeholder="owner/repo" maxLength={140} className={`${fieldClass} min-w-32 flex-1`}
+          value={repositoryInput} onChange={event => setRepositoryInput(event.target.value)} />
+        <Button type="submit" size="small">Browse repository</Button>
+      </form>
+      {renderBoardDefaultControls()}
+      {defaultError && <p role="alert" className="text-ui-xs text-danger-text">{defaultError}</p>}
+      <div className="flex flex-wrap gap-2">
+        <select aria-label="Kind" value={kind} className={fieldClass}
+          onChange={event => setKind(event.target.value as typeof kind)}>
+          <option value="all">All</option><option value="issue">Issues</option><option value="pull_request">PRs</option>
+        </select>
+        <select aria-label="State" value={state} className={fieldClass}
+          onChange={event => { setResults(null); setState(event.target.value as typeof state); }}>
+          <option value="open">Open</option><option value="closed">Closed</option>
+        </select>
+        <Input aria-label="Search issues and pull requests" placeholder="Search issues and PRs" maxLength={256}
+          value={query} onChange={event => setQuery(event.target.value)} className={`${fieldClass} min-w-32 flex-1`} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="ghost" size="small" disabled={!repository || busy} onClick={() => void runAction(async () => {
+          const preview: GitHubLinkPreview = await api.post(resolveGitIntegrationPath, { url: `https://github.com/${repository}` });
+          if (!isValidGitCardData(preview?.git)) throw new Error('GitHub did not return repository details.');
+          addCard(preview);
+          setFeedback({ message: 'Repository card added.' });
+        })}>Add repo card</Button>
+        <Button type="button" variant="ghost" size="small" disabled={!importItems.length || busy} onClick={() => void runAction(() => {
+          const added = onAddColumn(repository, importItems);
+          if (!added) throw new Error('The board is unavailable.');
+          setFeedback({ message: added === importItems.length
+            ? `Added ${added} cards to a column.`
+            : `Added ${added} of ${importItems.length} cards. The column reached its size limit.` });
+        })}>Import to column{importItems.length > 0 ? ` (${importItems.length})` : ''}</Button>
+      </div>
+      {renderResultStatus()}
+      <ul className="min-h-12 flex-1 overflow-y-auto overscroll-contain">
+        {visible.map(preview => {
+          const { git } = preview;
+          const Icon = git.kind === 'issue' ? CircleDot : GitPullRequest;
+          return <li key={preview.url} className="flex items-start gap-2 border-b border-menu-border py-2">
+            <Icon size={ICON_SIZE.sm} className="mt-1 shrink-0" aria-label={git.kind === 'issue' ? 'Issue' : 'Pull request'} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1 text-ui-xs text-menu-muted">
+                <span>#{git.number}</span>{git.state && <GitStateBadge state={git.state} />}
+              </div>
+              <p className="break-words text-ui-sm">{git.title}</p>
+              <div className="flex flex-wrap gap-1">
+                {git.labels.slice(0, 3).map(label => <span key={label.name}
+                  className="max-w-full break-words rounded-ui-sm border border-menu-border px-1 text-ui-xs">{label.name}</span>)}
+              </div>
+            </div>
+            <Button type="button" variant="ghost" size="small" disabled={busy || feedback?.url === preview.url}
+              onClick={() => void runAction(() => { addCard(preview); setFeedback({ message: 'Card added.', url: preview.url }); })}>
+              {feedback?.url === preview.url ? 'Added' : 'Add'}
+            </Button>
+          </li>;
+        })}
+      </ul>
+    </>
+  );
+
+  const renderCreatePanel = () => {
+    if (connected === true) return (
+      <form className="flex flex-col gap-3" onSubmit={event => {
+        event.preventDefault();
+        void runAction(async () => {
+          const repo = parseRepository(issueRepo);
+          if (!repo) throw new Error('Enter a repository as owner/repo.');
+          const preview: GitHubLinkPreview = await api.post(githubIssuesPath, { ...repo, title, body });
+          setTitle('');
+          setBody('');
+          if (!onAddCard(preview)) throw new Error(`Created issue #${preview.git.number} on GitHub. The board is unavailable.`);
+          setFeedback({ message: `Created issue #${preview.git.number} and added it to the board.` });
+        });
+      }}>
+        <label className="text-ui-sm">Repository
+          <Input required placeholder="owner/repo" maxLength={140} className={`${fieldClass} w-full`} value={issueRepo}
+            onChange={event => setIssueRepo(event.target.value)} />
+        </label>
+        <label className="text-ui-sm">Title
+          <Input required maxLength={256} className={`${fieldClass} w-full`} value={title} onChange={event => setTitle(event.target.value)} />
+        </label>
+        <label className="text-ui-sm">Description
+          <textarea rows={4} maxLength={2048} className={`${fieldClass} w-full`} value={body} onChange={event => setBody(event.target.value)} />
+        </label>
+        <Button type="submit" size="small" disabled={busy || !title.trim()}>Create &amp; add to board</Button>
+      </form>
+    );
+    if (connected === false) return (
+      <>
+        <p className="text-ui-sm text-menu-muted">Connect GitHub to create issues.</p>
+        <div>{integrationButton}</div>
+      </>
+    );
+    return !reposError && <p role="status" className="text-ui-sm text-menu-muted">Checking GitHub connection…</p>;
+  };
+
+  const renderActivePanel = () => (
+    <div id="github-picker-panel" role="tabpanel" aria-labelledby={`github-tab-${tab}`} className="flex min-h-0 flex-1 flex-col gap-2">
+      {reposError && <div className="text-ui-xs text-danger-text"><p role="alert">{reposError}</p>{integrationButton}</div>}
+      {tab === 'browse' ? renderBrowsePanel() : renderCreatePanel()}
+      {error && <p role="alert" className="text-ui-xs text-danger-text">{error}</p>}
+      {feedback && <p role="status" className="text-ui-xs text-menu-muted">{feedback.message}</p>}
+    </div>
+  );
+
   const rootRef = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<(typeof tabs)[number]['id']>('browse');
   const [connected, setConnected] = useState<boolean | null>(null);
@@ -193,119 +333,7 @@ export default function GitHubPicker({ left, top, boardScope, boardId, canEdit, 
           className={tab === item.id ? 'bg-menu-hover' : undefined}
           onClick={() => { setTab(item.id); setError(''); }}>{item.label}</Button>)}
       </div>
-      <div id="github-picker-panel" role="tabpanel" aria-labelledby={`github-tab-${tab}`} className="flex min-h-0 flex-1 flex-col gap-2">
-        {reposError && <div className="text-ui-xs text-danger-text"><p role="alert">{reposError}</p>{integrationButton}</div>}
-        {tab === 'browse' ? <>
-          {connected === false && <div className="rounded-ui-sm bg-menu-hover px-2 py-1 text-ui-xs text-menu-muted">
-            Browse public repositories here. Connect GitHub to browse private repositories and create issues. {integrationButton}
-          </div>}
-          {repos.length > 0 && <select aria-label="Recent repositories" className={`${fieldClass} w-full`}
-            value={repos.some(repo => repo.fullName === repository) ? repository : ''}
-            onChange={event => { if (event.target.value) selectRepository(event.target.value); }}>
-            <option value="">Recent repositories</option>
-            {repos.map(repo => <option key={repo.fullName} value={repo.fullName}>{repo.fullName}</option>)}
-          </select>}
-          <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); selectRepository(repositoryInput); }}>
-            <Input required aria-label="Repository" placeholder="owner/repo" maxLength={140} className={`${fieldClass} min-w-32 flex-1`}
-              value={repositoryInput} onChange={event => setRepositoryInput(event.target.value)} />
-            <Button type="submit" size="small">Browse repository</Button>
-          </form>
-          {canEdit && boardDefault !== null && (repository || boardDefault) && <div className="flex flex-wrap gap-2">
-            {repository && repository.toLowerCase() !== boardDefault.toLowerCase() && <Button type="button" variant="ghost" size="small"
-              disabled={busy} onClick={() => void runAction(async () => {
-                const { repo } = await api.put(githubBoardRepoPath, { boardId, ...parseRepository(repository) });
-                setBoardDefault(`${repo.owner}/${repo.repo}`);
-              })}>Set board default</Button>}
-            {boardDefault && <Button type="button" variant="ghost" size="small" disabled={busy}
-              onClick={() => void runAction(async () => {
-                await api.put(githubBoardRepoPath, { boardId, owner: '', repo: '' });
-                setBoardDefault('');
-              })}>Clear default</Button>}
-          </div>}
-          {defaultError && <p role="alert" className="text-ui-xs text-danger-text">{defaultError}</p>}
-          <div className="flex flex-wrap gap-2">
-            <select aria-label="Kind" value={kind} className={fieldClass}
-              onChange={event => setKind(event.target.value as typeof kind)}>
-              <option value="all">All</option><option value="issue">Issues</option><option value="pull_request">PRs</option>
-            </select>
-            <select aria-label="State" value={state} className={fieldClass}
-              onChange={event => { setResults(null); setState(event.target.value as typeof state); }}>
-              <option value="open">Open</option><option value="closed">Closed</option>
-            </select>
-            <Input aria-label="Search issues and pull requests" placeholder="Search issues and PRs" maxLength={256}
-              value={query} onChange={event => setQuery(event.target.value)} className={`${fieldClass} min-w-32 flex-1`} />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="ghost" size="small" disabled={!repository || busy} onClick={() => void runAction(async () => {
-              const preview: GitHubLinkPreview = await api.post(resolveGitIntegrationPath, { url: `https://github.com/${repository}` });
-              if (!isValidGitCardData(preview?.git)) throw new Error('GitHub did not return repository details.');
-              addCard(preview);
-              setFeedback({ message: 'Repository card added.' });
-            })}>Add repo card</Button>
-            <Button type="button" variant="ghost" size="small" disabled={!importItems.length || busy} onClick={() => void runAction(() => {
-              const added = onAddColumn(repository, importItems);
-              if (!added) throw new Error('The board is unavailable.');
-              setFeedback({ message: added === importItems.length
-                ? `Added ${added} cards to a column.`
-                : `Added ${added} of ${importItems.length} cards. The column reached its size limit.` });
-            })}>Import to column{importItems.length > 0 ? ` (${importItems.length})` : ''}</Button>
-          </div>
-          {activeResult?.error && <p role="alert" className="text-ui-xs text-danger-text">{activeResult.error}</p>}
-          {repository && !activeResult && <p role="status" className="text-ui-xs text-menu-muted">Loading issues and pull requests…</p>}
-          {activeResult && !activeResult.error && visible.length === 0 && <p className="text-ui-xs text-menu-muted">No matching issues or pull requests.</p>}
-          <ul className="min-h-12 flex-1 overflow-y-auto overscroll-contain">
-            {visible.map(preview => {
-              const { git } = preview;
-              const Icon = git.kind === 'issue' ? CircleDot : GitPullRequest;
-              return <li key={preview.url} className="flex items-start gap-2 border-b border-menu-border py-2">
-                <Icon size={ICON_SIZE.sm} className="mt-1 shrink-0" aria-label={git.kind === 'issue' ? 'Issue' : 'Pull request'} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1 text-ui-xs text-menu-muted">
-                    <span>#{git.number}</span>{git.state && <GitStateBadge state={git.state} />}
-                  </div>
-                  <p className="break-words text-ui-sm">{git.title}</p>
-                  <div className="flex flex-wrap gap-1">
-                    {git.labels.slice(0, 3).map(label => <span key={label.name}
-                      className="max-w-full break-words rounded-ui-sm border border-menu-border px-1 text-ui-xs">{label.name}</span>)}
-                  </div>
-                </div>
-                <Button type="button" variant="ghost" size="small" disabled={busy || feedback?.url === preview.url}
-                  onClick={() => void runAction(() => { addCard(preview); setFeedback({ message: 'Card added.', url: preview.url }); })}>
-                  {feedback?.url === preview.url ? 'Added' : 'Add'}
-                </Button>
-              </li>;
-            })}
-          </ul>
-        </> : connected === true ? <form className="flex flex-col gap-3" onSubmit={event => {
-          event.preventDefault();
-          void runAction(async () => {
-            const repo = parseRepository(issueRepo);
-            if (!repo) throw new Error('Enter a repository as owner/repo.');
-            const preview: GitHubLinkPreview = await api.post(githubIssuesPath, { ...repo, title, body });
-            setTitle('');
-            setBody('');
-            if (!onAddCard(preview)) throw new Error(`Created issue #${preview.git.number} on GitHub. The board is unavailable.`);
-            setFeedback({ message: `Created issue #${preview.git.number} and added it to the board.` });
-          });
-        }}>
-          <label className="text-ui-sm">Repository
-            <Input required placeholder="owner/repo" maxLength={140} className={`${fieldClass} w-full`} value={issueRepo}
-              onChange={event => setIssueRepo(event.target.value)} />
-          </label>
-          <label className="text-ui-sm">Title
-            <Input required maxLength={256} className={`${fieldClass} w-full`} value={title} onChange={event => setTitle(event.target.value)} />
-          </label>
-          <label className="text-ui-sm">Description
-            <textarea rows={4} maxLength={2048} className={`${fieldClass} w-full`} value={body} onChange={event => setBody(event.target.value)} />
-          </label>
-          <Button type="submit" size="small" disabled={busy || !title.trim()}>Create &amp; add to board</Button>
-        </form> : connected === false ? <>
-          <p className="text-ui-sm text-menu-muted">Connect GitHub to create issues.</p>
-          <div>{integrationButton}</div>
-        </> : !reposError && <p role="status" className="text-ui-sm text-menu-muted">Checking GitHub connection…</p>}
-        {error && <p role="alert" className="text-ui-xs text-danger-text">{error}</p>}
-        {feedback && <p role="status" className="text-ui-xs text-menu-muted">{feedback.message}</p>}
-      </div>
+      {renderActivePanel()}
     </div>
   );
 }

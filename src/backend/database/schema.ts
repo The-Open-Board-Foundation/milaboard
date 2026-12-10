@@ -753,35 +753,33 @@ export const SCHEMA_DDL = `
   ${ITEM_LABEL_REFS_SCHEMA_DDL}
 `;
 
-const validateDatabase = (db: any, expectedVersion: any) => {
-  const version = db.query('PRAGMA user_version').get()?.user_version;
-  if (version !== expectedVersion) {
-    const hint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < SCHEMA_VERSION
-      ? ' Stop the service and run scripts/upgrade-db.ts, or use scripts/container-upgrade.sh for Docker.'
-      : ' Check the database and restore a compatible backup if needed.';
-    throw new Error(`This build requires database schema version ${expectedVersion}; found ${version ?? 'unknown'}.${hint}`);
-  }
+const tablesBySchemaVersion: Array<[number, string[]]> = [
+  [9, ['user_board_notifications']],
+  [10, ['quick_notes']],
+  [11, ['user_profile_photos']],
+  [12, ['synced_note_groups', 'synced_note_members']],
+  [14, ['public_board_links']],
+  [15, ['user_board_notification_preferences']],
+  [16, ['public_link_sessions']],
+  [18, ['label_catalog']],
+  [23, ['task_reminder_notifications']],
+  [24, ['mention_notifications']],
+  [25, ['board_editor_links']],
+  [27, ['password_reset_tokens', 'password_reset_cooldowns']],
+  [28, ['auth_identities', 'google_auth_states']],
+  [29, ['apple_auth_states', 'apple_link_completions']],
+  [30, ['task_assignment_notifications']],
+  [34, ['trash_purge_receipts']],
+  [35, ['item_label_refs']]
+];
+
+function validateRequiredTables(db: any, expectedVersion: number) {
   const required = [
     'users', 'sessions', 'account_security_locks', 'boards_v2', 'board_items_v2', 'entity_ids',
     'mutation_dedup', 'mutation_expired', 'undo_revision_links', 'operation_epoch',
     'field_versions', 'item_tombstones', 'board_members', 'board_invites',
-    'user_board_views', ...(expectedVersion >= 9 ? ['user_board_notifications'] : []),
-    ...(expectedVersion >= 10 ? ['quick_notes'] : []),
-    ...(expectedVersion >= 11 ? ['user_profile_photos'] : []),
-    ...(expectedVersion >= 12 ? ['synced_note_groups', 'synced_note_members'] : []),
-    ...(expectedVersion >= 14 ? ['public_board_links'] : []),
-    ...(expectedVersion >= 15 ? ['user_board_notification_preferences'] : []),
-    ...(expectedVersion >= 16 ? ['public_link_sessions'] : []),
-    ...(expectedVersion >= 18 ? ['label_catalog'] : []),
-    ...(expectedVersion >= 23 ? ['task_reminder_notifications'] : []),
-    ...(expectedVersion >= 24 ? ['mention_notifications'] : []),
-    ...(expectedVersion >= 25 ? ['board_editor_links'] : []),
-    ...(expectedVersion >= 27 ? ['password_reset_tokens', 'password_reset_cooldowns'] : []),
-    ...(expectedVersion >= 28 ? ['auth_identities', 'google_auth_states'] : []),
-    ...(expectedVersion >= 29 ? ['apple_auth_states', 'apple_link_completions'] : []),
-    ...(expectedVersion >= 30 ? ['task_assignment_notifications'] : []),
-    ...(expectedVersion >= 34 ? ['trash_purge_receipts'] : []),
-    ...(expectedVersion >= 35 ? ['item_label_refs'] : []),
+    'user_board_views',
+    ...tablesBySchemaVersion.flatMap(([version, tables]) => expectedVersion >= version ? tables : []),
     'search_documents', 'search_index_state', 'search_fts',
     'attachments', 'attachment_refs', 'attachment_uploads', 'attachment_cleanup_queue'
   ];
@@ -790,370 +788,9 @@ const validateDatabase = (db: any, expectedVersion: any) => {
   if (rows.length !== required.length) {
     throw new Error('This build requires a complete current database schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
   }
-  if (expectedVersion >= 35) {
-    const columns = new Set(db.query('PRAGMA table_info(item_label_refs)').all().map((row: any) => row.name));
-    const objects = db.query(`SELECT name FROM sqlite_master WHERE name IN
-      ('item_label_refs_label', 'item_label_refs_insert', 'item_label_refs_update')`).all();
-    if (!['board_id', 'source_item_id', 'item_id', 'label_id'].every(name => columns.has(name)) || objects.length !== 3) {
-      throw new Error('This database is missing the item label reference index.');
-    }
-  }
-  const itemColumns = new Set<any>(db.query('PRAGMA table_info(board_items_v2)').all().map((column: any) => column.name));
-  if (!itemColumns.has('section')) {
-    throw new Error('This build requires board_items_v2.section. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
-  }
-  const boardColumns = new Set<any>(db.query('PRAGMA table_info(boards_v2)').all().map((column: any) => column.name));
-  if (expectedVersion >= 20 && !boardColumns.has('background_json')) {
-    throw new Error('This database is missing board backgrounds. Check the database and restore a compatible backup if needed.');
-  }
-  if (expectedVersion >= 20) {
-    for (const row of db.query('SELECT background_json FROM boards_v2 WHERE background_json IS NOT NULL').iterate()) {
-      let background;
-      try { background = JSON.parse(row.background_json); } catch { throw new Error('This database has invalid board background data.'); }
-      if (!isValidBoardBackground(background)) throw new Error('This database has invalid board background data.');
-    }
-  }
-  const entityColumns = new Set<any>(db.query('PRAGMA table_info(entity_ids)').all().map((column: any) => column.name));
-  if (!boardColumns.has('container_mode') || db.query(`SELECT 1 FROM boards_v2
-      WHERE container_mode NOT IN ('board', 'column') OR (kind = 'home' AND container_mode != 'board') LIMIT 1`).get()) {
-    throw new Error('This build requires schema 8 container modes. Check the database and restore a compatible backup if needed.');
-  }
-  if (expectedVersion >= 31 && (!boardColumns.has('is_template') || db.query(`SELECT 1 FROM boards_v2
-      WHERE typeof(is_template) != 'integer' OR is_template NOT IN (0, 1)
-        OR (kind = 'home' AND is_template != 0) LIMIT 1`).get())) {
-    throw new Error('This database is missing valid board template status. Check the database and restore a compatible backup if needed.');
-  }
-  if (expectedVersion >= 32 && !boardColumns.has('default_color_palette_json')) {
-    throw new Error('This database is missing board color palettes. Check the database and restore a compatible backup if needed.');
-  }
-  if (expectedVersion >= 32) {
-    for (const row of db.query('SELECT default_color_palette_json FROM boards_v2 WHERE default_color_palette_json IS NOT NULL').iterate()) {
-      if (!parseBoardColorPalette(row.default_color_palette_json)) throw new Error('This database has invalid board color palette data.');
-    }
-  }
-  if (expectedVersion >= 33) {
-    const feedbackColumn = boardColumns.has('published_feedback_enabled')
-      ? db.query('PRAGMA table_info(boards_v2)').all().find((column: any) => column.name === 'published_feedback_enabled')
-      : null;
-    const boardsSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'boards_v2'").get()?.sql || '';
-    if (!feedbackColumn?.notnull || Number(feedbackColumn.dflt_value) !== 1
-        || !boardsSql.includes('CHECK (published_feedback_enabled IN (0, 1))')
-        || db.query("SELECT 1 FROM boards_v2 WHERE typeof(published_feedback_enabled) != 'integer' OR published_feedback_enabled NOT IN (0, 1) LIMIT 1").get()) {
-      throw new Error('This database is missing valid published feedback settings. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (!boardColumns.has('history_floor') || !entityColumns.has('retired_at')
-      || db.query(`SELECT 1 FROM boards_v2 WHERE typeof(history_floor) != 'integer'
-        OR history_floor < 0 OR history_floor > revision LIMIT 1`).get()) {
-    throw new Error('This database is missing required trash history protection. Use a complete schema 7 database for the column-container upgrade, or a new empty database path.');
-  }
-  const searchColumns = new Set<any>(db.query('PRAGMA table_info(search_documents)').all().map((column: any) => column.name));
-  if (!['id', 'board_id', 'item_id', 'container_id', 'section', 'type', 'label', 'text', 'search_text'].every(column => searchColumns.has(column))) {
-    throw new Error('This build requires the current search document schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
-  }
-  const viewColumns = new Set<any>(db.query('PRAGMA table_info(user_board_views)').all().map((column: any) => column.name));
-  const indexStateColumns = new Set<any>(db.query('PRAGMA table_info(search_index_state)').all().map((column: any) => column.name));
-  if (!['user_id', 'board_id', 'last_viewed_at'].every(column => viewColumns.has(column))
-      || !['id', 'projection_version'].every(column => indexStateColumns.has(column))) {
-    throw new Error('This build requires the current search and board-view schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
-  }
-  if (expectedVersion >= 9) {
-    const notificationColumns = new Set<any>(db.query('PRAGMA table_info(user_board_notifications)').all().map((column: any) => column.name));
-    const notificationIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'user_board_notifications_recent'").get();
-    if (!['id', 'recipient_user_id', 'board_id', 'version', 'seen_version', 'actor_user_id', 'updated_at'].every(column => notificationColumns.has(column))
-        || !notificationIndex) {
-      throw new Error('This build requires the current board-notification schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 10) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(quick_notes)').all().map((column: any) => column.name));
-    const index = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'quick_notes_active_page'").get();
-    if (!['id', 'user_id', 'create_key', 'create_hash', 'content_json', 'revision', 'state', 'created_at', 'updated_at'].every(column => columns.has(column)) || !index) {
-      throw new Error('This build requires the current Quick Notes schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 11) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(user_profile_photos)').all().map((column: any) => column.name));
-    if (!['user_id', 'revision', 'content', 'content_type', 'sha256', 'updated_at'].every(column => columns.has(column))) {
-      throw new Error('This build requires the current profile-photo schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 12) {
-    const groupColumns = new Set<any>(db.query('PRAGMA table_info(synced_note_groups)').all().map((column: any) => column.name));
-    const memberColumns = new Set<any>(db.query('PRAGMA table_info(synced_note_members)').all().map((column: any) => column.name));
-    const undoColumns = new Set<any>(db.query('PRAGMA table_info(synced_note_undo_revision_links)').all().map((column: any) => column.name));
-    const undoInfo = db.query('PRAGMA table_info(synced_note_undo_revision_links)').all();
-    const objects = new Map<any, any>(db.query("SELECT name, type, sql FROM sqlite_master WHERE name IN ('synced_note_groups_owner', 'synced_note_members_group', 'synced_note_undo_revision_links_group')").all().map((row: any) => [row.name, row]));
-    const groupSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'synced_note_groups'").get()?.sql || '';
-    const memberSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'synced_note_members'").get()?.sql || '';
-    const undoSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'synced_note_undo_revision_links'").get()?.sql || '';
-    if (!['id', 'owner_user_id', 'shared_data', 'revision', 'created_at', 'updated_at', ...(expectedVersion >= 13 ? ['item_type'] : [])].every(column => groupColumns.has(column))
-        || !['note_id', 'group_id', 'created_at'].every(column => memberColumns.has(column))
-        || !['actor_user_id', 'group_id', 'from_revision', 'to_revision', 'created_at'].every(column => undoColumns.has(column))
-        || !groupSql.includes('owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE')
-        || !groupSql.includes('shared_data TEXT NOT NULL')
-        || (expectedVersion >= 13 && (!groupSql.includes("item_type TEXT NOT NULL DEFAULT 'note'")
-          || !groupSql.includes("CHECK (item_type IN ('note', 'document'))")))
-        || (expectedVersion >= 13 && db.query(`SELECT 1 FROM synced_note_groups
-          WHERE typeof(item_type) != 'text' OR item_type NOT IN ('note', 'document') LIMIT 1`).get())
-        || !groupSql.includes('CHECK (revision > 0)')
-        || !memberSql.includes('note_id TEXT PRIMARY KEY')
-        || !memberSql.includes('group_id TEXT NOT NULL')
-        || !memberSql.includes('REFERENCES entity_ids(id) ON DELETE CASCADE')
-        || !memberSql.includes('REFERENCES synced_note_groups(id) ON DELETE CASCADE')
-        || !undoSql.includes('actor_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE')
-        || !undoSql.includes('group_id TEXT NOT NULL REFERENCES synced_note_groups(id) ON DELETE CASCADE')
-        || !undoSql.includes('CHECK (from_revision >= 0)')
-        || !undoSql.includes('CHECK (to_revision > from_revision)')
-        || !undoSql.includes('PRIMARY KEY (actor_user_id, group_id, from_revision)')
-        || !['actor_user_id', 'group_id', 'from_revision'].every(column => undoInfo.find((row: any) => row.name === column)?.pk)
-        || !objects.has('synced_note_groups_owner') || !objects.has('synced_note_members_group')
-        || !objects.has('synced_note_undo_revision_links_group')
-        || objects.size !== 3 || [...objects.values()].some(row => row.type !== 'index')
-        || !objects.get('synced_note_groups_owner').sql.includes('ON synced_note_groups(owner_user_id, id)')
-        || !objects.get('synced_note_members_group').sql.includes('ON synced_note_members(group_id, note_id)')
-        || !objects.get('synced_note_undo_revision_links_group').sql.includes('ON synced_note_undo_revision_links(group_id, actor_user_id, from_revision)')) {
-      throw new Error('This build requires the current synced-note schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 14) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(public_board_links)').all().map((column: any) => column.name));
-    const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'public_board_links'").get()?.sql || '';
-    const foreignKeys = db.query('PRAGMA foreign_key_list(public_board_links)').all();
-    const boardColumn = db.query('PRAGMA table_info(public_board_links)').all().find((column: any) => column.name === 'board_id');
-    if (!['board_id', 'token', 'created_at', 'updated_at', 'revoked_at'].every(column => columns.has(column))
-        || !boardColumn?.pk || !boardColumn.notnull
-        || !tableSql.includes('token TEXT NOT NULL UNIQUE')
-        || !tableSql.includes('REFERENCES boards_v2(id) ON DELETE CASCADE')
-        || !tableSql.includes('created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')
-        || !tableSql.includes('updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')
-        || foreignKeys.length !== 1
-        || foreignKeys[0].table !== 'boards_v2' || foreignKeys[0].from !== 'board_id'
-        || foreignKeys[0].to !== 'id' || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
-        || db.query(`SELECT 1 FROM public_board_links WHERE board_id IS NULL OR token IS NULL LIMIT 1`).get()) {
-      throw new Error('This build requires the current public-board-link schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 15) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(user_board_notification_preferences)').all().map((column: any) => column.name));
-    const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_board_notification_preferences'").get()?.sql || '';
-    const foreignKeys = db.query('PRAGMA foreign_key_list(user_board_notification_preferences)').all();
-    const primaryKey = db.query('PRAGMA table_info(user_board_notification_preferences)').all()
-      .filter((column: any) => column.pk > 0).sort((a: any, b: any) => a.pk - b.pk).map((column: any) => column.name);
-    const index = db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'user_board_notification_preferences_board'").get();
-    if (!['user_id', 'board_id', 'enabled', 'updated_at'].every(column => columns.has(column))
-        || primaryKey.join(',') !== 'user_id,board_id'
-        || !tableSql.includes('enabled INTEGER NOT NULL CHECK (enabled IN (0, 1))')
-        || !tableSql.includes('REFERENCES users(id) ON DELETE CASCADE')
-        || !tableSql.includes('REFERENCES boards_v2(id) ON DELETE CASCADE')
-        || !tableSql.includes('updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP')
-        || foreignKeys.length !== 2
-        || !foreignKeys.some((key: any) => key.table === 'users' && key.from === 'user_id' && key.to === 'id' && key.on_delete.toUpperCase() === 'CASCADE')
-        || !foreignKeys.some((key: any) => key.table === 'boards_v2' && key.from === 'board_id' && key.to === 'id' && key.on_delete.toUpperCase() === 'CASCADE')
-        || !index?.sql?.includes('ON user_board_notification_preferences(board_id, user_id)')
-        || db.query('SELECT 1 FROM user_board_notification_preferences WHERE enabled NOT IN (0, 1) LIMIT 1').get()) {
-      throw new Error('This build requires the current board-notification-preference schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 16) {
-    const linkColumns = new Set<any>(db.query('PRAGMA table_info(public_board_links)').all().map((column: any) => column.name));
-    const sessionColumns = new Set<any>(db.query('PRAGMA table_info(public_link_sessions)').all().map((column: any) => column.name));
-    const foreignKeys = db.query('PRAGMA foreign_key_list(public_link_sessions)').all();
-    const index = db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'public_link_sessions_board_expiry'").get();
-    if (!linkColumns.has('password_hash')
-        || !['id', 'board_id', 'created_at', 'expires_at'].every(column => sessionColumns.has(column))
-        || !db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'public_link_sessions'").get()?.sql?.includes('id TEXT PRIMARY KEY')
-        || foreignKeys.length !== 1 || foreignKeys[0].table !== 'public_board_links'
-        || foreignKeys[0].from !== 'board_id' || foreignKeys[0].to !== 'board_id'
-        || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
-        || !index?.sql?.includes('ON public_link_sessions(board_id, expires_at)')) {
-      throw new Error('This build requires the current public-link-password schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 26) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(public_board_links)').all().map((column: any) => column.name));
-    const downloadColumn = db.query('PRAGMA table_info(public_board_links)').all().find((column: any) => column.name === 'show_download_links');
-    const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'public_board_links'").get()?.sql || '';
-    if (!columns.has('show_download_links') || !downloadColumn?.notnull
-        || String(downloadColumn.dflt_value) !== '1'
-        || !tableSql.includes('CHECK (show_download_links IN (0, 1))')
-        || db.query('SELECT 1 FROM public_board_links WHERE show_download_links NOT IN (0, 1) LIMIT 1').get()) {
-      throw new Error('This build requires the current public-link-download schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 27) {
-    const tokenColumns = new Set<any>(db.query('PRAGMA table_info(password_reset_tokens)').all().map((column: any) => column.name));
-    const cooldownColumns = new Set<any>(db.query('PRAGMA table_info(password_reset_cooldowns)').all().map((column: any) => column.name));
-    const tokenTableColumns = db.query('PRAGMA table_info(password_reset_tokens)').all();
-    const cooldownTableColumns = db.query('PRAGMA table_info(password_reset_cooldowns)').all();
-    const tokenIndex = db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'password_reset_tokens_user_expiry'").get();
-    const tokenForeignKeys = db.query('PRAGMA foreign_key_list(password_reset_tokens)').all();
-    const cooldownForeignKeys = db.query('PRAGMA foreign_key_list(password_reset_cooldowns)').all();
-    if (!['token_hash', 'user_id', 'created_at', 'expires_at', 'consumed_at'].every(column => tokenColumns.has(column))
-        || !['user_id', 'next_allowed_at'].every(column => cooldownColumns.has(column))
-        || tokenTableColumns.find((column: any) => column.name === 'token_hash')?.pk !== 1
-        || cooldownTableColumns.find((column: any) => column.name === 'user_id')?.pk !== 1
-        || !tokenIndex?.sql?.includes('ON password_reset_tokens(user_id, expires_at)')
-        || tokenForeignKeys.length !== 1 || tokenForeignKeys[0].table !== 'users'
-        || tokenForeignKeys[0].from !== 'user_id' || tokenForeignKeys[0].to !== 'id'
-        || tokenForeignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
-        || cooldownForeignKeys.length !== 1 || cooldownForeignKeys[0].table !== 'users'
-        || cooldownForeignKeys[0].from !== 'user_id' || cooldownForeignKeys[0].to !== 'id'
-        || cooldownForeignKeys[0].on_delete.toUpperCase() !== 'CASCADE') {
-      throw new Error('This build requires the current password-reset schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 18) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(label_catalog)').all().map((column: any) => column.name));
-    const index = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'label_catalog_creator_active'").get();
-    const indexColumns = db.query('PRAGMA index_info(label_catalog_creator_active)').all().map((column: any) => column.name);
-    const sql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'label_catalog'").get()?.sql || '';
-    if (!['id', 'creator_user_id', 'name', 'color', 'created_at', 'updated_at', 'deleted_at'].every(column => columns.has(column))
-        || !index || indexColumns.join(',') !== 'creator_user_id,deleted_at,updated_at,id'
-        || !sql.includes('creator_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE')
-        || !sql.includes('CHECK (length(name) BETWEEN 1 AND 30)') || !sql.includes('CHECK (length(color) = 7)')) {
-      throw new Error('This build requires the current label-catalog schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 23) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(task_reminder_notifications)').all().map((column: any) => column.name));
-    const dueIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_reminder_notifications_due'").get();
-    const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_reminder_notifications_inbox'").get();
-    if (!['id', 'recipient_user_id', 'board_id', 'item_id', 'task_id', 'reminder_at', 'reminder_type', 'task_text', 'list_title', 'state', 'delivered_at', 'read_at', 'created_at', 'updated_at'].every(column => columns.has(column))
-        || !dueIndex || !inboxIndex
-        || db.query("SELECT 1 FROM task_reminder_notifications WHERE reminder_type NOT IN ('9am', '9am_-1_day', '0', '-10', '-60') OR state NOT IN ('pending', 'delivered') LIMIT 1").get()) {
-      throw new Error('This build requires the current task-reminder notification schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 24) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(mention_notifications)').all().map((column: any) => column.name));
-    const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'mention_notifications_inbox'").get();
-    if (!['id', 'recipient_user_id', 'board_id', 'actor_user_id', 'item_id', 'container_id', 'context_type', 'context_id', 'thread_id', 'task_id', 'context_path', 'mutation_id', 'updated_at', 'read_at'].every(column => columns.has(column))
-        || !inboxIndex
-        || db.query("SELECT 1 FROM mention_notifications WHERE context_type NOT IN ('item', 'task', 'comment') LIMIT 1").get()) {
-      throw new Error('This build requires the current mention-notification schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 30) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(task_assignment_notifications)').all().map((column: any) => column.name));
-    const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_assignment_notifications_inbox'").get();
-    if (!['id', 'recipient_user_id', 'board_id', 'item_id', 'task_id', 'actor_user_id', 'mutation_id', 'updated_at', 'read_at'].every(column => columns.has(column))
-        || !inboxIndex) {
-      throw new Error('This build requires the current task-assignment notification schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 34) {
-    const columns = db.query('PRAGMA table_info(trash_purge_receipts)').all();
-    const columnNames = new Set<any>(columns.map((column: any) => column.name));
-    const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'trash_purge_receipts'").get()?.sql || '';
-    const foreignKeys = db.query('PRAGMA foreign_key_list(trash_purge_receipts)').all();
-    const primaryKey = columns.filter((column: any) => column.pk > 0).sort((a: any, b: any) => a.pk - b.pk).map((column: any) => column.name);
-    const receiptIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'trash_purge_receipts_created'").get();
-    if (!['actor_user_id', 'intent_id', 'scope_key', 'fingerprint', 'result_json', 'created_at'].every(column => columnNames.has(column))
-        || JSON.stringify(primaryKey) !== JSON.stringify(['actor_user_id', 'intent_id'])
-        || foreignKeys.length !== 1 || foreignKeys[0].table !== 'users' || foreignKeys[0].from !== 'actor_user_id'
-        || foreignKeys[0].to !== 'id' || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
-        || !tableSql.includes('scope_key TEXT NOT NULL') || !tableSql.includes('fingerprint TEXT NOT NULL')
-        || !tableSql.includes('result_json TEXT NOT NULL') || !receiptIndex) {
-      throw new Error('This build requires the current Trash purge receipt schema. Check the database and restore a compatible backup if needed.');
-    }
-    for (const row of db.query('SELECT intent_id, scope_key, fingerprint, result_json FROM trash_purge_receipts').iterate()) {
-      let scope;
-      let result;
-      try {
-        scope = JSON.parse(row.scope_key);
-        result = JSON.parse(row.result_json);
-      } catch { throw new Error('This database has an invalid Trash purge receipt.'); }
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.intent_id)
-          || !scope || typeof scope !== 'object' || !['mine', 'others'].includes(scope.kind)
-          || !/^[0-9a-f]{64}$/i.test(row.fingerprint)
-          || !result || !Number.isSafeInteger(result.purgedCount) || result.purgedCount < 0
-          || !Number.isSafeInteger(result.blockedCount) || result.blockedCount < 0
-          || !Array.isArray(result.affectedBoardIds) || result.affectedBoardIds.some((id: any) => typeof id !== 'string')
-          || !Array.isArray(result.removedBoardIds) || result.removedBoardIds.some((id: any) => typeof id !== 'string')) {
-        throw new Error('This database has an invalid Trash purge receipt.');
-      }
-    }
-  }
-  if (expectedVersion >= 25) {
-    const columns = new Set<any>(db.query('PRAGMA table_info(board_editor_links)').all().map((column: any) => column.name));
-    const sql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'board_editor_links'").get()?.sql || '';
-    const tokenIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'sqlite_autoindex_board_editor_links_2'").get();
-    if (!['board_id', 'token', 'created_at', 'updated_at', 'revoked_at'].every(column => columns.has(column))
-        || !sql.includes('board_id TEXT NOT NULL PRIMARY KEY REFERENCES boards_v2(id) ON DELETE CASCADE')
-        || !sql.includes('token TEXT NOT NULL UNIQUE') || !tokenIndex) {
-      throw new Error('This build requires the current board editor-link schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 28) {
-    const identityColumns = new Set<any>(db.query('PRAGMA table_info(auth_identities)').all().map((column: any) => column.name));
-    const stateColumns = new Set<any>(db.query('PRAGMA table_info(google_auth_states)').all().map((column: any) => column.name));
-    const identityIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'auth_identities_user'").get();
-    const stateIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'google_auth_states_expiry'").get();
-    const identitySql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_identities'").get()?.sql || '';
-    const stateSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'google_auth_states'").get()?.sql || '';
-    if (!['provider', 'subject', 'user_id', 'created_at'].every(column => identityColumns.has(column))
-        || !['state_hash', 'code_verifier', 'nonce', 'purpose', 'return_to', 'user_id', 'session_hash', 'credential_hash', 'created_at', 'expires_at'].every(column => stateColumns.has(column))
-        || !identityIndex || !stateIndex
-        || (expectedVersion === 28 && !identitySql.includes("CHECK (provider = 'google')"))
-        || !stateSql.includes("CHECK (purpose IN ('login', 'link'))")) {
-      throw new Error('This build requires the current Google sign-in schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 29) {
-    const identityColumns = new Set<any>(db.query('PRAGMA table_info(auth_identities)').all().map((column: any) => column.name));
-    const stateColumns = new Set<any>(db.query('PRAGMA table_info(google_auth_states)').all().map((column: any) => column.name));
-    const identitySql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_identities'").get()?.sql || '';
-    const identityIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'auth_identities_user'").get();
-    const googleStateIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'google_auth_states_expiry'").get();
-    const appleStateColumns = new Set<any>(db.query('PRAGMA table_info(apple_auth_states)').all().map((column: any) => column.name));
-    const appleCompletionColumns = new Set<any>(db.query('PRAGMA table_info(apple_link_completions)').all().map((column: any) => column.name));
-    const appleStateIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'apple_auth_states_expiry'").get();
-    const appleCompletionIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'apple_link_completions_expiry'").get();
-    const appleStateSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'apple_auth_states'").get()?.sql || '';
-    const appleCompletionSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'apple_link_completions'").get()?.sql || '';
-    if (!['provider', 'subject', 'user_id', 'created_at'].every(column => identityColumns.has(column))
-        || !['state_hash', 'code_verifier', 'nonce', 'purpose', 'return_to', 'user_id', 'session_hash', 'credential_hash', 'created_at', 'expires_at'].every(column => stateColumns.has(column))
-        || !identityIndex || !googleStateIndex
-        || !['state_hash', 'nonce', 'purpose', 'return_to', 'user_id', 'session_hash', 'credential_hash', 'created_at', 'expires_at'].every(column => appleStateColumns.has(column))
-        || !['ticket_hash', 'user_id', 'session_hash', 'credential_hash', 'subject', 'email', 'return_to', 'created_at', 'expires_at'].every(column => appleCompletionColumns.has(column))
-        || !appleStateIndex || !appleCompletionIndex
-        || !identitySql.includes("CHECK (provider IN ('google', 'apple'))")
-        || !appleStateSql.includes("CHECK (purpose IN ('login', 'link'))")
-        || !appleCompletionSql.includes('credential_hash TEXT NOT NULL')) {
-      throw new Error('This build requires the current Apple sign-in schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 17 && expectedVersion < 19) {
-    const searchSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_documents'").get()?.sql || '';
-    const triggerNames = new Set<any>(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
-      AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map((row: any) => row.name));
-    if (!searchSql.includes("'color'" )
-        || db.query(`SELECT 1 FROM search_documents
-          WHERE type NOT IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color') LIMIT 1`).get()
-        || triggerNames.size !== 3) {
-      throw new Error('This build requires the current Color Swatch search schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
-  if (expectedVersion >= 19) {
-    const searchSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_documents'").get()?.sql || '';
-    const triggerNames = new Set<any>(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
-      AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map((row: any) => row.name));
-    const types = expectedVersion >= 22
-      ? "'note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw', 'arrow'"
-      : expectedVersion >= 21
-      ? "'note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw'"
-      : "'note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document'";
-    if (!searchSql.includes(`type IN (${types})`)
-        || db.query(`SELECT 1 FROM search_documents WHERE type NOT IN (${types}) LIMIT 1`).get()
-        || triggerNames.size !== 3) {
-      throw new Error(expectedVersion >= 22
-        ? 'This build requires the current line search schema. Check the database and restore a compatible backup if needed.'
-        : expectedVersion >= 21
-        ? 'This build requires the current sketch search schema. Check the database and restore a compatible backup if needed.'
-        : 'This build requires the current Document search schema. Check the database and restore a compatible backup if needed.');
-    }
-  }
+}
+
+function validateAttachments(db: any) {
   const attachmentColumns = new Set<any>(db.query('PRAGMA table_info(attachments)').all().map((column: any) => column.name));
   const refColumns = new Set<any>(db.query('PRAGMA table_info(attachment_refs)').all().map((column: any) => column.name));
   const uploadColumns = new Set<any>(db.query('PRAGMA table_info(attachment_uploads)').all().map((column: any) => column.name));
@@ -1170,6 +807,475 @@ const validateDatabase = (db: any, expectedVersion: any) => {
       || attachmentObjects.size !== 12) {
     throw new Error('This build requires the current attachment schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
   }
+}
+
+function validateSearchAndBoardViews(db: any) {
+  const searchColumns = new Set<any>(db.query('PRAGMA table_info(search_documents)').all().map((column: any) => column.name));
+  if (!['id', 'board_id', 'item_id', 'container_id', 'section', 'type', 'label', 'text', 'search_text'].every(column => searchColumns.has(column))) {
+    throw new Error('This build requires the current search document schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
+  }
+  const viewColumns = new Set<any>(db.query('PRAGMA table_info(user_board_views)').all().map((column: any) => column.name));
+  const indexStateColumns = new Set<any>(db.query('PRAGMA table_info(search_index_state)').all().map((column: any) => column.name));
+  if (!['user_id', 'board_id', 'last_viewed_at'].every(column => viewColumns.has(column))
+      || !['id', 'projection_version'].every(column => indexStateColumns.has(column))) {
+    throw new Error('This build requires the current search and board-view schema. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
+  }
+}
+
+function validateBoardBackgrounds(db: any, boardColumns: Set<string>) {
+  if (!boardColumns.has('background_json')) {
+    throw new Error('This database is missing board backgrounds. Check the database and restore a compatible backup if needed.');
+  }
+  for (const row of db.query('SELECT background_json FROM boards_v2 WHERE background_json IS NOT NULL').iterate()) {
+    let background;
+    try { background = JSON.parse(row.background_json); } catch { throw new Error('This database has invalid board background data.'); }
+    if (!isValidBoardBackground(background)) throw new Error('This database has invalid board background data.');
+  }
+}
+
+function validateBoardPalettes(db: any, boardColumns: Set<string>) {
+  if (!boardColumns.has('default_color_palette_json')) {
+    throw new Error('This database is missing board color palettes. Check the database and restore a compatible backup if needed.');
+  }
+  for (const row of db.query('SELECT default_color_palette_json FROM boards_v2 WHERE default_color_palette_json IS NOT NULL').iterate()) {
+    if (!parseBoardColorPalette(row.default_color_palette_json)) throw new Error('This database has invalid board color palette data.');
+  }
+}
+
+function validatePublishedFeedback(db: any, boardColumns: Set<string>) {
+  const feedbackColumn = boardColumns.has('published_feedback_enabled')
+    ? db.query('PRAGMA table_info(boards_v2)').all().find((column: any) => column.name === 'published_feedback_enabled')
+    : null;
+  const boardsSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'boards_v2'").get()?.sql || '';
+  if (!feedbackColumn?.notnull || Number(feedbackColumn.dflt_value) !== 1
+      || !boardsSql.includes('CHECK (published_feedback_enabled IN (0, 1))')
+      || db.query("SELECT 1 FROM boards_v2 WHERE typeof(published_feedback_enabled) != 'integer' OR published_feedback_enabled NOT IN (0, 1) LIMIT 1").get()) {
+    throw new Error('This database is missing valid published feedback settings. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateBoardStorage(db: any, expectedVersion: number) {
+  const itemColumns = new Set<any>(db.query('PRAGMA table_info(board_items_v2)').all().map((column: any) => column.name));
+  if (!itemColumns.has('section')) {
+    throw new Error('This build requires board_items_v2.section. Set MILABOARD_DATABASE_PATH to an empty path, or reset a disposable test database while the service is stopped.');
+  }
+  const boardColumns = new Set<any>(db.query('PRAGMA table_info(boards_v2)').all().map((column: any) => column.name));
+  if (expectedVersion >= 20) validateBoardBackgrounds(db, boardColumns);
+  const entityColumns = new Set<any>(db.query('PRAGMA table_info(entity_ids)').all().map((column: any) => column.name));
+  if (!boardColumns.has('container_mode') || db.query(`SELECT 1 FROM boards_v2
+      WHERE container_mode NOT IN ('board', 'column') OR (kind = 'home' AND container_mode != 'board') LIMIT 1`).get()) {
+    throw new Error('This build requires schema 8 container modes. Check the database and restore a compatible backup if needed.');
+  }
+  if (expectedVersion >= 31 && (!boardColumns.has('is_template') || db.query(`SELECT 1 FROM boards_v2
+      WHERE typeof(is_template) != 'integer' OR is_template NOT IN (0, 1)
+        OR (kind = 'home' AND is_template != 0) LIMIT 1`).get())) {
+    throw new Error('This database is missing valid board template status. Check the database and restore a compatible backup if needed.');
+  }
+  if (expectedVersion >= 32) validateBoardPalettes(db, boardColumns);
+  if (expectedVersion >= 33) validatePublishedFeedback(db, boardColumns);
+  if (!boardColumns.has('history_floor') || !entityColumns.has('retired_at')
+      || db.query(`SELECT 1 FROM boards_v2 WHERE typeof(history_floor) != 'integer'
+        OR history_floor < 0 OR history_floor > revision LIMIT 1`).get()) {
+    throw new Error('This database is missing required trash history protection. Use a complete schema 7 database for the column-container upgrade, or a new empty database path.');
+  }
+}
+
+function validateSchemaVersion(db: any, expectedVersion: number) {
+  const version = db.query('PRAGMA user_version').get()?.user_version;
+  if (version !== expectedVersion) {
+    const hint = expectedVersion === SCHEMA_VERSION && version >= 7 && version < SCHEMA_VERSION
+      ? ' Stop the service and run scripts/upgrade-db.ts, or use scripts/container-upgrade.sh for Docker.'
+      : ' Check the database and restore a compatible backup if needed.';
+    throw new Error(`This build requires database schema version ${expectedVersion}; found ${version ?? 'unknown'}.${hint}`);
+  }
+}
+
+function validateItemLabelRefs(db: any) {
+  const columns = new Set(db.query('PRAGMA table_info(item_label_refs)').all().map((row: any) => row.name));
+  const objects = db.query(`SELECT name FROM sqlite_master WHERE name IN
+    ('item_label_refs_label', 'item_label_refs_insert', 'item_label_refs_update')`).all();
+  if (!['board_id', 'source_item_id', 'item_id', 'label_id'].every(name => columns.has(name)) || objects.length !== 3) {
+    throw new Error('This database is missing the item label reference index.');
+  }
+}
+
+function validateBoardNotifications(db: any) {
+  const notificationColumns = new Set<any>(db.query('PRAGMA table_info(user_board_notifications)').all().map((column: any) => column.name));
+  const notificationIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'user_board_notifications_recent'").get();
+  if (!['id', 'recipient_user_id', 'board_id', 'version', 'seen_version', 'actor_user_id', 'updated_at'].every(column => notificationColumns.has(column))
+      || !notificationIndex) {
+    throw new Error('This build requires the current board-notification schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateQuickNotes(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(quick_notes)').all().map((column: any) => column.name));
+  const index = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'quick_notes_active_page'").get();
+  if (!['id', 'user_id', 'create_key', 'create_hash', 'content_json', 'revision', 'state', 'created_at', 'updated_at'].every(column => columns.has(column)) || !index) {
+    throw new Error('This build requires the current Quick Notes schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateProfilePhotos(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(user_profile_photos)').all().map((column: any) => column.name));
+  if (!['user_id', 'revision', 'content', 'content_type', 'sha256', 'updated_at'].every(column => columns.has(column))) {
+    throw new Error('This build requires the current profile-photo schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function hasSyncedNoteIndexes(objects: Map<string, { type: string; sql: string }>) {
+  const indexes = [
+    ['synced_note_groups_owner', 'ON synced_note_groups(owner_user_id, id)'],
+    ['synced_note_members_group', 'ON synced_note_members(group_id, note_id)'],
+    ['synced_note_undo_revision_links_group', 'ON synced_note_undo_revision_links(group_id, actor_user_id, from_revision)']
+  ] as const;
+  return indexes.every(([name]) => objects.has(name))
+    && objects.size === indexes.length
+    && [...objects.values()].every(row => row.type === 'index')
+    && indexes.every(([name, sql]) => objects.get(name)!.sql.includes(sql));
+}
+
+function hasSyncedNoteItemTypes(db: any, groupSql: string) {
+  return groupSql.includes("item_type TEXT NOT NULL DEFAULT 'note'")
+    && groupSql.includes("CHECK (item_type IN ('note', 'document'))")
+    && !db.query(`SELECT 1 FROM synced_note_groups
+      WHERE typeof(item_type) != 'text' OR item_type NOT IN ('note', 'document') LIMIT 1`).get();
+}
+
+function hasSyncedNoteColumns(groupColumns: Set<any>, memberColumns: Set<any>, undoColumns: Set<any>, expectedVersion: number) {
+  return ['id', 'owner_user_id', 'shared_data', 'revision', 'created_at', 'updated_at', ...(expectedVersion >= 13 ? ['item_type'] : [])].every(column => groupColumns.has(column))
+    && ['note_id', 'group_id', 'created_at'].every(column => memberColumns.has(column))
+    && ['actor_user_id', 'group_id', 'from_revision', 'to_revision', 'created_at'].every(column => undoColumns.has(column));
+}
+
+function hasSyncedNoteGroupSql(db: any, groupSql: string, expectedVersion: number) {
+  return ['owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE', 'shared_data TEXT NOT NULL']
+    .every(fragment => groupSql.includes(fragment))
+    && !(expectedVersion >= 13 && !hasSyncedNoteItemTypes(db, groupSql))
+    && groupSql.includes('CHECK (revision > 0)');
+}
+
+function hasSyncedNoteMemberAndUndoSql(memberSql: string, undoSql: string, undoInfo: any[]) {
+  return ['note_id TEXT PRIMARY KEY', 'group_id TEXT NOT NULL',
+    'REFERENCES entity_ids(id) ON DELETE CASCADE', 'REFERENCES synced_note_groups(id) ON DELETE CASCADE'
+  ].every(fragment => memberSql.includes(fragment))
+    && ['actor_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE',
+      'group_id TEXT NOT NULL REFERENCES synced_note_groups(id) ON DELETE CASCADE',
+      'CHECK (from_revision >= 0)', 'CHECK (to_revision > from_revision)', 'PRIMARY KEY (actor_user_id, group_id, from_revision)'
+    ].every(fragment => undoSql.includes(fragment))
+    && ['actor_user_id', 'group_id', 'from_revision'].every(column => undoInfo.find((row: any) => row.name === column)?.pk);
+}
+
+function validateSyncedNotes(db: any, expectedVersion: number) {
+  const groupColumns = new Set<any>(db.query('PRAGMA table_info(synced_note_groups)').all().map((column: any) => column.name));
+  const memberColumns = new Set<any>(db.query('PRAGMA table_info(synced_note_members)').all().map((column: any) => column.name));
+  const undoColumns = new Set<any>(db.query('PRAGMA table_info(synced_note_undo_revision_links)').all().map((column: any) => column.name));
+  const undoInfo = db.query('PRAGMA table_info(synced_note_undo_revision_links)').all();
+  const objects = new Map<any, any>(db.query("SELECT name, type, sql FROM sqlite_master WHERE name IN ('synced_note_groups_owner', 'synced_note_members_group', 'synced_note_undo_revision_links_group')").all().map((row: any) => [row.name, row]));
+  const groupSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'synced_note_groups'").get()?.sql || '';
+  const memberSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'synced_note_members'").get()?.sql || '';
+  const undoSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'synced_note_undo_revision_links'").get()?.sql || '';
+  if (!hasSyncedNoteColumns(groupColumns, memberColumns, undoColumns, expectedVersion)
+      || !hasSyncedNoteGroupSql(db, groupSql, expectedVersion)
+      || !hasSyncedNoteMemberAndUndoSql(memberSql, undoSql, undoInfo)
+      || !hasSyncedNoteIndexes(objects)) {
+    throw new Error('This build requires the current synced-note schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validatePublicLinks(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(public_board_links)').all().map((column: any) => column.name));
+  const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'public_board_links'").get()?.sql || '';
+  const foreignKeys = db.query('PRAGMA foreign_key_list(public_board_links)').all();
+  const boardColumn = db.query('PRAGMA table_info(public_board_links)').all().find((column: any) => column.name === 'board_id');
+  if (!['board_id', 'token', 'created_at', 'updated_at', 'revoked_at'].every(column => columns.has(column))
+      || !boardColumn?.pk || !boardColumn.notnull
+      || !['token TEXT NOT NULL UNIQUE',
+        'REFERENCES boards_v2(id) ON DELETE CASCADE',
+        'created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        'updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP'].every(fragment => tableSql.includes(fragment))
+      || foreignKeys.length !== 1
+      || foreignKeys[0].table !== 'boards_v2' || foreignKeys[0].from !== 'board_id'
+      || foreignKeys[0].to !== 'id' || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
+      || db.query(`SELECT 1 FROM public_board_links WHERE board_id IS NULL OR token IS NULL LIMIT 1`).get()) {
+    throw new Error('This build requires the current public-board-link schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateBoardNotificationPreferences(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(user_board_notification_preferences)').all().map((column: any) => column.name));
+  const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'user_board_notification_preferences'").get()?.sql || '';
+  const foreignKeys = db.query('PRAGMA foreign_key_list(user_board_notification_preferences)').all();
+  const primaryKey = db.query('PRAGMA table_info(user_board_notification_preferences)').all()
+    .filter((column: any) => column.pk > 0).sort((a: any, b: any) => a.pk - b.pk).map((column: any) => column.name);
+  const index = db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'user_board_notification_preferences_board'").get();
+  if (!['user_id', 'board_id', 'enabled', 'updated_at'].every(column => columns.has(column))
+      || primaryKey.join(',') !== 'user_id,board_id'
+      || !['enabled INTEGER NOT NULL CHECK (enabled IN (0, 1))',
+        'REFERENCES users(id) ON DELETE CASCADE',
+        'REFERENCES boards_v2(id) ON DELETE CASCADE',
+        'updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP'].every(fragment => tableSql.includes(fragment))
+      || foreignKeys.length !== 2
+      || !foreignKeys.some((key: any) => key.table === 'users' && key.from === 'user_id' && key.to === 'id' && key.on_delete.toUpperCase() === 'CASCADE')
+      || !foreignKeys.some((key: any) => key.table === 'boards_v2' && key.from === 'board_id' && key.to === 'id' && key.on_delete.toUpperCase() === 'CASCADE')
+      || !index?.sql?.includes('ON user_board_notification_preferences(board_id, user_id)')
+      || db.query('SELECT 1 FROM user_board_notification_preferences WHERE enabled NOT IN (0, 1) LIMIT 1').get()) {
+    throw new Error('This build requires the current board-notification-preference schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validatePublicLinkSessions(db: any) {
+  const linkColumns = new Set<any>(db.query('PRAGMA table_info(public_board_links)').all().map((column: any) => column.name));
+  const sessionColumns = new Set<any>(db.query('PRAGMA table_info(public_link_sessions)').all().map((column: any) => column.name));
+  const foreignKeys = db.query('PRAGMA foreign_key_list(public_link_sessions)').all();
+  const index = db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'public_link_sessions_board_expiry'").get();
+  if (!linkColumns.has('password_hash')
+      || !['id', 'board_id', 'created_at', 'expires_at'].every(column => sessionColumns.has(column))
+      || !db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'public_link_sessions'").get()?.sql?.includes('id TEXT PRIMARY KEY')
+      || foreignKeys.length !== 1 || foreignKeys[0].table !== 'public_board_links'
+      || foreignKeys[0].from !== 'board_id' || foreignKeys[0].to !== 'board_id'
+      || foreignKeys[0].on_delete.toUpperCase() !== 'CASCADE'
+      || !index?.sql?.includes('ON public_link_sessions(board_id, expires_at)')) {
+    throw new Error('This build requires the current public-link-password schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateLabelVisibility(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(public_board_links)').all().map((column: any) => column.name));
+  const downloadColumn = db.query('PRAGMA table_info(public_board_links)').all().find((column: any) => column.name === 'show_download_links');
+  const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'public_board_links'").get()?.sql || '';
+  if (!columns.has('show_download_links') || !downloadColumn?.notnull
+      || String(downloadColumn.dflt_value) !== '1'
+      || !tableSql.includes('CHECK (show_download_links IN (0, 1))')
+      || db.query('SELECT 1 FROM public_board_links WHERE show_download_links NOT IN (0, 1) LIMIT 1').get()) {
+    throw new Error('This build requires the current public-link-download schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function hasUserCascade(keys: any[], column: string) {
+  return keys.length === 1 && keys[0].table === 'users' && keys[0].from === column
+    && keys[0].to === 'id' && keys[0].on_delete.toUpperCase() === 'CASCADE';
+}
+
+function validatePasswordReset(db: any) {
+  const tokenColumns = new Set<any>(db.query('PRAGMA table_info(password_reset_tokens)').all().map((column: any) => column.name));
+  const cooldownColumns = new Set<any>(db.query('PRAGMA table_info(password_reset_cooldowns)').all().map((column: any) => column.name));
+  const tokenTableColumns = db.query('PRAGMA table_info(password_reset_tokens)').all();
+  const cooldownTableColumns = db.query('PRAGMA table_info(password_reset_cooldowns)').all();
+  const tokenIndex = db.query("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'password_reset_tokens_user_expiry'").get();
+  const tokenForeignKeys = db.query('PRAGMA foreign_key_list(password_reset_tokens)').all();
+  const cooldownForeignKeys = db.query('PRAGMA foreign_key_list(password_reset_cooldowns)').all();
+  if (!['token_hash', 'user_id', 'created_at', 'expires_at', 'consumed_at'].every(column => tokenColumns.has(column))
+      || !['user_id', 'next_allowed_at'].every(column => cooldownColumns.has(column))
+      || tokenTableColumns.find((column: any) => column.name === 'token_hash')?.pk !== 1
+      || cooldownTableColumns.find((column: any) => column.name === 'user_id')?.pk !== 1
+      || !tokenIndex?.sql?.includes('ON password_reset_tokens(user_id, expires_at)')
+      || !hasUserCascade(tokenForeignKeys, 'user_id')
+      || !hasUserCascade(cooldownForeignKeys, 'user_id')) {
+    throw new Error('This build requires the current password-reset schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateLabelCatalog(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(label_catalog)').all().map((column: any) => column.name));
+  const index = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'label_catalog_creator_active'").get();
+  const indexColumns = db.query('PRAGMA index_info(label_catalog_creator_active)').all().map((column: any) => column.name);
+  const sql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'label_catalog'").get()?.sql || '';
+  if (!['id', 'creator_user_id', 'name', 'color', 'created_at', 'updated_at', 'deleted_at'].every(column => columns.has(column))
+      || !index || indexColumns.join(',') !== 'creator_user_id,deleted_at,updated_at,id'
+      || !sql.includes('creator_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE')
+      || !sql.includes('CHECK (length(name) BETWEEN 1 AND 30)') || !sql.includes('CHECK (length(color) = 7)')) {
+    throw new Error('This build requires the current label-catalog schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateTaskReminders(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(task_reminder_notifications)').all().map((column: any) => column.name));
+  const dueIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_reminder_notifications_due'").get();
+  const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_reminder_notifications_inbox'").get();
+  if (!['id', 'recipient_user_id', 'board_id', 'item_id', 'task_id', 'reminder_at', 'reminder_type', 'task_text', 'list_title', 'state', 'delivered_at', 'read_at', 'created_at', 'updated_at'].every(column => columns.has(column))
+      || !dueIndex || !inboxIndex
+      || db.query("SELECT 1 FROM task_reminder_notifications WHERE reminder_type NOT IN ('9am', '9am_-1_day', '0', '-10', '-60') OR state NOT IN ('pending', 'delivered') LIMIT 1").get()) {
+    throw new Error('This build requires the current task-reminder notification schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateMentionNotifications(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(mention_notifications)').all().map((column: any) => column.name));
+  const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'mention_notifications_inbox'").get();
+  if (!['id', 'recipient_user_id', 'board_id', 'actor_user_id', 'item_id', 'container_id', 'context_type', 'context_id', 'thread_id', 'task_id', 'context_path', 'mutation_id', 'updated_at', 'read_at'].every(column => columns.has(column))
+      || !inboxIndex
+      || db.query("SELECT 1 FROM mention_notifications WHERE context_type NOT IN ('item', 'task', 'comment') LIMIT 1").get()) {
+    throw new Error('This build requires the current mention-notification schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateTaskAssignmentNotifications(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(task_assignment_notifications)').all().map((column: any) => column.name));
+  const inboxIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'task_assignment_notifications_inbox'").get();
+  if (!['id', 'recipient_user_id', 'board_id', 'item_id', 'task_id', 'actor_user_id', 'mutation_id', 'updated_at', 'read_at'].every(column => columns.has(column))
+      || !inboxIndex) {
+    throw new Error('This build requires the current task-assignment notification schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateTrashPurgeReceipts(db: any) {
+  const columns = db.query('PRAGMA table_info(trash_purge_receipts)').all();
+  const columnNames = new Set<any>(columns.map((column: any) => column.name));
+  const tableSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'trash_purge_receipts'").get()?.sql || '';
+  const foreignKeys = db.query('PRAGMA foreign_key_list(trash_purge_receipts)').all();
+  const primaryKey = columns.filter((column: any) => column.pk > 0).sort((a: any, b: any) => a.pk - b.pk).map((column: any) => column.name);
+  const receiptIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'trash_purge_receipts_created'").get();
+  if (!['actor_user_id', 'intent_id', 'scope_key', 'fingerprint', 'result_json', 'created_at'].every(column => columnNames.has(column))
+      || JSON.stringify(primaryKey) !== JSON.stringify(['actor_user_id', 'intent_id'])
+      || !hasUserCascade(foreignKeys, 'actor_user_id')
+      || !tableSql.includes('scope_key TEXT NOT NULL') || !tableSql.includes('fingerprint TEXT NOT NULL')
+      || !tableSql.includes('result_json TEXT NOT NULL') || !receiptIndex) {
+    throw new Error('This build requires the current Trash purge receipt schema. Check the database and restore a compatible backup if needed.');
+  }
+  for (const row of db.query('SELECT intent_id, scope_key, fingerprint, result_json FROM trash_purge_receipts').iterate()) {
+    validateTrashPurgeReceipt(row);
+  }
+}
+
+function isValidTrashPurgeResult(result: any) {
+  return !!result && Number.isSafeInteger(result.purgedCount) && result.purgedCount >= 0
+    && Number.isSafeInteger(result.blockedCount) && result.blockedCount >= 0
+    && Array.isArray(result.affectedBoardIds) && !result.affectedBoardIds.some((id: any) => typeof id !== 'string')
+    && Array.isArray(result.removedBoardIds) && !result.removedBoardIds.some((id: any) => typeof id !== 'string');
+}
+
+function validateTrashPurgeReceipt(row: any) {
+  let scope;
+  let result;
+  try {
+    scope = JSON.parse(row.scope_key);
+    result = JSON.parse(row.result_json);
+  } catch { throw new Error('This database has an invalid Trash purge receipt.'); }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.intent_id)
+      || !scope || typeof scope !== 'object' || !['mine', 'others'].includes(scope.kind)
+      || !/^[0-9a-f]{64}$/i.test(row.fingerprint)
+      || !isValidTrashPurgeResult(result)) {
+    throw new Error('This database has an invalid Trash purge receipt.');
+  }
+}
+
+function validateEditorLinks(db: any) {
+  const columns = new Set<any>(db.query('PRAGMA table_info(board_editor_links)').all().map((column: any) => column.name));
+  const sql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'board_editor_links'").get()?.sql || '';
+  const tokenIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'sqlite_autoindex_board_editor_links_2'").get();
+  if (!['board_id', 'token', 'created_at', 'updated_at', 'revoked_at'].every(column => columns.has(column))
+      || !sql.includes('board_id TEXT NOT NULL PRIMARY KEY REFERENCES boards_v2(id) ON DELETE CASCADE')
+      || !sql.includes('token TEXT NOT NULL UNIQUE') || !tokenIndex) {
+    throw new Error('This build requires the current board editor-link schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateGoogleIdentity(db: any, expectedVersion: number) {
+  const identityColumns = new Set<any>(db.query('PRAGMA table_info(auth_identities)').all().map((column: any) => column.name));
+  const stateColumns = new Set<any>(db.query('PRAGMA table_info(google_auth_states)').all().map((column: any) => column.name));
+  const identityIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'auth_identities_user'").get();
+  const stateIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'google_auth_states_expiry'").get();
+  const identitySql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_identities'").get()?.sql || '';
+  const stateSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'google_auth_states'").get()?.sql || '';
+  if (!['provider', 'subject', 'user_id', 'created_at'].every(column => identityColumns.has(column))
+      || !['state_hash', 'code_verifier', 'nonce', 'purpose', 'return_to', 'user_id', 'session_hash', 'credential_hash', 'created_at', 'expires_at'].every(column => stateColumns.has(column))
+      || !identityIndex || !stateIndex
+      || (expectedVersion === 28 && !identitySql.includes("CHECK (provider = 'google')"))
+      || !stateSql.includes("CHECK (purpose IN ('login', 'link'))")) {
+    throw new Error('This build requires the current Google sign-in schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateAppleIdentity(db: any) {
+  const identityColumns = new Set<any>(db.query('PRAGMA table_info(auth_identities)').all().map((column: any) => column.name));
+  const stateColumns = new Set<any>(db.query('PRAGMA table_info(google_auth_states)').all().map((column: any) => column.name));
+  const identitySql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'auth_identities'").get()?.sql || '';
+  const identityIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'auth_identities_user'").get();
+  const googleStateIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'google_auth_states_expiry'").get();
+  const appleStateColumns = new Set<any>(db.query('PRAGMA table_info(apple_auth_states)').all().map((column: any) => column.name));
+  const appleCompletionColumns = new Set<any>(db.query('PRAGMA table_info(apple_link_completions)').all().map((column: any) => column.name));
+  const appleStateIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'apple_auth_states_expiry'").get();
+  const appleCompletionIndex = db.query("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'apple_link_completions_expiry'").get();
+  const appleStateSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'apple_auth_states'").get()?.sql || '';
+  const appleCompletionSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'apple_link_completions'").get()?.sql || '';
+  if (!['provider', 'subject', 'user_id', 'created_at'].every(column => identityColumns.has(column))
+      || !['state_hash', 'code_verifier', 'nonce', 'purpose', 'return_to', 'user_id', 'session_hash', 'credential_hash', 'created_at', 'expires_at'].every(column => stateColumns.has(column))
+      || !identityIndex || !googleStateIndex
+      || !['state_hash', 'nonce', 'purpose', 'return_to', 'user_id', 'session_hash', 'credential_hash', 'created_at', 'expires_at'].every(column => appleStateColumns.has(column))
+      || !['ticket_hash', 'user_id', 'session_hash', 'credential_hash', 'subject', 'email', 'return_to', 'created_at', 'expires_at'].every(column => appleCompletionColumns.has(column))
+      || !appleStateIndex || !appleCompletionIndex
+      || !identitySql.includes("CHECK (provider IN ('google', 'apple'))")
+      || !appleStateSql.includes("CHECK (purpose IN ('login', 'link'))")
+      || !appleCompletionSql.includes('credential_hash TEXT NOT NULL')) {
+    throw new Error('This build requires the current Apple sign-in schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateColorSearch(db: any) {
+  const searchSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_documents'").get()?.sql || '';
+  const triggerNames = new Set<any>(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
+    AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map((row: any) => row.name));
+  if (!searchSql.includes("'color'" )
+      || db.query(`SELECT 1 FROM search_documents
+        WHERE type NOT IN ('note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color') LIMIT 1`).get()
+      || triggerNames.size !== 3) {
+    throw new Error('This build requires the current Color Swatch search schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+function validateDocumentSearch(db: any, expectedVersion: number) {
+  const searchSql = db.query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'search_documents'").get()?.sql || '';
+  const triggerNames = new Set<any>(db.query(`SELECT name FROM sqlite_master WHERE type = 'trigger'
+    AND name IN ('search_documents_ai', 'search_documents_ad', 'search_documents_au')`).all().map((row: any) => row.name));
+  const types = expectedVersion >= 22
+    ? "'note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw', 'arrow'"
+    : expectedVersion >= 21
+    ? "'note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document', 'draw'"
+    : "'note', 'board', 'shortcut', 'column', 'todo', 'link', 'file', 'comment', 'table', 'color', 'document'";
+  if (!searchSql.includes(`type IN (${types})`)
+      || db.query(`SELECT 1 FROM search_documents WHERE type NOT IN (${types}) LIMIT 1`).get()
+      || triggerNames.size !== 3) {
+    throw new Error(expectedVersion >= 22
+      ? 'This build requires the current line search schema. Check the database and restore a compatible backup if needed.'
+      : expectedVersion >= 21
+      ? 'This build requires the current sketch search schema. Check the database and restore a compatible backup if needed.'
+      : 'This build requires the current Document search schema. Check the database and restore a compatible backup if needed.');
+  }
+}
+
+const schemaValidators: Array<[number, (db: any, expectedVersion: number) => void]> = [
+  [9, validateBoardNotifications],
+  [10, validateQuickNotes],
+  [11, validateProfilePhotos],
+  [12, validateSyncedNotes],
+  [14, validatePublicLinks],
+  [15, validateBoardNotificationPreferences],
+  [16, validatePublicLinkSessions],
+  [26, validateLabelVisibility],
+  [27, validatePasswordReset],
+  [18, validateLabelCatalog],
+  [23, validateTaskReminders],
+  [24, validateMentionNotifications],
+  [30, validateTaskAssignmentNotifications],
+  [34, validateTrashPurgeReceipts],
+  [25, validateEditorLinks],
+  [28, validateGoogleIdentity],
+  [29, validateAppleIdentity],
+];
+
+const validateDatabase = (db: any, expectedVersion: any) => {
+  validateSchemaVersion(db, expectedVersion);
+  validateRequiredTables(db, expectedVersion);
+  if (expectedVersion >= 35) validateItemLabelRefs(db);
+  validateBoardStorage(db, expectedVersion);
+  validateSearchAndBoardViews(db);
+  for (const [version, validate] of schemaValidators) {
+    if (expectedVersion >= version) validate(db, expectedVersion);
+  }
+  if (expectedVersion >= 17 && expectedVersion < 19) validateColorSearch(db);
+  if (expectedVersion >= 19) validateDocumentSearch(db, expectedVersion);
+  validateAttachments(db);
 };
 
 export const validateSchema8Database = (db: any) => validateDatabase(db, 8);

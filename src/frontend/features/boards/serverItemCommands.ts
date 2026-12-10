@@ -7,15 +7,23 @@ import { isTablePasteOperationType, validateTablePasteOperation } from '../../..
 import { isTaskAssignmentOperationType, isTaskCutOperationType, validateTaskAssignmentOperation, validateTaskCutOperation } from '../../../shared/domain/taskAssignments';
 import { NOTE_CONVERT_TYPE_OPERATION } from '../../../shared/domain/operationTypes';
 
+const COMMAND_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
+const NOTE_CONVERSION_KEYS = ['type', 'boardId', 'id', 'containerId', 'expectedItemRevision', 'expectedGroupRevision', 'targetType'];
+const isCommandId = (value: any) => typeof value === 'string' && COMMAND_ID_PATTERN.test(value);
+const isOptionalCommandId = (value: any) => value === undefined || isCommandId(value);
+
+const hasValidNoteConversionFields = (operation: any) => isCommandId(operation.id)
+  && isOptionalCommandId(operation.boardId)
+  && isOptionalCommandId(operation.containerId)
+  && ['note', 'document'].includes(operation.targetType)
+  && Number.isSafeInteger(operation.expectedItemRevision) && operation.expectedItemRevision >= 0
+  && (operation.expectedGroupRevision === undefined
+    || (Number.isSafeInteger(operation.expectedGroupRevision) && operation.expectedGroupRevision >= 1));
+
 const validateNoteConversion = (operation: any) => {
   if (!operation || operation.type !== NOTE_CONVERT_TYPE_OPERATION
-      || Object.keys(operation).some(key => !['type', 'boardId', 'id', 'containerId', 'expectedItemRevision', 'expectedGroupRevision', 'targetType'].includes(key))
-      || typeof operation.id !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(operation.id)
-      || (operation.boardId !== undefined && (typeof operation.boardId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(operation.boardId)))
-      || (operation.containerId !== undefined && (typeof operation.containerId !== 'string' || !/^[0-9A-Za-z_-]{1,128}$/.test(operation.containerId)))
-      || !['note', 'document'].includes(operation.targetType)
-      || !Number.isSafeInteger(operation.expectedItemRevision) || operation.expectedItemRevision < 0
-      || (operation.expectedGroupRevision !== undefined && (!Number.isSafeInteger(operation.expectedGroupRevision) || operation.expectedGroupRevision < 1))) {
+      || Object.keys(operation).some(key => !NOTE_CONVERSION_KEYS.includes(key))
+      || !hasValidNoteConversionFields(operation)) {
     return 'Invalid note conversion.';
   }
   return null;
@@ -41,117 +49,134 @@ const validateBoardApplyTemplate = (operation: any) => {
   return null;
 };
 
+const findCommandCard = (parent: any, cardId: any) => (
+  parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find((card: any) => card.id === cardId) : null
+);
+const commandTarget = (parent: any, snapshot: any) => (
+  snapshot.cardId === undefined ? parent : findCommandCard(parent, snapshot.cardId)
+);
+const COMMENT_COMMAND_FIELDS: Record<string, string[]> = {
+  'comment.react': ['type', 'itemId', 'cardId', 'threadId', 'messageId', 'emoji'],
+  'comment.thread.delete': ['type', 'itemId', 'cardId', 'threadId'],
+  'comment.thread.detach': ['type', 'itemId', 'cardId', 'threadId', 'x', 'y', 'section', 'beforeItemId']
+};
+const DEFAULT_COMMENT_COMMAND_FIELDS = ['type', 'itemId', 'cardId', 'threadId', 'messageId', 'content'];
+const BOARD_COMMAND_KINDS = new Set(['background', 'boardTemplate', 'boardApplyTemplate']);
+const LOCKING_COMMAND_KINDS = new Set(['conversion', 'noteConversion', 'boardTemplate', 'boardApplyTemplate']);
+const validateBackgroundCommand = (operation: any) => isValidBoardBackgroundOperation(operation) ? null : 'Invalid board background.';
+const commandKindOf = (type: any) => {
+  if (type === 'board.background') return 'background';
+  if (type === 'board.template') return 'boardTemplate';
+  if (type === 'board.applyTemplate') return 'boardApplyTemplate';
+  if (type === COLUMN_CONVERSION_OPERATION) return 'conversion';
+  if (type === NOTE_CONVERT_TYPE_OPERATION) return 'noteConversion';
+  if (isTablePasteOperationType(type)) return 'tablePaste';
+  if (isItemReactionOperationType(type)) return 'itemReaction';
+  if (isTaskAssignmentOperationType(type)) return 'taskAssignment';
+  if (isTaskCutOperationType(type)) return 'taskCut';
+  if (isCommentOperationType(type)) return 'comment';
+  return null;
+};
+const COMMAND_SPECS: Record<string, { fields?: string[], validate: (operation: any) => any }> = {
+  background: { fields: ['type', 'background'], validate: validateBackgroundCommand },
+  boardTemplate: { fields: ['type', 'boardId', 'isTemplate'], validate: validateBoardTemplate },
+  boardApplyTemplate: { fields: ['type', 'templateBoardId', 'sourceRevisions'], validate: validateBoardApplyTemplate },
+  conversion: { fields: ['type', 'itemId', 'colorSelection', 'boardPaletteJson'], validate: validateColumnConversion },
+  noteConversion: { fields: ['type', 'itemId', 'containerId', 'targetType'], validate: validateNoteConversion },
+  tablePaste: { fields: ['type', 'itemId', 'cardId', 'destination', 'clipboard'], validate: validateTablePasteOperation },
+  itemReaction: { fields: ['type', 'itemId', 'cardId', 'emoji'], validate: validateItemReactionOperation },
+  taskAssignment: { fields: ['type', 'itemId', 'cardId', 'taskId', 'assigneeIds', 'showAssignments'], validate: validateTaskAssignmentOperation },
+  taskCut: { fields: ['type', 'itemId', 'cardId', 'taskId', 'expectedTask'], validate: validateTaskCutOperation },
+  comment: { validate: validateCommentOperation }
+};
+const commandValidationInput = (kind: any, snapshot: any) => {
+  if (kind === 'boardTemplate') return { ...snapshot, expectedBoardRevision: 0 };
+  if (kind === 'boardApplyTemplate') return snapshot;
+  if (kind === 'background') return { ...snapshot, boardId: 'board', expectedBoardRevision: 0 };
+  if (kind === 'noteConversion') {
+    return { type: snapshot.type, id: snapshot.itemId, containerId: snapshot.containerId, targetType: snapshot.targetType, expectedItemRevision: 0 };
+  }
+  return { ...snapshot, expectedItemRevision: 0 };
+};
+const sameTaskChips = (task: any, expectedTask: any) => ['due', 'assigneeIds', 'showAssignments', 'showDueDate'].every(field => (
+  Object.hasOwn(task, field) === Object.hasOwn(expectedTask, field)
+    && (!Object.hasOwn(expectedTask, field) || JSON.stringify(task[field]) === JSON.stringify(expectedTask[field]))
+));
+const COMMAND_TARGET_CHECKS: Record<string, (parent: any, snapshot: any) => any> = {
+  itemReaction(parent, snapshot) {
+    const target = commandTarget(parent, snapshot);
+    if (!supportsItemReactions(target)) throw new Error('The item is no longer available for reactions.');
+    return parent;
+  },
+  tablePaste(parent, snapshot) {
+    if (commandTarget(parent, snapshot)?.type !== 'table') throw new Error('The table is no longer on this board.');
+    return parent;
+  },
+  taskAssignment(parent, snapshot) {
+    const target = commandTarget(parent, snapshot);
+    if (target?.type !== ITEM_TYPES.TODO || !target.data?.tasks?.some((task: any) => task.id === snapshot.taskId)) {
+      throw new Error('The task is no longer on this board.');
+    }
+    return parent;
+  },
+  taskCut(parent, snapshot) {
+    const target = commandTarget(parent, snapshot);
+    const task = target?.type === ITEM_TYPES.TODO
+      ? target.data?.tasks?.find((entry: any) => entry.id === snapshot.taskId) : null;
+    if (!task || JSON.stringify(task.content) !== JSON.stringify(snapshot.expectedTask.content)) {
+      throw new Error('The task changed before the cut could be saved.');
+    }
+    if (!sameTaskChips(task, snapshot.expectedTask)) throw new Error('The task chips changed before the cut could be saved.');
+    return parent;
+  },
+  noteConversion(parent, snapshot) {
+    const target = snapshot.containerId === undefined ? parent : findCommandCard(parent, snapshot.itemId);
+    if (!target || !['note', 'document'].includes(target.type)) throw new Error('The note is no longer on this board.');
+    return snapshot.containerId === undefined ? target : parent;
+  }
+};
+const commentThreadTarget = (parent: any, snapshot: any) => {
+  const host = snapshot.cardId === undefined
+    ? supportsAttachedComments(parent) ? parent : null
+    : parent?.type === ITEM_TYPES.COLUMN
+      ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId && supportsAttachedComments(card)) : null;
+  const threadExists = host?.data?.attachedComments?.some((thread: any) => thread.type === ITEM_TYPES.COMMENT && thread.id === snapshot.threadId);
+  if (threadExists) return parent;
+  throw new Error('The comment thread is no longer on this board.');
+};
+const resolveCommandTarget = (kind: any, snapshot: any, items: any) => {
+  const parent = items.find((item: any) => item.id === (kind === 'noteConversion' && snapshot.containerId ? snapshot.containerId : snapshot.itemId));
+  const check = COMMAND_TARGET_CHECKS[kind];
+  if (check) return check(parent, snapshot);
+  if (snapshot.threadId !== undefined) return commentThreadTarget(parent, snapshot);
+  const conversion = kind === 'conversion';
+  const target = commandTarget(parent, snapshot);
+  if (target?.type !== (conversion ? 'column' : 'comment')) {
+    throw new Error(conversion ? 'The column is no longer on this board.' : 'The comment thread is no longer on this board.');
+  }
+  return parent;
+};
+
 /** Server-owned changes use the same save queue and exact-request recovery. */
 export function prepareServerItemCommand(command: any) {
-  const conversion = command?.type === COLUMN_CONVERSION_OPERATION;
-  const noteConversion = command?.type === NOTE_CONVERT_TYPE_OPERATION;
-  const background = command?.type === 'board.background';
-  const boardTemplate = command?.type === 'board.template';
-  const boardApplyTemplate = command?.type === 'board.applyTemplate';
-  const itemReaction = isItemReactionOperationType(command?.type);
-  const tablePaste = isTablePasteOperationType(command?.type);
-  const taskAssignment = isTaskAssignmentOperationType(command?.type);
-  const taskCut = isTaskCutOperationType(command?.type);
-  if (!conversion && !noteConversion && !background && !boardTemplate && !boardApplyTemplate && !itemReaction && !tablePaste && !taskAssignment && !taskCut && !isCommentOperationType(command?.type)) throw new Error('Invalid item command.');
-  const allowed = background ? ['type', 'background'] : boardTemplate ? ['type', 'boardId', 'isTemplate'] : boardApplyTemplate ? ['type', 'templateBoardId', 'sourceRevisions'] : conversion
-    ? ['type', 'itemId', 'colorSelection', 'boardPaletteJson']
-    : noteConversion ? ['type', 'itemId', 'containerId', 'targetType']
-    : tablePaste ? ['type', 'itemId', 'cardId', 'destination', 'clipboard']
-    : itemReaction ? ['type', 'itemId', 'cardId', 'emoji']
-    : taskAssignment ? ['type', 'itemId', 'cardId', 'taskId', 'assigneeIds', 'showAssignments']
-      : taskCut ? ['type', 'itemId', 'cardId', 'taskId', 'expectedTask']
-    : command.type === 'comment.react'
-      ? ['type', 'itemId', 'cardId', 'threadId', 'messageId', 'emoji']
-      : command.type === 'comment.thread.delete'
-        ? ['type', 'itemId', 'cardId', 'threadId']
-      : command.type === 'comment.thread.detach'
-        ? ['type', 'itemId', 'cardId', 'threadId', 'x', 'y', 'section', 'beforeItemId']
-        : ['type', 'itemId', 'cardId', 'threadId', 'messageId', 'content'];
+  const kind = commandKindOf(command?.type);
+  if (!kind) throw new Error('Invalid item command.');
+  const spec = COMMAND_SPECS[kind];
+  const allowed = spec.fields || COMMENT_COMMAND_FIELDS[command.type] || DEFAULT_COMMENT_COMMAND_FIELDS;
   if (Object.keys(command).some(key => !allowed.includes(key))) throw new Error('The item command contains unsupported fields.');
-  if (boardTemplate && validateBoardTemplate({ ...command, expectedBoardRevision: 0 })) throw new Error('Invalid board template change.');
-  if (boardApplyTemplate && validateBoardApplyTemplate(command)) throw new Error('Invalid board template application.');
+  if (kind === 'boardTemplate' && validateBoardTemplate({ ...command, expectedBoardRevision: 0 })) throw new Error('Invalid board template change.');
+  if (kind === 'boardApplyTemplate' && validateBoardApplyTemplate(command)) throw new Error('Invalid board template application.');
   const snapshot = structuredClone(command);
-  const validate = boardTemplate ? validateBoardTemplate : boardApplyTemplate ? validateBoardApplyTemplate
-    : background ? (operation: any) => isValidBoardBackgroundOperation(operation) ? null : 'Invalid board background.'
-    : conversion ? validateColumnConversion : noteConversion ? validateNoteConversion
-      : tablePaste ? validateTablePasteOperation
-      : itemReaction ? validateItemReactionOperation
-      : taskAssignment ? validateTaskAssignmentOperation : taskCut ? validateTaskCutOperation : validateCommentOperation;
-  const error = validate(boardTemplate
-    ? { ...snapshot, expectedBoardRevision: 0 }
-    : boardApplyTemplate
-    ? snapshot
-    : background
-    ? { ...snapshot, boardId: 'board', expectedBoardRevision: 0 }
-    : noteConversion
-    ? { type: snapshot.type, id: snapshot.itemId, containerId: snapshot.containerId, targetType: snapshot.targetType, expectedItemRevision: 0 }
-      : { ...snapshot, expectedItemRevision: 0 });
+  const validate = spec.validate;
+  const error = validate(commandValidationInput(kind, snapshot));
   if (error) throw new Error(error);
   return {
     snapshot,
     validate,
-    locksBoard: conversion || noteConversion || boardTemplate || boardApplyTemplate,
+    locksBoard: LOCKING_COMMAND_KINDS.has(kind),
     target(items: any, boardRevision: any) {
-      if (background || boardTemplate || boardApplyTemplate) return { revision: boardRevision };
-      const parent = items.find((item: any) => item.id === (noteConversion && snapshot.containerId ? snapshot.containerId : snapshot.itemId));
-      if (itemReaction) {
-        const target = snapshot.cardId === undefined ? parent
-          : parent?.type === 'column' ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
-        if (!supportsItemReactions(target)) throw new Error('The item is no longer available for reactions.');
-        return parent;
-      }
-      if (tablePaste) {
-        const target = snapshot.cardId === undefined ? parent
-          : parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
-        if (target?.type !== 'table') throw new Error('The table is no longer on this board.');
-        return parent;
-      }
-      if (taskAssignment) {
-        const target = snapshot.cardId === undefined ? parent
-          : parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
-        if (target?.type !== ITEM_TYPES.TODO || !target.data?.tasks?.some((task: any) => task.id === snapshot.taskId)) {
-          throw new Error('The task is no longer on this board.');
-        }
-        return parent;
-      }
-      if (taskCut) {
-        const target = snapshot.cardId === undefined ? parent
-          : parent?.type === ITEM_TYPES.COLUMN ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
-        const task = target?.type === ITEM_TYPES.TODO
-          ? target.data?.tasks?.find((entry: any) => entry.id === snapshot.taskId) : null;
-        if (!task || JSON.stringify(task.content) !== JSON.stringify(snapshot.expectedTask.content)) {
-          throw new Error('The task changed before the cut could be saved.');
-        }
-        for (const field of ['due', 'assigneeIds', 'showAssignments', 'showDueDate']) {
-          if (Object.hasOwn(task, field) !== Object.hasOwn(snapshot.expectedTask, field)
-              || (Object.hasOwn(snapshot.expectedTask, field)
-                && JSON.stringify(task[field]) !== JSON.stringify(snapshot.expectedTask[field]))) {
-            throw new Error('The task chips changed before the cut could be saved.');
-          }
-        }
-        return parent;
-      }
-      if (noteConversion) {
-        const target = snapshot.containerId === undefined ? parent
-          : parent?.type === 'column' ? parent.data?.cards?.find((card: any) => card.id === snapshot.itemId) : null;
-        if (!target || !['note', 'document'].includes(target.type)) throw new Error('The note is no longer on this board.');
-        return snapshot.containerId === undefined ? target : parent;
-      }
-      if (snapshot.threadId !== undefined) {
-        const host = snapshot.cardId === undefined
-          ? supportsAttachedComments(parent) ? parent : null
-          : parent?.type === ITEM_TYPES.COLUMN
-            ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId && supportsAttachedComments(card)) : null;
-        const threadExists = host?.data?.attachedComments?.some((thread: any) => thread.type === ITEM_TYPES.COMMENT && thread.id === snapshot.threadId);
-        if (threadExists) return parent;
-        throw new Error('The comment thread is no longer on this board.');
-      }
-      const target = snapshot.cardId === undefined ? parent
-        : parent?.type === 'column' ? parent.data?.cards?.find((card: any) => card.id === snapshot.cardId) : null;
-      if (target?.type !== (conversion ? 'column' : 'comment')) {
-        throw new Error(conversion ? 'The column is no longer on this board.' : 'The comment thread is no longer on this board.');
-      }
-      return parent;
+      if (BOARD_COMMAND_KINDS.has(kind)) return { revision: boardRevision };
+      return resolveCommandTarget(kind, snapshot, items);
     }
   };
 }

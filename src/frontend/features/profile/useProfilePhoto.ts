@@ -15,6 +15,27 @@ async function readError(response: any) {
   return payload?.error || `Profile photo request failed (${response.status}).`;
 }
 
+function getPhotoValidationError(file: File | null) {
+  if (!file || (allowedTypes.has(file.type) && !(file.size > maxBytes))) return '';
+  return file.size > maxBytes ? 'Choose a photo of 2 MiB or less.' : 'Choose a PNG, JPEG, GIF, or WebP photo.';
+}
+
+const sendProfilePhotoRequest = (endpoint: string, method: any, file: any, revision: any, signal: AbortSignal) => {
+  const headers = new Headers({ 'X-Profile-Photo-Revision': String(revision) });
+  if (file) headers.set('Content-Type', file.type);
+  return fetch(endpoint, {
+    method,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers,
+    body: file || undefined,
+    signal
+  });
+};
+const photoConflictMessage = (latest: any) => (latest
+  ? 'The profile photo changed in another session. The latest photo is now shown.'
+  : 'The profile photo changed in another session. Reload the menu and try again.');
+
 export function useProfilePhoto(userId: any) {
   const [snapshot, setSnapshot] = useState(() => initialState(userId));
   const state = snapshot.userId === userId ? snapshot : initialState(userId);
@@ -70,8 +91,9 @@ export function useProfilePhoto(userId: any) {
     const epoch = epochRef.current;
     const revision = revisionRef.current;
     if (!userId || revision === null || mutationLockRef.current) return false;
-    if (file && (!allowedTypes.has(file.type) || file.size > maxBytes)) {
-      setCurrent({ error: file.size > maxBytes ? 'Choose a photo of 2 MiB or less.' : 'Choose a PNG, JPEG, GIF, or WebP photo.' }, epoch);
+    const validationError = getPhotoValidationError(file);
+    if (validationError) {
+      setCurrent({ error: validationError }, epoch);
       return false;
     }
     mutationLockRef.current = true;
@@ -81,20 +103,10 @@ export function useProfilePhoto(userId: any) {
     mutationRequestRef.current = controller;
     setCurrent({ busy: true, error: '' }, epoch);
     try {
-      const headers = new Headers({ 'X-Profile-Photo-Revision': String(revision) });
-      if (file) headers.set('Content-Type', file.type);
-      const response = await fetch(endpoint, {
-        method,
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers,
-        body: file || undefined,
-        signal: controller.signal
-      });
+      const response = await sendProfilePhotoRequest(endpoint, method, file, revision, controller.signal);
       if (response.status === 409) {
         const latest = await refresh(epoch);
-        if (latest) setCurrent({ error: 'The profile photo changed in another session. The latest photo is now shown.' }, epoch);
-        else setCurrent({ error: 'The profile photo changed in another session. Reload the menu and try again.' }, epoch);
+        setCurrent({ error: photoConflictMessage(latest) }, epoch);
         return false;
       }
       if (!response.ok) throw new Error(await readError(response));

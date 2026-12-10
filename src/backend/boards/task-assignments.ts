@@ -49,6 +49,42 @@ export const applyTaskCutOperation = (ctx: any, operation: any, boardId: any, ro
   ctx.authorizedTaskAssignmentVisibility.set(key, false);
 };
 
+function matchesTaskCutResult(ctx: any, target: any, result: any) {
+  const namespace = result?.operationNamespace;
+  return result?.mutationId === target.sourceMutationId && result.boardId === target.sourceBoardId
+    && result.ownerUserId === ctx.owner && namespace === target.sourceNamespace
+    && Array.isArray(result.operations) && result.operations.length === 1;
+}
+
+function matchesTaskCutOperation(target: any, operation: any) {
+  const cutSourceItemId = operation?.cardId || operation?.itemId;
+  const cutSourceContainerId = operation?.cardId ? operation.itemId : null;
+  return operation?.type === 'task.cut' && operation.boardId === target.sourceBoardId
+    && cutSourceItemId === target.sourceItemId && cutSourceContainerId === (target.sourceContainerId || null)
+    && operation.taskId === target.sourceTaskId;
+}
+
+function matchesTaskCutInverse(target: any, operations: any, inverse: any) {
+  return !(!Array.isArray(operations) || operations.length !== 1
+      || operations[0]?.type !== 'mutation.undo'
+      || operations[0]?.targetBoardId !== target.sourceBoardId
+      || operations[0]?.targetMutationId !== target.sourceMutationId
+      || !Array.isArray(inverse?.items?.[target.sourceBoardId])
+      || !Number.isSafeInteger(inverse?.revisions?.[target.sourceBoardId]));
+}
+
+function readMatchingCutTask(rows: any[], target: any, expected: any) {
+  const sourceTodo = findTodo(rows, target.sourceContainerId || target.sourceItemId,
+    target.sourceContainerId ? target.sourceItemId : undefined);
+  const sourceTask = sourceTodo?.data?.tasks?.find((task: any) => task?.id === target.sourceTaskId);
+  if (!sourceTask || !expected || typeof expected !== 'object' || Array.isArray(expected)) return null;
+  for (const field of ['content', ...(Object.hasOwn(expected, 'completed') ? ['completed'] : []), 'due', 'assigneeIds', 'showAssignments', 'showDueDate']) {
+    if (Object.hasOwn(sourceTask, field) !== Object.hasOwn(expected, field)
+        || (Object.hasOwn(expected, field) && JSON.stringify(sourceTask[field]) !== JSON.stringify(expected[field]))) return null;
+  }
+  return sourceTask;
+}
+
 const taskCutSnapshotFor = (ctx: any, target: any) => {
   const sourceAccess = getBoardAccess(ctx.actor, target.sourceBoardId);
   if (!sourceAccess || sourceAccess.ownerId !== ctx.owner || sourceAccess.trashed || sourceAccess.readOnly
@@ -64,31 +100,9 @@ const taskCutSnapshotFor = (ctx: any, target: any) => {
     inverse = JSON.parse(stored.inverseJson);
   } catch { return null; }
   const operation = result?.operations?.[0];
-  const namespace = result?.operationNamespace;
-  const cutSourceItemId = operation?.cardId || operation?.itemId;
-  const cutSourceContainerId = operation?.cardId ? operation.itemId : null;
-  if (result?.mutationId !== target.sourceMutationId || result.boardId !== target.sourceBoardId
-      || result.ownerUserId !== ctx.owner || namespace !== target.sourceNamespace
-      || !Array.isArray(result.operations) || result.operations.length !== 1
-      || operation?.type !== 'task.cut' || operation.boardId !== target.sourceBoardId
-      || cutSourceItemId !== target.sourceItemId || cutSourceContainerId !== (target.sourceContainerId || null)
-      || operation.taskId !== target.sourceTaskId
-      || !Array.isArray(result.inverseOperations) || result.inverseOperations.length !== 1
-      || result.inverseOperations[0]?.type !== 'mutation.undo'
-      || result.inverseOperations[0]?.targetBoardId !== target.sourceBoardId
-      || result.inverseOperations[0]?.targetMutationId !== target.sourceMutationId
-      || !Array.isArray(inverse?.items?.[target.sourceBoardId])
-      || !Number.isSafeInteger(inverse?.revisions?.[target.sourceBoardId])) return null;
-  const sourceTodo = findTodo(inverse.items[target.sourceBoardId], target.sourceContainerId || target.sourceItemId,
-    target.sourceContainerId ? target.sourceItemId : undefined);
-  const sourceTask = sourceTodo?.data?.tasks?.find((task: any) => task?.id === target.sourceTaskId);
-  const expected = operation.expectedTask;
-  if (!sourceTask || !expected || typeof expected !== 'object' || Array.isArray(expected)) return null;
-  for (const field of ['content', ...(Object.hasOwn(expected, 'completed') ? ['completed'] : []), 'due', 'assigneeIds', 'showAssignments', 'showDueDate']) {
-    if (Object.hasOwn(sourceTask, field) !== Object.hasOwn(expected, field)
-        || (Object.hasOwn(expected, field) && JSON.stringify(sourceTask[field]) !== JSON.stringify(expected[field]))) return null;
-  }
-  return sourceTask;
+  if (!matchesTaskCutResult(ctx, target, result) || !matchesTaskCutOperation(target, operation)
+      || !matchesTaskCutInverse(target, result.inverseOperations, inverse)) return null;
+  return readMatchingCutTask(inverse.items[target.sourceBoardId], target, operation.expectedTask);
 };
 
 /** Restore assignments from a saved task.cut inverse, without client IDs. */
@@ -240,6 +254,68 @@ export const applyTaskAssignmentOperation = (ctx: any, operation: any, boardId: 
 };
 
 /** Copy task assignments through a server-checked source-to-target mapping. */
+function matchesAssignmentCloneSource(sourceTask: any, target: any) {
+  return !(!sourceTask || !same(taskAssignees(sourceTask), target.expectedAssigneeIds)
+      || Object.hasOwn(sourceTask, 'showAssignments') !== target.expectedShowAssignmentsPresent
+      || sourceTask.showAssignments !== target.expectedShowAssignments
+      || (Object.hasOwn(target, 'expectedContent')
+        && (!same(sourceTask.content, target.expectedContent) || sourceTask.completed !== target.expectedCompleted)));
+}
+
+function validateAssignmentSourceBoard(ctx: any, target: any) {
+  const sourceBoard = ctx.beforeBoards.get(target.sourceBoardId);
+  const sourceAccess = sourceBoard && getBoardAccess(ctx.actor, target.sourceBoardId);
+  if (!sourceBoard || !sourceAccess || sourceAccess.ownerId !== ctx.owner || sourceAccess.trashed || sourceAccess.readOnly) {
+    if (target.fallbackOnStale === true) return false;
+    fail('A task assignment source is not available for copying.', 403);
+  }
+  return true;
+}
+
+function findAssignmentSourceTask(placement: any, taskId: any) {
+  return placement?.todo?.data?.tasks?.find((task: any) => task?.id === taskId);
+}
+
+function resolveAssignmentCloneSource(ctx: any, target: any) {
+  if (!validateAssignmentSourceBoard(ctx, target)) return null;
+  const sourceKey = taskKey(target.sourceItemId, target.sourceTaskId);
+  const sourceAssignmentAuthorization = ctx.authorizedTaskAssignments.get(sourceKey);
+  const sourceRows = sourceAssignmentAuthorization
+    ? ctx.items.get(target.sourceBoardId) || []
+    : ctx.before.get(target.sourceBoardId) || [];
+  const sourcePlacement = findUniqueTodo(sourceRows, target.sourceItemId);
+  if (sourcePlacement && target.sourceContainerId !== sourcePlacement.containerId
+      && !sourceAssignmentAuthorization) {
+    if (target.fallbackOnStale === true) return null;
+    fail('The copied task source moved before its assignments could be saved.', 409);
+  }
+  const sourceTask = findAssignmentSourceTask(sourcePlacement, target.sourceTaskId);
+  if (sourceAssignmentAuthorization && !same(sourceAssignmentAuthorization, target.expectedAssigneeIds)) {
+    if (target.fallbackOnStale === true) return null;
+    fail('A copied task assignment does not match its authorized source operation.', 409);
+  }
+  if (!matchesAssignmentCloneSource(sourceTask, target)) {
+    if (target.fallbackOnStale === true) return null;
+    fail('A copied task changed before its assignments could be saved.', 409);
+  }
+
+  return sourceTask;
+}
+
+function copyTaskAssignments(ctx: any, targetTask: any, sourceTask: any, destinationBoardId: any, key: any, accessCache: Map<any, any>) {
+  const shouldShowAssignments = getTodoTaskShowAssignments(sourceTask);
+  const keepAssignments = shouldShowAssignments && targetTask.showAssignments !== false;
+  const assigned = keepAssignments
+    ? accessibleAssignees(taskAssignees(sourceTask), destinationBoardId, ctx.owner, accessCache) : [];
+  if (assigned.length) targetTask.assigneeIds = [...assigned];
+  else delete targetTask.assigneeIds;
+  // A hidden target state is an explicit post-copy edit. Otherwise, make
+  // an absent legacy visibility flag explicit before adding assignees.
+  if (keepAssignments && targetTask.showAssignments === undefined) targetTask.showAssignments = true;
+  ctx.authorizedTaskAssignments.set(key, [...assigned]);
+  ctx.authorizedTaskAssignmentVisibility.set(key, targetTask.showAssignments);
+}
+
 export const applyTaskAssignmentCloneOperation = (ctx: any, operation: any, destinationBoardId: any, rows: any) => {
   const validationError = validateTaskAssignmentCloneOperation(operation);
   if (validationError) fail(validationError, 400);
@@ -254,37 +330,8 @@ export const applyTaskAssignmentCloneOperation = (ctx: any, operation: any, dest
     if (!targetTodo || !targetTask || beforeTaskIndex.has(taskKey(targetTodo.id, targetTask.id))) {
       fail('A copied task target is not a new task.', 409);
     }
-    const sourceBoard = ctx.beforeBoards.get(target.sourceBoardId);
-    const sourceAccess = sourceBoard && getBoardAccess(ctx.actor, target.sourceBoardId);
-    if (!sourceBoard || !sourceAccess || sourceAccess.ownerId !== ctx.owner || sourceAccess.trashed || sourceAccess.readOnly) {
-      if (target.fallbackOnStale === true) continue;
-      fail('A task assignment source is not available for copying.', 403);
-    }
-    const sourceKey = taskKey(target.sourceItemId, target.sourceTaskId);
-    const sourceAssignmentAuthorization = ctx.authorizedTaskAssignments.get(sourceKey);
-    const sourceRows = sourceAssignmentAuthorization
-      ? ctx.items.get(target.sourceBoardId) || []
-      : ctx.before.get(target.sourceBoardId) || [];
-    const sourcePlacement = findUniqueTodo(sourceRows, target.sourceItemId);
-    if (sourcePlacement && target.sourceContainerId !== sourcePlacement.containerId
-        && !sourceAssignmentAuthorization) {
-        if (target.fallbackOnStale === true) continue;
-      fail('The copied task source moved before its assignments could be saved.', 409);
-    }
-    const sourceTodo = sourcePlacement?.todo;
-    const sourceTask = sourceTodo?.data?.tasks?.find((task: any) => task?.id === target.sourceTaskId);
-    if (sourceAssignmentAuthorization && !same(sourceAssignmentAuthorization, target.expectedAssigneeIds)) {
-      if (target.fallbackOnStale === true) continue;
-      fail('A copied task assignment does not match its authorized source operation.', 409);
-    }
-    if (!sourceTask || !same(taskAssignees(sourceTask), target.expectedAssigneeIds)
-        || Object.hasOwn(sourceTask, 'showAssignments') !== target.expectedShowAssignmentsPresent
-        || sourceTask.showAssignments !== target.expectedShowAssignments
-        || (Object.hasOwn(target, 'expectedContent')
-          && (!same(sourceTask.content, target.expectedContent) || sourceTask.completed !== target.expectedCompleted))) {
-      if (target.fallbackOnStale === true) continue;
-      fail('A copied task changed before its assignments could be saved.', 409);
-    }
+    const sourceTask = resolveAssignmentCloneSource(ctx, target);
+    if (!sourceTask) continue;
 
     // The card can move after paste but before the debounced save. Resolve its
     // unique current placement by stable item ID instead of trusting the old
@@ -293,24 +340,97 @@ export const applyTaskAssignmentCloneOperation = (ctx: any, operation: any, dest
     if (ctx.authorizedTaskAssignments.has(key)) continue;
     if (taskAssignees(targetTask).length) fail('A copied task target already has assignments.', 403);
 
-    const shouldShowAssignments = getTodoTaskShowAssignments(sourceTask);
-    const keepAssignments = shouldShowAssignments && targetTask.showAssignments !== false;
-    const assigned = keepAssignments
-      ? taskAssignees(sourceTask).filter((userId: any) => {
-        const accessKey = `${destinationBoardId}\u0000${userId}`;
-        if (!accessCache.has(accessKey)) accessCache.set(accessKey, getBoardAccess(userId, destinationBoardId));
-        const access = accessCache.get(accessKey);
-        return Boolean(access && access.ownerId === ctx.owner && !access.trashed);
-      }) : [];
-    if (assigned.length) targetTask.assigneeIds = [...assigned];
-    else delete targetTask.assigneeIds;
-    // A hidden target state is an explicit post-copy edit. Otherwise, make
-    // an absent legacy visibility flag explicit before adding assignees.
-    if (keepAssignments && targetTask.showAssignments === undefined) targetTask.showAssignments = true;
-    ctx.authorizedTaskAssignments.set(key, [...assigned]);
-    ctx.authorizedTaskAssignmentVisibility.set(key, targetTask.showAssignments);
+    copyTaskAssignments(ctx, targetTask, sourceTask, destinationBoardId, key, accessCache);
+
   }
 };
+
+function pruneTaskAssignees(ctx: any, entry: any, actual: any, accessCache: Map<any, any>) {
+  const validAssignees = accessibleAssignees(actual, entry.boardId, ctx.owner, accessCache);
+  if (validAssignees.length !== actual.length) {
+    if (validAssignees.length) entry.task.assigneeIds = validAssignees;
+    else delete entry.task.assigneeIds;
+  }
+}
+
+function validateMovedTaskAssignments(ctx: any, entry: any, actual: any, movedSource: any, accessCache: Map<any, any>) {
+  // A task row moved between lists keeps its metadata only when the
+  // stable task ID identifies exactly one source and one destination.
+  // Duplicate IDs remain list-local and ambiguous matches are copies.
+  if (movedSource) {
+    if (entry.task.showAssignments !== movedSource.task.showAssignments) {
+      return 'Task assignment visibility can only change through task.assign.';
+    }
+    if (!same(actual, taskAssignees(movedSource.task))) {
+      return 'Task assignments can only change through task.assign.';
+    }
+  }
+  if (actual.length && movedSource) {
+    pruneTaskAssignees(ctx, entry, actual, accessCache);
+  } else if (actual.length) {
+    // Copies and new task rows do not inherit assignments.
+    delete entry.task.assigneeIds;
+  }
+  return null;
+}
+
+function validateExistingTaskAssignments(ctx: any, entry: any, actual: any, previous: any, movedSource: any, accessCache: Map<any, any>) {
+  const restored = restoredAssignees(ctx, entry.item.id, entry.task.id);
+  if (previous) {
+    if (!same(actual, taskAssignees(previous.task))) return 'Task assignments can only change through task.assign.';
+    if (entry.task.showAssignments !== previous.task.showAssignments) {
+      return 'Task assignment visibility can only change through task.assign.';
+    }
+    if (previous.boardId !== entry.boardId && actual.length) {
+      pruneTaskAssignees(ctx, entry, actual, accessCache);
+    }
+  } else if (restored !== undefined) {
+    if (!same(actual, restored)) return 'A restored task assignment does not match its saved snapshot.';
+    if (actual.length) {
+      pruneTaskAssignees(ctx, entry, actual, accessCache);
+    }
+  } else return validateMovedTaskAssignments(ctx, entry, actual, movedSource, accessCache);
+  return null;
+}
+
+function hasUnauthorizedAssignmentVisibility(ctx: any, key: any, entry: any, previous: any, movedSource: any, cloneTask: any) {
+  const visibilitySourceTask = previous?.task || movedSource?.task || cloneTask;
+  return ctx.authorizedTaskAssignmentVisibility.has(key)
+    ? entry.task.showAssignments !== ctx.authorizedTaskAssignmentVisibility.get(key)
+    : visibilitySourceTask && entry.task.showAssignments !== visibilitySourceTask.showAssignments;
+}
+
+function validateAuthorizedTaskAssignments(ctx: any, key: any, entry: any, actual: any, previous: any, movedSource: any, cloneTask: any, accessCache: Map<any, any>) {
+  const assignmentBoardId = cloneTask
+    ? ctx.trustedCloneAccessBoards?.get(entry.boardId) || entry.boardId
+    : entry.boardId;
+  if (ctx.authorizedTaskAssignments.has(key)) {
+    if (!same(actual, ctx.authorizedTaskAssignments.get(key))) return 'Task assignments can only change through task.assign.';
+    const visibilityChangedOutsideOperation = hasUnauthorizedAssignmentVisibility(ctx, key, entry, previous, movedSource, cloneTask);
+    if (visibilityChangedOutsideOperation) {
+      return 'Task assignment visibility can only change through task.assign.';
+    }
+  } else {
+    if (!same(actual, taskAssignees(cloneTask))) return 'A copied task assignment does not match its server-validated source.';
+    if (entry.task.showAssignments !== cloneTask.showAssignments) {
+      return 'Task assignment visibility can only change through task.assign.';
+    }
+  }
+  if (accessibleAssignees(actual, assignmentBoardId, ctx.owner, accessCache).length !== actual.length) {
+    return 'An assignee does not have active access to this board.';
+  }
+  return null;
+}
+
+function validateTaskAssignmentEntry(ctx: any, key: any, entry: any, previous: any, beforeByTaskId: any, nextByTaskId: any, accessCache: Map<any, any>) {
+  const actual = taskAssignees(entry.task);
+  const movedSource = previous ? null : uniqueMovedTaskSource(entry, key, beforeByTaskId, nextByTaskId);
+  const cloneTask = previous || movedSource ? null : trustedCloneTask(ctx, entry.item.id, entry.task.id);
+  if (ctx.authorizedTaskAssignments.has(key) || cloneTask) {
+    return validateAuthorizedTaskAssignments(ctx, key, entry, actual, previous, movedSource, cloneTask, accessCache);
+  }
+  return validateExistingTaskAssignments(ctx, entry, actual, previous, movedSource, accessCache);
+}
 
 /** Guard task assignment metadata from generic item patches and copies. */
 export const validateTaskAssignmentIntegrity = (ctx: any) => {
@@ -332,82 +452,8 @@ export const validateTaskAssignmentIntegrity = (ctx: any) => {
   }
 
   for (const [key, entry] of next) {
-    const actual = taskAssignees(entry.task);
-    const previous = before.get(key);
-    const movedSource = previous ? null : uniqueMovedTaskSource(entry, key, beforeByTaskId, nextByTaskId);
-    const cloneTask = previous || movedSource ? null : trustedCloneTask(ctx, entry.item.id, entry.task.id);
-    const visibilitySourceTask = previous?.task || movedSource?.task || cloneTask;
-    const assignmentBoardId = cloneTask
-      ? ctx.trustedCloneAccessBoards?.get(entry.boardId) || entry.boardId
-      : entry.boardId;
-    if (ctx.authorizedTaskAssignments.has(key)) {
-      if (!same(actual, ctx.authorizedTaskAssignments.get(key))) return 'Task assignments can only change through task.assign.';
-      const visibilityChangedOutsideOperation = ctx.authorizedTaskAssignmentVisibility.has(key)
-        ? entry.task.showAssignments !== ctx.authorizedTaskAssignmentVisibility.get(key)
-        : visibilitySourceTask && entry.task.showAssignments !== visibilitySourceTask.showAssignments;
-      if (visibilityChangedOutsideOperation) {
-        return 'Task assignment visibility can only change through task.assign.';
-      }
-      if (accessibleAssignees(actual, assignmentBoardId, ctx.owner, accessCache).length !== actual.length) {
-        return 'An assignee does not have active access to this board.';
-      }
-      continue;
-    }
-    if (cloneTask) {
-      if (!same(actual, taskAssignees(cloneTask))) return 'A copied task assignment does not match its server-validated source.';
-      if (entry.task.showAssignments !== cloneTask.showAssignments) {
-        return 'Task assignment visibility can only change through task.assign.';
-      }
-      if (accessibleAssignees(actual, assignmentBoardId, ctx.owner, accessCache).length !== actual.length) {
-        return 'An assignee does not have active access to this board.';
-      }
-      continue;
-    }
-    const restored = restoredAssignees(ctx, entry.item.id, entry.task.id);
-    if (previous) {
-      if (!same(actual, taskAssignees(previous.task))) return 'Task assignments can only change through task.assign.';
-      if (entry.task.showAssignments !== previous.task.showAssignments) {
-        return 'Task assignment visibility can only change through task.assign.';
-      }
-      if (previous.boardId !== entry.boardId && actual.length) {
-        const validAssignees = accessibleAssignees(actual, entry.boardId, ctx.owner, accessCache);
-        if (validAssignees.length !== actual.length) {
-          if (validAssignees.length) entry.task.assigneeIds = validAssignees;
-          else delete entry.task.assigneeIds;
-        }
-      }
-    } else if (restored !== undefined) {
-      if (!same(actual, restored)) return 'A restored task assignment does not match its saved snapshot.';
-      if (actual.length) {
-        const validAssignees = accessibleAssignees(actual, entry.boardId, ctx.owner, accessCache);
-        if (validAssignees.length !== actual.length) {
-          if (validAssignees.length) entry.task.assigneeIds = validAssignees;
-          else delete entry.task.assigneeIds;
-        }
-      }
-    } else {
-      // A task row moved between lists keeps its metadata only when the
-      // stable task ID identifies exactly one source and one destination.
-      // Duplicate IDs remain list-local and ambiguous matches are copies.
-      if (movedSource) {
-        if (entry.task.showAssignments !== movedSource.task.showAssignments) {
-          return 'Task assignment visibility can only change through task.assign.';
-        }
-        if (!same(actual, taskAssignees(movedSource.task))) {
-          return 'Task assignments can only change through task.assign.';
-        }
-      }
-      if (actual.length && movedSource) {
-        const validAssignees = accessibleAssignees(actual, entry.boardId, ctx.owner, accessCache);
-        if (validAssignees.length !== actual.length) {
-          if (validAssignees.length) entry.task.assigneeIds = validAssignees;
-          else delete entry.task.assigneeIds;
-        }
-      } else if (actual.length) {
-        // Copies and new task rows do not inherit assignments.
-        delete entry.task.assigneeIds;
-      }
-    }
+    const error = validateTaskAssignmentEntry(ctx, key, entry, before.get(key), beforeByTaskId, nextByTaskId, accessCache);
+    if (error) return error;
   }
   return null;
 };

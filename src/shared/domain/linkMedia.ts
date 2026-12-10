@@ -21,44 +21,49 @@ const readVimeoHash = (url: URL) => {
 };
 
 /** Parse only supported public video URL shapes. Embed URLs are always generated separately. */
+const parseYoutubeUrl = (url: URL, hostname: string) => {
+  let videoId;
+  const segments = url.pathname.split('/').filter(Boolean);
+  if (hostname === 'youtu.be') videoId = segments.length === 1 ? segments[0] : undefined;
+  else if (url.pathname === '/watch') {
+    const ids = url.searchParams.getAll('v');
+    if (ids.length > 1) return null;
+    videoId = ids[0] || undefined;
+  }
+  else if (['embed', 'shorts', 'live', 'v'].includes(segments[0]) && segments.length === 2) videoId = segments[1];
+  if (!VIDEO_ID_PATTERN.test(videoId || '')) return null;
+  return { provider: 'youtube' as const, videoId };
+};
+
+const parseVimeoUrl = (url: URL, hostname: string) => {
+  let videoId;
+  const segments = url.pathname.split('/').filter(Boolean);
+  if (hostname === 'player.vimeo.com') {
+    if (segments.length !== 2 || segments[0] !== 'video') return null;
+    videoId = segments[1];
+  } else {
+    if (segments.length < 1 || segments.length > 2) return null;
+    videoId = segments[0];
+  }
+  const parsedHash = readVimeoHash(url);
+  if (!VIMEO_ID_PATTERN.test(videoId || '') || !parsedHash.valid) return null;
+  const hash = parsedHash.hash;
+  return { provider: 'vimeo' as const, videoId, ...(hash ? { hash } : {}) };
+};
+
 export const parseLinkMediaUrl = (value: unknown) => {
   if (typeof value !== 'string' || value.length < 1 || value.length > 4096) return null;
   let url;
   try { url = new URL(value); } catch { return null; }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port) return null;
   const hostname = url.hostname.toLowerCase();
-  let provider;
-  let videoId;
-  let hash;
 
   if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'youtube-nocookie.com', 'www.youtube-nocookie.com'].includes(hostname)) {
-    provider = 'youtube';
-    const segments = url.pathname.split('/').filter(Boolean);
-    if (hostname === 'youtu.be') videoId = segments.length === 1 ? segments[0] : undefined;
-    else if (url.pathname === '/watch') {
-      const ids = url.searchParams.getAll('v');
-      if (ids.length > 1) return null;
-      videoId = ids[0] || undefined;
-    }
-    else if (['embed', 'shorts', 'live', 'v'].includes(segments[0]) && segments.length === 2) videoId = segments[1];
-    if (!VIDEO_ID_PATTERN.test(videoId || '')) return null;
-    return { provider, videoId };
+    return parseYoutubeUrl(url, hostname);
   }
 
   if (['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'].includes(hostname)) {
-    provider = 'vimeo';
-    const segments = url.pathname.split('/').filter(Boolean);
-    if (hostname === 'player.vimeo.com') {
-      if (segments.length !== 2 || segments[0] !== 'video') return null;
-      videoId = segments[1];
-    } else {
-      if (segments.length < 1 || segments.length > 2) return null;
-      videoId = segments[0];
-    }
-    const parsedHash = readVimeoHash(url);
-    if (!VIMEO_ID_PATTERN.test(videoId || '') || !parsedHash.valid) return null;
-    hash = parsedHash.hash;
-    return { provider, videoId, ...(hash ? { hash } : {}) };
+    return parseVimeoUrl(url, hostname);
   }
 
   return null;
@@ -75,13 +80,7 @@ export interface LinkMedia {
   originalHeight?: number;
 }
 
-export const isValidLinkMedia = (media: unknown): media is LinkMedia => {
-  if (!isObject(media)) return false;
-  const keys = Object.keys(media);
-  if (keys.some(key => !ALLOWED_MEDIA_KEYS.has(key))) return false;
-  if ((media.provider !== 'youtube' && media.provider !== 'vimeo') || typeof media.videoId !== 'string') return false;
-  if (media.provider === 'youtube' && !VIDEO_ID_PATTERN.test(media.videoId)) return false;
-  if (media.provider === 'vimeo' && !VIMEO_ID_PATTERN.test(media.videoId)) return false;
+const hasValidMediaDimensions = (media: Record<string, unknown>) => {
   const hasWidth = Object.hasOwn(media, 'width');
   const hasHeight = Object.hasOwn(media, 'height');
   if (hasWidth !== hasHeight) return false;
@@ -93,6 +92,17 @@ export const isValidLinkMedia = (media: unknown): media is LinkMedia => {
     if (Object.hasOwn(media, field)
         && (typeof media[field] !== 'number' || !Number.isFinite(media[field]) || media[field] <= 0 || media[field] > MAX_MEDIA_DIMENSION)) return false;
   }
+  return true;
+};
+
+export const isValidLinkMedia = (media: unknown): media is LinkMedia => {
+  if (!isObject(media)) return false;
+  const keys = Object.keys(media);
+  if (keys.some(key => !ALLOWED_MEDIA_KEYS.has(key))) return false;
+  if ((media.provider !== 'youtube' && media.provider !== 'vimeo') || typeof media.videoId !== 'string') return false;
+  if (media.provider === 'youtube' && !VIDEO_ID_PATTERN.test(media.videoId)) return false;
+  if (media.provider === 'vimeo' && !VIMEO_ID_PATTERN.test(media.videoId)) return false;
+  if (!hasValidMediaDimensions(media)) return false;
   if (media.provider === 'youtube' && Object.hasOwn(media, 'hash')) return false;
   if (media.hash !== undefined
       && (typeof media.hash !== 'string' || media.provider !== 'vimeo' || !VIMEO_HASH_PATTERN.test(media.hash))) return false;

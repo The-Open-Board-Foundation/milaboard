@@ -31,42 +31,33 @@ function columnLetters(number: number) {
   return result;
 }
 
+const validRowNumber = (row: number) => Number.isSafeInteger(row) && row >= 1 && row <= MAX_EXCEL_ROWS;
+
+function buildColumnEndpoint(column: number | null, columnAbsolute: boolean, rowAbsolute: boolean, end: number) {
+  return column && !rowAbsolute ? { kind: 'column', column, columnAbsolute, end } : null;
+}
+
 function parseEndpoint(source: string, start: number) {
   let index = start;
-  let columnAbsolute = false;
-  let rowAbsolute = false;
-  if (source[index] === '$') {
-    columnAbsolute = true;
-    index += 1;
-  }
+  const columnAbsolute = source[index] === '$';
+  if (columnAbsolute) index += 1;
 
   const lettersStart = index;
   while (isLetter(source[index])) index += 1;
   const letters = source.slice(lettersStart, index);
-  if (letters && source[index] === '$') {
-    rowAbsolute = true;
-    index += 1;
-  }
+  const rowAbsolute = Boolean(letters) && source[index] === '$';
+  if (rowAbsolute) index += 1;
   const digitsStart = index;
   while (isDigit(source[index])) index += 1;
   const digits = source.slice(digitsStart, index);
 
-  if (!letters && !digits) return null;
-  if (letters && digits) {
-    const column = columnNumber(letters);
-    const row = Number(digits);
-    if (!column || !Number.isSafeInteger(row) || row < 1 || row > MAX_EXCEL_ROWS) return null;
-    return { kind: 'cell', column, row, columnAbsolute, rowAbsolute, end: index };
-  }
-  if (letters) {
-    const column = columnNumber(letters);
-    if (!column || rowAbsolute) return null;
-    return { kind: 'column', column, columnAbsolute, end: index };
-  }
-  if (columnAbsolute) rowAbsolute = true;
+  const column = letters ? columnNumber(letters) : null;
+  if (letters && !column) return null;
+  if (!digits) return buildColumnEndpoint(column, columnAbsolute, rowAbsolute, index);
   const row = Number(digits);
-  if (!Number.isSafeInteger(row) || row < 1 || row > MAX_EXCEL_ROWS) return null;
-  return { kind: 'row', row, rowAbsolute, end: index };
+  if (!validRowNumber(row)) return null;
+  if (column) return { kind: 'cell', column, row, columnAbsolute, rowAbsolute, end: index };
+  return { kind: 'row', row, rowAbsolute: columnAbsolute, end: index };
 }
 
 function renderEndpoint(endpoint: Endpoint) {
@@ -133,6 +124,19 @@ function endpointWithinBounds(endpoint: Endpoint) {
     && (endpoint.row === undefined || endpoint.row >= 1 && endpoint.row <= MAX_EXCEL_ROWS);
 }
 
+function resizedRangeBounds(low: number, high: number, index: number, count: number, operation: Operation) {
+  if (operation === 'insert') {
+    if (index <= low) return [low + count, high + count];
+    return [low, index <= high ? high + count : high];
+  }
+  const deletedEnd = index + count;
+  if (deletedEnd <= low) return [low - count, high - count];
+  if (index > high) return [low, high];
+  const newLow = Math.min(low, index);
+  const newHigh = high >= deletedEnd ? high - count : index - 1;
+  return newLow <= newHigh ? [newLow, newHigh] : null;
+}
+
 function adjustedRange(first: Endpoint, second: Endpoint, axis: Axis, index: number, count: number, operation: Operation) {
   const field = axis === 'row' ? 'row' : 'column';
   if (first[field] === undefined || second[field] === undefined) return [first, second];
@@ -142,35 +146,11 @@ function adjustedRange(first: Endpoint, second: Endpoint, axis: Axis, index: num
   const low = lowEndpoint[field]! - 1;
   const high = highEndpoint[field]! - 1;
 
-  if (operation === 'insert') {
-    if (index <= low) {
-      const movedFirst = { ...first, [field]: first[field] + count };
-      const movedSecond = { ...second, [field]: second[field] + count };
-      return endpointWithinBounds(movedFirst) && endpointWithinBounds(movedSecond) ? [movedFirst, movedSecond] : null;
-    }
-    if (index <= high) {
-      const nextHigh = { ...highEndpoint, [field]: highEndpoint[field]! + count };
-      const result = reverse ? [nextHigh, lowEndpoint] : [lowEndpoint, nextHigh];
-      return result.every(endpointWithinBounds) ? result : null;
-    }
-    return [first, second];
-  }
-
-  const deletedEnd = index + count;
-  if (deletedEnd <= low) {
-    const movedFirst = { ...first, [field]: first[field] - count };
-    const movedSecond = { ...second, [field]: second[field] - count };
-    return endpointWithinBounds(movedFirst) && endpointWithinBounds(movedSecond) ? [movedFirst, movedSecond] : null;
-  }
-  if (index > high) return [first, second];
-
-  const newLow = low < index ? low : index;
-  const newHigh = high >= deletedEnd ? high - count : index - 1;
-  if (newLow > newHigh) return null;
-  const lowValue = newLow + 1;
-  const highValue = newHigh + 1;
-  const nextLow = { ...lowEndpoint, [field]: lowValue };
-  const nextHigh = { ...highEndpoint, [field]: highValue };
+  const bounds = resizedRangeBounds(low, high, index, count, operation);
+  if (!bounds) return null;
+  const [newLow, newHigh] = bounds;
+  const nextLow = { ...lowEndpoint, [field]: newLow + 1 };
+  const nextHigh = { ...highEndpoint, [field]: newHigh + 1 };
   const result = reverse ? [nextHigh, nextLow] : [nextLow, nextHigh];
   return result.every(endpointWithinBounds) ? result : null;
 }
@@ -199,107 +179,58 @@ function formulaExpressionLength(formula: string) {
  * non-formulas, and unsupported sheet-qualified references are returned unchanged.
  * There is no formula evaluation. Invalid translated references become `#REF!`.
  */
-function transformFormula(formula: string, transform: (first: Endpoint, second: Endpoint | null) => Endpoint[] | null) {
+type ReferenceTransform = (first: Endpoint, second: Endpoint | null) => Endpoint[] | null;
+
+function skipBracketedReference(formula: string, start: number) {
+  let end = start + 1;
+  let depth = 1;
+  while (end < formula.length && depth > 0) {
+    if (formula[end] === '[') depth += 1;
+    else if (formula[end] === ']') depth -= 1;
+    end += 1;
+  }
+  while (end < formula.length && !/[+\-*/^&=<>%,;()\s]/.test(formula[end])) end += 1;
+  return end;
+}
+
+function rewriteRange(formula: string, index: number, first: Endpoint, transform: ReferenceTransform) {
+  const second = parseEndpoint(formula, first.end + 1);
+  if (!second || !endpointRange(formula, first, second)) return { end: first.end };
+  if (!hasTokenBoundary(formula, index, second.end)) return { end: second.end };
+  const result = transform(first, second);
+  return {
+    end: second.end,
+    replacement: result === null ? '#REF!' : `${renderEndpoint(result[0])}:${renderEndpoint(result[1])}`,
+  };
+}
+
+function nextFormulaToken(formula: string, index: number, transform: ReferenceTransform): { end: number; replacement?: string } {
+  const character = formula[index];
+  if (character === '"' || character === "'") return { end: skipQuoted(formula, index, character, true) };
+  if (character === '[') return { end: skipBracketedReference(formula, index) };
+  if (character !== '$' && !isLetter(character) && !isDigit(character)) return { end: index + 1 };
+
+  const first = parseEndpoint(formula, index);
+  if (!first) return { end: malformedRangeEnd(formula, index) ?? index + 1 };
+  if (formula[first.end] === ':') return rewriteRange(formula, index, first, transform);
+  if (first.kind !== 'cell' || /^\s*\(/.test(formula.slice(first.end))
+      || !hasTokenBoundary(formula, index, first.end) || formula[index - 1] === '!') return { end: first.end };
+  const result = transform(first, null);
+  return { end: first.end, replacement: result === null ? '#REF!' : renderEndpoint(result[0]) };
+}
+
+function transformFormula(formula: string, transform: ReferenceTransform) {
   if (typeof formula !== 'string' || !formula.startsWith('=')
       || formulaExpressionLength(formula) > MAX_TABLE_FORMULA_LENGTH) return formula;
   let output = '';
   let index = 0;
   let changed = false;
-
   while (index < formula.length) {
-    const character = formula[index];
-    if (character === '"') {
-      const end = skipQuoted(formula, index, '"', true);
-      output += formula.slice(index, end);
-      index = end;
-      continue;
-    }
-    if (character === "'") {
-      const end = skipQuoted(formula, index, "'", true);
-      output += formula.slice(index, end);
-      index = end;
-      continue;
-    }
-    if (character === '[') {
-      let end = index + 1;
-      let depth = 1;
-      while (end < formula.length && depth > 0) {
-        if (formula[end] === '[') depth += 1;
-        else if (formula[end] === ']') depth -= 1;
-        end += 1;
-      }
-      while (end < formula.length && !/[+\-*/^&=<>%,;()\s]/.test(formula[end])) end += 1;
-      output += formula.slice(index, end);
-      index = end;
-      continue;
-    }
-
-    const startsReference = character === '$' || isLetter(character) || isDigit(character);
-    if (!startsReference) {
-      output += character;
-      index += 1;
-      continue;
-    }
-
-    const first = parseEndpoint(formula, index);
-    if (!first) {
-      const malformedEnd = malformedRangeEnd(formula, index);
-      if (malformedEnd !== null) {
-        output += formula.slice(index, malformedEnd);
-        index = malformedEnd;
-        continue;
-      }
-      output += character;
-      index += 1;
-      continue;
-    }
-
-    if (formula[first.end] === ':') {
-      const second = parseEndpoint(formula, first.end + 1);
-          if (second && endpointRange(formula, first, second)) {
-        if (!hasTokenBoundary(formula, index, second.end)) {
-          output += formula.slice(index, second.end);
-          index = second.end;
-          continue;
-        }
-        const transformed = transform(first, second);
-        if (transformed === null) {
-          output += '#REF!';
-          changed = true;
-        } else {
-          const token = `${renderEndpoint(transformed[0])}:${renderEndpoint(transformed[1])}`;
-          const original = formula.slice(index, second.end);
-          output += token;
-          if (token !== original) changed = true;
-        }
-        index = second.end;
-        continue;
-      }
-      // Do not partially rewrite a malformed range.
-      output += formula.slice(index, first.end);
-      index = first.end;
-      continue;
-    }
-
-    const afterReference = formula.slice(first.end);
-    const followedByCall = first.kind === 'cell' && /^\s*\(/.test(afterReference);
-    if (first.kind === 'cell' && !followedByCall && hasTokenBoundary(formula, index, first.end)) {
-      const previous = index > 0 ? formula[index - 1] : '';
-      if (previous === '!') {
-        output += formula.slice(index, first.end);
-        index = first.end;
-        continue;
-      }
-      const transformed = transform(first, null);
-      const token = transformed === null ? '#REF!' : renderEndpoint(transformed[0]);
-      output += token;
-      if (token !== formula.slice(index, first.end)) changed = true;
-      index = first.end;
-      continue;
-    }
-
-    output += formula.slice(index, first.end);
-    index = first.end;
+    const { end, replacement } = nextFormulaToken(formula, index, transform);
+    const original = formula.slice(index, end);
+    output += replacement ?? original;
+    if (replacement !== undefined && replacement !== original) changed = true;
+    index = end;
   }
 
   if (formulaExpressionLength(output) > MAX_TABLE_FORMULA_LENGTH) {

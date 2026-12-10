@@ -1,4 +1,4 @@
-import { useContext, type DragEvent, type SyntheticEvent } from 'react';
+import { useContext, type SyntheticEvent } from 'react';
 import type { Attachment, CardProps, ItemData } from '../../tools/cardConfiguration';
 import { Download, FileText, UploadCloud } from 'lucide-react';
 import { attachmentDownloadUrl } from './attachmentTransport';
@@ -20,20 +20,25 @@ const formatSize = (size: unknown) => {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 };
 
+function getFileUrl(item: CardProps['item'], ctx: CardProps['ctx'], attachment?: Attachment) {
+  const route = ctx.attachmentBasePath || '';
+  if (!attachment?.id || !route) return '';
+  return ctx.getFileDownloadUrl?.(item, attachment) || attachmentDownloadUrl(route, attachment.id);
+}
+
+function getFileDimensions(item: CardProps['item'], ctx: CardProps['ctx']) {
+  return ctx.getItemDimensions?.(item) || { width: 288, height: 96 };
+}
+
 export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: Attachment }) {
   const fileData: FileData = item.data;
   const fileActions = useContext(FileCardActionsContext);
   const uploadPlaceholder = fileActions?.uploadPlaceholder;
   const { readOnly, isSelected, isEditing, updateItemData, setEditing } = ctx;
   const title = fileData.title || attachment?.name || 'File';
-  const route = ctx.attachmentBasePath || '';
   const canEdit = !readOnly && !ctx.isPreview;
-  const showDownloadLinks = ctx.showDownloadLinks !== false;
-  const downloadUrl = attachment?.id && route
-    ? (ctx.getFileDownloadUrl?.(item, attachment) || attachmentDownloadUrl(route, attachment.id))
-    : '';
-  const dimensions = ctx.getItemDimensions?.(item) || { width: 288, height: 96 };
-  const editing = Boolean(canEdit && isEditing);
+  const downloadUrl = getFileUrl(item, ctx, attachment);
+  const dimensions = getFileDimensions(item, ctx);
   const placeholderDrop = useFileDropTarget({
     enabled: canEdit && fileData.attachmentId === null && Boolean(uploadPlaceholder),
     onFiles: files => uploadPlaceholder?.(item.id, files)
@@ -49,15 +54,28 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
     updateItemData?.(item.id, (current: ItemData) => ({ ...current, title: value.trim() || undefined }));
   };
 
-  if (fileData.attachmentId === null) {
+  const renderResizeGrabber = () => canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />;
+
+  const renderPlaceholder = () => {
     const canUpload = canEdit && Boolean(uploadPlaceholder);
     const sendFiles = (files: FileList | null) => {
       if (canUpload && files?.length) uploadPlaceholder?.(item.id, files);
     };
     const namedPlaceholder = Boolean(fileData.title?.trim());
-    const extension = namedPlaceholder
-      ? (fileData.title!.trim().match(/\.([a-z0-9]{1,6})$/i)?.[1]?.toLowerCase() || '')
-      : '';
+    const renderPlaceholderIcon = () => {
+      if (!namedPlaceholder) return <UploadCloud width={54} height={44} strokeWidth={1} aria-hidden="true" />;
+      const extension = fileData.title!.trim().match(/\.([a-z0-9]{1,6})$/i)?.[1]?.toLowerCase();
+      return (
+        <div className="relative flex h-14 w-12 items-center justify-center" style={{ color: 'var(--mila-file-placeholder-icon)' }}>
+          <FileText width={44} height={44} strokeWidth={1.25} aria-hidden="true" />
+          {extension && (
+            <span className="absolute bottom-1 rounded px-1 py-0.5 text-ui-2xs font-bold uppercase leading-none" style={{ backgroundColor: 'var(--mila-file-placeholder-bg)', color: 'var(--mila-card-text)' }}>
+              {extension}
+            </span>
+          )}
+        </div>
+      );
+    };
     return (
       <div data-image-replacement-target={item.id} className={`relative flex flex-col items-center justify-center border shadow-sm ${namedPlaceholder ? 'px-3 py-3 text-center' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
         style={{
@@ -72,14 +90,7 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
         {placeholderDrop.ready && <span aria-hidden="true" className="mila-file-drop-outline" />}
         {namedPlaceholder ? (
           <div className="relative flex w-full flex-col items-center justify-center gap-2">
-            <div className="relative flex h-14 w-12 items-center justify-center" style={{ color: 'var(--mila-file-placeholder-icon)' }}>
-              <FileText width={44} height={44} strokeWidth={1.25} aria-hidden="true" />
-              {extension && (
-                <span className="absolute bottom-1 rounded px-1 py-0.5 text-ui-2xs font-bold uppercase leading-none" style={{ backgroundColor: 'var(--mila-file-placeholder-bg)', color: 'var(--mila-card-text)' }}>
-                  {extension}
-                </span>
-              )}
-            </div>
+            {renderPlaceholderIcon()}
             <div className="max-w-full break-words text-xs font-semibold leading-4" style={{ color: 'var(--mila-card-text)' }}>
               {fileData.title}
             </div>
@@ -90,7 +101,7 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
           </div>
         ) : (
           <div className="relative flex h-20 w-20 items-center justify-center">
-            <UploadCloud width={54} height={44} strokeWidth={1} aria-hidden="true" />
+            {renderPlaceholderIcon()}
             {canUpload && <input type="file" multiple aria-label="Upload files to placeholder"
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               onPointerDown={event => event.stopPropagation()}
@@ -98,56 +109,64 @@ export function FileCard({ item, ctx, attachment }: CardProps & { attachment?: A
           </div>
         )}
         <AttachedComments item={item} ctx={ctx} />
-        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />}
+        {renderResizeGrabber()}
       </div>
     );
-  }
+  };
+
+  const renderFile = () => {
+    const editing = Boolean(canEdit && isEditing);
+    const showDownloadLinks = ctx.showDownloadLinks !== false;
+    return (
+      <>
+        <div className={`group/file relative flex min-h-[96px] flex-col justify-center border px-4 py-3 shadow-sm ${isSelected ? 'mila-card-selected' : ''}`}
+          style={{ width: dimensions.width, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
+          onDoubleClick={openPreview}
+          onContextMenu={event => {
+            if (!ctx.isUnsorted || ctx.isColumnCard || !ctx.onShowContextMenu) return;
+            event.preventDefault();
+            event.stopPropagation();
+            ctx.onShowContextMenu(event, item, isSelected);
+          }}>
+          <div className="flex min-w-0 items-center gap-3">
+            <FileText size={27} className="shrink-0" style={{ color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              {editing ? (
+                <ItemTitleEditor value={fileData.title} defaultTitle={attachment?.name || 'File'} ariaLabel="File name"
+                  className="w-full border-b border-current/30 bg-transparent text-sm font-semibold outline-none select-text"
+                  maxLength={MAX_FILE_CARD_TITLE_LENGTH}
+                  onCommit={commitTitle}
+                  onFinish={() => setEditing?.(false)} />
+              ) : (
+                <button type="button" className="block max-w-full truncate text-left text-sm font-semibold" title={ctx.publicFileDetailNavigation ? `Select ${title}. Double-click to open.` : `Preview ${title}`}
+                  onPointerDown={event => event.stopPropagation()}
+                  onKeyDown={event => {
+                    if (!ctx.publicFileDetailNavigation || (event.key !== 'Enter' && event.key !== ' ')) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openPreview(event);
+                  }}
+                  onClick={openPreview}>{title}</button>
+              )}
+              <div className="mt-1 text-xs opacity-70">{attachment ? formatSize(attachment.size) : 'File details unavailable'}</div>
+            </div>
+            {downloadUrl && showDownloadLinks && <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label={`Download ${title}`}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+              onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}><Download size={ICON_SIZE.lg} /></a>}
+          </div>
+          <AttachedComments item={item} ctx={ctx} />
+          {renderResizeGrabber()}
+        </div>
+      </>
+    );
+  };
+
+  if (fileData.attachmentId === null) return renderPlaceholder();
 
   if (attachment && downloadUrl && isRasterImageMime(attachment.mimeType)) {
     return <ImageFileCard item={item} ctx={ctx} attachment={attachment} downloadUrl={downloadUrl} title={title}
       dimensions={dimensions} onPasswordRequired={fileActions?.onPasswordRequired} onOpenPreview={openPreview} onReplaceImage={fileActions?.replaceImage} />;
   }
 
-  return (
-    <>
-      <div className={`group/file relative flex min-h-[96px] flex-col justify-center border px-4 py-3 shadow-sm ${isSelected ? 'mila-card-selected' : ''}`}
-        style={{ width: dimensions.width, minHeight: dimensions.height, backgroundColor: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
-        onDoubleClick={openPreview}
-        onContextMenu={event => {
-          if (!ctx.isUnsorted || ctx.isColumnCard || !ctx.onShowContextMenu) return;
-          event.preventDefault();
-          event.stopPropagation();
-          ctx.onShowContextMenu(event, item, isSelected);
-        }}>
-        <div className="flex min-w-0 items-center gap-3">
-          <FileText size={27} className="shrink-0" style={{ color: 'var(--mila-card-placeholder)' }} aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            {editing ? (
-              <ItemTitleEditor value={fileData.title} defaultTitle={attachment?.name || 'File'} ariaLabel="File name"
-                className="w-full border-b border-current/30 bg-transparent text-sm font-semibold outline-none select-text"
-                maxLength={MAX_FILE_CARD_TITLE_LENGTH}
-                onCommit={commitTitle}
-                onFinish={() => setEditing?.(false)} />
-            ) : (
-              <button type="button" className="block max-w-full truncate text-left text-sm font-semibold" title={ctx.publicFileDetailNavigation ? `Select ${title}. Double-click to open.` : `Preview ${title}`}
-                onPointerDown={event => event.stopPropagation()}
-                onKeyDown={event => {
-                  if (!ctx.publicFileDetailNavigation || (event.key !== 'Enter' && event.key !== ' ')) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  openPreview(event);
-                }}
-                onClick={openPreview}>{title}</button>
-            )}
-            <div className="mt-1 text-xs opacity-70">{attachment ? formatSize(attachment.size) : 'File details unavailable'}</div>
-          </div>
-          {downloadUrl && showDownloadLinks && <a href={downloadUrl} download={attachment?.name || title} referrerPolicy="no-referrer" aria-label={`Download ${title}`}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
-            onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}><Download size={ICON_SIZE.lg} /></a>}
-        </div>
-        <AttachedComments item={item} ctx={ctx} />
-        {canEdit && isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />}
-      </div>
-    </>
-  );
+  return renderFile();
 }

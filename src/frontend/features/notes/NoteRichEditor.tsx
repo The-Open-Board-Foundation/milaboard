@@ -98,16 +98,28 @@ function createPlainTitleContent(value: unknown): NoteNode {
   return { type: 'doc', content: [{ type: 'paragraph', ...(content.length ? { content } : {}) }] };
 }
 
-function getPlainTitleText(content: NoteNode | null | undefined): string | null {
+function getPlainTitleParagraph(content: NoteNode | null | undefined): NoteNode | null {
   const paragraph = content?.type === 'doc' && Array.isArray(content.content) && content.content.length === 1
     ? content.content[0]
     : null;
   if (paragraph?.type !== 'paragraph' || (paragraph.attrs && Object.keys(paragraph.attrs).length)) return null;
+  return paragraph;
+}
+
+function plainTitleNodeText(node: NoteNode | null | undefined): string | null {
+  if (node?.type === 'hardBreak' && !node.attrs) return '\n';
+  if (node?.type === 'text' && typeof node.text === 'string' && !node.marks && !node.attrs) return node.text;
+  return null;
+}
+
+function getPlainTitleText(content: NoteNode | null | undefined): string | null {
+  const paragraph = getPlainTitleParagraph(content);
+  if (!paragraph) return null;
   let value = '';
   for (const node of paragraph.content || []) {
-    if (node?.type === 'hardBreak' && !node.attrs) value += '\n';
-    else if (node?.type === 'text' && typeof node.text === 'string' && !node.marks && !node.attrs) value += node.text;
-    else return null;
+    const text = plainTitleNodeText(node);
+    if (text === null) return null;
+    value += text;
   }
   return value;
 }
@@ -190,15 +202,24 @@ function singleParagraphContent(inlineNodes: unknown): NoteNode {
   return { type: 'doc', content: [{ type: 'paragraph', ...(content.length ? { content } : {}) }] };
 }
 
+function hasPlainTaskParagraphAttrs(attrs: Record<string, unknown> | undefined) {
+  if (!attrs) return true;
+  if (Object.keys(attrs).some(key => !['size', 'textAlign'].includes(key))) return false;
+  if (attrs.size !== undefined && attrs.size !== 'normal') return false;
+  return attrs.textAlign === undefined || attrs.textAlign === null || attrs.textAlign === 'left';
+}
+
 function normalizeTaskEditorContent(value: NoteNode | null | undefined): NoteNode | null {
   if (!value || value.type !== 'doc' || !Array.isArray(value.content) || value.content.length !== 1) return null;
   const [paragraph] = value.content;
   if (!paragraph || paragraph.type !== 'paragraph' || !Array.isArray(paragraph.content) && paragraph.content !== undefined) return null;
-  const attrs = paragraph.attrs;
-  if (attrs && (Object.keys(attrs).some(key => !['size', 'textAlign'].includes(key))
-      || (attrs.size !== undefined && attrs.size !== 'normal')
-      || (attrs.textAlign !== undefined && attrs.textAlign !== null && attrs.textAlign !== 'left'))) return null;
+  if (!hasPlainTaskParagraphAttrs(paragraph.attrs)) return null;
   return singleParagraphContent(paragraph.content || []);
+}
+
+function validateTaskEditorContent(content: NoteNode) {
+  const canonical = normalizeTaskEditorContent(content);
+  return canonical ? validateTodoContent(canonical) : 'To-do task content is invalid.';
 }
 
 function editorHasText(editor: Editor) {
@@ -230,6 +251,11 @@ function selectionContainsMention(slice: Slice | undefined) {
   return found;
 }
 
+function setClipboardPacket(clipboard: DataTransfer, mime: string, packet: unknown) {
+  const payload = JSON.stringify(packet);
+  if (new TextEncoder().encode(payload).byteLength <= MAX_ITEM_DATA_BYTES) clipboard.setData(mime, payload);
+}
+
 function copyMentionSelection(view: EditorView, event: ClipboardEvent, { canPreserveMention, cut = false }: { canPreserveMention: boolean; cut?: boolean }) {
   if (!canPreserveMention || !event.clipboardData) return false;
   const slice = view.state.selection.content();
@@ -238,13 +264,11 @@ function copyMentionSelection(view: EditorView, event: ClipboardEvent, { canPres
   try {
     const { dom, text } = view.serializeForClipboard(slice);
     const clipboard = event.clipboardData;
-    const payload = JSON.stringify({ version: 1, slice: slice.toJSON() });
+    const packet = { version: 1, slice: slice.toJSON() };
     clipboard.clearData();
     clipboard.setData('text/html', dom.innerHTML);
     clipboard.setData('text/plain', text);
-    if (new TextEncoder().encode(payload).byteLength <= MAX_ITEM_DATA_BYTES) {
-      clipboard.setData(INTERNAL_NOTE_CLIPBOARD_MIME, payload);
-    }
+    setClipboardPacket(clipboard, INTERNAL_NOTE_CLIPBOARD_MIME, packet);
     event.preventDefault();
     if (cut && view.editable) {
       view.dispatch(view.state.tr.deleteSelection().scrollIntoView().setMeta('uiEvent', 'cut'));
@@ -286,39 +310,36 @@ function todoTaskDueAttribute(due: TaskDue | undefined) {
   return JSON.stringify({ timestamp, hasTime, reminder: reminder.type, reminderTimestamp });
 }
 
+function buildTaskClipboardHTML(task: TodoClipboardTask, innerHTML: string) {
+  const itemId = typeof task.id === 'string' && /^[0-9A-Za-z_-]{1,128}$/.test(task.id) ? task.id : '';
+  const due = todoTaskDueAttribute(task.due);
+  const checked = task.completed === true ? 'true' : 'false';
+  const dueAttribute = due === null ? '' : ` data-mn-task-due-date="${due.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
+  return `<ul data-type="taskList"><li data-type="taskItem" data-task-id="${itemId}" data-checked="${checked}" data-mn-task-show-due-date="${task.showDueDate === true}" data-mn-task-show-assignments="${task.showAssignments === true}"${dueAttribute}><label><input type="checkbox"${task.completed === true ? ' checked="checked"' : ''}><span></span></label><div>${innerHTML}</div></li></ul>`;
+}
+
+function getAssignmentCopySource(task: TodoClipboardTask, includeAssignmentCopy: boolean) {
+  const source = task.assignmentCopySource;
+  if (!includeAssignmentCopy || task.showAssignments !== true || !source) return null;
+  const hasAssignees = Array.isArray(source.expectedAssigneeIds) && source.expectedAssigneeIds.length;
+  return hasAssignees && source.expectedTaskContent && source.expectedCompleted !== undefined ? source : null;
+}
+
 function writeTodoTaskSelection(view: EditorView, event: ClipboardEvent, task: TodoClipboardTask | null | undefined, { includeAssignmentCopy = true, cutReference = null }: { includeAssignmentCopy?: boolean; cutReference?: CutReference | null } = {}) {
   if (!task || !event.clipboardData || !isFullTodoTaskSelection(view)) return false;
   const slice = view.state.selection.content();
   try {
     const { dom, text } = view.serializeForClipboard(slice);
-    const itemId = typeof task.id === 'string' && /^[0-9A-Za-z_-]{1,128}$/.test(task.id) ? task.id : '';
-    const due = todoTaskDueAttribute(task.due);
-    const checked = task.completed === true ? 'true' : 'false';
-    const dueAttribute = due === null ? '' : ` data-mn-task-due-date="${due.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
-    const html = `<ul data-type="taskList"><li data-type="taskItem" data-task-id="${itemId}" data-checked="${checked}" data-mn-task-show-due-date="${task.showDueDate === true}" data-mn-task-show-assignments="${task.showAssignments === true}"${dueAttribute}><label><input type="checkbox"${task.completed === true ? ' checked="checked"' : ''}><span></span></label><div>${dom.innerHTML}</div></li></ul>`;
-    const payload = JSON.stringify({ version: 1, slice: slice.toJSON() });
+    const html = buildTaskClipboardHTML(task, dom.innerHTML);
+    const packet = { version: 1, slice: slice.toJSON() };
     const clipboard = event.clipboardData;
     clipboard.clearData();
     clipboard.setData('text/html', html);
     clipboard.setData('text/plain', text);
-    if (selectionContainsMention(slice) && new TextEncoder().encode(payload).byteLength <= MAX_ITEM_DATA_BYTES) {
-      clipboard.setData(INTERNAL_NOTE_CLIPBOARD_MIME, payload);
-    }
-    const assignmentSource = task.assignmentCopySource;
-    if (includeAssignmentCopy && task.showAssignments === true && assignmentSource
-        && Array.isArray(assignmentSource.expectedAssigneeIds) && assignmentSource.expectedAssigneeIds.length
-        && assignmentSource.expectedTaskContent && assignmentSource.expectedCompleted !== undefined) {
-      const assignmentPayload = JSON.stringify({ version: 1, ...assignmentSource });
-      if (new TextEncoder().encode(assignmentPayload).byteLength <= MAX_ITEM_DATA_BYTES) {
-        clipboard.setData(TODO_TASK_COPY_MIME, assignmentPayload);
-      }
-    }
-    if (cutReference) {
-      const cutPayload = JSON.stringify({ version: 1, ...cutReference });
-      if (new TextEncoder().encode(cutPayload).byteLength <= MAX_ITEM_DATA_BYTES) {
-        clipboard.setData(TODO_TASK_CUT_MIME, cutPayload);
-      }
-    }
+    if (selectionContainsMention(slice)) setClipboardPacket(clipboard, INTERNAL_NOTE_CLIPBOARD_MIME, packet);
+    const assignmentSource = getAssignmentCopySource(task, includeAssignmentCopy);
+    if (assignmentSource) setClipboardPacket(clipboard, TODO_TASK_COPY_MIME, { version: 1, ...assignmentSource });
+    if (cutReference) setClipboardPacket(clipboard, TODO_TASK_CUT_MIME, { version: 1, ...cutReference });
     event.preventDefault();
     return true;
   } catch {
@@ -337,7 +358,397 @@ function splitTaskAtSelection(editor: Editor): [NoteNode, NoteNode] | null {
 }
 
 
-export default function NoteRichEditor({ data, content: suppliedContent, value, placeholder, mode = 'note', editable = true, focusOnMount = false, itemPresentationKey = null, activeRecoveryScopeKey = null, recoveryTaskId = null, recoveryRowId = null, recoveryColumnId = null, recoverySourceData, searchQuery = null, searchMode = 'word', onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput = null, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible = false, onSetDueDate, todoTaskClipboard = null, todoTaskCutPending = false, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, calloutPickerRequest = null, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange }: {data?: unknown, content?: NoteNode | string | null, value?: unknown, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, focusOnMount?: boolean, itemPresentationKey?: string | null, activeRecoveryScopeKey?: string|null, recoveryTaskId?: string|null, recoveryRowId?: string|null, recoveryColumnId?: string|null, recoverySourceData?: ItemData, searchQuery?: string|null, searchMode?: 'phrase'|'word', onChange?(content: NoteNode | string, height?: number, reason?: 'document'|'measure'): void, onCompositionDraft?: (snapshot:{content:object,domText:string}) => boolean, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?(before: NoteNode, after: NoteNode): void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, todoTaskClipboard?: TodoClipboardTask|null, todoTaskCutPending?: boolean, createTodoTaskCutReference?: (details:{content:object,completed:boolean})=>CutReference|null, onTodoTaskCut?: (request: {taskId:string,expectedTask:object,mutationId?:string,isCurrentEditor:()=>boolean}) => Promise<boolean>|boolean, onTodoTaskCutFailure?: (taskId:string,message:string)=>void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}) {
+interface NoteRichEditorProps {data?: unknown, content?: NoteNode | string | null, value?: unknown, placeholder?: string, mode?: 'note'|'todo'|'comment'|'table'|'table-title'|'table-caption', editable?: boolean, focusOnMount?: boolean, itemPresentationKey?: string | null, activeRecoveryScopeKey?: string|null, recoveryTaskId?: string|null, recoveryRowId?: string|null, recoveryColumnId?: string|null, recoverySourceData?: ItemData, searchQuery?: string|null, searchMode?: 'phrase'|'word', onChange?(content: NoteNode | string, height?: number, reason?: 'document'|'measure'): void, onCompositionDraft?: (snapshot:{content:object,domText:string}) => boolean, onFinish?: () => void, onEscape?: () => void, onSubmit?: () => void, onNavigateCell?: (direction: number) => void, onEmptyBackspace?: () => boolean|void, emptyBackspaceBehavior?: 'native-caption'|'native-comment', initialInput?: {sessionId: number, chunks: Array<{sequence: number, text?: string, backspace?: boolean}>}|null, onInitialInputConsumed?: (sessionId: number, sequence: number) => void, onEmptyEnter?: () => void, onSplit?(before: NoteNode, after: NoteNode): void, onIndent?: () => void, onOutdent?: () => void, onSetTitle?: () => void, titleVisible?: boolean, onSetDueDate?: (anchor?: HTMLElement) => void, todoTaskClipboard?: TodoClipboardTask|null, todoTaskCutPending?: boolean, createTodoTaskCutReference?: (details:{content:object,completed:boolean})=>CutReference|null, onTodoTaskCut?: (request: {taskId:string,expectedTask:object,mutationId?:string,isCurrentEditor:()=>boolean}) => Promise<boolean>|boolean, onTodoTaskCutFailure?: (taskId:string,message:string)=>void, calloutPickerRequest?: number|null, onCalloutPickerRequestHandled?: () => void, emptyTextStyle?: {bold:boolean,textColor:string|null,highlight:string|null}, onEmptyTextStyleChange?: (style:{bold:boolean,textColor:string|null,highlight:string|null}) => void}
+
+const EDITOR_PROP_DEFAULTS = {
+  mode: 'note',
+  editable: true,
+  focusOnMount: false,
+  itemPresentationKey: null,
+  activeRecoveryScopeKey: null,
+  recoveryTaskId: null,
+  recoveryRowId: null,
+  recoveryColumnId: null,
+  searchQuery: null,
+  searchMode: 'word',
+  initialInput: null,
+  titleVisible: false,
+  todoTaskClipboard: null,
+  todoTaskCutPending: false,
+  calloutPickerRequest: null
+} satisfies Partial<NoteRichEditorProps>;
+
+type ResolvedEditorProps = Omit<NoteRichEditorProps, keyof typeof EDITOR_PROP_DEFAULTS> & {
+  [K in keyof typeof EDITOR_PROP_DEFAULTS]-?: Exclude<NoteRichEditorProps[K], undefined>;
+};
+
+/** Applies the default for each prop that is undefined. */
+function resolveEditorProps(props: NoteRichEditorProps): ResolvedEditorProps {
+  const resolved: Record<string, unknown> = { ...props };
+  for (const [key, fallback] of Object.entries(EDITOR_PROP_DEFAULTS)) {
+    if (resolved[key] === undefined) resolved[key] = fallback;
+  }
+  return resolved as ResolvedEditorProps;
+}
+
+type EditorMode = NonNullable<NoteRichEditorProps['mode']>;
+
+/** The newest props that editor callbacks read without re-creating the editor. */
+type EditorLatest = Pick<NoteRichEditorProps, 'onChange' | 'onCompositionDraft' | 'onFinish' | 'onEscape' | 'onSubmit' | 'onNavigateCell' | 'onEmptyBackspace' | 'onInitialInputConsumed' | 'onEmptyEnter' | 'onSplit' | 'onIndent' | 'onOutdent' | 'onSetTitle' | 'onSetDueDate' | 'todoTaskClipboard' | 'todoTaskCutPending' | 'createTodoTaskCutReference' | 'onTodoTaskCut' | 'onTodoTaskCutFailure' | 'onEmptyTextStyleChange' | 'onCalloutPickerRequestHandled' | 'editable'>;
+
+interface ClipboardContext {
+  mode: EditorMode;
+  latest: { current: EditorLatest };
+  rejectedPasteRef: { current: boolean };
+  acceptTaskPaste: (slice: Slice | undefined, schema: Schema) => Slice;
+  reportValidationError: (error: unknown) => void;
+}
+
+interface KeyDownContext {
+  editor: Editor;
+  mode: EditorMode;
+  editable: boolean;
+  emptyBackspaceBehavior: NoteRichEditorProps['emptyBackspaceBehavior'];
+  latest: { current: EditorLatest };
+  mentionKeyHandlerRef: { current: ((event: KeyboardEvent) => boolean) | null };
+  finishEditorRef: { current: (() => unknown) | null };
+}
+
+type KeyResult = boolean | undefined;
+
+const EDITOR_ARIA_LABELS: Record<string, string> = {
+  todo: 'Task text',
+  comment: 'Comment text',
+  table: 'Table cell text',
+  'table-title': 'Table title',
+  'table-caption': 'Table caption'
+};
+
+const ESCAPE_STOP_MODES = new Set<string>(['comment', 'table', 'table-title', 'table-caption']);
+
+function validateTableTitleContent(content: NoteNode) {
+  const text = getPlainTitleText(content);
+  return text !== null && isPlainTextNoteWithinLimits(text)
+    && new TextEncoder().encode(text).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES
+    ? null : 'Table title is invalid or too long.';
+}
+
+function validateTableCaptionContent(content: NoteNode) {
+  return validateNoteContent(content)
+    || (new TextEncoder().encode(getNoteText({ content })).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES
+      ? null : 'Table caption is too long.');
+}
+
+function getContentValidator(mode: EditorMode) {
+  if (mode === 'table-title') return validateTableTitleContent;
+  if (mode === 'table-caption') return validateTableCaptionContent;
+  if (mode === 'todo') return validateTaskEditorContent;
+  return validateNoteContent;
+}
+
+function getBaseExtensions(mode: EditorMode) {
+  if (mode === 'table-title') return tableTitleExtensions;
+  return mode === 'note' ? noteEditorExtensions : mentionEditorExtensions;
+}
+
+function rejectPaste({ rejectedPasteRef, reportValidationError }: ClipboardContext, message: string) {
+  rejectedPasteRef.current = true;
+  reportValidationError(message);
+  return Slice.empty;
+}
+
+function transformPastedEditorHTML(context: ClipboardContext, html: string) {
+  const { mode, rejectedPasteRef, reportValidationError } = context;
+  if (mode === 'table-title') return titlePasteHTML(html, reportValidationError, rejectedPasteRef);
+  if (mode === 'todo' && typeof html === 'string'
+    && new TextEncoder().encode(html).byteLength > MAX_ITEM_DATA_BYTES) {
+    rejectPaste(context, 'Pasted content exceeds the allowed size.');
+    return '';
+  }
+  return sanitizePastedNoteHTML(html);
+}
+
+function parseEditorClipboardText(context: ClipboardContext, text: string, view: EditorView) {
+  if (context.mode === 'table-title') {
+    if (!isPlainTextNoteWithinLimits(text) || new TextEncoder().encode(text).byteLength > MAX_TABLE_METADATA_TEXT_BYTES) {
+      return rejectPaste(context, 'Pasted title exceeds the allowed size.');
+    }
+    return Slice.maxOpen(view.state.schema.nodeFromJSON(createPlainTitleContent(text)).content);
+  }
+  if (!isPlainTextNoteWithinLimits(text)) return rejectPaste(context, 'Pasted content exceeds the allowed size.');
+  return Slice.maxOpen(view.state.schema.nodeFromJSON(createTodoContent(text)).content);
+}
+
+function parseInternalPastePacket(payload: string, schema: Schema) {
+  if (new TextEncoder().encode(payload).byteLength > MAX_ITEM_DATA_BYTES) throw new Error('Pasted content exceeds the allowed size.');
+  const packet = JSON.parse(payload);
+  if (!packet || packet.version !== 1 || !packet.slice
+      || Object.keys(packet).some(key => !['version', 'slice'].includes(key))) throw new Error('Pasted content is invalid.');
+  const slice = Slice.fromJSON(schema, packet.slice);
+  if (!selectionContainsMention(slice)) throw new Error('Pasted content is invalid.');
+  return slice;
+}
+
+function applyInternalPaste(context: ClipboardContext, view: EditorView, payload: string) {
+  const { mode, rejectedPasteRef, acceptTaskPaste, reportValidationError } = context;
+  let slice: Slice | undefined = parseInternalPastePacket(payload, view.state.schema);
+  if (mode === 'todo') {
+    slice = acceptTaskPaste(slice, view.state.schema);
+    if (!slice || rejectedPasteRef.current) {
+      rejectedPasteRef.current = false;
+      return;
+    }
+  }
+  const transaction = view.state.tr.replaceSelection(slice);
+  const nextContent = transaction.doc.toJSON();
+  const validationError = mode === 'todo' ? validateTaskEditorContent(nextContent) : validateNoteContent(nextContent);
+  if (validationError) {
+    reportValidationError(validationError);
+    return;
+  }
+  view.dispatch(transaction.scrollIntoView());
+}
+
+function readInternalClipboardPayload(event: ClipboardEvent) {
+  try { return event.clipboardData?.getData(INTERNAL_NOTE_CLIPBOARD_MIME) || ''; } catch { return null; }
+}
+
+function handleEditorPaste(context: ClipboardContext, view: EditorView, event: ClipboardEvent) {
+  const { mode, latest, rejectedPasteRef, reportValidationError } = context;
+  if (mode === 'todo' && latest.current.todoTaskCutPending) {
+    event.preventDefault();
+    return true;
+  }
+  rejectedPasteRef.current = false;
+  if (!MENTION_EDITOR_MODES.has(mode)) return false;
+  const payload = readInternalClipboardPayload(event);
+  if (!payload) return false;
+  event.preventDefault();
+  try {
+    applyInternalPaste(context, view, payload);
+  } catch {
+    reportValidationError('Pasted content is invalid.');
+  }
+  return true;
+}
+
+function createTaskCutReference(latest: { current: EditorLatest }, content: NoteNode, task: TodoClipboardTask) {
+  try { return latest.current.createTodoTaskCutReference?.({ content, completed: task.completed === true }) || null; }
+  catch { return null; /* Cut can proceed without assignment provenance. */ }
+}
+
+function requestTaskCut(latest: { current: EditorLatest }, view: EditorView, task: TodoClipboardTask, expectedContent: NoteNode, cutReference: CutReference | null) {
+  const expectedTask = { ...task.expectedTask, content: expectedContent };
+  const isCurrentEditor = () => view.dom.isConnected && view.hasFocus()
+    && latest.current.todoTaskClipboard?.id === task.id;
+  Promise.resolve(latest.current.onTodoTaskCut?.({ taskId: task.id, expectedTask,
+    ...(cutReference?.sourceMutationId ? { mutationId: cutReference.sourceMutationId } : {}), isCurrentEditor }))
+    .then(accepted => {
+      if (accepted && isCurrentEditor()) {
+        requestAnimationFrame(() => { if (view.hasFocus() && view.dom.isConnected) view.focus(); });
+      }
+    })
+    .catch(error => latest.current.onTodoTaskCutFailure?.(task.id, error?.message || 'The task could not be cut. The row is unchanged.'));
+}
+
+function cutTodoTask({ latest }: ClipboardContext, view: EditorView, event: ClipboardEvent, task: TodoClipboardTask) {
+  const failCut = (message: string) => {
+    event.preventDefault();
+    latest.current.onTodoTaskCutFailure?.(task.id, message);
+    return true;
+  };
+  const expectedContent = normalizeTaskEditorContent(view.state.doc.toJSON());
+  if (!expectedContent) return failCut('The task could not be cut because its text is invalid. The row is unchanged.');
+  if (!event.clipboardData) return failCut('The clipboard is unavailable. The row is unchanged.');
+  const cutReference = createTaskCutReference(latest, expectedContent, task);
+  if (!writeTodoTaskSelection(view, event, task, { includeAssignmentCopy: false, cutReference })) {
+    return failCut('The task could not be copied to the clipboard. The row is unchanged.');
+  }
+  requestTaskCut(latest, view, task, expectedContent, cutReference);
+  return true;
+}
+
+function handleEditorCut(context: ClipboardContext, view: EditorView, event: ClipboardEvent) {
+  const { mode, latest } = context;
+  if (mode === 'todo' && latest.current.todoTaskCutPending) {
+    event.preventDefault();
+    return true;
+  }
+  const task = latest.current.todoTaskClipboard;
+  if (mode === 'todo' && task && typeof latest.current.onTodoTaskCut === 'function'
+      && isFullTodoTaskSelection(view) && !view.composing) {
+    return cutTodoTask(context, view, event, task);
+  }
+  return copyMentionSelection(view, event, { canPreserveMention: MENTION_EDITOR_MODES.has(mode), cut: true });
+}
+
+function blockWhileTaskCutPending({ mode, latest }: ClipboardContext, event: Event) {
+  if (mode !== 'todo' || !latest.current.todoTaskCutPending) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
+
+const hasNoModifiers = (event: KeyboardEvent) => !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+const isPlainEnter = (event: KeyboardEvent) => event.key === 'Enter' && hasNoModifiers(event);
+const isPlainBackspace = (event: KeyboardEvent) => event.key === 'Backspace' && hasNoModifiers(event);
+
+function consumeKey(event: KeyboardEvent) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function handleNativeEmptyBackspace({ editor, editable, emptyBackspaceBehavior, latest }: KeyDownContext, event: KeyboardEvent): KeyResult {
+  if (!editable || (event.key !== 'Backspace' && event.key !== 'Delete')) return undefined;
+  if (emptyBackspaceBehavior === 'native-caption' && isNativeEmptyCaptionDocument(editor)) {
+    consumeKey(event);
+    latest.current.onEmptyBackspace?.();
+    return true;
+  }
+  const modifierCount = Number(event.shiftKey) + Number(event.altKey) + Number(event.ctrlKey) + Number(event.metaKey);
+  if (emptyBackspaceBehavior === 'native-comment' && modifierCount <= 1 && isNativeEmptyCommentDocument(editor)) {
+    if (latest.current.onEmptyBackspace?.() !== true) return false;
+    consumeKey(event);
+    return true;
+  }
+  return undefined;
+}
+
+function handleTableTitleKey({ mode, finishEditorRef }: KeyDownContext, event: KeyboardEvent): KeyResult {
+  if (mode !== 'table-title' || !isPlainEnter(event)) return undefined;
+  consumeKey(event);
+  finishEditorRef.current?.();
+  return true;
+}
+
+function isEmptyCellSelectAll(editor: Editor, event: KeyboardEvent) {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'a') return false;
+  const doc = editor?.state.doc;
+  return doc?.childCount === 1 && doc.firstChild?.type.name === 'paragraph' && doc.firstChild.content.size === 0;
+}
+
+function handleTableKey({ editor, mode, latest, finishEditorRef }: KeyDownContext, event: KeyboardEvent): KeyResult {
+  if (mode !== 'table') return undefined;
+  if (isEmptyCellSelectAll(editor, event)) {
+    // There is no text to select. Keep the cell's stored typing mark intact.
+    consumeKey(event);
+    return true;
+  }
+  if (event.key === 'Tab') {
+    consumeKey(event);
+    latest.current.onNavigateCell?.(event.shiftKey ? -1 : 1);
+    return true;
+  }
+  if (!isPlainEnter(event)) return undefined;
+  consumeKey(event);
+  finishEditorRef.current?.();
+  return true;
+}
+
+function handleCommentKey({ mode, latest }: KeyDownContext, event: KeyboardEvent): KeyResult {
+  if (mode !== 'comment' || !isPlainEnter(event)) return undefined;
+  consumeKey(event);
+  latest.current.onSubmit?.();
+  return true;
+}
+
+function splitTodoTask({ editor, latest }: KeyDownContext) {
+  if (!editorHasText(editor)) {
+    latest.current.onEmptyEnter?.();
+    return;
+  }
+  const split = splitTaskAtSelection(editor);
+  if (split) latest.current.onSplit?.(...split);
+}
+
+function handleTodoKey(context: KeyDownContext, event: KeyboardEvent): KeyResult {
+  const { editor, mode, latest } = context;
+  if (mode !== 'todo') return undefined;
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    (event.shiftKey ? latest.current.onOutdent : latest.current.onIndent)?.();
+    return true;
+  }
+  if (isPlainEnter(event)) {
+    event.preventDefault();
+    splitTodoTask(context);
+    return true;
+  }
+  if (isPlainBackspace(event) && !editorHasText(editor)) {
+    event.preventDefault();
+    latest.current.onEmptyBackspace?.();
+    return true;
+  }
+  return undefined;
+}
+
+function handleEscapeKey({ mode, latest, finishEditorRef }: KeyDownContext, event: KeyboardEvent): KeyResult {
+  if (event.key !== 'Escape') return undefined;
+  event.preventDefault();
+  if (ESCAPE_STOP_MODES.has(mode)) event.stopPropagation();
+  if (latest.current.onEscape) latest.current.onEscape();
+  else finishEditorRef.current?.();
+  return true;
+}
+
+function handleEmptyBackspaceKey({ editor, mode, emptyBackspaceBehavior, latest }: KeyDownContext, event: KeyboardEvent): KeyResult {
+  if (emptyBackspaceBehavior === 'native-caption' || emptyBackspaceBehavior === 'native-comment') return false;
+  if (!isPlainBackspace(event) || editorHasText(editor)) return false;
+  event.preventDefault();
+  if (mode === 'note' && editor.commands.undoInputRule()) return true;
+  latest.current.onEmptyBackspace?.();
+  return true;
+}
+
+const KEY_DOWN_HANDLERS = [
+  handleNativeEmptyBackspace,
+  handleTableTitleKey,
+  handleTableKey,
+  handleCommentKey,
+  handleTodoKey,
+  handleEscapeKey,
+  handleEmptyBackspaceKey
+];
+
+function handleEditorKeyDown(context: KeyDownContext, view: EditorView, event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229 || view.composing) return false;
+  if (context.mentionKeyHandlerRef.current?.(event)) return true;
+  for (const handler of KEY_DOWN_HANDLERS) {
+    const result = handler(context, event);
+    if (result !== undefined) return result;
+  }
+  return false;
+}
+
+function parseRecoveryIdentity(key: string) {
+  let identity;
+  try { identity = JSON.parse(key); } catch { return null; }
+  if (!Array.isArray(identity) || typeof identity[0] !== 'string'
+      || (identity[1] !== 'item' && identity[1] !== 'nested')) return null;
+  const nested = identity[1] === 'nested';
+  const containerId = nested ? identity[2] : null;
+  const itemId = nested ? identity[3] : identity[2];
+  if (typeof itemId !== 'string' || (nested && typeof containerId !== 'string')) return null;
+  return { boardScope: identity[0] as string, containerId: containerId as string | null, itemId };
+}
+
+function recoveryEditorFields(mode: EditorMode, taskId: string | null, rowId: string | null, columnId: string | null) {
+  if (mode === 'todo' && typeof taskId === 'string') return { editorKind: 'todo', taskId };
+  if (mode === 'table' && typeof rowId === 'string' && typeof columnId === 'string') {
+    return { editorKind: 'table', rowId, columnId };
+  }
+  return {};
+}
+
+function captureCommentComposition(editor: Editor, dom: HTMLElement, domText: string, onCompositionDraft: EditorLatest['onCompositionDraft']) {
+  let content = editor.getJSON();
+  try { content = ProseMirrorDOMParser.fromSchema(editor.schema).parse(dom).toJSON(); } catch { /* Keep the editor document if the live DOM cannot be parsed. */ }
+  return onCompositionDraft?.({ content, domText }) === true;
+}
+
+
+export default function NoteRichEditor(props: NoteRichEditorProps) {
+  const { data, content: suppliedContent, value, placeholder, mode, editable, focusOnMount, itemPresentationKey, activeRecoveryScopeKey, recoveryTaskId, recoveryRowId, recoveryColumnId, recoverySourceData, searchQuery, searchMode, onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, emptyBackspaceBehavior, initialInput, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, titleVisible, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, calloutPickerRequest, onCalloutPickerRequestHandled, emptyTextStyle, onEmptyTextStyleChange } = resolveEditorProps(props);
   const { registerEditor, unregisterEditor, trackEditorFinish } = useNoteEditing();
   const editorDraftRecovery: { saveDraft?: (draft: {
     boardScope: string; containerId: string | null; itemId: string; baseContent: object;
@@ -354,7 +765,7 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
   const reportValidationError = useCallback((error: unknown) => {
     setHasValidationError(Boolean(error));
   }, []);
-  const latest = useRef({ onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled, editable });
+  const latest = useRef<EditorLatest>({ onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled, editable });
   const sourceDataRef = useRef(data);
   useLayoutEffect(() => {
     latest.current = { onChange, onCompositionDraft, onFinish, onEscape, onSubmit, onNavigateCell, onEmptyBackspace, onInitialInputConsumed, onEmptyEnter, onSplit, onIndent, onOutdent, onSetTitle, onSetDueDate, todoTaskClipboard, todoTaskCutPending, createTodoTaskCutReference, onTodoTaskCut, onTodoTaskCutFailure, onEmptyTextStyleChange, onCalloutPickerRequestHandled, editable };
@@ -392,27 +803,32 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     chain.run();
   }, []);
 
-  const reportEmptyTextStyle = useCallback((current: Editor, transaction?: Transaction) => {
+  const applyEmptyTextStyleSilently = useCallback((current: Editor, style: unknown) => {
+    applyingEmptyTextStyleRef.current = true;
+    try { applyEmptyTextStyle(current, style); }
+    finally { applyingEmptyTextStyleRef.current = false; }
+  }, [applyEmptyTextStyle]);
+
+  const canReportEmptyTextStyle = useCallback((current: Editor, transaction?: Transaction) => {
     const view = getMountedEditorView(current);
     if (mode !== 'table' || !view || view.composing || current.state.doc.textContent.length > 0
-        || applyingEmptyTextStyleRef.current) return;
-    if (transaction && !transaction.docChanged && !transaction.storedMarksSet) return;
-    if (emptyTextStyleSeedRef.current.editor !== current || !emptyTextStyleSeedRef.current.ready) return;
+        || applyingEmptyTextStyleRef.current) return false;
+    if (transaction && !transaction.docChanged && !transaction.storedMarksSet) return false;
+    return emptyTextStyleSeedRef.current.editor === current && emptyTextStyleSeedRef.current.ready;
+  }, [mode]);
+
+  const reportEmptyTextStyle = useCallback((current: Editor, transaction?: Transaction) => {
+    if (!canReportEmptyTextStyle(current, transaction)) return;
     if (transaction?.docChanged && transaction.before?.textContent?.length > 0) {
       const prior = normalizeTableCellTextStyle(getTableCellTextStyle({ content: transaction.before.toJSON() }));
-      const active = readEmptyTextStyle(current);
-      if (JSON.stringify(active) !== JSON.stringify(prior)) {
-        applyingEmptyTextStyleRef.current = true;
-        try { applyEmptyTextStyle(current, prior); }
-        finally { applyingEmptyTextStyleRef.current = false; }
-      }
+      if (JSON.stringify(readEmptyTextStyle(current)) !== JSON.stringify(prior)) applyEmptyTextStyleSilently(current, prior);
     }
     const style = readEmptyTextStyle(current);
     const signature = JSON.stringify(style);
     if (lastReportedEmptyTextStyleRef.current === signature) return;
     lastReportedEmptyTextStyleRef.current = signature;
     latest.current.onEmptyTextStyleChange?.(style);
-  }, [applyEmptyTextStyle, mode, readEmptyTextStyle]);
+  }, [applyEmptyTextStyleSilently, canReportEmptyTextStyle, readEmptyTextStyle]);
 
   const acceptTaskPaste = useCallback((slice: Slice | undefined, schema: Schema) => {
     if (rejectedPasteRef.current) return Slice.empty;
@@ -436,27 +852,13 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     })]
   }) : null;
 
-  const editor = useEditor({
-    extensions: [...(mode === 'table-title' ? tableTitleExtensions : mode === 'note' ? noteEditorExtensions : mentionEditorExtensions),
+  const clipboardContext: ClipboardContext = { mode, latest, rejectedPasteRef, acceptTaskPaste, reportValidationError };
+
+  const editor: Editor = useEditor({
+    extensions: [...getBaseExtensions(mode),
       ...(taskCutGuardExtension ? [taskCutGuardExtension] : []), NoteContentGuard.configure({
       onValidationError: reportValidationError,
-      validateContent: mode === 'table-title'
-        ? (content: NoteNode) => {
-          const text = getPlainTitleText(content);
-          return text !== null && isPlainTextNoteWithinLimits(text)
-            && new TextEncoder().encode(text).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES
-            ? null : 'Table title is invalid or too long.';
-        }
-        : mode === 'table-caption'
-        ? (content: NoteNode) => validateNoteContent(content)
-          || (new TextEncoder().encode(getNoteText({ content })).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES
-            ? null : 'Table caption is too long.')
-        : mode === 'todo'
-        ? (taskContent: NoteNode) => {
-          const canonical = normalizeTaskEditorContent(taskContent);
-          return canonical ? validateTodoContent(canonical) : 'To-do task content is invalid.';
-        }
-        : validateNoteContent
+      validateContent: getContentValidator(mode)
     })],
     content: initialContent as Content,
     editable,
@@ -466,140 +868,17 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       handleDOMEvents: {
         copy: (view, event) => writeTodoTaskSelection(view, event, latest.current.todoTaskClipboard)
           || copyMentionSelection(view, event, { canPreserveMention: MENTION_EDITOR_MODES.has(mode) }),
-        cut: (view, event) => {
-          if (mode === 'todo' && latest.current.todoTaskCutPending) {
-            event.preventDefault();
-            return true;
-          }
-          const task = latest.current.todoTaskClipboard;
-          if (mode === 'todo' && task && typeof latest.current.onTodoTaskCut === 'function'
-              && isFullTodoTaskSelection(view) && !view.composing) {
-            const failCut = (message: string) => {
-              event.preventDefault();
-              latest.current.onTodoTaskCutFailure?.(task.id, message);
-            };
-            const expectedContent = normalizeTaskEditorContent(view.state.doc.toJSON());
-            if (!expectedContent) {
-              failCut('The task could not be cut because its text is invalid. The row is unchanged.');
-              return true;
-            }
-            if (!event.clipboardData) {
-              failCut('The clipboard is unavailable. The row is unchanged.');
-              return true;
-            }
-            let cutReference: CutReference | null = null;
-            try { cutReference = latest.current.createTodoTaskCutReference?.({ content: expectedContent, completed: task.completed === true }) || null; }
-            catch { /* Cut can proceed without assignment provenance. */ }
-            if (!writeTodoTaskSelection(view, event, task, { includeAssignmentCopy: false, cutReference })) {
-              failCut('The task could not be copied to the clipboard. The row is unchanged.');
-              return true;
-            }
-            const expectedTask = { ...task.expectedTask, content: expectedContent };
-            const isCurrentEditor = () => view.dom.isConnected && view.hasFocus()
-              && latest.current.todoTaskClipboard?.id === task.id;
-            Promise.resolve(latest.current.onTodoTaskCut({ taskId: task.id, expectedTask,
-              ...(cutReference?.sourceMutationId ? { mutationId: cutReference.sourceMutationId } : {}), isCurrentEditor }))
-              .then(accepted => {
-                if (accepted && view.hasFocus() && view.dom.isConnected
-                    && latest.current.todoTaskClipboard?.id === task.id) {
-                  requestAnimationFrame(() => { if (view.hasFocus() && view.dom.isConnected) view.focus(); });
-                }
-              })
-              .catch(error => latest.current.onTodoTaskCutFailure?.(task.id, error?.message || 'The task could not be cut. The row is unchanged.'));
-            return true;
-          }
-          return copyMentionSelection(view, event, { canPreserveMention: MENTION_EDITOR_MODES.has(mode), cut: true });
-        },
-        paste: (view, event) => {
-          if (mode === 'todo' && latest.current.todoTaskCutPending) {
-            event.preventDefault();
-            return true;
-          }
-          rejectedPasteRef.current = false;
-          if (!MENTION_EDITOR_MODES.has(mode)) return false;
-          let payload;
-          try { payload = event.clipboardData?.getData(INTERNAL_NOTE_CLIPBOARD_MIME) || ''; } catch { return false; }
-          if (!payload) return false;
-          event.preventDefault();
-          try {
-            if (new TextEncoder().encode(payload).byteLength > MAX_ITEM_DATA_BYTES) throw new Error('Pasted content exceeds the allowed size.');
-            const packet = JSON.parse(payload);
-            if (!packet || packet.version !== 1 || !packet.slice
-                || Object.keys(packet).some(key => !['version', 'slice'].includes(key))) throw new Error('Pasted content is invalid.');
-            let slice = Slice.fromJSON(view.state.schema, packet.slice);
-            if (!selectionContainsMention(slice)) throw new Error('Pasted content is invalid.');
-            if (mode === 'todo') {
-              slice = acceptTaskPaste(slice, view.state.schema);
-              if (!slice || rejectedPasteRef.current) {
-                rejectedPasteRef.current = false;
-                return true;
-              }
-            }
-            const transaction = view.state.tr.replaceSelection(slice);
-            const nextContent = transaction.doc.toJSON();
-            const validationError = mode === 'todo'
-              ? (normalizeTaskEditorContent(nextContent)
-                ? validateTodoContent(normalizeTaskEditorContent(nextContent))
-                : 'To-do task content is invalid.')
-              : validateNoteContent(nextContent);
-            if (validationError) {
-              reportValidationError(validationError);
-              return true;
-            }
-            view.dispatch(transaction.scrollIntoView());
-          } catch {
-            reportValidationError('Pasted content is invalid.');
-          }
-          return true;
-        },
-        beforeinput: (view, event) => {
-          if (mode !== 'todo' || !latest.current.todoTaskCutPending) return false;
-          event.preventDefault();
-          event.stopPropagation();
-          return true;
-        },
-        compositionstart: (view, event) => {
-          if (mode !== 'todo' || !latest.current.todoTaskCutPending) return false;
-          event.preventDefault();
-          event.stopPropagation();
-          return true;
-        },
-        drop: (view, event) => {
-          if (mode !== 'todo' || !latest.current.todoTaskCutPending) return false;
-          event.preventDefault();
-          event.stopPropagation();
-          return true;
-        }
+        cut: (view, event) => handleEditorCut(clipboardContext, view, event),
+        paste: (view, event) => handleEditorPaste(clipboardContext, view, event),
+        beforeinput: (_view, event) => blockWhileTaskCutPending(clipboardContext, event),
+        compositionstart: (_view, event) => blockWhileTaskCutPending(clipboardContext, event),
+        drop: (_view, event) => blockWhileTaskCutPending(clipboardContext, event)
       },
-      transformPastedHTML: html => {
-        if (mode === 'table-title') return titlePasteHTML(html, reportValidationError, rejectedPasteRef);
-        if (mode === 'todo' && typeof html === 'string'
-          && new TextEncoder().encode(html).byteLength > MAX_ITEM_DATA_BYTES) {
-          rejectedPasteRef.current = true;
-          reportValidationError('Pasted content exceeds the allowed size.');
-          return '';
-        }
-        const sanitized = sanitizePastedNoteHTML(html);
-        return sanitized;
-      },
+      transformPastedHTML: html => transformPastedEditorHTML(clipboardContext, html),
       transformPasted: mode === 'todo' ? (slice, view) => acceptTaskPaste(slice, view.state.schema) : undefined,
-      clipboardTextParser: mode === 'table-title' ? (text, _context, _plainText, view) => {
-        if (!isPlainTextNoteWithinLimits(text) || new TextEncoder().encode(text).byteLength > MAX_TABLE_METADATA_TEXT_BYTES) {
-          rejectedPasteRef.current = true;
-          reportValidationError('Pasted title exceeds the allowed size.');
-          return Slice.empty;
-        }
-        const doc = view.state.schema.nodeFromJSON(createPlainTitleContent(text));
-        return Slice.maxOpen(doc.content);
-      } : mode === 'todo' ? (text, _context, _plainText, view) => {
-        if (!isPlainTextNoteWithinLimits(text)) {
-          rejectedPasteRef.current = true;
-          reportValidationError('Pasted content exceeds the allowed size.');
-          return Slice.empty;
-        }
-        const doc = view.state.schema.nodeFromJSON(createTodoContent(text));
-        return Slice.maxOpen(doc.content);
-      } : undefined,
+      clipboardTextParser: mode === 'table-title' || mode === 'todo'
+        ? (text, _context, _plainText, view) => parseEditorClipboardText(clipboardContext, text, view)
+        : undefined,
       handlePaste: () => {
         if (!rejectedPasteRef.current) return false;
         rejectedPasteRef.current = false;
@@ -608,102 +887,11 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
       attributes: {
         class: 'note-rich-editor w-full outline-none select-text',
         'data-placeholder': placeholder || '',
-        'aria-label': mode === 'todo' ? 'Task text' : mode === 'comment' ? 'Comment text' : mode === 'table' ? 'Table cell text' : mode === 'table-title' ? 'Table title' : mode === 'table-caption' ? 'Table caption' : 'Note text'
+        'aria-label': EDITOR_ARIA_LABELS[mode] || 'Note text'
       },
-      handleKeyDown: (_view, event) => {
-        if (event.isComposing || event.keyCode === 229 || _view.composing) return false;
-        if (mentionKeyHandlerRef.current?.(event)) return true;
-        if (editable && emptyBackspaceBehavior === 'native-caption'
-          && (event.key === 'Backspace' || event.key === 'Delete')
-          && isNativeEmptyCaptionDocument(editor)) {
-          event.preventDefault();
-          event.stopPropagation();
-          latest.current.onEmptyBackspace?.();
-          return true;
-        }
-        if (editable && emptyBackspaceBehavior === 'native-comment'
-          && (event.key === 'Backspace' || event.key === 'Delete')
-          && Number(event.shiftKey) + Number(event.altKey) + Number(event.ctrlKey) + Number(event.metaKey) <= 1
-          && isNativeEmptyCommentDocument(editor)) {
-          const handled = latest.current.onEmptyBackspace?.() === true;
-          if (!handled) return false;
-          event.preventDefault();
-          event.stopPropagation();
-          return true;
-        }
-        if (mode === 'table-title' && event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-          event.preventDefault();
-          event.stopPropagation();
-          finishEditorRef.current?.();
-          return true;
-        }
-        if (mode === 'table') {
-          if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey
-              && event.key.toLowerCase() === 'a' && editor?.state.doc.childCount === 1
-              && editor.state.doc.firstChild?.type.name === 'paragraph'
-              && editor.state.doc.firstChild.content.size === 0) {
-            // There is no text to select. Keep the cell's stored typing mark intact.
-            event.preventDefault();
-            event.stopPropagation();
-            return true;
-          }
-          if (event.key === 'Tab') {
-            event.preventDefault();
-            event.stopPropagation();
-            latest.current.onNavigateCell?.(event.shiftKey ? -1 : 1);
-            return true;
-          }
-          if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-            event.preventDefault();
-            event.stopPropagation();
-            finishEditorRef.current?.();
-            return true;
-          }
-        }
-        if (mode === 'comment' && event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-          event.preventDefault();
-          event.stopPropagation();
-          latest.current.onSubmit?.();
-          return true;
-        }
-        if (mode === 'todo') {
-          if (event.key === 'Tab') {
-            event.preventDefault();
-            (event.shiftKey ? latest.current.onOutdent : latest.current.onIndent)?.();
-            return true;
-          }
-          if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-            event.preventDefault();
-            if (!editorHasText(editor)) latest.current.onEmptyEnter?.();
-            else {
-              const split = splitTaskAtSelection(editor);
-              if (split) latest.current.onSplit?.(...split);
-            }
-            return true;
-          }
-          if (event.key === 'Backspace' && !event.shiftKey && !event.metaKey && !event.ctrlKey
-            && !event.altKey && !editorHasText(editor)) {
-            event.preventDefault();
-            latest.current.onEmptyBackspace?.();
-            return true;
-          }
-        }
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          if (mode === 'comment' || mode === 'table' || mode === 'table-title' || mode === 'table-caption') event.stopPropagation();
-          if (latest.current.onEscape) latest.current.onEscape();
-          else finishEditorRef.current?.();
-          return true;
-        }
-        if (emptyBackspaceBehavior !== 'native-caption' && emptyBackspaceBehavior !== 'native-comment' && event.key === 'Backspace' && !event.shiftKey && !event.metaKey && !event.ctrlKey
-          && !event.altKey && !editorHasText(editor)) {
-          event.preventDefault();
-          if (mode === 'note' && editor.commands.undoInputRule()) return true;
-          latest.current.onEmptyBackspace?.();
-          return true;
-        }
-        return false;
-      }
+      handleKeyDown: (view, event) => handleEditorKeyDown({
+        editor, mode, editable, emptyBackspaceBehavior, latest, mentionKeyHandlerRef, finishEditorRef
+      }, view, event)
     },
     onUpdate: ({ editor: current }: { editor: Editor }) => {
       const view = getMountedEditorView(current);
@@ -875,15 +1063,11 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
     emptyTextStyleSeedRef.current = { editor, ready: false };
     if (editor.state.doc.textContent.length === 0) {
       const target = normalizeTableCellTextStyle(emptyTextStyle);
-      if (JSON.stringify(readEmptyTextStyle(editor)) !== JSON.stringify(target)) {
-        applyingEmptyTextStyleRef.current = true;
-        try { applyEmptyTextStyle(editor, target); }
-        finally { applyingEmptyTextStyleRef.current = false; }
-      }
+      if (JSON.stringify(readEmptyTextStyle(editor)) !== JSON.stringify(target)) applyEmptyTextStyleSilently(editor, target);
     }
     emptyTextStyleSeedRef.current = { editor, ready: true };
     reportEmptyTextStyle(editor);
-  }, [applyEmptyTextStyle, editor, emptyTextStyle, mode, readEmptyTextStyle, reportEmptyTextStyle]);
+  }, [applyEmptyTextStyleSilently, editor, emptyTextStyle, mode, readEmptyTextStyle, reportEmptyTextStyle]);
 
   useLayoutEffect(() => {
     finishEditorRef.current = () => {
@@ -917,50 +1101,37 @@ export default function NoteRichEditor({ data, content: suppliedContent, value, 
   useLayoutEffect(() => {
     if (!editor || !itemPresentationKey) return undefined;
     const mountedView = getMountedEditorView(editor);
+    const tracksCommentDraft = () => mode === 'comment' && typeof latest.current.onCompositionDraft === 'function';
     const captureComposition = (view = getMountedEditorView(editor)) => {
       if (!view?.composing || !view.dom) return false;
       const dom = view.dom;
       const domText = typeof dom.innerText === 'string' ? dom.innerText : dom.textContent || '';
-      if (mode === 'comment') {
-        let content = editor.getJSON();
-        try { content = ProseMirrorDOMParser.fromSchema(editor.schema).parse(dom).toJSON(); } catch { /* Keep the editor document if the live DOM cannot be parsed. */ }
-        return latest.current.onCompositionDraft?.({ content, domText }) === true;
-      }
+      if (mode === 'comment') return captureCommentComposition(editor, dom, domText, latest.current.onCompositionDraft);
       if (!['note', 'todo', 'table'].includes(mode) || !saveEditorDraft) return false;
-      let identity;
-      try { identity = JSON.parse(itemPresentationKey); } catch { return false; }
-      if (!Array.isArray(identity) || typeof identity[0] !== 'string'
-          || (identity[1] !== 'item' && identity[1] !== 'nested')) return false;
-      const nested = identity[1] === 'nested';
-      const containerId = nested ? identity[2] : null;
-      const itemId = nested ? identity[3] : identity[2];
-      if (typeof itemId !== 'string' || (nested && typeof containerId !== 'string')) return false;
+      const identity = parseRecoveryIdentity(itemPresentationKey);
+      if (!identity) return false;
       saveEditorDraft({
-        boardScope: identity[0], containerId, itemId, baseContent: editor.getJSON(), domText,
+        ...identity, baseContent: editor.getJSON(), domText,
         sourceSignature: JSON.stringify(sourceDataRef.current || null),
-        ...(mode === 'todo' && typeof recoveryTaskId === 'string'
-          ? { editorKind: 'todo', taskId: recoveryTaskId } : {}),
-        ...(mode === 'table' && typeof recoveryRowId === 'string' && typeof recoveryColumnId === 'string'
-          ? { editorKind: 'table', rowId: recoveryRowId, columnId: recoveryColumnId } : {})
+        ...recoveryEditorFields(mode, recoveryTaskId, recoveryRowId, recoveryColumnId)
       });
       return true;
     };
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (mode !== 'comment' || typeof latest.current.onCompositionDraft !== 'function'
-          || !getMountedEditorView(editor)?.composing || captureComposition()) return;
+      if (!tracksCommentDraft() || !getMountedEditorView(editor)?.composing || captureComposition()) return;
       event.preventDefault();
       event.returnValue = '';
     };
     const pageHide = () => {
-      if (mode === 'comment' && typeof latest.current.onCompositionDraft === 'function') captureComposition();
+      if (tracksCommentDraft()) captureComposition();
     };
-    if (mode === 'comment' && typeof latest.current.onCompositionDraft === 'function') {
+    if (tracksCommentDraft()) {
       window.addEventListener('beforeunload', beforeUnload);
       window.addEventListener('pagehide', pageHide);
     }
     return () => {
       captureComposition(mountedView);
-      if (mode === 'comment' && typeof latest.current.onCompositionDraft === 'function') {
+      if (tracksCommentDraft()) {
         window.removeEventListener('beforeunload', beforeUnload);
         window.removeEventListener('pagehide', pageHide);
       }

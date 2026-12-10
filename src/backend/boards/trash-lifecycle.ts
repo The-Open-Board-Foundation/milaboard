@@ -21,6 +21,57 @@ const withoutTransferredComments = (item: any, activeThreadIds: any) => {
   return { ...item, data };
 };
 
+function applyInverseTrashRecords(ctx: any, desired: Map<any, any>, add: (record: any) => void) {
+  if (ctx.restoreTrashRecords) {
+    for (const [key, snapshot] of ctx.restoreTrashRecords) {
+      const current = desired.get(key);
+      if (!snapshot) {
+        if (current) add({ ...current, trash_state: 'inactive' });
+      } else {
+        const deletedRevision = Math.max(current?.deleted_revision || 0, snapshot.deleted_revision || 0);
+        add({ ...snapshot, deleted_revision: deletedRevision });
+      }
+    }
+  }
+}
+
+function applyRestoredTrashState(ctx: any, desired: Map<any, any>, add: (record: any) => void) {
+  const restoreGroups = ctx.restoredTrashRoots || new Set<any>();
+  for (const member of desired.values()) {
+    if (member.trash_state !== 'active'
+        || !restoreGroups.has(keyOf(member.board_id, member.deletion_root_id || member.item_id))) continue;
+    add({ ...member, trash_state: 'restored' });
+    const payload = member.payload_json ? parse(member.payload_json) : null;
+    if (payload?.type === 'column') for (const card of payload.data?.cards || []) ctx.restoredItemIds.add(card.id);
+  }
+
+  applyInverseTrashRecords(ctx, desired, add);
+
+}
+
+function collectRestoredTrashItems(ctx: any) {
+  const restoredActiveItemIds = new Set<any>();
+  const attachedThreadIds = new Set<any>();
+  for (const rows of ctx.items.values()) {
+    for (const entry of walkBoardItemTree(rows)) {
+      if (entry.kind === 'attached-comment' && entry.item?.type === 'comment') attachedThreadIds.add(entry.item.id);
+    }
+  }
+  if (ctx.restoreTrashRecords) {
+    for (const snapshot of ctx.restoreTrashRecords.values()) {
+      if (snapshot?.trash_state === 'active') restoredActiveItemIds.add(snapshot.item_id);
+    }
+  }
+  return { restoredActiveItemIds, attachedThreadIds };
+}
+
+function findDeletedItemPosition(ctx: any, previous: any, id: any) {
+  const position = previous.containerId
+    ? (ctx.before.get(previous.boardId)?.find((row: any) => row.id === previous.containerId)?.data?.cards || []).findIndex((card: any) => card.id === id)
+    : ctx.before.get(previous.boardId)?.findIndex((row: any) => row.id === id);
+  return position;
+}
+
 export const deriveTrashLifecycle = (ctx: any, beforeIndex: any, nextIndex: any) => {
   const desired = new Map<any, any>(ctx.trashRecords);
   const changed = new Set<any>();
@@ -34,31 +85,17 @@ export const deriveTrashLifecycle = (ctx: any, beforeIndex: any, nextIndex: any)
   // original active tombstone on another board. In that case, the inverse
   // record is the authoritative trash location. Do not create a second active
   // tombstone at the destination.
-  const restoredActiveItemIds = new Set<any>();
-  const attachedThreadIds = new Set<any>();
-  for (const rows of ctx.items.values()) {
-    for (const entry of walkBoardItemTree(rows)) {
-      if (entry.kind === 'attached-comment' && entry.item?.type === 'comment') attachedThreadIds.add(entry.item.id);
-    }
-  }
-  if (ctx.restoreTrashRecords) {
-    for (const snapshot of ctx.restoreTrashRecords.values()) {
-      if (snapshot?.trash_state === 'active') restoredActiveItemIds.add(snapshot.item_id);
-    }
-  }
-
+  const { restoredActiveItemIds, attachedThreadIds } = collectRestoredTrashItems(ctx);
   for (const [id, previous] of beforeIndex) {
     if (nextIndex.has(id)) continue;
     if (previous.item.type === 'comment' && attachedThreadIds.has(id)) continue;
     if (restoredActiveItemIds.has(id)) continue;
     const parentRemoved = previous.containerId && !nextIndex.has(previous.containerId);
     const deletionRootId = parentRemoved ? previous.containerId : id;
-    const position = previous.containerId
-      ? (ctx.before.get(previous.boardId)?.find((row: any) => row.id === previous.containerId)?.data?.cards || []).findIndex((card: any) => card.id === id)
-      : ctx.before.get(previous.boardId)?.findIndex((row: any) => row.id === id);
+    const position = findDeletedItemPosition(ctx, previous, id);
     const prior = desired.get(keyOf(previous.boardId, id));
     add({
-      ...(prior || {}), board_id: previous.boardId, item_id: id,
+      ...prior, board_id: previous.boardId, item_id: id,
       trash_state: 'active', container_item_id: previous.containerId || null,
       position: Math.max(0, position ?? 0), deletion_root_id: deletionRootId,
       payload_json: JSON.stringify(withoutTransferredComments(previous.item, attachedThreadIds)), deleted_by: ctx.actor,
@@ -67,26 +104,7 @@ export const deriveTrashLifecycle = (ctx: any, beforeIndex: any, nextIndex: any)
     });
   }
 
-  const restoreGroups = ctx.restoredTrashRoots || new Set<any>();
-  for (const member of desired.values()) {
-    if (member.trash_state !== 'active'
-        || !restoreGroups.has(keyOf(member.board_id, member.deletion_root_id || member.item_id))) continue;
-    add({ ...member, trash_state: 'restored' });
-    const payload = member.payload_json ? parse(member.payload_json) : null;
-    if (payload?.type === 'column') for (const card of payload.data?.cards || []) ctx.restoredItemIds.add(card.id);
-  }
-
-  if (ctx.restoreTrashRecords) {
-    for (const [key, snapshot] of ctx.restoreTrashRecords) {
-      const current = desired.get(key);
-      if (!snapshot) {
-        if (current) add({ ...current, trash_state: 'inactive' });
-      } else {
-        const deletedRevision = Math.max(current?.deleted_revision || 0, snapshot.deleted_revision || 0);
-        add({ ...snapshot, deleted_revision: deletedRevision });
-      }
-    }
-  }
+  applyRestoredTrashState(ctx, desired, add);
   return { desired, changed };
 };
 

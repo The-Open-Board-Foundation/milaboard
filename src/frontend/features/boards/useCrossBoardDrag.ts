@@ -93,6 +93,62 @@ interface DwellEnterOptions {
 }
 
 /** Starts or continues a cross-board session when a drag dwells on a board target, then opens that board. */
+function createDragSession(source: any, transfer: any, targetBoardId: string, clientX: number, clientY: number) {
+  return {
+    sourceBoardKey: source.boardKey,
+    sourceBoardId: source.stableBoardId,
+    actorIdentity: source.actorIdentity,
+    items: transfer.items,
+    moveRequests: transfer.moveRequests,
+    offsets: transfer.offsets,
+    itemSizes: transfer.itemSizes,
+    pointerId: transfer.pointerId,
+    pointerType: transfer.pointerType || 'mouse',
+    clientX,
+    clientY,
+    pendingTargetBoardId: targetBoardId,
+    childCounts: source.childCounts || {},
+    attachments: source.attachments || {}
+  };
+}
+
+function resolveDwellTarget(source: any, target: any, accessRole: any) {
+  const targetIsShared = accessRole ? accessRole !== 'owner' : source.boardKey?.startsWith('shared:');
+  // The home board opens under the 'home' id so the coordinator keeps one entry for it.
+  const targetIsHome = !targetIsShared && Boolean(source.homeBoardId) && target.boardId === source.homeBoardId;
+  const title = target.title || source.breadcrumbs.find((crumb: any) => crumb.id === target.boardId)?.title || 'Board';
+  const nextPath = targetIsShared
+    ? getSharedBoardPath(target.boardId)
+    : targetIsHome
+      ? getBoardPathForId('home', undefined, source.homeBoardId)
+      : getBoardPathForId(target.boardId, title, source.homeBoardId);
+  return { targetIsShared, targetIsHome, nextPath };
+}
+
+function canvasDropPositions(session: any, current: any, world: { x: number; y: number }) {
+  const grid = current.gridSize || 10;
+  const canvasPositions: Record<string, { x: number; y: number }> = {};
+  for (const item of session.items) {
+    const offset = session.offsets?.[item.id];
+    const size = session.itemSizes?.[item.id];
+    const rawX = world.x - (Number.isFinite(offset?.dx) ? offset!.dx : (size?.w || 0) / 2);
+    const rawY = world.y - (Number.isFinite(offset?.dy) ? offset!.dy : (size?.h || 0) / 2);
+    canvasPositions[item.id] = {
+      x: current.snapToGrid ? Math.round(rawX / grid) * grid : rawX,
+      y: current.snapToGrid ? Math.round(rawY / grid) * grid : rawY
+    };
+  }
+  return canvasPositions;
+}
+
+function isDropTargetLoaded(session: any, current: any) {
+  return Boolean(
+    current.boardLoaded
+    && current.loadedBoardKey === current.boardKey
+    && (!session.pendingTargetBoardId || current.stableBoardId === session.pendingTargetBoardId)
+  );
+}
+
 export function useCrossBoardDwellEnter({
   crossBoard,
   stateRef,
@@ -123,33 +179,10 @@ export function useCrossBoardDwellEnter({
     } else {
       const transfer = finishDragForBoardTransferRef.current?.(clientX, clientY);
       if (!transfer?.moveRequests?.length) return;
-      start({
-        sourceBoardKey: source.boardKey,
-        sourceBoardId: source.stableBoardId,
-        actorIdentity: source.actorIdentity,
-        items: transfer.items,
-        moveRequests: transfer.moveRequests,
-        offsets: transfer.offsets,
-        itemSizes: transfer.itemSizes,
-        pointerId: transfer.pointerId,
-        pointerType: transfer.pointerType || 'mouse',
-        clientX,
-        clientY,
-        pendingTargetBoardId: target.boardId,
-        childCounts: source.childCounts || {},
-        attachments: source.attachments || {}
-      });
+      start(createDragSession(source, transfer, target.boardId, clientX, clientY));
     }
 
-    const targetIsShared = accessRole ? accessRole !== 'owner' : source.boardKey?.startsWith('shared:');
-    // The home board opens under the 'home' id so the coordinator keeps one entry for it.
-    const targetIsHome = !targetIsShared && Boolean(source.homeBoardId) && target.boardId === source.homeBoardId;
-    const title = target.title || source.breadcrumbs.find((crumb: any) => crumb.id === target.boardId)?.title || 'Board';
-    const nextPath = targetIsShared
-      ? getSharedBoardPath(target.boardId)
-      : targetIsHome
-        ? getBoardPathForId('home', undefined, source.homeBoardId)
-        : getBoardPathForId(target.boardId, title, source.homeBoardId);
+    const { targetIsShared, targetIsHome, nextPath } = resolveDwellTarget(source, target, accessRole);
 
     dismissFilePreviewForNavigation();
     lastBoardPathRef.current = nextPath;
@@ -230,12 +263,7 @@ export function useCrossBoardDragListeners({
       if (!current || current.actorIdentity !== session.actorIdentity) return null;
       if (boardDrop) return { boardId: boardDrop.boardId, section: SECTION_UNSORTED };
 
-      const targetLoaded = Boolean(
-        current.boardLoaded
-        && current.loadedBoardKey === current.boardKey
-        && (!session.pendingTargetBoardId || current.stableBoardId === session.pendingTargetBoardId)
-      );
-      if (!targetLoaded) {
+      if (!isDropTargetLoaded(session, current)) {
         return session.pendingTargetBoardId && session.pendingTargetBoardId !== session.sourceBoardId
           ? { boardId: session.pendingTargetBoardId, section: SECTION_UNSORTED }
           : null;
@@ -256,19 +284,7 @@ export function useCrossBoardDragListeners({
         };
       }
 
-      const grid = current.gridSize || 10;
-      const canvasPositions: Record<string, { x: number; y: number }> = {};
-      for (const item of session.items) {
-        const offset = session.offsets?.[item.id];
-        const size = session.itemSizes?.[item.id];
-        const rawX = world.x - (Number.isFinite(offset?.dx) ? offset!.dx : (size?.w || 0) / 2);
-        const rawY = world.y - (Number.isFinite(offset?.dy) ? offset!.dy : (size?.h || 0) / 2);
-        canvasPositions[item.id] = {
-          x: current.snapToGrid ? Math.round(rawX / grid) * grid : rawX,
-          y: current.snapToGrid ? Math.round(rawY / grid) * grid : rawY
-        };
-      }
-      return { boardId: current.stableBoardId, section: SECTION_CANVAS, canvasPositions };
+      return { boardId: current.stableBoardId, section: SECTION_CANVAS, canvasPositions: canvasDropPositions(session, current, world) };
     };
 
     const onUp = (event: PointerEvent) => {
@@ -287,6 +303,18 @@ export function useCrossBoardDragListeners({
       end(session, request ? moveToBoard({ ...base, ...request }) : null);
     };
 
+    const updateColumnTarget = (event: PointerEvent, current: any) => {
+      if (session.items.every(canBeColumnCard) && current.boardRef?.current) {
+        const world = clientToWorld(event, current.boardRef.current.getBoundingClientRect(), current.transform);
+        const column = findTargetColumn(current, world);
+        setDropTargetColumnId(column?.id || null, column
+          ? getColumnDropSlot(current.boardRef.current, column.id, event.clientY).index
+          : null);
+      } else {
+        setDropTargetColumnId(null);
+      }
+    };
+
     const processMove = (event: PointerEvent) => {
       if (dragRef.current !== session) return;
       if (overlayRef.current) {
@@ -295,8 +323,8 @@ export function useCrossBoardDragListeners({
 
       const current: any = stateRef.current;
       if (!current || !current.boardLoaded || current.loadedBoardKey !== current.boardKey) return;
-      if (session.pendingTargetBoardId && current.stableBoardId !== session.pendingTargetBoardId) return;
-      if (session.pendingTargetBoardId && current.stableBoardId === session.pendingTargetBoardId) {
+      if (session.pendingTargetBoardId) {
+        if (current.stableBoardId !== session.pendingTargetBoardId) return;
         session.pendingTargetBoardId = null;
       }
 
@@ -307,15 +335,8 @@ export function useCrossBoardDragListeners({
         setIsDraggingOverUnsorted(overUnsorted);
       }
 
-      if (!boardTargetReady && !overUnsorted && session.items.every(canBeColumnCard) && current.boardRef?.current) {
-        const world = clientToWorld(event, current.boardRef.current.getBoundingClientRect(), current.transform);
-        const column = findTargetColumn(current, world);
-        setDropTargetColumnId(column?.id || null, column
-          ? getColumnDropSlot(current.boardRef.current, column.id, event.clientY).index
-          : null);
-      } else {
-        setDropTargetColumnId(null);
-      }
+      if (!boardTargetReady && !overUnsorted) updateColumnTarget(event, current);
+      else setDropTargetColumnId(null);
     };
 
     const onMove = (event: PointerEvent) => {

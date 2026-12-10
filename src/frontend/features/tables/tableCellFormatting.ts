@@ -71,7 +71,7 @@ const dateFormatter = (locale: string, format: string) => {
     twentyFourHourSeconds: { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' },
     twentyFourHour: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
   };
-  const options = { ...(dateOptions[format] || {}), ...(timeOptions[format] || {}), calendar: 'gregory', timeZone: 'UTC' };
+  const options = { ...dateOptions[format], ...timeOptions[format], calendar: 'gregory', timeZone: 'UTC' };
   const key = JSON.stringify([locale, options]);
   return cachedFormatter(dateFormatters, key, (currentLocale?: string) => new Intl.DateTimeFormat(currentLocale || locale, options));
 };
@@ -86,10 +86,31 @@ const formatDateTimeValue = (date: Date, dateFormat: string, timeFormat: string,
   return timeText ? `(${timeText})` : '';
 };
 
+function formatDateSerial(value: number, format: TableCell['format'], locale: string) {
+  const date = tableDateFromSerial(value);
+  if (!date) return '#VALUE!';
+  const resolved = getTableCellFormat('datetime', format || {});
+  return formatDateTimeValue(date, resolved.dateFormat || 'wordsShort', resolved.timeFormat || 'none', locale);
+}
+
+function formatNumericTableValue(cell: TableCell | null | undefined, value: number, inferredType: string | undefined, locale: string) {
+  const storedType = cell?.type || 'auto';
+  const type = storedType === 'auto' && inferredType === 'datetime'
+    ? 'datetime'
+    : storedType;
+  if (type === 'currency' || type === 'percentage' || type === 'number') {
+    return numberFormatter(locale, type, cell?.format || {}).format(value);
+  }
+  if (type === 'datetime') return formatDateSerial(value, cell?.format, locale);
+  return numberFormatter(locale, 'number').format(value);
+}
+
+const getValueRecord = (result: TableValueResult) =>
+  typeof result === 'object' && result !== null ? result as { value?: unknown; error?: string; inferredType?: string } : null;
+
 /** Format a cell value without importing the formula parser or evaluator. */
 export const formatTableCellValue = (cell: TableCell | null | undefined, result: TableValueResult, locale = 'en-US') => {
-  // The formula engine returns a plain value or an object, so the shape is checked here.
-  const record = typeof result === 'object' && result !== null ? result as { value?: unknown; error?: string; inferredType?: string } : null;
+  const record = getValueRecord(result);
   if (record?.error) return record.error;
   const value = record && Object.hasOwn(record, 'value') ? record.value : result;
   if (value === null || value === undefined) return '';
@@ -97,18 +118,5 @@ export const formatTableCellValue = (cell: TableCell | null | undefined, result:
   if (typeof value === 'string') return value;
   if (typeof value !== 'number' || !Number.isFinite(value)) return '#VALUE!';
 
-  const storedType = cell?.type || 'auto';
-  const type = storedType === 'auto' && record?.inferredType === 'datetime'
-    ? 'datetime'
-    : storedType;
-  if (type === 'currency' || type === 'percentage' || type === 'number') {
-    return numberFormatter(locale, type, cell?.format || {}).format(value);
-  }
-  if (type === 'datetime') {
-    const date = tableDateFromSerial(value);
-    if (!date) return '#VALUE!';
-    const resolved = getTableCellFormat(type, cell?.format || {});
-    return formatDateTimeValue(date, resolved.dateFormat || 'wordsShort', resolved.timeFormat || 'none', locale);
-  }
-  return numberFormatter(locale, 'number').format(value);
+  return formatNumericTableValue(cell, value, record?.inferredType, locale);
 };

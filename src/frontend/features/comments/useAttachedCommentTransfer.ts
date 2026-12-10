@@ -18,6 +18,112 @@ const updateHost = (items: any, target: any, update: any) => items.map((item: an
 });
 
 /** Move an existing thread between hosts in one board update. */
+const destinationFor = (target: any) => ({ rootItemId: target.columnId || target.item.id, ...(target.columnId ? { cardId: target.item.id } : {}) });
+
+/** Convert a pointer position to snapped coordinates inside the target. Returns null when the target has no size. */
+const dropPosition = (target: any, initial: any, clientX: any, clientY: any) => {
+  const rect = target.node.getBoundingClientRect();
+  const width = (target.node instanceof HTMLElement && target.node.offsetWidth) || rect.width;
+  const height = (target.node instanceof HTMLElement && target.node.offsetHeight) || rect.height;
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  return {
+    x: Math.max(0, Math.min(width, initial.snapToGrid((clientX - rect.left) * width / rect.width))),
+    y: Math.max(0, Math.min(height, initial.snapToGrid((clientY - rect.top) * height / rect.height)))
+  };
+};
+
+const writerOf = ({ boardKey, actorIdentity, actorId }: any) => ({ boardKey, actorIdentity, actorId });
+
+const isSameLiveWriter = (live: any, writer: any, commentActions: any) => Boolean(live?.canWriteComments)
+  && Boolean(commentActions.isCurrent?.()) && !hasActiveCommentEditor(live) && live.boardKey === writer.boardKey
+  && live.actorIdentity === writer.actorIdentity && live.actorId === writer.actorId;
+
+const hostHasTask = (host: any, taskId: any) => !taskId || Boolean(host.data?.tasks?.some((task: any) => task.id === taskId));
+
+const canMoveAttachedThread = (sourceHost: any, destinationHost: any, current: any, thread: any, taskId: any, sameHost: boolean) => (
+  canAttachComment(sourceHost) && canAttachComment(destinationHost) && Boolean(current)
+    && current.x === thread.x && current.y === thread.y && current.taskId === thread.taskId
+    && hostHasTask(destinationHost, taskId)
+    && (sameHost || !destinationHost.data?.attachedComments?.some((entry: any) => entry.id === current.id))
+);
+
+const appendAttachedThread = (host: any, thread: any) => ({ ...host, data: { ...host.data,
+  attachedComments: [...(Array.isArray(host.data?.attachedComments) ? host.data.attachedComments : []), thread] } });
+
+const blockedMoveMessage = (initial: any) => (hasActiveCommentEditor(initial)
+  ? 'Close the active comment editor before moving this thread.'
+  : 'The comment thread could not move because board access or save state changed. Try again after the board finishes saving.');
+
+const sourceThreadScope = (attachedDraftScope: any, source: any, threadId: any) => attachedDraftScope(
+  source.rootItemId, source.hostItemId || source.cardId || source.rootItemId, threadId, source.taskId ?? null, source.cardId ?? null
+);
+
+const targetThreadScope = (attachedDraftScope: any, target: any, threadId: any) => attachedDraftScope(
+  target.columnId || target.item.id, target.item.id, threadId, target.taskId ?? null, target.columnId ?? null
+);
+
+const moveAttachedThread = (items: any, source: any, destination: any, current: any, { x, y, taskId }: any) => {
+  const moved = { ...current, x, y };
+  if (taskId) moved.taskId = taskId;
+  else delete moved.taskId;
+  const removed = updateHost(items, source, (host: any) => ({ ...host, data: { ...host.data,
+    attachedComments: host.data.attachedComments.filter((entry: any) => entry.id !== current.id) } }));
+  return updateHost(removed, destination, (host: any) => appendAttachedThread(host, moved));
+};
+
+function standaloneDraggedItemId(drag: any) {
+  return drag?.items?.length === 1 ? drag.items[0].id : null;
+}
+
+function matchesStandaloneHover(hover: any, drag: any, target: any) {
+  return hover?.drag === drag && hover.ready && target?.node === hover.target.node;
+}
+
+function matchesThreadSnapshot(current: any, snapshot: any) {
+  try { return JSON.stringify(current) === JSON.stringify(snapshot); } catch { return false; }
+}
+
+function readTargetThread(items: any, target: any) {
+  const host = findHost(items, target);
+  if (!host || host.id !== target.hostItemId || (target.cardId && host.id !== target.cardId)) return null;
+  const thread = host.data?.attachedComments?.find((entry: any) => entry?.id === target.threadId && entry.type === 'comment');
+  return thread && (thread.taskId || null) === (target.taskId || null) ? thread : null;
+}
+
+function isThreadTarget(target: any) {
+  return target && target.rootItemId && target.hostItemId && target.threadId;
+}
+
+function canAttachThreadNow(state: any, actions: any, isPending: () => boolean) {
+  return state?.canWriteComments && !isPending() && actions.isCurrent?.() && !hasActiveCommentEditor(state);
+}
+
+function canTransferThreadNow(state: any, actions: any, isPending: () => boolean, target: any) {
+  return state?.canWriteComments && actions.isCurrent?.() && !isPending()
+    && target?.node?.isConnected && !hasActiveCommentEditor(state);
+}
+
+function canDetachThreadNow(state: any, actions: any, isPending: () => boolean, matches: boolean, validDestination: boolean) {
+  return state?.canWriteComments && actions.isCurrent?.() && !isPending()
+    && matches && validDestination && !hasActiveCommentEditor(state);
+}
+
+function unsortedThreadPreview(position: any) {
+  if (!position) return null;
+  if (position.empty) return { empty: true };
+  return { empty: false, lineTop: position.lineTop, lineLeft: position.lineLeft, lineWidth: position.lineWidth };
+}
+
+function canHoverUnsorted(owner: any, state: any, actions: any, isPending: () => boolean, matches: boolean) {
+  return owner && state?.canWriteComments && actions.isCurrent?.() && !isPending() && !hasActiveCommentEditor(state) && matches;
+}
+
+function detachDestinationIsValid(destination: any) {
+  return destination?.section === 'unsorted'
+    ? destination.beforeItemId === null || typeof destination.beforeItemId === 'string'
+    : Number.isFinite(destination?.x) && Number.isFinite(destination?.y);
+}
+
 export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggingOverUnsorted, setUnsortedItemDropPreview,
   commentActions, operationCoordinator, onNotice }: any) {
   const editorDraftRecovery: any = useEditorDraftRecovery();
@@ -72,14 +178,9 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
 
   const getCurrentAttachedThread = useCallback((target: any) => {
     const current = stateRef.current;
-    if (!current?.canWriteComments || !commentActions.isCurrent?.()
-        || !target?.rootItemId || !target?.hostItemId || !target?.threadId) return null;
+    if (!current?.canWriteComments || !commentActions.isCurrent?.() || !isThreadTarget(target)) return null;
     const liveItems = operationCoordinator.getBoard?.(current.boardKey)?.items || current.allItems || [];
-    const host = findHost(liveItems, target);
-    if (!host || host.id !== target.hostItemId || (target.cardId && host.id !== target.cardId)) return null;
-    const thread = host.data?.attachedComments?.find((entry: any) => entry?.id === target.threadId && entry.type === 'comment');
-    if (!thread || (thread.taskId || null) !== (target.taskId || null)) return null;
-    return thread;
+    return readTargetThread(liveItems, target);
   }, [commentActions, operationCoordinator, stateRef]);
 
   const hasUnresolvedReplyDraft = useCallback((scope: any) => {
@@ -109,14 +210,10 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
   const updateAttachedUnsortedHover = useCallback((owner: any, target: any, thread: any, position: any) => {
     const current = stateRef.current;
     const liveThread = getCurrentAttachedThread(target);
-    const matches = (() => {
-      try { return JSON.stringify(liveThread) === JSON.stringify(thread); } catch { return false; }
-    })();
-    const scope = target && attachedDraftScope(target.rootItemId, target.hostItemId || target.cardId || target.rootItemId,
-      thread?.id, target.taskId ?? null, target.cardId ?? null);
+    const matches = matchesThreadSnapshot(liveThread, thread);
+    const scope = target && sourceThreadScope(attachedDraftScope, target, thread?.id);
     const standaloneScope = thread?.id ? standaloneDraftScope(thread.id) : null;
-    const canDrop = Boolean(owner && current?.canWriteComments && commentActions.isCurrent?.()
-      && !isPending() && !hasActiveCommentEditor(current) && matches
+    const canDrop = Boolean(canHoverUnsorted(owner, current, commentActions, isPending, matches)
       && scope && !hasUnresolvedReplyDraft(scope)
       && standaloneScope && !hasUnresolvedReplyDraft(standaloneScope));
     if (!canDrop) {
@@ -125,11 +222,7 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
     }
     attachedUnsortedHoverRef.current = owner;
     setIsDraggingOverUnsorted?.(true);
-    setUnsortedItemDropPreview?.(position
-      ? position.empty
-        ? { empty: true }
-        : { empty: false, lineTop: position.lineTop, lineLeft: position.lineLeft, lineWidth: position.lineWidth }
-      : null);
+    setUnsortedItemDropPreview?.(unsortedThreadPreview(position));
     return true;
   }, [attachedDraftScope, clearAttachedUnsortedHover, commentActions, getCurrentAttachedThread, hasUnresolvedReplyDraft,
     isPending, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, standaloneDraftScope, stateRef]);
@@ -159,11 +252,11 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
   const dropStandalone = useCallback((drag: any, clientX: any, clientY: any) => {
     const hover: any = standaloneHoverRef.current;
     const initial = stateRef.current;
-    const sourceId = drag?.items?.length === 1 ? drag.items[0].id : null;
+    const sourceId = standaloneDraggedItemId(drag);
     const target = sourceId && locateDropTarget(clientX, clientY, sourceId);
-    const matchesHover = hover?.drag === drag && hover.ready && target?.node === hover.target.node;
+    const matchesHover = matchesStandaloneHover(hover, drag, target);
     if (!matchesHover) { clearStandaloneHover(); return false; }
-    if (!initial?.canWriteComments || isPending() || !commentActions.isCurrent?.() || hasActiveCommentEditor(initial)) {
+    if (!canAttachThreadNow(initial, commentActions, isPending)) {
       clearStandaloneHover();
       onNotice?.(hasActiveCommentEditor(initial)
         ? 'Close the active comment editor before attaching this thread.'
@@ -171,89 +264,65 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
       return { handled: true, blocked: true };
     }
     const sourceScope = standaloneDraftScope(sourceId, drag);
-    const destinationScope = attachedDraftScope(target.columnId || target.item.id, target.item.id, sourceId, target.taskId ?? null, target.columnId ?? null);
+    const destinationScope = targetThreadScope(attachedDraftScope, target, sourceId);
     if (hasUnresolvedReplyDraft(sourceScope) || hasUnresolvedReplyDraft(destinationScope)) {
       clearStandaloneHover();
       notifyDraftBlock();
       return { handled: true, blocked: true };
     }
-    const rect = target.node.getBoundingClientRect();
-    const width = (target.node instanceof HTMLElement && target.node.offsetWidth) || rect.width;
-    const height = (target.node instanceof HTMLElement && target.node.offsetHeight) || rect.height;
-    if (rect.width <= 0 || rect.height <= 0) { clearStandaloneHover(); return false; }
-    const x = Math.max(0, Math.min(width, initial.snapToGrid((clientX - rect.left) * width / rect.width)));
-    const y = Math.max(0, Math.min(height, initial.snapToGrid((clientY - rect.top) * height / rect.height)));
-    const destination = { rootItemId: target.columnId || target.item.id, ...(target.columnId ? { cardId: target.item.id } : {}) };
-    const { boardKey, actorIdentity, actorId } = initial;
+    const position = dropPosition(target, initial, clientX, clientY);
+    if (!position) { clearStandaloneHover(); return false; }
+    const { x, y } = position;
+    const destination = destinationFor(target);
     clearStandaloneHover();
+    const writer = writerOf(initial);
     setAllItems((previous: any) => {
-      const live = stateRef.current;
-      if (!live?.canWriteComments || !commentActions.isCurrent?.() || hasActiveCommentEditor(live) || live.boardKey !== boardKey
-          || live.actorIdentity !== actorIdentity || live.actorId !== actorId) return previous;
+      if (!isSameLiveWriter(stateRef.current, writer, commentActions)) return previous;
       const source = previous.find((item: any) => item.id === sourceId && item.type === 'comment');
       const host = findHost(previous, destination);
-      if (!source || !canAttachComment(host) || (target.taskId && !host.data?.tasks?.some((task: any) => task.id === target.taskId))
+      if (!source || !canAttachComment(host) || !hostHasTask(host, target.taskId)
           || host.data?.attachedComments?.some((entry: any) => entry.id === sourceId)) return previous;
       if (isPending() || !commentActions.isCurrent?.()) return previous;
       if (hasUnresolvedReplyDraft(sourceScope) || hasUnresolvedReplyDraft(destinationScope)) return previous;
       const thread = { ...source, x, y, ...(target.taskId ? { taskId: target.taskId } : {}) };
       delete thread.section;
       const withoutSource = previous.filter((item: any) => item.id !== sourceId);
-      return keepSectionRenderableArrows(updateHost(withoutSource, destination, (item: any) => ({ ...item, data: { ...item.data,
-        attachedComments: [...(Array.isArray(item.data?.attachedComments) ? item.data.attachedComments : []), thread] } })));
+      return keepSectionRenderableArrows(updateHost(withoutSource, destination, (item: any) => appendAttachedThread(item, thread)));
     });
     return true;
   }, [attachedDraftScope, clearStandaloneHover, commentActions, hasUnresolvedReplyDraft, isPending, locateDropTarget, notifyDraftBlock, onNotice, setAllItems, standaloneDraftScope, stateRef]);
 
   const transfer = useCallback((source: any, target: any, thread: any, clientX: any, clientY: any) => {
     const initial = stateRef.current;
-    const destination = { rootItemId: target.columnId || target.item.id, ...(target.columnId ? { cardId: target.item.id } : {}) };
+    const destination = destinationFor(target);
     const sameHost = source.rootItemId === destination.rootItemId && source.cardId === destination.cardId;
     if (sameHost && (source.taskId || null) === (target.taskId || null)) return false;
-    if (!initial?.canWriteComments || !commentActions.isCurrent?.() || isPending() || !target?.node?.isConnected
-        || hasActiveCommentEditor(initial)) {
-      onNotice?.(hasActiveCommentEditor(initial)
-        ? 'Close the active comment editor before moving this thread.'
-        : 'The comment thread could not move because board access or save state changed. Try again after the board finishes saving.');
+    if (!canTransferThreadNow(initial, commentActions, isPending, target)) {
+      onNotice?.(blockedMoveMessage(initial));
       return { handled: true, blocked: true };
     }
-    const sourceScope = attachedDraftScope(source.rootItemId, source.hostItemId || source.cardId || source.rootItemId,
-      thread.id, source.taskId ?? null, source.cardId ?? null);
-    const destinationScope = attachedDraftScope(destination.rootItemId, target.item.id, thread.id, target.taskId ?? null, target.columnId ?? null);
+    const sourceScope = sourceThreadScope(attachedDraftScope, source, thread.id);
+    const destinationScope = targetThreadScope(attachedDraftScope, target, thread.id);
     if (hasUnresolvedReplyDraft(sourceScope) || hasUnresolvedReplyDraft(destinationScope)) {
       notifyDraftBlock();
       return { handled: true, blocked: true };
     }
-    const rect = target.node.getBoundingClientRect();
-    const width = (target.node instanceof HTMLElement && target.node.offsetWidth) || rect.width;
-    const height = (target.node instanceof HTMLElement && target.node.offsetHeight) || rect.height;
-    if (rect.width <= 0 || rect.height <= 0) {
+    const position = dropPosition(target, initial, clientX, clientY);
+    if (!position) {
       onNotice?.('The comment target is no longer available. Try again.');
       return { handled: true, blocked: true };
     }
-    const x = Math.max(0, Math.min(width, initial.snapToGrid((clientX - rect.left) * width / rect.width)));
-    const y = Math.max(0, Math.min(height, initial.snapToGrid((clientY - rect.top) * height / rect.height)));
-    const { boardKey, actorIdentity, actorId } = initial;
+    const { x, y } = position;
+    const writer = writerOf(initial);
     setAllItems((previous: any) => {
-      const live = stateRef.current;
-      if (!live?.canWriteComments || !commentActions.isCurrent?.() || hasActiveCommentEditor(live) || live.boardKey !== boardKey
-          || live.actorIdentity !== actorIdentity || live.actorId !== actorId) return previous;
+      if (!isSameLiveWriter(stateRef.current, writer, commentActions)) return previous;
       const sourceHost = findHost(previous, source);
       const destinationHost = findHost(previous, destination);
       const current = sourceHost?.data?.attachedComments?.find((entry: any) => entry.id === thread.id && entry.type === 'comment');
-      if (!canAttachComment(sourceHost) || !canAttachComment(destinationHost) || !current
-          || current.x !== thread.x || current.y !== thread.y || current.taskId !== thread.taskId
-          || (target.taskId && !destinationHost.data?.tasks?.some((task: any) => task.id === target.taskId))
-          || (!sameHost && destinationHost.data?.attachedComments?.some((entry: any) => entry.id === current.id))) return previous;
+      if (!canMoveAttachedThread(sourceHost, destinationHost, current, thread, target.taskId, sameHost)) return previous;
       if (isPending() || !commentActions.isCurrent?.()) return previous;
       if (hasUnresolvedReplyDraft(sourceScope) || hasUnresolvedReplyDraft(destinationScope)) return previous;
-      const moved = { ...current, x, y };
-      if (target.taskId) moved.taskId = target.taskId;
-      else delete moved.taskId;
-      const removed = updateHost(previous, source, (host: any) => ({ ...host, data: { ...host.data,
-        attachedComments: host.data.attachedComments.filter((entry: any) => entry.id !== current.id) } }));
-      return updateHost(removed, destination, (host: any) => ({ ...host, data: { ...host.data,
-        attachedComments: [...(Array.isArray(host.data?.attachedComments) ? host.data.attachedComments : []), moved] } }));
+      return moveAttachedThread(previous, source, destination, current, { x, y, taskId: target.taskId });
     });
     return true;
   }, [attachedDraftScope, commentActions, hasUnresolvedReplyDraft, isPending, notifyDraftBlock, onNotice, setAllItems, stateRef]);
@@ -261,20 +330,13 @@ export function useAttachedCommentTransfer({ stateRef, setAllItems, setIsDraggin
   const detach = useCallback(async (source: any, thread: any, destination: any) => {
     const initial = stateRef.current;
     const current = initial && getCurrentAttachedThread(source);
-    let matches;
-    try { matches = JSON.stringify(current) === JSON.stringify(thread); } catch { matches = false; }
-    const validDestination = destination?.section === 'unsorted'
-      ? (destination.beforeItemId === null || typeof destination.beforeItemId === 'string')
-      : Number.isFinite(destination?.x) && Number.isFinite(destination?.y);
-    if (!initial?.canWriteComments || !commentActions.isCurrent?.() || isPending() || !matches
-        || !validDestination || hasActiveCommentEditor(initial)) {
-      onNotice?.(hasActiveCommentEditor(initial)
-        ? 'Close the active comment editor before moving this thread.'
-        : 'The comment thread could not move because board access or save state changed. Try again after the board finishes saving.');
+    const matches = matchesThreadSnapshot(current, thread);
+    const validDestination = detachDestinationIsValid(destination);
+    if (!canDetachThreadNow(initial, commentActions, isPending, matches, validDestination)) {
+      onNotice?.(blockedMoveMessage(initial));
       return false;
     }
-    const scope = attachedDraftScope(source.rootItemId, source.hostItemId || source.cardId || source.rootItemId,
-      thread.id, source.taskId ?? null, source.cardId ?? null);
+    const scope = sourceThreadScope(attachedDraftScope, source, thread.id);
     if (hasUnresolvedReplyDraft(scope) || hasUnresolvedReplyDraft(standaloneDraftScope(thread.id))) {
       notifyDraftBlock();
       return false;

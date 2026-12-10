@@ -28,6 +28,39 @@ function lifecycleSignature({ item, scopeKey, status, error, readOnly }: Omit<Do
   return JSON.stringify([scopeKey, item?.id, item?.type, status, error, readOnly]);
 }
 
+type ExportState = Omit<DocumentExportState, 'finishActiveEditor'>;
+
+function exportableDocumentData(state: ExportState | null) {
+  return state?.status === 'open' && !state.error && state.item?.type === 'document' ? state.item.data : null;
+}
+
+function readExportSnapshot(state: ExportState | null) {
+  const data = exportableDocumentData(state);
+  if (!state || !data) throw new Error('This document is not available for export. Try again when it has loaded.');
+  const content = getDocumentContent(data);
+  if (!content) throw new Error('This document has no valid content to export.');
+  const title = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : 'New Document';
+  return { document: structuredClone({ title, content }), signature: state.signature };
+}
+
+function canStartExport(state: ExportState | null): state is ExportState {
+  const data = exportableDocumentData(state);
+  return Boolean(data && getDocumentContent(data) && typeof state?.signature === 'string');
+}
+
+function validateExportResult(result: Awaited<ReturnType<typeof import('../exports/documentExport').createDocumentExport>>) {
+  if (!(result?.blob instanceof Blob) || !result.filename) {
+    throw new Error('The export did not produce a downloadable file. Try again.');
+  }
+}
+
+function documentExportError(caught: unknown) {
+  const error = caught && typeof caught === 'object' ? caught : null;
+  if (error && 'name' in error && error.name === 'AbortError') return null;
+  const message = error && 'message' in error && typeof error.message === 'string' ? error.message : '';
+  return message || 'Could not export this document. Try again.';
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -78,9 +111,7 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
   const exportDocument = useCallback(async (format: string) => {
     if (busyRef.current) return false;
     const initial = currentRef.current;
-    const valid = initial?.status === 'open' && !initial.error && initial.item?.type === 'document'
-      && initial.item?.data && getDocumentContent(initial.item.data);
-    if (!valid || typeof initial.signature !== 'string') {
+    if (!canStartExport(initial)) {
       setErrorState({ lifecycle, message: 'This document is not ready to export. Try again when it has loaded.' });
       return false;
     }
@@ -97,6 +128,12 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
       && currentRef.current?.lifecycle === snapshotLifecycle;
     const isCurrent = () => isLifecycleCurrent()
       && (snapshotSignature === null || currentRef.current?.signature === snapshotSignature);
+    const clearBusy = () => {
+      if (generationRef.current === generation && mountedRef.current) {
+        busyRef.current = false;
+        setBusyState(null);
+      }
+    };
     busyRef.current = true;
     setBusyState({ lifecycle });
     setErrorState(null);
@@ -111,39 +148,27 @@ export function useDocumentExport({ item, scopeKey, status, error, readOnly, fin
       await new Promise(resolve => window.requestAnimationFrame(resolve));
       if (!isCurrent()) return false;
       const latest = currentRef.current;
-      if (latest?.status !== 'open' || latest.error || latest.item?.type !== 'document' || !latest.item?.data) {
-        throw new Error('This document is not available for export. Try again when it has loaded.');
-      }
-      const content = getDocumentContent(latest.item.data);
-      if (!content) throw new Error('This document has no valid content to export.');
-      const title = typeof latest.item.data.title === 'string' && latest.item.data.title.trim()
-        ? latest.item.data.title.trim()
-        : 'New Document';
-      const snapshot = structuredClone({ title, content });
-      snapshotSignature = latest.signature;
+      const snapshot = readExportSnapshot(latest);
+      snapshotSignature = snapshot.signature;
 
       const { createDocumentExport } = await import('../exports/documentExport');
       if (!isCurrent()) return false;
-      const result = await createDocumentExport(snapshot, format);
+      const result = await createDocumentExport(snapshot.document, format);
       if (!isCurrent()) return false;
-      if (!(result?.blob instanceof Blob) || !result.filename) throw new Error('The export did not produce a downloadable file. Try again.');
+      validateExportResult(result);
       setBusyState({ lifecycle, phase: 'downloading' });
       await new Promise(resolve => window.requestAnimationFrame(resolve));
       if (!isCurrent()) return false;
       downloadBlob(result.blob, result.filename);
       return true;
     } catch (caught: unknown) {
-      const error = caught && typeof caught === 'object' ? caught : null;
-      if (isCurrent() && !(error && 'name' in error && error.name === 'AbortError')) {
-        const message = error && 'message' in error && typeof error.message === 'string' ? error.message : '';
-        setErrorState({ lifecycle, message: message || 'Could not export this document. Try again.' });
+      if (isCurrent()) {
+        const message = documentExportError(caught);
+        if (message) setErrorState({ lifecycle, message });
       }
       return false;
     } finally {
-      if (generationRef.current === generation && mountedRef.current) {
-        busyRef.current = false;
-        setBusyState(null);
-      }
+      clearBusy();
     }
   }, [finishActiveEditor, lifecycle]);
 

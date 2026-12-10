@@ -20,6 +20,116 @@ const drawingBody = (payload: any) => {
   return { connectionId, userId, name, body };
 };
 
+const isEditorRole = (role: any) => role === 'editor' || role === 'owner';
+const hasAuth = (authState: any) => Boolean(authState) && authState !== false;
+const getActorKey = (authState: any) => hasAuth(authState)
+  ? (authState.homeBoardId || authState.email || authState.username || '')
+  : '';
+const getCoordinatorActorIdentity = (authState: any) => hasAuth(authState)
+  ? (authState.homeBoardId || authState.email || '')
+  : '';
+const payloadRole = (shared: any, payload: any) => shared ? payload?.accessRole || null : 'owner';
+const isCurrentLoadError = (enabled: any, state: any, generation: any, scope: any) => Boolean(enabled && state
+  && state.generation === generation
+  && state.scope === scope);
+const withoutKey = (record: Record<string, any>, key: any) => {
+  const next: Record<string, any> = { ...record };
+  delete next[key];
+  return next;
+};
+const deleteSnapshotsWhere = (snapshots: Map<any, any>, predicate: (snapshot: any) => boolean) => {
+  snapshots.forEach((snapshot, key) => {
+    if (predicate(snapshot)) snapshots.delete(key);
+  });
+};
+
+const startDrawingSnapshot = (snapshots: Map<any, any>, key: string, identity: any, payload: any) => {
+  const body = identity.body;
+  if (validateLiveDrawingSnapshotStart(body)) return;
+  deleteSnapshotsWhere(snapshots, snapshot => snapshot.connectionId === identity.connectionId);
+  while (snapshots.size >= 16) {
+    snapshots.delete(snapshots.keys().next().value);
+  }
+  snapshots.set(key, {
+    ...body,
+    connectionId: identity.connectionId,
+    userId: identity.userId,
+    name: identity.name,
+    chunks: new Array(payload.chunkCount),
+    received: 0,
+    lastAt: Date.now()
+  });
+};
+
+const expectedChunkBytes = (pending: any, index: number) => index === pending.chunkCount - 1
+  ? pending.byteLength - LIVE_DRAWING_CHUNK_BYTES * (pending.chunkCount - 1)
+  : LIVE_DRAWING_CHUNK_BYTES;
+
+const appendDrawingSnapshotChunk = (snapshots: Map<any, any>, key: string, body: any) => {
+  const pending = snapshots.get(key);
+  if (!pending || validateLiveDrawingSnapshotChunk(body) || body.index >= pending.chunkCount
+    || pending.chunks[body.index] !== undefined) return;
+  try {
+    const binary = atob(body.data);
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    if (bytes.byteLength !== expectedChunkBytes(pending, body.index)) { snapshots.delete(key); return; }
+    pending.chunks[body.index] = bytes;
+    pending.received += bytes.byteLength;
+    pending.lastAt = Date.now();
+  } catch { snapshots.delete(key); }
+};
+
+const isCompleteDrawingSnapshot = (pending: any, body: any) => Boolean(pending)
+  && !validateLiveDrawingSnapshotCommit(body)
+  && body.sessionId === pending.sessionId && body.snapshotId === pending.snapshotId
+  && pending.received === pending.byteLength && !pending.chunks.some((chunk: any) => !chunk);
+
+// Returns the committed remote draft, or null when the snapshot is invalid.
+const commitDrawingSnapshot = (snapshots: Map<any, any>, key: string, body: any, connectionId: any) => {
+  const pending = snapshots.get(key);
+  if (!isCompleteDrawingSnapshot(pending, body)) {
+    snapshots.delete(key);
+    return null;
+  }
+  const bytes = new Uint8Array(pending.byteLength);
+  let offset = 0;
+  pending.chunks.forEach((chunk: any) => { bytes.set(chunk, offset); offset += chunk.byteLength; });
+  try {
+    const snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    if (validateLiveDrawingSnapshot(snapshot) || snapshot.editedDrawingId !== pending.targetItemId) return null;
+    return {
+      connectionId, userId: pending.userId, name: pending.name,
+      sessionId: pending.sessionId, snapshotId: pending.snapshotId,
+      targetItemId: pending.targetItemId, targetContainerId: pending.targetContainerId,
+      baseRevision: pending.baseRevision, sequence: pending.sequence,
+      paths: snapshot.paths
+    };
+  } catch { return null; /* Ignore malformed remote drafts. */ }
+  finally { snapshots.delete(key); }
+};
+
+const isNextDraftStep = (draft: any, body: any) => Boolean(draft)
+  && draft.sessionId === body.sessionId && body.sequence === draft.sequence + 1;
+
+const setDraftPath = (current: Record<string, any>, connectionId: any, body: any) => {
+  const draft = current[connectionId];
+  if (!isNextDraftStep(draft, body)) return current;
+  return { ...current, [connectionId]: {
+    ...draft, sequence: body.sequence,
+    paths: draft.paths.some((path: any) => path.id === body.path.id)
+      ? draft.paths.map((path: any) => path.id === body.path.id ? body.path : path)
+      : [...draft.paths, body.path]
+  } };
+};
+
+const removeDraftPath = (current: Record<string, any>, connectionId: any, body: any) => {
+  const draft = current[connectionId];
+  if (!isNextDraftStep(draft, body)) return current;
+  return { ...current, [connectionId]: {
+    ...draft, sequence: body.sequence, paths: draft.paths.filter((path: any) => path.id !== body.pathId)
+  } };
+};
+
 // Owns the current board's server-backed state. Saves are serialized across
 // boards, so a slow, older snapshot can never overwrite a newer one.
 export function useBoardData({ boardId = 'home', enabled = true, authState, onUnauthorized, onBoardWillLoad, readOnly = false, shared = false, operationCoordinator }: any) {
@@ -67,15 +177,10 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const coordinatorRef = useRef(operationCoordinator);
   const itemsRef = useRef(items);
   const mountedRef = useRef(true);
-  const actorKey = authState && authState !== false
-    ? (authState.homeBoardId || authState.email || authState.username || '')
-    : '';
-  const coordinatorActorIdentity = authState && authState !== false
-    ? (authState.homeBoardId || authState.email || '')
-    : '';
-  const activeLoadScope = enabled
-    ? `${actorKey}\u0000${shared ? 'shared' : 'owner'}\u0000${currentBoardId}`
-    : null;
+  const actorKey = getActorKey(authState);
+  const coordinatorActorIdentity = getCoordinatorActorIdentity(authState);
+  const loadNamespace = shared ? 'shared' : 'owner';
+  const activeLoadScope = enabled ? `${actorKey}\u0000${loadNamespace}\u0000${currentBoardId}` : null;
   const advanceLoadGeneration = useCallback(() => {
     const next = loadGenerationRef.current + 1;
     loadGenerationRef.current = next;
@@ -85,9 +190,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   const reportLoadError = useCallback((message: any, generation = loadGenerationRef.current, scope = activeLoadScope) => {
     setLoadErrorState({ message, generation, scope });
   }, [activeLoadScope]);
-  const loadErrorIsCurrent = Boolean(enabled && loadErrorState
-    && loadErrorState.generation === loadGeneration
-    && loadErrorState.scope === activeLoadScope);
+  const loadErrorIsCurrent = isCurrentLoadError(enabled, loadErrorState, loadGeneration, activeLoadScope);
   const loadError = loadErrorIsCurrent ? loadErrorState.message : null;
   const loadErrorBoardId = loadErrorIsCurrent ? currentBoardId : null;
   useEffect(() => { itemsRef.current = items; }, [items]);
@@ -122,7 +225,7 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     canEditRef.current = enabledRef.current && hasLoadedBoardRef.current
       && loadedIdentityRef.current === coordinatorKey(shared, currentBoardIdRef.current)
       && !readOnly && !serverReadOnlyRef.current
-      && (accessRoleRef.current === 'editor' || accessRoleRef.current === 'owner');
+      && isEditorRole(accessRoleRef.current);
   }, [readOnly, shared]);
   const updateAccess = useCallback((role: any, metadata: Record<string, any> = {}) => {
     accessRoleRef.current = role;
@@ -186,38 +289,41 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     presenceTimerRef.current = null;
   }, [currentBoardId, enabled, shared]);
 
-  const canEdit = enabled && isLoaded && loadedIdentity === coordinatorKey(shared, currentBoardId)
-    && !readOnly && !serverReadOnly
-    && (accessRole === 'editor' || accessRole === 'owner');
+  const canEdit = [enabled, isLoaded, loadedIdentity === coordinatorKey(shared, currentBoardId),
+    !readOnly, !serverReadOnly, isEditorRole(accessRole)].every(Boolean);
   useEffect(() => { canEditRef.current = canEdit; }, [canEdit]);
 
   useEffect(() => {
     const coordinator = coordinatorRef.current;
     if (!enabled || !coordinator?.subscribe) return undefined;
+    const dropUnavailableSharedBoard = () => {
+      if (!isEditorRole(accessRoleRef.current)) return;
+      setAccessRole(null);
+      accessRoleRef.current = null;
+      canEditRef.current = false;
+      reportLoadError('This shared board is no longer available.');
+    };
+    const applyCoordinatedBoard = (current: any) => {
+      const payload = current.payload || {};
+      updateAccess(payloadRole(shared, current.payload), payload);
+      itemsRef.current = current.items || [];
+      setItems(itemsRef.current);
+      if (payload.breadcrumbs) setBreadcrumbs(payload.breadcrumbs);
+      setBreadcrumbDetached(payload.breadcrumbDetached === true);
+      if (payload.childCounts) setChildCounts(payload.childCounts);
+    };
+    const isOtherBoardEvent = (event: any) => !enabledRef.current
+      || (event?.boardId && event.boardId !== currentBoardIdRef.current);
     return coordinator.subscribe((event: any) => {
-      if (!enabledRef.current) return;
-      if (event?.boardId && event.boardId !== currentBoardIdRef.current) return;
+      if (isOtherBoardEvent(event)) return;
       const key = coordinatorKey(shared, currentBoardIdRef.current);
       if (!hasLoadedBoardRef.current || loadedIdentityRef.current !== key) return;
       const current = coordinator.getBoard?.(key);
       if (!current && shared) {
-        if (accessRoleRef.current === 'editor' || accessRoleRef.current === 'owner') {
-          setAccessRole(null);
-          accessRoleRef.current = null;
-          canEditRef.current = false;
-          reportLoadError('This shared board is no longer available.');
-        }
+        dropUnavailableSharedBoard();
         return;
       }
-      const role = shared ? current?.payload?.accessRole || null : 'owner';
-      if (current) {
-        updateAccess(role, current.payload || {});
-        itemsRef.current = current.items || [];
-        setItems(itemsRef.current);
-        if (current.payload?.breadcrumbs) setBreadcrumbs(current.payload.breadcrumbs);
-        setBreadcrumbDetached(current.payload?.breadcrumbDetached === true);
-        if (current.payload?.childCounts) setChildCounts(current.payload.childCounts);
-      }
+      if (current) applyCoordinatedBoard(current);
       if (!canEditRef.current) return;
       setSaveStatus(coordinator.status || 'saved');
     });
@@ -268,167 +374,120 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
       liveDrawingSnapshotsRef.current.clear();
       reportLoadError('This board is no longer available.');
     };
-    socket.onmessage = ({ data }: any) => {
-      if (!isCurrent()) return;
-      let message;
-      try { message = JSON.parse(data); } catch { return; }
+    const acceptRevision = (type: any, revision: number) => {
+      const current = realtimeRevisionRef.current;
+      if (type !== 'board.operation') return revision >= current;
+      if (revision <= current) return false;
+      if (revision !== current + 1) {
+        socket.send(JSON.stringify({ type: 'recover', revision: current }));
+        return false;
+      }
+      return true;
+    };
+    const applyRevisionMessage = (message: any) => {
+      if (message.boardId !== stableId || !Number.isSafeInteger(message.revision) || !message.payload) return;
+      const revision = message.revision;
+      if (!acceptRevision(message.type, revision)) return;
+      realtimeRevisionRef.current = revision;
+      setRole(message.payload.accessRole || (shared ? null : 'owner'), message.payload);
+      coordinator?.applyRemotePayload(boardKey, message.payload).catch((error: any) => {
+        if (isCurrent()) reportLoadError(error.message || 'Live update failed. Refresh the board.');
+      });
+    };
+    // Returns true when the message is a board-level message.
+    const handleBoardMessage = (message: any) => {
+      const forBoard = message.boardId === stableId;
       if (message.type === 'search.accessChanged') {
-        window.dispatchEvent(new CustomEvent('milaboard:search-access-changed', { detail: { actorKey } }));
-        return;
-      }
-      if (message.type === 'board.referencesChanged' && message.boardId === stableId) {
+        invalidateWorkspaceSearch();
+      } else if (message.type === 'board.referencesChanged' && forBoard) {
         coordinator?.updateBoardReferenceCounts(boardKey, message.childCounts, message.childRevisions);
-        return;
-      }
-      if (message.type === 'board.referenceAccessChanged' && message.boardId === stableId && message.payload) {
+      } else if (message.type === 'board.referenceAccessChanged' && forBoard && message.payload) {
         coordinator?.applyReferenceAccessProjection(boardKey, message.payload);
-        return;
-      }
-      if (message.type === 'snapshot' || message.type === 'board.operation') {
-        if (message.boardId !== stableId || !Number.isSafeInteger(message.revision) || !message.payload) return;
-        const revision = message.revision;
-        if (message.type === 'board.operation') {
-          if (revision <= realtimeRevisionRef.current) return;
-          if (revision !== realtimeRevisionRef.current + 1) {
-            socket.send(JSON.stringify({ type: 'recover', revision: realtimeRevisionRef.current }));
-            return;
-          }
-        } else if (revision < realtimeRevisionRef.current) return;
-        realtimeRevisionRef.current = revision;
-        setRole(message.payload.accessRole || (shared ? null : 'owner'), message.payload);
-        coordinator?.applyRemotePayload(boardKey, message.payload).catch((error: any) => {
-          if (isCurrent()) reportLoadError(error.message || 'Live update failed. Refresh the board.');
-        });
-        return;
-      }
-      if (message.type === 'access.changed' && message.boardId === stableId) {
+      } else if (message.type === 'snapshot' || message.type === 'board.operation') {
+        applyRevisionMessage(message);
+      } else if (message.type === 'access.changed' && forBoard) {
         if (!message.role) revoke();
         else setRole(message.role, message);
-        return;
+      } else {
+        return false;
       }
+      return true;
+    };
+    const removeConnection = (connectionId: any) => {
+      deleteSnapshotsWhere(liveDrawingSnapshotsRef.current, snapshot => snapshot.connectionId === connectionId);
+      setPresence(current => withoutKey(current, connectionId));
+      setLiveDrawings(current => withoutKey(current, connectionId));
+    };
+    const updatePresence = (message: any) => {
+      const id = message.connectionId;
+      if (id && id !== selfConnectionIdRef.current) setPresence(current => ({
+        ...current, [id]: { ...current[id], ...message, ...message.payload }
+      }));
+    };
+    // Returns true when the message is a presence message.
+    const handlePresenceMessage = (message: any) => {
       if (message.type === 'presence.roster') {
         selfConnectionIdRef.current = message.selfConnectionId;
         setPresence(Object.fromEntries((message.users || [])
           .filter((entry: any) => entry.connectionId !== message.selfConnectionId)
           .map((entry: any) => [entry.connectionId, { ...entry, ...entry.payload }])));
       } else if (message.type === 'presence.leave') {
-        liveDrawingSnapshotsRef.current.forEach((snapshot, key) => {
-          if (snapshot.connectionId === message.connectionId) liveDrawingSnapshotsRef.current.delete(key);
-        });
-        setPresence(current => {
-          const next: Record<string, any> = { ...current }; delete next[message.connectionId]; return next;
-        });
-        setLiveDrawings(current => { const next: Record<string, any> = { ...current }; delete next[message.connectionId]; return next; });
+        removeConnection(message.connectionId);
       } else if (message.type === 'presence.join' || message.type === 'presence.update') {
-        const id = message.connectionId;
-        if (id && id !== selfConnectionIdRef.current) setPresence(current => ({
-          ...current, [id]: { ...current[id], ...message, ...message.payload }
-        }));
-      } else if (message.type?.startsWith('drawing.') && message.payload) {
-        if (message.type === 'drawing.error') {
-          const now = Date.now();
-          if (now - liveDrawingErrorAtRef.current > 750) {
-            liveDrawingErrorAtRef.current = now;
-            setLiveDrawingErrorRevision(value => value + 1);
-          }
-          return;
-        }
-        const payload = message.payload;
-        const identity = drawingBody(payload);
-        const connectionId = identity?.connectionId;
-        if (!connectionId || connectionId === selfConnectionIdRef.current) return;
-        const body = identity.body;
-        const key = `${connectionId}\u0000${body.sessionId || ''}\u0000${body.snapshotId || ''}`;
-        if (message.type === 'drawing.snapshot.start') {
-          if (validateLiveDrawingSnapshotStart(body)) return;
-          liveDrawingSnapshotsRef.current.forEach((snapshot, oldKey) => {
-            if (snapshot.connectionId === connectionId) liveDrawingSnapshotsRef.current.delete(oldKey);
-          });
-          while (liveDrawingSnapshotsRef.current.size >= 16) {
-            liveDrawingSnapshotsRef.current.delete(liveDrawingSnapshotsRef.current.keys().next().value);
-          }
-          liveDrawingSnapshotsRef.current.set(key, {
-            ...body,
-            connectionId,
-            userId: identity.userId,
-            name: identity.name,
-            chunks: new Array(payload.chunkCount),
-            received: 0,
-            lastAt: Date.now()
-          });
-        } else if (message.type === 'drawing.snapshot.chunk') {
-          const pending = liveDrawingSnapshotsRef.current.get(key);
-          if (!pending || validateLiveDrawingSnapshotChunk(body) || body.index >= pending.chunkCount
-            || pending.chunks[body.index] !== undefined) return;
-          try {
-            const binary = atob(body.data);
-            const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-            const expected = body.index === pending.chunkCount - 1
-              ? pending.byteLength - LIVE_DRAWING_CHUNK_BYTES * (pending.chunkCount - 1)
-              : LIVE_DRAWING_CHUNK_BYTES;
-            if (bytes.byteLength !== expected) { liveDrawingSnapshotsRef.current.delete(key); return; }
-            pending.chunks[body.index] = bytes;
-            pending.received += bytes.byteLength;
-            pending.lastAt = Date.now();
-          } catch { liveDrawingSnapshotsRef.current.delete(key); }
-        } else if (message.type === 'drawing.snapshot.commit') {
-          const pending = liveDrawingSnapshotsRef.current.get(key);
-          if (!pending || validateLiveDrawingSnapshotCommit(body)
-            || body.sessionId !== pending.sessionId || body.snapshotId !== pending.snapshotId
-            || pending.received !== pending.byteLength || pending.chunks.some((chunk: any) => !chunk)) {
-            liveDrawingSnapshotsRef.current.delete(key);
-            return;
-          }
-          const bytes = new Uint8Array(pending.byteLength);
-          let offset = 0;
-          pending.chunks.forEach((chunk: any) => { bytes.set(chunk, offset); offset += chunk.byteLength; });
-          try {
-            const snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-            if (validateLiveDrawingSnapshot(snapshot) || snapshot.editedDrawingId !== pending.targetItemId) return;
-            setLiveDrawings(current => ({
-              ...current,
-              [connectionId]: {
-                connectionId, userId: pending.userId, name: pending.name,
-                sessionId: pending.sessionId, snapshotId: pending.snapshotId,
-                targetItemId: pending.targetItemId, targetContainerId: pending.targetContainerId,
-                baseRevision: pending.baseRevision, sequence: pending.sequence,
-                paths: snapshot.paths
-              }
-            }));
-          } catch { /* Ignore malformed remote drafts. */ }
-          finally { liveDrawingSnapshotsRef.current.delete(key); }
-        } else if (message.type === 'drawing.path.set') {
-          if (validateLiveDrawingPathSet(body)) return;
-          setLiveDrawings(current => {
-            const draft = current[connectionId];
-            if (!draft || draft.sessionId !== body.sessionId || body.sequence !== draft.sequence + 1) return current;
-            return { ...current, [connectionId]: {
-              ...draft, sequence: body.sequence,
-              paths: draft.paths.some((path: any) => path.id === body.path.id)
-                ? draft.paths.map((path: any) => path.id === body.path.id ? body.path : path)
-                : [...draft.paths, body.path]
-            } };
-          });
-        } else if (message.type === 'drawing.path.remove') {
-          if (validateLiveDrawingPathRemove(body)) return;
-          setLiveDrawings(current => {
-            const draft = current[connectionId];
-            if (!draft || draft.sessionId !== body.sessionId || body.sequence !== draft.sequence + 1) return current;
-            return { ...current, [connectionId]: {
-              ...draft, sequence: body.sequence, paths: draft.paths.filter((path: any) => path.id !== body.pathId)
-            } };
-          });
-        } else if (message.type === 'drawing.end') {
-          if (validateLiveDrawingSession(body)) return;
-          setLiveDrawings(current => {
-            if (current[connectionId]?.sessionId !== body.sessionId) return current;
-            const next: Record<string, any> = { ...current }; delete next[connectionId]; return next;
-          });
-          liveDrawingSnapshotsRef.current.forEach((snapshot, oldKey) => {
-            if (snapshot.connectionId === connectionId && snapshot.sessionId === body.sessionId) liveDrawingSnapshotsRef.current.delete(oldKey);
-          });
-        }
+        updatePresence(message);
+      } else {
+        return false;
       }
+      return true;
+    };
+    const noteDrawingError = () => {
+      const now = Date.now();
+      if (now - liveDrawingErrorAtRef.current > 750) {
+        liveDrawingErrorAtRef.current = now;
+        setLiveDrawingErrorRevision(value => value + 1);
+      }
+    };
+    const endRemoteDrawing = (connectionId: any, body: any) => {
+      if (validateLiveDrawingSession(body)) return;
+      setLiveDrawings(current => current[connectionId]?.sessionId !== body.sessionId ? current : withoutKey(current, connectionId));
+      deleteSnapshotsWhere(liveDrawingSnapshotsRef.current, snapshot => snapshot.connectionId === connectionId
+        && snapshot.sessionId === body.sessionId);
+    };
+    const handleDrawingMessage = (message: any) => {
+      if (message.type === 'drawing.error') {
+        noteDrawingError();
+        return;
+      }
+      const payload = message.payload;
+      const identity = drawingBody(payload);
+      const connectionId = identity?.connectionId;
+      if (!connectionId || connectionId === selfConnectionIdRef.current) return;
+      const body = identity.body;
+      const key = `${connectionId}\u0000${body.sessionId || ''}\u0000${body.snapshotId || ''}`;
+      const snapshots = liveDrawingSnapshotsRef.current;
+      const handlers: Record<string, () => void> = {
+        'drawing.snapshot.start': () => startDrawingSnapshot(snapshots, key, identity, payload),
+        'drawing.snapshot.chunk': () => appendDrawingSnapshotChunk(snapshots, key, body),
+        'drawing.snapshot.commit': () => {
+          const draft = commitDrawingSnapshot(snapshots, key, body, connectionId);
+          if (draft) setLiveDrawings(current => ({ ...current, [connectionId]: draft }));
+        },
+        'drawing.path.set': () => {
+          if (!validateLiveDrawingPathSet(body)) setLiveDrawings(current => setDraftPath(current, connectionId, body));
+        },
+        'drawing.path.remove': () => {
+          if (!validateLiveDrawingPathRemove(body)) setLiveDrawings(current => removeDraftPath(current, connectionId, body));
+        },
+        'drawing.end': () => endRemoteDrawing(connectionId, body)
+      };
+      if (Object.hasOwn(handlers, message.type)) handlers[message.type]();
+    };
+    socket.onmessage = ({ data }: any) => {
+      if (!isCurrent()) return;
+      let message;
+      try { message = JSON.parse(data); } catch { return; }
+      if (handleBoardMessage(message) || handlePresenceMessage(message)) return;
+      if (message.type?.startsWith('drawing.') && message.payload) handleDrawingMessage(message);
     };
     socket.onclose = async (event) => {
       if (realtimeRef.current === socket) realtimeRef.current = null;
@@ -494,8 +553,79 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     } catch { return false; }
   }, []);
 
+  // Applies a fetched board payload and enables autosave for it.
+  const applyBoardPayload = useCallback((boardId: any, payload: any) => {
+    const loadedItems = payload.items || [];
+    onBoardWillLoad?.();
+    const role = payloadRole(shared, payload);
+    updateAccess(role, payload);
+    const key = coordinatorKey(shared, boardId);
+    const coordinator = coordinatorRef.current;
+    coordinator?.updateBoardMetadata?.(key, payload);
+    coordinator?.registerBoard(key, payload);
+    coordinator?.setBoardAccess(key, role, payload);
+    const coordinated = coordinatorRef.current?.getBoard?.(key);
+    itemsRef.current = coordinated?.items || loadedItems;
+    setItems(itemsRef.current);
+    setLoadErrorState(null);
+    setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
+    setBreadcrumbDetached(payload.breadcrumbDetached === true);
+    setChildCounts(payload.childCounts || {});
+    // The effect caused by setItems sees the exact last-saved array and is a
+    // no-op; enabling autosave immediately avoids losing an edit made before
+    // the next animation frame.
+    hasLoadedBoardRef.current = true;
+    setLoadedIdentity(key);
+    loadedIdentityRef.current = key;
+    setIsLoaded(true);
+    syncCanEditRef();
+  }, [onBoardWillLoad, shared, updateAccess, syncCanEditRef]);
+
+  const isSharedAccessLoss = useCallback((error: any) => shared && (error.status === 403 || error.status === 404), [shared]);
+
+  // Clears the loaded identity after the server denies a shared board.
+  const unloadDeniedSharedBoard = useCallback((boardId: any, revokeAccess: () => void) => {
+    coordinatorRef.current?.updateBoardMetadata?.(coordinatorKey(true, boardId), { accessRole: null });
+    revokeAccess();
+    canEditRef.current = false;
+    setLoadedIdentity(null);
+    loadedIdentityRef.current = null;
+    setIsLoaded(false);
+  }, []);
+
+  // Keeps editable local coordinator data visible after a failed load.
+  const showLocalBoardAfterLoadError = useCallback(() => {
+    const local = canEditRef.current ? coordinatorRef.current?.getBoard?.(coordinatorKey(shared, currentBoardIdRef.current)) : null;
+    if (local) {
+      itemsRef.current = local.items || [];
+      setItems(itemsRef.current);
+      return;
+    }
+    setItems([]);
+    setBreadcrumbs([]);
+    setBreadcrumbDetached(false);
+    setChildCounts({});
+  }, [shared]);
+
   const loadBoard = useCallback(async (boardId: any) => {
     if (!enabledRef.current) return;
+    let generation = 0;
+    let controller: AbortController | null = null;
+    const isStaleResult = () => !enabledRef.current || generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current;
+    const failLoad = (error: any) => {
+      if (controller?.signal.aborted || !enabledRef.current || generation !== loadGenerationRef.current) return;
+      if (error instanceof ApiError && error.status === 401) {
+        onUnauthorized?.();
+        return;
+      }
+      if (isSharedAccessLoss(error)) {
+        unloadDeniedSharedBoard(boardId, () => updateAccess(null, { readOnly: false, trashed: false }));
+      }
+      console.error(error);
+      showLocalBoardAfterLoadError();
+      reportLoadError(error?.message || 'Board is no longer available.', generation);
+      setIsLoaded(false);
+    };
     hasLoadedBoardRef.current = false;
     canEditRef.current = false;
     setIsLoaded(false);
@@ -504,9 +634,9 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     setServerReadOnly(false);
     setTrashed(false);
 
-    const generation = advanceLoadGeneration();
+    generation = advanceLoadGeneration();
     loadAbortRef.current?.abort();
-    const controller = new AbortController();
+    controller = new AbortController();
     loadAbortRef.current = controller;
     setItems([]);
     setLoadErrorState(null);
@@ -514,61 +644,18 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     try {
       const endpoint = shared ? sharedBoardPath(boardId) : boardPath(boardId);
       const payload = await api.get(endpoint, { signal: controller.signal });
-      if (!enabledRef.current || generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current) return;
-      const loadedItems = payload.items || [];
+      if (isStaleResult()) return;
       loadedPayloadRef.current = payload;
-      onBoardWillLoad?.();
-      const role = shared ? payload.accessRole || null : 'owner';
-      updateAccess(role, payload);
-      const key = coordinatorKey(shared, boardId);
-      coordinatorRef.current?.updateBoardMetadata?.(key, payload);
-      coordinatorRef.current?.registerBoard(key, payload);
-      coordinatorRef.current?.setBoardAccess(key, role, payload);
-      const coordinated = coordinatorRef.current?.getBoard?.(key);
-      itemsRef.current = coordinated?.items || loadedItems;
-      setItems(itemsRef.current);
-      setLoadErrorState(null);
-      setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
-      setBreadcrumbDetached(payload.breadcrumbDetached === true);
-      setChildCounts(payload.childCounts || {});
-      // The effect caused by setItems sees the exact last-saved array and is a
-      // no-op; enabling autosave immediately avoids losing an edit made before
-      // the next animation frame.
-      hasLoadedBoardRef.current = true;
-      setLoadedIdentity(key);
-      loadedIdentityRef.current = key;
-      setIsLoaded(true);
-      syncCanEditRef();
+      applyBoardPayload(boardId, payload);
     } catch (error: any) {
-      if (controller.signal.aborted || !enabledRef.current || generation !== loadGenerationRef.current) return;
-      if (error instanceof ApiError && error.status === 401) {
-        onUnauthorized?.();
-        return;
-      }
-      if (shared && (error.status === 403 || error.status === 404)) {
-        const key = coordinatorKey(true, boardId);
-        coordinatorRef.current?.updateBoardMetadata?.(key, { accessRole: null });
-        updateAccess(null, { readOnly: false, trashed: false });
-        canEditRef.current = false;
-        setLoadedIdentity(null);
-        loadedIdentityRef.current = null;
-        setIsLoaded(false);
-      }
-      console.error(error);
-      const local = canEditRef.current ? coordinatorRef.current?.getBoard?.(coordinatorKey(shared, currentBoardIdRef.current)) : null;
-      if (local) { itemsRef.current = local.items || []; setItems(itemsRef.current); }
-      else setItems([]);
-      if (!local) { setBreadcrumbs([]); setBreadcrumbDetached(false); setChildCounts({}); }
-      reportLoadError(error?.message || 'Board is no longer available.', generation);
-      setIsLoaded(false);
+      failLoad(error);
     }
-    }, [advanceLoadGeneration, onBoardWillLoad, onUnauthorized, reportLoadError, shared, updateAccess, syncCanEditRef]);
+  }, [advanceLoadGeneration, applyBoardPayload, isSharedAccessLoss, onUnauthorized, reportLoadError, shared, showLocalBoardAfterLoadError, unloadDeniedSharedBoard, updateAccess]);
 
   useEffect(() => {
     if (!enabled || !authState) return undefined;
     // Board loading is an external fetch. It must start here so navigation
     // cannot render stale content while the request is in flight.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadBoard(currentBoardId);
     return () => loadAbortRef.current?.abort();
   }, [currentBoardId, enabled, loadBoard, authState]);
@@ -608,24 +695,53 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
   }, [coordinatorActorIdentity]);
 
   const refreshBoard = useCallback(async () => {
+    const changedError = (cause?: any) => new Error('The board changed while it was refreshing. Try again.', cause === undefined ? undefined : { cause });
+    const assertNoPendingChanges = (coordinator: any) => {
+      if (coordinator?.status !== 'saved' || coordinator?.hasPending) {
+        throw new Error(coordinator?.error || 'Save your pending changes before refreshing.');
+      }
+    };
+    const isSameRefreshScope = (boardId: any, generation: any, coordinator: any) => enabledRef.current
+      && generation === loadGenerationRef.current && boardId === currentBoardIdRef.current
+      && coordinatorRef.current === coordinator && hasLoadedBoardRef.current;
+    const flushBeforeRefresh = async (boardId: any, generation: any, coordinator: any) => {
+      if (!canEditRef.current || !coordinator?.flush) return;
+      await coordinator.flush();
+      if (!isSameRefreshScope(boardId, generation, coordinator)) throw changedError();
+      assertNoPendingChanges(coordinator);
+    };
+    const handleRefreshError = (error: any, boardId: any, generation: any, coordinator: any) => {
+      if (!enabledRef.current) return new Error('The board is not active. Try again.', { cause: error });
+      if (generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinator) {
+        return changedError(error);
+      }
+      if (error instanceof ApiError && error.status === 401) onUnauthorized?.();
+      if (isSharedAccessLoss(error)) {
+        unloadDeniedSharedBoard(boardId, () => {
+          setAccessRole(null);
+          accessRoleRef.current = null;
+        });
+        reportLoadError(error.message || 'This shared board is no longer available.');
+      }
+      return error;
+    };
+    const assertUnchangedAfterFetch = (boardId: any, generation: any, localVersion: any, coordinator: any, coordinatorVersion: any) => {
+      if (!enabledRef.current || generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || localVersion !== localChangeVersionRef.current) {
+        throw changedError();
+      }
+      if (coordinatorVersion !== undefined && (coordinatorRef.current !== coordinator || coordinatorVersion !== coordinator?.changeVersion)) {
+        throw changedError();
+      }
+      assertNoPendingChanges(coordinator);
+    };
+
     if (!enabledRef.current) throw new Error('The board is not active. Try again.');
     const boardId = currentBoardIdRef.current;
-    const generationAtEntry = loadGenerationRef.current;
+    const generation = loadGenerationRef.current;
     const coordinatorAtEntry = coordinatorRef.current;
     if (!hasLoadedBoardRef.current) throw new Error('The board is still loading. Try again.');
-    if (canEditRef.current && coordinatorAtEntry?.flush) {
-      await coordinatorAtEntry.flush();
-      if (!enabledRef.current || generationAtEntry !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinatorAtEntry || !hasLoadedBoardRef.current) {
-        throw new Error('The board changed while it was refreshing. Try again.');
-      }
-      if (coordinatorAtEntry.status !== 'saved' || coordinatorAtEntry.hasPending) {
-        throw new Error(coordinatorAtEntry.error || 'Save your pending changes before refreshing.');
-      }
-    }
-    if (!enabledRef.current || generationAtEntry !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinatorAtEntry || !hasLoadedBoardRef.current) {
-      throw new Error('The board changed while it was refreshing. Try again.');
-    }
-    const generation = generationAtEntry;
+    await flushBeforeRefresh(boardId, generation, coordinatorAtEntry);
+    if (!isSameRefreshScope(boardId, generation, coordinatorAtEntry)) throw changedError();
     const localVersion = localChangeVersionRef.current;
     const coordinatorVersion = coordinatorAtEntry?.changeVersion;
     const endpoint = shared ? sharedBoardPath(boardId) : boardPath(boardId);
@@ -633,77 +749,35 @@ export function useBoardData({ boardId = 'home', enabled = true, authState, onUn
     try {
       payload = await api.get(endpoint);
     } catch (error: any) {
-      if (!enabledRef.current) throw new Error('The board is not active. Try again.', { cause: error });
-      if (generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || coordinatorRef.current !== coordinatorAtEntry) {
-        throw new Error('The board changed while it was refreshing. Try again.', { cause: error });
-      }
-      if (error instanceof ApiError && error.status === 401) onUnauthorized?.();
-      if (shared && (error.status === 403 || error.status === 404)) {
-        const key = coordinatorKey(true, boardId);
-        coordinatorRef.current?.updateBoardMetadata?.(key, { accessRole: null });
-        setAccessRole(null);
-        accessRoleRef.current = null;
-        canEditRef.current = false;
-        setLoadedIdentity(null);
-        loadedIdentityRef.current = null;
-        setIsLoaded(false);
-        reportLoadError(error.message || 'This shared board is no longer available.');
-      }
-      throw error;
+      throw handleRefreshError(error, boardId, generation, coordinatorAtEntry);
     }
-    if (!enabledRef.current || generation !== loadGenerationRef.current || boardId !== currentBoardIdRef.current || localVersion !== localChangeVersionRef.current) {
-      throw new Error('The board changed while it was refreshing. Try again.');
-    }
-    if (coordinatorVersion !== undefined && (coordinatorRef.current !== coordinatorAtEntry || coordinatorVersion !== coordinatorAtEntry?.changeVersion)) {
-      throw new Error('The board changed while it was refreshing. Try again.');
-    }
-    if (coordinatorAtEntry?.status !== 'saved' || coordinatorAtEntry?.hasPending) {
-      throw new Error(coordinatorAtEntry?.error || 'Save your pending changes before refreshing.');
-    }
-    const loadedItems = payload.items || [];
-    onBoardWillLoad?.();
-    const role = shared ? payload.accessRole || null : 'owner';
-    updateAccess(role, payload);
-    const key = coordinatorKey(shared, boardId);
-    coordinatorRef.current?.updateBoardMetadata?.(key, payload);
-    coordinatorRef.current?.registerBoard(key, payload);
-    coordinatorRef.current?.setBoardAccess(key, role, payload);
-    const coordinated = coordinatorRef.current?.getBoard?.(key);
-    itemsRef.current = coordinated?.items || loadedItems;
-    setItems(itemsRef.current);
-    setLoadErrorState(null);
-    setBreadcrumbs(payload.breadcrumbs || [HOME_CRUMB]);
-    setBreadcrumbDetached(payload.breadcrumbDetached === true);
-    setChildCounts(payload.childCounts || {});
-    hasLoadedBoardRef.current = true;
-    setLoadedIdentity(key);
-    loadedIdentityRef.current = key;
-    setIsLoaded(true);
-    syncCanEditRef();
-  }, [onBoardWillLoad, onUnauthorized, reportLoadError, shared, updateAccess, syncCanEditRef]);
+    assertUnchangedAfterFetch(boardId, generation, localVersion, coordinatorAtEntry, coordinatorVersion);
+    applyBoardPayload(boardId, payload);
+  }, [applyBoardPayload, isSharedAccessLoss, onUnauthorized, reportLoadError, shared, unloadDeniedSharedBoard]);
 
+  const whenEnabled = (value: any, fallback: any) => enabled ? value : fallback;
   return {
     currentBoardId,
-    items: enabled ? items : [],
+    items: whenEnabled(items, []),
     setItems: coordinatedSetItems,
     restoreInteractionItems,
     extendInteractionRollbackItems,
-    breadcrumbs: enabled ? breadcrumbs : [HOME_CRUMB],
-    breadcrumbDetached: Boolean(enabled && breadcrumbDetached),
-    childCounts: enabled ? childCounts : {},
+    breadcrumbs: whenEnabled(breadcrumbs, [HOME_CRUMB]),
+    breadcrumbDetached: Boolean(whenEnabled(breadcrumbDetached, false)),
+    childCounts: whenEnabled(childCounts, {}),
     saveStatus: operationCoordinator?.status || saveStatus,
-    loadError: enabled ? loadError : null,
-    loadErrorBoardId: enabled ? loadErrorBoardId : null,
-    isLoaded: Boolean(enabled && isLoaded),
-    loadedIdentity: enabled ? loadedIdentity : null,
-    accessRole: enabled ? accessRole : null,
+    loadError: whenEnabled(loadError, null),
+    loadErrorBoardId: whenEnabled(loadErrorBoardId, null),
+    isLoaded: Boolean(whenEnabled(isLoaded, false)),
+    loadedIdentity: whenEnabled(loadedIdentity, null),
+    accessRole: whenEnabled(accessRole, null),
     canEdit: Boolean(canEdit),
-    trashed: Boolean(enabled && trashed),
+    trashed: Boolean(whenEnabled(trashed, false)),
     refreshBoard,
-    presence: enabled ? presence : {},
+    presence: whenEnabled(presence, {}),
     sendPresence,
-    liveDrawings: enabled ? liveDrawings : {},
-    liveDrawingReady: Boolean(enabled && liveDrawingReady),
+    liveDrawings: whenEnabled(liveDrawings, {}),
+    liveDrawingReady: Boolean(whenEnabled(liveDrawingReady, false)),
     liveDrawingErrorRevision,
     sendLiveDrawing
   };

@@ -79,9 +79,6 @@
   font-size: calc(18px * var(--picker-scale));
   cursor: pointer;
 }
-.callout-emoji-tone-options button:hover,
-.callout-emoji-tone-options button:focus-visible,
-.callout-emoji-tone-options button[aria-pressed='true'] { background: var(--mila-n-100); outline: none; }
 .callout-emoji-search {
   box-sizing: border-box;
   width: 100%;

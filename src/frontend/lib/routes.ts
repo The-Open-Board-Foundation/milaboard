@@ -15,9 +15,7 @@ export const settingsTabToPath = {
   delete: '/account/settings/delete'
 };
 
-const settingsPathToTab = {
-  ...Object.fromEntries(Object.entries(settingsTabToPath).map(([tab, path]) => [path, tab]))
-};
+const settingsPathToTab = Object.fromEntries(Object.entries(settingsTabToPath).map(([tab, path]) => [path, tab]));
 
 export const getSettingsTabFromPath = () => {
   if (window.location.pathname === settingsTabToPath.account

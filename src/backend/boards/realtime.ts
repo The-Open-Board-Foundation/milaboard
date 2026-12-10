@@ -193,9 +193,7 @@ function addDrawingSnapshotChunk(entry: any, payload: any) {
   if (error) { sendDrawingError(entry, 'invalid'); return; }
   const pending = entry.pendingDrawingSnapshot;
   if (!canPublishDrawing(accessFor(entry))) {
-    entry.pendingDrawingSnapshot = null;
-    if (!entry.drawingDraft) drawingEntries.delete(entry);
-    sendDrawingError(entry, 'forbidden'); return;
+    return rejectDrawingSnapshot(entry, 'forbidden');
   }
   if (!pending || pending.sessionId !== payload.sessionId || pending.snapshotId !== payload.snapshotId
       || payload.index >= pending.chunkCount) { sendDrawingError(entry, 'snapshot'); return; }
@@ -210,6 +208,26 @@ function addDrawingSnapshotChunk(entry: any, payload: any) {
   pending.expiresAt = Date.now() + LIVE_DRAWING_TTL_MS;
 }
 
+function rejectDrawingSnapshot(entry: any, reason: string) {
+  entry.pendingDrawingSnapshot = null;
+  if (!entry.drawingDraft) drawingEntries.delete(entry);
+  sendDrawingError(entry, reason);
+}
+
+function decodeDrawingSnapshot(pending: any) {
+  let snapshot;
+  try {
+    const bytes = Buffer.concat(pending.chunks);
+    snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+  if (snapshot?.editedDrawingId !== pending.targetItemId || validateLiveDrawingSnapshot(snapshot)) {
+    return null;
+  }
+  return snapshot;
+}
+
 function commitDrawingSnapshot(entry: any, payload: any) {
   const error = validateLiveDrawingSnapshotCommit(payload);
   if (error) { sendDrawingError(entry, 'invalid'); return; }
@@ -218,36 +236,18 @@ function commitDrawingSnapshot(entry: any, payload: any) {
     sendDrawingError(entry, 'snapshot'); return;
   }
   if (entry.drawingDraft?.sessionId === pending.sessionId && pending.sequence <= entry.drawingDraft.sequence) {
-    entry.pendingDrawingSnapshot = null;
-    if (!entry.drawingDraft) drawingEntries.delete(entry);
-    sendDrawingError(entry, 'sequence'); return;
+    return rejectDrawingSnapshot(entry, 'sequence');
   }
   const access = accessFor(entry);
   if (!canPublishDrawing(access)) { sendDrawingError(entry, 'forbidden'); return; }
   if (!validDrawingTarget(entry.boardId, pending.targetItemId, pending.targetContainerId)) {
-    entry.pendingDrawingSnapshot = null;
-    if (!entry.drawingDraft) drawingEntries.delete(entry);
-    sendDrawingError(entry, 'target'); return;
+    return rejectDrawingSnapshot(entry, 'target');
   }
   if (pending.received !== pending.byteLength || pending.chunks.some((chunk: any) => !chunk)) {
-    entry.pendingDrawingSnapshot = null;
-    if (!entry.drawingDraft) drawingEntries.delete(entry);
-    sendDrawingError(entry, 'incomplete'); return;
+    return rejectDrawingSnapshot(entry, 'incomplete');
   }
-  let snapshot;
-  try {
-    const bytes = Buffer.concat(pending.chunks);
-    snapshot = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  } catch {
-    entry.pendingDrawingSnapshot = null;
-    if (!entry.drawingDraft) drawingEntries.delete(entry);
-    sendDrawingError(entry, 'invalid'); return;
-  }
-  if (snapshot?.editedDrawingId !== pending.targetItemId || validateLiveDrawingSnapshot(snapshot)) {
-    entry.pendingDrawingSnapshot = null;
-    if (!entry.drawingDraft) drawingEntries.delete(entry);
-    sendDrawingError(entry, 'invalid'); return;
-  }
+  const snapshot = decodeDrawingSnapshot(pending);
+  if (!snapshot) return rejectDrawingSnapshot(entry, 'invalid');
   const previous = entry.drawingDraft;
   entry.pendingDrawingSnapshot = null;
   entry.drawingDraft = {
@@ -297,13 +297,41 @@ function updateDrawingPath(entry: any, payload: any, remove = false) {
   publishDrawingFrame(entry, type, nextPayload);
 }
 
-function handleDrawingMessage(entry: any, body: any) {
-  const now = Date.now();
-  const isChunk = body.type === 'drawing.snapshot.chunk';
+function keepDrawingAlive(entry: any, body: any, now: number) {
+  const error = validateLiveDrawingSession(body.payload);
+  const access = accessFor(entry);
+  if (error || !entry.drawingDraft || entry.drawingDraft.sessionId !== body.payload.sessionId || !canPublishDrawing(access)) {
+    sendDrawingError(entry, 'expired'); return;
+  }
+  entry.drawingDraft.expiresAt = now + LIVE_DRAWING_TTL_MS;
+}
+
+function endDrawingSession(entry: any, body: any) {
+  const error = validateLiveDrawingSession(body.payload);
+  if (error) { sendDrawingError(entry, 'invalid'); return; }
+  if (!canPublishDrawing(accessFor(entry))) { sendDrawingError(entry, 'forbidden'); return; }
+  const sessionId = body.payload.sessionId;
+  const pendingMatches = entry.pendingDrawingSnapshot?.sessionId === sessionId;
+  const draftMatches = entry.drawingDraft?.sessionId === sessionId;
+  if (pendingMatches) entry.pendingDrawingSnapshot = null;
+  if (draftMatches) {
+    entry.drawingDraft = null;
+    publishDrawingFrame(entry, 'drawing.end', { sessionId });
+  }
+  if (!entry.pendingDrawingSnapshot && !entry.drawingDraft) drawingEntries.delete(entry);
+}
+
+function isDrawingMessageRateLimited(entry: any, body: any, now: number, isChunk: boolean) {
   const isMatchingCommit = body.type === 'drawing.snapshot.commit'
     && body.payload?.sessionId === entry.pendingDrawingSnapshot?.sessionId
     && body.payload?.snapshotId === entry.pendingDrawingSnapshot?.snapshotId;
-  if (!isChunk && !isMatchingCommit && now - entry.drawingMessageAt < LIVE_DRAWING_MESSAGE_INTERVAL_MS) {
+  return !isChunk && !isMatchingCommit && now - entry.drawingMessageAt < LIVE_DRAWING_MESSAGE_INTERVAL_MS;
+}
+
+function handleDrawingMessage(entry: any, body: any) {
+  const now = Date.now();
+  const isChunk = body.type === 'drawing.snapshot.chunk';
+  if (isDrawingMessageRateLimited(entry, body, now, isChunk)) {
     sendDrawingError(entry, 'rate'); return;
   }
   if (!isChunk) entry.drawingMessageAt = now;
@@ -314,9 +342,7 @@ function handleDrawingMessage(entry: any, body: any) {
     }
     entry.drawingWindowBytes += typeof body.payload?.data === 'string' ? body.payload.data.length * 3 / 4 : 0;
     if (entry.drawingWindowBytes > LIVE_DRAWING_MAX_BYTES * 2) {
-      entry.pendingDrawingSnapshot = null;
-      if (!entry.drawingDraft) drawingEntries.delete(entry);
-      sendDrawingError(entry, 'rate'); return;
+      return rejectDrawingSnapshot(entry, 'rate');
     }
   }
   if (body.type === 'drawing.snapshot.start') startDrawingSnapshot(entry, body.payload);
@@ -324,27 +350,8 @@ function handleDrawingMessage(entry: any, body: any) {
   else if (body.type === 'drawing.snapshot.commit') commitDrawingSnapshot(entry, body.payload);
   else if (body.type === 'drawing.path.set') updateDrawingPath(entry, body.payload);
   else if (body.type === 'drawing.path.remove') updateDrawingPath(entry, body.payload, true);
-  else if (body.type === 'drawing.keepalive') {
-    const error = validateLiveDrawingSession(body.payload);
-    const access = accessFor(entry);
-    if (error || !entry.drawingDraft || entry.drawingDraft.sessionId !== body.payload.sessionId || !canPublishDrawing(access)) {
-      sendDrawingError(entry, 'expired'); return;
-    }
-    entry.drawingDraft.expiresAt = now + LIVE_DRAWING_TTL_MS;
-  } else if (body.type === 'drawing.end') {
-    const error = validateLiveDrawingSession(body.payload);
-    if (error) { sendDrawingError(entry, 'invalid'); return; }
-    if (!canPublishDrawing(accessFor(entry))) { sendDrawingError(entry, 'forbidden'); return; }
-    const sessionId = body.payload.sessionId;
-    const pendingMatches = entry.pendingDrawingSnapshot?.sessionId === sessionId;
-    const draftMatches = entry.drawingDraft?.sessionId === sessionId;
-    if (pendingMatches) entry.pendingDrawingSnapshot = null;
-    if (draftMatches) {
-      entry.drawingDraft = null;
-      publishDrawingFrame(entry, 'drawing.end', { sessionId });
-    }
-    if (!entry.pendingDrawingSnapshot && !entry.drawingDraft) drawingEntries.delete(entry);
-  }
+  else if (body.type === 'drawing.keepalive') keepDrawingAlive(entry, body, now);
+  else if (body.type === 'drawing.end') endDrawingSession(entry, body);
 }
 
 function expireDrawingDrafts() {

@@ -15,6 +15,11 @@ import { getZoomSliderPosition, getZoomSliderScale } from '../features/canvas/au
 import { uiPx } from '../lib/uiScale';
 import { ICON_SIZE } from '../lib/uiScale';
 
+const getSaveIndicatorOpacity = ({ visible, settled }: { visible: boolean; settled: boolean }) => {
+  if (!visible) return 0;
+  return settled ? 0.85 : 1;
+};
+
 export default function BoardHeader({
   title,
   saveStatus = null,
@@ -43,6 +48,7 @@ export default function BoardHeader({
 }: any) {
   const triggerRef = useRef<any>(null);
   const menuRef = useRef<any>(null);
+
   const [isViewOpen, setIsViewOpen] = useState(false);
   const [saveIndicator, setSaveIndicator] = useState<{ label: string; visible: boolean; settled: boolean }>({
     label: '',
@@ -158,64 +164,117 @@ export default function BoardHeader({
     }
   });
 
-  const viewMenu = isViewOpen && typeof document !== 'undefined' ? createPortal(
-    <ContextMenuSurface
-      ref={menuRef}
-      id="board-view-menu"
-      aria-label="View options"
-      className="fixed w-72.5"
-      style={{ zIndex: 'var(--z-float)' }}
-      onKeyDown={menuKeyDown}
-      onPointerDown={(event) => event.stopPropagation()}
-    >
-      <section aria-label="Zoom" className="pb-2 pt-1">
-        <h2 className="font-semibold" style={{ ...zoomSectionStyle, marginTop: uiPx(7), fontSize: uiPx(14), lineHeight: uiPx(20) }}>Zoom</h2>
-        <div role="note" className="opacity-70" style={{ ...zoomSectionStyle, marginTop: uiPx(7), fontSize: uiPx(12), lineHeight: uiPx(16) }}>
-          Tip: hold ctrl and use mouse wheel to zoom
-        </div>
-        <div className="flex items-center justify-between" style={{ ...zoomSectionStyle, marginTop: uiPx(14) }}>
-          <ContextMenuRow disabled={disabled || !onZoomOut} aria-label="Zoom out" style={compactZoomButtonStyle} onClick={zoomOut}>
-            <Minus size={ICON_SIZE.md} />
+  const stopPresentation = () => {
+    onStopPresentation?.();
+    closeView(true);
+  };
+
+  const renderOptionsMenu = () => (
+    createPortal(
+      <ContextMenuSurface
+        ref={menuRef}
+        id="board-view-menu"
+        aria-label="View options"
+        className="fixed w-72.5"
+        style={{ zIndex: 'var(--z-float)' }}
+        onKeyDown={menuKeyDown}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <section aria-label="Zoom" className="pb-2 pt-1">
+          <h2 className="font-semibold" style={{ ...zoomSectionStyle, marginTop: uiPx(7), fontSize: uiPx(14), lineHeight: uiPx(20) }}>Zoom</h2>
+          <div role="note" className="opacity-70" style={{ ...zoomSectionStyle, marginTop: uiPx(7), fontSize: uiPx(12), lineHeight: uiPx(16) }}>
+            Tip: hold ctrl and use mouse wheel to zoom
+          </div>
+          <div className="flex items-center justify-between" style={{ ...zoomSectionStyle, marginTop: uiPx(14) }}>
+            <ContextMenuRow disabled={disabled || !onZoomOut} aria-label="Zoom out" style={compactZoomButtonStyle} onClick={zoomOut}>
+              <Minus size={ICON_SIZE.md} />
+            </ContextMenuRow>
+            <ZoomSlider scale={scale} minScale={zoomMinimum} disabled={disabled || !onSetZoomPercent} onSetZoomPercent={onSetZoomPercent} />
+            <ContextMenuRow disabled={disabled || !onZoomIn} aria-label="Zoom in" style={compactZoomButtonStyle} onClick={zoomIn}>
+              <Plus size={ICON_SIZE.md} />
+            </ContextMenuRow>
+          </div>
+          <ContextMenuRow
+            disabled={disabled || !onFitContent}
+            aria-label={isFitView ? `Reset zoom to 100%, currently ${zoomPercent}` : 'Scale to fit'}
+            style={zoomActionStyle}
+            onClick={fitToContent}
+          >
+            {isFitView ? <span>Reset to 100%</span> : <><Maximize size={ICON_SIZE.md} /><span>Scale to fit</span></>}
           </ContextMenuRow>
-          <ZoomSlider scale={scale} minScale={zoomMinimum} disabled={disabled || !onSetZoomPercent} onSetZoomPercent={onSetZoomPercent} />
-          <ContextMenuRow disabled={disabled || !onZoomIn} aria-label="Zoom in" style={compactZoomButtonStyle} onClick={zoomIn}>
-            <Plus size={ICON_SIZE.md} />
+        </section>
+        <ContextMenuDivider margin={4} />
+        <div className="pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-wide opacity-65" style={zoomSectionStyle}>Presentation mode</div>
+        {presentationActive ? (
+          <ContextMenuRow onClick={stopPresentation} aria-label="Stop presenting">
+            <span className="w-4 text-center" aria-hidden="true">■</span>
+            <span>Stop presenting</span>
+            <span className="ml-auto text-ui-xs opacity-60">Esc</span>
           </ContextMenuRow>
-        </div>
-        <ContextMenuRow
-          disabled={disabled || !onFitContent}
-          aria-label={isFitView ? `Reset zoom to 100%, currently ${zoomPercent}` : 'Scale to fit'}
-          style={zoomActionStyle}
-          onClick={fitToContent}
+        ) : (
+          <ContextMenuRow disabled={disabled || !onStartPresentation} onClick={(event: any) => {
+            if (disabled || !onStartPresentation) return;
+            // Keep this call in the click stack so browser fullscreen retains
+            // the user activation required by the platform.
+            onStartPresentation(event);
+          }} aria-label="Present">
+            <span className="w-4 text-center" aria-hidden="true">▶</span>
+            <span>Present</span>
+          </ContextMenuRow>
+        )}
+        <PresentationOption label="Focus on selected cards" checked={presentationSettings.focusSelected === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('focusSelected', value)} />
+        <PresentationOption label="Hide comments" checked={presentationSettings.hideComments === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('hideComments', value)} />
+        <PresentationOption label="Prevent editing" checked={presentationSettings.preventEditing === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('preventEditing', value)} />
+      </ContextMenuSurface>,
+      document.body
+    )
+  );
+  const renderHeaderActions = () => (
+    <div className="col-start-2 row-start-1 flex min-w-max items-center justify-self-end gap-1.5 min-[700px]:col-start-3">
+      {onShare && !presentationActive && (
+        <button
+          type="button"
+          onClick={onShare}
+          className="flex h-6 items-center gap-2 rounded text-ui-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
         >
-          {isFitView ? <span>Reset to 100%</span> : <><Maximize size={ICON_SIZE.md} /><span>Scale to fit</span></>}
-        </ContextMenuRow>
-      </section>
-      <ContextMenuDivider margin={4} />
-      <div className="pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-wide opacity-65" style={zoomSectionStyle}>Presentation mode</div>
-      {presentationActive ? (
-        <ContextMenuRow onClick={() => { onStopPresentation?.(); closeView(true); }} aria-label="Stop presenting">
-          <span className="w-4 text-center" aria-hidden="true">■</span>
-          <span>Stop presenting</span>
-          <span className="ml-auto text-ui-xs opacity-60">Esc</span>
-        </ContextMenuRow>
-      ) : (
-        <ContextMenuRow disabled={disabled || !onStartPresentation} onClick={(event: any) => {
-          if (disabled || !onStartPresentation) return;
-          // Keep this call in the click stack so browser fullscreen retains
-          // the user activation required by the platform.
-          onStartPresentation(event);
-        }} aria-label="Present">
-          <span className="w-4 text-center" aria-hidden="true">▶</span>
-          <span>Present</span>
-        </ContextMenuRow>
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-share-icon text-share-icon-glyph">
+            <UserPlus size={ICON_SIZE.sm} />
+          </span>
+          <span>Share</span>
+        </button>
       )}
-      <PresentationOption label="Focus on selected cards" checked={presentationSettings.focusSelected === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('focusSelected', value)} />
-      <PresentationOption label="Hide comments" checked={presentationSettings.hideComments === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('hideComments', value)} />
-      <PresentationOption label="Prevent editing" checked={presentationSettings.preventEditing === true} disabled={disabled || !onUpdatePresentationSetting} onChange={(value: any) => onUpdatePresentationSetting?.('preventEditing', value)} />
-    </ContextMenuSurface>,
-    document.body
-  ) : null;
+      {onExport && !presentationActive && <BoardExportMenu onExport={onExport} busy={exportBusy} error={exportError} onDismissError={onDismissExportError} disabled={exportDisabled} attachmentCount={exportAttachmentCount} />}
+      <div className="relative flex items-center gap-1">
+        {Math.round(scale * 100) !== 100 && (
+          <span className="min-w-10 text-right text-ui-sm tabular-nums opacity-75" aria-label={`Zoom ${zoomPercent}`}>
+            {zoomPercent}
+          </span>
+        )}
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={isViewOpen}
+          aria-controls="board-view-menu"
+          aria-label={`View options, zoom ${zoomPercent}`}
+          disabled={disabled && !presentationActive}
+          className="flex h-8 items-center gap-1 rounded px-2 text-ui-sm hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={() => setIsViewOpen((open) => !open)}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' && !isViewOpen) {
+              event.preventDefault();
+              setIsViewOpen(true);
+            }
+          }}
+        >
+          <span>View</span>
+          <span aria-hidden="true">⌄</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  const viewMenu = isViewOpen && typeof document !== 'undefined' ? renderOptionsMenu() : null;
 
   return (
     <header
@@ -231,7 +290,7 @@ export default function BoardHeader({
           paddingLeft: uiPx(6),
           lineHeight: uiPx(14),
           color: saveIndicator.settled ? 'var(--mila-text-muted-ink)' : 'var(--mila-text-heading)',
-          opacity: saveIndicator.visible ? (saveIndicator.settled ? 0.85 : 1) : 0,
+          opacity: getSaveIndicatorOpacity(saveIndicator),
           transition: 'opacity var(--mila-duration-normal) ease-out, color var(--mila-duration-normal) ease-out'
         }}
       >
@@ -242,48 +301,7 @@ export default function BoardHeader({
         {isTemplate && <span className="shrink-0 rounded-full border border-current/20 px-1.5 py-0.5 text-ui-2xs font-medium opacity-70">Template</span>}
       </h1>
 
-      <div className="col-start-2 row-start-1 flex min-w-max items-center justify-self-end gap-1.5 min-[700px]:col-start-3">
-        {onShare && !presentationActive && (
-          <button
-            type="button"
-            onClick={onShare}
-            className="flex h-6 items-center gap-2 rounded text-ui-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
-          >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-share-icon text-share-icon-glyph">
-              <UserPlus size={ICON_SIZE.sm} />
-            </span>
-            <span>Share</span>
-          </button>
-        )}
-        {onExport && !presentationActive && <BoardExportMenu onExport={onExport} busy={exportBusy} error={exportError} onDismissError={onDismissExportError} disabled={exportDisabled} attachmentCount={exportAttachmentCount} />}
-        <div className="relative flex items-center gap-1">
-          {Math.round(scale * 100) !== 100 && (
-            <span className="min-w-10 text-right text-ui-sm tabular-nums opacity-75" aria-label={`Zoom ${zoomPercent}`}>
-              {zoomPercent}
-            </span>
-          )}
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={isViewOpen}
-            aria-controls="board-view-menu"
-            aria-label={`View options, zoom ${zoomPercent}`}
-            disabled={disabled && !presentationActive}
-            className="flex h-8 items-center gap-1 rounded px-2 text-ui-sm hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={() => setIsViewOpen((open) => !open)}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowDown' && !isViewOpen) {
-                event.preventDefault();
-                setIsViewOpen(true);
-              }
-            }}
-          >
-            <span>View</span>
-            <span aria-hidden="true">⌄</span>
-          </button>
-        </div>
-      </div>
+      {renderHeaderActions()}
 
       {viewMenu}
     </header>

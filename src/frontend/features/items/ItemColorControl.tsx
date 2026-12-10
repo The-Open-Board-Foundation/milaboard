@@ -129,56 +129,63 @@ export default function ItemColorControl({ type = 'note', supportsBackground = t
               );
   };
 
-              const swatchBg = safeBackground && safeBackground !== 'transparent' ? safeBackground : defaultBackgroundVar;
+  const renderTrigger = () => {
+    const swatchBg = safeBackground && safeBackground !== 'transparent' ? safeBackground : defaultBackgroundVar;
 
-              return (
+    return (
+      <button ref={anchorRef} type="button" data-note-toolbar aria-label="Item color" aria-describedby={hasMixedColors ? 'item-color-mixed-description' : undefined} title="Color"
+        aria-haspopup="dialog" aria-expanded={open} aria-controls="item-color-picker" aria-pressed={Boolean(hasAnyColor || open)}
+        className="mila-link-toolbar-control flex w-full shrink-0 cursor-pointer flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus"
+        onPointerDown={event => event.preventDefault()} onKeyDown={stopColorMenuKeyPropagation}
+        onClick={event => {
+          anchorRef.current = event.currentTarget;
+          const next = !openRef.current;
+          openRef.current = next;
+          setOpen(next);
+          if (next && event.detail === 0) requestAnimationFrame(() => firstChoiceRef.current?.focus({ preventScroll: true }));
+        }}>
+          <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center">
+            <span className="relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-ui-xs border"
+              style={{ backgroundColor: safeBackground === 'transparent' ? 'var(--mila-ctx-bg)' : swatchBg, borderColor: 'var(--mila-ctx-border)' }}>
+              {safeBackground === 'transparent' && <span aria-hidden="true" className="h-[1.5px] w-6 rotate-[-38deg]" style={{ backgroundColor: '#e53935' }} />}
+              {safeAccent && <span aria-hidden="true" className="absolute left-0 right-0 top-0 h-1" style={{ backgroundColor: safeAccent }} />}
+            </span>
+          </span>
+          <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Color</span>
+      </button>
+    );
+  };
+
+  const renderPopup = () => open && createPortal(
+    <ContextMenuSurface ref={surfaceRef} id="item-color-picker" role="dialog" aria-label="Item color"
+      data-note-toolbar className={`fixed z-popover ${supportsBackground ? 'w-56' : 'w-48'} p-4 shadow-lg`} style={{ top: 8, left: 72 }}
+      onPointerDown={event => event.stopPropagation()} onKeyDown={stopColorMenuKeyPropagation}>
+        {supportsBackground && <div className="mb-3.5 grid grid-cols-2 gap-1.5">
+          {(['background', 'accent'] as const).map(tab => {
+            const active = mode === tab;
+            return <Button key={tab} variant="ghost" size="small" type="button" aria-pressed={active}
+              className={`flex flex-col items-center justify-center gap-1.5 rounded-ui-sm px-2 py-2.5 text-xs transition-colors ${active ? 'font-medium opacity-100' : 'opacity-55 hover:opacity-85'}`}
+              style={{ backgroundColor: active ? 'var(--mila-ctx-hover)' : 'transparent' }}
+              onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={() => setMode(tab)}>
+              {tab === 'background'
+                ? <span aria-hidden="true" className="block h-3.5 w-5 rounded-ui-xs bg-current" />
+                : <span aria-hidden="true" className="relative block h-3.5 w-5 overflow-hidden rounded-ui-xs border border-current">
+                  <span className="absolute left-0 right-0 top-0 h-1 bg-current" />
+                </span>}
+              <span>{tab === 'background' ? 'Background' : 'Top strip'}</span>
+            </Button>;
+          })}
+        </div>}
+        {renderColorChoices(safeMode)}
+      </ContextMenuSurface>,
+    document.body
+  );
+
+  return (
     <>
-                {hasMixedColors && <span id="item-color-mixed-description" className="sr-only">Colors differ. The picker shows the first selected card.</span>}
-                <button ref={anchorRef} type="button" data-note-toolbar aria-label="Item color" aria-describedby={hasMixedColors ? 'item-color-mixed-description' : undefined} title="Color"
-                  aria-haspopup="dialog" aria-expanded={open} aria-controls="item-color-picker" aria-pressed={Boolean(hasAnyColor || open)}
-                  className="mila-link-toolbar-control flex w-full shrink-0 cursor-pointer flex-col items-center text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus"
-                  onPointerDown={event => event.preventDefault()} onKeyDown={stopColorMenuKeyPropagation}
-                  onClick={event => {
-                    anchorRef.current = event.currentTarget;
-                    const next = !openRef.current;
-                    openRef.current = next;
-                    setOpen(next);
-                    if (next && event.detail === 0) requestAnimationFrame(() => firstChoiceRef.current?.focus({ preventScroll: true }));
-                  }}>
-                    <span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center">
-                      <span className="relative flex h-5 w-5 items-center justify-center overflow-hidden rounded-ui-xs border"
-                        style={{ backgroundColor: safeBackground === 'transparent' ? 'var(--mila-ctx-bg)' : swatchBg, borderColor: 'var(--mila-ctx-border)' }}>
-                        {safeBackground === 'transparent' && <span aria-hidden="true" className="h-[1.5px] w-6 rotate-[-38deg]" style={{ backgroundColor: '#e53935' }} />}
-                        {safeAccent && <span aria-hidden="true" className="absolute left-0 right-0 top-0 h-1" style={{ backgroundColor: safeAccent }} />}
-                      </span>
-                    </span>
-                    <span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Color</span>
-                </button>
-
-                {open && createPortal(
-                  <ContextMenuSurface ref={surfaceRef} id="item-color-picker" role="dialog" aria-label="Item color"
-                    data-note-toolbar className={`fixed z-popover ${supportsBackground ? 'w-56' : 'w-48'} p-4 shadow-lg`} style={{ top: 8, left: 72 }}
-                    onPointerDown={event => event.stopPropagation()} onKeyDown={stopColorMenuKeyPropagation}>
-                      {supportsBackground && <div className="mb-3.5 grid grid-cols-2 gap-1.5">
-                        {(['background', 'accent'] as const).map(tab => {
-                          const active = mode === tab;
-                          return <Button key={tab} variant="ghost" size="small" type="button" aria-pressed={active}
-                            className={`flex flex-col items-center justify-center gap-1.5 rounded-ui-sm px-2 py-2.5 text-xs transition-colors ${active ? 'font-medium opacity-100' : 'opacity-55 hover:opacity-85'}`}
-                            style={{ backgroundColor: active ? 'var(--mila-ctx-hover)' : 'transparent' }}
-                            onPointerDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={() => setMode(tab)}>
-                            {tab === 'background'
-                              ? <span aria-hidden="true" className="block h-3.5 w-5 rounded-ui-xs bg-current" />
-                              : <span aria-hidden="true" className="relative block h-3.5 w-5 overflow-hidden rounded-ui-xs border border-current">
-                                <span className="absolute left-0 right-0 top-0 h-1 bg-current" />
-                              </span>}
-                            <span>{tab === 'background' ? 'Background' : 'Top strip'}</span>
-                          </Button>;
-                        })}
-                      </div>}
-                      {renderColorChoices(safeMode)}
-                    </ContextMenuSurface>,
-                      document.body
-      )}
-                  </>
-                );
+      {hasMixedColors && <span id="item-color-mixed-description" className="sr-only">Colors differ. The picker shows the first selected card.</span>}
+      {renderTrigger()}
+      {renderPopup()}
+    </>
+  );
 }

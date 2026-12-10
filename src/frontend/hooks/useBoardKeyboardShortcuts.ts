@@ -205,9 +205,7 @@ export function useBoardKeyboardShortcuts({
       })();
     };
 
-    const handleKeyDown = (event: any) => {
-      if (disabled || event.defaultPrevented) return;
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'd') return;
+    const getShortcutTarget = (event: any) => {
       const activeElement = document.activeElement;
       const activeTag = activeElement?.tagName;
       const contentEditable = activeElement?.getAttribute('contenteditable');
@@ -223,111 +221,94 @@ export function useBoardKeyboardShortcuts({
         || targetContentEditable === 'true'
         || targetContentEditable === 'plaintext-only'
         || eventTarget?.isContentEditable;
-      if (isEditingText || stateRef.current.drawingMode) return;
+      return { activeElement, activeTag, eventTarget, targetTag, isEditingText };
+    };
 
-      const key = event.key.toLowerCase();
-      const hasCommandModifier = event.ctrlKey || event.metaKey;
-      const mutatingSelectionShortcut = event.key === 'Delete' || event.key === 'Backspace'
-        || (hasCommandModifier && !event.altKey && (key === 'a' || key === 'd'));
-      if (mutatingSelectionShortcut && (activeTag === 'SELECT' || targetTag === 'SELECT'
-          || (activeElement as any)?.isContentEditable || eventTarget?.isContentEditable || isOverlayOwnedEvent(event))) return;
+    const allowsSelectionShortcut = (event: any, key: string, hasCommandModifier: boolean,
+      { activeElement, activeTag, eventTarget, targetTag }: ReturnType<typeof getShortcutTarget>) => {
+      const mutatingSelectionShortcut = isDeleteKey(event) || (hasCommandModifier && !event.altKey && (key === 'a' || key === 'd'));
+      return !mutatingSelectionShortcut || !(activeTag === 'SELECT' || targetTag === 'SELECT'
+        || (activeElement as any)?.isContentEditable || eventTarget?.isContentEditable || isOverlayOwnedEvent(event));
+    };
 
-      if (stateRef.current.attachedThreadSelection) {
-        if (event.key === 'Delete' || event.key === 'Backspace') {
-          if (isOverlayOwnedEvent(event)) { event.preventDefault(); return; }
-          event.preventDefault();
-          if (!copyOnly) void deleteAttachedThread?.();
-          return;
-        }
-        if (!(hasCommandModifier && ['z', 'y'].includes(key))) return;
-      }
+    const isDeleteKey = (event: any) => event.key === 'Delete' || event.key === 'Backspace';
+    const isHistoryKey = (key: string) => key === 'z' || key === 'y';
 
+    const allowsShortcutMode = (event: any, key: string, hasCommandModifier: boolean) => {
       if (historyOnly) {
-        if (!hasCommandModifier || event.altKey || !(allowHistory && (key === 'z' || key === 'y'))) return;
+        if (!hasCommandModifier || event.altKey || !(allowHistory && isHistoryKey(key))) return false;
       }
 
       if (copyOnly) {
-        if (!hasCommandModifier || event.altKey || (key !== 'c' && key !== 'a' && !(allowHistory && (key === 'z' || key === 'y')))) return;
+        if (!hasCommandModifier || event.altKey || (key !== 'c' && key !== 'a' && !(allowHistory && isHistoryKey(key)))) return false;
       }
+      return true;
+    };
 
-      const {
-        items,
-        allItems,
-        selectedItemIds,
-        nestedSelection,
-        editingItemId
-      } = stateRef.current;
-      const isUnsortedFocus = [event.target, activeElement].some(target => (
-        target instanceof Element && target.closest('#unsorted-dropzone')
-      ));
+    const handleAttachedThreadShortcut = (event: any, key: string, hasCommandModifier: boolean) => {
+      if (!stateRef.current.attachedThreadSelection) return false;
+      if (!isDeleteKey(event)) return !(hasCommandModifier && isHistoryKey(key));
+      if (isOverlayOwnedEvent(event)) { event.preventDefault(); return true; }
+      event.preventDefault();
+      if (!copyOnly) void deleteAttachedThread?.();
+      return true;
+    };
 
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey
-          && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-        const hasCanvasSelection = selectedItemIds.length > 0
-          && selectedItemIds.every((id: any) => items.some((item: any) => item.id === id));
-        const editingOverlay = isCanvasNavigationTargetExcluded(activeElement)
-          || isCanvasNavigationTargetExcluded(event.target);
-        if (event.repeat || event.isComposing || event.keyCode === 229 || copyOnly
-            || stateRef.current.drawingMode || dragState?.current || nestedSelection
-            || isUnsortedFocus || editingOverlay || !hasCanvasSelection) return;
+    const canMoveCanvasSelection = (event: any, activeElement: Element | null, isUnsortedFocus: boolean,
+      { items, selectedItemIds, nestedSelection }: any) => {
+      const hasCanvasSelection = selectedItemIds.length > 0
+        && selectedItemIds.every((id: any) => items.some((item: any) => item.id === id));
+      const editingOverlay = isCanvasNavigationTargetExcluded(activeElement)
+        || isCanvasNavigationTargetExcluded(event.target);
+      return !(event.isComposing || event.keyCode === 229 || copyOnly
+        || stateRef.current.drawingMode || dragState?.current || nestedSelection
+        || isUnsortedFocus || editingOverlay || !hasCanvasSelection);
+    };
 
+    const handleCanvasArrow = (event: any, hasCommandModifier: boolean, activeElement: Element | null,
+      isUnsortedFocus: boolean, state: any) => {
+      if (hasCommandModifier && event.shiftKey && !event.altKey
+          && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+        const canMove = canMoveCanvasSelection(event, activeElement, isUnsortedFocus, state);
+        if (event.repeat || !canMove) return true;
         event.preventDefault();
         if (event.key === 'ArrowUp') moveSelectionForward?.();
         else moveSelectionBackward?.();
-        return;
+        return true;
       }
 
-      if (!event.ctrlKey && !event.metaKey && !event.altKey
-          && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-        const hasCanvasSelection = selectedItemIds.length > 0
-          && selectedItemIds.every((id: any) => items.some((item: any) => item.id === id));
-        const editingOverlay = isCanvasNavigationTargetExcluded(activeElement)
-          || isCanvasNavigationTargetExcluded(event.target);
-        if (event.isComposing || event.keyCode === 229 || copyOnly
-            || stateRef.current.drawingMode || dragState?.current || nestedSelection
-            || isUnsortedFocus || editingOverlay || !hasCanvasSelection) return;
-        const distance = event.shiftKey ? CANVAS_NUDGE_SHIFT_DISTANCE : CANVAS_NUDGE_DISTANCE;
-        const delta = event.key === 'ArrowUp' ? { dx: 0, dy: -distance }
-          : event.key === 'ArrowDown' ? { dx: 0, dy: distance }
-            : event.key === 'ArrowLeft' ? { dx: -distance, dy: 0 }
-              : { dx: distance, dy: 0 };
-        if (nudgeSelection?.(delta.dx, delta.dy)) event.preventDefault();
-        return;
-      }
+      if (hasCommandModifier || event.altKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return false;
+      if (!canMoveCanvasSelection(event, activeElement, isUnsortedFocus, state)) return true;
+      const distance = event.shiftKey ? CANVAS_NUDGE_SHIFT_DISTANCE : CANVAS_NUDGE_DISTANCE;
+      const delta = event.key === 'ArrowUp' ? { dx: 0, dy: -distance }
+        : event.key === 'ArrowDown' ? { dx: 0, dy: distance }
+          : event.key === 'ArrowLeft' ? { dx: -distance, dy: 0 }
+            : { dx: distance, dy: 0 };
+      if (nudgeSelection?.(delta.dx, delta.dy)) event.preventDefault();
+      return true;
+    };
 
-      if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (copyOnly) return;
+    const handleSelectionDelete = (event: any, { nestedSelection, selectedItemIds }: any) => {
+      if (copyOnly) return;
+      event.preventDefault();
+      if (nestedSelection) deleteNestedCard(nestedSelection);
+      else deleteItems(selectedItemIds);
+      closeContextMenu();
+    };
+
+    const handleTitleEdit = (event: any, { editingItemId, nestedSelection, allItems, selectedItemIds }: any) => {
+      if (copyOnly || editingItemId) return;
+      const item = nestedSelection
+        ? allItems.find((candidate: any) => candidate.id === nestedSelection.columnId && candidate.type === 'column')
+          ?.data?.cards?.find((candidate: any) => candidate.id === nestedSelection.cardId)
+        : selectedItemIds.length === 1 ? allItems.find((candidate: any) => candidate.id === selectedItemIds[0]) : null;
+      if (['board', 'shortcut', 'file'].includes(item?.type) || (!nestedSelection && item?.type === 'column')) {
         event.preventDefault();
-        if (nestedSelection) {
-          deleteNestedCard(nestedSelection);
-          closeContextMenu();
-          return;
-        }
-        deleteItems(selectedItemIds);
-        closeContextMenu();
-        return;
+        setEditingItemId(item.id);
       }
+    };
 
-      if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (copyOnly) return;
-        if (!editingItemId && nestedSelection) {
-          const column = allItems.find((candidate: any) => candidate.id === nestedSelection.columnId && candidate.type === 'column');
-          const item = column?.data?.cards?.find((candidate: any) => candidate.id === nestedSelection.cardId);
-          if (item?.type === 'board' || item?.type === 'shortcut' || item?.type === 'file') {
-            event.preventDefault();
-            setEditingItemId(item.id);
-          }
-        } else if (!editingItemId && selectedItemIds.length === 1) {
-          const item = allItems.find((candidate: any) => candidate.id === selectedItemIds[0]);
-          if (item?.type === 'board' || item?.type === 'shortcut' || item?.type === 'column' || item?.type === 'file') {
-            event.preventDefault();
-            setEditingItemId(item.id);
-          }
-        }
-      }
-
-      if (!event.ctrlKey && !event.metaKey) return;
-
+    const handleCommandShortcut = (event: any, key: string, isUnsortedFocus: boolean, { allItems, items }: any) => {
       if (key === 'v' && event.altKey) {
         if (copyOnly) return;
         event.preventDefault();
@@ -348,20 +329,11 @@ export function useBoardKeyboardShortcuts({
         closeContextMenu();
         return;
       }
-
-      if (key === 'z') {
+      if (isHistoryKey(key)) {
         if (copyOnly && !allowHistory) return;
         event.preventDefault();
-        if (event.shiftKey) redo();
+        if (key === 'y' || event.shiftKey) redo();
         else undo();
-        closeContextMenu();
-        return;
-      }
-
-      if (key === 'y') {
-        if (copyOnly && !allowHistory) return;
-        event.preventDefault();
-        redo();
         closeContextMenu();
         return;
       }
@@ -373,7 +345,30 @@ export function useBoardKeyboardShortcuts({
         closeContextMenu();
         return;
       }
+    };
 
+    const handleKeyDown = (event: any) => {
+      if (disabled || event.defaultPrevented) return;
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'd') return;
+      const target = getShortcutTarget(event);
+      if (target.isEditingText || stateRef.current.drawingMode) return;
+
+      const key = event.key.toLowerCase();
+      const hasCommandModifier = event.ctrlKey || event.metaKey;
+      if (!allowsSelectionShortcut(event, key, hasCommandModifier, target)) return;
+      if (handleAttachedThreadShortcut(event, key, hasCommandModifier)) return;
+      if (!allowsShortcutMode(event, key, hasCommandModifier)) return;
+
+      const state = stateRef.current;
+      const { activeElement } = target;
+      const isUnsortedFocus = [event.target, activeElement].some(target => (
+        target instanceof Element && target.closest('#unsorted-dropzone')
+      ));
+
+      if (handleCanvasArrow(event, hasCommandModifier, activeElement, isUnsortedFocus, state)) return;
+      if (isDeleteKey(event)) return handleSelectionDelete(event, state);
+      if (!hasCommandModifier && !event.altKey && event.key === 'Enter') handleTitleEdit(event, state);
+      if (hasCommandModifier) handleCommandShortcut(event, key, isUnsortedFocus, state);
     };
 
     // On Linux a middle click pastes the primary selection. That click pans the

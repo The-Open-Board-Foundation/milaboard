@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getTableDatePickerParts, changeTableDateCell } from '../../../shared/domain/tableDateEditing';
-import { getNoteText } from '../../../shared/domain/noteContent';
 import { patchTableCells } from '../../../shared/domain/tableContent';
 import { applyTableDateInput } from '../../../shared/domain/tableDateInputCell';
 import { replaceTableCellText } from '../../../shared/domain/tableTextStyle';
@@ -8,7 +7,11 @@ import { getTableCellValue } from './tableCellValues';
 import { formatTableCellValue } from './tableCellFormatting';
 import { useNoteEditing } from '../notes/useNoteEditing';
 import type { ItemData, ToolItem, UpdateItemData } from '../../tools/cardConfiguration';
-import { errorMessage, type TableCell, type TableRow, type TableColumn } from './tableTypes';
+import { getTableCellAt, hasTableCellPosition, isSameTableScope, snapshotCell, tableCellText } from './tableCardModel';
+import { errorMessage, type TableCell } from './tableTypes';
+
+const dateEditorTargetMatches = (current: DateEditingLatest | null, itemId: string, scopeKey: string): current is DateEditingLatest => (
+  current !== null && !current.readOnly && isSameTableScope(current, itemId, scopeKey));
 
 export interface DatePickerParts {
   date: string;
@@ -48,9 +51,6 @@ interface DateEditingOptions {
 
 type DateEditingLatest = Omit<DateEditingOptions, 'finishActiveEditor'>;
 
-const snapshotCell = (cell: TableCell | null | undefined) => {
-  try { return JSON.stringify(cell || {}); } catch { return null; }
-};
 const applyDatePatch = (cell: TableCell, patch: Partial<DatePickerParts>) => {
   const updated: TableCell = changeTableDateCell(cell, patch);
   if (updated.format && Object.keys(updated.format).length === 0) delete updated.format;
@@ -61,6 +61,36 @@ export const getLocalTableToday = () => {
   return `${String(now.getFullYear()).padStart(4, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 };
 const formatDateCell = (cell: TableCell, locale: string) => formatTableCellValue(cell, getTableCellValue(cell), locale);
+
+function buildDateDraft(current: DateEditingLatest, rowId: string, columnId: string, anchor: unknown, lifecycle: number, scopeKey: string) {
+  if (!hasTableCellPosition(current.item.data, rowId, columnId)) return null;
+  const cell = getTableCellAt(current.item.data, rowId, columnId);
+  if (cell.type !== 'datetime' || tableCellText(cell).startsWith('=')) return null;
+  const parts = getTableDatePickerParts(cell);
+  const today = getLocalTableToday();
+  const date = parts?.date || today;
+  const locale = current.tableLocale || 'en-US';
+  const initialText = formatDateCell(cell, locale);
+  return {
+    itemId: current.item.id,
+    scopeKey,
+    rowId,
+    columnId,
+    anchor: anchor instanceof HTMLElement ? anchor : null,
+    originalCell: cell,
+    baseline: snapshotCell(cell),
+    initialText,
+    text: initialText,
+    previewCell: cell,
+    initialParts: parts,
+    today,
+    locale,
+    parts: { date, time: parts?.time || '' },
+    patch: {},
+    changed: false,
+    lifecycle
+  };
+}
 
 /** Owns one scoped, draft-only datetime cell edit. */
 export function useTableDateEditing({ item, itemPresentationKey, readOnly, updateItemData, setItemEditing, finishActiveEditor, tableLocale = 'en-US' }: DateEditingOptions) {
@@ -104,12 +134,9 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
     const result: Promise<boolean> = Promise.resolve().then(() => current.updateItemData(draft.itemId, (currentData: ItemData) => {
       const latest = latestRef.current;
       if (!mountedRef.current || activeRef.current !== draft || draft.lifecycle !== lifecycleRef.current
-          || !latest || latest.readOnly || latest.item.id !== draft.itemId
-          || latest.itemPresentationKey !== draft.scopeKey) return currentData;
-      const rowExists = currentData?.rows?.some((row: TableRow) => row?.id === draft.rowId);
-      const columnExists = currentData?.columns?.some((column: TableColumn) => column?.id === draft.columnId);
-      if (!rowExists || !columnExists) return currentData;
-      const currentCell = currentData.cells?.[draft.rowId]?.[draft.columnId] || {};
+          || !dateEditorTargetMatches(latest, draft.itemId, draft.scopeKey)) return currentData;
+      if (!hasTableCellPosition(currentData, draft.rowId, draft.columnId)) return currentData;
+      const currentCell = getTableCellAt(currentData, draft.rowId, draft.columnId);
       if (snapshotCell(currentCell) !== draft.baseline) return currentData;
       try {
         const updatedCell = draft.previewCell || applyDatePatch(currentCell, draft.patch);
@@ -176,39 +203,9 @@ export function useTableDateEditing({ item, itemPresentationKey, readOnly, updat
     } else if (finishActiveEditor && (await finishActiveEditor()) === false) return false;
 
     const current = latestRef.current;
-    if (!mountedRef.current || lifecycleRef.current !== lifecycle || !current || current.readOnly
-        || current.item.id !== itemId || current.itemPresentationKey !== scopeKey) return false;
-    const row = current.item.data?.rows?.find((entry: TableRow) => entry?.id === rowId);
-    const column = current.item.data?.columns?.find((entry: TableColumn) => entry?.id === columnId);
-    if (!row || !column) return false;
-    const cell = current.item.data.cells?.[rowId]?.[columnId] || {};
-    if ((cell.type || 'auto') !== 'datetime') return false;
-    const text = cell.content ? getNoteText({ content: cell.content }) : '';
-    if (text.startsWith('=')) return false;
-    const parts = getTableDatePickerParts(cell);
-    const today = getLocalTableToday();
-    const date = parts?.date || today;
-    const locale = current.tableLocale || 'en-US';
-    const initialText = formatDateCell(cell, locale);
-    const next = {
-      itemId: current.item.id,
-      scopeKey: current.itemPresentationKey,
-      rowId,
-      columnId,
-      anchor: anchor instanceof HTMLElement ? anchor : null,
-      originalCell: cell,
-      baseline: snapshotCell(cell),
-      initialText,
-      text: initialText,
-      previewCell: cell,
-      initialParts: parts,
-      today,
-      locale,
-      parts: { date, time: parts?.time || '' },
-      patch: {},
-      changed: false,
-      lifecycle
-    };
+    if (!mountedRef.current || lifecycleRef.current !== lifecycle || !dateEditorTargetMatches(current, itemId, scopeKey)) return false;
+    const next = buildDateDraft(current, rowId, columnId, anchor, lifecycle, scopeKey);
+    if (!next) return false;
     activeRef.current = next;
     setActive(next);
     setError('');

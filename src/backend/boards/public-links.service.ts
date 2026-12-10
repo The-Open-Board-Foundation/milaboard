@@ -380,10 +380,20 @@ const cleanItemReferences = (items: any, scope: any, ownerPreviewActorId: any = 
   const data = item.data && typeof item.data === 'object' && !Array.isArray(item.data) ? { ...item.data } : {};
   if (ownerPreviewActorId === null) delete data.reactions;
   if (item.type === 'todo') stripTaskAssigneeIds(data);
+  const cleanEmbeddedReferences = (next: any, allowOwnerPreviewEdit: boolean) => {
+    if (next.type === 'comment') {
+      const cleanComment = cleanCommentMessages(next, scope, allowOwnerPreviewEdit ? ownerPreviewActorId : null);
+      cleanComment.data = cleanRichReferences(cleanComment.data, scope);
+      return cleanComment;
+    }
+    next.data = cleanRichReferences(next.data, scope);
+    return next;
+  };
+  const isEmbeddedObject = (value: any) => value && typeof value === 'object' && !Array.isArray(value);
   const cleanEmbeddedItem = (value: any, { allowOwnerPreviewEdit = true }: any = {}) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    if (!isEmbeddedObject(value)) return value;
     if (value.type === 'board' && !scope.has(value.id)) return null;
-    const next = { ...value, data: value.data && typeof value.data === 'object' && !Array.isArray(value.data) ? { ...value.data } : {} };
+    const next = { ...value, data: isEmbeddedObject(value.data) ? { ...value.data } : {} };
     if (ownerPreviewActorId === null) delete next.data.reactions;
     if (next.type === 'todo') stripTaskAssigneeIds(next.data);
     if (next.type === 'shortcut' && !scope.has(next.data.targetBoardId)) delete next.data.targetBoardId;
@@ -395,13 +405,7 @@ const cleanItemReferences = (items: any, scope: any, ownerPreviewActorId: any = 
         allowOwnerPreviewEdit
       })).filter(Boolean);
     }
-    if (next.type === 'comment') {
-      const cleanComment = cleanCommentMessages(next, scope, allowOwnerPreviewEdit ? ownerPreviewActorId : null);
-      cleanComment.data = cleanRichReferences(cleanComment.data, scope);
-      return cleanComment;
-    }
-    next.data = cleanRichReferences(next.data, scope);
-    return next;
+    return cleanEmbeddedReferences(next, allowOwnerPreviewEdit);
   };
   if (item.type === 'shortcut' && !scope.has(data.targetBoardId)) delete data.targetBoardId;
   delete data.syncDuplicatePrompt;

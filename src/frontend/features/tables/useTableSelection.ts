@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { stepGridIndex } from './tableCardModel';
 import type { TableColumn, TableData, TableRow } from './tableTypes';
 import {
   createTableSelection,
@@ -39,6 +40,61 @@ interface KeyOptions {
   onInsertRow?: (where: 'above' | 'below') => void;
   onInsertColumn?: (where: 'left' | 'right') => void;
 }
+
+const CLIPBOARD_KEYS = new Set(['c', 'x', 'v']);
+
+const ARROW_DELTAS: Record<string, { row: number; column: number }> = {
+  ArrowUp: { row: -1, column: 0 },
+  ArrowDown: { row: 1, column: 0 },
+  ArrowLeft: { row: 0, column: -1 },
+  ArrowRight: { row: 0, column: 1 }
+};
+
+type KeyHandler = 'all' | 'clipboard' | 'insert' | 'delete' | 'enter' | 'tab' | 'arrow';
+
+const resolveKeyHandler = (event: ReactKeyboardEvent<HTMLElement>): KeyHandler | null => {
+  const key = event.key.toLowerCase();
+  if (event.metaKey || event.ctrlKey) {
+    if (key === 'a') return 'all';
+    if (CLIPBOARD_KEYS.has(key)) return 'clipboard';
+  }
+  return resolveNavigationKey(event);
+};
+
+const resolveNavigationKey = (event: ReactKeyboardEvent<HTMLElement>): KeyHandler | null => {
+  const isArrow = Object.hasOwn(ARROW_DELTAS, event.key);
+  if (event.altKey && isArrow) return 'insert';
+  if (event.key === 'Delete' || event.key === 'Backspace') return 'delete';
+  if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) return 'enter';
+  if (event.key === 'Tab') return 'tab';
+  return isArrow ? 'arrow' : null;
+};
+
+const runInsertShortcut = (key: string, { onInsertRow, onInsertColumn }: KeyOptions) => {
+  if (key === 'ArrowUp') onInsertRow?.('above');
+  if (key === 'ArrowDown') onInsertRow?.('below');
+  if (key === 'ArrowLeft') onInsertColumn?.('left');
+  if (key === 'ArrowRight') onInsertColumn?.('right');
+};
+
+const resolveFocusCell = (data: TableData, selection: TableSelection | null, row: number, column: number) => {
+  const currentBounds = resolveTableSelection(data, selection);
+  return { row: currentBounds?.focusRow ?? row, column: currentBounds?.focusColumn ?? column };
+};
+
+const resolveTabTarget = (data: TableData, selection: TableSelection | null, row: number, column: number, backwards: boolean) => {
+  const base = resolveFocusCell(data, selection, row, column);
+  return stepGridIndex(base.row, base.column, backwards ? -1 : 1, data.rows.length, data.columns.length);
+};
+
+const getSelectionOrCell = (data: TableData, selection: TableSelection | null, row: number, column: number) =>
+  selection || createTableSelection(data, row, column);
+
+const getPointerAnchor = (data: TableData, selection: TableSelection | null, row: number, column: number, extend: boolean) => {
+  const prior = resolveTableSelection(data, selection);
+  if (extend && prior) return { anchorRowId: selection?.rowId, anchorColumnId: selection?.columnId };
+  return { anchorRowId: data.rows[row]?.id, anchorColumnId: data.columns[column]?.id };
+};
 
 /** Owns the selected table rectangle and pointer/keyboard movement. */
 export function useTableSelection(data: TableData, rootRef: RefObject<HTMLElement | null>) {
@@ -102,9 +158,7 @@ export function useTableSelection(data: TableData, rootRef: RefObject<HTMLElemen
     if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [data-note-toolbar]')) return;
     event.preventDefault();
     const currentData = dataRef.current;
-    const prior = resolveTableSelection(currentData, selectionRef.current);
-    const anchorRowId = event.shiftKey && prior ? selectionRef.current?.rowId : currentData.rows[row]?.id;
-    const anchorColumnId = event.shiftKey && prior ? selectionRef.current?.columnId : currentData.columns[column]?.id;
+    const { anchorRowId, anchorColumnId } = getPointerAnchor(currentData, selectionRef.current, row, column, event.shiftKey);
     const anchor = getCellIndexes(currentData, anchorRowId, anchorColumnId);
     const anchorRow = anchor.row;
     const anchorColumn = anchor.column;
@@ -185,69 +239,34 @@ export function useTableSelection(data: TableData, rootRef: RefObject<HTMLElemen
   }, []);
 
   const handleKeyDown = useCallback((event: ReactKeyboardEvent<HTMLElement>, row: number, column: number, options: KeyOptions = {}) => {
-    const { readOnly, isActive, onEnter, onDelete, onInsertRow, onInsertColumn } = options;
-    if (isActive) return;
-    const command = event.metaKey || event.ctrlKey;
-    if (command && event.key.toLowerCase() === 'a') {
-      event.preventDefault();
+    if (options.isActive) return;
+    const handler = resolveKeyHandler(event);
+    if (!handler) return;
+    if (handler === 'clipboard') {
       event.stopPropagation();
-      const currentData = dataRef.current;
-      const currentBounds = resolveTableSelection(currentData, selectionRef.current);
-      const focusRow = currentBounds?.focusRow ?? row;
-      const focusColumn = currentBounds?.focusColumn ?? column;
-      const next = selectAllTableCells(currentData, focusRow, focusColumn);
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (handler === 'all') {
+      const focus = resolveFocusCell(dataRef.current, selectionRef.current, row, column);
+      commitSelection(selectAllTableCells(dataRef.current, focus.row, focus.column), focus.row, focus.column);
+      return;
+    }
+    if (handler === 'insert') {
+      runInsertShortcut(event.key, options);
+    } else if (handler === 'delete') {
+      if (!options.readOnly) options.onDelete?.();
+    } else if (handler === 'enter') {
+      options.onEnter?.();
+    } else if (handler === 'tab') {
+      const target = resolveTabTarget(dataRef.current, selectionRef.current, row, column, event.shiftKey);
+      if (target) selectCell(target.row, target.column, { focus: true });
+    } else {
+      const delta = ARROW_DELTAS[event.key];
+      const next = moveTableSelection(dataRef.current, getSelectionOrCell(dataRef.current, selectionRef.current, row, column), delta.row, delta.column, { extend: event.shiftKey });
+      const { focusRow, focusColumn } = resolveTableSelection(dataRef.current, next) ?? {};
       commitSelection(next, focusRow, focusColumn);
-      return;
-    }
-    if (command && ['c', 'x', 'v'].includes(event.key.toLowerCase())) {
-      event.stopPropagation();
-      return;
-    }
-    if (event.altKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.key === 'ArrowUp') onInsertRow?.('above');
-      if (event.key === 'ArrowDown') onInsertRow?.('below');
-      if (event.key === 'ArrowLeft') onInsertColumn?.('left');
-      if (event.key === 'ArrowRight') onInsertColumn?.('right');
-      return;
-    }
-    if (['Delete', 'Backspace'].includes(event.key)) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!readOnly) onDelete?.();
-      return;
-    }
-    if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      event.preventDefault();
-      event.stopPropagation();
-      onEnter?.();
-      return;
-    }
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      event.stopPropagation();
-      const currentData = dataRef.current;
-      const currentBounds = resolveTableSelection(currentData, selectionRef.current);
-      const baseRow = currentBounds?.focusRow ?? row;
-      const baseColumn = currentBounds?.focusColumn ?? column;
-      const index = baseRow * currentData.columns.length + baseColumn + (event.shiftKey ? -1 : 1);
-      const total = currentData.rows.length * currentData.columns.length;
-      if (index >= 0 && index < total) {
-        const nextRow = Math.floor(index / currentData.columns.length);
-        const nextColumn = index % currentData.columns.length;
-        selectCell(nextRow, nextColumn, { focus: true });
-      }
-      return;
-    }
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-      event.preventDefault();
-      event.stopPropagation();
-      const deltaRow = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-      const deltaColumn = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
-      const next = moveTableSelection(dataRef.current, selectionRef.current || createTableSelection(dataRef.current, row, column), deltaRow, deltaColumn, { extend: event.shiftKey });
-      const nextBounds = resolveTableSelection(dataRef.current, next);
-      commitSelection(next, nextBounds?.focusRow, nextBounds?.focusColumn);
     }
   }, [commitSelection, selectCell]);
 

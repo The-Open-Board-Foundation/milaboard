@@ -19,7 +19,66 @@ const appleCallbackErrorMessage = (code: any) => (({
   link_conflict: 'This Apple account is already linked to another Milaboard account.'
 } as any)[code] || 'Apple sign-in could not be completed. Please try again.');
 
+const getSubmitLabel = (loading: boolean, isLogin: boolean) => {
+  if (loading) return isLogin ? 'Logging in…' : 'Registering…';
+  return isLogin ? 'Log in' : 'Register';
+};
+
 export default function LoginPage({ onLogin, registrationAllowed = false, registrationRequiresCode = false, googleLoginEnabled = false, appleLoginEnabled = false }: any) {
+  const renderModeSwitch = () => (
+    <p className="text-center text-ui-md text-c-600">
+      {isLogin ? "Don't have an account? " : 'Already have an account? '}
+      <button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')} className="font-semibold text-accent hover:underline">
+        {isLogin ? 'Sign up now' : 'Log in'}
+      </button>
+    </p>
+  );
+  const renderCredentialsForm = () => (
+    <form onSubmit={handleSubmit} className={(googleLoginEnabled || appleLoginEnabled) && isLogin ? 'mt-4 space-y-5' : 'mt-6 space-y-5'}>
+      {!isLogin && (
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label htmlFor="first-name" className="mb-1.5 block text-ui-lg font-medium text-auth-label">First name</label>
+            <Input id="first-name" type="text" autoComplete="given-name" autoFocus required maxLength={50} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError(); }} className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor="last-name" className="mb-1.5 block text-ui-lg font-medium text-auth-label">Last name</label>
+            <Input id="last-name" type="text" autoComplete="family-name" maxLength={50} value={lastName} onChange={(e) => { setLastName(e.target.value); clearError(); }} className={inputClass} />
+          </div>
+        </div>
+      )}
+
+      <div>
+        <label htmlFor="email" className="mb-1.5 block text-ui-lg font-medium text-auth-label">Email address</label>
+        <Input id="email" type="email" inputMode="email" autoComplete="email" autoFocus={isLogin} required value={email} onChange={(e) => { setEmail(e.target.value); clearError(); }} className={inputClass} />
+      </div>
+
+      {!isLogin && registrationRequiresCode && (
+        <div>
+          <label htmlFor="invite-code" className="mb-1.5 block text-ui-lg font-medium text-auth-label">Registration code</label>
+          <Input id="invite-code" type="text" autoComplete="off" required maxLength={64} value={inviteCode} onChange={(e) => { setInviteCode(e.target.value); clearError(); }} className={inputClass} />
+        </div>
+      )}
+
+      <div>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <label htmlFor="password" className="block text-ui-lg font-medium text-auth-label">{isLogin ? 'Password' : 'Choose a password'}</label>
+          {isLogin && <a href={forgotHref} className="text-ui-sm font-medium text-auth-primary hover:underline">Forgot your password?</a>}
+        </div>
+        <PasswordInput id="password" autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={isLogin ? undefined : 12} maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); clearError(); }} className={inputClass} />
+      </div>
+
+      {error && <Banner role="alert" variant="err">{error}</Banner>}
+
+      <Button id="login-submit" type="submit" variant="primary" disabled={loading} className="h-10 w-full rounded-ui-lg bg-auth-primary text-sm font-semibold text-white hover:opacity-90">
+        {loading && <Spinner size="sm" />}
+        {getSubmitLabel(loading, isLogin)}
+      </Button>
+
+      {registrationAllowed && renderModeSwitch()}
+    </form>
+  );
+
   const [mode, setMode] = useState(() => modeFromPath(window.location.pathname, registrationAllowed));
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -146,54 +205,7 @@ export default function LoginPage({ onLogin, registrationAllowed = false, regist
           <Divider label="or" className="mt-4 text-ui-xs text-c-400" />
         </div>}
 
-        <form onSubmit={handleSubmit} className={(googleLoginEnabled || appleLoginEnabled) && isLogin ? 'mt-4 space-y-5' : 'mt-6 space-y-5'}>
-          {!isLogin && (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label htmlFor="first-name" className="mb-1.5 block text-ui-lg font-medium text-auth-label">First name</label>
-                <Input id="first-name" type="text" autoComplete="given-name" autoFocus required maxLength={50} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError(); }} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor="last-name" className="mb-1.5 block text-ui-lg font-medium text-auth-label">Last name</label>
-                <Input id="last-name" type="text" autoComplete="family-name" maxLength={50} value={lastName} onChange={(e) => { setLastName(e.target.value); clearError(); }} className={inputClass} />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="email" className="mb-1.5 block text-ui-lg font-medium text-auth-label">Email address</label>
-            <Input id="email" type="email" inputMode="email" autoComplete="email" autoFocus={isLogin} required value={email} onChange={(e) => { setEmail(e.target.value); clearError(); }} className={inputClass} />
-          </div>
-
-          {!isLogin && registrationRequiresCode && (
-            <div>
-              <label htmlFor="invite-code" className="mb-1.5 block text-ui-lg font-medium text-auth-label">Registration code</label>
-              <Input id="invite-code" type="text" autoComplete="off" required maxLength={64} value={inviteCode} onChange={(e) => { setInviteCode(e.target.value); clearError(); }} className={inputClass} />
-            </div>
-          )}
-
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label htmlFor="password" className="block text-ui-lg font-medium text-auth-label">{isLogin ? 'Password' : 'Choose a password'}</label>
-              {isLogin && <a href={forgotHref} className="text-ui-sm font-medium text-auth-primary hover:underline">Forgot your password?</a>}
-            </div>
-            <PasswordInput id="password" autoComplete={isLogin ? 'current-password' : 'new-password'} required minLength={isLogin ? undefined : 12} maxLength={128} value={password} onChange={(e) => { setPassword(e.target.value); clearError(); }} className={inputClass} />
-          </div>
-
-          {error && <Banner role="alert" variant="err">{error}</Banner>}
-
-          <Button id="login-submit" type="submit" variant="primary" disabled={loading} className="h-10 w-full rounded-ui-lg bg-auth-primary text-sm font-semibold text-white hover:opacity-90">
-            {loading && <Spinner size="sm" />}
-            {loading ? (isLogin ? 'Logging in…' : 'Registering…') : (isLogin ? 'Log in' : 'Register')}
-          </Button>
-
-          {registrationAllowed && <p className="text-center text-ui-md text-c-600">
-            {isLogin ? "Don't have an account? " : 'Already have an account? '}
-            <button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')} className="font-semibold text-accent hover:underline">
-              {isLogin ? 'Sign up now' : 'Log in'}
-            </button>
-          </p>}
-        </form>
+        {renderCredentialsForm()}
 
         <p className="mt-6 text-center text-ui-xs leading-relaxed text-c-400">Self-hosted · Your data stays on your server</p>
       </section>

@@ -71,15 +71,43 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
     return () => cancelAnimationFrame(frame);
   }, [editingPassword, boardId]);
 
-  const setEnabled = async (enabled: any) => {
-    if (busyRef.current || loading) return;
+  const runPublicLinkUpdate = async ({ requiresLink, request, applyResult, errorMessage, onSettled }: {
+    requiresLink: boolean;
+    request: () => Promise<any>;
+    applyResult: (result: any) => string;
+    errorMessage: string;
+    onSettled?: () => void;
+  }) => {
+    if (busyRef.current || loading || (requiresLink && !link)) return;
     busyRef.current = true;
     setBusy(true);
     setMessage('');
     const version = ++requestVersionRef.current;
+    const isCurrent = () => mountedRef.current && requestVersionRef.current === version;
     try {
-      const result = await api.put(boardPublicLinkPath(boardId), { enabled });
-      if (!mountedRef.current || requestVersionRef.current !== version) return;
+      const result = await request();
+      if (!isCurrent()) return;
+      const successMessage = applyResult(result);
+      setMessageKind('status');
+      setMessage(successMessage);
+    } catch (error: any) {
+      if (!isCurrent()) return;
+      if (error.status === 401) onUnauthorized?.();
+      setMessageKind('error');
+      setMessage(error.message || errorMessage);
+    } finally {
+      busyRef.current = false;
+      if (isCurrent()) {
+        setBusy(false);
+        onSettled?.();
+      }
+    }
+  };
+
+  const setEnabled = (enabled: any) => runPublicLinkUpdate({
+    requiresLink: false,
+    request: () => api.put(boardPublicLinkPath(boardId), { enabled }),
+    applyResult: (result) => {
       setLink(result.enabled && result.token
         ? `${window.location.origin}/publish/${encodeURIComponent(result.token)}`
         : '');
@@ -93,102 +121,49 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
       }
       setEditingPassword(false);
       if (passwordInputRef.current) passwordInputRef.current.value = '';
-      setMessageKind('status');
-      setMessage(enabled ? 'Public link enabled.' : 'Public link disabled.');
-    } catch (error: any) {
-      if (!mountedRef.current || requestVersionRef.current !== version) return;
-      if (error.status === 401) onUnauthorized?.();
-      setMessageKind('error');
-      setMessage(error.message || 'Could not update the public link.');
-    } finally {
-      busyRef.current = false;
-      if (mountedRef.current && requestVersionRef.current === version) {
-        setBusy(false);
-      }
-    }
-  };
+      return enabled ? 'Public link enabled.' : 'Public link disabled.';
+    },
+    errorMessage: 'Could not update the public link.'
+  });
 
-  const setDownloadLinks = async (showDownloadLinks: any) => {
-    if (busyRef.current || loading || !link) return;
-    busyRef.current = true;
-    setBusy(true);
-    setMessage('');
-    const version = ++requestVersionRef.current;
-    try {
-      const result = await api.put(boardPublicLinkPath(boardId), { showDownloadLinks });
-      if (!mountedRef.current || requestVersionRef.current !== version) return;
+  const setDownloadLinks = (showDownloadLinks: any) => runPublicLinkUpdate({
+    requiresLink: true,
+    request: () => api.put(boardPublicLinkPath(boardId), { showDownloadLinks }),
+    applyResult: (result) => {
       setShowDownloadLinks(typeof result.showDownloadLinks === 'boolean' ? result.showDownloadLinks : showDownloadLinks);
-      setMessageKind('status');
-      setMessage(showDownloadLinks ? 'Download links shown on files.' : 'Download links hidden on files.');
-    } catch (error: any) {
-      if (!mountedRef.current || requestVersionRef.current !== version) return;
-      if (error.status === 401) onUnauthorized?.();
-      setMessageKind('error');
-      setMessage(error.message || 'Could not update download links.');
-    } finally {
-      busyRef.current = false;
-      if (mountedRef.current && requestVersionRef.current === version) {
-        setBusy(false);
-      }
-    }
-  };
+      return showDownloadLinks ? 'Download links shown on files.' : 'Download links hidden on files.';
+    },
+    errorMessage: 'Could not update download links.'
+  });
 
-  const setPublishedFeedback = async (enabled: any) => {
-    if (busyRef.current || loading || !link) return;
-    busyRef.current = true;
-    setBusy(true);
-    setMessage('');
-    const version = ++requestVersionRef.current;
-    try {
-      const result = await api.put(boardPublicLinkPath(boardId), {
-        publishedFeedbackEnabled: enabled
-      });
-      if (!mountedRef.current || requestVersionRef.current !== version) return;
+  const setPublishedFeedback = (enabled: any) => runPublicLinkUpdate({
+    requiresLink: true,
+    request: () => api.put(boardPublicLinkPath(boardId), {
+      publishedFeedbackEnabled: enabled
+    }),
+    applyResult: (result) => {
       setPublishedFeedbackEnabled(typeof result.publishedFeedbackEnabled === 'boolean'
         ? result.publishedFeedbackEnabled : enabled);
       setEffectivePublishedFeedbackEnabled(typeof result.effectivePublishedFeedbackEnabled === 'boolean'
         ? result.effectivePublishedFeedbackEnabled : enabled);
-      setMessageKind('status');
-      setMessage(enabled ? 'Preview feedback enabled.' : 'Preview feedback disabled.');
-    } catch (error: any) {
-      if (!mountedRef.current || requestVersionRef.current !== version) return;
-      if (error.status === 401) onUnauthorized?.();
-      setMessageKind('error');
-      setMessage(error.message || 'Could not update Preview feedback.');
-    } finally {
-      busyRef.current = false;
-      if (mountedRef.current && requestVersionRef.current === version) {
-        setBusy(false);
-      }
-    }
-  };
+      return enabled ? 'Preview feedback enabled.' : 'Preview feedback disabled.';
+    },
+    errorMessage: 'Could not update Preview feedback.'
+  });
 
-  const setPassword = async (password: any) => {
-    if (busyRef.current || loading || !link) return;
-    busyRef.current = true;
-    setBusy(true);
-    setMessage('');
-    const version = ++requestVersionRef.current;
-    try {
-      const result = await api.put(boardPublicLinkPasswordPath(boardId), { password });
-      if (!mountedRef.current || requestVersionRef.current !== version) return;
+  const setPassword = (password: any) => runPublicLinkUpdate({
+    requiresLink: true,
+    request: () => api.put(boardPublicLinkPasswordPath(boardId), { password }),
+    applyResult: (result) => {
       setPasswordProtected(Boolean(result.passwordProtected ?? (password !== null)));
       setEditingPassword(false);
-      setMessageKind('status');
-      setMessage(password === null ? 'Password protection removed.' : 'Password protection enabled.');
-    } catch (error: any) {
-      if (!mountedRef.current || requestVersionRef.current !== version) return;
-      if (error.status === 401) onUnauthorized?.();
-      setMessageKind('error');
-      setMessage(error.message || 'Could not update password protection.');
-    } finally {
-      busyRef.current = false;
-      if (mountedRef.current && requestVersionRef.current === version) {
-        setBusy(false);
-        if (passwordInputRef.current) passwordInputRef.current.value = '';
-      }
+      return password === null ? 'Password protection removed.' : 'Password protection enabled.';
+    },
+    errorMessage: 'Could not update password protection.',
+    onSettled: () => {
+      if (passwordInputRef.current) passwordInputRef.current.value = '';
     }
-  };
+  });
 
   const savePassword = () => {
     const password = passwordInputRef.current?.value ?? '';
@@ -231,42 +206,7 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
 
   const optionsDisabled = !link || loading || busy;
 
-  return <section className="mt-6" aria-label="Read-only link controls">
-    <div className="flex items-center justify-between gap-3">
-      <span id={enableLabelId} className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>Enable read-only link</span>
-      <ShareToggleSwitch
-        size="md"
-        checked={Boolean(link)}
-        disabled={loading || busy}
-        onChange={next => { void setEnabled(next); }}
-        ariaLabel="Enable read-only link"
-        ariaLabelledBy={enableLabelId}
-      />
-    </div>
-    <div
-      className="mt-2.5 flex min-w-0 transition-opacity duration-fast"
-      style={{ opacity: link ? 1 : 0.45 }}
-    >
-      <input
-        ref={linkInputRef}
-        readOnly
-        value={link}
-        disabled={optionsDisabled}
-        placeholder={`${window.location.origin}/publish/…`}
-        className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-accent"
-        style={{
-          height: uiPx(36),
-          fontSize: uiPx(12.5),
-          backgroundColor: 'var(--mila-input-bg)',
-          borderColor: 'var(--mila-edge)',
-          color: 'var(--mila-text-muted-ink)'
-        }}
-        aria-label="Public read-only link"
-        onFocus={(event) => event.currentTarget.select()}
-      />
-      <CopyLinkButton copied={copied} disabled={optionsDisabled} onClick={copyLink} />
-    </div>
-
+  const renderLinkSettings = () => (
     <div className="mt-5 space-y-3">
       <div className="flex items-center justify-between gap-3" style={{ opacity: !link || loading ? 0.5 : undefined }}>
         <span id={feedbackLabelId} className="font-semibold" style={{ fontSize: uiPx(12.5), color: 'var(--mila-text-heading)' }}>
@@ -360,6 +300,46 @@ function PublicLinkControlsForBoard({ boardId, onUnauthorized }: any) {
         </CollapsibleToggleContent>
       </div>
     </div>
+  );
+
+
+  return <section className="mt-6" aria-label="Read-only link controls">
+    <div className="flex items-center justify-between gap-3">
+      <span id={enableLabelId} className="font-semibold" style={{ fontSize: uiPx(13.5), color: 'var(--mila-text-heading)' }}>Enable read-only link</span>
+      <ShareToggleSwitch
+        size="md"
+        checked={Boolean(link)}
+        disabled={loading || busy}
+        onChange={next => { void setEnabled(next); }}
+        ariaLabel="Enable read-only link"
+        ariaLabelledBy={enableLabelId}
+      />
+    </div>
+    <div
+      className="mt-2.5 flex min-w-0 transition-opacity duration-fast"
+      style={{ opacity: link ? 1 : 0.45 }}
+    >
+      <input
+        ref={linkInputRef}
+        readOnly
+        value={link}
+        disabled={optionsDisabled}
+        placeholder={`${window.location.origin}/publish/…`}
+        className="min-w-0 flex-1 rounded-l-ui-sm border border-r-0 px-3 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-accent"
+        style={{
+          height: uiPx(36),
+          fontSize: uiPx(12.5),
+          backgroundColor: 'var(--mila-input-bg)',
+          borderColor: 'var(--mila-edge)',
+          color: 'var(--mila-text-muted-ink)'
+        }}
+        aria-label="Public read-only link"
+        onFocus={(event) => event.currentTarget.select()}
+      />
+      <CopyLinkButton copied={copied} disabled={optionsDisabled} onClick={copyLink} />
+    </div>
+
+    {renderLinkSettings()}
 
     {message && (
       <p className={`mt-4 ${messageKind === 'error' ? 'text-danger-text' : ''}`} style={{ fontSize: uiPx(12), color: messageKind === 'error' ? undefined : 'var(--mila-text-muted-ink)' }} role={messageKind === 'error' ? 'alert' : 'status'}>

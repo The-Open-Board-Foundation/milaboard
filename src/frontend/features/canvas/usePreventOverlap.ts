@@ -14,13 +14,13 @@ const MAX_CANVAS_ITEMS = 150;
 const NEW_SOURCE_TYPES = new Set<any>(['note', 'todo', 'draw']);
 
 const boardItemKey = (actor: any, board: any, itemId: any) => `${actor || ''}\u0000${board || ''}\u0000${itemId}`;
-const itemPositionSignature = (item: any) => JSON.stringify([
-  item?.x, item?.y,
-  item?.type === 'arrow' ? item.data?.startPoint?.x : null,
-  item?.type === 'arrow' ? item.data?.startPoint?.y : null,
-  item?.type === 'arrow' ? item.data?.endPoint?.x : null,
-  item?.type === 'arrow' ? item.data?.endPoint?.y : null
-]);
+const itemPositionSignature = (item: any) => {
+  const data = item?.type === 'arrow' ? item.data : null;
+  return JSON.stringify([
+    item?.x, item?.y, data?.startPoint?.x, data?.startPoint?.y,
+    data?.endPoint?.x, data?.endPoint?.y
+  ]);
+};
 const itemPlanningSignature = (item: any) => JSON.stringify([
   item?.id, item?.type, item?.x, item?.y, itemSection(item), item?.data
 ]);
@@ -28,6 +28,28 @@ const sameItemGeometry = (left: any, right: any) => Array.isArray(left) && Array
   && left.length === right.length
   && left.every((item, index) => itemPlanningSignature(item) === itemPlanningSignature(right[index]));
 const validNumber = (value: any) => Number.isFinite(value);
+
+function matchesSourceGeometry(item: any, measured: any) {
+  return item && measured && item.type === measured.type && item.x === measured.x && item.y === measured.y
+    && itemSection(item) === measured.section;
+}
+
+function canUseSourceTransition(previous: any, current: any, type: string) {
+  const heightChange = Math.abs(current.height - previous.height);
+  return previous.type === type && current.type === type && previous.devicePixelRatio === current.devicePixelRatio
+    && !(heightChange <= MIN_HEIGHT_CHANGE || (type === 'todo' && heightChange === 6));
+}
+
+function isOverlapPlanBoardCurrent(state: any, boardKey: string, actorKey: string, gridSize: number) {
+  return state && state.boardKey === boardKey && state.actorIdentity === actorKey && state.boardLoaded
+    && state.loadedBoardKey === boardKey && !state.isReadOnly && state.preventOverlap === true
+    && !state.presentationActive && !state.drawingMode && state.gridSize === gridSize;
+}
+
+function matchesPlannedGeometry(items: any[], planned: any[]) {
+  return items.length === planned.length && items.every((item, index) =>
+    planned[index]?.[0] === item.id && planned[index]?.[1] === itemPlanningSignature(item));
+}
 
 const getNewSourceRects = (item: any, size: any, gridSize: any) => {
   if (!NEW_SOURCE_TYPES.has(item?.type) || !Number.isFinite(gridSize) || gridSize <= 0
@@ -98,6 +120,7 @@ export function usePreventOverlap({
   }, [boardKey, boardLoaded, loadedBoardKey]);
 
   useEffect(() => {
+    const getItemIds = (source: any[]) => new Set<any>(source.map(item => item?.id).filter(Boolean));
     const actor = actorKey || 'anonymous';
     const scope = `${actor}\u0000${boardKey || ''}`;
     if (lastScope.current !== scope) {
@@ -106,61 +129,73 @@ export function usePreventOverlap({
       lastScope.current = scope;
     }
     const loaded = Boolean(boardLoaded && loadedBoardKey === boardKey);
-    if (boardLoadedAt.current.key !== scope) {
-      boardLoadedAt.current = { key: scope, at: loaded ? Date.now() : 0 };
-      eligibleNewIds.current.clear();
-      knownItemIds.current = new Set<any>((items || []).map((item: any) => item?.id).filter(Boolean));
-      previousPositions.current.clear();
-    } else if (loaded && !boardLoadedAt.current.at) {
-      boardLoadedAt.current.at = Date.now();
-      knownItemIds.current = new Set<any>((items || []).map((item: any) => item?.id).filter(Boolean));
-      eligibleNewIds.current.clear();
-    }
-
-    const live = stateRef.current;
-    const sameScope = live?.boardKey === boardKey && live?.actorIdentity === actorKey;
-    const historyVersion = operationCoordinator.historyActionVersion || 0;
-    const historyChanged = historyVersion !== lastHistoryActionVersion.current;
-    lastHistoryActionVersion.current = historyVersion;
-    const gridChanged = lastGridSize.current !== gridSize;
-    lastGridSize.current = gridSize;
-
-    const currentPositions = new Map<any, any>();
-    let manualPositionChanged = false;
-    for (const item of items || []) {
-      if (!item?.id || !validNumber(item.x) || !validNumber(item.y)) continue;
-      const key = boardItemKey(actor, boardKey, item.id);
-      const prior = previousPositions.current.get(key);
-      const autoTarget = autoTargets.current.get(key);
-      const signature = itemPositionSignature(item);
-      if (prior && prior !== signature) {
-        if (autoTarget === signature) autoTargets.current.delete(key);
-        else {
-          originalYByActor.current.delete(key);
-          autoTargets.current.delete(key);
-          manualPositionChanged = true;
-        }
+    const updateBoardLoad = () => {
+      if (boardLoadedAt.current.key !== scope) {
+        boardLoadedAt.current = { key: scope, at: loaded ? Date.now() : 0 };
+        eligibleNewIds.current.clear();
+        knownItemIds.current = getItemIds(items || []);
+        previousPositions.current.clear();
+      } else if (loaded && !boardLoadedAt.current.at) {
+        boardLoadedAt.current.at = Date.now();
+        knownItemIds.current = getItemIds(items || []);
+        eligibleNewIds.current.clear();
       }
-      currentPositions.set(key, signature);
-    }
-    previousPositions.current = currentPositions;
-    if (manualPositionChanged) discardPendingTransitions();
+    };
+    updateBoardLoad();
 
-    const pageWarm = Number.isFinite(mountAt.current) && Date.now() - mountAt.current >= PAGE_WARMUP_MS;
-    const boardWarm = loaded && boardLoadedAt.current.at > 0
-      && Date.now() - boardLoadedAt.current.at >= BOARD_IDLE_MS;
-    const interaction = Boolean(dragState?.current || operationCoordinator.hasActiveInteraction);
-    const currentIds = new Set<any>((items || []).map((item: any) => item?.id).filter(Boolean));
+    const trackManualPositionChanges = () => {
+      const currentPositions = new Map<any, any>();
+      let manualPositionChanged = false;
+      for (const item of items || []) {
+        if (!item?.id || !validNumber(item.x) || !validNumber(item.y)) continue;
+        const key = boardItemKey(actor, boardKey, item.id);
+        const prior = previousPositions.current.get(key);
+        const autoTarget = autoTargets.current.get(key);
+        const signature = itemPositionSignature(item);
+        if (prior && prior !== signature) {
+          if (autoTarget === signature) autoTargets.current.delete(key);
+          else {
+            originalYByActor.current.delete(key);
+            autoTargets.current.delete(key);
+            manualPositionChanged = true;
+          }
+        }
+        currentPositions.set(key, signature);
+      }
+      previousPositions.current = currentPositions;
+      if (manualPositionChanged) discardPendingTransitions();
+    };
+
+    const readPlanningContext = () => {
+      const live = stateRef.current;
+      const sameScope = live?.boardKey === boardKey && live?.actorIdentity === actorKey;
+      const historyVersion = operationCoordinator.historyActionVersion || 0;
+      const historyChanged = historyVersion !== lastHistoryActionVersion.current;
+      lastHistoryActionVersion.current = historyVersion;
+      const gridChanged = lastGridSize.current !== gridSize;
+      lastGridSize.current = gridSize;
+      return { live, sameScope, historyVersion, historyChanged, gridChanged };
+    };
+    const { live, sameScope, historyVersion, historyChanged, gridChanged } = readPlanningContext();
+
+    trackManualPositionChanges();
+
+    const readWarmup = () => {
+      const pageWarm = Number.isFinite(mountAt.current) && Date.now() - mountAt.current >= PAGE_WARMUP_MS;
+      const boardWarm = loaded && boardLoadedAt.current.at > 0
+        && Date.now() - boardLoadedAt.current.at >= BOARD_IDLE_MS;
+      const interaction = Boolean(dragState?.current || operationCoordinator.hasActiveInteraction);
+      return { pageWarm, boardWarm, interaction };
+    };
+    const { pageWarm, boardWarm, interaction } = readWarmup();
+    const currentIds = getItemIds(items || []);
     const newlyAddedIds = [...currentIds].filter(id => !knownItemIds.current.has(id));
-    if (pageWarm && boardWarm && enabled && loaded && sameScope && !readOnly
-        && !presentationActive && !drawingMode && !interaction && !historyChanged && !gridChanged) {
-      newlyAddedIds.forEach(id => eligibleNewIds.current.add(id));
-    }
+    const canPlan = () => enabled && loaded && sameScope && !readOnly && !presentationActive
+      && !drawingMode && !interaction && !historyChanged && !gridChanged && pageWarm && boardWarm;
+    const planningAllowed = canPlan();
+    if (planningAllowed) newlyAddedIds.forEach(id => eligibleNewIds.current.add(id));
     for (const id of eligibleNewIds.current) if (!currentIds.has(id)) eligibleNewIds.current.delete(id);
-    const blockedByState = !enabled || !loaded || !sameScope || readOnly || presentationActive
-      || Boolean(drawingMode) || interaction || historyChanged || gridChanged || !pageWarm || !boardWarm;
-    if (historyChanged || gridChanged || !loaded || !sameScope || readOnly || presentationActive
-        || Boolean(drawingMode) || interaction || !enabled || !pageWarm || !boardWarm) {
+    if (!planningAllowed) {
       discardPendingTransitions();
       eligibleNewIds.current.clear();
       knownItemIds.current = currentIds;
@@ -168,188 +203,197 @@ export function usePreventOverlap({
     }
 
     const currentItems = live?.items;
-    if (!Array.isArray(currentItems) || !sameScope) return;
+    if (!Array.isArray(currentItems)) return;
     const byId = new Map<any, any>(currentItems.map(item => [item.id, item]));
-    knownItemIds.current = new Set<any>(currentItems.map(item => item?.id).filter(Boolean));
+    knownItemIds.current = getItemIds(currentItems);
 
-    if (blockedByState) return;
     const optimisticPositionChangesReady = operationCoordinator.canApplyOptimisticPositionChanges;
     if (!optimisticPositionChangesReady) {
       discardPendingTransitions();
       return;
     }
 
-    const pendingEvents = getPendingTransitions();
-    const sourceEvent = pendingEvents[0] || null;
-    if (!sourceEvent) return;
-    const consumeEvent = () => {
-      consumeTransition(sourceEvent.sequence);
-      if (!getPendingTransitions().length || drainTimer.current !== null) return;
-      drainTimer.current = setTimeout(() => {
-        drainTimer.current = null;
-        if (getPendingTransitions().length) setWarmupTick(value => value + 1);
-      }, 0);
-    };
-    const sourceItem = byId.get(sourceEvent.itemId);
-    const eventCurrent = sourceEvent.current;
-    const eventPrevious = sourceEvent.previous;
-    if (!sourceItem || !eventCurrent
-        || sourceItem.type !== eventCurrent.type || sourceItem.x !== eventCurrent.x || sourceItem.y !== eventCurrent.y
-        || itemSection(sourceItem) !== eventCurrent.section || itemSection(sourceItem) !== 'canvas') {
-      consumeEvent();
-      return;
-    }
-    if (!isPendingTransitionCurrent(sourceItem, sourceEvent.sequence)) {
-      consumeEvent();
-      return;
-    }
+    const processTransition = () => {
+      const pendingEvents = getPendingTransitions();
+      const sourceEvent = pendingEvents[0] || null;
+      if (!sourceEvent) return;
+      const consumeEvent = () => {
+        consumeTransition(sourceEvent.sequence);
+        if (!getPendingTransitions().length || drainTimer.current !== null) return;
+        drainTimer.current = setTimeout(() => {
+          drainTimer.current = null;
+          if (getPendingTransitions().length) setWarmupTick(value => value + 1);
+        }, 0);
+      };
+      const sourceItem = byId.get(sourceEvent.itemId);
+      const eventCurrent = sourceEvent.current;
+      const eventPrevious = sourceEvent.previous;
+      const getSourceTransition = () => {
+        if (!matchesSourceGeometry(sourceItem, eventCurrent) || itemSection(sourceItem) !== 'canvas') {
+          consumeEvent();
+          return;
+        }
+        if (!isPendingTransitionCurrent(sourceItem, sourceEvent.sequence)) {
+          consumeEvent();
+          return;
+        }
 
-    let source = null;
-    let isNew = false;
-    if (eventPrevious) {
-      if (eventPrevious.type !== sourceItem.type || eventCurrent.type !== sourceItem.type
-          || eventPrevious.devicePixelRatio !== eventCurrent.devicePixelRatio
-          || Math.abs(eventCurrent.height - eventPrevious.height) <= MIN_HEIGHT_CHANGE
-          || (sourceItem.type === 'todo' && Math.abs(eventCurrent.height - eventPrevious.height) === 6)) {
+        let source = null;
+        let isNew = false;
+        if (eventPrevious) {
+          if (!canUseSourceTransition(eventPrevious, eventCurrent, sourceItem.type)) {
+            consumeEvent();
+            return;
+          }
+          source = getOverlapSourceTransition(sourceItem, sourceEvent, gridSize);
+        } else if (eligibleNewIds.current.has(sourceEvent.itemId)) {
+          source = getNewSourceRects(sourceItem, eventCurrent, gridSize);
+          isNew = Boolean(source);
+          eligibleNewIds.current.delete(sourceEvent.itemId);
+        }
+        if (!source) {
+          consumeEvent();
+          return;
+        }
+        return { source, isNew };
+      };
+      const sourceTransition = getSourceTransition();
+      if (!sourceTransition) return;
+      const { source, isNew } = sourceTransition;
+
+      const solveTransition = () => {
+        const canvasItems = currentItems.filter(candidate => itemSection(candidate) === 'canvas');
+        if (canvasItems.length > MAX_CANVAS_ITEMS) {
+          discardPendingTransitions();
+          return;
+        }
+        const measuredCandidates = new Map<any, any>(sourceEvent.candidateSizes.map((candidate: any) => [candidate.id, candidate]));
+        const candidates = canvasItems
+          .map(candidate => {
+            const measured = measuredCandidates.get(candidate.id);
+            // Use the saved geometry if no event-time measurement exists. A newer
+            // live measurement belongs to a later event and must not leak backward.
+            const size = measured?.type === candidate.type
+              ? { width: measured.width, height: measured.height }
+              : getSavedItemDimensions(candidate);
+            return getOverlapCandidate(candidate, size, gridSize);
+          })
+          .filter(Boolean);
+        const scopedOriginalY = new Map<any, any>();
+        for (const candidate of candidates) {
+          const value = originalYByActor.current.get(boardItemKey(actor, boardKey, candidate!.id));
+          if (Number.isFinite(value)) scopedOriginalY.set(candidate!.id, value);
+        }
+        const plan = solveMeasuredOverlap({
+          ...source,
+          isNew,
+          candidates,
+          gridSize,
+          originY: 0,
+          originalYById: scopedOriginalY
+        });
+        return plan;
+      };
+      const plan = solveTransition();
+      if (!plan) return;
+      if (plan.aborted || !plan.moves.length) {
         consumeEvent();
         return;
       }
-      source = getOverlapSourceTransition(sourceItem, sourceEvent, gridSize);
-    } else if (eligibleNewIds.current.has(sourceEvent.itemId)) {
-      source = getNewSourceRects(sourceItem, eventCurrent, gridSize);
-      isNew = Boolean(source);
-      eligibleNewIds.current.delete(sourceEvent.itemId);
-    }
-    if (!source) {
-      consumeEvent();
-      return;
-    }
 
-    const canvasItems = currentItems.filter(candidate => itemSection(candidate) === 'canvas');
-    if (canvasItems.length > MAX_CANVAS_ITEMS) {
-      discardPendingTransitions();
-      return;
-    }
-    const measuredCandidates = new Map<any, any>(sourceEvent.candidateSizes.map((candidate: any) => [candidate.id, candidate]));
-    const candidates = canvasItems
-      .map(candidate => {
-        const measured = measuredCandidates.get(candidate.id);
-        // Use the saved geometry if no event-time measurement exists. A newer
-        // live measurement belongs to a later event and must not leak backward.
-        const size = measured?.type === candidate.type
-          ? { width: measured.width, height: measured.height }
-          : getSavedItemDimensions(candidate);
-        return getOverlapCandidate(candidate, size, gridSize);
-      })
-      .filter(Boolean);
-    const scopedOriginalY = new Map<any, any>();
-    for (const candidate of candidates) {
-      const value = originalYByActor.current.get(boardItemKey(actor, boardKey, candidate!.id));
-      if (Number.isFinite(value)) scopedOriginalY.set(candidate!.id, value);
-    }
-    const plan = solveMeasuredOverlap({
-      ...source,
-      isNew,
-      candidates,
-      gridSize,
-      originY: 0,
-      originalYById: scopedOriginalY
-    });
-    if (plan.aborted || !plan.moves.length) {
-      consumeEvent();
-      return;
-    }
+      const stagePlan = () => {
+        const moveById = new Map<any, any>(plan.moves.map((move: any) => [move.id, move]));
+        const plannedGeometry = currentItems.map(item => [item.id, itemPlanningSignature(item)]);
+        const positions: any[] = [];
+        const nextItemById = new Map<any, any>();
+        const stagedOriginals: any[] = [];
+        for (const item of currentItems) {
+          const move = moveById.get(item.id);
+          if (!move) continue;
+          const nextY = move.toY * gridSize;
+          if (!Number.isFinite(nextY)) continue;
+          if (move.saveOriginalLocation) {
+            stagedOriginals.push([boardItemKey(actor, boardKey, item.id), move.fromY]);
+          }
+          if (move.noSync || nextY === item.y) continue;
+          const translated = item.type === 'arrow'
+            ? translateItemPosition(item, 0, nextY - item.y)
+            : { ...item, y: nextY };
+          if (!translated) continue;
+          nextItemById.set(item.id, translated);
+          positions.push({ id: item.id, expectedX: item.x, expectedY: item.y, x: translated.x, y: translated.y });
+        }
+        return { plannedGeometry, positions, nextItemById, stagedOriginals };
+      };
+      const { plannedGeometry, positions, nextItemById, stagedOriginals } = stagePlan();
 
-    const moveById = new Map<any, any>(plan.moves.map((move: any) => [move.id, move]));
-    const plannedGeometry = currentItems.map(item => [item.id, itemPlanningSignature(item)]);
-    const positions: any[] = [];
-    const nextItemById = new Map<any, any>();
-    const stagedOriginals: any[] = [];
-    for (const item of currentItems) {
-      const move = moveById.get(item.id);
-      if (!move) continue;
-      const nextY = move.toY * gridSize;
-      if (!Number.isFinite(nextY)) continue;
-      if (move.saveOriginalLocation) {
-        stagedOriginals.push([boardItemKey(actor, boardKey, item.id), move.fromY]);
+      const isCurrentPositionPlan = () => {
+        const current = stateRef.current;
+        const currentSource = current?.items?.find((item: any) => item.id === sourceEvent.itemId);
+        return Boolean(isOverlapPlanBoardCurrent(current, boardKey, actorKey, gridSize)
+          && !dragState?.current && !operationCoordinator.hasActiveInteraction
+          && operationCoordinator.historyActionVersion === historyVersion
+          && operationCoordinator.canApplyOptimisticPositionChanges
+          && sameItemGeometry(current.items, currentItems)
+          && matchesSourceGeometry(currentSource, eventCurrent)
+          && isPendingTransitionCurrent(currentSource, sourceEvent.sequence)
+          && hasPendingTransition(sourceEvent.sequence));
+      };
+      const applyPlan = () => {
+        const coordinatorItems = operationCoordinator.getBoard(boardKey)?.items || [];
+        const coordinatorCanvasItems = coordinatorItems.filter((item: any) => itemSection(item) === 'canvas');
+        if (!sameItemGeometry(coordinatorCanvasItems, currentItems)
+            || !matchesPlannedGeometry(coordinatorCanvasItems, plannedGeometry)) return;
+
+        const capture = operationCoordinator.capturePositionFollowup?.(boardKey);
+        let accepted: boolean;
+        let nextItems: any;
+        if (capture) {
+          const request = operationCoordinator.savePositionFollowup(capture, positions, { isCurrent: isCurrentPositionPlan });
+          nextItems = operationCoordinator.getBoard(boardKey)?.items || [];
+          const optimisticById = new Map<any, any>(nextItems.map((item: any) => [item.id, item]));
+          accepted = positions.every(position => {
+            const item = optimisticById.get(position.id);
+            return item?.x === position.x && item?.y === position.y;
+          });
+          void Promise.resolve(request).catch(() => {});
+        } else {
+          const result = operationCoordinator.applyPositionChanges?.(boardKey, positions, { isCurrent: isCurrentPositionPlan });
+          accepted = Boolean(result?.accepted && Array.isArray(result.items));
+          nextItems = result?.items;
+        }
+        if (accepted) {
+          setAllItems((previous: any) => {
+            if (!Array.isArray(previous)) return previous;
+            const canvas = previous.filter((item: any) => itemSection(item) === 'canvas');
+            return sameItemGeometry(canvas, coordinatorCanvasItems) ? nextItems : previous;
+          });
+          stagedOriginals.forEach(([key, value]) => originalYByActor.current.set(key, value));
+          for (const [id, item] of nextItemById) autoTargets.current.set(boardItemKey(actor, boardKey, id), itemPositionSignature(item));
+          consumeEvent();
+        }
+      };
+
+      if (!isCurrentPositionPlan() || stateRef.current?.items !== currentItems) return;
+
+      const counter: any = planCounter.current;
+      counter.count += 1;
+      if (counter.count >= PLAN_LIMIT) {
+        discardPendingTransitions();
+        return;
       }
-      if (move.noSync || nextY === item.y) continue;
-      const translated = item.type === 'arrow'
-        ? translateItemPosition(item, 0, nextY - item.y)
-        : { ...item, y: nextY };
-      if (!translated) continue;
-      nextItemById.set(item.id, translated);
-      positions.push({ id: item.id, expectedX: item.x, expectedY: item.y, x: translated.x, y: translated.y });
-    }
+      clearTimeout(counter.timer);
+      counter.timer = setTimeout(() => { counter.count = 0; }, PLAN_QUIET_MS);
 
-    const isCurrentPositionPlan = () => {
-      const current = stateRef.current;
-      const currentSource = current?.items?.find((item: any) => item.id === sourceEvent.itemId);
-      return Boolean(current?.boardKey === boardKey && current?.actorIdentity === actorKey
-        && current?.boardLoaded && current?.loadedBoardKey === boardKey && !current?.isReadOnly
-        && current?.preventOverlap === true && !current?.presentationActive && !current?.drawingMode
-        && current?.gridSize === gridSize
-        && !dragState?.current && !operationCoordinator.hasActiveInteraction
-        && operationCoordinator.historyActionVersion === historyVersion
-        && operationCoordinator.canApplyOptimisticPositionChanges
-        && sameItemGeometry(current.items, currentItems)
-        && currentSource?.type === eventCurrent.type
-        && currentSource?.x === eventCurrent.x && currentSource?.y === eventCurrent.y
-        && itemSection(currentSource) === eventCurrent.section
-        && isPendingTransitionCurrent(currentSource, sourceEvent.sequence)
-        && hasPendingTransition(sourceEvent.sequence));
+      if (!positions.length) {
+        if (isCurrentPositionPlan()) stagedOriginals.forEach(([key, value]) => originalYByActor.current.set(key, value));
+        consumeEvent();
+        return;
+      }
+
+      applyPlan();
     };
-    if (!isCurrentPositionPlan() || stateRef.current?.items !== currentItems) return;
-
-    const counter: any = planCounter.current;
-    counter.count += 1;
-    if (counter.count >= PLAN_LIMIT) {
-      discardPendingTransitions();
-      return;
-    }
-    clearTimeout(counter.timer);
-    counter.timer = setTimeout(() => { counter.count = 0; }, PLAN_QUIET_MS);
-
-    if (!positions.length) {
-      if (isCurrentPositionPlan()) stagedOriginals.forEach(([key, value]) => originalYByActor.current.set(key, value));
-      consumeEvent();
-      return;
-    }
-
-    const coordinatorItems = operationCoordinator.getBoard(boardKey)?.items || [];
-    const coordinatorCanvasItems = coordinatorItems.filter((item: any) => itemSection(item) === 'canvas');
-    if (!sameItemGeometry(coordinatorCanvasItems, currentItems)
-        || coordinatorCanvasItems.length !== plannedGeometry.length
-        || coordinatorCanvasItems.some((item: any, index: number) => plannedGeometry[index]?.[0] !== item.id
-          || plannedGeometry[index]?.[1] !== itemPlanningSignature(item))) return;
-
-    const capture = operationCoordinator.capturePositionFollowup?.(boardKey);
-    let accepted: boolean;
-    let nextItems: any;
-    if (capture) {
-      const request = operationCoordinator.savePositionFollowup(capture, positions, { isCurrent: isCurrentPositionPlan });
-      nextItems = operationCoordinator.getBoard(boardKey)?.items || [];
-      const optimisticById = new Map<any, any>(nextItems.map((item: any) => [item.id, item]));
-      accepted = positions.every(position => {
-        const item = optimisticById.get(position.id);
-        return item?.x === position.x && item?.y === position.y;
-      });
-      void Promise.resolve(request).catch(() => {});
-    } else {
-      const result = operationCoordinator.applyPositionChanges?.(boardKey, positions, { isCurrent: isCurrentPositionPlan });
-      accepted = Boolean(result?.accepted && Array.isArray(result.items));
-      nextItems = result?.items;
-    }
-    if (accepted) {
-      setAllItems((previous: any) => {
-        if (!Array.isArray(previous)) return previous;
-        const canvas = previous.filter((item: any) => itemSection(item) === 'canvas');
-        return sameItemGeometry(canvas, coordinatorCanvasItems) ? nextItems : previous;
-      });
-      stagedOriginals.forEach(([key, value]) => originalYByActor.current.set(key, value));
-      for (const [id, item] of nextItemById) autoTargets.current.set(boardItemKey(actor, boardKey, id), itemPositionSignature(item));
-      consumeEvent();
-    }
+    processTransition();
   }, [actorKey, boardKey, boardLoaded, drawingMode, dragState, enabled, geometryVersion,
     getPendingTransitions, hasPendingTransition, isPendingTransitionCurrent, consumeTransition, discardPendingTransitions,
     gridSize, items, loadedBoardKey, operationCoordinator, presentationActive,

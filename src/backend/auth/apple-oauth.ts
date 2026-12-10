@@ -135,7 +135,13 @@ export const readAppleFormPost = async (request: any) => {
   const contentLength = request.headers.get('content-length');
   if (contentLength && (!/^\d+$/.test(contentLength) || Number(contentLength) > MAX_FORM_BYTES)) return { error: 'invalid_response' };
   if (!request.body) return { error: 'invalid_response' };
-  const reader = request.body.getReader();
+  const encoded = await readAppleFormBody(request.body);
+  if (encoded === null) return { error: 'invalid_response' };
+  return parseAppleForm(encoded);
+};
+
+async function readAppleFormBody(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
   const chunks: any[] = [];
   let totalBytes = 0;
   try {
@@ -145,12 +151,12 @@ export const readAppleFormPost = async (request: any) => {
       totalBytes += value.byteLength;
       if (totalBytes > MAX_FORM_BYTES) {
         await reader.cancel();
-        return { error: 'invalid_response' };
+        return null;
       }
       chunks.push(value);
     }
   } catch {
-    return { error: 'invalid_response' };
+    return null;
   }
   const bytes = new Uint8Array(totalBytes);
   let offset = 0;
@@ -159,22 +165,24 @@ export const readAppleFormPost = async (request: any) => {
     offset += chunk.byteLength;
   }
   let encoded;
-  try { encoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return { error: 'invalid_response' }; }
+  try { encoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return null; }
+  return encoded;
+}
+
+function parseAppleForm(encoded: string) {
   if (/%(?![a-f\d]{2})/i.test(encoded)) return { error: 'invalid_response' };
   const form = new URLSearchParams(encoded);
-  const allowed = new Set<any>(['code', 'state', 'error', 'error_description', 'id_token', 'user']);
-  for (const key of form.keys()) if (!allowed.has(key)) return { error: 'invalid_response' };
-  for (const key of ['code', 'state', 'error', 'id_token', 'user']) {
-    if (form.getAll(key).length > 1) return { error: 'invalid_response' };
-  }
+  if (!hasValidAppleFormKeys(form)) return { error: 'invalid_response' };
   const state = form.get('state') || '';
   const code = form.get('code') || '';
   const error = form.get('error') || '';
   const errorDescription = form.get('error_description') || '';
   const userValue = form.get('user') || '';
-  if (!state || state.length > 256 || (code && code.length > 4096) || error.length > 128 || errorDescription.length > 512
-      || userValue.length > 4096
-      || (code && error) || (!code && !error)) return { error: 'invalid_response' };
+  if (!validAppleFormValues(state, code, error, errorDescription, userValue)) return { error: 'invalid_response' };
+  return { state, code, error, errorDescription, ...parseAppleProfile(userValue) };
+}
+
+function parseAppleProfile(userValue: string) {
   let firstName = '';
   let lastName = '';
   if (userValue) {
@@ -190,8 +198,8 @@ export const readAppleFormPost = async (request: any) => {
       // Apple returns this profile field only on first authorization. Invalid names do not affect identity.
     }
   }
-  return { state, code, error, errorDescription, firstName, lastName };
-};
+  return { firstName, lastName };
+}
 
 const consumeState = db.transaction((stateHash, now) => {
   const row = db.query(`SELECT state_hash, nonce, purpose, return_to, user_id, session_hash, credential_hash, expires_at
@@ -264,3 +272,17 @@ export const consumeAppleLinkCompletion = db.transaction((ticket, now) => {
   db.query('DELETE FROM apple_link_completions WHERE ticket_hash = ?').run(row.ticket_hash);
   return row;
 }).immediate;
+
+function hasValidAppleFormKeys(form: URLSearchParams) {
+  const allowed = new Set<any>(['code', 'state', 'error', 'error_description', 'id_token', 'user']);
+  for (const key of form.keys()) if (!allowed.has(key)) return false;
+  for (const key of ['code', 'state', 'error', 'id_token', 'user']) {
+    if (form.getAll(key).length > 1) return false;
+  }
+  return true;
+}
+
+function validAppleFormValues(state: string, code: string, error: string, errorDescription: string, userValue: string) {
+  return state.length > 0 && state.length <= 256 && code.length <= 4096 && error.length <= 128
+    && errorDescription.length <= 512 && userValue.length <= 4096 && Boolean(code) !== Boolean(error);
+}

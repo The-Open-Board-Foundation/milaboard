@@ -5,6 +5,19 @@ export const clientToWorld = ({ clientX, clientY }: any, rect: any, transform: a
   y: (clientY - rect.top - transform.y) / transform.scale
 });
 
+/** Copy the pointer fields a delayed touch pickup needs, with no-op event methods. */
+export const pointerEventSnapshot = (e: any, extra: Record<string, unknown> = {}) => ({
+  button: e.button,
+  clientX: e.clientX,
+  clientY: e.clientY,
+  pointerId: e.pointerId,
+  pointerType: e.pointerType,
+  target: e.target,
+  ...extra,
+  preventDefault() {},
+  stopPropagation() {}
+});
+
 export const getItemSize = (item: any, gridSize: any, resolveDimensions = getItemDimensions) => {
   const { width, height } = resolveDimensions(item, gridSize * 5);
   return { w: width, h: height };

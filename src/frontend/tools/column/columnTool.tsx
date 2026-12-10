@@ -1,6 +1,6 @@
 import { createColumnData, DEFAULT_COLUMN_TITLE, getColumnTitle } from '../../../shared/domain/containerContent';
 import { areItemColorsEqual, getColumnBackgroundColor, getItemAccentColor, getNoteForegroundColor, isLightItemForeground } from '../../../shared/domain/itemColor';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type MouseEventHandler, type SyntheticEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type MouseEventHandler, type PointerEvent, type SyntheticEvent } from 'react';
 import { ArrowLeft, Minus, MoreHorizontal, Plus, Rows3, TextCursorInput } from 'lucide-react';
 import { getItemDimensions } from '../../../shared/domain/itemGeometry';
 import { EMPTY_CONTENT_COUNTS, formatContentCounts, getContentCounts } from '../../../shared/domain/contentCounts';
@@ -57,6 +57,127 @@ const EMPTY_CARDS: ToolItem[] = [];
 const isReferenceControlTarget = (target: EventTarget | null) => target instanceof Element
   && Boolean(target.closest('input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar], button'));
 
+const getPositiveInterfaceScale = (value: number | undefined) => (value !== undefined && Number.isFinite(value) && value > 0 ? value : 1);
+
+const getColumnCardBaseData = (type: string, tool: any, card: ToolItem) => {
+  if (type === 'table') return card.data || {};
+  if (type === 'note') return { ...tool.getInitialData(), ...normalizeNoteData(card.data || {}), widthGU: card.data?.widthGU, autoHeight: card.data?.autoHeight };
+  return { ...tool.getInitialData(), ...card.data };
+};
+
+const getColumnCardRenderData = (type: string, data: ItemData, availableWidth: number, cardWidth: number) => {
+  if (type === 'table' || type === 'color') return data;
+  if (type === 'draw') {
+    return {
+      ...data, width: availableWidth, height: data.scaleStrokes === true
+        ? getItemDimensions({ type: 'draw', data: { ...data, width: availableWidth } }).height
+        : Math.max(1, Math.round((data.height || data.originalHeight || 100) * availableWidth / cardWidth))
+    };
+  }
+  if (type === 'link') return { ...data, width: availableWidth, widthGU: undefined };
+  return { ...data, width: availableWidth, ...(type === 'note' ? { widthGU: undefined } : {}) };
+};
+
+const keepColumnCardSize = (persistedData: ItemData, currentData: ItemData | undefined) => {
+  if (currentData?.width == null) delete persistedData.width;
+  else persistedData.width = currentData.width;
+  if (currentData?.widthGU == null) delete persistedData.widthGU;
+  else persistedData.widthGU = currentData.widthGU;
+  return persistedData;
+};
+
+const getCardBoardOrigin = (cardRect: DOMRect, boardRect: DOMRect, transform: ToolContext['transform']) => {
+  const scale = transform?.scale || 1;
+  return {
+    scale,
+    x: (cardRect.left - boardRect.left - (transform?.x || 0)) / scale,
+    y: (cardRect.top - boardRect.top - (transform?.y || 0)) / scale
+  };
+};
+
+const READ_ONLY_INTERACTIVE_SELECTOR = 'button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [role="button"], [role="link"], [data-note-toolbar]';
+
+const focusBoardAfterReadOnlyClick = (event: MouseEvent, boardRef: ToolContext['boardRef']) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const selection = document.getSelection?.();
+  const isInteractiveTarget = target?.closest(READ_ONLY_INTERACTIVE_SELECTOR);
+  if (!isInteractiveTarget && !(selection && !selection.isCollapsed && selection.toString())) {
+    boardRef?.current?.focus({ preventScroll: true });
+  }
+};
+
+const getColumnStyle = (width: number, backgroundColorValue: unknown) => {
+  const backgroundColor = getColumnBackgroundColor(backgroundColorValue);
+  const foregroundColor = getNoteForegroundColor(backgroundColor);
+  const lightForeground = isLightItemForeground(foregroundColor);
+  const columnStyle: CSSProperties & Record<string, string | number | undefined> = {
+    width,
+    backgroundColor: backgroundColor || 'var(--mila-column-bg)',
+    boxShadow: `0 1px 2px var(--mila-column-shadow)`,
+    ...(backgroundColor ? { '--mila-column-bg': backgroundColor } : {}),
+    ...(foregroundColor ? {
+      '--mila-column-title': foregroundColor,
+      '--mila-column-subtitle': lightForeground
+        ? 'color-mix(in srgb, var(--mila-white) 65%, transparent)'
+        : 'color-mix(in srgb, var(--mila-black) 55%, transparent)',
+      '--mila-column-inner-bg': lightForeground
+        ? 'color-mix(in srgb, var(--mila-black) 16%, transparent)'
+        : 'color-mix(in srgb, var(--mila-black) 6%, transparent)'
+    } : {})
+  };
+  return columnStyle;
+};
+
+const getTableShellClass = (type: string, cardContext: { isUnsorted: boolean; isSelected: boolean; isEditing: boolean }) => (
+  type === 'table'
+    ? `table-viewport-shell overflow-x-auto ${cardContext.isUnsorted ? 'table-viewport-shell-unsorted' : ''} ${cardContext.isSelected || cardContext.isEditing ? 'table-viewport-shell-active' : ''}`
+    : ''
+);
+
+const getColumnCardLayout = (cards: ToolItem[], drag: ToolContext['draggedColumnCard'], columnId: string, hideComments: unknown) => {
+  const slot = drag?.columnId === columnId && !cards.some(card => card.id === drag.card.id) ? drag : null;
+  const layoutCards = slot ? [...cards.slice(0, slot.index), slot.card, ...cards.slice(slot.index)] : cards;
+  const visibleCards = hideComments ? layoutCards.filter(card => card.type !== 'comment') : layoutCards;
+  const slotIndex = slot ? visibleCards.indexOf(slot.card) : -1;
+  const dropCardCount = visibleCards.length - (slotIndex >= 0 ? 1 : 0);
+  return { slot, layoutCards, visibleCards, slotIndex, dropCardCount };
+};
+
+const getActiveEditingCardId = (isCollapsed: boolean, editingCardId: string | null | undefined, cards: ToolItem[]) => (
+  !isCollapsed && editingCardId && cards.some((card: ToolItem) => card.id === editingCardId)
+    ? editingCardId
+    : null
+);
+
+const getCollapsedDisplayItem = (item: ToolItem, isCollapsed: boolean) => (
+  isCollapsed === (item.data.collapsed === true)
+    ? item
+    : { ...item, data: { ...item.data, collapsed: isCollapsed } }
+);
+
+const resolveColumnCollapsed = (columnDisplay: ToolContext['columnDisplay'], item: ToolItem): boolean => (
+  columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true
+);
+
+const getColumnDropLines = (index: number, slotIndex: number, dropIndex: number | null | undefined, dropCardCount: number) => {
+  const cardIndex = slotIndex >= 0 && index > slotIndex ? index - 1 : index;
+  return {
+    lineAtTop: dropIndex === cardIndex,
+    lineAtBottom: dropIndex != null && dropIndex >= dropCardCount && cardIndex === dropCardCount - 1
+  };
+};
+
+const isUnsortedSearchMatch = (searchContext: ToolContext['searchContext'], containerId: string, cardId: string) => (
+  searchContext?.section === 'unsorted'
+    && searchContext.containerId === containerId
+    && searchContext.itemId === cardId
+);
+
+const getInsertionLinePositionClass = (lineAtBottom: boolean, index: number) => {
+  if (lineAtBottom) return 'top-full';
+  return index === 0 ? 'top-0' : '-top-[3.5px]';
+};
+
 export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) => {
   const { isSelected, isEditing, isDropTarget, onResizeStart, onLinkStart, onCardDragStart, onShowCardContextMenu, setNestedSelection, readOnly } = ctx;
   const setEditing = ctx.setEditing as (editing: boolean) => void;
@@ -108,23 +229,12 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     tableLocale: ctx.tableLocale
   }), [canvasSearchFormulaValues, ctx.attachments, ctx.tableLocale, providerLabels, searchLabelId, searchQuery]);
   const hasDirectSearchMatch = matchesColumnSearch(item);
-  const isCollapsed = hasDirectSearchMatch
-    ? false
-    : ctx.columnDisplay?.getCollapsed?.(item) ?? item.data.collapsed === true;
-  const drag = ctx.draggedColumnCard;
-  const slot = drag?.columnId === item.id && !cards.some(card => card.id === drag.card.id) ? drag : null;
-  const layoutCards = slot ? [...cards.slice(0, slot.index), slot.card, ...cards.slice(slot.index)] : cards;
-  const visibleCards = ctx.presentationHideComments ? layoutCards.filter(card => card.type !== 'comment') : layoutCards;
-  const slotIndex = slot ? visibleCards.indexOf(slot.card) : -1;
-  const dropCardCount = visibleCards.length - (slotIndex >= 0 ? 1 : 0);
-  const activeEditingCardId = !isCollapsed && editingCardId && cards.some((card: ToolItem) => card.id === editingCardId)
-    ? editingCardId
-    : null;
-  const displayItem = isCollapsed === (item.data.collapsed === true)
-    ? item
-    : { ...item, data: { ...item.data, collapsed: isCollapsed } };
+  const isCollapsed = !hasDirectSearchMatch && resolveColumnCollapsed(ctx.columnDisplay, item);
+  const { slot, layoutCards, visibleCards, slotIndex, dropCardCount } = getColumnCardLayout(cards, ctx.draggedColumnCard, item.id, ctx.presentationHideComments);
+  const activeEditingCardId = getActiveEditingCardId(isCollapsed, editingCardId, cards);
+  const displayItem = getCollapsedDisplayItem(item, isCollapsed);
   const dimensions = ctx.getItemDimensions?.(displayItem) || getItemDimensions(displayItem);
-  const interfaceScale = ctx.interfaceScale !== undefined && Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
+  const interfaceScale = getPositiveInterfaceScale(ctx.interfaceScale);
   const parentWidthGU = (dimensions.width * interfaceScale + 2) / (10 * interfaceScale);
   const beginPresentationClick = usePresentationClick({
     enabled: ctx.presentationActive && ctx.presentationFocusEnabled,
@@ -169,6 +279,22 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     setEditingItem?.(noteTool.editOnCreate ? id : null);
   };
 
+  const handleCardContentClick = (event: MouseEvent, card: ToolItem, type: string, cardItem: ToolItem, cardContext: ToolContext) => {
+    if (isBoardReferenceType(type) && isReferenceControlTarget(event.target)) {
+      event.stopPropagation();
+      return;
+    }
+    if (isBoardReferenceType(type)
+      && cardContext.onBoardReferenceGesture?.(cardItem, event, 'click')) return;
+    if (ctx.presentationActive && (!ctx.presentationFocusEnabled || ctx.presentationFocusCardId === card.id)) return;
+    if (!ctx.presentationActive) {
+      if (readOnly) focusBoardAfterReadOnlyClick(event, ctx.boardRef);
+      return;
+    }
+    event.stopPropagation();
+    ctx.onFocusPresentationItem?.(card, item.id, event);
+  };
+
   const renderCardContent = (card: ToolItem) => {
     const type = card.type || 'note';
 
@@ -177,27 +303,11 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
     const tool = ctx.toolRegistry?.[type] || ctx.toolRegistry?.note;
     if (!tool) return null;
     // Legacy plain note data is normalized through the shared ingestion rule.
-    const data = type === 'table'
-      ? (card.data || {})
-      : type === 'note'
-        ? { ...tool.getInitialData(), ...(normalizeNoteData(card.data || {}) || {}), widthGU: card.data?.widthGU, autoHeight: card.data?.autoHeight }
-        : { ...tool.getInitialData(), ...(card.data || {}) };
+    const data = getColumnCardBaseData(type, tool, card);
     const borderWidth = 2;
     const availableWidth = Math.max(1, dimensions.width - borderWidth - 14);
     const cardWidth = (ctx.getItemDimensions?.({ ...card, type, data }) || getItemDimensions({ ...card, type, data })).width;
-    const cardData = type === 'table'
-      ? data
-      : type === 'color'
-        ? data
-        : type === 'draw'
-          ? {
-            ...data, width: availableWidth, height: data.scaleStrokes === true
-              ? getItemDimensions({ type: 'draw', data: { ...data, width: availableWidth } }).height
-              : Math.max(1, Math.round((data.height || data.originalHeight || 100) * availableWidth / cardWidth))
-          }
-          : type === 'link'
-            ? { ...data, width: availableWidth, widthGU: undefined }
-            : { ...data, width: availableWidth, ...(type === 'note' ? { widthGU: undefined } : {}) };
+    const cardData = getColumnCardRenderData(type, data, availableWidth, cardWidth);
     const cardItem = {
       ...card,
       type: tool.type,
@@ -231,11 +341,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
             ? nextData(current.data || {})
             : nextData;
           if (resolvedData === current.data) return current;
-          const persistedData = { ...(resolvedData || {}) };
-          if (current.data?.width == null) delete persistedData.width;
-          else persistedData.width = current.data.width;
-          if (current.data?.widthGU == null) delete persistedData.widthGU;
-          else persistedData.widthGU = current.data.widthGU;
+          const persistedData = keepColumnCardSize({ ...resolvedData }, current.data);
           const updatedCard = { ...current, type: card.type || type, data: persistedData };
           if (type === 'note') delete (updatedCard as ItemData).text;
           changed = true;
@@ -256,12 +362,11 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
         const boardNode = ctx.boardRef?.current;
         if (!cardNode || !boardNode) return;
         const cardRect = cardNode.getBoundingClientRect();
-        const boardRect = boardNode.getBoundingClientRect();
-        const scale = ctx.transform?.scale || 1;
+        const { scale, x, y } = getCardBoardOrigin(cardRect, boardNode.getBoundingClientRect(), ctx.transform);
         ctx.onLinkStart?.(event, {
           ...cardItem,
-          x: (cardRect.left - boardRect.left - (ctx.transform?.x || 0)) / scale,
-          y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale,
+          x,
+          y,
           connectionDimensions: { width: cardRect.width / scale, height: cardRect.height / scale }
         });
       },
@@ -274,12 +379,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           : null;
         if (!cardElement || !boardElement || !ctx.setDrawingMode) return;
         const cardRect = cardElement.getBoundingClientRect();
-        const boardRect = boardElement.getBoundingClientRect();
-        const scale = ctx.transform?.scale || 1;
-        const origin = {
-          x: (cardRect.left - boardRect.left - (ctx.transform?.x || 0)) / scale,
-          y: (cardRect.top - boardRect.top - (ctx.transform?.y || 0)) / scale
-        };
+        const { scale, ...origin } = getCardBoardOrigin(cardRect, boardElement.getBoundingClientRect(), ctx.transform);
         ctx.setDrawingMode({
           ...mode, columnId: item.id, itemId: card.id,
           targetSnapshot: createDrawingTargetSnapshot(card, {
@@ -297,7 +397,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
 
     return (
       <div
-        className={`mila-column-card-content w-full ${type === 'table' ? `table-viewport-shell overflow-x-auto ${cardContext.isUnsorted ? 'table-viewport-shell-unsorted' : ''} ${cardContext.isSelected || cardContext.isEditing ? 'table-viewport-shell-active' : ''}` : ''}`}
+        className={`mila-column-card-content w-full ${getTableShellClass(type, cardContext)}`}
         onDoubleClick={(event) => {
           if (isBoardReferenceType(type) && isReferenceControlTarget(event.target)) {
             event.stopPropagation();
@@ -308,35 +408,157 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
             && cardContext.onBoardReferenceGesture?.(cardItem, event, 'doubleClick')) return;
           if (!readOnly || isBoardReferenceType(type)) tool.onDoubleClick(cardItem, cardContext);
         }}
-        onClick={event => {
-          if (isBoardReferenceType(type) && isReferenceControlTarget(event.target)) {
-            event.stopPropagation();
-            return;
-          }
-          if (isBoardReferenceType(type)
-            && cardContext.onBoardReferenceGesture?.(cardItem, event, 'click')) return;
-          if (ctx.presentationActive && (!ctx.presentationFocusEnabled || ctx.presentationFocusCardId === card.id)) return;
-          if (!ctx.presentationActive) {
-            if (readOnly) {
-              const target = event.target instanceof Element ? event.target : null;
-              const selection = document.getSelection?.();
-              const isInteractiveTarget = target?.closest(
-                'button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [role="button"], [role="link"], [data-note-toolbar]'
-              );
-              if (!isInteractiveTarget && !(selection && !selection.isCollapsed && selection.toString())) {
-                ctx.boardRef?.current?.focus({ preventScroll: true });
-              }
-            }
-            return;
-          }
-          event.stopPropagation();
-          ctx.onFocusPresentationItem?.(card, item.id, event);
-        }}
+        onClick={event => handleCardContentClick(event, card, type, cardItem, cardContext)}
       >
         {tool.render(cardItem, cardContext)}
       </div>
     );
   };
+
+  const handleColumnCardPointerDown = (e: PointerEvent, card: ToolItem) => {
+      if (isBoardReferenceType(card.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
+        e.stopPropagation();
+        return;
+      }
+      ctx.commentActions?.clearAttachedThreadSelection?.();
+      setNestedSelection?.({ columnId: item.id, cardId: card.id });
+      if (readOnly) e.stopPropagation();
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target?.closest('button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar]')) {
+        beginPresentationClick(e, card.id);
+      }
+      if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
+  };
+
+  const renderColumnCard = (card: ToolItem, index: number) => {
+    const renderInsertionLine = () => (
+      (lineAtTop || lineAtBottom) && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2 ${getInsertionLinePositionClass(lineAtBottom, index)}`}
+          style={{ backgroundColor: 'var(--mila-column-title)' }}
+        />
+      )
+    );
+
+    if (slot && index === slotIndex) {
+      return <div key={card.id} aria-hidden="true" className="pointer-events-none shrink-0" style={{ height: slot.height, backgroundColor: 'var(--mila-column-inner-bg)' }} />;
+    }
+    const { lineAtTop, lineAtBottom } = getColumnDropLines(index, slotIndex, isDropTarget ? ctx.columnDropIndex : null, dropCardCount);
+    const isSearchMatch = isUnsortedSearchMatch(ctx.searchContext, item.id, card.id);
+    const isCardLocked = readOnly || item.data?.locked || card.data?.locked;
+    const isLiveDrawingTarget = ctx.liveDrawingTargetCardKeys?.has(`${item.id}\u0000${card.id}`) === true;
+    return (
+      <div
+        key={card.id}
+        data-column-card-id={ctx.isPreview ? undefined : card.id}
+        tabIndex={-1}
+        data-search-match={isSearchMatch ? '' : undefined}
+        className={`group/card relative transition-all ${isCardLocked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
+        onPointerDown={(e) => handleColumnCardPointerDown(e, card)}
+        onContextMenu={(e) => onShowCardContextMenu?.(e, item, card, () => {
+          if (readOnly || isCollapsed || !cards.some((current: ToolItem) => current.id === card.id)) return;
+          setNestedSelection?.({ columnId: item.id, cardId: card.id });
+          setEditingItem?.(card.id);
+        })}
+      >
+        {renderCardContent(card)}
+        {renderInsertionLine()}
+      </div>
+    );
+  };
+
+  const renderColumnHeader = () => (
+    <div className="mila-column-header">
+      {isEditing && !readOnly ? (
+        <ItemTitleEditor
+          value={item.data.title}
+          defaultTitle={DEFAULT_COLUMN_TITLE}
+          ariaLabel="Column title"
+          addAnotherType="column"
+          itemId={item.id}
+          multiline
+          className="mila-column-header-title-input bg-transparent outline-none select-text text-center"
+          style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}
+          onCommit={title => updateItemData(item.id, (data: ItemData) => ({ ...data, title }))}
+          onFinish={() => setEditing(false)}
+        />
+      ) : (
+        <h3 className="mila-column-header-title cursor-pointer select-none text-center" style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }} onDoubleClick={event => { event.stopPropagation(); if (!readOnly) setEditing(true); }}>
+          {getColumnTitle(item.data.title)}
+        </h3>
+      )}
+      <p className="mila-column-header-count select-none" style={{ color: 'var(--mila-column-subtitle)' }}>
+        {formatContentCounts(getContentCounts(layoutCards))}
+      </p>
+    </div>
+  );
+
+  const renderCardList = () => (
+    <div
+      id={`column-cards-${item.id}`}
+      data-column-comment-drop-area={item.id}
+      className={`ListContainer flex flex-col mx-[8px] mb-[8px] transition-all ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : 'gap-[7px]'} ${isDropTarget && dropCardCount === 0 ? 'ring-2 ring-white/50' : ''}`}
+      style={{ backgroundColor: layoutCards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent' }}
+      data-long-press-delay="500"
+      data-allow-double-click-creates="true"
+      onDoubleClick={handleEmptyBodyDoubleClick}
+    >
+      {layoutCards.length === 0 && (
+        <>
+          <div className="AttachedCommentsDropTarget pointer-events-none" />
+          <div className="EmptyListPlaceholder absolute inset-0 pointer-events-none select-none" data-allow-double-click-creates="true">
+            <div className="default-placeholder h-full">
+              <div className="background h-full" />
+            </div>
+          </div>
+        </>
+      )}
+      {visibleCards.map(renderColumnCard)}
+    </div>
+  );
+
+  const renderCollapseControl = () => (
+    ctx.columnDisplay?.setCollapsed && (
+      <button
+        type="button"
+        data-column-collapse-button
+        className="mila-column-collapse-button absolute right-0 top-0 z-raised flex items-center justify-center rounded-ui-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+        style={{ color: 'var(--mila-column-subtitle)', width: 16, height: 16, marginTop: 8, marginRight: 8 }}
+        aria-label={isCollapsed ? 'Expand column' : 'Collapse column'}
+        aria-expanded={!isCollapsed}
+        aria-controls={isCollapsed ? undefined : `column-cards-${item.id}`}
+        title={isCollapsed ? 'Expand column' : 'Collapse column'}
+        onPointerDown={event => event.stopPropagation()}
+        onDoubleClick={event => event.stopPropagation()}
+        onClick={event => {
+          event.stopPropagation();
+          if (!isCollapsed) {
+            const activeElement = document.activeElement;
+            if (activeElement instanceof HTMLElement && activeElement !== event.currentTarget && columnRootRef.current?.contains(activeElement)) {
+              activeElement.blur();
+            }
+            if (activeEditingCardId) setEditingItem?.(null);
+            setNestedSelection?.(null);
+          }
+          ctx.columnDisplay?.setCollapsed?.(item, !isCollapsed);
+        }}
+      >
+        {isCollapsed ? <Plus size={ICON_SIZE.md} aria-hidden="true" /> : <Minus size={ICON_SIZE.md} aria-hidden="true" />}
+      </button>
+    )
+  );
+  const renderLinkControl = () => (
+    isSelected && !isEditing && !readOnly && !ctx.isUnsorted && onLinkStart && (
+      <LinkButton onPointerDown={onLinkStart} item={item} />
+    )
+  );
+  const renderResizeControl = () => (
+    !readOnly && !isEditing && !ctx.isUnsorted && onResizeStart && (
+      <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e: SyntheticEvent) => onResizeStart(e, item)} />
+    )
+  );
+
 
   if (ctx.presentationFocusCardId) {
     const focusCard = cards.find((card: ToolItem) => card.id === ctx.presentationFocusCardId);
@@ -345,24 +567,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
   }
 
   const accentColor = getItemAccentColor(item.data.color);
-  const backgroundColor = getColumnBackgroundColor(item.data.backgroundColor);
-  const foregroundColor = getNoteForegroundColor(backgroundColor);
-  const lightForeground = isLightItemForeground(foregroundColor);
-  const columnStyle: CSSProperties & Record<string, string | number | undefined> = {
-    width: dimensions.width,
-    backgroundColor: backgroundColor || 'var(--mila-column-bg)',
-    boxShadow: `0 1px 2px var(--mila-column-shadow)`,
-    ...(backgroundColor ? { '--mila-column-bg': backgroundColor } : {}),
-    ...(foregroundColor ? {
-      '--mila-column-title': foregroundColor,
-      '--mila-column-subtitle': lightForeground
-        ? 'color-mix(in srgb, var(--mila-white) 65%, transparent)'
-        : 'color-mix(in srgb, var(--mila-black) 55%, transparent)',
-      '--mila-column-inner-bg': lightForeground
-        ? 'color-mix(in srgb, var(--mila-black) 16%, transparent)'
-        : 'color-mix(in srgb, var(--mila-black) 6%, transparent)'
-    } : {})
-  };
+  const columnStyle = getColumnStyle(dimensions.width, item.data.backgroundColor);
   return (
     <div
       ref={columnRootRef}
@@ -379,142 +584,18 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
           style={{ backgroundColor: accentColor }}
         />
       )}
-      {ctx.columnDisplay?.setCollapsed && (
-        <button
-          type="button"
-          data-column-collapse-button
-          className="mila-column-collapse-button absolute right-0 top-0 z-raised flex items-center justify-center rounded-ui-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
-          style={{ color: 'var(--mila-column-subtitle)', width: 16, height: 16, marginTop: 8, marginRight: 8 }}
-          aria-label={isCollapsed ? 'Expand column' : 'Collapse column'}
-          aria-expanded={!isCollapsed}
-          aria-controls={isCollapsed ? undefined : `column-cards-${item.id}`}
-          title={isCollapsed ? 'Expand column' : 'Collapse column'}
-          onPointerDown={event => event.stopPropagation()}
-          onDoubleClick={event => event.stopPropagation()}
-          onClick={event => {
-            event.stopPropagation();
-            if (!isCollapsed) {
-              const activeElement = document.activeElement;
-              if (activeElement instanceof HTMLElement && activeElement !== event.currentTarget && columnRootRef.current?.contains(activeElement)) {
-                activeElement.blur();
-              }
-              if (activeEditingCardId) setEditingItem?.(null);
-              setNestedSelection?.(null);
-            }
-            ctx.columnDisplay?.setCollapsed?.(item, !isCollapsed);
-          }}
-        >
-          {isCollapsed ? <Plus size={ICON_SIZE.md} aria-hidden="true" /> : <Minus size={ICON_SIZE.md} aria-hidden="true" />}
-        </button>
-      )}
+      {renderCollapseControl()}
       {/* Column Title */}
-      <div className="mila-column-header">
-        {isEditing && !readOnly ? (
-          <ItemTitleEditor
-            value={item.data.title}
-            defaultTitle={DEFAULT_COLUMN_TITLE}
-            ariaLabel="Column title"
-            addAnotherType="column"
-            itemId={item.id}
-            multiline
-            className="mila-column-header-title-input bg-transparent outline-none select-text text-center"
-            style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }}
-            onCommit={title => updateItemData(item.id, (data: ItemData) => ({ ...data, title }))}
-            onFinish={() => setEditing(false)}
-          />
-        ) : (
-          <h3 className="mila-column-header-title cursor-pointer select-none text-center" style={{ fontFamily: 'var(--mila-heading-font, Georgia, serif)', color: 'var(--mila-column-title)' }} onDoubleClick={event => { event.stopPropagation(); if (!readOnly) setEditing(true); }}>
-            {getColumnTitle(item.data.title)}
-          </h3>
-        )}
-        <p className="mila-column-header-count select-none" style={{ color: 'var(--mila-column-subtitle)' }}>
-          {formatContentCounts(getContentCounts(layoutCards))}
-        </p>
-      </div>
+      {renderColumnHeader()}
 
       {/* Stacked cards. Empty state uses an 8px inset and 71.5px well. */}
       <AttachedComments item={item} ctx={ctx} />
-      {!isCollapsed && (
-        <div
-          id={`column-cards-${item.id}`}
-          data-column-comment-drop-area={item.id}
-          className={`ListContainer flex flex-col mx-[8px] mb-[8px] transition-all ${layoutCards.length === 0 ? 'is-empty relative h-[71.5px]' : 'gap-[7px]'} ${isDropTarget && dropCardCount === 0 ? 'ring-2 ring-white/50' : ''}`}
-          style={{ backgroundColor: layoutCards.length === 0 ? 'var(--mila-column-inner-bg)' : 'transparent' }}
-          data-long-press-delay="500"
-          data-allow-double-click-creates="true"
-          onDoubleClick={handleEmptyBodyDoubleClick}
-        >
-          {layoutCards.length === 0 && (
-            <>
-              <div className="AttachedCommentsDropTarget pointer-events-none" />
-              <div className="EmptyListPlaceholder absolute inset-0 pointer-events-none select-none" data-allow-double-click-creates="true">
-                <div className="default-placeholder h-full">
-                  <div className="background h-full" />
-                </div>
-              </div>
-            </>
-          )}
-          {visibleCards.map((card, index) => {
-            if (slot && index === slotIndex) {
-              return <div key={card.id} aria-hidden="true" className="pointer-events-none shrink-0" style={{ height: slot.height, backgroundColor: 'var(--mila-column-inner-bg)' }} />;
-            }
-            const cardIndex = slotIndex >= 0 && index > slotIndex ? index - 1 : index;
-            const dropIndex = isDropTarget ? ctx.columnDropIndex : null;
-            const lineAtTop = dropIndex === cardIndex;
-            const lineAtBottom = dropIndex != null && dropIndex >= dropCardCount && cardIndex === dropCardCount - 1;
-            const isSearchMatch = ctx.searchContext?.section === 'unsorted'
-              && ctx.searchContext.containerId === item.id
-              && ctx.searchContext.itemId === card.id;
-            const isLiveDrawingTarget = ctx.liveDrawingTargetCardKeys?.has(`${item.id}\u0000${card.id}`) === true;
-            return (
-              <div
-                key={card.id}
-                data-column-card-id={ctx.isPreview ? undefined : card.id}
-                tabIndex={-1}
-                data-search-match={isSearchMatch ? '' : undefined}
-                className={`group/card relative transition-all ${readOnly || item.data?.locked || card.data?.locked ? '' : 'cursor-grab active:cursor-grabbing'} ${isSearchMatch ? 'outline outline-2 outline-accent' : ''} ${isLiveDrawingTarget ? 'pointer-events-none opacity-0' : ''}`}
-                onPointerDown={(e) => {
-                  if (isBoardReferenceType(card.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
-                    e.stopPropagation();
-                    return;
-                  }
-                  ctx.commentActions?.clearAttachedThreadSelection?.();
-                  setNestedSelection?.({ columnId: item.id, cardId: card.id });
-                  if (readOnly) e.stopPropagation();
-                  const target = e.target instanceof Element ? e.target : null;
-                  if (!target?.closest('button, input, textarea, select, a, [contenteditable="true"], [contenteditable="plaintext-only"], [data-note-toolbar]')) {
-                    beginPresentationClick(e, card.id);
-                  }
-                  if (!readOnly) onCardDragStart && onCardDragStart(e, item, card);
-                }}
-                onContextMenu={(e) => onShowCardContextMenu?.(e, item, card, () => {
-                  if (readOnly || isCollapsed || !cards.some((current: ToolItem) => current.id === card.id)) return;
-                  setNestedSelection?.({ columnId: item.id, cardId: card.id });
-                  setEditingItem?.(card.id);
-                })}
-              >
-                {renderCardContent(card)}
-                {(lineAtTop || lineAtBottom) && (
-                  <div
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2 ${lineAtBottom ? 'top-full' : index === 0 ? 'top-0' : '-top-[3.5px]'}`}
-                    style={{ backgroundColor: 'var(--mila-column-title)' }}
-                  />
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {!isCollapsed && renderCardList()}
 
-      {isSelected && !isEditing && !readOnly && !ctx.isUnsorted && onLinkStart && (
-        <LinkButton onPointerDown={onLinkStart} item={item} />
-      )}
+      {renderLinkControl()}
 
       {/* Width Resize Grabber (height is content-driven) */}
-      {!readOnly && !isEditing && !ctx.isUnsorted && onResizeStart && (
-        <ResizeGrabber cursorClass="cursor-ew-resize" onPointerDown={(e: SyntheticEvent) => onResizeStart(e, item)} />
-      )}
+      {renderResizeControl()}
     </div>
   );
 };

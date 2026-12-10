@@ -35,40 +35,46 @@ export const validOwnerPreviewEditDraft = (draft: any, threadId: any, messageId:
   && validContent(draft.originalContent) && validContent(draft.content)
   && Number.isSafeInteger(draft.baseItemRevision) && draft.baseItemRevision >= 0;
 
+const validEditOperation = (operation: any, threadId: any, messageId: any, target: any) => onlyKeys(operation, ['type', 'itemId', 'cardId', 'threadId', 'taskId', 'messageId', 'expectedItemRevision', 'content'])
+  && operation.type === 'comment.edit'
+  && ownerPreviewCommentTargetMatchesOperation(target || { itemId: threadId }, operation)
+  && operation.messageId === messageId
+  && Number.isSafeInteger(operation.expectedItemRevision)
+  && operation.expectedItemRevision >= 0
+  && validContent(operation.content);
+
 export const validOwnerPreviewEditRequest = (request: any, threadId: any, messageId: any, target: any = null) => onlyKeys(request,
   ['mutationId', 'baseRevision', 'operations'])
   && typeof request.mutationId === 'string' && request.mutationId.length > 0 && request.mutationId.length <= 200
   && Number.isSafeInteger(request.baseRevision) && request.baseRevision >= 0
   && Array.isArray(request.operations) && request.operations.length === 1
   && byteLength(JSON.stringify(request)) <= MAX_RECORD_BYTES
-  && onlyKeys(request.operations[0], ['type', 'itemId', 'cardId', 'threadId', 'taskId', 'messageId', 'expectedItemRevision', 'content'])
-  && request.operations[0].type === 'comment.edit'
-  && ownerPreviewCommentTargetMatchesOperation(target || { itemId: threadId }, request.operations[0])
-  && request.operations[0].messageId === messageId
-  && Number.isSafeInteger(request.operations[0].expectedItemRevision)
-  && request.operations[0].expectedItemRevision >= 0
-  && validContent(request.operations[0].content);
+  && validEditOperation(request.operations[0], threadId, messageId, target);
 
-const validRecord = (value: any, actor: any, rootId: any, boardId: any, threadId: any, messageId: any, target: any = null) => onlyKeys(value,
-  ['version', 'actor', 'rootId', 'boardId', 'threadId', 'messageId', 'kind', 'request', 'draft', 'timestamp', 'rejected', 'outcomeUnknown', 'target'])
-  && value.version === VERSION && value.actor === actor && value.rootId === rootId && value.boardId === boardId
-  && value.threadId === threadId && value.messageId === messageId && value.kind === 'edit'
-  && (value.request === null || validOwnerPreviewEditRequest(value.request, threadId, messageId, target || { itemId: threadId }))
-  && (target ? JSON.stringify(value.target) === JSON.stringify(normalizeOwnerPreviewCommentTarget(target)) : value.target === undefined)
-  && validOwnerPreviewEditDraft(value.draft, threadId, messageId)
-  && typeof value.timestamp === 'string' && Number.isFinite(Date.parse(value.timestamp))
+const validEditRecordState = (value: any) => typeof value.timestamp === 'string' && Number.isFinite(Date.parse(value.timestamp))
   && (value.rejected === undefined || value.rejected === true)
   && (value.outcomeUnknown === undefined || value.outcomeUnknown === true)
   && (value.outcomeUnknown !== true || value.request !== null)
   && !(value.rejected === true && value.outcomeUnknown === true)
   && (value.request !== null || value.rejected === undefined);
 
+const matchesEditRecord = (value: any, actor: any, rootId: any, boardId: any, threadId: any, messageId: any) =>
+  value.version === VERSION && value.actor === actor && value.rootId === rootId && value.boardId === boardId
+  && value.threadId === threadId && value.messageId === messageId && value.kind === 'edit';
+
+const validRecord = (value: any, actor: any, rootId: any, boardId: any, threadId: any, messageId: any, target: any = null) => onlyKeys(value,
+  ['version', 'actor', 'rootId', 'boardId', 'threadId', 'messageId', 'kind', 'request', 'draft', 'timestamp', 'rejected', 'outcomeUnknown', 'target'])
+  && matchesEditRecord(value, actor, rootId, boardId, threadId, messageId)
+  && (value.request === null || validOwnerPreviewEditRequest(value.request, threadId, messageId, target || { itemId: threadId }))
+  && (target ? JSON.stringify(value.target) === JSON.stringify(normalizeOwnerPreviewCommentTarget(target)) : value.target === undefined)
+  && validOwnerPreviewEditDraft(value.draft, threadId, messageId)
+  && validEditRecordState(value);
+
 const invalidRecord = (raw: any, error: any, value: any, threadId: any, messageId: any) => ({ raw, invalid: true, error,
   draft: validOwnerPreviewEditDraft(value?.draft, threadId, messageId) ? value.draft : null, request: null as any });
 
 export function readOwnerPreviewEditFlight(actor: any, rootId: any, boardId: any, threadId: any, messageId: any, target: any = null) {
-  if (typeof actor !== 'string' || !actor || !ID_PATTERN.test(rootId || '') || !ID_PATTERN.test(boardId || '')
-      || !ID_PATTERN.test(threadId || '') || !ID_PATTERN.test(messageId || '')) return null;
+  if (!validEditFlightScope(actor, [rootId, boardId, threadId, messageId])) return null;
   let raw;
   try {
     raw = readSessionStorage(recordKey(actor, rootId, boardId, threadId, messageId, target));
@@ -83,8 +89,7 @@ export function readOwnerPreviewEditFlight(actor: any, rootId: any, boardId: any
 }
 
 export function parseOwnerPreviewEditRaw(raw: any, actor: any, rootId: any, boardId: any, threadId: any, messageId: any, target: any = null) {
-  if (typeof actor !== 'string' || !actor || !ID_PATTERN.test(rootId || '') || !ID_PATTERN.test(boardId || '')
-      || !ID_PATTERN.test(threadId || '') || !ID_PATTERN.test(messageId || '')) {
+  if (!validEditFlightScope(actor, [rootId, boardId, threadId, messageId])) {
     return invalidRecord(raw, 'The saved edit record has an invalid identity.', null, threadId, messageId);
   }
   if (typeof raw !== 'string') {
@@ -100,7 +105,7 @@ export function parseOwnerPreviewEditRaw(raw: any, actor: any, rootId: any, boar
 }
 
 export function listOwnerPreviewEditFlights(actor: any, rootId: any, boardId: any) {
-  if (typeof actor !== 'string' || !actor || !ID_PATTERN.test(rootId || '') || !ID_PATTERN.test(boardId || '')) return [];
+  if (!validEditFlightScope(actor, [rootId, boardId])) return [];
   const prefix = `milaboard.owner-preview-feedback.v1:${encodeURIComponent(actor)}:${encodeURIComponent(rootId)}:${encodeURIComponent(boardId)}:edit:`;
   const records: any[] = [];
   try {
@@ -122,20 +127,33 @@ export function listOwnerPreviewEditFlights(actor: any, rootId: any, boardId: an
   return records;
 }
 
+function validEditFlightScope(actor: unknown, ids: string[]) {
+  return typeof actor === 'string' && Boolean(actor) && ids.every(id => ID_PATTERN.test(id || ''));
+}
+
+function validEditFlightPayload(request: any, draft: any, threadId: any, messageId: any, target: any, rejected: any) {
+  return validOwnerPreviewEditDraft(draft, threadId, messageId)
+    && (request === null || validOwnerPreviewEditRequest(request, threadId, messageId, target || { itemId: threadId }))
+    && !(rejected && request === null);
+}
+
+function serializeEditFlight(fields: Record<string, any>, target: any, rejected: any) {
+  const value = { ...fields,
+    ...(target !== undefined ? { target } : {}),
+    ...(rejected ? { rejected: true } : {}), timestamp: new Date().toISOString() };
+  const raw = JSON.stringify(value);
+  return byteLength(raw) > MAX_RECORD_BYTES ? null : raw;
+}
+
 export function storeOwnerPreviewEditFlight(actor: any, rootId: any, boardId: any, threadId: any, messageId: any, request: any, draft: any, { rejected = false, target = null, mirror = true }: any = {}) {
-  if (typeof actor !== 'string' || !actor || !ID_PATTERN.test(rootId || '') || !ID_PATTERN.test(boardId || '')
-      || !ID_PATTERN.test(threadId || '') || !ID_PATTERN.test(messageId || '')
-      || !validOwnerPreviewEditDraft(draft, threadId, messageId)
-      || (request !== null && !validOwnerPreviewEditRequest(request, threadId, messageId, target || { itemId: threadId }))
-      || (rejected && request === null)) return false;
+  if (!validEditFlightScope(actor, [rootId, boardId, threadId, messageId])
+      || !validEditFlightPayload(request, draft, threadId, messageId, target, rejected)) return false;
   try {
     const normalizedTarget = target && normalizeOwnerPreviewCommentTarget(target);
     if (target && !normalizedTarget) return false;
-    const value = { version: VERSION, actor, rootId, boardId, threadId, messageId, kind: 'edit', request, draft,
-      ...(target ? { target: normalizedTarget } : {}),
-      ...(rejected ? { rejected: true } : {}), timestamp: new Date().toISOString() };
-    const raw = JSON.stringify(value);
-    if (byteLength(raw) > MAX_RECORD_BYTES) return false;
+    const raw = serializeEditFlight({ version: VERSION, actor, rootId, boardId, threadId, messageId, kind: 'edit', request, draft },
+      target ? normalizedTarget : undefined, rejected);
+    if (!raw) return false;
     writeSessionStorage(recordKey(actor, rootId, boardId, threadId, messageId, target), raw);
     if (mirror) mirrorOwnerPreviewEdit({ actorId: actor, rootId, boardId, kind: 'edit', threadId, messageId,
       scopeId: normalizedTarget || null, raw });

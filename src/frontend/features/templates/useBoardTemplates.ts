@@ -40,6 +40,87 @@ const validateSourceRevisions = (value: any, templateBoardId: any) => value && t
   && Object.values<any>(value).every((revision: any) => Number.isSafeInteger(revision) && revision >= 0)
   && Object.hasOwn(value, templateBoardId);
 
+const isEmptyArray = (value: any) => Array.isArray(value) && value.length === 0;
+
+const canEditTemplateTarget = (board: any) => board?.boardLoaded === true
+  && board.templateSuggestions !== false && board.serverReadOnly === false
+  && board.presentationActive !== true && !board.boardTrashed
+  && ['owner', 'editor'].includes(board.accessRole);
+
+const isCoordinatorBoardEmpty = (board: any, items: any) => isEmptyArray(items)
+  && isEmptyArray(board?.items);
+
+const canOfferTemplates = ({ visitKey, templateSuggestions, boardLoaded, loadedBoardKey, boardKey, isHomeBoard, coordinatorBoard,
+  boardTrashed, loadError, isReadOnly, accessRole, items, operationCoordinator }: any) => Boolean(
+  visitKey
+  && templateSuggestions !== false
+  && boardLoaded
+  && loadedBoardKey === boardKey
+  && !isHomeBoard
+  && coordinatorBoard?.payload?.isTemplate !== true
+  && !boardTrashed
+  && !loadError
+  && !isReadOnly
+  && ['owner', 'editor'].includes(accessRole)
+  && isCoordinatorBoardEmpty(coordinatorBoard, items)
+  && operationCoordinator.status === 'saved'
+  && !operationCoordinator.hasPending
+);
+
+const isPlainObject = (value: any) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const isCustomPreviewPayloadValid = (payload: any, template: any, live: any) => payload?.boardId === template.customBoardId
+  && Array.isArray(payload?.items)
+  && isPlainObject(payload.attachments)
+  && payload.ownerUserId === live?.ownerUserId
+  && payload.accessRole === 'owner' && payload.isTemplate === true
+  && payload.trashed !== true && payload.readOnly !== true
+  && payload.revision === template.revision;
+
+const isLiveTemplateTarget = (current: any, expected: any, currentVisitKey: any) => currentVisitKey === expected.visitKey
+  && current?.actorIdentity === expected.actorKey
+  && current?.boardKey === expected.boardKey
+  && current?.stableBoardId === expected.stableBoardId
+  && current?.loadedBoardKey === expected.boardKey
+  && canEditTemplateTarget(current);
+
+const isCustomManifestCurrent = (manifest: any, template: any, live: any) => manifest?.ownerUserId === live.ownerUserId
+  && Array.isArray(manifest.sources)
+  && manifest.sources.some((source: any) => source?.boardId === template.customBoardId)
+  && validateSourceRevisions(manifest.revisions, template.customBoardId);
+
+const canStartApply = (live: any, open: boolean, operationCoordinator: any) => Boolean(live)
+  && live.isReadOnly === false && open && live.allItems?.length === 0
+  && operationCoordinator.status === 'saved' && !operationCoordinator.hasPending;
+
+const getCustomTemplatesForVisit = (state: any, visitKey: string | null) => state.visitKey === visitKey
+  ? state
+  : { templates: EMPTY_CUSTOM_TEMPLATES, error: '' };
+
+const customPreviewResult = (current: boolean, state: any) => current
+  ? { customPreviewLoading: state.loading, customPreviewError: state.error, previewAttachments: state.attachments, previewAttachmentBasePath: state.attachmentPath }
+  : { customPreviewLoading: false, customPreviewError: '', previewAttachments: null, previewAttachmentBasePath: '' };
+
+const emptyCustomPreview = (visitKey: any, templateId: any, loading: boolean, error = '') => ({
+  visitKey, templateId, items: null, attachments: null, attachmentPath: '', loading, error
+});
+
+async function fetchCustomTemplateManifest(stableBoardId: any, template: any, signal: AbortSignal) {
+  const manifestResponse = await fetch(boardCloneManifestPath(false, stableBoardId), {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sources: [{ boardId: template.customBoardId, namespace: 'owner' }] })
+  });
+  return readJsonResponse(manifestResponse, 'The custom template could not be prepared.');
+}
+
+function assertCustomManifest(manifest: any, template: any, live: any) {
+  if (!isCustomManifestCurrent(manifest, template, live)
+      || manifest.revisions[template.customBoardId] !== template.revision) {
+    throw new Error('The custom template changed. Close the chooser and open it again.');
+  }
+}
+
 /**
  * Manage the empty-board template chooser for one loaded board visit.
  * The preview is local. Only apply() writes to the board.
@@ -70,7 +151,7 @@ export function useBoardTemplates({
   const [applyingState, setApplyingState] = useState<any>(null);
   const [errorState, setErrorState] = useState({ visitKey, message: '' });
   const [customState, setCustomState] = useState<any>({ visitKey, templates: EMPTY_CUSTOM_TEMPLATES, loaded: false, error: '' });
-  const [customPreviewState, setCustomPreviewState] = useState({ visitKey, templateId: null, items: null, attachments: null, attachmentPath: '', loading: false, error: '' });
+  const [customPreviewState, setCustomPreviewState] = useState<any>(() => emptyCustomPreview(visitKey, null, false));
   const [customRequestAttempt, setCustomRequestAttempt] = useState(0);
   const [previewRequestAttempt, setPreviewRequestAttempt] = useState(0);
   const applyingRef = useRef((null as symbol | null));
@@ -89,28 +170,14 @@ export function useBoardTemplates({
     setApplyingState(null);
     setErrorState({ visitKey, message: '' });
     setCustomState({ visitKey, templates: EMPTY_CUSTOM_TEMPLATES, loaded: false, error: '' });
-    setCustomPreviewState({ visitKey, templateId: null, items: null, attachments: null, attachmentPath: '', loading: false, error: '' });
+    setCustomPreviewState(emptyCustomPreview(visitKey, null, false));
   }, [visitKey]);
 
-  const coordinatorBoard = operationCoordinator.getBoard(boardKey);
-  const coordinatorItems = coordinatorBoard?.items;
-  const emptyBoard = Array.isArray(items) && items.length === 0
-    && Array.isArray(coordinatorItems) && coordinatorItems.length === 0;
-  const canOffer = Boolean(
-    visitKey
-    && templateSuggestions !== false
-    && boardLoaded
-    && loadedBoardKey === boardKey
-    && !isHomeBoard
-    && coordinatorBoard?.payload?.isTemplate !== true
-    && !boardTrashed
-    && !loadError
-    && !isReadOnly
-    && ['owner', 'editor'].includes(accessRole)
-    && emptyBoard
-    && operationCoordinator.status === 'saved'
-    && !operationCoordinator.hasPending
-  );
+  const canOffer = canOfferTemplates({
+    visitKey, templateSuggestions, boardLoaded, loadedBoardKey, boardKey, isHomeBoard,
+    coordinatorBoard: operationCoordinator.getBoard(boardKey),
+    boardTrashed, loadError, isReadOnly, accessRole, items, operationCoordinator
+  });
   const dismissedThisVisit = visitState.visitKey === visitKey && visitState.dismissed;
   useEffect(() => {
     if (!visitKey || !Array.isArray(items) || items.length === 0) return;
@@ -156,8 +223,7 @@ export function useBoardTemplates({
     return () => controller.abort();
   }, [accessRole, customRequestAttempt, customState.loaded, customState.visitKey, open, stableBoardId, visitKey]);
 
-  const customTemplates = customState.visitKey === visitKey ? customState.templates : EMPTY_CUSTOM_TEMPLATES;
-  const customTemplatesError = customState.visitKey === visitKey ? customState.error : '';
+  const { templates: customTemplates, error: customTemplatesError } = getCustomTemplatesForVisit(customState, visitKey);
   const customTemplatesLoading = open && accessRole === 'owner'
     && (customState.visitKey !== visitKey || !customState.loaded);
   const templates = useMemo(() => [...BOARD_TEMPLATES, ...customTemplates], [customTemplates]);
@@ -179,13 +245,7 @@ export function useBoardTemplates({
       headers: { Accept: 'application/json' }
     }).then(response => readJsonResponse(response, 'This custom template is no longer available.'))
       .then(payload => {
-        const live = liveStateRef.current;
-        if (payload?.boardId !== selectedCustomTemplate.customBoardId || !Array.isArray(payload?.items)
-            || !payload.attachments || typeof payload.attachments !== 'object' || Array.isArray(payload.attachments)
-            || payload.ownerUserId !== live?.ownerUserId
-            || payload.accessRole !== 'owner' || payload.isTemplate !== true
-            || payload.trashed === true || payload.readOnly === true
-            || payload.revision !== selectedCustomTemplate.revision) {
+        if (!isCustomPreviewPayloadValid(payload, selectedCustomTemplate, liveStateRef.current)) {
           throw new Error('This custom template changed. Close the chooser and open it again.');
         }
         if (!controller.signal.aborted && currentVisitRef.current === visitKey
@@ -200,19 +260,19 @@ export function useBoardTemplates({
         if (controller.signal.aborted || cause?.name === 'AbortError') return;
         if (currentVisitRef.current === visitKey && selectionState.visitKey === visitKey
             && selectionState.templateId === selectedId) {
-          setCustomPreviewState({ visitKey, templateId: selectedId, items: null, attachments: null, attachmentPath: '', loading: false,
-            error: cause?.message || 'This custom template could not be previewed.' });
+          setCustomPreviewState(emptyCustomPreview(visitKey, selectedId, false,
+            cause?.message || 'This custom template could not be previewed.'));
         }
       });
     return () => controller.abort();
   }, [liveStateRef, open, previewRequestAttempt, selectedCustomTemplate, selectionState.templateId, selectionState.visitKey, visitKey]);
 
+  const customPreviewCurrent = customPreviewState.visitKey === visitKey && customPreviewState.templateId === selectedTemplateId;
   const previewItems = useMemo(() => {
     if (!selectedTemplateId) return null;
     if (!isCustomTemplateId(selectedTemplateId)) return createBoardTemplateItems(selectedTemplateId, { keepExampleContent });
-    return customPreviewState.visitKey === visitKey && customPreviewState.templateId === selectedTemplateId
-      ? (customPreviewState.items || []) : [];
-  }, [customPreviewState.items, customPreviewState.templateId, customPreviewState.visitKey, keepExampleContent, selectedTemplateId, visitKey]);
+    return customPreviewCurrent ? (customPreviewState.items || []) : [];
+  }, [customPreviewCurrent, customPreviewState.items, keepExampleContent, selectedTemplateId]);
 
   const close = useCallback(() => {
     if (!visitKey) return;
@@ -228,7 +288,7 @@ export function useBoardTemplates({
         && !customTemplates.some((template: any) => template.id === templateId)) return;
     setSelectionState({ visitKey, templateId });
     if (isCustomTemplateId(templateId)) {
-      setCustomPreviewState({ visitKey, templateId, items: null, attachments: null, attachmentPath: '', loading: true, error: '' });
+      setCustomPreviewState(emptyCustomPreview(visitKey, templateId, true));
       setPreviewRequestAttempt(current => current + 1);
     }
     setErrorState({ visitKey, message: '' });
@@ -239,39 +299,63 @@ export function useBoardTemplates({
   }, [visitKey]);
   const retryCustomPreview = useCallback(() => {
     if (!selectedCustomTemplate) return;
-    setCustomPreviewState({ visitKey, templateId: selectedCustomTemplate.id, items: null,
-      attachments: null, attachmentPath: '', loading: true, error: '' });
+    setCustomPreviewState(emptyCustomPreview(visitKey, selectedCustomTemplate.id, true));
     setPreviewRequestAttempt(current => current + 1);
   }, [selectedCustomTemplate, visitKey]);
   const setExampleContent = useCallback((keep: any) => {
     setExampleState({ visitKey, keep: keep === true });
   }, [visitKey]);
 
+  const applyCustomTemplate = useCallback(async (live: any, signal: AbortSignal, isEmptyCurrent: () => boolean) => {
+    if (live.accessRole !== 'owner' || live.namespace !== 'owner' || live.ownerUserId !== live.actorId) {
+      throw new Error('Only board owners can apply custom templates.');
+    }
+    const manifest = await fetchCustomTemplateManifest(stableBoardId, selectedCustomTemplate, signal);
+    if (!isEmptyCurrent()) return false;
+    assertCustomManifest(manifest, selectedCustomTemplate, live);
+    if (typeof operationCoordinator.applyBoardTemplate !== 'function') {
+      throw new Error('Custom template application is not available yet.');
+    }
+    applyAbortRef.current = null;
+    await operationCoordinator.applyBoardTemplate(boardKey, {
+      templateBoardId: selectedCustomTemplate.customBoardId,
+      sourceRevisions: manifest.revisions
+    }, { isCurrent: isEmptyCurrent });
+    if (currentVisitRef.current === visitKey) close();
+    return true;
+  }, [boardKey, close, operationCoordinator, selectedCustomTemplate, stableBoardId, visitKey]);
+
+  const applyBuiltInTemplate = useCallback(async (isCurrent: () => boolean) => {
+    let applied = false;
+    const createdItems = createBoardTemplateItems(selectedTemplateId, { keepExampleContent });
+    setAllItems((previous: any) => {
+      if (!isCurrent() || !Array.isArray(previous) || previous.length !== 0) return previous;
+      applied = true;
+      return createdItems;
+    });
+    if (!applied) {
+      close();
+      onMessage?.('This board changed while the template was open. Its current content was kept.');
+      return false;
+    }
+
+    close();
+    // The coordinator turns this single complete-array update into one
+    // atomic operations request. A failed save stays in recovery.
+    await operationCoordinator.flush();
+    if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
+      onMessage?.(operationCoordinator.error || 'The template is on this board. Saving will retry when possible.');
+    }
+    return true;
+  }, [close, keepExampleContent, onMessage, operationCoordinator, selectedTemplateId, setAllItems]);
+
   const apply = useCallback(async () => {
     if (!selectedTemplateId || !visitKey || applyingRef.current !== null) return false;
     const live = liveStateRef.current;
     const expected = { actorKey, boardKey, stableBoardId, visitKey };
-    const isCurrent = () => {
-      const current = liveStateRef.current;
-      const result = currentVisitRef.current === expected.visitKey
-        && current?.actorIdentity === expected.actorKey
-        && current?.boardKey === expected.boardKey
-        && current?.stableBoardId === expected.stableBoardId
-        && current?.loadedBoardKey === expected.boardKey
-        && current?.boardLoaded === true
-        && current?.templateSuggestions !== false
-        && current?.serverReadOnly === false
-        && current?.presentationActive !== true
-        && !current?.boardTrashed
-        && ['owner', 'editor'].includes(current?.accessRole);
-      return result;
-    };
-    const isEmptyCurrent = () => {
-      const current = liveStateRef.current;
-      return isCurrent() && Array.isArray(current?.allItems) && current.allItems.length === 0;
-    };
-    if (!live || live.isReadOnly !== false || !isEmptyCurrent() || !open || live.allItems?.length !== 0
-        || operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
+    const isCurrent = () => isLiveTemplateTarget(liveStateRef.current, expected, currentVisitRef.current);
+    const isEmptyCurrent = () => isCurrent() && isEmptyArray(liveStateRef.current?.allItems);
+    if (!canStartApply(live, open, operationCoordinator) || !isEmptyCurrent()) {
       setErrorState({ visitKey, message: 'This board changed. Keep its current content and try again on an empty board.' });
       return false;
     }
@@ -283,59 +367,9 @@ export function useBoardTemplates({
     const controller = new AbortController();
     applyAbortRef.current = controller;
     try {
-      if (selectedCustomTemplate) {
-        if (live.accessRole !== 'owner' || live.namespace !== 'owner' || live.ownerUserId !== live.actorId) {
-          throw new Error('Only board owners can apply custom templates.');
-        }
-        const manifestResponse = await fetch(boardCloneManifestPath(false, stableBoardId), {
-          method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sources: [{ boardId: selectedCustomTemplate.customBoardId, namespace: 'owner' }] })
-        });
-        const manifest = await readJsonResponse(manifestResponse, 'The custom template could not be prepared.');
-        if (!isEmptyCurrent()) return false;
-        if (manifest?.ownerUserId !== live.ownerUserId
-            || !Array.isArray(manifest.sources)
-            || !manifest.sources.some((source: any) => source?.boardId === selectedCustomTemplate.customBoardId)
-            || !validateSourceRevisions(manifest.revisions, selectedCustomTemplate.customBoardId)) {
-          throw new Error('The custom template changed. Close the chooser and open it again.');
-        }
-        if (manifest.revisions[selectedCustomTemplate.customBoardId] !== selectedCustomTemplate.revision) {
-          throw new Error('The custom template changed. Close the chooser and open it again.');
-        }
-        if (typeof operationCoordinator.applyBoardTemplate !== 'function') {
-          throw new Error('Custom template application is not available yet.');
-        }
-        applyAbortRef.current = null;
-        await operationCoordinator.applyBoardTemplate(boardKey, {
-          templateBoardId: selectedCustomTemplate.customBoardId,
-          sourceRevisions: manifest.revisions
-        }, { isCurrent: isEmptyCurrent });
-        if (currentVisitRef.current === visitKey) close();
-        return true;
-      }
-
-      let applied = false;
-      const createdItems = createBoardTemplateItems(selectedTemplateId, { keepExampleContent });
-      setAllItems((previous: any) => {
-        if (!isCurrent() || !Array.isArray(previous) || previous.length !== 0) return previous;
-        applied = true;
-        return createdItems;
-      });
-      if (!applied) {
-        close();
-        onMessage?.('This board changed while the template was open. Its current content was kept.');
-        return false;
-      }
-
-      close();
-      // The coordinator turns this single complete-array update into one
-      // atomic operations request. A failed save stays in recovery.
-      await operationCoordinator.flush();
-      if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
-        onMessage?.(operationCoordinator.error || 'The template is on this board. Saving will retry when possible.');
-      }
-      return true;
+      return selectedCustomTemplate
+        ? await applyCustomTemplate(live, controller.signal, isEmptyCurrent)
+        : await applyBuiltInTemplate(isCurrent);
     } catch (cause: any) {
       if (isCurrent()) {
         setErrorState({ visitKey, message: cause?.message || 'The template could not be applied.' });
@@ -348,7 +382,7 @@ export function useBoardTemplates({
         setApplyingState((current: any) => current === visitKey ? null : current);
       }
     }
-  }, [actorKey, boardKey, close, keepExampleContent, liveStateRef, onMessage, open, operationCoordinator, selectedCustomTemplate, selectedTemplateId, setAllItems, stableBoardId, visitKey]);
+  }, [actorKey, applyBuiltInTemplate, applyCustomTemplate, boardKey, liveStateRef, open, operationCoordinator, selectedCustomTemplate, selectedTemplateId, stableBoardId, visitKey]);
 
   return {
     open,
@@ -363,12 +397,7 @@ export function useBoardTemplates({
     error,
     customTemplatesLoading,
     customTemplatesError,
-    customPreviewLoading: customPreviewState.visitKey === visitKey && customPreviewState.templateId === selectedTemplateId && customPreviewState.loading,
-    customPreviewError: customPreviewState.visitKey === visitKey && customPreviewState.templateId === selectedTemplateId ? customPreviewState.error : '',
-    previewAttachments: customPreviewState.visitKey === visitKey && customPreviewState.templateId === selectedTemplateId
-      ? customPreviewState.attachments : null,
-    previewAttachmentBasePath: customPreviewState.visitKey === visitKey && customPreviewState.templateId === selectedTemplateId
-      ? customPreviewState.attachmentPath : '',
+    ...customPreviewResult(customPreviewCurrent, customPreviewState),
     retryCustomTemplates,
     retryCustomPreview,
     close,

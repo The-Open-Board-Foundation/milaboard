@@ -9,25 +9,20 @@ const hasLiveNotePlacement = (items: any, noteId: any) => (items || []).some((it
   || item?.type === 'column' && Array.isArray(item.data?.cards)
     && item.data.cards.some((card: any) => ['note', 'document'].includes(card?.type) && card.id === noteId));
 
-export const getSyncedNoteLocations = db.transaction((actorId, noteId, requestedSourceBoardId) => {
-  const sourceAccess = resolveBoardForUser(actorId, requestedSourceBoardId);
-  if (!sourceAccess || sourceAccess.trashed || sourceAccess.containerMode === 'column') return null;
+function getLiveSyncedNoteBoard(boards: Map<any, any>, boardId: any, ownerId: any) {
+  const board = boards.get(boardId);
+  if (!board || board.trashed_at || board.container_mode === 'column') return null;
+  const ownerAccess = getBoardAccess(ownerId, boardId);
+  if (!ownerAccess || ownerAccess.ownerId !== ownerId || ownerAccess.trashed || ownerAccess.containerMode === 'column') return null;
+  return board;
+}
 
-  const group = getSyncedNoteGroupForNote(noteId);
-  if (!group || group.owner_user_id !== sourceAccess.ownerId) return null;
-
-  const { boards, items } = loadOwnerBoardGraph(db, group.owner_user_id);
-  const sourceBoard = boards.get(sourceAccess.boardId);
-  const sourceItems = items.get(sourceAccess.boardId);
-  if (!sourceBoard || sourceBoard.trashed_at || !sourceItems || !hasLiveNotePlacement(sourceItems, noteId)) return null;
-
+function collectSyncedNotePlacements(boards: Map<any, any>, items: Map<any, any>, group: any) {
   const placements: any[] = [];
   const memberIds = new Set<any>(listSyncedNoteMembers(group.id));
   for (const [boardId, boardItems] of items) {
-    const board = boards.get(boardId);
-    if (!board || board.trashed_at || board.container_mode === 'column') continue;
-    const ownerAccess = getBoardAccess(group.owner_user_id, boardId);
-    if (!ownerAccess || ownerAccess.ownerId !== group.owner_user_id || ownerAccess.trashed || ownerAccess.containerMode === 'column') continue;
+    const board = getLiveSyncedNoteBoard(boards, boardId, group.owner_user_id);
+    if (!board) continue;
     const add = (note: any) => {
       if (memberIds.has(note.id)) placements.push({ noteId: note.id, boardId, boardTitle: board.kind === 'home' ? 'Home' : getBoardTitle(board.title) });
     };
@@ -38,15 +33,10 @@ export const getSyncedNoteLocations = db.transaction((actorId, noteId, requested
       }
     }
   }
+  return placements;
+}
 
-  let hasInaccessibleCopies = false;
-  const visible = placements.filter(location => {
-    const access = getBoardAccess(actorId, location.boardId);
-    const isVisible = access && access.ownerId === group.owner_user_id && !access.trashed && access.containerMode !== 'column';
-    if (!isVisible) hasInaccessibleCopies = true;
-    return isVisible;
-  });
-
+function addSyncedNoteBoardMetadata(visible: any[], boards: Map<any, any>, items: Map<any, any>) {
   const visibleBoardIds = new Set<any>(visible.map(location => location.boardId));
   const boardReferenceMetadata = new Map<any, any>();
   for (const boardItems of items.values()) {
@@ -69,6 +59,30 @@ export const getSyncedNoteLocations = db.transaction((actorId, noteId, requested
       : boardReferenceMetadata.get(location.boardId) || { boardIcon: DEFAULT_BOARD_ICON, boardColor: DEFAULT_BOARD_COLOR };
     Object.assign(location, metadata);
   }
+}
+
+export const getSyncedNoteLocations = db.transaction((actorId, noteId, requestedSourceBoardId) => {
+  const sourceAccess = resolveBoardForUser(actorId, requestedSourceBoardId);
+  if (!sourceAccess || sourceAccess.trashed || sourceAccess.containerMode === 'column') return null;
+
+  const group = getSyncedNoteGroupForNote(noteId);
+  if (!group || group.owner_user_id !== sourceAccess.ownerId) return null;
+
+  const { boards, items } = loadOwnerBoardGraph(db, group.owner_user_id);
+  const sourceBoard = boards.get(sourceAccess.boardId);
+  const sourceItems = items.get(sourceAccess.boardId);
+  if (!sourceBoard || sourceBoard.trashed_at || !sourceItems || !hasLiveNotePlacement(sourceItems, noteId)) return null;
+
+  const placements = collectSyncedNotePlacements(boards, items, group);
+  let hasInaccessibleCopies = false;
+  const visible = placements.filter(location => {
+    const access = getBoardAccess(actorId, location.boardId);
+    const isVisible = access && access.ownerId === group.owner_user_id && !access.trashed && access.containerMode !== 'column';
+    if (!isVisible) hasInaccessibleCopies = true;
+    return isVisible;
+  });
+
+  addSyncedNoteBoardMetadata(visible, boards, items);
   visible.sort((left, right) => Number(right.boardId === sourceAccess.boardId) - Number(left.boardId === sourceAccess.boardId)
     || left.boardTitle.localeCompare(right.boardTitle)
     || left.boardId.localeCompare(right.boardId)

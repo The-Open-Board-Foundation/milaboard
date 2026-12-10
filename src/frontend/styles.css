@@ -728,10 +728,6 @@
   filter: var(--mila-toolbar-icon-shadow);
 }
 
-.mila-toolbar-trash-svg {
-  filter: var(--mila-toolbar-icon-shadow);
-}
-
 .mila-toolbar-more-trigger-icon .lucide {
   width: 32px;
   height: 16px;
@@ -793,6 +789,7 @@
 .mila-toolbar-trash-svg {
   width: 32px;
   height: 32px;
+  filter: var(--mila-toolbar-icon-shadow);
 }
 
 .mila-toolbar-more-item {
@@ -1669,7 +1666,7 @@ body {
 
   .mila-settings-tabs-nav {
     width: calc(100% - calc(48px * var(--mila-ui-scale)));
-    padding: calc(10px * var(--mila-ui-scale)) calc(10px * var(--mila-ui-scale)) 0 calc(10px * var(--mila-ui-scale));
+    padding: calc(10px * var(--mila-ui-scale)) calc(10px * var(--mila-ui-scale)) 0;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
@@ -1980,6 +1977,7 @@ body {
 .mila-board-node-column-title,
 .mila-board-node-column-title-input {
   box-sizing: border-box;
+  letter-spacing: -0.2px;
   width: fit-content;
   max-width: calc(100% - 2px);
   line-height: 20px;
@@ -1991,11 +1989,6 @@ body {
 
 .mila-board-node-column-title-input {
   width: calc(100% - 2px);
-}
-
-.mila-board-node-column-title,
-.mila-board-node-column-title-input {
-  letter-spacing: -0.2px;
 }
 
 .mila-board-node-column-count {

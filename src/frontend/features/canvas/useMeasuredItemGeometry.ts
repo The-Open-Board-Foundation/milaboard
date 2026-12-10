@@ -12,66 +12,80 @@ const layoutSignatureCache = new WeakMap();
 
 export const isMeasuredItemType = (type: any) => MEASURED_TYPES.has(typeof type === 'string' ? type : type?.type);
 
-const projectNestedItem = (item: any, depth = 0, ancestors = new WeakSet(), interfaceScale = 1) => {
+const todoTaskLayout = (data: any) => (
+  Array.isArray(data.tasks) ? data.tasks.map((task: any) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due]) : []
+);
+const linkLayout = (type: any, data: any) => [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.showMedia, data.image, data.imageSize, data.imageFrameSize, data.icon, data.siteName, data.mediaType, data.media, data.mediaOnlyDisplay, data.labels];
+
+const SHARED_LAYOUTS: Record<string, (type: any, data: any, interfaceScale: number) => any[]> = {
+  todo: (type, data) => [type, data.width, data.title, data.showTitle, data.titlePromptDismissed, todoTaskLayout(data)],
+  link: linkLayout,
+  draw: (type, data) => [type, data.width, data.height, data.originalWidth, data.originalHeight],
+  file: (type, data) => [type, data.width, data.height, data.imageAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename],
+  color: (type, data, interfaceScale) => [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, interfaceScale],
+  table: (type, data) => [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption],
+  document: (type, data, interfaceScale) => [type, isDocumentDetailView(data), data.title, getDocumentContent(data), data.showCaption, data.caption, interfaceScale]
+};
+
+/** Layout fields shared by top-level and nested items. Returns null for types with their own layout. */
+const sharedLayout = (type: any, data: any, interfaceScale: number) => {
+  if (typeof type === 'string' && Object.hasOwn(SHARED_LAYOUTS, type)) return SHARED_LAYOUTS[type](type, data, interfaceScale);
+  if (isBoardReferenceType(type)) return [type, data.width, data.height, data.label, data.title, data.targetBoardId];
+  return null;
+};
+
+const nestedFallbackLayout = (type: any, data: any, interfaceScale: number) => {
+  const note = type === 'note';
+  return [type, data.width, note ? data.widthGU : undefined, note ? interfaceScale : undefined, data.height, note ? data.autoHeight : undefined, note ? data.minHeightGU : undefined, note ? data.maxHeightGU : undefined, note ? getNoteContent(data) : data.text];
+};
+
+const projectNestedLayout = (type: any, data: any, depth: number, ancestors: WeakSet<object>, interfaceScale: number): any[] => {
+  if (type === 'column') {
+    return [type, data.width, data.title, data.collapsed === true, Array.isArray(data.cards) ? data.cards.map((card: any) => projectNestedItem(card, depth + 1, ancestors, interfaceScale)) : []];
+  }
+  if (type === 'comment') return [type, data.width, Array.isArray(data.messages) ? data.messages : []];
+  return sharedLayout(type, data, interfaceScale) || nestedFallbackLayout(type, data, interfaceScale);
+};
+
+const projectNestedItem = (item: any, depth = 0, ancestors = new WeakSet(), interfaceScale = 1): any[] => {
   if (!item || typeof item !== 'object') return ['invalid'];
   if (depth >= 6 || ancestors.has(item)) return ['nested-limit'];
   ancestors.add(item);
-  const type = item?.type || 'note';
-  const data = item?.data || {};
-  let result;
-  if (type === 'todo') result = [type, data.width, data.title, data.showTitle, data.titlePromptDismissed, Array.isArray(data.tasks) ? data.tasks.map((task: any) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due]) : []];
-  else if (type === 'link') result = [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.showMedia, data.image, data.imageSize, data.imageFrameSize, data.icon, data.siteName, data.mediaType, data.media, data.mediaOnlyDisplay, data.labels];
-  else if (type === 'draw') result = [type, data.width, data.height, data.originalWidth, data.originalHeight];
-  else if (type === 'file') result = [type, data.width, data.height, data.imageAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename];
-  else if (isBoardReferenceType(type)) result = [type, data.width, data.height, data.label, data.title, data.targetBoardId];
-  else if (type === 'column') result = [type, data.width, data.title, data.collapsed === true, Array.isArray(data.cards) ? data.cards.map((card: any) => projectNestedItem(card, depth + 1, ancestors, interfaceScale)) : []];
-  else if (type === 'color') result = [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, interfaceScale];
-  else if (type === 'comment') result = [type, data.width, Array.isArray(data.messages) ? data.messages : []];
-  else if (type === 'table') result = [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption];
-  else if (type === 'document') result = [type, isDocumentDetailView(data), data.title, getDocumentContent(data), data.showCaption, data.caption, interfaceScale];
-  else result = [type, data.width, type === 'note' ? data.widthGU : undefined, type === 'note' ? interfaceScale : undefined, data.height, type === 'note' ? data.autoHeight : undefined, type === 'note' ? data.minHeightGU : undefined, type === 'note' ? data.maxHeightGU : undefined, type === 'note' ? getNoteContent(data) : data.text];
+  const result = projectNestedLayout(item?.type || 'note', item?.data || {}, depth, ancestors, interfaceScale);
   ancestors.delete(item);
   return result;
+};
+
+const topLevelLayout = (type: any, data: any, interfaceScale: number) => {
+  if (type === 'column') {
+    const cards = Array.isArray(data.cards) ? data.cards.map((card: any) => projectNestedItem(card, 0, new WeakSet(), interfaceScale)) : [];
+    return [type, data.width, data.title, data.collapsed === true, cards];
+  }
+  if (type === 'note') {
+    return [type, data.width, data.widthGU, data.height, data.minHeight, data.autoHeight, data.minHeightGU, data.maxHeightGU, interfaceScale, getNoteContent(data)];
+  }
+  if (type === 'comment') return [type, data.width, data.collapsed === true, Array.isArray(data.messages) ? data.messages : []];
+  return sharedLayout(type, data, interfaceScale) || linkLayout(type, data);
+};
+
+const layoutCacheFor = (data: any) => {
+  let cache = layoutSignatureCache.get(data);
+  if (!cache) {
+    cache = new Map<any, any>();
+    layoutSignatureCache.set(data, cache);
+  }
+  return cache;
 };
 
 export const getMeasuredItemLayoutSignature = (item: any, interfaceScale = 1) => {
   const type = item?.type;
   if (!isMeasuredItemType(type)) return '';
   const data = item?.data && typeof item.data === 'object' ? item.data : {};
-  let cache = layoutSignatureCache.get(data);
-  if (!cache) {
-    cache = new Map<any, any>();
-    layoutSignatureCache.set(data, cache);
-  }
+  const cache = layoutCacheFor(data);
   const cacheKey = `${type}:${interfaceScale}`;
   if (cache.has(cacheKey)) return cache.get(cacheKey);
 
-  let layout;
-  if (type === 'column') {
-    const cards = Array.isArray(data.cards) ? data.cards.map((card: any) => projectNestedItem(card, 0, new WeakSet(), interfaceScale)) : [];
-    layout = [type, data.width, data.title, data.collapsed === true, cards];
-  } else if (type === 'todo') {
-    const tasks = Array.isArray(data.tasks) ? data.tasks.map((task: any) => [getTodoTaskText(task), task?.content, task?.depth, task?.completed, task?.due]) : [];
-    layout = [type, data.width, data.title, data.showTitle, data.titlePromptDismissed, tasks];
-  } else if (type === 'note') {
-    layout = [type, data.width, data.widthGU, data.height, data.minHeight, data.autoHeight, data.minHeightGU, data.maxHeightGU, interfaceScale, getNoteContent(data)];
-  } else if (type === 'comment') {
-    layout = [type, data.width, data.collapsed === true, Array.isArray(data.messages) ? data.messages : []];
-  } else if (type === 'color') {
-    layout = [type, data.width, data.media, data.color, data.caption, data.captionModified, data.showCaption, data.showColorValue, interfaceScale];
-  } else if (type === 'table') {
-    layout = [type, getTableDimensions(data), data.rows, data.columns, data.cells, data.title, data.showTitle, data.caption, data.showCaption];
-  } else if (type === 'document') {
-    layout = [type, isDocumentDetailView(data), data.title, getDocumentContent(data), data.showCaption, data.caption, interfaceScale];
-  } else if (type === 'draw') {
-    layout = [type, data.width, data.height, data.originalWidth, data.originalHeight];
-  } else if (type === 'file') {
-    layout = [type, data.width, data.height, data.imageAspectRatio, data.caption, data.showCaption, data.title, data.attachmentId, data.name, data.filename];
-  } else if (isBoardReferenceType(type)) {
-    layout = [type, data.width, data.height, data.label, data.title, data.targetBoardId];
-  } else {
-    layout = [type, data.linkType, data.width, data.widthGU, data.height, data.minHeight, data.url, data.title, data.description, data.caption, data.showCaption, data.showMedia, data.image, data.imageSize, data.imageFrameSize, data.icon, data.siteName, data.mediaType, data.media, data.mediaOnlyDisplay, data.labels];
-  }
+  const layout = topLevelLayout(type, data, interfaceScale);
   let signature;
   try {
     signature = JSON.stringify(layout);
@@ -90,6 +104,27 @@ const getDevicePixelRatio = () => {
 const samePosition = (left: any, right: any) => left.x === right.x && left.y === right.y && left.section === right.section;
 const sameMeasuredSize = (left: any, right: any) => left.type === right.type
   && left.width === right.width && left.height === right.height;
+
+const sameLiveState = (left: any, right: any) => left.type === right.type && left.x === right.x && left.y === right.y
+  && left.section === right.section && left.devicePixelRatio === right.devicePixelRatio;
+
+/** Build a measurement record, or null when the item or size cannot be measured. */
+const buildMeasurement = (item: any, size: any, interfaceScale: any) => {
+  if (!item?.id || !isMeasuredItemType(item.type)) return null;
+  const width = size?.width;
+  const height = size?.height;
+  if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) return null;
+  return {
+    type: item.type,
+    width,
+    height,
+    signature: getMeasuredItemLayoutSignature(item, interfaceScale),
+    x: Number.isFinite(item.x) ? item.x : null,
+    y: Number.isFinite(item.y) ? item.y : null,
+    section: itemSection(item),
+    devicePixelRatio: getDevicePixelRatio()
+  };
+};
 
 const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
   let version = 0;
@@ -143,15 +178,9 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
       const event = pendingTransitions.find(candidate => candidate.sequence === eventSequence);
       const entry = item?.id ? sizes.get(item.id) : null;
       if (!event || event.itemId !== item?.id || !event.current || !entry) return false;
-      const liveSection = itemSection(item);
-      const latest = entry.current;
-      const devicePixelRatio = getDevicePixelRatio();
-      return event.current.type === item.type && event.current.x === item.x && event.current.y === item.y
-        && event.current.section === liveSection && event.current.devicePixelRatio === devicePixelRatio
-        && latest.type === item.type && latest.x === item.x && latest.y === item.y
-        && latest.section === liveSection && latest.devicePixelRatio === devicePixelRatio
-        && event.current.type === latest.type && event.current.x === latest.x && event.current.y === latest.y
-        && event.current.section === latest.section && event.current.devicePixelRatio === latest.devicePixelRatio;
+      const live = { type: item.type, x: item.x, y: item.y, section: itemSection(item), devicePixelRatio: getDevicePixelRatio() };
+      return [event.current, entry.current].every(snapshot => sameLiveState(snapshot, live))
+        && sameLiveState(event.current, entry.current);
     },
     consumeTransition: (eventSequence: any) => {
       const index = pendingTransitions.findIndex(event => event.sequence === eventSequence);
@@ -166,21 +195,8 @@ const createMeasuredGeometryStore = (scope: any, interfaceScale: any) => {
       return true;
     },
     reportSize: (item: any, size: any) => {
-      if (!item?.id || !isMeasuredItemType(item.type)) return;
-      const width = size?.width;
-      const height = size?.height;
-      if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) return;
-      const signature = getMeasuredItemLayoutSignature(item, interfaceScale);
-      const current = {
-        type: item.type,
-        width,
-        height,
-        signature,
-        x: Number.isFinite(item.x) ? item.x : null,
-        y: Number.isFinite(item.y) ? item.y : null,
-        section: itemSection(item),
-        devicePixelRatio: getDevicePixelRatio()
-      };
+      const current = buildMeasurement(item, size, interfaceScale);
+      if (!current) return;
       const entry = sizes.get(item.id);
       if (!entry) {
         const nextSequence = ++sequence;

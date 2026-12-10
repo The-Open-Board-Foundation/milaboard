@@ -39,6 +39,65 @@ const getPublicZoomStep = (currentScale: any, direction: any) => {
   return nextScale;
 };
 
+const isFitPositionPan = (fitPosition: any, current: any, next: any) => fitPosition.committed
+  && next.scale === current.scale && (next.x !== current.x || next.y !== current.y);
+
+const unpinnedFitPosition = (fitPosition: any, next: any) => ({
+  ...fitPosition,
+  committed: false,
+  cacheValid: false,
+  matrixTranslation: { x: next.x, y: next.y },
+  scroll: { x: 0, y: 0 }
+});
+
+/** Keep a committed fit pan inside the fit scroll area. */
+const clampFitPan = (fitPosition: any, next: any) => {
+  const maxScrollX = Math.max(0, fitPosition.scrollAreaSize.width - fitPosition.viewport.width);
+  const maxScrollY = Math.max(0, fitPosition.scrollAreaSize.height - fitPosition.viewport.height);
+  const scroll = {
+    x: Math.min(maxScrollX, Math.max(0, fitPosition.matrixTranslation.x - next.x)),
+    y: Math.min(maxScrollY, Math.max(0, fitPosition.matrixTranslation.y - next.y))
+  };
+  return {
+    fitPosition: { ...fitPosition, scroll },
+    next: {
+      ...next,
+      x: fitPosition.matrixTranslation.x - scroll.x,
+      y: fitPosition.matrixTranslation.y - scroll.y
+    }
+  };
+};
+
+/** Return the fit position and transform after a manual change, or null when the fit position stays. */
+const nextFitPositionState = (fitPosition: any, current: any, next: any, metadata: any, manualZoomEventPosition: any) => {
+  if (metadata?.zoomEventPosition) {
+    return { fitPosition: { ...unpinnedFitPosition(fitPosition, next), lastZoomEventPosition: metadata.zoomEventPosition }, next };
+  }
+  if (next.scale !== current.scale) {
+    return {
+      fitPosition: {
+        ...unpinnedFitPosition(fitPosition, next),
+        lastZoomEventPosition: fitPosition.lastZoomEventPosition || manualZoomEventPosition
+      },
+      next
+    };
+  }
+  if (!isFitPositionPan(fitPosition, current, next)) return null;
+  if (metadata?.pan) return clampFitPan(fitPosition, next);
+  return { fitPosition: unpinnedFitPosition(fitPosition, next), next };
+};
+
+const viewModeFor = (mode: string, currentMode: any) => {
+  if (mode === 'fit') return 'fit';
+  if (mode === 'default' || mode === 'fit-reset') return 'default';
+  return currentMode;
+};
+
+const wheelDeltaUnit = (deltaMode: number, rect: any) => {
+  if (deltaMode === 1) return 16;
+  return deltaMode === 2 ? rect?.height || 800 : 1;
+};
+
 export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, interfaceScale = 1, {
   minZoom = MIN_CANVAS_SCALE,
   maxZoom = MAX_CANVAS_SCALE,
@@ -78,54 +137,14 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
       let adjustedNext = next;
       const fitPosition: any = fitPositionRef.current;
       if (fitPosition && mode !== 'fit' && mode !== 'fit-reset') {
-        if (metadata?.zoomEventPosition) {
-          manualZoomEventPositionRef.current = metadata.zoomEventPosition;
-          fitPositionRef.current = {
-            ...fitPosition,
-            committed: false,
-            cacheValid: false,
-            matrixTranslation: { x: next.x, y: next.y },
-            scroll: { x: 0, y: 0 },
-            lastZoomEventPosition: metadata.zoomEventPosition
-          };
-        } else if (next.scale !== current.scale) {
-          fitPositionRef.current = {
-            ...fitPosition,
-            committed: false,
-            cacheValid: false,
-            matrixTranslation: { x: next.x, y: next.y },
-            scroll: { x: 0, y: 0 },
-            lastZoomEventPosition: fitPosition.lastZoomEventPosition || manualZoomEventPositionRef.current
-          };
-        } else if (fitPosition.committed && next.scale === current.scale
-          && (next.x !== current.x || next.y !== current.y) && metadata?.pan) {
-          const maxScrollX = Math.max(0, fitPosition.scrollAreaSize.width - fitPosition.viewport.width);
-          const maxScrollY = Math.max(0, fitPosition.scrollAreaSize.height - fitPosition.viewport.height);
-          const scroll = {
-            x: Math.min(maxScrollX, Math.max(0, fitPosition.matrixTranslation.x - next.x)),
-            y: Math.min(maxScrollY, Math.max(0, fitPosition.matrixTranslation.y - next.y))
-          };
-          adjustedNext = {
-            ...next,
-            x: fitPosition.matrixTranslation.x - scroll.x,
-            y: fitPosition.matrixTranslation.y - scroll.y
-          };
-          fitPositionRef.current = { ...fitPosition, scroll };
-        } else if (fitPosition.committed && next.scale === current.scale
-          && (next.x !== current.x || next.y !== current.y)) {
-          fitPositionRef.current = {
-            ...fitPosition,
-            committed: false,
-            cacheValid: false,
-            matrixTranslation: { x: next.x, y: next.y },
-            scroll: { x: 0, y: 0 }
-          };
+        if (metadata?.zoomEventPosition) manualZoomEventPositionRef.current = metadata.zoomEventPosition;
+        const update = nextFitPositionState(fitPosition, current, next, metadata, manualZoomEventPositionRef.current);
+        if (update) {
+          fitPositionRef.current = update.fitPosition;
+          adjustedNext = update.next;
         }
       }
-      let nextMode = currentViewport.viewMode;
-      if (mode === 'fit') nextMode = 'fit';
-      else if (mode === 'default' || mode === 'fit-reset') nextMode = 'default';
-      return { transform: adjustedNext, viewMode: nextMode };
+      return { transform: adjustedNext, viewMode: viewModeFor(mode, currentViewport.viewMode) };
     });
   }, []);
 
@@ -369,58 +388,62 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
     }));
   }, [resolveDimensions, setTransform]);
 
+  const applyAuthenticatedFit = useCallback((items: any, gridSize: any, toggle: any, bounds: any, rect: any) => {
+    const fit = getAuthenticatedFitGeometry(bounds, rect, effectiveInterfaceScale);
+    const documentSize = updateCanvasDocumentSize(items, gridSize)
+      || canvasDocumentSizeRef.current
+      || getAuthenticatedCanvasDocumentSize(bounds, rect, effectiveInterfaceScale, null, transform.scale / effectiveInterfaceScale);
+    const currentScale = transform.scale / effectiveInterfaceScale;
+    const targetScale = toggle
+      ? getAuthenticatedFitToggleScale(currentScale, fit.scale)
+      : fit.scale;
+    if (targetScale === 1) {
+      resetAuthenticatedFit(fit.contentRect, documentSize, rect);
+      return;
+    }
+    const previousFit: any = fitPositionRef.current;
+    const translation = getAuthenticatedFitTranslation({
+      contentRect: fit.contentRect,
+      viewport: rect,
+      documentSize,
+      currentTransform: transform,
+      currentMatrixTranslation: previousFit?.committed ? previousFit.matrixTranslation : null,
+      canvasScroll: previousFit?.committed ? previousFit.scroll : null,
+      targetScale,
+      interfaceScale: effectiveInterfaceScale
+    });
+    if (!translation) return;
+    const scale = targetScale * effectiveInterfaceScale;
+    const scrollAreaSize = {
+      width: Math.max(fit.contentRect.width * targetScale, rect.width),
+      height: Math.max(fit.contentRect.height * targetScale, rect.height)
+    };
+    fitPositionRef.current = {
+      committed: true,
+      cacheValid: true,
+      contentRect: fit.contentRect,
+      documentSize,
+      matrixTranslation: { x: translation.x, y: translation.y },
+      scroll: { x: 0, y: 0 },
+      scrollAreaSize,
+      viewport: { width: rect.width, height: rect.height },
+      transformationPoint: translation.transformationPoint,
+      lastZoomEventPosition: null
+    };
+    manualZoomEventPositionRef.current = null;
+    setTransform({
+      scale,
+      x: translation.x,
+      y: translation.y
+    }, targetScale === 1 ? 'default' : 'fit');
+  }, [effectiveInterfaceScale, resetAuthenticatedFit, setTransform, transform, updateCanvasDocumentSize]);
+
   const applyFit = useCallback((items: any, gridSize: any, margin: any, toggle: any) => {
     const rect = boardRef.current?.getBoundingClientRect();
     if (!rect || !Number.isFinite(rect.width) || rect.width <= 0 || !Number.isFinite(rect.height) || rect.height <= 0) return;
     const bounds = getCanvasContentBounds(items, gridSize, resolveDimensions);
     if (fitPolicy === 'authenticated') {
-      const fit = getAuthenticatedFitGeometry(bounds, rect, effectiveInterfaceScale);
-      const documentSize = updateCanvasDocumentSize(items, gridSize)
-        || canvasDocumentSizeRef.current
-        || getAuthenticatedCanvasDocumentSize(bounds, rect, effectiveInterfaceScale, null, transform.scale / effectiveInterfaceScale);
-      const currentScale = transform.scale / effectiveInterfaceScale;
-      const targetScale = toggle
-        ? getAuthenticatedFitToggleScale(currentScale, fit.scale)
-        : fit.scale;
-      if (targetScale === 1) {
-        resetAuthenticatedFit(fit.contentRect, documentSize, rect);
-        return;
-      }
-      const previousFit: any = fitPositionRef.current;
-      const translation = getAuthenticatedFitTranslation({
-        contentRect: fit.contentRect,
-        viewport: rect,
-        documentSize,
-        currentTransform: transform,
-        currentMatrixTranslation: previousFit?.committed ? previousFit.matrixTranslation : null,
-        canvasScroll: previousFit?.committed ? previousFit.scroll : null,
-        targetScale,
-        interfaceScale: effectiveInterfaceScale
-      });
-      if (!translation) return;
-      const scale = targetScale * effectiveInterfaceScale;
-      const scrollAreaSize = {
-        width: Math.max(fit.contentRect.width * targetScale, rect.width),
-        height: Math.max(fit.contentRect.height * targetScale, rect.height)
-      };
-      fitPositionRef.current = {
-        committed: true,
-        cacheValid: true,
-        contentRect: fit.contentRect,
-        documentSize,
-        matrixTranslation: { x: translation.x, y: translation.y },
-        scroll: { x: 0, y: 0 },
-        scrollAreaSize,
-        viewport: { width: rect.width, height: rect.height },
-        transformationPoint: translation.transformationPoint,
-        lastZoomEventPosition: null
-      };
-      manualZoomEventPositionRef.current = null;
-      setTransform({
-        scale,
-        x: translation.x,
-        y: translation.y
-      }, targetScale === 1 ? 'default' : 'fit');
+      applyAuthenticatedFit(items, gridSize, toggle, bounds, rect);
       return;
     }
 
@@ -441,7 +464,7 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
       x: (rect.width - contentWidth * scale) / 2 - bounds.minX * scale,
       y: (rect.height - contentHeight * scale) / 2 - bounds.minY * scale
     }, 'fit');
-  }, [effectiveInterfaceScale, fitPolicy, maxZoom, minZoom, resetAuthenticatedFit, resolveDimensions, setTransform, transform, updateCanvasDocumentSize]);
+  }, [applyAuthenticatedFit, effectiveInterfaceScale, fitPolicy, maxZoom, minZoom, resolveDimensions, setTransform]);
 
   const fitContent = useCallback((items: any, gridSize: any, margin = 36) => {
     applyFit(items, gridSize, margin, false);
@@ -479,7 +502,7 @@ export function useCanvasViewport(resolveDimensions = resolveSavedDimensions, in
   const handleWheel = useCallback((event: any, items: any[] = [], gridSize = 0) => {
     event.preventDefault();
     const rect = boardRef.current?.getBoundingClientRect();
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? rect?.height || 800 : 1;
+    const unit = wheelDeltaUnit(event.deltaMode, rect);
     const deltaX = (event.deltaX || 0) * unit;
     const deltaY = (event.deltaY || 0) * unit;
     if (event.ctrlKey || event.metaKey) {

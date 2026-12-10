@@ -276,6 +276,56 @@ export const evaluateTableFormulas = (table: any) => {
     }
   });
 
+  const getFormulaResultError = (result: any) => {
+    if (isFormulaError(result)) {
+      return result.error || INVALID_ERROR;
+    }
+    if (Array.isArray(result) || result !== null && typeof result === 'object') {
+      return VALUE_ERROR;
+    }
+    if (typeof result === 'number' && !Number.isFinite(result)) {
+      return NUMBER_ERROR;
+    }
+    if (typeof result === 'string') {
+      const size = utf8Size(result);
+      if (size > MAX_TABLE_FORMULA_RESULT_TEXT_BYTES) {
+        return LIMIT_ERROR;
+      }
+      totalResultBytes += size;
+      if (totalResultBytes > MAX_TABLE_FORMULA_RESULT_BYTES) {
+        return LIMIT_ERROR;
+      }
+    }
+    return null;
+  };
+
+  const parseFormulaValue = (key: any, entry: any) => {
+    try {
+      const result = parser.parse(entry.formula, { row: entry.row, col: entry.column, sheet: TABLE_SHEET });
+      const invalid = getFormulaResultError(result);
+      if (invalid) {
+        setError(key, invalid);
+        state.set(key, 2);
+        return values.get(key);
+      }
+      values.set(key, result);
+      results[entry.rowId] ||= Object.create(null);
+      results[entry.rowId][entry.columnId] = {
+        value: result ?? null,
+        ...(entry.inferredType ? { inferredType: entry.inferredType } : {})
+      };
+      state.set(key, 2);
+      return result;
+    } catch (error: any) {
+      const code = typeof error?.details?._error === 'string'
+        ? error.details._error
+        : typeof error?.error === 'string' ? error.error : INVALID_ERROR;
+      setError(key, code);
+      state.set(key, 2);
+      return values.get(key);
+    }
+  };
+
   const evaluate = (key: any, depth: any) => {
     const entry = formulas.get(key);
     if (!entry) return values.get(key) ?? null;
@@ -303,53 +353,7 @@ export const evaluateTableFormulas = (table: any) => {
     stack.pop();
     if (entry.error === CYCLE_ERROR || state.get(key) === 2) return values.get(key);
 
-    try {
-      const result = parser.parse(entry.formula, { row: entry.row, col: entry.column, sheet: TABLE_SHEET });
-      if (isFormulaError(result)) {
-        setError(key, result.error || INVALID_ERROR);
-        state.set(key, 2);
-        return values.get(key);
-      }
-      if (Array.isArray(result) || result !== null && typeof result === 'object') {
-        setError(key, VALUE_ERROR);
-        state.set(key, 2);
-        return values.get(key);
-      }
-      if (typeof result === 'number' && !Number.isFinite(result)) {
-        setError(key, NUMBER_ERROR);
-        state.set(key, 2);
-        return values.get(key);
-      }
-      if (typeof result === 'string') {
-        const size = utf8Size(result);
-        if (size > MAX_TABLE_FORMULA_RESULT_TEXT_BYTES) {
-          setError(key, LIMIT_ERROR);
-          state.set(key, 2);
-          return values.get(key);
-        }
-        totalResultBytes += size;
-        if (totalResultBytes > MAX_TABLE_FORMULA_RESULT_BYTES) {
-          setError(key, LIMIT_ERROR);
-          state.set(key, 2);
-          return values.get(key);
-        }
-      }
-      values.set(key, result);
-      results[entry.rowId] ||= Object.create(null);
-      results[entry.rowId][entry.columnId] = {
-        value: result ?? null,
-        ...(entry.inferredType ? { inferredType: entry.inferredType } : {})
-      };
-      state.set(key, 2);
-      return result;
-    } catch (error: any) {
-      const code = typeof error?.details?._error === 'string'
-        ? error.details._error
-        : typeof error?.error === 'string' ? error.error : INVALID_ERROR;
-      setError(key, code);
-      state.set(key, 2);
-      return values.get(key);
-    }
+    return parseFormulaValue(key, entry);
   };
 
   for (const key of formulas.keys()) evaluate(key, 0);

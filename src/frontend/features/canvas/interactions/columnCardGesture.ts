@@ -2,6 +2,49 @@ import { useCallback } from 'react';
 import { createId } from '../../../../shared/id';
 import { createTodoTask } from '../../../../shared/domain/todoContent';
 import { itemSection } from '../../../../shared/domain/itemSections';
+import { pointerEventSnapshot } from './geometry';
+
+/** Find the current card and dragged task for a delayed touch pickup. Returns null when either is gone or locked. */
+const resolveLiveCard = (liveContainer: any, card: any, draggedPart: any) => {
+  if (liveContainer.type === 'column') {
+    const liveCard = (liveContainer.data.cards || []).find((current: any) => current.id === card.id);
+    if (!liveCard || liveCard.data?.locked) return null;
+    if (!draggedPart) return { liveCard, liveDraggedPart: draggedPart };
+    const liveDraggedPart = (liveCard.data?.tasks || []).find((task: any) => task.id === draggedPart.id);
+    return liveDraggedPart ? { liveCard, liveDraggedPart } : null;
+  }
+  if (liveContainer.type === 'todo') {
+    const liveCard = (liveContainer.data?.tasks || []).find((task: any) => task.id === card.id);
+    return liveCard ? { liveCard, liveDraggedPart: draggedPart } : null;
+  }
+  return { liveCard: card, liveDraggedPart: draggedPart };
+};
+
+const closestRow = (e: any, enabled: boolean, selector: string) => (
+  enabled && e.target instanceof Element ? e.target.closest(selector) : null
+);
+
+const cardPickupDetails = (e: any, containerItem: any, card: any, draggedPart: any) => {
+  const isTodoTask = containerItem.type === 'todo' || Boolean(draggedPart && card.type === 'todo');
+  const isColumn = containerItem.type === 'column';
+  const rollbackPlaceholderTask = isTodoTask ? createTodoTask({ id: createId() }) : null;
+  return {
+    containerId: containerItem.id,
+    containerType: containerItem.type,
+    sourceSection: itemSection(containerItem),
+    sourceCardId: draggedPart && isColumn && card.type === 'todo' ? card.id : null,
+    card: draggedPart || card,
+    cardItem: draggedPart ? card : null,
+    columnCardRow: closestRow(e, !isTodoTask && isColumn, '[data-column-card-id]'),
+    todoTaskRow: closestRow(e, isTodoTask, '[data-todo-task-id]'),
+    rollbackDraggedItemId: isTodoTask ? createId() : card.id,
+    rollbackPlaceholderTask,
+    startX: e.clientX,
+    startY: e.clientY,
+    pointerId: e.pointerId,
+    pointerType: e.pointerType
+  };
+};
 
 export function useColumnCardGesture({ latest, closeContextMenu, beginInteraction, scheduleTouchCandidate, handleCardPointerDownRef }: any) {
   // Picking up a card inside a column: becomes a real drag once the pointer moves
@@ -17,57 +60,18 @@ export function useColumnCardGesture({ latest, closeContextMenu, beginInteractio
     e.stopPropagation();
     if (latest.current.contextMenuVisible) closeContextMenu();
     if (e.pointerType === 'touch' && !preparedTouch) {
-      const eventSnapshot = {
-        button: e.button,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        pointerId: e.pointerId,
-        pointerType: e.pointerType,
-        target: e.target,
-        preventDefault() {},
-        stopPropagation() {}
-      };
+      const eventSnapshot = pointerEventSnapshot(e);
       const taskPart = Boolean(draggedPart) || containerItem.type === 'todo';
       scheduleTouchCandidate(e, taskPart ? 100 : 300, () => {
         const liveContainer = latest.current.itemById.get(containerItem.id);
         if (!liveContainer || liveContainer.data?.locked || !latest.current.canInteract) return;
-        let liveCard = card;
-        let liveDraggedPart = draggedPart;
-        if (liveContainer.type === 'column') {
-          liveCard = (liveContainer.data.cards || []).find((current: any) => current.id === card.id);
-          if (!liveCard || liveCard.data?.locked) return;
-          if (draggedPart) {
-            liveDraggedPart = (liveCard.data?.tasks || []).find((task: any) => task.id === draggedPart.id);
-            if (!liveDraggedPart) return;
-          }
-        } else if (liveContainer.type === 'todo') {
-          liveCard = (liveContainer.data?.tasks || []).find((task: any) => task.id === card.id);
-          if (!liveCard) return;
-        }
-        handleCardPointerDownRef.current?.(eventSnapshot, liveContainer, liveCard, liveDraggedPart, true);
+        const live = resolveLiveCard(liveContainer, card, draggedPart);
+        if (!live) return;
+        handleCardPointerDownRef.current?.(eventSnapshot, liveContainer, live.liveCard, live.liveDraggedPart, true);
       });
       return;
     }
-    const isTodoTask = containerItem.type === 'todo' || Boolean(draggedPart && card.type === 'todo');
-    const rollbackPlaceholderTask = isTodoTask ? createTodoTask({ id: createId() }) : null;
-    beginInteraction('card_pickup', {
-      containerId: containerItem.id,
-      containerType: containerItem.type,
-      sourceSection: itemSection(containerItem),
-      sourceCardId: draggedPart && containerItem.type === 'column' && card.type === 'todo' ? card.id : null,
-      card: draggedPart || card,
-      cardItem: draggedPart ? card : null,
-      columnCardRow: !isTodoTask && containerItem.type === 'column' && e.target instanceof Element
-        ? e.target.closest('[data-column-card-id]')
-        : null,
-      todoTaskRow: isTodoTask && e.target instanceof Element ? e.target.closest('[data-todo-task-id]') : null,
-      rollbackDraggedItemId: isTodoTask ? createId() : card.id,
-      rollbackPlaceholderTask,
-      startX: e.clientX,
-      startY: e.clientY,
-      pointerId: e.pointerId,
-      pointerType: e.pointerType
-    });
+    beginInteraction('card_pickup', cardPickupDetails(e, containerItem, card, draggedPart));
   }, [closeContextMenu, beginInteraction, scheduleTouchCandidate, handleCardPointerDownRef, latest]);
 
   return handleCardPointerDown;

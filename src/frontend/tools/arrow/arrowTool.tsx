@@ -30,43 +30,113 @@ export class ArrowTool extends BoardTool {
 
 }
 
+const positiveScaleOr1 = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 1);
+
+const getLineMarkerSize = (weight: number) => {
+  if (weight <= 1) return 8 / weight;
+  return (weight <= 2 ? 10 : 13) / weight;
+};
+
+const getLineMinLength = (line: { startArrow?: unknown; endArrow?: unknown }) => {
+  if (line.startArrow && line.endArrow) return 15;
+  return line.startArrow || line.endArrow ? 10 : 1;
+};
+
+const isLineEndVisible = (endItem: any, endPoint: unknown) => !endItem?.connectionHidden && Boolean(endItem || endPoint);
+
+const resolveArrowEnd = (endItem: any, anchor: any, endPoint: any, getItemDimensions: any) => {
+  const dimensions = endItem ? getItemDimensions(endItem, GRID_SIZE * 5) : null;
+  const resolved = resolveLineEndpoint(endItem, dimensions, anchor, endPoint);
+  if (!resolved) return null;
+  return { x: resolved.x, y: resolved.y, rect: anchor ? null : lineTargetRect(endItem, dimensions) };
+};
+
 export function ArrowCard({ item, ctx }: CardProps) {
+  const renderLinePaths = () => (
+    <svg className="overflow-visible pointer-events-none" style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 1 }}>
+      <defs>
+        {['start', 'end'].map(edge => {
+          const arrow = edge === 'start' ? line.startArrow : line.endArrow;
+          return <marker key={edge} id={`line-${edge}-${item.id}`} viewBox={arrow ? `0 0 ${markerSize} ${markerSize}` : '0 0 2 2'}
+            refX={arrow ? (edge === 'start' ? 1 : markerSize - 1) : 0.7} refY={arrow ? markerSize / 2 : 1}
+            markerWidth={arrow ? markerSize : 1} markerHeight={arrow ? markerSize : 1} orient="auto" markerUnits="strokeWidth" fill={color}>
+            {arrow ? <path d={edge === 'start' ? `M${markerSize},0 L0,${markerSize / 2} L${markerSize},${markerSize} z` : `M0,0 L${markerSize},${markerSize / 2} L0,${markerSize} z`} /> : <circle cx="1" cy="1" r="1" />}
+          </marker>;
+        })}
+      </defs>
+      {/* Thicker invisible path for easy clicking */}
+      <path
+        d={pathD}
+        fill="none"
+        stroke="transparent"
+        strokeWidth={20 / scale}
+        className={`pointer-events-auto ${canMoveLine ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
+        onPointerDown={canMoveLine && !readOnly && !locked ? (e) => onArrowMoveStart?.(e, item) : undefined}
+        onDoubleClick={event => {
+          event.stopPropagation();
+          if (!readOnly && !item.data?.locked) updateItemData?.(item.id, (data: ItemData) => { const next: ItemData = { ...data, cpOffset: { x: 0, y: 0 } }; delete next.lineCurve; return next; });
+        }}
+      />
+      <path
+        d={pathD}
+        fill="none"
+        stroke={color}
+        strokeWidth={weight}
+        strokeDasharray={line.dashed ? `${dashLength}, ${dashLength}` : undefined}
+        markerStart={`url(#line-start-${item.id})`}
+        markerEnd={`url(#line-end-${item.id})`}
+        className="pointer-events-none"
+      />
+    </svg>
+  );
+  const renderAddLabelControl = () => (
+    isSelected && !readOnly && !locked && !line.labelVisible && !isEditing && (
+      <div className="absolute z-float" style={{
+        left: curveHandle.x - ox, top: curveHandle.y - oy, width: 0, height: 0,
+        transform: `scale(${inverseCanvasScale})`, transformOrigin: 'top left'
+      }}>
+        <button type="button" aria-label="Adjust line curve"
+          className="absolute pointer-events-auto cursor-grab active:cursor-grabbing"
+          style={{ left: 0, top: 0, width: 30 * scale, height: 30 * scale, padding: 0,
+            border: 0, borderRadius: '50%', background: 'transparent', transform: 'translate(-50%, -50%)' }}
+          onPointerDown={(event) => onArrowCurveStart?.(event, item, curveDrag)}>
+          <span aria-hidden="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+            style={{ width: 8, height: 8, boxSizing: 'border-box', border: '1px solid var(--mila-n-700)', background: 'var(--mila-white)', pointerEvents: 'none' }} />
+        </button>
+      </div>
+    )
+  );
+
     const { itemById, getItemDimensions = getSavedItemDimensions, isSelected, isEditing, setEditing, updateItemData, interfaceScale = 1, transform, onArrowCurveStart, onArrowAnchorStart, onArrowMoveStart, readOnly } = ctx;
     const locked = item.data?.locked === true;
     const line = getLineStyle(item.data);
     const color = line.color || 'var(--mila-line-default)';
-    const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
-    const canvasScale = transform && Number.isFinite(transform.scale) && transform.scale > 0 ? transform.scale : 1;
+    const scale = positiveScaleOr1(interfaceScale);
+    const canvasScale = positiveScaleOr1(transform?.scale);
     const inverseCanvasScale = 1 / canvasScale;
     const weight = line.weight;
     const dashLength = 5 / scale;
-    const markerSize = (line.weight <= 1 ? 8 : line.weight <= 2 ? 10 : 13) / line.weight;
+    const markerSize = getLineMarkerSize(line.weight);
     const startItem = itemById?.get(item.data.startId);
     const endItem = itemById?.get(item.data.endId);
     const startPoint = item.data.startPoint;
     const endPoint = item.data.endPoint;
 
-    if (startItem?.connectionHidden || endItem?.connectionHidden || (!startItem && !startPoint) || (!endItem && !endPoint)) return null;
+    if (!isLineEndVisible(startItem, startPoint) || !isLineEndVisible(endItem, endPoint)) return null;
 
-    const startDimensions = startItem ? getItemDimensions(startItem, GRID_SIZE * 5) : null;
-    const resolvedStart = resolveLineEndpoint(startItem, startDimensions, item.data.startAnchor, startPoint);
+    const resolvedStart = resolveArrowEnd(startItem, item.data.startAnchor, startPoint, getItemDimensions);
     if (!resolvedStart) return null;
-    const cx1 = resolvedStart.x;
-    const cy1 = resolvedStart.y;
+    const { x: cx1, y: cy1, rect: startRect } = resolvedStart;
 
-    const endDimensions = endItem ? getItemDimensions(endItem, GRID_SIZE * 5) : null;
-    const resolvedEnd = resolveLineEndpoint(endItem, endDimensions, item.data.endAnchor, endPoint);
+    const resolvedEnd = resolveArrowEnd(endItem, item.data.endAnchor, endPoint, getItemDimensions);
     if (!resolvedEnd) return null;
-    const cx2 = resolvedEnd.x;
-    const cy2 = resolvedEnd.y;
-    const startRect = item.data.startAnchor ? null : lineTargetRect(startItem, startDimensions);
-    const endRect = item.data.endAnchor ? null : lineTargetRect(endItem, endDimensions);
+    const { x: cx2, y: cy2, rect: endRect } = resolvedEnd;
 
     const geometry = getVisibleLineGeometry({
       start: { x: cx1, y: cy1 }, end: { x: cx2, y: cy2 },
       lineControl: getLineControlPoint(item.data, { x: cx1, y: cy1 }, { x: cx2, y: cy2 }),
       startRect, endRect,
-      minLength: (line.startArrow && line.endArrow ? 15 : line.startArrow || line.endArrow ? 10 : 1)
+      minLength: getLineMinLength(line)
     });
     if (!geometry) return null;
     const { start: p1, end: p2, control, handle: curveHandle } = geometry;
@@ -88,41 +158,7 @@ export function ArrowCard({ item, ctx }: CardProps) {
 
     return (
       <div className="absolute top-0 left-0 overflow-visible pointer-events-none" style={{ width: 0, height: 0 }}>
-        <svg className="overflow-visible pointer-events-none" style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 1 }}>
-          <defs>
-            {['start', 'end'].map(edge => {
-              const arrow = edge === 'start' ? line.startArrow : line.endArrow;
-              return <marker key={edge} id={`line-${edge}-${item.id}`} viewBox={arrow ? `0 0 ${markerSize} ${markerSize}` : '0 0 2 2'}
-                refX={arrow ? (edge === 'start' ? 1 : markerSize - 1) : 0.7} refY={arrow ? markerSize / 2 : 1}
-                markerWidth={arrow ? markerSize : 1} markerHeight={arrow ? markerSize : 1} orient="auto" markerUnits="strokeWidth" fill={color}>
-                {arrow ? <path d={edge === 'start' ? `M${markerSize},0 L0,${markerSize / 2} L${markerSize},${markerSize} z` : `M0,0 L${markerSize},${markerSize / 2} L0,${markerSize} z`} /> : <circle cx="1" cy="1" r="1" />}
-              </marker>;
-            })}
-          </defs>
-          {/* Thicker invisible path for easy clicking */}
-          <path
-            d={pathD}
-            fill="none"
-            stroke="transparent"
-            strokeWidth={20 / scale}
-            className={`pointer-events-auto ${canMoveLine ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
-            onPointerDown={canMoveLine && !readOnly && !locked ? (e) => onArrowMoveStart?.(e, item) : undefined}
-            onDoubleClick={event => {
-              event.stopPropagation();
-              if (!readOnly && !item.data?.locked) updateItemData?.(item.id, (data: ItemData) => { const next: ItemData = { ...data, cpOffset: { x: 0, y: 0 } }; delete next.lineCurve; return next; });
-            }}
-          />
-          <path
-            d={pathD}
-            fill="none"
-            stroke={color}
-            strokeWidth={weight}
-            strokeDasharray={line.dashed ? `${dashLength}, ${dashLength}` : undefined}
-            markerStart={`url(#line-start-${item.id})`}
-            markerEnd={`url(#line-end-${item.id})`}
-            className="pointer-events-none"
-          />
-        </svg>
+        {renderLinePaths()}
 
         <LineLabel key={`${item.id}:${isEditing ? 'editing' : 'view'}`} line={line} item={item} locked={locked} x={curveHandle.x - ox} y={curveHandle.y - oy}
           editing={isEditing} selected={isSelected} readOnly={readOnly} onEdit={setEditing} onFinish={() => setEditing?.(false)}
@@ -153,21 +189,7 @@ export function ArrowCard({ item, ctx }: CardProps) {
         )}
 
         {/* Curve Control Point */}
-        {isSelected && !readOnly && !locked && !line.labelVisible && !isEditing && (
-          <div className="absolute z-float" style={{
-            left: curveHandle.x - ox, top: curveHandle.y - oy, width: 0, height: 0,
-            transform: `scale(${inverseCanvasScale})`, transformOrigin: 'top left'
-          }}>
-            <button type="button" aria-label="Adjust line curve"
-              className="absolute pointer-events-auto cursor-grab active:cursor-grabbing"
-              style={{ left: 0, top: 0, width: 30 * scale, height: 30 * scale, padding: 0,
-                border: 0, borderRadius: '50%', background: 'transparent', transform: 'translate(-50%, -50%)' }}
-              onPointerDown={(event) => onArrowCurveStart?.(event, item, curveDrag)}>
-              <span aria-hidden="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full"
-                style={{ width: 8, height: 8, boxSizing: 'border-box', border: '1px solid var(--mila-n-700)', background: 'var(--mila-white)', pointerEvents: 'none' }} />
-            </button>
-          </div>
-        )}
+        {renderAddLabelControl()}
       </div>
     );
   }

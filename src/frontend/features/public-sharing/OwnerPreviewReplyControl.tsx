@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createNoteContent } from '../../../shared/domain/noteContent';
 import { createId } from '../../../shared/id';
-import { BOARD_OPERATION_PROTOCOL_HEADER, BOARD_OPERATION_PROTOCOL_VERSION } from '../../../shared/config/boardProtocol';
 import { ownerPreviewCommentTargetKey, ownerPreviewCommentTargetScope } from './ownerPreviewCommentTarget';
 import {
   clearOwnerPreviewFeedbackFlight,
@@ -17,12 +16,34 @@ import { clearAcknowledgedOwnerPreviewFeedback, discardOwnerPreviewFeedbackDraft
 import { claimOwnerPreviewReplyWriter, persistOwnerPreviewReplySnapshot,
   inspectOwnerPreviewReplySlot, isOwnerPreviewReplyLeaseCurrent,
   subscribeOwnerPreviewReplyCoordination } from './ownerPreviewReplyCoordination';
+import { confirmOwnerPreviewAction, expectedItemRevisionFor, hasAllValues, isRejectedFlight, isUnresolvedFlight, matchesFeedbackRequest, sameLease, validOwnerPreviewRevisions } from './ownerPreviewControlState';
+import { isRejectedOwnerPreviewFeedback, ownerPreviewFeedbackError, postOwnerPreviewFeedback } from './ownerPreviewFeedbackRequest';
 import useOwnerPreviewFeedbackMutation from './useOwnerPreviewFeedbackMutation';
 import useOwnerPreviewArchiveWarning from './useOwnerPreviewArchiveWarning';
-import { publishPreviewFeedbackOperationsPath } from '../../../shared/api/routes';
 
 const emptyState = { open: false, text: '', flight: null as any, error: '', invalidRaw: null as any, canRecover: false, storageBlocked: false };
 const volatileReplyDrafts = new Map<any, any>();
+
+const hasSavedReply = (state: any) => Boolean(state.invalidRaw || state.flight?.request || state.text || state.open);
+
+const validReplyRequest = (saved: any) => saved?.request;
+
+const hydrateReply = (saved: any, volatileDraft: any) => {
+  const invalid = saved?.invalid;
+  const draftText = saved?.draft?.text;
+  const volatileText = volatileDraft?.text;
+  return {
+    open: Boolean(invalid || draftText || volatileDraft || validReplyRequest(saved)),
+    text: typeof volatileText === 'string' ? volatileText
+      : typeof draftText === 'string' ? draftText : '',
+    flight: invalid ? null : saved,
+    error: invalid ? saved.error : volatileDraft
+      ? 'Browser storage could not save this draft. The current text is kept in this tab. Copy it before leaving or restore storage.' : '',
+    invalidRaw: invalid ? saved.raw : null,
+    canRecover: Boolean(invalid && saved.draft),
+    storageBlocked: Boolean(invalid)
+  };
+};
 
 export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, operationEpoch, revision, item, target = null, canWrite, onSaved }: any) {
   const threadId = item?.id;
@@ -48,7 +69,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
   useEffect(() => {
     mountedRef.current = true;
     scopeRef.current = scope;
-    if (!actorId || !rootId || !boardId || !scopeId || !threadId) {
+    if (!hasAllValues(actorId, rootId, boardId, scopeId, threadId)) {
       setState({ ...emptyState });
       return () => { mountedRef.current = false; };
     }
@@ -57,17 +78,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     setCoordination(saved && !saved.invalid ? { status: 'preparing', message: '' } : { status: 'idle', message: '' });
     flightRef.current = { scope, flight: !saved?.invalid ? saved : null };
     const volatileDraft = volatileReplyDrafts.get(scope);
-    setState({
-      open: Boolean(saved?.invalid || saved?.request || saved?.draft?.text || volatileDraft),
-      text: typeof volatileDraft?.text === 'string' ? volatileDraft.text
-        : typeof saved?.draft?.text === 'string' ? saved.draft.text : '',
-      flight: !saved?.invalid ? saved : null,
-      error: saved?.invalid ? saved.error : volatileDraft
-        ? 'Browser storage could not save this draft. The current text is kept in this tab. Copy it before leaving or restore storage.' : '',
-      invalidRaw: saved?.invalid ? saved.raw : null,
-      canRecover: Boolean(saved?.invalid && saved.draft),
-      storageBlocked: Boolean(saved?.invalid)
-    });
+    setState(hydrateReply(saved, volatileDraft));
     let active = true;
     if (saved && !saved.invalid) {
       void prepareReplyWriter({ actorId, rootId, boardId, kind: 'reply', scopeId,
@@ -93,7 +104,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       });
     }
     return () => { active = false; mountedRef.current = false; };
-  }, [actorId, boardId, rootId, scope, scopeId, threadId]);
+  }, [actorId, boardId, rootId, scope, scopeId, threadId, mountedRef, scopeRef, writerRef, setCoordination, prepareReplyWriter]);
 
   useEffect(() => subscribeOwnerPreviewReplyCoordination((changedActor: any) => {
     if (changedActor !== actorId) return;
@@ -115,38 +126,37 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       }
     }, 0);
     return () => clearTimeout(checkTimer);
-  }), [actorId, scope]);
+  }), [actorId, scope, mountedRef, scopeRef, writerRef, setCoordination]);
 
-  const hasSavedRecovery = Boolean(state.invalidRaw || state.flight?.request || state.text || state.open);
-  if (!scopeId || !threadId || (!canWrite && !hasSavedRecovery)) return null;
+  const isCurrent = () => scopeRef.current === scope && mountedRef.current;
+  const readReply = () => readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
+  const writerReady = () => coordination.status === 'ready' && Boolean(writerRef.current.lease);
 
   const persistSnapshot = (raw: any) => {
     const task = async () => {
-    const writer = writerRef.current;
-    if (writer.scope !== scope || !writer.lease) throw new Error('The Reply writer is not ready.');
-    const sequence = writer.sequence + 1;
-    writer.sequence = sequence;
-    const saved = await persistOwnerPreviewReplySnapshot({ actorId, rootId, boardId, kind: 'reply', scopeId,
-      raw, snapshotSequence: sequence }, writer.lease);
-    if (scopeRef.current !== scope || !mountedRef.current) throw new Error('The Reply scope changed before storage completed.');
-    const latest = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
-    if (!latest || latest.invalid || latest.raw !== raw) throw new Error('The saved Reply changed before storage completed.');
-    const currentWriter: any = writerRef.current;
-    const isNewer = !currentWriter.archive || saved.record.snapshotSequence >= currentWriter.archive.snapshotSequence;
-    writerRef.current = { ...currentWriter,
-      ...(isNewer ? { lease: saved.lease, archive: saved.record } : {}),
-      sequence: Math.max(currentWriter.sequence, sequence) };
-    const leaseToCheck: any = writerRef.current.lease;
-    const sequenceToCheck = writerRef.current.sequence;
-    const leaseIsCurrent = await isOwnerPreviewReplyLeaseCurrent(leaseToCheck);
-    const afterCheck: any = writerRef.current;
-    if (afterCheck.sequence !== sequenceToCheck || afterCheck.lease?.id !== leaseToCheck?.id
-        || afterCheck.lease?.token !== leaseToCheck?.token
-        || afterCheck.lease?.generation !== leaseToCheck?.generation) return saved;
-    if (!leaseIsCurrent) {
-      throw new Error('Another Reply recovery action took over this scope. This draft remains in the tab and was not sent.');
-    }
-    return saved;
+      const writer = writerRef.current;
+      if (writer.scope !== scope || !writer.lease) throw new Error('The Reply writer is not ready.');
+      const sequence = writer.sequence + 1;
+      writer.sequence = sequence;
+      const saved = await persistOwnerPreviewReplySnapshot({ actorId, rootId, boardId, kind: 'reply', scopeId,
+        raw, snapshotSequence: sequence }, writer.lease);
+      if (!isCurrent()) throw new Error('The Reply scope changed before storage completed.');
+      const latest = readReply();
+      if (!latest || latest.invalid || latest.raw !== raw) throw new Error('The saved Reply changed before storage completed.');
+      const currentWriter: any = writerRef.current;
+      const isNewer = !currentWriter.archive || saved.record.snapshotSequence >= currentWriter.archive.snapshotSequence;
+      writerRef.current = { ...currentWriter,
+        ...(isNewer ? { lease: saved.lease, archive: saved.record } : {}),
+        sequence: Math.max(currentWriter.sequence, sequence) };
+      const leaseToCheck: any = writerRef.current.lease;
+      const sequenceToCheck = writerRef.current.sequence;
+      const leaseIsCurrent = await isOwnerPreviewReplyLeaseCurrent(leaseToCheck);
+      const afterCheck: any = writerRef.current;
+      if (afterCheck.sequence !== sequenceToCheck || !sameLease(afterCheck.lease, leaseToCheck)) return saved;
+      if (!leaseIsCurrent) {
+        throw new Error('Another Reply recovery action took over this scope. This draft remains in the tab and was not sent.');
+      }
+      return saved;
     };
     const pending = persistQueueRef.current.catch(() => {}).then(task);
     persistQueueRef.current = pending;
@@ -161,7 +171,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     try {
       const result = await prepareReplyWriter({ actorId, rootId, boardId, kind: 'reply', scopeId,
         raw, snapshotSequence: 1 });
-      if (scopeRef.current !== scope || !mountedRef.current) return false;
+      if (!isCurrent()) return false;
       if (!result.ready) {
         const message = result.reason === 'legacy-or-conflicting-record'
           ? 'A saved Reply archive belongs to another or older writer. It remains unchanged and read-only here.'
@@ -198,7 +208,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     setCoordination({ status: 'preparing', message: '' });
     try {
       const existing = await inspectOwnerPreviewReplySlot({ actorId, rootId, boardId, kind: 'reply', scopeId });
-      if (scopeRef.current !== scope || !mountedRef.current) return;
+      if (!isCurrent()) return;
       if (!existing.complete || existing.conflict) {
         const message = 'Reply shared storage has a conflict. Saved rows remain unchanged and read-only.';
         setCoordination({ status: 'blocked', reason: existing.reason || 'storage-invalid', message });
@@ -244,21 +254,24 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     }
   };
 
+  const hasReplyConflict = (raw: string) => {
+    const current = readReply();
+    return current?.invalid || current?.raw && current.raw !== raw;
+  };
+
   const takeOverReply = async () => {
     if (coordination.status !== 'blocked' || state.storageBlocked || !state.flight?.raw) return;
-    if (typeof window !== 'undefined' && typeof window.confirm === 'function'
-        && !window.confirm('Take over this exact saved Reply? This fences other coordinated tabs from saving this scope. Keep any unsaved text in those tabs before you continue.')) return;
+    if (!confirmOwnerPreviewAction('Take over this exact saved Reply? This fences other coordinated tabs from saving this scope. Keep any unsaved text in those tabs before you continue.')) return;
     setCoordination({ status: 'preparing', message: 'Checking the exact saved Reply…' });
     try {
-      const current = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
-      if (current?.invalid || current?.raw && current.raw !== state.flight.raw) {
+      if (hasReplyConflict(state.flight.raw)) {
         setCoordination({ status: 'blocked', reason: 'session-conflict',
           message: 'The session Reply differs from the archive. Both copies remain unchanged. Copy or compare them before recovery.' });
         return;
       }
       const claimed = await claimOwnerPreviewReplyWriter({ actorId, rootId, boardId, kind: 'reply', scopeId,
         raw: state.flight.raw, snapshotSequence: 1 });
-      if (scopeRef.current !== scope || !mountedRef.current) return;
+      if (!isCurrent()) return;
       if (!claimed.ready) {
         setCoordination({ status: 'blocked', reason: claimed.reason,
           message: 'The exact saved Reply could not be claimed. Its session and archive copies remain unchanged.' });
@@ -283,24 +296,24 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
 
   const saveDraft = async (text: any) => {
     if (state.storageBlocked) return false;
-    if (coordination.status !== 'ready' || !writerRef.current.lease) {
+    if (!writerReady()) {
       setState(current => ({ ...current, error: coordination.message || 'Shared Reply storage is preparing. The draft was not changed.' }));
       return false;
     }
-    const stored = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
+    const stored = readReply();
     if (stored?.invalid) {
       setState(current => ({ ...current, error: stored.error || 'The saved reply is invalid and was left unchanged.' }));
       return false;
     }
     const currentFlight = flightRef.current.scope === scope ? flightRef.current.flight : state.flight;
-    if (currentFlight?.request && !currentFlight.rejected) return false;
-    if (stored?.request && !stored.rejected) {
+    if (isUnresolvedFlight(currentFlight)) return false;
+    if (isUnresolvedFlight(stored)) {
       flightRef.current = { scope, flight: stored };
       return false;
     }
-    const keepRejectedFlight = Boolean(currentFlight?.request && currentFlight.rejected);
+    const keepRejectedFlight = isRejectedFlight(currentFlight);
     const request = keepRejectedFlight ? currentFlight.request
-      : stored?.request && stored.rejected ? stored.request : null;
+      : isRejectedFlight(stored) ? stored?.request : null;
     const rejected = Boolean(request);
     const raw = storeOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', request,
       { threadId, text }, { rejected, scopeId, mirror: false });
@@ -326,7 +339,7 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
 
   const retrySharedSave = async () => {
     if (coordination.status !== 'blocked' || coordination.reason !== 'writer-save-failed') return;
-    const current = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
+    const current = readReply();
     if (!current || current.invalid || !current.raw) return;
     setCoordination({ status: 'preparing', message: 'Retrying shared Reply storage…' });
     try {
@@ -340,29 +353,33 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     }
   };
 
-  const send = async (request: any, flight: any, { rebaseRejectedRaw = null }: any = {}) => {
-    const current = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
-    const scopedFlight: any = flightRef.current.scope === scope ? flightRef.current.flight : null;
-    const exactStoredRetry = Boolean(flight?.request && !flight.rejected && current?.request
-      && current.raw === flight.raw && JSON.stringify(current.request) === JSON.stringify(request));
-    if (busy || coordination.status !== 'ready' || !writerRef.current.lease || (!canWrite && !exactStoredRetry)) return;
+  const canUseReplyFlight = (current: ReturnType<typeof readOwnerPreviewFeedbackFlight>, scopedFlight: any, exactStoredRetry: boolean, rebaseRejectedRaw: any) => {
     if (current?.invalid) {
       setState(value => ({ ...value, error: 'The saved reply is invalid and was left unchanged.' }));
-      return;
+      return false;
     }
-    if (current?.request && !current.rejected && !exactStoredRetry) {
+    if (isUnresolvedFlight(current) && !exactStoredRetry) {
       flightRef.current = { scope, flight: current };
       setState(value => ({ ...value, flight: current, error: 'Another exact reply request is still unresolved. Retry or recover that request first.' }));
-      return;
+      return false;
     }
-    if (!current?.request && scopedFlight?.request && !scopedFlight.rejected) {
+    if (!current?.request && isUnresolvedFlight(scopedFlight)) {
       setState(value => ({ ...value, error: 'The exact reply remains in memory. Restore browser storage before starting another request.' }));
-      return;
+      return false;
     }
-    if (current?.request && current.rejected && current.raw !== rebaseRejectedRaw) {
+    if (isRejectedFlight(current) && current.raw !== rebaseRejectedRaw) {
       setState(value => ({ ...value, error: 'The saved rejected reply must be deliberately rebased before sending a new request.' }));
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const prepareReplyRequest = (request: any, flight: any, rebaseRejectedRaw: any) => {
+    const current = readReply();
+    const scopedFlight: any = flightRef.current.scope === scope ? flightRef.current.flight : null;
+    const exactStoredRetry = isUnresolvedFlight(flight) && matchesFeedbackRequest(current, flight, request);
+    if (busy || !writerReady() || (!canWrite && !exactStoredRetry)) return;
+    if (!canUseReplyFlight(current, scopedFlight, exactStoredRetry, rebaseRejectedRaw)) return;
     const raw = flight?.request ? flight.raw : storeOwnerPreviewFeedbackFlight(actorId, rootId, boardId,
       'reply', request, flight.draft, { scopeId, mirror: false });
     if (!raw) {
@@ -372,45 +389,111 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
     }
     const exactFlight = { raw, request, draft: flight.draft,
       ...(flight.outcomeUnknown === true ? { outcomeUnknown: true } : {}) };
+    return exactFlight;
+  };
+
+  const send = async (request: any, flight: any, { rebaseRejectedRaw = null }: any = {}) => {
+    const exactFlight = prepareReplyRequest(request, flight, rebaseRejectedRaw);
+    if (!exactFlight) return;
+    const { raw } = exactFlight;
     flightRef.current = { scope, flight: exactFlight };
     setState(current => ({ ...current, flight: exactFlight, error: '' }));
     setBusy(true);
     let accepted = false;
     let requestDispatched = false;
     let sessionCleared = false;
-    let persisted;
-    try {
-      persisted = await persistSnapshot(raw);
-      if (scopeRef.current !== scope || !mountedRef.current) return;
-      const latest = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
+    const recoverUnknownReply = async () => {
+      try {
+        const current = readReply();
+        const sameRequest = current?.request && JSON.stringify(current.request) === JSON.stringify(request);
+        const markedRaw = markOwnerPreviewFeedbackFlightUnknown(actorId, rootId, boardId, 'reply', raw, scopeId, { mirror: false });
+        const unknownRaw = markedRaw || (sameRequest && current.outcomeUnknown === true ? current.raw : null);
+        if (unknownRaw) {
+          const unknownFlight = { ...flight, raw: unknownRaw, outcomeUnknown: true };
+          flightRef.current = { scope, flight: unknownFlight };
+          await persistSnapshot(unknownRaw);
+        }
+        if (!isCurrent()) return;
+        const refreshed = await onSaved?.();
+        if (!isCurrent()) return;
+        setState(current => ({ ...current, flight: unknownRaw ? { ...flight, raw: unknownRaw, outcomeUnknown: true } : flight,
+          error: unknownRaw && refreshed === true
+            ? 'The server no longer has this request result. The reply may already be saved. The exact request remains in recovery. Inspect the board and retry only to check its saved result.'
+            : 'The reply result is unknown. The exact request remains saved. Inspect the board and retry only to check its saved result.' }));
+      } catch {
+        if (isCurrent()) setState(current => ({ ...current,
+          error: 'The reply result is unknown or its recovery copy could not be updated. The exact request remains saved. Retry only to check its saved result.' }));
+      }
+    };
+
+    const recoverRejectedReply = async () => {
+      try {
+        const refreshed = await onSaved?.();
+        if (!isCurrent()) return;
+        if (refreshed !== true) {
+          setState(current => ({ ...current, error: 'The board route changed before the reply could be rebased. The exact request remains saved.' }));
+          return;
+        }
+        const rejectedRaw = markOwnerPreviewFeedbackFlightRejected(actorId, rootId, boardId, 'reply', raw, scopeId, { mirror: false });
+        if (!rejectedRaw) {
+          const latest = readReply();
+          const stillUnknown = latest?.outcomeUnknown === true && latest.request
+            && JSON.stringify(latest.request) === JSON.stringify(request);
+          if (stillUnknown) {
+            const unknownFlight = { ...flight, raw: latest.raw, outcomeUnknown: true };
+            flightRef.current = { scope, flight: unknownFlight };
+            setState(current => ({ ...current, flight: unknownFlight,
+              error: 'The server no longer has this request result. The reply may already be saved. The exact request remains unchanged. Inspect the board and retry only to check its saved result.' }));
+          } else setState(current => ({ ...current, error: 'The saved reply changed before it could be rebased. It was left unchanged.' }));
+          return;
+        }
+        await persistSnapshot(rejectedRaw);
+        setState(current => ({ ...current, flight: { ...exactFlight, raw: rejectedRaw, rejected: true },
+          error: 'The server rejected this reply. Your draft is saved. Send it as a new reply after the board refreshes.' }));
+        flightRef.current = { scope, flight: { ...exactFlight, raw: rejectedRaw, rejected: true } };
+      } catch (refreshError: any) {
+        setState(current => ({ ...current, error: refreshError?.message || 'The reply was rejected. The exact request remains saved.' }));
+      }
+    };
+
+    const handleSendError = (error: any) => {
+      if (!isCurrent()) return;
+      if (!accepted && error?.status === 410) {
+        return recoverUnknownReply();
+      } else if (!accepted && isRejectedOwnerPreviewFeedback(error)) {
+        return recoverRejectedReply();
+      } else if (!requestDispatched) {
+        const message = error?.message || 'Shared recovery storage could not confirm this reply. It remains saved in this tab and was not sent.';
+        setCoordination({ status: 'blocked', reason: 'writer-save-failed', message });
+        setState(current => ({ ...current, error: message }));
+      } else if (accepted) {
+        const message = sessionCleared
+          ? 'The server and Preview confirmed the reply. The tab copy is clear, but shared recovery cleanup did not finish. Inspect the remaining shared copy before you remove it.'
+          : 'The server and Preview confirmed the reply, but the session copy changed before cleanup. The shared copy remains. Inspect both copies before you remove anything.';
+        setCoordination({ status: 'blocked', reason: sessionCleared ? 'archive-clear-failed' : 'session-clear-failed', message });
+        setState(current => sessionCleared
+          ? { ...emptyState, open: true, text: flight.draft?.text || '', error: message }
+          : { ...current, error: message });
+      } else {
+        setState(current => ({ ...current, error: error?.message || 'The reply could not be confirmed. Retry the exact saved request.' }));
+      }
+    };
+
+    const canDispatchReply = (record: Awaited<ReturnType<typeof persistSnapshot>>['record']) => {
+      const latest = readReply();
       if (latest?.invalid || latest?.raw !== raw) {
         setState(current => ({ ...current, error: 'The saved reply changed before the shared recovery copy was confirmed. It was not sent.' }));
-        return;
+        return false;
       }
       if (writerRef.current.scope !== scope || !writerRef.current.lease
-          || persisted.record?.raw !== raw || persisted.record?.snapshotSequence !== writerRef.current.sequence) {
+          || record?.raw !== raw || record?.snapshotSequence !== writerRef.current.sequence) {
         setState(current => ({ ...current, error: 'The exact reply is not durably saved under its current writer. It was not sent.' }));
-        return;
+        return false;
       }
-      if (!await isOwnerPreviewReplyLeaseCurrent(writerRef.current.lease)) {
-        const message = 'Another Reply recovery action took over this scope. The saved request remains unchanged and was not sent.';
-        setCoordination({ status: 'blocked', reason: 'lease-lost', message });
-        setState(current => ({ ...current, error: message }));
-        return;
-      }
-      requestDispatched = true;
-      const response = await fetch(publishPreviewFeedbackOperationsPath(rootId, boardId), {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', [BOARD_OPERATION_PROTOCOL_HEADER]: String(BOARD_OPERATION_PROTOCOL_VERSION) },
-        body: JSON.stringify(request)
-      });
-      const data = await response.json().catch((): any => null);
-      if (scopeRef.current !== scope || !mountedRef.current) return;
-      if (!response.ok) throw Object.assign(new Error(data?.error || 'The reply could not be confirmed.'), { status: response.status, code: data?.code });
-      accepted = true;
-      const refreshed = await onSaved?.();
-      if (scopeRef.current !== scope || !mountedRef.current) return;
-      if (refreshed !== true) throw new Error('Preview changed before the saved reply could refresh.');
+      return true;
+    };
+
+    const clearAcceptedReply = async (persisted: Awaited<ReturnType<typeof persistSnapshot>>) => {
       const writer = writerRef.current;
       sessionCleared = clearOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', raw, scopeId);
       if (!sessionCleared) {
@@ -433,95 +516,49 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       writerRef.current = { scope, lease: null, archive: null, sequence: 0, starting: false };
       setCoordination({ status: 'idle', message: '' });
       setState({ ...emptyState });
-    } catch (error: any) {
-      if (scopeRef.current !== scope || !mountedRef.current) return;
-      if (!accepted && error?.status === 410) {
-        try {
-          const current = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
-          const sameRequest = current?.request && JSON.stringify(current.request) === JSON.stringify(request);
-          const markedRaw = markOwnerPreviewFeedbackFlightUnknown(actorId, rootId, boardId, 'reply', raw, scopeId, { mirror: false });
-          const unknownRaw = markedRaw || (sameRequest && current.outcomeUnknown === true ? current.raw : null);
-          if (unknownRaw) {
-            const unknownFlight = { ...flight, raw: unknownRaw, outcomeUnknown: true };
-            flightRef.current = { scope, flight: unknownFlight };
-            await persistSnapshot(unknownRaw);
-          }
-          if (scopeRef.current !== scope || !mountedRef.current) return;
-          const refreshed = await onSaved?.();
-          if (scopeRef.current !== scope || !mountedRef.current) return;
-          setState(current => ({ ...current, flight: unknownRaw ? { ...flight, raw: unknownRaw, outcomeUnknown: true } : flight,
-            error: unknownRaw && refreshed === true
-              ? 'The server no longer has this request result. The reply may already be saved. The exact request remains in recovery. Inspect the board and retry only to check its saved result.'
-              : 'The reply result is unknown. The exact request remains saved. Inspect the board and retry only to check its saved result.' }));
-        } catch {
-          if (scopeRef.current === scope && mountedRef.current) setState(current => ({ ...current,
-            error: 'The reply result is unknown or its recovery copy could not be updated. The exact request remains saved. Retry only to check its saved result.' }));
-        }
-      } else if (!accepted && ([400, 409, 413].includes(error?.status)
-          || (error?.status === 404 && error?.code === 'OWNER_PREVIEW_COMMENT_TARGET_GONE'))) {
-        try {
-          const refreshed = await onSaved?.();
-          if (scopeRef.current !== scope || !mountedRef.current) return;
-          if (refreshed !== true) {
-            setState(current => ({ ...current, error: 'The board route changed before the reply could be rebased. The exact request remains saved.' }));
-            return;
-          }
-          const rejectedRaw = markOwnerPreviewFeedbackFlightRejected(actorId, rootId, boardId, 'reply', raw, scopeId, { mirror: false });
-          if (!rejectedRaw) {
-            const latest = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
-            const stillUnknown = latest?.outcomeUnknown === true && latest.request
-              && JSON.stringify(latest.request) === JSON.stringify(request);
-            if (stillUnknown) {
-              const unknownFlight = { ...flight, raw: latest.raw, outcomeUnknown: true };
-              flightRef.current = { scope, flight: unknownFlight };
-              setState(current => ({ ...current, flight: unknownFlight,
-                error: 'The server no longer has this request result. The reply may already be saved. The exact request remains unchanged. Inspect the board and retry only to check its saved result.' }));
-            } else setState(current => ({ ...current, error: 'The saved reply changed before it could be rebased. It was left unchanged.' }));
-            return;
-          }
-          await persistSnapshot(rejectedRaw);
-          setState(current => ({ ...current, flight: { ...exactFlight, raw: rejectedRaw, rejected: true },
-            error: 'The server rejected this reply. Your draft is saved. Send it as a new reply after the board refreshes.' }));
-          flightRef.current = { scope, flight: { ...exactFlight, raw: rejectedRaw, rejected: true } };
-        } catch (refreshError: any) {
-          setState(current => ({ ...current, error: refreshError?.message || 'The reply was rejected. The exact request remains saved.' }));
-        }
-      } else if (!requestDispatched) {
-        const message = error?.message || 'Shared recovery storage could not confirm this reply. It remains saved in this tab and was not sent.';
-        setCoordination({ status: 'blocked', reason: 'writer-save-failed', message });
+    };
+
+    try {
+      const persisted = await persistSnapshot(raw);
+      if (!isCurrent()) return;
+      if (!canDispatchReply(persisted.record)) return;
+      if (!await isOwnerPreviewReplyLeaseCurrent(writerRef.current.lease)) {
+        const message = 'Another Reply recovery action took over this scope. The saved request remains unchanged and was not sent.';
+        setCoordination({ status: 'blocked', reason: 'lease-lost', message });
         setState(current => ({ ...current, error: message }));
-      } else if (accepted) {
-        const message = sessionCleared
-          ? 'The server and Preview confirmed the reply. The tab copy is clear, but shared recovery cleanup did not finish. Inspect the remaining shared copy before you remove it.'
-          : 'The server and Preview confirmed the reply, but the session copy changed before cleanup. The shared copy remains. Inspect both copies before you remove anything.';
-        setCoordination({ status: 'blocked', reason: sessionCleared ? 'archive-clear-failed' : 'session-clear-failed', message });
-        setState(current => sessionCleared
-          ? { ...emptyState, open: true, text: flight.draft?.text || '', error: message }
-          : { ...current, error: message });
-      } else {
-        setState(current => ({ ...current, error: error?.message || 'The reply could not be confirmed. Retry the exact saved request.' }));
+        return;
       }
+      requestDispatched = true;
+      const { response, data } = await postOwnerPreviewFeedback(rootId, boardId, request);
+      if (!isCurrent()) return;
+      if (!response.ok) throw ownerPreviewFeedbackError(response, data, 'The reply could not be confirmed.');
+      accepted = true;
+      const refreshed = await onSaved?.();
+      if (!isCurrent()) return;
+      if (refreshed !== true) throw new Error('Preview changed before the saved reply could refresh.');
+      await clearAcceptedReply(persisted);
+    } catch (error: any) {
+      const recovery = handleSendError(error);
+      if (recovery) await recovery;
     } finally {
-      if (scopeRef.current === scope && mountedRef.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
   const submit = (event: any) => {
     event.preventDefault();
     if (!canWrite || busy || state.storageBlocked || coordination.status !== 'ready') return;
-    if (state.flight?.request && !state.flight.rejected) {
+    if (isUnresolvedFlight(state.flight)) {
       void send(state.flight.request, state.flight);
       return;
     }
-    if (state.flight?.request && state.flight.rejected && !state.text.trim()) return;
+    if (isRejectedFlight(state.flight) && !state.text.trim()) return;
     if (!state.text.trim()) {
       setState(current => ({ ...current, error: 'Enter a reply before you send it.' }));
       return;
     }
-    const expectedItemRevision = Number.isSafeInteger(target?.expectedItemRevision)
-      ? target.expectedItemRevision : item.revision;
-    if (!Number.isSafeInteger(revision) || revision < 0
-        || !Number.isSafeInteger(expectedItemRevision) || expectedItemRevision < 0) {
+    const expectedItemRevision = expectedItemRevisionFor(target, item);
+    if (!validOwnerPreviewRevisions(expectedItemRevision, revision)) {
       setState(current => ({ ...current, error: 'The Comment revision is not available. Reload Preview before sending.' }));
       return;
     }
@@ -535,25 +572,31 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       return;
     }
     void send(request, { request: null, draft }, {
-      rebaseRejectedRaw: state.flight?.request && state.flight.rejected ? state.flight.raw : null
+      rebaseRejectedRaw: isRejectedFlight(state.flight) ? state.flight.raw : null
     });
   };
 
-  const discardSavedDraft = async () => {
-    if (coordination.status !== 'ready' || !writerRef.current.lease || !writerRef.current.archive) {
+  const getDiscardableReply = () => {
+    if (!writerReady() || !writerRef.current.archive) {
       setState(value => ({ ...value, error: 'This Reply draft is not held by an exact active writer. It was left unchanged.' }));
       return;
     }
     if (state.flight?.request) return;
-    const current = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
+    const current = readReply();
     if (current?.invalid || current?.request || !current?.raw) {
       setState(value => ({ ...value, error: 'The saved reply changed or its request state is unknown. It was left unchanged.' }));
       return;
     }
+    return current;
+  };
+
+  const discardSavedDraft = async () => {
+    const current = getDiscardableReply();
+    if (!current) return;
     const writer = writerRef.current;
     setBusy(true);
     try {
-      const latest = readOwnerPreviewFeedbackFlight(actorId, rootId, boardId, 'reply', scopeId);
+      const latest = readReply();
       if (latest?.invalid || latest?.raw !== current.raw) throw new Error('The saved reply changed. It was left unchanged.');
       const deleted = await discardOwnerPreviewFeedbackDraft({ archive: writer.archive, lease: writer.lease,
         raw: current.raw, snapshotSequence: writer.sequence, confirmation: { action: 'discard-draft' } });
@@ -565,60 +608,71 @@ export default function OwnerPreviewReplyControl({ actorId, rootId, boardId, ope
       flightRef.current = { scope, flight: null };
       writerRef.current = { scope, lease: null, archive: null, sequence: 0, starting: false };
       setCoordination({ status: 'idle', message: '' });
-      if (scopeRef.current === scope && mountedRef.current) setState({ ...emptyState });
+      if (isCurrent()) setState({ ...emptyState });
     } catch (error: any) {
-      if (scopeRef.current === scope && mountedRef.current) setState(value => ({ ...value,
+      if (isCurrent()) setState(value => ({ ...value,
         error: error?.message || 'The Reply draft was left unchanged.' }));
     } finally {
-      if (scopeRef.current === scope && mountedRef.current) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
-  if (!canWrite) return <div className="mt-2 border-t pt-2" data-owner-preview-reply={scopeId}>
+  const replyUnavailable = () => busy || coordination.status !== 'ready';
+
+  const renderCoordinationActions = (className: string) => {
+    if (coordination.status !== 'blocked') return null;
+    if (coordination.reason === 'legacy-or-conflicting-record' && state.flight?.raw) {
+      return <button type="button" className={className} onClick={() => void takeOverReply()}>Take over exact saved reply</button>;
+    }
+    if (coordination.reason === 'writer-save-failed') {
+      return <button type="button" className={className} onClick={() => void retrySharedSave()}>Retry shared save</button>;
+    }
+    return null;
+  };
+
+  const renderRecovery = () => <div className="mt-2 border-t pt-2" data-owner-preview-reply={scopeId}>
     <p className="text-xs font-semibold">Saved reply recovery</p>
     {state.flight?.outcomeUnknown && <p role="status" className="mt-1 text-xs">The reply may already be saved. Keep the exact request and retry only to check its saved result.</p>}
     {state.invalidRaw ? <textarea readOnly rows={4} value={state.invalidRaw} aria-label="Saved reply record" className="mt-2 w-full rounded border p-2 font-mono text-ui-2xs" />
       : <textarea readOnly rows={3} value={state.text} aria-label="Saved reply draft" className="mt-2 w-full rounded border p-2 text-sm" />}
     {state.error && <p role="status" className="mt-1 text-xs">{state.error}</p>}
     {archiveWarning && <p role="alert" className="mt-1 text-xs text-danger-text">{archiveWarning}</p>}
-    {coordination.status === 'blocked' && coordination.reason === 'legacy-or-conflicting-record' && state.flight?.raw
-      && <button type="button" className="rounded border px-2 py-1 text-xs" onClick={() => void takeOverReply()}>Take over exact saved reply</button>}
-    {coordination.status === 'blocked' && coordination.reason === 'writer-save-failed'
-      && <button type="button" className="rounded border px-2 py-1 text-xs" onClick={() => void retrySharedSave()}>Retry shared save</button>}
+    {renderCoordinationActions("rounded border px-2 py-1 text-xs")}
     <div className="mt-2 flex justify-end gap-2">
     {coordination.message && <p role="status" className="mt-1 text-xs">{coordination.message}</p>}
-    {state.flight?.request && !state.flight.rejected && <button type="button" disabled={busy || coordination.status !== 'ready'} className="rounded border px-2 py-1 text-xs"
+    {isUnresolvedFlight(state.flight) && <button type="button" disabled={replyUnavailable()} className="rounded border px-2 py-1 text-xs"
         onClick={() => void send(state.flight.request, state.flight)}>{busy ? 'Checking…' : 'Retry exact reply'}</button>}
       {!state.invalidRaw && !state.flight?.request && coordination.status === 'ready'
         && <button type="button" className="rounded border px-2 py-1 text-xs" onClick={discardSavedDraft}>Discard saved reply</button>}
     </div>
   </div>;
 
-  return <div className="mt-2 border-t pt-2" data-owner-preview-reply={scopeId}>
+  const renderSendActions = () => <div className="flex justify-end gap-2">
+        {state.invalidRaw && <p role="status" className="text-xs">Invalid Reply data is read-only here. Copy it before you use a separate recovery action.</p>}
+        {!state.invalidRaw && <>
+          {state.flight?.request && <button type="button" disabled={replyUnavailable()} className="rounded border px-2 py-1 text-xs" onClick={() => state.flight.rejected ? submit({ preventDefault() {} }) : void send(state.flight.request, state.flight)}>{state.flight.rejected ? 'Send as new reply' : 'Retry exact reply'}</button>}
+          {!state.flight?.request && <button type="submit" disabled={replyUnavailable() || state.storageBlocked || !state.text.trim()} className="rounded bg-accent px-3 py-1 text-xs text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send reply'}</button>}
+        </>}
+      </div>;
+  const renderComposer = () => <div className="mt-2 border-t pt-2" data-owner-preview-reply={scopeId}>
     {!state.open && <button type="button" disabled={coordination.status === 'blocked' || coordination.status === 'preparing'} className="rounded px-2 py-1 text-xs hover:bg-black/5 disabled:opacity-60" onPointerDown={event => event.stopPropagation()} onClick={() => void openReply()}>{coordination.status === 'preparing' ? 'Preparing…' : 'Reply'}</button>}
     {state.open && <form onSubmit={submit} onPointerDown={event => event.stopPropagation()} className="flex flex-col gap-2">
       {state.flight?.outcomeUnknown && <p role="status" className="text-xs">The reply may already be saved. Keep the exact request and retry only to check its saved result.</p>}
       {state.invalidRaw && <details><summary className="cursor-pointer text-xs">Saved reply needs attention</summary><textarea readOnly rows={3} value={state.invalidRaw} className="mt-1 w-full rounded border p-2 font-mono text-ui-2xs" /></details>}
       {coordination.status === 'preparing' && <p role="status" className="text-xs">Preparing shared Reply storage…</p>}
       {coordination.status === 'blocked' && <p role="alert" className="text-xs">{coordination.message}</p>}
-      {coordination.status === 'blocked' && coordination.reason === 'legacy-or-conflicting-record' && state.flight?.raw
-        && <button type="button" className="self-end rounded border px-2 py-1 text-xs" onClick={() => void takeOverReply()}>Take over exact saved reply</button>}
-      {coordination.status === 'blocked' && coordination.reason === 'writer-save-failed'
-        && <button type="button" className="self-end rounded border px-2 py-1 text-xs" onClick={() => void retrySharedSave()}>Retry shared save</button>}
-      <textarea aria-label="Reply to comment" rows={3} value={state.text} disabled={busy || coordination.status !== 'ready' || Boolean(state.flight?.request && !state.flight.rejected) || state.storageBlocked} onChange={event => {
+      {renderCoordinationActions("self-end rounded border px-2 py-1 text-xs")}
+      <textarea aria-label="Reply to comment" rows={3} value={state.text} disabled={replyUnavailable() || Boolean(isUnresolvedFlight(state.flight)) || state.storageBlocked} onChange={event => {
         const text = event.target.value;
         setState(current => ({ ...current, text, error: '' }));
         saveDraft(text);
       }} className="w-full resize-y rounded border p-2 text-sm disabled:opacity-60" placeholder="Write a reply…" />
       {state.error && <p role="status" className="text-xs">{state.error}</p>}
       {archiveWarning && <p role="alert" className="text-xs text-danger-text">{archiveWarning}</p>}
-      <div className="flex justify-end gap-2">
-        {state.invalidRaw && <p role="status" className="text-xs">Invalid Reply data is read-only here. Copy it before you use a separate recovery action.</p>}
-        {!state.invalidRaw && <>
-          {state.flight?.request && <button type="button" disabled={busy || coordination.status !== 'ready'} className="rounded border px-2 py-1 text-xs" onClick={() => state.flight.rejected ? submit({ preventDefault() {} }) : void send(state.flight.request, state.flight)}>{state.flight.rejected ? 'Send as new reply' : 'Retry exact reply'}</button>}
-          {!state.flight?.request && <button type="submit" disabled={busy || coordination.status !== 'ready' || state.storageBlocked || !state.text.trim()} className="rounded bg-accent px-3 py-1 text-xs text-white disabled:opacity-50">{busy ? 'Sending…' : 'Send reply'}</button>}
-        </>}
-      </div>
+      {renderSendActions()}
     </form>}
   </div>;
+
+  if (!scopeId || !threadId || (!canWrite && !hasSavedReply(state))) return null;
+  return canWrite ? renderComposer() : renderRecovery();
 }

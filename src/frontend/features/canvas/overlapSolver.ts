@@ -42,6 +42,45 @@ const getShrinkObstacleDelta = ({ sourceDelta, sourceRect, candidates, originalC
   return largestDelta;
 };
 
+/** Classify how a candidate reacts to a source height change. Returns null when it does not move. */
+function candidateMoveKind(sourceDelta: number, zones: any, rect: any) {
+  if (sourceDelta > 0 && !intersects(zones.oldSourceRect, rect) && intersects(zones.newPlusThree, rect)) return 'growth';
+  if (sourceDelta < 0 && intersects(zones.oldPlusFour, rect) && !intersects(zones.newSourceRect, rect)) return 'shrink';
+  if (sourceDelta > 0 && !intersects(zones.oldPlusFour, rect) && intersects(zones.newPlusFour, rect)) return 'no-sync';
+  return null;
+}
+
+function hasValidSolverInput({ sourceId, before, after, gridSize, originY, candidates, originalYById }: any) {
+  return typeof sourceId === 'string' && Boolean(sourceId) && Boolean(before) && Boolean(after)
+    && Number.isFinite(gridSize) && gridSize > 0 && Number.isFinite(originY)
+    && Array.isArray(candidates) && originalYById instanceof Map;
+}
+
+function collectCandidateRects(candidates: any[]) {
+  const candidateRects = new Map<any, any>();
+  const measurementRects = new Map<any, any>();
+  for (const candidate of candidates) {
+    const measurementRect = candidate && Object.hasOwn(candidate, 'measurementRect')
+      ? candidate.measurementRect
+      : candidate?.rect;
+    if (candidate && typeof candidate.id === 'string' && candidate.id
+        && validRect(candidate.rect) && validRect(measurementRect)) {
+      candidateRects.set(candidate.id, candidate.rect);
+      measurementRects.set(candidate.id, measurementRect);
+    }
+  }
+  return { candidateRects, measurementRects };
+}
+
+function deduplicateMoves(moves: any[]) {
+  const deduplicated = new Map<any, any>();
+  for (const move of moves) {
+    const existing = deduplicated.get(move.id);
+    if (!existing || existing.toY <= move.toY) deduplicated.set(move.id, move);
+  }
+  return [...deduplicated.values()];
+}
+
 /**
  * Build native-style automatic overlap moves from measured rectangles.
  * Rectangles and gridSize use raw measured CSS pixels. For a line candidate,
@@ -64,23 +103,10 @@ export const solveMeasuredOverlap = (input: any = {}) => {
   } = input;
   const before = sourceRectOrNull(beforeSourceRect);
   const after = sourceRectOrNull(afterSourceRect);
-  if (typeof sourceId !== 'string' || !sourceId || !before || !after
-      || !Number.isFinite(gridSize) || gridSize <= 0 || !Number.isFinite(originY)
-      || !Array.isArray(candidates) || !(originalYById instanceof Map)) {
+  if (!hasValidSolverInput({ sourceId, before, after, gridSize, originY, candidates, originalYById })) {
     return { moves: [] as any, aborted: true, reason: 'invalid-input' };
   }
-  const candidateRects = new Map<any, any>();
-  const measurementRects = new Map<any, any>();
-  for (const candidate of candidates) {
-    const measurementRect = candidate && Object.hasOwn(candidate, 'measurementRect')
-      ? candidate.measurementRect
-      : candidate?.rect;
-    if (candidate && typeof candidate.id === 'string' && candidate.id
-        && validRect(candidate.rect) && validRect(measurementRect)) {
-      candidateRects.set(candidate.id, candidate.rect);
-      measurementRects.set(candidate.id, measurementRect);
-    }
-  }
+  const { candidateRects, measurementRects } = collectCandidateRects(candidates);
 
   const initialSourceDelta = after.bottom - before.bottom;
   if (initialSourceDelta === 0) return { moves: [], aborted: false, reason: null };
@@ -90,22 +116,47 @@ export const solveMeasuredOverlap = (input: any = {}) => {
 
   const visitedIds = new Set<any>([sourceId]);
 
+  const movableCandidateRect = (candidate: any, currentSourceId: any) => {
+    if (!candidate || candidate.locked === true || candidate.annotation === true
+        || candidate.id === currentSourceId) return null;
+    const rect = candidateRects.get(candidate.id);
+    return !rect || areaIsZero(rect) ? null : rect;
+  };
+
+  const noSyncMove = (candidate: any) => ({
+    id: candidate.id,
+    fromY: candidate.locationY,
+    toY: candidate.locationY,
+    autoPush: true,
+    saveOriginalLocation: true,
+    noSync: true,
+    recursiveSource: null
+  });
+
+  const withoutRecursiveSource = (plannedMoves: any[]) => plannedMoves.map(move => {
+    const cleanMove = { ...move };
+    delete cleanMove.recursiveSource;
+    return cleanMove;
+  });
+
   const plan = (currentSourceId: any, oldSourceRect: any, newSourceRect: any, loopCandidates: any, currentSourceIsNew: any) => {
     const sourceDelta = newSourceRect.bottom - oldSourceRect.bottom;
     if (sourceDelta === 0) return { moves: [], aborted: false };
 
-    const oldPlusFour = extendBottom(oldSourceRect, 4 * gridSize);
-    const newPlusThree = extendBottom(newSourceRect, 3 * gridSize);
-    const newPlusFour = extendBottom(newSourceRect, 4 * gridSize);
+    const zones = {
+      oldSourceRect,
+      newSourceRect,
+      oldPlusFour: extendBottom(oldSourceRect, 4 * gridSize),
+      newPlusThree: extendBottom(newSourceRect, 3 * gridSize),
+      newPlusFour: extendBottom(newSourceRect, 4 * gridSize)
+    };
     const recursiveCandidates: any[] = [];
     const plannedMoves: any[] = [];
     let shouldAbort = false;
 
     for (const candidate of loopCandidates) {
-      if (!candidate || candidate.locked === true || candidate.annotation === true
-          || candidate.id === currentSourceId) continue;
-      const rect = candidateRects.get(candidate.id);
-      if (!rect || areaIsZero(rect)) continue;
+      const rect = movableCandidateRect(candidate, currentSourceId);
+      if (!rect) continue;
 
       // The native scan checks pre-existing overlap before its canvas-section
       // filter. The caller normally supplies canvas items only.
@@ -116,71 +167,58 @@ export const solveMeasuredOverlap = (input: any = {}) => {
       if (candidate.section !== 'canvas') continue;
       if (rect.top >= oldSourceRect.bottom) recursiveCandidates.push(candidate);
 
-      const isGrowthMove = sourceDelta > 0 && !intersects(oldSourceRect, rect)
-        && intersects(newPlusThree, rect);
-      const isShrinkMove = sourceDelta < 0 && intersects(oldPlusFour, rect)
-        && !intersects(newSourceRect, rect);
-      const isNoSyncMove = sourceDelta > 0 && !intersects(oldPlusFour, rect)
-        && intersects(newPlusFour, rect);
-
-      if (!isGrowthMove && !isShrinkMove) {
-        if (isNoSyncMove && Number.isFinite(candidate.locationY)) {
-          plannedMoves.push({
-            id: candidate.id,
-            fromY: candidate.locationY,
-            toY: candidate.locationY,
-            autoPush: true,
-            saveOriginalLocation: true,
-            noSync: true,
-            recursiveSource: null
-          });
-        }
-        continue;
-      }
-      if (!Number.isFinite(candidate.locationY)) continue;
-
-      visitedIds.add(candidate.id);
-      const gap = Math.round((rect.top - (oldSourceRect.bottom + 4)) / gridSize);
-      const retainedGap = gap > 3 ? 2 : gap;
-      const obstacleDelta = getShrinkObstacleDelta({
-        sourceDelta,
-        sourceRect: rect,
-        candidates,
-        originalCandidateRects: candidateRects,
-        visitedIds,
-        gridSize
-      });
-      const rawDelta = Math.round((newSourceRect.bottom + 4) / gridSize)
-        + retainedGap - Math.round(rect.top / gridSize);
-      const moveDelta = Math.round(Math.max(obstacleDelta, rawDelta));
-      const savedY = getSavedOriginalY(originalYById, candidate.id);
-      const savedOriginalY = Number.isFinite(savedY) ? savedY : undefined;
-      const shrinkFloor = (isShrinkMove && savedOriginalY) || originY;
-      const toY = Math.max(Math.round(rect.top / gridSize) + moveDelta + originY, shrinkFloor);
-      const move: any = {
-        id: candidate.id,
-        fromY: candidate.locationY,
-        toY,
-        autoPush: true,
-        saveOriginalLocation: isGrowthMove && gap > 3
-      };
-      plannedMoves.push(move);
-
-      const movedTop = (toY - originY) * gridSize;
-      const movedRect = {
-        ...rect,
-        top: movedTop,
-        bottom: movedTop + rect.height
-      };
-      move.recursiveSource = {
-        id: candidate.id,
-        before: measurementRects.get(candidate.id),
-        after: movedRect
-      };
+      const kind = candidateMoveKind(sourceDelta, zones, rect);
+      if (!kind || !Number.isFinite(candidate.locationY)) continue;
+      plannedMoves.push(kind === 'no-sync'
+        ? noSyncMove(candidate)
+        : planPushMove(candidate, rect, oldSourceRect, newSourceRect, sourceDelta, kind === 'growth', kind === 'shrink'));
     }
 
     if (shouldAbort) return { moves: [], aborted: true };
+    return { moves: [...planDescendantMoves(plannedMoves, recursiveCandidates), ...withoutRecursiveSource(plannedMoves)], aborted: false };
+  };
 
+  const planPushMove = (candidate: any, rect: any, oldSourceRect: any, newSourceRect: any, sourceDelta: any, isGrowthMove: boolean, isShrinkMove: boolean) => {
+    visitedIds.add(candidate.id);
+    const gap = Math.round((rect.top - (oldSourceRect.bottom + 4)) / gridSize);
+    const retainedGap = gap > 3 ? 2 : gap;
+    const obstacleDelta = getShrinkObstacleDelta({
+      sourceDelta,
+      sourceRect: rect,
+      candidates,
+      originalCandidateRects: candidateRects,
+      visitedIds,
+      gridSize
+    });
+    const rawDelta = Math.round((newSourceRect.bottom + 4) / gridSize)
+      + retainedGap - Math.round(rect.top / gridSize);
+    const moveDelta = Math.round(Math.max(obstacleDelta, rawDelta));
+    const savedY = getSavedOriginalY(originalYById, candidate.id);
+    const savedOriginalY = Number.isFinite(savedY) ? savedY : undefined;
+    const shrinkFloor = (isShrinkMove && savedOriginalY) || originY;
+    const toY = Math.max(Math.round(rect.top / gridSize) + moveDelta + originY, shrinkFloor);
+    const move: any = {
+      id: candidate.id,
+      fromY: candidate.locationY,
+      toY,
+      autoPush: true,
+      saveOriginalLocation: isGrowthMove && gap > 3
+    };
+    const movedTop = (toY - originY) * gridSize;
+    const movedRect = {
+      ...rect,
+      top: movedTop,
+      bottom: movedTop + rect.height
+    };
+    move.recursiveSource = {
+      id: candidate.id,
+      before: measurementRects.get(candidate.id),
+      after: movedRect
+    };
+    return move;
+  };
+
+  const planDescendantMoves = (plannedMoves: any[], recursiveCandidates: any[]) => {
     const descendantMoves: any[] = [];
     for (const move of plannedMoves) {
       if (!move.recursiveSource) continue;
@@ -188,21 +226,11 @@ export const solveMeasuredOverlap = (input: any = {}) => {
       const descendants = plan(id, oldRect, newRect, recursiveCandidates, false);
       descendantMoves.push(...descendants.moves);
     }
-    const cleanMoves = plannedMoves.map(move => {
-      const cleanMove = { ...move };
-      delete cleanMove.recursiveSource;
-      return cleanMove;
-    });
-    return { moves: [...descendantMoves, ...cleanMoves], aborted: false };
+    return descendantMoves;
   };
 
   const result = plan(sourceId, before, after, candidates, isNew === true);
   if (result.aborted) return { moves: [], aborted: true, reason: 'pre-existing-overlap' };
 
-  const deduplicated = new Map<any, any>();
-  for (const move of result.moves) {
-    const existing = deduplicated.get(move.id);
-    if (!existing || existing.toY <= move.toY) deduplicated.set(move.id, move);
-  }
-  return { moves: [...deduplicated.values()], aborted: false, reason: null };
+  return { moves: deduplicateMoves(result.moves), aborted: false, reason: null };
 };

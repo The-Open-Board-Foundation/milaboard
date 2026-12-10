@@ -53,7 +53,53 @@ interface LinkVideoMediaProps {
   attachedComments?: ReactNode;
 }
 
+const getAutoplayEmbedUrl = (embedUrl: string | null | undefined) => `${embedUrl}${embedUrl?.includes('?') ? '&' : '?'}autoplay=1`;
+
+const getPosterHeight = (mediaDimensions: { width?: number; height?: number } | null | undefined, useRawResizeAspect: boolean) => {
+  const ratio = (mediaDimensions?.height ?? 0) / (mediaDimensions?.width ?? 1) * 100;
+  return `${useRawResizeAspect ? ratio : Math.floor(ratio)}%`;
+};
+
 export default function LinkVideoMedia({ media, image, title, url, width, isSelected, isPreview, isTrashPreview, onOpenLink, titleNode, showCaption, renderCaption, onCaptionPointerDown, onCaptionClick, onCaptionDoubleClick, canEdit, isEditing, onEditClick, isColumnCard, onLinkStart, item, onResizeStart, onResizeReset, containerAttributes, headerStyle, headerLinkStyle, captionStyle, bottomSpacer, icon, mediaOnly, colorBar, labelChips, itemReactionControl, attachedComments }: LinkVideoMediaProps) {
+  const renderVideoFrame = () => (
+    <div className="link-video-frame" style={{ paddingTop: posterHeight }}>
+      {previewUrl && <img className="link-video-poster" src={previewUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />}
+      {canMountFrame && <iframe
+        className={`link-video-iframe ${frameReady ? 'is-ready' : ''}`}
+        src={getAutoplayEmbedUrl(embedUrl)}
+        title={videoTitle}
+        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+        allowFullScreen
+        loading="eager"
+        referrerPolicy="strict-origin-when-cross-origin"
+        sandbox="allow-scripts allow-same-origin allow-presentation"
+        onLoad={() => setFrameReady(true)}
+      />}
+      {canMountFrame && !frameReady && <div className="link-video-loading" aria-live="polite">Loading video…</div>}
+      {canMountFrame && canEdit && !isSelected && <div className="link-video-input-shield" aria-hidden="true" />}
+      {!mediaOnly && !canMountFrame && !isPreview && !isTrashPreview && <button type="button" className="link-video-play" onClick={() => setActivated(true)} aria-label={`Play ${videoTitle}`}>
+        <span aria-hidden="true">▶</span>
+      </button>}
+    </div>
+  );
+  const renderVideoHeader = () => {
+    if (!mediaOnly) return (
+      <div className="link-video-header" style={headerStyle}>
+        {icon}
+        <a className="min-w-0 truncate" href={url || undefined} target="_blank" rel="noreferrer" aria-label={`Open video on ${media.provider}`} onClick={onOpenLink} style={headerLinkStyle}>{url}</a>
+      </div>
+    );
+    return url && <a className="sr-only" href={url} target="_blank" rel="noreferrer" onClick={onOpenLink}>Open video on {media.provider}</a>;
+  };
+  const renderVideoTitle = () => (!mediaOnly && (titleNode || title) && <div className="link-video-title">{titleNode || title}</div>);
+  const renderVideoCaption = () => (
+    !mediaOnly && showCaption && <div className="link-video-caption-region" onPointerDown={onCaptionPointerDown} onClick={onCaptionClick} onDoubleClick={onCaptionDoubleClick}>
+      <div className="link-caption-region" style={captionStyle}>{renderCaption?.()}</div>
+    </div>
+  );
+  const renderImagePickerButton = () => (canEdit && isSelected && !isEditing && <button type="button" className="absolute right-2 top-2 z-raised rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={onEditClick}>Edit</button>);
+  const renderResizeControl = () => (canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => { setResizeStartMedia(media); setRawResizePreview(true); onResizeStart(event, item); }} onDoubleClick={onResizeReset} />);
+
   const embedUrl = getLinkMediaEmbedUrl(media);
   const mediaDimensions = getLinkMediaDimensions(media);
   const previewUrl = getPreviewUrl(image);
@@ -86,47 +132,24 @@ export default function LinkVideoMedia({ media, image, title, url, width, isSele
     };
   }, []);
 
+  const videoTitle = title || `${media.provider} video`;
   const canMountFrame = Boolean(embedUrl && activated && !isPreview && !isTrashPreview);
   const useRawResizeAspect = rawResizePreview && canEdit && resizeStartMedia !== media;
-  const posterHeight = `${(useRawResizeAspect ? (mediaDimensions?.height ?? 0) / (mediaDimensions?.width ?? 1) * 100 : Math.floor((mediaDimensions?.height ?? 0) / (mediaDimensions?.width ?? 1) * 100))}%`;
+  const posterHeight = getPosterHeight(mediaDimensions, useRawResizeAspect);
   return (
     <div {...containerAttributes} className="link-video-card group" style={{ width }}>
       {colorBar}
-      <div className="link-video-frame" style={{ paddingTop: posterHeight }}>
-        {previewUrl && <img className="link-video-poster" src={previewUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />}
-        {canMountFrame && <iframe
-          className={`link-video-iframe ${frameReady ? 'is-ready' : ''}`}
-          src={`${embedUrl}${embedUrl?.includes('?') ? '&' : '?'}autoplay=1`}
-          title={title || `${media.provider} video`}
-          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-          allowFullScreen
-          loading="eager"
-          referrerPolicy="strict-origin-when-cross-origin"
-          sandbox="allow-scripts allow-same-origin allow-presentation"
-          onLoad={() => setFrameReady(true)}
-        />}
-        {canMountFrame && !frameReady && <div className="link-video-loading" aria-live="polite">Loading video…</div>}
-        {canMountFrame && canEdit && !isSelected && <div className="link-video-input-shield" aria-hidden="true" />}
-        {!mediaOnly && !canMountFrame && !isPreview && !isTrashPreview && <button type="button" className="link-video-play" onClick={() => setActivated(true)} aria-label={`Play ${title || `${media.provider} video`}`}>
-          <span aria-hidden="true">▶</span>
-        </button>}
-      </div>
-      {!mediaOnly && <div className="link-video-header" style={headerStyle}>
-        {icon}
-        <a className="min-w-0 truncate" href={url || undefined} target="_blank" rel="noreferrer" aria-label={`Open video on ${media.provider}`} onClick={onOpenLink} style={headerLinkStyle}>{url}</a>
-      </div>}
-      {mediaOnly && url && <a className="sr-only" href={url} target="_blank" rel="noreferrer" onClick={onOpenLink}>Open video on {media.provider}</a>}
-      {!mediaOnly && (titleNode || title) && <div className="link-video-title">{titleNode || title}</div>}
-      {!mediaOnly && showCaption && <div className="link-video-caption-region" onPointerDown={onCaptionPointerDown} onClick={onCaptionClick} onDoubleClick={onCaptionDoubleClick}>
-        <div className="link-caption-region" style={captionStyle}>{renderCaption?.()}</div>
-      </div>}
+      {renderVideoFrame()}
+      {renderVideoHeader()}
+      {renderVideoTitle()}
+      {renderVideoCaption()}
       {labelChips}
       {itemReactionControl}
       {!mediaOnly && bottomSpacer}
       {isSelected && onLinkStart && canEdit && <LinkButton onPointerDown={onLinkStart} item={item} />}
-      {canEdit && isSelected && !isEditing && <button type="button" className="absolute right-2 top-2 z-raised rounded bg-black/50 px-2 py-1 text-ui-xs text-white opacity-0 transition-opacity group-hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={onEditClick}>Edit</button>}
+      {renderImagePickerButton()}
       {attachedComments}
-      {canEdit && !isEditing && !isColumnCard && onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => { setResizeStartMedia(media); setRawResizePreview(true); onResizeStart(event, item); }} onDoubleClick={onResizeReset} />}
+      {renderResizeControl()}
     </div>
   );
 }

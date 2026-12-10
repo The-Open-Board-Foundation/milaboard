@@ -17,6 +17,19 @@ const isId = (value: any) => typeof value === 'string' && value.length > 0 && va
   });
 const byteLength = (value: any) => new TextEncoder().encode(value).byteLength;
 
+/** Return the JSON text of a scalar, or undefined for objects and arrays. */
+function scalarJson(current: any) {
+  if (current === null) return 'null';
+  if (typeof current === 'string') return JSON.stringify(current);
+  if (typeof current === 'boolean') return current ? 'true' : 'false';
+  if (typeof current === 'number') {
+    if (!Number.isFinite(current)) throw new Error('Fingerprint input contains an invalid number.');
+    return JSON.stringify(current);
+  }
+  if (!current || typeof current !== 'object') throw new Error('Fingerprint input is not JSON data.');
+  return undefined;
+}
+
 function canonicalJson(value: any, { maxBytes = MAX_BOARD_DATA_BYTES }: any = {}) {
   const ancestors = new Set<any>();
   let visited = 0;
@@ -30,40 +43,37 @@ function canonicalJson(value: any, { maxBytes = MAX_BOARD_DATA_BYTES }: any = {}
     if (visited > MAX_BOARD_ITEMS * 16 || depth > MAX_CLONE_SUBTREE_DEPTH) {
       throw new Error('Fingerprint input exceeds supported limits.');
     }
-    if (current === null) return append('null', output);
-    if (typeof current === 'string') return append(JSON.stringify(current), output);
-    if (typeof current === 'boolean') return append(current ? 'true' : 'false', output);
-    if (typeof current === 'number') {
-      if (!Number.isFinite(current)) throw new Error('Fingerprint input contains an invalid number.');
-      return append(JSON.stringify(current), output);
-    }
-    if (!current || typeof current !== 'object') throw new Error('Fingerprint input is not JSON data.');
+    const scalar = scalarJson(current);
+    if (scalar !== undefined) return append(scalar, output);
     if (ancestors.has(current)) throw new Error('Fingerprint input contains a cycle.');
     ancestors.add(current);
-    let result;
-    if (Array.isArray(current)) {
-      result = append('[', output);
-      for (let index = 0; index < current.length; index += 1) {
-        if (index) result = append(',', result);
-        result = visit(current[index], depth + 1, false, result);
-      }
-      result = append(']', result);
-    } else {
-      const prototype = Object.getPrototypeOf(current);
-      if (prototype !== Object.prototype && prototype !== null) throw new Error('Fingerprint input is not a plain object.');
-      const keys = Object.keys(current).filter(key => !(root && key === 'revision')).sort();
-      result = append('{', output);
-      for (let index = 0; index < keys.length; index += 1) {
-        const key = keys[index];
-        if (current[key] === undefined) throw new Error('Fingerprint input contains undefined data.');
-        if (index) result = append(',', result);
-        result = append(`${JSON.stringify(key)}:`, result);
-        result = visit(current[key], depth + 1, false, result);
-      }
-      result = append('}', result);
-    }
+    const result = Array.isArray(current)
+      ? visitArray(current, depth, output)
+      : visitObject(current, depth, root, output);
     ancestors.delete(current);
     return result;
+  };
+  const visitArray = (current: any[], depth: any, output: any) => {
+    let result = append('[', output);
+    for (let index = 0; index < current.length; index += 1) {
+      if (index) result = append(',', result);
+      result = visit(current[index], depth + 1, false, result);
+    }
+    return append(']', result);
+  };
+  const visitObject = (current: any, depth: any, root: any, output: any) => {
+    const prototype = Object.getPrototypeOf(current);
+    if (prototype !== Object.prototype && prototype !== null) throw new Error('Fingerprint input is not a plain object.');
+    const keys = Object.keys(current).filter(key => !(root && key === 'revision')).sort();
+    let result = append('{', output);
+    for (let index = 0; index < keys.length; index += 1) {
+      const key = keys[index];
+      if (current[key] === undefined) throw new Error('Fingerprint input contains undefined data.');
+      if (index) result = append(',', result);
+      result = append(`${JSON.stringify(key)}:`, result);
+      result = visit(current[key], depth + 1, false, result);
+    }
+    return append('}', result);
   };
   const text = visit(value, 0, true, '');
   if (byteLength(text) > maxBytes) throw new Error('Fingerprint input is too large.');
@@ -99,6 +109,36 @@ export function computeBoardClipboardFingerprint(value: any) {
   }
 }
 
+const isFingerprint = (value: any) => typeof value === 'string' && FINGERPRINT_PATTERN.test(value);
+
+function normalizeDescriptorEntry(entry: any, intent: any) {
+  if (intent !== 'cut') return { itemId: entry.itemId, containerId: entry.containerId };
+  if (!isFingerprint(entry.itemFingerprint)
+    || (entry.containerId === null
+      ? entry.containerFingerprint !== undefined
+      : !isFingerprint(entry.containerFingerprint))) return null;
+  return {
+    itemId: entry.itemId,
+    containerId: entry.containerId,
+    itemFingerprint: entry.itemFingerprint,
+    ...(entry.containerId !== null ? { containerFingerprint: entry.containerFingerprint } : {})
+  };
+}
+
+function normalizeDescriptorEntries(values: any[], intent: any) {
+  const seen = new Set<any>();
+  const entries: any[] = [];
+  for (const entry of values) {
+    if (!isRecord(entry) || !isId(entry.itemId)
+      || !(entry.containerId === null || isId(entry.containerId)) || seen.has(entry.itemId)) return null;
+    seen.add(entry.itemId);
+    const normalized = normalizeDescriptorEntry(entry, intent);
+    if (!normalized) return null;
+    entries.push(normalized);
+  }
+  return entries;
+}
+
 function normalizeDescriptor(value: any) {
   if (!isRecord(value) || value.version !== 1 || !['copy', 'cut'].includes(value.intent)
     || !isId(value.copyId) || !isRecord(value.source)) return null;
@@ -106,25 +146,8 @@ function normalizeDescriptor(value: any) {
   if (![actorIdentity, ownerUserId, boardKey, stableBoardId].every(isId)
     || !['owner', 'shared'].includes(namespace) || !Array.isArray(value.entries)
     || value.entries.length === 0 || value.entries.length > MAX_ENTRIES) return null;
-  const seen = new Set<any>();
-  const entries: any[] = [];
-  for (const entry of value.entries) {
-    if (!isRecord(entry) || !isId(entry.itemId)
-      || !(entry.containerId === null || isId(entry.containerId)) || seen.has(entry.itemId)) return null;
-    seen.add(entry.itemId);
-    if (value.intent === 'cut') {
-      if (typeof entry.itemFingerprint !== 'string' || !FINGERPRINT_PATTERN.test(entry.itemFingerprint)
-        || (entry.containerId === null
-          ? entry.containerFingerprint !== undefined
-          : typeof entry.containerFingerprint !== 'string' || !FINGERPRINT_PATTERN.test(entry.containerFingerprint))) return null;
-      entries.push({
-        itemId: entry.itemId,
-        containerId: entry.containerId,
-        itemFingerprint: entry.itemFingerprint,
-        ...(entry.containerId !== null ? { containerFingerprint: entry.containerFingerprint } : {})
-      });
-    } else entries.push({ itemId: entry.itemId, containerId: entry.containerId });
-  }
+  const entries = normalizeDescriptorEntries(value.entries, value.intent);
+  if (!entries) return null;
   const descriptor = {
     version: 1,
     intent: value.intent,
@@ -150,39 +173,51 @@ function makePayload(descriptor: any, plainText: any) {
   return { descriptor: safeDescriptor, json, html, text: plainText };
 }
 
-/** Create a system-clipboard descriptor from an app clipboard packet. */
-export function createBoardClipboardDescriptor(packet: any, copyId?: any) {
-  if (!isRecord(packet) || !isRecord(packet.source) || !Array.isArray(packet.entries)) return null;
-  const stableCopyId = packet.copyId ?? copyId ?? globalThis.crypto?.randomUUID?.();
-  if (!isId(stableCopyId)) return null;
-  let fingerprintBytes = 0;
+/** Add cut fingerprints to a descriptor entry. Returns false when the entry is not valid. */
+function addCutFingerprints(entry: any, descriptorEntry: any, budget: { bytes: number }) {
+  const { containerId } = descriptorEntry;
+  if (!isRecord(entry?.item)) return false;
+  if (containerId !== null && (!isRecord(entry?.containerSnapshot) || entry.containerSnapshot.id !== containerId)) return false;
+  const fingerprints: [string, any][] = [['itemFingerprint', entry.item]];
+  if (containerId !== null) fingerprints.push(['containerFingerprint', entry.containerSnapshot]);
+  for (const [key, source] of fingerprints) {
+    const result = fingerprintWithSize(source);
+    budget.bytes += result.bytes;
+    if (budget.bytes > MAX_PAYLOAD_BYTES) return false;
+    descriptorEntry[key] = result.fingerprint;
+  }
+  return true;
+}
+
+function describeCutEntry(entry: any, descriptorEntry: any, budget: { bytes: number }) {
+  try {
+    return addCutFingerprints(entry, descriptorEntry, budget);
+  } catch {
+    return false;
+  }
+}
+
+function describeEntries(packet: any) {
+  const budget = { bytes: 0 };
   const entries: any[] = [];
   for (const entry of packet.entries) {
     const descriptorEntry: any = {
       itemId: entry?.item?.id,
       containerId: entry?.containerId ?? null,
     };
-    if (packet.intent === 'cut') {
-      try {
-        if (!isRecord(entry?.item)
-          || (descriptorEntry.containerId !== null
-            && (!isRecord(entry?.containerSnapshot) || entry.containerSnapshot.id !== descriptorEntry.containerId))) return null;
-        const item = fingerprintWithSize(entry?.item);
-        fingerprintBytes += item.bytes;
-        if (fingerprintBytes > MAX_PAYLOAD_BYTES) return null;
-        descriptorEntry.itemFingerprint = item.fingerprint;
-        if (descriptorEntry.containerId !== null) {
-          const container = fingerprintWithSize(entry?.containerSnapshot);
-          fingerprintBytes += container.bytes;
-          if (fingerprintBytes > MAX_PAYLOAD_BYTES) return null;
-          descriptorEntry.containerFingerprint = container.fingerprint;
-        }
-      } catch {
-        return null;
-      }
-    }
+    if (packet.intent === 'cut' && !describeCutEntry(entry, descriptorEntry, budget)) return null;
     entries.push(descriptorEntry);
   }
+  return entries;
+}
+
+/** Create a system-clipboard descriptor from an app clipboard packet. */
+export function createBoardClipboardDescriptor(packet: any, copyId?: any) {
+  if (!isRecord(packet) || !isRecord(packet.source) || !Array.isArray(packet.entries)) return null;
+  const stableCopyId = packet.copyId ?? copyId ?? globalThis.crypto?.randomUUID?.();
+  if (!isId(stableCopyId)) return null;
+  const entries = describeEntries(packet);
+  if (!entries) return null;
   return normalizeDescriptor({
     version: 1,
     intent: packet.intent,
@@ -207,21 +242,26 @@ export function writeBoardClipboardEvent(dataTransfer: any, descriptor: any, pla
   }
 }
 
+/** Read the raw descriptor JSON from the custom type or the HTML fallback. */
+function readRawPayload(transfer: any) {
+  const types = transfer.types;
+  if (types && Array.from(types).includes(BOARD_ITEMS_MIME)) {
+    const custom = transfer.getData(BOARD_ITEMS_MIME);
+    if (custom) return custom;
+  }
+  const html = transfer.getData(MIME_HTML);
+  if (typeof html !== 'string' || byteLength(html) > MAX_PAYLOAD_BYTES
+    || !html.includes(PAYLOAD_ATTRIBUTE) || typeof DOMParser === 'undefined') return null;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return doc.querySelector(`[${PAYLOAD_ATTRIBUTE}]`)?.getAttribute(PAYLOAD_ATTRIBUTE) || '';
+}
+
 /** Parse an untrusted descriptor. This checks shape only; it does not grant access. */
 export function parseBoardClipboardEvent(eventOrDataTransfer: any) {
   const transfer = eventOrDataTransfer?.clipboardData || eventOrDataTransfer;
   if (!transfer || typeof transfer.getData !== 'function') return null;
-  let raw = '';
   try {
-    const types = transfer.types;
-    if (types && Array.from(types).includes(BOARD_ITEMS_MIME)) raw = transfer.getData(BOARD_ITEMS_MIME);
-    if (!raw) {
-      const html = transfer.getData(MIME_HTML);
-      if (typeof html !== 'string' || byteLength(html) > MAX_PAYLOAD_BYTES
-        || !html.includes(PAYLOAD_ATTRIBUTE) || typeof DOMParser === 'undefined') return null;
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      raw = doc.querySelector(`[${PAYLOAD_ATTRIBUTE}]`)?.getAttribute(PAYLOAD_ATTRIBUTE) || '';
-    }
+    const raw = readRawPayload(transfer);
     if (!raw || byteLength(raw) > MAX_PAYLOAD_BYTES) return null;
     return normalizeDescriptor(JSON.parse(raw));
   } catch {

@@ -16,76 +16,77 @@ const githubReadLimiter = createRateLimiter(60_000, 120, 10_000);
 const githubWriteLimiter = createRateLimiter(60_000, 30, 10_000);
 const githubRateLimitResponse = () => json({ error: 'Too many GitHub requests. Try again later.' }, 429);
 
+type IntegrationAction = 'list' | 'disconnect' | 'callback' | 'start' | 'connectToken' | 'refreshBatch' | 'createComment' | 'resolve' | 'repos' | 'items' | 'branches' | 'commits' | 'boardRepo' | 'createIssue' | 'updateIssue';
+type IntegrationRoute = { action: IntegrationAction; methods: string[] };
+
+function integrationReadRoute(url: URL): IntegrationRoute | undefined {
+  if (url.pathname === '/api/integrations') return { action: 'list', methods: ['GET'] };
+  if (url.pathname === '/api/integrations/github/callback') return { action: 'callback', methods: ['GET'] };
+  if (url.pathname === '/api/integrations/github/repos') return { action: 'repos', methods: ['GET'] };
+  if (url.pathname === '/api/integrations/github/items') return { action: 'items', methods: ['GET'] };
+  if (url.pathname === '/api/integrations/github/branches') return { action: 'branches', methods: ['GET'] };
+  if (url.pathname === '/api/integrations/github/commits') return { action: 'commits', methods: ['GET'] };
+  if (url.pathname === '/api/integrations/github/board-repo') return { action: 'boardRepo', methods: ['GET', 'PUT'] };
+}
+
+function integrationWriteRoute(url: URL): IntegrationRoute | undefined {
+  if (url.pathname === '/api/integrations/github') return { action: 'disconnect', methods: ['DELETE'] };
+  if (url.pathname === '/api/integrations/github/oauth/start') return { action: 'start', methods: ['POST'] };
+  if (url.pathname === '/api/integrations/github/token') return { action: 'connectToken', methods: ['POST'] };
+  if (url.pathname === '/api/integrations/git/refresh-batch') return { action: 'refreshBatch', methods: ['POST'] };
+  if (url.pathname === '/api/integrations/github/comments') return { action: 'createComment', methods: ['POST'] };
+  if (url.pathname === '/api/integrations/git/resolve') return { action: 'resolve', methods: ['POST'] };
+  if (url.pathname === '/api/integrations/github/issues') return { action: 'createIssue', methods: ['POST'] };
+  if (url.pathname === '/api/integrations/github/issues/state') return { action: 'updateIssue', methods: ['PATCH'] };
+}
+
+const githubResourceActions = new Set<IntegrationAction>([
+  'repos', 'items', 'branches', 'commits', 'createIssue', 'updateIssue', 'createComment'
+]);
+
 export async function handleIntegrationsRoutes(request: Request, url: URL, isRateLimited: (key: string) => boolean) {
-  const list = url.pathname === '/api/integrations';
-  const disconnect = url.pathname === '/api/integrations/github';
-  const callback = url.pathname === '/api/integrations/github/callback';
-  const start = url.pathname === '/api/integrations/github/oauth/start';
-  const connectToken = url.pathname === '/api/integrations/github/token';
-  const refreshBatch = url.pathname === '/api/integrations/git/refresh-batch';
-  const createComment = url.pathname === '/api/integrations/github/comments';
-  const resolve = url.pathname === '/api/integrations/git/resolve';
-  const repos = url.pathname === '/api/integrations/github/repos';
-  const items = url.pathname === '/api/integrations/github/items';
-  const branches = url.pathname === '/api/integrations/github/branches';
-  const commits = url.pathname === '/api/integrations/github/commits';
-  const code = branches ? 'branches' : commits ? 'commits' : null;
-  const boardRepo = url.pathname === '/api/integrations/github/board-repo';
-  const createIssue = url.pathname === '/api/integrations/github/issues';
-  const updateIssue = url.pathname === '/api/integrations/github/issues/state';
-  if (!(list || disconnect || callback || start || connectToken || resolve || repos || items || code || createIssue || updateIssue || boardRepo || refreshBatch || createComment)) return;
-  const methods = boardRepo ? ['GET', 'PUT']
-    : [list || callback || repos || items || code ? 'GET' : disconnect ? 'DELETE' : updateIssue ? 'PATCH' : 'POST'];
+  const route = integrationReadRoute(url) ?? integrationWriteRoute(url);
+  if (!route) return;
+  const { action, methods } = route;
   if (!methods.includes(request.method)) return json({ error: 'Method not allowed.' }, 405, { Allow: methods.join(', ') });
-  if (callback) return finishGitHubOAuth(request, url);
+  if (action === 'callback') return finishGitHubOAuth(request, url);
 
   const user = getSessionUser(request);
   if (!user) return json({ error: 'Unauthorized' }, 401);
   const userId = user.user_id;
-  if (list) return json({ integrations: listUserIntegrations(userId) });
-  if (disconnect) {
+  if (action === 'list') return json({ integrations: listUserIntegrations(userId) });
+  if (action === 'disconnect') {
     if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
     return json({ integrations: disconnectIntegration(userId, 'github') });
   }
-  if (boardRepo) {
+  if (action === 'boardRepo') {
     const limiter = request.method === 'GET' ? githubReadLimiter : githubWriteLimiter;
     if (limiter.isLimited(userId)) return githubRateLimitResponse();
     return handleBoardRepo(request, url, userId);
   }
-  if (repos || items || code || createIssue || updateIssue || createComment) {
-    return handleGitHubResources(request, url, userId, { repos, items, code, createIssue, createComment });
+  if (githubResourceActions.has(action)) {
+    return handleGitHubResources(request, url, userId, action);
   }
+  return handleGitHubConnection(request, userId, action, isRateLimited);
+}
 
+async function handleGitHubConnection(
+  request: Request, userId: string, action: IntegrationAction, isRateLimited: (key: string) => boolean
+) {
+  const refreshBatch = action === 'refreshBatch';
   const parsed = await readJson(request, refreshBatch ? 64 * 1024 : 8 * 1024);
   if (parsed.error) return json({ error: parsed.error }, parsed.status);
   if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
   try {
-    if (refreshBatch) {
-      if (githubWriteLimiter.isLimited(userId)) {
-        return json({ error: 'Too many GitHub refresh requests. Try again later.' }, 429);
-      }
-      const result = await refreshGitBatchForUser(userId, parsed.body?.urls);
-      return getCurrentSessionUser(request, userId) ? json(result) : json({ error: 'Unauthorized' }, 401);
-    }
-    if (resolve) {
-      if (typeof parsed.body?.url !== 'string' || parsed.body.url.length > 4096) {
-        return json({ error: 'A link URL is required.' }, 400);
-      }
-      if (!reserveLinkPreviewRequest(userId)) return json({ error: 'Too many link previews. Try again shortly.' }, 429);
-      try {
-        const preview = await resolveGitUrlForUser(userId, parsed.body.url);
-        if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
-        return json(preview);
-      } finally {
-        releaseLinkPreviewRequest(userId);
-      }
+    if (refreshBatch || action === 'resolve') {
+      return await handleGitResolution(request, userId, parsed.body, refreshBatch);
     }
 
     if (isRateLimited(`github-integration:${userId}`)) {
       return json({ error: 'Too many connection attempts. Try again later.' }, 429);
     }
     const sessionHash = getSessionHash(request);
-    if (start) {
+    if (action === 'start') {
       const { authorizationUrl, cookie } = startGitHubOAuth(userId, sessionHash, parsed.body?.returnTo);
       return jsonWithCookie({ authorizationUrl }, cookie);
     }
@@ -101,73 +102,85 @@ async function handleGitHubResources(
   request: Request,
   url: URL,
   userId: string,
-  { repos, items, code, createIssue, createComment }: { repos: boolean; items: boolean; code: 'branches' | 'commits' | null; createIssue: boolean; createComment: boolean }
+  action: IntegrationAction
 ) {
-  const reading = repos || items || code;
+  const reading = ['repos', 'items', 'branches', 'commits'].includes(action);
   if ((reading ? githubReadLimiter : githubWriteLimiter).isLimited(userId)) return githubRateLimitResponse();
 
   try {
     const query = url.searchParams.get('query')?.trim() ?? '';
     if (reading && query.length > 256) return json({ error: 'Search is limited to 256 characters.' }, 400);
-    if (repos) {
+    if (action === 'repos') {
       const result = await listGitHubReposForUser(userId, query);
       return getCurrentSessionUser(request, userId) ? json(result) : json({ error: 'Unauthorized' }, 401);
     }
 
-    const parsed = reading ? null : await readJson(request, 16 * 1024);
-    if (parsed?.error) return json({ error: parsed.error }, parsed.status);
-    if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
-    const owner = reading ? url.searchParams.get('owner') : parsed?.body?.owner;
-    const repo = reading ? url.searchParams.get('repo') : parsed?.body?.repo;
-    if (typeof owner !== 'string' || typeof repo !== 'string'
-      || !GIT_OWNER_PATTERN.test(owner) || !GIT_REPO_PATTERN.test(repo)) {
-      return json({ error: 'Enter a valid GitHub repository as owner/repo.' }, 400);
-    }
+    const resource = await parseGitHubResourceRequest(request, url, userId, reading);
+    if ('error' in resource) return resource.error;
 
-    if (code) {
-      const result = await listGitHubCodeForUser(userId, owner, repo, code, query);
-      return getCurrentSessionUser(request, userId) ? json({ items: result }) : json({ error: 'Unauthorized' }, 401);
-    }
-
-    if (items) {
-      const state = url.searchParams.get('state') ?? 'open';
-      const kind = url.searchParams.get('kind') ?? 'all';
-      if ((state !== 'open' && state !== 'closed' && state !== 'all')
-        || (kind !== 'all' && kind !== 'issue' && kind !== 'pull_request')) {
-        return json({ error: 'Enter a valid GitHub item type and state.' }, 400);
-      }
-      const result = await listGitHubItemsForUser(userId, owner, repo, { state, kind, query });
-      return getCurrentSessionUser(request, userId) ? json({ items: result }) : json({ error: 'Unauthorized' }, 401);
-    }
-
-    if (createIssue) {
-      const { title, body } = parsed?.body ?? {};
-      if (typeof title !== 'string' || !title.trim() || title.length > 256
-        || (body !== undefined && (typeof body !== 'string' || body.length > 2048))) {
-        return json({ error: 'Enter a title of 1 to 256 characters and a description of at most 2048 characters.' }, 400);
-      }
-      return json(await createGitHubIssueForUser(userId, owner, repo, title.trim(), body), 201);
-    }
-
-    if (createComment) {
-      const { number, body } = parsed?.body ?? {};
-      if (!Number.isSafeInteger(number) || number < 1 || typeof body !== 'string' || !body.trim() || body.length > 2048) {
-        return json({ error: 'Enter a valid issue number and a comment of 1 to 2048 characters.' }, 400);
-      }
-      const commentUrl = await createGitHubCommentForUser(userId, owner, repo, number, body);
-      return json({ ok: true, commentUrl }, 201);
-    }
-
-    const { number, state } = parsed?.body ?? {};
-    if (typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1
-      || (state !== 'open' && state !== 'closed')) {
-      return json({ error: 'Enter a valid issue number and state.' }, 400);
-    }
-    return json(await updateGitHubIssueStateForUser(userId, owner, repo, number, state));
+    if (reading) return await readGitHubResource(request, url, userId, action, resource, query);
+    return await writeGitHubResource(userId, action, resource);
   } catch (error) {
     if (error instanceof IntegrationError) return json({ error: error.message }, error.status);
     throw error;
   }
+}
+
+async function parseGitHubResourceRequest(request: Request, url: URL, userId: string, reading: boolean) {
+  const parsed = reading ? null : await readJson(request, 16 * 1024);
+  if (parsed?.error) return { error: json({ error: parsed.error }, parsed.status) } as const;
+  if (!getCurrentSessionUser(request, userId)) return { error: json({ error: 'Unauthorized' }, 401) } as const;
+  const body = parsed?.body;
+  const owner = reading ? url.searchParams.get('owner') : body?.owner;
+  const repo = reading ? url.searchParams.get('repo') : body?.repo;
+  if (typeof owner !== 'string' || typeof repo !== 'string'
+    || !GIT_OWNER_PATTERN.test(owner) || !GIT_REPO_PATTERN.test(repo)) {
+    return { error: json({ error: 'Enter a valid GitHub repository as owner/repo.' }, 400) } as const;
+  }
+
+  return { owner, repo, body };
+}
+
+type GitHubResourceInput = { owner: string; repo: string; body: any };
+
+async function readGitHubResource(
+  request: Request, url: URL, userId: string, action: IntegrationAction, { owner, repo }: GitHubResourceInput, query: string
+) {
+  if (action === 'branches' || action === 'commits') {
+    const result = await listGitHubCodeForUser(userId, owner, repo, action, query);
+    return getCurrentSessionUser(request, userId) ? json({ items: result }) : json({ error: 'Unauthorized' }, 401);
+  }
+
+  const state = url.searchParams.get('state') ?? 'open';
+  const kind = url.searchParams.get('kind') ?? 'all';
+  if ((state !== 'open' && state !== 'closed' && state !== 'all')
+    || (kind !== 'all' && kind !== 'issue' && kind !== 'pull_request')) {
+    return json({ error: 'Enter a valid GitHub item type and state.' }, 400);
+  }
+  const result = await listGitHubItemsForUser(userId, owner, repo, { state, kind, query });
+  return getCurrentSessionUser(request, userId) ? json({ items: result }) : json({ error: 'Unauthorized' }, 401);
+
+}
+
+async function writeGitHubResource(
+  userId: string, action: IntegrationAction, { owner, repo, body }: GitHubResourceInput
+) {
+  if (action === 'createIssue') return createGitHubIssueRoute(userId, owner, repo, body);
+  if (action === 'createComment') {
+    const { number, body: comment } = body ?? {};
+    if (!Number.isSafeInteger(number) || number < 1 || typeof comment !== 'string' || !comment.trim() || comment.length > 2048) {
+      return json({ error: 'Enter a valid issue number and a comment of 1 to 2048 characters.' }, 400);
+    }
+    const commentUrl = await createGitHubCommentForUser(userId, owner, repo, number, comment);
+    return json({ ok: true, commentUrl }, 201);
+  }
+
+  const { number, state } = body ?? {};
+  if (typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1
+    || (state !== 'open' && state !== 'closed')) {
+    return json({ error: 'Enter a valid issue number and state.' }, 400);
+  }
+  return json(await updateGitHubIssueStateForUser(userId, owner, repo, number, state));
 }
 
 async function handleBoardRepo(request: Request, url: URL, userId: string) {
@@ -189,5 +202,35 @@ async function handleBoardRepo(request: Request, url: URL, userId: string) {
   } catch (error) {
     if (error instanceof IntegrationError) return json({ error: error.message }, error.status);
     throw error;
+  }
+}
+
+async function createGitHubIssueRoute(userId: string, owner: string, repo: string, body: any) {
+  const { title, body: description } = body ?? {};
+  if (typeof title !== 'string' || !title.trim() || title.length > 256
+    || (description !== undefined && (typeof description !== 'string' || description.length > 2048))) {
+    return json({ error: 'Enter a title of 1 to 256 characters and a description of at most 2048 characters.' }, 400);
+  }
+  return json(await createGitHubIssueForUser(userId, owner, repo, title.trim(), description), 201);
+}
+
+async function handleGitResolution(request: Request, userId: string, body: any, refreshBatch: boolean) {
+  if (refreshBatch) {
+    if (githubWriteLimiter.isLimited(userId)) {
+      return json({ error: 'Too many GitHub refresh requests. Try again later.' }, 429);
+    }
+    const result = await refreshGitBatchForUser(userId, body?.urls);
+    return getCurrentSessionUser(request, userId) ? json(result) : json({ error: 'Unauthorized' }, 401);
+  }
+  if (typeof body?.url !== 'string' || body.url.length > 4096) {
+    return json({ error: 'A link URL is required.' }, 400);
+  }
+  if (!reserveLinkPreviewRequest(userId)) return json({ error: 'Too many link previews. Try again shortly.' }, 429);
+  try {
+    const preview = await resolveGitUrlForUser(userId, body.url);
+    if (!getCurrentSessionUser(request, userId)) return json({ error: 'Unauthorized' }, 401);
+    return json(preview);
+  } finally {
+    releaseLinkPreviewRequest(userId);
   }
 }

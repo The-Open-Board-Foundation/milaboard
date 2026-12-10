@@ -31,32 +31,49 @@ interface TaskDueDatePickerProps {
   use24HourTime?: boolean;
 }
 
-export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24HourTime = false }: TaskDueDatePickerProps) {
-  const dueClock = useTaskDueClock();
-  const surfaceRef = useRef<HTMLDivElement | null>(null);
-  const firstDayRef = useRef<HTMLButtonElement | null>(null);
-  const pickerParts = getTaskDuePickerParts(due, dueClock.timeZone);
-  const today = getLocalTaskDate(new Date(dueClock.minute), dueClock.timeZone);
-  const utcFallback = Boolean(due?.at && isValidTaskDue(due) && !pickerParts);
-  const selectedDate = utcFallback ? null : pickerParts?.date || today;
-  const visibleInitialDate = selectedDate && today && selectedDate < today ? today : selectedDate;
-  const selected = selectedDate ? dateParts(selectedDate) : null;
-  const dueKey = pickerParts?.date || due?.at || '';
-  const [monthState, setMonthState] = useState(() => ({ key: dueKey, month: visibleInitialDate ? { year: dateParts(visibleInitialDate).year, month: dateParts(visibleInitialDate).month } : null }));
-  const displayMonth = monthState.key === dueKey ? monthState.month : visibleInitialDate ? { year: dateParts(visibleInitialDate).year, month: dateParts(visibleInitialDate).month } : null;
-  const setDisplayMonth = (month: { year: number; month: number }) => setMonthState({ key: dueKey, month });
-  const taskTime = pickerParts?.time || '';
-  const timed = Boolean(taskTime);
+function getPickerReminder(due: TaskDueDatePickerProps['due'], pickerParts: ReturnType<typeof getTaskDuePickerParts>,
+  selectedDate: string | null, taskTime: string, { minute, timeZone }: ReturnType<typeof useTaskDueClock>) {
   const dueMatchesPicker = Boolean(pickerParts && pickerParts.date === selectedDate && pickerParts.time === taskTime);
   // Keep the original instant when the user changes only the reminder. This
   // preserves which occurrence was selected during a repeated DST hour.
   const pickerDue = selectedDate
-    ? dueMatchesPicker ? due : createTaskDue(selectedDate, timed ? taskTime : '', dueClock.timeZone)
+    ? dueMatchesPicker ? due : createTaskDue(selectedDate, taskTime, timeZone)
     : null;
   const reminderTypes = due
-    ? validReminderTypes(pickerDue, dueClock.minute, dueClock.timeZone)
+    ? validReminderTypes(pickerDue, minute, timeZone)
     : getTaskDueReminderTypes(pickerDue);
   const reminderType = due?.reminder && reminderTypes.includes(due.reminder.type) ? due.reminder.type : 'none';
+  return { dueMatchesPicker, pickerDue, reminderTypes, reminderType };
+}
+
+function getPickerDate(due: TaskDueDatePickerProps['due'], pickerParts: ReturnType<typeof getTaskDuePickerParts>, today: string | null) {
+  const utcFallback = Boolean(due?.at && isValidTaskDue(due) && !pickerParts);
+  const selectedDate = utcFallback ? null : pickerParts?.date || today;
+  return { utcFallback, selectedDate };
+}
+
+function getPickerState(due: TaskDueDatePickerProps['due'], clock: ReturnType<typeof useTaskDueClock>) {
+  const { minute, timeZone } = clock;
+  const pickerParts = getTaskDuePickerParts(due, timeZone);
+  const today = getLocalTaskDate(new Date(minute), timeZone);
+  const { utcFallback, selectedDate } = getPickerDate(due, pickerParts, today);
+  const visibleInitialDate = selectedDate && today && selectedDate < today ? today : selectedDate;
+  const selected = selectedDate ? dateParts(selectedDate) : null;
+  const dueKey = pickerParts?.date || due?.at || '';
+  const taskTime = pickerParts?.time || '';
+  const timed = Boolean(taskTime);
+  return { pickerParts, today, utcFallback, selectedDate, visibleInitialDate, selected, dueKey, taskTime, timed,
+    ...getPickerReminder(due, pickerParts, selectedDate, taskTime, clock) };
+}
+
+export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24HourTime = false }: TaskDueDatePickerProps) {
+  const dueClock = useTaskDueClock();
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const firstDayRef = useRef<HTMLButtonElement | null>(null);
+  const { pickerParts, today, utcFallback, selectedDate, visibleInitialDate, selected, dueKey, taskTime, timed, dueMatchesPicker, pickerDue, reminderTypes, reminderType } = getPickerState(due, dueClock);
+  const [monthState, setMonthState] = useState(() => ({ key: dueKey, month: visibleInitialDate ? { year: dateParts(visibleInitialDate).year, month: dateParts(visibleInitialDate).month } : null }));
+  const displayMonth = monthState.key === dueKey ? monthState.month : visibleInitialDate ? { year: dateParts(visibleInitialDate).year, month: dateParts(visibleInitialDate).month } : null;
+  const setDisplayMonth = (month: { year: number; month: number }) => setMonthState({ key: dueKey, month });
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -157,15 +174,32 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
     onSave(nextDue);
   };
 
-  if (!today || !selected || !displayMonth) {
-    return createPortal(
-      <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Task due date" data-note-toolbar className="fixed z-popover-high w-71.5 p-3 shadow-lg" style={{ left: 8, top: 8 }} onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-        <p className="text-sm" role="alert">{utcFallback && due?.at ? `This date is outside the local calendar range. Due ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', hourCycle: use24HourTime ? 'h23' : 'h12', timeZone: 'UTC' }).format(new Date(due.at))} UTC.` : 'The local date is unavailable.'}</p>
-        {utcFallback && <Button type="button" variant="link" size="small" className="mt-3 rounded px-2 py-1 text-sm underline focus-visible:outline focus-visible:outline-2" onClick={() => onSave(null)}>Clear date</Button>}
-        <Button ref={!utcFallback ? firstDayRef : undefined} type="button" variant="ghost" size="small" className="mt-3 rounded px-2 py-1 text-sm focus-visible:outline focus-visible:outline-2" onClick={() => onClose(true)}>Close</Button>
-      </ContextMenuSurface>, document.body
-    );
-  }
+  const renderReminders = () => (
+    <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
+      {due && <label htmlFor="task-due-reminder" className="mb-1 block text-xs" style={{ color: 'var(--mila-ctx-text)' }}>In-app reminder</label>}
+      <Select id="task-due-reminder" aria-label={due ? 'In-app reminder' : 'Reminder'} value={reminderType} onChange={event => saveReminder(event.target.value)} disabled={!due}
+        className="h-8 w-full rounded border px-2 disabled:opacity-70"
+        style={{ color: 'var(--mila-ctx-text)', backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}>
+        {reminderTypes.includes('none') && <option value="none">No reminder</option>}
+        {reminderTypes.includes('0') && <option value="0">At due time</option>}
+        {reminderTypes.includes('-10') && <option value="-10">10 minutes before</option>}
+        {reminderTypes.includes('-60') && <option value="-60">1 hour before</option>}
+        {reminderTypes.includes('9am') && <option value="9am">9 AM the day it's due</option>}
+        {reminderTypes.includes('9am_-1_day') && <option value="9am_-1_day">9 AM the day before</option>}
+      </Select>
+      {due && <p className="mt-1 text-ui-xs" style={{ color: 'var(--mila-text-muted)' }}>In-app reminders appear in your inbox.</p>}
+    </div>
+  );
+
+  const renderUnavailable = () => createPortal(
+    <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Task due date" data-note-toolbar className="fixed z-popover-high w-71.5 p-3 shadow-lg" style={{ left: 8, top: 8 }} onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+      <p className="text-sm" role="alert">{utcFallback && due?.at ? `This date is outside the local calendar range. Due ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', hourCycle: use24HourTime ? 'h23' : 'h12', timeZone: 'UTC' }).format(new Date(due.at))} UTC.` : 'The local date is unavailable.'}</p>
+      {utcFallback && <Button type="button" variant="link" size="small" className="mt-3 rounded px-2 py-1 text-sm underline focus-visible:outline focus-visible:outline-2" onClick={() => onSave(null)}>Clear date</Button>}
+      <Button ref={!utcFallback ? firstDayRef : undefined} type="button" variant="ghost" size="small" className="mt-3 rounded px-2 py-1 text-sm focus-visible:outline focus-visible:outline-2" onClick={() => onClose(true)}>Close</Button>
+    </ContextMenuSurface>, document.body
+  );
+
+  if (!today || !selected || !displayMonth) return renderUnavailable();
 
   return createPortal(
     <ContextMenuSurface ref={surfaceRef} role="dialog" aria-label="Task due date" data-note-toolbar className="fixed z-popover-high w-71.5 p-3 shadow-lg" style={{ left: 8, top: 8, maxHeight: 'min(90vh, 600px)', overflowY: 'auto' }} onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
@@ -174,20 +208,7 @@ export default function TaskDueDatePicker({ due, anchor, onSave, onClose, use24H
         navigationEnd={<Button type="button" variant="ghost" size="small" className="rounded p-1 opacity-70 hover:opacity-100 focus-visible:outline focus-visible:outline-2" aria-label="Close due date picker" onClick={() => onClose(true)}><X size={ICON_SIZE.md} /></Button>} />
       {timed ? <div className="mt-3"><CalendarTimeFields idPrefix="task-due" value={taskTime} onChange={saveTime} onClear={() => saveTime('')} use24HourTime={use24HourTime} /></div>
         : <Button type="button" variant="link" size="small" className="mt-2 border-t pt-3 text-left text-sm underline focus-visible:outline focus-visible:outline-2" style={{ borderColor: 'var(--mila-ctx-divider)' }} onClick={() => saveTime('17:00')}>Add due time…</Button>}
-      <div className="mt-3 border-t pt-3" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
-        {due && <label htmlFor="task-due-reminder" className="mb-1 block text-xs" style={{ color: 'var(--mila-ctx-text)' }}>In-app reminder</label>}
-        <Select id="task-due-reminder" aria-label={due ? 'In-app reminder' : 'Reminder'} value={reminderType} onChange={event => saveReminder(event.target.value)} disabled={!due}
-          className="h-8 w-full rounded border px-2 disabled:opacity-70"
-          style={{ color: 'var(--mila-ctx-text)', backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-edge)' }}>
-          {reminderTypes.includes('none') && <option value="none">No reminder</option>}
-          {reminderTypes.includes('0') && <option value="0">At due time</option>}
-          {reminderTypes.includes('-10') && <option value="-10">10 minutes before</option>}
-          {reminderTypes.includes('-60') && <option value="-60">1 hour before</option>}
-          {reminderTypes.includes('9am') && <option value="9am">9 AM the day it's due</option>}
-          {reminderTypes.includes('9am_-1_day') && <option value="9am_-1_day">9 AM the day before</option>}
-        </Select>
-        {due && <p className="mt-1 text-ui-xs" style={{ color: 'var(--mila-text-muted)' }}>In-app reminders appear in your inbox.</p>}
-      </div>
+      {renderReminders()}
       {error && <p className="mt-2 text-xs" style={{ color: 'var(--mila-danger)' }} role="alert">{error}</p>}
       <div className="mt-3 flex justify-between border-t pt-2" style={{ borderColor: 'var(--mila-ctx-divider)' }}>
         <Button type="button" variant="link" size="small" className="text-xs underline focus-visible:outline focus-visible:outline-2" onClick={() => saveDue(today ? createTaskDue(today, timed ? taskTime : '', dueClock.timeZone) : null)}>Today</Button>

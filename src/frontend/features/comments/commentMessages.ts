@@ -41,7 +41,7 @@ export function applyAuthoritativeCommentMessages(items: any, messagesByThreadId
       const messages = messagesByThreadId.get(item.id);
       if (JSON.stringify(item.data?.messages) === JSON.stringify(messages)) return item;
       changed = true;
-      return { ...item, data: { ...(item.data || {}), messages: structuredClone(messages) } };
+      return { ...item, data: { ...item.data, messages: structuredClone(messages) } };
     }
     let data = item.data;
     if (item.type === 'column' && Array.isArray(data?.cards)) {
@@ -72,7 +72,7 @@ export function applyAuthoritativeCommentCreators(items: any, creatorIdsByThread
       const creatorId = creatorIdsByThreadId.get(item.id);
       if (item.data?.creatorId === creatorId) return item;
       changed = true;
-      return { ...item, data: { ...(item.data || {}), creatorId } };
+      return { ...item, data: { ...item.data, creatorId } };
     }
     let data = item.data;
     if (item.type === 'column' && Array.isArray(data?.cards)) {

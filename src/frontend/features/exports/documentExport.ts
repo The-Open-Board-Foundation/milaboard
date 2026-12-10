@@ -8,9 +8,7 @@ import { buildDocx } from './documentDocx';
 
 let pdfRuntime: any;
 const loadPdfRuntime: any = async () => {
-  if (!pdfRuntime) pdfRuntime = Promise.all([
-    import('pdfmake/build/pdfmake.js')
-  ]).then(([module]) => {
+  if (!pdfRuntime) pdfRuntime = import('pdfmake/build/pdfmake.js').then(module => {
     const pdfMake = module.default || module;
     return pdfMake;
   }).catch(error => { pdfRuntime = null; throw error; });
@@ -60,6 +58,29 @@ const appendPdfTextRuns = (output: any, text: any, properties: Record<string, an
   return output;
 };
 
+function applyPdfMarkStyles(result: Record<string, any>, marks: any[]) {
+  const has = (type: string) => marks.some(mark => mark.type === type);
+  if (has('bold')) result.bold = true;
+  if (has('italic')) result.italics = true;
+  if (has('strike')) result.decoration = 'lineThrough';
+  if (has('underline')) result.decoration = result.decoration ? ['underline', 'lineThrough'] : 'underline';
+  if (has('code')) { result.font = 'Code'; result.fontSize = 9; }
+}
+
+function pdfInlineStyle(node: any) {
+  const marks = asArray(node.marks);
+  const link = marks.find(mark => mark.type === 'link' && isSafeNoteLink(mark.attrs?.href));
+  const text = node.type === 'mention' ? `@${node.attrs?.label || ''}` : node.text || '';
+  const result: Record<string, any> = {};
+  applyPdfMarkStyles(result, marks);
+  const color = marks.find(mark => mark.type === 'textColor');
+  if (color) result.color = (NOTE_TEXT_COLORS as any)[color.attrs?.color] || undefined;
+  const highlight = marks.find(mark => mark.type === 'highlight');
+  if (highlight) result.background = (NOTE_HIGHLIGHT_COLORS as any)[highlight.attrs?.color] || undefined;
+  if (link) result.link = link.attrs.href;
+  return { text, ...result };
+}
+
 const pdfInline = (nodes: any) => {
   const output: any[] = [];
   for (const node of asArray(nodes)) {
@@ -68,65 +89,74 @@ const pdfInline = (nodes: any) => {
       appendPdfTextRuns(output, node.attrs.label, { link: node.attrs.href });
       continue;
     }
-    const marks = asArray(node.marks);
-    const link = marks.find(mark => mark.type === 'link' && isSafeNoteLink(mark.attrs?.href));
-    const text = node.type === 'mention' ? `@${node.attrs?.label || ''}` : node.text || '';
-    const result: Record<string, any> = {};
-    if (marks.some(mark => mark.type === 'bold')) result.bold = true;
-    if (marks.some(mark => mark.type === 'italic')) result.italics = true;
-    if (marks.some(mark => mark.type === 'strike')) result.decoration = 'lineThrough';
-    if (marks.some(mark => mark.type === 'underline')) result.decoration = result.decoration ? ['underline', 'lineThrough'] : 'underline';
-    if (marks.some(mark => mark.type === 'code')) { result.font = 'Code'; result.fontSize = 9; }
-    const color = marks.find(mark => mark.type === 'textColor');
-    if (color) result.color = (NOTE_TEXT_COLORS as any)[color.attrs?.color] || undefined;
-    const highlight = marks.find(mark => mark.type === 'highlight');
-    if (highlight) result.background = (NOTE_HIGHLIGHT_COLORS as any)[highlight.attrs?.color] || undefined;
-    if (link) result.link = link.attrs.href;
+    const { text, ...result } = pdfInlineStyle(node);
     appendPdfTextRuns(output, text, result);
   }
   return output;
 };
 
-function pdfBlocks(nodes: any, depth = 0) {
-  const output: any[] = [];
-  for (const node of asArray(nodes)) {
-    if (node.type === 'paragraph') {
-      const small = node.attrs?.size === 'small';
-      output.push({
-        text: node.content?.length ? pdfInline(node.content) : ' ', alignment: node.attrs?.textAlign || 'left',
-        fontSize: small ? 8.4 * 9 / 11 : 8.4,
-        ...(small ? { margin: [0, 2, 0, 6] } : { lineHeight: 1.210, margin: [0, 0.8625, 0, 6.3395] })
-      });
-    }
-    else if (node.type === 'heading') output.push({ text: pdfInline(node.content || []), style: `heading${node.attrs.level}`, alignment: node.attrs?.textAlign || 'left', margin: [0, 10, 0, 5] });
-    else if (node.type === 'horizontalRule') output.push({
+function appendPdfTasks(output: any[], node: any, depth: number) {
+  for (const item of asArray(node.content)) {
+    const blocks = pdfBlocks(item.content, depth + 1);
+    const marker = item.attrs.checked ? '[x] ' : '[ ] ';
+    if (blocks.length && typeof blocks[0] === 'object' && 'text' in blocks[0]) {
+      blocks[0] = { ...blocks[0], text: [{ text: marker }, ...(Array.isArray(blocks[0].text) ? blocks[0].text : [{ text: blocks[0].text }])], margin: [18 * (depth + 1), 2, 0, 6] };
+      output.push(...blocks);
+    } else output.push({ text: marker, margin: [18 * (depth + 1), 2, 0, 6] }, ...blocks);
+  }
+}
+
+function appendPdfQuote(output: any[], node: any, depth: number) {
+  const icon = node.type === 'callout' ? getCalloutIcon(node.attrs?.icon) : null;
+  const label = icon ? CALLOUT_LABELS.get(icon) : '';
+  const stack = [...(icon ? [{ text: label || 'CALLOUT', bold: true, margin: [0, 0, 0, 3] }] : []), ...pdfBlocks(node.content, depth + 1)];
+  const borderColor = icon ? '#718096' : '#cbd5e0';
+  output.push({ table: { widths: ['*'], body: [[{ stack, margin: [8, 2, 0, 4], color: '#4a5568' }]] }, layout: { hLineWidth: () => 0, vLineWidth: (index: any) => index === 0 ? 2 : 0, vLineColor: () => borderColor, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 3, 0, 8] });
+}
+
+function appendPdfParagraph(output: any[], node: any) {
+  const small = node.attrs?.size === 'small';
+  output.push({
+    text: node.content?.length ? pdfInline(node.content) : ' ', alignment: node.attrs?.textAlign || 'left',
+    fontSize: small ? 8.4 * 9 / 11 : 8.4,
+    ...(small ? { margin: [0, 2, 0, 6] } : { lineHeight: 1.210, margin: [0, 0.8625, 0, 6.3395] })
+  });
+}
+
+function appendPdfList(output: any[], node: any, depth: number) {
+  const items = asArray(node.content).map(item => {
+    const blocks = pdfBlocks(item.content, depth + 1);
+    if (!blocks.length) return ' ';
+    return blocks.length === 1 ? blocks[0] : { stack: blocks };
+  });
+  output.push({ [node.type === 'orderedList' ? 'ol' : 'ul']: items, start: node.type === 'orderedList' ? (node.attrs?.start || 1) : undefined, margin: [18 * depth, 0, 0, 6] });
+}
+
+const PDF_BLOCK_APPENDERS: Record<string, (output: any[], node: any, depth: number) => void> = {
+  paragraph: (output, node) => appendPdfParagraph(output, node),
+  heading: (output, node) => {
+    output.push({ text: pdfInline(node.content || []), style: `heading${node.attrs.level}`, alignment: node.attrs?.textAlign || 'left', margin: [0, 10, 0, 5] });
+  },
+  horizontalRule: (output, _node, depth) => {
+    output.push({
       canvas: [{ type: 'line', x1: 0, y1: 0, x2: Math.max(0, 481.92 - 18 * depth), y2: 0, lineWidth: 0.75, lineColor: '#cbd5e0' }],
       margin: [18 * depth, 6, 0, 8]
     });
-    else if (node.type === 'codeBlock') output.push({ text: appendPdfTextRuns([], textContent(node.content)), style: 'code', margin: [0, 4, 0, 8] });
-    else if (node.type === 'taskList') {
-      for (const item of asArray(node.content)) {
-        const blocks = pdfBlocks(item.content, depth + 1);
-        const marker = item.attrs.checked ? '[x] ' : '[ ] ';
-        if (blocks.length && typeof blocks[0] === 'object' && 'text' in blocks[0]) {
-          blocks[0] = { ...blocks[0], text: [{ text: marker }, ...(Array.isArray(blocks[0].text) ? blocks[0].text : [{ text: blocks[0].text }])], margin: [18 * (depth + 1), 2, 0, 6] };
-          output.push(...blocks);
-        } else output.push({ text: marker, margin: [18 * (depth + 1), 2, 0, 6] }, ...blocks);
-      }
-    } else if (['bulletList', 'orderedList'].includes(node.type)) {
-      const items = asArray(node.content).map(item => {
-        const blocks = pdfBlocks(item.content, depth + 1);
-        if (!blocks.length) return ' ';
-        return blocks.length === 1 ? blocks[0] : { stack: blocks };
-      });
-      output.push({ [node.type === 'orderedList' ? 'ol' : 'ul']: items, start: node.type === 'orderedList' ? (node.attrs?.start || 1) : undefined, margin: [18 * depth, 0, 0, 6] });
-    } else if (node.type === 'blockquote' || node.type === 'callout') {
-      const icon = node.type === 'callout' ? getCalloutIcon(node.attrs?.icon) : null;
-      const label = icon ? CALLOUT_LABELS.get(icon) : '';
-      const stack = [...(icon ? [{ text: label || 'CALLOUT', bold: true, margin: [0, 0, 0, 3] }] : []), ...pdfBlocks(node.content, depth + 1)];
-      const borderColor = icon ? '#718096' : '#cbd5e0';
-      output.push({ table: { widths: ['*'], body: [[{ stack, margin: [8, 2, 0, 4], color: '#4a5568' }]] }, layout: { hLineWidth: () => 0, vLineWidth: (index: any) => index === 0 ? 2 : 0, vLineColor: () => borderColor, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 3, 0, 8] });
-    }
+  },
+  codeBlock: (output, node) => {
+    output.push({ text: appendPdfTextRuns([], textContent(node.content)), style: 'code', margin: [0, 4, 0, 8] });
+  },
+  taskList: appendPdfTasks,
+  bulletList: appendPdfList,
+  orderedList: appendPdfList,
+  blockquote: appendPdfQuote,
+  callout: appendPdfQuote,
+};
+
+function pdfBlocks(nodes: any, depth = 0) {
+  const output: any[] = [];
+  for (const node of asArray(nodes)) {
+    if (Object.hasOwn(PDF_BLOCK_APPENDERS, node.type)) PDF_BLOCK_APPENDERS[node.type](output, node, depth);
   }
   return output;
 }

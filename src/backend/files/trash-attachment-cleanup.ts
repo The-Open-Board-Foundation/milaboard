@@ -20,19 +20,25 @@ const collectSavedAttachmentIds = (value: any, candidates: any = null) => {
   const ids = new Set<any>();
   const seen = new Set<any>();
   let malformed = false;
+  const collect = (id: string) => {
+    if (!candidates || candidates.has(id)) ids.add(id);
+  };
   const visit = (current: any) => {
     if (malformed || current === null || typeof current !== 'object' || seen.has(current)) return;
     seen.add(current);
     if (Array.isArray(current)) {
       for (const reference of collectAttachmentReferences(current)) {
-        if (!candidates || candidates.has(reference.attachmentId)) ids.add(reference.attachmentId);
+        collect(reference.attachmentId);
       }
       for (const entry of current) visit(entry);
       return;
     }
     if (current.type === 'file' && typeof current.data?.attachmentId === 'string') {
-      if (!candidates || candidates.has(current.data.attachmentId)) ids.add(current.data.attachmentId);
+      collect(current.data.attachmentId);
     }
+    visitChildren(current);
+  };
+  const visitChildren = (current: object) => {
     for (const [key, child] of Object.entries<any>(current)) {
       if (key.endsWith('_json') && typeof child === 'string') {
         const parsed = parseJson(child);

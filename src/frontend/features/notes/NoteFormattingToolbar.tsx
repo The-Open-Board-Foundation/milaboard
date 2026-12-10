@@ -61,6 +61,110 @@ function useMenuPosition(open: any, anchorRef: any, menuRef: any) {
   }, [open, anchorRef, menuRef]);
 }
 
+const STYLE_LABELS: [string, Record<string, unknown> | undefined, string][] = [
+  ['heading', { level: 1 }, 'Large heading'],
+  ['heading', { level: 2 }, 'Normal heading'],
+  ['codeBlock', undefined, 'Code block'],
+  ['callout', undefined, 'Callout'],
+  ['blockquote', undefined, 'Quote block'],
+  ['paragraph', { size: 'small' }, 'Small text'],
+];
+
+function getCurrentStyleLabel(editor: any) {
+  const match = STYLE_LABELS.find(([name, attrs]) => (attrs ? editor.isActive(name, attrs) : editor.isActive(name)));
+  return match ? match[2] : 'Normal text';
+}
+
+function applyEditorMarkColor(editor: any, mode: any, mark: any, color: any) {
+  const chain = editor.chain().focus();
+  const opposite = mark === 'highlight' ? 'textColor' : 'highlight';
+  const activeName = editor.getAttributes(mark)?.color || null;
+  const isTable = mode === 'table';
+  if (isTable && mark === 'highlight' && color === activeName) chain.unsetMark(mark);
+  else if (color == null) chain.unsetMark(mark);
+  else chain.setMark(mark, { color });
+  if (isTable && (color != null || mark === 'textColor')) chain.unsetMark(opposite);
+  chain.run();
+}
+
+function StyleMenuContent({ editor, mode, onStyle, onMarkColor }: any) {
+  return <>
+    {mode !== 'todo' && mode !== 'table' && styleOptions.map(([label, type, value]) => <ContextMenuRow key={label} onPointerDown={(event: any) => event.preventDefault()} onClick={() => onStyle(type, value)}>{label}</ContextMenuRow>)}
+    {mode !== 'table' && <ContextMenuDivider />}
+    <TextMarkPalette variant={mode === 'table' ? 'table' : 'note'} textColor={editor.isActive('textColor') ? editor.getAttributes('textColor').color : null}
+      highlight={editor.isActive('highlight') ? editor.getAttributes('highlight').color : null}
+      onTextColor={(color: any) => onMarkColor('textColor', color)}
+      onHighlight={(color: any) => onMarkColor('highlight', color)} />
+  </>;
+}
+
+function LinkMenuContent({ editor, inputRef, value, error, onChange, onSave, onClose }: any) {
+  return <div className="p-3" role="group" aria-label="Link address">
+    <label className="mb-1 block text-xs font-semibold" htmlFor="note-link-address">Link address</label>
+    <input id="note-link-address" ref={inputRef} value={value} onChange={event => onChange(event.target.value)} className="w-full rounded border px-2 py-1 text-sm" style={{ color: 'var(--mila-ctx-text)', background: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-divider)' }} />
+    {error && <div className="mt-1 text-xs text-danger-text" role="alert">{error}</div>}
+    <div className="mt-2 flex justify-end gap-2">
+      {editor.isActive('link') && <button type="button" className="px-2 py-1 text-xs" onPointerDown={event => event.preventDefault()} onClick={() => { editor.chain().focus().extendMarkRange('link').unsetLink().run(); onClose(); }}>Remove</button>}
+      <button type="button" className="rounded px-2 py-1 text-xs font-semibold" style={{ background: 'var(--mila-ctx-hover)' }} onPointerDown={event => event.preventDefault()} onClick={onSave}>Apply</button>
+    </div>
+  </div>;
+}
+
+const TODO_ACTION_LABELS = ['Bold', 'Italic', 'Strikethrough', 'Underline', 'Inline code'];
+
+function StyleTriggerButton({ isTodo, currentStyle, expanded, anchorRef, onOpen }: any) {
+  return <button
+    type="button"
+    ref={node => { if (node && expanded) anchorRef.current = node; }}
+    aria-label={`${isTodo ? 'Task text style' : 'Text style'}: ${currentStyle}`}
+    aria-haspopup="menu"
+    aria-expanded={expanded}
+    aria-controls="note-formatting-menu"
+    className="flex h-13.75 w-14.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs leading-tight hover:bg-black/5 focus-visible:outline focus-visible:outline-2"
+    onPointerDown={event => event.preventDefault()}
+    onClick={event => onOpen('style', event)}
+    title="Text style"
+  ><Type size={ICON_SIZE.lg} strokeWidth={1.8} /><span>Text style</span></button>;
+}
+
+function TodoToolbarButtons({ titleVisible, onSetTitle, onSetDueDate }: any) {
+  return <>
+    <TaskListTitleButton visible={titleVisible} onClick={onSetTitle} />
+    <button type="button" aria-label="Set task due date" title="Due date" className="flex h-10 w-13.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs hover:bg-black/5 focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.preventDefault()} onClick={event => onSetDueDate?.(event.currentTarget)}><CalendarDays size={ICON_SIZE.md} strokeWidth={1.8} /><span>Due date</span></button>
+  </>;
+}
+
+function ToolbarActionGroup({ editor, isTodo, linkExpanded, onOpen }: any) {
+  const visibleActions = isTodo ? actions.filter(action => TODO_ACTION_LABELS.includes(action.label)) : actions;
+  return <div className="flex w-full flex-col items-center gap-0.25">
+    {visibleActions.map(({ label, icon: Icon, run, active }: any) => (
+      <button
+        key={label}
+        type="button"
+        aria-label={label}
+        aria-pressed={active(editor)}
+        title={label}
+        className={`flex h-10 w-13.5 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${active(editor) ? 'bg-black/10' : ''}`}
+        onPointerDown={event => event.preventDefault()}
+        onClick={() => run(editor)}
+      ><Icon size={ICON_SIZE.lg} strokeWidth={1.8} /></button>
+    ))}
+    <button
+      type="button"
+      data-note-link-trigger
+      aria-label="Link"
+      aria-pressed={editor.isActive('link')}
+      aria-haspopup="dialog"
+      aria-expanded={linkExpanded}
+      aria-controls="note-formatting-menu"
+      title="Link"
+      className={`flex h-10 w-13.5 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${editor.isActive('link') ? 'bg-black/10' : ''}`}
+      onPointerDown={event => event.preventDefault()}
+      onClick={event => onOpen('link', event)}
+    ><Link2 size={ICON_SIZE.lg} strokeWidth={1.8} /></button>
+  </div>;
+}
+
 export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitle = undefined, titleVisible = false, onSetDueDate = undefined, portalZIndex = 100, shortcutPriority = false }: any) {
   useEditorRevision(editor);
   const [openMenu, setOpenMenu] = useState(null);
@@ -135,14 +239,7 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
     closeMenu('editor');
   };
   const applyMarkColor = (mark: any, color: any) => {
-    const chain = editor.chain().focus();
-    const opposite = mark === 'highlight' ? 'textColor' : 'highlight';
-    const activeName = editor.getAttributes(mark)?.color || null;
-    if (mode === 'table' && mark === 'highlight' && color === activeName) chain.unsetMark(mark);
-    else if (color == null) chain.unsetMark(mark);
-    else chain.setMark(mark, { color });
-    if (mode === 'table' && (color != null || mark === 'textColor')) chain.unsetMark(opposite);
-    chain.run();
+    applyEditorMarkColor(editor, mode, mark, color);
     closeMenu('editor');
   };
   const saveLink = () => {
@@ -160,75 +257,30 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
     closeMenu('editor');
   };
 
-  const currentStyle = editor.isActive('heading', { level: 1 }) ? 'Large heading'
-    : editor.isActive('heading', { level: 2 }) ? 'Normal heading'
-      : editor.isActive('codeBlock') ? 'Code block'
-        : editor.isActive('callout') ? 'Callout'
-          : editor.isActive('blockquote') ? 'Quote block'
-            : editor.isActive('paragraph', { size: 'small' }) ? 'Small text' : 'Normal text';
-  const visibleActions = mode === 'todo'
-    ? actions.filter(action => ['Bold', 'Italic', 'Strikethrough', 'Underline', 'Inline code'].includes(action.label))
-    : actions;
+  const currentStyle = getCurrentStyleLabel(editor);
+  const isTodo = mode === 'todo';
+  const isLinkMenu = openMenu === 'link';
 
   return (
     <>
     <div ref={toolbarRef} data-note-toolbar data-note-toolbar-priority={shortcutPriority ? 'true' : undefined}
       className="flex max-h-[calc(100vh-100px)] w-full flex-col items-center gap-1.25 overflow-y-auto" onKeyDown={event => event.stopPropagation()}>
-      <button
-        type="button"
-        ref={node => { if (node && openMenu === 'style') anchorRef.current = node; }}
-        aria-label={`${mode === 'todo' ? 'Task text style' : 'Text style'}: ${currentStyle}`}
-        aria-haspopup="menu"
-        aria-expanded={openMenu === 'style'}
-        aria-controls="note-formatting-menu"
-        className="flex h-13.75 w-14.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs leading-tight hover:bg-black/5 focus-visible:outline focus-visible:outline-2"
-        onPointerDown={event => event.preventDefault()}
-        onClick={event => open('style', event)}
-        title="Text style"
-      ><Type size={ICON_SIZE.lg} strokeWidth={1.8} /><span>Text style</span></button>
-      {mode === 'todo' && <TaskListTitleButton visible={titleVisible} onClick={onSetTitle} />}
-      {mode === 'todo' && <button type="button" aria-label="Set task due date" title="Due date" className="flex h-10 w-13.5 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs hover:bg-black/5 focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.preventDefault()} onClick={event => onSetDueDate?.(event.currentTarget)}><CalendarDays size={ICON_SIZE.md} strokeWidth={1.8} /><span>Due date</span></button>}
-      <div className="flex w-full flex-col items-center gap-0.25">
-        {visibleActions.map(({ label, icon: Icon, run, active }: any) => (
-          <button
-            key={label}
-            type="button"
-            aria-label={label}
-            aria-pressed={active(editor)}
-            title={label}
-            className={`flex h-10 w-13.5 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${active(editor) ? 'bg-black/10' : ''}`}
-            onPointerDown={event => event.preventDefault()}
-            onClick={() => run(editor)}
-          ><Icon size={ICON_SIZE.lg} strokeWidth={1.8} /></button>
-        ))}
-        <button
-          type="button"
-          data-note-link-trigger
-          aria-label="Link"
-          aria-pressed={editor.isActive('link')}
-          aria-haspopup="dialog"
-          aria-expanded={openMenu === 'link'}
-          aria-controls="note-formatting-menu"
-          title="Link"
-          className={`flex h-10 w-13.5 items-center justify-center rounded hover:bg-black/5 focus-visible:outline focus-visible:outline-2 ${editor.isActive('link') ? 'bg-black/10' : ''}`}
-          onPointerDown={event => event.preventDefault()}
-          onClick={event => open('link', event)}
-        ><Link2 size={ICON_SIZE.lg} strokeWidth={1.8} /></button>
-      </div>
-
+      <StyleTriggerButton isTodo={isTodo} currentStyle={currentStyle} expanded={openMenu === 'style'} anchorRef={anchorRef} onOpen={open} />
+      {isTodo && <TodoToolbarButtons titleVisible={titleVisible} onSetTitle={onSetTitle} onSetDueDate={onSetDueDate} />}
+      <ToolbarActionGroup editor={editor} isTodo={isTodo} linkExpanded={openMenu === 'link'} onOpen={open} />
     </div>
       {openMenu && createPortal(
         <ContextMenuSurface
           ref={menuRef}
           id="note-formatting-menu"
-          role={openMenu === 'link' ? 'dialog' : 'menu'}
-          aria-label={openMenu === 'link' ? 'Edit link' : `Note ${openMenu}`}
+          role={isLinkMenu ? 'dialog' : 'menu'}
+          aria-label={isLinkMenu ? 'Edit link' : `Note ${openMenu}`}
           data-note-toolbar
           data-note-toolbar-menu
           className="fixed z-popover w-57.5 shadow-lg"
           style={{ top: 8, left: 72, zIndex: portalZIndex, maxHeight: `min(80vh, ${uiPx(600)})`, overflowY: 'auto' }}
           onKeyDown={event => {
-            if (openMenu === 'link' && event.target === linkInputRef.current) {
+            if (isLinkMenu && event.target === linkInputRef.current) {
               event.stopPropagation();
               if (event.key === 'Enter') {
                 event.preventDefault();
@@ -241,23 +293,9 @@ export default function NoteFormattingToolbar({ editor, mode = 'note', onSetTitl
           }}
           onPointerDown={event => event.stopPropagation()}
         >
-          {openMenu === 'style' && <>
-            {mode !== 'todo' && mode !== 'table' && styleOptions.map(([label, type, value]) => <ContextMenuRow key={label} onPointerDown={(event: any) => event.preventDefault()} onClick={() => applyStyleChoice(type, value)}>{label}</ContextMenuRow>)}
-            {mode !== 'table' && <ContextMenuDivider />}
-            <TextMarkPalette variant={mode === 'table' ? 'table' : 'note'} textColor={editor.isActive('textColor') ? editor.getAttributes('textColor').color : null}
-              highlight={editor.isActive('highlight') ? editor.getAttributes('highlight').color : null}
-              onTextColor={(color: any) => applyMarkColor('textColor', color)}
-              onHighlight={(color: any) => applyMarkColor('highlight', color)} />
-          </>}
-          {openMenu === 'link' && <div className="p-3" role="group" aria-label="Link address">
-            <label className="mb-1 block text-xs font-semibold" htmlFor="note-link-address">Link address</label>
-            <input id="note-link-address" ref={linkInputRef} value={linkValue} onChange={event => { setLinkValue(event.target.value); setLinkError(''); }} className="w-full rounded border px-2 py-1 text-sm" style={{ color: 'var(--mila-ctx-text)', background: 'var(--mila-ctx-bg)', borderColor: 'var(--mila-ctx-divider)' }} />
-            {linkError && <div className="mt-1 text-xs text-danger-text" role="alert">{linkError}</div>}
-            <div className="mt-2 flex justify-end gap-2">
-              {editor.isActive('link') && <button type="button" className="px-2 py-1 text-xs" onPointerDown={event => event.preventDefault()} onClick={() => { editor.chain().focus().extendMarkRange('link').unsetLink().run(); closeMenu('editor'); }}>Remove</button>}
-              <button type="button" className="rounded px-2 py-1 text-xs font-semibold" style={{ background: 'var(--mila-ctx-hover)' }} onPointerDown={event => event.preventDefault()} onClick={saveLink}>Apply</button>
-            </div>
-          </div>}
+          {openMenu === 'style' && <StyleMenuContent editor={editor} mode={mode} onStyle={applyStyleChoice} onMarkColor={applyMarkColor} />}
+          {openMenu === 'link' && <LinkMenuContent editor={editor} inputRef={linkInputRef} value={linkValue} error={linkError}
+            onChange={(value: string) => { setLinkValue(value); setLinkError(''); }} onSave={saveLink} onClose={() => closeMenu('editor')} />}
         </ContextMenuSurface>, document.body
       )}
     </>

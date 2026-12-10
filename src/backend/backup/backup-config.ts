@@ -71,7 +71,12 @@ export const parseBackupSettings = (input: any, current: BackupSettings): { sett
   const keep = Number(input.keep);
   if (!Number.isInteger(keep) || keep < 3 || keep > 365) return { error: 'Keep must be a whole number from 3 to 365.' };
 
-  const r = input.remote || {};
+  const parsedRemote = parseRemoteSettings(input.remote || {});
+  if ('error' in parsedRemote) return parsedRemote;
+  return { settings: { enabled: input.enabled === true, frequency, time, weekday, keep, remote: parsedRemote.remote } };
+};
+
+function parseRemoteSettings(r: any): { remote: RemoteSettings } | { error: string } {
   const remote: RemoteSettings = {
     enabled: r.enabled === true,
     endpoint: text(r.endpoint, 200) ?? '',
@@ -80,16 +85,21 @@ export const parseBackupSettings = (input: any, current: BackupSettings): { sett
     prefix: text(r.prefix, 100) ?? '',
     accessKeyId: text(r.accessKeyId, 128) ?? ''
   };
-  if (remote.endpoint) {
-    try {
-      const url = new URL(remote.endpoint);
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('bad');
-    } catch { return { error: 'Endpoint must be a web address like https://s3.example.com.' }; }
-  }
+  if (!isValidRemoteEndpoint(remote.endpoint)) return { error: 'Endpoint must be a web address like https://s3.example.com.' };
   if (remote.bucket && !/^[A-Za-z0-9][A-Za-z0-9._-]{1,62}$/.test(remote.bucket)) return { error: 'Bucket name is invalid.' };
   if (remote.prefix && (remote.prefix.startsWith('/') || remote.prefix.includes('..') || [...remote.prefix].some(char => char.charCodeAt(0) < 32))) {
     return { error: 'Folder prefix must not start with a slash or contain "..".' };
   }
   if (remote.prefix && !remote.prefix.endsWith('/')) remote.prefix += '/';
-  return { settings: { enabled: input.enabled === true, frequency, time, weekday, keep, remote } };
-};
+  return { remote };
+}
+
+function isValidRemoteEndpoint(endpoint: string) {
+  if (!endpoint) return true;
+  try {
+    const url = new URL(endpoint);
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}

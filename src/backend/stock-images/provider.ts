@@ -225,63 +225,81 @@ export async function listStockImages(
   const cached = cache.get(cacheKey);
   if (cached && cached.expires > Date.now()) return cached.value;
 
-  let photos: StockPhoto[] = [];
-  let hasMore = false;
-
-  if (provider === 'pexels') {
-    const params = new URLSearchParams({ page: String(page), per_page: String(PAGE_SIZE) });
-    let path = '/v1/curated';
-    if (mode === 'search' || mode === 'recommended') {
-      path = '/v1/search';
-      params.set('query', effectiveQuery);
-    }
-    const body = await fetchJson(`https://api.pexels.com${path}?${params}`, { Authorization: apiKey });
-    photos = (Array.isArray(body?.photos) ? body.photos : []).map(mapPexelsPhoto).filter(Boolean) as StockPhoto[];
-    hasMore = typeof body?.next_page === 'string';
-  } else if (provider === 'unsplash') {
-    const headers = { Authorization: `Client-ID ${apiKey}`, 'Accept-Version': 'v1' };
-    if (mode === 'new') {
-      const params = new URLSearchParams({ page: String(page), per_page: String(PAGE_SIZE), order_by: 'latest' });
-      const body = await fetchJson(`https://api.unsplash.com/photos?${params}`, headers);
-      photos = (Array.isArray(body) ? body : []).map(mapUnsplashPhoto).filter(Boolean) as StockPhoto[];
-      hasMore = photos.length >= PAGE_SIZE;
-    } else {
-      const params = new URLSearchParams({ page: String(page), per_page: String(PAGE_SIZE), query: effectiveQuery });
-      const body = await fetchJson(`https://api.unsplash.com/search/photos?${params}`, headers);
-      photos = (Array.isArray(body?.results) ? body.results : []).map(mapUnsplashPhoto).filter(Boolean) as StockPhoto[];
-      hasMore = page < Number(body?.total_pages || 0);
-    }
-  } else if (provider === 'pixabay') {
-    const params = new URLSearchParams({
-      key: apiKey,
-      q: mode === 'new' ? '' : effectiveQuery,
-      image_type: 'photo',
-      safesearch: 'true',
-      order: mode === 'new' ? 'latest' : 'popular',
-      page: String(page),
-      per_page: String(PAGE_SIZE)
-    });
-    const body = await fetchJson(`https://pixabay.com/api/?${params}`, {});
-    photos = (Array.isArray(body?.hits) ? body.hits : []).map(mapPixabayPhoto).filter(Boolean) as StockPhoto[];
-    hasMore = page * PAGE_SIZE < Number(body?.totalHits || 0);
-  } else if (provider === 'openverse') {
-    const params = new URLSearchParams({
-      q: mode === 'new' ? 'photography' : effectiveQuery,
-      page: String(page),
-      page_size: String(Math.min(20, PAGE_SIZE)),
-      mature: 'false'
-    });
-    const headers: Record<string, string> = { 'User-Agent': 'Milaboard/1.0' };
-    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    const body = await fetchJson(`https://api.openverse.org/v1/images/?${params}`, headers);
-    photos = (Array.isArray(body?.results) ? body.results : []).map(mapOpenversePhoto).filter(Boolean) as StockPhoto[];
-    hasMore = page < Number(body?.page_count || 0);
-  }
+  const { photos, hasMore } = await listProviderPhotos(provider, apiKey, mode, effectiveQuery, page);
 
   const value: StockImagePage = { configured: true, provider: providerMeta, photos, hasMore };
   if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
   cache.set(cacheKey, { expires: Date.now() + CACHE_TTL_MS, value });
   return value;
+}
+
+async function listProviderPhotos(provider: StockImageProviderId, apiKey: string, mode: StockImageMode, query: string, page: number) {
+  switch (provider) {
+    case 'pexels': return listPexelsPhotos(apiKey, mode, query, page);
+    case 'unsplash': return listUnsplashPhotos(apiKey, mode, query, page);
+    case 'pixabay': return listPixabayPhotos(apiKey, mode, query, page);
+    case 'openverse': return listOpenversePhotos(apiKey, mode, query, page);
+    default: return { photos: [], hasMore: false };
+  }
+}
+
+async function listPexelsPhotos(apiKey: string, mode: StockImageMode, effectiveQuery: string, page: number) {
+  const params = new URLSearchParams({ page: String(page), per_page: String(PAGE_SIZE) });
+  let path = '/v1/curated';
+  if (mode === 'search' || mode === 'recommended') {
+    path = '/v1/search';
+    params.set('query', effectiveQuery);
+  }
+  const body = await fetchJson(`https://api.pexels.com${path}?${params}`, { Authorization: apiKey });
+  const photos = (Array.isArray(body?.photos) ? body.photos : []).map(mapPexelsPhoto).filter(Boolean) as StockPhoto[];
+  const hasMore = typeof body?.next_page === 'string';
+  return { photos, hasMore };
+}
+
+async function listUnsplashPhotos(apiKey: string, mode: StockImageMode, effectiveQuery: string, page: number) {
+  const headers = { Authorization: `Client-ID ${apiKey}`, 'Accept-Version': 'v1' };
+  if (mode === 'new') {
+    const params = new URLSearchParams({ page: String(page), per_page: String(PAGE_SIZE), order_by: 'latest' });
+    const body = await fetchJson(`https://api.unsplash.com/photos?${params}`, headers);
+    const photos = (Array.isArray(body) ? body : []).map(mapUnsplashPhoto).filter(Boolean) as StockPhoto[];
+    return { photos, hasMore: photos.length >= PAGE_SIZE };
+  }
+
+  const params = new URLSearchParams({ page: String(page), per_page: String(PAGE_SIZE), query: effectiveQuery });
+  const body = await fetchJson(`https://api.unsplash.com/search/photos?${params}`, headers);
+  const photos = (Array.isArray(body?.results) ? body.results : []).map(mapUnsplashPhoto).filter(Boolean) as StockPhoto[];
+  return { photos, hasMore: page < Number(body?.total_pages || 0) };
+}
+
+async function listPixabayPhotos(apiKey: string, mode: StockImageMode, effectiveQuery: string, page: number) {
+  const params = new URLSearchParams({
+    key: apiKey,
+    q: mode === 'new' ? '' : effectiveQuery,
+    image_type: 'photo',
+    safesearch: 'true',
+    order: mode === 'new' ? 'latest' : 'popular',
+    page: String(page),
+    per_page: String(PAGE_SIZE)
+  });
+  const body = await fetchJson(`https://pixabay.com/api/?${params}`, {});
+  const photos = (Array.isArray(body?.hits) ? body.hits : []).map(mapPixabayPhoto).filter(Boolean) as StockPhoto[];
+  const hasMore = page * PAGE_SIZE < Number(body?.totalHits || 0);
+  return { photos, hasMore };
+}
+
+async function listOpenversePhotos(apiKey: string, mode: StockImageMode, effectiveQuery: string, page: number) {
+  const params = new URLSearchParams({
+    q: mode === 'new' ? 'photography' : effectiveQuery,
+    page: String(page),
+    page_size: String(Math.min(20, PAGE_SIZE)),
+    mature: 'false'
+  });
+  const headers: Record<string, string> = { 'User-Agent': 'Milaboard/1.0' };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  const body = await fetchJson(`https://api.openverse.org/v1/images/?${params}`, headers);
+  const photos = (Array.isArray(body?.results) ? body.results : []).map(mapOpenversePhoto).filter(Boolean) as StockPhoto[];
+  const hasMore = page < Number(body?.page_count || 0);
+  return { photos, hasMore };
 }
 
 /** Fetch one photo file. Strictly restricted to the active provider's allowlisted hosts/URLs. */

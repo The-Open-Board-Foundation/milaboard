@@ -26,14 +26,7 @@ const isReservedPath = (pathname: any) => {
 
 export const serveStatic = async (pathname: any, { sensitive = false }: any = {}) => {
   const requestedPath = pathname === '/' ? '/index.html' : pathname;
-  const headers: Record<string, any> = {
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'DENY',
-    'Referrer-Policy': sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin',
-    'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-src https://www.youtube.com https://player.vimeo.com; frame-ancestors 'none'"
-  };
-  if (sensitive) headers['Cache-Control'] = 'no-store';
-  if (config.isProduction) headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  const headers = staticResponseHeaders(sensitive);
   const errorHeaders = { ...headers, 'Cache-Control': 'no-store' };
   let decodedPathname;
   try {
@@ -54,6 +47,11 @@ export const serveStatic = async (pathname: any, { sensitive = false }: any = {}
     const responseHeaders = decodedPathname.endsWith('.html') ? { ...headers, 'Cache-Control': 'no-store' } : headers;
     return new Response(Bun.file(resolvedPath), { headers: responseHeaders });
   }
+  return serveAppShell(filePath, decodedPathname, headers, errorHeaders);
+
+};
+
+function serveAppShell(filePath: string, decodedPathname: string, headers: HeadersInit, errorHeaders: HeadersInit) {
   if ((decodedPathname.split('/').at(-1) || '').includes('.')) return new Response('Not found', { status: 404, headers: errorHeaders });
   if (existsSync(filePath)) return new Response('Not found', { status: 404, headers: errorHeaders });
   const appShell = join(config.publicRoot, 'index.html');
@@ -62,4 +60,16 @@ export const serveStatic = async (pathname: any, { sensitive = false }: any = {}
     headers: { ...headers, 'Cache-Control': 'no-store' }
   });
   return new Response('Frontend build not found. Run `bun run build` first.', { status: 404, headers: errorHeaders });
-};
+}
+
+function staticResponseHeaders(sensitive: boolean) {
+  const headers: Record<string, any> = {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin',
+    'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-src https://www.youtube.com https://player.vimeo.com; frame-ancestors 'none'"
+  };
+  if (sensitive) headers['Cache-Control'] = 'no-store';
+  if (config.isProduction) headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  return headers;
+}

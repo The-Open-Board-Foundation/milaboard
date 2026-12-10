@@ -62,12 +62,20 @@ export function applyBoardReferenceAccessProjection(items: any, projection: any,
     const oldTarget = prior.get(id)?.data?.targetBoardId;
     const currentTarget = item.data?.targetBoardId;
     if (priorBaseline && currentTarget !== oldTarget) continue;
-    const data = { ...(item.data || {}) };
+    const data = { ...item.data };
     if (typeof targetId === 'string') data.targetBoardId = targetId;
     else delete data.targetBoardId;
     item.data = data;
   }
   return items;
+}
+
+function visibleReferenceEntries(entries: any, visible: Set<any>) {
+  const result = Object.create(null);
+  for (const [id, value] of Object.entries<any>(entries)) {
+    if (visible.has(id)) result[id] = value;
+  }
+  return result;
 }
 
 export function mergeProjectedBoardReferenceMetadata(current: any, incoming: any, projection: any) {
@@ -82,13 +90,9 @@ export function mergeProjectedBoardReferenceMetadata(current: any, incoming: any
     if (Object.hasOwn(current?.childRevisions || {}, id)) childRevisions[id] = current.childRevisions[id];
     if (Object.hasOwn(current?.childCounts || {}, id)) childCounts[id] = current.childCounts[id];
   }
-  const visibleCounts = Object.create(null);
-  const visibleRevisions = Object.create(null);
-  for (const [id, count] of Object.entries<any>(childCounts)) if (visible.has(id)) visibleCounts[id] = count;
-  for (const [id, revision] of Object.entries<any>(childRevisions)) if (visible.has(id)) visibleRevisions[id] = revision;
   return {
     ...merged,
-    childCounts: visibleCounts,
-    childRevisions: visibleRevisions
+    childCounts: visibleReferenceEntries(childCounts, visible),
+    childRevisions: visibleReferenceEntries(childRevisions, visible)
   };
 }

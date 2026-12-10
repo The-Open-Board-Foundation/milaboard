@@ -93,6 +93,73 @@ function cleanCell(cell: any) {
   return { html: safeCell.innerHTML, text: normalizeCellText(text).replace(/\n{3,}/g, '\n\n').trim() };
 }
 
+function fillPasteGrid(grid: any[][], rowIndex: number, columnIndex: number, rowSpan: number, right: number, html: string, text: string) {
+  const source = { html, text };
+  for (let coveredRow = rowIndex; coveredRow < rowIndex + rowSpan; coveredRow += 1) {
+    for (let coveredColumn = columnIndex; coveredColumn < right; coveredColumn += 1) {
+      if (grid[coveredRow][coveredColumn] !== undefined) return false;
+      grid[coveredRow][coveredColumn] = coveredRow === rowIndex && coveredColumn === columnIndex ? source : null;
+    }
+  }
+  return true;
+}
+
+function readSpan(cell: any, name: any) {
+  const raw = cell.getAttribute(name);
+  if (raw === null) return 1;
+  if (!/^\d+$/.test(raw.trim())) return null;
+  const span = Number(raw);
+  return Number.isSafeInteger(span) && span > 0 ? span : null;
+}
+
+function placePasteRow(grid: any[][], rowIndex: number, cells: any[], rowGroupEnd: number, columnCount: number) {
+  let columnIndex = 0;
+  for (const cell of cells) {
+    const rowSpan = readSpan(cell, 'rowspan');
+    const colSpan = readSpan(cell, 'colspan');
+    if (rowSpan === null || colSpan === null || rowSpan > rowGroupEnd - rowIndex
+      || colSpan > MAX_TABLE_COLUMNS) return null;
+
+    while (grid[rowIndex][columnIndex] !== undefined) columnIndex += 1;
+    const right = columnIndex + colSpan;
+    if (right > MAX_TABLE_COLUMNS) return null;
+    if ((Math.max(columnCount, right) * grid.length) > MAX_TABLE_CELLS) return null;
+    const { html, text } = cleanCell(cell);
+    if (utf8Length(text) > MAX_TABLE_CELL_TEXT_BYTES) return null;
+    if (!fillPasteGrid(grid, rowIndex, columnIndex, rowSpan, right, html, text)) return null;
+    columnIndex = right;
+    columnCount = Math.max(columnCount, right);
+  }
+  return columnCount;
+}
+
+function getPasteGrid(rows: HTMLTableRowElement[]) {
+  const grid = Array.from({ length: rows.length }, (): any => []);
+  const rowGroupEnds = rows.map((row, index) => {
+    let end = index + 1;
+    while (end < rows.length && rows[end].parentElement === row.parentElement) end += 1;
+    return end;
+  });
+  const emptyRows: any[] = [];
+  let columnCount = 0;
+  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+    const cells = Array.from(rows[rowIndex].cells || []);
+    if (!cells.length) {
+      emptyRows.push(rowIndex);
+      continue;
+    }
+    const nextCount = placePasteRow(grid, rowIndex, cells, rowGroupEnds[rowIndex], columnCount);
+    if (nextCount === null) return null;
+    columnCount = nextCount;
+  }
+  if (columnCount < 2) return null;
+  if (emptyRows.some(rowIndex => Array.from({ length: columnCount }, (_, columnIndex) => (
+    grid[rowIndex][columnIndex] !== undefined
+  )).some(occupied => !occupied))) return null;
+
+  return { grid, columnCount };
+}
+
 /** Parse a bounded HTML table for canvas paste. Unsupported tables use the normal text fallback. */
 export function parseExternalHtmlTable(html: any) {
   if (typeof html !== 'string' || !html || typeof DOMParser === 'undefined'
@@ -106,58 +173,24 @@ export function parseExternalHtmlTable(html: any) {
   const rows = getDirectTableRows(table);
   if (rows.length < 2 || rows.length > MAX_TABLE_ROWS) return null;
 
-  const grid = Array.from({ length: rows.length }, (): any => []);
-  const rowGroupEnds = rows.map((row, index) => {
-    let end = index + 1;
-    while (end < rows.length && rows[end].parentElement === row.parentElement) end += 1;
-    return end;
-  });
-  const emptyRows: any[] = [];
-  let columnCount = 0;
-  const readSpan = (cell: any, name: any) => {
-    const raw = cell.getAttribute(name);
-    if (raw === null) return 1;
-    if (!/^\d+$/.test(raw.trim())) return null;
-    const span = Number(raw);
-    return Number.isSafeInteger(span) && span > 0 ? span : null;
-  };
-  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
-    const row = rows[rowIndex];
-    const cells = Array.from(row.cells || []);
-    if (!cells.length) {
-      emptyRows.push(rowIndex);
-      continue;
-    }
-    let columnIndex = 0;
-    for (const cell of cells) {
-      const rowSpan = readSpan(cell, 'rowspan');
-      const colSpan = readSpan(cell, 'colspan');
-      if (rowSpan === null || colSpan === null || rowSpan > rowGroupEnds[rowIndex] - rowIndex
-        || colSpan > MAX_TABLE_COLUMNS) return null;
+  const layout = getPasteGrid(rows);
+  if (!layout) return null;
+  const { grid, columnCount } = layout;
+  return buildPastedTable(grid, columnCount);
+}
 
-      while (grid[rowIndex][columnIndex] !== undefined) columnIndex += 1;
-      const right = columnIndex + colSpan;
-      if (right > MAX_TABLE_COLUMNS) return null;
-      if ((Math.max(columnCount, right) * rows.length) > MAX_TABLE_CELLS) return null;
-      const { html, text } = cleanCell(cell);
-      if (utf8Length(text) > MAX_TABLE_CELL_TEXT_BYTES) return null;
-      const source = { html, text };
-      for (let coveredRow = rowIndex; coveredRow < rowIndex + rowSpan; coveredRow += 1) {
-        for (let coveredColumn = columnIndex; coveredColumn < right; coveredColumn += 1) {
-          if (grid[coveredRow][coveredColumn] !== undefined) return null;
-          grid[coveredRow][coveredColumn] = coveredRow === rowIndex && coveredColumn === columnIndex ? source : null;
-        }
-      }
-      columnIndex = right;
-      columnCount = Math.max(columnCount, right);
-    }
-  }
-  if (columnCount < 2) return null;
-  if (emptyRows.some(rowIndex => Array.from({ length: columnCount }, (_, columnIndex) => (
-    grid[rowIndex][columnIndex] !== undefined
-  )).some(occupied => !occupied))) return null;
+function pastedCellContent(source: any) {
+  const rich = /<\/?(?:strong|b|em|i|u|s|del|code|a|mark|span|br|p|div|h[1-6])\b/i.test(source.html)
+    ? parsePastedNoteHTML(source.html) : null;
+  const richText = rich && !validateNoteContent(rich) ? getNoteText({ content: rich }) : '';
+  if (utf8Length(richText) > MAX_TABLE_CELL_TEXT_BYTES) return null;
+  const content = richText.trim() ? rich : createNoteContent(source.text);
+  if (validateNoteContent(content) || utf8Length(getNoteText({ content })) > MAX_TABLE_CELL_TEXT_BYTES) return null;
+  return content;
+}
 
-  const data = createTableContent({ rows: rows.length, columns: columnCount });
+function buildPastedTable(grid: any[][], columnCount: number) {
+  const data = createTableContent({ rows: grid.length, columns: columnCount });
   const cellsByRow = Object.create(null);
   for (let rowIndex = 0; rowIndex < grid.length; rowIndex += 1) {
     const rowId = data.rows[rowIndex].id;
@@ -173,12 +206,8 @@ export function parseExternalHtmlTable(html: any) {
         continue;
       }
 
-      const rich = /<\/?(?:strong|b|em|i|u|s|del|code|a|mark|span|br|p|div|h[1-6])\b/i.test(source.html)
-        ? parsePastedNoteHTML(source.html) : null;
-      const richText = rich && !validateNoteContent(rich) ? getNoteText({ content: rich }) : '';
-      if (utf8Length(richText) > MAX_TABLE_CELL_TEXT_BYTES) return null;
-      const content = richText.trim() ? rich : createNoteContent(source.text);
-      if (validateNoteContent(content) || utf8Length(getNoteText({ content })) > MAX_TABLE_CELL_TEXT_BYTES) return null;
+      const content = pastedCellContent(source);
+      if (!content) return null;
       cellRow[cellId] = { ...headerStyle, content };
     }
     if (Object.keys(cellRow).length) cellsByRow[rowId] = cellRow;

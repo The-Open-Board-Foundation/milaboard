@@ -110,44 +110,23 @@ export async function handleGitHubWebhook(request: Request) {
   const signature = request.headers.get('x-hub-signature-256')?.match(/^sha256=([a-f\d]{64})$/i);
   if (!signature) return json({ error: 'Invalid GitHub webhook signature.' }, 401);
 
-  const mac = createHmac('sha256', webhookSecret);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    if (request.body) {
-      const reader = request.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > maxBodyBytes) {
-          await reader.cancel();
-          return tooLarge();
-        }
-        chunks.push(value);
-        mac.update(value);
-      }
-    }
-  } catch {
-    return json({ error: 'Could not read the webhook body.' }, 400);
-  }
-  if (!timingSafeEqual(mac.digest(), Buffer.from(signature[1], 'hex'))) {
-    return json({ error: 'Invalid GitHub webhook signature.' }, 401);
-  }
-
+  const body = await readSignedWebhookBody(request, webhookSecret, signature[1], tooLarge);
+  if (body.error) return body.error;
   const event = request.headers.get('x-github-event');
   if (event === 'ping') return json({ ok: true, pong: true });
   const kind = event === 'issues' ? 'issue' : event === 'pull_request' ? event : null;
   if (!kind) return json({ ok: true, updatedBoards: 0, updatedItems: 0 });
 
-  const payload = parseItemData(Buffer.concat(chunks, size).toString('utf8'));
+  return applyWebhookEvent(kind, body);
+}
+
+async function applyWebhookEvent(kind: 'issue' | 'pull_request', body: { chunks: Uint8Array[]; size: number }) {
+  const payload = parseItemData(Buffer.concat(body.chunks, body.size).toString('utf8'));
   const owner = payload?.repository?.owner?.login;
   const repo = payload?.repository?.name;
   const resource = kind === 'issue' ? payload?.issue : payload?.pull_request;
   const number = resource?.number;
-  if (typeof owner !== 'string' || !GIT_OWNER_PATTERN.test(owner) || typeof repo !== 'string' || !GIT_REPO_PATTERN.test(repo)
-    || !Number.isSafeInteger(number) || number < 1 || typeof resource.title !== 'string' || !resource.title.trim()
-    || (resource.state !== 'open' && resource.state !== 'closed')) {
+  if (!validWebhookResource(owner, repo, resource, number)) {
     return json({ error: 'Invalid GitHub webhook payload.' }, 400);
   }
 
@@ -162,4 +141,39 @@ export async function handleGitHubWebhook(request: Request) {
   const { changedBoards, updatedItems } = await applySnapshot(snapshot, payload.repository.private === true ? url : null);
   if (changedBoards.length) publishBoardChanges(changedBoards);
   return json({ ok: true, updatedBoards: changedBoards.length, updatedItems });
+}
+
+async function readSignedWebhookBody(request: Request, webhookSecret: string, signature: string, tooLarge: () => Response) {
+  const mac = createHmac('sha256', webhookSecret);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    if (request.body) {
+      const reader = request.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > maxBodyBytes) {
+          await reader.cancel();
+          return { error: tooLarge() };
+        }
+        chunks.push(value);
+        mac.update(value);
+      }
+    }
+  } catch {
+    return { error: json({ error: 'Could not read the webhook body.' }, 400) };
+  }
+  if (!timingSafeEqual(mac.digest(), Buffer.from(signature, 'hex'))) {
+    return { error: json({ error: 'Invalid GitHub webhook signature.' }, 401) };
+  }
+
+  return { chunks, size };
+}
+
+function validWebhookResource(owner: any, repo: any, resource: any, number: any) {
+  return !(typeof owner !== 'string' || !GIT_OWNER_PATTERN.test(owner) || typeof repo !== 'string' || !GIT_REPO_PATTERN.test(repo)
+    || !Number.isSafeInteger(number) || number < 1 || typeof resource.title !== 'string' || !resource.title.trim()
+    || (resource.state !== 'open' && resource.state !== 'closed'));
 }

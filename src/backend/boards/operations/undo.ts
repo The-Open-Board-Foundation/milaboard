@@ -1,7 +1,7 @@
 export function createUndoHandlers({ MAX_ITEM_DATA_BYTES, MAX_OPERATION_RESULT_BYTES, addSyncedNoteMember, applyLabelEffects, applySyncedSharedFields, assertEntityIdsOwned, assertHistoryRevisionAvailable, assertNoRetiredHistoryReferences, collectAttachmentReferences, containerMode, db, equal, fail, getBoardAccess, getSyncedNoteGroup, indexGraph, integer, isBoardActive, isItemTranslateOperation, isValidBoardBackground, isValidMutationUndoGroup, listSyncedNoteMembers, object, parseBoardColorPalette, recordSyncedRevisionLinks, removeSyncedNoteMember, revisionLinksReach, syncedRevisionLinksReach, touch, touchSyncedFanout, translateItemPosition, updateSyncedNoteGroup, validLabelCatalogRow, validateNoteContent, validateSyncedNoteSharedData }: any) {
 
-function applyUndoInverse(ctx: any, body: any, inverse: any) {
-  const validQuickNoteEffects = inverse?.quickNoteEffects === undefined
+function hasValidQuickNoteEffects(inverse: any) {
+  return inverse?.quickNoteEffects === undefined
     || (Array.isArray(inverse.quickNoteEffects) && inverse.quickNoteEffects.length <= 1
       && inverse.quickNoteEffects.every((effect: any) => object(effect) && typeof effect.noteId === 'string'
         && /^[0-9A-Za-z_-]{1,128}$/.test(effect.noteId)
@@ -11,22 +11,20 @@ function applyUndoInverse(ctx: any, body: any, inverse: any) {
             && Buffer.byteLength(JSON.stringify(effect.content), 'utf8') <= MAX_ITEM_DATA_BYTES && effect.restoreContent === undefined
           : effect.content === null && object(effect.restoreContent) && !validateNoteContent(effect.restoreContent)
             && Buffer.byteLength(JSON.stringify(effect.restoreContent), 'utf8') <= MAX_ITEM_DATA_BYTES)));
+}
+
+function validateUndoInverse(inverse: any) {
+  const validQuickNoteEffects = hasValidQuickNoteEffects(inverse);
   if (!object(inverse) || !object(inverse.items) || !object(inverse.titles) || !object(inverse.revisions)
       || !object(inverse.beforeRevisions) || !object(inverse.trashRecords) || !object(inverse.boardTrash)
-      || (inverse.containerModes !== undefined && !object(inverse.containerModes))
-      || (inverse.templates !== undefined && !object(inverse.templates))
-      || (inverse.backgrounds !== undefined && !object(inverse.backgrounds))
-      || (inverse.defaultColorPalettes !== undefined && !object(inverse.defaultColorPalettes))
+      || !['containerModes', 'templates', 'backgrounds', 'defaultColorPalettes']
+        .every(key => inverse[key] === undefined || object(inverse[key]))
       || !validQuickNoteEffects) {
     fail('The saved undo record is invalid.', 409);
   }
-  assertNoRetiredHistoryReferences(db, ctx.owner, {
-    boards: [...Object.keys(inverse.revisions), ...Object.keys(inverse.titles), ...Object.keys(inverse.boardTrash)],
-    items: inverse.items,
-    trashRecords: inverse.trashRecords,
-    structures: [inverse]
-  });
-  ctx.undoBoardIds = new Set<any>(Object.keys(inverse.boardTrash));
+}
+
+function linkUndoSourceRevisions(ctx: any, body: any, inverse: any) {
   const sourceRevisions = inverse.beforeRevisions;
   const linkableSourceRevisions: Record<string, any> = {};
   for (const [boardId, expected] of Object.entries<any>(inverse.revisions)) {
@@ -38,6 +36,10 @@ function applyUndoInverse(ctx: any, body: any, inverse: any) {
     if (!matches) fail('Undo conflicts with a later board change.');
     linkableSourceRevisions[boardId] = sourceRevision;
   }
+  return linkableSourceRevisions;
+}
+
+function restoreUndoItemsAndTitles(ctx: any, inverse: any) {
   for (const [boardId, items] of Object.entries<any>(inverse.items)) {
     if (!Array.isArray(items) || !ctx.boards.has(boardId)) fail('The saved undo record is invalid.', 409);
     ctx.items.set(boardId, structuredClone(items));
@@ -52,34 +54,151 @@ function applyUndoInverse(ctx: any, body: any, inverse: any) {
     if (typeof title !== 'string' || !ctx.boards.has(boardId)) fail('The saved undo record is invalid.', 409);
     ctx.boards.get(boardId).title = title;
   }
+}
+
+function restoreUndoContainerModes(ctx: any, inverse: any) {
   for (const [boardId, mode] of Object.entries<any>(inverse.containerModes || {})) {
     const board = ctx.boards.get(boardId);
     if (!board || !ctx.touched.has(boardId) || !['board', 'column'].includes(mode)
         || (mode === 'column' && board.kind !== 'board')) fail('The saved container mode is invalid.');
     board.container_mode = mode;
   }
+}
+
+function undoMetadataBoard(ctx: any, inverse: any, boardId: string) {
+  const board = ctx.boards.get(boardId);
+  return board && ctx.touched.has(boardId) && Object.hasOwn(inverse.revisions, boardId) ? board : null;
+}
+
+function restoreUndoTemplates(ctx: any, inverse: any) {
   for (const [boardId, isTemplate] of Object.entries<any>(inverse.templates || {})) {
-    const board = ctx.boards.get(boardId);
-    if (!board || !ctx.touched.has(boardId) || !Object.hasOwn(inverse.revisions, boardId)
+    const board = undoMetadataBoard(ctx, inverse, boardId);
+    if (!board
         || typeof isTemplate !== 'boolean' || (isTemplate && (board.kind !== 'board' || containerMode(board) !== 'board'))) {
       fail('The saved board template status is invalid.', 409);
     }
     board.is_template = isTemplate ? 1 : 0;
   }
   if (inverse.templates !== undefined) ctx.restoredTemplates = true;
+}
+
+function restoreUndoBoardAppearance(ctx: any, inverse: any) {
   for (const [boardId, background] of Object.entries<any>(inverse.backgrounds || {})) {
-    const board = ctx.boards.get(boardId);
-    if (!board || !ctx.touched.has(boardId) || !Object.hasOwn(inverse.revisions, boardId)
+    const board = undoMetadataBoard(ctx, inverse, boardId);
+    if (!board
         || !isValidBoardBackground(background)) fail('The saved board background is invalid.', 409);
     board.background_json = background === null ? null : JSON.stringify(background);
   }
   if (inverse.backgrounds !== undefined) ctx.restoredBackgrounds = true;
   for (const [boardId, paletteJson] of Object.entries<any>(inverse.defaultColorPalettes || {})) {
-    const board = ctx.boards.get(boardId);
-    if (!board || !ctx.touched.has(boardId) || !Object.hasOwn(inverse.revisions, boardId)
+    const board = undoMetadataBoard(ctx, inverse, boardId);
+    if (!board
         || (paletteJson !== null && !parseBoardColorPalette(paletteJson))) fail('The saved board color palette is invalid.', 409);
     board.default_color_palette_json = paletteJson;
   }
+}
+
+function hasValidUndoConversionTitle(effect: any) {
+  const title = effect.conversionTitle;
+  return title === undefined || (object(title) && typeof title.afterTitle === 'string'
+    && Array.isArray(title.beforeTitles) && title.beforeTitles.length <= 100
+    && title.beforeTitles.every((row: any) => object(row) && typeof row.id === 'string'
+      && typeof row.titlePresent === 'boolean' && (!row.titlePresent || typeof row.title === 'string')));
+}
+
+function validateUndoSyncedEffect(effect: any) {
+  if (!object(effect) || typeof effect.groupId !== 'string' || !integer(effect.revision)
+      || !Array.isArray(effect.previousMembers) || !Array.isArray(effect.afterMembers)
+      || !effect.previousMembers.every((id: any): boolean => typeof id === 'string')
+      || !effect.afterMembers.every((id: any): boolean => typeof id === 'string')
+      || typeof effect.initiatingBoardId !== 'string' || typeof effect.initiatingNoteId !== 'string'
+      || (effect.previousGroup?.itemType !== undefined && !['note', 'document'].includes(effect.previousGroup.itemType))
+      || !hasValidUndoConversionTitle(effect)) {
+    fail('The saved synced note undo record is invalid.', 409);
+  }
+}
+
+function restoreUndoSyncedTitles(ctx: any, effect: any, desiredType: any) {
+  if (effect.conversionTitle && desiredType === 'note') {
+    for (const saved of effect.conversionTitle.beforeTitles) {
+      const place = indexGraph(ctx.items).get(saved.id);
+      if (!place || !['note', 'document'].includes(place.item.type) || !isBoardActive(ctx.boards, place.boardId)) continue;
+      touchSyncedFanout(ctx, place.boardId);
+      const target = indexGraph(ctx.items).get(saved.id)?.item;
+      if (target.data?.title !== effect.conversionTitle.afterTitle) continue;
+      if (saved.titlePresent) target.data.title = saved.title;
+      else delete target.data.title;
+    }
+  }
+}
+
+function getUndoSyncedGroup(ctx: any, effect: any) {
+  assertEntityIdsOwned(db, ctx.owner, [...new Set<any>([...effect.previousMembers, ...effect.afterMembers, effect.initiatingNoteId])]
+    .map(id => ({ id, kind: 'item' })));
+  const access = getBoardAccess(ctx.actor, effect.initiatingBoardId);
+  if (!access || access.ownerId !== ctx.owner || !['owner', 'editor'].includes(access.role)) {
+    fail('You cannot undo this synced note change.', 403);
+  }
+  const group = getSyncedNoteGroup(effect.groupId);
+  if (!group || group.owner_user_id !== ctx.owner
+      || (group.revision !== effect.revision && !syncedRevisionLinksReach(db, ctx.actor, effect.groupId, effect.revision, group.revision))) {
+    fail('The synced note changed after this operation.');
+  }
+  const currentMembers = listSyncedNoteMembers(effect.groupId);
+  if (!equal([...currentMembers].sort(), [...effect.afterMembers].sort())) fail('Synced note membership changed after this operation.');
+  return { group, currentMembers };
+}
+
+function restoreUndoSyncedEffect(ctx: any, effect: any) {
+  validateUndoSyncedEffect(effect);
+  const { group, currentMembers } = getUndoSyncedGroup(ctx, effect);
+  const desiredData = effect.previousGroup?.sharedData || JSON.parse(group.shared_data);
+  const desiredType = effect.previousGroup
+    ? (effect.previousGroup.itemType || 'note')
+    : (group.item_type || 'note');
+  if (validateSyncedNoteSharedData(desiredData)) fail('The saved synced note undo data is invalid.', 409);
+  for (const noteId of currentMembers) removeSyncedNoteMember(noteId, effect.groupId);
+  const desiredMembers = [...new Set<any>(effect.previousMembers)];
+  for (const noteId of desiredMembers) addSyncedNoteMember(noteId, effect.groupId);
+  const nextGroupRevision = group.revision + 1;
+  updateSyncedNoteGroup(effect.groupId, desiredData, nextGroupRevision, desiredType);
+  const restoredFromRevision = effect.previousGroup?.revision ?? 0;
+  if (nextGroupRevision > restoredFromRevision) recordSyncedRevisionLinks(db, ctx.actor, [{ groupId: effect.groupId, fromRevision: restoredFromRevision, toRevision: nextGroupRevision }]);
+  applySyncedSharedFields(ctx, effect.groupId, desiredData, desiredMembers);
+  restoreUndoSyncedTitles(ctx, effect, desiredType);
+  // Keep an inverse of this inverse so the normal undo link can redo the group change.
+  const redoData = JSON.parse(group.shared_data);
+  ctx.syncedEffects ||= [];
+  ctx.syncedEffects.push({ groupId: effect.groupId, revision: nextGroupRevision,
+    previousGroup: { sharedData: redoData, revision: group.revision, itemType: group.item_type },
+    previousMembers: currentMembers, afterMembers: desiredMembers,
+    initiatingBoardId: effect.initiatingBoardId, initiatingNoteId: effect.initiatingNoteId, sharedData: desiredData,
+    ...(effect.conversionTitle ? { conversionTitle: structuredClone(effect.conversionTitle) } : {}) });
+}
+
+function restoreUndoSyncedEffects(ctx: any, inverse: any) {
+  if (inverse.syncedEffects !== undefined) {
+    if (!Array.isArray(inverse.syncedEffects) || inverse.syncedEffects.length > 100) fail('The saved synced note undo record is invalid.', 409);
+    for (const effect of [...inverse.syncedEffects].reverse()) {
+      restoreUndoSyncedEffect(ctx, effect);
+    }
+  }
+}
+
+function applyUndoInverse(ctx: any, body: any, inverse: any) {
+  validateUndoInverse(inverse);
+  assertNoRetiredHistoryReferences(db, ctx.owner, {
+    boards: [...Object.keys(inverse.revisions), ...Object.keys(inverse.titles), ...Object.keys(inverse.boardTrash)],
+    items: inverse.items,
+    trashRecords: inverse.trashRecords,
+    structures: [inverse]
+  });
+  ctx.undoBoardIds = new Set<any>(Object.keys(inverse.boardTrash));
+  const linkableSourceRevisions = linkUndoSourceRevisions(ctx, body, inverse);
+  restoreUndoItemsAndTitles(ctx, inverse);
+  restoreUndoContainerModes(ctx, inverse);
+  restoreUndoTemplates(ctx, inverse);
+  restoreUndoBoardAppearance(ctx, inverse);
   ctx.restoreTrashRecords = new Map<any, any>(Object.entries(inverse.trashRecords));
   for (const [boardId, trashedAt] of Object.entries<any>(inverse.boardTrash)) {
     if (!ctx.boards.has(boardId) || (trashedAt !== null && typeof trashedAt !== 'string')) fail('The saved undo record is invalid.', 409);
@@ -88,69 +207,7 @@ function applyUndoInverse(ctx: any, body: any, inverse: any) {
   ctx.restore = true;
   if (Object.keys(linkableSourceRevisions).length) ctx.restoreSourceRevisions = linkableSourceRevisions;
   if (inverse.quickNoteEffects?.length) ctx.quickNoteEffects = structuredClone(inverse.quickNoteEffects);
-  if (inverse.syncedEffects !== undefined) {
-    if (!Array.isArray(inverse.syncedEffects) || inverse.syncedEffects.length > 100) fail('The saved synced note undo record is invalid.', 409);
-    for (const effect of [...inverse.syncedEffects].reverse()) {
-      if (!object(effect) || typeof effect.groupId !== 'string' || !integer(effect.revision)
-          || !Array.isArray(effect.previousMembers) || !Array.isArray(effect.afterMembers)
-          || !effect.previousMembers.every((id: any): boolean => typeof id === 'string')
-          || !effect.afterMembers.every((id: any): boolean => typeof id === 'string')
-          || typeof effect.initiatingBoardId !== 'string' || typeof effect.initiatingNoteId !== 'string'
-          || (effect.previousGroup?.itemType !== undefined && !['note', 'document'].includes(effect.previousGroup.itemType))
-          || (effect.conversionTitle !== undefined && (!object(effect.conversionTitle)
-            || typeof effect.conversionTitle.afterTitle !== 'string'
-            || !Array.isArray(effect.conversionTitle.beforeTitles) || effect.conversionTitle.beforeTitles.length > 100
-            || effect.conversionTitle.beforeTitles.some((row: any) => !object(row) || typeof row.id !== 'string'
-              || typeof row.titlePresent !== 'boolean' || (row.titlePresent && typeof row.title !== 'string'))))) {
-        fail('The saved synced note undo record is invalid.', 409);
-      }
-      assertEntityIdsOwned(db, ctx.owner, [...new Set<any>([...effect.previousMembers, ...effect.afterMembers, effect.initiatingNoteId])]
-        .map(id => ({ id, kind: 'item' })));
-      const access = getBoardAccess(ctx.actor, effect.initiatingBoardId);
-      if (!access || access.ownerId !== ctx.owner || !['owner', 'editor'].includes(access.role)) {
-        fail('You cannot undo this synced note change.', 403);
-      }
-      const group = getSyncedNoteGroup(effect.groupId);
-      if (!group || group.owner_user_id !== ctx.owner
-          || (group.revision !== effect.revision && !syncedRevisionLinksReach(db, ctx.actor, effect.groupId, effect.revision, group.revision))) {
-        fail('The synced note changed after this operation.');
-      }
-      const currentMembers = listSyncedNoteMembers(effect.groupId);
-      if (!equal([...currentMembers].sort(), [...effect.afterMembers].sort())) fail('Synced note membership changed after this operation.');
-      const desiredData = effect.previousGroup?.sharedData || JSON.parse(group.shared_data);
-      const desiredType = effect.previousGroup
-        ? (effect.previousGroup.itemType || 'note')
-        : (group.item_type || 'note');
-      if (validateSyncedNoteSharedData(desiredData)) fail('The saved synced note undo data is invalid.', 409);
-      for (const noteId of currentMembers) removeSyncedNoteMember(noteId, effect.groupId);
-      const desiredMembers = [...new Set<any>(effect.previousMembers)];
-      for (const noteId of desiredMembers) addSyncedNoteMember(noteId, effect.groupId);
-      const nextGroupRevision = group.revision + 1;
-      updateSyncedNoteGroup(effect.groupId, desiredData, nextGroupRevision, desiredType);
-      const restoredFromRevision = effect.previousGroup?.revision ?? 0;
-      if (nextGroupRevision > restoredFromRevision) recordSyncedRevisionLinks(db, ctx.actor, [{ groupId: effect.groupId, fromRevision: restoredFromRevision, toRevision: nextGroupRevision }]);
-      applySyncedSharedFields(ctx, effect.groupId, desiredData, desiredMembers);
-      if (effect.conversionTitle && desiredType === 'note') {
-        for (const saved of effect.conversionTitle.beforeTitles) {
-          const place = indexGraph(ctx.items).get(saved.id);
-          if (!place || !['note', 'document'].includes(place.item.type) || !isBoardActive(ctx.boards, place.boardId)) continue;
-          touchSyncedFanout(ctx, place.boardId);
-          const target = indexGraph(ctx.items).get(saved.id)?.item;
-          if (target.data?.title !== effect.conversionTitle.afterTitle) continue;
-          if (saved.titlePresent) target.data.title = saved.title;
-          else delete target.data.title;
-        }
-      }
-      // Keep an inverse of this inverse so the normal undo link can redo the group change.
-      const redoData = JSON.parse(group.shared_data);
-      ctx.syncedEffects ||= [];
-      ctx.syncedEffects.push({ groupId: effect.groupId, revision: nextGroupRevision,
-        previousGroup: { sharedData: redoData, revision: group.revision, itemType: group.item_type },
-        previousMembers: currentMembers, afterMembers: desiredMembers,
-        initiatingBoardId: effect.initiatingBoardId, initiatingNoteId: effect.initiatingNoteId, sharedData: desiredData,
-        ...(effect.conversionTitle ? { conversionTitle: structuredClone(effect.conversionTitle) } : {}) });
-    }
-  }
+  restoreUndoSyncedEffects(ctx, inverse);
   if (inverse.labelEffects !== undefined) applyLabelEffects(ctx, inverse.labelEffects);
 }
 
@@ -172,16 +229,38 @@ const keysEqual = (value: any, expected: any) => object(value)
   && Object.keys(value).length === expected.length
   && expected.every((key: any) => Object.hasOwn(value, key));
 
-function validateGroupedUndoSnapshot(ctx: any, result: any, inverse: any) {
-  if (!object(inverse.items) || !object(inverse.titles) || !object(inverse.containerModes)
-      || !object(inverse.revisions) || !object(inverse.beforeRevisions)
-      || !object(inverse.trashRecords) || !object(inverse.boardTrash)
-      || Object.keys(inverse).some(key => ![
-        'items', 'titles', 'containerModes', 'revisions', 'beforeRevisions',
-        'trashRecords', 'boardTrash', 'backgrounds', 'quickNoteEffects', 'syncedEffects', 'syncedOnlyBoardIds', 'labelEffects',
-        'templates', 'defaultColorPalettes'].includes(key))) {
+function isInvalidGroupedLabelEffect(ctx: any, effect: any) {
+  return !object(effect) || Object.keys(effect).some(key => !['expectedRow', 'restoreRow'].includes(key))
+    || !validLabelCatalogRow(effect.expectedRow) || effect.expectedRow.creator_user_id !== ctx.actor
+    || (effect.restoreRow === null && effect.expectedRow.deleted_at !== null)
+    || (effect.restoreRow !== null && (!validLabelCatalogRow(effect.restoreRow)
+      || effect.restoreRow.id !== effect.expectedRow.id || effect.restoreRow.creator_user_id !== ctx.actor
+      || effect.restoreRow.deleted_at !== null || effect.expectedRow.deleted_at === null));
+}
+
+function validateGroupedSyncedUndoState(inverse: any, changedBoards: string[]) {
+  if ((inverse.syncedOnlyBoardIds !== undefined && (!Array.isArray(inverse.syncedOnlyBoardIds)
+        || inverse.syncedOnlyBoardIds.some((id: any) => typeof id !== 'string' || changedBoards.includes(id))
+        || new Set<any>(inverse.syncedOnlyBoardIds).size !== inverse.syncedOnlyBoardIds.length))
+      || (inverse.syncedEffects !== undefined && (!Array.isArray(inverse.syncedEffects) || inverse.syncedEffects.length > 100))) {
     fail('A grouped undo record is invalid.', 409);
   }
+}
+
+function validateOptionalUndoBoardState(inverse: any, changedBoards: string[], mapKeysAreBoards: (value: any) => boolean) {
+  if ((inverse.templates !== undefined && (!object(inverse.templates) || !mapKeysAreBoards(inverse.templates)))
+      || (inverse.backgrounds !== undefined && (!object(inverse.backgrounds) || !mapKeysAreBoards(inverse.backgrounds)
+        || Object.values<any>(inverse.backgrounds).some(background => !isValidBoardBackground(background))))
+      || (inverse.defaultColorPalettes !== undefined && (!object(inverse.defaultColorPalettes)
+        || !mapKeysAreBoards(inverse.defaultColorPalettes)
+        || Object.values<any>(inverse.defaultColorPalettes).some(palette => palette !== null && !parseBoardColorPalette(palette))))) {
+    fail('A grouped undo record is invalid.', 409);
+  }
+  validateGroupedSyncedUndoState(inverse, changedBoards);
+
+}
+
+function validateGroupedUndoBoards(inverse: any) {
   const changedBoards = Object.keys(inverse.revisions);
   const mapKeysAreBoards = (value: any) => Object.keys(value).every(id => changedBoards.includes(id));
   if (!changedBoards.length || Object.keys(inverse.beforeRevisions).length !== changedBoards.length
@@ -190,25 +269,19 @@ function validateGroupedUndoSnapshot(ctx: any, result: any, inverse: any) {
         && inverse.revisions[id] >= inverse.beforeRevisions[id])
       || !mapKeysAreBoards(inverse.items) || !mapKeysAreBoards(inverse.titles)
       || !mapKeysAreBoards(inverse.containerModes) || !mapKeysAreBoards(inverse.boardTrash)
-      || !mapKeysAreBoards(inverse.defaultColorPalettes || {})
-      || (inverse.templates !== undefined && (!object(inverse.templates) || !mapKeysAreBoards(inverse.templates)))
-      || (inverse.backgrounds !== undefined && (!object(inverse.backgrounds) || !mapKeysAreBoards(inverse.backgrounds)
-        || Object.values<any>(inverse.backgrounds).some(background => !isValidBoardBackground(background))))
-      || (inverse.defaultColorPalettes !== undefined && (!object(inverse.defaultColorPalettes)
-        || !mapKeysAreBoards(inverse.defaultColorPalettes)
-        || Object.values<any>(inverse.defaultColorPalettes).some(palette => palette !== null && !parseBoardColorPalette(palette))))
-      || (inverse.syncedOnlyBoardIds !== undefined && (!Array.isArray(inverse.syncedOnlyBoardIds)
-        || inverse.syncedOnlyBoardIds.some((id: any) => typeof id !== 'string' || changedBoards.includes(id))
-        || new Set<any>(inverse.syncedOnlyBoardIds).size !== inverse.syncedOnlyBoardIds.length))
-      || (inverse.syncedEffects !== undefined && (!Array.isArray(inverse.syncedEffects) || inverse.syncedEffects.length > 100))
-      || (inverse.labelEffects !== undefined && (!Array.isArray(inverse.labelEffects) || inverse.labelEffects.length !== 1
-        || inverse.labelEffects.some((effect: any) => !object(effect) || Object.keys(effect).some(key => !['expectedRow', 'restoreRow'].includes(key))
-          || !validLabelCatalogRow(effect.expectedRow) || effect.expectedRow.creator_user_id !== ctx.actor
-          || (effect.restoreRow === null && effect.expectedRow.deleted_at !== null)
-          || (effect.restoreRow !== null && (!validLabelCatalogRow(effect.restoreRow)
-            || effect.restoreRow.id !== effect.expectedRow.id || effect.restoreRow.creator_user_id !== ctx.actor
-            || effect.restoreRow.deleted_at !== null || effect.expectedRow.deleted_at === null)))))
-      || Object.entries<any>(inverse.items).some(([, items]) => !Array.isArray(items)
+      || !mapKeysAreBoards(inverse.defaultColorPalettes || {})) {
+    fail('A grouped undo record is invalid.', 409);
+  }
+  validateOptionalUndoBoardState(inverse, changedBoards, mapKeysAreBoards);
+  return changedBoards;
+}
+
+function validateGroupedUndoMetadata(ctx: any, inverse: any) {
+  if ((inverse.labelEffects !== undefined && (!Array.isArray(inverse.labelEffects) || inverse.labelEffects.length !== 1
+        || inverse.labelEffects.some((effect: any) => isInvalidGroupedLabelEffect(ctx, effect))))) {
+    fail('A grouped undo record is invalid.', 409);
+  }
+  if (Object.entries<any>(inverse.items).some(([, items]) => !Array.isArray(items)
         || items.some(item => !object(item) || typeof item.id !== 'string'
           || typeof item.type !== 'string' || !Number.isFinite(item.x) || !Number.isFinite(item.y)
           || !object(item.data)))
@@ -233,6 +306,9 @@ function validateGroupedUndoSnapshot(ctx: any, result: any, inverse: any) {
       })) {
     fail('A grouped undo record is invalid.', 409);
   }
+}
+
+function validateGroupedUndoResult(ctx: any, result: any, inverse: any, changedBoards: string[]) {
   const resultBoardIds = result.boards.map((board: any) => board?.boardId);
   if (resultBoardIds.some((id: any) => typeof id !== 'string')
       || new Set<any>(resultBoardIds).size !== resultBoardIds.length
@@ -249,6 +325,9 @@ function validateGroupedUndoSnapshot(ctx: any, result: any, inverse: any) {
   if (!Number.isSafeInteger(result.revision) || result.revision !== rootResult?.revision) {
     fail('A grouped undo record is invalid.', 409);
   }
+}
+
+function validateGroupedLabelUndoResult(result: any, inverse: any) {
   if (inverse.labelEffects !== undefined) {
     const changedIds = inverse.labelEffects.map((effect: any) => effect.expectedRow.id);
     if (!Array.isArray(result.changedLabelIds) || !equal([...result.changedLabelIds].sort(), [...changedIds].sort())) {
@@ -257,6 +336,22 @@ function validateGroupedUndoSnapshot(ctx: any, result: any, inverse: any) {
   } else if (result.changedLabelIds !== undefined || result.createdLabel !== undefined) {
     fail('A grouped label undo record is invalid.', 409);
   }
+}
+
+function validateGroupedUndoSnapshot(ctx: any, result: any, inverse: any) {
+  if (!object(inverse.items) || !object(inverse.titles) || !object(inverse.containerModes)
+      || !object(inverse.revisions) || !object(inverse.beforeRevisions)
+      || !object(inverse.trashRecords) || !object(inverse.boardTrash)
+      || Object.keys(inverse).some(key => ![
+        'items', 'titles', 'containerModes', 'revisions', 'beforeRevisions',
+        'trashRecords', 'boardTrash', 'backgrounds', 'quickNoteEffects', 'syncedEffects', 'syncedOnlyBoardIds', 'labelEffects',
+        'templates', 'defaultColorPalettes'].includes(key))) {
+    fail('A grouped undo record is invalid.', 409);
+  }
+  const changedBoards = validateGroupedUndoBoards(inverse);
+  validateGroupedUndoMetadata(ctx, inverse);
+  validateGroupedUndoResult(ctx, result, inverse, changedBoards);
+  validateGroupedLabelUndoResult(result, inverse);
   for (const [boardId, expectedRevision] of Object.entries<any>(inverse.revisions)) {
     assertHistoryRevisionAvailable(db, ctx.owner, boardId, expectedRevision);
   }

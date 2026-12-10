@@ -36,8 +36,7 @@ export const applyPendingRestore = () => {
     return;
   }
 
-  const staging = typeof pending.stagingDir === 'string' && pending.stagingDir.length > 0 ? resolve(pending.stagingDir) : '';
-  const validStaging = Boolean(staging && dirname(staging) === dataDir && basename(staging).startsWith(RESTORE_STAGING_PREFIX));
+  const { staging, validStaging } = resolveRestoreStaging(pending);
   const previous = join(dataDir, RESTORE_PREVIOUS_PREFIX + Date.now());
   const moved: Array<[string, string]> = [];
   const move = (from: string, to: string) => {
@@ -68,17 +67,27 @@ export const applyPendingRestore = () => {
     rmSync(staging, { recursive: true, force: true });
     writeResult({ ok: true, previous });
   } catch (error: any) {
-    if (moved.some(([from, to]) => from === join(staging, 'milaboard.sqlite') && to === databaseFile)) {
-      rmSync(databaseFile + '-wal', { force: true });
-      rmSync(databaseFile + '-shm', { force: true });
-    }
-    // Put everything back, newest move first.
-    for (const [from, to] of moved.reverse()) {
-      try { rmSync(from, { recursive: true, force: true }); relocate(to, from); } catch { /* keep going */ }
-    }
+    rollbackRestoreMoves(staging, moved);
     rmSync(pendingRestorePath, { force: true });
     if (validStaging) rmSync(staging, { recursive: true, force: true });
     rmSync(previous, { recursive: true, force: true });
     writeResult({ ok: false, error: `The restore failed and the old data was put back. ${String(error?.message || error).slice(0, 200)}` });
   }
 };
+
+function resolveRestoreStaging(pending: any) {
+  const staging = typeof pending.stagingDir === 'string' && pending.stagingDir.length > 0 ? resolve(pending.stagingDir) : '';
+  const validStaging = Boolean(staging && dirname(staging) === dataDir && basename(staging).startsWith(RESTORE_STAGING_PREFIX));
+  return { staging, validStaging };
+}
+
+function rollbackRestoreMoves(staging: string, moved: Array<[string, string]>) {
+  if (moved.some(([from, to]) => from === join(staging, 'milaboard.sqlite') && to === databaseFile)) {
+    rmSync(databaseFile + '-wal', { force: true });
+    rmSync(databaseFile + '-shm', { force: true });
+  }
+  // Put everything back, newest move first.
+  for (const [from, to] of moved.reverse()) {
+    try { rmSync(from, { recursive: true, force: true }); relocate(to, from); } catch { /* keep going */ }
+  }
+}

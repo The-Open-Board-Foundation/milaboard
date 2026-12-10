@@ -30,6 +30,26 @@ const requestErrorMessage = (error: unknown, fallback: string) => {
   return error.message || fallback;
 };
 
+const trapTab = (event: React.KeyboardEvent, panel: HTMLElement | null) => {
+  const controls = [...(panel?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)') || [])];
+  const first = controls[0];
+  const last = controls.at(-1);
+  if (!first || !last) { event.preventDefault(); return; }
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+  event.stopPropagation();
+};
+
+const consumeKey = (event: React.KeyboardEvent) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
 export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }: DocumentBoardLinkPickerProps) {
   const panelRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -136,6 +156,33 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
     listRef.current?.querySelector(`[data-board-option-index="${activeIndex}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [activeIndex]);
 
+  const handleInputKey = (event: React.KeyboardEvent) => {
+    if (event.key === 'ArrowDown' && boards.length) {
+      consumeKey(event);
+      setActiveIndex(index => Math.min(index + 1, boards.length - 1));
+    } else if (event.key === 'ArrowUp' && boards.length) {
+      consumeKey(event);
+      setActiveIndex(index => Math.max(index - 1, 0));
+    } else if (event.key === 'Enter') {
+      consumeKey(event);
+      chooseActive();
+    }
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229) return;
+    if (event.key === 'Escape') {
+      consumeKey(event);
+      escape();
+    } else if (event.key === 'Tab') {
+      trapTab(event, panelRef.current);
+    } else if (event.target === inputRef.current) {
+      handleInputKey(event);
+    }
+  };
+
+  const resultsReady = !loading && !error;
+
   if (typeof document === 'undefined') return null;
   return createPortal(
     <section
@@ -146,39 +193,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
       data-document-board-link-picker
       data-document-insert-menu
       onPointerDown={event => event.stopPropagation()}
-      onKeyDown={event => {
-        if (event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229) return;
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          escape();
-        } else if (event.key === 'Tab') {
-          const controls = [...(panelRef.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)') || [])];
-          const first = controls[0];
-          const last = controls.at(-1);
-          if (!first || !last) { event.preventDefault(); return; }
-          if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-          } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-          }
-          event.stopPropagation();
-        } else if (event.target === inputRef.current && event.key === 'ArrowDown' && boards.length) {
-          event.preventDefault();
-          event.stopPropagation();
-          setActiveIndex(index => Math.min(index + 1, boards.length - 1));
-        } else if (event.target === inputRef.current && event.key === 'ArrowUp' && boards.length) {
-          event.preventDefault();
-          event.stopPropagation();
-          setActiveIndex(index => Math.max(index - 1, 0));
-        } else if (event.target === inputRef.current && event.key === 'Enter') {
-          event.preventDefault();
-          event.stopPropagation();
-          chooseActive();
-        }
-      }}
+      onKeyDown={handleKeyDown}
     >
       <div className="document-board-link-picker__search">
         <Input
@@ -207,7 +222,7 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
       <div ref={listRef} id="document-board-link-results" className="document-board-link-picker__results" role="listbox" aria-label="Boards">
         {loading && <div className="document-board-link-picker__message flex items-center gap-2" role="status"><Spinner size="sm" />Loading boards…</div>}
         {!loading && error && <div className="document-board-link-picker__message document-board-link-picker__error" role="alert">{error}<Button type="button" variant="link" size="small" onClick={() => { setLoading(true); setError(''); setRetryVersion(value => value + 1); }}>Retry</Button></div>}
-        {!loading && !error && boards.map((board, index) => {
+        {resultsReady && boards.map((board, index) => {
           const Icon = getBoardIcon(board.icon);
           return <Button
             key={board.boardId}
@@ -225,8 +240,8 @@ export default function DocumentBoardLinkPicker({ anchorRef, onClose, onChoose }
             <span>{board.title}</span>
           </Button>;
         })}
-        {!loading && !error && boards.length === 0 && <div className="document-board-link-picker__message" role="status">No boards found.</div>}
-        {!loading && !error && hasMore && <div className="document-board-link-picker__more">
+        {resultsReady && boards.length === 0 && <div className="document-board-link-picker__message" role="status">No boards found.</div>}
+        {resultsReady && hasMore && <div className="document-board-link-picker__more">
           {moreError && <span role="alert">{moreError}</span>}
           <Button type="button" variant="secondary" size="small" disabled={loadingMore} onClick={loadMore}>{loadingMore ? 'Loading…' : moreError ? 'Try again' : 'Load more boards'}</Button>
         </div>}

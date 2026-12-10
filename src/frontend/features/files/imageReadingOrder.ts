@@ -39,6 +39,24 @@ function merge<E>(a: Cluster<E>, b: Cluster<E>, height: number): Branch<E> {
     edges: { left: mergeEdge(a.edges.left, b.edges.left, 'x', true), right: mergeEdge(a.edges.right, b.edges.right, 'x', false), top: mergeEdge(a.edges.top, b.edges.top, 'y', true), bottom: mergeEdge(a.edges.bottom, b.edges.bottom, 'y', false) } };
 }
 
+function findClusterCutoff(heights: number[], height: number) {
+  let cutoff = height;
+  if (heights.length > 2) {
+    const last = heights.length - 1, step = (height - heights[0]) / heights.length;
+    const dx = last * step, dy = height - heights[0], denominator = Math.hypot(dx, dy);
+    let maxError = -1, selected = -1, angle = 0;
+    for (let i = 1; i < last; i++) {
+      const error = denominator ? Math.abs(dy * i * step - dx * heights[i] + dx * heights[0]) / denominator : 0;
+      if (error > maxError) {
+        maxError = error; selected = i;
+        angle = Math.atan((height - heights[i]) / ((last - i) * step)) - Math.atan(heights[i] / (i * step));
+      }
+    }
+    if (selected >= 0 && !(angle < 20 * Math.PI / 180)) cutoff = heights[selected];
+  }
+  return cutoff;
+}
+
 function cluster<E>(nodes: Cluster<E>[], distance: (a: Cluster<E>, b: Cluster<E>) => number): Cluster<E>[] {
   if (nodes.length < 2) return nodes;
   // Prim's minimum spanning tree gives the same single-linkage clusters without
@@ -76,20 +94,7 @@ function cluster<E>(nodes: Cluster<E>[], distance: (a: Cluster<E>, b: Cluster<E>
     parents[b] = a;
     heights.push(height);
   }
-  let cutoff = height;
-  if (heights.length > 2) {
-    const last = heights.length - 1, step = (height - heights[0]) / heights.length;
-    const dx = last * step, dy = height - heights[0], denominator = Math.hypot(dx, dy);
-    let maxError = -1, selected = -1, angle = 0;
-    for (let i = 1; i < last; i++) {
-      const error = denominator ? Math.abs(dy * i * step - dx * heights[i] + dx * heights[0]) / denominator : 0;
-      if (error > maxError) {
-        maxError = error; selected = i;
-        angle = Math.atan((height - heights[i]) / ((last - i) * step)) - Math.atan(heights[i] / (i * step));
-      }
-    }
-    if (selected >= 0 && !(angle < 20 * Math.PI / 180)) cutoff = heights[selected];
-  }
+  const cutoff = findClusterCutoff(heights, height);
   const result: Cluster<E>[] = [];
   const cut = (node: Cluster<E>) => { if (node.height > cutoff) node.children.forEach(cut); else result.push(node); };
   cut(roots[find(0)]);

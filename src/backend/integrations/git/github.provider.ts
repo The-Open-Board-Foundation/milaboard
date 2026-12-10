@@ -14,18 +14,13 @@ function parseUrl(rawUrl: string): GitResourceRef | null {
   if (!owner || !repo || !GIT_OWNER_PATTERN.test(owner) || !GIT_REPO_PATTERN.test(repo)) return null;
   const base = { provider: 'github' as const, owner, repo, url: `https://github.com/${owner}/${repo}` };
   if (!section && url.pathname.replace(/\/+$/, '') === `/${owner}/${repo}`) return { ...base, kind: 'repository' };
-  if (section === 'tree' && id) {
-    try {
-      const branchName = decodeURIComponent([id, ...tail].join('/'));
-      if (branchName.length > 1024 || branchName.includes('..') || /\s/.test(branchName)
-        || Array.from(branchName).some(character => {
-          const code = character.charCodeAt(0);
-          return code < 0x20 || code === 0x7f;
-        })
-        || branchName.split('/').some(part => !part || part.startsWith('.'))) return null;
-      return { ...base, kind: 'branch', branchName, url: `${base.url}/tree/${encodeBranch(branchName)}` };
-    } catch { return null; }
-  }
+  if (section === 'tree' && id) return parseBranch(base, [id, ...tail].join('/'));
+  return parseGitHubResource(base, section, id, tail);
+}
+
+type GitHubRepositoryRef = Pick<GitResourceRef, 'provider' | 'owner' | 'repo' | 'url'>;
+
+function parseGitHubResource(base: GitHubRepositoryRef, section: string, id: string, tail: string[]): GitResourceRef | null {
   if (section === 'commit' && id && tail.length === 0 && GIT_SHA_PATTERN.test(id)) {
     const commitSha = id.toLowerCase();
     return { ...base, kind: 'commit', commitSha, url: `${base.url}/commit/${commitSha}` };
@@ -35,6 +30,19 @@ function parseUrl(rawUrl: string): GitResourceRef | null {
   const number = Number(id);
   if (!Number.isSafeInteger(number) || number < 1) return null;
   return { ...base, kind, number, url: `${base.url}/${section}/${number}` };
+}
+
+function parseBranch(base: GitHubRepositoryRef, encoded: string): GitResourceRef | null {
+  try {
+    const branchName = decodeURIComponent(encoded);
+    if (branchName.length > 1024 || branchName.includes('..') || /\s/.test(branchName)
+      || Array.from(branchName).some(character => {
+        const code = character.charCodeAt(0);
+        return code < 0x20 || code === 0x7f;
+      })
+      || branchName.split('/').some(part => !part || part.startsWith('.'))) return null;
+    return { ...base, kind: 'branch', branchName, url: `${base.url}/tree/${encodeBranch(branchName)}` };
+  } catch { return null; }
 }
 
 const encodeBranch = (name: string) => name.split('/').map(encodeURIComponent).join('/');
@@ -93,35 +101,43 @@ export function toGitHubCard(ref: GitResourceRef, data: Record<string, unknown>)
     author: boundedText(field(repository ? data.owner : data.user, 'login'), 100),
     updatedAt: boundedText(repository ? (data.pushed_at ?? data.updated_at) : data.updated_at, 24),
     syncedAt: new Date().toISOString(),
-    ...(repository ? {
-      starCount: count(data.stargazers_count),
-      forkCount: count(data.forks_count),
-      openIssuesCount: count(data.open_issues_count),
-      isPrivate: Boolean(data.private),
-      ...(data.archived === true ? { archived: true } : {}),
-      defaultBranch: boundedText(data.default_branch, 100) || undefined,
-      license: (() => {
-        const spdx = boundedText(field(data.license, 'spdx_id'), 64);
-        return spdx && spdx !== 'NOASSERTION' ? spdx : undefined;
-      })(),
-      ...(Array.isArray(data.topics) ? {
-        topics: data.topics.map(topic => boundedText(topic, 50)).filter(Boolean).slice(0, 6)
-      } : {}),
-      language: boundedText(data.language, 100) || undefined
-    } : {
-      number: ref.number,
-      state: pull && data.merged === true ? 'merged'
-        : data.state === 'closed' ? 'closed'
-        : pull && data.draft === true ? 'draft' : 'open',
-      commentCount: count(data.comments),
-      ...(pull ? {
-        headBranch: boundedText(field(data.head, 'ref'), 1024) || undefined,
-        baseBranch: boundedText(field(data.base, 'ref'), 1024) || undefined
-      } : {})
-    })
+    ...(repository ? repositoryDetails(data) : issueDetails(ref, data, pull))
   };
   if (!isValidGitCardData(card)) throw new IntegrationError('GitHub returned invalid resource details.', 502);
   return card;
+}
+
+function repositoryDetails(data: Record<string, unknown>): Partial<GitCardData> {
+  return {
+    starCount: count(data.stargazers_count),
+    forkCount: count(data.forks_count),
+    openIssuesCount: count(data.open_issues_count),
+    isPrivate: Boolean(data.private),
+    ...(data.archived === true ? { archived: true } : {}),
+    defaultBranch: boundedText(data.default_branch, 100) || undefined,
+    license: (() => {
+      const spdx = boundedText(field(data.license, 'spdx_id'), 64);
+      return spdx && spdx !== 'NOASSERTION' ? spdx : undefined;
+    })(),
+    ...(Array.isArray(data.topics) ? {
+      topics: data.topics.map(topic => boundedText(topic, 50)).filter(Boolean).slice(0, 6)
+    } : {}),
+    language: boundedText(data.language, 100) || undefined
+  };
+}
+
+function issueDetails(ref: GitResourceRef, data: Record<string, unknown>, pull: boolean): Partial<GitCardData> {
+  return {
+    number: ref.number,
+    state: pull && data.merged === true ? 'merged'
+      : data.state === 'closed' ? 'closed'
+      : pull && data.draft === true ? 'draft' : 'open',
+    commentCount: count(data.comments),
+    ...(pull ? {
+      headBranch: boundedText(field(data.head, 'ref'), 1024) || undefined,
+      baseBranch: boundedText(field(data.base, 'ref'), 1024) || undefined
+    } : {})
+  };
 }
 
 function codePreview(ref: GitResourceRef, data: Record<string, unknown>, summary = false): GitHubLinkPreview {

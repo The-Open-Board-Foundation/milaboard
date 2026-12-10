@@ -39,7 +39,7 @@ export function useNestedCardActions({
         const cardIndex = cards.findIndex((card: any) => card.id === target.cardId);
         if (cardIndex < 0) return item;
         const card = cards[cardIndex];
-        const nextCard = { ...card, data: { ...(card.data || {}), locked: card.data?.locked !== true } };
+        const nextCard = { ...card, data: { ...card.data, locked: card.data?.locked !== true } };
         const nextCards = [...cards];
         nextCards[cardIndex] = nextCard;
         changed = true;

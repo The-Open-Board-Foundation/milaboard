@@ -31,6 +31,120 @@ const safeReturnPath = (path: any) => {
 };
 const isFilePreviewPathForPath = (pathname: any) => pathname === FILE_PREVIEW_PREFIX || pathname.startsWith(`${FILE_PREVIEW_PREFIX}/`);
 
+function readInitialRequest() {
+  const initialRoute = isFilePreviewPath();
+  const initialId = initialRoute ? getFileItemIdFromPath() : null;
+  const initialHistoryRoute = initialRoute ? routeFromState(window.history.state) : null;
+  const initialReturnPath = initialHistoryRoute?.itemId === initialId
+    ? safeReturnPath(initialHistoryRoute.returnPath)
+    : null;
+  return initialRoute
+    ? { itemId: initialId, actorKey: initialHistoryRoute?.actorKey || null, phase: initialId ? 'resolving' : 'error', error: initialId ? '' : 'This file link is not available.', location: null as any, attempts: 0, direct: true, returnPath: initialReturnPath }
+    : null;
+}
+
+function matchesLoadedBoard(location: any, currentBoardId: string, stableBoardId: string, loadedBoardKey: string) {
+  const expectedKey = location.namespace === 'shared' ? `shared:${location.boardId}` : location.boardId;
+  return loadedBoardKey === expectedKey || (location.namespace === 'owner'
+    && currentBoardId === 'home' && stableBoardId === location.boardId && loadedBoardKey === 'home');
+}
+
+function matchesFileLocation(found: ReturnType<typeof findFile>, location: any) {
+  return found?.item?.type === (location.itemType || 'file') && found?.containerId === location.containerId;
+}
+
+function readWorkspacePath() {
+  return `${window.location.pathname}${window.location.search}${window.location.hash}`;
+}
+
+function previewSourceScope(source: any) {
+  return `${source.actorIdentity || ''}\u0000${source.namespace || 'owner'}\u0000${source.stableBoardId || source.boardKey}`;
+}
+
+function isLocalPreviewRetry(retry: boolean, request: any, item: any) {
+  return retry && !isFilePreviewPath() && request?.itemId === item?.id
+    && request.phase === 'error' && request.direct === false && request.pushed === false;
+}
+
+function isPreviewableItem(item: any) {
+  return ['file', 'document'].includes(item?.type) && item.id && (item.type === 'document' || item.data?.attachmentId);
+}
+
+function hasPreviewReturnPath(request: any, historyRoute: any, actorKey: string) {
+  return Boolean(safeReturnPath(request.returnPath) && historyRoute?.itemId === request.itemId
+    && historyRoute?.actorKey === actorKey);
+}
+
+function shouldReturnThroughHistory(request: any, historyRoute: any, matchingReturnPath: boolean) {
+  return (request.pushed || historyRoute?.itemId === request.itemId) && matchingReturnPath;
+}
+
+function previewExitPath(location: any, onPreviewRoute: boolean, matchingReturnPath: boolean, boardId: string, boardTitle: string, homeBoardId: string) {
+  const validLocation = location?.boardId && ['owner', 'shared'].includes(location.namespace) ? location : null;
+  if (onPreviewRoute && !validLocation && !matchingReturnPath) return getBoardPathForId('home', boardTitle, homeBoardId);
+  if (validLocation?.namespace === 'shared') return getSharedBoardPath(validLocation.boardId);
+  return getBoardPathForId(validLocation?.boardId || boardId, boardTitle, homeBoardId);
+}
+
+function isPreviewScopeCurrent(location: any, request: any, actorKey: string, boardLoaded: boolean, currentBoardId: string, stableBoardId: string, loadedBoardKey: string) {
+  return Boolean(location && actorKey === request?.actorKey && boardLoaded && stableBoardId === location.boardId
+    && matchesLoadedBoard(location, currentBoardId, stableBoardId, loadedBoardKey));
+}
+
+function previewError(request: any, isCurrentScope: boolean, isDocument: boolean, item: any, attachment: any) {
+  if (request?.error) return request.error;
+  if (request?.phase !== 'open' || !isCurrentScope) return '';
+  if (isDocument && item?.type !== 'document') return 'This document is no longer available. Reload the board and try again.';
+  if (!isDocument && !attachment) return 'File details are not available. Reload the board and try again.';
+  return '';
+}
+
+function previewScopeKey(request: any, location: any, item: any, isDocument: boolean, attachment: any) {
+  if (!location) return '';
+  const kind = isDocument ? 'document' : 'file';
+  const id = item?.id || request?.itemId || '';
+  return `${request?.actorKey || ''}\u0000${location.namespace}\u0000${location.boardId}\u0000${kind}:${id}\u0000${attachment?.id || ''}`;
+}
+
+function previewFileFields(found: ReturnType<typeof findFile>, location: any, item: any, attachment: any) {
+  return {
+    containerId: found?.containerId || null,
+    section: found?.section || location?.section || null,
+    title: item?.data?.title || attachment?.name || 'File',
+    path: location ? attachmentBasePath(location.namespace, location.boardId) : ''
+  };
+}
+
+function describePreview(request: any, location: any, found: ReturnType<typeof findFile>, boardAttachments: any, images: any[], isCurrentScope: boolean) {
+  const item = found?.item || null;
+  const isDocument = item?.type === 'document' || location?.itemType === 'document';
+  const attachmentId = item?.data?.attachmentId;
+  const attachment = attachmentId ? boardAttachments?.[attachmentId] || null : null;
+  return {
+    request,
+    attachment,
+    item,
+    document: item?.type === 'document' ? item : null,
+    isDocument,
+    ...previewFileFields(found, location, item, attachment),
+    scopeKey: previewScopeKey(request, location, item, isDocument, attachment),
+    error: previewError(request, isCurrentScope, isDocument, item, attachment),
+    canNavigateImage: Boolean(found && getAdjacentImage(images, found.item.id, 1))
+  };
+}
+
+function getPreviewPresentation(request: any, actorKey: string, boardLoaded: boolean, currentBoardId: string, stableBoardId: string, loadedBoardKey: string, allItems: any[], boardAttachments: any, images: any[]) {
+  const visibleRequest = request?.actorKey && request.actorKey !== actorKey ? null : request;
+  const location = visibleRequest?.location;
+  const isCurrentScope = isPreviewScopeCurrent(location, visibleRequest, actorKey, boardLoaded, currentBoardId, stableBoardId, loadedBoardKey);
+  const found = visibleRequest?.phase === 'open' && isCurrentScope ? findFile(allItems, visibleRequest.itemId) : null;
+  return {
+    ...describePreview(visibleRequest, location, found, boardAttachments, images, isCurrentScope),
+    enabled: !request || request.phase === 'waiting' || request.phase === 'open',
+    isOpen: Boolean(visibleRequest)
+  };
+}
+
 export function useFilePreviewNavigation({
   authState,
   currentBoardId,
@@ -59,15 +173,8 @@ export function useFilePreviewNavigation({
   onHistoryCommit,
   onNavigationComplete
 }: any) {
-  const initialRoute = isFilePreviewPath();
-  const initialId = initialRoute ? getFileItemIdFromPath() : null;
-  const initialHistoryRoute = initialRoute ? routeFromState(window.history.state) : null;
-  const initialReturnPath = initialHistoryRoute?.itemId === initialId
-    ? safeReturnPath(initialHistoryRoute.returnPath)
-    : null;
-  const [request, setRequest] = useState<any>(() => initialRoute
-    ? { itemId: initialId, actorKey: initialHistoryRoute?.actorKey || null, phase: initialId ? 'resolving' : 'error', error: initialId ? '' : 'This file link is not available.', location: null as any, attempts: 0, direct: true, returnPath: initialReturnPath }
-    : null);
+  const initialRequest = readInitialRequest();
+  const [request, setRequest] = useState<any>(() => initialRequest);
   const returnFocusRef = useRef(null);
   const generationRef = useRef(0);
   const openingRef = useRef(false);
@@ -89,7 +196,7 @@ export function useFilePreviewNavigation({
       setOverlayOpen(false);
       return;
     }
-    replaceWorkspaceHistoryEntry(`${window.location.pathname}${window.location.search}${window.location.hash}`, { milaboardFilePreview: undefined });
+    replaceWorkspaceHistoryEntry(readWorkspacePath(), { milaboardFilePreview: undefined });
     onHistoryCommit?.();
     setBoardDataEnabled(false);
     setFileRouteActorKey(null);
@@ -112,11 +219,13 @@ export function useFilePreviewNavigation({
       const source = stateRef.current;
       const sourceBoardKey = source?.boardKey;
       const sourceActor = source?.actorIdentity;
+      const isSourceStillCurrent = (latest: any) => (!sourceBoardKey || latest?.boardKey === sourceBoardKey)
+        && latest?.actorIdentity === sourceActor;
       if ((source?.boardLoaded && sourceBoardKey) || operationCoordinator.hasPending) {
         await operationCoordinator.flush();
         if (controller.signal.aborted || generationRef.current !== generation) return;
         const latest = stateRef.current;
-        if ((sourceBoardKey && latest?.boardKey !== sourceBoardKey) || latest?.actorIdentity !== sourceActor) return null;
+        if (!isSourceStillCurrent(latest)) return null;
         if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
           throw new Error(operationCoordinator.error || 'Save pending board changes before opening this file.');
         }
@@ -169,15 +278,10 @@ export function useFilePreviewNavigation({
       return;
     }
     if (!boardLoaded) return;
-    const isTargetBoardLoaded = loadedBoardKey === (request.location.namespace === 'shared'
-      ? `shared:${request.location.boardId}`
-      : request.location.boardId)
-      || (request.location.namespace === 'owner' && currentBoardId === 'home' && stableBoardId === request.location.boardId && loadedBoardKey === 'home');
+    const isTargetBoardLoaded = matchesLoadedBoard(request.location, currentBoardId, stableBoardId, loadedBoardKey);
     if (!isTargetBoardLoaded) return;
     const found: any = findFile(allItems, request.itemId);
-    const expectedType = request.location.itemType || 'file';
-    if (found?.item?.type === expectedType && (expectedType === 'document' || found.item.data?.attachmentId)
-        && found.containerId === request.location.containerId) {
+    if (matchesFileLocation(found, request.location) && isPreviewableItem(found?.item)) {
       // The loaded board is the source of truth for the live file reference.
       setRequest((current: any) => current?.itemId === request.itemId && current.phase === 'waiting'
         ? { ...current, phase: 'open', error: '', attempts: 0, location: { ...current.location, section: found.section } }
@@ -200,10 +304,7 @@ export function useFilePreviewNavigation({
 
   useEffect(() => {
     if (request?.phase !== 'open' || !request.location) return;
-    const isTargetBoardLoaded = loadedBoardKey === (request.location.namespace === 'shared'
-      ? `shared:${request.location.boardId}`
-      : request.location.boardId)
-      || (request.location.namespace === 'owner' && currentBoardId === 'home' && stableBoardId === request.location.boardId && loadedBoardKey === 'home');
+    const isTargetBoardLoaded = matchesLoadedBoard(request.location, currentBoardId, stableBoardId, loadedBoardKey);
     if ((loadError && loadErrorBoardId === request.location.boardId) || (boardLoaded && !isTargetBoardLoaded)) {
       // Re-resolve after access or board identity changes.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -213,15 +314,14 @@ export function useFilePreviewNavigation({
       return;
     }
     const currentFound = findFile(allItems, request.itemId);
-    if (boardLoaded && (!currentFound || currentFound.containerId !== request.location.containerId
-        || currentFound.item?.type !== (request.location.itemType || 'file')) && (request.attempts || 0) < 2) {
+    if (!boardLoaded || matchesFileLocation(currentFound, request.location)) return;
+    if ((request.attempts || 0) < 2) {
       refreshBoard?.().catch(() => {});
       // A live move requires a fresh authorized location lookup.
       setRequest((current: any) => current?.itemId === request.itemId
         ? { ...current, phase: 'resolving', location: null, attempts: (current.attempts || 0) + 1 }
         : current);
-    } else if (boardLoaded && (!currentFound || currentFound.containerId !== request.location.containerId
-        || currentFound.item?.type !== (request.location.itemType || 'file'))) {
+    } else {
       // Stop after two location refreshes.
       setRequest((current: any) => current?.itemId === request.itemId
         ? { ...current, phase: 'error', error: 'This file is no longer available. It may have moved or been removed.' }
@@ -230,32 +330,76 @@ export function useFilePreviewNavigation({
   }, [allItems, boardLoaded, currentBoardId, loadError, loadErrorBoardId, loadedBoardKey, refreshBoard, request, stableBoardId]);
 
   const openFile = useCallback(async (item: any, event: any, retryLocal = false) => {
-    const currentRequest: any = requestRef.current;
-    const isLocalRetry = retryLocal && !isFilePreviewPath() && currentRequest?.itemId === item?.id
-      && currentRequest.phase === 'error' && currentRequest.direct === false && currentRequest.pushed === false;
-    const isDocument = item?.type === 'document';
-    if (openingRef.current || (currentRequest && !isLocalRetry) || !['file', 'document'].includes(item?.type) || !item.id
-        || (!isDocument && !item.data?.attachmentId) || !authState || authState === false) return false;
-    const current = stateRef.current;
-    if (!current?.boardKey || !boardLoaded) return false;
+    const getOpeningSource = () => {
+      const currentRequest = requestRef.current;
+      if (openingRef.current || (currentRequest && !isLocalPreviewRetry(retryLocal, currentRequest, item))
+        || !isPreviewableItem(item) || !authState) return null;
+      const current = stateRef.current;
+      return current?.boardKey && boardLoaded ? current : null;
+    };
+    const current = getOpeningSource();
+    if (!current) return false;
+    const isDocument = item.type === 'document';
     const sourceKey = current.boardKey;
     const sourceActor = current.actorIdentity;
-    const sourceScope = `${sourceActor || ''}\u0000${current.namespace || 'owner'}\u0000${current.stableBoardId || current.boardKey}`;
-    const sourcePath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const sourceScope = previewSourceScope(current);
+    const sourcePath = readWorkspacePath();
     const attachmentId = isDocument ? null : item.data.attachmentId;
     const returnPath = safeReturnPath(sourcePath);
     const routeGeneration = ++generationRef.current;
     returnFocusRef.current = event?.currentTarget || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    const isSameActorAndPath = () => actorRef.current === sourceActor && readWorkspacePath() === sourcePath;
+    const isSameRoute = () => isSameActorAndPath() && generationRef.current === routeGeneration;
+    const isTicketCurrent = (ticket: any) => !isNavigationCurrent || isNavigationCurrent(ticket);
+    const canLeave = (ticket: any) => {
+      const latest = stateRef.current;
+      return Boolean(ticket) && isTicketCurrent(ticket) && latest
+        && latest.boardKey === sourceKey && latest.actorIdentity === sourceActor && isSameActorAndPath();
+    };
+    const canOpenAfterFlush = (latest: any, ticket: any) => latest?.boardKey === sourceKey
+      && latest.actorIdentity === sourceActor && previewSourceScope(latest) === sourceScope
+      && isSameRoute() && isTicketCurrent(ticket)
+      && (!requestRef.current || requestRef.current.itemId === item.id);
+    const readConfirmedFile = (latest: any) => {
+      const confirmed = operationCoordinator.getBoard(sourceKey)?.payload?.items || latest.confirmedAllItems || [];
+      const live = findFile(confirmed, item.id);
+      if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending || !live || live.item?.type !== item.type
+          || (!isDocument && live.item.data?.attachmentId !== attachmentId)) {
+        throw new Error(operationCoordinator.error || 'Save this item before opening its link.');
+      }
+      return live;
+    };
+    const resolveReturnLocation = (latest: any, live: any) => ({
+      boardId: latest.stableBoardId || currentBoardId,
+      namespace: latest.namespace || (sharedBoardMode ? 'shared' : 'owner'),
+      containerId: live.containerId,
+      section: live.section,
+      itemType: item.type
+    });
+    const commitFileRoute = (latest: any, live: any) => {
+      const path = getFilePreviewPath(item.id);
+      if (!path) throw new Error('This file link is not available.');
+      const returnState = {
+        itemId: item.id,
+        location: resolveReturnLocation(latest, live),
+        returnPath,
+        actorKey: sourceActor
+      };
+      pushWorkspaceHistoryEntry(path, { milaboardFilePreview: returnState });
+      onHistoryCommit?.();
+      onNavigationComplete?.();
+      setRequest({ itemId: item.id, actorKey: sourceActor, phase: 'waiting', error: '', location: returnState.location, attempts: 0, direct: false, returnPath, pushed: true });
+      setFileRouteActorKey(sourceActor);
+      setBoardDataEnabled(true);
+    };
+    const reportOpenError = (error: any) => {
+      setRequest({ itemId: item.id, actorKey: sourceActor, phase: 'error', error: error?.message || 'The item could not be opened.', location: null, attempts: 0, direct: false, returnPath, pushed: false });
+    };
     openingRef.current = true;
     let navigationTicket;
     try {
       navigationTicket = prepareNavigation ? await prepareNavigation() : true;
-      const latestScope = stateRef.current;
-      const canLeave = Boolean(navigationTicket) && (!isNavigationCurrent || isNavigationCurrent(navigationTicket))
-          && Boolean(latestScope) && latestScope.boardKey === sourceKey
-          && latestScope.actorIdentity === sourceActor && actorRef.current === sourceActor
-          && `${window.location.pathname}${window.location.search}${window.location.hash}` === sourcePath;
-      if (!canLeave) {
+      if (!canLeave(navigationTicket)) {
         openingRef.current = false;
         return false;
       }
@@ -268,38 +412,12 @@ export function useFilePreviewNavigation({
     try {
       await operationCoordinator.flush();
       const latest = stateRef.current;
-      if (!latest || latest.boardKey !== sourceKey || latest.actorIdentity !== sourceActor
-          || `${latest.actorIdentity || ''}\u0000${latest.namespace || 'owner'}\u0000${latest.stableBoardId || latest.boardKey}` !== sourceScope
-          || `${window.location.pathname}${window.location.search}${window.location.hash}` !== sourcePath
-          || generationRef.current !== routeGeneration || actorRef.current !== sourceActor
-          || (isNavigationCurrent && !isNavigationCurrent(navigationTicket))
-          || (requestRef.current && requestRef.current.itemId !== item.id)) {
-        return false;
-      }
-      const confirmed = operationCoordinator.getBoard(sourceKey)?.payload?.items || latest.confirmedAllItems || [];
-      const live: any = findFile(confirmed, item.id);
-      if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending || live?.item?.type !== item.type
-          || (!isDocument && live.item.data?.attachmentId !== attachmentId)) {
-        throw new Error(operationCoordinator.error || 'Save this item before opening its link.');
-      }
-      const path = getFilePreviewPath(item.id);
-      if (!path) throw new Error('This file link is not available.');
-      const returnState = {
-        itemId: item.id,
-        location: { boardId: latest.stableBoardId || currentBoardId, namespace: latest.namespace || (sharedBoardMode ? 'shared' : 'owner'), containerId: live.containerId, section: live.section, itemType: item.type },
-        returnPath,
-        actorKey: sourceActor
-      };
-      pushWorkspaceHistoryEntry(path, { milaboardFilePreview: returnState });
-      onHistoryCommit?.();
-      onNavigationComplete?.();
-      setRequest({ itemId: item.id, actorKey: sourceActor, phase: 'waiting', error: '', location: returnState.location, attempts: 0, direct: false, returnPath, pushed: true });
-      setFileRouteActorKey(sourceActor);
-      setBoardDataEnabled(true);
+      if (!canOpenAfterFlush(latest, navigationTicket)) return false;
+      const live = readConfirmedFile(latest);
+      commitFileRoute(latest, live);
       return true;
     } catch (error: any) {
-      if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== sourcePath || actorRef.current !== sourceActor || generationRef.current !== routeGeneration) return false;
-      setRequest({ itemId: item.id, actorKey: sourceActor, phase: 'error', error: error?.message || 'The item could not be opened.', location: null, attempts: 0, direct: false, returnPath, pushed: false });
+      if (isSameRoute()) reportOpenError(error);
       return false;
     } finally {
       openingRef.current = false;
@@ -312,10 +430,8 @@ export function useFilePreviewNavigation({
     const currentRequest: any = requestRef.current;
     const onPreviewRoute = isFilePreviewPath();
     const historyRoute = routeFromState(window.history.state);
-    const matchingReturnPath = Boolean(safeReturnPath(currentRequest.returnPath)
-      && historyRoute?.itemId === currentRequest.itemId && historyRoute?.actorKey === actorKey);
-    if ((currentRequest.pushed || historyRoute?.itemId === currentRequest.itemId)
-        && matchingReturnPath) {
+    const matchingReturnPath = hasPreviewReturnPath(currentRequest, historyRoute, actorKey);
+    if (shouldReturnThroughHistory(currentRequest, historyRoute, matchingReturnPath)) {
       window.history.back();
       return;
     }
@@ -329,12 +445,7 @@ export function useFilePreviewNavigation({
       return;
     }
     const location = actorKey && currentRequest.actorKey === actorKey ? currentRequest.location : null;
-    const validLocation = location?.boardId && ['owner', 'shared'].includes(location.namespace) ? location : null;
-    const path = onPreviewRoute && !validLocation && !matchingReturnPath
-      ? getBoardPathForId('home', boardTitle, homeBoardId)
-      : validLocation?.namespace === 'shared'
-        ? getSharedBoardPath(validLocation.boardId)
-        : getBoardPathForId(validLocation?.boardId || currentBoardId, boardTitle, homeBoardId);
+    const path = previewExitPath(location, onPreviewRoute, matchingReturnPath, currentBoardId, boardTitle, homeBoardId);
     replaceWorkspaceHistoryEntry(path || '/', { milaboardFilePreview: undefined });
     onHistoryCommit?.();
     setRequest(null);
@@ -414,42 +525,12 @@ export function useFilePreviewNavigation({
     setRequest({ ...currentRequest, itemId: target.id, location, error: '' });
   }, [actorKey, allItems, boardAttachments, getItemDimensions, images, onHistoryCommit, stateRef]);
 
-  const visibleRequest = request?.actorKey && request.actorKey !== actorKey ? null : request;
-  const location = visibleRequest?.location;
-  const expectedLoadedKey = location?.namespace === 'shared' ? `shared:${location.boardId}` : location?.boardId;
-  const isLoadedIdentity = !location || loadedBoardKey === expectedLoadedKey
-    || (location.namespace === 'owner' && currentBoardId === 'home' && stableBoardId === location.boardId && loadedBoardKey === 'home');
-  const isCurrentScope = Boolean(location && actorKey === visibleRequest?.actorKey && boardLoaded
-    && stableBoardId === location.boardId && isLoadedIdentity);
-  const found = visibleRequest?.phase === 'open' && isCurrentScope ? findFile(allItems, visibleRequest.itemId) : null;
-  const isDocument = found?.item?.type === 'document' || visibleRequest?.location?.itemType === 'document';
-  const attachment = found?.item?.data?.attachmentId ? boardAttachments?.[found.item.data.attachmentId] || null : null;
-  const canNavigateImage = Boolean(found && getAdjacentImage(images, found.item.id, 1));
-  const error = visibleRequest?.error || (visibleRequest?.phase === 'open' && isCurrentScope && isDocument && found?.item?.type !== 'document'
-    ? 'This document is no longer available. Reload the board and try again.'
-    : visibleRequest?.phase === 'open' && isCurrentScope && !isDocument && !attachment
-      ? 'File details are not available. Reload the board and try again.'
-      : '');
-
   return {
-    request: visibleRequest,
-    attachment,
-    item: found?.item || null,
-    document: found?.item?.type === 'document' ? found.item : null,
-    isDocument,
-    containerId: found?.containerId || null,
-    section: found?.section || location?.section || null,
-    title: found?.item?.data?.title || attachment?.name || 'File',
-    path: location ? attachmentBasePath(location.namespace, location.boardId) : '',
-    scopeKey: location ? `${visibleRequest?.actorKey || ''}\u0000${location.namespace}\u0000${location.boardId}\u0000${isDocument ? 'document' : 'file'}:${found?.item?.id || visibleRequest?.itemId || ''}\u0000${attachment?.id || ''}` : '',
-    error,
+    ...getPreviewPresentation(request, actorKey, boardLoaded, currentBoardId, stableBoardId, loadedBoardKey, allItems, boardAttachments, images),
     returnFocusRef,
-    enabled: !request || request.phase === 'waiting' || request.phase === 'open',
-    isOpen: Boolean(visibleRequest),
     openFile,
     closeFile,
     retry,
-    canNavigateImage,
     navigateImage,
     handlePopState,
     dismissForNavigation

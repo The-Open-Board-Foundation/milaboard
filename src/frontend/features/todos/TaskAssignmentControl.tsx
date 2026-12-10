@@ -58,6 +58,13 @@ function getMenuPosition(anchor: HTMLElement | null): MenuPosition | null {
   return { left, top, width, maxHeight: height };
 }
 
+function getAssignmentScope(context: MentionPickerContextValue | null, scopeKey: string) {
+  const rosterScope = context?.boardLoaded && context.boardId && context.boardKey
+    ? `${context.actorKey || ''}\u0000${context.boardKey}\u0000${context.boardId}` : '';
+  const currentScope = rosterScope && !context?.readOnly ? `${rosterScope}\u0000${scopeKey}` : '';
+  return { rosterScope, currentScope };
+}
+
 export default function TaskAssignmentControl({
   taskId,
   assigneeIds = [],
@@ -91,9 +98,7 @@ export default function TaskAssignmentControl({
     || { userId: id, firstName: 'Former', lastName: 'member' });
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const filteredPeople = people.filter((person: RosterPerson) => personLabel(person).toLocaleLowerCase().includes(normalizedQuery));
-  const rosterScope = context?.boardLoaded && context.boardId && context.boardKey
-    ? `${context.actorKey || ''}\u0000${context.boardKey}\u0000${context.boardId}` : '';
-  const currentScope = rosterScope && !context?.readOnly ? `${rosterScope}\u0000${scopeKey}` : '';
+  const { rosterScope, currentScope } = getAssignmentScope(context, scopeKey);
 
   useLayoutEffect(() => {
     currentScopeRef.current = currentScope;
@@ -167,8 +172,11 @@ export default function TaskAssignmentControl({
     };
   }, [currentScope, open]);
 
+  const assignmentDisabled = !canAssign || pending || saving;
+  const isCurrentScope = (scope: string) => mountedRef.current && currentScopeRef.current === scope;
+
   const changeAssignees = async (nextIds: string[], nextVisibility?: boolean) => {
-    if (!canAssign || pending || saving || typeof onSetAssignees !== 'function') return;
+    if (assignmentDisabled || typeof onSetAssignees !== 'function') return;
     if (nextIds.length > MAX_TODO_ASSIGNEES) {
       setSaveError(`A task can have up to ${MAX_TODO_ASSIGNEES} assignees.`);
       return;
@@ -180,9 +188,9 @@ export default function TaskAssignmentControl({
     setSaveError(null);
     try {
       const accepted = await onSetAssignees(nextIds, nextVisibility);
-      if (mountedRef.current && currentScopeRef.current === requestedScope && !accepted) {
+      if (isCurrentScope(requestedScope) && !accepted) {
         setSaveError('The assignment was not confirmed. Try again.');
-      } else if (mountedRef.current && currentScopeRef.current === requestedScope && accepted) {
+      } else if (isCurrentScope(requestedScope) && accepted) {
         setOpen(false);
         setAnchor(null);
         setQuery('');
@@ -199,11 +207,11 @@ export default function TaskAssignmentControl({
         });
       }
     } catch (error) {
-      if (mountedRef.current && currentScopeRef.current === requestedScope) {
+      if (isCurrentScope(requestedScope)) {
         setSaveError(errorMessage(error, 'The assignment could not be saved.'));
       }
     } finally {
-      if (mountedRef.current && currentScopeRef.current === requestedScope) setSaving(false);
+      if (isCurrentScope(requestedScope)) setSaving(false);
     }
   };
 
@@ -244,13 +252,61 @@ export default function TaskAssignmentControl({
     void changeAssignees([userId]);
   };
 
+  const renderPicker = () => open && anchor && position && createPortal(
+    <div ref={popupRef} role="dialog" aria-label="Assign task" data-note-toolbar
+      className="fixed z-menu-high flex flex-col overflow-hidden rounded-xl border shadow-xl"
+      style={{ ...position, backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }}
+      onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+      <label className="border-b px-3 py-2 text-xs font-medium" style={{ borderColor: 'var(--mila-sidebar-border)' }}>
+        Assign to
+        <Input autoFocus type="search" value={query} onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => {
+            if ((event.key !== 'Backspace' && event.key !== 'Delete') || query !== ''
+                || event.nativeEvent?.isComposing || event.keyCode === 229
+                || selectedIds.length === 0 || !canAssign || pending || saving) return;
+            event.preventDefault();
+            event.stopPropagation();
+            void changeAssignees([], showAssignments ? true : undefined);
+          }}
+          placeholder="Search people" aria-label="Search assignees"
+          className="mt-1.5 w-full rounded border px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
+          style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }} />
+      </label>
+      <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Board members"
+        aria-multiselectable={selectedIds.length > 1 ? 'true' : undefined}>
+        {loading && <p role="status" className="px-3 py-2 text-xs opacity-70">Loading people…</p>}
+        {loadError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{loadError}</p>}
+        {!loading && !loadError && filteredPeople.map((person: RosterPerson) => {
+          const selected = selectedSet.has(person.userId);
+          return <Button key={person.userId} type="button" variant="ghost" size="small" role="option" aria-selected={selected}
+            disabled={pending || saving} onClick={() => chooseAssignee(person.userId)}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/10 text-xs font-medium" aria-hidden="true">
+              {(person.firstName || person.lastName || '?').slice(0, 1).toUpperCase()}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{personLabel(person)}</span>
+            {person.role && <span className="text-ui-2xs opacity-60">{person.role}</span>}
+            <span aria-hidden="true" className="w-4 text-center">{selected ? '✓' : ''}</span>
+          </Button>;
+        })}
+        {!loading && !loadError && filteredPeople.length === 0 && <EmptyState title="No people found." className="px-3 py-2 text-xs opacity-70" />}
+      </div>
+      {selectedIds.length > 0 && <Button variant="ghost" size="small" type="button" disabled={pending || saving}
+        className="border-t px-3 py-2 text-left text-xs hover:bg-black/5 disabled:opacity-60"
+        style={{ borderColor: 'var(--mila-sidebar-border)' }} onClick={() => { void changeAssignees([], showAssignments ? true : undefined); }}>
+        Clear assignment
+      </Button>}
+      {saveError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{saveError}</p>}
+    </div>, document.body
+  );
+
   return (
     <div ref={rootRef} data-note-toolbar data-task-assignment-control data-task-id={taskId}
       className={mode === 'toolbar' ? 'mila-link-toolbar-control-reaction w-full' : 'mt-1 flex flex-wrap items-center gap-1'}
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
       {mode === 'toolbar' ? <Button type="button" variant="ghost" size="small" aria-label="Assign task" title="Assign"
         data-task-assignment-trigger
-        aria-haspopup="dialog" aria-expanded={open} disabled={!canAssign || pending || saving}
+        aria-haspopup="dialog" aria-expanded={open} disabled={assignmentDisabled}
         className="mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50"
         onPointerDown={event => event.preventDefault()}
         onClick={openPicker}>
@@ -259,7 +315,7 @@ export default function TaskAssignmentControl({
       </Button> : selectedPeople.length ? selectedPeople.map(person => (
         <Button key={person.userId} type="button" variant="secondary" size="small" aria-label={`Assign to ${personLabel(person)}`}
           data-task-assignment-trigger
-          aria-haspopup="dialog" aria-expanded={open} disabled={!canAssign || pending || saving}
+          aria-haspopup="dialog" aria-expanded={open} disabled={assignmentDisabled}
           className="inline-flex h-4.5 box-border items-center rounded-ui-sm px-1.5 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"
           style={{ backgroundColor: 'color-mix(in srgb, var(--mila-accent) 14%, transparent)', color: 'var(--mila-accent)', fontSize: '11px', lineHeight: '16px' }}
           onClick={openPicker}>
@@ -267,57 +323,11 @@ export default function TaskAssignmentControl({
         </Button>
       )) : <Button type="button" variant="secondary" size="small" aria-label="Assign to" aria-haspopup="dialog" aria-expanded={open}
         data-task-assignment-trigger
-        disabled={!canAssign || pending || saving}
+        disabled={assignmentDisabled}
         className="inline-flex min-h-5 items-center rounded-ui-sm px-1.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2 disabled:opacity-60"
         style={{ backgroundColor: 'var(--mila-sidebar-icon-bg)', color: 'var(--mila-column-subtitle)' }}
         onClick={openPicker}>Assign to</Button>}
-      {open && anchor && position && createPortal(
-        <div ref={popupRef} role="dialog" aria-label="Assign task" data-note-toolbar
-          className="fixed z-menu-high flex flex-col overflow-hidden rounded-xl border shadow-xl"
-          style={{ ...position, backgroundColor: 'var(--mila-surface)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }}
-          onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-          <label className="border-b px-3 py-2 text-xs font-medium" style={{ borderColor: 'var(--mila-sidebar-border)' }}>
-            Assign to
-            <Input autoFocus type="search" value={query} onChange={event => setQuery(event.target.value)}
-              onKeyDown={event => {
-                if ((event.key !== 'Backspace' && event.key !== 'Delete') || query !== ''
-                    || event.nativeEvent?.isComposing || event.keyCode === 229
-                    || selectedIds.length === 0 || !canAssign || pending || saving) return;
-                event.preventDefault();
-                event.stopPropagation();
-                void changeAssignees([], showAssignments ? true : undefined);
-              }}
-              placeholder="Search people" aria-label="Search assignees"
-              className="mt-1.5 w-full rounded border px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent"
-              style={{ backgroundColor: 'var(--mila-input-bg)', borderColor: 'var(--mila-sidebar-border)', color: 'var(--mila-text)' }} />
-          </label>
-          <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label="Board members"
-            aria-multiselectable={selectedIds.length > 1 ? 'true' : undefined}>
-            {loading && <p role="status" className="px-3 py-2 text-xs opacity-70">Loading people…</p>}
-            {loadError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{loadError}</p>}
-            {!loading && !loadError && filteredPeople.map((person: RosterPerson) => {
-              const selected = selectedSet.has(person.userId);
-              return <Button key={person.userId} type="button" variant="ghost" size="small" role="option" aria-selected={selected}
-                disabled={pending || saving} onClick={() => chooseAssignee(person.userId)}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/10 text-xs font-medium" aria-hidden="true">
-                  {(person.firstName || person.lastName || '?').slice(0, 1).toUpperCase()}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{personLabel(person)}</span>
-                {person.role && <span className="text-ui-2xs opacity-60">{person.role}</span>}
-                <span aria-hidden="true" className="w-4 text-center">{selected ? '✓' : ''}</span>
-              </Button>;
-            })}
-            {!loading && !loadError && filteredPeople.length === 0 && <EmptyState title="No people found." className="px-3 py-2 text-xs opacity-70" />}
-          </div>
-          {selectedIds.length > 0 && <Button variant="ghost" size="small" type="button" disabled={pending || saving}
-            className="border-t px-3 py-2 text-left text-xs hover:bg-black/5 disabled:opacity-60"
-            style={{ borderColor: 'var(--mila-sidebar-border)' }} onClick={() => { void changeAssignees([], showAssignments ? true : undefined); }}>
-            Clear assignment
-          </Button>}
-          {saveError && <p role="alert" className="px-3 py-2 text-xs text-danger-text">{saveError}</p>}
-        </div>, document.body
-      )}
+      {renderPicker()}
     </div>
   );
 }

@@ -25,6 +25,38 @@ interface PermissionEntry {
   accessRole?: string | null;
 }
 
+const isUsableTargetBoard = (boardId: string | null, live: any, draggedBoardIds: Set<string>) => (
+  Boolean(boardId) && boardId !== live.stableBoardId && !draggedBoardIds.has(boardId as string)
+);
+
+function breadcrumbDropTarget(node: Element, live: any, draggedBoardIds: Set<string>): BoardItemDropTarget | null {
+  const boardId = node.getAttribute('data-breadcrumb-board-id');
+  if (!isUsableTargetBoard(boardId, live, draggedBoardIds)) return null;
+  return {
+    kind: 'breadcrumb',
+    boardId: boardId as string,
+    itemId: null,
+    containerId: null,
+    title: node.getAttribute('data-breadcrumb-board-title') || 'Board'
+  };
+}
+
+function referenceDropTarget(refTarget: any, live: any, draggedIds: Set<string>, draggedBoardIds: Set<string>): BoardItemDropTarget | null {
+  if (draggedIds.has(refTarget.itemId) || (refTarget.containerId && draggedIds.has(refTarget.containerId))) {
+    return null;
+  }
+  const boardId = getBoardReferenceId(refTarget.item);
+  if (!isUsableTargetBoard(boardId, live, draggedBoardIds)) return null;
+  return {
+    kind: 'item',
+    boardId: boardId as string,
+    itemId: refTarget.itemId,
+    containerId: refTarget.containerId,
+    title: refTarget.item?.data?.label || 'Board',
+    item: refTarget.item
+  };
+}
+
 export function useBoardItemDrop({
   stateRef,
   setDropTargetBoardItemId,
@@ -133,37 +165,13 @@ export function useBoardItemDrop({
     if (!sourceCanSave(live)) return null;
     for (const element of document.elementsFromPoint(clientX, clientY)) {
       const breadcrumbNode = element.closest('[data-breadcrumb-board-id]');
-      if (breadcrumbNode) {
-        const boardId = breadcrumbNode.getAttribute('data-breadcrumb-board-id');
-        if (!boardId || boardId === live.stableBoardId || draggedBoardIds.has(boardId)) return null;
-        return {
-          kind: 'breadcrumb',
-          boardId,
-          itemId: null,
-          containerId: null,
-          title: breadcrumbNode.getAttribute('data-breadcrumb-board-title') || 'Board'
-        };
-      }
+      if (breadcrumbNode) return breadcrumbDropTarget(breadcrumbNode, live, draggedBoardIds);
       if (element.closest('[role="dialog"], [role="menu"], [data-toolbar-size]')) return null;
       const owner = element.closest('[data-board-item-id], [data-unsorted-item-id]');
       const ownerId = owner?.getAttribute('data-board-item-id') || owner?.getAttribute('data-unsorted-item-id');
       if (ownerId && draggedIds.has(ownerId)) continue;
       const refTarget = getBoardReferenceDropTarget(live.allItems, element);
-      if (refTarget) {
-        if (draggedIds.has(refTarget.itemId) || (refTarget.containerId && draggedIds.has(refTarget.containerId))) {
-          return null;
-        }
-        const boardId = getBoardReferenceId(refTarget.item);
-        if (!boardId || boardId === live.stableBoardId || draggedBoardIds.has(boardId)) return null;
-        return {
-          kind: 'item',
-          boardId,
-          itemId: refTarget.itemId,
-          containerId: refTarget.containerId,
-          title: refTarget.item?.data?.label || 'Board',
-          item: refTarget.item
-        };
-      }
+      if (refTarget) return referenceDropTarget(refTarget, live, draggedIds, draggedBoardIds);
       if (owner) return null;
     }
     return null;

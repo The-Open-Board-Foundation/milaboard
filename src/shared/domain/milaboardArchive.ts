@@ -167,6 +167,11 @@ const mapCssColorToNoteTextColor = (cssColor: string | null | undefined): string
   return bestKey;
 };
 
+const inlineMarkTypes = new Map([
+  ['STRONG', 'bold'], ['B', 'bold'], ['EM', 'italic'], ['I', 'italic'],
+  ['U', 'underline'], ['S', 'strike'], ['STRIKE', 'strike'], ['DEL', 'strike'], ['CODE', 'code'],
+]);
+
 const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; content: NoteNode[] } => {
   if (typeof rawHtml !== 'string' || !rawHtml.trim() || typeof DOMParser === 'undefined') {
     return textToNoteDoc(rawText);
@@ -189,11 +194,8 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
       const pushMark = (mark: NoteMark) => {
         if (!nextMarks.some(existing => existing.type === mark.type)) nextMarks.push(mark);
       };
-      if (tag === 'STRONG' || tag === 'B') pushMark({ type: 'bold' });
-      else if (tag === 'EM' || tag === 'I') pushMark({ type: 'italic' });
-      else if (tag === 'U') pushMark({ type: 'underline' });
-      else if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') pushMark({ type: 'strike' });
-      else if (tag === 'CODE') pushMark({ type: 'code' });
+      const markType = inlineMarkTypes.get(tag);
+      if (markType) pushMark({ type: markType });
       else if (tag === 'A') {
         const href = el.getAttribute('href')?.trim() || '';
         if (isSafeNoteLink(href)) pushMark({ type: 'link', attrs: { href } });
@@ -211,6 +213,19 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
     const makeParagraph = (inlineNodes: NoteNode[]) => (
       inlineNodes.length > 0 ? { type: 'paragraph', content: inlineNodes } : { type: 'paragraph' }
     );
+
+    const convertList = (el: Element, tag: string): NoteNode | null => {
+      const listItems: NoteNode[] = [];
+      for (const li of Array.from(el.children)) {
+        if (li.tagName.toUpperCase() !== 'LI') continue;
+        const liBlocks = convertBlocks(li);
+        listItems.push({ type: 'listItem', content: liBlocks.length > 0 ? liBlocks : [{ type: 'paragraph' }] });
+      }
+      if (!listItems.length) return null;
+      return tag === 'OL'
+        ? { type: 'orderedList', attrs: { start: 1 }, content: listItems }
+        : { type: 'bulletList', content: listItems };
+    };
 
     const convertBlocks = (parent: Element): NoteNode[] => {
       const blocks: NoteNode[] = [];
@@ -242,26 +257,15 @@ const htmlToNoteDoc = (rawHtml: unknown, rawText: unknown): { type: 'doc'; conte
           } else {
             blocks.push(makeParagraph(collectInline(el, [])));
           }
-        } else if (tag === 'H1' || tag === 'H2' || tag === 'H3' || tag === 'H4' || tag === 'H5' || tag === 'H6') {
+        } else if (/^H[1-6]$/.test(tag)) {
           flushInline();
           const level = Math.min(2, Number(tag.slice(1)));
           const inline = collectInline(el, []);
           blocks.push(inline.length > 0 ? { type: 'heading', attrs: { level }, content: inline } : { type: 'heading', attrs: { level } });
         } else if (tag === 'UL' || tag === 'OL') {
           flushInline();
-          const listItems: NoteNode[] = [];
-          for (const li of Array.from(el.children)) {
-            if (li.tagName.toUpperCase() !== 'LI') continue;
-            const liBlocks = convertBlocks(li);
-            listItems.push({ type: 'listItem', content: liBlocks.length > 0 ? liBlocks : [{ type: 'paragraph' }] });
-          }
-          if (listItems.length > 0) {
-            blocks.push(
-              tag === 'OL'
-                ? { type: 'orderedList', attrs: { start: 1 }, content: listItems }
-                : { type: 'bulletList', content: listItems }
-            );
-          }
+          const list = convertList(el, tag);
+          if (list) blocks.push(list);
         } else if (tag === 'BLOCKQUOTE') {
           flushInline();
           const quoteBlocks = convertBlocks(el);
@@ -308,6 +312,229 @@ const validDimension = (value: unknown): number | undefined =>
 const finiteNumber = (value: unknown, fallback = 0): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
+type ArchiveDimensions = { width?: number; height?: number };
+
+const convertTextCard = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions, type: 'note' | 'document'): ArchiveItem => {
+  const title = type === 'document' ? sanitizeSingleLine(data.title, 200) || 'Untitled Document' : undefined;
+  const accentColor = rgbToHex(data.accentColor);
+  const backgroundColor = data.transparent ? 'transparent' : rgbToHex(data.backgroundColor);
+  return {
+    ...base,
+    type,
+    data: {
+      ...(title === undefined ? {} : { title }),
+      content: htmlToNoteDoc(data.html, data.text),
+      ...(accentColor ? { color: accentColor } : {}),
+      ...(backgroundColor ? { backgroundColor } : {}),
+      ...dimensions,
+      ...(type === 'note' ? { autoHeight: true } : {}),
+    },
+  };
+};
+
+const trimmedText = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+
+const archiveCaption = (text: string) => text ? { caption: textToNoteDoc(text), showCaption: true } : {};
+const readCaptionText = (value: unknown) => typeof value === 'string' ? stripControlChars(value).trim() : '';
+
+const convertLink = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions): ArchiveItem => {
+  const url = trimmedText(data.url);
+  const image = trimmedText(data.image);
+  const rawIcon = typeof data.icon === 'string' ? data.icon.trim() : (typeof data.favicon === 'string' ? data.favicon.trim() : '');
+  const icon = isValidBoardCoverImageUrl(rawIcon) ? rawIcon : '';
+  const title = sanitizeSingleLine(data.title, 300);
+  const description = sanitizeSingleLine(data.description, 1000);
+  const siteName = sanitizeSingleLine(data.siteName, 200);
+  const captionText = readCaptionText(data.caption);
+  const accentColor = rgbToHex(data.accentColor);
+  return {
+    ...base,
+    type: 'link',
+    data: {
+      url,
+      ...(icon ? { icon } : {}),
+      ...(title ? { title } : {}),
+      ...(description ? { description } : {}),
+      ...(siteName ? { siteName } : {}),
+      ...(image ? { image, mediaType: 'IMAGE', showMedia: true } : { mediaType: 'NO_MEDIA' }),
+      ...archiveCaption(captionText),
+      ...(accentColor ? { color: accentColor } : {}),
+      ...dimensions,
+    },
+  };
+};
+
+const convertFile = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions, options: ArchiveConvertOptions): ArchiveItem => {
+  const url = trimmedText(data.url);
+  const title = sanitizeSingleLine(data.filename || data.alt, 255);
+  const captionText = readCaptionText(data.caption);
+  const attachmentId = typeof data.assetId === 'string'
+    ? options.attachmentIdByAssetId?.[data.assetId]
+    : undefined;
+  const details = {
+    ...(title ? { title } : {}),
+    ...archiveCaption(captionText),
+    ...dimensions,
+  };
+  if (!attachmentId && url) {
+    return {
+      ...base,
+      type: 'link',
+      data: { url, image: url, mediaType: 'IMAGE', showMedia: true, ...details },
+    };
+  }
+  return {
+    ...base,
+    type: 'file',
+    data: { attachmentId: attachmentId || null, ...details },
+  };
+};
+
+const convertTodo = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions): ArchiveItem => {
+  const rawTasks = Array.isArray(data.tasks) ? data.tasks : [];
+  const tasks = rawTasks
+    .map((task: unknown) => {
+      const text = isObject(task) && typeof task.text === 'string' ? stripControlChars(task.text).trim() : '';
+      if (!text) return null;
+      return {
+        id: createId(),
+        text,
+        completed: Boolean(isObject(task) && task.completed),
+      };
+    })
+    .filter(Boolean);
+  const title = sanitizeSingleLine(data.title, 200);
+  const accentColor = rgbToHex(data.accentColor);
+  return {
+    ...base,
+    type: 'todo',
+    data: {
+      tasks,
+      ...(title ? { title, showTitle: true } : {}),
+      ...(accentColor ? { color: accentColor } : {}),
+      ...dimensions,
+    },
+  };
+};
+
+const convertComment = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions, commentPosts: ConvertedCommentPost[], newId: string, parentColumnId?: string): ArchiveItem | null => {
+  const rawMessages = Array.isArray(data.messages) && data.messages.length > 0
+    ? data.messages
+    : (typeof data.text === 'string' && data.text.trim() ? [data.text] : []);
+  const cleanedMessages = rawMessages
+    .map((msg: unknown) => (typeof msg === 'string' ? stripControlChars(msg).trim() : ''))
+    .filter(Boolean);
+  if (cleanedMessages.length === 0) return null;
+  for (const msg of cleanedMessages) {
+    commentPosts.push({
+      itemId: parentColumnId || newId,
+      ...(parentColumnId ? { cardId: newId } : {}),
+      messageId: createId(),
+      content: textToNoteDoc(msg),
+    });
+  }
+  const accentColor = rgbToHex(data.accentColor);
+  return {
+    ...base,
+    type: 'comment',
+    data: {
+      messages: [],
+      ...(accentColor ? { color: accentColor } : {}),
+      ...dimensions,
+    },
+  };
+};
+
+const convertColor = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions): ArchiveItem | null => {
+  const hex = rgbToHex(data.hex || data.color);
+  if (hex) {
+    return {
+      ...base,
+      type: 'color',
+      data: {
+        color: hex,
+        ...(typeof data.label === 'string' && data.label.trim() ? { label: sanitizeSingleLine(data.label, 120) } : {}),
+        ...dimensions,
+      },
+    };
+  }
+  return null;
+};
+
+const convertFallback = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions): ArchiveItem | null => {
+  // Fallback for table, draw, or unknown types: preserve readable text as a note
+  const fallbackText = typeof data.text === 'string'
+    ? data.text
+    : Array.isArray(data.rows)
+      ? data.rows.map((row: unknown) => (Array.isArray(row) ? row.join(' | ') : '')).filter(Boolean).join('\n')
+      : '';
+  if (!fallbackText) return null;
+  const clipped = fallbackText.slice(0, Math.floor(MAX_ITEM_DATA_BYTES / 2));
+  return {
+    ...base,
+    type: 'note',
+    data: {
+      content: textToNoteDoc(clipped),
+      ...dimensions,
+      autoHeight: true,
+    },
+  };
+};
+
+const isFiniteArchivePoint = (value: unknown): value is { x: number; y: number } =>
+  isObject(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
+
+const archiveArrowOffset = (data: ArchiveItem) => {
+  const { start, end, control } = data;
+  if (!isFiniteArchivePoint(start) || !isFiniteArchivePoint(end) || !isFiniteArchivePoint(control)) {
+    return { x: 0, y: 0 };
+  }
+  const midX = (start.x + end.x) / 2;
+  const midY = (start.y + end.y) / 2;
+  const x = Math.round((control.x - midX) * 100) / 100;
+  const y = Math.round((control.y - midY) * 100) / 100;
+  return Math.hypot(x, y) >= 1 ? { x, y } : { x: 0, y: 0 };
+};
+
+const archiveArrowEndpoint = (rawId: unknown, point: unknown, idMap: Map<string, string>, x: number, y: number, defaultX: number) => {
+  const id = typeof rawId === 'string' ? idMap.get(rawId) ?? null : null;
+  if (id) return { id, point: null };
+  return {
+    id,
+    point: {
+      x: x + finiteNumber(isObject(point) ? point.x : undefined, defaultX),
+      y: y + finiteNumber(isObject(point) ? point.y : undefined, 0),
+    },
+  };
+};
+
+const convertArrow = (data: ArchiveItem, base: ArchiveItem, idMap: Map<string, string>, x: number, y: number): ArchiveItem => {
+  const start = archiveArrowEndpoint(data.startItemId, data.start, idMap, x, y, 0);
+  const end = archiveArrowEndpoint(data.endItemId, data.end, idMap, x, y, 120);
+  const label = sanitizeSingleLine(data.label, MAX_LINE_LABEL_LENGTH);
+  const startArrow = Boolean(data.startMarker);
+  const endArrow = data.endMarker !== undefined ? Boolean(data.endMarker) : !startArrow;
+  const cpOffset = archiveArrowOffset(data);
+  return {
+    ...base,
+    type: 'arrow',
+    data: {
+      startId: start.id,
+      startPoint: start.point,
+      endId: end.id,
+      endPoint: end.point,
+      cpOffset,
+      startArrow,
+      endArrow,
+      lineWeight: pickLineWeight(data.strokeWidth),
+      ...(label ? { lineLabel: label, lineLabelEnabled: true } : {}),
+    },
+  };
+};
+
+type PendingChild = { newBoardId: string; archiveBoardId: string; isTemplate?: boolean };
+type BoardContext = { newBoardId?: string; title: string };
+
 export const convertMilaboardArchive = (
   archive: Record<string, unknown>,
   options: ArchiveConvertOptions = {}
@@ -326,13 +553,112 @@ export const convertMilaboardArchive = (
     archiveBoardIdToNewBoardId.set(archive.board.id, options.rootBoardId);
   }
 
+  const convertBoardReference = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions, type: 'board' | 'shortcut', newId: string, pendingChildren: PendingChild[], currentBoardContext: BoardContext): ArchiveItem => {
+    const color = rgbToHex(data.iconBackgroundColor) || DEFAULT_BOARD_COLOR;
+    const secondaryColor = rgbToHex(data.iconColor);
+    const coverAttachmentId = typeof data.coverImageAssetId === 'string'
+      ? options.attachmentIdByAssetId?.[data.coverImageAssetId]
+      : undefined;
+    const coverImage = !coverAttachmentId && isValidBoardCoverImageUrl(data.coverImage)
+      ? data.coverImage.trim()
+      : undefined;
+    const label = sanitizeSingleLine(data.title, 200);
+    const explicitTarget = typeof data.targetBoardId === 'string' ? data.targetBoardId : undefined;
+    const childBoardId = typeof data.childBoardId === 'string' ? data.childBoardId : undefined;
+
+    // Resolve shortcuts pointing to an already-imported board or to the current board itself.
+    let resolvedShortcutTargetId: string | undefined;
+    if (explicitTarget) {
+      resolvedShortcutTargetId = archiveBoardIdToNewBoardId.get(explicitTarget);
+    } else if (type === 'shortcut' && childBoardId && archiveBoardIdToNewBoardId.has(childBoardId)) {
+      resolvedShortcutTargetId = archiveBoardIdToNewBoardId.get(childBoardId);
+    } else if (
+      !childBoardId
+      && currentBoardContext.newBoardId
+      && label
+      && label.toLowerCase() === currentBoardContext.title.trim().toLowerCase()
+    ) {
+      resolvedShortcutTargetId = currentBoardContext.newBoardId;
+    }
+
+    const details = {
+      label,
+      color,
+      ...(secondaryColor ? { secondaryColor } : {}),
+      icon: DEFAULT_BOARD_ICON,
+      ...(coverAttachmentId ? { coverAttachmentId } : (coverImage ? { coverImage } : {})),
+      ...dimensions,
+    };
+    if (resolvedShortcutTargetId) {
+      return { ...base, type: 'shortcut', data: { targetBoardId: resolvedShortcutTargetId, ...details } };
+    }
+
+    if (childBoardId && archiveBoards[childBoardId]) {
+      archiveBoardIdToNewBoardId.set(childBoardId, newId);
+      pendingChildren.push({ newBoardId: newId, archiveBoardId: childBoardId, isTemplate: Boolean(data.isTemplate) });
+    }
+    return { ...base, type: 'board', data: details };
+  };
+
+  const convertColumn = (data: ArchiveItem, base: ArchiveItem, dimensions: ArchiveDimensions, idMap: Map<string, string>, pendingChildren: PendingChild[], commentPosts: ConvertedCommentPost[], currentBoardContext: BoardContext, newId: string): ArchiveItem => {
+    const rawCards = Array.isArray(data.cards) ? data.cards : [];
+    const cards: ArchiveItem[] = [];
+    for (const rawCard of rawCards) {
+      const convertedCard = convertItem(rawCard, idMap, true, pendingChildren, commentPosts, currentBoardContext, newId);
+      if (convertedCard && canBeColumnCard(convertedCard)) {
+        cards.push(convertedCard);
+      }
+    }
+    const accentColor = rgbToHex(data.accentColor);
+    const backgroundColor = rgbToHex(data.backgroundColor);
+    return {
+      ...base,
+      type: 'column',
+      data: {
+        title: sanitizeSingleLine(data.title, 200),
+        collapsed: Boolean(data.collapsed),
+        ...(accentColor ? { color: accentColor } : {}),
+        ...(backgroundColor ? { backgroundColor } : {}),
+        cards,
+        ...dimensions,
+      },
+    };
+  };
+
+  type ItemConversion = {
+    data: ArchiveItem; base: ArchiveItem; dimensions: ArchiveDimensions;
+    idMap: Map<string, string>; x: number; y: number;
+    pendingChildren: PendingChild[]; commentPosts: ConvertedCommentPost[];
+    currentBoardContext: BoardContext; newId: string; parentColumnId?: string;
+  };
+
+  const convertReference = (type: 'board' | 'shortcut') =>
+    ({ data, base, dimensions, newId, pendingChildren, currentBoardContext }: ItemConversion) =>
+      convertBoardReference(data, base, dimensions, type, newId, pendingChildren, currentBoardContext);
+
+  const archiveItemConverters = new Map<string, (item: ItemConversion) => ArchiveItem | null>([
+    ['note', ({ data, base, dimensions }) => convertTextCard(data, base, dimensions, 'note')],
+    ['document', ({ data, base, dimensions }) => convertTextCard(data, base, dimensions, 'document')],
+    ['board', convertReference('board')],
+    ['shortcut', convertReference('shortcut')],
+    ['column', ({ data, base, dimensions, idMap, pendingChildren, commentPosts, currentBoardContext, newId }) =>
+      convertColumn(data, base, dimensions, idMap, pendingChildren, commentPosts, currentBoardContext, newId)],
+    ['arrow', ({ data, base, idMap, x, y }) => convertArrow(data, base, idMap, x, y)],
+    ['link', ({ data, base, dimensions }) => convertLink(data, base, dimensions)],
+    ['file', ({ data, base, dimensions }) => convertFile(data, base, dimensions, options)],
+    ['todo', ({ data, base, dimensions }) => convertTodo(data, base, dimensions)],
+    ['comment', ({ data, base, dimensions, commentPosts, newId, parentColumnId }) =>
+      convertComment(data, base, dimensions, commentPosts, newId, parentColumnId)],
+    ['color', ({ data, base, dimensions }) => convertColor(data, base, dimensions) ?? convertFallback(data, base, dimensions)],
+  ]);
+
   const convertItem = (
     raw: unknown,
     idMap: Map<string, string>,
     nested: boolean,
-    pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }>,
+    pendingChildren: PendingChild[],
     commentPosts: ConvertedCommentPost[],
-    currentBoardContext: { archiveBoardId?: string; newBoardId?: string; title: string },
+    currentBoardContext: BoardContext,
     parentColumnId?: string
   ): ArchiveItem | null => {
     if (!isObject(raw) || typeof raw.type !== 'string') return null;
@@ -343,356 +669,18 @@ export const convertMilaboardArchive = (
     const width = validDimension(raw.width);
     const height = validDimension(raw.height);
     const base = nested ? { id: newId } : { id: newId, x, y };
+    const dimensions = { ...(width ? { width } : {}), ...(height ? { height } : {}) };
 
-    if (raw.type === 'note') {
-      const accentColor = rgbToHex(data.accentColor);
-      const backgroundColor = data.transparent ? 'transparent' : rgbToHex(data.backgroundColor);
-      return {
-        ...base,
-        type: 'note',
-        data: {
-          content: htmlToNoteDoc(data.html, data.text),
-          ...(accentColor ? { color: accentColor } : {}),
-          ...(backgroundColor ? { backgroundColor } : {}),
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-          autoHeight: true,
-        },
-      };
-    }
-
-    if (raw.type === 'board' || raw.type === 'shortcut') {
-      const color = rgbToHex(data.iconBackgroundColor) || DEFAULT_BOARD_COLOR;
-      const secondaryColor = rgbToHex(data.iconColor);
-      const coverAttachmentId = typeof data.coverImageAssetId === 'string'
-        ? options.attachmentIdByAssetId?.[data.coverImageAssetId]
-        : undefined;
-      const coverImage = !coverAttachmentId && isValidBoardCoverImageUrl(data.coverImage)
-        ? data.coverImage.trim()
-        : undefined;
-      const label = sanitizeSingleLine(data.title, 200);
-      const explicitTarget = typeof data.targetBoardId === 'string' ? data.targetBoardId : undefined;
-      const childBoardId = typeof data.childBoardId === 'string' ? data.childBoardId : undefined;
-
-      // Resolve shortcuts pointing to an already-imported board or to the current board itself.
-      let resolvedShortcutTargetId: string | undefined;
-      if (explicitTarget) {
-        resolvedShortcutTargetId = archiveBoardIdToNewBoardId.get(explicitTarget);
-      } else if (raw.type === 'shortcut' && childBoardId && archiveBoardIdToNewBoardId.has(childBoardId)) {
-        resolvedShortcutTargetId = archiveBoardIdToNewBoardId.get(childBoardId);
-      } else if (
-        !childBoardId
-        && currentBoardContext.newBoardId
-        && label
-        && label.toLowerCase() === currentBoardContext.title.trim().toLowerCase()
-      ) {
-        resolvedShortcutTargetId = currentBoardContext.newBoardId;
-      }
-
-      if (resolvedShortcutTargetId) {
-        return {
-          ...base,
-          type: 'shortcut',
-          data: {
-            targetBoardId: resolvedShortcutTargetId,
-            label,
-            color,
-            ...(secondaryColor ? { secondaryColor } : {}),
-            icon: DEFAULT_BOARD_ICON,
-            ...(coverAttachmentId ? { coverAttachmentId } : (coverImage ? { coverImage } : {})),
-            ...(width ? { width } : {}),
-            ...(height ? { height } : {}),
-          },
-        };
-      }
-
-      if (childBoardId && archiveBoards[childBoardId]) {
-        archiveBoardIdToNewBoardId.set(childBoardId, newId);
-        pendingChildren.push({ newBoardId: newId, archiveBoardId: childBoardId, isTemplate: Boolean(data.isTemplate) });
-      }
-      return {
-        ...base,
-        type: 'board',
-        data: {
-          label,
-          color,
-          ...(secondaryColor ? { secondaryColor } : {}),
-          icon: DEFAULT_BOARD_ICON,
-          ...(coverAttachmentId ? { coverAttachmentId } : (coverImage ? { coverImage } : {})),
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-        },
-      };
-    }
-
-    if (raw.type === 'column' && !nested) {
-      const rawCards = Array.isArray(data.cards) ? data.cards : [];
-      const cards: ArchiveItem[] = [];
-      for (const rawCard of rawCards) {
-        const convertedCard = convertItem(rawCard, idMap, true, pendingChildren, commentPosts, currentBoardContext, newId);
-        if (convertedCard && canBeColumnCard(convertedCard)) {
-          cards.push(convertedCard);
-        }
-      }
-      const accentColor = rgbToHex(data.accentColor);
-      const backgroundColor = rgbToHex(data.backgroundColor);
-      return {
-        ...base,
-        type: 'column',
-        data: {
-          title: sanitizeSingleLine(data.title, 200),
-          collapsed: Boolean(data.collapsed),
-          ...(accentColor ? { color: accentColor } : {}),
-          ...(backgroundColor ? { backgroundColor } : {}),
-          cards,
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-        },
-      };
-    }
-
-    if (raw.type === 'arrow' && !nested) {
-      const startId = typeof data.startItemId === 'string' ? idMap.get(data.startItemId) ?? null : null;
-      const endId = typeof data.endItemId === 'string' ? idMap.get(data.endItemId) ?? null : null;
-      const startPoint = startId
-        ? null
-        : {
-          x: x + finiteNumber((isObject(data.start) ? data.start.x : undefined), 0),
-          y: y + finiteNumber((isObject(data.start) ? data.start.y : undefined), 0),
-        };
-      const endPoint = endId
-        ? null
-        : {
-          x: x + finiteNumber((isObject(data.end) ? data.end.x : undefined), 120),
-          y: y + finiteNumber((isObject(data.end) ? data.end.y : undefined), 0),
-        };
-      const label = sanitizeSingleLine(data.label, MAX_LINE_LABEL_LENGTH);
-      const startArrow = Boolean(data.startMarker);
-      const endArrow = data.endMarker !== undefined ? Boolean(data.endMarker) : !startArrow;
-      let cpOffset = { x: 0, y: 0 };
-      if (
-        isObject(data.start) && isObject(data.end) && isObject(data.control)
-        && typeof data.start.x === 'number' && Number.isFinite(data.start.x) && typeof data.start.y === 'number' && Number.isFinite(data.start.y)
-        && typeof data.end.x === 'number' && Number.isFinite(data.end.x) && typeof data.end.y === 'number' && Number.isFinite(data.end.y)
-        && typeof data.control.x === 'number' && Number.isFinite(data.control.x) && typeof data.control.y === 'number' && Number.isFinite(data.control.y)
-      ) {
-        const midX = (data.start.x + data.end.x) / 2;
-        const midY = (data.start.y + data.end.y) / 2;
-        const offsetX = Math.round((data.control.x - midX) * 100) / 100;
-        const offsetY = Math.round((data.control.y - midY) * 100) / 100;
-        if (Math.hypot(offsetX, offsetY) >= 1) {
-          cpOffset = { x: offsetX, y: offsetY };
-        }
-      }
-      return {
-        ...base,
-        type: 'arrow',
-        data: {
-          startId,
-          startPoint,
-          endId,
-          endPoint,
-          cpOffset,
-          startArrow,
-          endArrow,
-          lineWeight: pickLineWeight(data.strokeWidth),
-          ...(label ? { lineLabel: label, lineLabelEnabled: true } : {}),
-        },
-      };
-    }
-
-    if (raw.type === 'link') {
-      const url = typeof data.url === 'string' ? data.url.trim() : '';
-      const image = typeof data.image === 'string' ? data.image.trim() : '';
-      const rawIcon = typeof data.icon === 'string' ? data.icon.trim() : (typeof data.favicon === 'string' ? data.favicon.trim() : '');
-      const icon = isValidBoardCoverImageUrl(rawIcon) ? rawIcon : '';
-      const title = sanitizeSingleLine(data.title, 300);
-      const description = sanitizeSingleLine(data.description, 1000);
-      const siteName = sanitizeSingleLine(data.siteName, 200);
-      const captionText = typeof data.caption === 'string' ? stripControlChars(data.caption).trim() : '';
-      const accentColor = rgbToHex(data.accentColor);
-      return {
-        ...base,
-        type: 'link',
-        data: {
-          url,
-          ...(icon ? { icon } : {}),
-          ...(title ? { title } : {}),
-          ...(description ? { description } : {}),
-          ...(siteName ? { siteName } : {}),
-          ...(image ? { image, mediaType: 'IMAGE', showMedia: true } : { mediaType: 'NO_MEDIA' }),
-          ...(captionText ? { caption: textToNoteDoc(captionText), showCaption: true } : {}),
-          ...(accentColor ? { color: accentColor } : {}),
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-        },
-      };
-    }
-
-    if (raw.type === 'file') {
-      const url = typeof data.url === 'string' ? data.url.trim() : '';
-      const title = sanitizeSingleLine(data.filename || data.alt, 255);
-      const captionText = typeof data.caption === 'string' ? stripControlChars(data.caption).trim() : '';
-      const uploadedAttachmentId = typeof data.assetId === 'string'
-        ? options.attachmentIdByAssetId?.[data.assetId]
-        : undefined;
-      if (uploadedAttachmentId) {
-        return {
-          ...base,
-          type: 'file',
-          data: {
-            attachmentId: uploadedAttachmentId,
-            ...(title ? { title } : {}),
-            ...(captionText ? { caption: textToNoteDoc(captionText), showCaption: true } : {}),
-            ...(width ? { width } : {}),
-            ...(height ? { height } : {}),
-          },
-        };
-      }
-      if (url) {
-        return {
-          ...base,
-          type: 'link',
-          data: {
-            url,
-            image: url,
-            mediaType: 'IMAGE',
-            showMedia: true,
-            ...(title ? { title } : {}),
-            ...(captionText ? { caption: textToNoteDoc(captionText), showCaption: true } : {}),
-            ...(width ? { width } : {}),
-            ...(height ? { height } : {}),
-          },
-        };
-      }
-      return {
-        ...base,
-        type: 'file',
-        data: {
-          attachmentId: null,
-          ...(title ? { title } : {}),
-          ...(captionText ? { caption: textToNoteDoc(captionText), showCaption: true } : {}),
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-        },
-      };
-    }
-
-    if (raw.type === 'todo') {
-      const rawTasks = Array.isArray(data.tasks) ? data.tasks : [];
-      const tasks = rawTasks
-        .map((task: unknown) => {
-          const text = isObject(task) && typeof task.text === 'string' ? stripControlChars(task.text).trim() : '';
-          if (!text) return null;
-          return {
-            id: createId(),
-            text,
-            completed: Boolean(isObject(task) && task.completed),
-          };
-        })
-        .filter(Boolean);
-      const title = sanitizeSingleLine(data.title, 200);
-      const accentColor = rgbToHex(data.accentColor);
-      return {
-        ...base,
-        type: 'todo',
-        data: {
-          tasks,
-          ...(title ? { title, showTitle: true } : {}),
-          ...(accentColor ? { color: accentColor } : {}),
-          ...(width ? { width } : {}),
-          ...(height ? { height } : {}),
-        },
-      };
-    }
-
-    if (raw.type === 'comment') {
-      const rawMessages = Array.isArray(data.messages) && data.messages.length > 0
-        ? data.messages
-        : (typeof data.text === 'string' && data.text.trim() ? [data.text] : []);
-      const cleanedMessages = rawMessages
-        .map((msg: unknown) => (typeof msg === 'string' ? stripControlChars(msg).trim() : ''))
-        .filter(Boolean);
-if (cleanedMessages.length === 0) return null;
-for (const msg of cleanedMessages) {
-  commentPosts.push({
-    itemId: parentColumnId || newId,
-    ...(parentColumnId ? { cardId: newId } : {}),
-    messageId: createId(),
-    content: textToNoteDoc(msg),
-  });
-}
-const accentColor = rgbToHex(data.accentColor);
-return {
-  ...base,
-  type: 'comment',
-  data: {
-    messages: [],
-    ...(accentColor ? { color: accentColor } : {}),
-    ...(width ? { width } : {}),
-    ...(height ? { height } : {}),
-  },
-};
-    }
-
-if (raw.type === 'color') {
-  const hex = rgbToHex(data.hex || data.color);
-  if (hex) {
-    return {
-      ...base,
-      type: 'color',
-      data: {
-        color: hex,
-        ...(typeof data.label === 'string' && data.label.trim() ? { label: sanitizeSingleLine(data.label, 120) } : {}),
-        ...(width ? { width } : {}),
-        ...(height ? { height } : {}),
-      },
-    };
-  }
-}
-
-if (raw.type === 'document') {
-  const title = sanitizeSingleLine(data.title, 200) || 'Untitled Document';
-  const accentColor = rgbToHex(data.accentColor);
-  const backgroundColor = data.transparent ? 'transparent' : rgbToHex(data.backgroundColor);
-  return {
-    ...base,
-    type: 'document',
-    data: {
-      title,
-      content: htmlToNoteDoc(data.html, data.text),
-      ...(accentColor ? { color: accentColor } : {}),
-      ...(backgroundColor ? { backgroundColor } : {}),
-      ...(width ? { width } : {}),
-      ...(height ? { height } : {}),
-    },
-  };
-}
-
-// Fallback for table, draw, or unknown types: preserve readable text as a note
-const fallbackText = typeof data.text === 'string'
-  ? data.text
-  : Array.isArray(data.rows)
-    ? data.rows.map((row: unknown) => (Array.isArray(row) ? row.join(' | ') : '')).filter(Boolean).join('\n')
-    : '';
-if (!fallbackText && raw.type !== 'note') return null;
-const clipped = fallbackText.slice(0, Math.floor(MAX_ITEM_DATA_BYTES / 2));
-return {
-  ...base,
-  type: 'note',
-  data: {
-    content: textToNoteDoc(clipped),
-    ...(width ? { width } : {}),
-    ...(height ? { height } : {}),
-    autoHeight: true,
-  },
-};
+    if (nested && (raw.type === 'arrow' || raw.type === 'column')) return convertFallback(data, base, dimensions);
+    const converter = archiveItemConverters.get(raw.type);
+    if (converter) return converter({ data, base, dimensions, idMap, x, y, pendingChildren, commentPosts, currentBoardContext, newId, parentColumnId });
+    return convertFallback(data, base, dimensions);
   };
 
 const convertBoard = (
   sourceBoard: Record<string, unknown>,
   currentNewBoardId?: string
-  ): { items: ArchiveItem[]; commentPosts: ConvertedCommentPost[]; pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> } => {
+  ): { items: ArchiveItem[]; commentPosts: ConvertedCommentPost[]; pendingChildren: PendingChild[] } => {
   const rawItems = Array.isArray(sourceBoard.items) ? sourceBoard.items : [];
   const idMap = new Map<string, string>();
   for (const rawItem of rawItems) {
@@ -702,7 +690,6 @@ const convertBoard = (
   }
 
   const currentBoardContext = {
-    archiveBoardId: typeof sourceBoard.id === 'string' ? sourceBoard.id : undefined,
     newBoardId: currentNewBoardId,
     title: typeof sourceBoard.title === 'string' ? sourceBoard.title : '',
   };
@@ -715,7 +702,7 @@ const convertBoard = (
     }
   }
 
-  const pendingChildren: Array<{ newBoardId: string; archiveBoardId: string; isTemplate?: boolean }> = [];
+  const pendingChildren: PendingChild[] = [];
   const commentPosts: ConvertedCommentPost[] = [];
   const convertedItems: Parameters<typeof keepSectionRenderableArrows>[0] = [];
   for (const rawItem of rawItems) {

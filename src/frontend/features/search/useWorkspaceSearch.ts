@@ -135,6 +135,116 @@ function getOverlayTotals(groups: any, optimisticGroup: any, query: any, totalMa
   };
 }
 
+const hasLocalMatchOverlay = (group: any) => group.localOverlay && Array.isArray(group.localMatches);
+
+function matchPageQuery(query: string, group: any, existing: any, sharedWith: string | null, labelId: string | null) {
+  const params = new URLSearchParams({ q: query, boardId: group.boardId, limit: String(MATCH_PAGE_SIZE) });
+  if (sharedWith) params.set('sharedWith', sharedWith);
+  if (labelId) params.set('labelId', labelId);
+  const cursor = existing && Object.hasOwn(existing, 'nextCursor') ? existing.nextCursor : group.matchesNextCursor;
+  if (cursor) params.set('cursor', cursor);
+  return params;
+}
+
+const matchLoadBlocked = (existing: any, group: any) => Boolean(existing?.loading
+  || (existing?.hasMore === false && !group.localOverlay));
+const localOverlayMatchState = (key: any, group: any, existing: any) => {
+  const shownCount = existing?.localShownCount ?? group.matches?.length ?? 0;
+  return {
+    key,
+    loading: false,
+    error: '',
+    localShownCount: Math.min(group.localMatches.length, shownCount + MATCH_PAGE_SIZE)
+  };
+};
+const loadingMatchState = (key: any, group: any, existing: any) => ({
+  key,
+  loading: true,
+  error: '',
+  matches: existing?.matches || group.matches || [],
+  totalMatches: existing?.totalMatches ?? group.matchCount ?? 0,
+  hasMore: existing?.hasMore ?? (group.matchesHasMore ?? group.truncated === true),
+  nextCursor: existing && Object.hasOwn(existing, 'nextCursor') ? existing.nextCursor : (group.matchesNextCursor || null)
+});
+
+const safeInteger = (value: any, fallback: any) => Number.isSafeInteger(value) ? value : fallback;
+const booleanOr = (value: any, fallback: any) => typeof value === 'boolean' ? value : fallback;
+const arrayOrEmpty = (value: any) => Array.isArray(value) ? value : [];
+const cursorFrom = (data: any) => typeof data?.nextCursor === 'string' ? data.nextCursor : null;
+
+function searchPageParams(query: string, sort: any, currentBoardId: any, sharedWith: any, labelId: any, cursor?: string) {
+  const params = new URLSearchParams({ q: query, sort, limit: String(PAGE_SIZE), ...(cursor ? { cursor } : {}) });
+  if (currentBoardId) params.set('currentBoardId', currentBoardId);
+  if (sharedWith) params.set('sharedWith', sharedWith);
+  if (labelId) params.set('labelId', labelId);
+  return params;
+}
+
+const emptySearchState = (key: any, loading: boolean, error: any) => ({
+  key, loading, loadingMore: false, error, groups: [], totalMatches: 0, totalBoards: 0, hasMore: false, nextCursor: null
+});
+
+const firstPageState = (key: any, data: any) => ({
+  key,
+  loading: false,
+  loadingMore: false,
+  error: '',
+  groups: arrayOrEmpty(data?.boards),
+  totalMatches: safeInteger(data?.totalMatches, 0),
+  totalBoards: safeInteger(data?.totalBoards, null),
+  currentBoardEligible: data?.currentBoardEligible === true,
+  currentBoardTitleEligible: data?.currentBoardTitleEligible === true,
+  currentBoardMatchCount: safeInteger(data?.currentBoardMatchCount, 0),
+  hasMore: data?.hasMore === true,
+  nextCursor: cursorFrom(data)
+});
+
+const nextPageState = (value: any, data: any) => ({
+  ...value,
+  loadingMore: false,
+  groups: mergeGroups(value.groups, arrayOrEmpty(data?.boards)),
+  totalMatches: safeInteger(data?.totalMatches, value.totalMatches),
+  totalBoards: safeInteger(data?.totalBoards, value.totalBoards),
+  currentBoardEligible: booleanOr(data?.currentBoardEligible, value.currentBoardEligible),
+  currentBoardTitleEligible: booleanOr(data?.currentBoardTitleEligible, value.currentBoardTitleEligible),
+  currentBoardMatchCount: safeInteger(data?.currentBoardMatchCount, value.currentBoardMatchCount),
+  hasMore: data?.hasMore === true,
+  nextCursor: cursorFrom(data)
+});
+
+const isLabelUnavailableError = (labelId: any, error: any) => Boolean(labelId) && [403, 404].includes(error?.status);
+
+const labelUnavailableState = (value: any, error: any) => ({
+  ...value, error: error?.message || 'This label is no longer available.', groups: [], totalMatches: 0,
+  totalBoards: 0, currentBoardEligible: false, currentBoardTitleEligible: false, hasMore: false, nextCursor: null
+});
+
+const loadMoreErrorState = (value: any, error: any, labelId: any) => isLabelUnavailableError(labelId, error)
+  ? { ...labelUnavailableState(value, error), loadingMore: false }
+  : { ...value, loadingMore: false, error: error?.message || 'Could not load more results.' };
+
+const nextMatchPageState = (key: any, previous: any, data: any) => ({
+  key,
+  loading: false,
+  error: '',
+  matches: mergeMatches(previous.matches, arrayOrEmpty(data?.matches)),
+  totalMatches: safeInteger(data?.totalMatches, previous.totalMatches),
+  hasMore: data?.hasMore === true,
+  nextCursor: cursorFrom(data)
+});
+
+const matchErrorState = (previous: any, error: any) => error?.status === 409
+  ? { ...previous, loading: false, error: 'The board changed. Load matches again to refresh.', matches: [], hasMore: true, nextCursor: null }
+  : { ...previous, loading: false, error: error?.message || 'Could not load more matches.' };
+
+const canLoadMatches = (group: any, normalizedQuery: any, trimmedQuery: any, labelId: any) =>
+  Boolean(group?.boardId) && !normalizedQuery.error && Boolean(trimmedQuery || labelId);
+
+const keyedMatchState = (matchStates: any, boardKey: any, key: any) => {
+  const state = matchStates[boardKey];
+  return state?.key === key ? state : null;
+};
+
 export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimisticBoard, labelId: requestedLabelId = null }: any) {
   const trimmedQuery = query.trim();
   const labelId = isValidLabelId(requestedLabelId) ? requestedLabelId : null;
@@ -178,34 +288,18 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     loadMoreControllerRef.current?.abort();
     const timer = window.setTimeout(async () => {
       if (normalizedQuery.error) {
-        setSearchState({ key, loading: false, loadingMore: false, error: normalizedQuery.error, groups: [], totalMatches: 0, totalBoards: 0, hasMore: false, nextCursor: null });
+        setSearchState(emptySearchState(key, false, normalizedQuery.error));
         return;
       }
-      setSearchState({ key, loading: true, loadingMore: false, error: '', groups: [], totalMatches: 0, totalBoards: 0, hasMore: false, nextCursor: null });
-      const params = new URLSearchParams({ q: normalizedQuery.normalized, sort, limit: String(PAGE_SIZE) });
-      if (currentBoardId) params.set('currentBoardId', currentBoardId);
-      if (sharedWith) params.set('sharedWith', sharedWith);
-      if (labelId) params.set('labelId', labelId);
+      setSearchState(emptySearchState(key, true, ''));
+      const params = searchPageParams(normalizedQuery.normalized, sort, currentBoardId, sharedWith, labelId);
       try {
         const data = await api.get(`${searchPath}?${params}`, { signal: controller.signal });
         if (generation !== generationRef.current || controller.signal.aborted) return;
-        setSearchState({
-          key,
-          loading: false,
-          loadingMore: false,
-          error: '',
-          groups: Array.isArray(data?.boards) ? data.boards : [],
-          totalMatches: Number.isSafeInteger(data?.totalMatches) ? data.totalMatches : 0,
-          totalBoards: Number.isSafeInteger(data?.totalBoards) ? data.totalBoards : null,
-          currentBoardEligible: data?.currentBoardEligible === true,
-          currentBoardTitleEligible: data?.currentBoardTitleEligible === true,
-          currentBoardMatchCount: Number.isSafeInteger(data?.currentBoardMatchCount) ? data.currentBoardMatchCount : 0,
-          hasMore: data?.hasMore === true,
-          nextCursor: typeof data?.nextCursor === 'string' ? data.nextCursor : null
-        });
+        setSearchState(firstPageState(key, data));
       } catch (error: any) {
         if (generation !== generationRef.current || controller.signal.aborted) return;
-      setSearchState({ key, loading: false, loadingMore: false, error: error?.message || 'Search failed. Try again.', groups: [], totalMatches: 0, totalBoards: 0, hasMore: false, nextCursor: null });
+        setSearchState(emptySearchState(key, false, error?.message || 'Search failed. Try again.'));
       }
     }, 150);
     return () => {
@@ -226,107 +320,53 @@ export function useWorkspaceSearch({ actorKey, query, sort, sharedWith, optimist
     loadMoreControllerRef.current?.abort();
     loadMoreControllerRef.current = controller;
     setSearchState((value: any) => value?.key === key ? { ...value, loadingMore: true, error: '' } : value);
-    const params = new URLSearchParams({ q: normalizedQuery.normalized, sort, limit: String(PAGE_SIZE), cursor: current.nextCursor });
-    if (currentBoardId) params.set('currentBoardId', currentBoardId);
-    if (sharedWith) params.set('sharedWith', sharedWith);
-    if (labelId) params.set('labelId', labelId);
+    const params = searchPageParams(normalizedQuery.normalized, sort, currentBoardId, sharedWith, labelId, current.nextCursor);
     try {
       const data = await api.get(`${searchPath}?${params}`, { signal: controller.signal });
       if (generation !== generationRef.current || controller.signal.aborted) return;
-      setSearchState((value: any) => value?.key === key ? {
-        ...value,
-        loadingMore: false,
-        groups: mergeGroups(value.groups, Array.isArray(data?.boards) ? data.boards : []),
-        totalMatches: Number.isSafeInteger(data?.totalMatches) ? data.totalMatches : value.totalMatches,
-        totalBoards: Number.isSafeInteger(data?.totalBoards) ? data.totalBoards : value.totalBoards,
-        currentBoardEligible: typeof data?.currentBoardEligible === 'boolean' ? data.currentBoardEligible : value.currentBoardEligible,
-        currentBoardTitleEligible: typeof data?.currentBoardTitleEligible === 'boolean' ? data.currentBoardTitleEligible : value.currentBoardTitleEligible,
-        currentBoardMatchCount: Number.isSafeInteger(data?.currentBoardMatchCount) ? data.currentBoardMatchCount : value.currentBoardMatchCount,
-        hasMore: data?.hasMore === true,
-        nextCursor: typeof data?.nextCursor === 'string' ? data.nextCursor : null
-      } : value);
+      setSearchState((value: any) => value?.key === key ? nextPageState(value, data) : value);
     } catch (error: any) {
       if (generation !== generationRef.current || controller.signal.aborted) return;
-      setSearchState((value: any) => value?.key === key ? labelId && [403, 404].includes(error?.status)
-        ? { ...value, loadingMore: false, error: error?.message || 'This label is no longer available.', groups: [], totalMatches: 0, totalBoards: 0, currentBoardEligible: false, currentBoardTitleEligible: false, hasMore: false, nextCursor: null }
-        : { ...value, loadingMore: false, error: error?.message || 'Could not load more results.' } : value);
+      setSearchState((value: any) => value?.key === key ? loadMoreErrorState(value, error, labelId) : value);
     }
   }, [currentBoardId, key, labelId, normalizedQuery, searchState, sharedWith, sort]);
 
   const loadMoreMatches = useCallback(async (group: any) => {
-    if (!group?.boardId || normalizedQuery.error || (!trimmedQuery && !labelId)) return;
+    if (!canLoadMatches(group, normalizedQuery, trimmedQuery, labelId)) return;
     const boardKey = boardResultKey(group);
-    const existing = (matchStates as any)[boardKey]?.key === key ? (matchStates as any)[boardKey] : null;
-    if (existing?.loading || (existing?.hasMore === false && !group.localOverlay)) return;
-    if (group.localOverlay && Array.isArray(group.localMatches)) {
-      const shownCount = existing?.localShownCount ?? group.matches?.length ?? 0;
-      setMatchStates(previous => ({
-        ...previous,
-        [boardKey]: {
-          key,
-          loading: false,
-          error: '',
-          localShownCount: Math.min(group.localMatches.length, shownCount + MATCH_PAGE_SIZE)
-        }
-      }));
+    const existing = keyedMatchState(matchStates, boardKey, key);
+    if (matchLoadBlocked(existing, group)) return;
+    if (hasLocalMatchOverlay(group)) {
+      setMatchStates(previous => ({ ...previous, [boardKey]: localOverlayMatchState(key, group, existing) }));
       return;
     }
     const controller = new AbortController();
     const requestGeneration = generationRef.current;
     matchControllersRef.current.get(boardKey)?.abort();
     matchControllersRef.current.set(boardKey, controller);
-    setMatchStates(previous => ({
-      ...previous,
-      [boardKey]: {
-        key,
-        loading: true,
-        error: '',
-        matches: existing?.matches || group.matches || [],
-        totalMatches: existing?.totalMatches ?? group.matchCount ?? 0,
-        hasMore: existing?.hasMore ?? (group.matchesHasMore ?? group.truncated === true),
-        nextCursor: existing && Object.hasOwn(existing, 'nextCursor') ? existing.nextCursor : (group.matchesNextCursor || null)
-      }
-    }));
-    const params = new URLSearchParams({ q: normalizedQuery.normalized, boardId: group.boardId, limit: String(MATCH_PAGE_SIZE) });
-    if (sharedWith) params.set('sharedWith', sharedWith);
-    if (labelId) params.set('labelId', labelId);
-    const cursor = existing && Object.hasOwn(existing, 'nextCursor') ? existing.nextCursor : group.matchesNextCursor;
-    if (cursor) params.set('cursor', cursor);
+    setMatchStates(previous => ({ ...previous, [boardKey]: loadingMatchState(key, group, existing) }));
+    const params = matchPageQuery(normalizedQuery.normalized, group, existing, sharedWith, labelId);
     try {
       const data = await api.get(`${searchMatchesPath}?${params}`, { signal: controller.signal });
       if (controller.signal.aborted || generationRef.current !== requestGeneration) return;
       setMatchStates(previous => previous[boardKey]?.key === key ? {
         ...previous,
-        [boardKey]: {
-          key,
-          loading: false,
-          error: '',
-          matches: mergeMatches(previous[boardKey].matches, Array.isArray(data?.matches) ? data.matches : []),
-          totalMatches: Number.isSafeInteger(data?.totalMatches) ? data.totalMatches : previous[boardKey].totalMatches,
-          hasMore: data?.hasMore === true,
-          nextCursor: typeof data?.nextCursor === 'string' ? data.nextCursor : null
-        }
+        [boardKey]: nextMatchPageState(key, previous[boardKey], data)
       } : previous);
     } catch (error: any) {
       if (controller.signal.aborted || generationRef.current !== requestGeneration) return;
-      if (labelId && [403, 404].includes(error?.status)) {
-        setSearchState((value: any) => value?.key === key ? {
-          ...value, error: error?.message || 'This label is no longer available.', groups: [], totalMatches: 0,
-          totalBoards: 0, currentBoardEligible: false, currentBoardTitleEligible: false, hasMore: false, nextCursor: null
-        } : value);
+      if (isLabelUnavailableError(labelId, error)) {
+        setSearchState((value: any) => value?.key === key ? labelUnavailableState(value, error) : value);
       }
       setMatchStates(previous => previous[boardKey]?.key === key ? {
         ...previous,
-        [boardKey]: error?.status === 409
-          ? { ...previous[boardKey], loading: false, error: 'The board changed. Load matches again to refresh.', matches: [], hasMore: true, nextCursor: null }
-          : { ...previous[boardKey], loading: false, error: error?.message || 'Could not load more matches.' }
+        [boardKey]: matchErrorState(previous[boardKey], error)
       } : previous);
     }
   }, [key, labelId, matchStates, normalizedQuery, sharedWith, trimmedQuery]);
 
   const getMatchState = useCallback((group: any) => {
-    const state = (matchStates as any)[boardResultKey(group)];
-    return state?.key === key ? state : null;
+    return keyedMatchState(matchStates, boardResultKey(group), key);
   }, [key, matchStates]);
 
   const optimisticGroup = useMemo(() => makeOptimisticGroup(optimisticBoard, actorKey, trimmedQuery, visibleState.currentBoardTitleEligible, labelId), [optimisticBoard, actorKey, trimmedQuery, visibleState.currentBoardTitleEligible, labelId]);

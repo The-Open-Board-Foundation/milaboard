@@ -56,7 +56,185 @@ type GitCardPreviewProps = {
   onRefresh?: (git: GitCardData) => void;
 };
 
+function GitRepositoryDetails({ git, topics }: { git: GitCardData; topics: string[] }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {git.isPrivate !== undefined && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-menu-border bg-hover-soft px-2 py-0.5 font-medium text-heading">
+            {git.isPrivate ? <Lock size={ICON_SIZE.sm} aria-hidden="true" /> : <Globe size={ICON_SIZE.sm} aria-hidden="true" />}
+            {git.isPrivate ? 'Private' : 'Public'}
+          </span>
+        )}
+        {git.archived && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-danger bg-hover-soft px-2 py-0.5 font-medium text-heading">
+            <Archive size={ICON_SIZE.sm} aria-hidden="true" />
+            Archived
+          </span>
+        )}
+        {git.language && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-menu-border bg-hover-soft px-2 py-0.5 font-medium text-label">
+            <Code2 size={ICON_SIZE.sm} aria-hidden="true" />
+            {git.language}
+          </span>
+        )}
+      </div>
+
+      {topics.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {topics.map(topic => (
+            <span key={topic} className="rounded-ui-sm border border-menu-border bg-hover-soft px-1.5 py-0.5 text-ui-2xs text-label">
+              {topic}
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-ui-sm border border-menu-border bg-hover-soft px-2.5 py-2 text-ui-xs">
+        <span className="inline-flex items-center gap-1 font-medium text-heading" title="Stars">
+          <Star size={ICON_SIZE.sm} aria-hidden="true" />
+          {git.starCount ?? 0}
+        </span>
+        {git.forkCount !== undefined && (
+          <span className="inline-flex items-center gap-1 text-label" title="Forks">
+            <GitFork size={ICON_SIZE.sm} aria-hidden="true" />
+            {git.forkCount}
+          </span>
+        )}
+        {git.openIssuesCount !== undefined && (
+          <span className="inline-flex items-center gap-1 text-label" title="Open issues">
+            <CircleDot size={ICON_SIZE.sm} aria-hidden="true" />
+            {git.openIssuesCount}
+          </span>
+        )}
+        {git.defaultBranch && (
+          <span className="inline-flex items-center gap-1 text-muted" title="Default branch">
+            <GitBranch size={ICON_SIZE.sm} aria-hidden="true" />
+            {git.defaultBranch}
+          </span>
+        )}
+        {git.license && (
+          <span className="inline-flex items-center gap-1 text-muted" title="License">
+            <Scale size={ICON_SIZE.sm} aria-hidden="true" />
+            {git.license}
+          </span>
+        )}
+      </div>
+    </>
+  );
+}
+
+function GitResourceSummary({ git, summary, canExpand, expanded, onToggle }: { git: GitCardData; summary: string; canExpand: boolean; expanded: boolean; onToggle: () => void }) {
+  return (
+    <div className="space-y-1.5">
+      {summary && (expanded ? (
+        <div
+          className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-ui-sm border border-menu-border bg-hover-soft p-2.5 text-ui-xs leading-relaxed text-label"
+          onPointerDown={event => event.stopPropagation()}
+          onWheel={event => event.stopPropagation()}
+        >
+          {git.description}
+        </div>
+      ) : (
+        <p className="line-clamp-2 break-words text-ui-xs leading-relaxed text-muted">{summary}</p>
+      ))}
+      {canExpand && (
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 text-ui-2xs font-medium text-muted hover:text-heading"
+          onPointerDown={event => event.stopPropagation()}
+          onDoubleClick={event => event.stopPropagation()}
+          onClick={event => { event.stopPropagation(); onToggle(); }}
+        >
+          {expanded ? <ChevronUp size={ICON_SIZE.sm} aria-hidden="true" /> : <ChevronDown size={ICON_SIZE.sm} aria-hidden="true" />}
+          {expanded ? 'Hide details' : 'Show details'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function GitResourcePeople({ git }: { git: GitCardData }) {
+  if (!git.author && git.commentCount === undefined && git.assignees.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-ui-sm border border-menu-border bg-hover-soft px-2.5 py-1.5 text-ui-xs">
+      {git.author && (
+        <span className="inline-flex items-center gap-1 break-words text-label" title="Author">
+          <User size={ICON_SIZE.sm} aria-hidden="true" />
+          {git.author}
+        </span>
+      )}
+      {git.commentCount !== undefined && (
+        <span className="inline-flex items-center gap-1 text-muted" title="Comments">
+          <MessageSquare size={ICON_SIZE.sm} aria-hidden="true" />
+          {git.commentCount}
+        </span>
+      )}
+      {git.assignees.length > 0 && (
+        <span className="inline-flex items-center gap-1 break-words text-muted" title="Assignees">
+          <Users size={ICON_SIZE.sm} aria-hidden="true" />
+          {git.assignees.join(', ')}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function GitCardPreview({ git, url, onRefresh }: GitCardPreviewProps) {
+  const renderGitDetails = () => (
+    isRepo ? <GitRepositoryDetails git={git} topics={topics} /> : (
+      <>
+        {(git.kind === 'pull_request' || git.kind === 'branch' || git.kind === 'commit') && <GitResourceBadges git={git} showState={false} />}
+        {(summary || canExpand) && <GitResourceSummary git={git} summary={summary} canExpand={canExpand} expanded={expanded} onToggle={() => setExpanded(current => !current)} />}
+
+        {git.labels.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {git.labels.map((label, index) => (
+              <span key={index} className="max-w-full break-words rounded-full border bg-hover-soft px-2 py-0.5 text-ui-2xs font-medium text-heading"
+                style={{ borderColor: `#${label.color}` }}>
+                {label.name}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <GitResourcePeople git={git} />
+      </>
+    )
+  );
+  const renderGitActions = () => (
+    (updatedLabel || onRefresh) && (
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 border-t border-menu-border pt-2"
+        onPointerDown={event => event.stopPropagation()}
+        onDoubleClick={event => event.stopPropagation()}
+      >
+        <span className="text-ui-2xs text-muted">
+          {updatedLabel ? `Updated ${updatedLabel}` : ''}
+        </span>
+        {onRefresh && (
+          <div className="flex items-center gap-1">
+            {git.kind === 'issue' && (
+              <Button type="button" variant="ghost" size="small" disabled={action !== null}
+                onClick={event => { event.stopPropagation(); void performAction(nextState); }}>
+                {nextState === 'open'
+                  ? <RotateCcw size={ICON_SIZE.sm} aria-hidden="true" />
+                  : <CheckCircle2 size={ICON_SIZE.sm} aria-hidden="true" />}
+                {nextState === 'open' ? (action === 'open' ? 'Reopening…' : 'Reopen') : (action === 'closed' ? 'Closing…' : 'Close')}
+              </Button>
+            )}
+            <Button type="button" variant="ghost" size="small" disabled={action !== null}
+              title="Refresh from GitHub"
+              onClick={event => { event.stopPropagation(); void performAction('refresh'); }}>
+              <RefreshCw size={ICON_SIZE.sm} className={action === 'refresh' ? 'animate-spin' : undefined} aria-hidden="true" />
+              {action === 'refresh' ? 'Refreshing…' : 'Refresh'}
+            </Button>
+          </div>
+        )}
+      </div>
+    )
+  );
+
   const [action, setAction] = useState<'refresh' | 'open' | 'closed' | 'comment' | null>(null);
   const [expanded, setExpanded] = useState(false);
   const nextState = git.state === 'closed' ? 'open' : 'closed';
@@ -113,165 +291,9 @@ export function GitCardPreview({ git, url, onRefresh }: GitCardPreviewProps) {
 
   return (
     <div className="space-y-2.5 text-ui-xs text-label">
-      {isRepo ? (
-        <>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {git.isPrivate !== undefined && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-menu-border bg-hover-soft px-2 py-0.5 font-medium text-heading">
-                {git.isPrivate ? <Lock size={ICON_SIZE.sm} aria-hidden="true" /> : <Globe size={ICON_SIZE.sm} aria-hidden="true" />}
-                {git.isPrivate ? 'Private' : 'Public'}
-              </span>
-            )}
-            {git.archived && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-danger bg-hover-soft px-2 py-0.5 font-medium text-heading">
-                <Archive size={ICON_SIZE.sm} aria-hidden="true" />
-                Archived
-              </span>
-            )}
-            {git.language && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-menu-border bg-hover-soft px-2 py-0.5 font-medium text-label">
-                <Code2 size={ICON_SIZE.sm} aria-hidden="true" />
-                {git.language}
-              </span>
-            )}
-          </div>
+      {renderGitDetails()}
 
-          {topics.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {topics.map(topic => (
-                <span key={topic} className="rounded-ui-sm border border-menu-border bg-hover-soft px-1.5 py-0.5 text-ui-2xs text-label">
-                  {topic}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-ui-sm border border-menu-border bg-hover-soft px-2.5 py-2 text-ui-xs">
-            <span className="inline-flex items-center gap-1 font-medium text-heading" title="Stars">
-              <Star size={ICON_SIZE.sm} aria-hidden="true" />
-              {git.starCount ?? 0}
-            </span>
-            {git.forkCount !== undefined && (
-              <span className="inline-flex items-center gap-1 text-label" title="Forks">
-                <GitFork size={ICON_SIZE.sm} aria-hidden="true" />
-                {git.forkCount}
-              </span>
-            )}
-            {git.openIssuesCount !== undefined && (
-              <span className="inline-flex items-center gap-1 text-label" title="Open issues">
-                <CircleDot size={ICON_SIZE.sm} aria-hidden="true" />
-                {git.openIssuesCount}
-              </span>
-            )}
-            {git.defaultBranch && (
-              <span className="inline-flex items-center gap-1 text-muted" title="Default branch">
-                <GitBranch size={ICON_SIZE.sm} aria-hidden="true" />
-                {git.defaultBranch}
-              </span>
-            )}
-            {git.license && (
-              <span className="inline-flex items-center gap-1 text-muted" title="License">
-                <Scale size={ICON_SIZE.sm} aria-hidden="true" />
-                {git.license}
-              </span>
-            )}
-          </div>
-        </>
-      ) : (
-        <>
-          {(git.kind === 'pull_request' || git.kind === 'branch' || git.kind === 'commit') && <GitResourceBadges git={git} showState={false} />}
-          {(summary || canExpand) && (
-            <div className="space-y-1.5">
-              {summary && (expanded ? (
-                <div
-                  className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-ui-sm border border-menu-border bg-hover-soft p-2.5 text-ui-xs leading-relaxed text-label"
-                  onPointerDown={event => event.stopPropagation()}
-                  onWheel={event => event.stopPropagation()}
-                >
-                  {git.description}
-                </div>
-              ) : (
-                <p className="line-clamp-2 break-words text-ui-xs leading-relaxed text-muted">{summary}</p>
-              ))}
-              {canExpand && (
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 text-ui-2xs font-medium text-muted hover:text-heading"
-                  onPointerDown={event => event.stopPropagation()}
-                  onDoubleClick={event => event.stopPropagation()}
-                  onClick={event => { event.stopPropagation(); setExpanded(current => !current); }}
-                >
-                  {expanded ? <ChevronUp size={ICON_SIZE.sm} aria-hidden="true" /> : <ChevronDown size={ICON_SIZE.sm} aria-hidden="true" />}
-                  {expanded ? 'Hide details' : 'Show details'}
-                </button>
-              )}
-            </div>
-          )}
-
-          {git.labels.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {git.labels.map((label, index) => (
-                <span key={index} className="max-w-full break-words rounded-full border bg-hover-soft px-2 py-0.5 text-ui-2xs font-medium text-heading"
-                  style={{ borderColor: `#${label.color}` }}>
-                  {label.name}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {(git.author || git.commentCount !== undefined || git.assignees.length > 0) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-ui-sm border border-menu-border bg-hover-soft px-2.5 py-1.5 text-ui-xs">
-            {git.author && (
-              <span className="inline-flex items-center gap-1 break-words text-label" title="Author">
-                <User size={ICON_SIZE.sm} aria-hidden="true" />
-                {git.author}
-              </span>
-            )}
-            {git.commentCount !== undefined && (
-              <span className="inline-flex items-center gap-1 text-muted" title="Comments">
-                <MessageSquare size={ICON_SIZE.sm} aria-hidden="true" />
-                {git.commentCount}
-              </span>
-            )}
-            {git.assignees.length > 0 && (
-              <span className="inline-flex items-center gap-1 break-words text-muted" title="Assignees">
-                <Users size={ICON_SIZE.sm} aria-hidden="true" />
-                {git.assignees.join(', ')}
-              </span>
-            )}
-          </div>}
-        </>
-      )}
-
-      {(updatedLabel || onRefresh) && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-menu-border pt-2"
-          onPointerDown={event => event.stopPropagation()}
-          onDoubleClick={event => event.stopPropagation()}
-        >
-          <span className="text-ui-2xs text-muted">
-            {updatedLabel ? `Updated ${updatedLabel}` : ''}
-          </span>
-          {onRefresh && (
-            <div className="flex items-center gap-1">
-              {git.kind === 'issue' && (
-                <Button type="button" variant="ghost" size="small" disabled={action !== null}
-                  onClick={event => { event.stopPropagation(); void performAction(nextState); }}>
-                  {nextState === 'open'
-                    ? <RotateCcw size={ICON_SIZE.sm} aria-hidden="true" />
-                    : <CheckCircle2 size={ICON_SIZE.sm} aria-hidden="true" />}
-                  {nextState === 'open' ? (action === 'open' ? 'Reopening…' : 'Reopen') : (action === 'closed' ? 'Closing…' : 'Close')}
-                </Button>
-              )}
-              <Button type="button" variant="ghost" size="small" disabled={action !== null}
-                title="Refresh from GitHub"
-                onClick={event => { event.stopPropagation(); void performAction('refresh'); }}>
-                <RefreshCw size={ICON_SIZE.sm} className={action === 'refresh' ? 'animate-spin' : undefined} aria-hidden="true" />
-                {action === 'refresh' ? 'Refreshing…' : 'Refresh'}
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
+      {renderGitActions()}
       {expanded && canComment && (
         <form className="flex items-center gap-1" onPointerDown={event => event.stopPropagation()}
           onDoubleClick={event => event.stopPropagation()} onSubmit={event => {

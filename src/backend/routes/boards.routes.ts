@@ -11,52 +11,56 @@ import { recordBoardView } from '../search/search.repository';
 import { validateBoardId } from '../validation';
 
 export async function handleBoardRoutes(request: Request, url: URL) {
+  const operationsMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/operations$/);
+  const sharedOperationsMatch = url.pathname.match(/^\/api\/shared-boards\/([^/]+)\/operations$/);
+  const match = operationsMatch || sharedOperationsMatch;
+  if (match && request.method === 'POST') {
+    return applyOperations(request, match, Boolean(sharedOperationsMatch));
+  }
+
+  const boardMatch = url.pathname.match(/^\/api\/boards\/([^/]+)$/);
+
+  if (boardMatch) {
+    const user = getSessionUser(request);
+    if (!user) return json({ error: 'Unauthorized' }, 401);
+    const { user_id: userId } = user;
+    const decodedBoardId = safeDecodeURIComponent(boardMatch[1]);
+    if (decodedBoardId === null) return json({ error: 'Invalid board id encoding.' }, 400);
+    const boardIdError = validateBoardId(decodedBoardId);
+    if (boardIdError) return json({ error: boardIdError }, 400);
+    const stableAccess = resolveBoardForUser(userId, decodedBoardId);
+    if (!stableAccess || stableAccess.role !== 'owner') return json({ error: 'Board was not found.' }, 404);
+
+    if (request.method === 'GET') {
+      const payload = getBoardPayload(stableAccess.boardId, userId);
+      if (!payload) return json({ error: 'Board was not found.' }, 404);
+      recordBoardView(db, userId, stableAccess.boardId);
+      return json({ ...payload, accessRole: 'owner', sharedBoardId: stableAccess.boardId });
+    }
+
+    if (request.method === 'PUT') {
+      return json({ error: 'Snapshot writes have been retired. Use versioned operations.' }, 410);
+    }
+
+    return json({ error: 'Method not allowed.' }, 405);
+  }
+}
+
+async function applyOperations(request: Request, match: RegExpMatchArray, shared: boolean) {
   const MAX_REQUEST_BYTES = config.maxBoardRequestBytes;
-    const operationsMatch = url.pathname.match(/^\/api\/boards\/([^/]+)\/operations$/);
-    const sharedOperationsMatch = url.pathname.match(/^\/api\/shared-boards\/([^/]+)\/operations$/);
-    if ((operationsMatch || sharedOperationsMatch) && request.method === 'POST') {
-      const user = getSessionUser(request);
-      if (!user) return json({ error: 'Unauthorized' }, 401);
-      const protocolError = requireProtocolVersion(request);
-      if (protocolError) return protocolError;
-      const parsed = await readJson(request, MAX_REQUEST_BYTES);
-      if (parsed.error) return json({ error: parsed.error }, parsed.status);
-      if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
-      const decoded = safeDecodeURIComponent((operationsMatch || sharedOperationsMatch)![1]);
-      if (decoded === null) return json({ error: 'Invalid board id encoding.' }, 400);
-      try {
-        return json(applyBoardOperations(user.user_id, decoded, parsed.body, { shared: Boolean(sharedOperationsMatch) }));
-      } catch (error: any) {
-        if (error?.status) return json({ error: error.message, details: error.details }, error.status);
-        throw error;
-      }
-    }
-
-    const boardMatch = url.pathname.match(/^\/api\/boards\/([^/]+)$/);
-
-    if (boardMatch) {
-      const user = getSessionUser(request);
-      if (!user) return json({ error: 'Unauthorized' }, 401);
-      const { user_id: userId } = user;
-      const decodedBoardId = safeDecodeURIComponent(boardMatch[1]);
-      if (decodedBoardId === null) return json({ error: 'Invalid board id encoding.' }, 400);
-      const boardIdError = validateBoardId(decodedBoardId);
-      if (boardIdError) return json({ error: boardIdError }, 400);
-      const stableAccess = resolveBoardForUser(userId, decodedBoardId);
-      if (!stableAccess || stableAccess.role !== 'owner') return json({ error: 'Board was not found.' }, 404);
-
-      if (request.method === 'GET') {
-        const payload = getBoardPayload(stableAccess.boardId, userId);
-        if (!payload) return json({ error: 'Board was not found.' }, 404);
-        recordBoardView(db, userId, stableAccess.boardId);
-        return json({ ...payload, accessRole: 'owner', sharedBoardId: stableAccess.boardId });
-      }
-
-      if (request.method === 'PUT') {
-        return json({ error: 'Snapshot writes have been retired. Use versioned operations.' }, 410);
-      }
-
-      return json({ error: 'Method not allowed.' }, 405);
-    }
-
+  const user = getSessionUser(request);
+  if (!user) return json({ error: 'Unauthorized' }, 401);
+  const protocolError = requireProtocolVersion(request);
+  if (protocolError) return protocolError;
+  const parsed = await readJson(request, MAX_REQUEST_BYTES);
+  if (parsed.error) return json({ error: parsed.error }, parsed.status);
+  if (!getCurrentSessionUser(request, user.user_id)) return json({ error: 'Unauthorized' }, 401);
+  const decoded = safeDecodeURIComponent(match[1]);
+  if (decoded === null) return json({ error: 'Invalid board id encoding.' }, 400);
+  try {
+    return json(applyBoardOperations(user.user_id, decoded, parsed.body, { shared }));
+  } catch (error: any) {
+    if (error?.status) return json({ error: error.message, details: error.details }, error.status);
+    throw error;
+  }
 }

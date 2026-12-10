@@ -90,25 +90,27 @@ export const getTableCellTextStyle = (cell: unknown) => ({
   highlight: getTableCellHighlight(cell)
 });
 
+const replaceTextMark = (node: Record<string, unknown>, markType: string, color: unknown) => {
+  const marks = Array.isArray(node.marks) ? node.marks : [];
+  const existingIndex = marks.findIndex((mark: unknown) => isRecord(mark) && mark.type === markType);
+  const existing = existingIndex >= 0 ? marks[existingIndex] : null;
+  if (color === null && existingIndex < 0) return node;
+  if (color !== null && (markType === 'bold' ? Boolean(existing) : (isRecord(existing) && isRecord(existing.attrs) && existing.attrs.color === color))) return node;
+  const nextMarks = marks.filter((mark: unknown) => !isRecord(mark) || mark.type !== markType);
+  if (color !== null) {
+    const nextMark = markType === 'bold' ? { type: markType } : { type: markType, attrs: { color } };
+    if (existingIndex >= 0) nextMarks.splice(Math.min(existingIndex, nextMarks.length), 0, nextMark);
+    else nextMarks.push(nextMark);
+  }
+  const next = { ...node };
+  if (nextMarks.length) next.marks = nextMarks;
+  else delete next.marks;
+  return next;
+};
+
 const updateTextMark = (node: unknown, markType: string, color: unknown): unknown => {
   if (!isRecord(node)) return node;
-  if (node.type === 'text') {
-    const marks = Array.isArray(node.marks) ? node.marks : [];
-    const existingIndex = marks.findIndex((mark: unknown) => isRecord(mark) && mark.type === markType);
-    const existing = existingIndex >= 0 ? marks[existingIndex] : null;
-    if (color === null && existingIndex < 0) return node;
-    if (color !== null && (markType === 'bold' ? Boolean(existing) : (isRecord(existing) && isRecord(existing.attrs) && existing.attrs.color === color))) return node;
-    const nextMarks = marks.filter((mark: unknown) => !isRecord(mark) || mark.type !== markType);
-    if (color !== null) {
-      const nextMark = markType === 'bold' ? { type: markType } : { type: markType, attrs: { color } };
-      if (existingIndex >= 0) nextMarks.splice(Math.min(existingIndex, nextMarks.length), 0, nextMark);
-      else nextMarks.push(nextMark);
-    }
-    const next = { ...node };
-    if (nextMarks.length) next.marks = nextMarks;
-    else delete next.marks;
-    return next;
-  }
+  if (node.type === 'text') return replaceTextMark(node, markType, color);
   if (!Array.isArray(node.content)) return node;
   let changed = false;
   const content = node.content.map((child: unknown) => {

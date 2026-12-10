@@ -223,20 +223,8 @@ export function CommentMessage({
       focusVersion: focusChangeRef.current
     });
   };
-  return (
-    <article data-comment-thread-id={threadId} data-comment-message-id={message.id} className="group/comment relative flex min-w-0 items-start pb-2 pl-6 pt-4">
-      <CommentAvatar name={message.authorName} />
-      <div className="min-w-0 flex-1 px-4">
-        <header className="mb-1 flex min-w-0 items-baseline gap-1 text-ui-2xs leading-4" style={{ color: 'var(--mila-sidebar-label)' }}>
-          <span className="min-w-0 truncate font-medium text-comment-text">{message.authorName || 'Member'}</span>
-          {created && <time className="shrink-0" dateTime={typeof message.createdAt === 'string' ? message.createdAt : undefined}>{created}</time>}
-          {canWrite && isOwn && (editing ? (
-            <Button type="button" variant="ghost" size="small" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSave} disabled={pending || Boolean(validationError)}>Save</Button>
-          ) : (
-            <Button type="button" variant="ghost" size="small" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 group-hover/comment:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={() => onEdit?.(message)}>Edit</Button>
-          ))}
-        </header>
-        {editing ? (
+  const renderMessageContent = () => (
+    editing ? (
           <div className="comment-message-editor" data-note-toolbar onPointerDown={event => event.stopPropagation()}>
             <CommentEditor
               content={content}
@@ -256,8 +244,11 @@ export function CommentMessage({
           <div onPointerDown={event => { if (event.target instanceof Element && event.target.closest('a')) event.stopPropagation(); }}>
             <NoteContentView data={{ content: message.content }} className="comment-message-content break-words text-ui-sm leading-5" />
           </div>
-        )}
-        {(reactions.length > 0 || canReact) && <div className={`flex flex-wrap items-center gap-1 ${reactions.length ? 'mt-1' : 'absolute right-2 top-2 opacity-0 group-hover/comment:opacity-100 focus-within:opacity-100'}`} data-note-toolbar>
+        )
+  );
+
+  const renderReactions = () => (
+    (reactions.length > 0 || canReact) && <div className={`flex flex-wrap items-center gap-1 ${reactions.length ? 'mt-1' : 'absolute right-2 top-2 opacity-0 group-hover/comment:opacity-100 focus-within:opacity-100'}`} data-note-toolbar>
           {reactions.map((reaction: MessageReaction) => <ReactionPillTooltip key={reaction.emoji} userIds={reaction.userIds} count={reaction.count} actorId={actorId}>
             <button type="button"
             className="inline-flex min-h-5 items-center gap-1 rounded-full border px-1.5 text-ui-2xs disabled:opacity-60"
@@ -288,7 +279,24 @@ export function CommentMessage({
               void toggleReaction(emoji);
             }}
             onClose={(reason?: string) => closeReactionPicker(reason === 'escape')} />}
-        </div>}
+        </div>
+  );
+
+  return (
+    <article data-comment-thread-id={threadId} data-comment-message-id={message.id} className="group/comment relative flex min-w-0 items-start pb-2 pl-6 pt-4">
+      <CommentAvatar name={message.authorName} />
+      <div className="min-w-0 flex-1 px-4">
+        <header className="mb-1 flex min-w-0 items-baseline gap-1 text-ui-2xs leading-4" style={{ color: 'var(--mila-sidebar-label)' }}>
+          <span className="min-w-0 truncate font-medium text-comment-text">{message.authorName || 'Member'}</span>
+          {created && <time className="shrink-0" dateTime={typeof message.createdAt === 'string' ? message.createdAt : undefined}>{created}</time>}
+          {canWrite && isOwn && (editing ? (
+            <Button type="button" variant="ghost" size="small" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 hover:bg-black/5 focus-visible:outline focus-visible:outline-2 disabled:opacity-50" onPointerDown={keepEditorFocus} onClick={onSave} disabled={pending || Boolean(validationError)}>Save</Button>
+          ) : (
+            <Button type="button" variant="ghost" size="small" data-note-toolbar data-comment-editor-focus-trigger className="ml-auto shrink-0 rounded px-1 py-0.5 opacity-0 transition-opacity hover:bg-black/5 focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 group-hover/comment:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={() => onEdit?.(message)}>Edit</Button>
+          ))}
+        </header>
+        {renderMessageContent()}
+        {renderReactions()}
         {reactionError && <p role="alert" className="mt-1 text-ui-2xs text-danger-text">{reactionError}</p>}
       </div>
     </article>

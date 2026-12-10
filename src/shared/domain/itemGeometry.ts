@@ -77,6 +77,36 @@ export const getSafeItemDimension = (value: unknown, fallback: number) => (
     : fallback
 );
 
+const positiveDimension = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+const noteDimensions = (data: GeometryData, fallback: { width: number; height: number }, interfaceScale: number) => {
+  const hasGridWidth = positiveDimension(data.widthGU);
+  if (!hasGridWidth && data.autoHeight !== false) return null;
+  const width = hasGridWidth
+    ? getNoteWidthFromGridUnits(data.widthGU, interfaceScale)
+    : getSafeItemDimension(data.width, fallback.width);
+  let height = getSafeItemDimension(data.height, fallback.height);
+  if (data.autoHeight === false) {
+    const constraints = getNoteHeightConstraints(data);
+    if (constraints.minHeight !== undefined) height = Math.max(height, constraints.minHeight);
+    if (constraints.maxHeight !== undefined) height = Math.min(height, constraints.maxHeight);
+  }
+  return { width: Math.max(2.01, width), height };
+};
+
+const defaultDimensions = (type: string | undefined, data: GeometryData, fallback: { width: number; height: number }) => {
+  const minimum = RENDER_MIN_DIMENSIONS[type || ''] || {};
+  const collapsedColumn = type === 'column' && data.collapsed === true;
+  const collapsedComment = type === 'comment' && data.collapsed === true;
+  return {
+    width: collapsedComment ? COMMENT_COLLAPSED_DIMENSIONS.width : Math.max(minimum.width || 0, getSafeItemDimension(data.width, fallback.width)),
+    height: collapsedComment ? COMMENT_COLLAPSED_DIMENSIONS.height : collapsedColumn
+      ? COLUMN_COLLAPSED_HEIGHT
+      : Math.max(minimum.height || 0, getSafeItemDimension(data.height, fallback.height))
+  };
+};
+
 export const getItemDimensions = (item: string | { type?: string; data?: GeometryData } | GeometryData, fallbackSize = 120, interfaceScale = 1) => {
   const type = typeof item === 'string' ? item : item?.type;
   const data: GeometryData = typeof item === 'object' && item !== null ? (('data' in item && item.data) || item) as GeometryData : {};
@@ -85,7 +115,7 @@ export const getItemDimensions = (item: string | { type?: string; data?: Geometr
   // Table bounds follow canonical row and column sizes; outer width/height
   // fields cannot replace the grid geometry. Titles/captions use measured UI bounds.
   if (type === 'table') return getTableDimensions(data);
-  if (type === 'link' && typeof data.widthGU === 'number' && Number.isFinite(data.widthGU) && data.widthGU > 0) {
+  if (type === 'link' && positiveDimension(data.widthGU)) {
     const scale = getSafeItemDimension(interfaceScale, 1);
     const width = Math.max(2.01, (data.widthGU * 10 * scale - 2) / scale);
     const minimumHeight = getSafeItemDimension(data.minHeight, LINK_DEFAULT_MIN_HEIGHT_GU * 10);
@@ -114,28 +144,11 @@ export const getItemDimensions = (item: string | { type?: string; data?: Geometr
       height: DOCUMENT_DETAIL_FALLBACK_HEIGHT
     };
   }
-  if (type === 'note' && typeof data.widthGU === 'number' && Number.isFinite(data.widthGU) && data.widthGU > 0) {
-    const width = Math.max(2.01, getNoteWidthFromGridUnits(data.widthGU, interfaceScale));
-    let height = getSafeItemDimension(data.height, fallback.height);
-    if (data.autoHeight === false) {
-      const constraints = getNoteHeightConstraints(data);
-      if (constraints.minHeight !== undefined) height = Math.max(height, constraints.minHeight);
-      if (constraints.maxHeight !== undefined) height = Math.min(height, constraints.maxHeight);
-    }
-    return {
-      width,
-      height
-    };
+  if (type === 'note') {
+    const dimensions = noteDimensions(data, fallback, interfaceScale);
+    if (dimensions) return dimensions;
   }
-  if (type === 'note' && typeof data.autoHeight === 'boolean' && data.autoHeight === false) {
-    const constraints = getNoteHeightConstraints(data);
-    let height = getSafeItemDimension(data.height, fallback.height);
-    if (constraints.minHeight !== undefined) height = Math.max(height, constraints.minHeight);
-    if (constraints.maxHeight !== undefined) height = Math.min(height, constraints.maxHeight);
-    const width = getSafeItemDimension(data.width, fallback.width);
-    return { width: Math.max(2.01, width), height };
-  }
-  if (type === 'file' && typeof data.imageAspectRatio === 'number' && Number.isFinite(data.imageAspectRatio) && data.imageAspectRatio > 0) {
+  if (type === 'file' && positiveDimension(data.imageAspectRatio)) {
     const width = getSafeItemDimension(data.width, fallback.width);
     const height = width / data.imageAspectRatio;
     if (Number.isFinite(height) && height > 0) return { width, height };
@@ -146,13 +159,5 @@ export const getItemDimensions = (item: string | { type?: string; data?: Geometr
     const originalHeight = getSafeItemDimension(data.originalHeight, fallback.height);
     return { width, height: (width - 2) * originalHeight / originalWidth + 2 };
   }
-  const minimum = RENDER_MIN_DIMENSIONS[type || ''] || {};
-  const collapsedColumn = type === 'column' && data.collapsed === true;
-  const collapsedComment = type === 'comment' && data.collapsed === true;
-  return {
-    width: collapsedComment ? COMMENT_COLLAPSED_DIMENSIONS.width : Math.max(minimum.width || 0, getSafeItemDimension(data.width, fallback.width)),
-    height: collapsedComment ? COMMENT_COLLAPSED_DIMENSIONS.height : collapsedColumn
-      ? COLUMN_COLLAPSED_HEIGHT
-      : Math.max(minimum.height || 0, getSafeItemDimension(data.height, fallback.height))
-  };
+  return defaultDimensions(type, data, fallback);
 };

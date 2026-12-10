@@ -36,19 +36,7 @@ const getTrustedReactions = (ctx: any, itemId: any) => {
 };
 
 /** Toggle the authenticated actor's reaction on one top-level or column card item. */
-export const applyItemReactionOperation = (ctx: any, operation: any, boardId: any, rows: any, { originalItem }: any) => {
-  const validationError = validateItemReactionOperation(operation);
-  if (validationError) fail(validationError, 400);
-  const placement = operation.cardId === undefined
-    ? { parent: findInRows(rows, operation.itemId), targetId: operation.itemId }
-    : { parent: rows.find((item: any) => item.id === operation.itemId && item.type === 'column'),
-      targetId: operation.cardId };
-  if (!placement.parent) fail('The item was not found.', 404);
-  const item = operation.cardId === undefined ? placement.parent
-    : placement.parent.data?.cards?.find((card: any) => card?.id === operation.cardId);
-  if (!item || typeof item.id !== 'string') fail('The item was not found.', 404);
-  if (!supportsItemReactions(item)) fail('This item does not support reactions.', 400);
-  originalItem(ctx, boardId, placement.parent.id, operation.expectedItemRevision);
+function validateCurrentReactions(ctx: any, item: any) {
   const beforeIndex = getBeforeReactionIndex(ctx);
   const authorized = ctx.authorizedItemReactions.get(item.id);
   let trusted = ctx.authorizedItemReactions.has(item.id) ? authorized : getTrustedReactions(ctx, item.id);
@@ -62,13 +50,19 @@ export const applyItemReactionOperation = (ctx: any, operation: any, boardId: an
     trusted = undefined;
   }
   if (!same(item.data?.reactions, trusted)) fail('Item reactions can only change through a reaction operation.', 403);
+}
 
+function assertReactionCapacity(reactions: any[]) {
+  const total = reactions.reduce((sum: any, reaction: any) => sum + reaction.userIds.length, 0);
+  if (total >= MAX_ITEM_REACTION_ENTRIES) fail('This item has reached its reaction limit.', 413);
+}
+
+function toggleItemReaction(ctx: any, item: any, operation: any) {
   const reactions = structuredClone(item.data?.reactions || []);
   const index = reactions.findIndex((reaction: any) => reaction.emoji === operation.emoji);
   if (index < 0) {
     if (reactions.length >= MAX_ITEM_REACTION_EMOJIS) fail('This item has reached its reaction limit.', 413);
-    const total = reactions.reduce((sum: any, reaction: any) => sum + reaction.userIds.length, 0);
-    if (total >= MAX_ITEM_REACTION_ENTRIES) fail('This item has reached its reaction limit.', 413);
+    assertReactionCapacity(reactions);
     reactions.push({ emoji: operation.emoji, userIds: [ctx.actor] });
   } else {
     const users = reactions[index].userIds;
@@ -77,11 +71,28 @@ export const applyItemReactionOperation = (ctx: any, operation: any, boardId: an
       users.splice(actorIndex, 1);
       if (!users.length) reactions.splice(index, 1);
     } else {
-      const total = reactions.reduce((sum: any, reaction: any) => sum + reaction.userIds.length, 0);
-      if (total >= MAX_ITEM_REACTION_ENTRIES) fail('This item has reached its reaction limit.', 413);
+      assertReactionCapacity(reactions);
       users.push(ctx.actor);
     }
   }
+  return reactions;
+}
+
+export const applyItemReactionOperation = (ctx: any, operation: any, boardId: any, rows: any, { originalItem }: any) => {
+  const validationError = validateItemReactionOperation(operation);
+  if (validationError) fail(validationError, 400);
+  const placement = operation.cardId === undefined
+    ? { parent: findInRows(rows, operation.itemId), targetId: operation.itemId }
+    : { parent: rows.find((item: any) => item.id === operation.itemId && item.type === 'column'),
+      targetId: operation.cardId };
+  if (!placement.parent) fail('The item was not found.', 404);
+  const item = operation.cardId === undefined ? placement.parent
+    : placement.parent.data?.cards?.find((card: any) => card?.id === operation.cardId);
+  if (!item || typeof item.id !== 'string') fail('The item was not found.', 404);
+  if (!supportsItemReactions(item)) fail('This item does not support reactions.', 400);
+  originalItem(ctx, boardId, placement.parent.id, operation.expectedItemRevision);
+  validateCurrentReactions(ctx, item);
+  const reactions = toggleItemReaction(ctx, item, operation);
   item.data = { ...item.data, ...(reactions.length ? { reactions } : {}) };
   if (!reactions.length) delete item.data.reactions;
   ctx.authorizedItemReactions.set(item.id, structuredClone(item.data.reactions));

@@ -67,50 +67,49 @@ const tableText = (data: any, format: any) => {
   ].join('\n');
 };
 
-const itemBody = (item: any, format: any) => {
-  const data = item?.data || {};
-  if (item.type === 'note' || item.type === 'document') {
-    return format === 'markdown' ? noteToMarkdown(data) : noteToPlainText(data);
-  }
-  if (item.type === 'link') {
-    const title = clean(data.title) || clean(data.label) || clean(data.url);
-    const description = clean(data.description);
-    const captionContent = data.showCaption === false ? null : getLinkCaptionContent(data);
-    const hasCaption = hasLinkCaption(data);
-    if (format === 'markdown') {
-      const linked = data.url ? markdownLink(title || data.url, data.url) : escapeMarkdownText(title);
-      const caption = hasCaption
-        ? (captionContent ? noteToMarkdown({ content: captionContent }) : '')
-        : (data.showCaption === false ? '' : (description ? escapeMarkdownText(description) : ''));
-      return [linked, caption].filter(Boolean).join('\n\n');
-    }
+function linkBody(data: any, format: string) {
+  const title = clean(data.title) || clean(data.label) || clean(data.url);
+  const description = clean(data.description);
+  const captionContent = data.showCaption === false ? null : getLinkCaptionContent(data);
+  const hasCaption = hasLinkCaption(data);
+  if (format === 'markdown') {
+    const linked = data.url ? markdownLink(title || data.url, data.url) : escapeMarkdownText(title);
     const caption = hasCaption
-      ? (captionContent ? noteToPlainText({ content: captionContent }) : '')
-      : (data.showCaption === false ? '' : description);
-    return [title, caption].filter(Boolean).join('\n');
+      ? (captionContent ? noteToMarkdown({ content: captionContent }) : '')
+      : (data.showCaption === false ? '' : (description ? escapeMarkdownText(description) : ''));
+    return [linked, caption].filter(Boolean).join('\n\n');
   }
-  if (item.type === 'table') {
-    const caption = data.caption
-      ? (format === 'markdown' ? noteToMarkdown({ content: data.caption }) : noteToPlainText({ content: data.caption }))
-      : '';
+  const caption = hasCaption
+    ? (captionContent ? noteToPlainText({ content: captionContent }) : '')
+    : (data.showCaption === false ? '' : description);
+  return [title, caption].filter(Boolean).join('\n');
+}
+
+const captionText = (content: any, format: string) => format === 'markdown' ? noteToMarkdown({ content }) : noteToPlainText({ content });
+
+const explicitCaption = (data: any, format: string) => (data.showCaption === true && data.caption
+  ? captionText(data.caption, format)
+  : '');
+
+const ITEM_BODIES: Record<string, (data: any, format: string) => string> = {
+  note: (data, format) => (format === 'markdown' ? noteToMarkdown(data) : noteToPlainText(data)),
+  link: linkBody,
+  table: (data, format) => {
+    const caption = data.caption ? captionText(data.caption, format) : '';
     return [caption, tableText(data, format)].filter(Boolean).join('\n\n');
-  }
-  if (item.type === 'color') {
-    const caption = data.showCaption === true && data.caption
-      ? (format === 'markdown' ? noteToMarkdown({ content: data.caption }) : noteToPlainText({ content: data.caption }))
-      : '';
-    const value = getColorSwatchValueText(data);
-    return [caption, value].filter(Boolean).join('\n\n');
-  }
-  if (item.type === 'file') {
+  },
+  color: (data, format) => [explicitCaption(data, format), getColorSwatchValueText(data)].filter(Boolean).join('\n\n'),
+  file: (data, format) => {
     const title = clean(data.title) || clean(data.label) || 'File';
     const label = format === 'markdown' ? `File: ${escapeMarkdownText(title)}` : `File: ${title}`;
-    const caption = data.showCaption === true && data.caption
-      ? (format === 'markdown' ? noteToMarkdown({ content: data.caption }) : noteToPlainText({ content: data.caption }))
-      : '';
-    return [label, caption].filter(Boolean).join('\n\n');
-  }
-  return '';
+    return [label, explicitCaption(data, format)].filter(Boolean).join('\n\n');
+  },
+};
+ITEM_BODIES.document = ITEM_BODIES.note;
+
+const itemBody = (item: any, format: any) => {
+  const data = item?.data || {};
+  return Object.hasOwn(ITEM_BODIES, item.type) ? ITEM_BODIES[item.type](data, format) : '';
 };
 
 const ensureOutputSize = (value: any) => {
@@ -147,32 +146,7 @@ const renderBoard = (board: any, boards: any, format: any, state: any, titleOver
   return ensureOutputSize(joinWithinLimit(parts.filter(Boolean)));
 };
 
-const renderItem = (item: any, boards: any, format: any, headingLevel: any, state: any) => {
-  if (!item || itemSection(item) !== SECTION_CANVAS || item.type === 'comment' || item.type === 'arrow' || item.type === 'draw') return '';
-  if (item.type === 'column') {
-    const title = itemTitle(item);
-    const children = (Array.isArray(item.data?.cards) ? item.data.cards : [])
-      .map((card: any) => renderItem(card, boards, format, headingLevel, state)).filter(Boolean);
-    return joinWithinLimit([format === 'markdown' ? markdownHeading(title, 2) : title, ...children]);
-  }
-  if (item.type === 'todo') {
-    const tasks = listLines(item, format).join('\n');
-    const title = clean(item.data?.title);
-    if (item.data?.showTitle === true && title) {
-      return [format === 'markdown' ? markdownHeading(title, headingLevel) : title, tasks].filter(Boolean).join('\n\n');
-    }
-    return tasks;
-  }
-  if (item.type === 'board') {
-    const child = boards.get(item.id);
-    if (child) return renderBoard(child, boards, format, state, item.data?.label);
-    const title = itemTitle(item);
-    return format === 'markdown' ? markdownHeading(title, 1) : title;
-  }
-  if (item.type === 'shortcut') {
-    const title = itemTitle(item);
-    return format === 'markdown' ? markdownHeading(title, 1) : title;
-  }
+function renderItemBody(item: any, format: string, headingLevel: number) {
   const body = itemBody(item, format);
   if (item.type === 'document') {
     const title = clean(item.data?.title);
@@ -187,7 +161,40 @@ const renderItem = (item: any, boards: any, format: any, headingLevel: any, stat
       .filter(Boolean).join('\n\n');
   }
   return body;
+}
+
+function renderTodo(item: any, format: string, headingLevel: number) {
+  const tasks = listLines(item, format).join('\n');
+  const title = clean(item.data?.title);
+  if (item.data?.showTitle === true && title) {
+    return [format === 'markdown' ? markdownHeading(title, headingLevel) : title, tasks].filter(Boolean).join('\n\n');
+  }
+  return tasks;
+}
+
+const renderColumn = (item: any, boards: any, format: any, headingLevel: any, state: any) => {
+  const title = itemTitle(item);
+  const children = (Array.isArray(item.data?.cards) ? item.data.cards : [])
+    .map((card: any) => renderItem(card, boards, format, headingLevel, state)).filter(Boolean);
+  return joinWithinLimit([format === 'markdown' ? markdownHeading(title, 2) : title, ...children]);
 };
+
+const renderBoardReference = (item: any, boards: any, format: any, state: any) => {
+  const child = item.type === 'board' ? boards.get(item.id) : null;
+  if (child) return renderBoard(child, boards, format, state, item.data?.label);
+  const title = itemTitle(item);
+  return format === 'markdown' ? markdownHeading(title, 1) : title;
+};
+
+const SKIPPED_EXPORT_TYPES = ['comment', 'arrow', 'draw'];
+
+function renderItem(item: any, boards: any, format: any, headingLevel: any, state: any): string {
+  if (!item || itemSection(item) !== SECTION_CANVAS || SKIPPED_EXPORT_TYPES.includes(item.type)) return '';
+  if (item.type === 'column') return renderColumn(item, boards, format, headingLevel, state);
+  if (item.type === 'todo') return renderTodo(item, format, headingLevel);
+  if (item.type === 'board' || item.type === 'shortcut') return renderBoardReference(item, boards, format, state);
+  return renderItemBody(item, format, headingLevel);
+}
 
 /** Serialize a board map using canonical item content. Does not mutate its input. */
 export const serializeBoardDocument = ({ rootBoardId, boards }: any, format: any) => {

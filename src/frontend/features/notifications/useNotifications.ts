@@ -3,6 +3,61 @@ import { api } from '../../lib/api';
 import { notificationsPath, notificationsReadPath, notificationsRevalidatePath } from '../../../shared/api/routes';
 
 const MAX_REVALIDATED_ITEMS = 1000;
+const notificationKey = (item: any) => `${item.type || 'board-change'}:${item.id}`;
+const arrayOrEmpty = (value: any) => Array.isArray(value) ? value : [];
+const unreadCountFrom = (response: any, fallback: any) => Number.isFinite(response?.unreadCount) ? Math.max(0, response.unreadCount) : fallback;
+
+const findUpdatedActivityKeys = (items: any[], byId: Map<any, any>, latestKeys: Set<any>) => items.filter((item: any) => {
+  if ((item.type || 'board-change') !== 'board-change') return false;
+  const latest = byId.get(notificationKey(item));
+  return latest && latestKeys.has(notificationKey(item))
+    && (latest.version !== item.version || latest.updatedAt !== item.updatedAt);
+}).map(notificationKey);
+
+function revalidatedNewActivity(previous: any, response: any, byId: Map<any, any>, latestKeys: Set<any>, loadedKeys: Set<any>, updatedActivityKeys: any[]) {
+  if (!Array.isArray(response?.firstPageKeys)) {
+    const pendingNewKeys = new Set<any>(previous.newActivityKeys);
+    const responseNewCount = Number.isFinite(response?.newCount) ? Math.max(0, response.newCount) : 0;
+    return { pendingNewKeys, newCount: Math.max(pendingNewKeys.size, responseNewCount, updatedActivityKeys.length) };
+  }
+  const pendingNewKeys = new Set<any>([
+    ...previous.newActivityKeys.filter((key: any) => byId.has(key)),
+    ...[...latestKeys].filter(key => !loadedKeys.has(key)),
+    ...updatedActivityKeys
+  ]);
+  return { pendingNewKeys, newCount: pendingNewKeys.size };
+}
+
+function appendNotificationPage(previous: any, response: any) {
+  const byId = new Map<any, any>(previous.items.map((item: any) => [notificationKey(item), item]));
+  for (const item of arrayOrEmpty(response?.items)) byId.set(notificationKey(item), item);
+  const orderedItems = [...byId.values()];
+  const shifted = orderedItems.length > MAX_REVALIDATED_ITEMS;
+  return {
+    ...previous,
+    items: shifted ? orderedItems.slice(-MAX_REVALIDATED_ITEMS) : orderedItems,
+    unreadCount: unreadCountFrom(response, previous.unreadCount),
+    nextCursor: typeof response?.nextCursor === 'string' ? response.nextCursor : null,
+    nextOffset: Number.isFinite(response?.nextOffset) ? response.nextOffset : null,
+    paginationMode: previous.paginationMode,
+    paginationWarning: typeof response?.paginationWarning === 'string' ? response.paginationWarning : previous.paginationWarning,
+    latestAvailable: previous.latestAvailable || shifted,
+    notice: shifted
+      ? 'Showing older alerts. The latest loaded alerts are hidden. Select Show latest notifications to return.'
+      : previous.notice,
+    hasMore: response?.hasMore === true,
+    status: 'ready',
+    error: ''
+  };
+}
+
+const canLoadMorePage = (current: any) => current.hasMore && (current.paginationMode === 'offset'
+  ? current.nextOffset != null
+  : current.nextCursor != null);
+
+const nextPagePath = (current: any) => current.paginationMode === 'offset'
+  ? `${notificationsPath}?offset=${encodeURIComponent(current.nextOffset)}`
+  : `${notificationsPath}?cursor=${encodeURIComponent(current.nextCursor)}`;
 const emptySnapshot = (actorKey: any, status = 'idle') => ({
   actorKey,
   items: [] as any,
@@ -101,33 +156,17 @@ export function useNotifications(actorKey: any) {
       const items = current.items.map((item: any) => ({ id: item.id, type: item.type || 'board-change' }));
       const response = await api.post(notificationsRevalidatePath, { items }, { signal: controller.signal });
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return false;
-      const notificationKey = (item: any) => `${item.type || 'board-change'}:${item.id}`;
-      const byId = new Map<any, any>((Array.isArray(response?.items) ? response.items : [])
-        .map((item: any) => [notificationKey(item), item]));
-      const latestKeys = new Set<any>(Array.isArray(response?.firstPageKeys) ? response.firstPageKeys : []);
+      const byId = new Map<any, any>(arrayOrEmpty(response?.items).map((item: any) => [notificationKey(item), item]));
+      const latestKeys = new Set<any>(arrayOrEmpty(response?.firstPageKeys));
       const loadedKeys = new Set<any>(current.items.map(notificationKey));
-      const updatedActivityKeys = current.items.filter((item: any) => {
-        if ((item.type || 'board-change') !== 'board-change') return false;
-        const latest = byId.get(notificationKey(item));
-        return latest && latestKeys.has(notificationKey(item))
-          && (latest.version !== item.version || latest.updatedAt !== item.updatedAt);
-      }).map(notificationKey);
+      const updatedActivityKeys = findUpdatedActivityKeys(current.items, byId, latestKeys);
       setSnapshot(previous => {
         if (previous.actorKey !== actorKey || requestSerialRef.current !== serial || actorRef.current !== actorKey) return previous;
-        const pendingNewKeys = Array.isArray(response?.firstPageKeys)
-          ? new Set<any>([
-            ...previous.newActivityKeys.filter((key: any) => byId.has(key)),
-            ...[...latestKeys].filter(key => !loadedKeys.has(key)),
-            ...updatedActivityKeys
-          ])
-          : new Set<any>(previous.newActivityKeys);
-        const newCount = Array.isArray(response?.firstPageKeys)
-          ? pendingNewKeys.size
-          : Math.max(pendingNewKeys.size, Number.isFinite(response?.newCount) ? Math.max(0, response.newCount) : 0, updatedActivityKeys.length);
+        const { pendingNewKeys, newCount } = revalidatedNewActivity(previous, response, byId, latestKeys, loadedKeys, updatedActivityKeys);
         return {
           ...previous,
           items: current.items.map((item: any) => byId.get(notificationKey(item))).filter(Boolean),
-          unreadCount: Number.isFinite(response?.unreadCount) ? Math.max(0, response.unreadCount) : previous.unreadCount,
+          unreadCount: unreadCountFrom(response, previous.unreadCount),
           newActivityKeys: [...pendingNewKeys],
           newCount,
           firstPageRevision: previous.firstPageRevision + 1,
@@ -150,10 +189,7 @@ export function useNotifications(actorKey: any) {
 
   const loadMore = useCallback(async () => {
     const current = snapshotRef.current;
-    const canLoadMore = current.paginationMode === 'offset'
-      ? current.nextOffset != null
-      : current.nextCursor != null;
-    if (!actorKey || current.actorKey !== actorKey || !canLoadMore || !current.hasMore) return;
+    if (!actorKey || current.actorKey !== actorKey || !canLoadMorePage(current)) return;
     cancelRequest();
     const serial = requestSerialRef.current;
     const controller = new AbortController();
@@ -162,34 +198,11 @@ export function useNotifications(actorKey: any) {
       ? { ...previous, status: 'loading-more', error: '' }
       : previous);
     try {
-      const pagePath = current.paginationMode === 'offset'
-        ? `${notificationsPath}?offset=${encodeURIComponent(current.nextOffset)}`
-        : `${notificationsPath}?cursor=${encodeURIComponent(current.nextCursor)}`;
-      const response = await api.get(pagePath, { signal: controller.signal, cache: 'no-store' });
+      const response = await api.get(nextPagePath(current), { signal: controller.signal, cache: 'no-store' });
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return;
       setSnapshot(previous => {
         if (previous.actorKey !== actorKey || requestSerialRef.current !== serial || actorRef.current !== actorKey) return previous;
-        const notificationKey = (item: any) => `${item.type || 'board-change'}:${item.id}`;
-        const byId = new Map<any, any>(previous.items.map((item: any) => [notificationKey(item), item]));
-        for (const item of Array.isArray(response?.items) ? response.items : []) byId.set(notificationKey(item), item);
-        const orderedItems = [...byId.values()];
-        const shifted = orderedItems.length > MAX_REVALIDATED_ITEMS;
-        return {
-          ...previous,
-          items: shifted ? orderedItems.slice(-MAX_REVALIDATED_ITEMS) : orderedItems,
-          unreadCount: Number.isFinite(response?.unreadCount) ? Math.max(0, response.unreadCount) : previous.unreadCount,
-          nextCursor: typeof response?.nextCursor === 'string' ? response.nextCursor : null,
-          nextOffset: Number.isFinite(response?.nextOffset) ? response.nextOffset : null,
-          paginationMode: previous.paginationMode,
-          paginationWarning: typeof response?.paginationWarning === 'string' ? response.paginationWarning : previous.paginationWarning,
-          latestAvailable: previous.latestAvailable || shifted,
-          notice: shifted
-            ? 'Showing older alerts. The latest loaded alerts are hidden. Select Show latest notifications to return.'
-            : previous.notice,
-          hasMore: response?.hasMore === true,
-          status: 'ready',
-          error: ''
-        };
+        return appendNotificationPage(previous, response);
       });
     } catch (error: any) {
       if (controller.signal.aborted || requestSerialRef.current !== serial || actorRef.current !== actorKey) return;

@@ -1,7 +1,8 @@
+import { readBoardReferenceData } from './board-reference-data';
 import { BOARD_COLOR_VALUES, BOARD_ICON_OPTIONS, DEFAULT_BOARD_ICON, getBoardTitle } from '../../shared/domain/containerContent';
 import { getBoardAccess } from '../boards/access.service';
-import { activeDatabase, db } from '../database/connection';
-import type { Database } from 'bun:sqlite';
+import { db } from '../database/connection';
+import { queryCandidateBoards } from '../boards/candidate-boards';
 import { getSearchSnippet, normalizeSearchQuery, normalizeSearchText } from '../../shared/domain/search';
 import { countBoardContents } from '../boards/content-counts.repository';
 import { isValidLabelId } from '../../shared/domain/itemLabels';
@@ -73,40 +74,8 @@ const makeMatchesCursor = (userId: any, boardId: any, query: any, revision: any,
     : { kind: 'item', rank: item.rank, itemId: item.itemId }
 });
 
-const searchBoardStatements = new WeakMap<Database, ReturnType<Database['query']>>();
 function resolveSearchBoards(userId: any) {
-  const database = activeDatabase();
-  let statement = searchBoardStatements.get(database);
-  if (!statement) {
-    statement = database.query(`WITH RECURSIVE candidates(id) AS (
-      SELECT id FROM boards_v2 WHERE owner_user_id = ?1
-      UNION SELECT b.id FROM boards_v2 b JOIN board_members m ON m.board_id = b.id
-        WHERE m.user_id = ?1 AND m.revoked_at IS NULL AND b.kind = 'board'
-      UNION SELECT child.id FROM boards_v2 child JOIN candidates parent ON child.parent_board_id = parent.id
-        WHERE child.kind = 'board'
-    ), lineage(board_id, id, owner_id, parent_id, kind, trashed_at, depth, path, cycle) AS (
-      SELECT b.id, b.id, b.owner_user_id, b.parent_board_id, b.kind, b.trashed_at, 0, json_array(b.id), 0
-      FROM candidates c JOIN boards_v2 b ON b.id = c.id WHERE b.container_mode = 'board'
-      UNION ALL
-      SELECT l.board_id, p.id, p.owner_user_id, p.parent_board_id, p.kind, p.trashed_at,
-        l.depth + 1, json_insert(l.path, '$[#]', p.id), EXISTS(SELECT 1 FROM json_each(l.path) WHERE value = p.id)
-      FROM lineage l JOIN boards_v2 p ON p.id = l.parent_id WHERE l.cycle = 0 AND l.depth < ?2
-    )
-    SELECT b.id, b.owner_user_id, b.parent_board_id, b.kind, b.title, b.revision, b.updated_at,
-      v.last_viewed_at AS lastViewedAt,
-      MAX(CASE WHEN m.role = 'editor' THEN 2 WHEN m.role = 'viewer' THEN 1 ELSE 0 END) AS grant_rank
-    FROM candidates c JOIN boards_v2 b ON b.id = c.id JOIN lineage l ON l.board_id = b.id
-    LEFT JOIN board_members m ON m.board_id = l.id AND m.user_id = ?1 AND m.revoked_at IS NULL AND l.kind = 'board'
-    LEFT JOIN user_board_views v ON v.board_id = b.id AND v.user_id = ?1
-    WHERE b.container_mode = 'board' AND (b.kind = 'board' OR b.owner_user_id = ?1)
-    GROUP BY b.id
-    HAVING MAX(l.cycle OR l.owner_id != b.owner_user_id OR l.trashed_at IS NOT NULL
-      OR (l.depth = ?2 AND l.parent_id IS NOT NULL)) = 0
-      AND (b.owner_user_id = ?1 OR grant_rank > 0)
-    ORDER BY b.id`);
-    searchBoardStatements.set(database, statement);
-  }
-  return statement.all(userId, MAX_CLONE_SUBTREE_DEPTH).map((row: any) => {
+  return queryCandidateBoards(userId, 'viewer').map((row: any) => {
     const { grant_rank, ...board } = row;
     const role = board.owner_user_id === userId ? 'owner' : grant_rank === 2 ? 'editor' : 'viewer';
     return { ...board, access: { boardId: board.id, ownerId: board.owner_user_id, role,
@@ -180,26 +149,13 @@ function metadataForBoard(board: any, userId: any, counts?: any) {
   let color = null;
   let secondaryColor = null;
   if (board.kind === 'board' && board.parent_board_id) {
-    const parent = db.query('SELECT id FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(board.parent_board_id, board.owner_user_id);
-    const parentAccess = parent && getBoardAccess(userId, parent.id);
-    if (parentAccess && !parentAccess.trashed) {
-      const direct = db.query("SELECT data FROM board_items_v2 WHERE board_id = ? AND id = ? AND type = 'board'").get(parent.id, board.id);
-      let data = direct ? parseObject(direct.data) : null;
-      if (!data) {
-        const nested = db.query(`SELECT card.value AS card_json FROM board_items_v2 i,
-            json_each(CASE WHEN json_valid(i.data) THEN i.data ELSE '{"cards":[]}' END, '$.cards') card
-          WHERE i.board_id = ? AND i.type = 'column'
-            AND json_extract(card.value, '$.id') = ? AND json_extract(card.value, '$.type') = 'board' LIMIT 1`).get(parent.id, board.id);
-        const card = nested && parseObject(nested.card_json);
-        data = card?.data && typeof card.data === 'object' ? card.data : null;
-      }
-      if (data) {
-        icon = BOARD_ICONS.has(data.icon) ? data.icon : icon;
-        color = BOARD_COLORS.has(data.color) || (typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color))
-          ? data.color : null;
-        secondaryColor = typeof data.secondaryColor === 'string' && /^#[0-9a-f]{6}$/i.test(data.secondaryColor)
-          ? data.secondaryColor : null;
-      }
+    const data = readBoardReferenceData(board, userId, parseObject, card => card?.data && typeof card.data === 'object' ? card.data : null);
+    if (data) {
+      icon = BOARD_ICONS.has(data.icon) ? data.icon : icon;
+      color = BOARD_COLORS.has(data.color) || (typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color))
+        ? data.color : null;
+      secondaryColor = typeof data.secondaryColor === 'string' && /^#[0-9a-f]{6}$/i.test(data.secondaryColor)
+        ? data.secondaryColor : null;
     }
   }
   return { icon, color, secondaryColor, ...counts };
@@ -404,67 +360,8 @@ function getSearchBoardPathLabel(userId: any, board: any) {
 }
 
 const searchWorkspaceTransaction = db.transaction((userId, input: Record<string, any> = {}) => {
-  const q = input.q ?? '';
-  const query = normalizeSearchQuery(q);
-  if (query.error) badRequest(query.error);
-  const labelId = input.labelId ?? null;
-  if (labelId !== null) {
-    if (!isValidLabelId(labelId)) badRequest('Label ID is invalid.');
-    labelUsageForUser(userId, labelId);
-  }
-  const sort = input.sort ?? 'viewed';
-  if (!['viewed', 'modified', 'relevance'].includes(sort)) badRequest('Invalid search sort.');
-  const sharedWith = input.sharedWith || null;
-  const currentBoardId = input.currentBoardId || null;
-  for (const id of [sharedWith, currentBoardId]) {
-    if (id !== null && (typeof id !== 'string' || !id || id.length > 200 || [...id].some(char => char.codePointAt(0)! < 32 || char.codePointAt(0) === 127))) {
-      badRequest('Invalid board or participant id.');
-    }
-  }
-  const limit = input.limit === undefined || input.limit === '' ? DEFAULT_LIMIT : Number(input.limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) badRequest(`Search limit must be between 1 and ${MAX_LIMIT}.`);
-  const cursor = parseCursor(input.cursor);
-  if (cursor && (cursor.userId !== userId || cursor.query !== query.normalized || (cursor.labelId ?? null) !== labelId || cursor.sort !== sort
-      || cursor.sharedWith !== sharedWith || cursor.currentBoardId !== currentBoardId)) {
-    badRequest('Search cursor does not match this query.');
-  }
-
-  let boards = resolveSearchBoards(userId);
-  if (sharedWith) {
-    boards = boards.filter(board => {
-      const otherAccess = getBoardAccess(sharedWith, board.id);
-      return Boolean(otherAccess && !otherAccess.trashed);
-    });
-  }
-  const currentBoardEligible = Boolean(currentBoardId && boards.some(board => board.id === currentBoardId));
-  const currentBoardTitleEligible = !labelId && currentBoardEligible
-    && boardTitleSearchEligible(boards.find(board => board.id === currentBoardId), userId);
-  const currentBoardTitleMatch = !labelId && currentBoardEligible && boardTitleFallback(
-    boards.find(board => board.id === currentBoardId), userId, query.terms);
-  const byId = new Map<any, any>(boards.map(board => [board.id, board]));
-  let candidateResults;
-  const hasSearchPredicate = query.terms.length > 0 || Boolean(labelId);
-  const effectiveSort = hasSearchPredicate ? sort : sort === 'relevance' ? 'viewed' : sort;
-  let summaries = new Map<any, any>();
-  if (hasSearchPredicate) {
-    summaries = searchDocuments(query.terms, boards.map(board => board.id), true, { labelId });
-    for (const board of boards) {
-      if (labelId) break;
-      if (!boardTitleFallback(board, userId, query.terms)) continue;
-      const summary = summaries.get(board.id) || { matchCount: 0, bestRank: 0 };
-      summary.matchCount += 1;
-      summary.titleFallback = true;
-      summaries.set(board.id, summary);
-    }
-    candidateResults = [...summaries].map(([boardId, summary]) => ({
-      boardId, updatedAt: byId.get(boardId).updated_at, lastViewedAtMs: byId.get(boardId).lastViewedAt,
-      matchCount: summary.matchCount, bestRank: summary.bestRank, summary
-    }));
-  } else {
-    candidateResults = boards.filter(board => board.lastViewedAt !== null).map(board => ({ boardId: board.id, updatedAt: board.updated_at,
-      lastViewedAtMs: board.lastViewedAt, matchCount: 0, bestRank: 0,
-      summary: { matchCount: 0, bestRank: 0 } }));
-  }
+  const { query, labelId, sort, sharedWith, currentBoardId, limit, cursor } = workspaceSearchInput(userId, input);
+  const { candidateResults, effectiveSort, hasSearchPredicate, byId, summaries, currentBoardEligible, currentBoardTitleEligible, currentBoardTitleMatch } = workspaceSearchCandidates(userId, query, labelId, sort, sharedWith, currentBoardId);
   candidateResults.sort((a, b) => compareBoards(a, b, effectiveSort));
   const totalBoards = candidateResults.length;
   const totalMatches = hasSearchPredicate
@@ -479,18 +376,7 @@ const searchWorkspaceTransaction = db.transaction((userId, input: Record<string,
     sharedWith, currentBoardId, after: cursorAfter(last) }) : null;
   const selectedDocs = hasSearchPredicate ? searchDocuments(query.terms, selected.map(board => board.boardId), false,
     { limit: PAGE_MATCHES + 1, labelId }) : new Map<any, any>();
-  const countsByBoard = new Map<any, any>();
-  const selectedByOwner = new Map<any, any>();
-  for (const selectedBoard of selected) {
-    const board = byId.get(selectedBoard.boardId);
-    if (!selectedByOwner.has(board.owner_user_id)) selectedByOwner.set(board.owner_user_id, []);
-    selectedByOwner.get(board.owner_user_id).push(board.id);
-  }
-  for (const [ownerId, boardIds] of selectedByOwner) {
-    for (const [boardId, counts] of Object.entries<any>(countBoardContents(db, boardIds, ownerId))) {
-      countsByBoard.set(boardId, counts);
-    }
-  }
+  const countsByBoard = countSelectedBoards(selected, byId);
   return {
     boards: selected.map(board => {
       const result = buildBoardResult(byId.get(board.boardId), selectedDocs.get(board.boardId) || [], query.terms, userId, board.summary, query.normalized, sharedWith,
@@ -546,8 +432,7 @@ const boardLinkCandidateAfter = (board: any, after: any) => compareBoardLinkCand
 const searchBoardLinkCandidatesTransaction = db.transaction((userId, input: Record<string, any> = {}) => {
   const query = normalizeSearchQuery(input.q ?? '');
   if (query.error) badRequest(query.error);
-  const limit = input.limit === undefined || input.limit === '' ? DEFAULT_LIMIT : Number(input.limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) badRequest(`Search limit must be between 1 and ${MAX_LIMIT}.`);
+  const limit = searchLimit(input);
   const cursor = parseBoardLinkCursor(input.cursor);
   const mode = query.terms.length ? 'title' : 'empty';
   if (cursor && (cursor.userId !== userId || cursor.query !== query.normalized || cursor.mode !== mode)) {
@@ -594,38 +479,8 @@ const searchBoardLinkCandidatesTransaction = db.transaction((userId, input: Reco
 export const searchBoardLinkCandidates = (userId: any, input: any) => searchBoardLinkCandidatesTransaction.immediate(userId, input);
 
 const searchBoardMatchesTransaction = db.transaction((userId, input: Record<string, any> = {}) => {
-  const boardId = input.boardId;
-  if (typeof boardId !== 'string' || !boardId || boardId.length > 200) badRequest('Invalid board id.');
-  const query = normalizeSearchQuery(input.q ?? '');
-  if (query.error) badRequest(query.error);
-  const labelId = input.labelId ?? null;
-  if (labelId !== null) {
-    if (!isValidLabelId(labelId)) badRequest('Label ID is invalid.');
-    labelUsageForUser(userId, labelId);
-  }
-  if (!query.terms.length && !labelId) badRequest('A search query is required.');
-  const sharedWith = input.sharedWith || null;
-  if (sharedWith !== null && (typeof sharedWith !== 'string' || !sharedWith || sharedWith.length > 200
-      || [...sharedWith].some(char => char.codePointAt(0)! < 32 || char.codePointAt(0) === 127))) {
-    badRequest('Invalid participant id.');
-  }
-  const limit = input.limit === undefined || input.limit === '' ? DEFAULT_LIMIT : Number(input.limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) badRequest(`Search limit must be between 1 and ${MAX_LIMIT}.`);
-  const cursor = parseMatchesCursor(input.cursor);
-  if (cursor && (cursor.userId !== userId || cursor.boardId !== boardId || cursor.query !== query.normalized
-      || (cursor.labelId ?? null) !== labelId
-      || cursor.sharedWith !== sharedWith)) {
-    badRequest('Search cursor does not match this query.');
-  }
-  const access = getBoardAccess(userId, boardId);
-  const participantAccess = sharedWith ? getBoardAccess(sharedWith, boardId) : null;
-  const board = access && !access.trashed && access.containerMode === 'board' && (!sharedWith || (participantAccess && !participantAccess.trashed))
-    ? db.query('SELECT id, revision, title, parent_board_id, owner_user_id FROM boards_v2 WHERE id = ?').get(boardId)
-    : null;
-  if (!board) throw Object.assign(new Error('Board was not found.'), { status: 404 });
-  if (cursor && cursor.revision !== board.revision) {
-    throw Object.assign(new Error('Search results changed. Run the search again.'), { status: 409 });
-  }
+  const { boardId, query, labelId, sharedWith, limit, cursor } = boardMatchesInput(userId, input);
+  const board = accessibleSearchBoard(userId, boardId, sharedWith, cursor);
   const titleFallback = !labelId && boardTitleFallback(board, userId, query.terms);
   const summary = searchDocuments(query.terms, [boardId], true, { labelId }).get(boardId) || { matchCount: 0, bestRank: 0 };
   if (titleFallback) {
@@ -702,3 +557,152 @@ const searchPeopleTransaction = db.transaction((userId, input: Record<string, an
 });
 
 export const searchPeople = (userId: any, input: any) => searchPeopleTransaction.immediate(userId, input);
+
+function searchLabelId(userId: string, input: Record<string, any>) {
+  const labelId = input.labelId ?? null;
+  if (labelId !== null) {
+    if (!isValidLabelId(labelId)) badRequest('Label ID is invalid.');
+    labelUsageForUser(userId, labelId);
+  }
+  return labelId;
+}
+
+function searchLimit(input: Record<string, any>) {
+  const limit = input.limit === undefined || input.limit === '' ? DEFAULT_LIMIT : Number(input.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) badRequest(`Search limit must be between 1 and ${MAX_LIMIT}.`);
+  return limit;
+}
+
+function isSearchScopeId(id: any) {
+  return id === null || (typeof id === 'string' && id && id.length <= 200
+    && ![...id].some(char => char.codePointAt(0)! < 32 || char.codePointAt(0) === 127));
+}
+
+function workspaceSearchInput(userId: string, input: Record<string, any>) {
+  const q = input.q ?? '';
+  const query = normalizeSearchQuery(q);
+  if (query.error) badRequest(query.error);
+  const labelId = searchLabelId(userId, input);
+  const sort = input.sort ?? 'viewed';
+  if (!['viewed', 'modified', 'relevance'].includes(sort)) badRequest('Invalid search sort.');
+  const sharedWith = input.sharedWith || null;
+  const currentBoardId = input.currentBoardId || null;
+  if (!isSearchScopeId(sharedWith) || !isSearchScopeId(currentBoardId)) badRequest('Invalid board or participant id.');
+  const limit = searchLimit(input);
+  const cursor = parseCursor(input.cursor);
+  validateWorkspaceCursor(cursor, userId, query, labelId, sort, sharedWith, currentBoardId);
+  return { query, labelId, sort, sharedWith, currentBoardId, limit, cursor };
+}
+
+function boardMatchesInput(userId: string, input: Record<string, any>) {
+  const boardId = input.boardId;
+  if (typeof boardId !== 'string' || !boardId || boardId.length > 200) badRequest('Invalid board id.');
+  const query = normalizeSearchQuery(input.q ?? '');
+  if (query.error) badRequest(query.error);
+  const labelId = searchLabelId(userId, input);
+  if (!query.terms.length && !labelId) badRequest('A search query is required.');
+  const sharedWith = input.sharedWith || null;
+  if (!isSearchScopeId(sharedWith)) badRequest('Invalid participant id.');
+  const limit = searchLimit(input);
+  const cursor = parseMatchesCursor(input.cursor);
+  validateMatchesCursor(cursor, userId, boardId, query, labelId, sharedWith);
+  return { boardId, query, labelId, sharedWith, limit, cursor };
+}
+
+function countSelectedBoards(selected: { boardId: string }[], byId: Map<any, any>) {
+  const countsByBoard = new Map<any, any>();
+  const selectedByOwner = new Map<any, any>();
+  for (const selectedBoard of selected) {
+    const board = byId.get(selectedBoard.boardId);
+    if (!selectedByOwner.has(board.owner_user_id)) selectedByOwner.set(board.owner_user_id, []);
+    selectedByOwner.get(board.owner_user_id).push(board.id);
+  }
+  for (const [ownerId, boardIds] of selectedByOwner) {
+    for (const [boardId, counts] of Object.entries<any>(countBoardContents(db, boardIds, ownerId))) {
+      countsByBoard.set(boardId, counts);
+    }
+  }
+  return countsByBoard;
+}
+
+function workspaceSearchCandidates(
+  userId: string, query: ReturnType<typeof normalizeSearchQuery>, labelId: any, sort: any, sharedWith: any, currentBoardId: any
+) {
+  let boards = resolveSearchBoards(userId);
+  if (sharedWith) {
+    boards = boards.filter(board => {
+      const otherAccess = getBoardAccess(sharedWith, board.id);
+      return Boolean(otherAccess && !otherAccess.trashed);
+    });
+  }
+  const currentBoardEligible = Boolean(currentBoardId && boards.some(board => board.id === currentBoardId));
+  const currentBoardTitleEligible = !labelId && currentBoardEligible
+    && boardTitleSearchEligible(boards.find(board => board.id === currentBoardId), userId);
+  const currentBoardTitleMatch = !labelId && currentBoardEligible && boardTitleFallback(
+    boards.find(board => board.id === currentBoardId), userId, query.terms);
+  const byId = new Map<any, any>(boards.map(board => [board.id, board]));
+  const hasSearchPredicate = query.terms.length > 0 || Boolean(labelId);
+  const effectiveSort = hasSearchPredicate ? sort : sort === 'relevance' ? 'viewed' : sort;
+  const { candidateResults, summaries } = collectWorkspaceSearchResults(boards, byId, userId, query.terms, labelId, hasSearchPredicate);
+  return { candidateResults, effectiveSort, hasSearchPredicate, byId, summaries, currentBoardEligible, currentBoardTitleEligible, currentBoardTitleMatch };
+}
+
+function collectWorkspaceSearchResults(
+  boards: ReturnType<typeof resolveSearchBoards>, byId: Map<any, any>, userId: string,
+  terms: string[], labelId: any, hasSearchPredicate: boolean
+) {
+  let candidateResults;
+  let summaries = new Map<any, any>();
+  if (hasSearchPredicate) {
+    summaries = searchDocuments(terms, boards.map(board => board.id), true, { labelId });
+    for (const board of boards) {
+      if (labelId) break;
+      if (!boardTitleFallback(board, userId, terms)) continue;
+      const summary = summaries.get(board.id) || { matchCount: 0, bestRank: 0 };
+      summary.matchCount += 1;
+      summary.titleFallback = true;
+      summaries.set(board.id, summary);
+    }
+    candidateResults = [...summaries].map(([boardId, summary]) => ({
+      boardId, updatedAt: byId.get(boardId).updated_at, lastViewedAtMs: byId.get(boardId).lastViewedAt,
+      matchCount: summary.matchCount, bestRank: summary.bestRank, summary
+    }));
+  } else {
+    candidateResults = boards.filter(board => board.lastViewedAt !== null).map(board => ({ boardId: board.id, updatedAt: board.updated_at,
+      lastViewedAtMs: board.lastViewedAt, matchCount: 0, bestRank: 0,
+      summary: { matchCount: 0, bestRank: 0 } }));
+  }
+  return { candidateResults, summaries };
+}
+
+function accessibleSearchBoard(userId: string, boardId: string, sharedWith: any, cursor: ReturnType<typeof parseMatchesCursor>) {
+  const access = getBoardAccess(userId, boardId);
+  const participantAccess = sharedWith ? getBoardAccess(sharedWith, boardId) : null;
+  const board = access && !access.trashed && access.containerMode === 'board' && (!sharedWith || (participantAccess && !participantAccess.trashed))
+    ? db.query('SELECT id, revision, title, parent_board_id, owner_user_id FROM boards_v2 WHERE id = ?').get(boardId)
+    : null;
+  if (!board) throw Object.assign(new Error('Board was not found.'), { status: 404 });
+  if (cursor && cursor.revision !== board.revision) {
+    throw Object.assign(new Error('Search results changed. Run the search again.'), { status: 409 });
+  }
+  return board;
+}
+
+function validateWorkspaceCursor(
+  cursor: ReturnType<typeof parseCursor>, userId: string, query: ReturnType<typeof normalizeSearchQuery>, labelId: any, sort: any, sharedWith: any, currentBoardId: any
+) {
+  if (cursor && (cursor.userId !== userId || cursor.query !== query.normalized || (cursor.labelId ?? null) !== labelId || cursor.sort !== sort
+      || cursor.sharedWith !== sharedWith || cursor.currentBoardId !== currentBoardId)) {
+    badRequest('Search cursor does not match this query.');
+  }
+}
+
+function validateMatchesCursor(
+  cursor: ReturnType<typeof parseMatchesCursor>, userId: string, boardId: string, query: ReturnType<typeof normalizeSearchQuery>, labelId: any, sharedWith: any
+) {
+  if (cursor && (cursor.userId !== userId || cursor.boardId !== boardId || cursor.query !== query.normalized
+      || (cursor.labelId ?? null) !== labelId
+      || cursor.sharedWith !== sharedWith)) {
+    badRequest('Search cursor does not match this query.');
+  }
+}

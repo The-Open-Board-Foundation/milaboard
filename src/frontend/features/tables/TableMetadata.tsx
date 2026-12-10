@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MAX_TABLE_METADATA_TEXT_BYTES, setTableCaption, setTableTitle } from '../../../shared/domain/tableContent';
 import { getNoteText, validateNoteContent } from '../../../shared/domain/noteContent';
 import { useNoteEditing } from '../notes/useNoteEditing';
@@ -28,6 +28,70 @@ interface TableMetadataProps {
 interface MetadataLatest extends Omit<TableMetadataProps, 'field' | 'onBeginEditReady'> {
   editingField: MetadataField | null;
   draft: MetadataValue | null;
+}
+
+const createEmptyCaption = () => ({ type: 'doc', content: [{ type: 'paragraph' }] });
+const CHANGED_ELSEWHERE = 'This field changed elsewhere. Your draft is still available.';
+
+const titleText = (data: TableData | ItemData) => typeof data.title === 'string' ? data.title : '';
+
+/** The stored value used to detect edits made elsewhere. */
+const storedMetadataValue = (data: TableData | ItemData | undefined, field: MetadataField) =>
+  field === 'title' ? data?.title || '' : data?.caption || null;
+
+const sameValue = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+
+const changedElsewhere = (stored: unknown, baseline: unknown, value: unknown) =>
+  !sameValue(stored, baseline) && !sameValue(stored, value);
+
+const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
+
+/** Returns an error message for an invalid draft, or an empty string. */
+const metadataDraftError = (field: MetadataField, value: MetadataValue | null) => {
+  if (field === 'title') {
+    return typeof value === 'string' && byteLength(value) <= MAX_TABLE_METADATA_TEXT_BYTES ? '' : 'The title is too long.';
+  }
+  const valid = !validateNoteContent(value) && byteLength(getNoteText({ content: value })) <= MAX_TABLE_METADATA_TEXT_BYTES;
+  return valid ? '' : 'The caption is invalid or too long.';
+};
+
+const isSameScope = (latest: MetadataLatest | null, itemId: string, scopeKey: string | undefined) =>
+  latest?.item.id === itemId && latest.itemPresentationKey === scopeKey;
+
+const canStartEdit = (current: MetadataLatest | null, itemId: string, scopeKey: string | undefined) =>
+  Boolean(current && !current.readOnly && current.isSelected && isSameScope(current, itemId, scopeKey));
+
+const metadataEditValues = (data: TableData, field: MetadataField) => field === 'title'
+  ? { next: titleText(data), original: titleText(data) }
+  : { next: data.caption || createEmptyCaption(), original: data.caption ? JSON.parse(JSON.stringify(data.caption)) : null };
+
+const metadataViewState = (field: MetadataField, data: TableData, draft: MetadataValue | null, editing: boolean) => ({
+  visible: field === 'title' ? data.showTitle === true : data.showCaption === true,
+  title: titleText(data),
+  caption: data.caption || createEmptyCaption(),
+  editing,
+  titleDraft: typeof draft === 'string' && draft ? draft : 'New Table'
+});
+
+interface MetadataTriggerProps {
+  field: MetadataField;
+  className: string;
+  label: string;
+  isSelected: boolean | undefined;
+  readOnly: boolean | undefined;
+  beginEdit: (field: MetadataField) => unknown;
+  children: ReactNode;
+}
+
+function MetadataTrigger({ field, className, label, isSelected, readOnly, beginEdit, children }: MetadataTriggerProps) {
+  const editable = Boolean(isSelected && !readOnly);
+  return <div className={className} tabIndex={editable ? 0 : -1} role={readOnly ? undefined : 'button'} aria-label={readOnly ? undefined : label}
+    onPointerDown={event => { if (isSelected) event.stopPropagation(); }}
+    onClick={() => { if (editable) void beginEdit(field); }}
+    onKeyDown={event => { if (event.key === 'Enter' && editable) { event.preventDefault(); void beginEdit(field); } }}
+    onDoubleClick={event => { event.stopPropagation(); if (isSelected) void beginEdit(field); }}>
+    {children}
+  </div>;
 }
 
 /** Title and caption editors for a table. Data remains in the table item. */
@@ -77,14 +141,9 @@ export default function TableMetadata({
     const promise = (async () => {
       if ((await finishActiveEditor()) === false) return false;
       const current = latestRef.current;
-      if (!mountedRef.current || ticket !== sessionRef.current || !current || current.readOnly || !current.isSelected
-          || current.item.id !== itemId || current.itemPresentationKey !== scopeKey) return false;
-      const next = field === 'title'
-        ? (typeof current.data.title === 'string' ? current.data.title : '')
-        : (current.data.caption || { type: 'doc', content: [{ type: 'paragraph' }] });
-      originalValueRef.current = field === 'title'
-        ? (typeof current.data.title === 'string' ? current.data.title : '')
-        : (current.data.caption ? JSON.parse(JSON.stringify(current.data.caption)) : null);
+      if (!mountedRef.current || ticket !== sessionRef.current || !current || !canStartEdit(current, itemId, scopeKey)) return false;
+      const { next, original } = metadataEditValues(current.data, field);
+      originalValueRef.current = original;
       latestDraftRef.current = next;
       setDraft(next);
       setError('');
@@ -119,39 +178,30 @@ export default function TableMetadata({
     const field = current.editingField;
     const value = latestDraftRef.current ?? current.draft;
     const baseline = originalValueRef.current;
-    const storedAtFinish = field === 'title' ? current.data.title || '' : current.data.caption || null;
-    const text = field === 'title' ? (typeof value === 'string' ? value : '') : getNoteText({ content: value });
-    const valid = field === 'title'
-      ? typeof value === 'string' && new TextEncoder().encode(value).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES
-      : !validateNoteContent(value) && new TextEncoder().encode(text).byteLength <= MAX_TABLE_METADATA_TEXT_BYTES;
-    if (!valid) {
-      setError(field === 'title' ? 'The title is too long.' : 'The caption is invalid or too long.');
+    const draftError = metadataDraftError(field, value);
+    if (draftError) {
+      setError(draftError);
       return false;
     }
 
-    if (JSON.stringify(storedAtFinish) !== JSON.stringify(baseline)
-        && JSON.stringify(storedAtFinish) !== JSON.stringify(value)) {
-      setError('This field changed elsewhere. Your draft is still available.');
+    if (changedElsewhere(storedMetadataValue(current.data, field), baseline, value)) {
+      setError(CHANGED_ELSEWHERE);
       return false;
     }
 
     const { item: activeItem, itemPresentationKey: scopeKey, updateItemData: update } = current;
     const result = Promise.resolve().then(() => update(activeItem.id, (currentData: ItemData) => {
       const latest = latestRef.current;
-      if (!mountedRef.current || !latest || latest.readOnly || latest.item.id !== activeItem.id
-          || latest.itemPresentationKey !== scopeKey || sessionRef.current !== session) return currentData;
-      const storedValue = field === 'title' ? currentData.title || '' : currentData.caption || null;
-      if (JSON.stringify(storedValue) !== JSON.stringify(baseline)
-          && JSON.stringify(storedValue) !== JSON.stringify(value)) return currentData;
+      if (!mountedRef.current || latest?.readOnly || !isSameScope(latest, activeItem.id, scopeKey) || sessionRef.current !== session) return currentData;
+      if (changedElsewhere(storedMetadataValue(currentData, field), baseline, value)) return currentData;
       return field === 'title'
         ? setTableTitle(currentData, value)
         : setTableCaption(currentData, value);
     })).then(() => new Promise(resolve => requestAnimationFrame(resolve))).then(() => {
       const latest = latestRef.current;
-      const savedValue = field === 'title' ? latest?.data.title || '' : latest?.data.caption || null;
-      if (!mountedRef.current || !latest || latest.item.id !== activeItem.id || latest.itemPresentationKey !== scopeKey) return false;
-      if (JSON.stringify(savedValue) !== JSON.stringify(value)) {
-        setError('This field changed elsewhere. Your draft is still available.');
+      if (!mountedRef.current || !latest || !isSameScope(latest, activeItem.id, scopeKey)) return false;
+      if (!sameValue(storedMetadataValue(latest.data, field), value)) {
+        setError(CHANGED_ELSEWHERE);
         return false;
       }
       if (sessionRef.current === session) {
@@ -163,8 +213,7 @@ export default function TableMetadata({
       return true;
     }).catch(saveError => {
       const latest = latestRef.current;
-      if (mountedRef.current && latest?.item.id === activeItem.id && latest?.itemPresentationKey === scopeKey
-          && sessionRef.current === session) setError(errorMessage(saveError, 'The table metadata could not be saved.'));
+      if (mountedRef.current && isSameScope(latest, activeItem.id, scopeKey) && sessionRef.current === session) setError(errorMessage(saveError, 'The table metadata could not be saved.'));
       return false;
     }).finally(() => {
       if (finishPromiseRef.current === result) finishPromiseRef.current = null;
@@ -183,39 +232,29 @@ export default function TableMetadata({
     setError('');
   }, []);
 
-  const titleVisible = data.showTitle === true;
-  const captionVisible = data.showCaption === true;
-  const title = typeof data.title === 'string' ? data.title : '';
-  const caption = data.caption || { type: 'doc', content: [{ type: 'paragraph' }] };
+  const { visible, title, caption, editing, titleDraft } = metadataViewState(field, data, draft, editingField === field && !readOnly);
+  const triggerProps = { isSelected, readOnly, beginEdit };
 
   return <>
-    {field === 'title' && titleVisible && <div className="table-metadata-title" data-table-title>
-      {editingField === 'title' && !readOnly
-        ? <Suspense fallback={<div className="table-metadata-title-text">{typeof draft === 'string' && draft ? draft : 'New Table'}</div>}>
+    {visible && field === 'title' && <div className="table-metadata-title" data-table-title>
+      {editing
+        ? <Suspense fallback={<div className="table-metadata-title-text">{titleDraft}</div>}>
           <NoteRichEditor key={`${item.id}:table-title`} mode="table-title" itemPresentationKey={itemPresentationKey}
             value={draft ?? title} placeholder="New Table" editable onChange={changeDraft} onFinish={finishEdit} />
         </Suspense>
-        : <div className="table-metadata-title-text" tabIndex={isSelected && !readOnly ? 0 : -1} role={readOnly ? undefined : 'button'} aria-label={readOnly ? undefined : 'Edit table title'}
-          onPointerDown={event => { if (isSelected) event.stopPropagation(); }}
-          onClick={() => { if (isSelected && !readOnly) void beginEdit('title'); }}
-          onKeyDown={event => { if (event.key === 'Enter' && isSelected && !readOnly) { event.preventDefault(); void beginEdit('title'); } }}
-          onDoubleClick={event => { event.stopPropagation(); if (isSelected) void beginEdit('title'); }}>
+        : <MetadataTrigger field="title" className="table-metadata-title-text" label="Edit table title" {...triggerProps}>
           {title || <span className="table-metadata-placeholder">New Table</span>}
-        </div>}
+        </MetadataTrigger>}
     </div>}
-    {field === 'caption' && captionVisible && <div className="table-metadata-caption" data-table-caption>
-      {editingField === 'caption' && !readOnly
+    {visible && field === 'caption' && <div className="table-metadata-caption" data-table-caption>
+      {editing
         ? <Suspense fallback={<NoteContentView data={{ content: draft || caption }} />}>
           <NoteRichEditor key={`${item.id}:table-caption`} mode="table-caption" itemPresentationKey={itemPresentationKey}
             content={draft || caption} placeholder="Add a description" editable onChange={changeDraft} onFinish={finishEdit} />
         </Suspense>
-        : <div className="table-metadata-caption-view" tabIndex={isSelected && !readOnly ? 0 : -1} role={readOnly ? undefined : 'button'} aria-label={readOnly ? undefined : 'Edit table caption'}
-          onPointerDown={event => { if (isSelected) event.stopPropagation(); }}
-          onClick={() => { if (isSelected && !readOnly) void beginEdit('caption'); }}
-          onKeyDown={event => { if (event.key === 'Enter' && isSelected && !readOnly) { event.preventDefault(); void beginEdit('caption'); } }}
-          onDoubleClick={event => { event.stopPropagation(); if (isSelected) void beginEdit('caption'); }}>
+        : <MetadataTrigger field="caption" className="table-metadata-caption-view" label="Edit table caption" {...triggerProps}>
           <NoteContentView data={{ content: caption }} />
-        </div>}
+        </MetadataTrigger>}
     </div>}
     {error && <div className="table-formula-error" role="alert">{error}</div>}
   </>;

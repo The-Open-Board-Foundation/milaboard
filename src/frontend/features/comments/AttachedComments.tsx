@@ -8,8 +8,54 @@ import { getUnsortedDropPosition } from '../unsorted/dropPosition';
 const CLUSTER_PAGE_SIZE = 50;
 const EMPTY_TASKS = Object.freeze([]);
 
+const isBoardDropContext = (ctx: any) => !ctx.presentationActive && !ctx.isPresentationFocus
+  && !ctx.isPreview && !ctx.isTrashPreview && !ctx.isUnsorted;
+
+const canMoveAttachedPin = (ctx: any) => !ctx.readOnly && ctx.commentActions?.canWrite === true
+  && ctx.commentActions.hasPending !== true && ctx.commentActions.isCurrent?.()
+  && typeof ctx.updateItemData === 'function';
+
+function getPinScales(ctx: any) {
+  const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
+  const canvasScale = Number.isFinite(ctx.transform?.scale) && ctx.transform.scale > 0 ? ctx.transform.scale : interfaceScale;
+  return { interfaceScale, canvasScale };
+}
+
+function getPhysicalPin(interfaceScale: number) {
+  if (interfaceScale <= 0.85) return { width: 19, height: 23, left: -10 };
+  if (interfaceScale <= 0.95) return { width: 20, height: 23, left: -11 };
+  return { width: 24, height: 29, left: -12 };
+}
+
+function isSelectedThread(actions: any, target: any) {
+  const selected = actions?.attachedThreadSelection;
+  return selected?.scopeKey === actions?.scopeKey
+    && selected?.rootItemId === target.rootItemId
+    && selected?.hostItemId === target.hostItemId
+    && selected?.threadId === target.threadId
+    && (selected?.taskId || null) === (target.taskId || null);
+}
+
+function getPinTarget(thread: any, hostItem: any, ctx: any) {
+  return {
+    rootItemId: ctx.columnId || hostItem.id,
+    ...(ctx.columnId ? { cardId: hostItem.id } : {}),
+    hostItemId: hostItem.id,
+    ...(ctx.taskCommentId ? { taskId: ctx.taskCommentId } : {}),
+    threadId: thread.id
+  };
+}
+
+function pinSnap(ctx: any) {
+  return typeof ctx.resizeContext?.snapDelta === 'function' ? ctx.resizeContext.snapDelta : (value: any) => value;
+}
+
+function isInsideRect(x: number, y: number, rect: DOMRect) {
+  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+}
+
 const isBlankCanvasDrop = (ctx: any, clientX: any, clientY: any) => {
-  if (ctx.presentationActive || ctx.isPresentationFocus || ctx.isPreview || ctx.isTrashPreview || ctx.isUnsorted) return false;
+  if (!isBoardDropContext(ctx)) return false;
   const board = ctx.boardRef?.current;
   if (!(board instanceof HTMLElement) || board.getAttribute('data-board-surface') === null) return false;
   const rect = board.getBoundingClientRect();
@@ -40,13 +86,7 @@ const findUnsortedDropDestination = (clientX: any, clientY: any) => {
 function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, placementOnly = false, restoreFocusTarget = null }: any) {
   const dragCleanupRef = useRef<any>(null);
   useEffect(() => () => dragCleanupRef.current?.(), []);
-  const target = {
-    rootItemId: ctx.columnId || hostItem.id,
-    ...(ctx.columnId ? { cardId: hostItem.id } : {}),
-    hostItemId: hostItem.id,
-    ...(ctx.taskCommentId ? { taskId: ctx.taskCommentId } : {}),
-    threadId: thread.id
-  };
+  const target = getPinTarget(thread, hostItem, ctx);
   const updateItemData = (_threadId: any, updater: any) => {
     ctx.updateItemData?.(hostItem.id, (currentHostData: any) => {
       const comments = Array.isArray(currentHostData.attachedComments) ? currentHostData.attachedComments : [];
@@ -67,26 +107,35 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
       || (Array.isArray(thread.data?.messages) && thread.data.messages.length > 0)) return false;
     return actions.deleteAttachedThread?.(target) || false;
   };
-  const selectedThread = ctx.commentActions?.attachedThreadSelection;
-  const isSelected = selectedThread?.scopeKey === ctx.commentActions?.scopeKey
-    && selectedThread?.rootItemId === target.rootItemId
-    && selectedThread?.hostItemId === target.hostItemId
-    && selectedThread?.threadId === target.threadId
-    && (selectedThread?.taskId || null) === (target.taskId || null);
+  const isSelected = isSelectedThread(ctx.commentActions, target);
   const x = Number.isFinite(thread.x) ? thread.x : null;
   const y = Number.isFinite(thread.y) ? thread.y : 20;
-  const pinWidth = 19;
-  const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
-  const canvasScale = Number.isFinite(ctx.transform?.scale) && ctx.transform.scale > 0 ? ctx.transform.scale : interfaceScale;
-  const placementPinWidth = interfaceScale <= 0.85 ? 19 : interfaceScale <= 0.95 ? 20 : 24;
-  const placementPinHeight = interfaceScale <= 0.95 ? 23 : 29;
-  const placementLocalWidth = placementPinWidth / canvasScale;
-  const placementLocalHeight = placementPinHeight / canvasScale;
+  const { interfaceScale, canvasScale } = getPinScales(ctx);
+  const physicalPin = getPhysicalPin(interfaceScale);
+  const placementLocalWidth = physicalPin.width / canvasScale;
+  const placementLocalHeight = physicalPin.height / canvasScale;
+  const pinStyle = () => ({
+    left: placementOnly && x === null ? `max(0px, calc(100% - ${placementLocalWidth}px))`
+      : x === null ? 'max(0px, calc(100% - 20px))' : `max(0px, min(${x}px, 100%))`,
+    top: placementOnly && !Number.isFinite(thread.y) ? `max(0px, min(20px, calc(100% - ${placementLocalHeight}px)))` : `max(0px, min(${y}px, 100%))`,
+    width: 19, height: 23, visibility: hiddenAnchor ? 'hidden' as const : undefined
+  });
+  const readPinGeometry = (pin: HTMLElement, overlay: HTMLElement) => {
+    const pinRect = pin.getBoundingClientRect();
+    const rect = overlay.getBoundingClientRect();
+    const width = overlay.offsetWidth || rect.width;
+    const height = overlay.offsetHeight || rect.height;
+    const scaleX = rect.width / (width || 1) || 1;
+    const scaleY = rect.height / (height || 1) || 1;
+    const startX = placementOnly && x === null ? Math.max(0, width - placementLocalWidth)
+      : x === null ? Math.max(0, width - 20) : x;
+    const startY = placementOnly && !Number.isFinite(thread.y) ? Math.max(0, Math.min(20, height - placementLocalHeight)) : y;
+    return { pinRect, rect, width, height, scaleX, scaleY, startX, startY };
+  };
+
   const onPointerDown = (event: any) => {
     event.stopPropagation();
-    if (event.button !== 0 || ctx.readOnly || ctx.commentActions?.canWrite !== true
-        || ctx.commentActions?.hasPending === true || !ctx.commentActions?.isCurrent?.() || typeof ctx.updateItemData !== 'function'
-        || !(event.target instanceof Element)) return;
+    if (event.button !== 0 || !canMoveAttachedPin(ctx) || !(event.target instanceof Element)) return;
     const trigger = event.target.closest('[data-comment-pin-trigger]');
     if (!trigger || trigger.getAttribute('aria-expanded') === 'true') return;
     let sourceSnapshot = null;
@@ -99,15 +148,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
     const overlay = pin.parentElement?.parentElement;
     if (!(overlay instanceof HTMLElement)) return;
     dragCleanupRef.current?.();
-    const pinRect = pin.getBoundingClientRect();
-    const rect = overlay.getBoundingClientRect();
-    const width = overlay.offsetWidth || rect.width;
-    const height = overlay.offsetHeight || rect.height;
-    const scaleX = rect.width / (width || 1) || 1;
-    const scaleY = rect.height / (height || 1) || 1;
-    const startX = placementOnly && x === null ? Math.max(0, width - placementLocalWidth)
-      : x === null ? Math.max(0, width - 20) : x;
-    const startY = placementOnly && !Number.isFinite(thread.y) ? Math.max(0, Math.min(20, height - placementLocalHeight)) : y;
+    const { pinRect, rect, width, height, scaleX, scaleY, startX, startY } = readPinGeometry(pin, overlay);
     const gesture = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
       grabOffsetX: event.clientX - pinRect.left, grabOffsetY: event.clientY - pinRect.top,
       moved: false, dropTarget: null as any, canvasDrop: false };
@@ -121,23 +162,22 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
       pin.style.transform = '';
       if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
     };
-    const move = (next: any) => {
-      if (next.pointerId !== gesture.pointerId) return;
-      const dx = next.clientX - gesture.clientX;
-      const dy = next.clientY - gesture.clientY;
-      if (Math.hypot(dx, dy) <= 4 && !gesture.moved) return;
-      gesture.moved = true;
-      pin.style.transform = `translate(${dx / scaleX}px, ${dy / scaleY}px)`;
-      const candidate = placementOnly ? null : ctx.commentActions?.findAttachedDropTarget?.(next.clientX, next.clientY);
-      const destination = candidate && (candidate.item.id !== hostItem.id || candidate.columnId !== (ctx.columnId || null)
-        || (candidate.taskId || null) !== (ctx.taskCommentId || null)) ? candidate : null;
+    const getAttachedDestination = (next: PointerEvent) =>
+      placementOnly ? null : ctx.commentActions?.findAttachedDropTarget?.(next.clientX, next.clientY) || null;
+    const isDifferentHost = (candidate: any) => candidate.item.id !== hostItem.id
+      || candidate.columnId !== (ctx.columnId || null) || (candidate.taskId || null) !== (ctx.taskCommentId || null);
+    const updateAttachedHover = (next: PointerEvent) => {
+      const candidate = getAttachedDestination(next);
+      const destination = candidate && isDifferentHost(candidate) ? candidate : null;
       if (gesture.dropTarget?.node !== destination?.node) {
         gesture.dropTarget?.node?.removeAttribute('data-comment-drop-ready');
         destination?.node?.setAttribute('data-comment-drop-ready', 'true');
       }
       gesture.dropTarget = destination;
-      const canDropToUnsorted = !placementOnly && !destination && !ctx.presentationActive && !ctx.isPresentationFocus
-        && !ctx.isPreview && !ctx.isTrashPreview && !ctx.isUnsorted;
+      return destination;
+    };
+    const updateUnsortedHover = (next: PointerEvent, destination: any) => {
+      const canDropToUnsorted = !placementOnly && !destination && isBoardDropContext(ctx);
       const unsortedDestination = canDropToUnsorted
         ? findUnsortedDropDestination(next.clientX, next.clientY)
         : null;
@@ -148,6 +188,16 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
       } else {
         ctx.commentActions?.clearAttachedUnsortedHover?.(gesture);
       }
+    };
+    const move = (next: any) => {
+      if (next.pointerId !== gesture.pointerId) return;
+      const dx = next.clientX - gesture.clientX;
+      const dy = next.clientY - gesture.clientY;
+      if (Math.hypot(dx, dy) <= 4 && !gesture.moved) return;
+      gesture.moved = true;
+      pin.style.transform = `translate(${dx / scaleX}px, ${dy / scaleY}px)`;
+      const destination = updateAttachedHover(next);
+      updateUnsortedHover(next, destination);
       const canvasDrop = !placementOnly && !destination && isBlankCanvasDrop(ctx, next.clientX, next.clientY);
       if (canvasDrop !== gesture.canvasDrop) {
         if (canvasDrop) ctx.boardRef?.current?.setAttribute('data-comment-detach-ready', 'true');
@@ -155,69 +205,58 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
         gesture.canvasDrop = canvasDrop;
       }
     };
-    const finish = (next: any) => {
-      if (next.pointerId !== gesture.pointerId) return;
-      const moved = gesture.moved;
-      const destination = !placementOnly
-        ? ctx.commentActions?.findAttachedDropTarget?.(next.clientX, next.clientY) || null
-        : null;
-      cleanup();
-      if (!moved || !overlay.isConnected) return;
-      const insideHost = next.clientX >= rect.left && next.clientX <= rect.right
-        && next.clientY >= rect.top && next.clientY <= rect.bottom;
-      if (ctx.readOnly || ctx.commentActions?.canWrite !== true || ctx.commentActions?.hasPending === true
-          || !ctx.commentActions?.isCurrent?.() || typeof ctx.updateItemData !== 'function') {
-        if ((insideHost || destination) && ctx.commentActions?.isCurrent?.()) {
-          ctx.commentActions.onCommentNotice?.('The comment pin could not be moved because board access or save state changed. Try again after the board finishes saving.');
-        }
-        return;
+    const reportMoveBlocked = (insideHost: boolean, destination: any) => {
+      if ((insideHost || destination) && ctx.commentActions?.isCurrent?.()) {
+        ctx.commentActions.onCommentNotice?.('The comment pin could not be moved because board access or save state changed. Try again after the board finishes saving.');
       }
-      if (placementOnly) {
-        const currentThread = ctx.commentActions?.getCurrentAttachedThread?.(target);
-        if (!currentThread || !matchesSourceSnapshot(currentThread) || Number.isFinite(currentThread.x) || Number.isFinite(currentThread.y)) {
-          if (ctx.commentActions?.isCurrent?.()) {
-            ctx.commentActions.onCommentNotice?.('This comment thread changed before pin placement. Its saved position was kept. Open the thread list and try again.');
-          }
-          return;
+    };
+    const isPlacementCurrent = () => {
+      const currentThread = ctx.commentActions?.getCurrentAttachedThread?.(target);
+      if (!currentThread || !matchesSourceSnapshot(currentThread) || Number.isFinite(currentThread.x) || Number.isFinite(currentThread.y)) {
+        if (ctx.commentActions?.isCurrent?.()) {
+          ctx.commentActions.onCommentNotice?.('This comment thread changed before pin placement. Its saved position was kept. Open the thread list and try again.');
         }
+        return false;
       }
-      if (!destination && !ctx.presentationActive && !ctx.isPresentationFocus && !ctx.isPreview
-          && !ctx.isTrashPreview && !ctx.isUnsorted) {
+      return true;
+    };
+    const readCurrentThreadForMove = () => {
+      const currentThread = ctx.commentActions?.getCurrentAttachedThread?.(target);
+      if (currentThread && matchesSourceSnapshot(currentThread)) return currentThread;
+      ctx.commentActions?.onCommentNotice?.('This comment thread changed before it could move. Its saved position was kept. Open the thread list and try again.');
+      return null;
+    };
+    const dropPinOnUnsorted = (next: PointerEvent, destination: any) => {
+      if (!destination && isBoardDropContext(ctx)) {
         const unsortedDestination = findUnsortedDropDestination(next.clientX, next.clientY);
         if (unsortedDestination) {
-          const currentThread = ctx.commentActions?.getCurrentAttachedThread?.(target);
-          if (!currentThread || !matchesSourceSnapshot(currentThread)) {
-            ctx.commentActions?.onCommentNotice?.('This comment thread changed before it could move. Its saved position was kept. Open the thread list and try again.');
-            return;
-          }
-          void ctx.commentActions?.detachAttachedThread?.(target, currentThread, unsortedDestination);
-          return;
+          const currentThread = readCurrentThreadForMove();
+          if (currentThread) void ctx.commentActions?.detachAttachedThread?.(target, currentThread, unsortedDestination);
+          return true;
         }
       }
+      return false;
+    };
+    const dropPinOnCanvas = (next: PointerEvent, insideHost: boolean, destination: any) => {
       if (!placementOnly && !insideHost && !destination && isBlankCanvasDrop(ctx, next.clientX, next.clientY)) {
-        const currentThread = ctx.commentActions?.getCurrentAttachedThread?.(target);
-        if (!currentThread || !matchesSourceSnapshot(currentThread)) {
-          ctx.commentActions?.onCommentNotice?.('This comment thread changed before it could move. Its saved position was kept. Open the thread list and try again.');
-          return;
-        }
+        const currentThread = readCurrentThreadForMove();
+        if (!currentThread) return true;
         const board = ctx.boardRef?.current;
         const transform = ctx.transform;
-        if (!board || !Number.isFinite(transform?.scale) || transform.scale <= 0) return;
+        if (!board || !Number.isFinite(transform?.scale) || transform.scale <= 0) return true;
         const world = clientToWorld({
           clientX: next.clientX - gesture.grabOffsetX,
           clientY: next.clientY - gesture.grabOffsetY
         }, board.getBoundingClientRect(), transform);
-        const snap = typeof ctx.resizeContext?.snapDelta === 'function' ? ctx.resizeContext.snapDelta : (value: any) => value;
+        const snap = pinSnap(ctx);
         const point = { x: snap(world.x), y: snap(world.y) };
         void ctx.commentActions?.detachAttachedThread?.(target, currentThread, point);
-        return;
+        return true;
       }
-      const transferResult = !placementOnly && destination
-        ? ctx.commentActions?.transferAttachedThread?.(target, destination, thread, next.clientX, next.clientY)
-        : false;
-      if (transferResult === true || transferResult?.handled === true) return;
-      if (!insideHost || !ctx.commentActions?.isCurrent?.()) return;
-      const snap = typeof ctx.resizeContext?.snapDelta === 'function' ? ctx.resizeContext.snapDelta : (value: any) => value;
+      return false;
+    };
+    const savePinPosition = (next: PointerEvent) => {
+      const snap = pinSnap(ctx);
       const maxX = Math.max(0, width - (placementOnly ? placementLocalWidth : 0));
       const maxY = Math.max(0, height - (placementOnly ? placementLocalHeight : 0));
       const newX = Math.max(0, Math.min(maxX, snap(startX + (next.clientX - gesture.clientX) / scaleX)));
@@ -245,6 +284,29 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
         });
       }
     };
+    const transferPin = (next: PointerEvent, destination: any) => {
+      const transferResult = !placementOnly && destination
+        ? ctx.commentActions?.transferAttachedThread?.(target, destination, thread, next.clientX, next.clientY)
+        : false;
+      return transferResult === true || transferResult?.handled === true;
+    };
+    const finish = (next: any) => {
+      if (next.pointerId !== gesture.pointerId) return;
+      const moved = gesture.moved;
+      const destination = getAttachedDestination(next);
+      cleanup();
+      if (!moved || !overlay.isConnected) return;
+      const insideHost = isInsideRect(next.clientX, next.clientY, rect);
+      if (!canMoveAttachedPin(ctx)) {
+        reportMoveBlocked(insideHost, destination);
+        return;
+      }
+      if (placementOnly && !isPlacementCurrent()) return;
+      if (dropPinOnUnsorted(next, destination) || dropPinOnCanvas(next, insideHost, destination)) return;
+      if (transferPin(next, destination)) return;
+      if (!insideHost || !ctx.commentActions?.isCurrent?.()) return;
+      savePinPosition(next);
+    };
     const cancel = (next: any) => { if (next.pointerId === gesture.pointerId) cleanup(); };
     dragCleanupRef.current = cleanup;
     window.addEventListener('pointermove', move, true);
@@ -254,10 +316,7 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
   return (
     <div data-attached-comment-drag-pin="" data-attached-comment-placement={placementOnly ? '' : undefined} className="absolute z-sticky" onPointerDown={onPointerDown} onClick={event => event.stopPropagation()}
       onDoubleClick={event => event.stopPropagation()}
-      style={{ left: placementOnly && x === null ? `max(0px, calc(100% - ${placementLocalWidth}px))`
-        : x === null ? 'max(0px, calc(100% - 20px))' : `max(0px, min(${x}px, 100%))`,
-        top: placementOnly && !Number.isFinite(thread.y) ? `max(0px, min(20px, calc(100% - ${placementLocalHeight}px)))` : `max(0px, min(${y}px, 100%))`,
-        width: pinWidth, height: 23, ...(hiddenAnchor ? { visibility: 'hidden' } : {}) }}>
+      style={pinStyle()}>
       <CommentCard item={{ ...thread, data: { ...thread.data, collapsed: true } }} ctx={{
         ...ctx,
         attachedCommentTarget: target,
@@ -276,6 +335,20 @@ function AttachedCommentPin({ thread, hostItem, ctx, hiddenAnchor = false, place
   );
 }
 
+function matchesClusterRequest(request: any, actions: any, columnId: string | null, taskId: string | null, itemId: string) {
+  return request && request.scopeKey === actions?.scopeKey
+    && request.scopeToken === actions?.scopeToken
+    && request.rootItemId === (columnId || itemId) && request.hostItemId === itemId
+    && (request.cardId || null) === (columnId ? itemId : null)
+    && (!request.taskId || request.taskId === (taskId || null));
+}
+
+function canPlaceClusterPin(ctx: any, coordinateFreeIds: Set<string>, threadId: string) {
+  const actions = ctx.commentActions;
+  return coordinateFreeIds.has(threadId) && !ctx.readOnly && actions?.canWrite === true
+    && actions.hasPending !== true && actions.isCurrent?.() === true;
+}
+
 function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }: any) {
   const [isOpen, setOpen] = useState(false);
   const [page, setPage] = useState(0);
@@ -292,12 +365,9 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
   const currentPage = Math.min(page, pageCount - 1);
   const pageStart = currentPage * CLUSTER_PAGE_SIZE;
   const pageThreads = threads.slice(pageStart, pageStart + CLUSTER_PAGE_SIZE);
-  const interfaceScale = Number.isFinite(ctx.interfaceScale) && ctx.interfaceScale > 0 ? ctx.interfaceScale : 1;
-  const canvasScale = Number.isFinite(ctx.transform?.scale) && ctx.transform.scale > 0 ? ctx.transform.scale : interfaceScale;
-  const physicalPin = interfaceScale <= 0.85 ? { width: 19, height: 23, left: -10 }
-    : interfaceScale <= 0.95 ? { width: 20, height: 23, left: -11 }
-      : { width: 24, height: 29, left: -12 };
-  
+  const { interfaceScale, canvasScale } = getPinScales(ctx);
+  const physicalPin = getPhysicalPin(interfaceScale);
+
   const clusterTriggerStyle: import('react').CSSProperties = {
     position: 'absolute',
     left: `${physicalPin.left / canvasScale}px`,
@@ -378,13 +448,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
 
   useEffect(() => {
     const request = ctx.commentActions?.attachedOpenRequest;
-    if (!request || request.scopeKey !== ctx.commentActions?.scopeKey
-        || request.scopeToken !== ctx.commentActions?.scopeToken
-        || request.rootItemId !== (ctx.columnId || item.id)
-        || request.hostItemId !== item.id
-        || (request.cardId || null) !== (ctx.columnId ? item.id : null)
-        || (request.taskId && request.taskId !== (ctx.taskCommentId || null))
-        || !threads.some((thread: any) => thread.id === request.threadId)
+    if (!matchesClusterRequest(request, ctx.commentActions, ctx.columnId, ctx.taskCommentId, item.id) || !threads.some((thread: any) => thread.id === request.threadId)
         || handledOpenRequestRef.current === request.token) return;
     handledOpenRequestRef.current = request.token;
     setSelectedThreadId(request.threadId);
@@ -392,13 +456,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
   }, [close, ctx.commentActions, ctx.columnId, ctx.taskCommentId, item.id, threads]);
 
   const openThread = (thread: any) => {
-    const target = {
-      rootItemId: ctx.columnId || item.id,
-      ...(ctx.columnId ? { cardId: item.id } : {}),
-      hostItemId: item.id,
-      ...(ctx.taskCommentId ? { taskId: ctx.taskCommentId } : {}),
-      threadId: thread.id
-    };
+    const target = getPinTarget(thread, item, ctx);
     if (ctx.commentActions?.openAttachedThread?.(target) !== true) {
       setOpenError('This thread is no longer available. Close this list and try again.');
       return;
@@ -409,6 +467,18 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
 
   const taskList = Array.isArray(item.data?.tasks) ? item.data.tasks : EMPTY_TASKS;
   const taskMap = new Map<any, any>(taskList.map((task: any) => [task.id, task]));
+
+  const renderPlacementNotice = () => (
+    placingThreadId && !ctx.attachedCommentsHidden && typeof document !== 'undefined' && createPortal(
+        <section role="dialog" aria-modal="false" aria-label="Pin placement" data-attached-comment-thread-cluster-dialog
+          className="fixed bottom-2 left-2 z-menu-top flex max-w-[min(420px,calc(100vw-16px))] items-center gap-3 rounded-md border p-2 text-xs shadow-xl"
+          style={{ background: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
+          onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelPlacement(); } }}>
+          <span>Drag the visible pin to place it. Cancel to keep it unplaced.</span>
+          <button ref={cancelPlacementRef} type="button" className="shrink-0 rounded px-2 py-1 underline underline-offset-2 hover:bg-black/5"
+            onClick={cancelPlacement}>Cancel</button>
+        </section>, document.body)
+  );
 
   return (
     <>
@@ -446,8 +516,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
               const taskText = task ? getTodoTaskText(task).trim() : '';
               const title = taskText || `Comment thread ${ordinal}`;
               const countLabel = `${messages.length} ${messages.length === 1 ? 'message' : 'messages'}`;
-              const canPlace = coordinateFreeIds.has(thread.id) && !ctx.readOnly && ctx.commentActions?.canWrite === true
-                && ctx.commentActions?.hasPending !== true && ctx.commentActions?.isCurrent?.() === true;
+              const canPlace = canPlaceClusterPin(ctx, coordinateFreeIds, thread.id);
               return <li key={thread.id} className="flex items-center gap-1"><button ref={offset === 0 ? firstRowRef : undefined} type="button"
                   aria-label={`${title}, ${countLabel}`} title={title}
                   className="flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 rounded px-2 py-1 text-left text-sm hover:bg-black/5 focus-visible:outline focus-visible:outline-2"
@@ -486,15 +555,7 @@ function AttachedCommentThreadCluster({ threads, coordinateFreeIds, item, ctx }:
         return placing && coordinateFreeIds.has(placing.id) ? <AttachedCommentPin key={`cluster-placement:${placing.id}`} thread={placing} hostItem={item} ctx={ctx}
           placementOnly restoreFocusTarget={() => triggerRef.current?.focus()} /> : null;
       })()}
-      {placingThreadId && !ctx.attachedCommentsHidden && typeof document !== 'undefined' && createPortal(
-        <section role="dialog" aria-modal="false" aria-label="Pin placement" data-attached-comment-thread-cluster-dialog
-          className="fixed bottom-2 left-2 z-menu-top flex max-w-[min(420px,calc(100vw-16px))] items-center gap-3 rounded-md border p-2 text-xs shadow-xl"
-          style={{ background: 'var(--mila-card-bg)', borderColor: 'var(--mila-card-border)', color: 'var(--mila-card-text)' }}
-          onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelPlacement(); } }}>
-          <span>Drag the visible pin to place it. Cancel to keep it unplaced.</span>
-          <button ref={cancelPlacementRef} type="button" className="shrink-0 rounded px-2 py-1 underline underline-offset-2 hover:bg-black/5"
-            onClick={cancelPlacement}>Cancel</button>
-        </section>, document.body)}
+      {renderPlacementNotice()}
     </>
   );
 }

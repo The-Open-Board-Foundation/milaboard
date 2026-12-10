@@ -101,6 +101,82 @@ interface TablePresentation extends SidebarPresentation, TableActions {
   focusSelection?: () => void;
 }
 
+const MENU_NAMES = new Set<TableToolName>(['text-style', 'cell-type', 'color', 'alignment']);
+const isMenuName = (name: TableToolName): name is TableMenuName => MENU_NAMES.has(name);
+
+/** Actions that leave their menu open after they apply. */
+const KEEP_MENU_OPEN_ACTIONS = new Set<TableActionName>(['setCellNumberFormat', 'setCellDateFormat', 'setCellType', 'setCellTextColor', 'setCellHighlight']);
+
+const getPresentationIdentity = (presentation: TablePresentation | undefined) => {
+  const scope = presentation?.key || `${presentation?.itemId || ''}:${presentation?.containerId || ''}`;
+  return `${scope}:${presentation?.selectionSignature || ''}`;
+};
+
+/** Returns the format control to focus when a type change shows new format controls. */
+const typeChangeFocusSelector = (name: TableActionName, args: unknown[], previousType: string | undefined) => {
+  if (name !== 'setCellType') return null;
+  const selectedType = args[0];
+  if (isTableNumericCellType(selectedType) && !isTableNumericCellType(previousType)) return '[data-table-number-format-decimals]';
+  if (selectedType === 'datetime' && previousType !== 'datetime') return '[data-table-format-control="date-format"]';
+  return null;
+};
+
+type ApplyMenuAction = (name: TableActionName, ...args: unknown[]) => Promise<boolean>;
+
+const cellTypeLabel = (cellType: string) => CELL_TYPE_LABELS[cellType] || 'Auto';
+
+function CellTypeMenu({ presentation, presentationIdentity, applyMenuAction }: { presentation: TablePresentation; presentationIdentity: string; applyMenuAction: ApplyMenuAction }) {
+  const locale = presentation.tableLocale || 'en-US';
+  return <>
+    {TABLE_CELL_TYPES.map(type => <ContextMenuRow key={type} aria-checked={presentation.cellType === type} role="menuitemradio"
+      onClick={() => applyMenuAction('setCellType', type)}>{cellTypeLabel(type)}</ContextMenuRow>)}
+    {isTableNumericCellType(presentation.cellType) && presentation.numericFormatEnabled !== false && <TableNumberFormatControls
+      key={`${presentationIdentity}:${presentation.cellType}`} type={presentation.cellType || 'auto'}
+      locale={locale}
+      format={presentation.cellFormat || getTableCellFormat(presentation.cellType)}
+      numberFormatMixed={presentation.numberFormatMixed === true}
+      mixedFields={presentation.mixedNumberFormatFields || []}
+      currencyFormatEnabled={presentation.currencyFormatEnabled !== false}
+      onChange={patch => applyMenuAction('setCellNumberFormat', patch)} />}
+    {presentation.cellType === 'datetime' && <TableDateFormatControls
+      locale={locale}
+      format={presentation.cellFormat || getTableCellFormat('datetime')}
+      mixedFields={presentation.mixedDateFormatFields || []}
+      dateFormatEnabled={presentation.dateFormatEnabled !== false}
+      canSetDateFormatNone={presentation.canSetDateFormatNone === true}
+      canSetTimeFormatNone={presentation.canSetTimeFormatNone === true}
+      onChange={patch => applyMenuAction('setCellDateFormat', patch)} />}
+  </>;
+}
+
+interface CellColorMenuProps {
+  backgroundColor: string | null | undefined;
+  customColor: string;
+  setCustomColor: (color: string) => void;
+  applyMenuAction: ApplyMenuAction;
+}
+
+function CellColorMenu({ backgroundColor, customColor, setCustomColor, applyMenuAction }: CellColorMenuProps) {
+  const colorValue = /^#[\da-f]{6}$/i.test(backgroundColor || '') ? backgroundColor ?? customColor : customColor;
+  return <>
+    <ContextMenuRow aria-pressed={!backgroundColor} onClick={() => applyMenuAction('setCellBackground', null)}>No color</ContextMenuRow>
+    <ContextMenuDivider />
+    <div className="grid grid-cols-5 gap-2 px-4 py-2" aria-label="Cell background colors">
+      {ITEM_ACCENT_PRESETS.map(preset => <button key={preset.name} type="button" data-note-toolbar aria-label={preset.name} title={preset.name}
+        aria-pressed={backgroundColor?.toLowerCase() === preset.value.toLowerCase()}
+        className="h-6 w-6 rounded border focus-visible:outline focus-visible:outline-2"
+        style={{ backgroundColor: preset.value, borderColor: 'var(--mila-ctx-border)' }}
+        onClick={() => applyMenuAction('setCellBackground', preset.value)} />)}
+    </div>
+    <ContextMenuDivider />
+    <label className="flex items-center gap-2 px-4 py-2 text-sm">
+      <input type="color" aria-label="Custom cell color" value={colorValue}
+        onChange={event => { setCustomColor(event.currentTarget.value); applyMenuAction('setCellBackground', event.currentTarget.value); }} />
+      Custom color
+    </label>
+  </>;
+}
+
 /** Table cell actions are supplied by the selected table-cell presentation. */
 export default function TableCellToolbar({ presentation }: { presentation: TablePresentation }) {
   const [openMenu, setOpenMenu] = useState<{ name: TableMenuName; identity: string; session: number } | null>(null);
@@ -109,7 +185,7 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
   const anchorRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef(false);
   const popoverSessionRef = useRef(0);
-  const presentationIdentity = `${presentation?.key || `${presentation?.itemId || ''}:${presentation?.containerId || ''}`}:${presentation?.selectionSignature || ''}`;
+  const presentationIdentity = getPresentationIdentity(presentation);
   const [renderedIdentity, setRenderedIdentity] = useState(presentationIdentity);
   if (renderedIdentity !== presentationIdentity) {
     setRenderedIdentity(presentationIdentity);
@@ -162,8 +238,8 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
       aria-expanded={opensMenu ? effectiveOpenMenu === name : undefined}
       disabled={isDisabled} onPointerDown={event => event.preventDefault()}
       onClick={event => {
-        if (opensMenu && (name === 'text-style' || name === 'cell-type' || name === 'color' || name === 'alignment')) toggleMenu(name, event);
-        else if (name !== 'text-style' && name !== 'cell-type' && name !== 'color' && name !== 'alignment') void run(name, ...args);
+        if (!isMenuName(name)) void run(name, ...args);
+        else if (opensMenu) toggleMenu(name, event);
       }}
       className="flex h-10 w-13.5 shrink-0 flex-col items-center justify-center gap-0.5 rounded text-ui-2xs leading-[calc(10px*var(--mila-ui-scale))] hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-40">
       <Icon size={ICON_SIZE.lg} strokeWidth={1.8} />
@@ -173,16 +249,8 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
   const applyMenuAction = async (name: TableActionName, ...args: unknown[]) => {
     const session = popoverSessionRef.current;
     const actionIdentity = presentationIdentity;
-    const selectedType = name === 'setCellType' ? args[0] : presentation.cellType;
-    const keepMenuOpen = name === 'setCellNumberFormat' || name === 'setCellDateFormat' || name === 'setCellType'
-      || name === 'setCellTextColor' || name === 'setCellHighlight';
-    const focusControlAfterTypeChange = name === 'setCellType'
-      ? isTableNumericCellType(selectedType) && !isTableNumericCellType(presentation.cellType)
-        ? '[data-table-number-format-decimals]'
-        : selectedType === 'datetime' && presentation.cellType !== 'datetime'
-          ? '[data-table-format-control="date-format"]'
-          : null
-      : null;
+    const keepMenuOpen = KEEP_MENU_OPEN_ACTIONS.has(name);
+    const focusControlAfterTypeChange = typeChangeFocusSelector(name, args, presentation.cellType);
     const focusBefore = document.activeElement;
     try {
       const result = await presentation[name]?.(...args);
@@ -205,8 +273,6 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
       return false;
     }
   };
-  const label = (cellType: string) => CELL_TYPE_LABELS[cellType] || 'Auto';
-
   return (
     <div ref={toolbarRef} className="flex w-full flex-col items-center gap-0.5" aria-label="Table cell tools" data-note-toolbar>
       {!presentation.editingCell && <>
@@ -219,43 +285,12 @@ export default function TableCellToolbar({ presentation }: { presentation: Table
       </>}
       {toolButton('cell-type', 'Cell type', Type, true, disabled('setCellType'))}
       <TableToolPopover name="Cell type" open={effectiveOpenMenu === 'cell-type'} anchorRef={anchorRef} onClose={closeMenu}>
-        {TABLE_CELL_TYPES.map(type => <ContextMenuRow key={type} aria-checked={presentation.cellType === type} role="menuitemradio"
-          onClick={() => applyMenuAction('setCellType', type)}>{label(type)}</ContextMenuRow>)}
-        {isTableNumericCellType(presentation.cellType) && presentation.numericFormatEnabled !== false && <TableNumberFormatControls
-          key={`${presentationIdentity}:${presentation.cellType}`} type={presentation.cellType || 'auto'}
-          locale={presentation.tableLocale || 'en-US'}
-          format={presentation.cellFormat || getTableCellFormat(presentation.cellType)}
-          numberFormatMixed={presentation.numberFormatMixed === true}
-          mixedFields={presentation.mixedNumberFormatFields || []}
-          currencyFormatEnabled={presentation.currencyFormatEnabled !== false}
-          onChange={patch => applyMenuAction('setCellNumberFormat', patch)} />}
-        {presentation.cellType === 'datetime' && <TableDateFormatControls
-          locale={presentation.tableLocale || 'en-US'}
-          format={presentation.cellFormat || getTableCellFormat('datetime')}
-          mixedFields={presentation.mixedDateFormatFields || []}
-          dateFormatEnabled={presentation.dateFormatEnabled !== false}
-          canSetDateFormatNone={presentation.canSetDateFormatNone === true}
-          canSetTimeFormatNone={presentation.canSetTimeFormatNone === true}
-          onChange={patch => applyMenuAction('setCellDateFormat', patch)} />}
+        <CellTypeMenu presentation={presentation} presentationIdentity={presentationIdentity} applyMenuAction={applyMenuAction} />
       </TableToolPopover>
 
       {toolButton('color', 'Color', Palette, true, disabled('setCellBackground'))}
       <TableToolPopover name="Cell color" open={effectiveOpenMenu === 'color'} anchorRef={anchorRef} onClose={closeMenu}>
-        <ContextMenuRow aria-pressed={!presentation.backgroundColor} onClick={() => applyMenuAction('setCellBackground', null)}>No color</ContextMenuRow>
-        <ContextMenuDivider />
-        <div className="grid grid-cols-5 gap-2 px-4 py-2" aria-label="Cell background colors">
-          {ITEM_ACCENT_PRESETS.map(preset => <button key={preset.name} type="button" data-note-toolbar aria-label={preset.name} title={preset.name}
-            aria-pressed={presentation.backgroundColor?.toLowerCase() === preset.value.toLowerCase()}
-            className="h-6 w-6 rounded border focus-visible:outline focus-visible:outline-2"
-            style={{ backgroundColor: preset.value, borderColor: 'var(--mila-ctx-border)' }}
-            onClick={() => applyMenuAction('setCellBackground', preset.value)} />)}
-        </div>
-        <ContextMenuDivider />
-        <label className="flex items-center gap-2 px-4 py-2 text-sm">
-          <input type="color" aria-label="Custom cell color" value={/^#[\da-f]{6}$/i.test(presentation.backgroundColor || '') ? presentation.backgroundColor ?? customColor : customColor}
-            onChange={event => { setCustomColor(event.currentTarget.value); applyMenuAction('setCellBackground', event.currentTarget.value); }} />
-          Custom color
-        </label>
+        <CellColorMenu backgroundColor={presentation.backgroundColor} customColor={customColor} setCustomColor={setCustomColor} applyMenuAction={applyMenuAction} />
       </TableToolPopover>
 
       {toolButton('editFormula', 'Formula', FunctionSquare, false, disabled('editFormula'))}

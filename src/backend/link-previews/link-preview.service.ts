@@ -292,6 +292,42 @@ const findBodyParagraphDescription = (document: any) => {
 };
 
 const parseMetadata = (html: any, finalUrl: any) => {
+  const { document, meta, ogImages, icons, documentTitle, baseHref } = collectMetadata(html);
+  let baseUrl = finalUrl;
+  if (baseHref) {
+    try { baseUrl = parsePublicUrl(new URL(baseHref, finalUrl).href); } catch { /* Use final URL if the base is invalid. */ }
+  }
+  const title = cleanText(meta.get('og:title') || meta.get('twitter:title') || documentTitle || finalUrl.hostname, 300);
+  const metadataDescription = meta.get('og:description') || meta.get('twitter:description') || meta.get('description');
+  const bodyDescription = metadataDescription ? '' : findBodyParagraphDescription(document);
+  const description = cleanText(metadataDescription || bodyDescription, 1000);
+  const siteName = cleanText(meta.get('og:site_name') || finalUrl.hostname.replace(/^www\./i, ''), 200);
+  const { image, imageSize } = selectMetadataImage(meta, ogImages);
+  const resolveAssetAgainstBase = (value: any) => {
+    if (!value) return '';
+    try { return new URL(value, baseUrl).href; } catch { return ''; }
+  };
+  return {
+    title,
+    description,
+    siteName,
+    image: resolveAssetAgainstBase(image),
+    imageSize,
+    icon: resolveAssetAgainstBase(icons[0])
+  };
+};
+
+function selectMetadataImage(meta: Map<string, string>, ogImages: any[]) {
+  const image = meta.get('og:image') || meta.get('og:image:url') || meta.get('twitter:image') || '';
+  const selectedOgImage = ogImages.find(entry => entry.key === 'og:image')
+    || ogImages.find(entry => entry.key === 'og:image:url');
+  const imageSize = selectedOgImage && isValidLinkImageSize({ width: selectedOgImage.width, height: selectedOgImage.height })
+    ? { width: selectedOgImage.width, height: selectedOgImage.height }
+    : null;
+  return { image, imageSize };
+}
+
+function collectMetadata(html: string) {
   const document = parseHtml(html, { scriptingEnabled: false });
   const meta = new Map<any, any>();
   const ogImages: any[] = [];
@@ -306,17 +342,7 @@ const parseMetadata = (html: any, finalUrl: any) => {
     const node: any = stack.pop()!;
     visited += 1;
     if (node.tagName === 'meta') {
-      const key = (getAttr(node, 'property') || getAttr(node, 'name') || '').toLowerCase();
-      const value = getAttr(node, 'content');
-      if (key && value && !meta.has(key)) meta.set(key, value);
-      if (value && (key === 'og:image' || key === 'og:image:url')) {
-        currentOgImage = { key, url: value, width: null, height: null };
-        ogImages.push(currentOgImage);
-      } else if (value && currentOgImage && key === 'og:image:width') {
-        currentOgImage.width = Number(value);
-      } else if (value && currentOgImage && key === 'og:image:height') {
-        currentOgImage.height = Number(value);
-      }
+      currentOgImage = readMetadataTag(node, meta, ogImages, currentOgImage);
     } else if (node.tagName === 'link') {
       const rel = getAttr(node, 'rel').toLowerCase().split(/\s+/);
       const href = getAttr(node, 'href');
@@ -330,34 +356,24 @@ const parseMetadata = (html: any, finalUrl: any) => {
     for (let index = children.length - 1; index >= 0; index -= 1) stack.push(children[index]);
   }
 
-  let baseUrl = finalUrl;
-  if (baseHref) {
-    try { baseUrl = parsePublicUrl(new URL(baseHref, finalUrl).href); } catch { /* Use final URL if the base is invalid. */ }
+  return { document, meta, ogImages, icons, documentTitle, baseHref };
+}
+
+function readMetadataTag(node: any, meta: Map<string, string>, ogImages: any[], currentOgImage: any) {
+  const key = (getAttr(node, 'property') || getAttr(node, 'name') || '').toLowerCase();
+  const value = getAttr(node, 'content');
+  if (key && value && !meta.has(key)) meta.set(key, value);
+  if (value && (key === 'og:image' || key === 'og:image:url')) {
+    const image = { key, url: value, width: null, height: null };
+    ogImages.push(image);
+    return image;
+  } else if (value && currentOgImage && key === 'og:image:width') {
+    currentOgImage.width = Number(value);
+  } else if (value && currentOgImage && key === 'og:image:height') {
+    currentOgImage.height = Number(value);
   }
-  const title = cleanText(meta.get('og:title') || meta.get('twitter:title') || documentTitle || finalUrl.hostname, 300);
-  const metadataDescription = meta.get('og:description') || meta.get('twitter:description') || meta.get('description');
-  const bodyDescription = metadataDescription ? '' : findBodyParagraphDescription(document);
-  const description = cleanText(metadataDescription || bodyDescription, 1000);
-  const siteName = cleanText(meta.get('og:site_name') || finalUrl.hostname.replace(/^www\./i, ''), 200);
-  const image = meta.get('og:image') || meta.get('og:image:url') || meta.get('twitter:image') || '';
-  const selectedOgImage = ogImages.find(entry => entry.key === 'og:image')
-    || ogImages.find(entry => entry.key === 'og:image:url');
-  const imageSize = selectedOgImage && isValidLinkImageSize({ width: selectedOgImage.width, height: selectedOgImage.height })
-    ? { width: selectedOgImage.width, height: selectedOgImage.height }
-    : null;
-  const resolveAssetAgainstBase = (value: any) => {
-    if (!value) return '';
-    try { return new URL(value, baseUrl).href; } catch { return ''; }
-  };
-  return {
-    title,
-    description,
-    siteName,
-    image: resolveAssetAgainstBase(image),
-    imageSize,
-    icon: resolveAssetAgainstBase(icons[0])
-  };
-};
+  return currentOgImage;
+}
 
 // Metadata assets are returned as URLs only; they are never downloaded by this service.
 const resolveMetadataAssets = async (metadata: any, finalUrl: any, deadline: any) => {

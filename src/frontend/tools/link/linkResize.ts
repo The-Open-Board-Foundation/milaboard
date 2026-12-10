@@ -1,19 +1,23 @@
 import { getLinkFrameResizeGeometry, getLinkImageFrameResizePatch, getLinkMediaResizePatch } from './linkMediaResize';
 
+const isPositiveNumber = (value: any) => Number.isFinite(value) && value > 0;
+
+const getDragScale = (distance: number, startDistance: any) => (isPositiveNumber(startDistance) ? distance / startDistance : 1);
+
+const getMeasuredNonMediaHeight = (activeDrag: any, requestedWidthGU: number, mediaOnlyDisplay: string, nonMediaHeightPx: any) => (
+  requestedWidthGU < 12 || mediaOnlyDisplay !== 'showAll'
+    ? 0
+    : (activeDrag.measuredNonMediaHeightPx ?? nonMediaHeightPx)
+);
+
 export const getRichMediaResizeData = (activeDrag: any, currentItem: any, worldPoint: any, interfaceScale: any, nonMediaHeightPx: any, commit = false): any => {
-  const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
+  const scale = isPositiveNumber(interfaceScale) ? interfaceScale : 1;
   const distanceX = worldPoint.x - activeDrag.resizeOriginX;
   const distanceY = worldPoint.y - activeDrag.resizeOriginY;
-  const requestedWidthGU = Math.max(4, Number.isFinite(activeDrag.resizeStartDistance) && activeDrag.resizeStartDistance > 0
-    ? activeDrag.startWidthGU * distanceX / activeDrag.resizeStartDistance
-    : activeDrag.startWidthGU);
-  const requestedHeightGU = Math.max(4, Number.isFinite(activeDrag.resizeStartDistanceY) && activeDrag.resizeStartDistanceY > 0
-    ? activeDrag.startOuterHeightGU * distanceY / activeDrag.resizeStartDistanceY
-    : activeDrag.startOuterHeightGU);
+  const requestedWidthGU = Math.max(4, activeDrag.startWidthGU * getDragScale(distanceX, activeDrag.resizeStartDistance));
+  const requestedHeightGU = Math.max(4, activeDrag.startOuterHeightGU * getDragScale(distanceY, activeDrag.resizeStartDistanceY));
   const mediaOnlyDisplay = activeDrag.contentVisibility || currentItem.data.mediaOnlyDisplay || 'showAll';
-  const measuredNonMediaHeightPx = requestedWidthGU < 12 || mediaOnlyDisplay !== 'showAll'
-    ? 0
-    : (activeDrag.measuredNonMediaHeightPx ?? nonMediaHeightPx);
+  const measuredNonMediaHeightPx = getMeasuredNonMediaHeight(activeDrag, requestedWidthGU, mediaOnlyDisplay, nonMediaHeightPx);
   const patch = getLinkMediaResizePatch({
     requestedWidthGU,
     requestedHeightGU,
@@ -56,23 +60,21 @@ export const isImageResizeUnlockModifierDown = (event: any) => {
   return /Mac|iPhone|iPad/i.test(platform) ? Boolean(event?.metaKey) : Boolean(event?.ctrlKey);
 };
 
+const getImageResizeContentVisibility = (activeDrag: any, currentItem: any, aspectLocked: boolean) => {
+  if (activeDrag.contentVisibility === 'mediaOnly-preference') return 'mediaOnly-preference';
+  if (aspectLocked) {
+    activeDrag.contentVisibility = 'showAll';
+    return 'showAll';
+  }
+  return activeDrag.contentVisibility || currentItem.data.mediaOnlyDisplay || 'showAll';
+};
 
 export const getLinkImageResizeData = (activeDrag: any, currentItem: any, worldPoint: any, interfaceScale: any, nonMediaHeightPx: any, commit = false): any => {
-  const scale = Number.isFinite(interfaceScale) && interfaceScale > 0 ? interfaceScale : 1;
-  const distanceX = worldPoint.x - activeDrag.resizeOriginX;
-  const distanceY = worldPoint.y - activeDrag.resizeOriginY;
-  const rawScaleX = Number.isFinite(activeDrag.resizeStartDistance) && activeDrag.resizeStartDistance > 0
-    ? distanceX / activeDrag.resizeStartDistance
-    : 1;
-  const rawScaleY = Number.isFinite(activeDrag.resizeStartDistanceY) && activeDrag.resizeStartDistanceY > 0
-    ? distanceY / activeDrag.resizeStartDistanceY
-    : 1;
-  const unlockModifier = Boolean(activeDrag.imageResizeModifierDown);
-  const aspectLocked = activeDrag.imageAspectLockEnabled && !unlockModifier;
-  const mediaOnlyDisplay = activeDrag.contentVisibility === 'mediaOnly-preference'
-    ? 'mediaOnly-preference'
-    : (aspectLocked ? 'showAll' : (activeDrag.contentVisibility || currentItem.data.mediaOnlyDisplay || 'showAll'));
-  if (aspectLocked && activeDrag.contentVisibility !== 'mediaOnly-preference') activeDrag.contentVisibility = 'showAll';
+  const scale = isPositiveNumber(interfaceScale) ? interfaceScale : 1;
+  const rawScaleX = getDragScale(worldPoint.x - activeDrag.resizeOriginX, activeDrag.resizeStartDistance);
+  const rawScaleY = getDragScale(worldPoint.y - activeDrag.resizeOriginY, activeDrag.resizeStartDistanceY);
+  const aspectLocked = activeDrag.imageAspectLockEnabled && !activeDrag.imageResizeModifierDown;
+  const mediaOnlyDisplay = getImageResizeContentVisibility(activeDrag, currentItem, aspectLocked);
   const minimumWidthScale = 4 / activeDrag.startWidthGU;
   const minimumHeightScale = 4 / activeDrag.startOuterHeightGU;
   const minimumLockedScale = Math.max(minimumWidthScale, 4 / activeDrag.startMediaHeightGU);
@@ -80,9 +82,7 @@ export const getLinkImageResizeData = (activeDrag: any, currentItem: any, worldP
   const scaleY = aspectLocked ? scaleX : Math.max(minimumHeightScale, rawScaleY);
   const requestedWidthGU = Math.max(4, activeDrag.startWidthGU * scaleX);
   const requestedHeightGU = Math.max(4, activeDrag.startOuterHeightGU * scaleY);
-  const measuredNonMediaHeightPx = requestedWidthGU < 12 || mediaOnlyDisplay !== 'showAll'
-    ? 0
-    : (activeDrag.measuredNonMediaHeightPx ?? nonMediaHeightPx);
+  const measuredNonMediaHeightPx = getMeasuredNonMediaHeight(activeDrag, requestedWidthGU, mediaOnlyDisplay, nonMediaHeightPx);
   const options = {
     requestedWidthGU,
     requestedHeightGU,

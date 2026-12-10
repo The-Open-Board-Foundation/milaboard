@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Input } from '@the-open-board-foundation/milaboard-design/react';
 import { GitBranch } from 'lucide-react';
@@ -79,6 +79,16 @@ export default function GitHubAttachmentsControl(props: Props) {
   </div>;
 }
 
+function attachmentSearchKey(canEdit: boolean, tab: keyof typeof tabs, source: keyof typeof sources | 'url', repo: ReturnType<typeof parseRepo>, query: string) {
+  return canEdit && tab === 'attach' && source !== 'url' && repo
+    ? `${sources[source]}?${new URLSearchParams({ ...repo, query: query.trim(), ...(source === 'items' ? { state: 'all' } : {}) })}`
+    : null;
+}
+
+function resolveAttachmentError(actionError: string, result: { error: string } | null) {
+  return actionError || result?.error;
+}
+
 function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIssueAttachmentFailed }: Props) {
   const [tab, setTab] = useState<keyof typeof tabs>('attached');
   const [source, setSource] = useState<keyof typeof sources | 'url'>('items');
@@ -100,13 +110,11 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
   }, [copied]);
   const full = attachments.length >= 10;
   const repo = parseRepo(repository);
-  const requestKey = canEdit && tab === 'attach' && source !== 'url' && repo
-    ? `${sources[source]}?${new URLSearchParams({ ...repo, query: query.trim(), ...(source === 'items' ? { state: 'all' } : {}) })}`
-    : null;
+  const requestKey = attachmentSearchKey(canEdit, tab, source, repo, query);
   const currentResult = fetched?.key === requestKey ? fetched : null;
   const results = currentResult?.items ?? [];
   const loading = requestKey !== null && currentResult === null;
-  const error = actionError || currentResult?.error;
+  const error = resolveAttachmentError(actionError, currentResult);
 
   useEffect(() => {
     if (!canEdit) return;
@@ -139,7 +147,7 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
     };
   }, [requestKey]);
 
-  const run = async (action: () => void | Promise<void>) => {
+  const run = useCallback(async (action: () => void | Promise<void>) => {
     if (!canEdit || pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -152,7 +160,7 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
       pending.current = false;
       setBusy(false);
     }
-  };
+  }, [canEdit]);
 
   const update = (change: (current: GitAttachment[]) => GitAttachment[]) => {
     if (!onUpdate(change)) throw new Error('This card is unavailable.');
@@ -175,25 +183,8 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
   };
 
   const activeTab = canEdit ? tab : 'attached';
-  return <div className="flex flex-col gap-3">
-    {canEdit && <div className="flex flex-wrap gap-1" aria-label="GitHub options" role="group">
-      {(Object.keys(tabs) as (keyof typeof tabs)[]).map(id => <Button key={id} type="button" variant="ghost" size="small"
-        aria-pressed={activeTab === id} className={activeTab === id ? 'bg-menu-hover' : undefined}
-        onClick={() => {
-          if (id === 'issue' && !issueDraft) setIssueDraft(draft());
-          setTab(id);
-          setError('');
-        }}>{tabs[id]}</Button>)}
-    </div>}
-    {canEdit && <Button type="button" variant="ghost" size="small" className="self-start" disabled={busy || copied}
-      onClick={() => void run(async () => {
-        const slug = draft().title.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-|-$/g, '') || 'untitled';
-        const issue = attachments.find(({ git }) => git.kind === 'issue')?.git.number;
-        await navigator.clipboard.writeText(issue ? `issue-${issue}-${slug}` : `feat/${slug}`);
-        setCopied(true);
-      })}>{copied ? 'Copied' : 'Copy branch name'}</Button>}
-    {activeTab === 'attached' ? <>
+  const renderAttached = () => (
+    <>
       {attachments.length === 0 && <p className="text-ui-sm text-menu-muted">No GitHub attachments.</p>}
       <ul className="flex flex-col gap-2">
         {attachments.map(({ id, url, git }) => <li key={id} className="flex flex-col gap-1 border-b border-menu-border pb-2">
@@ -218,7 +209,49 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
           </div>
         </li>)}
       </ul>
-    </> : <>
+    </>
+  );
+
+  const submitIssue = (event: import('react').FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!repo || full) return;
+    void run(async () => {
+      const preview: GitHubLinkPreview = await api.post(githubIssuesPath, { ...repo, title, body });
+      try {
+        attach(preview);
+        setIssueDraft(null);
+      } catch {
+        const message = `Created issue #${preview.git.number} on GitHub. It could not be attached to this card.`;
+        onIssueAttachmentFailed?.({ message, url: preview.url });
+        throw new Error(message);
+      }
+    });
+  };
+
+  const submitUrl = (event: import('react').FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!full) void run(async () => attach(await api.post(resolveGitIntegrationPath, { url: url.trim() })));
+  };
+
+  const renderLinkForm = () => (
+    activeTab === 'issue' ? <form className="flex flex-col gap-2" onSubmit={submitIssue}>
+        <label className="text-ui-sm">Title
+          <Input required maxLength={256} className={fieldClass} value={title} onChange={event => setIssueDraft({ title: event.target.value, body })} />
+        </label>
+        <label className="text-ui-sm">Description
+          <textarea maxLength={2048} rows={5} className={fieldClass} value={body} onChange={event => setIssueDraft({ title, body: event.target.value })} />
+        </label>
+        <Button type="submit" size="small" disabled={busy || full || !repo || !title.trim()}>Create &amp; attach</Button>
+      </form> : source === 'url' ? <form className="flex flex-col gap-2" onSubmit={submitUrl}>
+        <label className="text-ui-sm">GitHub URL
+          <Input type="url" required maxLength={4096} className={fieldClass} value={url} onChange={event => setUrl(event.target.value)} />
+        </label>
+        <Button type="submit" size="small" disabled={busy || full}>Attach</Button>
+      </form> : null
+  );
+
+  const renderAttachForm = () => (
+    <>
       {full && <p className="text-ui-xs text-menu-muted">This card has 10 attachments.</p>}
       {activeTab === 'attach' && <select aria-label="GitHub resource type" className={fieldClass} value={source}
         onChange={event => { setSource(event.target.value as typeof source); setError(''); }}>
@@ -229,37 +262,7 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
         <Input placeholder="owner/repo" maxLength={140} className={fieldClass} value={repository}
           onChange={event => { setRepository(event.target.value); setError(''); }} />
       </label>}
-      {activeTab === 'issue' ? <form className="flex flex-col gap-2" onSubmit={event => {
-        event.preventDefault();
-        if (!repo || full) return;
-        void run(async () => {
-          const preview: GitHubLinkPreview = await api.post(githubIssuesPath, { ...repo, title, body });
-          try {
-            attach(preview);
-            setIssueDraft(null);
-          } catch {
-            const message = `Created issue #${preview.git.number} on GitHub. It could not be attached to this card.`;
-            onIssueAttachmentFailed?.({ message, url: preview.url });
-            throw new Error(message);
-          }
-        });
-      }}>
-        <label className="text-ui-sm">Title
-          <Input required maxLength={256} className={fieldClass} value={title} onChange={event => setIssueDraft({ title: event.target.value, body })} />
-        </label>
-        <label className="text-ui-sm">Description
-          <textarea maxLength={2048} rows={5} className={fieldClass} value={body} onChange={event => setIssueDraft({ title, body: event.target.value })} />
-        </label>
-        <Button type="submit" size="small" disabled={busy || full || !repo || !title.trim()}>Create &amp; attach</Button>
-      </form> : source === 'url' ? <form className="flex flex-col gap-2" onSubmit={event => {
-        event.preventDefault();
-        if (!full) void run(async () => attach(await api.post(resolveGitIntegrationPath, { url: url.trim() })));
-      }}>
-        <label className="text-ui-sm">GitHub URL
-          <Input type="url" required maxLength={4096} className={fieldClass} value={url} onChange={event => setUrl(event.target.value)} />
-        </label>
-        <Button type="submit" size="small" disabled={busy || full}>Attach</Button>
-      </form> : repo && <>
+      {renderLinkForm() || (repo && activeTab !== 'issue' && source !== 'url' && <>
         <Input aria-label="Search GitHub resources" placeholder="Search" maxLength={256} className={fieldClass}
           value={query} onChange={event => { setQuery(event.target.value); setError(''); }} />
         {loading && <p role="status" className="text-ui-xs text-menu-muted">Loading GitHub resources…</p>}
@@ -281,8 +284,29 @@ function AttachmentPanel({ boardId, canEdit, attachments, draft, onUpdate, onIss
             </li>;
           })}
         </ul>
-      </>}
-    </>}
+      </>)}
+    </>
+  );
+
+  return <div className="flex flex-col gap-3">
+    {canEdit && <div className="flex flex-wrap gap-1" aria-label="GitHub options" role="group">
+      {(Object.keys(tabs) as (keyof typeof tabs)[]).map(id => <Button key={id} type="button" variant="ghost" size="small"
+        aria-pressed={activeTab === id} className={activeTab === id ? 'bg-menu-hover' : undefined}
+        onClick={() => {
+          if (id === 'issue' && !issueDraft) setIssueDraft(draft());
+          setTab(id);
+          setError('');
+        }}>{tabs[id]}</Button>)}
+    </div>}
+    {canEdit && <Button type="button" variant="ghost" size="small" className="self-start" disabled={busy || copied}
+      onClick={() => void run(async () => {
+        const slug = draft().title.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-|-$/g, '') || 'untitled';
+        const issue = attachments.find(({ git }) => git.kind === 'issue')?.git.number;
+        await navigator.clipboard.writeText(issue ? `issue-${issue}-${slug}` : `feat/${slug}`);
+        setCopied(true);
+      })}>{copied ? 'Copied' : 'Copy branch name'}</Button>}
+    {activeTab === 'attached' ? renderAttached() : renderAttachForm()}
     {error && <p role="alert" className="break-words text-ui-xs text-danger-text">{error}</p>}
   </div>;
 }

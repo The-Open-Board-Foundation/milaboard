@@ -218,19 +218,8 @@ const prepareTrashEntries = (actorUserId: any, boardId: any, access: any, rows: 
   const users = deletedByUsers || getDeletedByUsers(prepared.map(({ row }: any) => row.deleted_by));
   const board = boardTitle === null ? db.query('SELECT title FROM boards_v2 WHERE id = ?').get(boardId) : null;
   return prepared.map(({ row, item, summary, malformed, snapshot }: any) => {
-    let blockedReason = null;
-    if (malformed) blockedReason = 'Item details are unavailable.';
-    else if (access.readOnly) blockedReason = 'This board is read-only.';
-    else if (row.container_item_id && liveItems.get(row.container_item_id) !== 'column') blockedReason = 'The original column is no longer available.';
-    if (!blockedReason) {
-      const endpoints = collectArrowEndpoints(snapshot || {});
-      const embeddedIds = collectEmbeddedItemIds(snapshot || {});
-      if (endpoints.some((id) => !liveItems.has(id) && !embeddedIds.has(id))) blockedReason = 'Restore linked items first.';
-    }
-    const payloadValid = !malformed && isValidTrashPayload(row, snapshot);
-    const dragRestoreBlockedReason = !payloadValid ? 'Item details are unavailable.'
-      : access.readOnly || !['owner', 'editor'].includes(access.role) ? 'This board is read-only.'
-        : snapshot.type === 'arrow' ? 'Arrows cannot be dragged from trash.' : null;
+    const blockedReason = getTrashRestoreBlockedReason(row, malformed, snapshot, access, liveItems);
+    const dragRestoreBlockedReason = getTrashDragBlockedReason(row, malformed, snapshot, access);
     return {
       id: row.item_id,
       boardId,
@@ -290,24 +279,27 @@ export const getSharedBoardTrash = db.transaction((actorUserId, boardId, options
   return listTrashPage(actorUserId, access.boardId, { ...options, shared: true });
 });
 
-export const getPersonalTrash = db.transaction((actorUserId, { cursor: cursorValue = null, limit: limitValue = PAGE_SIZE }: any = {}) => {
-  const limit = Number.isInteger(Number(limitValue)) ? Math.min(MAX_PAGE_SIZE, Math.max(1, Number(limitValue))) : PAGE_SIZE;
-  const cursor = cursorValue ? decodeCursor(cursorValue) : null;
-  if (cursorValue && (!cursor || cursor.scope !== 'personal' || cursor.actorId !== actorUserId
-      || typeof cursor.boardId !== 'string' || !cursor.boardId || cursor.boardId.length > 128)) return { error: 'Invalid trash cursor.', status: 400 };
-  const candidates = listPersonalTrashCandidates(db, actorUserId, { limit: 501, cursor });
-  const selected: any[] = [];
-  const accessCache = new Map<any, any>();
-  let consumed = null;
-  let checked = 0;
-  for (const candidate of candidates) {
-    if (checked >= 500 || selected.length >= limit) break;
-    checked++;
-    consumed = candidate;
-    if (!accessCache.has(candidate.board_id)) accessCache.set(candidate.board_id, getBoardAccess(actorUserId, candidate.board_id));
-    const access = accessCache.get(candidate.board_id);
-    if (access && ['owner', 'editor'].includes(access.role)) selected.push({ candidate, access });
+function getTrashDragBlockedReason(row: any, malformed: boolean, snapshot: any, access: any) {
+  const payloadValid = !malformed && isValidTrashPayload(row, snapshot);
+  return !payloadValid ? 'Item details are unavailable.'
+    : access.readOnly || !['owner', 'editor'].includes(access.role) ? 'This board is read-only.'
+      : snapshot.type === 'arrow' ? 'Arrows cannot be dragged from trash.' : null;
+}
+
+function getTrashRestoreBlockedReason(row: any, malformed: boolean, snapshot: any, access: any, liveItems: Map<any, any>) {
+  let blockedReason = null;
+  if (malformed) blockedReason = 'Item details are unavailable.';
+  else if (access.readOnly) blockedReason = 'This board is read-only.';
+  else if (row.container_item_id && liveItems.get(row.container_item_id) !== 'column') blockedReason = 'The original column is no longer available.';
+  if (!blockedReason) {
+    const endpoints = collectArrowEndpoints(snapshot || {});
+    const embeddedIds = collectEmbeddedItemIds(snapshot || {});
+    if (endpoints.some((id) => !liveItems.has(id) && !embeddedIds.has(id))) blockedReason = 'Restore linked items first.';
   }
+  return blockedReason;
+}
+
+function preparePersonalTrashEntries(actorUserId: any, selected: any[]) {
   const payloadRows = loadTrashPayloads(db, selected.map(({ candidate }: any) => candidate));
   const byKey = new Map<any, any>(payloadRows.map((row: any) => [`${row.board_id}\0${row.item_id}`, row]));
   const groups = new Map<any, any>();
@@ -326,6 +318,33 @@ export const getPersonalTrash = db.transaction((actorUserId, { cursor: cursorVal
     });
     for (const entry of entries) entryByKey.set(`${originBoardId}\0${entry.id}`, entry);
   }
+  return entryByKey;
+}
+
+function selectPersonalTrashCandidates(actorUserId: any, candidates: any[], limit: number) {
+  const selected: any[] = [];
+  const accessCache = new Map<any, any>();
+  let consumed = null;
+  let checked = 0;
+  for (const candidate of candidates) {
+    if (checked >= 500 || selected.length >= limit) break;
+    checked++;
+    consumed = candidate;
+    if (!accessCache.has(candidate.board_id)) accessCache.set(candidate.board_id, getBoardAccess(actorUserId, candidate.board_id));
+    const access = accessCache.get(candidate.board_id);
+    if (access && ['owner', 'editor'].includes(access.role)) selected.push({ candidate, access });
+  }
+  return { selected, consumed, checked };
+}
+
+export const getPersonalTrash = db.transaction((actorUserId, { cursor: cursorValue = null, limit: limitValue = PAGE_SIZE }: any = {}) => {
+  const limit = Number.isInteger(Number(limitValue)) ? Math.min(MAX_PAGE_SIZE, Math.max(1, Number(limitValue))) : PAGE_SIZE;
+  const cursor = cursorValue ? decodeCursor(cursorValue) : null;
+  if (cursorValue && (!cursor || cursor.scope !== 'personal' || cursor.actorId !== actorUserId
+      || typeof cursor.boardId !== 'string' || !cursor.boardId || cursor.boardId.length > 128)) return { error: 'Invalid trash cursor.', status: 400 };
+  const candidates = listPersonalTrashCandidates(db, actorUserId, { limit: 501, cursor });
+  const { selected, consumed, checked } = selectPersonalTrashCandidates(actorUserId, candidates, limit);
+  const entryByKey = preparePersonalTrashEntries(actorUserId, selected);
   const entries = selected.map(({ candidate }: any) => entryByKey.get(`${candidate.board_id}\0${candidate.item_id}`)).filter(Boolean);
   const hasMore = candidates.length > checked;
   return { entries, nextCursor: hasMore && consumed ? encodeCursor(consumed.deleted_at, consumed.item_id, consumed.board_id, 'personal', actorUserId) : null, totalCount: null as any };

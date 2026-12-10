@@ -47,6 +47,10 @@ function createUploadManager(scope: any) {
     setSnapshot({ ...snapshot, pendingAttachments: next });
   };
 
+  const settleFirstUpload = (batch: any, placement: any, attachmentId: string | null) => {
+    if (batch && placement.offset === 0) settleBatch(batch, attachmentId);
+  };
+
   const startUpload = async (entry: any) => {
     if (disposed || !scope.canEdit) {
       updateUpload(entry.id, { status: 'cancelled', progress: 0 });
@@ -57,26 +61,40 @@ function createUploadManager(scope: any) {
     updateUpload(entry.id, { status: 'uploading', progress: 0, error: '' });
     let uploaded = null;
     let accepted = false;
+    const isCancelled = () => disposed || controller.signal.aborted;
+    const discardUpload = async (attachmentId: string, removeFromPending = false) => {
+      await deleteUnclaimedAttachment(scope.path, attachmentId);
+      uploaded = null;
+      if (removeFromPending) updatePending(null, attachmentId);
+    };
+    const markCancelled = () => updateUpload(entry.id, { status: 'cancelled', progress: 0 });
+    const reportFailure = (error: any) => {
+      if (error?.name === 'AbortError') markCancelled();
+      else updateUpload(entry.id, { status: 'error', error: error?.message || 'Upload failed.' });
+    };
+    const cleanup = () => {
+      settleFirstUpload(entry.batch, entry.placement, null);
+      active.delete(entry.id);
+      pump();
+    };
     try {
       const rasterMime = await detectRasterMime(entry.file, controller.signal);
-      if (disposed || controller.signal.aborted) throw new DOMException('Upload cancelled.', 'AbortError');
+      if (isCancelled()) throw new DOMException('Upload cancelled.', 'AbortError');
       const attachment: any = await uploadAttachment(scope.path, entry.file, entry.uploadKey,
         (progress: any) => updateUpload(entry.id, { progress }), controller.signal, rasterMime);
       uploaded = attachment;
       const imageDimensions = rasterMime ? await readRasterDimensions(entry.file, controller.signal, rasterMime) : null;
-      if (disposed || controller.signal.aborted) {
-        await deleteUnclaimedAttachment(scope.path, attachment.id);
-        uploaded = null;
-        updateUpload(entry.id, { status: 'cancelled', progress: 0 });
+      if (isCancelled()) {
+        await discardUpload(attachment.id);
+        markCancelled();
         return;
       }
       let placement = entry.placement;
       if (entry.batch && placement.offset > 0) {
         const acceptedAttachmentId = await waitForBatch(entry.batch, controller.signal);
-        if (!acceptedAttachmentId || disposed || controller.signal.aborted) {
-          await deleteUnclaimedAttachment(scope.path, attachment.id);
-          uploaded = null;
-          updateUpload(entry.id, { status: 'cancelled', progress: 0 });
+        if (!acceptedAttachmentId || isCancelled()) {
+          await discardUpload(attachment.id);
+          markCancelled();
           return;
         }
         placement = { ...placement, expectedAttachmentId: acceptedAttachmentId };
@@ -84,26 +102,18 @@ function createUploadManager(scope: any) {
       updatePending(attachment);
       accepted = options.onCreateFile?.(attachment, placement, scope.key, imageDimensions);
       if (accepted !== true) {
-        await deleteUnclaimedAttachment(scope.path, attachment.id);
-        uploaded = null;
-        updatePending(null, attachment.id);
-        updateUpload(entry.id, { status: 'cancelled', progress: 0 });
+        await discardUpload(attachment.id, true);
+        markCancelled();
         return;
       }
-      if (entry.batch && placement.offset === 0) settleBatch(entry.batch, attachment.id);
+      settleFirstUpload(entry.batch, placement, attachment.id);
       updateUpload(entry.id, { status: 'complete', progress: 100, attachment, file: null });
       uploaded = null;
     } catch (error: any) {
-      if (uploaded && accepted !== true) {
-        await deleteUnclaimedAttachment(scope.path, uploaded.id);
-        updatePending(null, uploaded.id);
-      }
-      if (error?.name === 'AbortError') updateUpload(entry.id, { status: 'cancelled', progress: 0 });
-      else updateUpload(entry.id, { status: 'error', error: error?.message || 'Upload failed.' });
+      if (uploaded && accepted !== true) await discardUpload(uploaded.id, true);
+      reportFailure(error);
     } finally {
-      if (entry.batch && entry.placement.offset === 0) settleBatch(entry.batch, null);
-      active.delete(entry.id);
-      pump();
+      cleanup();
     }
   };
 
@@ -166,7 +176,7 @@ function createUploadManager(scope: any) {
         const index = queue.findIndex(entry => entry.id === id);
         if (index >= 0) {
           const [entry] = queue.splice(index, 1);
-          if (entry.batch && entry.placement.offset === 0) settleBatch(entry.batch, null);
+          settleFirstUpload(entry.batch, entry.placement, null);
         }
         updateUpload(id, { status: 'cancelled', progress: 0 });
       }

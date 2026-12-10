@@ -65,9 +65,23 @@ export const collectExportBoards = async (root: ExportBoardSnapshot, {
   const visited = new Set<any>();
   let totalItems = 0;
   let totalBytes = 0;
-  const visit = async (board: any, depth: any) => {
+  const requireCurrent = () => {
     if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
     assertCurrent(isCurrent);
+  };
+  const loadChildBoard = async (childBoardId: string) => {
+    let child;
+    try { child = await loadBoard!(childBoardId, { signal }); }
+    catch (error: any) {
+      requireCurrent();
+      throw new Error('A child board is unavailable or you do not have access. Export stopped.', { cause: error });
+    }
+    assertCurrent(isCurrent);
+    if (!child || child.boardId !== childBoardId) throw new Error('A child board could not be verified. Export stopped.');
+    return child;
+  };
+  const visit = async (board: any, depth: any) => {
+    requireCurrent();
     if (!isValidCloneEntityId(board?.boardId)) throw new TypeError('A board reference is invalid. Export stopped.');
     if (depth > MAX_EXPORT_DEPTH) throw exportError(`This export exceeds the ${MAX_EXPORT_DEPTH}-board depth limit.`);
     if (visited.has(board.boardId)) return;
@@ -84,15 +98,7 @@ export const collectExportBoards = async (root: ExportBoardSnapshot, {
     for (const childBoardId of getChildBoardIds(board.items)) {
       if (!isValidCloneEntityId(childBoardId)) throw new TypeError('A child board reference is invalid. Export stopped.');
       if (visited.has(childBoardId)) continue;
-      let child;
-      try { child = await loadBoard!(childBoardId, { signal }); }
-      catch (error: any) {
-        if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
-        assertCurrent(isCurrent);
-        throw new Error('A child board is unavailable or you do not have access. Export stopped.', { cause: error });
-      }
-      assertCurrent(isCurrent);
-      if (!child || child.boardId !== childBoardId) throw new Error('A child board could not be verified. Export stopped.');
+      const child = await loadChildBoard(childBoardId);
       await visit(child, depth + 1);
     }
   };

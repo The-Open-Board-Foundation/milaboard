@@ -145,33 +145,34 @@ export default function RasterImagePreview({ url, mimeType, identity, alt, onPas
   const currentState = imageState?.identity === requestIdentity
     ? imageState
     : cachedSrc ? { identity: requestIdentity, status: 'loading', src: cachedSrc, error: '' } : null;
-  let content;
-  if (!currentState || (currentState.status === 'loading' && !currentState.src)) content = <p role="status">Loading image…</p>;
-  else if (currentState.status === 'error') content = <p role="alert" className="text-danger-text">{currentState.error}</p>;
-  else if (!currentState.src) content = <p role="status">Loading image…</p>;
-  else content = <img
-    src={currentState.src}
-    alt={alt || 'Image preview'}
-    draggable={false}
-    className={variant === 'card' ? 'block h-auto w-full' : 'block max-h-full max-w-full object-contain'}
-    style={variant === 'card' ? undefined : { maxHeight: '100%' }}
-    onLoad={event => {
-      setImageState((state: ImageState | null) => state?.identity === requestIdentity
-        ? { ...state, status: 'loaded' }
-        : { identity: requestIdentity, status: 'loaded', src: currentState.src, error: '' });
-      onImageLoad?.(event.currentTarget);
-    }}
-    onError={() => {
-      const broken = imageCache.get(requestIdentity);
-      if (broken) {
-        URL.revokeObjectURL(broken);
-        imageCache.delete(requestIdentity);
-      }
-      setImageState((state: ImageState | null) => state?.identity === requestIdentity
-        ? { ...state, status: 'error', src: '', error: 'This image could not be decoded.' }
-        : state);
-    }}
-  />;
+  const renderImage = () => {
+    if (!currentState || (currentState.status === 'loading' && !currentState.src)) return <p role="status">Loading image…</p>;
+    if (currentState.status === 'error') return <p role="alert" className="text-danger-text">{currentState.error}</p>;
+    if (!currentState.src) return <p role="status">Loading image…</p>;
+    return <img
+      src={currentState.src}
+      alt={alt || 'Image preview'}
+      draggable={false}
+      className={variant === 'card' ? 'block h-auto w-full' : 'block max-h-full max-w-full object-contain'}
+      style={variant === 'card' ? undefined : { maxHeight: '100%' }}
+      onLoad={event => {
+        setImageState((state: ImageState | null) => state?.identity === requestIdentity
+          ? { ...state, status: 'loaded' }
+          : { identity: requestIdentity, status: 'loaded', src: currentState.src, error: '' });
+        onImageLoad?.(event.currentTarget);
+      }}
+      onError={() => {
+        const broken = imageCache.get(requestIdentity);
+        if (broken) {
+          URL.revokeObjectURL(broken);
+          imageCache.delete(requestIdentity);
+        }
+        setImageState((state: ImageState | null) => state?.identity === requestIdentity
+          ? { ...state, status: 'error', src: '', error: 'This image could not be decoded.' }
+          : state);
+      }}
+    />;
+  };
   return <div className={variant === 'card' ? 'flex w-full items-center justify-center' : 'flex h-full min-h-0 w-full items-center justify-center'}
-    style={variant === 'card' && currentState?.status !== 'loaded' ? { minHeight: fallbackHeight } : undefined}>{content}</div>;
+    style={variant === 'card' && currentState?.status !== 'loaded' ? { minHeight: fallbackHeight } : undefined}>{renderImage()}</div>;
 }

@@ -1,13 +1,15 @@
 const ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
 const isObject = (value: any) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+const validTargetIds = (value: any) => ID_PATTERN.test(value.itemId || '')
+  && (value.cardId === undefined || ID_PATTERN.test(value.cardId))
+  && (value.threadId === undefined || ID_PATTERN.test(value.threadId))
+  && (value.taskId === undefined || (ID_PATTERN.test(value.taskId) && Boolean(value.threadId)));
+
 export const normalizeOwnerPreviewCommentTarget = (value: any) => {
   if (typeof value === 'string' && ID_PATTERN.test(value)) return { itemId: value };
   if (!isObject(value) || Object.keys(value).some(key => !['itemId', 'cardId', 'threadId', 'taskId'].includes(key))) return null;
-  if (!ID_PATTERN.test(value.itemId || '')
-      || value.cardId !== undefined && !ID_PATTERN.test(value.cardId)
-      || value.threadId !== undefined && !ID_PATTERN.test(value.threadId)
-      || value.taskId !== undefined && (!ID_PATTERN.test(value.taskId) || !value.threadId)) return null;
+  if (!validTargetIds(value)) return null;
   return { itemId: value.itemId, ...(value.cardId ? { cardId: value.cardId } : {}),
     ...(value.threadId ? { threadId: value.threadId } : {}), ...(value.taskId ? { taskId: value.taskId } : {}) };
 };

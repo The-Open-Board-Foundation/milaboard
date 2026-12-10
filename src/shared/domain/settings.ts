@@ -91,14 +91,17 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+const booleanSetting = (value: unknown, fallback: boolean) => typeof value === 'boolean' ? value : fallback;
+const stringSetting = (value: unknown, options: string[], fallback: string) => (
+  typeof value === 'string' && options.includes(value) ? value : fallback
+);
+
 export const normalizeSettings = (value: unknown = {}) => {
   const source = isObject(value) ? value : {};
   const sourceCanvas = isObject(source.canvas) ? source.canvas : {};
   const sourcePresentation = isObject(source.presentation) ? source.presentation : {};
   const requestedGridSize = sourceCanvas.gridSize;
-  const themeMode = typeof source.themeMode === 'string' && ['light', 'dark', 'system'].includes(source.themeMode)
-    ? source.themeMode
-    : DEFAULT_SETTINGS.themeMode;
+  const themeMode = stringSetting(source.themeMode, ['light', 'dark', 'system'], DEFAULT_SETTINGS.themeMode);
   const sourceUser = isObject(source.user) ? source.user : {};
   const requestedToolbarItems = sourceUser.toolbarVisibleItems;
   const toolbarVisibleItems = Array.isArray(requestedToolbarItems)
@@ -110,60 +113,32 @@ export const normalizeSettings = (value: unknown = {}) => {
       ...DEFAULT_SETTINGS.user,
       ...sourceUser as Record<string, unknown> & { gridSize?: number; notifications?: { reminderDesktop?: boolean; mentionDesktop?: boolean }; undoRedoArrows?: boolean; name?: string; email?: string },
       toolbarVisibleItems,
-      templateSuggestions: typeof sourceUser.templateSuggestions === 'boolean'
-        ? sourceUser.templateSuggestions
-        : DEFAULT_SETTINGS.user.templateSuggestions,
-      syncDuplicateNotes: typeof sourceUser.syncDuplicateNotes === 'boolean'
-        ? sourceUser.syncDuplicateNotes
-        : DEFAULT_SETTINGS.user.syncDuplicateNotes,
-      dragEffects3d: typeof sourceUser.dragEffects3d === 'boolean'
-        ? sourceUser.dragEffects3d
-        : DEFAULT_SETTINGS.user.dragEffects3d,
-      preventOverlap: typeof sourceUser.preventOverlap === 'boolean'
-        ? sourceUser.preventOverlap
-        : DEFAULT_SETTINGS.user.preventOverlap,
-      titleTodoLists: typeof sourceUser.titleTodoLists === 'boolean'
-        ? sourceUser.titleTodoLists
-        : DEFAULT_SETTINGS.user.titleTodoLists,
-      deleteCompletedTasks: typeof sourceUser.deleteCompletedTasks === 'boolean'
-        ? sourceUser.deleteCompletedTasks
-        : DEFAULT_SETTINGS.user.deleteCompletedTasks,
-      doubleClickNotes: typeof sourceUser.doubleClickNotes === 'boolean'
-        ? sourceUser.doubleClickNotes
-        : DEFAULT_SETTINGS.user.doubleClickNotes,
-      inkEffect: typeof sourceUser.inkEffect === 'boolean'
-        ? sourceUser.inkEffect
-        : DEFAULT_SETTINGS.user.inkEffect,
-      stylizedHeadings: typeof sourceUser.stylizedHeadings === 'boolean'
-        ? sourceUser.stylizedHeadings
-        : DEFAULT_SETTINGS.user.stylizedHeadings,
+      templateSuggestions: booleanSetting(sourceUser.templateSuggestions, DEFAULT_SETTINGS.user.templateSuggestions),
+      syncDuplicateNotes: booleanSetting(sourceUser.syncDuplicateNotes, DEFAULT_SETTINGS.user.syncDuplicateNotes),
+      dragEffects3d: booleanSetting(sourceUser.dragEffects3d, DEFAULT_SETTINGS.user.dragEffects3d),
+      preventOverlap: booleanSetting(sourceUser.preventOverlap, DEFAULT_SETTINGS.user.preventOverlap),
+      titleTodoLists: booleanSetting(sourceUser.titleTodoLists, DEFAULT_SETTINGS.user.titleTodoLists),
+      deleteCompletedTasks: booleanSetting(sourceUser.deleteCompletedTasks, DEFAULT_SETTINGS.user.deleteCompletedTasks),
+      doubleClickNotes: booleanSetting(sourceUser.doubleClickNotes, DEFAULT_SETTINGS.user.doubleClickNotes),
+      inkEffect: booleanSetting(sourceUser.inkEffect, DEFAULT_SETTINGS.user.inkEffect),
+      stylizedHeadings: booleanSetting(sourceUser.stylizedHeadings, DEFAULT_SETTINGS.user.stylizedHeadings),
       interfaceSize: normalizeInterfaceSize(sourceUser.interfaceSize),
-      preferredColorDisplay: typeof sourceUser.preferredColorDisplay === 'string' && ['HEX', 'RGB', 'HSL', 'Off'].includes(sourceUser.preferredColorDisplay)
-        ? sourceUser.preferredColorDisplay
-        : DEFAULT_SETTINGS.user.preferredColorDisplay,
+      preferredColorDisplay: stringSetting(sourceUser.preferredColorDisplay, ['HEX', 'RGB', 'HSL', 'Off'], DEFAULT_SETTINGS.user.preferredColorDisplay),
       localization: normalizeLocalization(sourceUser.localization)
     },
     canvas: {
       ...DEFAULT_SETTINGS.canvas,
       ...sourceCanvas,
-      snapToGrid: typeof sourceCanvas.snapToGrid === 'boolean' ? sourceCanvas.snapToGrid : DEFAULT_SETTINGS.canvas.snapToGrid,
-      gridStyle: typeof sourceCanvas.gridStyle === 'string' && ['none', 'dots', 'lines'].includes(sourceCanvas.gridStyle)
-        ? sourceCanvas.gridStyle
-        : DEFAULT_SETTINGS.canvas.gridStyle,
+      snapToGrid: booleanSetting(sourceCanvas.snapToGrid, DEFAULT_SETTINGS.canvas.snapToGrid),
+      gridStyle: stringSetting(sourceCanvas.gridStyle, ['none', 'dots', 'lines'], DEFAULT_SETTINGS.canvas.gridStyle),
       gridSize: typeof requestedGridSize === 'number' && Number.isFinite(requestedGridSize) && requestedGridSize >= 1 && requestedGridSize <= 1_000_000
         ? requestedGridSize
         : DEFAULT_SETTINGS.canvas.gridSize
     },
     presentation: {
-      focusSelected: typeof sourcePresentation.focusSelected === 'boolean'
-        ? sourcePresentation.focusSelected
-        : DEFAULT_SETTINGS.presentation.focusSelected,
-      hideComments: typeof sourcePresentation.hideComments === 'boolean'
-        ? sourcePresentation.hideComments
-        : DEFAULT_SETTINGS.presentation.hideComments,
-      preventEditing: typeof sourcePresentation.preventEditing === 'boolean'
-        ? sourcePresentation.preventEditing
-        : DEFAULT_SETTINGS.presentation.preventEditing
+      focusSelected: booleanSetting(sourcePresentation.focusSelected, DEFAULT_SETTINGS.presentation.focusSelected),
+      hideComments: booleanSetting(sourcePresentation.hideComments, DEFAULT_SETTINGS.presentation.hideComments),
+      preventEditing: booleanSetting(sourcePresentation.preventEditing, DEFAULT_SETTINGS.presentation.preventEditing)
     },
     themeMode
   };

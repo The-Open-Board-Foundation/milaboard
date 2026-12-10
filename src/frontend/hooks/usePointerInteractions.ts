@@ -94,6 +94,214 @@ const avoidTaskIdCollisions = (existingTasks: any, incomingTasks: any) => {
 // - Move events only mutate refs (drawing) or are coalesced to one state
 //   update per animation frame, instead of one per pointer event (which can
 //   arrive at 120Hz+).
+const isLinkMediaResizePending = (activeDrag: any, latestState: any) => activeDrag?.type === 'resize'
+  && Boolean(activeDrag.linkRichMediaModel || activeDrag.linkImageMediaModel)
+  && Boolean(activeDrag.latestResizeWorldPoint)
+  && Boolean(activeDrag.latestResizeRequest)
+  && hasCurrentInteractionScope(latestState, activeDrag, true);
+
+const matchesLinkResizeIdentity = (item: any, activeDrag: any) => {
+  if (!activeDrag.linkRichMediaModel) return hasSameLinkImageResizeIdentity(item, activeDrag.startImageIdentity);
+  const identity = activeDrag.startMediaIdentity;
+  return item.data.url === identity.url
+    && item.data.media?.provider === identity.provider
+    && item.data.media?.videoId === identity.videoId
+    && item.data.media?.hash === identity.hash;
+};
+
+const measureLinkNonMediaHeightPx = (activeDrag: any, transform: any) => {
+  const historyNode = activeDrag.richCardElement || activeDrag.imageCardElement;
+  const frame = historyNode?.querySelector?.(activeDrag.imageCardElement ? '.link-image-frame' : '.link-video-frame');
+  const cardRect = historyNode?.getBoundingClientRect?.();
+  const frameRect = frame?.getBoundingClientRect?.();
+  if (!cardRect || !frameRect) return null;
+  const interfaceScaleAtStart = activeDrag.startInterfaceScale || 1;
+  const zoomScale = Number.isFinite(transform?.scale) && transform.scale > 0 ? transform.scale : 1;
+  return Math.max(0, (cardRect.height - frameRect.height) / zoomScale * interfaceScaleAtStart);
+};
+
+const recordLinkNonMediaMeasurement = (activeDrag: any, widthGU: number, nonMediaHeightPx: number, measurementChanged: boolean, previousMeasuredHeightPx: number) => {
+  if (activeDrag.contentVisibility !== 'showAll' || widthGU < 12 || nonMediaHeightPx <= 0) return previousMeasuredHeightPx;
+  const measuredHeightPx = measurementChanged ? nonMediaHeightPx : previousMeasuredHeightPx;
+  if (measurementChanged) activeDrag.measuredNonMediaHeightPx = measuredHeightPx;
+  const history = activeDrag.nonMediaHeightToWidthMap;
+  const heightGU = nonMediaHeightPx / (10 * (activeDrag.startInterfaceScale || 1));
+  const priorWidthGU = history?.get(heightGU);
+  if (!priorWidthGU || widthGU < priorWidthGU) history?.set(heightGU, widthGU);
+  activeDrag.maxRecordedWidthGU = Math.max(activeDrag.maxRecordedWidthGU || 0, widthGU);
+  return measuredHeightPx;
+};
+
+const findRecordedLinkSize = (history: any, widthGU: number) => {
+  let recordedSize = { heightGU: 0, widthGU: 0 };
+  history?.forEach((recordedWidthGU: any, recordedHeightGU: any) => {
+    if (recordedWidthGU <= widthGU && recordedWidthGU > recordedSize.widthGU) {
+      recordedSize = { heightGU: recordedHeightGU, widthGU: recordedWidthGU };
+    }
+  });
+  return recordedSize;
+};
+
+const resolveGrownTooSmallVisibility = (activeDrag: any, widthGU: number, outerHeightGU: number, fallback: any) => {
+  const history = activeDrag.nonMediaHeightToWidthMap;
+  const widthExceedsRecorded = widthGU >= (activeDrag.maxRecordedWidthGU || 0) + 3;
+  const recordedSize = findRecordedLinkSize(history, widthGU);
+  if (!history?.size || widthExceedsRecorded) {
+    return { visibility: 'showAll', effectiveNonMediaHeightPx: 0, shouldRecompute: fallback.shouldRecompute };
+  }
+  if (recordedSize.heightGU <= outerHeightGU - 4) {
+    const interfaceScaleAtStart = activeDrag.startInterfaceScale || 1;
+    return {
+      visibility: 'showAll',
+      effectiveNonMediaHeightPx: recordedSize.heightGU * 10 * interfaceScaleAtStart,
+      shouldRecompute: fallback.shouldRecompute
+    };
+  }
+  return { ...fallback, shouldRecompute: false };
+};
+
+const resolveLinkResizeVisibility = (activeDrag: any, requestedSize: any, measuredHeightPx: number, shouldRecompute: boolean, sizeGrew: boolean) => {
+  const { widthGU, outerHeightGU } = requestedSize;
+  const visibility = activeDrag.contentVisibility || 'showAll';
+  const fallback = { visibility, effectiveNonMediaHeightPx: widthGU < 12 ? 0 : measuredHeightPx, shouldRecompute };
+  if (visibility === 'mediaOnly-tooSmall') {
+    return sizeGrew ? resolveGrownTooSmallVisibility(activeDrag, widthGU, outerHeightGU, fallback) : { ...fallback, shouldRecompute: false };
+  }
+  const interfaceScaleAtStart = activeDrag.startInterfaceScale || 1;
+  if (visibility === 'showAll' && widthGU >= 12 && outerHeightGU - measuredHeightPx / (10 * interfaceScaleAtStart) < 4) {
+    return { visibility: 'mediaOnly-tooSmall', effectiveNonMediaHeightPx: 0, shouldRecompute: true };
+  }
+  return fallback;
+};
+
+const computeLinkMediaResizePatch = (activeDrag: any, currentItem: any, nonMediaHeightPx: number) => {
+  const requestedSize = activeDrag.latestResizeRequest;
+  const { widthGU, outerHeightGU } = requestedSize;
+  const lastSize = activeDrag.lastProcessedResizeRequest || {
+    widthGU: activeDrag.startWidthGU,
+    outerHeightGU: activeDrag.startOuterHeightGU
+  };
+  const sizeGrew = widthGU > lastSize.widthGU || outerHeightGU > lastSize.outerHeightGU;
+  const previousMeasuredHeightPx = activeDrag.measuredNonMediaHeightPx ?? activeDrag.startNonMediaHeightPx ?? 0;
+  const measurementChanged = nonMediaHeightPx > 0 && Math.abs(nonMediaHeightPx - previousMeasuredHeightPx) >= 1;
+  if (activeDrag.contentVisibility === 'mediaOnly-preference') return null;
+
+  const measuredHeightPx = recordLinkNonMediaMeasurement(activeDrag, widthGU, nonMediaHeightPx, measurementChanged, previousMeasuredHeightPx);
+
+  // Locked IMAGE records content measurements but never hides metadata or
+  // changes the saved frame aspect.
+  if (activeDrag.linkImageMediaModel && activeDrag.imageAspectLockEnabled && !activeDrag.imageResizeModifierDown) {
+    activeDrag.lastProcessedResizeRequest = requestedSize;
+    return null;
+  }
+
+  const { visibility, effectiveNonMediaHeightPx, shouldRecompute } = resolveLinkResizeVisibility(
+    activeDrag, requestedSize, measuredHeightPx, measurementChanged || sizeGrew, sizeGrew
+  );
+  activeDrag.contentVisibility = visibility;
+  activeDrag.lastProcessedResizeRequest = requestedSize;
+  if (!shouldRecompute) return null;
+  activeDrag.measuredNonMediaHeightPx = effectiveNonMediaHeightPx;
+  const calculationItem = { ...currentItem, data: { ...currentItem.data, mediaOnlyDisplay: visibility } };
+  const getResizeData = activeDrag.linkRichMediaModel ? getRichMediaResizeData : getLinkImageResizeData;
+  const patch: any = getResizeData(
+    activeDrag, calculationItem, activeDrag.latestResizeWorldPoint, activeDrag.startInterfaceScale || 1,
+    effectiveNonMediaHeightPx, false
+  );
+  if (!patch) return null;
+  patch.mediaOnlyDisplay = visibility;
+  return patch;
+};
+
+const applyLinkMediaResizePatch = (data: any, patch: any, activeDrag: any) => {
+  if (activeDrag.linkRichMediaModel) data.media = patch.media;
+  else if (patch.updateFrameSize) data.imageFrameSize = patch.imageFrameSize;
+  else if (Object.hasOwn(activeDrag, 'startImageFrameSize')) data.imageFrameSize = activeDrag.startImageFrameSize;
+  else delete data.imageFrameSize;
+  return data;
+};
+
+const isSameLinkMediaResizeData = (nextData: any, currentData: any) => JSON.stringify(nextData.media) === JSON.stringify(currentData.media)
+  && JSON.stringify(nextData.imageFrameSize) === JSON.stringify(currentData.imageFrameSize)
+  && nextData.widthGU === currentData.widthGU
+  && nextData.width === currentData.width
+  && nextData.mediaOnlyDisplay === currentData.mediaOnlyDisplay;
+
+const applyLinkResizeMovePatch = (nextData: any, currentItem: any, activeDrag: any, worldPoint: any, nonMediaHeight: any) => {
+  if (!matchesLinkResizeIdentity(currentItem, activeDrag)) return false;
+  const getResizeData = activeDrag.linkRichMediaModel ? getRichMediaResizeData : getLinkImageResizeData;
+  const patch: any = getResizeData(activeDrag, currentItem, worldPoint, activeDrag.startInterfaceScale, nonMediaHeight, false);
+  if (!patch) return false;
+  nextData.widthGU = patch.widthGU;
+  nextData.width = patch.width;
+  applyLinkMediaResizePatch(nextData, patch, activeDrag);
+  nextData.mediaOnlyDisplay = patch.mediaOnlyDisplay;
+  if (Object.hasOwn(currentItem.data, 'height')) nextData.height = currentItem.data.height;
+  else delete nextData.height;
+  return true;
+};
+
+const linkMediaResizeDataChanged = (currentData: any, nextData: any, activeDrag: any) => {
+  const displayChanged = currentData.mediaOnlyDisplay !== nextData.mediaOnlyDisplay;
+  if (activeDrag.linkRichMediaModel && (JSON.stringify(currentData.media) !== JSON.stringify(nextData.media) || displayChanged)) return true;
+  return Boolean(activeDrag.linkImageMediaModel
+    && (JSON.stringify(currentData.imageFrameSize) !== JSON.stringify(nextData.imageFrameSize) || displayChanged));
+};
+
+const noteResizeHeightChanged = (currentItem: any, nextData: any, activeDrag: any, newHeight: any) => {
+  if (currentItem.type !== 'note') return false;
+  if (!activeDrag.noteHeightModel) return currentItem.data.minHeight !== newHeight;
+  return currentItem.data.minHeightGU !== nextData.minHeightGU || currentItem.data.maxHeightGU !== nextData.maxHeightGU;
+};
+
+const canBeginInteraction = (type: any, current: any) => {
+  if (type === 'pan') return Boolean(current.canNavigate);
+  if (!current.canInteract) return false;
+  return !current.stateRef?.current || hasCurrentInteractionScope(current, {
+    boardKey: current.boardKey,
+    actorKey: current.actorKey
+  });
+};
+
+const buildRollbackInteraction = (type: any, details: Record<string, any>, rollbackDetails: Record<string, any>, allItems: any) => {
+  const fallbackIds = details.rollbackDraggedItemId ? [details.rollbackDraggedItemId] : [];
+  return {
+    ...rollbackDetails,
+    type: type === 'drag_pickup' || type === 'card_pickup' ? 'drag' : type,
+    items: details.items || fallbackIds.map((id: any) => ({ id })),
+    cancelDraggedIds: details.items?.map((item: any) => item.id) || fallbackIds,
+    itemsBefore: allItems
+  };
+};
+
+const finiteOrZero = (value: any) => Number.isFinite(value) ? value : 0;
+
+const getVisualDragOrigin = (type: any, details: Record<string, any>, transform: any) => {
+  if (type !== 'drag_pickup' && type !== 'card_pickup') return {};
+  const startTransform = transform || {};
+  return {
+    pointerType: details.pointerType || 'mouse',
+    originClientX: details.startX,
+    originClientY: details.startY,
+    originCameraX: finiteOrZero(startTransform.x),
+    originCameraY: finiteOrZero(startTransform.y),
+    pointerClientX: details.startX,
+    pointerClientY: details.startY
+  };
+};
+
+const captureInteractionSnapshot = (current: any) => ({
+  itemsBefore: current.items,
+  allItemsBefore: current.allItems,
+  selectedBefore: current.selectedItemIds,
+  nestedSelectionBefore: current.nestedSelection,
+  drawingBefore: current.drawingMode,
+  transformBefore: current.transform,
+  boardIdentity: current.boardIdentity,
+  boardKey: current.boardKey,
+  actorKey: current.actorKey
+});
+
 export function usePointerInteractions({
   // Owned by the caller so other hooks (e.g. autosave) can check whether an
   // interaction is in progress.
@@ -287,149 +495,35 @@ export function usePointerInteractions({
 
   useLayoutEffect(() => {
     const activeDrag = dragStateRef.current;
-    if (activeDrag?.type !== 'resize'
-        || (!activeDrag.linkRichMediaModel && !activeDrag.linkImageMediaModel)
-        || !activeDrag.latestResizeWorldPoint
-        || !activeDrag.latestResizeRequest
-        || !hasCurrentInteractionScope(latest.current, activeDrag, true)) return;
+    if (!isLinkMediaResizePending(activeDrag, latest.current)) return;
 
     const currentItem = items.find((item: any) => item.id === activeDrag.itemId && item.type === 'link');
-    if (!currentItem) return;
-    if (activeDrag.linkRichMediaModel) {
-      const identity = activeDrag.startMediaIdentity;
-      if (currentItem.data.url !== identity.url
-          || currentItem.data.media?.provider !== identity.provider
-          || currentItem.data.media?.videoId !== identity.videoId
-          || currentItem.data.media?.hash !== identity.hash) return;
-    } else if (!hasSameLinkImageResizeIdentity(currentItem, activeDrag.startImageIdentity)) return;
+    if (!currentItem || !matchesLinkResizeIdentity(currentItem, activeDrag)) return;
 
-    const historyNode = activeDrag.richCardElement || activeDrag.imageCardElement;
-    const frame = historyNode?.querySelector?.(activeDrag.imageCardElement ? '.link-image-frame' : '.link-video-frame');
-    const cardRect = historyNode?.getBoundingClientRect?.();
-    const frameRect = frame?.getBoundingClientRect?.();
-    if (!cardRect || !frameRect) return;
-
-    const interfaceScaleAtStart = activeDrag.startInterfaceScale || 1;
-    const zoomScale = Number.isFinite(latest.current.transform?.scale) && latest.current.transform.scale > 0
-      ? latest.current.transform.scale
-      : 1;
-    const nonMediaHeightPx = Math.max(0, (cardRect.height - frameRect.height) / zoomScale * interfaceScaleAtStart);
-    const requestedSize = activeDrag.latestResizeRequest;
-    const widthGU = requestedSize.widthGU;
-    const outerHeightGU = requestedSize.outerHeightGU;
-    const history = activeDrag.nonMediaHeightToWidthMap;
-    const lastSize = activeDrag.lastProcessedResizeRequest || {
-      widthGU: activeDrag.startWidthGU,
-      outerHeightGU: activeDrag.startOuterHeightGU
-    };
-    const sizeGrew = widthGU > lastSize.widthGU || outerHeightGU > lastSize.outerHeightGU;
-    const previousMeasuredHeightPx = activeDrag.measuredNonMediaHeightPx ?? activeDrag.startNonMediaHeightPx ?? 0;
-    const measurementChanged = nonMediaHeightPx > 0 && Math.abs(nonMediaHeightPx - previousMeasuredHeightPx) >= 1;
-    const isPreference = activeDrag.contentVisibility === 'mediaOnly-preference';
-    if (isPreference) return;
-
-    let measuredHeightPx = previousMeasuredHeightPx;
-    if (activeDrag.contentVisibility === 'showAll' && widthGU >= 12 && nonMediaHeightPx > 0) {
-      if (measurementChanged) {
-        measuredHeightPx = nonMediaHeightPx;
-        activeDrag.measuredNonMediaHeightPx = measuredHeightPx;
-      }
-      const heightGU = nonMediaHeightPx / (10 * interfaceScaleAtStart);
-      const priorWidthGU = history?.get(heightGU);
-      if (!priorWidthGU || widthGU < priorWidthGU) history?.set(heightGU, widthGU);
-      activeDrag.maxRecordedWidthGU = Math.max(activeDrag.maxRecordedWidthGU || 0, widthGU);
-    }
-
-    // Locked IMAGE records content measurements but never hides metadata or
-    // changes the saved frame aspect.
-    const imageAspectLocked = activeDrag.linkImageMediaModel
-      && activeDrag.imageAspectLockEnabled
-      && !activeDrag.imageResizeModifierDown;
-    if (imageAspectLocked) {
-      activeDrag.lastProcessedResizeRequest = requestedSize;
-      return;
-    }
-
-    let effectiveNonMediaHeightPx = widthGU < 12 ? 0 : measuredHeightPx;
-    let visibility = activeDrag.contentVisibility || 'showAll';
-    let shouldRecompute = measurementChanged || sizeGrew;
-    if (visibility === 'mediaOnly-tooSmall' && sizeGrew) {
-      const maxRecordedWidthGU = activeDrag.maxRecordedWidthGU || 0;
-      const widthExceedsRecorded = widthGU >= maxRecordedWidthGU + 3;
-      let recordedSize = { heightGU: 0, widthGU: 0 };
-      history?.forEach((recordedWidthGU: any, recordedHeightGU: any) => {
-        if (recordedWidthGU <= widthGU && recordedWidthGU > recordedSize.widthGU) {
-          recordedSize = { heightGU: recordedHeightGU, widthGU: recordedWidthGU };
-        }
-      });
-      if (!history?.size || widthExceedsRecorded) {
-        visibility = 'showAll';
-        effectiveNonMediaHeightPx = 0;
-      } else if (recordedSize.heightGU <= outerHeightGU - 4) {
-        visibility = 'showAll';
-        effectiveNonMediaHeightPx = recordedSize.heightGU * 10 * interfaceScaleAtStart;
-      } else {
-        shouldRecompute = false;
-      }
-    } else if (visibility === 'mediaOnly-tooSmall') {
-      shouldRecompute = false;
-    } else if (visibility === 'showAll' && widthGU >= 12
-        && outerHeightGU - measuredHeightPx / (10 * interfaceScaleAtStart) < 4) {
-      visibility = 'mediaOnly-tooSmall';
-      effectiveNonMediaHeightPx = 0;
-      shouldRecompute = true;
-    }
-
-    activeDrag.contentVisibility = visibility;
-    activeDrag.lastProcessedResizeRequest = requestedSize;
-    if (!shouldRecompute) return;
-    activeDrag.measuredNonMediaHeightPx = effectiveNonMediaHeightPx;
-    const calculationItem = { ...currentItem, data: { ...currentItem.data, mediaOnlyDisplay: visibility } };
-    const patch: any = activeDrag.linkRichMediaModel
-      ? getRichMediaResizeData(
-        activeDrag, calculationItem, activeDrag.latestResizeWorldPoint, interfaceScaleAtStart,
-        effectiveNonMediaHeightPx, false
-      )
-      : getLinkImageResizeData(
-        activeDrag, calculationItem, activeDrag.latestResizeWorldPoint, interfaceScaleAtStart,
-        effectiveNonMediaHeightPx, false
-      );
+    const nonMediaHeightPx = measureLinkNonMediaHeightPx(activeDrag, latest.current.transform);
+    if (nonMediaHeightPx == null) return;
+    const patch = computeLinkMediaResizePatch(activeDrag, currentItem, nonMediaHeightPx);
     if (!patch) return;
-    patch.mediaOnlyDisplay = visibility;
 
-    const nextData = { ...currentItem.data, widthGU: patch.widthGU, width: patch.width, mediaOnlyDisplay: patch.mediaOnlyDisplay };
-    if (activeDrag.linkRichMediaModel) nextData.media = patch.media;
-    else if (patch.updateFrameSize) nextData.imageFrameSize = patch.imageFrameSize;
-    else if (Object.hasOwn(activeDrag, 'startImageFrameSize')) nextData.imageFrameSize = activeDrag.startImageFrameSize;
-    else delete nextData.imageFrameSize;
+    const nextData = applyLinkMediaResizePatch(
+      { ...currentItem.data, widthGU: patch.widthGU, width: patch.width, mediaOnlyDisplay: patch.mediaOnlyDisplay },
+      patch,
+      activeDrag
+    );
     if (Object.hasOwn(currentItem.data, 'height')) nextData.height = currentItem.data.height;
     else delete nextData.height;
-    if (JSON.stringify(nextData.media) === JSON.stringify(currentItem.data.media)
-        && JSON.stringify(nextData.imageFrameSize) === JSON.stringify(currentItem.data.imageFrameSize)
-        && nextData.widthGU === currentItem.data.widthGU
-        && nextData.width === currentItem.data.width
-        && nextData.mediaOnlyDisplay === currentItem.data.mediaOnlyDisplay) return;
+    if (isSameLinkMediaResizeData(nextData, currentItem.data)) return;
 
     setItems((previous: any) => previous.map((item: any) => {
       if (dragStateRef.current !== activeDrag || !hasCurrentInteractionScope(latest.current, activeDrag, true)) return item;
       if (item.id !== activeDrag.itemId || item.type !== 'link') return item;
-      const stillSame = activeDrag.linkRichMediaModel
-        ? item.data.url === activeDrag.startMediaIdentity.url
-          && item.data.media?.provider === activeDrag.startMediaIdentity.provider
-          && item.data.media?.videoId === activeDrag.startMediaIdentity.videoId
-          && item.data.media?.hash === activeDrag.startMediaIdentity.hash
-        : hasSameLinkImageResizeIdentity(item, activeDrag.startImageIdentity);
-      if (!stillSame) return item;
-      const data = {
+      if (!matchesLinkResizeIdentity(item, activeDrag)) return item;
+      const data = applyLinkMediaResizePatch({
         ...item.data,
         widthGU: patch.widthGU,
         width: patch.width,
         mediaOnlyDisplay: patch.mediaOnlyDisplay
-      };
-      if (activeDrag.linkRichMediaModel) data.media = patch.media;
-      else if (patch.updateFrameSize) data.imageFrameSize = patch.imageFrameSize;
-      else if (Object.hasOwn(activeDrag, 'startImageFrameSize')) data.imageFrameSize = activeDrag.startImageFrameSize;
-      else delete data.imageFrameSize;
+      }, patch, activeDrag);
       return { ...item, data };
     }));
   }, [items, transform, interfaceScale, resizeModifierRevision, dragStateRef, setItems]);
@@ -699,52 +793,22 @@ export function usePointerInteractions({
   }, [boardRef, dragStateRef]);
 
   const beginInteraction = useCallback((type: any, details: Record<string, any> = {}) => {
-    if (dragStateRef.current || (type === 'pan' && !latest.current.canNavigate)
-        || (!latest.current.canInteract && type !== 'pan')) return;
-    const state = latest.current.stateRef?.current;
-    if (type !== 'pan' && state && !hasCurrentInteractionScope(latest.current, {
-      boardKey: latest.current.boardKey,
-      actorKey: latest.current.actorKey
-    })) return;
+    if (dragStateRef.current || !canBeginInteraction(type, latest.current)) return;
     const { columnCardRow, todoTaskRow, ...rollbackDetails } = details;
-    const rollbackInteraction = {
-      ...rollbackDetails,
-      type: type === 'drag_pickup' || type === 'card_pickup' ? 'drag' : type,
-      items: details.items || (details.rollbackDraggedItemId ? [{ id: details.rollbackDraggedItemId }] : []),
-      cancelDraggedIds: details.items?.map((item: any) => item.id)
-        || (details.rollbackDraggedItemId ? [details.rollbackDraggedItemId] : []),
-      itemsBefore: latest.current.allItems
-    };
+    const rollbackInteraction = buildRollbackInteraction(type, details, rollbackDetails, latest.current.allItems);
     const interactionToken = SAVE_GESTURES.has(type) ? beginContentInteraction?.(rollbackInteraction) : null;
-    const startsVisualDrag = type === 'drag_pickup' || type === 'card_pickup';
-    const startTransform = latest.current.transform || {};
+    const hasToken = interactionToken != null;
     dragStateRef.current = {
       type,
       ...rollbackDetails,
       columnCardRow,
       todoTaskRow,
-      ...(startsVisualDrag ? {
-        pointerType: details.pointerType || 'mouse',
-        originClientX: details.startX,
-        originClientY: details.startY,
-        originCameraX: Number.isFinite(startTransform.x) ? startTransform.x : 0,
-        originCameraY: Number.isFinite(startTransform.y) ? startTransform.y : 0,
-        pointerClientX: details.startX,
-        pointerClientY: details.startY
-      } : {}),
+      ...getVisualDragOrigin(type, details, latest.current.transform),
       interactionToken,
-      endContentInteraction: interactionToken == null ? null : endContentInteraction,
-      restoreInteractionItems: interactionToken == null ? null : latest.current.restoreInteractionItems,
+      endContentInteraction: hasToken ? endContentInteraction : null,
+      restoreInteractionItems: hasToken ? latest.current.restoreInteractionItems : null,
       cancelDraggedIds: (details.items || []).map((item: any) => item.id),
-      itemsBefore: latest.current.items,
-      allItemsBefore: latest.current.allItems,
-      selectedBefore: latest.current.selectedItemIds,
-      nestedSelectionBefore: latest.current.nestedSelection,
-      drawingBefore: latest.current.drawingMode,
-      transformBefore: latest.current.transform,
-      boardIdentity: latest.current.boardIdentity,
-      boardKey: latest.current.boardKey,
-      actorKey: latest.current.actorKey
+      ...captureInteractionSnapshot(latest.current)
     };
   }, [dragStateRef, beginContentInteraction, endContentInteraction]);
 
@@ -896,75 +960,92 @@ export function usePointerInteractions({
     }
     if (!hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan')) return;
 
-    if (activeDrag.type === 'drag_pickup' || activeDrag.type === 'card_pickup' || activeDrag.type === 'drag') {
-      activeDrag.pointerClientX = move.clientX;
-      activeDrag.pointerClientY = move.clientY;
-      if (activeDrag.type === 'drag' && !activeDrag.directDomDrag) setDragVisualInput?.(getDragVisualInput(activeDrag));
+    function trackDragPointer() {
+      if (activeDrag.type === 'drag_pickup' || activeDrag.type === 'card_pickup' || activeDrag.type === 'drag') {
+        activeDrag.pointerClientX = move.clientX;
+        activeDrag.pointerClientY = move.clientY;
+        if (activeDrag.type === 'drag' && !activeDrag.directDomDrag) setDragVisualInput?.(getDragVisualInput(activeDrag));
+      }
     }
+
+    trackDragPointer();
 
     const { transform, gridSize, snapToGrid } = latest.current;
     const dxWorld = (move.clientX - activeDrag.startX) / transform.scale;
     const dyWorld = (move.clientY - activeDrag.startY) / transform.scale;
     const { x: worldX, y: worldY } = toWorld(move);
-    if (activeDrag.type === 'resize' && !activeDrag.legacyCurvesCaptured
-        && (Math.abs(move.clientX - activeDrag.startX) > 0.5 || Math.abs(move.clientY - activeDrag.startY) > 0.5)) {
-      activeDrag.legacyCurvesCaptured = true;
-      activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, [activeDrag.itemId], {
-        board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
-        cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
-      });
-      if (activeDrag.legacyCurvePromotions.size) setItems((previous: any) => applyLegacyLineCurves(previous, activeDrag.legacyCurvePromotions));
-    }
-    if (activeDrag.linkRichMediaModel || activeDrag.linkImageMediaModel) {
-      activeDrag.latestResizeWorldPoint = { x: worldX, y: worldY };
-      const currentLink = latest.current.items.find((item: any) => item.id === activeDrag.itemId && item.type === 'link');
-      const requestPatch = activeDrag.linkRichMediaModel
-        ? (currentLink && getRichMediaResizeData(
-          activeDrag, currentLink, activeDrag.latestResizeWorldPoint, activeDrag.startInterfaceScale,
-          getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale), false
-        ))
-        : (currentLink && hasSameLinkImageResizeIdentity(currentLink, activeDrag.startImageIdentity)
-          ? getLinkImageResizeData(
-            activeDrag, currentLink, activeDrag.latestResizeWorldPoint, activeDrag.startInterfaceScale,
-            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale), false
-          )
-          : null);
-      if (requestPatch) activeDrag.latestResizeRequest = {
-        widthGU: requestPatch.requestedOuterWidthGU,
-        outerHeightGU: requestPatch.requestedOuterHeightGU
-      };
+    function captureResizeCurves() {
+      if (activeDrag.type === 'resize' && !activeDrag.legacyCurvesCaptured
+          && (Math.abs(move.clientX - activeDrag.startX) > 0.5 || Math.abs(move.clientY - activeDrag.startY) > 0.5)) {
+        activeDrag.legacyCurvesCaptured = true;
+        activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, [activeDrag.itemId], {
+          board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
+          cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
+        });
+        if (activeDrag.legacyCurvePromotions.size) setItems((previous: any) => applyLegacyLineCurves(previous, activeDrag.legacyCurvePromotions));
+      }
     }
 
-    if (activeDrag.type === 'card_pickup') {
+    captureResizeCurves();
+    function trackLinkMediaResize() {
+      if (activeDrag.linkRichMediaModel || activeDrag.linkImageMediaModel) {
+        activeDrag.latestResizeWorldPoint = { x: worldX, y: worldY };
+        const currentLink = latest.current.items.find((item: any) => item.id === activeDrag.itemId && item.type === 'link');
+        const requestPatch = activeDrag.linkRichMediaModel
+          ? (currentLink && getRichMediaResizeData(
+            activeDrag, currentLink, activeDrag.latestResizeWorldPoint, activeDrag.startInterfaceScale,
+            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale), false
+          ))
+          : (currentLink && hasSameLinkImageResizeIdentity(currentLink, activeDrag.startImageIdentity)
+            ? getLinkImageResizeData(
+              activeDrag, currentLink, activeDrag.latestResizeWorldPoint, activeDrag.startInterfaceScale,
+              getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale), false
+            )
+            : null);
+        if (requestPatch) activeDrag.latestResizeRequest = {
+          widthGU: requestPatch.requestedOuterWidthGU,
+          outerHeightGU: requestPatch.requestedOuterHeightGU
+        };
+      }
+    }
+
+    trackLinkMediaResize();
+
+    function pickUpNestedCard() {
       // Small threshold so a click (to edit) doesn't yank the card out
       if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < CARD_PICKUP_THRESHOLD) return;
       const card = activeDrag.card;
       setNestedSelection?.(null);
       const isTodoTask = activeDrag.containerType === 'todo' || activeDrag.cardItem?.type === 'todo';
-      const type = isTodoTask ? 'todo' : (card.type || 'note');
-      const sourceContainer = latest.current.itemById.get(activeDrag.containerId);
-      const sourceCard = activeDrag.sourceCardId && sourceContainer?.type === 'column'
-        ? (sourceContainer.data.cards || []).find((c: any) => c.id === activeDrag.sourceCardId)
-        : null;
-      const sourceTodo = sourceCard || sourceContainer;
-      const taskComments = isTodoTask && Array.isArray(sourceTodo?.data?.attachedComments)
-        ? sourceTodo.data.attachedComments.filter((thread: any) => thread.taskId === card.id) : [];
-      const draggedItemId = isTodoTask ? (activeDrag.rollbackDraggedItemId || createId()) : card.id;
-      const taskDraftScopes = taskComments.flatMap((thread: any) => [
-        createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
-          rootItemId: activeDrag.containerId, hostItemId: sourceTodo?.id, threadId: thread.id,
-          taskId: thread.taskId ?? card.id, container: activeDrag.sourceCardId ? activeDrag.containerId : null }),
-        createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
-          rootItemId: draggedItemId, hostItemId: draggedItemId, threadId: thread.id,
-          taskId: thread.taskId ?? card.id })
-      ]);
-      const nestedCardDraftScopes = !isTodoTask && activeDrag.containerType === 'column'
-        ? [
-            ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope: latest.current.commentActions?.scopeKey,
-              rootItemId: activeDrag.containerId, container: activeDrag.containerId }) || [null]),
-            ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope: latest.current.commentActions?.scopeKey }) || [null])
-          ]
-        : [];
+      function getCardPickupSource() {
+        const type = isTodoTask ? 'todo' : (card.type || 'note');
+        const sourceContainer = latest.current.itemById.get(activeDrag.containerId);
+        const sourceCard = activeDrag.sourceCardId && sourceContainer?.type === 'column'
+          ? (sourceContainer.data.cards || []).find((c: any) => c.id === activeDrag.sourceCardId)
+          : null;
+        const sourceTodo = sourceCard || sourceContainer;
+        const taskComments = isTodoTask && Array.isArray(sourceTodo?.data?.attachedComments)
+          ? sourceTodo.data.attachedComments.filter((thread: any) => thread.taskId === card.id) : [];
+        const draggedItemId = isTodoTask ? (activeDrag.rollbackDraggedItemId || createId()) : card.id;
+        const taskDraftScopes = taskComments.flatMap((thread: any) => [
+          createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+            rootItemId: activeDrag.containerId, hostItemId: sourceTodo?.id, threadId: thread.id,
+            taskId: thread.taskId ?? card.id, container: activeDrag.sourceCardId ? activeDrag.containerId : null }),
+          createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+            rootItemId: draggedItemId, hostItemId: draggedItemId, threadId: thread.id,
+            taskId: thread.taskId ?? card.id })
+        ]);
+        const nestedCardDraftScopes = !isTodoTask && activeDrag.containerType === 'column'
+          ? [
+              ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope: latest.current.commentActions?.scopeKey,
+                rootItemId: activeDrag.containerId, container: activeDrag.containerId }) || [null]),
+              ...(enumerateCommentReplyDraftScopesForItem(card, { boardScope: latest.current.commentActions?.scopeKey }) || [null])
+            ]
+          : [];
+        return { type, sourceContainer, sourceCard, sourceTodo, taskComments, draggedItemId, taskDraftScopes, nestedCardDraftScopes };
+      }
+
+      const { type, sourceContainer, sourceCard, sourceTodo, taskComments, draggedItemId, taskDraftScopes, nestedCardDraftScopes } = getCardPickupSource();
       const extractionBlockReason = isTodoTask || activeDrag.containerType === 'column'
         ? commentScopeChangeBlock([...taskDraftScopes, ...nestedCardDraftScopes]) : null;
       if (extractionBlockReason) {
@@ -972,27 +1053,32 @@ export function usePointerInteractions({
         handlePointerCancelRef.current?.();
         return;
       }
-      const noteDefaultData = toolRegistry.note.getInitialData();
-      const data = isTodoTask
-        ? {
-            ...toolRegistry.todo.getInitialData(),
-            tasks: [normalizeTodoDepths([{ ...card }])[0]],
-            ...(taskComments.length ? { attachedComments: taskComments } : {}),
-            width: sourceCard?.data?.width || sourceContainer?.data.width || toolRegistry.todo.getInitialData().width
-          }
-        : type === 'note'
+      function getPickedUpCardData() {
+        const noteDefaultData = toolRegistry.note.getInitialData();
+        const data = isTodoTask
           ? {
-              ...noteDefaultData,
-              ...(normalizeNoteData(card.data || {}) || {}),
-              widthGU: card.data?.widthGU,
-              autoHeight: card.data?.autoHeight,
-              width: Number.isFinite(card.data?.width) && card.data.width > 0
-                ? card.data.width
-                : (Number.isFinite(card.data?.widthGU) && card.data.widthGU > 0
-                  ? noteDefaultData.width
-                  : getDefaultItemDimensions('note').width)
+              ...toolRegistry.todo.getInitialData(),
+              tasks: [normalizeTodoDepths([{ ...card }])[0]],
+              ...(taskComments.length ? { attachedComments: taskComments } : {}),
+              width: sourceCard?.data?.width || sourceContainer?.data.width || toolRegistry.todo.getInitialData().width
             }
-          : (card.data || toolRegistry.note.getInitialData());
+          : type === 'note'
+            ? {
+                ...noteDefaultData,
+                ...normalizeNoteData(card.data || {}),
+                widthGU: card.data?.widthGU,
+                autoHeight: card.data?.autoHeight,
+                width: Number.isFinite(card.data?.width) && card.data.width > 0
+                  ? card.data.width
+                  : (Number.isFinite(card.data?.widthGU) && card.data.widthGU > 0
+                    ? noteDefaultData.width
+                    : getDefaultItemDimensions('note').width)
+              }
+            : (card.data || toolRegistry.note.getInitialData());
+        return data;
+      }
+
+      const data = getPickedUpCardData();
       const { w, h } = getItemSize({ type, data });
       const x = worldX - w / 2;
       const y = worldY - h / 2;
@@ -1001,21 +1087,26 @@ export function usePointerInteractions({
         board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
         cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
       });
-      const sourceIndex = activeDrag.columnCardRow
-        ? sourceContainer?.data?.cards?.findIndex((candidate: any) => candidate.id === card.id) ?? -1
-        : -1;
-      const sourceHeight = sourceIndex >= 0 ? parseFloat(getComputedStyle(activeDrag.columnCardRow).height) : 0;
-      const sourceTasks = activeDrag.todoTaskRow ? normalizeTodoTasks(sourceTodo?.data?.tasks) ?? [] : [];
-      const taskIndex = sourceTasks.findIndex(task => task.id === card.id);
-      const taskSlot = taskIndex < 0 ? null : {
-        todoId: sourceTodo.id,
-        containerId: activeDrag.containerId,
-        task: sourceTasks[taskIndex],
-        index: taskIndex,
-        height: parseFloat(getComputedStyle(activeDrag.todoTaskRow).height),
-        placeholderId: activeDrag.rollbackPlaceholderTask.id,
-        depths: new Map(sourceTasks.map(task => [task.id, task.depth]))
-      };
+      function getPickupPlaceholder() {
+        const sourceIndex = activeDrag.columnCardRow
+          ? sourceContainer?.data?.cards?.findIndex((candidate: any) => candidate.id === card.id) ?? -1
+          : -1;
+        const sourceHeight = sourceIndex >= 0 ? parseFloat(getComputedStyle(activeDrag.columnCardRow).height) : 0;
+        const sourceTasks = activeDrag.todoTaskRow ? normalizeTodoTasks(sourceTodo?.data?.tasks) ?? [] : [];
+        const taskIndex = sourceTasks.findIndex(task => task.id === card.id);
+        const taskSlot = taskIndex < 0 ? null : {
+          todoId: sourceTodo.id,
+          containerId: activeDrag.containerId,
+          task: sourceTasks[taskIndex],
+          index: taskIndex,
+          height: parseFloat(getComputedStyle(activeDrag.todoTaskRow).height),
+          placeholderId: activeDrag.rollbackPlaceholderTask.id,
+          depths: new Map(sourceTasks.map(task => [task.id, task.depth]))
+        };
+        return { sourceIndex, sourceHeight, taskSlot };
+      }
+
+      const { sourceIndex, sourceHeight, taskSlot } = getPickupPlaceholder();
       let extractionGuardFailure = null;
       const removeCardAndAppendItem = (prev: any) => {
         if (isTodoTask) {
@@ -1116,7 +1207,9 @@ export function usePointerInteractions({
       return;
     }
 
-    if (activeDrag.type === 'drag_pickup') {
+    if (activeDrag.type === 'card_pickup') return pickUpNestedCard();
+
+    function activateItemDrag() {
       if (Math.abs(move.clientX - activeDrag.startX) + Math.abs(move.clientY - activeDrag.startY) < 6) return;
       activeDrag.type = 'drag';
       activeDrag.pendingSelectId = null;
@@ -1136,25 +1229,33 @@ export function usePointerInteractions({
       setDraggedIds(new Set<any>(activeDrag.items.map((item: any) => item.id)));
     }
 
+    if (activeDrag.type === 'drag_pickup') {
+      return activateItemDrag();
+    }
+
     if (activeDrag.type === 'marquee') {
       updateMarqueeGesture({ activeDrag, worldX, worldY, setSelectionBox, latest, getItemSize, setSelectedItemIds });
       return;
     }
 
-    if (activeDrag.type === 'linking' || activeDrag.type === 'anchor_arrow') {
-      activeDrag.lastPointer = { clientX: move.clientX, clientY: move.clientY, shiftKey: Boolean(move.shiftKey) };
-      const original = activeDrag.itemsBefore?.find((item: any) => item.id === activeDrag.itemId);
-      const excluded = activeDrag.type === 'linking' ? activeDrag.startItemId
-        : original?.data?.[activeDrag.anchor === 'start' ? 'endId' : 'startId'];
-      const target = findLineAttachmentTarget(move, boardRef.current, latest.current.itemById, excluded);
-      activeDrag.hasHoveredAttachmentTarget = Boolean(target);
-      updateLineAttachmentHover(activeDrag, target, move, () => dragStateRef.current === activeDrag
-        && hasCurrentInteractionScope(latest.current, activeDrag, true), () => {
-          if (activeDrag.lastPointer && dragStateRef.current === activeDrag) processPointerMoveRef.current?.({ ...activeDrag.lastPointer });
-        });
+    function trackLineAttachmentHover() {
+      if (activeDrag.type === 'linking' || activeDrag.type === 'anchor_arrow') {
+        activeDrag.lastPointer = { clientX: move.clientX, clientY: move.clientY, shiftKey: Boolean(move.shiftKey) };
+        const original = activeDrag.itemsBefore?.find((item: any) => item.id === activeDrag.itemId);
+        const excluded = activeDrag.type === 'linking' ? activeDrag.startItemId
+          : original?.data?.[activeDrag.anchor === 'start' ? 'endId' : 'startId'];
+        const target = findLineAttachmentTarget(move, boardRef.current, latest.current.itemById, excluded);
+        activeDrag.hasHoveredAttachmentTarget = Boolean(target);
+        updateLineAttachmentHover(activeDrag, target, move, () => dragStateRef.current === activeDrag
+          && hasCurrentInteractionScope(latest.current, activeDrag, true), () => {
+            if (activeDrag.lastPointer && dragStateRef.current === activeDrag) processPointerMoveRef.current?.({ ...activeDrag.lastPointer });
+          });
+      }
     }
 
-    if (activeDrag.type === 'linking') {
+    trackLineAttachmentHover();
+
+    function moveNewLine() {
       activeDrag.lastPointer = { clientX: move.clientX, clientY: move.clientY, shiftKey: Boolean(move.shiftKey) };
       const endpoint = move.shiftKey && activeDrag.startConnectionPoint
         ? snapLineEndpoint(activeDrag.startConnectionPoint, { x: worldX, y: worldY }, { shiftKey: true })
@@ -1176,6 +1277,10 @@ export function usePointerInteractions({
       return;
     }
 
+    if (activeDrag.type === 'linking') {
+      return moveNewLine();
+    }
+
     if (activeDrag.type === 'curve_arrow') {
       const curve = activeDrag.curve;
       const handle = { x: curve.handle.x + dxWorld, y: curve.handle.y + dyWorld };
@@ -1192,7 +1297,7 @@ export function usePointerInteractions({
       return;
     }
 
-    if (activeDrag.type === 'anchor_arrow') {
+    function moveLineEndpoint() {
       activeDrag.lastPointer = { clientX: move.clientX, clientY: move.clientY, shiftKey: Boolean(move.shiftKey) };
       const original = activeDrag.itemsBefore?.find((item: any) => item.id === activeDrag.itemId);
       const fixed = activeDrag.curveEndpoints?.[activeDrag.anchor === 'start' ? 'end' : 'start'];
@@ -1223,6 +1328,10 @@ export function usePointerInteractions({
       return;
     }
 
+    if (activeDrag.type === 'anchor_arrow') {
+      return moveLineEndpoint();
+    }
+
     if (activeDrag.type === 'move_arrow') {
       const wrapperX = activeDrag.startItemX + dxWorld;
       const wrapperY = activeDrag.startItemY + dyWorld;
@@ -1245,96 +1354,111 @@ export function usePointerInteractions({
       return;
     }
 
-    if (activeDrag.type === 'pan') {
-      const dx = move.clientX - activeDrag.startX;
-      const dy = move.clientY - activeDrag.startY;
-      setTransform((prev: any) => ({ ...prev, x: prev.x + dx, y: prev.y + dy }), 'preserve', { pan: true });
-      dragStateRef.current.startX = move.clientX;
-      dragStateRef.current.startY = move.clientY;
-
-    } else if (activeDrag.type === 'drag') {
-      const trashRect = activeDrag.trashRect ?? document.getElementById('sidebar-trash')?.getBoundingClientRect() ?? null;
-      if (trashRect) {
-        const isOver = move.clientX >= trashRect.left && move.clientX <= trashRect.right &&
-                       move.clientY >= trashRect.top && move.clientY <= trashRect.bottom;
-        if (isOver !== activeDrag.lastOverTrash) {
-          activeDrag.lastOverTrash = isOver;
-          setIsDraggingOverTrash(isOver);
+    function moveDraggedItems() {
+      function hoverTrash() {
+        const trashRect = activeDrag.trashRect ?? document.getElementById('sidebar-trash')?.getBoundingClientRect() ?? null;
+        if (trashRect) {
+          const isOver = move.clientX >= trashRect.left && move.clientX <= trashRect.right &&
+                         move.clientY >= trashRect.top && move.clientY <= trashRect.bottom;
+          if (isOver !== activeDrag.lastOverTrash) {
+            activeDrag.lastOverTrash = isOver;
+            setIsDraggingOverTrash(isOver);
+          }
         }
       }
 
-      // The unsorted pill (closed) or panel (open), whichever is rendered
-      const unsortedEl = activeDrag.unsortedEl?.isConnected ? activeDrag.unsortedEl : document.getElementById('unsorted-dropzone');
-      const unsortedRect = activeDrag.unsortedEl?.isConnected && activeDrag.unsortedRect
-        ? activeDrag.unsortedRect
-        : unsortedEl?.getBoundingClientRect() ?? null;
-      if (unsortedEl && unsortedRect) {
-        const canMoveDraggedToUnsorted = activeDrag.items.some((dragItem: any) => {
-          const item = latest.current.itemById.get(dragItem.id);
-          return item && item.type !== 'arrow' && !item.data?.locked
-            && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
-        });
-        const isOver = canMoveDraggedToUnsorted
-          && move.clientX >= unsortedRect.left && move.clientX <= unsortedRect.right
-          && move.clientY >= unsortedRect.top && move.clientY <= unsortedRect.bottom;
-        if (isOver !== activeDrag.lastOverUnsorted) {
-          activeDrag.lastOverUnsorted = isOver;
-          setIsDraggingOverUnsorted(isOver);
-        }
-        const unsortedPosition = isOver
-          ? getUnsortedDropPosition(unsortedEl, move.clientY, new Set<any>(activeDrag.items.map((item: any) => item.id)))
-          : null;
-        if (isOver || activeDrag.hadUnsortedPreview) {
-          activeDrag.hadUnsortedPreview = Boolean(unsortedPosition);
-          setUnsortedItemDropPreview?.((current: any) => {
-            if (!unsortedPosition) return current === null ? current : null;
-            const next = unsortedPosition.empty
-              ? { empty: true }
-              : { empty: false, lineTop: unsortedPosition.lineTop, lineLeft: unsortedPosition.lineLeft, lineWidth: unsortedPosition.lineWidth };
-            return current?.empty === next.empty && current?.lineTop === next.lineTop
-              && current?.lineLeft === next.lineLeft && current?.lineWidth === next.lineWidth ? current : next;
+      hoverTrash();
+
+      function hoverUnsorted() {
+        // The unsorted pill (closed) or panel (open), whichever is rendered
+        const unsortedEl = activeDrag.unsortedEl?.isConnected ? activeDrag.unsortedEl : document.getElementById('unsorted-dropzone');
+        const unsortedRect = activeDrag.unsortedEl?.isConnected && activeDrag.unsortedRect
+          ? activeDrag.unsortedRect
+          : unsortedEl?.getBoundingClientRect() ?? null;
+        if (unsortedEl && unsortedRect) {
+          const canMoveDraggedToUnsorted = activeDrag.items.some((dragItem: any) => {
+            const item = latest.current.itemById.get(dragItem.id);
+            return item && item.type !== 'arrow' && !item.data?.locked
+              && [SECTION_CANVAS, SECTION_UNSORTED].includes(itemSection(item));
           });
+          const isOver = canMoveDraggedToUnsorted
+            && move.clientX >= unsortedRect.left && move.clientX <= unsortedRect.right
+            && move.clientY >= unsortedRect.top && move.clientY <= unsortedRect.bottom;
+          if (isOver !== activeDrag.lastOverUnsorted) {
+            activeDrag.lastOverUnsorted = isOver;
+            setIsDraggingOverUnsorted(isOver);
+          }
+          const unsortedPosition = isOver
+            ? getUnsortedDropPosition(unsortedEl, move.clientY, new Set<any>(activeDrag.items.map((item: any) => item.id)))
+            : null;
+          if (isOver || activeDrag.hadUnsortedPreview) {
+            activeDrag.hadUnsortedPreview = Boolean(unsortedPosition);
+            setUnsortedItemDropPreview?.((current: any) => {
+              if (!unsortedPosition) return current === null ? current : null;
+              const next = unsortedPosition.empty
+                ? { empty: true }
+                : { empty: false, lineTop: unsortedPosition.lineTop, lineLeft: unsortedPosition.lineLeft, lineWidth: unsortedPosition.lineWidth };
+              return current?.empty === next.empty && current?.lineTop === next.lineTop
+                && current?.lineLeft === next.lineLeft && current?.lineWidth === next.lineWidth ? current : next;
+            });
+          }
         }
       }
 
-      // Highlight the column under the pointer that would absorb the dragged cards
-      const draggedIds = new Set<string>(activeDrag.items.map((d: any) => d.id));
-      const draggedTopItems = resolveDraggedItems(latest.current.itemById, activeDrag);
-      const completeDraggedGroup = draggedTopItems.length === draggedIds.size;
-      const imageTargetReady = completeDraggedGroup && draggedTopItems.length === 1 && draggedTopItems[0].type === 'file'
-        ? latest.current.imageReplacementDrop?.hover(activeDrag, draggedTopItems[0], move.clientX, move.clientY)
-        : (latest.current.imageReplacementDrop?.clear(), false);
-      const commentTargetReady = completeDraggedGroup && draggedTopItems.length === 1 && draggedTopItems[0].type === 'comment'
-        ? latest.current.commentActions?.hoverStandaloneComment?.(activeDrag, draggedTopItems[0], move.clientX, move.clientY)
-        : (latest.current.commentActions?.clearStandaloneCommentHover?.(), false);
-      const boardTargetReady = !activeDrag.lastOverTrash && !imageTargetReady && !commentTargetReady && completeDraggedGroup
-        ? Boolean(latest.current.boardItemDrop?.hover?.(activeDrag, draggedTopItems, move.clientX, move.clientY))
-        : (latest.current.boardItemDrop?.clear?.(), false);
-      if (boardTargetReady) {
-        if (activeDrag.lastOverUnsorted) {
-          activeDrag.lastOverUnsorted = false;
-          setIsDraggingOverUnsorted(false);
+      hoverUnsorted();
+
+      function hoverBoardItems() {
+        // Highlight the column under the pointer that would absorb the dragged cards
+        const draggedIds = new Set<string>(activeDrag.items.map((d: any) => d.id));
+        const draggedTopItems = resolveDraggedItems(latest.current.itemById, activeDrag);
+        const completeDraggedGroup = draggedTopItems.length === draggedIds.size;
+        function hoverSpecialDropTargets() {
+          const imageTargetReady = completeDraggedGroup && draggedTopItems.length === 1 && draggedTopItems[0].type === 'file'
+            ? latest.current.imageReplacementDrop?.hover(activeDrag, draggedTopItems[0], move.clientX, move.clientY)
+            : (latest.current.imageReplacementDrop?.clear(), false);
+          const commentTargetReady = completeDraggedGroup && draggedTopItems.length === 1 && draggedTopItems[0].type === 'comment'
+            ? latest.current.commentActions?.hoverStandaloneComment?.(activeDrag, draggedTopItems[0], move.clientX, move.clientY)
+            : (latest.current.commentActions?.clearStandaloneCommentHover?.(), false);
+          const boardTargetReady = !activeDrag.lastOverTrash && !imageTargetReady && !commentTargetReady && completeDraggedGroup
+            ? Boolean(latest.current.boardItemDrop?.hover?.(activeDrag, draggedTopItems, move.clientX, move.clientY))
+            : (latest.current.boardItemDrop?.clear?.(), false);
+          if (boardTargetReady) {
+            if (activeDrag.lastOverUnsorted) {
+              activeDrag.lastOverUnsorted = false;
+              setIsDraggingOverUnsorted(false);
+            }
+            if (activeDrag.hadUnsortedPreview) {
+              activeDrag.hadUnsortedPreview = false;
+              setUnsortedItemDropPreview?.(null);
+            }
+          }
+          return { imageTargetReady, commentTargetReady, boardTargetReady };
         }
-        if (activeDrag.hadUnsortedPreview) {
-          activeDrag.hadUnsortedPreview = false;
-          setUnsortedItemDropPreview?.(null);
+
+        const { imageTargetReady, commentTargetReady, boardTargetReady } = hoverSpecialDropTargets();
+        function hoverColumnOrTodo() {
+          const canHoverCard = () => !activeDrag.lastOverTrash && !activeDrag.lastOverUnsorted && !boardTargetReady;
+          const hoverColumn = canHoverCard() && completeDraggedGroup && draggedTopItems.every(canBeColumnCard)
+            && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !draggedIds.has(i.id));
+          const isDraggingTodo = completeDraggedGroup && draggedTopItems.every((i: any) => i.type === 'todo');
+          const nestedTodo = hoverColumn && isDraggingTodo && activeDrag.todoTaskRow && findNestedTodoAt(hoverColumn, move);
+          const hoverTodo = nestedTodo || (canHoverCard() && !hoverColumn && isDraggingTodo
+            && findItemAt(worldX, worldY, (i: any) => i.type === 'todo' && !draggedIds.has(i.id)));
+          const nextDropTargetId = commentTargetReady || imageTargetReady || boardTargetReady ? null : (nestedTodo ? null : hoverColumn?.id) || hoverTodo?.id || null;
+          const columnIndex = hoverColumn && nextDropTargetId === hoverColumn.id
+            ? getColumnDropSlot(boardRef.current, hoverColumn.id, move.clientY, draggedIds).index
+            : null;
+          setDropTargetColumnId(nextDropTargetId, columnIndex);
+          if (hoverTodo?.id || activeDrag.hadTodoIndicator) {
+            activeDrag.hadTodoIndicator = Boolean(hoverTodo?.id);
+            showTodoDropIndicator(hoverTodo?.id || null, move.clientY);
+          }
         }
+
+        hoverColumnOrTodo();
       }
-      const hoverColumn = !activeDrag.lastOverTrash && !activeDrag.lastOverUnsorted && !boardTargetReady && completeDraggedGroup && draggedTopItems.every(canBeColumnCard)
-        && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !draggedIds.has(i.id));
-      const isDraggingTodo = completeDraggedGroup && draggedTopItems.every((i: any) => i.type === 'todo');
-      const nestedTodo = hoverColumn && isDraggingTodo && activeDrag.todoTaskRow && findNestedTodoAt(hoverColumn, move);
-      const hoverTodo = nestedTodo || (!activeDrag.lastOverTrash && !activeDrag.lastOverUnsorted && !boardTargetReady && !hoverColumn && isDraggingTodo
-        && findItemAt(worldX, worldY, (i: any) => i.type === 'todo' && !draggedIds.has(i.id)));
-      const nextDropTargetId = commentTargetReady || imageTargetReady || boardTargetReady ? null : (nestedTodo ? null : hoverColumn?.id) || hoverTodo?.id || null;
-      const columnIndex = hoverColumn && nextDropTargetId === hoverColumn.id
-        ? getColumnDropSlot(boardRef.current, hoverColumn.id, move.clientY, draggedIds).index
-        : null;
-      setDropTargetColumnId(nextDropTargetId, columnIndex);
-      if (hoverTodo?.id || activeDrag.hadTodoIndicator) {
-        activeDrag.hadTodoIndicator = Boolean(hoverTodo?.id);
-        showTodoDropIndicator(hoverTodo?.id || null, move.clientY);
-      }
+
+      hoverBoardItems();
 
       // Alt-drag duplicates the selection once, then keeps dragging the copies.
       // All dragStateRef mutation and follow-up setState happens OUTSIDE the items
@@ -1372,97 +1496,107 @@ export function usePointerInteractions({
         setAllItems((prev: any) => [...prev, ...canvasDuplicates]);
       }
 
-      const promoteUnsorted = activeDrag.unsortedIds?.length > 0 && !activeDrag.promoted;
-      if (promoteUnsorted) activeDrag.promoted = true;
+      function updateDraggedPositions() {
+        const promoteUnsorted = activeDrag.unsortedIds?.length > 0 && !activeDrag.promoted;
+        if (promoteUnsorted) activeDrag.promoted = true;
 
-      if (activeDrag.directDomDrag && !promoteUnsorted) {
-        for (let i = 0; i < activeDrag.items.length; i += 1) {
-          const dragItemInfo = activeDrag.items[i];
-          activeDrag.livePositions?.set(dragItemInfo.id, {
-            x: dragItemInfo.startX + dxWorld,
-            y: dragItemInfo.startY + dyWorld
-          });
+        if (activeDrag.directDomDrag && !promoteUnsorted) {
+          for (let i = 0; i < activeDrag.items.length; i += 1) {
+            const dragItemInfo = activeDrag.items[i];
+            activeDrag.livePositions?.set(dragItemInfo.id, {
+              x: dragItemInfo.startX + dxWorld,
+              y: dragItemInfo.startY + dyWorld
+            });
+          }
+          if (activeDrag.anchorId) {
+            const baseDx = activeDrag.baseOffsetX || 0;
+            const baseDy = activeDrag.baseOffsetY || 0;
+            notifyDirectDragMotion({
+              anchorId: activeDrag.anchorId,
+              deltaX: dxWorld - baseDx,
+              deltaY: dyWorld - baseDy,
+              movementX: move.clientX - activeDrag.startX,
+              movementY: move.clientY - activeDrag.startY
+            });
+          }
+        } else {
+          if (promoteUnsorted) {
+            activeDrag.baseOffsetX = dxWorld;
+            activeDrag.baseOffsetY = dyWorld;
+          }
+          if (!activeDrag.legacyCurvePromotions) {
+            activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, activeDrag.items.map((item: any) => item.id), {
+              board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
+              cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
+            });
+          }
+          const updateDraggedItems = (prev: any) => {
+            const newItems = [...applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions)];
+            activeDrag.items.forEach((dragItemInfo: any) => {
+              const targetX = dragItemInfo.startX + dxWorld;
+              const targetY = dragItemInfo.startY + dyWorld;
+              const currentItemIndex = newItems.findIndex(i => i.id === dragItemInfo.id);
+              if (currentItemIndex === -1) return;
+              newItems[currentItemIndex] = {
+                ...newItems[currentItemIndex],
+                ...(promoteUnsorted ? { section: SECTION_CANVAS } : {}),
+                x: targetX,
+                y: targetY
+              };
+            });
+            return promoteUnsorted ? keepSectionRenderableArrows(newItems) : newItems;
+          };
+          if (activeDrag.promoted) setAllItems(updateDraggedItems);
+          else setItems(updateDraggedItems);
         }
-        if (activeDrag.anchorId) {
-          const baseDx = activeDrag.baseOffsetX || 0;
-          const baseDy = activeDrag.baseOffsetY || 0;
-          notifyDirectDragMotion({
-            anchorId: activeDrag.anchorId,
-            deltaX: dxWorld - baseDx,
-            deltaY: dyWorld - baseDy,
-            movementX: move.clientX - activeDrag.startX,
-            movementY: move.clientY - activeDrag.startY
-          });
-        }
-      } else {
-        if (promoteUnsorted) {
-          activeDrag.baseOffsetX = dxWorld;
-          activeDrag.baseOffsetY = dyWorld;
-        }
-        if (!activeDrag.legacyCurvePromotions) {
-          activeDrag.legacyCurvePromotions = captureLegacyLineCurves(latest.current.allItems, activeDrag.items.map((item: any) => item.id), {
-            board: boardRef.current, transform, getDimensions: latest.current.getItemDimensions,
-            cache: latest.current.columnLineCache, interfaceScale: latest.current.interfaceScale
-          });
-        }
-        const updateDraggedItems = (prev: any) => {
-          const newItems = [...applyLegacyLineCurves(prev, activeDrag.legacyCurvePromotions)];
-          activeDrag.items.forEach((dragItemInfo: any) => {
-            const targetX = dragItemInfo.startX + dxWorld;
-            const targetY = dragItemInfo.startY + dyWorld;
-            const currentItemIndex = newItems.findIndex(i => i.id === dragItemInfo.id);
-            if (currentItemIndex === -1) return;
-            newItems[currentItemIndex] = {
-              ...newItems[currentItemIndex],
-              ...(promoteUnsorted ? { section: SECTION_CANVAS } : {}),
-              x: targetX,
-              y: targetY
-            };
-          });
-          return promoteUnsorted ? keepSectionRenderableArrows(newItems) : newItems;
-        };
-        if (activeDrag.promoted) setAllItems(updateDraggedItems);
-        else setItems(updateDraggedItems);
       }
 
-    } else if (activeDrag.type === 'resize') {
-      setItems((prev: any) => {
+      updateDraggedPositions();
+    }
+
+    function resizeDraggedItem() {
+      function resizeItem(prev: any) {
         const currentItem = prev.find((i: any) => i.id === activeDrag.itemId);
         if (!currentItem) return prev;
 
-        let newWidth = Math.max(gridSize * 3, snapToGrid(activeDrag.startWidth + dxWorld));
-        let newHeight = Math.max(gridSize * 2, snapToGrid(activeDrag.startHeight + dyWorld));
+        function getResizeDimensions() {
+          let newWidth = Math.max(gridSize * 3, snapToGrid(activeDrag.startWidth + dxWorld));
+          let newHeight = Math.max(gridSize * 2, snapToGrid(activeDrag.startHeight + dyWorld));
 
-        // Columns grow with their content; only the width is resizable
-        if (currentItem.type === 'column') {
-          newHeight = currentItem.data.height;
-        }
-
-        const fileAspectRatio = currentItem.type === 'file' && currentItem.data.attachmentId === activeDrag.fileAttachmentId
-          ? activeDrag.fileImageAspectRatio : currentItem.data.imageAspectRatio;
-        if (currentItem.type === 'file' && Number.isFinite(fileAspectRatio) && fileAspectRatio > 0) {
-          const ratio = fileAspectRatio;
-          const requestedWidth = Math.max(activeDrag.startWidth + dxWorld, (activeDrag.startHeight + dyWorld) * ratio);
-          // Image media has a four-grid-unit minimum in both dimensions.
-          newWidth = Math.max(IMAGE_MIN_DIMENSION, IMAGE_MIN_DIMENSION * ratio, snapToGrid(requestedWidth));
-          newHeight = newWidth / ratio;
-        } else if (currentItem.type === 'draw' && currentItem.data.scaleStrokes === true) {
-          const ratio = currentItem.data.originalWidth / currentItem.data.originalHeight;
-          const requestedWidth = Math.max(activeDrag.startWidth + dxWorld, (activeDrag.startHeight + dyWorld - 2) * ratio + 2);
-          newWidth = Math.max(gridSize, snapToGrid(requestedWidth), 2.01);
-          newHeight = (newWidth - 2) / ratio + 2;
-        } else if (currentItem.type === 'draw') {
-          const ratio = activeDrag.startWidth / activeDrag.startHeight;
-          const mouseWidth = activeDrag.startWidth + dxWorld;
-          const mouseHeight = activeDrag.startHeight + dyWorld;
-          if (mouseWidth / ratio > mouseHeight) {
-            newWidth = Math.max(gridSize * 2, snapToGrid(mouseWidth));
-            newHeight = newWidth / ratio;
-          } else {
-            newHeight = Math.max(gridSize * 2, snapToGrid(mouseHeight));
-            newWidth = newHeight * ratio;
+          // Columns grow with their content; only the width is resizable
+          if (currentItem.type === 'column') {
+            newHeight = currentItem.data.height;
           }
+
+          const fileAspectRatio = currentItem.type === 'file' && currentItem.data.attachmentId === activeDrag.fileAttachmentId
+            ? activeDrag.fileImageAspectRatio : currentItem.data.imageAspectRatio;
+          if (currentItem.type === 'file' && Number.isFinite(fileAspectRatio) && fileAspectRatio > 0) {
+            const ratio = fileAspectRatio;
+            const requestedWidth = Math.max(activeDrag.startWidth + dxWorld, (activeDrag.startHeight + dyWorld) * ratio);
+            // Image media has a four-grid-unit minimum in both dimensions.
+            newWidth = Math.max(IMAGE_MIN_DIMENSION, IMAGE_MIN_DIMENSION * ratio, snapToGrid(requestedWidth));
+            newHeight = newWidth / ratio;
+          } else if (currentItem.type === 'draw' && currentItem.data.scaleStrokes === true) {
+            const ratio = currentItem.data.originalWidth / currentItem.data.originalHeight;
+            const requestedWidth = Math.max(activeDrag.startWidth + dxWorld, (activeDrag.startHeight + dyWorld - 2) * ratio + 2);
+            newWidth = Math.max(gridSize, snapToGrid(requestedWidth), 2.01);
+            newHeight = (newWidth - 2) / ratio + 2;
+          } else if (currentItem.type === 'draw') {
+            const ratio = activeDrag.startWidth / activeDrag.startHeight;
+            const mouseWidth = activeDrag.startWidth + dxWorld;
+            const mouseHeight = activeDrag.startHeight + dyWorld;
+            if (mouseWidth / ratio > mouseHeight) {
+              newWidth = Math.max(gridSize * 2, snapToGrid(mouseWidth));
+              newHeight = newWidth / ratio;
+            } else {
+              newHeight = Math.max(gridSize * 2, snapToGrid(mouseHeight));
+              newWidth = newHeight * ratio;
+            }
+          }
+          return { newWidth, newHeight, fileAspectRatio };
         }
+
+        const { newWidth, newHeight, fileAspectRatio } = getResizeDimensions();
 
         const nextData = currentItem.type === 'color'
           ? { ...currentItem.data, width: newWidth }
@@ -1477,134 +1611,123 @@ export function usePointerInteractions({
         if (currentItem.type === 'file' && Number.isFinite(fileAspectRatio) && fileAspectRatio > 0) {
           nextData.imageAspectRatio = fileAspectRatio;
         }
-        if (currentItem.type === 'note') {
-          if (activeDrag.noteHeightModel) {
-            const pointerWorld = toWorld(move);
-            const startDistance = activeDrag.resizeStartDistanceY;
-            const distance = pointerWorld.y - activeDrag.resizeOriginY;
-            const rawHeightGU = Number.isFinite(startDistance) && startDistance > 0
-              ? activeDrag.startHeightGU * distance / startDistance
-              : (activeDrag.startHeight + dyWorld) / 10;
-            const previewHeightGU = Math.max(activeDrag.minimumHeightGU, rawHeightGU);
-            newHeight = previewHeightGU * 10;
-            nextData.height = newHeight;
-            nextData.autoHeight = false;
-            nextData.minHeightGU = previewHeightGU;
-            nextData.maxHeightGU = previewHeightGU;
-          } else {
-            nextData.minHeight = newHeight;
+        function applyNoteAndLinkWidth() {
+          if (currentItem.type === 'note') {
+            if (activeDrag.noteHeightModel) {
+              const pointerWorld = toWorld(move);
+              const startDistance = activeDrag.resizeStartDistanceY;
+              const distance = pointerWorld.y - activeDrag.resizeOriginY;
+              const rawHeightGU = Number.isFinite(startDistance) && startDistance > 0
+                ? activeDrag.startHeightGU * distance / startDistance
+                : (activeDrag.startHeight + dyWorld) / 10;
+              const previewHeightGU = Math.max(activeDrag.minimumHeightGU, rawHeightGU);
+              nextData.height = previewHeightGU * 10;
+              nextData.autoHeight = false;
+              nextData.minHeightGU = previewHeightGU;
+              nextData.maxHeightGU = previewHeightGU;
+            } else {
+              nextData.minHeight = newHeight;
+            }
+            if (Number.isFinite(activeDrag.startWidthGU) && activeDrag.startWidthGU > 0) {
+              const pointerWorld = toWorld(move);
+              const startDistance = activeDrag.resizeStartDistance;
+              const distance = pointerWorld.x - activeDrag.resizeOriginX;
+              const widthGU = Number.isFinite(startDistance) && startDistance > 0
+                ? Math.max(NOTE_MIN_WIDTH_GU, activeDrag.startWidthGU * distance / startDistance)
+                : Math.max(NOTE_MIN_WIDTH_GU, getNoteGridUnitsFromWidth(activeDrag.startWidth + dxWorld, latest.current.interfaceScale));
+              nextData.widthGU = Math.round(widthGU * 100) / 100;
+              nextData.width = nextData.widthGU * 10 - 2;
+            }
           }
-          if (Number.isFinite(activeDrag.startWidthGU) && activeDrag.startWidthGU > 0) {
+          if (currentItem.type === 'link' && activeDrag.linkWidthModel) {
             const pointerWorld = toWorld(move);
             const startDistance = activeDrag.resizeStartDistance;
             const distance = pointerWorld.x - activeDrag.resizeOriginX;
+            const minimumWidthGU = activeDrag.minimumWidthGU || LINK_MIN_WIDTH_GU;
             const widthGU = Number.isFinite(startDistance) && startDistance > 0
-              ? Math.max(NOTE_MIN_WIDTH_GU, activeDrag.startWidthGU * distance / startDistance)
-              : Math.max(NOTE_MIN_WIDTH_GU, getNoteGridUnitsFromWidth(activeDrag.startWidth + dxWorld, latest.current.interfaceScale));
+              ? Math.max(minimumWidthGU, activeDrag.startWidthGU * distance / startDistance)
+              : Math.max(minimumWidthGU, getNoteGridUnitsFromWidth(activeDrag.startWidth + dxWorld, latest.current.interfaceScale));
             nextData.widthGU = Math.round(widthGU * 100) / 100;
             nextData.width = nextData.widthGU * 10 - 2;
           }
         }
-        if (currentItem.type === 'link' && activeDrag.linkWidthModel) {
-          const pointerWorld = toWorld(move);
-          const startDistance = activeDrag.resizeStartDistance;
-          const distance = pointerWorld.x - activeDrag.resizeOriginX;
-          const minimumWidthGU = activeDrag.minimumWidthGU || LINK_MIN_WIDTH_GU;
-          const widthGU = Number.isFinite(startDistance) && startDistance > 0
-            ? Math.max(minimumWidthGU, activeDrag.startWidthGU * distance / startDistance)
-            : Math.max(minimumWidthGU, getNoteGridUnitsFromWidth(activeDrag.startWidth + dxWorld, latest.current.interfaceScale));
-          nextData.widthGU = Math.round(widthGU * 100) / 100;
-          nextData.width = nextData.widthGU * 10 - 2;
-        }
-        if (currentItem.type === 'link' && activeDrag.linkRichMediaModel) {
-          const identity = activeDrag.startMediaIdentity;
-          if (currentItem.data.url !== identity.url
-              || currentItem.data.media?.provider !== identity.provider
-              || currentItem.data.media?.videoId !== identity.videoId
-              || currentItem.data.media?.hash !== identity.hash) return prev;
-          const mediaPatch = getRichMediaResizeData(
-            activeDrag,
+
+        applyNoteAndLinkWidth();
+        function applyLinkMediaResize() {
+          if (currentItem.type !== 'link' || (!activeDrag.linkRichMediaModel && !activeDrag.linkImageMediaModel)) return true;
+          return applyLinkResizeMovePatch(
+            nextData,
             currentItem,
-            toWorld(move),
-            activeDrag.startInterfaceScale,
-            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
-            false
-          );
-          if (!mediaPatch) return prev;
-          nextData.widthGU = mediaPatch.widthGU;
-          nextData.width = mediaPatch.width;
-          nextData.media = mediaPatch.media;
-          nextData.mediaOnlyDisplay = mediaPatch.mediaOnlyDisplay;
-          if (Object.hasOwn(currentItem.data, 'height')) nextData.height = currentItem.data.height;
-          else delete nextData.height;
-        }
-        if (currentItem.type === 'link' && activeDrag.linkImageMediaModel) {
-          if (!hasSameLinkImageResizeIdentity(currentItem, activeDrag.startImageIdentity)) return prev;
-          const imagePatch: any = getLinkImageResizeData(
             activeDrag,
-            currentItem,
             toWorld(move),
-            activeDrag.startInterfaceScale,
-            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
-            false
+            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale)
           );
-          if (!imagePatch) return prev;
-          nextData.widthGU = imagePatch.widthGU;
-          nextData.width = imagePatch.width;
-          if (imagePatch.updateFrameSize) nextData.imageFrameSize = imagePatch.imageFrameSize;
-          else if (Object.hasOwn(activeDrag, 'startImageFrameSize')) nextData.imageFrameSize = activeDrag.startImageFrameSize;
-          else delete nextData.imageFrameSize;
-          nextData.mediaOnlyDisplay = imagePatch.mediaOnlyDisplay;
-          if (Object.hasOwn(currentItem.data, 'height')) nextData.height = currentItem.data.height;
-          else delete nextData.height;
         }
+
+        if (!applyLinkMediaResize()) return prev;
         if (currentItem.type === 'color' && activeDrag.colorWidthModel) {
           Object.assign(nextData, getColorResizeData(activeDrag, toWorld(move), currentItem.data));
         }
-        if (currentItem.data.width !== nextData.width || currentItem.data.widthGU !== nextData.widthGU || currentItem.data.height !== nextData.height
-            || (activeDrag.linkRichMediaModel && (JSON.stringify(currentItem.data.media) !== JSON.stringify(nextData.media)
-              || currentItem.data.mediaOnlyDisplay !== nextData.mediaOnlyDisplay))
-            || (activeDrag.linkImageMediaModel && (JSON.stringify(currentItem.data.imageFrameSize) !== JSON.stringify(nextData.imageFrameSize)
-              || currentItem.data.mediaOnlyDisplay !== nextData.mediaOnlyDisplay))
-            || (currentItem.type === 'note' && !activeDrag.noteHeightModel && currentItem.data.minHeight !== newHeight)
-            || (currentItem.type === 'note' && activeDrag.noteHeightModel
-              && (currentItem.data.minHeightGU !== nextData.minHeightGU || currentItem.data.maxHeightGU !== nextData.maxHeightGU))) {
+        function resizeDataChanged() {
+          return currentItem.data.width !== nextData.width || currentItem.data.widthGU !== nextData.widthGU || currentItem.data.height !== nextData.height
+              || linkMediaResizeDataChanged(currentItem.data, nextData, activeDrag)
+              || noteResizeHeightChanged(currentItem, nextData, activeDrag, newHeight);
+        }
+
+        if (resizeDataChanged()) {
           return prev.map((item: any) => item.id === activeDrag.itemId ? { ...item, data: nextData } : item);
         }
         return prev;
-      });
+      }
+
+      setItems(resizeItem);
+    }
+
+    if (activeDrag.type === 'pan') {
+      const dx = move.clientX - activeDrag.startX;
+      const dy = move.clientY - activeDrag.startY;
+      setTransform((prev: any) => ({ ...prev, x: prev.x + dx, y: prev.y + dy }), 'preserve', { pan: true });
+      dragStateRef.current.startX = move.clientX;
+      dragStateRef.current.startY = move.clientY;
+    } else if (activeDrag.type === 'drag') {
+      moveDraggedItems();
+    } else if (activeDrag.type === 'resize') {
+      resizeDraggedItem();
     }
   }, [boardRef, toWorld, getItemSize, findItemAt, findNestedTodoAt, showTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setTransform, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, dragStateRef, liveLinkRef, onDragEnd, setDraggedIds, setDraggedColumnCard, setDraggedTodoTask, setDragVisualInput, finishInteraction, commentScopeChangeBlock, notifyTaskMoveBlocked]);
 
   useLayoutEffect(() => { processPointerMoveRef.current = processPointerMove; }, [processPointerMove]);
 
   const handlePointerMove = useCallback((e: any) => {
-    const touchCandidate: any = touchCandidateRef.current;
-    if (touchCandidate?.pointerId === e.pointerId && !touchCandidate.activated
-        && (Math.abs(e.clientX - touchCandidate.startX) > 10
-          || Math.abs(e.clientY - touchCandidate.startY) > 10)) {
-      if (performance.now() < touchCandidate.deadlineAt) {
-        clearTouchCandidate(e.pointerId);
-        return;
+    // Returns true when the touch candidate consumes this move.
+    const handleTouchCandidateMove = () => {
+      const touchCandidate: any = touchCandidateRef.current;
+      if (touchCandidate?.pointerId !== e.pointerId) return false;
+      if (!touchCandidate.activated
+          && (Math.abs(e.clientX - touchCandidate.startX) > 10
+            || Math.abs(e.clientY - touchCandidate.startY) > 10)) {
+        if (performance.now() < touchCandidate.deadlineAt) {
+          clearTouchCandidate(e.pointerId);
+          return true;
+        }
+        touchCandidate.activateWhenReady();
       }
-      touchCandidate.activateWhenReady();
-    }
-    if (touchCandidate?.pointerId === e.pointerId
-        && touchCandidate.activated && !touchCandidate.acceptedTouchMove) return;
-    const activeDrag = dragStateRef.current;
-    if (!activeDrag) return;
-    if (e.pointerId !== undefined && activeDrag.pointerId !== undefined && e.pointerId !== activeDrag.pointerId) return;
-    if (activeDrag.linkRichMediaModel || activeDrag.linkImageMediaModel) {
-      activeDrag.latestResizePointer = {
-        clientX: e.clientX,
-        clientY: e.clientY,
-        altKey: Boolean(e.altKey)
-      };
-    }
-    if (activeDrag.linkImageMediaModel) activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(e);
+      return touchCandidate.activated && !touchCandidate.acceptedTouchMove;
+    };
+
+    const trackLinkMediaResizePointer = (activeDrag: any) => {
+      if (activeDrag.linkRichMediaModel || activeDrag.linkImageMediaModel) {
+        activeDrag.latestResizePointer = {
+          clientX: e.clientX,
+          clientY: e.clientY,
+          altKey: Boolean(e.altKey)
+        };
+      }
+      if (activeDrag.linkImageMediaModel) activeDrag.imageResizeModifierDown = isImageResizeUnlockModifierDown(e);
+    };
 
     // Drawing keeps full pointer fidelity through refs and the live SVG node.
-    if (activeDrag.type === 'drawing') {
+    const extendDrawingStroke = () => {
       if (liveDrawingStrokeRef.current && e.pageY > window.innerHeight - 120 && !drawingToolbarHiddenRef.current) {
         drawingToolbarHiddenRef.current = true;
         setDrawingToolbarHidden(true);
@@ -1615,15 +1738,24 @@ export function usePointerInteractions({
         y: worldY,
         pressure: getDrawingPressure(e)
       });
-      if (stroke !== liveDrawingStrokeRef.current) {
-        liveDrawingStrokeRef.current = stroke;
-        livePointsRef.current = stroke.points;
-        latest.current.onDrawingPathUpdate?.(stroke);
-        updateLiveStroke(liveStrokeRef.current, {
-          ...stroke,
-          color: latest.current.adaptStrokeColor(stroke.color)
-        });
-      }
+      if (stroke === liveDrawingStrokeRef.current) return;
+      liveDrawingStrokeRef.current = stroke;
+      livePointsRef.current = stroke.points;
+      latest.current.onDrawingPathUpdate?.(stroke);
+      updateLiveStroke(liveStrokeRef.current, {
+        ...stroke,
+        color: latest.current.adaptStrokeColor(stroke.color)
+      });
+    };
+
+    if (handleTouchCandidateMove()) return;
+    const activeDrag = dragStateRef.current;
+    if (!activeDrag) return;
+    if (e.pointerId !== undefined && activeDrag.pointerId !== undefined && e.pointerId !== activeDrag.pointerId) return;
+    trackLinkMediaResizePointer(activeDrag);
+
+    if (activeDrag.type === 'drawing') {
+      extendDrawingStroke();
       return;
     }
 
@@ -1662,50 +1794,59 @@ export function usePointerInteractions({
   }, []);
 
   const handlePointerUp = useCallback((e: any) => {
-    const touchCandidate: any = touchCandidateRef.current;
-    if (touchCandidate?.pointerId === e.pointerId) {
-      clearTouchCandidate(e.pointerId);
-      if (!dragStateRef.current || dragStateRef.current.pointerId !== e.pointerId) return;
+    function consumeTouchRelease() {
+      const touchCandidate: any = touchCandidateRef.current;
+      if (touchCandidate?.pointerId === e.pointerId) {
+        clearTouchCandidate(e.pointerId);
+        if (!dragStateRef.current || dragStateRef.current.pointerId !== e.pointerId) return true;
+      }
+      return false;
     }
+
+    if (consumeTouchRelease()) return;
     const currentDrag = dragStateRef.current;
     if (e.pointerId !== undefined && currentDrag?.pointerId !== undefined && e.pointerId !== currentDrag.pointerId) return;
-    const isLinkMediaResize = currentDrag?.type === 'resize'
-      && (currentDrag.linkRichMediaModel || currentDrag.linkImageMediaModel);
-    if (isLinkMediaResize && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
-      const pointer = currentDrag.latestResizePointer || {
-        clientX: currentDrag.startX,
-        clientY: currentDrag.startY,
-        altKey: false
-      };
-      const finalResizeMove = { ...pointer, pointerId: currentDrag.pointerId };
-      currentDrag.releaseResizePointer = finalResizeMove;
-      const hasMoved = Math.abs(finalResizeMove.clientX - currentDrag.startX) > 0.5
-        || Math.abs(finalResizeMove.clientY - currentDrag.startY) > 0.5;
-      flushSync(() => {
+    function flushReleaseMove() {
+      const isLinkMediaResize = currentDrag?.type === 'resize'
+        && (currentDrag.linkRichMediaModel || currentDrag.linkImageMediaModel);
+      if (isLinkMediaResize && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
+        const pointer = currentDrag.latestResizePointer || {
+          clientX: currentDrag.startX,
+          clientY: currentDrag.startY,
+          altKey: false
+        };
+        const finalResizeMove = { ...pointer, pointerId: currentDrag.pointerId };
+        currentDrag.releaseResizePointer = finalResizeMove;
+        const hasMoved = Math.abs(finalResizeMove.clientX - currentDrag.startX) > 0.5
+          || Math.abs(finalResizeMove.clientY - currentDrag.startY) > 0.5;
+        flushSync(() => {
+          flushPendingMove();
+          if (hasMoved && dragStateRef.current === currentDrag
+              && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
+            processPointerMove(finalResizeMove);
+          }
+        });
+      } else if (currentDrag?.type === 'card_pickup' && pendingMoveRef.current) {
+        // The drop needs the extracted item and its source placeholder in the DOM.
+        flushSync(flushPendingMove);
+      } else {
         flushPendingMove();
-        if (hasMoved && dragStateRef.current === currentDrag
-            && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
-          processPointerMove(finalResizeMove);
-        }
-      });
-    } else if (currentDrag?.type === 'card_pickup' && pendingMoveRef.current) {
-      // The drop needs the extracted item and its source placeholder in the DOM.
-      flushSync(flushPendingMove);
-    } else {
-      flushPendingMove();
+      }
+      if (currentDrag && (currentDrag.type === 'linking' || currentDrag.type === 'anchor_arrow')
+          && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
+        processPointerMove({ clientX: e.clientX, clientY: e.clientY, shiftKey: Boolean(e.shiftKey) });
+      }
     }
-    if (currentDrag && (currentDrag.type === 'linking' || currentDrag.type === 'anchor_arrow')
-        && hasCurrentInteractionScope(latest.current, currentDrag, true)) {
-      processPointerMove({ clientX: e.clientX, clientY: e.clientY, shiftKey: Boolean(e.shiftKey) });
-    }
+
+    flushReleaseMove();
     const activeDrag = dragStateRef.current;
     if (activeDrag?.spacePan) {
       const pointerId = activeDrag.pointerId;
       setTimeout(() => spacePanPointerIdsRef.current.delete(pointerId), 0);
     }
     const { moveItemsToUnsorted, deleteItems } = latest.current;
-    if (activeDrag && activeDrag.boardIdentity !== latest.current.boardIdentity) {
-      if (activeDrag.interactionToken != null) {
+    function cancelStaleRelease(restoreItems: boolean) {
+      if (restoreItems && activeDrag.interactionToken != null) {
         activeDrag.restoreInteractionItems?.(activeDrag.boardKey, activeDrag.interactionToken);
       }
       if (activeDrag.type === 'drawing') cancelLiveDrawingStroke();
@@ -1718,81 +1859,86 @@ export function usePointerInteractions({
       setUnsortedItemDropPreview?.(null);
       setDropTargetColumnId(null);
       onDragEnd?.();
+    }
+
+    if (activeDrag && activeDrag.boardIdentity !== latest.current.boardIdentity) {
+      cancelStaleRelease(true);
       return;
     }
     if (activeDrag && !hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan')) {
-      if (activeDrag.boardIdentity === latest.current.boardIdentity && activeDrag.interactionToken != null) {
-        activeDrag.restoreInteractionItems?.(activeDrag.boardKey, activeDrag.interactionToken);
-      }
-      if (activeDrag.type === 'drawing') cancelLiveDrawingStroke();
-      dragStateRef.current = null;
-      finishInteraction(activeDrag);
-      setSelectionBox(null);
-      setCursorMode('auto');
-      setIsDraggingOverTrash(false);
-      setIsDraggingOverUnsorted(false);
-      setUnsortedItemDropPreview?.(null);
-      setDropTargetColumnId(null);
-      onDragEnd?.();
+      cancelStaleRelease(activeDrag.boardIdentity === latest.current.boardIdentity);
       return;
     }
-    if (activeDrag?.noteHeightModel) {
-      const moved = Math.abs(e.clientX - activeDrag.startX) > 0.5 || Math.abs(e.clientY - activeDrag.startY) > 0.5;
-      if (moved) {
-        const currentItem = latest.current.itemById.get(activeDrag.itemId);
-        const noteElement = [...document.querySelectorAll('[data-board-item-id]')]
-          .find(element => element.getAttribute('data-board-item-id') === activeDrag.itemId);
-        const noteCard: any = noteElement?.querySelector?.('.mila-canvas-note') || null;
-        const originalInlineWidth = noteCard?.style.width;
-        if (noteCard && Number.isFinite(activeDrag.startWidthGU)) {
-          const pointerWorld = toWorld(e);
-          const startDistance = activeDrag.resizeStartDistance;
-          const distance = pointerWorld.x - activeDrag.resizeOriginX;
-          const unsnappedWidthGU = Number.isFinite(startDistance) && startDistance > 0
-            ? Math.max(NOTE_MIN_WIDTH_GU, activeDrag.startWidthGU * distance / startDistance)
-            : activeDrag.startWidthGU;
-          const widthGU = Math.max(NOTE_MIN_WIDTH_GU, Math.abs(unsnappedWidthGU - 34) < 2 ? 34 : Math.round(unsnappedWidthGU));
-          noteCard.style.width = `${getNoteWidthFromGridUnits(widthGU, latest.current.interfaceScale)}px`;
+    function finishNoteHeightResize() {
+      if (activeDrag?.noteHeightModel) {
+        const moved = Math.abs(e.clientX - activeDrag.startX) > 0.5 || Math.abs(e.clientY - activeDrag.startY) > 0.5;
+        if (moved) {
+          const currentItem = latest.current.itemById.get(activeDrag.itemId);
+          function measureNoteAtFinalWidth() {
+            const noteElement = [...document.querySelectorAll('[data-board-item-id]')]
+              .find(element => element.getAttribute('data-board-item-id') === activeDrag.itemId);
+            const noteCard: any = noteElement?.querySelector?.('.mila-canvas-note') || null;
+            const originalInlineWidth = noteCard?.style.width;
+            if (noteCard && Number.isFinite(activeDrag.startWidthGU)) {
+              const pointerWorld = toWorld(e);
+              const startDistance = activeDrag.resizeStartDistance;
+              const distance = pointerWorld.x - activeDrag.resizeOriginX;
+              const unsnappedWidthGU = Number.isFinite(startDistance) && startDistance > 0
+                ? Math.max(NOTE_MIN_WIDTH_GU, activeDrag.startWidthGU * distance / startDistance)
+                : activeDrag.startWidthGU;
+              const widthGU = Math.max(NOTE_MIN_WIDTH_GU, Math.abs(unsnappedWidthGU - 34) < 2 ? 34 : Math.round(unsnappedWidthGU));
+              noteCard.style.width = `${getNoteWidthFromGridUnits(widthGU, latest.current.interfaceScale)}px`;
+            }
+            const measured = measureNoteResizeContent(
+              noteCard || noteElement,
+              latest.current.transform?.scale,
+              latest.current.interfaceScale,
+              currentItem?.data?.backgroundColor === 'transparent'
+            );
+            if (noteCard && originalInlineWidth !== undefined) noteCard.style.width = originalInlineWidth;
+            return { measured };
+          }
+
+          const { measured } = measureNoteAtFinalWidth();
+          function commitNoteHeight() {
+            if (currentItem?.type === 'note') {
+              const contentHeight = measured?.contentHeight ?? activeDrag.startContentHeight ?? 0;
+              const interfaceScaleAtStart = activeDrag.startInterfaceScale || latest.current.interfaceScale || 1;
+              const nativeGrid = 10 * interfaceScaleAtStart;
+              const pointerWorld = toWorld(e);
+              const startDistance = activeDrag.resizeStartDistanceY;
+              const distance = pointerWorld.y - activeDrag.resizeOriginY;
+              const rawHeightGU = Number.isFinite(startDistance) && startDistance > 0
+                ? activeDrag.startHeightGU * distance / startDistance
+                : activeDrag.startHeightGU || activeDrag.startHeight / 10;
+              const containerGU = Math.max(
+                measured?.minimumHeightGU || activeDrag.minimumHeightGU || NOTE_DEFAULT_MIN_HEIGHT_GU,
+                Math.round(rawHeightGU) - 2 / nativeGrid
+              );
+              const overflow = contentHeight - containerGU * nativeGrid;
+              const heightFields: any = { autoHeight: overflow >= 0 && overflow <= 20, height: containerGU * 10 };
+              if (overflow > 20) heightFields.maxHeightGU = containerGU;
+              else if (overflow < 0) heightFields.minHeightGU = containerGU;
+              const committedMax = overflow > 20;
+              setItems((previous: any) => previous.map((item: any) => {
+                if (item.id !== activeDrag.itemId) return item;
+                const data = { ...item.data, ...heightFields };
+                if (heightFields.minHeightGU === undefined) delete data.minHeightGU;
+                if (heightFields.maxHeightGU === undefined) delete data.maxHeightGU;
+                return { ...item, data };
+              }));
+              if (committedMax) setEditingItemId(null);
+            }
+          }
+
+          commitNoteHeight();
+        } else {
+          setItems((previous: any) => restoreCancelledInteraction(previous, activeDrag));
         }
-        const measured = measureNoteResizeContent(
-          noteCard || noteElement,
-          latest.current.transform?.scale,
-          latest.current.interfaceScale,
-          currentItem?.data?.backgroundColor === 'transparent'
-        );
-        if (noteCard && originalInlineWidth !== undefined) noteCard.style.width = originalInlineWidth;
-        if (currentItem?.type === 'note') {
-          const contentHeight = measured?.contentHeight ?? activeDrag.startContentHeight ?? 0;
-          const interfaceScaleAtStart = activeDrag.startInterfaceScale || latest.current.interfaceScale || 1;
-          const nativeGrid = 10 * interfaceScaleAtStart;
-          const pointerWorld = toWorld(e);
-          const startDistance = activeDrag.resizeStartDistanceY;
-          const distance = pointerWorld.y - activeDrag.resizeOriginY;
-          const rawHeightGU = Number.isFinite(startDistance) && startDistance > 0
-            ? activeDrag.startHeightGU * distance / startDistance
-            : activeDrag.startHeightGU || activeDrag.startHeight / 10;
-          const containerGU = Math.max(
-            measured?.minimumHeightGU || activeDrag.minimumHeightGU || NOTE_DEFAULT_MIN_HEIGHT_GU,
-            Math.round(rawHeightGU) - 2 / nativeGrid
-          );
-          const overflow = contentHeight - containerGU * nativeGrid;
-          const heightFields: any = { autoHeight: overflow >= 0 && overflow <= 20, height: containerGU * 10 };
-          if (overflow > 20) heightFields.maxHeightGU = containerGU;
-          else if (overflow < 0) heightFields.minHeightGU = containerGU;
-          const committedMax = overflow > 20;
-          setItems((previous: any) => previous.map((item: any) => {
-            if (item.id !== activeDrag.itemId) return item;
-            const data = { ...item.data, ...heightFields };
-            if (heightFields.minHeightGU === undefined) delete data.minHeightGU;
-            if (heightFields.maxHeightGU === undefined) delete data.maxHeightGU;
-            return { ...item, data };
-          }));
-          if (committedMax) setEditingItemId(null);
-        }
-      } else {
-        setItems((previous: any) => restoreCancelledInteraction(previous, activeDrag));
       }
     }
+
+    finishNoteHeightResize();
     if (activeDrag?.type === 'drag_pickup') {
       if (activeDrag.pendingSelectId) {
         setSelectedItemIds([activeDrag.pendingSelectId]);
@@ -1808,403 +1954,433 @@ export function usePointerInteractions({
       clearTodoDropIndicator();
       return;
     }
-    if (activeDrag?.type === 'resize' && activeDrag.colorWidthModel) {
-      const moved = Math.abs(e.clientX - activeDrag.startX) > 0.5 || Math.abs(e.clientY - activeDrag.startY) > 0.5;
-      if (moved) {
-        const worldPoint = toWorld(e);
-        setItems((previous: any) => {
-          const currentItem = previous.find((item: any) => item.id === activeDrag.itemId && item.type === 'color');
-          if (!currentItem) return previous;
-          const previewPatch = getColorResizeData(activeDrag, worldPoint, currentItem.data);
-          const dataPatch = {
-            ...previewPatch,
-            width: Math.max(COLOR_SWATCH_MIN_WIDTH_GU, Math.round(previewPatch.width))
-          };
-          if (dataPatch.width === currentItem.data.width
-              && dataPatch.media.width === currentItem.data.media?.width
-              && dataPatch.media.height === currentItem.data.media?.height) return previous;
-          return previous.map((item: any) => item.id === activeDrag.itemId
-            ? { ...item, data: { ...item.data, ...dataPatch } }
-            : item);
-        });
-      }
-    } else if (activeDrag?.type === 'resize' && activeDrag.linkRichMediaModel) {
-      const releasePointer = activeDrag.releaseResizePointer || { clientX: activeDrag.startX, clientY: activeDrag.startY };
-      const moved = Math.abs(releasePointer.clientX - activeDrag.startX) > 0.5
-        || Math.abs(releasePointer.clientY - activeDrag.startY) > 0.5;
-      if (moved) {
-        setItems((previous: any) => {
-          const currentItem = previous.find((item: any) => item.id === activeDrag.itemId && item.type === 'link'
-            && isRichLinkMediaVisible(item.data));
-          if (!currentItem) return previous;
-          const identity = activeDrag.startMediaIdentity;
-          if (currentItem.data.url !== identity.url
-              || currentItem.data.media.provider !== identity.provider
-              || currentItem.data.media.videoId !== identity.videoId
-              || currentItem.data.media.hash !== identity.hash) return previous;
-          const patch = getRichMediaResizeData(
-            activeDrag,
-            currentItem,
-            toWorld(releasePointer),
-            activeDrag.startInterfaceScale,
-            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
-            true
-          );
-          if (!patch) return previous;
-          return previous.map((item: any) => item.id === activeDrag.itemId
-            ? { ...item, data: {
-              ...item.data,
-              widthGU: patch.widthGU,
-              width: patch.width,
-              media: patch.media,
-              mediaOnlyDisplay: patch.mediaOnlyDisplay
-            } }
-            : item);
-        });
-      }
-    } else if (activeDrag?.type === 'resize' && activeDrag.linkImageMediaModel) {
-      const releasePointer = activeDrag.releaseResizePointer || { clientX: activeDrag.startX, clientY: activeDrag.startY };
-      const moved = Math.abs(releasePointer.clientX - activeDrag.startX) > 0.5
-        || Math.abs(releasePointer.clientY - activeDrag.startY) > 0.5;
-      if (moved) {
-        setItems((previous: any) => {
-          const currentItem = previous.find((item: any) => item.id === activeDrag.itemId && item.type === 'link'
-            && item.data?.showMedia !== false && hasLinkMediaPoster(item.data));
-          if (!hasSameLinkImageResizeIdentity(currentItem, activeDrag.startImageIdentity)) return previous;
-          const frameSize = isValidLinkImageSize(currentItem.data.imageFrameSize)
-            ? currentItem.data.imageFrameSize
-            : currentItem.data.imageSize;
-          if (!isValidLinkImageSize(frameSize)) return previous;
-          const patch: any = getLinkImageResizeData(
-            activeDrag,
-            currentItem,
-            toWorld(releasePointer),
-            activeDrag.startInterfaceScale,
-            getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
-            true
-          );
-          if (!patch) return previous;
-          return previous.map((item: any) => {
-            if (item.id !== activeDrag.itemId) return item;
-            const data = { ...item.data, widthGU: patch.widthGU, width: patch.width, mediaOnlyDisplay: patch.mediaOnlyDisplay };
-            if (patch.updateFrameSize) data.imageFrameSize = patch.imageFrameSize;
-            else if (Object.hasOwn(activeDrag, 'startImageFrameSize')) data.imageFrameSize = activeDrag.startImageFrameSize;
-            else delete data.imageFrameSize;
-            return { ...item, data };
+    function finishWidthResize() {
+      if (activeDrag?.type === 'resize' && activeDrag.colorWidthModel) {
+        const moved = Math.abs(e.clientX - activeDrag.startX) > 0.5 || Math.abs(e.clientY - activeDrag.startY) > 0.5;
+        if (moved) {
+          const worldPoint = toWorld(e);
+          setItems((previous: any) => {
+            const currentItem = previous.find((item: any) => item.id === activeDrag.itemId && item.type === 'color');
+            if (!currentItem) return previous;
+            const previewPatch = getColorResizeData(activeDrag, worldPoint, currentItem.data);
+            const dataPatch = {
+              ...previewPatch,
+              width: Math.max(COLOR_SWATCH_MIN_WIDTH_GU, Math.round(previewPatch.width))
+            };
+            if (dataPatch.width === currentItem.data.width
+                && dataPatch.media.width === currentItem.data.media?.width
+                && dataPatch.media.height === currentItem.data.media?.height) return previous;
+            return previous.map((item: any) => item.id === activeDrag.itemId
+              ? { ...item, data: { ...item.data, ...dataPatch } }
+              : item);
           });
+        }
+      } else if (activeDrag?.type === 'resize' && activeDrag.linkRichMediaModel) {
+        const releasePointer = activeDrag.releaseResizePointer || { clientX: activeDrag.startX, clientY: activeDrag.startY };
+        const moved = Math.abs(releasePointer.clientX - activeDrag.startX) > 0.5
+          || Math.abs(releasePointer.clientY - activeDrag.startY) > 0.5;
+        if (moved) {
+          setItems((previous: any) => {
+            const currentItem = previous.find((item: any) => item.id === activeDrag.itemId && item.type === 'link'
+              && isRichLinkMediaVisible(item.data));
+            if (!currentItem) return previous;
+            const identity = activeDrag.startMediaIdentity;
+            if (currentItem.data.url !== identity.url
+                || currentItem.data.media.provider !== identity.provider
+                || currentItem.data.media.videoId !== identity.videoId
+                || currentItem.data.media.hash !== identity.hash) return previous;
+            const patch = getRichMediaResizeData(
+              activeDrag,
+              currentItem,
+              toWorld(releasePointer),
+              activeDrag.startInterfaceScale,
+              getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
+              true
+            );
+            if (!patch) return previous;
+            return previous.map((item: any) => item.id === activeDrag.itemId
+              ? { ...item, data: {
+                ...item.data,
+                widthGU: patch.widthGU,
+                width: patch.width,
+                media: patch.media,
+                mediaOnlyDisplay: patch.mediaOnlyDisplay
+              } }
+              : item);
+          });
+        }
+      } else if (activeDrag?.type === 'resize' && activeDrag.linkImageMediaModel) {
+        const releasePointer = activeDrag.releaseResizePointer || { clientX: activeDrag.startX, clientY: activeDrag.startY };
+        const moved = Math.abs(releasePointer.clientX - activeDrag.startX) > 0.5
+          || Math.abs(releasePointer.clientY - activeDrag.startY) > 0.5;
+        if (moved) {
+          setItems((previous: any) => {
+            const currentItem = previous.find((item: any) => item.id === activeDrag.itemId && item.type === 'link'
+              && item.data?.showMedia !== false && hasLinkMediaPoster(item.data));
+            if (!hasSameLinkImageResizeIdentity(currentItem, activeDrag.startImageIdentity)) return previous;
+            const frameSize = isValidLinkImageSize(currentItem.data.imageFrameSize)
+              ? currentItem.data.imageFrameSize
+              : currentItem.data.imageSize;
+            if (!isValidLinkImageSize(frameSize)) return previous;
+            const patch: any = getLinkImageResizeData(
+              activeDrag,
+              currentItem,
+              toWorld(releasePointer),
+              activeDrag.startInterfaceScale,
+              getRichMediaNonMediaHeight(activeDrag, latest.current.transform?.scale, activeDrag.startInterfaceScale),
+              true
+            );
+            if (!patch) return previous;
+            return previous.map((item: any) => {
+              if (item.id !== activeDrag.itemId) return item;
+              const data = { ...item.data, widthGU: patch.widthGU, width: patch.width, mediaOnlyDisplay: patch.mediaOnlyDisplay };
+              if (patch.updateFrameSize) data.imageFrameSize = patch.imageFrameSize;
+              else if (Object.hasOwn(activeDrag, 'startImageFrameSize')) data.imageFrameSize = activeDrag.startImageFrameSize;
+              else delete data.imageFrameSize;
+              return { ...item, data };
+            });
+          });
+        }
+      } else if (activeDrag?.type === 'resize' && Number.isFinite(activeDrag.startWidthGU)) {
+        setItems((previous: any) => {
+          const currentItem = previous.find((item: any) => item.id === activeDrag.itemId
+            && (item.type === 'note' || item.type === 'link'));
+          if (!Number.isFinite(currentItem?.data?.widthGU)) return previous;
+          const unsnappedWidthGU = currentItem.data.widthGU;
+          const isNoteWidth = currentItem.type === 'note';
+          const snappedWidthGU = isNoteWidth && Math.abs(unsnappedWidthGU - 34) < 2
+            ? 34
+            : Math.round(unsnappedWidthGU);
+          const minimumWidthGU = isNoteWidth
+            ? NOTE_MIN_WIDTH_GU
+            : (currentItem.data.image ? 3 : LINK_MIN_WIDTH_GU);
+          const widthGU = Math.max(minimumWidthGU, snappedWidthGU);
+          if (currentItem.data.widthGU === widthGU && currentItem.data.width === widthGU * 10 - 2) return previous;
+          return previous.map((item: any) => item.id === activeDrag.itemId
+            ? { ...item, data: { ...item.data, widthGU, width: widthGU * 10 - 2 } }
+            : item);
         });
       }
-    } else if (activeDrag?.type === 'resize' && Number.isFinite(activeDrag.startWidthGU)) {
-      setItems((previous: any) => {
-        const currentItem = previous.find((item: any) => item.id === activeDrag.itemId
-          && (item.type === 'note' || item.type === 'link'));
-        if (!Number.isFinite(currentItem?.data?.widthGU)) return previous;
-        const unsnappedWidthGU = currentItem.data.widthGU;
-        const isNoteWidth = currentItem.type === 'note';
-        const snappedWidthGU = isNoteWidth && Math.abs(unsnappedWidthGU - 34) < 2
-          ? 34
-          : Math.round(unsnappedWidthGU);
-        const minimumWidthGU = isNoteWidth
-          ? NOTE_MIN_WIDTH_GU
-          : (currentItem.data.image ? 3 : LINK_MIN_WIDTH_GU);
-        const widthGU = Math.max(minimumWidthGU, snappedWidthGU);
-        if (currentItem.data.widthGU === widthGU && currentItem.data.width === widthGU * 10 - 2) return previous;
-        return previous.map((item: any) => item.id === activeDrag.itemId
-          ? { ...item, data: { ...item.data, widthGU, width: widthGU * 10 - 2 } }
-          : item);
-      });
-    }
-    const droppedOnTrash = activeDrag?.type === 'drag' && isPointerOverElement('sidebar-trash', e);
-    const droppedOnUnsorted = activeDrag?.type === 'drag' && isPointerOverElement('unsorted-dropzone', e);
-
-    if (droppedOnTrash) {
-      latest.current.boardItemDrop?.clear?.();
-      clearTodoDropIndicator();
-      deleteItems(activeDrag.items.map((item: any) => item.id));
-      setIsDraggingOverTrash(false);
-      setIsDraggingOverUnsorted(false);
-      setUnsortedItemDropPreview?.(null);
-      setDropTargetColumnId(null);
-      dragStateRef.current = null;
-      finishInteraction(activeDrag);
-      setSelectionBox(null);
-      setCursorMode('auto');
-      onDragEnd?.();
-      return;
     }
 
-    if (activeDrag?.type === 'drag' && latest.current.commentActions?.dropStandaloneComment?.(activeDrag, e.clientX, e.clientY)) {
-      latest.current.boardItemDrop?.clear?.();
-      clearTodoDropIndicator();
-      dragStateRef.current = null;
-      setSelectedItemIds([]);
-      setNestedSelection?.(null);
-      finishInteraction(activeDrag);
-      onDragEnd?.();
-      setIsDraggingOverTrash(false);
-      setIsDraggingOverUnsorted(false);
-      setUnsortedItemDropPreview?.(null);
-      setDropTargetColumnId(null);
-      setSelectionBox(null);
-      setCursorMode('auto');
-      return;
+    finishWidthResize();
+    function dropOnWorkspaceTarget() {
+      function finishItemTargetDrop(clearSelection: boolean) {
+        latest.current.boardItemDrop?.clear?.();
+        clearTodoDropIndicator();
+        dragStateRef.current = null;
+        if (clearSelection) {
+          setSelectedItemIds([]);
+          setNestedSelection?.(null);
+        }
+        finishInteraction(activeDrag);
+        onDragEnd?.();
+        setIsDraggingOverTrash(false);
+        setIsDraggingOverUnsorted(false);
+        setUnsortedItemDropPreview?.(null);
+        setDropTargetColumnId(null);
+        setSelectionBox(null);
+        setCursorMode('auto');
+      }
+
+      const droppedOnTrash = activeDrag?.type === 'drag' && isPointerOverElement('sidebar-trash', e);
+      const droppedOnUnsorted = activeDrag?.type === 'drag' && isPointerOverElement('unsorted-dropzone', e);
+
+      if (droppedOnTrash) {
+        latest.current.boardItemDrop?.clear?.();
+        clearTodoDropIndicator();
+        deleteItems(activeDrag.items.map((item: any) => item.id));
+        setIsDraggingOverTrash(false);
+        setIsDraggingOverUnsorted(false);
+        setUnsortedItemDropPreview?.(null);
+        setDropTargetColumnId(null);
+        dragStateRef.current = null;
+        finishInteraction(activeDrag);
+        setSelectionBox(null);
+        setCursorMode('auto');
+        onDragEnd?.();
+        return true;
+      }
+
+      if (activeDrag?.type === 'drag' && latest.current.commentActions?.dropStandaloneComment?.(activeDrag, e.clientX, e.clientY)) {
+        finishItemTargetDrop(true);
+        return true;
+      }
+
+      if (activeDrag?.type === 'drag' && latest.current.imageReplacementDrop?.drop(activeDrag, e.clientX, e.clientY)) {
+        finishItemTargetDrop(false);
+        return true;
+      }
+
+      // Dropping onto a board card, shortcut, or breadcrumb moves the dragged items into that board's Unsorted section.
+      const boardDrop = activeDrag?.type === 'drag'
+        ? latest.current.boardItemDrop?.drop?.(activeDrag, resolveDraggedItems(latest.current.itemById, activeDrag), e.clientX, e.clientY)
+        : null;
+      if (boardDrop) {
+        clearPendingDirectDragMotion();
+        clearTodoDropIndicator();
+        const moveRequests = takeDragForTransfer(activeDrag);
+        resetDragUi(activeDrag);
+        void latest.current.boardItemDrop?.move?.({ items: moveRequests, boardId: boardDrop.boardId });
+        return true;
+      }
+
+      function dropOnUnsorted() {
+        // Dropping onto the Unsorted pill/panel moves the dragged items there
+        if (droppedOnUnsorted) {
+          clearTodoDropIndicator();
+          dragStateRef.current = null;
+          const ids = activeDrag.items.map((item: any) => item.id);
+          const unsortedRoot = document.getElementById('unsorted-dropzone');
+          const insertion = getUnsortedDropPosition(unsortedRoot, e.clientY, new Set<any>(ids));
+          if (insertion) moveItemsToUnsorted?.(ids, insertion.beforeId);
+          else moveItemsToUnsorted?.(ids);
+          setUnsortedItemDropPreview?.(null);
+          finishInteraction(activeDrag);
+          onDragEnd?.();
+          setIsDraggingOverUnsorted(false);
+          setUnsortedItemDropPreview?.(null);
+          setDropTargetColumnId(null);
+          setSelectionBox(null);
+          setCursorMode('auto');
+          return true;
+        }
+      }
+
+      if (dropOnUnsorted()) return true;
     }
 
-    if (activeDrag?.type === 'drag' && latest.current.imageReplacementDrop?.drop(activeDrag, e.clientX, e.clientY)) {
-      latest.current.boardItemDrop?.clear?.();
-      clearTodoDropIndicator();
-      dragStateRef.current = null;
-      finishInteraction(activeDrag);
-      onDragEnd?.();
-      setIsDraggingOverTrash(false);
-      setIsDraggingOverUnsorted(false);
-      setUnsortedItemDropPreview?.(null);
-      setDropTargetColumnId(null);
-      setSelectionBox(null);
-      setCursorMode('auto');
-      return;
-    }
-
-    // Dropping onto a board card, shortcut, or breadcrumb moves the dragged items into that board's Unsorted section.
-    const boardDrop = activeDrag?.type === 'drag'
-      ? latest.current.boardItemDrop?.drop?.(activeDrag, resolveDraggedItems(latest.current.itemById, activeDrag), e.clientX, e.clientY)
-      : null;
-    if (boardDrop) {
-      clearPendingDirectDragMotion();
-      clearTodoDropIndicator();
-      const moveRequests = takeDragForTransfer(activeDrag);
-      resetDragUi(activeDrag);
-      void latest.current.boardItemDrop?.move?.({ items: moveRequests, boardId: boardDrop.boardId });
-      return;
-    }
-
-    // Dropping onto the Unsorted pill/panel moves the dragged items there
-    if (droppedOnUnsorted) {
-      clearTodoDropIndicator();
-      dragStateRef.current = null;
-      const ids = activeDrag.items.map((item: any) => item.id);
-      const unsortedRoot = document.getElementById('unsorted-dropzone');
-      const insertion = getUnsortedDropPosition(unsortedRoot, e.clientY, new Set<any>(ids));
-      if (insertion) moveItemsToUnsorted?.(ids, insertion.beforeId);
-      else moveItemsToUnsorted?.(ids);
-      setUnsortedItemDropPreview?.(null);
-      finishInteraction(activeDrag);
-      onDragEnd?.();
-      setIsDraggingOverUnsorted(false);
-      setUnsortedItemDropPreview?.(null);
-      setDropTargetColumnId(null);
-      setSelectionBox(null);
-      setCursorMode('auto');
-      return;
-    }
+    if (dropOnWorkspaceTarget()) return;
 
     // Dropping cards onto a column absorbs them
-    if (activeDrag?.type === 'drag') {
-      const { x: worldX, y: worldY } = toWorld(e);
+    function dropOnCanvas() {
+      if (activeDrag?.type === 'drag') {
+        const { x: worldX, y: worldY } = toWorld(e);
 
-      const draggedIds = new Set<string>(activeDrag.items.map((i: any) => i.id));
-      const draggedTopItems = resolveDraggedItems(latest.current.itemById, activeDrag);
-      const canAbsorbGroup = draggedTopItems.length > 0 && draggedTopItems.every(canBeColumnCard);
-      const targetColumn = canAbsorbGroup && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !draggedIds.has(i.id));
+        const draggedIds = new Set<string>(activeDrag.items.map((i: any) => i.id));
+        const draggedTopItems = resolveDraggedItems(latest.current.itemById, activeDrag);
+        const canAbsorbGroup = draggedTopItems.length > 0 && draggedTopItems.every(canBeColumnCard);
+        const targetColumn = canAbsorbGroup && findItemAt(worldX, worldY, (i: any) => i.type === 'column' && !draggedIds.has(i.id));
 
-      const nestedTodo = targetColumn && activeDrag.todoTaskRow && draggedTopItems.every((item: any) => item.type === 'todo')
-        && findNestedTodoAt(targetColumn, e);
-      if (targetColumn && !nestedTodo) {
-        const columnDraftScopes = draggedTopItems.flatMap((item: any) => {
-          const sourceScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey });
-          const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey,
-            rootItemId: targetColumn.id, container: targetColumn.id });
-          return sourceScopes === null || destinationScopes === null ? [null] : [...sourceScopes, ...destinationScopes];
-        });
-        const columnBlockReason = commentScopeChangeBlock(columnDraftScopes);
-        if (columnBlockReason) {
-          notifyTaskMoveBlocked(columnBlockReason);
-          handlePointerCancelRef.current?.();
-          return;
+        const nestedTodo = targetColumn && activeDrag.todoTaskRow && draggedTopItems.every((item: any) => item.type === 'todo')
+          && findNestedTodoAt(targetColumn, e);
+        if (targetColumn && !nestedTodo) {
+          function absorbIntoColumnTarget() {
+            const columnDraftScopes = draggedTopItems.flatMap((item: any) => {
+              const sourceScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey });
+              const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey,
+                rootItemId: targetColumn.id, container: targetColumn.id });
+              return sourceScopes === null || destinationScopes === null ? [null] : [...sourceScopes, ...destinationScopes];
+            });
+            const columnBlockReason = commentScopeChangeBlock(columnDraftScopes);
+            if (columnBlockReason) {
+              notifyTaskMoveBlocked(columnBlockReason);
+              handlePointerCancelRef.current?.();
+              return true;
+            }
+            const slot = getColumnDropSlot(boardRef.current, targetColumn.id, e.clientY, draggedIds);
+            let columnGuardFailure = null;
+            const absorbIntoColumn = (prev: any) => {
+              const absorbable = prev.filter((item: any) => draggedIds.has(item.id));
+              const destination = prev.find((item: any) => item.id === targetColumn.id && item.type === 'column');
+              const liveById = new Map<any, any>(absorbable.map((item: any) => [item.id, item]));
+              const orderedLiveItems = draggedTopItems.map((item: any) => liveById.get(item.id));
+              if (!destination || absorbable.length !== draggedIds.size
+                  || orderedLiveItems.some((item: any) => !item || !canBeColumnCard(item))) {
+                columnGuardFailure = 'stale';
+                return prev;
+              }
+              const currentScopes = orderedLiveItems.flatMap((item: any) => {
+                const sourceScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey });
+                const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey,
+                  rootItemId: targetColumn.id, container: targetColumn.id });
+                return sourceScopes === null || destinationScopes === null ? [null] : [...sourceScopes, ...destinationScopes];
+              });
+              if (JSON.stringify(currentScopes) !== JSON.stringify(columnDraftScopes)) {
+                columnGuardFailure = 'stale';
+                return prev;
+              }
+              const currentBlock = commentScopeChangeBlock(currentScopes);
+              if (currentBlock) {
+                columnGuardFailure = currentBlock;
+                return prev;
+              }
+              const absorbedIds = new Set<any>(absorbable.map((item: any) => item.id));
+              // Keep the original ids so nested boards retain their children.
+              const absorbableById = new Map<any, any>(absorbable.map((item: any) => [item.id, item]));
+              const newCards = activeDrag.items.map((dragItem: any) => absorbableById.get(dragItem.id)).filter(Boolean).map((item: any) => {
+                const card = { ...item };
+                delete card.x;
+                delete card.y;
+                delete card.section;
+                return card;
+              });
+              const cards = insertAtColumnDropSlot(destination.data.cards || [], newCards, slot);
+              const next = prev
+                .filter((item: any) => !absorbedIds.has(item.id))
+                .map((item: any) => item.id === destination.id
+                  ? { ...item, data: { ...item.data, cards } }
+                  : item);
+              return activeDrag.promoted ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
+            };
+            if (activeDrag.promoted) setAllItems(absorbIntoColumn);
+            else setItems(absorbIntoColumn);
+            if (columnGuardFailure) {
+              notifyTaskMoveBlocked(columnGuardFailure);
+              handlePointerCancelRef.current?.();
+              return true;
+            }
+            setSelectedItemIds([targetColumn.id]);
+          }
+
+          if (absorbIntoColumnTarget()) return true;
+        } else {
+          function absorbIntoTodoTarget() {
+            // To-do cards absorb tasks from another to-do card. This is also how
+            // a task pulled out of a list is returned to that list or moved into a
+            // different one.
+            const draggedTodos = draggedTopItems.length > 0 && draggedTopItems.every((item: any) => item.type === 'todo')
+              ? draggedTopItems
+              : [];
+            const targetTodo = nestedTodo || (draggedTodos.length > 0 && findItemAt(
+              worldX,
+              worldY,
+              (item: any) => item.type === 'todo' && !draggedIds.has(item.id)
+            ));
+
+            if (targetTodo) {
+              const absorbedIds = new Set<any>(draggedIds);
+              const incomingTasks = draggedTodos.flatMap((item: any) => item.data.tasks || []);
+              const isSourceTodo = nestedTodo
+                ? activeDrag.containerId === targetColumn.id && activeDrag.sourceCardId === targetTodo.id
+                : activeDrag.containerId === targetTodo.id && !activeDrag.sourceCardId;
+              const destinationTasks = (targetTodo.data.tasks || []).filter((task: any) =>
+                !isSourceTodo || task.id !== activeDrag.rollbackPlaceholderTask?.id);
+              const tasksToInsert = avoidTaskIdCollisions(destinationTasks, incomingTasks);
+              let taskOffset = 0;
+              const taskIdRemaps = draggedTodos.map((item: any) => {
+                const taskIds = new Map<any, any>((item.data.tasks || []).map((task: any, index: any) => [task.id, tasksToInsert[taskOffset + index]?.id || task.id]));
+                taskOffset += (item.data.tasks || []).length;
+                return taskIds;
+              });
+              const malformedSourceComments = draggedTodos.some((item: any) => Object.hasOwn(item.data || {}, 'attachedComments')
+                && (!Array.isArray(item.data.attachedComments) || item.data.attachedComments.some((thread: any) => !thread
+                  || thread.type !== 'comment' || typeof thread.id !== 'string' || !thread.id.trim())));
+              const incomingCommentPairs = draggedTodos.flatMap((item: any, sourceIndex: any) => (item.data.attachedComments || []).map((thread: any) => ({
+                sourceItem: item,
+                thread,
+                destinationTaskId: thread.taskId ? taskIdRemaps[sourceIndex].get(thread.taskId) || thread.taskId : null
+              })));
+              const incomingComments = incomingCommentPairs.map(({ thread, destinationTaskId }: any) => thread.taskId
+                ? { ...thread, taskId: destinationTaskId } : thread);
+              const mergeDraftScopes = incomingCommentPairs.flatMap(({ sourceItem, thread, destinationTaskId }: any) => [
+                createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+                  rootItemId: sourceItem.id, hostItemId: sourceItem.id, threadId: thread.id, taskId: thread.taskId ?? null }),
+                createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
+                  rootItemId: nestedTodo ? targetColumn.id : targetTodo.id, hostItemId: targetTodo.id,
+                  container: nestedTodo ? targetColumn.id : null, threadId: thread.id, taskId: destinationTaskId })
+              ]);
+              const mergeBlockReason = malformedSourceComments ? 'stale' : commentScopeChangeBlock(mergeDraftScopes);
+              if (mergeBlockReason) {
+                notifyTaskMoveBlocked(mergeBlockReason);
+                handlePointerCancelRef.current?.();
+                return true;
+              }
+
+              const { index: insertionIndex } = getTodoDropSlot(boardRef.current, targetTodo.id, e.clientY);
+
+              let mergeGuardFailure = null;
+              const absorbIntoTodo = (prev: any) => {
+                const liveDragged = prev.filter((item: any) => absorbedIds.has(item.id));
+                const liveTarget = nestedTodo
+                  ? prev.find((item: any) => item.id === targetColumn.id && item.type === 'column')?.data.cards
+                    ?.find((card: any) => card.id === targetTodo.id && card.type === 'todo')
+                  : prev.find((item: any) => item.id === targetTodo.id && item.type === 'todo');
+                const sameSourceTasks = liveDragged.length === draggedIds.size
+                  && liveDragged.every((item: any) => {
+                    const snapshot = draggedTodos.find((source: any) => source.id === item.id);
+                    return item.type === 'todo' && snapshot && item.data?.tasks === snapshot.data?.tasks;
+                  });
+                if (!liveTarget || liveDragged.length !== draggedIds.size || !sameSourceTasks
+                    || liveDragged.some((item: any) => item.type !== 'todo')
+                    || liveTarget.data?.tasks !== targetTodo.data?.tasks
+                    || liveTarget.data?.attachedComments !== targetTodo.data?.attachedComments
+                    || incomingCommentPairs.some(({ sourceItem, thread }: any) => {
+                      const liveSource = liveDragged.find((item: any) => item.id === sourceItem.id);
+                      return !Array.isArray(liveSource?.data?.attachedComments)
+                        || !liveSource.data.attachedComments.some((current: any) => current === thread);
+                    })) {
+                  mergeGuardFailure = 'stale';
+                  return prev;
+                }
+                const currentBlock = commentScopeChangeBlock(mergeDraftScopes);
+                if (currentBlock) {
+                  mergeGuardFailure = currentBlock;
+                  return prev;
+                }
+                const nextTasks = [...destinationTasks];
+                nextTasks.splice(insertionIndex, 0, ...tasksToInsert);
+                const updatedTodo = { ...liveTarget, data: { ...liveTarget.data, tasks: normalizeTodoDepths(nextTasks),
+                  ...(incomingComments.length ? { attachedComments: [...(liveTarget.data.attachedComments || []), ...incomingComments] } : {}) } };
+                const next = prev
+                  .filter((item: any) => !absorbedIds.has(item.id))
+                  .map((item: any) => {
+                    if (!nestedTodo) return item.id === liveTarget.id ? updatedTodo : item;
+                    if (item.id !== targetColumn.id) return item;
+                    const cards = item.data.cards.map((card: any) => card === liveTarget ? updatedTodo : card);
+                    return { ...item, data: { ...item.data, cards } };
+                  });
+                return activeDrag.promoted ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
+              };
+              if (activeDrag.promoted) setAllItems(absorbIntoTodo);
+              else setItems(absorbIntoTodo);
+              if (mergeGuardFailure) {
+                notifyTaskMoveBlocked(mergeGuardFailure);
+                handlePointerCancelRef.current?.();
+                return true;
+              }
+              setSelectedItemIds([nestedTodo ? targetColumn.id : targetTodo.id]);
+              if (nestedTodo) setNestedSelection?.({ columnId: targetColumn.id, cardId: targetTodo.id });
+            }
+          }
+
+          if (absorbIntoTodoTarget()) return true;
         }
-        const slot = getColumnDropSlot(boardRef.current, targetColumn.id, e.clientY, draggedIds);
-        let columnGuardFailure = null;
-        const absorbIntoColumn = (prev: any) => {
-          const absorbable = prev.filter((item: any) => draggedIds.has(item.id));
-          const destination = prev.find((item: any) => item.id === targetColumn.id && item.type === 'column');
-          const liveById = new Map<any, any>(absorbable.map((item: any) => [item.id, item]));
-          const orderedLiveItems = draggedTopItems.map((item: any) => liveById.get(item.id));
-          if (!destination || absorbable.length !== draggedIds.size
-              || orderedLiveItems.some((item: any) => !item || !canBeColumnCard(item))) {
-            columnGuardFailure = 'stale';
-            return prev;
-          }
-          const currentScopes = orderedLiveItems.flatMap((item: any) => {
-            const sourceScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey });
-            const destinationScopes = enumerateCommentReplyDraftScopesForItem(item, { boardScope: latest.current.commentActions?.scopeKey,
-              rootItemId: targetColumn.id, container: targetColumn.id });
-            return sourceScopes === null || destinationScopes === null ? [null] : [...sourceScopes, ...destinationScopes];
+
+        // Items followed the pointer freely during the drag; settle them onto the grid now.
+        const { snapToGrid } = latest.current;
+        const settleDraggedItems = (prev: any) => {
+          const snapped = prev.map((i: any) => {
+            if (!draggedIds.has(i.id) || itemSection(i) !== SECTION_CANVAS) return i;
+            const live = activeDrag.livePositions?.get(i.id);
+            return { ...i, x: snapToGrid(live ? live.x : i.x), y: snapToGrid(live ? live.y : i.y) };
           });
-          if (JSON.stringify(currentScopes) !== JSON.stringify(columnDraftScopes)) {
-            columnGuardFailure = 'stale';
-            return prev;
-          }
-          const currentBlock = commentScopeChangeBlock(currentScopes);
-          if (currentBlock) {
-            columnGuardFailure = currentBlock;
-            return prev;
-          }
-          const absorbedIds = new Set<any>(absorbable.map((item: any) => item.id));
-          // Keep the original ids so nested boards retain their children.
-          const absorbableById = new Map<any, any>(absorbable.map((item: any) => [item.id, item]));
-          const newCards = activeDrag.items.map((dragItem: any) => absorbableById.get(dragItem.id)).filter(Boolean).map((item: any) => {
-            const card = { ...item };
-            delete card.x;
-            delete card.y;
-            delete card.section;
-            return card;
-          });
-          const cards = insertAtColumnDropSlot(destination.data.cards || [], newCards, slot);
-          const next = prev
-            .filter((item: any) => !absorbedIds.has(item.id))
-            .map((item: any) => item.id === destination.id
-              ? { ...item, data: { ...item.data, cards } }
-              : item);
-          return activeDrag.promoted ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
+          // Array order is stacking order: bump dragged items to the end so they
+          // render on top. Arrows are left in place so connector lines don't jump
+          // above cards.
+          const stay = snapped.filter((i: any) => !draggedIds.has(i.id) || i.type === 'arrow');
+          const raised = snapped.filter((i: any) => draggedIds.has(i.id) && i.type !== 'arrow');
+          return [...stay, ...raised];
         };
-        if (activeDrag.promoted) setAllItems(absorbIntoColumn);
-        else setItems(absorbIntoColumn);
-        if (columnGuardFailure) {
-          notifyTaskMoveBlocked(columnGuardFailure);
-          handlePointerCancelRef.current?.();
-          return;
-        }
-        setSelectedItemIds([targetColumn.id]);
-      } else {
-        // To-do cards absorb tasks from another to-do card. This is also how
-        // a task pulled out of a list is returned to that list or moved into a
-        // different one.
-        const draggedTodos = draggedTopItems.length > 0 && draggedTopItems.every((item: any) => item.type === 'todo')
-          ? draggedTopItems
-          : [];
-        const targetTodo = nestedTodo || (draggedTodos.length > 0 && findItemAt(
-          worldX,
-          worldY,
-          (item: any) => item.type === 'todo' && !draggedIds.has(item.id)
-        ));
-
-        if (targetTodo) {
-          const absorbedIds = new Set<any>(draggedIds);
-          const incomingTasks = draggedTodos.flatMap((item: any) => item.data.tasks || []);
-          const isSourceTodo = nestedTodo
-            ? activeDrag.containerId === targetColumn.id && activeDrag.sourceCardId === targetTodo.id
-            : activeDrag.containerId === targetTodo.id && !activeDrag.sourceCardId;
-          const destinationTasks = (targetTodo.data.tasks || []).filter((task: any) =>
-            !isSourceTodo || task.id !== activeDrag.rollbackPlaceholderTask?.id);
-          const tasksToInsert = avoidTaskIdCollisions(destinationTasks, incomingTasks);
-          let taskOffset = 0;
-          const taskIdRemaps = draggedTodos.map((item: any) => {
-            const taskIds = new Map<any, any>((item.data.tasks || []).map((task: any, index: any) => [task.id, tasksToInsert[taskOffset + index]?.id || task.id]));
-            taskOffset += (item.data.tasks || []).length;
-            return taskIds;
-          });
-          const malformedSourceComments = draggedTodos.some((item: any) => Object.hasOwn(item.data || {}, 'attachedComments')
-            && (!Array.isArray(item.data.attachedComments) || item.data.attachedComments.some((thread: any) => !thread
-              || thread.type !== 'comment' || typeof thread.id !== 'string' || !thread.id.trim())));
-          const incomingCommentPairs = draggedTodos.flatMap((item: any, sourceIndex: any) => (item.data.attachedComments || []).map((thread: any) => ({
-            sourceItem: item,
-            thread,
-            destinationTaskId: thread.taskId ? taskIdRemaps[sourceIndex].get(thread.taskId) || thread.taskId : null
-          })));
-          const incomingComments = incomingCommentPairs.map(({ thread, destinationTaskId }: any) => thread.taskId
-            ? { ...thread, taskId: destinationTaskId } : thread);
-          const mergeDraftScopes = incomingCommentPairs.flatMap(({ sourceItem, thread, destinationTaskId }: any) => [
-            createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
-              rootItemId: sourceItem.id, hostItemId: sourceItem.id, threadId: thread.id, taskId: thread.taskId ?? null }),
-            createAttachedCommentReplyDraftScope({ boardScope: latest.current.commentActions?.scopeKey,
-              rootItemId: nestedTodo ? targetColumn.id : targetTodo.id, hostItemId: targetTodo.id,
-              container: nestedTodo ? targetColumn.id : null, threadId: thread.id, taskId: destinationTaskId })
-          ]);
-          const mergeBlockReason = malformedSourceComments ? 'stale' : commentScopeChangeBlock(mergeDraftScopes);
-          if (mergeBlockReason) {
-            notifyTaskMoveBlocked(mergeBlockReason);
-            handlePointerCancelRef.current?.();
-            return;
-          }
-
-          const { index: insertionIndex } = getTodoDropSlot(boardRef.current, targetTodo.id, e.clientY);
-
-          let mergeGuardFailure = null;
-          const absorbIntoTodo = (prev: any) => {
-            const liveDragged = prev.filter((item: any) => absorbedIds.has(item.id));
-            const liveTarget = nestedTodo
-              ? prev.find((item: any) => item.id === targetColumn.id && item.type === 'column')?.data.cards
-                ?.find((card: any) => card.id === targetTodo.id && card.type === 'todo')
-              : prev.find((item: any) => item.id === targetTodo.id && item.type === 'todo');
-            const sameSourceTasks = liveDragged.length === draggedIds.size
-              && liveDragged.every((item: any) => {
-                const snapshot = draggedTodos.find((source: any) => source.id === item.id);
-                return item.type === 'todo' && snapshot && item.data?.tasks === snapshot.data?.tasks;
-              });
-            if (!liveTarget || liveDragged.length !== draggedIds.size || !sameSourceTasks
-                || liveDragged.some((item: any) => item.type !== 'todo')
-                || liveTarget.data?.tasks !== targetTodo.data?.tasks
-                || liveTarget.data?.attachedComments !== targetTodo.data?.attachedComments
-                || incomingCommentPairs.some(({ sourceItem, thread }: any) => {
-                  const liveSource = liveDragged.find((item: any) => item.id === sourceItem.id);
-                  return !Array.isArray(liveSource?.data?.attachedComments)
-                    || !liveSource.data.attachedComments.some((current: any) => current === thread);
-                })) {
-              mergeGuardFailure = 'stale';
-              return prev;
-            }
-            const currentBlock = commentScopeChangeBlock(mergeDraftScopes);
-            if (currentBlock) {
-              mergeGuardFailure = currentBlock;
-              return prev;
-            }
-            const nextTasks = [...destinationTasks];
-            nextTasks.splice(insertionIndex, 0, ...tasksToInsert);
-            const updatedTodo = { ...liveTarget, data: { ...liveTarget.data, tasks: normalizeTodoDepths(nextTasks),
-              ...(incomingComments.length ? { attachedComments: [...(liveTarget.data.attachedComments || []), ...incomingComments] } : {}) } };
-            const next = prev
-              .filter((item: any) => !absorbedIds.has(item.id))
-              .map((item: any) => {
-                if (!nestedTodo) return item.id === liveTarget.id ? updatedTodo : item;
-                if (item.id !== targetColumn.id) return item;
-                const cards = item.data.cards.map((card: any) => card === liveTarget ? updatedTodo : card);
-                return { ...item, data: { ...item.data, cards } };
-              });
-            return activeDrag.promoted ? keepSectionRenderableArrows(next) : keepRenderableArrows(next);
-          };
-          if (activeDrag.promoted) setAllItems(absorbIntoTodo);
-          else setItems(absorbIntoTodo);
-          if (mergeGuardFailure) {
-            notifyTaskMoveBlocked(mergeGuardFailure);
-            handlePointerCancelRef.current?.();
-            return;
-          }
-          setSelectedItemIds([nestedTodo ? targetColumn.id : targetTodo.id]);
-          if (nestedTodo) setNestedSelection?.({ columnId: targetColumn.id, cardId: targetTodo.id });
-        }
+        if (activeDrag.promoted) setAllItems(settleDraggedItems);
+        else setItems(settleDraggedItems);
+        clearPendingDirectDragMotion();
       }
-
-      // Items followed the pointer freely during the drag; settle them onto the grid now.
-      const { snapToGrid } = latest.current;
-      const settleDraggedItems = (prev: any) => {
-        const snapped = prev.map((i: any) => {
-          if (!draggedIds.has(i.id) || itemSection(i) !== SECTION_CANVAS) return i;
-          const live = activeDrag.livePositions?.get(i.id);
-          return { ...i, x: snapToGrid(live ? live.x : i.x), y: snapToGrid(live ? live.y : i.y) };
-        });
-        // Array order is stacking order: bump dragged items to the end so they
-        // render on top. Arrows are left in place so connector lines don't jump
-        // above cards.
-        const stay = snapped.filter((i: any) => !draggedIds.has(i.id) || i.type === 'arrow');
-        const raised = snapped.filter((i: any) => draggedIds.has(i.id) && i.type !== 'arrow');
-        return [...stay, ...raised];
-      };
-      if (activeDrag.promoted) setAllItems(settleDraggedItems);
-      else setItems(settleDraggedItems);
-      clearPendingDirectDragMotion();
     }
 
-    if (activeDrag?.type === 'linking') {
+    if (dropOnCanvas()) return;
+
+    function releaseArrowPointer() {
+      try {
+        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
+          boardRef.current.releasePointerCapture(activeDrag.pointerId);
+        }
+      } catch {
+        // Ignore stale pointer ids after the browser has already released capture.
+      }
+    }
+
+    function finishNewLine() {
       const { x: worldX, y: worldY } = toWorld(e);
 
       const target = findLineAttachmentTarget(e, boardRef.current, latest.current.itemById, activeDrag.startItemId);
@@ -2231,38 +2407,37 @@ export function usePointerInteractions({
       }]);
       setSelectedItemIds([arrowId]);
       if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', '');
-      try {
-        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
-          boardRef.current.releasePointerCapture(activeDrag.pointerId);
-        }
-      } catch {
-        // Ignore stale pointer ids after the browser has already released capture.
-      }
+      releaseArrowPointer();
     }
 
-    if (activeDrag?.type === 'anchor_arrow') {
+    function finishLineEndpoint() {
       const { x: worldX, y: worldY } = toWorld(e);
 
       const original = activeDrag.itemsBefore?.find((item: any) => item.id === activeDrag.itemId);
       const excluded = original?.data?.[activeDrag.anchor === 'start' ? 'endId' : 'startId'];
       const target = findLineAttachmentTarget(e, boardRef.current, latest.current.itemById, excluded);
       const targetItem = target && !target.blocked ? target.item : null;
-      const oppositeAnchor = activeDrag.anchor === 'start' ? 'end' : 'start';
-      const fixed = activeDrag.curveEndpoints?.[oppositeAnchor];
-      const oppositeIsFree = !original?.data?.[`${oppositeAnchor}Id`];
-      const offset = original?.data?.cpOffset;
-      const hasCurve = Boolean(original?.data?.lineCurve || (offset && (offset.x || offset.y)));
-      const endpoint = fixed ? snapLineEndpoint(fixed, { x: worldX, y: worldY }, {
-        shiftKey: Boolean(e.shiftKey),
-        autoSnap: !e.shiftKey && oppositeIsFree && !target && !hasCurve,
-        gridSize: 10
-      }) : { x: worldX, y: worldY };
-      const attached = targetItem && activeDrag.lineAttachmentHover?.ready && activeDrag.lineAttachmentHover.itemId === targetItem.id
-        ? getFixedLineAttachment(target, boardRef.current, latest.current.transform, { x: worldX, y: worldY }, {
-          shiftKey: Boolean(e.shiftKey), fixedPoint: fixed, gridSize: 10
-        }) : null;
-      const anchor = attached?.anchor;
-      const resolvedEndpoint = attached?.point || endpoint;
+      function resolveReleasedEndpoint() {
+        const oppositeAnchor = activeDrag.anchor === 'start' ? 'end' : 'start';
+        const fixed = activeDrag.curveEndpoints?.[oppositeAnchor];
+        const oppositeIsFree = !original?.data?.[`${oppositeAnchor}Id`];
+        const offset = original?.data?.cpOffset;
+        const hasCurve = Boolean(original?.data?.lineCurve || (offset && (offset.x || offset.y)));
+        const endpoint = fixed ? snapLineEndpoint(fixed, { x: worldX, y: worldY }, {
+          shiftKey: Boolean(e.shiftKey),
+          autoSnap: !e.shiftKey && oppositeIsFree && !target && !hasCurve,
+          gridSize: 10
+        }) : { x: worldX, y: worldY };
+        const attached = targetItem && activeDrag.lineAttachmentHover?.ready && activeDrag.lineAttachmentHover.itemId === targetItem.id
+          ? getFixedLineAttachment(target, boardRef.current, latest.current.transform, { x: worldX, y: worldY }, {
+            shiftKey: Boolean(e.shiftKey), fixedPoint: fixed, gridSize: 10
+          }) : null;
+        const anchor = attached?.anchor;
+        const resolvedEndpoint = attached?.point || endpoint;
+        return { anchor, resolvedEndpoint };
+      }
+
+      const { anchor, resolvedEndpoint } = resolveReleasedEndpoint();
 
       if (target?.blocked) {
         if (original?.data?.[`${activeDrag.anchor}Id`] === target.item.id) {
@@ -2284,27 +2459,10 @@ export function usePointerInteractions({
           return { ...item, data };
         }));
       }
-
-      try {
-        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
-          boardRef.current.releasePointerCapture(activeDrag.pointerId);
-        }
-      } catch {
-        // Ignore stale pointer ids after the browser has already released capture.
-      }
+      releaseArrowPointer();
     }
 
-    if (activeDrag?.type === 'move_arrow') {
-      try {
-        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) {
-          boardRef.current.releasePointerCapture(activeDrag.pointerId);
-        }
-      } catch {
-        // Ignore stale pointer ids after the browser has already released capture.
-      }
-    }
-
-    if (activeDrag?.type === 'drawing') {
+    function finishDrawing() {
       const finalStroke: any = liveDrawingStrokeRef.current;
       latest.current.onDrawingPathEnd?.(finalStroke);
       updateLiveStroke(liveStrokeRef.current, finalStroke && {
@@ -2322,6 +2480,11 @@ export function usePointerInteractions({
       clearLiveDrawingStroke();
     }
 
+    if (activeDrag?.type === 'linking') finishNewLine();
+    if (activeDrag?.type === 'anchor_arrow') finishLineEndpoint();
+    if (activeDrag?.type === 'move_arrow') releaseArrowPointer();
+    if (activeDrag?.type === 'drawing') finishDrawing();
+
     latest.current.boardItemDrop?.clear?.();
     dragStateRef.current = null;
     finishInteraction(activeDrag);
@@ -2336,18 +2499,61 @@ export function usePointerInteractions({
   }, [flushPendingMove, processPointerMove, isPointerOverElement, toWorld, findItemAt, findNestedTodoAt, clearTodoDropIndicator, setItems, setAllItems, setSelectedItemIds, setNestedSelection, setSelectionBox, setCursorMode, setEditingItemId, setIsDraggingOverTrash, setIsDraggingOverUnsorted, setUnsortedItemDropPreview, setDropTargetColumnId, setDrawingMode, onDragEnd, boardRef, liveLinkRef, liveStrokeRef, dragStateRef, finishInteraction, clearTouchCandidate, clearLiveDrawingStroke, cancelLiveDrawingStroke, commentScopeChangeBlock, notifyTaskMoveBlocked, takeDragForTransfer, resetDragUi]);
 
   const handlePointerCancel = useCallback((event?: any) => {
-    const touchCandidate: any = touchCandidateRef.current;
-    if (touchCandidate && (event?.pointerId === undefined || touchCandidate.pointerId === event.pointerId)) {
-      clearTouchCandidate(touchCandidate.pointerId);
-    }
+    const isCurrentWriteScope = (activeDrag: any) => activeDrag.boardIdentity === latest.current.boardIdentity
+      && hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan');
+
+    const rollBackLostScope = (activeDrag: any) => {
+      if (activeDrag.interactionToken != null && activeDrag.restoreInteractionItems
+          && (!latest.current.canInteract || !isCurrentWriteScope(activeDrag))) {
+        activeDrag.restoreInteractionItems(activeDrag.boardKey, activeDrag.interactionToken);
+      }
+    };
+
+    const restoreCancelledItems = (activeDrag: any) => {
+      if (activeDrag.allItemsBefore) {
+        const restore = (current: any) => {
+          if (latest.current.boardIdentity !== activeDrag.boardIdentity) return current;
+          return restoreCancelledInteraction(current, {
+            ...activeDrag,
+            itemsBefore: activeDrag.allItemsBefore
+          });
+        };
+        if (isCurrentWriteScope(activeDrag) || activeDrag.interactionToken == null) setAllItems(restore);
+      } else if (activeDrag.itemsBefore && isCurrentWriteScope(activeDrag)) {
+        setItems((current: any) => restoreCancelledInteraction(current, activeDrag));
+      }
+    };
+
+    const restoreCancelledState = (activeDrag: any) => {
+      restoreCancelledItems(activeDrag);
+      if (activeDrag.selectedBefore) setSelectedItemIds(activeDrag.selectedBefore);
+      setNestedSelection?.(activeDrag.nestedSelectionBefore || null);
+      if (activeDrag.drawingHistoryBefore) latest.current.restoreDrawingHistory?.(activeDrag.drawingHistoryBefore);
+      else if (Object.prototype.hasOwnProperty.call(activeDrag, 'drawingBefore')) setDrawingMode(() => activeDrag.drawingBefore);
+      if (activeDrag.type === 'pan') setTransform(activeDrag.transformBefore, 'preserve', { pan: true });
+    };
+
+    const releaseCancelledPointer = (activeDrag: any) => {
+      if (activeDrag.pointerId === undefined) return;
+      try {
+        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) boardRef.current.releasePointerCapture(activeDrag.pointerId);
+      } catch { /* Pointer capture may already be released. */ }
+    };
+
+    const clearCancelledTouchCandidate = () => {
+      const touchCandidate: any = touchCandidateRef.current;
+      if (touchCandidate && (event?.pointerId === undefined || touchCandidate.pointerId === event.pointerId)) {
+        clearTouchCandidate(touchCandidate.pointerId);
+      }
+    };
+
+    const isOtherPointer = (activeDrag: any) => event?.pointerId !== undefined
+      && activeDrag.pointerId !== undefined && event.pointerId !== activeDrag.pointerId;
+
+    clearCancelledTouchCandidate();
     const activeDrag = dragStateRef.current;
-    if (!activeDrag) return;
-    if (event?.pointerId !== undefined && activeDrag.pointerId !== undefined && event.pointerId !== activeDrag.pointerId) return;
-    if (activeDrag.interactionToken != null && activeDrag.restoreInteractionItems
-        && (activeDrag.boardIdentity !== latest.current.boardIdentity || !latest.current.canInteract
-          || !hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan'))) {
-      activeDrag.restoreInteractionItems(activeDrag.boardKey, activeDrag.interactionToken);
-    }
+    if (!activeDrag || isOtherPointer(activeDrag)) return;
+    rollBackLostScope(activeDrag);
     // Native pointer cancellation ends a pen path. Scope loss and explicit
     // cancellation still roll back through the paths below.
     if (activeDrag.type === 'drawing' && event?.type === 'pointercancel') {
@@ -2359,38 +2565,11 @@ export function usePointerInteractions({
       spacePanPointerIdsRef.current.delete(activeDrag.pointerId);
     }
     clearPendingDirectDragMotion();
-    if (activeDrag.boardIdentity === latest.current.boardIdentity) {
-      if (activeDrag.allItemsBefore) {
-        const restore = (current: any) => {
-          if (latest.current.boardIdentity !== activeDrag.boardIdentity) return current;
-          return restoreCancelledInteraction(current, {
-            ...activeDrag,
-            itemsBefore: activeDrag.allItemsBefore
-          });
-        };
-        const canUseWritePath = activeDrag.boardIdentity === latest.current.boardIdentity
-          && hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan');
-        if (canUseWritePath || activeDrag.interactionToken == null) setAllItems(restore);
-      } else if (activeDrag.itemsBefore) {
-        if (activeDrag.boardIdentity === latest.current.boardIdentity
-            && hasCurrentInteractionScope(latest.current, activeDrag, activeDrag.type !== 'pan')) {
-          setItems((current: any) => restoreCancelledInteraction(current, activeDrag));
-        }
-      }
-      if (activeDrag.selectedBefore) setSelectedItemIds(activeDrag.selectedBefore);
-      setNestedSelection?.(activeDrag.nestedSelectionBefore || null);
-      if (activeDrag.drawingHistoryBefore) latest.current.restoreDrawingHistory?.(activeDrag.drawingHistoryBefore);
-      else if (Object.prototype.hasOwnProperty.call(activeDrag, 'drawingBefore')) setDrawingMode(() => activeDrag.drawingBefore);
-      if (activeDrag.type === 'pan') setTransform(activeDrag.transformBefore, 'preserve', { pan: true });
-    }
+    if (activeDrag.boardIdentity === latest.current.boardIdentity) restoreCancelledState(activeDrag);
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = 0;
     pendingMoveRef.current = null;
-    if (activeDrag.pointerId !== undefined) {
-      try {
-        if (boardRef.current?.hasPointerCapture(activeDrag.pointerId)) boardRef.current.releasePointerCapture(activeDrag.pointerId);
-      } catch { /* Pointer capture may already be released. */ }
-    }
+    releaseCancelledPointer(activeDrag);
     if (activeDrag.type === 'drawing') cancelLiveDrawingStroke();
     else clearLiveDrawingStroke();
     if (liveLinkRef.current) liveLinkRef.current.setAttribute('d', '');

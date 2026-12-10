@@ -116,12 +116,9 @@ const startReservation = (db: any, { actorId, boardId, uploadKey, reserveBytes, 
 }).immediate();
 
 export const uploadAttachment = async ({ db, actorId, boardId, uploadKey, filename, request, reauthorize }: any) => {
-  if (typeof actorId !== 'string' || !actorId || typeof boardId !== 'string' || !boardId) fail('Board was not found.', 404);
-  if (typeof uploadKey !== 'string' || !uploadKey || uploadKey.length > MAX_UPLOAD_KEY_LENGTH || hasControlCharacter(uploadKey)) fail('A valid upload key is required.');
-  if (typeof reauthorize !== 'function') fail('Upload authorization is required.', 500);
-  if (request.headers.get('content-encoding') && request.headers.get('content-encoding').toLowerCase() !== 'identity') fail('Compressed uploads are not supported.', 415);
+  validateUploadRequest(actorId, boardId, uploadKey, request, reauthorize);
   const name = cleanFilename(filename);
-  const mediaType = cleanMediaType(request.headers.get('x-file-media-type') || request.headers.get('content-type') || '');
+  const mediaType = uploadMediaType(request);
   const declaredBytes = contentLength(request);
   if (declaredBytes === 0) fail('Empty files are not allowed.');
   const reserveBytes = declaredBytes ?? config.maxFileBytes;
@@ -341,3 +338,14 @@ export const getAttachmentQuota = (db: any, ownerId: any) => {
   const stored = db.query('SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM attachments WHERE owner_user_id = ?').get(ownerId).bytes;
   return { usedBytes: stored, limitBytes: config.fileQuotaBytes, maxFileBytes: config.maxFileBytes };
 };
+
+function validateUploadRequest(actorId: unknown, boardId: unknown, uploadKey: unknown, request: Request, reauthorize: unknown) {
+  if (typeof actorId !== 'string' || !actorId || typeof boardId !== 'string' || !boardId) fail('Board was not found.', 404);
+  if (typeof uploadKey !== 'string' || !uploadKey || uploadKey.length > MAX_UPLOAD_KEY_LENGTH || hasControlCharacter(uploadKey)) fail('A valid upload key is required.');
+  if (typeof reauthorize !== 'function') fail('Upload authorization is required.', 500);
+  if (request.headers.get('content-encoding') && request.headers.get('content-encoding')!.toLowerCase() !== 'identity') fail('Compressed uploads are not supported.', 415);
+}
+
+function uploadMediaType(request: Request) {
+  return cleanMediaType(request.headers.get('x-file-media-type') || request.headers.get('content-type') || '');
+}

@@ -30,15 +30,18 @@ export const inspectOwnerPreviewFeedbackSlot = async (input: any) => {
   return { complete: true, archive: matchingArchives[0] || null, lease: matchingLeases[0] || null };
 };
 
+const matchesActiveArchive = (archive: any, lease: any, raw: any) => Boolean(archive && lease
+  && archive.runtimeId === getOwnerPreviewFeedbackArchiveRuntimeId()
+  && archive.raw === raw && archive.archiveVersion === 2 && archive.id === lease.archiveId
+  && archive.generation === lease.archiveGeneration && archive.snapshotSequence === lease.snapshotSequence);
+
 export const prepareOwnerPreviewFeedbackWriter = async (input: any) => {
   if (!validKind(input?.kind)) return { ready: false, reason: 'invalid-kind' };
   const slot = await inspectOwnerPreviewFeedbackSlot(input);
   if (!slot.complete || slot.conflict) return { ready: false, reason: slot.reason || 'storage-invalid' };
   if (slot.archive || slot.lease) {
     const { archive, lease } = slot;
-    if (!archive || !lease || archive.runtimeId !== getOwnerPreviewFeedbackArchiveRuntimeId()
-        || archive.raw !== input.raw || archive.archiveVersion !== 2 || archive.id !== lease.archiveId
-        || archive.generation !== lease.archiveGeneration || archive.snapshotSequence !== lease.snapshotSequence) {
+    if (!matchesActiveArchive(archive, lease, input.raw)) {
       return { ready: false, reason: 'legacy-or-conflicting-record' };
     }
     const resumed: any = await resumeOwnerPreviewFeedbackLeaseWithExactArchive({ ...input,

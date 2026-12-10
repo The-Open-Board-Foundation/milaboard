@@ -76,6 +76,57 @@ interface TodoData {
 
 type TaskListTransform = (tasks: TodoTask[]) => TodoTask[];
 
+const hasTaskDueReminder = (due: TaskDue) => isValidTaskDue(due)
+  && due.reminder?.type !== undefined && due.reminder.type !== 'none';
+
+const getTaskScopeKey = (ctx: CardProps['ctx'], itemId: string) =>
+  `${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${itemId}`;
+
+const isTaskAssigningAvailable = (ctx: CardProps['ctx']) =>
+  !ctx.isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true
+  && typeof ctx.commentActions?.sendTaskAssignment === 'function';
+
+function taskMutationAddress(itemId: string, columnId: string | null | undefined) {
+  return { itemId: columnId || itemId, ...(columnId ? { cardId: itemId } : {}) };
+}
+
+function getTaskLayout(ctx: CardProps['ctx'], itemId: string, tasks: TodoTask[]) {
+  const drag = ctx.draggedTodoTask;
+  const slot = drag?.todoId === itemId && drag.containerId === (ctx.columnId || itemId)
+    && !tasks.some(task => task.id === drag.task.id) ? drag : null;
+  const visibleTasks = slot ? tasks.filter(task => task.id !== slot.placeholderId) : tasks;
+  const layoutTasks = slot
+    ? [...visibleTasks.slice(0, slot.index), slot.task, ...visibleTasks.slice(slot.index)]
+    : visibleTasks;
+  return { slot, layoutTasks };
+}
+
+function hasTaskSibling(tasks: TodoTask[], index: number, depth: number, direction: -1 | 1) {
+  for (let siblingIndex = index + direction; siblingIndex >= 0 && siblingIndex < tasks.length; siblingIndex += direction) {
+    const siblingDepth = tasks[siblingIndex].depth || 0;
+    if (siblingDepth < depth) break;
+    if (siblingDepth === depth) return true;
+  }
+  return false;
+}
+
+function getCompletedTaskSuggestion(state: { itemId: string; tasks: TodoTask[] | null; suggested: boolean },
+  itemId: string, tasks: TodoTask[], completedTaskCount: number, deleteCompletedDismissed: boolean) {
+  if (state.itemId !== itemId || state.tasks !== tasks
+      || (completedTaskCount >= 2 && !deleteCompletedDismissed && !state.suggested)
+      || (completedTaskCount === 0 && state.suggested)) {
+    const wasSuggestedForItem = state.itemId === itemId && state.suggested;
+    return { itemId: itemId, tasks, suggested: completedTaskCount > 0
+      && (completedTaskCount >= 2 ? !deleteCompletedDismissed : wasSuggestedForItem) };
+  }
+  return null;
+}
+
+function getTodoCardClass(dragging: unknown, overDropTarget: unknown, selected: unknown) {
+  const shadow = dragging && overDropTarget ? 'shadow-xl' : selected ? 'mila-card-selected' : 'shadow-sm';
+  return `relative transition-[border-color,box-shadow] ${shadow}`;
+}
+
 export function TodoCard({ item, ctx }: CardProps) {
   const todoData: TodoData = item.data;
   const {
@@ -120,13 +171,7 @@ export function TodoCard({ item, ctx }: CardProps) {
     if (normalized?.length) return normalized;
     return [createTodoTask({ id: emptyTaskId })];
   }, [emptyTaskId, todoData.tasks]);
-  const drag = ctx.draggedTodoTask;
-  const slot = drag?.todoId === item.id && drag.containerId === (ctx.columnId || item.id)
-    && !tasks.some(task => task.id === drag.task.id) ? drag : null;
-  const visibleTasks = slot ? tasks.filter(task => task.id !== slot.placeholderId) : tasks;
-  const layoutTasks = slot
-    ? [...visibleTasks.slice(0, slot.index), slot.task, ...visibleTasks.slice(slot.index)]
-    : visibleTasks;
+  const { slot, layoutTasks } = getTaskLayout(ctx, item.id, tasks);
   const selectedTaskId = isSelected && !isEditing && tasks.some(task => task.id === activeTaskId) ? activeTaskId : null;
   useLayoutEffect(() => {
     assignmentSelectionRef.current = { itemId: item.id, taskId: selectedTaskId };
@@ -139,13 +184,8 @@ export function TodoCard({ item, ctx }: CardProps) {
   const completedTaskCount = tasks.reduce((count, task) => count + Number(task.completed === true), 0);
   const topLevelTaskCount = tasks.reduce((count, task) => count + Number(task.depth === 0), 0);
   const hasTaskTitle = todoData.showTitle === true || Boolean(String(todoData.title || '').trim());
-  if (deleteCompletedSuggestionState.itemId !== item.id || deleteCompletedSuggestionState.tasks !== tasks
-      || (completedTaskCount >= 2 && !deleteCompletedDismissed && !deleteCompletedSuggestionState.suggested)
-      || (completedTaskCount === 0 && deleteCompletedSuggestionState.suggested)) {
-    const wasSuggestedForItem = deleteCompletedSuggestionState.itemId === item.id && deleteCompletedSuggestionState.suggested;
-    setDeleteCompletedSuggestionState({ itemId: item.id, tasks, suggested: completedTaskCount > 0
-      && (completedTaskCount >= 2 ? !deleteCompletedDismissed : wasSuggestedForItem) });
-  }
+  const nextSuggestion = getCompletedTaskSuggestion(deleteCompletedSuggestionState, item.id, tasks, completedTaskCount, deleteCompletedDismissed);
+  if (nextSuggestion) setDeleteCompletedSuggestionState(nextSuggestion);
   useEffect(() => {
     if (titleSuggestionTimerRef.current) clearTimeout(titleSuggestionTimerRef.current);
     titleSuggestionTimerRef.current = null;
@@ -170,7 +210,8 @@ export function TodoCard({ item, ctx }: CardProps) {
 
     const countIncreased = topLevelTaskCount > previous.count;
     titleSuggestionPreviousRef.current = { itemId: item.id, count: topLevelTaskCount };
-    if (hasTaskTitle || todoData.titlePromptDismissed === true || ctx.titleTodoLists === false || readOnly) {
+    const titleSuggestionDisabled = () => hasTaskTitle || todoData.titlePromptDismissed === true || ctx.titleTodoLists === false || readOnly;
+    if (titleSuggestionDisabled()) {
       titleSuggestionPendingRef.current = false;
       const hadVisibleSuggestion = titleSuggestionVisibleRef.current;
       titleSuggestionVisibleRef.current = false;
@@ -281,28 +322,31 @@ export function TodoCard({ item, ctx }: CardProps) {
   const toggleSelectedTaskAssignments = useCallback(async (showAssignments: unknown) => {
     const taskId = selectedTaskId;
     const actions = ctx.commentActions;
-    if (readOnly || taskCutPending || !taskId || typeof showAssignments !== 'boolean' || actions?.canWriteItems !== true
-        || typeof actions.sendTaskAssignment !== 'function' || !actions.isCurrent?.()) return false;
+    const assignmentUnavailable = () => readOnly || taskCutPending || actions?.canWriteItems !== true;
+    if (assignmentUnavailable() || !taskId || typeof showAssignments !== 'boolean'
+        || typeof actions?.sendTaskAssignment !== 'function' || !actions.isCurrent?.()) return false;
     const isCurrentSelection = () => {
       const current = assignmentSelectionRef.current;
       return actions.isCurrent?.() === true && current.itemId === item.id && current.taskId === taskId;
     };
-    setAssignmentVisibilityError(null);
-    setAssignmentPickerRequest(null);
-    try {
-      const accepted = await actions.sendTaskAssignment({
-        itemId: ctx.columnId || item.id,
-        ...(ctx.columnId ? { cardId: item.id } : {}),
-        taskId,
-        assigneeIds: [],
-        showAssignments
-      });
+    const reportAssignmentResult = (accepted: unknown) => {
       if (!accepted && isCurrentSelection()) {
         setAssignmentVisibilityError({ taskId, message: 'The assignment setting was not confirmed. Try again.' });
       }
       if (accepted && showAssignments && isCurrentSelection()) {
         setAssignmentPickerRequest({ taskId, token: createId() });
       }
+    };
+    setAssignmentVisibilityError(null);
+    setAssignmentPickerRequest(null);
+    try {
+      const accepted = await actions.sendTaskAssignment({
+        ...taskMutationAddress(item.id, ctx.columnId),
+        taskId,
+        assigneeIds: [],
+        showAssignments
+      });
+      reportAssignmentResult(accepted);
       return accepted;
     } catch (error) {
       // A thrown value is usually an Error. The message shows only when it exists.
@@ -325,8 +369,7 @@ export function TodoCard({ item, ctx }: CardProps) {
     setTaskCutPending(true);
     try {
       const accepted = await actions.sendTaskCut({
-        itemId: ctx.columnId || item.id,
-        ...(ctx.columnId ? { cardId: item.id } : {}),
+        ...taskMutationAddress(item.id, ctx.columnId),
         taskId,
         expectedTask,
         ...(mutationId ? { mutationId } : {}),
@@ -408,7 +451,8 @@ export function TodoCard({ item, ctx }: CardProps) {
 
   const commentOnTask = useCallback(() => {
     const actions = ctx.commentActions;
-    if (readOnly || !isSelected || isEditing || !activeTaskId || actions?.canWrite !== true
+    const isTaskSelected = () => !readOnly && isSelected && !isEditing;
+    if (!isTaskSelected() || !activeTaskId || actions?.canWrite !== true
         || taskCommentInFlightRef.current || !actions.isCurrent?.() || !tasks.some(task => task.id === activeTaskId)) return;
     taskCommentInFlightRef.current = true;
     requestAnimationFrame(() => { taskCommentInFlightRef.current = false; });
@@ -603,26 +647,11 @@ export function TodoCard({ item, ctx }: CardProps) {
     if (index < 0 || textFor(task).trim()) return;
     const depth = task.depth || 0;
     const hasChildren = (tasks[index + 1]?.depth || 0) > depth;
-    let hasPreviousSibling = false;
-    for (let previousIndex = index - 1; previousIndex >= 0; previousIndex -= 1) {
-      const previousDepth = tasks[previousIndex].depth || 0;
-      if (previousDepth < depth) break;
-      if (previousDepth === depth) {
-        hasPreviousSibling = true;
-        break;
-      }
-    }
-    let hasFollowingSibling = false;
-    for (let nextIndex = index + 1; nextIndex < tasks.length; nextIndex += 1) {
-      const nextDepth = tasks[nextIndex].depth || 0;
-      if (nextDepth < depth) break;
-      if (nextDepth === depth) {
-        hasFollowingSibling = true;
-        break;
-      }
-    }
+    const hasPreviousSibling = hasTaskSibling(tasks, index, depth, -1);
+    const hasFollowingSibling = hasTaskSibling(tasks, index, depth, 1);
 
-    if (depth > 0 && !hasPreviousSibling && (hasChildren || !hasFollowingSibling)) {
+    const shouldOutdent = () => depth > 0 && !hasPreviousSibling && (hasChildren || !hasFollowingSibling);
+    if (shouldOutdent()) {
       changeDepth(task.id, -1);
       return;
     }
@@ -638,7 +667,228 @@ export function TodoCard({ item, ctx }: CardProps) {
     if (ctx.onDelete) ctx.onDelete();
     else setEditing(false);
   };
-  const classes = `relative transition-[border-color,box-shadow] ${isBeingDragged && isOverValidDropTarget ? 'shadow-xl' : isSelected ? 'mila-card-selected' : 'shadow-sm'}`;
+  const renderTitle = () => (
+    todoData.showTitle && (readOnly
+      ? <div className="min-h-[46px] w-full whitespace-pre-wrap break-words px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5" style={{ color: 'var(--mila-card-text)' }}>{todoData.title || ''}<span aria-hidden="true" className="inline-block w-0" /></div>
+      : <TaskListTitleEditor ref={titleInputRef} value={todoData.title} ownerId={item.id}
+        onChange={updateTitle}
+        onEnter={() => focusTask(tasks[0]?.id)}
+        onFocus={() => {
+          itemPresentationActions?.finishActiveEditor();
+    itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
+          setEditing(false);
+        }}
+        onBlur={event => {
+          const nextToolbar = event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-note-toolbar]');
+          const nextOwner = event.relatedTarget instanceof Element
+            ? event.relatedTarget.closest('[data-todo-owner-id]')?.getAttribute('data-todo-owner-id')
+            : null;
+          if (nextOwner !== item.id && !nextToolbar) itemPresentationActions?.setActiveItemPresentation(null);
+        }} />)
+  );
+
+  const renderDeleteCompletedSuggestion = () => (
+    !readOnly && deleteCompletedEnabled && completedTaskCount > 0
+      && (completedTaskCount >= 2 || (deleteCompletedSuggestionState.itemId === item.id && deleteCompletedSuggestionState.suggested))
+      && !deleteCompletedDismissed && (
+      <div className="mt-[12px] text-xs leading-4" style={{ color: 'var(--mila-card-placeholder)' }}>
+        Delete completed tasks?{' '}
+        <button type="button" aria-label="Delete completed tasks" className="ml-1 underline underline-offset-2 hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); deleteCompletedTasks(); }}>Yes</button>{' '}
+        <button type="button" aria-label="Keep completed tasks" className="ml-1 underline underline-offset-2 hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); updateItemData(item.id, (currentData: ItemData) => currentData.deleteTasksDismissed === true ? currentData : { ...currentData, deleteTasksDismissed: true }); }}>No thanks</button>
+      </div>
+    )
+  );
+
+  const renderTitleSuggestion = () => (
+    !readOnly && ctx.titleTodoLists !== false && (topLevelTaskCount > 1 || titleSuggestionState.visible)
+      && titleSuggestionState.itemId === item.id && titleSuggestionState.visible
+      && !hasTaskTitle && !todoData.titlePromptDismissed && (
+      <div className="mt-[12px] text-xs leading-4" style={{ color: 'var(--mila-card-placeholder)' }}>
+        Add a title to this list?{' '}
+        <button type="button" className="ml-1 underline underline-offset-2 hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setTaskTitleVisible({ acknowledge: true }); }}>Yes</button>{' '}
+        <button type="button" className="ml-1 underline underline-offset-2 hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); updateItemData(item.id, (currentData: ItemData) => ({ ...currentData, titlePromptDismissed: true })); }}>No thanks</button>
+      </div>
+    )
+  );
+
+  const renderReactions = () => (
+    ctx.ownerPreviewReaction ? <OwnerPreviewItemReactionControl key={`owner-preview:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
+      item={item} containerId={ctx.columnId || null} actions={ctx.ownerPreviewReaction} /> : <ItemReactionControl key={getTaskScopeKey(ctx, item.id)}
+      itemId={item.id} containerId={ctx.columnId || null} reactions={item.data?.reactions}
+      actorId={ctx.commentActions?.actorId}
+      canReact={!readOnly && !ctx.isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true}
+      pending={ctx.commentActions?.hasPending === true}
+      scopeKey={getTaskScopeKey(ctx, item.id)}
+      showAdd={false}
+      onToggleReaction={(emoji: string) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />
+  );
+
+  const renderDueDate = (task: TodoTask, taskReadOnly: boolean) => (
+    getTodoTaskShowDueDate(task) && (task.due ? (() => {
+      const now = new Date(dueClock.minute);
+      const status = getTaskDueStatus(task.due, now, dueClock.timeZone);
+      const use24HourTime = ctx.use24HourTime === true;
+      const dueInstant = isValidTaskDue(task.due) && 'at' in task.due ? task.due.at : null;
+      const hasReminder = hasTaskDueReminder(task.due);
+      const label = formatTaskDue(task.due, now, dueClock.timeZone, use24HourTime)
+        || (dueInstant
+          ? `Due ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', hourCycle: use24HourTime ? 'h23' : 'h12', timeZone: 'UTC' }).format(new Date(dueInstant))} UTC`
+          : 'Due date unavailable');
+      const colorName = status === 'due-past' ? 'red' : status === 'due-today' ? 'orange' : 'green';
+      const color = task.completed || status == null ? 'var(--mila-column-subtitle)' : NOTE_TEXT_COLORS[colorName];
+      return taskReadOnly
+        ? <span className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-ui-xs leading-4" style={{ color }}>{label}{hasReminder && <Bell size={11} aria-label="Reminder set" />}</span>
+        : <button type="button" data-task-due-trigger className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2" style={{ color }} aria-label={`Change due date, ${label}${hasReminder ? ', reminder set' : ''}`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>{label}{hasReminder && <Bell size={11} aria-hidden="true" />}</button>;
+    })() : taskReadOnly
+      ? <span className="mt-1 inline-flex rounded px-1 py-0.5 text-ui-xs leading-4" style={{ color: 'var(--mila-column-subtitle)' }}>Due date</span>
+      : <button type="button" data-task-due-trigger className="mt-1 inline-flex rounded px-1 py-0.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2" style={{ color: 'var(--mila-column-subtitle)' }} aria-label="Set due date" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>Due date</button>)
+  );
+
+  const renderAssignments = (task: TodoTask, ghost: boolean) => (
+    getTodoTaskShowAssignments(task) && <TaskAssignmentControl
+      key={`${getTaskScopeKey(ctx, item.id)}:${task.id}`}
+      taskId={task.id}
+      assigneeIds={task.assigneeIds}
+      showAssignments={getTodoTaskShowAssignments(task)}
+      onActivate={() => {
+        setActiveTaskId(task.id);
+        itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
+      }}
+      canAssign={!ghost && !taskCutPending && !isEditing && isTaskAssigningAvailable(ctx)}
+      pending={taskCutPending || ctx.commentActions?.hasPending === true}
+      scopeKey={`${getTaskScopeKey(ctx, item.id)}:${task.id}`}
+      onSetAssignees={(assigneeIds: string[], showAssignments?: boolean) => taskCutPending ? false : ctx.commentActions?.sendTaskAssignment?.({
+        itemId: ctx.columnId || item.id,
+        cardId: ctx.columnId ? item.id : undefined,
+        taskId: task.id,
+        assigneeIds,
+        ...(showAssignments !== undefined ? { showAssignments } : {})
+      })} />
+  );
+
+  const renderTaskActions = (task: TodoTask, taskReadOnly: boolean) => (
+    !taskReadOnly && <div className="absolute left-full top-1.75 flex items-start gap-2 opacity-0 transition-opacity group-hover/task:opacity-100 group-focus-within/task:opacity-100" style={{ color: 'var(--mila-column-subtitle)' }}>
+      <button type="button" aria-label={task.due ? 'Change due date' : 'Add due date'} title={task.due ? 'Change due date' : 'Add due date'} className="rounded focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}><CalendarDays size={ICON_SIZE.sm} /></button>
+      {task.completed && <button type="button" aria-label="Delete task" className="hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeTask(task.id); }}><Trash2 size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
+      {!taskCutPending && tasks.length > 1 && onCardDragStart && <button type="button" aria-label="Drag to reorder task" title="Drag to reorder" className="cursor-grab active:cursor-grabbing hover:opacity-100" style={{ touchAction: 'none' }} onPointerDown={event => { if (event.button === 0) onCardDragStart(event, item, task); }}><Menu size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
+    </div>
+  );
+
+  const getAssignmentCopySource = (task: TodoTask) => ctx.taskAssignmentCopySource && Array.isArray(task.assigneeIds) && task.assigneeIds.length
+    && getTodoTaskShowAssignments(task) ? {
+    sourceBoardId: ctx.taskAssignmentCopySource.boardId,
+    sourceNamespace: ctx.taskAssignmentCopySource.namespace,
+    sourceOwnerUserId: ctx.taskAssignmentCopySource.ownerUserId,
+    sourceContainerId: ctx.columnId || null,
+    sourceItemId: item.id,
+    sourceTaskId: task.id,
+    expectedAssigneeIds: [...task.assigneeIds],
+    expectedShowAssignmentsPresent: Object.hasOwn(task, 'showAssignments'),
+    ...(Object.hasOwn(task, 'showAssignments') ? { expectedShowAssignments: task.showAssignments } : {}),
+    expectedTaskContent: contentFor(task),
+    expectedCompleted: task.completed === true
+  } : null;
+
+  const renderTaskContent = (task: TodoTask, editing: boolean, taskReadOnly: boolean) => (
+    editing ? <Suspense fallback={<div className="min-h-5" />}>
+      <NoteRichEditor mode="todo" itemPresentationKey={ctx.itemPresentationKey} recoveryTaskId={task.id} recoverySourceData={item.data} titleVisible={todoData.showTitle === true}
+        todoTaskClipboard={{ id: task.id, completed: task.completed === true, due: task.due,
+          showDueDate: getTodoTaskShowDueDate(task), showAssignments: getTodoTaskShowAssignments(task),
+          assignmentCopySource: getAssignmentCopySource(task),
+          expectedTask: taskCutSnapshot(task) }}
+        todoTaskCutPending={taskCutPending}
+        createTodoTaskCutReference={({ content, completed }) => {
+          const mutationId = ctx.commentActions?.createTaskCutMutationId?.();
+          const source = ctx.taskAssignmentCopySource;
+          if (!source || !mutationId || !Array.isArray(task.assigneeIds) || !task.assigneeIds.length
+              || !getTodoTaskShowAssignments(task)) return null;
+          return {
+            sourceBoardId: source.boardId,
+            sourceMutationId: mutationId,
+            sourceNamespace: source.namespace,
+            sourceOwnerUserId: source.ownerUserId,
+            sourceItemId: item.id,
+            sourceContainerId: ctx.columnId || null,
+            sourceTaskId: task.id,
+            expectedTaskContent: content,
+            expectedCompleted: completed
+          };
+        }}
+        onTodoTaskCut={cutTaskRow}
+        data={{ content: contentFor(task) }} onChange={content => {
+        if (typeof content === 'string') return;
+        const current = tasks.find(entry => entry.id === task.id);
+        if (!current || JSON.stringify(contentFor(current)) === JSON.stringify(content)) return;
+        updateTask(task.id, (entry: TodoTask) => ({ ...entry, content }));
+      }} onSplit={(leftContent, rightContent) => splitTask(task.id, leftContent, rightContent)} onEmptyEnter={() => handleEmptyEnter(task)}
+      onIndent={() => changeDepth(task.id, 1)} onOutdent={() => changeDepth(task.id, -1)}
+      onEmptyBackspace={() => handleEmptyBackspace(task)} onFinish={() => finishTaskEditor(task.id)} onSetTitle={toggleTaskTitle}
+      onSetDueDate={anchor => openDueDatePicker(task.id, anchor)}
+      onTodoTaskCutFailure={(taskId, message) => setTaskCutError({ taskId, message })} />
+    </Suspense> : <div role={taskReadOnly ? undefined : 'button'} tabIndex={taskReadOnly ? undefined : 0} className={`block min-h-5 w-full bg-transparent text-left text-sm leading-5 ${taskReadOnly ? '' : 'cursor-text'}`}
+      style={{ color: task.completed || !textFor(task) ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}
+      aria-label={textFor(task) || 'Empty task'}
+      onKeyDown={event => { if (!taskReadOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); focusTask(task.id); } }}>
+      {textFor(task) ? <NoteContentView data={{ content: contentFor(task) }} className="todo-task-content" /> : <span>Add a task...</span>}
+    </div>
+  );
+
+  const renderTaskCheckbox = (task: TodoTask, taskReadOnly: boolean) => (
+    taskReadOnly ? <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'transparent', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
+      : <div className="mt-0.5"><TaskCheckbox checked={task.completed} onChange={(completed: boolean) => handleTaskCompletionChange(task, completed)} /></div>
+  );
+
+  const renderTask = (task: TodoTask) => {
+    const ghost = task === slot?.task;
+    const ghostAttribute = ghost || undefined;
+    const taskReadOnly = Boolean(readOnly || ghost);
+    const editing = !taskReadOnly && isEditing === true && task.id === activeTask?.id;
+    const style = {
+      paddingInlineStart: `${(slot?.depths.get(task.id) ?? task.depth ?? 0) * 18}px`,
+      minHeight: ghost ? slot.height : undefined
+    };
+    return (
+      <div key={task.id} data-todo-task-id={task.id} data-todo-owner-id={item.id}
+        data-todo-task-ghost={ghostAttribute} inert={ghostAttribute}
+        className={`group/task todo-task-row relative flex min-h-7.5 items-start gap-2.5 rounded-ui-xs py-1.25 transition-all ${ghost ? 'pointer-events-none select-none [&>*]:opacity-40' : ''}`}
+        style={style}>
+        {renderTaskCheckbox(task, taskReadOnly)}
+        <div className="min-w-0 flex-1" onPointerDown={event => { if (editing) event.stopPropagation(); }} onClick={() => {
+          if (taskReadOnly || editing) return;
+          if (isSelected && activeTaskId === task.id) focusTask(task.id);
+          else { setActiveTaskId(task.id); itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey); }
+        }} onDoubleClick={event => event.stopPropagation()}>
+          {renderTaskContent(task, editing, taskReadOnly)}
+          {taskCutError?.taskId === task.id && <div role="alert" className="mt-1 text-xs text-danger-text">{taskCutError.message}</div>}
+          {renderDueDate(task, taskReadOnly)}
+          {renderAssignments(task, ghost)}
+        </div>
+        {renderTaskActions(task, taskReadOnly)}
+        {!ghost && <AttachedComments item={item} ctx={{ ...ctx, taskCommentId: task.id }} />}
+      </div>
+    );
+  };
+
+  const renderDueDatePicker = () => (
+    pickerTask && !readOnly && <Suspense fallback={null}><TaskDueDatePicker due={pickerTask.due} anchor={duePicker?.anchor} use24HourTime={ctx.use24HourTime === true}
+      onSave={(due: TaskDue | null) => setTaskDue(pickerTask.id, due)} onClose={closeDueDatePicker} /></Suspense>
+  );
+
+  const renderLinkButton = () => (
+    isSelected && onLinkStart && !readOnly && !(isBeingDragged && isOverValidDropTarget) && <LinkButton onPointerDown={onLinkStart} item={item} />
+  );
+
+  const renderAccent = () => (
+    getItemAccentColor(todoData.color) && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: getItemAccentColor(todoData.color) ?? undefined }} />
+  );
+
+  const renderAssignmentError = () => (
+    assignmentVisibilityError?.taskId === activeTaskId && isSelected && <p role="alert" className="mt-2 text-xs text-danger-text">
+      {assignmentVisibilityError.message}
+    </p>
+  );
+
+  const classes = getTodoCardClass(isBeingDragged, isOverValidDropTarget, isSelected);
 
   return (
     <div ref={todoRootRef} className={classes} data-item-presentation-owner-id={item.id}
@@ -646,194 +896,29 @@ export function TodoCard({ item, ctx }: CardProps) {
         if (event.target instanceof Element && !event.target.closest('[data-todo-task-id]')) setActiveTaskId(null);
       }}
       style={{ width: dimensions.width, minHeight: getDefaultItemDimensions('todo').height, backgroundColor: 'var(--mila-card-bg)' }}>
-      {getItemAccentColor(todoData.color) && <div aria-hidden="true" className="absolute left-0 right-0 top-0 h-[5px]" style={{ backgroundColor: getItemAccentColor(todoData.color) ?? undefined }} />}
-      {todoData.showTitle && (readOnly
-        ? <div className="min-h-[46px] w-full whitespace-pre-wrap break-words px-6 pb-2 pt-[18px] text-ui-lg font-semibold leading-5" style={{ color: 'var(--mila-card-text)' }}>{todoData.title || ''}<span aria-hidden="true" className="inline-block w-0" /></div>
-        : <TaskListTitleEditor ref={titleInputRef} value={todoData.title} ownerId={item.id}
-          onChange={updateTitle}
-          onEnter={() => focusTask(tasks[0]?.id)}
-          onFocus={() => {
-            itemPresentationActions?.finishActiveEditor();
-    itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
-            setEditing(false);
-          }}
-          onBlur={event => {
-            const nextToolbar = event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-note-toolbar]');
-            const nextOwner = event.relatedTarget instanceof Element
-              ? event.relatedTarget.closest('[data-todo-owner-id]')?.getAttribute('data-todo-owner-id')
-              : null;
-            if (nextOwner !== item.id && !nextToolbar) itemPresentationActions?.setActiveItemPresentation(null);
-          }} />)}
+      {renderAccent()}
+      {renderTitle()}
 
       <div data-todo-drop-list={ctx.isPreview || ctx.isTrashPreview ? undefined : item.id}
         className={`${todoData.showTitle ? 'px-5.75 pb-4.5 pt-0' : 'px-5.75 py-4.5'} flex flex-col`}>
-        {layoutTasks.map(task => {
-          const ghost = task === slot?.task;
-          const taskReadOnly = readOnly || ghost;
-          const editing = !taskReadOnly && isEditing && task.id === activeTask?.id;
-          const style = {
-            paddingInlineStart: `${(slot?.depths.get(task.id) ?? task.depth ?? 0) * 18}px`,
-            minHeight: ghost ? slot.height : undefined
-          };
-          return (
-            <div key={task.id} data-todo-task-id={task.id} data-todo-owner-id={item.id}
-              data-todo-task-ghost={ghost || undefined} inert={ghost || undefined}
-              className={`group/task todo-task-row relative flex min-h-7.5 items-start gap-2.5 rounded-ui-xs py-1.25 transition-all ${ghost ? 'pointer-events-none select-none [&>*]:opacity-40' : ''}`}
-              style={style}>
-              {taskReadOnly ? <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-ui-xs border" style={{ borderColor: task.completed ? 'var(--mila-card-text)' : 'var(--mila-card-border)', backgroundColor: task.completed ? 'var(--mila-card-text)' : 'transparent', color: 'var(--mila-card-bg)' }} role="img" aria-label={task.completed ? 'Task complete' : 'Task incomplete'}>{task.completed && <span aria-hidden="true">✓</span>}</span>
-                : <div className="mt-0.5"><TaskCheckbox checked={task.completed} onChange={(completed: boolean) => handleTaskCompletionChange(task, completed)} /></div>}
-              <div className="min-w-0 flex-1" onPointerDown={event => { if (editing) event.stopPropagation(); }} onClick={() => {
-                if (taskReadOnly || editing) return;
-                if (isSelected && activeTaskId === task.id) focusTask(task.id);
-                else { setActiveTaskId(task.id); itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey); }
-              }} onDoubleClick={event => event.stopPropagation()}>
-                {editing ? <Suspense fallback={<div className="min-h-5" />}>
-                  <NoteRichEditor mode="todo" itemPresentationKey={ctx.itemPresentationKey} recoveryTaskId={task.id} recoverySourceData={item.data} titleVisible={todoData.showTitle === true}
-                    todoTaskClipboard={{ id: task.id, completed: task.completed === true, due: task.due,
-                      showDueDate: getTodoTaskShowDueDate(task), showAssignments: getTodoTaskShowAssignments(task),
-                      assignmentCopySource: ctx.taskAssignmentCopySource && Array.isArray(task.assigneeIds) && task.assigneeIds.length
-                        && getTodoTaskShowAssignments(task) ? {
-                        sourceBoardId: ctx.taskAssignmentCopySource.boardId,
-                        sourceNamespace: ctx.taskAssignmentCopySource.namespace,
-                        sourceOwnerUserId: ctx.taskAssignmentCopySource.ownerUserId,
-                        sourceContainerId: ctx.columnId || null,
-                        sourceItemId: item.id,
-                        sourceTaskId: task.id,
-                        expectedAssigneeIds: [...task.assigneeIds],
-                        expectedShowAssignmentsPresent: Object.hasOwn(task, 'showAssignments'),
-                        ...(Object.hasOwn(task, 'showAssignments') ? { expectedShowAssignments: task.showAssignments } : {}),
-                        expectedTaskContent: contentFor(task),
-                        expectedCompleted: task.completed === true
-                      } : null,
-                      expectedTask: taskCutSnapshot(task) }}
-                    todoTaskCutPending={taskCutPending}
-                    createTodoTaskCutReference={({ content, completed }) => {
-                      const mutationId = ctx.commentActions?.createTaskCutMutationId?.();
-                      const source = ctx.taskAssignmentCopySource;
-                      if (!source || !mutationId || !Array.isArray(task.assigneeIds) || !task.assigneeIds.length
-                          || !getTodoTaskShowAssignments(task)) return null;
-                      return {
-                        sourceBoardId: source.boardId,
-                        sourceMutationId: mutationId,
-                        sourceNamespace: source.namespace,
-                        sourceOwnerUserId: source.ownerUserId,
-                        sourceItemId: item.id,
-                        sourceContainerId: ctx.columnId || null,
-                        sourceTaskId: task.id,
-                        expectedTaskContent: content,
-                        expectedCompleted: completed
-                      };
-                    }}
-                    onTodoTaskCut={cutTaskRow}
-                    data={{ content: contentFor(task) }} onChange={content => {
-                    if (typeof content === 'string') return;
-                    const current = tasks.find(entry => entry.id === task.id);
-                    if (!current || JSON.stringify(contentFor(current)) === JSON.stringify(content)) return;
-                    updateTask(task.id, (entry: TodoTask) => ({ ...entry, content }));
-                  }} onSplit={(leftContent, rightContent) => splitTask(task.id, leftContent, rightContent)} onEmptyEnter={() => handleEmptyEnter(task)}
-                  onIndent={() => changeDepth(task.id, 1)} onOutdent={() => changeDepth(task.id, -1)}
-                  onEmptyBackspace={() => handleEmptyBackspace(task)} onFinish={() => finishTaskEditor(task.id)} onSetTitle={toggleTaskTitle}
-                  onSetDueDate={anchor => openDueDatePicker(task.id, anchor)}
-                  onTodoTaskCutFailure={(taskId, message) => setTaskCutError({ taskId, message })} />
-                </Suspense> : <div role={taskReadOnly ? undefined : 'button'} tabIndex={taskReadOnly ? undefined : 0} className={`block min-h-5 w-full bg-transparent text-left text-sm leading-5 ${taskReadOnly ? '' : 'cursor-text'}`}
-                  style={{ color: task.completed || !textFor(task) ? 'var(--mila-card-placeholder)' : 'var(--mila-card-text)', textDecoration: task.completed ? 'line-through' : undefined }}
-                  aria-label={textFor(task) || 'Empty task'}
-                  onKeyDown={event => { if (!taskReadOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); focusTask(task.id); } }}>
-                  {textFor(task) ? <NoteContentView data={{ content: contentFor(task) }} className="todo-task-content" /> : <span>Add a task...</span>}
-                </div>}
-                {taskCutError?.taskId === task.id && <div role="alert" className="mt-1 text-xs text-danger-text">{taskCutError.message}</div>}
-                {getTodoTaskShowDueDate(task) && (task.due ? (() => {
-                  const now = new Date(dueClock.minute);
-                  const status = getTaskDueStatus(task.due, now, dueClock.timeZone);
-                  const use24HourTime = ctx.use24HourTime === true;
-                  const dueInstant = isValidTaskDue(task.due) && 'at' in task.due ? task.due.at : null;
-                  const hasReminder = isValidTaskDue(task.due)
-                    && task.due.reminder?.type !== undefined && task.due.reminder.type !== 'none';
-                  const label = formatTaskDue(task.due, now, dueClock.timeZone, use24HourTime)
-                    || (dueInstant
-                      ? `Due ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', hourCycle: use24HourTime ? 'h23' : 'h12', timeZone: 'UTC' }).format(new Date(dueInstant))} UTC`
-                      : 'Due date unavailable');
-                  const colorName = status === 'due-past' ? 'red' : status === 'due-today' ? 'orange' : 'green';
-                  return taskReadOnly
-                    ? <span className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-ui-xs leading-4" style={{ color: task.completed || status == null ? 'var(--mila-column-subtitle)' : NOTE_TEXT_COLORS[colorName] }}>{label}{hasReminder && <Bell size={11} aria-label="Reminder set" />}</span>
-                    : <button type="button" data-task-due-trigger className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2" style={{ color: task.completed || status == null ? 'var(--mila-column-subtitle)' : NOTE_TEXT_COLORS[colorName] }} aria-label={`Change due date, ${label}${hasReminder ? ', reminder set' : ''}`} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>{label}{hasReminder && <Bell size={11} aria-hidden="true" />}</button>;
-                })() : taskReadOnly
-                  ? <span className="mt-1 inline-flex rounded px-1 py-0.5 text-ui-xs leading-4" style={{ color: 'var(--mila-column-subtitle)' }}>Due date</span>
-                  : <button type="button" data-task-due-trigger className="mt-1 inline-flex rounded px-1 py-0.5 text-ui-xs leading-4 focus-visible:outline focus-visible:outline-2" style={{ color: 'var(--mila-column-subtitle)' }} aria-label="Set due date" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}>Due date</button>)}
-                {getTodoTaskShowAssignments(task) && <TaskAssignmentControl
-                  key={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}:${task.id}`}
-                  taskId={task.id}
-                  assigneeIds={task.assigneeIds}
-                  showAssignments={getTodoTaskShowAssignments(task)}
-                  onActivate={() => {
-                    setActiveTaskId(task.id);
-                    itemPresentationActions?.setActiveItemPresentation(ctx.itemPresentationKey);
-                  }}
-                  canAssign={!ghost && !taskCutPending && !isEditing && !ctx.isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true
-                    && typeof ctx.commentActions?.sendTaskAssignment === 'function'}
-                  pending={taskCutPending || ctx.commentActions?.hasPending === true}
-                  scopeKey={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}:${task.id}`}
-                  onSetAssignees={(assigneeIds: string[], showAssignments?: boolean) => taskCutPending ? false : ctx.commentActions?.sendTaskAssignment?.({
-                    itemId: ctx.columnId || item.id,
-                    cardId: ctx.columnId ? item.id : undefined,
-                    taskId: task.id,
-                    assigneeIds,
-                    ...(showAssignments !== undefined ? { showAssignments } : {})
-                  })} />}
-              </div>
-              {!taskReadOnly && <div className="absolute left-full top-1.75 flex items-start gap-2 opacity-0 transition-opacity group-hover/task:opacity-100 group-focus-within/task:opacity-100" style={{ color: 'var(--mila-column-subtitle)' }}>
-                <button type="button" aria-label={task.due ? 'Change due date' : 'Add due date'} title={task.due ? 'Change due date' : 'Add due date'} className="rounded focus-visible:outline focus-visible:outline-2" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); openTaskDueDatePicker(task.id, event.currentTarget); }}><CalendarDays size={ICON_SIZE.sm} /></button>
-                {task.completed && <button type="button" aria-label="Delete task" className="hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); removeTask(task.id); }}><Trash2 size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
-                {!taskCutPending && tasks.length > 1 && onCardDragStart && <button type="button" aria-label="Drag to reorder task" title="Drag to reorder" className="cursor-grab active:cursor-grabbing hover:opacity-100" style={{ touchAction: 'none' }} onPointerDown={event => { if (event.button === 0) onCardDragStart(event, item, task); }}><Menu size={ICON_SIZE.md} strokeWidth={1.35} /></button>}
-              </div>}
-              {!ghost && <AttachedComments item={item} ctx={{ ...ctx, taskCommentId: task.id }} />}
-            </div>
-          );
-        })}
+        {layoutTasks.map(renderTask)}
 
         {taskDeleteError && <p role="alert" className="mt-2 text-xs text-danger-text">{taskDeleteError}</p>}
 
-        {assignmentVisibilityError?.taskId === activeTaskId && isSelected && <p role="alert" className="mt-2 text-xs text-danger-text">
-          {assignmentVisibilityError.message}
-        </p>}
+        {renderAssignmentError()}
 
-        {!readOnly && deleteCompletedEnabled && completedTaskCount > 0
-          && (completedTaskCount >= 2 || (deleteCompletedSuggestionState.itemId === item.id && deleteCompletedSuggestionState.suggested))
-          && !deleteCompletedDismissed && (
-          <div className="mt-[12px] text-xs leading-4" style={{ color: 'var(--mila-card-placeholder)' }}>
-            Delete completed tasks?{' '}
-            <button type="button" aria-label="Delete completed tasks" className="ml-1 underline underline-offset-2 hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); deleteCompletedTasks(); }}>Yes</button>{' '}
-            <button type="button" aria-label="Keep completed tasks" className="ml-1 underline underline-offset-2 hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); updateItemData(item.id, (currentData: ItemData) => currentData.deleteTasksDismissed === true ? currentData : { ...currentData, deleteTasksDismissed: true }); }}>No thanks</button>
-          </div>
-        )}
+        {renderDeleteCompletedSuggestion()}
 
-        {!readOnly && ctx.titleTodoLists !== false && (topLevelTaskCount > 1 || titleSuggestionState.visible)
-          && titleSuggestionState.itemId === item.id && titleSuggestionState.visible
-          && !hasTaskTitle && !todoData.titlePromptDismissed && (
-          <div className="mt-[12px] text-xs leading-4" style={{ color: 'var(--mila-card-placeholder)' }}>
-            Add a title to this list?{' '}
-            <button type="button" className="ml-1 underline underline-offset-2 hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setTaskTitleVisible({ acknowledge: true }); }}>Yes</button>{' '}
-            <button type="button" className="ml-1 underline underline-offset-2 hover:opacity-100" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); updateItemData(item.id, (currentData: ItemData) => ({ ...currentData, titlePromptDismissed: true })); }}>No thanks</button>
-          </div>
-        )}
+        {renderTitleSuggestion()}
       </div>
 
       <GitAttachmentBadges item={item} />
 
-      {pickerTask && !readOnly && <Suspense fallback={null}><TaskDueDatePicker due={pickerTask.due} anchor={duePicker?.anchor} use24HourTime={ctx.use24HourTime === true}
-        onSave={(due: TaskDue | null) => setTaskDue(pickerTask.id, due)} onClose={closeDueDatePicker} /></Suspense>}
+      {renderDueDatePicker()}
 
-      {ctx.ownerPreviewReaction ? <OwnerPreviewItemReactionControl key={`owner-preview:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
-        item={item} containerId={ctx.columnId || null} actions={ctx.ownerPreviewReaction} /> : <ItemReactionControl key={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
-        itemId={item.id} containerId={ctx.columnId || null} reactions={item.data?.reactions}
-        actorId={ctx.commentActions?.actorId}
-        canReact={!readOnly && !ctx.isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true}
-        pending={ctx.commentActions?.hasPending === true}
-        scopeKey={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
-        showAdd={false}
-        onToggleReaction={(emoji: string) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />}
+      {renderReactions()}
       <AttachedComments item={item} ctx={ctx} />
-      {isSelected && onLinkStart && !readOnly && !(isBeingDragged && isOverValidDropTarget) && <LinkButton onPointerDown={onLinkStart} item={item} />}
+      {renderLinkButton()}
     </div>
   );
 }

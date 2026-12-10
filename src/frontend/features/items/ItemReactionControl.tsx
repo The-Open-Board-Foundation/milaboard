@@ -4,6 +4,24 @@ import EmojiPicker from '../notes/LazyEmojiPicker';
 import ReactionPillTooltip from './ReactionPillTooltip';
 import { ICON_SIZE } from '../../lib/uiScale';
 
+function getReactionGroups(reactions: any, actorId: any, mode: string) {
+  const groups = (Array.isArray(reactions) ? reactions : [])
+    .filter(group => typeof group?.emoji === 'string')
+    .map(group => ({
+      emoji: group.emoji,
+      count: Number.isSafeInteger(group.count) ? group.count
+        : Array.isArray(group.userIds) ? group.userIds.length : 0,
+      userIds: Array.isArray(group.userIds) ? group.userIds : [],
+      selected: Array.isArray(group.userIds) && Boolean(actorId) && group.userIds.includes(actorId)
+    }))
+    .filter(group => group.count > 0);
+  return mode === 'inline' ? groups : [];
+}
+
+function showReactionButton(mode: string, showAdd: boolean) {
+  return mode === 'toolbar' || showAdd;
+}
+
 export default function ItemReactionControl({
   itemId,
   containerId = null,
@@ -59,17 +77,7 @@ export default function ItemReactionControl({
     return () => cancelAnimationFrame(frame);
   }, [focusRestoreRequest, pending, requestPending, scopeKey]);
 
-  const groups = (Array.isArray(reactions) ? reactions : [])
-    .filter(group => typeof group?.emoji === 'string')
-    .map(group => ({
-      emoji: group.emoji,
-      count: Number.isSafeInteger(group.count) ? group.count
-        : Array.isArray(group.userIds) ? group.userIds.length : 0,
-      userIds: Array.isArray(group.userIds) ? group.userIds : [],
-      selected: Array.isArray(group.userIds) && Boolean(actorId) && group.userIds.includes(actorId)
-    }))
-    .filter(group => group.count > 0);
-  const visibleGroups = mode === 'inline' ? groups : [];
+  const visibleGroups = getReactionGroups(reactions, actorId, mode);
   const pickerIsOpen = pickerOpen && pickerScope === scopeKey;
   const sendReaction = async (emoji: any) => {
     if (!canReact || pending || requestPending || typeof onToggleReaction !== 'function') return;
@@ -98,8 +106,32 @@ export default function ItemReactionControl({
     setPickerOpen(true);
     setErrorState(null);
   };
-  const addControl = canReact && (mode === 'toolbar' || showAdd);
+  const addControl = canReact && showReactionButton(mode, showAdd);
   if (!visibleGroups.length && !addControl) return null;
+
+  const renderAddControl = () => (
+    <button type="button" aria-label={mode === 'toolbar' ? 'Reactions' : 'Add a reaction'}
+      aria-expanded={pickerIsOpen} title={mode === 'toolbar' ? 'Reactions' : undefined}
+      className={mode === 'toolbar'
+        ? 'mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50'
+        : 'inline-flex h-5 w-5 items-center justify-center rounded-full border text-ui-2xs hover:bg-black/5 disabled:opacity-50'}
+      style={mode === 'toolbar' ? undefined : { borderColor: 'var(--mila-card-border)', color: 'var(--mila-sidebar-label)' }}
+      disabled={pending || requestPending}
+      onClick={event => {
+        if (pickerIsOpen) closePicker();
+        else openPicker(event);
+      }}>
+      {mode === 'toolbar' ? <><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><SmilePlus size={ICON_SIZE.lg} aria-hidden="true" /></span><span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Reactions</span></>
+        : <Plus size={ICON_SIZE.sm} aria-hidden="true" />}
+    </button>
+  );
+
+  const renderPicker = () => pickerIsOpen && anchor && <EmojiPicker anchor={anchor} selectedIcon={null}
+    ariaLabel="React to item" storagePrefix="mila:item-reaction-emoji" variant="reaction"
+    onSelect={(emoji: any) => { void sendReaction(emoji); }}
+    onClose={(reason: any) => closePicker(reason === 'escape')} />;
+  const renderReactionError = () => errorState?.scope === scopeKey
+    && <p role="alert" className="w-full text-ui-2xs text-danger-text">{errorState.message}</p>;
 
   return <div data-note-toolbar data-reaction-item-id={itemId} data-reaction-container-id={containerId || undefined}
     className={mode === 'toolbar' ? 'mila-link-toolbar-control-reaction w-full' : 'flex flex-wrap items-center gap-1'}
@@ -116,24 +148,8 @@ export default function ItemReactionControl({
       <span aria-hidden="true" style={{ fontSize: 'calc(16.25px * var(--mila-ui-scale, 1))' }}>{group.emoji}</span><span>{group.count}</span>
       </button>
     </ReactionPillTooltip>)}
-    {addControl && <button type="button" aria-label={mode === 'toolbar' ? 'Reactions' : 'Add a reaction'}
-      aria-expanded={pickerIsOpen} title={mode === 'toolbar' ? 'Reactions' : undefined}
-      className={mode === 'toolbar'
-        ? 'mila-link-toolbar-control flex w-full shrink-0 flex-col items-center text-center focus-visible:outline focus-visible:outline-2 disabled:opacity-50'
-        : 'inline-flex h-5 w-5 items-center justify-center rounded-full border text-ui-2xs hover:bg-black/5 disabled:opacity-50'}
-      style={mode === 'toolbar' ? undefined : { borderColor: 'var(--mila-card-border)', color: 'var(--mila-sidebar-label)' }}
-      disabled={pending || requestPending}
-      onClick={event => {
-        if (pickerIsOpen) closePicker();
-        else openPicker(event);
-      }}>
-      {mode === 'toolbar' ? <><span className="mila-link-toolbar-control-icon mila-toolbar-icon flex items-center justify-center"><SmilePlus size={ICON_SIZE.lg} aria-hidden="true" /></span><span className="mila-link-toolbar-control-label mila-toolbar-label select-none">Reactions</span></>
-        : <Plus size={ICON_SIZE.sm} aria-hidden="true" />}
-    </button>}
-    {pickerIsOpen && anchor && <EmojiPicker anchor={anchor} selectedIcon={null}
-      ariaLabel="React to item" storagePrefix="mila:item-reaction-emoji" variant="reaction"
-      onSelect={(emoji: any) => { void sendReaction(emoji); }}
-      onClose={(reason: any) => closePicker(reason === 'escape')} />}
-    {errorState?.scope === scopeKey && <p role="alert" className="w-full text-ui-2xs text-danger-text">{errorState.message}</p>}
+    {addControl && renderAddControl()}
+    {renderPicker()}
+    {renderReactionError()}
   </div>;
 }

@@ -89,10 +89,7 @@ export function createSyncedNoteOperations({ fail, object, operationBoardId, req
     return changedBoards;
   }
 
-  function applyNoteSync(ctx: any, op: any, body: any) {
-    if (Object.keys(op).some(key => !['type', 'source', 'target', 'expectedGroupRevision'].includes(key))) fail('Invalid synced note operation.', 400);
-    const source = resolveSyncedPlacement(ctx, op.source);
-    const target = resolveSyncedPlacement(ctx, op.target);
+  function validateNoteSyncPlacements(ctx: any, source: any, target: any) {
     if (source.item.id === target.item.id) fail('A note cannot be synced to itself.', 400);
     if (source.item.type !== target.item.type) fail('Items must have the same type to sync.', 400);
     const prompt = target.item.data?.syncDuplicatePrompt;
@@ -104,23 +101,53 @@ export function createSyncedNoteOperations({ fail, object, operationBoardId, req
       fail('Finish the sync choice for the source note before linking another copy.', 409);
     }
     if (ctx.syncedNoteIds.has(source.item.id) || ctx.syncedNoteIds.has(target.item.id)) fail('A note can be linked only once per operation batch.', 409);
-    ctx.syncedNoteIds.add(source.item.id);
-    ctx.syncedNoteIds.add(target.item.id);
-    touch(ctx, source.boardId, body);
-    touch(ctx, target.boardId, body);
-    const sourceGroup = getSyncedNoteGroupForNote(source.item.id);
-    const targetGroup = getSyncedNoteGroupForNote(target.item.id);
-    const priorMembers = sourceGroup ? listSyncedNoteMembers(sourceGroup.id) : [];
-    if (priorMembers.length + (sourceGroup ? 1 : 2) > MAX_SYNCED_NOTE_MEMBERS) fail('This sync group has reached its size limit.', 413);
-    if ((sourceGroup && sourceGroup.owner_user_id !== ctx.owner) || (targetGroup && targetGroup.owner_user_id !== ctx.owner)) fail('Synced notes must belong to the same owner.');
-    if (sourceGroup && ctx.syncedGroupIds.has(sourceGroup.id)) fail('A sync group can change only once per operation batch.', 409);
-    if (sourceGroup) ctx.syncedGroupIds.add(sourceGroup.id);
+    return prompt;
+  }
+
+  function validateNoteSyncGroupRevision(op: any, sourceGroup: any, targetGroup: any) {
     if (sourceGroup && (!integer(op.expectedGroupRevision) || op.expectedGroupRevision !== sourceGroup.revision)) {
       fail('The synced note changed. Reload the saved board.');
     }
     if (targetGroup && (!sourceGroup || targetGroup.id !== sourceGroup.id)) fail('Notes in different sync groups cannot be joined.');
     if (sourceGroup && targetGroup) fail('These notes are already synced.');
     if (!sourceGroup && targetGroup) fail('The target note already belongs to a sync group.');
+  }
+
+  function validateNoteSyncGroups(ctx: any, op: any, sourceGroup: any, targetGroup: any) {
+    const priorMembers = sourceGroup ? listSyncedNoteMembers(sourceGroup.id) : [];
+    if (priorMembers.length + (sourceGroup ? 1 : 2) > MAX_SYNCED_NOTE_MEMBERS) fail('This sync group has reached its size limit.', 413);
+    if ((sourceGroup && sourceGroup.owner_user_id !== ctx.owner) || (targetGroup && targetGroup.owner_user_id !== ctx.owner)) fail('Synced notes must belong to the same owner.');
+    if (sourceGroup && ctx.syncedGroupIds.has(sourceGroup.id)) fail('A sync group can change only once per operation batch.', 409);
+    if (sourceGroup) ctx.syncedGroupIds.add(sourceGroup.id);
+    validateNoteSyncGroupRevision(op, sourceGroup, targetGroup);
+    return priorMembers;
+  }
+
+  function projectLinkedNotes(ctx: any, groupId: any, shared: any, source: any, target: any, sourceGroup: any, prompt: any) {
+    const members = [...new Set<any>([...listSyncedNoteMembers(groupId), ...(sourceGroup ? [] : [source.item.id]), target.item.id])];
+    applySyncedSharedFields(ctx, groupId, shared, members);
+    if (prompt) {
+      const linkedTarget = indexGraph(ctx.items).get(target.item.id)?.item;
+      if (!linkedTarget) fail('The copied note is no longer available.', 409);
+      const data = { ...linkedTarget.data };
+      delete data.syncDuplicatePrompt;
+      linkedTarget.data = data;
+    }
+    return members;
+  }
+
+  function applyNoteSync(ctx: any, op: any, body: any) {
+    if (Object.keys(op).some(key => !['type', 'source', 'target', 'expectedGroupRevision'].includes(key))) fail('Invalid synced note operation.', 400);
+    const source = resolveSyncedPlacement(ctx, op.source);
+    const target = resolveSyncedPlacement(ctx, op.target);
+    const prompt = validateNoteSyncPlacements(ctx, source, target);
+    ctx.syncedNoteIds.add(source.item.id);
+    ctx.syncedNoteIds.add(target.item.id);
+    touch(ctx, source.boardId, body);
+    touch(ctx, target.boardId, body);
+    const sourceGroup = getSyncedNoteGroupForNote(source.item.id);
+    const targetGroup = getSyncedNoteGroupForNote(target.item.id);
+    const priorMembers = validateNoteSyncGroups(ctx, op, sourceGroup, targetGroup);
     const shared = sourceGroup ? JSON.parse(sourceGroup.shared_data) : getSyncedNoteSharedData(source.item.data, source.item.type);
     const validationError = validateSyncedNoteSharedData(shared);
     if (validationError) fail(validationError, 400);
@@ -137,15 +164,7 @@ export function createSyncedNoteOperations({ fail, object, operationBoardId, req
       ctx.pendingSyncedWrites.push({ kind: 'member', noteId: source.item.id, groupId });
       ctx.pendingSyncedWrites.push({ kind: 'member', noteId: target.item.id, groupId });
     }
-    const members = [...new Set<any>([...listSyncedNoteMembers(groupId), ...(sourceGroup ? [] : [source.item.id]), target.item.id])];
-    applySyncedSharedFields(ctx, groupId, shared, members);
-    if (prompt) {
-      const linkedTarget = indexGraph(ctx.items).get(target.item.id)?.item;
-      if (!linkedTarget) fail('The copied note is no longer available.', 409);
-      const data = { ...linkedTarget.data };
-      delete data.syncDuplicatePrompt;
-      linkedTarget.data = data;
-    }
+    const members = projectLinkedNotes(ctx, groupId, shared, source, target, sourceGroup, prompt);
     ctx.syncedEffects.push({ groupId, revision, previousGroup: sourceGroup ? { sharedData: JSON.parse(sourceGroup.shared_data), revision: sourceGroup.revision, itemType: sourceGroup.item_type } : null,
       previousMembers: priorMembers, afterMembers: members, initiatingBoardId: source.boardId, initiatingNoteId: source.item.id, sharedData: shared });
   }
@@ -180,28 +199,23 @@ export function createSyncedNoteOperations({ fail, object, operationBoardId, req
       previousMembers, afterMembers: members, initiatingBoardId: boardId, initiatingNoteId: op.id, sharedData: shared });
   }
 
-  function applyNoteConvertType(ctx: any, op: any, body: any, boardId: any) {
+  function validateNoteConversionRequest(op: any) {
     if (Object.keys(op).some(key => !['type', 'boardId', 'id', 'containerId', 'expectedItemRevision', 'expectedGroupRevision', 'targetType'].includes(key))
         || typeof op.id !== 'string' || !['note', 'document'].includes(op.targetType)
         || (op.containerId !== undefined && typeof op.containerId !== 'string')) fail('Invalid note conversion.', 400);
+  }
+
+  function resolveConversionEntry(ctx: any, op: any, boardId: any) {
+    validateNoteConversionRequest(op);
     const entry = indexGraph(ctx.items).get(op.id);
     if (!entry || entry.boardId !== boardId || (entry.containerId || null) !== (op.containerId || null)
         || !['note', 'document'].includes(entry.item.type)) fail('The note was not found.', 404);
-    const current = originalItem(ctx, boardId, op.containerId || op.id, op.expectedItemRevision);
-    if (entry.revision !== current.revision) fail('The item has changed. Reload the saved board.');
-    const group = getSyncedNoteGroupForNote(op.id);
-    const priorType = group?.item_type || entry.item.type;
-    if (entry.item.type !== priorType) fail('Synced note type is inconsistent.');
-    if (priorType === op.targetType) fail('The item already has this type.', 400);
-    if (group && (group.owner_user_id !== ctx.owner || !integer(op.expectedGroupRevision)
-        || op.expectedGroupRevision !== group.revision)) fail('The synced note changed. Reload the saved board.');
-    touch(ctx, boardId, body);
-    const members = group ? listSyncedNoteMembers(group.id) : [op.id];
-    if (members.length > MAX_SYNCED_NOTE_MEMBERS) fail('This sync group has reached its size limit.', 413);
-    const revision = group ? group.revision + 1 : null;
-    const sharedData = group ? JSON.parse(group.shared_data) : null;
+    return entry;
+  }
+
+  function prepareConvertedNoteTitle(ctx: any, targetType: any, entry: any, sharedData: any, group: any, members: any[]) {
     let conversionTitle = null;
-    if (op.targetType === 'document') {
+    if (targetType === 'document') {
       const initialTitle = createInitialDocumentTitle(entry.item.data);
       if (sharedData) sharedData.title = initialTitle;
       if (group && !Object.hasOwn(JSON.parse(group.shared_data), 'title')) {
@@ -213,19 +227,47 @@ export function createSyncedNoteOperations({ fail, object, operationBoardId, req
         }).filter(Boolean) };
       }
     }
-    if (sharedData && validateSyncedNoteSharedData(sharedData)) fail('Synced document data is invalid.', 400);
-    if (group) updateSyncedNoteGroup(group.id, sharedData, revision, op.targetType);
+    return conversionTitle;
+  }
+
+  function convertSyncedMemberTypes(ctx: any, members: any[], targetType: any, sharedData: any) {
     for (const memberId of members) {
       const place = indexGraph(ctx.items).get(memberId);
       if (!place || !['note', 'document'].includes(place.item.type) || !isBoardActive(ctx.boards, place.boardId)) continue;
       touchSyncedFanout(ctx, place.boardId);
       const target = indexGraph(ctx.items).get(memberId)?.item;
       if (!target) continue;
-      if (op.targetType === 'document') {
+      if (targetType === 'document') {
         target.data.title = sharedData?.title ?? createInitialDocumentTitle(target.data);
       }
-      target.type = op.targetType;
+      target.type = targetType;
     }
+  }
+
+  function validateConversionRevision(ctx: any, op: any, boardId: any, entry: any) {
+    const current = originalItem(ctx, boardId, op.containerId || op.id, op.expectedItemRevision);
+    if (entry.revision !== current.revision) fail('The item has changed. Reload the saved board.');
+    const group = getSyncedNoteGroupForNote(op.id);
+    const priorType = group?.item_type || entry.item.type;
+    if (entry.item.type !== priorType) fail('Synced note type is inconsistent.');
+    if (priorType === op.targetType) fail('The item already has this type.', 400);
+    if (group && (group.owner_user_id !== ctx.owner || !integer(op.expectedGroupRevision)
+        || op.expectedGroupRevision !== group.revision)) fail('The synced note changed. Reload the saved board.');
+    return { group, priorType };
+  }
+
+  function applyNoteConvertType(ctx: any, op: any, body: any, boardId: any) {
+    const entry = resolveConversionEntry(ctx, op, boardId);
+    const { group, priorType } = validateConversionRevision(ctx, op, boardId, entry);
+    touch(ctx, boardId, body);
+    const members = group ? listSyncedNoteMembers(group.id) : [op.id];
+    if (members.length > MAX_SYNCED_NOTE_MEMBERS) fail('This sync group has reached its size limit.', 413);
+    const revision = group ? group.revision + 1 : null;
+    const sharedData = group ? JSON.parse(group.shared_data) : null;
+    const conversionTitle = prepareConvertedNoteTitle(ctx, op.targetType, entry, sharedData, group, members);
+    if (sharedData && validateSyncedNoteSharedData(sharedData)) fail('Synced document data is invalid.', 400);
+    if (group) updateSyncedNoteGroup(group.id, sharedData, revision, op.targetType);
+    convertSyncedMemberTypes(ctx, members, op.targetType, sharedData);
     if (group) ctx.syncedEffects.push({ groupId: group.id, revision, previousGroup: {
       sharedData: JSON.parse(group.shared_data), revision: group.revision, itemType: priorType },
       previousMembers: members, afterMembers: members, initiatingBoardId: boardId,

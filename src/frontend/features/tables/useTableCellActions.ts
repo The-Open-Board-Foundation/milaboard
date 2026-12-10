@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type ClipboardEvent } from 'react';
+import { getTableCellAt } from './tableCardModel';
 import type { CommentActions, ItemData, ToolItem, UpdateItemData } from '../../tools/cardConfiguration';
 import { asTableData, errorMessage, type SelectionBounds, type TableCell, type TableCellFormat, type TableCellPatch, type TableData } from './tableTypes';
 
@@ -77,6 +78,50 @@ const selectedCellsMatch = (data: TableData, bounds: SelectionBounds, snapshot: 
 const isClipboardTypeSupported = (type: string) => typeof ClipboardItem?.supports === 'function' && ClipboardItem.supports(type);
 
 /** Commands for the current rectangular table selection. */
+function getInternalClipboardType(item: ClipboardItem) {
+  return item.types.includes(TABLE_CELLS_CLIPBOARD_WEB_MIME) ? TABLE_CELLS_CLIPBOARD_WEB_MIME
+    : item.types.includes(TABLE_CELLS_CLIPBOARD_MIME) ? TABLE_CELLS_CLIPBOARD_MIME : null;
+}
+
+/**
+ * Reads one clipboard item. Returns null when the item has no usable data,
+ * and false when the paste target changed during the read.
+ */
+async function readClipboardItemPayload(item: ClipboardItem, isCurrent: () => boolean): Promise<ClipboardPayload | null | false> {
+  const plain = item.types.includes('text/plain') ? await (await item.getType('text/plain')).text() : '';
+  const internalType = getInternalClipboardType(item);
+  if (!internalType) {
+    if (!plain) return null;
+    return isCurrent() ? plain : false;
+  }
+  const internal = parseInternalClipboard(await (await item.getType(internalType)).text());
+  if (!isCurrent()) return false;
+  if (internal) return { text: plain, internal };
+  if (plain) return plain;
+  throw new Error('The internal Table clipboard data is invalid and no plain text is available.');
+}
+
+const isSameCommandTarget = (left: CommandTicket, right: CommandTicket) =>
+  left.itemId === right.itemId && left.scopeKey === right.scopeKey && left.revision === right.revision;
+
+const READ_ONLY_ACTIONS = {
+  setCellType: null,
+  setCellNumberFormat: null,
+  setCellDateFormat: null,
+  setCellBackground: null,
+  setCellBold: null,
+  setCellTextColor: null,
+  setCellHighlight: null,
+  setCellAlignment: null,
+  insertRow: null,
+  insertColumn: null,
+  deleteRow: null,
+  deleteColumn: null,
+  clearCells: null,
+  cutCells: null,
+  pasteCells: null
+};
+
 export function useTableCellActions({ item, itemPresentationKey, selection, readOnly, updateItemData, finishActiveEditor, onError, currencyDefault = 'USD', commentActions = null, containerId = null }: TableCellActionsOptions) {
   const latestRef = useRef<ActionsLatest | null>(null);
   const revisionRef = useRef(0);
@@ -191,7 +236,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
       for (let columnIndex = bounds.startColumn; columnIndex <= bounds.endColumn; columnIndex += 1) {
         const row = data.rows[rowIndex];
         const column = data.columns[columnIndex];
-        const currentCell: TableCell = data.cells?.[row.id]?.[column.id] || {};
+        const currentCell = getTableCellAt(data, row.id, column.id);
         if ((currentCell.type || 'auto') === type) continue;
         let replacement: TableCell = { ...currentCell, type };
         if (type === 'checkbox') {
@@ -227,7 +272,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
     }
 
     const patches = selected.map(({ rowId, columnId, cell, type }: SelectedCell) => {
-      const format: Record<string, unknown> = { ...(cell.format || {}) };
+      const format: Record<string, unknown> = { ...cell.format };
       for (const [key, value] of Object.entries(patch)) {
         if (key === 'decimals' && value === null) format.decimals = null;
         else format[key] = value;
@@ -253,10 +298,10 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
         const row = data.rows[rowIndex];
         const column = data.columns[columnIndex];
         const cell: TableCell = data.cells?.[row?.id]?.[column?.id] || {};
-        if ((cell.type || 'auto') !== 'datetime') {
+        if (cell.type !== 'datetime') {
           throw new TypeError('Date formatting applies only to date and time cells.');
         }
-        const format = { ...(cell.format || {}), ...patch };
+        const format = { ...cell.format, ...patch };
         const error = validateTableCellFormat(format, 'datetime');
         if (error) throw new TypeError(error);
         const replacement = { ...cell };
@@ -418,17 +463,12 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
 
   const pastePayload = useCallback(async (clipboard: ClipboardPayload, ticket: CommandTicket | null = captureTarget()) => {
     if (!ticket || !isTargetCurrent(ticket)) return false;
-    const { itemId, scopeKey, selectionKey, revision } = ticket;
+    const { itemId } = ticket;
     try {
-      const beforeFinish = latestRef.current;
-      if (!mountedRef.current || !beforeFinish || beforeFinish.readOnly || beforeFinish.item.id !== itemId || beforeFinish.itemPresentationKey !== scopeKey
-          || revisionRef.current !== revision || tableSelectionSignature(beforeFinish.selection) !== selectionKey) return false;
       const target = await prepare();
-      if (!target || target.itemId !== itemId || target.scopeKey !== scopeKey || target.revision !== revision) return false;
-      let applied = false;
+      if (!target || !isSameCommandTarget(target, ticket)) return false;
       const live = latestRef.current;
-      if (!mountedRef.current || !live || live.readOnly || live.item.id !== itemId || live.itemPresentationKey !== scopeKey
-          || revisionRef.current !== revision || tableSelectionSignature(live.selection) !== selectionKey) return false;
+      if (!live || !isTargetCurrent(ticket)) return false;
       const bounds = resolveSelection(live.item.data, live.selection);
       if (!bounds) return false;
       if (typeof live.commentActions?.sendTablePaste !== 'function') throw new Error('Table paste is unavailable on this board.');
@@ -438,8 +478,7 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
         destination: { row: bounds.startRow, column: bounds.startColumn, endRow: bounds.endRow, endColumn: bounds.endColumn },
         clipboard
       });
-      applied = true;
-      if (applied) clearErrorIfCurrent(ticket);
+      clearErrorIfCurrent(ticket);
       return true;
     } catch (error) {
       reportError(error);
@@ -455,18 +494,9 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
         const items = await navigator.clipboard.read();
         if (!isTargetCurrent(ticket)) return false;
         for (const item of items) {
-          const plain = item.types.includes('text/plain') ? await (await item.getType('text/plain')).text() : '';
-          const internalType = item.types.includes(TABLE_CELLS_CLIPBOARD_WEB_MIME) ? TABLE_CELLS_CLIPBOARD_WEB_MIME
-            : item.types.includes(TABLE_CELLS_CLIPBOARD_MIME) ? TABLE_CELLS_CLIPBOARD_MIME : null;
-          if (internalType) {
-            const internalText = await (await item.getType(internalType)).text();
-            const internal = parseInternalClipboard(internalText);
-            if (!isTargetCurrent(ticket)) return false;
-            if (internal) return pastePayload({ text: plain, internal }, ticket);
-            if (plain) return pastePayload(plain, ticket);
-            throw new Error('The internal Table clipboard data is invalid and no plain text is available.');
-          }
-          if (plain) return isTargetCurrent(ticket) ? pastePayload(plain, ticket) : false;
+          const payload = await readClipboardItemPayload(item, () => isTargetCurrent(ticket));
+          if (payload === false) return false;
+          if (payload !== null) return pastePayload(payload, ticket);
         }
       }
       if (navigator.clipboard?.readText) {
@@ -523,22 +553,11 @@ export function useTableCellActions({ item, itemPresentationKey, selection, read
   }, [isTargetCurrent, pastePayload, reportError]);
 
   return {
-    setCellType: readOnly ? null : setCellType,
-    setCellNumberFormat: readOnly ? null : setCellNumberFormat,
-    setCellDateFormat: readOnly ? null : setCellDateFormat,
-    setCellBackground: readOnly ? null : setCellBackground,
-    setCellBold: readOnly ? null : setCellBold,
-    setCellTextColor: readOnly ? null : setCellTextColor,
-    setCellHighlight: readOnly ? null : setCellHighlight,
-    setCellAlignment: readOnly ? null : setCellAlignment,
-    insertRow: readOnly ? null : insertRow,
-    insertColumn: readOnly ? null : insertColumn,
-    deleteRow: readOnly ? null : deleteRow,
-    deleteColumn: readOnly ? null : deleteColumn,
-    clearCells: readOnly ? null : clearCells,
+    ...(readOnly ? READ_ONLY_ACTIONS : {
+      setCellType, setCellNumberFormat, setCellDateFormat, setCellBackground, setCellBold, setCellTextColor,
+      setCellHighlight, setCellAlignment, insertRow, insertColumn, deleteRow, deleteColumn, clearCells, cutCells, pasteCells
+    }),
     copyCells,
-    cutCells: readOnly ? null : cutCells,
-    pasteCells: readOnly ? null : pasteCells,
     handleCopyEvent,
     handleCutEvent: (event: ClipboardEvent<HTMLElement>) => handleCopyEvent(event, true),
     handlePasteEvent

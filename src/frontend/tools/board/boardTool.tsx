@@ -50,6 +50,91 @@ export class BoardNodeTool extends BoardTool {
 }
 
 export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?: ReactNode }) {
+  const renderBoardCover = () => (
+    <div
+      className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-board transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'mila-card-selected' : 'shadow-sm'}`}
+      style={{
+        width: isColumnCard ? 60 : 72,
+        height: isColumnCard ? 60 : 72,
+        backgroundColor: item.data.color || DEFAULT_BOARD_COLOR
+      }}
+    >
+      {showCover ? (
+        <img
+          src={coverUrl!}
+          alt=""
+          draggable={false}
+          referrerPolicy="no-referrer"
+          className="h-full w-full rounded-board object-cover"
+          onError={() => setFailedCoverUrl(coverUrl)}
+        />
+      ) : (item.type !== 'board' || Boolean(item.data.label?.trim())) && <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
+        {createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(item.data.secondaryColor || '') ? item.data.secondaryColor : undefined } })}
+      </div>}
+
+      {badge}
+
+      {isSelected && onLinkStart && !readOnly && (
+        <LinkButton onPointerDown={onLinkStart} item={item} />
+      )}
+    </div>
+  );
+  const renderBoardDetails = () => (
+    <div
+      className={`flex min-w-0 flex-col ${isColumnCard ? 'mila-board-node-column-details flex-1 items-start justify-center' : 'mila-board-node-canvas-details items-center'}`}
+      style={isColumnCard ? { marginLeft: 10 } : { width: 180, marginTop: 6 }}
+    >
+      {isEditing && !readOnly ? (
+        <ItemTitleEditor
+          value={item.data.label}
+          defaultTitle={DEFAULT_BOARD_TITLE}
+          ariaLabel="Board title"
+          addAnotherType="board"
+          itemId={item.id}
+          containerId={ctx.columnId ?? undefined}
+          multiline
+          autoGrowBox
+          className={`min-w-0 select-text whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
+          style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
+          onCommit={label => updateItemData?.(item.id, (data: ItemData) => ({ ...data, label }))}
+          onFinish={() => setEditing?.(false)}
+        />
+      ) : (
+        <h3
+          className={`min-w-0 whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`}
+          style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
+          onPointerDown={event => {
+            if (!isSelected || readOnly || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setEditing?.(true);
+          }}
+          onClick={event => {
+            if (!isSelected || readOnly) return;
+            event.stopPropagation();
+          }}
+          onDoubleClick={event => {
+            if (!isSelected || readOnly) return;
+            event.stopPropagation();
+          }}
+        >{getBoardTitle(item.data.label)}</h3>
+      )}
+      {!hideUnknownPreviewCount && (
+        !ctx.referenceUnavailable && Boolean((childCount as { isTemplate?: boolean })?.isTemplate) ? (
+          <span
+            className={`mt-1 inline-block rounded px-1.5 py-0.5 text-ui-2xs font-semibold uppercase tracking-wider leading-none ${isColumnCard ? 'self-start' : ''}`}
+            style={{
+              backgroundColor: 'color-mix(in srgb, var(--mila-board-node-count) 18%, transparent)',
+              color: 'var(--mila-board-node-count)'
+            }}
+          >Template</span>
+        ) : (
+          <p className={`${isColumnCard ? 'mila-board-node-column-count text-left' : 'mila-board-node-canvas-count text-center'} whitespace-nowrap text-xs leading-[12px]`} style={{ color: 'var(--mila-board-node-count)' }}>{ctx.referenceUnavailable ? 'Board unavailable' : formatContentCounts(childCount)}</p>
+        )
+      )}
+    </div>
+  );
+
   const { isSelected, isEditing, setEditing, updateItemData, onLinkStart, readOnly } = ctx;
   const isColumnCard = Boolean(ctx.isColumnCard);
   const dimensions = getItemDimensions(item);
@@ -67,86 +152,8 @@ export function BoardNodeCard({ item, ctx, badge = null }: CardProps & { badge?:
         ? undefined
         : { width: dimensions.width, padding: '9px 10px 10px' }}
     >
-      <div
-        className={`mila-board-node-icon relative flex shrink-0 items-center justify-center rounded-board transition-[box-shadow,filter,transform] duration-normal ${ctx.isDropTarget ? 'mila-board-node-icon-can-drop' : ''} ${isSelected ? 'mila-card-selected' : 'shadow-sm'}`}
-        style={{
-          width: isColumnCard ? 60 : 72,
-          height: isColumnCard ? 60 : 72,
-          backgroundColor: item.data.color || DEFAULT_BOARD_COLOR
-        }}
-      >
-        {showCover ? (
-          <img
-            src={coverUrl!}
-            alt=""
-            draggable={false}
-            referrerPolicy="no-referrer"
-            className="h-full w-full rounded-board object-cover"
-            onError={() => setFailedCoverUrl(coverUrl)}
-          />
-        ) : (item.type !== 'board' || Boolean(item.data.label?.trim())) && <div className="mila-board-node-symbol flex h-9 w-9 items-center justify-center rounded-ui-md bg-white/15 text-white/90">
-          {createElement(Icon, { size: 22, fill: 'currentColor', className: 'text-white/90', style: { color: /^#[0-9a-f]{6}$/i.test(item.data.secondaryColor || '') ? item.data.secondaryColor : undefined } })}
-        </div>}
-
-        {badge}
-
-        {isSelected && onLinkStart && !readOnly && (
-          <LinkButton onPointerDown={onLinkStart} item={item} />
-        )}
-      </div>
-      <div
-        className={`flex min-w-0 flex-col ${isColumnCard ? 'mila-board-node-column-details flex-1 items-start justify-center' : 'mila-board-node-canvas-details items-center'}`}
-        style={isColumnCard ? { marginLeft: 10 } : { width: 180, marginTop: 6 }}
-      >
-        {isEditing && !readOnly ? (
-          <ItemTitleEditor
-            value={item.data.label}
-            defaultTitle={DEFAULT_BOARD_TITLE}
-            ariaLabel="Board title"
-            addAnotherType="board"
-            itemId={item.id}
-            containerId={ctx.columnId ?? undefined}
-            multiline
-            autoGrowBox
-            className={`min-w-0 select-text whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title-input text-left' : 'mila-board-node-canvas-title-input text-center'}`}
-            style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
-            onCommit={label => updateItemData?.(item.id, (data: ItemData) => ({ ...data, label }))}
-            onFinish={() => setEditing?.(false)}
-          />
-        ) : (
-          <h3
-            className={`min-w-0 whitespace-pre-wrap text-ui-lg font-semibold leading-5 ${isColumnCard ? 'mila-board-node-column-title text-left' : 'mila-board-node-canvas-title text-center'}`}
-            style={{ color: 'var(--mila-board-node-label)', wordBreak: 'break-word' }}
-            onPointerDown={event => {
-              if (!isSelected || readOnly || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              event.stopPropagation();
-              setEditing?.(true);
-            }}
-            onClick={event => {
-              if (!isSelected || readOnly) return;
-              event.stopPropagation();
-            }}
-            onDoubleClick={event => {
-              if (!isSelected || readOnly) return;
-              event.stopPropagation();
-            }}
-          >{getBoardTitle(item.data.label)}</h3>
-        )}
-        {!hideUnknownPreviewCount && (
-          !ctx.referenceUnavailable && Boolean((childCount as { isTemplate?: boolean })?.isTemplate) ? (
-            <span
-              className={`mt-1 inline-block rounded px-1.5 py-0.5 text-ui-2xs font-semibold uppercase tracking-wider leading-none ${isColumnCard ? 'self-start' : ''}`}
-              style={{
-                backgroundColor: 'color-mix(in srgb, var(--mila-board-node-count) 18%, transparent)',
-                color: 'var(--mila-board-node-count)'
-              }}
-            >Template</span>
-          ) : (
-            <p className={`${isColumnCard ? 'mila-board-node-column-count text-left' : 'mila-board-node-canvas-count text-center'} whitespace-nowrap text-xs leading-[12px]`} style={{ color: 'var(--mila-board-node-count)' }}>{ctx.referenceUnavailable ? 'Board unavailable' : formatContentCounts(childCount)}</p>
-          )
-        )}
-      </div>
+      {renderBoardCover()}
+      {renderBoardDetails()}
     </div>
   );
 }

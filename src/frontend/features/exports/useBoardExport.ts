@@ -25,6 +25,98 @@ function safeDocumentFilename(title: any, extension: any) {
   return `${Array.from(base).slice(0, 120).join('')}.${extension}`;
 }
 
+const snapshotMatchesScope = (snapshot: any, scope: any) => Boolean(snapshot)
+  && snapshot.boardKey === scope.boardKey && snapshot.stableBoardId === scope.stableBoardId
+  && snapshot.namespace === scope.namespace && snapshot.actorIdentity === scope.actorIdentity
+  && Boolean(snapshot.boardLoaded) && snapshot.loadedBoardKey === scope.boardKey;
+
+/** Read the committed board items for export and copy them. */
+function readExportRoot(snapshot: any, scope: any) {
+  if (!snapshotMatchesScope(snapshot, scope)) throw new Error('This board is still loading. Try the export again.');
+  const board = snapshot.coordinator.getBoard(snapshot.boardKey);
+  if (!board || !Array.isArray(board.items)) throw new Error('This board is not available for export. Try again when it has loaded.');
+  return {
+    boardId: snapshot.stableBoardId,
+    title: getBoardTitle(snapshot.title),
+    items: structuredClone(board.items)
+  };
+}
+
+async function exportBackupJson(root: any, current: () => boolean) {
+  const { createBoardBackupBlob, getBoardBackupFilename, MAX_BOARD_BACKUP_BYTES } = await import('../../components/boardBackup');
+  if (!current()) return false;
+  const blob = createBoardBackupBlob({ version: '1.0.0', boardTitle: root.title, items: root.items });
+  if (blob.size > MAX_BOARD_BACKUP_BYTES) throw new Error('This backup is larger than 10 MB and cannot be downloaded.');
+  if (!current()) return false;
+  downloadBlob(blob, getBoardBackupFilename(root.title));
+  return true;
+}
+
+async function exportAttachmentsArchive(root: any, snapshot: any, abortRef: any, current: () => boolean) {
+  const attachmentIds = collectFileAttachmentIds(root.items);
+  if (!attachmentIds.size) throw new Error('No files found on this board.');
+  const controller = new AbortController();
+  abortRef.current = controller;
+  const payload = await api.get(boardPathFor(snapshot.namespace === 'shared', root.boardId), {
+    signal: controller.signal, cache: 'no-store'
+  });
+  if (!current()) return false;
+  const returnedBoardId = payload?.sharedBoardId || payload?.boardId;
+  if (returnedBoardId !== root.boardId) throw new Error('This board is not available for export. Refresh and try again.');
+  const result = await createBoardAttachmentArchive({
+    items: root.items,
+    attachments: payload.attachments,
+    attachmentPath: attachmentBasePath(snapshot.namespace, root.boardId),
+    signal: controller.signal,
+    isCurrent: current
+  });
+  if (!current()) return false;
+  downloadBlob(result.blob, safeDocumentFilename(root.title, 'zip'));
+  return true;
+}
+
+async function loadExportChildBoard(snapshot: any, id: any, signal: AbortSignal) {
+  const { api } = await import('../../lib/api');
+  const payload = await api.get(boardPathFor(snapshot.namespace === 'shared', id), { signal, cache: 'no-store' });
+  const returnedBoardId = payload?.sharedBoardId || payload?.boardId;
+  if (returnedBoardId !== id) throw new Error('A child board could not be verified. Export stopped.');
+  const cachedKey = snapshot.namespace === 'shared' ? `shared:${id}` : id;
+  const cached = snapshot.coordinator.getBoard(cachedKey);
+  const items = cached?.hasLocalChanges === true && Array.isArray(cached.items)
+    ? structuredClone(cached.items)
+    : payload?.items;
+  return { boardId: returnedBoardId, title: getBoardTitle(payload?.breadcrumbs?.at?.(-1)?.title), items };
+}
+
+const DOCUMENT_FORMATS: Record<string, { extension: string; mime: string | null }> = {
+  docx: { extension: 'docx', mime: null },
+  markdown: { extension: 'md', mime: 'text/markdown;charset=utf-8' },
+  text: { extension: 'txt', mime: 'text/plain;charset=utf-8' },
+};
+
+async function exportDocumentFile(root: any, snapshot: any, format: string, includeSubboards: boolean, abortRef: any, current: () => boolean) {
+  if (!Object.hasOwn(DOCUMENT_FORMATS, format)) throw new Error('Choose a supported export format.');
+  const controller = new AbortController();
+  abortRef.current = controller;
+  const [{ collectExportBoards }, { serializeBoardDocumentAsync }] = await Promise.all([
+    import('./collectExportBoards'), import('./boardDocumentExportClient')
+  ]);
+  if (!current()) return false;
+  const documentData = await collectExportBoards(root, {
+    includeSubboards,
+    signal: controller.signal,
+    isCurrent: current,
+    loadBoard: (id: any) => loadExportChildBoard(snapshot, id, controller.signal)
+  });
+  if (!current()) return false;
+  const result = await serializeBoardDocumentAsync(documentData, format, { signal: controller.signal });
+  const { extension, mime } = DOCUMENT_FORMATS[format];
+  const blob = mime ? new Blob([result], { type: mime }) : result;
+  if (!current()) return false;
+  downloadBlob(blob, safeDocumentFilename(root.title, extension));
+  return true;
+}
+
 export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCurrent, scopeKey }: any) {
   const [busyScope, setBusyScope] = useState<any>(null);
   const [errorState, setErrorState] = useState<any>(null);
@@ -67,6 +159,11 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
     const generation = generationRef.current;
     const scope = getScope();
     const current = () => mountedRef.current && generationRef.current === generation && isCurrent(scope);
+    const reportExportError = (caught: any) => {
+      if (current() && caught?.name !== 'AbortError') {
+        setErrorState({ scopeKey, generation, message: caught?.message || 'Could not export this board.' });
+      }
+    };
     setErrorState(null);
     setBusyScope({ scopeKey, generation });
     try {
@@ -77,82 +174,12 @@ export function useBoardExport({ getSnapshot, getScope, finishActiveEditor, isCu
 
       // Read the committed desired items after the editor saves the current edit.
       const snapshot = getSnapshot(scope);
-      if (!snapshot || snapshot.boardKey !== scope.boardKey || snapshot.stableBoardId !== scope.stableBoardId
-          || snapshot.namespace !== scope.namespace || snapshot.actorIdentity !== scope.actorIdentity
-          || !snapshot.boardLoaded || snapshot.loadedBoardKey !== scope.boardKey) throw new Error('This board is still loading. Try the export again.');
-      const board = snapshot.coordinator.getBoard(snapshot.boardKey);
-      if (!board || !Array.isArray(board.items)) throw new Error('This board is not available for export. Try again when it has loaded.');
-      const root = {
-        boardId: snapshot.stableBoardId,
-        title: getBoardTitle(snapshot.title),
-        items: structuredClone(board.items)
-      };
-
-      if (format === 'json') {
-        const { createBoardBackupBlob, getBoardBackupFilename, MAX_BOARD_BACKUP_BYTES } = await import('../../components/boardBackup');
-        if (!current()) return false;
-        const blob = createBoardBackupBlob({ version: '1.0.0', boardTitle: root.title, items: root.items });
-        if (blob.size > MAX_BOARD_BACKUP_BYTES) throw new Error('This backup is larger than 10 MB and cannot be downloaded.');
-        if (!current()) return false;
-        downloadBlob(blob, getBoardBackupFilename(root.title));
-        return true;
-      }
-      if (format === 'attachments') {
-        const attachmentIds = collectFileAttachmentIds(root.items);
-        if (!attachmentIds.size) throw new Error('No files found on this board.');
-        const controller = new AbortController();
-        abortRef.current = controller;
-        const payload = await api.get(boardPathFor(snapshot.namespace === 'shared', root.boardId), {
-          signal: controller.signal, cache: 'no-store'
-        });
-        if (!current()) return false;
-        const returnedBoardId = payload?.sharedBoardId || payload?.boardId;
-        if (returnedBoardId !== root.boardId) throw new Error('This board is not available for export. Refresh and try again.');
-        const result = await createBoardAttachmentArchive({
-          items: root.items,
-          attachments: payload.attachments,
-          attachmentPath: attachmentBasePath(snapshot.namespace, root.boardId),
-          signal: controller.signal,
-          isCurrent: current
-        });
-        if (!current()) return false;
-        downloadBlob(result.blob, safeDocumentFilename(root.title, 'zip'));
-        return true;
-      }
-      if (!['docx', 'markdown', 'text'].includes(format)) throw new Error('Choose a supported export format.');
-
-      const controller = new AbortController();
-      abortRef.current = controller;
-      const [{ collectExportBoards }, { serializeBoardDocumentAsync }] = await Promise.all([
-        import('./collectExportBoards'), import('./boardDocumentExportClient')
-      ]);
-      if (!current()) return false;
-      const documentData = await collectExportBoards(root, {
-        includeSubboards,
-        signal: controller.signal,
-        isCurrent: current,
-        loadBoard: async (id: any) => {
-          const { api } = await import('../../lib/api');
-          const payload = await api.get(boardPathFor(snapshot.namespace === 'shared', id), { signal: controller.signal, cache: 'no-store' });
-          const returnedBoardId = payload?.sharedBoardId || payload?.boardId;
-          if (returnedBoardId !== id) throw new Error('A child board could not be verified. Export stopped.');
-          const cachedKey = snapshot.namespace === 'shared' ? `shared:${id}` : id;
-          const cached = snapshot.coordinator.getBoard(cachedKey);
-          const items = cached?.hasLocalChanges === true && Array.isArray(cached.items)
-            ? structuredClone(cached.items)
-            : payload?.items;
-          return { boardId: returnedBoardId, title: getBoardTitle(payload?.breadcrumbs?.at?.(-1)?.title), items };
-        }
-      });
-      if (!current()) return false;
-      const result = await serializeBoardDocumentAsync(documentData, format, { signal: controller.signal });
-      const extension = format === 'markdown' ? 'md' : format === 'docx' ? 'docx' : 'txt';
-      const blob = format === 'docx' ? result : new Blob([result], { type: format === 'markdown' ? 'text/markdown;charset=utf-8' : 'text/plain;charset=utf-8' });
-      if (!current()) return false;
-      downloadBlob(blob, safeDocumentFilename(root.title, extension));
-      return true;
+      const root = readExportRoot(snapshot, scope);
+      if (format === 'json') return await exportBackupJson(root, current);
+      if (format === 'attachments') return await exportAttachmentsArchive(root, snapshot, abortRef, current);
+      return await exportDocumentFile(root, snapshot, format, includeSubboards, abortRef, current);
     } catch (caught: any) {
-      if (current() && caught?.name !== 'AbortError') setErrorState({ scopeKey, generation, message: caught?.message || 'Could not export this board.' });
+      reportExportError(caught);
       return false;
     } finally {
       if (generationRef.current === generation && mountedRef.current) {

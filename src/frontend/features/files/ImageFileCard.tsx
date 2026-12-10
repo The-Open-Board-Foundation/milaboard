@@ -58,17 +58,60 @@ interface ImageFileCardProps extends CardProps {
   onReplaceImage?: (itemId: string, attachmentId: string, files: FileList) => void;
 }
 
-export default function ImageFileCard({ item, ctx, attachment, downloadUrl, title, dimensions, onPasswordRequired, onOpenPreview, onReplaceImage = undefined }: ImageFileCardProps) {
+function canStartCaption(state: LatestState | null): state is LatestState {
+  return Boolean(state?.canEdit && state.ctx.isSelected && state.captionAvailable && state.ctx.itemPresentationKey);
+}
+
+function isCaptionTarget(state: LatestState | null, id: string, key: string): state is LatestState {
+  return Boolean(state?.canEdit && state.ctx.isSelected && state.item.id === id && state.ctx.itemPresentationKey === key);
+}
+
+function hasCaptionInput(input: KeyboardInput | null, itemId: string, key: string | undefined) {
+  return Boolean(input?.itemId === itemId && input.key === key);
+}
+
+function canAcceptCaptionKey(state: LatestState, hasPending: boolean, activeSession: CaptionSession | null) {
+  return state.canEdit && state.ctx.isSelected && (!activeSession || hasPending);
+}
+
+function isCaptionCharacter(key: string, hasPending: boolean) {
+  return Array.from(key || '').length === 1 && (key !== ' ' || hasPending);
+}
+
+function canTypeCaption(event: KeyboardEvent<HTMLElement>) {
+  return event.target === event.currentTarget && !event.nativeEvent.isComposing && event.keyCode !== 229
+    && !event.ctrlKey && !event.metaKey && !event.altKey;
+}
+
+function isPreviewActivation(event: KeyboardEvent<HTMLElement>, ctx: CardProps['ctx']) {
+  return ctx.publicFileDetailNavigation && event.target === event.currentTarget
+    && (event.key === 'Enter' || event.key === ' ');
+}
+
+function getCaptionSearchQuery(ctx: CardProps['ctx'], searchContext: any) {
+  return !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
+    && typeof searchContext?.query === 'string' && searchContext.query.trim() ? searchContext.query : null;
+}
+
+function canResizeImage(ctx: CardProps['ctx'], canEdit: boolean) {
+  return canEdit && ctx.isSelected && !ctx.isColumnCard && ctx.onResizeStart;
+}
+
+function getCardTabIndex(ctx: CardProps['ctx'], canEdit: boolean) {
+  return ctx.publicFileDetailNavigation ? 0 : canEdit ? -1 : undefined;
+}
+
+export default function ImageFileCard({ item, ctx, attachment, downloadUrl, title, dimensions, onPasswordRequired, onOpenPreview, onReplaceImage }: ImageFileCardProps) {
   const fileData: FileData = item.data;
   const actions = useOptionalItemPresentationActions();
   const { searchContext } = useLinkLabelContext();
   const { finishActiveEditor } = useNoteEditing();
   const canEdit = !ctx.readOnly && !ctx.isPreview && !ctx.isTrashPreview;
+  const canResize = canResizeImage(ctx, canEdit);
   const captionVisible = fileData.showCaption === true;
   const captionAvailable = dimensions.width >= IMAGE_CAPTION_MIN_WIDTH;
   const captionContent = fileData.caption || EMPTY_DOCUMENT_CAPTION;
-  const captionSearchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
-    && typeof searchContext?.query === 'string' && searchContext.query.trim() ? searchContext.query : null;
+  const captionSearchQuery = getCaptionSearchQuery(ctx, searchContext);
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [keyboardInput, setKeyboardInput] = useState<KeyboardInput | null>(null);
   const keyboardInputRef = useRef<KeyboardInput | null>(null);
@@ -103,44 +146,47 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
   }, []);
   const begin = useCallback(async () => {
     const initial = latest.current;
-    if (!initial?.canEdit || !initial.ctx.isSelected || !initial.captionVisible || !initial.captionAvailable || !initial.ctx.itemPresentationKey) return;
+    if (!canStartCaption(initial) || !initial.captionVisible) return;
     const id = initial.item.id;
-    const key = initial.ctx.itemPresentationKey;
+    const key = initial.ctx.itemPresentationKey!;
     const ticket = ++sequence.current;
     if (await finishActiveEditor() === false) return;
     const current = latest.current;
-    if (!mounted.current || sequence.current !== ticket || !current?.canEdit || !current.ctx.isSelected || !current.captionVisible
-      || !current.captionAvailable || current.item.id !== id || current.ctx.itemPresentationKey !== key) return;
+    if (!mounted.current || sequence.current !== ticket || !isCaptionTarget(current, id, key)
+      || !current.captionVisible || !current.captionAvailable) return;
     const nextId = ++sequence.current;
     const baseline = current.item.data?.caption || null;
     session.current = { id: nextId, itemId: id, key, baseline, lastSaved: baseline };
     setSessionId(nextId);
     actions?.setActiveItemPresentation(key);
   }, [actions, finishActiveEditor]);
+  const changeCaptionVisibility = useCallback((current: LatestState, id: string, key: string, wasVisible: boolean) => {
+    if (!wasVisible && !getNoteText({ content: current.item.data?.caption }).trim()) pending.current = { id, key };
+    current.ctx.updateItemData?.(id, (data: ItemData) => {
+      const live = latest.current;
+      if (!mounted.current || !isCaptionTarget(live, id, key)
+        || (data.showCaption === true) !== wasVisible) return data;
+      return { ...data, showCaption: !wasVisible };
+    });
+  }, []);
   const toggle = useCallback(async () => {
     const initial = latest.current;
-    if (toggleBusy.current || !initial?.canEdit || !initial.ctx.isSelected || !initial.captionAvailable || !initial.ctx.itemPresentationKey) return;
+    if (toggleBusy.current || !canStartCaption(initial)) return;
     const id = initial.item.id;
-    const key = initial.ctx.itemPresentationKey;
+    const key = initial.ctx.itemPresentationKey!;
     const wasVisible = initial.captionVisible;
     const ticket = ++sequence.current;
     toggleBusy.current = true;
     try {
       if (await finishActiveEditor() === false) return;
       const current = latest.current;
-      if (!mounted.current || sequence.current !== ticket || !current?.canEdit || !current.ctx.isSelected || !current.captionAvailable
-        || current.captionVisible !== wasVisible || current.item.id !== id || current.ctx.itemPresentationKey !== key) return;
-      if (!wasVisible && !getNoteText({ content: current.item.data?.caption }).trim()) pending.current = { id, key };
-      current.ctx.updateItemData?.(id, (data: ItemData) => {
-        const live = latest.current;
-        if (!mounted.current || !live?.canEdit || !live.ctx.isSelected || live.item.id !== id || live.ctx.itemPresentationKey !== key
-          || (data.showCaption === true) !== wasVisible) return data;
-        return { ...data, showCaption: !wasVisible };
-      });
+      if (!mounted.current || sequence.current !== ticket || !isCaptionTarget(current, id, key)
+        || !current.captionAvailable || current.captionVisible !== wasVisible) return;
+      changeCaptionVisibility(current, id, key, wasVisible);
       actions?.setActiveItemPresentation(key);
       if (wasVisible) finish(session.current?.id);
     } finally { toggleBusy.current = false; }
-  }, [actions, finish, finishActiveEditor]);
+  }, [actions, changeCaptionVisibility, finish, finishActiveEditor]);
   useLayoutEffect(() => { callbacks.current = { toggle }; }, [toggle]);
   const entry = useMemo(() => ({ type: 'file', itemId: item.id, containerId: ctx.columnId || null,
     captionVisible, captionAvailable, toggleCaption: () => callbacks.current?.toggle() }),
@@ -183,42 +229,47 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
     keyboardInputRef.current = next;
     setKeyboardInput(next);
   }, []);
+  const queueCaptionInput = (current: KeyboardInput | null, hasPending: boolean, presentationKey: string, backspace: boolean, key: string) => {
+    let input: KeyboardInput = hasPending && current ? current : { sessionId: ++keyboardSession.current, itemId: item.id, key: presentationKey, chunks: [] };
+    if (!hasPending) keyboardSequence.current = 0;
+    const chunk = backspace ? { sequence: ++keyboardSequence.current, backspace: true }
+      : { sequence: ++keyboardSequence.current, text: key };
+    input = { ...input, chunks: [...input.chunks, chunk] };
+    keyboardInputRef.current = input;
+    setKeyboardInput(input);
+  };
+
+  const startTypingCaption = (live: LatestState, presentationKey: string) => {
+    if (live.captionVisible) void begin();
+    else {
+      pending.current = { id: item.id, key: presentationKey };
+      live.ctx.updateItemData?.(item.id, (data: ItemData) => data.showCaption === true ? data : { ...data, showCaption: true });
+    }
+  };
+
   const onCardKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (ctx.publicFileDetailNavigation && event.target === event.currentTarget
-        && (event.key === 'Enter' || event.key === ' ')) {
+    if (isPreviewActivation(event, ctx)) {
       event.preventDefault();
       event.stopPropagation();
       onOpenPreview?.(event);
       return;
     }
-    if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!canTypeCaption(event)) return;
     const live = latest.current;
     const current = keyboardInputRef.current;
     const presentationKey = live?.ctx.itemPresentationKey;
-    const hasPending = current?.itemId === item.id && current.key === ctx.itemPresentationKey;
-    if (!live?.canEdit || !live.ctx.isSelected || !presentationKey || (session.current && !hasPending)) return;
+    const hasPending = hasCaptionInput(current, item.id, ctx.itemPresentationKey);
+    if (!live || !presentationKey || !canAcceptCaptionKey(live, hasPending, session.current)) return;
     const backspace = hasPending && event.key === 'Backspace';
-    if (!backspace && (Array.from(event.key || '').length !== 1 || (event.key === ' ' && !hasPending))) return;
+    if (!backspace && !isCaptionCharacter(event.key, hasPending)) return;
     if (!live.captionAvailable) {
       if (!live.captionVisible) live.ctx.updateItemData?.(item.id, (data: ItemData) => data.showCaption === true ? data : { ...data, showCaption: true });
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    let input: KeyboardInput = hasPending && current ? current : { sessionId: ++keyboardSession.current, itemId: item.id, key: presentationKey, chunks: [] };
-    if (!hasPending) keyboardSequence.current = 0;
-    const chunk = backspace ? { sequence: ++keyboardSequence.current, backspace: true }
-      : { sequence: ++keyboardSequence.current, text: event.key };
-    input = { ...input, chunks: [...input.chunks, chunk] };
-    keyboardInputRef.current = input;
-    setKeyboardInput(input);
-    if (!hasPending) {
-      if (live.captionVisible) void begin();
-      else {
-        pending.current = { id: item.id, key: presentationKey };
-        live.ctx.updateItemData?.(item.id, (data: ItemData) => data.showCaption === true ? data : { ...data, showCaption: true });
-      }
-    }
+    queueCaptionInput(current, hasPending, presentationKey, backspace, event.key);
+    if (!hasPending) startTypingCaption(live, presentationKey);
   };
 
   const save = (content: unknown, _height?: number, reason?: string) => {
@@ -250,7 +301,7 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
     finish(active.id);
   };
 
-  return <div ref={cardRef} data-image-replacement-target={item.id} tabIndex={ctx.publicFileDetailNavigation ? 0 : canEdit ? -1 : undefined} data-item-presentation-owner-id={item.id} className={`group/file relative ${ctx.isSelected ? 'mila-card-selected' : ''}`}
+  return <div ref={cardRef} data-image-replacement-target={item.id} tabIndex={getCardTabIndex(ctx, canEdit)} data-item-presentation-owner-id={item.id} className={`group/file relative ${ctx.isSelected ? 'mila-card-selected' : ''}`}
     style={{ width: dimensions.width }} onDoubleClick={onOpenPreview}
     {...replaceDrop.handlers}
     onKeyDown={onCardKeyDown}
@@ -279,6 +330,6 @@ export default function ImageFileCard({ item, ctx, attachment, downloadUrl, titl
       </Suspense> : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
     </div>}
     <AttachedComments item={item} ctx={ctx} />
-    {canEdit && ctx.isSelected && !ctx.isColumnCard && ctx.onResizeStart && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />}
+    {canResize && <ResizeGrabber cursorClass="cursor-nwse-resize" onPointerDown={event => ctx.onResizeStart?.(event, item)} />}
   </div>;
 }

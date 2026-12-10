@@ -35,11 +35,28 @@ export const lineTargetRect = (item: any, size: any, margin = 1) => item && size
   top: item.y - margin, bottom: item.y + size.height + margin
 } : null;
 
+function getVisibleLineHandle(start: any, control: any, end: any, visibleStart: any, visibleEnd: any, offset: any, lineControl: any, startRect: any, endRect: any, minLength: number) {
+  const curved = Boolean(lineControl) || Math.abs(offset.x || 0) > EPSILON || Math.abs(offset.y || 0) > EPSILON;
+  const handle = curved ? pointAt(start, control, end, 0.5) : mix(visibleStart, visibleEnd, 0.5);
+  const handleInside = contains(startRect, handle) || contains(endRect, handle);
+  if (handleInside && (contains(startRect, visibleEnd) || contains(endRect, visibleStart))) return null;
+  if (startRect || endRect) {
+    const distance = (a: any, b: any) => Math.hypot(a.x - b.x, a.y - b.y);
+    const max = Math.max(distance(visibleStart, visibleEnd), handleInside ? 0 : distance(visibleStart, handle), handleInside ? 0 : distance(visibleEnd, handle));
+    if (max < minLength) return null;
+  }
+  return handle;
+}
+
+function getLineControl(start: any, end: any, offset: any, lineControl: any) {
+  const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  return lineControl ? { x: 2 * lineControl.x - midpoint.x, y: 2 * lineControl.y - midpoint.y }
+    : { x: midpoint.x + (offset.x || 0), y: midpoint.y + (offset.y || 0) };
+}
+
 /** Return the visible section of a curve without changing its shape. */
 export function getVisibleLineGeometry({ start, end, offset = { x: 0, y: 0 }, lineControl = null, startRect = null, endRect = null, minLength = 0 }: any) {
-  const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
-  const control = lineControl ? { x: 2 * lineControl.x - midpoint.x, y: 2 * lineControl.y - midpoint.y }
-    : { x: midpoint.x + (offset.x || 0), y: midpoint.y + (offset.y || 0) };
+  const control = getLineControl(start, end, offset, lineControl);
   const startCrossings = intersections(start, control, end, startRect);
   const endCrossings = intersections(start, control, end, endRect);
   if ((!startCrossings.length && [start, control, end].every(p => contains(startRect, p)))
@@ -52,14 +69,7 @@ export function getVisibleLineGeometry({ start, end, offset = { x: 0, y: 0 }, li
   // Restricting a quadratic to [from, to] keeps its tangent at the new start.
   const tangent = mix({ x: control.x - start.x, y: control.y - start.y }, { x: end.x - control.x, y: end.y - control.y }, from);
   const visibleControl = { x: visibleStart.x + tangent.x * (to - from), y: visibleStart.y + tangent.y * (to - from) };
-  const curved = Boolean(lineControl) || Math.abs(offset.x || 0) > EPSILON || Math.abs(offset.y || 0) > EPSILON;
-  const handle = curved ? pointAt(start, control, end, 0.5) : mix(visibleStart, visibleEnd, 0.5);
-  const handleInside = contains(startRect, handle) || contains(endRect, handle);
-  if (handleInside && (contains(startRect, visibleEnd) || contains(endRect, visibleStart))) return null;
-  if (startRect || endRect) {
-    const distance = (a: any, b: any) => Math.hypot(a.x - b.x, a.y - b.y);
-    const max = Math.max(distance(visibleStart, visibleEnd), handleInside ? 0 : distance(visibleStart, handle), handleInside ? 0 : distance(visibleEnd, handle));
-    if (max < minLength) return null;
-  }
+  const handle = getVisibleLineHandle(start, control, end, visibleStart, visibleEnd, offset, lineControl, startRect, endRect, minLength);
+  if (!handle) return null;
   return { start: visibleStart, control: visibleControl, end: visibleEnd, handle };
 }

@@ -39,22 +39,42 @@ const maxRotationFor = (maxDimension: any) => {
   return Math.min((Math.asin(asinInput) * 180) / Math.PI, 25);
 };
 
-const writeMotion = (targets: HTMLElement[], { offsetX = 0, offsetY = 0, rotateX = 0, rotateY = 0, perspective = PERSPECTIVE_LOCAL_PX, shadowIntensity = 0 }: any = {}) => {
+/** Move the tilt toward the velocity-based target, or back to flat outside 3D mode. */
+const nextRotation = (rotation: { x: number; y: number }, next: any, velX: number, velY: number, rotAlpha: number) => {
+  if (next.mode !== '3d') {
+    return { x: rotation.x + (0 - rotation.x) * rotAlpha, y: rotation.y + (0 - rotation.y) * rotAlpha };
+  }
+  let targetRotateX = (-velY * next.maxRotation) / 10;
+  let targetRotateY = (velX * next.maxRotation) / 10;
+  const targetMagnitude = Math.hypot(targetRotateX, targetRotateY);
+  if (targetMagnitude > next.maxRotation && targetMagnitude > 0) {
+    const clamp = next.maxRotation / targetMagnitude;
+    targetRotateX *= clamp;
+    targetRotateY *= clamp;
+  }
+  return {
+    x: rotation.x + (targetRotateX - rotation.x) * rotAlpha,
+    y: rotation.y + (targetRotateY - rotation.y) * rotAlpha
+  };
+};
+
+const finiteOr = (value: any, fallback: number) => (Number.isFinite(value) ? value : fallback);
+
+const motionStyleValues = ({ offsetX = 0, offsetY = 0, rotateX = 0, rotateY = 0, perspective = PERSPECTIVE_LOCAL_PX, shadowIntensity = 0 }: any = {}) => ({
+  '--mila-drag-lag-x': `${finiteOr(offsetX, 0)}px`,
+  '--mila-drag-lag-y': `${finiteOr(offsetY, 0)}px`,
+  '--mila-drag-rotate-x': `${finiteOr(rotateX, 0)}deg`,
+  '--mila-drag-rotate-y': `${finiteOr(rotateY, 0)}deg`,
+  '--mila-drag-perspective': `${Number.isFinite(perspective) && perspective > 0 ? perspective : PERSPECTIVE_LOCAL_PX}px`,
+  '--mila-drag-shadow-intensity': `${Number.isFinite(shadowIntensity) ? Math.min(1, Math.max(0, shadowIntensity)) : 0}`
+});
+
+const writeMotion = (targets: HTMLElement[], motion: any = {}) => {
   if (!targets.length) return;
-  const lagX = `${Number.isFinite(offsetX) ? offsetX : 0}px`;
-  const lagY = `${Number.isFinite(offsetY) ? offsetY : 0}px`;
-  const rotX = `${Number.isFinite(rotateX) ? rotateX : 0}deg`;
-  const rotY = `${Number.isFinite(rotateY) ? rotateY : 0}deg`;
-  const persp = `${Number.isFinite(perspective) && perspective > 0 ? perspective : PERSPECTIVE_LOCAL_PX}px`;
-  const shadow = `${Number.isFinite(shadowIntensity) ? Math.min(1, Math.max(0, shadowIntensity)) : 0}`;
+  const values = Object.entries(motionStyleValues(motion));
   for (let i = 0; i < targets.length; i += 1) {
     const style = targets[i].style;
-    style.setProperty('--mila-drag-lag-x', lagX);
-    style.setProperty('--mila-drag-lag-y', lagY);
-    style.setProperty('--mila-drag-rotate-x', rotX);
-    style.setProperty('--mila-drag-rotate-y', rotY);
-    style.setProperty('--mila-drag-perspective', persp);
-    style.setProperty('--mila-drag-shadow-intensity', shadow);
+    for (const [name, value] of values) style.setProperty(name, value);
   }
 };
 
@@ -70,6 +90,10 @@ const clearMotion = (targets: HTMLElement[]) => {
   }
 };
 
+function dragScreenCoordinate(camera: number, anchor: number | undefined, zoom: number) {
+  return (Number.isFinite(camera) ? camera : 0) + (typeof anchor === 'number' && Number.isFinite(anchor) ? anchor * zoom : 0);
+}
+
 /** Apply shared screen-space lag to the drag group without moving its model layer. */
 export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY, mode, maxDimension, movementX = 0, movementY = 0, isTouch = false }: any) {
   const inputRef = useRef<any>(null);
@@ -79,10 +103,11 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
   const anchor = items.reduce((current: any, item: any) => (
     !current || item.id.localeCompare(current.id) < 0 ? item : current
   ), null);
+  const anchorId = anchor?.id || null;
   const zoom = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const nextInput = {
-    targetX: (Number.isFinite(cameraX) ? cameraX : 0) + (Number.isFinite(anchor?.x) ? anchor.x * zoom : 0),
-    targetY: (Number.isFinite(cameraY) ? cameraY : 0) + (Number.isFinite(anchor?.y) ? anchor.y * zoom : 0),
+    targetX: dragScreenCoordinate(cameraX, anchor?.x, zoom),
+    targetY: dragScreenCoordinate(cameraY, anchor?.y, zoom),
     directDeltaX: 0,
     directDeltaY: 0,
     zoom,
@@ -191,12 +216,20 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
         desiredShadowIntensity
       );
 
-      let positionSettled = true;
-      let rotationSettled = true;
-      let offsetX = 0;
-      let offsetY = 0;
+      const rotAlpha = 1 - Math.exp(-14 * dtSec);
+      const applyRotation = (velX: number, velY: number) => {
+        const rotation = nextRotation({ x: rotateX, y: rotateY }, next, velX, velY, rotAlpha);
+        rotateX = rotation.x;
+        rotateY = rotation.y;
+        const rotationSettled = Math.abs(rotateX) <= 0.08 && Math.abs(rotateY) <= 0.08;
+        if (rotationSettled) {
+          rotateX = 0;
+          rotateY = 0;
+        }
+        return rotationSettled;
+      };
 
-      if (directModeRef.current) {
+      const stepDirect = () => {
         // Direct DOM drag: the outer BoardItem stays at (baseX, baseY) with zero
         // React re-renders, while this inner layer owns the entire smooth delta + 3D tilt.
         const posAlpha = 1 - Math.exp(-(next.mode === '3d' ? 36 : 42) * dtSec);
@@ -204,77 +237,39 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
         const stepDy = (next.directDeltaY - directSmoothDy) * posAlpha;
         directSmoothDx += stepDx;
         directSmoothDy += stepDy;
-
-        const rotAlpha = 1 - Math.exp(-14 * dtSec);
-        if (next.mode === '3d') {
-          const velX = (stepDx * next.zoom) / frameRatio;
-          const velY = (stepDy * next.zoom) / frameRatio;
-          let targetRotateX = (-velY * next.maxRotation) / 10;
-          let targetRotateY = (velX * next.maxRotation) / 10;
-          const targetMagnitude = Math.hypot(targetRotateX, targetRotateY);
-          if (targetMagnitude > next.maxRotation && targetMagnitude > 0) {
-            const clamp = next.maxRotation / targetMagnitude;
-            targetRotateX *= clamp;
-            targetRotateY *= clamp;
-          }
-          rotateX += (targetRotateX - rotateX) * rotAlpha;
-          rotateY += (targetRotateY - rotateY) * rotAlpha;
-        } else {
-          rotateX += (0 - rotateX) * rotAlpha;
-          rotateY += (0 - rotateY) * rotAlpha;
-        }
-
-        positionSettled = Math.abs(directSmoothDx - next.directDeltaX) <= 0.1 && Math.abs(directSmoothDy - next.directDeltaY) <= 0.1;
+        const rotationSettled = applyRotation((stepDx * next.zoom) / frameRatio, (stepDy * next.zoom) / frameRatio);
+        const positionSettled = Math.abs(directSmoothDx - next.directDeltaX) <= 0.1 && Math.abs(directSmoothDy - next.directDeltaY) <= 0.1;
         if (positionSettled) {
           directSmoothDx = next.directDeltaX;
           directSmoothDy = next.directDeltaY;
         }
-        rotationSettled = Math.abs(rotateX) <= 0.08 && Math.abs(rotateY) <= 0.08;
-        if (rotationSettled) {
-          rotateX = 0;
-          rotateY = 0;
-        }
-        offsetX = directSmoothDx;
-        offsetY = directSmoothDy;
-      } else if (next.mode !== 'none') {
+        return { positionSettled, rotationSettled, offsetX: directSmoothDx, offsetY: directSmoothDy };
+      };
+
+      const stepSmooth = () => {
         const posAlpha = 1 - Math.exp(-(next.mode === '3d' ? 28 : 34) * dtSec);
         const stepX = (next.targetX - smoothX) * posAlpha;
         const stepY = (next.targetY - smoothY) * posAlpha;
         smoothX += stepX;
         smoothY += stepY;
-
-        const rotAlpha = 1 - Math.exp(-14 * dtSec);
-        if (next.mode === '3d') {
-          const velX = stepX / frameRatio;
-          const velY = stepY / frameRatio;
-          let targetRotateX = (-velY * next.maxRotation) / 10;
-          let targetRotateY = (velX * next.maxRotation) / 10;
-          const targetMagnitude = Math.hypot(targetRotateX, targetRotateY);
-          if (targetMagnitude > next.maxRotation && targetMagnitude > 0) {
-            const clamp = next.maxRotation / targetMagnitude;
-            targetRotateX *= clamp;
-            targetRotateY *= clamp;
-          }
-          rotateX += (targetRotateX - rotateX) * rotAlpha;
-          rotateY += (targetRotateY - rotateY) * rotAlpha;
-        } else {
-          rotateX += (0 - rotateX) * rotAlpha;
-          rotateY += (0 - rotateY) * rotAlpha;
-        }
-
-        positionSettled = Math.abs(smoothX - next.targetX) <= 0.15 && Math.abs(smoothY - next.targetY) <= 0.15;
+        const rotationSettled = applyRotation(stepX / frameRatio, stepY / frameRatio);
+        const positionSettled = Math.abs(smoothX - next.targetX) <= 0.15 && Math.abs(smoothY - next.targetY) <= 0.15;
         if (positionSettled) {
           smoothX = next.targetX;
           smoothY = next.targetY;
         }
-        rotationSettled = Math.abs(rotateX) <= 0.08 && Math.abs(rotateY) <= 0.08;
-        if (rotationSettled) {
-          rotateX = 0;
-          rotateY = 0;
-        }
-        offsetX = positionSettled ? 0 : (smoothX - next.targetX) / next.zoom;
-        offsetY = positionSettled ? 0 : (smoothY - next.targetY) / next.zoom;
-      }
+        return {
+          positionSettled,
+          rotationSettled,
+          offsetX: positionSettled ? 0 : (smoothX - next.targetX) / next.zoom,
+          offsetY: positionSettled ? 0 : (smoothY - next.targetY) / next.zoom
+        };
+      };
+
+      const idleStep = { positionSettled: true, rotationSettled: true, offsetX: 0, offsetY: 0 };
+      const { positionSettled, rotationSettled, offsetX, offsetY } = directModeRef.current
+        ? stepDirect()
+        : next.mode !== 'none' ? stepSmooth() : idleStep;
 
       writeMotion(activeTargets, {
         offsetX,
@@ -353,7 +348,6 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
       }
     };
 
-    const anchorId = anchor?.id || null;
     const onDirectDragMotion = (payload: DirectDragMotionPayload) => {
       if (disposed || !anchorId || payload.anchorId !== anchorId) return;
       directModeRef.current = true;
@@ -394,5 +388,5 @@ export function useDragVisualMotion({ elementRef, items, scale, cameraX, cameraY
       syncRef.current = null;
       clearMotion(targets);
     };
-  }, [elementRef, items.length, membershipKey, mode]);
+  }, [anchorId, elementRef, items.length, membershipKey, mode]);
 }

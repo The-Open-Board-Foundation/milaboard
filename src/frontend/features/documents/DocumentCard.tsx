@@ -88,20 +88,57 @@ const hasDocumentPreviewText = (node: PreviewNode | null | undefined): boolean =
   && (typeof node.text === 'string' && node.text || node.type === 'mention'
     || (Array.isArray(node.content) && node.content.some(hasDocumentPreviewText))));
 
+function getDocumentCardWidth(item: ToolItem, ctx: CardProps['ctx']) {
+  return ctx.isColumnCard || ctx.isUnsorted ? '100%' : (ctx.getItemDimensions?.(item)?.width ?? getItemDimensions(item).width);
+}
+
+function getCardTitle(title: unknown) {
+  return typeof title === 'string' && title.trim() ? title : DEFAULT_TITLE;
+}
+
+function getDocumentSearchQuery(ctx: CardProps['ctx'], search: any) {
+  return !ctx.isPreview && !ctx.isTrashPreview && !search?.labelId
+    && typeof search?.query === 'string' && search.query.trim() ? search.query : null;
+}
+
+function matchesTitleSearch(item: ToolItem, search: any, matchesPersistedItem: (item: ToolItem) => boolean) {
+  return matchesPersistedItem(item) || (typeof search.itemId === 'string' && search.itemId === item.id);
+}
+
+function canEditDocumentCard(ctx: CardProps['ctx']) {
+  return !ctx.readOnly && !ctx.isPreview && !ctx.isTrashPreview;
+}
+
+function hasCaptionText(item: ToolItem) {
+  return Boolean(getDocumentText({ content: item.data?.caption || EMPTY_DOCUMENT_CAPTION }).trim());
+}
+
+function getCaptionTarget(state: LatestState | null) {
+  if (!state?.canEdit || !state.isSelected || !state.detailView || !state.scopeKey) return null;
+  return { itemId: state.item.id, scopeKey: state.scopeKey };
+}
+
+function getDocumentCardClass(ctx: CardProps['ctx'], detailView: boolean) {
+  return `mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${ctx.isSelected ? 'mila-card-selected' : ''}`;
+}
+
+function matchesCaptionTarget(state: LatestState | null, target: ScopedTarget): state is LatestState {
+  return Boolean(state?.canEdit && state.isSelected && state.detailView
+    && state.item.id === target.itemId && state.scopeKey === target.scopeKey);
+}
+
 export default function DocumentCard({ item, ctx }: CardProps) {
   const documentData: DocumentData = item.data;
-  const { isSelected, isEditing, setEditing, updateItemData, readOnly } = ctx;
+  const { isSelected, isEditing, setEditing, updateItemData } = ctx;
   const itemActions = useOptionalItemPresentationActions();
   const { finishActiveEditor } = useNoteEditing();
   const { labels, searchContext } = useLinkLabelContext();
   const syncedNoteLocations = useSyncedNoteLocations();
-  const canEdit = !readOnly && !ctx.isPreview && !ctx.isTrashPreview;
+  const canEdit = canEditDocumentCard(ctx);
   const detailView = isDocumentDetailView(item.data);
   const previewContent = useMemo(() => getDocumentPreviewContent(item.data), [item.data]);
   const hasPreviewText = useMemo(() => hasDocumentPreviewText(getDocumentContent(item.data)), [item.data]);
-  const detailWidth = ctx.isColumnCard || ctx.isUnsorted
-    ? '100%'
-    : (ctx.getItemDimensions?.(item)?.width ?? getItemDimensions(item).width);
+  const detailWidth = getDocumentCardWidth(item, ctx);
   const callbacksRef = useRef<{ toggleDisplayMode: () => void; toggleCaption: () => Promise<void> } | null>(null);
   const captionSessionRef = useRef<CaptionSession | null>(null);
   const captionSessionIdRef = useRef(0);
@@ -115,28 +152,15 @@ export default function DocumentCard({ item, ctx }: CardProps) {
   const [captionEditSessionId, setCaptionEditSessionId] = useState<number | null>(null);
   const [accentActionRevision, setAccentActionRevision] = useState(0);
   const accentActionContextRef = useRef<string | null>(null);
-  const title = typeof documentData.title === 'string' && documentData.title.trim() ? documentData.title : DEFAULT_TITLE;
+  const title = getCardTitle(documentData.title);
   const matchesPersistedItem = useMemo(() => createCanvasItemSearchMatcher(searchContext, { labels }), [labels, searchContext]);
-  const titleSearchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
-    && typeof searchContext?.query === 'string' && searchContext.query.trim()
-    && (matchesPersistedItem(item) || (typeof searchContext.itemId === 'string' && searchContext.itemId === item.id))
-    ? searchContext.query
-    : null;
-  const captionSearchQuery = !ctx.isPreview && !ctx.isTrashPreview && !searchContext?.labelId
-    && typeof searchContext?.query === 'string' && searchContext.query.trim()
-    ? searchContext.query
-    : null;
+  const captionSearchQuery = getDocumentSearchQuery(ctx, searchContext);
+  const titleSearchQuery = captionSearchQuery && matchesTitleSearch(item, searchContext, matchesPersistedItem) ? captionSearchQuery : null;
   const captionVisible = documentData.showCaption === true;
   const accentColor = getItemAccentColor(documentData.color);
   const accentIsLight = accentColor ? isDocumentIconColorLight(accentColor) : true;
   const captionContent = documentData.caption || EMPTY_DOCUMENT_CAPTION;
   const words = countWords(getDocumentText(item.data));
-  const syncedNote = item.data?.syncedNote;
-  const showSyncedBadge = Boolean(syncedNote && syncedNoteLocations && !ctx.isPreview && !ctx.isTrashPreview);
-  const popupOpen = syncedNoteLocations?.active?.noteId === item.id
-    && syncedNoteLocations?.active?.groupId === syncedNote?.groupId
-    && syncedNoteLocations?.active?.revision === syncedNote?.revision;
-  const syncedBadgeStyle = { width: uiPx(22), height: uiPx(22), padding: uiPx(5), color: 'var(--mila-text-secondary)' };
   const commitTitle = (value: string) => {
     if (!canEdit) return;
     updateItemData?.(item.id, (data: ItemData) => ({ ...data, title: value.trim() || DEFAULT_TITLE }));
@@ -208,26 +232,25 @@ export default function DocumentCard({ item, ctx }: CardProps) {
   const toggleCaption = useCallback(async () => {
     if (captionToggleInFlightRef.current) return;
     const initial = latestRef.current;
-    if (!initial?.canEdit || !initial.isSelected || !initial.detailView || !initial.scopeKey) return;
-    const expected = { itemId: initial.item.id, scopeKey: initial.scopeKey };
+    if (!initial) return;
+    const expected = getCaptionTarget(initial);
+    if (!expected) return;
     const wasVisible = initial.captionVisible;
     const ticket = ++captionToggleTicketRef.current;
     captionToggleInFlightRef.current = true;
     try {
       if (await finishActiveEditor() === false) return;
       const current = latestRef.current;
-      if (!mountedRef.current || ticket !== captionToggleTicketRef.current || !current?.canEdit || !current.isSelected || !current.detailView
-        || current.item.id !== expected.itemId || current.scopeKey !== expected.scopeKey
-        || current.captionVisible !== wasVisible) return;
+      if (!mountedRef.current || ticket !== captionToggleTicketRef.current
+        || !matchesCaptionTarget(current, expected) || current.captionVisible !== wasVisible) return;
       current.updateItemData?.(expected.itemId, (data: ItemData) => {
         const live = latestRef.current;
-        if (!mountedRef.current || !live?.canEdit || !live.isSelected || !live.detailView || live.item.id !== expected.itemId
-          || live.scopeKey !== expected.scopeKey || (data.showCaption === true) !== wasVisible) return data;
+        if (!mountedRef.current || !matchesCaptionTarget(live, expected) || (data.showCaption === true) !== wasVisible) return data;
         return { ...data, showCaption: !wasVisible };
       });
       itemActions?.setActiveItemPresentation(expected.scopeKey);
       if (wasVisible) finishCaptionEdit(captionSessionRef.current?.id);
-      else if (!getDocumentText({ content: current.item.data?.caption || EMPTY_DOCUMENT_CAPTION }).trim()) {
+      else if (!hasCaptionText(current.item)) {
         pendingCaptionEditRef.current = expected;
       }
     } finally { captionToggleInFlightRef.current = false; }
@@ -305,20 +328,48 @@ export default function DocumentCard({ item, ctx }: CardProps) {
     ctx.onOpenFilePreview?.(item, event);
   };
 
-  return (
-    <>
-    <div data-item-presentation-owner-id={item.id}
-      onFocusCapture={() => { if (canEdit && ctx.itemPresentationKey) itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); }}
-      className={`mila-document-card ${detailView ? 'mila-document-card-detail' : ''} ${ctx.isColumnCard ? 'mila-document-card-column' : ''} ${ctx.isUnsorted ? 'mila-document-card-unsorted' : ''} ${isSelected ? 'mila-card-selected' : ''}`}
-      style={detailView ? { width: detailWidth } : undefined}
-      onDoubleClick={openDocument}
-      onContextMenu={event => {
-        if (!ctx.isUnsorted || ctx.isColumnCard || !ctx.onShowContextMenu) return;
-        event.preventDefault();
-        event.stopPropagation();
-        ctx.onShowContextMenu(event, item, isSelected);
-      }}>
-      {detailView ? (
+  const renderSyncedBadge = () => {
+    const syncedNote = item.data?.syncedNote;
+    if (!syncedNote) return null;
+    const showSyncedBadge = Boolean(syncedNoteLocations && !ctx.isPreview && !ctx.isTrashPreview);
+    const active = syncedNoteLocations?.active;
+    const popupOpen = active?.noteId === item.id && active.groupId === syncedNote.groupId && active.revision === syncedNote.revision;
+    const syncedBadgeStyle = { width: uiPx(22), height: uiPx(22), padding: uiPx(5), color: 'var(--mila-text-secondary)' };
+    return (
+      showSyncedBadge
+        ? <button type="button" title="Synced note" aria-label="Show synced copies"
+          aria-expanded={popupOpen} aria-controls={popupOpen ? 'synced-note-locations-popup' : undefined}
+          className="mila-document-synced-badge" style={syncedBadgeStyle}
+          onPointerDown={event => event.stopPropagation()}
+          onClick={event => { event.stopPropagation(); syncedNoteLocations?.toggle(item, event.currentTarget); }}
+          onDoubleClick={event => event.stopPropagation()} onContextMenu={event => event.stopPropagation()}>
+          <Copy size={ICON_SIZE.sm} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
+        </button>
+        : <span title="Synced note" aria-label="Synced note" className="mila-document-synced-badge" style={syncedBadgeStyle}>
+          <Copy size={ICON_SIZE.sm} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
+        </span>
+    );
+  };
+  const renderReactions = () => {
+    if (!detailView) return null;
+    const containerId = ctx.columnId || null;
+    const scope = `${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`;
+    const actions = ctx.commentActions;
+    if (ctx.ownerPreviewReaction) return <OwnerPreviewItemReactionControl
+      key={`owner-preview:${scope}`}
+      item={item} containerId={containerId} actions={ctx.ownerPreviewReaction} />;
+    const reactionKey = `${actions?.scopeToken || ''}:${scope}`;
+    return <ItemReactionControl key={reactionKey}
+        itemId={item.id} containerId={containerId} reactions={item.data?.reactions}
+        actorId={ctx.commentActions?.actorId}
+        canReact={canEdit && actions?.canWriteItems === true}
+        pending={ctx.commentActions?.hasPending === true}
+        scopeKey={reactionKey}
+        showAdd={false}
+        onToggleReaction={(emoji: string) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />;
+  };
+  const renderPreview = () => (
+    detailView ? (
         <div className="mila-document-detail-preview">
           {hasPreviewText
             ? <NoteContentView data={{ content: previewContent }} className="mila-document-detail-preview-content" />
@@ -328,8 +379,10 @@ export default function DocumentCard({ item, ctx }: CardProps) {
         {accentColor
           ? <span className="mila-document-paper" style={{ backgroundColor: accentColor, color: accentColor }}><FileText size={44} strokeWidth={1.5} aria-hidden="true" /></span>
           : <FileText size={48} strokeWidth={1.5} aria-hidden="true" />}
-      </div>}
-      <div className={`mila-document-details ${detailView ? 'mila-document-detail-metadata' : ''}`}>
+      </div>
+  );
+  const renderDetails = () => (
+    <div className={`mila-document-details ${detailView ? 'mila-document-detail-metadata' : ''}`}>
         {detailView && <div className="mila-document-detail-icon" aria-hidden="true"><FileText size={32} strokeWidth={1.5} /></div>}
         <div className="mila-document-detail-copy">
         <div className="mila-document-title">
@@ -348,7 +401,9 @@ export default function DocumentCard({ item, ctx }: CardProps) {
         <div className="mila-document-word-count">{words} {words === 1 ? 'word' : 'words'}</div>
         </div>
       </div>
-      {detailView && captionVisible && <div className="mila-document-caption" data-document-caption
+  );
+  const renderCaption = () => (
+    detailView && captionVisible && <div className="mila-document-caption" data-document-caption
         onPointerDown={event => { if (canEdit && isSelected) event.stopPropagation(); }}
         onClick={event => {
           if (!canEdit || !isSelected || captionEditSessionId != null) return;
@@ -382,36 +437,35 @@ export default function DocumentCard({ item, ctx }: CardProps) {
               onFinish={() => finishCaptionEdit(captionEditSessionId)} />
           </Suspense>
           : <NoteContentView data={{ content: captionContent }} searchQuery={captionSearchQuery} />}
-      </div>}
+      </div>
+  );
+  const renderAccentBar = () => (
+    detailView && accentColor && <div className={`mila-document-color-bar${isSelected || isEditing ? ' mila-document-color-target' : ''}`} aria-hidden="true" style={{ backgroundColor: accentColor }} />
+  );
+  return (
+    <>
+    <div data-item-presentation-owner-id={item.id}
+      onFocusCapture={() => { if (canEdit && ctx.itemPresentationKey) itemActions?.setActiveItemPresentation(ctx.itemPresentationKey); }}
+      className={getDocumentCardClass(ctx, detailView)}
+      style={detailView ? { width: detailWidth } : undefined}
+      onDoubleClick={openDocument}
+      onContextMenu={event => {
+        if (!ctx.isUnsorted || ctx.isColumnCard || !ctx.onShowContextMenu) return;
+        event.preventDefault();
+        event.stopPropagation();
+        ctx.onShowContextMenu(event, item, isSelected);
+      }}>
+      {renderPreview()}
+      {renderDetails()}
+      {renderCaption()}
       {detailView && <GitAttachmentBadges item={item} />}
       {detailView && <LinkLabelChips item={item} className="mila-document-label-chips"
         style={{ margin: '0 18px 12px' }} searchEnabled={!ctx.isPreview && !ctx.isTrashPreview} />}
-      {detailView && accentColor && <div className={`mila-document-color-bar${isSelected || isEditing ? ' mila-document-color-target' : ''}`} aria-hidden="true" style={{ backgroundColor: accentColor }} />}
-      {syncedNote && (showSyncedBadge
-        ? <button type="button" title="Synced note" aria-label="Show synced copies"
-          aria-expanded={popupOpen} aria-controls={popupOpen ? 'synced-note-locations-popup' : undefined}
-          className="mila-document-synced-badge" style={syncedBadgeStyle}
-          onPointerDown={event => event.stopPropagation()}
-          onClick={event => { event.stopPropagation(); syncedNoteLocations?.toggle(item, event.currentTarget); }}
-          onDoubleClick={event => event.stopPropagation()} onContextMenu={event => event.stopPropagation()}>
-          <Copy size={ICON_SIZE.sm} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
-        </button>
-        : <span title="Synced note" aria-label="Synced note" className="mila-document-synced-badge" style={syncedBadgeStyle}>
-          <Copy size={ICON_SIZE.sm} style={{ width: uiPx(12), height: uiPx(12), opacity: 0.3 }} aria-hidden="true" />
-        </span>)}
+      {renderAccentBar()}
+      {renderSyncedBadge()}
       {isSelected && ctx.onLinkStart && canEdit && <LinkButton onPointerDown={ctx.onLinkStart} item={item} />}
     </div>
-    {detailView && (ctx.ownerPreviewReaction ? <OwnerPreviewItemReactionControl
-      key={`owner-preview:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
-      item={item} containerId={ctx.columnId || null} actions={ctx.ownerPreviewReaction} />
-      : <ItemReactionControl key={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
-        itemId={item.id} containerId={ctx.columnId || null} reactions={item.data?.reactions}
-        actorId={ctx.commentActions?.actorId}
-        canReact={!readOnly && !ctx.isPreview && !ctx.isTrashPreview && ctx.commentActions?.canWriteItems === true}
-        pending={ctx.commentActions?.hasPending === true}
-        scopeKey={`${ctx.commentActions?.scopeToken || ''}:${ctx.itemPresentationKey}:${ctx.columnId || ''}:${item.id}`}
-        showAdd={false}
-        onToggleReaction={(emoji: string) => ctx.commentActions?.sendItemReaction?.({ itemId: ctx.columnId || item.id, cardId: ctx.columnId ? item.id : undefined, emoji })} />)}
+    {renderReactions()}
     <AttachedComments item={item} ctx={{ ...ctx, attachedCommentsHidden: !detailView }} />
     </>
   );

@@ -7,11 +7,9 @@ import { isValidLinkMedia } from '../../../shared/domain/linkMedia';
 const EMPTY_CAPTION = { type: 'doc', content: [{ type: 'paragraph' }] };
 
 /** Normalize a response from the authenticated link-preview endpoint. */
-export function normalizeLinkPreviewResult(result: Record<string, unknown> | null | undefined) {
-  if (!result || typeof result !== 'object' || typeof result.url !== 'string' || !result.url.trim()) {
-    throw new Error('The link preview did not return link details.');
-  }
-  const returnedUrl = result.url.trim();
+const stringOrEmpty = (value: unknown) => (typeof value === 'string' ? value : '');
+
+function parsePreviewUrl(returnedUrl: string) {
   let normalizedUrl;
   try { normalizedUrl = new URL(returnedUrl); }
   catch { throw new Error('The link preview returned an invalid web address.'); }
@@ -19,15 +17,27 @@ export function normalizeLinkPreviewResult(result: Record<string, unknown> | nul
     || normalizedUrl.username || normalizedUrl.password) {
     throw new Error('The link preview returned an invalid web address.');
   }
+  return normalizedUrl;
+}
+
+function getPreviewMediaType(result: Record<string, unknown>) {
+  if (typeof result.mediaType === 'string' && ['RICH', 'IMAGE', 'NO_MEDIA'].includes(result.mediaType)) return result.mediaType;
+  return typeof result.image === 'string' && result.image ? 'IMAGE' : 'NO_MEDIA';
+}
+
+export function normalizeLinkPreviewResult(result: Record<string, unknown> | null | undefined) {
+  if (!result || typeof result !== 'object' || typeof result.url !== 'string' || !result.url.trim()) {
+    throw new Error('The link preview did not return link details.');
+  }
+  const normalizedUrl = parsePreviewUrl(result.url.trim());
   const metadata = {
     url: normalizedUrl.href,
-    title: typeof result.title === 'string' ? result.title : '',
-    description: typeof result.description === 'string' ? result.description : '',
-    image: typeof result.image === 'string' ? result.image : '',
-    icon: typeof result.icon === 'string' ? result.icon : '',
-    siteName: typeof result.siteName === 'string' ? result.siteName : '',
-    mediaType: (typeof result.mediaType === 'string' && ['RICH', 'IMAGE', 'NO_MEDIA'].includes(result.mediaType))
-      ? result.mediaType : (typeof result.image === 'string' && result.image ? 'IMAGE' : 'NO_MEDIA'),
+    title: stringOrEmpty(result.title),
+    description: stringOrEmpty(result.description),
+    image: stringOrEmpty(result.image),
+    icon: stringOrEmpty(result.icon),
+    siteName: stringOrEmpty(result.siteName),
+    mediaType: getPreviewMediaType(result),
     media: result.mediaType === 'RICH' && isValidLinkMedia(result.media) ? result.media : null,
     ...(isValidGitCardData(result.git) ? { git: result.git } : {}),
     imageSize: result.mediaType !== 'RICH' && isValidLinkImageSize(result.imageSize) ? result.imageSize : null

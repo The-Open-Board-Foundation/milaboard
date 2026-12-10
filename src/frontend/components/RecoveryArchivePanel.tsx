@@ -17,25 +17,32 @@ const MAX_INSPECTED_TEXT_CHARS = 100_000;
 const MAX_INSPECTED_ITEMS = 5_000;
 const MAX_INSPECTED_BOARDS = 50;
 
-const appendItemText = (item: any, output: any, state: any, depth = 0) => {
-  if (!item) return;
-  if (depth > 64 || state.items >= MAX_INSPECTED_ITEMS || state.chars >= MAX_INSPECTED_TEXT_CHARS) {
-    state.truncated = true;
-    return;
-  }
-  state.items += 1;
-  const data = item.data || {};
-  const cards = Array.isArray(data.cards) ? data.cards : [];
-  const attachedComments = Array.isArray(data.attachedComments) ? data.attachedComments : [];
-  const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+const arrayOrEmpty = (value: any) => (Array.isArray(value) ? value : []);
+const inspectionLimitReached = (state: any) => state.items >= MAX_INSPECTED_ITEMS || state.chars >= MAX_INSPECTED_TEXT_CHARS;
+
+const getItemTextParts = (item: any, data: any, state: any) => {
+  const tasks = arrayOrEmpty(data.tasks);
   const taskLimit = Math.max(0, MAX_INSPECTED_ITEMS - state.items);
   const safeData = { ...data, cards: undefined, attachedComments: undefined, tasks: tasks.slice(0, taskLimit) };
   if (safeData.tasks.length < tasks.length) state.truncated = true;
   state.items += safeData.tasks.length;
   const text = getItemSearchText({ ...item, data: safeData });
-  const labels = Array.isArray(data.labels) ? data.labels.filter((value: any): boolean => typeof value === 'string').join(', ') : '';
+  const labels = arrayOrEmpty(data.labels).filter((value: any): boolean => typeof value === 'string').join(', ');
   const fileName = item.type === 'file' ? [data.name, data.filename].find(value => typeof value === 'string' && value.trim()) : '';
-  const parts = [text, labels ? `Label IDs: ${labels}` : '', fileName || ''].filter(Boolean);
+  return [text, labels ? `Label IDs: ${labels}` : '', fileName || ''].filter(Boolean);
+};
+
+const appendItemText = (item: any, output: any, state: any, depth = 0) => {
+  if (!item) return;
+  if (depth > 64 || inspectionLimitReached(state)) {
+    state.truncated = true;
+    return;
+  }
+  state.items += 1;
+  const data = item.data || {};
+  const cards = arrayOrEmpty(data.cards);
+  const attachedComments = arrayOrEmpty(data.attachedComments);
+  const parts = getItemTextParts(item, data, state);
   let firstPart = output.length === 0;
   for (const part of parts) {
     const remaining = MAX_INSPECTED_TEXT_CHARS - state.chars;
@@ -50,7 +57,7 @@ const appendItemText = (item: any, output: any, state: any, depth = 0) => {
   }
   const children = item.type === 'column' ? [...cards, ...attachedComments] : attachedComments;
   for (const child of children) {
-    if (state.truncated || state.items >= MAX_INSPECTED_ITEMS || state.chars >= MAX_INSPECTED_TEXT_CHARS) {
+    if (state.truncated || inspectionLimitReached(state)) {
       state.truncated = true;
       break;
     }
@@ -119,6 +126,87 @@ const archiveStillMatches = async (actorId: any, record: any) => {
     && current.generation === record.generation && current.raw === record.raw);
 };
 
+const recoveredChangeLabel = (kind: any) => {
+  if (kind === 'todo-task') return 'To-do task text';
+  if (kind === 'document-body') return 'Document body';
+  return 'Note content';
+};
+
+const canApplyRecoveredChange = (currentItems: any, change: any) => {
+  if (change.kind === 'new') return canApplyRecoveredNewNote({ currentItems, change });
+  if (change.kind === 'todo-task') return canApplyRecoveredTodoTask({ currentItems, change });
+  if (change.kind === 'document-body') return canApplyRecoveredDocument({ currentItems, change });
+  return canApplyRecoveredNote({ currentItems, change });
+};
+
+const applyRecoveredChange = (currentItems: any, change: any) => {
+  if (change.kind === 'new') return applyRecoveredNewNote(currentItems, change);
+  if (change.kind === 'todo-task') return applyRecoveredTodoTaskContent(currentItems, change);
+  if (change.kind === 'document-body') return applyRecoveredDocumentContent(currentItems, change, Date.now());
+  return applyRecoveredNoteContent(currentItems, change, Date.now());
+};
+
+const queuedChangeContent = (queuedItem: any, change: any) => {
+  if (change.kind === 'todo-task') return queuedItem?.type === 'todo' && queuedItem.data?.tasks?.find((task: any) => task.id === change.taskId)?.content;
+  if (change.kind === 'document-body') return queuedItem?.type === 'document' && queuedItem.data?.content;
+  return queuedItem?.type === 'note' && queuedItem.data?.content;
+};
+
+const planMatchesRecord = (plan: any, record: any, context: any) => Boolean(plan
+  && plan.actorId === record.actorId && plan.archiveId === record.id
+  && plan.generation === record.generation && plan.raw === record.raw
+  && sameScope(context, plan.scope));
+
+const commentDraftMatchesPlan = (candidate: any, plan: any) => Boolean(candidate.state === 'safe'
+  && candidate.messageId === plan.commentDraft?.messageId
+  && sameJson(candidate.content, plan.commentDraft?.content)
+  && sameJson(candidate.scope, plan.commentDraft?.scope));
+
+const findArchiveCommentDraft = (entries: any[], record: any, candidate: any) => entries.find((entry: any) => (
+  validCommentReplyDraftOrigin(entry.recoverySource)
+  && entry.recoverySource.archiveId === record.id
+  && entry.recoverySource.generation === record.generation
+  && entry.messageId === candidate.messageId && sameJson(entry.content, candidate.content)
+));
+
+const assertDraftContext = (context: any, plan: any, record: any, editorDraftRecovery: any) => {
+  const reason = restoreBlockReason(context);
+  if (reason || !sameScope(context, plan.scope) || context.actorId !== record.actorId
+      || editorDraftRecovery?.actor !== record.actorId) {
+    throw new Error(reason || 'The active account changed. The archive was left unchanged.');
+  }
+};
+
+const assertDraftStorageAvailable = (editorDraftRecovery: any) => {
+  if (typeof editorDraftRecovery?.listCommentReplyDrafts !== 'function'
+      || typeof editorDraftRecovery?.upsertCommentReplyDraft !== 'function') {
+    throw new Error('Comment draft storage is unavailable. The archive was left unchanged.');
+  }
+};
+
+const assertActiveRestoreScope = (context: any, scope: any, actorId: any) => {
+  if (!sameScope(context, scope) || context.actorId !== actorId) throw new Error('The active board or account changed. Review the archive again.');
+  const reason = restoreBlockReason(context);
+  if (reason) throw new Error(reason);
+};
+
+const getInitialRestoreContext = (getRestoreContext: any, actorId: any, expectedScope: any) => {
+  const context = getRestoreContext?.();
+  if (!context || context.actorId !== actorId) throw new Error('The active account changed. Select the archive again.');
+  if (expectedScope && !sameScope(context, expectedScope)) throw new Error('The active board or account changed. Select the archive again.');
+  const reason = restoreBlockReason(context);
+  if (reason) throw new Error(reason);
+  return context;
+};
+
+const parseArchivedBoardForContext = (record: any, context: any) => {
+  const parsed = parseRecoveryEnvelope(record.raw);
+  if (parsed.error || !parsed.envelope) throw new Error(parsed.error || 'This archive cannot be inspected.');
+  const archivedBoard = archiveBoardForScope(parsed.envelope, context);
+  if (!archivedBoard) throw new Error('This archive does not contain the active board. Open a board listed in the archive.');
+  return { envelope: parsed.envelope, archivedBoard };
+};
+
 const archiveBoardForScope = (envelope: any, context: any) => envelope?.boards?.find(([, board]: any) => (
   board.shared === (context.namespace === 'shared') && board.stableId === context.stableBoardId
 ))?.[1] || null;
@@ -162,6 +250,112 @@ const fetchFreshRestoreBoard = async (initialContext: any, expectedScope: any, g
   return latestContext;
 };
 
+const getArchiveRecordSummary = (record: any) => {
+  const parsed = typeof record.raw === 'string' ? parseRecoveryEnvelope(record.raw) : { envelope: null, error: 'Archive data is missing.' };
+  const valid = !parsed.error && Boolean(parsed.envelope);
+  if (!valid) return { valid, details: 'Format is not verified; the archive will be kept unchanged.' };
+  const envelope: any = parsed.envelope;
+  const boardCount = envelope?.boards?.length || 0;
+  return { valid, details: `${boardCount} board${boardCount === 1 ? '' : 's'}${envelope.flight ? '; may include an in-flight save' : ''}` };
+};
+
+const archivedCommentStatusText = (state: any) => {
+  if (state === 'safe') return 'The message is not in the current thread. Continue adds it as a local editable draft. It does not send the message or create notifications.';
+  if (state === 'already-sent') return 'This message ID, author, and content are already on the thread. No draft is needed.';
+  return 'The target thread or message ID changed. The archived message was not added as a draft.';
+};
+
+const safeChangeStatusText = (change: any) => {
+  if (change.kind === 'new') return 'This new Note is not on the server. Restoring it creates one Note from the current board.';
+  if (change.kind === 'todo-task') return `Task ${change.taskId} still matches the archive baseline.`;
+  if (change.kind === 'document-body') return 'The current Document body matches the archive baseline.';
+  return 'The current Note body matches the archive baseline.';
+};
+
+const conflictChangeStatusText = (change: any) => {
+  if (change.kind === 'new') return 'This Note ID already exists with different content. It was not changed.';
+  if (change.kind === 'todo-task') return `Task ${change.taskId} changed since the archive baseline. It was not changed.`;
+  if (change.kind === 'document-body') return 'The current Document body changed since the archive baseline. It was not changed.';
+  return 'This Note is missing or its current body changed. It was not changed.';
+};
+
+const changeStatusText = (change: any) => {
+  if (change.state === 'safe') return safeChangeStatusText(change);
+  if (change.state === 'already-saved') return 'This content is already saved on the server.';
+  return conflictChangeStatusText(change);
+};
+
+const changeContentText = (kind: any, content: any, missingText: string | null) => {
+  if (kind === 'todo-task') return getTodoTaskText({ content }).slice(0, 2_000);
+  if (kind === 'document-body') return getDocumentText({ content }).slice(0, 2_000);
+  if (missingText !== null && !content) return missingText;
+  return getNoteText({ content }).slice(0, 2_000);
+};
+
+const restoreChangeButtonLabel = (change: any) => {
+  if (change.kind === 'new') return 'Restore this new Note';
+  if (change.kind === 'todo-task') return `Restore text for task ${change.taskId}`;
+  if (change.kind === 'document-body') return 'Restore this Document body';
+  return 'Restore this Note body';
+};
+
+function ArchivedCommentDraftArticle({ commentDraft, disabled, onContinue }: any) {
+  return (
+    <article className="border-t border-white/15 pt-2">
+      <h3 className="font-semibold">Archived comment reply</h3>
+      <p className="text-xs">{archivedCommentStatusText(commentDraft.state)}</p>
+      <div className="mt-1 grid gap-2 text-xs">
+        <div><span className="font-semibold">Archived message</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{getNoteText({ content: commentDraft.content }).slice(0, 2_000)}</pre></div>
+      </div>
+      {commentDraft.state === 'safe' && <>
+        <p className="mt-2 text-xs">Sending later uses the normal comment action. Any @mentions can notify their recipients. The archive stays available.</p>
+        <Button variant="link" size="small" type="button" disabled={disabled}
+          onClick={onContinue}
+          className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+          Continue this comment as a draft
+        </Button>
+      </>}
+    </article>
+  );
+}
+
+function RestorePlanSection({ plan, isCurrent, disabled, onContinueDraft, onApply }: any) {
+  return (
+    <div className="space-y-2 rounded border border-white/15 p-2">
+      <p className="text-xs">The archived request is never sent. This check compares supported archived content with the current server copy. Apply creates a new save from the current board.</p>
+      {!isCurrent && <p role="status" className="text-xs">The board changed since this preview. Check the current board again before restoring.</p>}
+      {plan.changes.length === 0 && !plan.commentDraft && <p className="text-xs">No supported content-only changes were found on this board.</p>}
+      {plan.commentDraft && <ArchivedCommentDraftArticle
+        commentDraft={plan.commentDraft}
+        disabled={disabled}
+        onContinue={onContinueDraft}
+      />}
+      {plan.changes.map((change: any) => (
+        <RecoveryChangeArticle
+          key={`${change.id}:${change.taskId || ''}`}
+          change={change}
+          disabled={disabled}
+          onApply={() => onApply(change)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function RecoveryChangeArticle({ change, disabled, onApply }: any) {
+  return (
+    <article className="border-t border-white/15 pt-2">
+      <h3 className="font-semibold">{change.title}</h3>
+      <p className="text-xs">{changeStatusText(change)}</p>
+      <div className="mt-1 grid gap-2 text-xs md:grid-cols-2">
+        <div><span className="font-semibold">Current text</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{changeContentText(change.kind, change.currentContent, '(not available)')}</pre></div>
+        <div><span className="font-semibold">Archived text</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{changeContentText(change.kind, change.desiredContent, null)}</pre></div>
+      </div>
+      {change.state === 'safe' && <Button variant="link" size="small" type="button" disabled={disabled} onClick={onApply} className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{restoreChangeButtonLabel(change)}</Button>}
+    </article>
+  );
+}
+
 export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavailable = false, archiveError = '', currentRuntimeId = '', getRestoreContext }: any) {
   const editorDraftRecovery: any = useEditorDraftRecovery();
   const [archiveState, setArchiveState] = useState<any>({ actorId: '', records: [], loadError: '' });
@@ -195,30 +389,21 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
     if (!record || record.actorId !== actorId || !await archiveStillMatches(actorId, record)) {
       throw new Error('This archive changed. Refresh the recovery list and inspect it again.');
     }
-    let context = getRestoreContext?.();
-    if (!context || context.actorId !== actorId) throw new Error('The active account changed. Select the archive again.');
-    if (expectedScope && !sameScope(context, expectedScope)) throw new Error('The active board or account changed. Select the archive again.');
-    let reason = restoreBlockReason(context);
-    if (reason) throw new Error(reason);
+    const initialContext = getInitialRestoreContext(getRestoreContext, actorId, expectedScope);
     const scope = {
-      actorId: context.actorId, authUserId: context.authUserId, boardKey: context.boardKey,
-      stableBoardId: context.stableBoardId, namespace: context.namespace
+      actorId: initialContext.actorId, authUserId: initialContext.authUserId, boardKey: initialContext.boardKey,
+      stableBoardId: initialContext.stableBoardId, namespace: initialContext.namespace
     };
-    context = await fetchFreshRestoreBoard(context, scope, getRestoreContext);
-    if (!sameScope(context, scope) || context.actorId !== actorId) throw new Error('The active board or account changed. Review the archive again.');
-    reason = restoreBlockReason(context);
-    if (reason) throw new Error(reason);
+    const context = await fetchFreshRestoreBoard(initialContext, scope, getRestoreContext);
+    assertActiveRestoreScope(context, scope, actorId);
     if (!await archiveStillMatches(actorId, record)) throw new Error('This archive changed. Refresh the recovery list and inspect it again.');
-    const parsed = parseRecoveryEnvelope(record.raw);
-    if (parsed.error || !parsed.envelope) throw new Error(parsed.error || 'This archive cannot be inspected.');
-    const archivedBoard = archiveBoardForScope(parsed.envelope, context);
-    if (!archivedBoard) throw new Error('This archive does not contain the active board. Open a board listed in the archive.');
+    const { envelope, archivedBoard } = parseArchivedBoardForContext(record, context);
     const board = context.coordinator.getBoard(context.boardKey);
     if (!board || board.revision !== context.board.revision) throw new Error('The current board changed. Refresh it and inspect the archive again.');
-    const changes = findRecoverableNoteChanges(archivedBoard, board.items || [], parsed.envelope.flight, context.boardKey);
+    const changes = findRecoverableNoteChanges(archivedBoard, board.items || [], envelope.flight, context.boardKey);
     const commentBoardScope = context.namespace === 'shared' ? `shared:${context.stableBoardId}` : context.stableBoardId;
     const commentDraft = planArchivedCommentReplyDraft({
-      envelope: parsed.envelope, archivedBoard, boardKey: commentBoardScope, stableBoardId: context.stableBoardId,
+      envelope, archivedBoard, boardKey: commentBoardScope, stableBoardId: context.stableBoardId,
       currentItems: board.items || [], authUserId: context.authUserId
     });
     return {
@@ -244,14 +429,11 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
 
   const applyRestore = async (record: any, change: any) => {
     setBusyId(record.id);
-    const changeLabel = change.kind === 'todo-task' ? 'To-do task text'
-      : change.kind === 'document-body' ? 'Document body' : 'Note content';
+    const changeLabel = recoveredChangeLabel(change.kind);
     setMessage(`Rechecking the board before applying this ${changeLabel.toLowerCase()}…`);
     try {
       const plan: any = restorePlan;
-      if (!plan || plan.actorId !== record.actorId || plan.archiveId !== record.id
-          || plan.generation !== record.generation || plan.raw !== record.raw
-          || !sameScope(currentRestoreContext, plan.scope)) {
+      if (!planMatchesRecord(plan, record, currentRestoreContext)) {
         throw new Error('The archive, account, or board changed. Check the current board again.');
       }
       const refreshed = await makeRestorePlan(record, plan.scope);
@@ -278,20 +460,8 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
         const latestBoard = latest?.coordinator?.getBoard(latest.boardKey);
         if (restoreBlockReason(latest) || !sameScope(latest, plan.scope)
             || latestBoard?.revision !== plan.revision || latestBoard?.hasLocalChanges
-            || !(refreshedChange.kind === 'new'
-              ? canApplyRecoveredNewNote({ currentItems, change: refreshedChange })
-              : refreshedChange.kind === 'todo-task'
-                ? canApplyRecoveredTodoTask({ currentItems, change: refreshedChange })
-                : refreshedChange.kind === 'document-body'
-                  ? canApplyRecoveredDocument({ currentItems, change: refreshedChange })
-                  : canApplyRecoveredNote({ currentItems, change: refreshedChange }))) return currentItems;
-        const next = refreshedChange.kind === 'new'
-          ? applyRecoveredNewNote(currentItems, refreshedChange)
-          : refreshedChange.kind === 'todo-task'
-            ? applyRecoveredTodoTaskContent(currentItems, refreshedChange)
-            : refreshedChange.kind === 'document-body'
-              ? applyRecoveredDocumentContent(currentItems, refreshedChange, Date.now())
-              : applyRecoveredNoteContent(currentItems, refreshedChange, Date.now());
+            || !canApplyRecoveredChange(currentItems, refreshedChange)) return currentItems;
+        const next = applyRecoveredChange(currentItems, refreshedChange);
         if (!next) return currentItems;
         changed = true;
         return next;
@@ -301,18 +471,14 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
       }
       const queuedBoard = context.coordinator.getBoard(context.boardKey);
       const queuedItem = queuedBoard?.items?.find((item: any) => item?.id === change.id);
-      const acceptedContent = refreshedChange.kind === 'todo-task'
-        ? queuedItem?.type === 'todo' && queuedItem.data?.tasks?.find((task: any) => task.id === refreshedChange.taskId)?.content
-        : refreshedChange.kind === 'document-body'
-          ? queuedItem?.type === 'document' && queuedItem.data?.content
-        : queuedItem?.type === 'note' && queuedItem.data?.content;
+      const acceptedContent = queuedChangeContent(queuedItem, refreshedChange);
       if (!queuedBoard?.hasLocalChanges || !sameJson(acceptedContent, refreshedChange.desiredContent)) {
         throw new Error('The coordinator did not accept the content change. The archive was left unchanged.');
       }
       setRestorePlan(null);
       setMessage(refreshedChange.kind === 'new'
         ? 'The new Note was submitted as a new save. The archive remains unchanged. Check the save status before deleting it.'
-        : `The ${refreshedChange.kind === 'todo-task' ? 'To-do task text' : refreshedChange.kind === 'document-body' ? 'Document body' : 'Note content'} was submitted as a new save. The archive remains unchanged. Check the save status before deleting it.`);
+        : `The ${recoveredChangeLabel(refreshedChange.kind)} was submitted as a new save. The archive remains unchanged. Check the save status before deleting it.`);
     } catch (error: any) {
       setRestorePlan(null);
       setMessage(error?.message || 'The content was not restored. The archive was left unchanged.');
@@ -324,9 +490,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
     setBusyId(record.id);
     setMessage('Checking the archived comment target and current access…');
     try {
-      if (!plan || plan.actorId !== record.actorId || plan.archiveId !== record.id
-          || plan.generation !== record.generation || plan.raw !== record.raw
-          || !sameScope(currentRestoreContext, plan.scope)) {
+      if (!planMatchesRecord(plan, record, currentRestoreContext)) {
         throw new Error('The archive, account, or board changed. Check the current board again.');
       }
       const refreshed = await makeRestorePlan(record, plan.scope);
@@ -336,34 +500,20 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
         setMessage('The board changed since this check. Review the current board again before continuing the draft.');
         return;
       }
-      if (!candidate || candidate.state !== 'safe'
-          || candidate.messageId !== plan.commentDraft?.messageId
-          || !sameJson(candidate.content, plan.commentDraft?.content)
-          || !sameJson(candidate.scope, plan.commentDraft?.scope)) {
+      if (!candidate || !commentDraftMatchesPlan(candidate, plan)) {
         setRestorePlan(refreshed);
         setMessage(candidate?.state === 'already-sent'
           ? 'This archived message is already on the thread. No draft was created.'
           : 'The archived message target changed or conflicts with the current thread. No draft was created.');
         return;
       }
-      const context = getRestoreContext?.();
-      const reason = restoreBlockReason(context);
-      if (reason || !sameScope(context, plan.scope) || context.actorId !== record.actorId
-          || editorDraftRecovery?.actor !== record.actorId) {
-        throw new Error(reason || 'The active account changed. The archive was left unchanged.');
-      }
-      if (typeof editorDraftRecovery?.listCommentReplyDrafts !== 'function'
-          || typeof editorDraftRecovery?.upsertCommentReplyDraft !== 'function') {
-        throw new Error('Comment draft storage is unavailable. The archive was left unchanged.');
-      }
+      assertDraftContext(getRestoreContext?.(), plan, record, editorDraftRecovery);
+      assertDraftStorageAvailable(editorDraftRecovery);
       const existing = editorDraftRecovery.listCommentReplyDrafts(candidate.scope);
       if (existing.some((entry: any) => entry.unavailable || entry.invalid || entry.foreignActor)) {
         throw new Error('The saved reply draft could not be checked safely. The archive was left unchanged.');
       }
-      const sameArchiveDraft = existing.find((entry: any) => validCommentReplyDraftOrigin(entry.recoverySource)
-        && entry.recoverySource.archiveId === record.id
-        && entry.recoverySource.generation === record.generation
-        && entry.messageId === candidate.messageId && sameJson(entry.content, candidate.content));
+      const sameArchiveDraft = findArchiveCommentDraft(existing, record, candidate);
       if (sameArchiveDraft) {
         setMessage(sameArchiveDraft.volatile
           ? 'This archived comment is already an editable draft in this tab. It is not stored for reload.'
@@ -375,12 +525,7 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
       }
       const recoverySource = { kind: 'archive-comment-post', archiveId: record.id, generation: record.generation };
       editorDraftRecovery.upsertCommentReplyDraft(candidate.scope, candidate.content, candidate.messageId, null, { recoverySource });
-      const stored = editorDraftRecovery.listCommentReplyDrafts(candidate.scope).find((entry: any) => (
-        validCommentReplyDraftOrigin(entry.recoverySource)
-        && entry.recoverySource.archiveId === record.id
-        && entry.recoverySource.generation === record.generation
-        && entry.messageId === candidate.messageId && sameJson(entry.content, candidate.content)
-      ));
+      const stored = findArchiveCommentDraft(editorDraftRecovery.listCommentReplyDrafts(candidate.scope), record, candidate);
       if (!stored) throw new Error('The reply draft could not be stored safely. The recovery archive remains unchanged.');
       setRestorePlan(null);
       setMessage(stored.volatile
@@ -409,6 +554,11 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
     }
   };
 
+  const toggleInspection = (record: any, close: boolean) => {
+    setInspection(close ? { actorId, id: '', generation: null, raw: null, result: null } : { actorId, id: record.id, generation: record.generation, raw: record.raw, result: inspectArchive(record) });
+    if (close) setRestorePlan(null);
+  };
+
   const visibleLoadError = showUnavailable ? loadError : '';
   if (!visibleLoadError && !archiveError && records.length === 0) return null;
   return (
@@ -423,26 +573,19 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
       {records.length > 0 && (
         <ul className="mt-2 space-y-2">
           {records.map((record: any, index: any) => {
-            const parsed = typeof record.raw === 'string' ? parseRecoveryEnvelope(record.raw) : { envelope: null, error: 'Archive data is missing.' };
-            const valid = !parsed.error && Boolean(parsed.envelope);
-            const envelope = parsed.envelope;
-            const boardCount = envelope?.boards?.length || 0;
-            const details = valid
-              ? `${boardCount} board${boardCount === 1 ? '' : 's'}${envelope.flight ? '; may include an in-flight save' : ''}`
-              : 'Format is not verified; the archive will be kept unchanged.';
+            const { valid, details } = getArchiveRecordSummary(record);
             const isInspected = inspection.actorId === actorId && inspection.id === record.id
               && inspection.generation === record.generation && inspection.raw === record.raw;
             const selected: any = isInspected ? inspection.result : null;
-            const hasRestorePlan = restorePlan?.actorId === record.actorId && restorePlan.archiveId === record.id
-              && restorePlan.generation === record.generation && restorePlan.raw === record.raw
-              && sameScope(currentRestoreContext, restorePlan.scope);
+            const hasRestorePlan = planMatchesRecord(restorePlan, record, currentRestoreContext);
             const isRestorePlanCurrent = hasRestorePlan && currentRestoreContext?.board?.revision === restorePlan.revision;
             const selectedRestorePlan: any = hasRestorePlan ? restorePlan : null;
+            const restoreActionDisabled = !isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext));
             return (
               <li key={record.id || `${record.updatedAt || 'archive'}-${index}`} className="border-t border-white/15 pt-2">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="min-w-0 flex-1">{archiveDate(record.updatedAt)}. {details}</span>
-                  {valid && <Button variant="link" size="small" type="button" onClick={() => { const close = isInspected; setInspection(close ? { actorId, id: '', generation: null, raw: null, result: null } : { actorId, id: record.id, generation: record.generation, raw: record.raw, result: inspectArchive(record) }); if (close) setRestorePlan(null); }} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</Button>}
+                  {valid && <Button variant="link" size="small" type="button" onClick={() => toggleInspection(record, isInspected)} aria-expanded={isInspected} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{isInspected ? 'Close inspection' : 'Inspect text'}</Button>}
                   {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)} className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Download copy</Button>}
                   {valid && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => removeArchive(record)} className="shrink-0 underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Delete archive</Button>}
                 </div>
@@ -451,50 +594,13 @@ export default function RecoveryArchivePanel({ actorId, revision = 0, showUnavai
                   <p className="text-xs">This is saved local text. It may already be on the server, or access may have changed. Inspection does not restore or change content. Links are shown as text only.</p>
                   {selected.truncated && <p role="status" className="text-xs">This preview reached its archive-wide size limit. Some boards or text are not shown. Download the archive for a complete copy.</p>}
                   {typeof getRestoreContext === 'function' && <Button variant="link" size="small" type="button" disabled={busyId === record.id} onClick={() => { void checkRestore(record); }} className="font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Check current board for supported changes</Button>}
-                  {selectedRestorePlan && <div className="space-y-2 rounded border border-white/15 p-2">
-                    <p className="text-xs">The archived request is never sent. This check compares supported archived content with the current server copy. Apply creates a new save from the current board.</p>
-                    {hasRestorePlan && !isRestorePlanCurrent && <p role="status" className="text-xs">The board changed since this preview. Check the current board again before restoring.</p>}
-                    {selectedRestorePlan.changes.length === 0 && !selectedRestorePlan.commentDraft && <p className="text-xs">No supported content-only changes were found on this board.</p>}
-                    {selectedRestorePlan.commentDraft && <article className="border-t border-white/15 pt-2">
-                      <h3 className="font-semibold">Archived comment reply</h3>
-                      <p className="text-xs">{selectedRestorePlan.commentDraft.state === 'safe'
-                        ? 'The message is not in the current thread. Continue adds it as a local editable draft. It does not send the message or create notifications.'
-                        : selectedRestorePlan.commentDraft.state === 'already-sent'
-                          ? 'This message ID, author, and content are already on the thread. No draft is needed.'
-                          : 'The target thread or message ID changed. The archived message was not added as a draft.'}</p>
-                      <div className="mt-1 grid gap-2 text-xs">
-                        <div><span className="font-semibold">Archived message</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{getNoteText({ content: selectedRestorePlan.commentDraft.content }).slice(0, 2_000)}</pre></div>
-                      </div>
-                      {selectedRestorePlan.commentDraft.state === 'safe' && <>
-                        <p className="mt-2 text-xs">Sending later uses the normal comment action. Any @mentions can notify their recipients. The archive stays available.</p>
-                        <Button variant="link" size="small" type="button" disabled={!isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext))}
-                          onClick={() => { void continueArchivedCommentAsDraft(record); }}
-                          className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                          Continue this comment as a draft
-                        </Button>
-                      </>}
-                    </article>}
-                    {selectedRestorePlan.changes.map((change: any) => (
-                      <article key={`${change.id}:${change.taskId || ''}`} className="border-t border-white/15 pt-2">
-                        <h3 className="font-semibold">{change.title}</h3>
-                        <p className="text-xs">{change.state === 'safe'
-                          ? change.kind === 'new' ? 'This new Note is not on the server. Restoring it creates one Note from the current board.'
-                            : change.kind === 'todo-task' ? `Task ${change.taskId} still matches the archive baseline.`
-                              : change.kind === 'document-body' ? 'The current Document body matches the archive baseline.'
-                                : 'The current Note body matches the archive baseline.'
-                          : change.state === 'already-saved' ? 'This content is already saved on the server.'
-                            : change.kind === 'new' ? 'This Note ID already exists with different content. It was not changed.'
-                              : change.kind === 'todo-task' ? `Task ${change.taskId} changed since the archive baseline. It was not changed.`
-                                : change.kind === 'document-body' ? 'The current Document body changed since the archive baseline. It was not changed.'
-                                  : 'This Note is missing or its current body changed. It was not changed.'}</p>
-                        <div className="mt-1 grid gap-2 text-xs md:grid-cols-2">
-                          <div><span className="font-semibold">Current text</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{change.kind === 'todo-task' ? getTodoTaskText({ content: change.currentContent }).slice(0, 2_000) : change.kind === 'document-body' ? getDocumentText({ content: change.currentContent }).slice(0, 2_000) : change.currentContent ? getNoteText({ content: change.currentContent }).slice(0, 2_000) : '(not available)'}</pre></div>
-                          <div><span className="font-semibold">Archived text</span><pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words">{change.kind === 'todo-task' ? getTodoTaskText({ content: change.desiredContent }).slice(0, 2_000) : change.kind === 'document-body' ? getDocumentText({ content: change.desiredContent }).slice(0, 2_000) : getNoteText({ content: change.desiredContent }).slice(0, 2_000)}</pre></div>
-                        </div>
-                        {change.state === 'safe' && <Button variant="link" size="small" type="button" disabled={!isRestorePlanCurrent || busyId === record.id || Boolean(restoreBlockReason(currentRestoreContext))} onClick={() => { void applyRestore(record, change); }} className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{change.kind === 'new' ? 'Restore this new Note' : change.kind === 'todo-task' ? `Restore text for task ${change.taskId}` : change.kind === 'document-body' ? 'Restore this Document body' : 'Restore this Note body'}</Button>}
-                      </article>
-                    ))}
-                  </div>}
+                  {selectedRestorePlan && <RestorePlanSection
+                    plan={selectedRestorePlan}
+                    isCurrent={isRestorePlanCurrent}
+                    disabled={restoreActionDisabled}
+                    onContinueDraft={() => { void continueArchivedCommentAsDraft(record); }}
+                    onApply={(change: any) => { void applyRestore(record, change); }}
+                  />}
                   {selected.boards.map((board: any) => <section key={board.key} aria-label={`Archived text for ${board.title}`}>
                     <h3 className="font-semibold">{board.title}</h3>
                     {board.text ? <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-xs">{board.text}</pre> : <p className="mt-1 text-xs">No supported text content was found.</p>}

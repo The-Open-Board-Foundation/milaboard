@@ -118,409 +118,537 @@ const userDetail = (userId: string) => {
 
 const fail = (message: string, status = 400) => json({ error: message }, status);
 
-const handleApi = async (request: Request, url: URL, session: PanelSession) => {
+function createAdminApiContext(request: Request, session: PanelSession) {
   const actor = session.actor;
   const log = (action: string, target = '', detail = '') => adminStore.audit({ actor, action, target, detail });
-  const { pathname } = url;
-  const method = request.method;
   const readBody = async () => {
     const parsed = await readJson(request, 16 * 1024);
     return parsed.error ? { error: fail(parsed.error, parsed.status) } : { body: (parsed.body || {}) as any };
   };
+  return { actor, log, readBody, session };
+}
 
-  if (pathname === '/api/overview' && method === 'GET') {
-    return json({
-      registrationMode: adminStore.getRegistrationMode(),
-      envRegistrationDefault: config.allowRegistration ? 'open' : 'closed',
-      publicOrigin: config.publicOrigin,
-      signedInAs: actor,
-      users: listUsers(),
-      codes: adminStore.listCodes()
-    });
+type AdminApiContext = ReturnType<typeof createAdminApiContext>;
+
+const printable = /^[\x21-\x7e]+$/;
+const optionalField = (value: unknown, max: number) => value === undefined ? undefined : text(value, max)?.trim() ?? null;
+
+function getOverview({ actor }: AdminApiContext) {
+  return json({
+    registrationMode: adminStore.getRegistrationMode(),
+    envRegistrationDefault: config.allowRegistration ? 'open' : 'closed',
+    publicOrigin: config.publicOrigin,
+    signedInAs: actor,
+    users: listUsers(),
+    codes: adminStore.listCodes()
+  });
+}
+
+function getAuditEntries(url: URL) {
+  const before = Number(url.searchParams.get('before'));
+  return json({ entries: adminStore.listAudit(100, Number.isInteger(before) && before > 0 ? before : null) });
+}
+
+function getBackupStatus() {
+  return json(backupStatus());
+}
+
+async function updateBackupSettings({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const secret = typeof body.secretAccessKey === 'string' && body.secretAccessKey.length <= 256 ? body.secretAccessKey.trim() : null;
+  const saved = saveBackupSettings(body.settings, secret || null, body.clearSecret === true);
+  if ('error' in saved) return fail(saved.error);
+  const { settings } = saved;
+  log('backup.settings', '', [
+    settings.enabled ? settings.frequency + (settings.frequency === 'daily' || settings.frequency === 'weekly' ? ' at ' + settings.time + ' UTC' : '') : 'off',
+    'keep ' + settings.keep,
+    settings.remote.enabled ? 'cloud upload to ' + settings.remote.bucket : 'local only'
+  ].join(', '));
+  return json({ ok: true });
+}
+
+function runManualBackup({ actor }: AdminApiContext) {
+  if (backupStatus().running) return fail('A backup is already running.', 409);
+  void runBackup('manual', actor);
+  return json({ ok: true }, 202);
+}
+
+async function testBackupStorage({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const parsed = parseBackupSettings({ ...body.settings, frequency: 'daily', keep: 14 }, defaultBackupSettings(false));
+  if ('error' in parsed) return fail(parsed.error);
+  const secret = typeof body.secretAccessKey === 'string' && body.secretAccessKey.length <= 256 ? body.secretAccessKey.trim() : null;
+  const result = await testRemote(parsed.settings.remote, secret || null);
+  log('backup.test', parsed.settings.remote.bucket, result.ok ? 'ok' : 'failed');
+  return json(result);
+}
+
+function getGitHubSettings() {
+  return json(getGitHubAdminStatus());
+}
+
+function validateClientCredentials(clientId: string | null | undefined, clientSecret: string | null | undefined) {
+  if (clientId && !printable.test(clientId)) return 'Client ID has characters that are not allowed.';
+  if (clientSecret && !printable.test(clientSecret)) return 'Client secret has characters that are not allowed.';
+  return null;
+}
+
+async function updateGitHubSettings({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const clientId = optionalField(body.clientId, 200);
+  const clientSecret = optionalField(body.clientSecret, 256);
+  const redirectUri = optionalField(body.redirectUri, 500);
+  const webhookSecret = optionalField(body.webhookSecret, 256);
+  if ([clientId, clientSecret, redirectUri, webhookSecret].includes(null)) return fail('A value is too long or has the wrong type.');
+  const credentialError = validateClientCredentials(clientId, clientSecret);
+  if (credentialError) return fail(credentialError);
+  if (redirectUri) { const problem = validateGitHubRedirectUri(redirectUri); if (problem) return fail(problem); }
+  if (webhookSecret && webhookSecret.length < 16) return fail('Webhook secret must have at least 16 characters.');
+  const changed = saveGitHubAdminSettings({
+    clientId: clientId ?? undefined,
+    clientSecret: clientSecret ?? undefined,
+    clearClientSecret: body.clearClientSecret === true,
+    redirectUri: redirectUri ?? undefined,
+    webhookSecret: webhookSecret ?? undefined,
+    clearWebhookSecret: body.clearWebhookSecret === true
+  });
+  if (changed.length) log('integration.github', '', changed.join(', '));
+  return json({ ok: true, ...getGitHubAdminStatus() });
+}
+
+function getGoogleSettings() {
+  return json(getGoogleAdminStatus());
+}
+
+async function updateGoogleSettings({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const clientId = optionalField(body.clientId, 200);
+  const clientSecret = optionalField(body.clientSecret, 256);
+  const redirectUri = optionalField(body.redirectUri, 500);
+  if ([clientId, clientSecret, redirectUri].includes(null)) return fail('A value is too long or has the wrong type.');
+  if (getGoogleAdminStatus().source === 'env') return fail('Google sign-in is set by the environment.', 409);
+  const credentialError = validateClientCredentials(clientId, clientSecret);
+  if (credentialError) return fail(credentialError);
+  if (redirectUri) { const problem = validateGoogleRedirectUri(redirectUri); if (problem) return fail(problem); }
+  const changed = saveGoogleAdminSettings({
+    clientId: clientId ?? undefined,
+    clientSecret: clientSecret ?? undefined,
+    clearClientSecret: body.clearClientSecret === true,
+    redirectUri: redirectUri ?? undefined
+  });
+  if (changed.length) log('integration.google', '', changed.join(', '));
+  return json({ ok: true, ...getGoogleAdminStatus() });
+}
+
+function getAppleSettings() {
+  return json(getAppleAdminStatus());
+}
+
+function validateAppleIdentifiers(clientId: string | null | undefined, teamId: string | null | undefined, keyId: string | null | undefined) {
+  if (clientId && !printable.test(clientId)) return 'Client ID has characters that are not allowed.';
+  if (teamId && !/^[A-Z0-9]{10}$/.test(teamId)) return 'Team ID must have 10 uppercase letters or digits.';
+  if (keyId && !/^[A-Z0-9]{10}$/.test(keyId)) return 'Key ID must have 10 uppercase letters or digits.';
+  return null;
+}
+
+async function updateAppleSettings({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const clientId = optionalField(body.clientId, 200);
+  const teamId = optionalField(body.teamId, 20);
+  const keyId = optionalField(body.keyId, 20);
+  const privateKey = optionalField(body.privateKey, 8000);
+  const redirectUri = optionalField(body.redirectUri, 500);
+  if ([clientId, teamId, keyId, privateKey, redirectUri].includes(null)) return fail('A value is too long or has the wrong type.');
+  if (getAppleAdminStatus().source === 'env') return fail('Apple sign-in is set by the environment.', 409);
+  const identifierError = validateAppleIdentifiers(clientId, teamId, keyId);
+  if (identifierError) return fail(identifierError);
+  if (privateKey) {
+    try { await importPKCS8(privateKey, 'ES256'); } catch { return fail('Private key must be the PEM text of the .p8 file from Apple.'); }
   }
+  if (redirectUri) { const problem = validateAppleRedirectUri(redirectUri); if (problem) return fail(problem); }
+  const changed = saveAppleAdminSettings({
+    clientId: clientId ?? undefined,
+    teamId: teamId ?? undefined,
+    keyId: keyId ?? undefined,
+    privateKey: privateKey ?? undefined,
+    clearPrivateKey: body.clearPrivateKey === true,
+    redirectUri: redirectUri ?? undefined
+  });
+  if (changed.length) log('integration.apple', '', changed.join(', '));
+  return json({ ok: true, ...getAppleAdminStatus() });
+}
 
-  if (pathname === '/api/audit' && method === 'GET') {
-    const before = Number(url.searchParams.get('before'));
-    return json({ entries: adminStore.listAudit(100, Number.isInteger(before) && before > 0 ? before : null) });
+function getSmtpSettings() {
+  return json(getSmtpAdminStatus());
+}
+
+function parseSmtpPort(body: any): { error: string } | { port: number | undefined } {
+  const port = body.port === undefined ? undefined : Number(body.port);
+  if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) return { error: 'Port must be a number from 1 to 65535.' };
+  if (body.tls !== undefined && body.tls !== 'implicit' && body.tls !== 'starttls') return { error: 'TLS mode must be implicit or starttls.' };
+  return { port };
+}
+
+function parseSmtpAddress(body: any, host: string | null | undefined, from: string | null | undefined,
+  user: string | null | undefined, password: string | null | undefined, tlsCa: string | null | undefined
+): { error: string } | { port: number | undefined } {
+  const portResult = parseSmtpPort(body);
+  if ('error' in portResult) return portResult;
+  const { port } = portResult;
+  if (host && !/^[A-Za-z0-9.-]+$|^\[[0-9A-Fa-f:.]+\]$/.test(host)) return { error: 'Host must be a host name or IP address.' };
+  const headerFields = [
+    [from, 'From address'], [user, 'Username'], [password, 'Password']
+  ] as const;
+  for (const [value, field] of headerFields) {
+    if (value && /[\r\n]/.test(value)) return { error: field + ' has characters that are not allowed.' };
   }
+  if (tlsCa && !/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(tlsCa)) return { error: 'CA certificate must be PEM text.' };
+  return { port };
+}
 
-  if (pathname === '/api/backups' && method === 'GET') return json(backupStatus());
+function validateSmtpCredentials(user: string | null | undefined, password: string | null | undefined, clearPassword: boolean) {
+  const current = getSmtpAdminStatus();
+  const nextUser = user ?? current.user;
+  const nextHasPassword = clearPassword ? false : Boolean(password) || current.hasPassword;
+  if (nextUser && !nextHasPassword) return 'Enter a password for the username, or clear the username.';
+  if (!nextUser && password) return 'Enter a username for the password.';
+  return null;
+}
 
-  if (pathname === '/api/backups/settings' && method === 'PUT') {
-    const { body, error } = await readBody();
-    if (error) return error;
-    const secret = typeof body.secretAccessKey === 'string' && body.secretAccessKey.length <= 256 ? body.secretAccessKey.trim() : null;
-    const saved = saveBackupSettings(body.settings, secret || null, body.clearSecret === true);
-    if ('error' in saved) return fail(saved.error);
-    const { settings } = saved;
-    log('backup.settings', '', [
-      settings.enabled ? settings.frequency + (settings.frequency === 'daily' || settings.frequency === 'weekly' ? ' at ' + settings.time + ' UTC' : '') : 'off',
-      'keep ' + settings.keep,
-      settings.remote.enabled ? 'cloud upload to ' + settings.remote.bucket : 'local only'
-    ].join(', '));
+async function updateSmtpSettings({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const host = optionalField(body.host, 255);
+  const from = optionalField(body.from, 320);
+  const user = optionalField(body.user, 320);
+  const password = body.password === undefined ? undefined : text(body.password, 512);
+  const tlsCa = optionalField(body.tlsCa, 32_000);
+  if ([host, from, user, password, tlsCa].includes(null)) return fail('A value is too long or has the wrong type.');
+  if (getSmtpAdminStatus().source === 'env') return fail('SMTP is set by the environment.', 409);
+  const address = parseSmtpAddress(body, host, from, user, password, tlsCa);
+  if ('error' in address) return fail(address.error);
+  const { port } = address;
+  const credentialsError = validateSmtpCredentials(user, password, body.clearPassword === true);
+  if (credentialsError) return fail(credentialsError);
+  const changed = saveSmtpAdminSettings({
+    host: host ?? undefined,
+    port,
+    tls: body.tls,
+    from: from ?? undefined,
+    user: user ?? undefined,
+    password: password ?? undefined,
+    clearPassword: body.clearPassword === true,
+    tlsCa: tlsCa ?? undefined,
+    clearTlsCa: body.clearTlsCa === true
+  });
+  if (changed.length) log('integration.smtp', '', changed.join(', '));
+  return json({ ok: true, ...getSmtpAdminStatus() });
+}
+
+function generateWebhookSecret({ log }: AdminApiContext) {
+  if (getGitHubAdminStatus().sources.webhook === 'env') return fail('The webhook secret is set by the environment.', 409);
+  const webhookSecret = randomBytes(32).toString('hex');
+  saveGitHubAdminSettings({ webhookSecret });
+  log('integration.github', '', 'webhook secret generated');
+  // The secret is returned only in this response.
+  return json({ ok: true, webhookSecret });
+}
+
+async function updateRegistrationMode({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  if (!REGISTRATION_MODES.includes(body.mode)) return fail('Mode must be closed, open or code.');
+  const previous = adminStore.getRegistrationMode();
+  adminStore.setRegistrationMode(body.mode);
+  log('registration.mode', body.mode, 'was ' + previous);
+  return json({ ok: true, registrationMode: body.mode });
+}
+
+function optionalPositiveInteger(value: unknown, maximum: number) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 1 && number <= maximum ? number : undefined;
+}
+
+async function createRegistrationCode({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const label = (text(body.label, 80) || '').trim();
+  const maxUses = optionalPositiveInteger(body.maxUses, 100000);
+  if (maxUses === undefined) return fail('Uses must be a whole number from 1 to 100000.');
+  const days = optionalPositiveInteger(body.expiresInDays, 3650);
+  if (days === undefined) return fail('Days must be a whole number from 1 to 3650.');
+  const expiresAt = days === null ? null : new Date(Date.now() + days * 86_400_000).toISOString();
+  const code = adminStore.createCode({ label, maxUses, expiresAt });
+  log('code.create', maskCode(code), [label && 'label ' + label, maxUses && maxUses + ' uses', days && days + ' days'].filter(Boolean).join(', '));
+  return json({ ok: true, code }, 201);
+}
+
+async function createUser({ log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const email = (text(body.email, 254) || '').trim().toLowerCase();
+  const firstName = (text(body.firstName, 50) || '').trim();
+  const lastName = (text(body.lastName, 50) || '').trim();
+  const password = text(body.password, 128);
+  const problem = validateEmail(email) || validateFirstName(firstName) || validatePassword(password);
+  if (problem) return fail(problem);
+  if (db.query('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email)) return fail('An account with this email already exists.', 409);
+  const passwordHash = await Bun.password.hash(password!, { algorithm: 'argon2id' });
+  const created = db.transaction(() => {
+    if (db.query('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email)) return null;
+    return insertAccount({ email, firstName, lastName, passwordHash });
+  }).immediate();
+  if (!created) return fail('An account with this email already exists.', 409);
+  log('user.create', email);
+  return json({ ok: true, id: created.userId }, 201);
+}
+
+function parseUserProfile(body: any, currentEmail: string):
+  { error: string } | { email: string; firstName: string | undefined; lastName: string | undefined } {
+  const email = body.email === undefined ? currentEmail : (text(body.email, 254) || '').trim().toLowerCase();
+  const firstName = body.firstName === undefined ? undefined : (text(body.firstName, 50) || '').trim();
+  const lastName = body.lastName === undefined ? undefined : (text(body.lastName, 50) || '').trim();
+  const problem = validateEmail(email) || (firstName === undefined ? null : validateFirstName(firstName));
+  if (problem) return { error: problem };
+  if (body.lastName !== undefined && lastName === null) return { error: 'Last name must be 50 characters or fewer.' };
+  return { email, firstName, lastName };
+}
+
+async function updateUser(userId: string, user: { email: string }, { log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const profile = parseUserProfile(body, user.email);
+  if ('error' in profile) return fail(profile.error);
+  const { email, firstName, lastName } = profile;
+  const clash = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ? LIMIT 1').get(email, userId);
+  if (clash) return fail('Another account already uses this email.', 409);
+  const current = db.query('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as any;
+  db.query('UPDATE users SET email = ?, first_name = ?, last_name = ? WHERE id = ?')
+    .run(email, firstName ?? current.first_name, lastName === undefined ? current.last_name : lastName || null, userId);
+  const changes = [
+    email !== user.email && 'email ' + user.email + ' to ' + email,
+    firstName !== undefined && firstName !== current.first_name && 'first name',
+    lastName !== undefined && (lastName || null) !== (current.last_name || null) && 'last name'
+  ].filter(Boolean).join(', ');
+  if (changes) log('user.update', email, changes);
+  return json({ ok: true });
+}
+
+function deleteUserSession(userId: string, user: { email: string }, sessionMatch: RegExpMatchArray, { log }: AdminApiContext) {
+  const removed = db.query('DELETE FROM sessions WHERE id = ? AND user_id = ?').run(sessionMatch[1]!, userId).changes;
+  if (!removed) return fail('Session not found.', 404);
+  revalidateConnections();
+  log('user.session-end', user.email, sessionMatch[1]!.slice(0, 8));
+  return json({ ok: true });
+}
+
+function unlinkUserIdentity(userId: string, user: { email: string }, identityMatch: RegExpMatchArray, { log }: AdminApiContext) {
+  const removed = db.query('DELETE FROM auth_identities WHERE user_id = ? AND provider = ?').run(userId, identityMatch[1]!).changes;
+  if (!removed) return fail('Sign-in link not found.', 404);
+  log('user.unlink', user.email, identityMatch[1]!);
+  return json({ ok: true });
+}
+
+async function deleteUser(userId: string, user: { email: string }, self: boolean, { log, readBody }: AdminApiContext) {
+  if (self) return fail('You cannot delete your own account here.', 409);
+  const { body, error } = await readBody();
+  if (error) return error;
+  if (String(body.email || '').trim().toLowerCase() !== String(user.email).toLowerCase()) return fail('Type the exact email address to confirm.');
+  const deleted = deleteAccountData.immediate(userId);
+  if (!deleted) return fail('User could not be deleted.', 409);
+  adminStore.revokeAdmin(userId);
+  dropPanelSessions(userId);
+  log('user.delete', user.email);
+  try { publishSearchAccessChanges(deleted.searchRecipients); } catch { console.warn('Account deletion search refresh could not be published.'); }
+  await removeOwnerAttachmentFiles(userId).catch(() => {});
+  revalidateConnections();
+  return json({ ok: true });
+}
+
+async function resetUserPassword(userId: string, user: { email: string }, { log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  const password = text(body.password, 128);
+  const problem = validatePassword(password);
+  if (problem) return fail(problem);
+  const passwordHash = await Bun.password.hash(password!, { algorithm: 'argon2id' });
+  db.transaction(() => {
+    db.query('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, userId);
+    db.query('DELETE FROM password_reset_tokens WHERE user_id = ?').run(userId);
+    db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  }).immediate();
+  revalidateConnections();
+  log('user.password', user.email);
+  return json({ ok: true });
+}
+
+async function lockUser(userId: string, user: { email: string }, self: boolean, { log, readBody }: AdminApiContext) {
+  if (self) return fail('You cannot lock your own account.', 409);
+  const { body, error } = await readBody();
+  if (error) return error;
+  const reason = ((text(body.reason, 200) || '').trim()) || 'locked by operator';
+  db.transaction(() => {
+    db.query('INSERT OR REPLACE INTO account_security_locks (user_id, reason) VALUES (?, ?)').run(userId, reason);
+    db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  }).immediate();
+  dropPanelSessions(userId);
+  revalidateConnections();
+  log('user.lock', user.email, reason);
+  return json({ ok: true });
+}
+
+function unlockUser(userId: string, user: { email: string }, { log }: AdminApiContext) {
+  db.query('DELETE FROM account_security_locks WHERE user_id = ?').run(userId);
+  log('user.unlock', user.email);
+  return json({ ok: true });
+}
+
+function signOutUser(userId: string, user: { email: string }, { log }: AdminApiContext) {
+  db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  revalidateConnections();
+  log('user.sign-out', user.email);
+  return json({ ok: true });
+}
+
+async function updateUserAdmin(userId: string, user: { email: string }, self: boolean, { actor, log, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  if (body.admin === true) {
+    adminStore.grantAdmin(userId, actor);
+    log('admin.grant', user.email);
+  } else if (body.admin === false) {
+    if (self) return fail('You cannot remove your own admin rights.', 409);
+    adminStore.revokeAdmin(userId);
+    dropPanelSessions(userId);
+    log('admin.revoke', user.email);
+  } else {
+    return fail('Send admin as true or false.');
+  }
+  return json({ ok: true });
+}
+
+function handleUserApi(userMatch: RegExpMatchArray, pathname: string, method: string, context: AdminApiContext) {
+  const { session } = context;
+  const [, userId, action] = userMatch as [string, string, string | undefined];
+  const user = db.query('SELECT id, email FROM users WHERE id = ?').get(userId) as any;
+  if (!user) return fail('User not found.', 404);
+
+  const self = userId === session.userId;
+
+  if (!action && method === 'GET') return json(userDetail(userId));
+
+  if (!action && method === 'PATCH') return updateUser(userId, user, context);
+  const sessionMatch = pathname.match(/\/sessions\/([0-9a-f]{64})$/);
+  if (sessionMatch && method === 'DELETE') return deleteUserSession(userId, user, sessionMatch, context);
+  const identityMatch = pathname.match(/\/identities\/(google|apple)$/);
+  if (identityMatch && method === 'DELETE') return unlinkUserIdentity(userId, user, identityMatch, context);
+  if (!action && method === 'DELETE') return deleteUser(userId, user, self, context);
+  if (method !== 'POST') return fail('Not found.', 404);
+  return handleUserAction(action, userId, user, self, context);
+}
+
+function handleUserAction(action: string | undefined, userId: string, user: any, self: boolean, context: AdminApiContext) {
+  switch (action) {
+    case 'password': return resetUserPassword(userId, user, context);
+    case 'lock': return lockUser(userId, user, self, context);
+    case 'unlock': return unlockUser(userId, user, context);
+    case 'sign-out': return signOutUser(userId, user, context);
+    case 'admin': return updateUserAdmin(userId, user, self, context);
+    default: return fail('Not found.', 404);
+  }
+}
+
+async function restoreArchive(name: string, { actor, readBody }: AdminApiContext) {
+  const { body, error } = await readBody();
+  if (error) return error;
+  if (body.confirm !== 'RESTORE') return fail('Type RESTORE to confirm.');
+  const outcome = await startRestore(name, actor);
+  return outcome.ok ? json({ ok: true }, 202) : fail(outcome.error, outcome.status);
+}
+
+function handleArchiveApi(archiveMatch: RegExpMatchArray, method: string, context: AdminApiContext) {
+  const { log } = context;
+  const name = archiveMatch[1]!;
+  if (archiveMatch[2] === '/download' && method === 'GET') {
+    const path = archivePath(name);
+    if (!path) return fail('Archive not found.', 404);
+    log('backup.download', name);
+    const file = Bun.file(path);
+    return new Response(file, { headers: {
+      'Content-Type': 'application/gzip',
+      'Content-Length': String(file.size),
+      'Content-Disposition': 'attachment; filename="' + name + '"',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    } });
+  }
+  if (archiveMatch[2] === '/restore' && method === 'POST') return restoreArchive(name, context);
+  if (!archiveMatch[2] && method === 'DELETE') {
+    if (!deleteArchive(name)) return fail('Archive not found.', 404);
+    log('backup.delete', name);
     return json({ ok: true });
   }
+}
 
-  if (pathname === '/api/backups/run' && method === 'POST') {
-    if (backupStatus().running) return fail('A backup is already running.', 409);
-    void runBackup('manual', actor);
-    return json({ ok: true }, 202);
-  }
+function deleteRegistrationCode(codeMatch: RegExpMatchArray, { log }: AdminApiContext) {
+  if (!adminStore.deleteCode(codeMatch[1]!)) return fail('Code not found.', 404);
+  log('code.delete', maskCode(codeMatch[1]!));
+  return json({ ok: true });
+}
 
-  if (pathname === '/api/backups/test' && method === 'POST') {
-    const { body, error } = await readBody();
-    if (error) return error;
-    const parsed = parseBackupSettings({ ...body.settings, frequency: 'daily', keep: 14 }, defaultBackupSettings(false));
-    if ('error' in parsed) return fail(parsed.error);
-    const secret = typeof body.secretAccessKey === 'string' && body.secretAccessKey.length <= 256 ? body.secretAccessKey.trim() : null;
-    const result = await testRemote(parsed.settings.remote, secret || null);
-    log('backup.test', parsed.settings.remote.bucket, result.ok ? 'ok' : 'failed');
-    return json(result);
+function handleAdminIntegrationSettings(route: string, context: AdminApiContext) {
+  switch (route) {
+    case 'GET /api/integrations/github': return getGitHubSettings();
+    case 'PUT /api/integrations/github': return updateGitHubSettings(context);
+    case 'GET /api/integrations/google': return getGoogleSettings();
+    case 'PUT /api/integrations/google': return updateGoogleSettings(context);
+    case 'GET /api/integrations/apple': return getAppleSettings();
+    case 'PUT /api/integrations/apple': return updateAppleSettings(context);
+    case 'GET /api/integrations/smtp': return getSmtpSettings();
+    case 'PUT /api/integrations/smtp': return updateSmtpSettings(context);
+    case 'POST /api/integrations/github/webhook-secret': return generateWebhookSecret(context);
   }
+}
+
+function handleAdminSettings(route: string, context: AdminApiContext, url: URL) {
+  switch (route) {
+    case 'GET /api/overview': return getOverview(context);
+    case 'GET /api/audit': return getAuditEntries(url);
+    case 'GET /api/backups': return getBackupStatus();
+    case 'PUT /api/backups/settings': return updateBackupSettings(context);
+    case 'POST /api/backups/run': return runManualBackup(context);
+    case 'POST /api/backups/test': return testBackupStorage(context);
+    case 'PUT /api/registration': return updateRegistrationMode(context);
+    case 'POST /api/codes': return createRegistrationCode(context);
+    case 'POST /api/users': return createUser(context);
+  }
+}
+
+const handleApi = async (request: Request, url: URL, session: PanelSession) => {
+  const context = createAdminApiContext(request, session);
+  const { pathname } = url;
+  const method = request.method;
+  const route = `${method} ${pathname}`;
+  const response = handleAdminSettings(route, context, url) ?? handleAdminIntegrationSettings(route, context);
+  if (response) return response;
 
   const archiveMatch = pathname.match(/^\/api\/backups\/([A-Za-z0-9._-]{1,80})(\/download|\/restore)?$/);
   if (archiveMatch) {
-    const name = archiveMatch[1]!;
-    if (archiveMatch[2] === '/download' && method === 'GET') {
-      const path = archivePath(name);
-      if (!path) return fail('Archive not found.', 404);
-      log('backup.download', name);
-      const file = Bun.file(path);
-      return new Response(file, { headers: {
-        'Content-Type': 'application/gzip',
-        'Content-Length': String(file.size),
-        'Content-Disposition': 'attachment; filename="' + name + '"',
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff'
-      } });
-    }
-    if (archiveMatch[2] === '/restore' && method === 'POST') {
-      const { body, error } = await readBody();
-      if (error) return error;
-      if (body.confirm !== 'RESTORE') return fail('Type RESTORE to confirm.');
-      const outcome = await startRestore(name, actor);
-      return outcome.ok ? json({ ok: true }, 202) : fail(outcome.error, outcome.status);
-    }
-    if (!archiveMatch[2] && method === 'DELETE') {
-      if (!deleteArchive(name)) return fail('Archive not found.', 404);
-      log('backup.delete', name);
-      return json({ ok: true });
-    }
-  }
-
-  if (pathname === '/api/integrations/github' && method === 'GET') return json(getGitHubAdminStatus());
-
-  if (pathname === '/api/integrations/github' && method === 'PUT') {
-    const { body, error } = await readBody();
-    if (error) return error;
-    const field = (value: unknown, max: number) => value === undefined ? undefined : text(value, max)?.trim() ?? null;
-    const clientId = field(body.clientId, 200);
-    const clientSecret = field(body.clientSecret, 256);
-    const redirectUri = field(body.redirectUri, 500);
-    const webhookSecret = field(body.webhookSecret, 256);
-    if ([clientId, clientSecret, redirectUri, webhookSecret].includes(null)) return fail('A value is too long or has the wrong type.');
-    if (clientId && !/^[\x21-\x7e]+$/.test(clientId)) return fail('Client ID has characters that are not allowed.');
-    if (clientSecret && !/^[\x21-\x7e]+$/.test(clientSecret)) return fail('Client secret has characters that are not allowed.');
-    if (redirectUri) { const problem = validateGitHubRedirectUri(redirectUri); if (problem) return fail(problem); }
-    if (webhookSecret && webhookSecret.length < 16) return fail('Webhook secret must have at least 16 characters.');
-    const changed = saveGitHubAdminSettings({
-      clientId: clientId ?? undefined,
-      clientSecret: clientSecret ?? undefined,
-      clearClientSecret: body.clearClientSecret === true,
-      redirectUri: redirectUri ?? undefined,
-      webhookSecret: webhookSecret ?? undefined,
-      clearWebhookSecret: body.clearWebhookSecret === true
-    });
-    if (changed.length) log('integration.github', '', changed.join(', '));
-    return json({ ok: true, ...getGitHubAdminStatus() });
-  }
-
-  const printable = /^[\x21-\x7e]+$/;
-  const optionalField = (value: unknown, max: number) => value === undefined ? undefined : text(value, max)?.trim() ?? null;
-
-  if (pathname === '/api/integrations/google' && method === 'GET') return json(getGoogleAdminStatus());
-
-  if (pathname === '/api/integrations/google' && method === 'PUT') {
-    const { body, error } = await readBody();
-    if (error) return error;
-    const clientId = optionalField(body.clientId, 200);
-    const clientSecret = optionalField(body.clientSecret, 256);
-    const redirectUri = optionalField(body.redirectUri, 500);
-    if ([clientId, clientSecret, redirectUri].includes(null)) return fail('A value is too long or has the wrong type.');
-    if (getGoogleAdminStatus().source === 'env') return fail('Google sign-in is set by the environment.', 409);
-    if (clientId && !printable.test(clientId)) return fail('Client ID has characters that are not allowed.');
-    if (clientSecret && !printable.test(clientSecret)) return fail('Client secret has characters that are not allowed.');
-    if (redirectUri) { const problem = validateGoogleRedirectUri(redirectUri); if (problem) return fail(problem); }
-    const changed = saveGoogleAdminSettings({
-      clientId: clientId ?? undefined,
-      clientSecret: clientSecret ?? undefined,
-      clearClientSecret: body.clearClientSecret === true,
-      redirectUri: redirectUri ?? undefined
-    });
-    if (changed.length) log('integration.google', '', changed.join(', '));
-    return json({ ok: true, ...getGoogleAdminStatus() });
-  }
-
-  if (pathname === '/api/integrations/apple' && method === 'GET') return json(getAppleAdminStatus());
-
-  if (pathname === '/api/integrations/apple' && method === 'PUT') {
-    const { body, error } = await readBody();
-    if (error) return error;
-    const clientId = optionalField(body.clientId, 200);
-    const teamId = optionalField(body.teamId, 20);
-    const keyId = optionalField(body.keyId, 20);
-    const privateKey = optionalField(body.privateKey, 8000);
-    const redirectUri = optionalField(body.redirectUri, 500);
-    if ([clientId, teamId, keyId, privateKey, redirectUri].includes(null)) return fail('A value is too long or has the wrong type.');
-    if (getAppleAdminStatus().source === 'env') return fail('Apple sign-in is set by the environment.', 409);
-    if (clientId && !printable.test(clientId)) return fail('Client ID has characters that are not allowed.');
-    if (teamId && !/^[A-Z0-9]{10}$/.test(teamId)) return fail('Team ID must have 10 uppercase letters or digits.');
-    if (keyId && !/^[A-Z0-9]{10}$/.test(keyId)) return fail('Key ID must have 10 uppercase letters or digits.');
-    if (privateKey) {
-      try { await importPKCS8(privateKey, 'ES256'); } catch { return fail('Private key must be the PEM text of the .p8 file from Apple.'); }
-    }
-    if (redirectUri) { const problem = validateAppleRedirectUri(redirectUri); if (problem) return fail(problem); }
-    const changed = saveAppleAdminSettings({
-      clientId: clientId ?? undefined,
-      teamId: teamId ?? undefined,
-      keyId: keyId ?? undefined,
-      privateKey: privateKey ?? undefined,
-      clearPrivateKey: body.clearPrivateKey === true,
-      redirectUri: redirectUri ?? undefined
-    });
-    if (changed.length) log('integration.apple', '', changed.join(', '));
-    return json({ ok: true, ...getAppleAdminStatus() });
-  }
-
-  if (pathname === '/api/integrations/smtp' && method === 'GET') return json(getSmtpAdminStatus());
-
-  if (pathname === '/api/integrations/smtp' && method === 'PUT') {
-    const { body, error } = await readBody();
-    if (error) return error;
-    const host = optionalField(body.host, 255);
-    const from = optionalField(body.from, 320);
-    const user = optionalField(body.user, 320);
-    const password = body.password === undefined ? undefined : text(body.password, 512);
-    const tlsCa = optionalField(body.tlsCa, 32_000);
-    if ([host, from, user, password, tlsCa].includes(null)) return fail('A value is too long or has the wrong type.');
-    if (getSmtpAdminStatus().source === 'env') return fail('SMTP is set by the environment.', 409);
-    const port = body.port === undefined ? undefined : Number(body.port);
-    if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) return fail('Port must be a number from 1 to 65535.');
-    if (body.tls !== undefined && body.tls !== 'implicit' && body.tls !== 'starttls') return fail('TLS mode must be implicit or starttls.');
-    if (host && !/^[A-Za-z0-9.-]+$|^\[[0-9A-Fa-f:.]+\]$/.test(host)) return fail('Host must be a host name or IP address.');
-    if (from && /[\r\n]/.test(from)) return fail('From address has characters that are not allowed.');
-    if (user && /[\r\n]/.test(user)) return fail('Username has characters that are not allowed.');
-    if (password && /[\r\n]/.test(password)) return fail('Password has characters that are not allowed.');
-    if (tlsCa && !/-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/.test(tlsCa)) return fail('CA certificate must be PEM text.');
-    const current = getSmtpAdminStatus();
-    const nextUser = user ?? current.user;
-    const nextHasPassword = body.clearPassword === true ? false : Boolean(password) || current.hasPassword;
-    if (nextUser && !nextHasPassword) return fail('Enter a password for the username, or clear the username.');
-    if (!nextUser && password) return fail('Enter a username for the password.');
-    const changed = saveSmtpAdminSettings({
-      host: host ?? undefined,
-      port,
-      tls: body.tls,
-      from: from ?? undefined,
-      user: user ?? undefined,
-      password: password ?? undefined,
-      clearPassword: body.clearPassword === true,
-      tlsCa: tlsCa ?? undefined,
-      clearTlsCa: body.clearTlsCa === true
-    });
-    if (changed.length) log('integration.smtp', '', changed.join(', '));
-    return json({ ok: true, ...getSmtpAdminStatus() });
-  }
-
-  if (pathname === '/api/integrations/github/webhook-secret' && method === 'POST') {
-    if (getGitHubAdminStatus().sources.webhook === 'env') return fail('The webhook secret is set by the environment.', 409);
-    const webhookSecret = randomBytes(32).toString('hex');
-    saveGitHubAdminSettings({ webhookSecret });
-    log('integration.github', '', 'webhook secret generated');
-    // The secret is returned only in this response.
-    return json({ ok: true, webhookSecret });
-  }
-
-  if (pathname === '/api/registration' && method === 'PUT') {
-    const { body, error } = await readBody();
-    if (error) return error;
-    if (!REGISTRATION_MODES.includes(body.mode)) return fail('Mode must be closed, open or code.');
-    const previous = adminStore.getRegistrationMode();
-    adminStore.setRegistrationMode(body.mode);
-    log('registration.mode', body.mode, 'was ' + previous);
-    return json({ ok: true, registrationMode: body.mode });
-  }
-
-  if (pathname === '/api/codes' && method === 'POST') {
-    const { body, error } = await readBody();
-    if (error) return error;
-    const label = (text(body.label, 80) || '').trim();
-    const maxUses = body.maxUses === null || body.maxUses === undefined || body.maxUses === '' ? null : Number(body.maxUses);
-    if (maxUses !== null && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 100000)) return fail('Uses must be a whole number from 1 to 100000.');
-    const days = body.expiresInDays === null || body.expiresInDays === undefined || body.expiresInDays === '' ? null : Number(body.expiresInDays);
-    if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) return fail('Days must be a whole number from 1 to 3650.');
-    const expiresAt = days === null ? null : new Date(Date.now() + days * 86_400_000).toISOString();
-    const code = adminStore.createCode({ label, maxUses, expiresAt });
-    log('code.create', maskCode(code), [label && 'label ' + label, maxUses && maxUses + ' uses', days && days + ' days'].filter(Boolean).join(', '));
-    return json({ ok: true, code }, 201);
+    const response = handleArchiveApi(archiveMatch, method, context);
+    if (response) return response;
   }
 
   const codeMatch = pathname.match(/^\/api\/codes\/([A-Za-z0-9-]{1,40})$/);
-  if (codeMatch && method === 'DELETE') {
-    if (!adminStore.deleteCode(codeMatch[1]!)) return fail('Code not found.', 404);
-    log('code.delete', maskCode(codeMatch[1]!));
-    return json({ ok: true });
-  }
-
-  if (pathname === '/api/users' && method === 'POST') {
-    const { body, error } = await readBody();
-    if (error) return error;
-    const email = (text(body.email, 254) || '').trim().toLowerCase();
-    const firstName = (text(body.firstName, 50) || '').trim();
-    const lastName = (text(body.lastName, 50) || '').trim();
-    const password = text(body.password, 128);
-    const problem = validateEmail(email) || validateFirstName(firstName) || validatePassword(password);
-    if (problem) return fail(problem);
-    if (db.query('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email)) return fail('An account with this email already exists.', 409);
-    const passwordHash = await Bun.password.hash(password!, { algorithm: 'argon2id' });
-    const created = db.transaction(() => {
-      if (db.query('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email)) return null;
-      return insertAccount({ email, firstName, lastName, passwordHash });
-    }).immediate();
-    if (!created) return fail('An account with this email already exists.', 409);
-    log('user.create', email);
-    return json({ ok: true, id: created.userId }, 201);
-  }
+  if (codeMatch && method === 'DELETE') return deleteRegistrationCode(codeMatch, context);
 
   const userMatch = pathname.match(/^\/api\/users\/([A-Za-z0-9-]{1,64})(?:\/(password|lock|unlock|sign-out|admin|sessions\/[0-9a-f]{64}|identities\/(?:google|apple)))?$/);
-  if (userMatch) {
-    const [, userId, action] = userMatch as [string, string, string | undefined];
-    const user = db.query('SELECT id, email FROM users WHERE id = ?').get(userId) as any;
-    if (!user) return fail('User not found.', 404);
-
-    const self = userId === session.userId;
-
-    if (!action && method === 'GET') return json(userDetail(userId));
-
-    if (!action && method === 'PATCH') {
-      const { body, error } = await readBody();
-      if (error) return error;
-      const email = body.email === undefined ? user.email : (text(body.email, 254) || '').trim().toLowerCase();
-      const firstName = body.firstName === undefined ? undefined : (text(body.firstName, 50) || '').trim();
-      const lastName = body.lastName === undefined ? undefined : (text(body.lastName, 50) || '').trim();
-      const problem = validateEmail(email) || (firstName === undefined ? null : validateFirstName(firstName));
-      if (problem) return fail(problem);
-      if (body.lastName !== undefined && lastName === null) return fail('Last name must be 50 characters or fewer.');
-      const clash = db.query('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ? LIMIT 1').get(email, userId);
-      if (clash) return fail('Another account already uses this email.', 409);
-      const current = db.query('SELECT first_name, last_name FROM users WHERE id = ?').get(userId) as any;
-      db.query('UPDATE users SET email = ?, first_name = ?, last_name = ? WHERE id = ?')
-        .run(email, firstName ?? current.first_name, lastName === undefined ? current.last_name : lastName || null, userId);
-      const changes = [
-        email !== user.email && 'email ' + user.email + ' to ' + email,
-        firstName !== undefined && firstName !== current.first_name && 'first name',
-        lastName !== undefined && (lastName || null) !== (current.last_name || null) && 'last name'
-      ].filter(Boolean).join(', ');
-      if (changes) log('user.update', email, changes);
-      return json({ ok: true });
-    }
-
-    const sessionMatch = pathname.match(/\/sessions\/([0-9a-f]{64})$/);
-    if (sessionMatch && method === 'DELETE') {
-      const removed = db.query('DELETE FROM sessions WHERE id = ? AND user_id = ?').run(sessionMatch[1]!, userId).changes;
-      if (!removed) return fail('Session not found.', 404);
-      revalidateConnections();
-      log('user.session-end', user.email, sessionMatch[1]!.slice(0, 8));
-      return json({ ok: true });
-    }
-
-    const identityMatch = pathname.match(/\/identities\/(google|apple)$/);
-    if (identityMatch && method === 'DELETE') {
-      const removed = db.query('DELETE FROM auth_identities WHERE user_id = ? AND provider = ?').run(userId, identityMatch[1]!).changes;
-      if (!removed) return fail('Sign-in link not found.', 404);
-      log('user.unlink', user.email, identityMatch[1]!);
-      return json({ ok: true });
-    }
-
-    if (!action && method === 'DELETE') {
-      if (self) return fail('You cannot delete your own account here.', 409);
-      const { body, error } = await readBody();
-      if (error) return error;
-      if (String(body.email || '').trim().toLowerCase() !== String(user.email).toLowerCase()) return fail('Type the exact email address to confirm.');
-      const deleted = deleteAccountData.immediate(userId);
-      if (!deleted) return fail('User could not be deleted.', 409);
-      adminStore.revokeAdmin(userId);
-      dropPanelSessions(userId);
-      log('user.delete', user.email);
-      try { publishSearchAccessChanges(deleted.searchRecipients); } catch { console.warn('Account deletion search refresh could not be published.'); }
-      await removeOwnerAttachmentFiles(userId).catch(() => {});
-      revalidateConnections();
-      return json({ ok: true });
-    }
-
-    if (action === 'password' && method === 'POST') {
-      const { body, error } = await readBody();
-      if (error) return error;
-      const password = text(body.password, 128);
-      const problem = validatePassword(password);
-      if (problem) return fail(problem);
-      const passwordHash = await Bun.password.hash(password!, { algorithm: 'argon2id' });
-      db.transaction(() => {
-        db.query('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, userId);
-        db.query('DELETE FROM password_reset_tokens WHERE user_id = ?').run(userId);
-        db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
-      }).immediate();
-      revalidateConnections();
-      log('user.password', user.email);
-      return json({ ok: true });
-    }
-
-    if (action === 'lock' && method === 'POST') {
-      if (self) return fail('You cannot lock your own account.', 409);
-      const { body, error } = await readBody();
-      if (error) return error;
-      const reason = ((text(body.reason, 200) || '').trim()) || 'locked by operator';
-      db.transaction(() => {
-        db.query('INSERT OR REPLACE INTO account_security_locks (user_id, reason) VALUES (?, ?)').run(userId, reason);
-        db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
-      }).immediate();
-      dropPanelSessions(userId);
-      revalidateConnections();
-      log('user.lock', user.email, reason);
-      return json({ ok: true });
-    }
-
-    if (action === 'unlock' && method === 'POST') {
-      db.query('DELETE FROM account_security_locks WHERE user_id = ?').run(userId);
-      log('user.unlock', user.email);
-      return json({ ok: true });
-    }
-
-    if (action === 'sign-out' && method === 'POST') {
-      db.query('DELETE FROM sessions WHERE user_id = ?').run(userId);
-      revalidateConnections();
-      log('user.sign-out', user.email);
-      return json({ ok: true });
-    }
-
-    if (action === 'admin' && method === 'POST') {
-      const { body, error } = await readBody();
-      if (error) return error;
-      if (body.admin === true) {
-        adminStore.grantAdmin(userId, actor);
-        log('admin.grant', user.email);
-      } else if (body.admin === false) {
-        if (self) return fail('You cannot remove your own admin rights.', 409);
-        adminStore.revokeAdmin(userId);
-        dropPanelSessions(userId);
-        log('admin.revoke', user.email);
-      } else {
-        return fail('Send admin as true or false.');
-      }
-      return json({ ok: true });
-    }
-  }
-
+  if (userMatch) return handleUserApi(userMatch, pathname, method, context);
   return fail('Not found.', 404);
 };
 
@@ -540,46 +668,16 @@ export const startAdminServer = () => {
     maxRequestBodySize: 64 * 1024,
     async fetch(request, server) {
       const url = new URL(request.url);
-      // The host check blocks DNS rebinding. The origin check blocks cross-site writes.
-      if (!hosts.has(url.hostname.toLowerCase()) && !isIpLiteral(url.hostname)) return json({ error: 'Host is not allowed.' }, 403);
-      if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.get('origin') !== url.origin) {
-        return json({ error: 'Origin is not allowed.' }, 403);
-      }
-
+      const rejection = validateAdminRequest(request, url, hosts);
+      if (rejection) return rejection;
       if (url.pathname === '/' && request.method === 'GET') return new Response(ADMIN_PAGE, { headers: PAGE_HEADERS });
 
       if (url.pathname === '/api/login' && request.method === 'POST') {
-        const ip = server.requestIP(request)?.address || 'unknown';
-        if (rateLimited(`login:${ip}`)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
-        const parsed = await readJson(request, 4 * 1024);
-        const email = parsed.error ? '' : (text(parsed.body?.email, 254) || '').trim().toLowerCase();
-        const password = parsed.error ? '' : text(parsed.body?.password, 256) || '';
-        let signedIn: { actor: string; userId: string | null } | null = null;
-        if (!email) {
-          // The operator password from the environment. It also bootstraps the first admin.
-          if (passwordDigest && timingSafeEqual(digest(password), passwordDigest)) signedIn = { actor: OPERATOR, userId: null };
-        } else {
-          const account = db.query('SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email) as any;
-          // Verify against a dummy hash for unknown emails, so timing does not show which emails exist.
-          const verified = await Bun.password.verify(password, account?.password_hash || await dummyHash());
-          if (account && verified && accountMayAdminister(account.id)) signedIn = { actor: account.email, userId: account.id };
-        }
-        if (!signedIn) {
-          adminStore.audit({ actor: email || OPERATOR, action: 'login.failed', detail: ip });
-          return json({ error: email ? 'Incorrect email or password, or this account is not an admin.' : 'Incorrect password.' }, 401);
-        }
-        const token = randomBytes(32).toString('hex');
-        sessions.set(token, { expires: Date.now() + SESSION_MS, ...signedIn });
-        adminStore.audit({ actor: signedIn.actor, action: 'login', detail: ip });
-        return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION_MS / 1000, url.protocol === 'https:') });
+        return signInAdmin(request, url, server.requestIP(request)?.address || 'unknown', passwordDigest);
       }
 
       if (url.pathname === '/api/logout' && request.method === 'POST') {
-        const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
-        const session = token ? sessions.get(token) : undefined;
-        if (token) sessions.delete(token);
-        if (session) adminStore.audit({ actor: session.actor, action: 'logout' });
-        return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, url.protocol === 'https:') });
+        return signOutAdmin(request, url);
       }
 
       if (!url.pathname.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
@@ -594,3 +692,49 @@ export const startAdminServer = () => {
     }
   });
 };
+
+async function signInAdmin(request: Request, url: URL, ip: string, passwordDigest: ReturnType<typeof digest> | null) {
+  if (rateLimited(`login:${ip}`)) return json({ error: 'Too many attempts. Try again in a few minutes.' }, 429);
+  const parsed = await readJson(request, 4 * 1024);
+  const email = parsed.error ? '' : (text(parsed.body?.email, 254) || '').trim().toLowerCase();
+  const password = parsed.error ? '' : text(parsed.body?.password, 256) || '';
+  const signedIn = await verifyAdminCredentials(email, password, passwordDigest);
+  if (!signedIn) {
+    adminStore.audit({ actor: email || OPERATOR, action: 'login.failed', detail: ip });
+    return json({ error: email ? 'Incorrect email or password, or this account is not an admin.' : 'Incorrect password.' }, 401);
+  }
+  const token = randomBytes(32).toString('hex');
+  sessions.set(token, { expires: Date.now() + SESSION_MS, ...signedIn });
+  adminStore.audit({ actor: signedIn.actor, action: 'login', detail: ip });
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, SESSION_MS / 1000, url.protocol === 'https:') });
+}
+
+function signOutAdmin(request: Request, url: URL) {
+  const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
+  const session = token ? sessions.get(token) : undefined;
+  if (token) sessions.delete(token);
+  if (session) adminStore.audit({ actor: session.actor, action: 'logout' });
+  return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, url.protocol === 'https:') });
+}
+
+async function verifyAdminCredentials(email: string, password: string, passwordDigest: ReturnType<typeof digest> | null) {
+  let signedIn: { actor: string; userId: string | null } | null = null;
+  if (!email) {
+    // The operator password from the environment. It also bootstraps the first admin.
+    if (passwordDigest && timingSafeEqual(digest(password), passwordDigest)) signedIn = { actor: OPERATOR, userId: null };
+  } else {
+    const account = db.query('SELECT id, email, password_hash FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').get(email) as any;
+    // Verify against a dummy hash for unknown emails, so timing does not show which emails exist.
+    const verified = await Bun.password.verify(password, account?.password_hash || await dummyHash());
+    if (account && verified && accountMayAdminister(account.id)) signedIn = { actor: account.email, userId: account.id };
+  }
+  return signedIn;
+}
+
+function validateAdminRequest(request: Request, url: URL, hosts: ReturnType<typeof allowedHostnames>) {
+  // The host check blocks DNS rebinding. The origin check blocks cross-site writes.
+  if (!hosts.has(url.hostname.toLowerCase()) && !isIpLiteral(url.hostname)) return json({ error: 'Host is not allowed.' }, 403);
+  if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.get('origin') !== url.origin) {
+    return json({ error: 'Origin is not allowed.' }, 403);
+  }
+}

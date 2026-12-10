@@ -29,19 +29,44 @@ interface DocumentEditorProps {
   returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
+function getEditorTitle(title: unknown) {
+  return typeof title === 'string' && title.trim() ? title : DEFAULT_TITLE;
+}
+
+function canFormatDocument(canEdit: boolean, editor: unknown, mode: string, actions: { itemPresentationKey: string | null }, key: string | undefined) {
+  return Boolean(canEdit && editor && mode === 'note' && actions.itemPresentationKey === key);
+}
+
+function trapDocumentFocus(event: KeyboardEvent<HTMLDivElement>, dialog: HTMLElement | null) {
+  const controls = [...(dialog?.querySelectorAll('input:not(:disabled), button:not(:disabled), [contenteditable="true"]') || [])];
+  const menu = document.querySelector('[data-note-toolbar-menu]');
+  if (menu) controls.push(...menu.querySelectorAll('input:not(:disabled), button:not(:disabled), [contenteditable="true"]'));
+  const insertMenu = document.querySelector('[data-document-insert-menu]');
+  if (insertMenu) controls.push(...insertMenu.querySelectorAll('input:not(:disabled), button:not(:disabled), [contenteditable="true"]'));
+  const visibleControls = controls
+    .filter((element): element is HTMLElement => element instanceof HTMLElement && element.offsetParent !== null);
+  if (!visibleControls.length) return;
+  const first = visibleControls[0];
+  const last = visibleControls.at(-1);
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+}
+
 export default function DocumentEditor({ item, readOnly = false, onUpdateData, onClose, scopeKey = '', status = 'open', error = '', onRetry, returnFocusRef }: DocumentEditorProps) {
   const { activeEditor, activeEditorMode, activeEditorActions, finishActiveEditor } = useNoteEditing();
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const closingRef = useRef(false);
   const [editingTitle, setEditingTitle] = useState(false);
-  const canEdit = !readOnly && status === 'open' && !error && Boolean(item?.data);
-  const title = typeof item?.data?.title === 'string' && item.data.title.trim() ? item.data.title : DEFAULT_TITLE;
-  const content = getDocumentContent(item?.data) || { type: 'doc', content: [{ type: 'paragraph' }] };
-  const editorKey = scopeKey ? itemPresentationKey(scopeKey, item?.id || '') : item?.id;
-  const documentEditorActive = Boolean(activeEditor && activeEditorMode === 'note'
-    && activeEditorActions.itemPresentationKey === editorKey);
-  const canExport = status === 'open' && !error && Boolean(item?.data) && Boolean(getDocumentContent(item?.data));
+  const data = item?.data;
+  const itemId = item?.id;
+  const documentOpen = status === 'open' && !error && Boolean(data);
+  const canEdit = !readOnly && documentOpen;
+  const title = getEditorTitle(data?.title);
+  const content = getDocumentContent(data) || { type: 'doc', content: [{ type: 'paragraph' }] };
+  const editorKey = scopeKey ? itemPresentationKey(scopeKey, itemId || '') : itemId;
+  const formattingAvailable = canFormatDocument(canEdit, activeEditor, activeEditorMode, activeEditorActions, editorKey);
+  const canExport = documentOpen && Boolean(getDocumentContent(data));
   const { exportDocument, busy: exportBusy, busyPhase: exportBusyPhase, error: exportError, dismissError } = useDocumentExport({
     item, scopeKey, status, error, readOnly, finishActiveEditor
   });
@@ -64,9 +89,9 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
   }, [returnFocusRef]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target instanceof Element && event.target.closest('[data-note-toolbar-menu]')) return;
-    if (event.target instanceof Element && event.target.closest('[data-document-export-menu]')) return;
-    if (event.target instanceof Element && event.target.closest('[data-document-insert-menu]')) return;
+    if (event.target instanceof Element && event.target.closest(
+      '[data-note-toolbar-menu], [data-document-export-menu], [data-document-insert-menu]'
+    )) return;
     if (event.key === 'Escape' && (event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229)) return;
     event.stopPropagation();
     if (event.key === 'Escape') {
@@ -75,18 +100,7 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
       return;
     }
     if (event.key !== 'Tab') return;
-    const controls = [...(dialogRef.current?.querySelectorAll('input:not(:disabled), button:not(:disabled), [contenteditable="true"]') || [])];
-    const menu = document.querySelector('[data-note-toolbar-menu]');
-    if (menu) controls.push(...menu.querySelectorAll('input:not(:disabled), button:not(:disabled), [contenteditable="true"]'));
-    const insertMenu = document.querySelector('[data-document-insert-menu]');
-    if (insertMenu) controls.push(...insertMenu.querySelectorAll('input:not(:disabled), button:not(:disabled), [contenteditable="true"]'));
-    const visibleControls = controls
-      .filter((element): element is HTMLElement => element instanceof HTMLElement && element.offsetParent !== null);
-    if (!visibleControls.length) return;
-    const first = visibleControls[0];
-    const last = visibleControls.at(-1);
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    trapDocumentFocus(event, dialogRef.current);
   };
 
   const updateBody = (nextContent: NoteNode | string, _height?: number, reason = 'document') => {
@@ -95,6 +109,33 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
   };
   const updateTitle = (nextTitle: string) => onUpdateData?.({ title: nextTitle.trim() || DEFAULT_TITLE });
 
+  const renderBody = () => {
+    if (status === 'error' || error) {
+      return <div className="mila-document-editor-error"><p role="alert">{error || 'This document is not available.'}</p><button type="button" onClick={onRetry}>Retry</button></div>;
+    }
+    if (!documentOpen) {
+      return <div className="mila-document-editor-state" role="status">Loading document…</div>;
+    }
+    return (
+      <div className="mila-document-editor-content">
+        {formattingAvailable && <aside className="mila-document-editor-tools" aria-label="Document formatting">
+          <NoteFormattingToolbar editor={activeEditor} mode="note" portalZIndex={110} shortcutPriority />
+        </aside>}
+        <div className="mila-document-editor-page">
+          <NoteRichEditor mode="note" key={editorKey} itemPresentationKey={editorKey}
+            data={{ content }} editable={canEdit} onChange={updateBody} onFinish={() => {}} placeholder="Start writing…" />
+        </div>
+      </div>
+    );
+  };
+  const renderTitle = () => (
+    canEdit && editingTitle ? <ItemTitleEditor key={`${itemId}:${title}`} value={data?.title} defaultTitle={DEFAULT_TITLE} ariaLabel="Document title"
+            className="min-w-0 flex-1 border-b border-current/20 bg-transparent text-xl font-semibold outline-none select-text"
+            onCommit={updateTitle} onFinish={() => setEditingTitle(false)} />
+            : <button type="button" className="min-w-0 flex-1 truncate bg-transparent text-left text-xl font-semibold"
+              onClick={() => { if (canEdit) setEditingTitle(true); }}>{title}</button>
+  );
+
   return createPortal(
     <div className="mila-document-overlay" role="presentation"
       onPointerDown={event => { event.stopPropagation(); if (event.target === event.currentTarget) requestClose(); }}
@@ -102,30 +143,12 @@ export default function DocumentEditor({ item, readOnly = false, onUpdateData, o
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-label={`Document ${title}`} className="mila-document-editor">
         <header className="mila-document-editor-header">
           <FileText size={ICON_SIZE.lg} aria-hidden="true" />
-          {canEdit && editingTitle ? <ItemTitleEditor key={`${item?.id}:${title}`} value={item?.data?.title} defaultTitle={DEFAULT_TITLE} ariaLabel="Document title"
-            className="min-w-0 flex-1 border-b border-current/20 bg-transparent text-xl font-semibold outline-none select-text"
-            onCommit={updateTitle} onFinish={() => setEditingTitle(false)} />
-            : <button type="button" className="min-w-0 flex-1 truncate bg-transparent text-left text-xl font-semibold"
-              onClick={() => { if (canEdit) setEditingTitle(true); }}>{title}</button>}
-          <DocumentInsertMenu key={editorKey} editor={activeEditor} disabled={!canEdit || !documentEditorActive} />
+          {renderTitle()}
+          <DocumentInsertMenu key={editorKey} editor={activeEditor} disabled={!formattingAvailable} />
           <DocumentExportMenu onExport={exportDocument} busy={exportBusy} busyPhase={exportBusyPhase} error={exportError} onDismissError={dismissError} disabled={!canExport} />
           <button ref={closeButtonRef} type="button" aria-label="Close document" onClick={requestClose} className="rounded p-2 hover:bg-black/5"><X size={ICON_SIZE.lg} /></button>
         </header>
-        {status === 'error' || error ? (
-          <div className="mila-document-editor-error"><p role="alert">{error || 'This document is not available.'}</p><button type="button" onClick={onRetry}>Retry</button></div>
-        ) : status !== 'open' || !item?.data ? (
-          <div className="mila-document-editor-state" role="status">Loading document…</div>
-        ) : (
-          <div className="mila-document-editor-content">
-            {canEdit && documentEditorActive && <aside className="mila-document-editor-tools" aria-label="Document formatting">
-              <NoteFormattingToolbar editor={activeEditor} mode="note" portalZIndex={110} shortcutPriority />
-            </aside>}
-            <div className="mila-document-editor-page">
-              <NoteRichEditor mode="note" key={editorKey} itemPresentationKey={editorKey}
-                data={{ content }} editable={canEdit} onChange={updateBody} onFinish={() => {}} placeholder="Start writing…" />
-            </div>
-          </div>
-        )}
+        {renderBody()}
       </section>
     </div>,
     document.body

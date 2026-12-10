@@ -15,6 +15,52 @@ const isEditingText = (target: any) => {
 
 const hasActiveDrag = (dragState: any) => Boolean(dragState?.current);
 
+const isPlainSpaceKey = (event: any) => event.code === 'Space'
+  && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+
+const isUsableKeyEvent = (event: any, disabled: boolean) => !disabled && !event.defaultPrevented
+  && !event.isComposing && event.keyCode !== 229 && !event.repeat;
+
+const isBoardReadyForShortcut = (current: any, dragState: any) => Boolean(current?.boardLoaded)
+  && current.loadedBoardKey === current.boardKey
+  && !current.attachedThreadSelection
+  && !current.drawingMode && !current.editingItemId && !hasActiveDrag(dragState);
+
+const targetsEditor = (event: any, isExcludedTarget: (target: any) => boolean) => {
+  const activeElement = document.activeElement;
+  return isEditingText(activeElement) || isEditingText(event.target)
+    || isExcludedTarget(activeElement) || isExcludedTarget(event.target);
+};
+
+const getSingleSelectedItem = (current: any) => {
+  if (current.nestedSelection) {
+    const { columnId, cardId } = current.nestedSelection;
+    const column = current.allItems?.find((item: any) => item?.id === columnId && item.type === 'column');
+    return column?.data?.cards?.find((item: any) => item?.id === cardId) || null;
+  }
+  if (Array.isArray(current.selectedItemIds) && current.selectedItemIds.length === 1) {
+    return current.allItems?.find((item: any) => item?.id === current.selectedItemIds[0]) || null;
+  }
+  return null;
+};
+
+const isUnsortedShortcut = (event: any, command: boolean) => !command && event.altKey && !event.shiftKey
+  && (event.key === '`' || event.code === 'Backquote');
+
+const getUnsortedMovableIds = (current: any) => {
+  if (current.isReadOnly || current.presentationActive || current.nestedSelection) return null;
+  const selectedIds = Array.isArray(current.selectedItemIds) ? current.selectedItemIds : [];
+  if (selectedIds.length === 0) return null;
+  const selected = current.items?.filter((item: any) => selectedIds.includes(item.id)) || [];
+  const movable = selected.filter((item: any) => item.type !== 'arrow'
+    && !item.data?.locked && itemSection(item) === SECTION_CANVAS);
+  if (selected.length !== selectedIds.length || movable.length !== selectedIds.length) return null;
+  return movable.map((item: any) => item.id);
+};
+
+const isDetachedSharedRoot = (current: any) => current.namespace === 'shared' && current.breadcrumbDetached === true
+  && (current.breadcrumbs?.length || 0) <= 1;
+
 export function useBoardUtilityShortcuts({
   stateRef,
   dragState,
@@ -29,28 +75,13 @@ export function useBoardUtilityShortcuts({
 }: any) {
   useEffect(() => {
     const handleSpaceNavigation = (event: any) => {
-      if (disabled || event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229
-          || event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (!isUsableKeyEvent(event, disabled) || !isPlainSpaceKey(event)) return;
 
       const current = stateRef.current;
-      if (!current?.boardLoaded || current.loadedBoardKey !== current.boardKey
-          || current.attachedThreadSelection
-          || current.drawingMode || current.editingItemId || current.presentationActive || hasActiveDrag(dragState)) return;
+      if (!isBoardReadyForShortcut(current, dragState) || current.presentationActive) return;
+      if (targetsEditor(event, isCanvasNavigationTargetExcluded)) return;
 
-      const activeElement = document.activeElement;
-      if (isEditingText(activeElement) || isEditingText(event.target)
-          || isCanvasNavigationTargetExcluded(activeElement)
-          || isCanvasNavigationTargetExcluded(event.target)) return;
-
-      let selected = null;
-      if (current.nestedSelection) {
-        const { columnId, cardId } = current.nestedSelection;
-        const column = current.allItems?.find((item: any) => item?.id === columnId && item.type === 'column');
-        selected = column?.data?.cards?.find((item: any) => item?.id === cardId) || null;
-      } else if (Array.isArray(current.selectedItemIds) && current.selectedItemIds.length === 1) {
-        selected = current.allItems?.find((item: any) => item?.id === current.selectedItemIds[0]) || null;
-      }
-
+      const selected = getSingleSelectedItem(current);
       if (!selected) return;
       if (selected.type === 'board') {
         event.preventDefault();
@@ -61,22 +92,63 @@ export function useBoardUtilityShortcuts({
       }
     };
 
+    const canUseUtilityShortcut = (event: any, current: any) => isUsableKeyEvent(event, disabled)
+      && isBoardReadyForShortcut(current, dragState);
+
+    const handleParentShortcut = (event: any, current: any) => {
+      const parent = current.breadcrumbs?.at(-2);
+      if (parent?.id) {
+        event.preventDefault();
+        openBoard?.(parent.id);
+        return;
+      }
+      if (isDetachedSharedRoot(current)) {
+        event.preventDefault();
+        openHome?.();
+      }
+    };
+
+    const handleCommandShortcut = (event: any, current: any, command: boolean, key: string) => {
+      if (!command || event.altKey || event.shiftKey) return;
+      if (event.key === '[') {
+        event.preventDefault();
+        window.history.back();
+        return;
+      }
+
+      if (event.key === ']') {
+        event.preventDefault();
+        window.history.forward();
+        return;
+      }
+
+      if (key === 'u') {
+        handleParentShortcut(event, current);
+        return;
+      }
+
+      if (event.key === '0') {
+        event.preventDefault();
+        resetZoomTo100?.();
+      }
+    };
+
+    const handleUnsortedShortcut = (event: any, current: any, command: boolean) => {
+      if (!isUnsortedShortcut(event, command)) return;
+      const movableIds = getUnsortedMovableIds(current);
+      if (!movableIds) return;
+      event.preventDefault();
+      moveItemsToUnsorted?.(movableIds);
+    };
+
     const handleKeyDown = (event: any) => {
-      if (disabled || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return;
-
       const current = stateRef.current;
-      if (!current?.boardLoaded || current.loadedBoardKey !== current.boardKey
-          || current.attachedThreadSelection
-          || current.drawingMode || current.editingItemId || hasActiveDrag(dragState)) return;
-
-      const activeElement = document.activeElement;
+      if (!canUseUtilityShortcut(event, current)) return;
       const command = isCommand(event);
       const key = event.key.toLowerCase();
       const isPresentationShortcut = command && event.altKey && !event.shiftKey && key === 'p';
 
-      if (isEditingText(activeElement) || isEditingText(event.target)
-          || isCanvasNavigationEditorOrOverlayTarget(activeElement)
-          || isCanvasNavigationEditorOrOverlayTarget(event.target)) return;
+      if (targetsEditor(event, isCanvasNavigationEditorOrOverlayTarget)) return;
 
       if (isPresentationShortcut) {
         event.preventDefault();
@@ -87,51 +159,8 @@ export function useBoardUtilityShortcuts({
 
       if (current.presentationActive) return;
 
-      if (command && !event.altKey && !event.shiftKey && event.key === '[') {
-        event.preventDefault();
-        window.history.back();
-        return;
-      }
-
-      if (command && !event.altKey && !event.shiftKey && event.key === ']') {
-        event.preventDefault();
-        window.history.forward();
-        return;
-      }
-
-      if (command && !event.altKey && !event.shiftKey && key === 'u') {
-        const parent = current.breadcrumbs?.at(-2);
-        if (parent?.id) {
-          event.preventDefault();
-          openBoard?.(parent.id);
-          return;
-        }
-        if (current.namespace === 'shared' && current.breadcrumbDetached === true
-            && (current.breadcrumbs?.length || 0) <= 1) {
-          event.preventDefault();
-          openHome?.();
-        }
-        return;
-      }
-
-      if (command && !event.altKey && !event.shiftKey && event.key === '0') {
-        event.preventDefault();
-        resetZoomTo100?.();
-        return;
-      }
-
-      if (!command && event.altKey && !event.shiftKey
-          && (event.key === '`' || event.code === 'Backquote')) {
-        if (current.isReadOnly || current.presentationActive || current.nestedSelection) return;
-        const selectedIds = Array.isArray(current.selectedItemIds) ? current.selectedItemIds : [];
-        if (selectedIds.length === 0) return;
-        const selected = current.items?.filter((item: any) => selectedIds.includes(item.id)) || [];
-        const movable = selected.filter((item: any) => item.type !== 'arrow'
-          && !item.data?.locked && itemSection(item) === SECTION_CANVAS);
-        if (selected.length !== selectedIds.length || movable.length !== selectedIds.length) return;
-        event.preventDefault();
-        moveItemsToUnsorted?.(movable.map((item: any) => item.id));
-      }
+      handleCommandShortcut(event, current, command, key);
+      handleUnsortedShortcut(event, current, command);
     };
 
     window.addEventListener('keydown', handleSpaceNavigation, true);

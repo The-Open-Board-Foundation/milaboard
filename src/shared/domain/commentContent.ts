@@ -84,6 +84,54 @@ export const getCommentText = (data: unknown) => {
 };
 
 /** Validate the canonical message array. Return an error string or null. */
+const validateMessageReactions = (reactions: unknown) => {
+  if (!Array.isArray(reactions) || reactions.length === 0 || reactions.length > MAX_COMMENT_REACTION_EMOJIS) {
+    return 'A comment message has invalid reactions.';
+  }
+  const emojiValues = new Set<unknown>();
+  let userCount = 0;
+  for (const reaction of reactions) {
+    if (!isObject(reaction) || Object.keys(reaction).some(key => !['emoji', 'userIds'].includes(key))
+        || !isValidCommentReactionEmoji(reaction.emoji)
+        || emojiValues.has(reaction.emoji) || !Array.isArray(reaction.userIds)
+        || reaction.userIds.length === 0 || reaction.userIds.some((userId: unknown) => typeof userId !== 'string'
+          || userId.trim().length === 0 || userId.length > MAX_COMMENT_AUTHOR_ID_LENGTH || hasControlCharacters(userId))
+        || new Set(reaction.userIds).size !== reaction.userIds.length) {
+      return 'A comment message has invalid reactions.';
+    }
+    emojiValues.add(reaction.emoji);
+    userCount += reaction.userIds.length;
+    if (userCount > MAX_COMMENT_REACTION_ENTRIES) return 'A comment message has too many reactions.';
+  }
+  return null;
+};
+
+const validateMessageFields = (message: Record<string, unknown>) => {
+  if (typeof message.authorId !== 'string' || message.authorId.trim().length === 0
+    || message.authorId.length > MAX_COMMENT_AUTHOR_ID_LENGTH || hasControlCharacters(message.authorId)) {
+    return 'A comment message has an invalid author id.';
+  }
+  if (typeof message.authorName !== 'string' || message.authorName.length > MAX_COMMENT_AUTHOR_NAME_LENGTH
+    || hasControlCharacters(message.authorName)) {
+    return 'A comment message has an invalid author name.';
+  }
+  if (!own(message, 'content')) return 'A comment message has invalid rich text.';
+  const contentError = validateCommentMessageContent(message.content);
+  if (contentError) return contentError;
+  if (own(message, 'reactions')) {
+    const reactionError = validateMessageReactions(message.reactions);
+    if (reactionError) return reactionError;
+  }
+  if (!isValidTimestamp(message.createdAt)
+    || (own(message, 'editedAt') && !isValidTimestamp(message.editedAt))) {
+    return 'A comment message has an invalid timestamp.';
+  }
+  if (isValidTimestamp(message.editedAt) && isValidTimestamp(message.createdAt) && Date.parse(message.editedAt) < Date.parse(message.createdAt)) {
+    return 'A comment message edit time cannot be earlier than its creation time.';
+  }
+  return null;
+};
+
 export const validateCommentMessages = (messages: unknown) => {
   if (!Array.isArray(messages) || messages.length > MAX_COMMENT_MESSAGES) {
     return `A comment thread must contain at most ${MAX_COMMENT_MESSAGES} messages.`;
@@ -99,45 +147,8 @@ export const validateCommentMessages = (messages: unknown) => {
       return 'A comment message has an invalid or duplicate id.';
     }
     ids.add(message.id);
-    if (typeof message.authorId !== 'string' || message.authorId.trim().length === 0
-      || message.authorId.length > MAX_COMMENT_AUTHOR_ID_LENGTH || hasControlCharacters(message.authorId)) {
-      return 'A comment message has an invalid author id.';
-    }
-    if (typeof message.authorName !== 'string' || message.authorName.length > MAX_COMMENT_AUTHOR_NAME_LENGTH
-      || hasControlCharacters(message.authorName)) {
-      return 'A comment message has an invalid author name.';
-    }
-    if (!own(message, 'content')) return 'A comment message has invalid rich text.';
-    const contentError = validateCommentMessageContent(message.content);
-    if (contentError) return contentError;
-    if (own(message, 'reactions')) {
-      const reactions = message.reactions;
-      if (!Array.isArray(reactions) || reactions.length === 0 || reactions.length > MAX_COMMENT_REACTION_EMOJIS) {
-        return 'A comment message has invalid reactions.';
-      }
-      const emojiValues = new Set<unknown>();
-      let userCount = 0;
-      for (const reaction of reactions) {
-        if (!isObject(reaction) || Object.keys(reaction).some(key => !['emoji', 'userIds'].includes(key))
-            || !isValidCommentReactionEmoji(reaction.emoji)
-            || emojiValues.has(reaction.emoji) || !Array.isArray(reaction.userIds)
-            || reaction.userIds.length === 0 || reaction.userIds.some((userId: unknown) => typeof userId !== 'string'
-              || userId.trim().length === 0 || userId.length > MAX_COMMENT_AUTHOR_ID_LENGTH || hasControlCharacters(userId))
-            || new Set(reaction.userIds).size !== reaction.userIds.length) {
-          return 'A comment message has invalid reactions.';
-        }
-        emojiValues.add(reaction.emoji);
-        userCount += reaction.userIds.length;
-        if (userCount > MAX_COMMENT_REACTION_ENTRIES) return 'A comment message has too many reactions.';
-      }
-    }
-    if (!isValidTimestamp(message.createdAt)
-      || (own(message, 'editedAt') && !isValidTimestamp(message.editedAt))) {
-      return 'A comment message has an invalid timestamp.';
-    }
-    if (isValidTimestamp(message.editedAt) && isValidTimestamp(message.createdAt) && Date.parse(message.editedAt) < Date.parse(message.createdAt)) {
-      return 'A comment message edit time cannot be earlier than its creation time.';
-    }
+    const fieldError = validateMessageFields(message);
+    if (fieldError) return fieldError;
   }
   return null;
 };

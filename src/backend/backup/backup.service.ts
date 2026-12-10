@@ -167,11 +167,7 @@ export const runBackup = async (trigger: 'schedule' | 'manual', actor = 'system'
     }
     mkdirSync(staging, { mode: 0o700 });
 
-    const worker = Bun.spawn([process.execPath, workerPath, config.databasePath, adminDatabasePath, filesDir, staging], { stdout: 'pipe', stderr: 'pipe' });
-    const [out, err, code] = await Promise.all([new Response(worker.stdout).text(), new Response(worker.stderr).text(), worker.exited]);
-    let result: any = null;
-    try { result = JSON.parse(out.trim().split('\n').pop() || 'null'); } catch { /* use stderr below */ }
-    if (code !== 0 || !result?.ok) throw new Error(result?.error || err.trim().slice(0, 300) || 'The database snapshot failed.');
+    await snapshotBackup(staging);
 
     name = `milaboard-${stamp()}-${suffix()}.tar.gz`;
     partial = join(backupDir, `.${name}.partial`);
@@ -184,26 +180,7 @@ export const runBackup = async (trigger: 'schedule' | 'manual', actor = 'system'
     sizeBytes = statSync(join(backupDir, name)).size;
 
     const upload = settings.remote.enabled && !options.localOnly;
-    if (upload) {
-      try {
-        await withTimeout(
-          clientFor(settings.remote, storedSecret()).write(settings.remote.prefix + name, Bun.file(join(backupDir, name))),
-          UPLOAD_TIMEOUT_MS, 'The upload'
-        );
-      } catch (error) {
-        // Keep the new local archive. Drop the one earlier failed-upload archive, so repeated
-        // failures never push good archives out of the retention window.
-        for (const earlier of adminStore.listRuns(50)) {
-          if (earlier.id !== runId && earlier.ok === 0 && earlier.name) {
-            deleteArchive(earlier.name);
-          }
-        }
-        throw new Error(`Backup saved locally, but the upload failed: ${remoteError(error, settings.remote)}`, { cause: error });
-      }
-      try { await pruneRemote(settings); } catch (error) {
-        adminStore.audit({ actor: 'system', action: 'backup.prune-remote-failed', detail: cleanError(error) });
-      }
-    }
+    if (upload) await uploadBackup(settings, name, runId);
     pruneLocal(settings.keep);
     adminStore.finishRun(runId, { ok: true, name, sizeBytes, message: upload ? 'Saved locally and uploaded.' : 'Saved locally.' });
     adminStore.audit({ actor, action: 'backup.run', target: name, detail: `${trigger}, ${sizeBytes} bytes` });
@@ -277,3 +254,32 @@ export const startBackupScheduler = () => {
   timer.unref?.();
   return timer;
 };
+
+async function snapshotBackup(staging: string) {
+  const worker = Bun.spawn([process.execPath, workerPath, config.databasePath, adminDatabasePath, filesDir, staging], { stdout: 'pipe', stderr: 'pipe' });
+  const [out, err, code] = await Promise.all([new Response(worker.stdout).text(), new Response(worker.stderr).text(), worker.exited]);
+  let result: any = null;
+  try { result = JSON.parse(out.trim().split('\n').pop() || 'null'); } catch { /* use stderr below */ }
+  if (code !== 0 || !result?.ok) throw new Error(result?.error || err.trim().slice(0, 300) || 'The database snapshot failed.');
+}
+
+async function uploadBackup(settings: BackupSettings, name: string, runId: ReturnType<typeof adminStore.startRun>) {
+  try {
+    await withTimeout(
+      clientFor(settings.remote, storedSecret()).write(settings.remote.prefix + name, Bun.file(join(backupDir, name))),
+      UPLOAD_TIMEOUT_MS, 'The upload'
+    );
+  } catch (error) {
+    // Keep the new local archive. Drop the one earlier failed-upload archive, so repeated
+    // failures never push good archives out of the retention window.
+    for (const earlier of adminStore.listRuns(50)) {
+      if (earlier.id !== runId && earlier.ok === 0 && earlier.name) {
+        deleteArchive(earlier.name);
+      }
+    }
+    throw new Error(`Backup saved locally, but the upload failed: ${remoteError(error, settings.remote)}`, { cause: error });
+  }
+  try { await pruneRemote(settings); } catch (error) {
+    adminStore.audit({ actor: 'system', action: 'backup.prune-remote-failed', detail: cleanError(error) });
+  }
+}

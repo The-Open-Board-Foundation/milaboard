@@ -163,6 +163,18 @@ export function retargetTaskAssignmentNotifications(moves: any) {
 }
 
 /** Retarget surviving mention alerts when their host item changes boards. Caller owns the transaction. */
+function isMentionDestinationAvailable(boardId: any) {
+  const destination = db.query(`SELECT kind, container_mode AS containerMode, trashed_at AS trashedAt
+    FROM boards_v2 WHERE id = ?`).get(boardId);
+  return destination && ['board', 'home'].includes(destination.kind)
+    && destination.containerMode === 'board' && !destination.trashedAt;
+}
+
+function matchesMentionContext(target: any, type: any, id: any, threadId: any, taskId: any) {
+  return target.contextType === type && target.contextId === id
+    && target.threadId === threadId && target.taskId === taskId;
+}
+
 export function retargetMentionNotifications(moves: any) {
   const find = db.query(`SELECT id, recipient_user_id AS recipientId, mutation_id AS mutationId,
       context_path AS contextPath, updated_at AS updatedAt, read_at AS readAt
@@ -183,10 +195,7 @@ export function retargetMentionNotifications(moves: any) {
 
   for (const entry of moves) {
     if (!entry || entry.fromBoardId === entry.toBoardId) continue;
-    const destination = db.query(`SELECT kind, container_mode AS containerMode, trashed_at AS trashedAt
-      FROM boards_v2 WHERE id = ?`).get(entry.toBoardId);
-    if (!destination || !['board', 'home'].includes(destination.kind)
-        || destination.containerMode !== 'board' || destination.trashedAt) continue;
+    if (!isMentionDestinationAvailable(entry.toBoardId)) continue;
     const rows = find.all(entry.fromBoardId, entry.itemId, entry.userId, entry.contextType,
       entry.contextId, entry.threadId || null, entry.taskId || null);
     const access = getBoardAccess(entry.userId, entry.toBoardId);
@@ -194,8 +203,7 @@ export function retargetMentionNotifications(moves: any) {
     for (const row of rows) {
       const target = findTarget.get(row.recipientId, row.mutationId, entry.toBoardId, entry.itemId, row.contextPath);
       if (target) {
-        if (target.contextType !== entry.contextType || target.contextId !== entry.contextId
-            || target.threadId !== (entry.threadId || null) || target.taskId !== (entry.taskId || null)) continue;
+        if (!matchesMentionContext(target, entry.contextType, entry.contextId, entry.threadId || null, entry.taskId || null)) continue;
         merge.run(entry.containerId, row.updatedAt < target.updatedAt ? row.updatedAt : target.updatedAt,
           row.readAt, row.readAt, target.id);
         remove.run(row.id);
@@ -234,10 +242,7 @@ export function retargetAttachedCommentMentionNotifications(moves: any) {
       for (const row of rows) remove.run(row.id);
       continue;
     }
-    const destination = db.query(`SELECT kind, container_mode AS containerMode, trashed_at AS trashedAt
-      FROM boards_v2 WHERE id = ?`).get(entry.toBoardId);
-    if (!destination || !['board', 'home'].includes(destination.kind)
-        || destination.containerMode !== 'board' || destination.trashedAt) {
+    if (!isMentionDestinationAvailable(entry.toBoardId)) {
       for (const row of rows) remove.run(row.id);
       continue;
     }
@@ -254,8 +259,7 @@ export function retargetAttachedCommentMentionNotifications(moves: any) {
           move.run(entry.toBoardId, entry.toItemId, entry.toContainerId, entry.toTaskId, row.id);
           continue;
         }
-        if (target.contextType !== 'comment' || target.contextId !== entry.contextId
-            || target.threadId !== entry.threadId || target.taskId !== entry.toTaskId) {
+        if (!matchesMentionContext(target, 'comment', entry.contextId, entry.threadId, entry.toTaskId)) {
           remove.run(row.id);
           continue;
         }

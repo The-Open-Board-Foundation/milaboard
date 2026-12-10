@@ -38,100 +38,118 @@ const attachmentName = (attachments: any, id: any) => {
   return text(entry?.name);
 };
 
+const asArray = (value: any) => (Array.isArray(value) ? value : []);
+
+interface FieldSink {
+  add: (value: any) => void;
+  addRichText: (content: any) => void;
+}
+
+const CONTAINER_TITLE_FIELDS: Record<string, string> = {
+  board: 'label',
+  shortcut: 'label',
+  column: 'title',
+  todo: 'title',
+};
+
+const addCaption = (data: any, sink: FieldSink, explicitOnly = false) => {
+  const shown = explicitOnly ? data.showCaption === true : data.showCaption !== false;
+  if (shown && data.caption) sink.addRichText(data.caption);
+};
+
+const formulaCellSearchText = (cell: any, row: any, column: any, item: any, options: Record<string, any>) => {
+  const formulaEntry = options.formulaValuesByTableId?.[item.id];
+  const evaluatedCell = formulaEntry?.data === item.data
+    ? formulaEntry.values?.[row?.id]?.[column?.id]
+    : null;
+  // Pending or failed table-level calculations are not visible
+  // search text. Evaluated cell errors remain visible like in TableCard.
+  return evaluatedCell
+    ? formatTableCellValue(cell, getTableCellValue(cell, evaluatedCell), options.tableLocale || 'en-US')
+    : null;
+};
+
+const isPlainTextCell = (cell: any) => cell.type === undefined || cell.type === 'auto'
+  || cell.type === 'text' || cell.autoValueType === 'text';
+
+const tableCellSearchText = (cell: any, row: any, column: any, item: any, options: Record<string, any>) => {
+  const cellText = cell.content ? getNoteText({ content: cell.content }) : '';
+  if (cell.type !== 'text' && cellText.startsWith('=')) return formulaCellSearchText(cell, row, column, item, options);
+  if (isPlainTextCell(cell)) return cellText;
+  return formatTableCellValue(cell, getTableCellValue(cell), options.tableLocale || 'en-US');
+};
+
+const addTableFields = (item: any, data: any, options: Record<string, any>, sink: FieldSink) => {
+  sink.add(data.title);
+  addCaption(data, sink, true);
+  for (const row of asArray(data.rows)) {
+    for (const column of asArray(data.columns)) {
+      const cell = data.cells?.[row?.id]?.[column?.id] || {};
+      sink.add(tableCellSearchText(cell, row, column, item, options));
+    }
+  }
+};
+
+const addCommentMessages = (messages: any, sink: FieldSink) => {
+  for (const message of asArray(messages)) {
+    if (getCommentMessageText(message)) sink.addRichText(message.content);
+  }
+};
+
+const FIELD_COLLECTORS: Record<string, (item: any, data: any, options: Record<string, any>, sink: FieldSink, fields: any[]) => void> = {
+  link: (_item, data, _options, sink) => {
+    sink.add(data.title);
+    sink.add(data.url);
+    if (data.showCaption !== false) {
+      const caption = getLinkCaptionContent(data);
+      if (caption) sink.addRichText(caption);
+    }
+  },
+  note: (_item, data, _options, sink, fields) => {
+    sink.add(data.title);
+    fields.push(...noteFields(data));
+    addCaption(data, sink);
+  },
+  file: (_item, data, options, sink) => {
+    sink.add(data.title);
+    sink.add(attachmentName(options.attachments, data.attachmentId));
+    addCaption(data, sink, true);
+  },
+  color: (_item, data, _options, sink) => addCaption(data, sink),
+  table: (item, data, options, sink) => addTableFields(item, data, options, sink),
+  comment: (_item, data, _options, sink) => addCommentMessages(data.messages, sink),
+};
+FIELD_COLLECTORS.document = FIELD_COLLECTORS.note;
+FIELD_COLLECTORS.heading = FIELD_COLLECTORS.note;
+FIELD_COLLECTORS.draw = FIELD_COLLECTORS.color;
+
+const itemData = (item: any) => (item?.data && typeof item.data === 'object' && !Array.isArray(item.data) ? item.data : {});
+
 const visibleItemFields = (item: any, options: Record<string, any> = {}) => {
-  const { attachments, labelsById, tableLocale } = options;
-  const data = item?.data && typeof item.data === 'object' && !Array.isArray(item.data) ? item.data : {};
+  const { labelsById } = options;
+  const data = itemData(item);
   const fields: any[] = [];
-  const add = (value: any) => { if (typeof value === 'string' && value.length) fields.push(value); };
-  const addRichText = (content: any) => fields.push(...richTextBlockFields(content));
+  const sink: FieldSink = {
+    add: (value: any) => { if (typeof value === 'string' && value.length) fields.push(value); },
+    addRichText: (content: any) => { fields.push(...richTextBlockFields(content)); },
+  };
 
   if (isLabelableItemType(item)) {
-    for (const labelId of Array.isArray(data.labels) ? data.labels : []) add(labelsById.get(labelId));
+    for (const labelId of asArray(data.labels)) sink.add(labelsById.get(labelId));
   }
 
-  switch (item?.type) {
-    case 'board':
-    case 'shortcut':
-      add(data.label);
-      return fields;
-    case 'column':
-      add(data.title);
-      return fields;
-    case 'todo':
-      add(data.title);
-      return fields;
-    case 'link': {
-      add(data.title);
-      add(data.url);
-      if (data.showCaption !== false) {
-        const caption = getLinkCaptionContent(data);
-        if (caption) addRichText(caption);
-      }
-      break;
-    }
-    case 'note':
-    case 'document':
-    case 'heading':
-      add(data.title);
-      fields.push(...noteFields(data));
-      if (data.showCaption !== false && data.caption) addRichText(data.caption);
-      break;
-    case 'file':
-      add(data.title);
-      add(attachmentName(attachments, data.attachmentId));
-      if (data.showCaption === true && data.caption) addRichText(data.caption);
-      break;
-    case 'color':
-      if (data.showCaption !== false && data.caption) addRichText(data.caption);
-      break;
-    case 'draw':
-      if (data.showCaption !== false && data.caption) addRichText(data.caption);
-      break;
-    case 'table':
-      add(data.title);
-      if (data.showCaption === true && data.caption) addRichText(data.caption);
-      for (const row of Array.isArray(data.rows) ? data.rows : []) {
-        for (const column of Array.isArray(data.columns) ? data.columns : []) {
-          const cell = data.cells?.[row?.id]?.[column?.id] || {};
-          const cellText = cell.content ? getNoteText({ content: cell.content }) : '';
-          if (cell.type !== 'text' && cellText.startsWith('=')) {
-            const formulaEntry = options.formulaValuesByTableId?.[item.id];
-            const evaluatedCell = formulaEntry?.data === item.data
-              ? formulaEntry.values?.[row?.id]?.[column?.id]
-              : null;
-            // Pending or failed table-level calculations are not visible
-            // search text. Evaluated cell errors remain visible like in TableCard.
-            if (!evaluatedCell) continue;
-            add(formatTableCellValue(cell, getTableCellValue(cell, evaluatedCell), tableLocale || 'en-US'));
-            continue;
-          }
-          if (cell.type === undefined || cell.type === 'auto' || cell.type === 'text'
-              || cell.autoValueType === 'text') {
-            add(cellText);
-            continue;
-          }
-          const value = getTableCellValue(cell);
-          add(formatTableCellValue(cell, value, tableLocale || 'en-US'));
-        }
-      }
-      break;
-    case 'comment':
-      for (const message of Array.isArray(data.messages) ? data.messages : []) {
-        if (getCommentMessageText(message)) addRichText(message.content);
-      }
-      break;
-    default:
-      // Unknown local item types have no verified visible text projection.
-      break;
+  const titleField = Object.hasOwn(CONTAINER_TITLE_FIELDS, item?.type) ? CONTAINER_TITLE_FIELDS[item.type] : null;
+  if (titleField) {
+    sink.add(data[titleField]);
+    return fields;
   }
+  // Unknown local item types have no verified visible text projection.
+  if (Object.hasOwn(FIELD_COLLECTORS, item?.type)) FIELD_COLLECTORS[item.type](item, data, options, sink, fields);
 
   // Container items return above: their attached threads do not match the
   // container. Other local items can match attached Comment message blocks.
-  for (const thread of Array.isArray(data.attachedComments) ? data.attachedComments : []) {
-    if (thread?.type !== 'comment') continue;
-    for (const message of Array.isArray(thread.data?.messages) ? thread.data.messages : []) {
-      if (getCommentMessageText(message)) addRichText(message.content);
-    }
+  for (const thread of asArray(data.attachedComments)) {
+    if (thread?.type === 'comment') addCommentMessages(thread.data?.messages, sink);
   }
   return fields;
 };

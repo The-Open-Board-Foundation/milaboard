@@ -48,15 +48,21 @@ const replaceLocaleDigits = (text: string, symbols: LocaleNumberParts) => {
 };
 
 /** Parse one localized table number. Return null when the full input is invalid. */
-export const parseLocalizedTableNumber = (input: unknown, locale = 'en-US') => {
-  if (typeof input !== 'string' || !input.trim()) return null;
-  let symbols;
-  try { symbols = localeNumberParts(locale); }
-  catch { return null; }
-  let text = replaceLocaleDigits(input.trim(), symbols);
-  if (symbols.minus !== '-') text = text.replaceAll(symbols.minus, '-');
-  if (symbols.plus !== '+') text = text.replaceAll(symbols.plus, '+');
+const ungroupInteger = (integer: string, symbols: LocaleNumberParts) => {
+  if (!integer.includes(symbols.group)) return integer;
+  const groups = integer.split(symbols.group);
+  const sizes = symbols.groupSizes;
+  const primary = sizes.at(-1) || 3;
+  const secondary = sizes.at(-2) || primary;
+  if (groups.length < 2 || !/^\d+$/.test(groups[0]) || groups[0].length > secondary) return null;
+  for (let index = 1; index < groups.length; index += 1) {
+    const expected = index === groups.length - 1 ? primary : secondary;
+    if (!/^\d+$/.test(groups[index]) || groups[index].length !== expected) return null;
+  }
+  return groups.join('');
+};
 
+const splitNumber = (text: string, symbols: LocaleNumberParts) => {
   const exponentIndex = text.search(/[eE]/);
   let mantissa = exponentIndex < 0 ? text : text.slice(0, exponentIndex);
   const exponent = exponentIndex < 0 ? '' : text.slice(exponentIndex);
@@ -73,20 +79,23 @@ export const parseLocalizedTableNumber = (input: unknown, locale = 'en-US') => {
     ? [mantissa, '']
     : [mantissa.slice(0, decimalIndex), mantissa.slice(decimalIndex + symbols.decimal.length)];
   if (fractionRaw.includes(symbols.group)) return null;
+  return { sign, integerRaw, fractionRaw, decimalIndex, exponent };
+};
 
-  let integer = integerRaw;
-  if (integer.includes(symbols.group)) {
-    const groups = integer.split(symbols.group);
-    const sizes = symbols.groupSizes;
-    const primary = sizes.at(-1) || 3;
-    const secondary = sizes.at(-2) || primary;
-    if (groups.length < 2 || !/^\d+$/.test(groups[0]) || groups[0].length > secondary) return null;
-    for (let index = 1; index < groups.length; index += 1) {
-      const expected = index === groups.length - 1 ? primary : secondary;
-      if (!/^\d+$/.test(groups[index]) || groups[index].length !== expected) return null;
-    }
-    integer = groups.join('');
-  }
+export const parseLocalizedTableNumber = (input: unknown, locale = 'en-US') => {
+  if (typeof input !== 'string' || !input.trim()) return null;
+  let symbols;
+  try { symbols = localeNumberParts(locale); }
+  catch { return null; }
+  let text = replaceLocaleDigits(input.trim(), symbols);
+  if (symbols.minus !== '-') text = text.replaceAll(symbols.minus, '-');
+  if (symbols.plus !== '+') text = text.replaceAll(symbols.plus, '+');
+
+  const parts = splitNumber(text, symbols);
+  if (!parts) return null;
+  const { sign, integerRaw, fractionRaw, decimalIndex, exponent } = parts;
+  const integer = ungroupInteger(integerRaw, symbols);
+  if (integer === null) return null;
   if ((integer && !/^\d+$/.test(integer)) || (fractionRaw && !/^\d+$/.test(fractionRaw))
       || (!integer && !fractionRaw)) return null;
   const canonical = `${sign}${integer || '0'}${decimalIndex < 0 ? '' : `.${fractionRaw}`}${exponent}`;

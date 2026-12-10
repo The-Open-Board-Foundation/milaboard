@@ -54,6 +54,22 @@ const childFirst = (ownerId: any, boardIds: any) => {
   return [...remaining].sort((a, b) => depth(b) - depth(a));
 };
 
+function deleteRetiredTrashRows(ownerId: any, retiredEntries: any[], retiredIds: string[], ownerPlan: any) {
+  // Retire IDs before removing their rows. Entity reservations survive board deletion.
+  retireEntityIds(db, ownerId, retiredEntries);
+
+  for (let start = 0; start < retiredIds.length; start += 400) {
+    const batch = retiredIds.slice(start, start + 400);
+    if (!batch.length) continue;
+    const placeholders = batch.map(() => '?').join(',');
+    db.query(`DELETE FROM field_versions WHERE item_id IN (${placeholders})
+      AND board_id IN (SELECT id FROM boards_v2 WHERE owner_user_id = ?)`).run(...batch, ownerId);
+  }
+  for (const key of ownerPlan.tombstoneKeys || []) {
+    db.query('DELETE FROM item_tombstones WHERE board_id = ? AND item_id = ?').run(key.boardId, key.itemId);
+  }
+}
+
 const purgeOwner = (actorUserId: any, ownerPlan: any) => {
   const ownerId = ownerPlan.ownerId;
   const retiredEntries = ownerPlan.retiredEntries || [];
@@ -69,20 +85,7 @@ const purgeOwner = (actorUserId: any, ownerPlan: any) => {
     if (!beforeAccess.has(boardId)) beforeAccess.set(boardId, getBoardAccess(actorUserId, boardId));
   }
 
-  // Retire IDs before removing their rows. Entity reservations survive board deletion.
-  retireEntityIds(db, ownerId, retiredEntries);
-
-  for (let start = 0; start < retiredIds.length; start += 400) {
-    const batch = retiredIds.slice(start, start + 400);
-    if (!batch.length) continue;
-    const placeholders = batch.map(() => '?').join(',');
-    db.query(`DELETE FROM field_versions WHERE item_id IN (${placeholders})
-      AND board_id IN (SELECT id FROM boards_v2 WHERE owner_user_id = ?)`).run(...batch, ownerId);
-  }
-  for (const key of ownerPlan.tombstoneKeys || []) {
-    db.query('DELETE FROM item_tombstones WHERE board_id = ? AND item_id = ?').run(key.boardId, key.itemId);
-  }
-
+  deleteRetiredTrashRows(ownerId, retiredEntries, retiredIds, ownerPlan);
   const sortedRemovedBoards = childFirst(ownerId, removedBoardIds);
   for (const boardId of sortedRemovedBoards) {
     const board = db.query('SELECT kind FROM boards_v2 WHERE id = ? AND owner_user_id = ?').get(boardId, ownerId);

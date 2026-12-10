@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Checkbox, Divider, Input, Select } from '@the-open-board-foundation/milaboard-design/react';
 import { getTableCellFormat, isTableNumericCellType, MAX_TABLE_DECIMALS } from '../../../shared/domain/tableCellFormat';
 import type { TableCellFormat } from './tableTypes';
@@ -57,11 +57,66 @@ function MixedCheckbox({ label, checked, mixed, onChange }: { label: string; che
   </label>;
 }
 
+const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+/** Keeps arrow keys inside form fields from moving the table selection. */
+const stopFieldArrowKeys = (event: ReactKeyboardEvent<HTMLElement>) => {
+  const inField = event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+  if (inField && ARROW_KEYS.has(event.key)) event.stopPropagation();
+};
+
+const formatDecimalDraft = (decimals: number | null | undefined, mixed: boolean) => mixed || decimals == null ? '' : String(decimals);
+
+/** Parses a decimals draft. Returns undefined when the draft is not valid. */
+const parseDecimalsDraft = (value: string | number): number | null | undefined => {
+  const trimmed = String(value ?? '').trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || !Number.isFinite(parsed) || parsed < 0) return undefined;
+  return Math.min(MAX_TABLE_DECIMALS, parsed);
+};
+
+interface CurrencyFormatControlsProps {
+  format: TableCellFormat;
+  mixed: boolean;
+  mixedFields: string[];
+  currencies: ReturnType<typeof getCurrencyOptions>;
+  locale: string;
+  changeFormat: (patch: TableCellFormat) => Promise<boolean>;
+}
+
+function CurrencyFormatControls({ format, mixed, mixedFields, currencies, locale, changeFormat }: CurrencyFormatControlsProps) {
+  const currencyMixed = mixedFields.includes('currency');
+  const displayMixed = mixedFields.includes('currencyDisplay');
+  return <>
+    <MixedCheckbox label="Accounting style" checked={format.accountingStyle === true} mixed={mixed && mixedFields.includes('accountingStyle')}
+      onChange={accountingStyle => { void changeFormat({ accountingStyle }); }} />
+    <label className="flex flex-col gap-1 px-3 py-1.5 text-xs">
+      <span>Currency</span>
+      <Select data-table-format-control="currency" aria-label="Currency" className="h-7 rounded border px-2 text-xs" value={currencyMixed ? '' : (format.currency || 'USD')}
+        onChange={event => { void changeFormat({ currency: event.currentTarget.value }); }}>
+        {currencyMixed && <option value="" disabled>Mixed</option>}
+        {currencies.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
+      </Select>
+    </label>
+    <label className="flex flex-col gap-1 px-3 py-1.5 text-xs">
+      <span>Currency display</span>
+      <Select data-table-format-control="currency-display" aria-label="Currency display" className="h-7 rounded border px-2 text-xs" value={displayMixed ? '' : (format.currencyDisplay || 'symbol')}
+        onChange={event => { void changeFormat({ currencyDisplay: event.currentTarget.value }); }}>
+        {displayMixed && <option value="" disabled>Mixed</option>}
+        {(['symbol', 'code', 'name'] as const).map(display => <option key={display} value={display}>
+          {getCurrencyDisplayLabel(format.currency || 'USD', display, locale)}
+        </option>)}
+      </Select>
+    </label>
+    <p className="px-3 pb-2 text-xs text-[var(--mila-ctx-muted)]" aria-live="polite">{getCurrencyExample(format, locale)}</p>
+  </>;
+}
 
 export default function TableNumberFormatControls({ type, format = {}, numberFormatMixed = false,
   mixedFields = [], currencyFormatEnabled = type === 'currency', onChange, locale = 'en-US' }: {type:string,format?:TableCellFormat,numberFormatMixed?:boolean,mixedFields?:string[],currencyFormatEnabled?:boolean,locale?:string,onChange?:(patch:TableCellFormat)=>Promise<boolean|void>|boolean|void}) {
   const decimalsMixed = numberFormatMixed && mixedFields.includes('decimals');
-  const [decimalDraft, setDecimalDraft] = useState(() => decimalsMixed || format.decimals == null ? '' : String(format.decimals));
+  const [decimalDraft, setDecimalDraft] = useState(() => formatDecimalDraft(format.decimals, decimalsMixed));
   const [decimalDirty, setDecimalDirty] = useState(false);
   const [error, setError] = useState('');
   const decimalDirtyRef = useRef(false);
@@ -74,15 +129,10 @@ export default function TableNumberFormatControls({ type, format = {}, numberFor
   const commitDecimals = async (nextValue: string | number) => {
     if (!decimalDirtyRef.current) return true;
     if (decimalCommitRef.current) return decimalCommitRef.current;
-    const trimmed = String(nextValue ?? '').trim();
-    let decimals = null;
-    if (trimmed) {
-      const parsed = Number(trimmed);
-      if (!Number.isInteger(parsed) || !Number.isFinite(parsed) || parsed < 0) {
-        setError('Enter a whole number from 0 to 20.');
-        return false;
-      }
-      decimals = Math.min(MAX_TABLE_DECIMALS, parsed);
+    const decimals = parseDecimalsDraft(nextValue);
+    if (decimals === undefined) {
+      setError('Enter a whole number from 0 to 20.');
+      return false;
     }
     const revision = decimalRevisionRef.current;
     const commit = (async () => {
@@ -91,7 +141,7 @@ export default function TableNumberFormatControls({ type, format = {}, numberFor
       if (revision !== decimalRevisionRef.current) return true;
       decimalDirtyRef.current = false;
       setDecimalDirty(false);
-      setDecimalDraft(decimals == null ? '' : String(decimals));
+      setDecimalDraft(formatDecimalDraft(decimals, false));
       setError('');
       return true;
     })();
@@ -108,17 +158,30 @@ export default function TableNumberFormatControls({ type, format = {}, numberFor
     return accepted !== false;
   };
 
+  const handleDecimalKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void commitDecimals(decimalDraft);
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      const current = Number(decimalDraft || format.decimals || 0);
+      const next = Math.max(0, Math.min(MAX_TABLE_DECIMALS, current + (event.key === 'ArrowUp' ? 1 : -1)));
+      decimalRevisionRef.current += 1;
+      decimalDirtyRef.current = true;
+      setDecimalDirty(true);
+      setDecimalDraft(String(next));
+      void commitDecimals(next);
+    } else if (event.key === 'Tab') {
+      void commitDecimals(decimalDraft);
+    }
+  };
+
   const mixed = Boolean(numberFormatMixed);
-  const displayedDecimalDraft = decimalDirty
-    ? decimalDraft
-    : (decimalsMixed || format.decimals == null ? '' : String(format.decimals));
+  const displayedDecimalDraft = decimalDirty ? decimalDraft : formatDecimalDraft(format.decimals, decimalsMixed);
   return <div className="table-number-format-controls" data-note-toolbar aria-label="Number format options"
     onPointerDown={event => event.stopPropagation()}
-    onKeyDown={event => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
-        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) event.stopPropagation();
-      }
-    }}>
+    onKeyDown={stopFieldArrowKeys}>
     <Divider />
     <label className="flex flex-col gap-1 px-3 py-2 text-xs">
       <span>Decimals</span>
@@ -127,50 +190,12 @@ export default function TableNumberFormatControls({ type, format = {}, numberFor
         aria-invalid={Boolean(error)} className="h-7 rounded border px-2 text-xs"
         onChange={event => { decimalRevisionRef.current += 1; decimalDirtyRef.current = true; setDecimalDirty(true); setDecimalDraft(event.currentTarget.value); setError(''); }}
         onBlur={() => { if (decimalDirtyRef.current) void commitDecimals(decimalDraft); }}
-        onKeyDown={event => {
-          event.stopPropagation();
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            void commitDecimals(decimalDraft);
-          } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-            event.preventDefault();
-            const current = Number(decimalDraft || format.decimals || 0);
-            const next = Math.max(0, Math.min(MAX_TABLE_DECIMALS, current + (event.key === 'ArrowUp' ? 1 : -1)));
-            decimalRevisionRef.current += 1;
-            decimalDirtyRef.current = true;
-            setDecimalDirty(true);
-            setDecimalDraft(String(next));
-            void commitDecimals(next);
-          } else if (event.key === 'Tab') {
-            void commitDecimals(decimalDraft);
-          }
-        }} />
+        onKeyDown={handleDecimalKeyDown} />
     </label>
     <MixedCheckbox label="Thousands separator" checked={format.useGrouping !== false} mixed={mixed && mixedFields.includes('useGrouping')}
       onChange={useGrouping => { void changeFormat({ useGrouping }); }} />
-    {type === 'currency' && currencyFormatEnabled && <>
-      <MixedCheckbox label="Accounting style" checked={format.accountingStyle === true} mixed={mixed && mixedFields.includes('accountingStyle')}
-        onChange={accountingStyle => { void changeFormat({ accountingStyle }); }} />
-      <label className="flex flex-col gap-1 px-3 py-1.5 text-xs">
-        <span>Currency</span>
-        <Select data-table-format-control="currency" aria-label="Currency" className="h-7 rounded border px-2 text-xs" value={mixedFields.includes('currency') ? '' : (format.currency || 'USD')}
-          onChange={event => { void changeFormat({ currency: event.currentTarget.value }); }}>
-          {mixedFields.includes('currency') && <option value="" disabled>Mixed</option>}
-          {currencies.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
-        </Select>
-      </label>
-      <label className="flex flex-col gap-1 px-3 py-1.5 text-xs">
-        <span>Currency display</span>
-        <Select data-table-format-control="currency-display" aria-label="Currency display" className="h-7 rounded border px-2 text-xs" value={mixedFields.includes('currencyDisplay') ? '' : (format.currencyDisplay || 'symbol')}
-          onChange={event => { void changeFormat({ currencyDisplay: event.currentTarget.value }); }}>
-          {mixedFields.includes('currencyDisplay') && <option value="" disabled>Mixed</option>}
-          {(['symbol', 'code', 'name'] as const).map(display => <option key={display} value={display}>
-            {getCurrencyDisplayLabel(format.currency || 'USD', display, locale)}
-          </option>)}
-        </Select>
-      </label>
-      <p className="px-3 pb-2 text-xs text-[var(--mila-ctx-muted)]" aria-live="polite">{getCurrencyExample(format, locale)}</p>
-    </>}
+    {type === 'currency' && currencyFormatEnabled
+      && <CurrencyFormatControls format={format} mixed={mixed} mixedFields={mixedFields} currencies={currencies} locale={locale} changeFormat={changeFormat} />}
     {error && <p className="px-3 pb-2 text-xs text-danger-text" role="alert">{error}</p>}
   </div>;
 }

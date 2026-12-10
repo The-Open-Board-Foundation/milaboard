@@ -1,102 +1,116 @@
 import { useCallback } from 'react';
 import { SECTION_CANVAS, SECTION_UNSORTED, itemSection } from '../../../../shared/domain/itemSections';
-import { clientToWorld } from './geometry';
+import { clientToWorld, pointerEventSnapshot } from './geometry';
+
+/** Apply the pointer-down selection rules. Returns null when the gesture ends after the selection change. */
+const applyPickupSelection = (e: any, item: any, preparedDragIds: any, deferSelection: boolean, latest: any, setSelectedItemIds: any) => {
+  let dragIds = preparedDragIds || latest.current.selectedItemIds;
+  let pendingSelectId: string | null = null;
+  if (preparedDragIds) return { dragIds, pendingSelectId };
+  if (e.shiftKey) {
+    if (dragIds.includes(item.id)) {
+      setSelectedItemIds(dragIds.filter((i: any) => i !== item.id));
+      return null;
+    }
+    dragIds = [...dragIds, item.id];
+    setSelectedItemIds(dragIds);
+  } else if (!dragIds.includes(item.id)) {
+    dragIds = [item.id];
+    if (deferSelection) {
+      pendingSelectId = item.id;
+      if (latest.current.selectedItemIds.length > 0) setSelectedItemIds([]);
+    } else {
+      setSelectedItemIds(dragIds);
+    }
+  }
+  return { dragIds, pendingSelectId };
+};
+
+// Locked items can still be selected, just not dragged. Other selected
+// (unlocked) items in a multi-select still move.
+const isDraggableCandidate = (candidate: any, dragIds: any) => dragIds.includes(candidate.id)
+  && !candidate.data?.locked
+  && (itemSection(candidate) === SECTION_CANVAS || itemSection(candidate) === SECTION_UNSORTED)
+  && (itemSection(candidate) !== SECTION_UNSORTED || candidate.type !== 'arrow');
+
+const canStartItemPointerDown = (e: any, current: any) => {
+  if (e.button !== 0 || current.drawingMode || !current.canSelectItems) return false;
+  const eventTarget = e.target instanceof Element ? e.target : null;
+  return !(!current.canInteract && eventTarget?.closest('[data-column-card-id]'));
+};
+
+const shouldDeferSelection = (e: any, item: any, preparedDragIds: any, current: any) => !preparedDragIds && !e.shiftKey
+  && current.canInteract
+  && !item.data?.locked
+  && e.pointerType !== 'touch';
+
+const isLiveTouchItem = (liveItem: any, current: any, sourceSection: any) => Boolean(liveItem) && !liveItem.data?.locked
+  && current.canInteract && itemSection(liveItem) === sourceSection;
+
+const finiteOrZero = (value: any) => (Number.isFinite(value) ? value : 0);
+
+const unsortedStartPoint = (candidate: any, index: number, rects: Map<any, any>, { originWorld, boardRef, latest }: any) => {
+  const rect = rects.get(candidate.id);
+  if (rect && boardRef.current) {
+    return clientToWorld({ clientX: rect.left, clientY: rect.top }, boardRef.current.getBoundingClientRect(), latest.current.transform);
+  }
+  // An unmounted selected row can occur after a virtualized selection.
+  // Use a stable offset from the pickup point until it is rendered.
+  return { x: originWorld.x + index * latest.current.gridSize, y: originWorld.y + index * latest.current.gridSize };
+};
+
+const buildDraggedItemsData = (candidates: any[], context: any) => {
+  const unsortedRowRects = new Map<any, any>([...document.querySelectorAll('[data-unsorted-item-id]')]
+    .map(element => [element.getAttribute('data-unsorted-item-id'), element.getBoundingClientRect()]));
+  return candidates.map((candidate: any, index: number) => {
+    const { w, h } = context.getItemSize(candidate);
+    const section = itemSection(candidate);
+    const start = section === SECTION_UNSORTED
+      ? unsortedStartPoint(candidate, index, unsortedRowRects, context)
+      : { x: finiteOrZero(candidate.x), y: finiteOrZero(candidate.y) };
+    return { id: candidate.id, startX: start.x, startY: start.y, width: w, height: h, section };
+  });
+};
+
+const prepareItemPointerDown = (e: any, sourceSection: any, preparedDragIds: any, { boardRef, latest, closeContextMenu, commentActions, setNestedSelection }: any) => {
+  // The item is draggable, so prevent the browser from selecting or
+  // starting a native drag of text beneath the pointer. Editing controls
+  // stop propagation before this handler and keep their normal behavior.
+  if (e.pointerType !== 'touch' || preparedDragIds) e.preventDefault();
+  e.stopPropagation();
+  if (sourceSection === SECTION_CANVAS) boardRef.current?.focus({ preventScroll: true });
+  if (latest.current.contextMenuVisible) closeContextMenu();
+  commentActions?.clearAttachedThreadSelection?.();
+  setNestedSelection?.(null);
+};
 
 export function useDragItemsGesture({ latest, boardRef, closeContextMenu, commentActions, setNestedSelection, setSelectedItemIds, scheduleTouchCandidate, handleItemPointerDownRef, toWorld, getItemSize, beginInteraction }: any) {
   const handleItemPointerDown = useCallback((e: any, item: any, sourceSection = SECTION_CANVAS, preparedDragIds: any = null) => {
-    const { drawingMode, contextMenuVisible, allItems } = latest.current;
-    if (e.button !== 0 || drawingMode || !latest.current.canSelectItems) return;
-    const eventTarget = e.target instanceof Element ? e.target : null;
-    if (!latest.current.canInteract && eventTarget?.closest('[data-column-card-id]')) return;
-    // The item is draggable, so prevent the browser from selecting or
-    // starting a native drag of text beneath the pointer. Editing controls
-    // stop propagation before this handler and keep their normal behavior.
-    if (e.pointerType !== 'touch' || preparedDragIds) e.preventDefault();
-    e.stopPropagation();
-    if (sourceSection === SECTION_CANVAS) boardRef.current?.focus({ preventScroll: true });
-    if (contextMenuVisible) closeContextMenu();
-    commentActions?.clearAttachedThreadSelection?.();
-    setNestedSelection?.(null);
+    const { allItems } = latest.current;
+    if (!canStartItemPointerDown(e, latest.current)) return;
+    prepareItemPointerDown(e, sourceSection, preparedDragIds, { boardRef, latest, closeContextMenu, commentActions, setNestedSelection });
 
-    const deferSelection = !preparedDragIds && !e.shiftKey
-      && latest.current.canInteract
-      && !item.data?.locked
-      && e.pointerType !== 'touch';
-    let dragIds = preparedDragIds || latest.current.selectedItemIds;
-    let pendingSelectId: string | null = null;
-    if (!preparedDragIds && e.shiftKey) {
-      if (dragIds.includes(item.id)) {
-        dragIds = dragIds.filter((i: any) => i !== item.id);
-        setSelectedItemIds(dragIds);
-        return;
-      } else {
-        dragIds = [...dragIds, item.id];
-        setSelectedItemIds(dragIds);
-      }
-    } else if (!preparedDragIds && !dragIds.includes(item.id)) {
-      dragIds = [item.id];
-      if (deferSelection) {
-        pendingSelectId = item.id;
-        if (latest.current.selectedItemIds.length > 0) setSelectedItemIds([]);
-      } else {
-        setSelectedItemIds(dragIds);
-      }
-    }
+    const deferSelection = shouldDeferSelection(e, item, preparedDragIds, latest.current);
+    const selection = applyPickupSelection(e, item, preparedDragIds, deferSelection, latest, setSelectedItemIds);
+    if (!selection) return;
+    const { dragIds, pendingSelectId } = selection;
 
     // A read-only viewer can select and copy items, but cannot start a board
     // interaction or change board content.
     if (!latest.current.canInteract) return;
 
     if (e.pointerType === 'touch' && !preparedDragIds) {
-      const eventSnapshot = {
-        button: e.button,
-        clientX: e.clientX,
-        clientY: e.clientY,
-        pointerId: e.pointerId,
-        pointerType: e.pointerType,
-        target: e.target,
-        shiftKey: false,
-        preventDefault() {},
-        stopPropagation() {}
-      };
+      const eventSnapshot = pointerEventSnapshot(e, { shiftKey: false });
       scheduleTouchCandidate(e, 300, () => {
         const liveItem = latest.current.itemById.get(item.id);
-        if (!liveItem || liveItem.data?.locked || !latest.current.canInteract
-            || itemSection(liveItem) !== sourceSection) return;
+        if (!isLiveTouchItem(liveItem, latest.current, sourceSection)) return;
         handleItemPointerDownRef.current?.(eventSnapshot, liveItem, sourceSection, dragIds);
       });
       return;
     }
 
-    // Locked items can still be selected, just not dragged. Other selected
-    // (unlocked) items in a multi-select still move.
-    const candidates = allItems.filter((i: any) => dragIds.includes(i.id)
-      && !i.data?.locked
-      && (itemSection(i) === SECTION_CANVAS || itemSection(i) === SECTION_UNSORTED)
-      && (itemSection(i) !== SECTION_UNSORTED || i.type !== 'arrow'));
-    const unsortedRowRects = new Map<any, any>([...document.querySelectorAll('[data-unsorted-item-id]')]
-      .map(element => [element.getAttribute('data-unsorted-item-id'), element.getBoundingClientRect()]));
-    const originWorld = toWorld(e);
-    const draggedItemsData = candidates.map((candidate: any, index: any) => {
-      const { w, h } = getItemSize(candidate);
-      let startX = Number.isFinite(candidate.x) ? candidate.x : 0;
-      let startY = Number.isFinite(candidate.y) ? candidate.y : 0;
-      const section = itemSection(candidate);
-      if (section === SECTION_UNSORTED) {
-        const rect = unsortedRowRects.get(candidate.id);
-        if (rect && boardRef.current) {
-          const position = clientToWorld({ clientX: rect.left, clientY: rect.top }, boardRef.current.getBoundingClientRect(), latest.current.transform);
-          startX = position.x;
-          startY = position.y;
-        } else {
-          // An unmounted selected row can occur after a virtualized selection.
-          // Use a stable offset from the pickup point until it is rendered.
-          startX = originWorld.x + index * latest.current.gridSize;
-          startY = originWorld.y + index * latest.current.gridSize;
-        }
-      }
-      return { id: candidate.id, startX, startY, width: w, height: h, section };
-    });
+    const candidates = allItems.filter((candidate: any) => isDraggableCandidate(candidate, dragIds));
+    const draggedItemsData = buildDraggedItemsData(candidates, { originWorld: toWorld(e), boardRef, latest, getItemSize });
 
     if (draggedItemsData.length === 0) {
       if (pendingSelectId) setSelectedItemIds([pendingSelectId]);

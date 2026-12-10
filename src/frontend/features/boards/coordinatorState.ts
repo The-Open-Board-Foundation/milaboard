@@ -124,6 +124,31 @@ export function notePlacements(items: any, containerId: any = null, parentRevisi
   return result;
 }
 
+function nextSharedFieldValue(previous: any, desired: any, field: string) {
+  const removed = !Object.hasOwn(desired.item.data || {}, field) && Object.hasOwn(previous.item.data || {}, field);
+  if (field === 'color' && removed) return null;
+  if (field === 'backgroundColor' && removed) {
+    throw new Error('The background color of a synced note cannot be cleared this way.');
+  }
+  return desired.item.data?.[field];
+}
+
+function collectSharedFieldChanges(previous: any, desired: any, group: any) {
+  const changedFields: Record<string, any> = {};
+  const sharedFields = previous.item.type === 'document' ? [...SHARED_NOTE_FIELDS, 'title'] : SHARED_NOTE_FIELDS;
+  for (const field of sharedFields) {
+    const oldValue = previous.item.data?.[field];
+    const nextValue = nextSharedFieldValue(previous, desired, field);
+    if (equal(oldValue, nextValue)) continue;
+    changedFields[field] = clone(nextValue);
+    if (Object.hasOwn(group.changes, field) && !equal(group.changes[field], nextValue)) {
+      throw new Error('Two copies of the same synced note have different edits. Retry with one copy selected.');
+    }
+    group.changes[field] = clone(nextValue);
+  }
+  return changedFields;
+}
+
 export function collectSyncedNoteChanges(changed: any) {
   const groups = new Map<any, any>();
   for (const [boardId, board] of changed) {
@@ -143,24 +168,7 @@ export function collectSyncedNoteChanges(changed: any) {
       } else if (group.expectedGroupRevision !== previous.item.data.syncedNote.revision) {
         throw new Error('Synced copies have different group revisions. Reload the board and retry.');
       }
-      const changedFields: Record<string, any> = {};
-      const sharedFields = previous.item.type === 'document' ? [...SHARED_NOTE_FIELDS, 'title'] : SHARED_NOTE_FIELDS;
-      for (const field of sharedFields) {
-        const oldValue = previous.item.data?.[field];
-        let nextValue = desired.item.data?.[field];
-        if (field === 'color' && !Object.hasOwn(desired.item.data || {}, field)
-            && Object.hasOwn(previous.item.data || {}, field)) nextValue = null;
-        if (field === 'backgroundColor' && !Object.hasOwn(desired.item.data || {}, field)
-            && Object.hasOwn(previous.item.data || {}, field)) {
-          throw new Error('The background color of a synced note cannot be cleared this way.');
-        }
-        if (equal(oldValue, nextValue)) continue;
-        changedFields[field] = clone(nextValue);
-        if (Object.hasOwn(group.changes, field) && !equal(group.changes[field], nextValue)) {
-          throw new Error('Two copies of the same synced note have different edits. Retry with one copy selected.');
-        }
-        group.changes[field] = clone(nextValue);
-      }
+      const changedFields = collectSharedFieldChanges(previous, desired, group);
       if (Object.keys(changedFields).length) group.placements.push({ boardId, placement: previous, changes: changedFields });
     }
   }

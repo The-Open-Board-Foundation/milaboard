@@ -62,6 +62,90 @@ function UploadIllustration() {
 }
 
 export default function ImagePicker({ left, top, boardImages, onPickFiles, onClose }: ImagePickerProps) {
+  const renderImageResults = () => (
+    <div className="min-w-0 flex-1 overflow-y-auto py-4 pr-4">
+      {error && <p role="alert" className="mb-2 text-ui-xs text-danger-text">{error}</p>}
+
+      {usesStock && (
+        <>
+          {stockMessage && <p className="text-ui-sm text-menu-muted">{stockMessage}</p>}
+          <div className="flex flex-col gap-1">
+            {photos.map(photo => (
+              <Button type="button" variant="ghost" size="small"
+                key={photo.id}
+                disabled={busyId !== null}
+                onClick={() => pickFromUrl(`stock-${photo.id}`, stockImageFilePath(photo.fileUrl), `${provider?.id || 'stock'}-${photo.id}`)}
+                className={`block w-full overflow-hidden bg-n-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${busyId === `stock-${photo.id}` ? 'opacity-50' : ''}`}
+                style={{ aspectRatio: photo.width && photo.height ? `${photo.width} / ${photo.height}` : '4 / 3' }}
+              >
+                <img
+                  src={stockImageFilePath(photo.thumbnailUrl)}
+                  alt={photo.alt || 'Stock photo'}
+                  loading="lazy"
+                  draggable={false}
+                  className="h-full w-full object-cover"
+                />
+              </Button>
+            ))}
+          </div>
+          {hasMore && (
+            <Button type="button" variant="ghost" size="small"
+              disabled={loading}
+              onClick={() => load(page + 1)}
+              className="mt-3 w-full rounded-ui-sm border border-menu-border py-2 text-ui-sm hover:bg-menu-hover disabled:opacity-50"
+            >
+              {loading ? 'Loading...' : 'Load more'}
+            </Button>
+          )}
+          {loading && photos.length === 0 && <Spinner size="sm" label="Loading photos" className="text-menu-muted" />}
+        </>
+      )}
+
+      {!searching && tab === 'board' && (
+        boardImages.length === 0
+          ? <p className="text-ui-sm text-menu-muted">This board has no images yet.</p>
+          : <div className="flex flex-col gap-1">
+            {boardImages.map(image => (
+              <Button type="button" variant="ghost" size="small"
+                key={image.id}
+                disabled={busyId !== null}
+                onClick={() => pickFromUrl(`board-${image.id}`, image.url, image.name.replace(/\.[^.]+$/, '') || 'image')}
+                className={`block w-full overflow-hidden bg-n-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${busyId === `board-${image.id}` ? 'opacity-50' : ''}`}
+              >
+                <img src={image.url} alt={image.name} loading="lazy" draggable={false} className="w-full" />
+              </Button>
+            ))}
+          </div>
+      )}
+
+      {!searching && tab === 'upload' && (
+        <div className="flex h-full flex-col items-center justify-center gap-6 px-4 text-center">
+          <UploadIllustration />
+          <Button type="button" variant="ghost" size="small"
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full rounded-ui-xs bg-promo py-2 text-ui-md font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus"
+          >
+            Upload an image
+          </Button>
+          <p className="text-ui-xs text-menu-muted">Tip: the easiest way to upload an image is to drag it straight into a board.</p>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            aria-label="Choose images to upload"
+            onChange={event => {
+              const files = Array.from(event.currentTarget.files || []);
+              event.currentTarget.value = '';
+              if (files.length) { onPickFiles(files); onClose(); }
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+
   const [tab, setTab] = useState<Tab>('recommended');
   const [query, setQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
@@ -199,87 +283,7 @@ export default function ImagePicker({ left, top, boardImages, onPickFiles, onClo
         </div>
       </div>
 
-      <div className="min-w-0 flex-1 overflow-y-auto py-4 pr-4">
-        {error && <p role="alert" className="mb-2 text-ui-xs text-danger-text">{error}</p>}
-
-        {usesStock && (
-          <>
-            {stockMessage && <p className="text-ui-sm text-menu-muted">{stockMessage}</p>}
-            <div className="flex flex-col gap-1">
-              {photos.map(photo => (
-                <Button type="button" variant="ghost" size="small"
-                  key={photo.id}
-                  disabled={busyId !== null}
-                  onClick={() => pickFromUrl(`stock-${photo.id}`, stockImageFilePath(photo.fileUrl), `${provider?.id || 'stock'}-${photo.id}`)}
-                  className={`block w-full overflow-hidden bg-n-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${busyId === `stock-${photo.id}` ? 'opacity-50' : ''}`}
-                  style={{ aspectRatio: photo.width && photo.height ? `${photo.width} / ${photo.height}` : '4 / 3' }}
-                >
-                  <img
-                    src={stockImageFilePath(photo.thumbnailUrl)}
-                    alt={photo.alt || 'Stock photo'}
-                    loading="lazy"
-                    draggable={false}
-                    className="h-full w-full object-cover"
-                  />
-                </Button>
-              ))}
-            </div>
-            {hasMore && (
-              <Button type="button" variant="ghost" size="small"
-                disabled={loading}
-                onClick={() => load(page + 1)}
-                className="mt-3 w-full rounded-ui-sm border border-menu-border py-2 text-ui-sm hover:bg-menu-hover disabled:opacity-50"
-              >
-                {loading ? 'Loading...' : 'Load more'}
-              </Button>
-            )}
-            {loading && photos.length === 0 && <Spinner size="sm" label="Loading photos" className="text-menu-muted" />}
-          </>
-        )}
-
-        {!searching && tab === 'board' && (
-          boardImages.length === 0
-            ? <p className="text-ui-sm text-menu-muted">This board has no images yet.</p>
-            : <div className="flex flex-col gap-1">
-              {boardImages.map(image => (
-                <Button type="button" variant="ghost" size="small"
-                  key={image.id}
-                  disabled={busyId !== null}
-                  onClick={() => pickFromUrl(`board-${image.id}`, image.url, image.name.replace(/\.[^.]+$/, '') || 'image')}
-                  className={`block w-full overflow-hidden bg-n-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus ${busyId === `board-${image.id}` ? 'opacity-50' : ''}`}
-                >
-                  <img src={image.url} alt={image.name} loading="lazy" draggable={false} className="w-full" />
-                </Button>
-              ))}
-            </div>
-        )}
-
-        {!searching && tab === 'upload' && (
-          <div className="flex h-full flex-col items-center justify-center gap-6 px-4 text-center">
-            <UploadIllustration />
-            <Button type="button" variant="ghost" size="small"
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full rounded-ui-xs bg-promo py-2 text-ui-md font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-edge-focus"
-            >
-              Upload an image
-            </Button>
-            <p className="text-ui-xs text-menu-muted">Tip: the easiest way to upload an image is to drag it straight into a board.</p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              aria-label="Choose images to upload"
-              onChange={event => {
-                const files = Array.from(event.currentTarget.files || []);
-                event.currentTarget.value = '';
-                if (files.length) { onPickFiles(files); onClose(); }
-              }}
-            />
-          </div>
-        )}
-      </div>
+      {renderImageResults()}
     </div>
   );
 }

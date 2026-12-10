@@ -82,27 +82,39 @@ export const listBoardAssignees = (requestingUserId: any, boardId: any) => {
   return roster;
 };
 
-/** List people who reach a board only through active grants on its ancestors. */
-export const listInheritedBoardMembers = (requestingUserId: any, boardId: any) => {
-  const access = getBoardAccess(requestingUserId, boardId);
-  if (!access || access.role !== 'owner' || access.trashed) return null;
-
+function readMemberLineage(access: any) {
   const lineage: any[] = [];
   const visited = new Set<any>();
-  let current = db.query(`SELECT id, title, kind, owner_user_id AS ownerId, parent_board_id AS parentBoardId,
-    container_mode AS containerMode, trashed_at AS trashedAt FROM boards_v2 WHERE id = ?`).get(access.boardId);
+  const findBoard = db.query(`SELECT id, title, kind, owner_user_id AS ownerId, parent_board_id AS parentBoardId,
+    container_mode AS containerMode, trashed_at AS trashedAt FROM boards_v2 WHERE id = ?`);
+  let current = findBoard.get(access.boardId);
   while (current) {
     if (visited.has(current.id) || current.ownerId !== access.ownerId || current.trashedAt) return null;
     visited.add(current.id);
     lineage.push(current);
     current = current.parentBoardId
-      ? db.query(`SELECT id, title, kind, owner_user_id AS ownerId, parent_board_id AS parentBoardId,
-          container_mode AS containerMode, trashed_at AS trashedAt FROM boards_v2 WHERE id = ?`).get(current.parentBoardId)
+      ? findBoard.get(current.parentBoardId)
       : null;
   }
+  return lineage;
+}
 
-  const ancestors = lineage.slice(1).filter(board => board.kind === 'board');
-  if (!ancestors.length) return [];
+function listAncestorGrants(ancestors: any[], userId: any) {
+  const inheritedFrom: any[] = [];
+  for (const ancestor of ancestors) {
+    const grant = db.query(`SELECT role FROM board_members
+      WHERE board_id = ? AND user_id = ? AND revoked_at IS NULL`).get(ancestor.id, userId);
+    if (!grant) continue;
+    inheritedFrom.push({
+      boardId: ancestor.id,
+      title: ancestor.containerMode === 'column' ? getColumnTitle(ancestor.title) : getBoardTitle(ancestor.title),
+      role: grant.role
+    });
+  }
+  return inheritedFrom;
+}
+
+function getInheritedMemberCandidates(ancestors: any[]) {
   const candidates = new Set<any>();
   for (const ancestor of ancestors) {
     for (const row of db.query(`SELECT DISTINCT user_id AS userId FROM board_members
@@ -110,37 +122,44 @@ export const listInheritedBoardMembers = (requestingUserId: any, boardId: any) =
       candidates.add(row.userId);
     }
   }
+  return candidates;
+}
 
+function readInheritedMember(userId: any, access: any, ancestors: any[]) {
+  if (userId === access.ownerId) return null;
+  const directGrant = db.query(`SELECT 1 FROM board_members
+    WHERE board_id = ? AND user_id = ? AND revoked_at IS NULL`).get(access.boardId, userId);
+  if (directGrant) return null;
+  const memberAccess = getBoardAccess(userId, access.boardId);
+  if (!memberAccess || memberAccess.ownerId !== access.ownerId || memberAccess.trashed) return null;
+  const user = db.query(`SELECT email, first_name AS firstName, last_name AS lastName FROM users WHERE id = ?`).get(userId);
+  if (!user) return null;
+  const inheritedFrom = listAncestorGrants(ancestors, userId);
+  if (!inheritedFrom.length) return null;
+  return {
+    userId,
+    email: user.email,
+    firstName: user.firstName || '',
+    lastName: user.lastName || '',
+    effectiveRole: memberAccess.role,
+    inheritedFrom
+  };
+}
+
+/** List people who reach a board only through active grants on its ancestors. */
+export const listInheritedBoardMembers = (requestingUserId: any, boardId: any) => {
+  const access = getBoardAccess(requestingUserId, boardId);
+  if (!access || access.role !== 'owner' || access.trashed) return null;
+
+  const lineage = readMemberLineage(access);
+  if (!lineage) return null;
+  const ancestors = lineage.slice(1).filter(board => board.kind === 'board');
+  if (!ancestors.length) return [];
+  const candidates = getInheritedMemberCandidates(ancestors);
   const inheritedMembers: any[] = [];
   for (const userId of candidates) {
-    if (userId === access.ownerId) continue;
-    const directGrant = db.query(`SELECT 1 FROM board_members
-      WHERE board_id = ? AND user_id = ? AND revoked_at IS NULL`).get(access.boardId, userId);
-    if (directGrant) continue;
-    const memberAccess = getBoardAccess(userId, access.boardId);
-    if (!memberAccess || memberAccess.ownerId !== access.ownerId || memberAccess.trashed) continue;
-    const user = db.query(`SELECT email, first_name AS firstName, last_name AS lastName FROM users WHERE id = ?`).get(userId);
-    if (!user) continue;
-    const inheritedFrom: any[] = [];
-    for (const ancestor of ancestors) {
-      const grant = db.query(`SELECT role FROM board_members
-        WHERE board_id = ? AND user_id = ? AND revoked_at IS NULL`).get(ancestor.id, userId);
-      if (!grant) continue;
-      inheritedFrom.push({
-        boardId: ancestor.id,
-        title: ancestor.containerMode === 'column' ? getColumnTitle(ancestor.title) : getBoardTitle(ancestor.title),
-        role: grant.role
-      });
-    }
-    if (!inheritedFrom.length) continue;
-    inheritedMembers.push({
-      userId,
-      email: user.email,
-      firstName: user.firstName || '',
-      lastName: user.lastName || '',
-      effectiveRole: memberAccess.role,
-      inheritedFrom
-    });
+    const member = readInheritedMember(userId, access, ancestors);
+    if (member) inheritedMembers.push(member);
   }
   inheritedMembers.sort((left, right) => `${left.firstName} ${left.lastName} ${left.email}`
     .localeCompare(`${right.firstName} ${right.lastName} ${right.email}`));
@@ -197,6 +216,37 @@ const breadcrumbForBoard = (board: any, ownerId: any, canReadPlacement = false) 
   };
 };
 
+function readSharedBreadcrumbChain(current: any) {
+  const chain: any[] = [];
+  const visited = new Set<any>();
+  let row = current;
+  while (row) {
+    if (visited.has(row.id) || chain.length >= MAX_SHARED_BREADCRUMB_DEPTH) {
+      return null;
+    }
+    if (row.owner_user_id !== current.owner_user_id || row.trashed_at) {
+      return null;
+    }
+    visited.add(row.id);
+    chain.push(row);
+    if (!row.parent_board_id) break;
+    row = db.query(`SELECT id, parent_board_id, owner_user_id, kind, container_mode, trashed_at
+      FROM boards_v2 WHERE id = ?`).get(row.parent_board_id);
+    if (!row) return null;
+  }
+  return chain;
+}
+
+function getReadableBreadcrumbChain(chain: any[], current: any, currentAccess: any, userId: any) {
+  const readable: any[] = [];
+  for (const [index, ancestor] of chain.entries()) {
+    const ancestorAccess = index === 0 ? currentAccess : getBoardAccess(userId, ancestor.id);
+    if (!ancestorAccess || ancestorAccess.ownerId !== current.owner_user_id || ancestorAccess.trashed) break;
+    readable.push(ancestor);
+  }
+  return readable;
+}
+
 const getSharedBoardBreadcrumbState = (userId: any, boardId: any, accessCache = new Map<any, any>()) => {
   const current = db.query(`SELECT id, parent_board_id, owner_user_id, kind, title, container_mode, trashed_at
     FROM boards_v2 WHERE id = ?`).get(boardId);
@@ -209,31 +259,9 @@ const getSharedBoardBreadcrumbState = (userId: any, boardId: any, accessCache = 
     return { breadcrumbs: [currentCrumb], breadcrumbDetached: true };
   }
 
-  const chain: any[] = [];
-  const visited = new Set<any>();
-  let row = current;
-  while (row) {
-    if (visited.has(row.id) || chain.length >= MAX_SHARED_BREADCRUMB_DEPTH) {
-      return { breadcrumbs: [currentCrumb], breadcrumbDetached: true };
-    }
-    if (row.owner_user_id !== current.owner_user_id || row.trashed_at) {
-      return { breadcrumbs: [currentCrumb], breadcrumbDetached: true };
-    }
-    visited.add(row.id);
-    chain.push(row);
-    if (!row.parent_board_id) break;
-    row = db.query(`SELECT id, parent_board_id, owner_user_id, kind, container_mode, trashed_at
-      FROM boards_v2 WHERE id = ?`).get(row.parent_board_id);
-    if (!row) return { breadcrumbs: [currentCrumb], breadcrumbDetached: true };
-  }
-
-  const readable: any[] = [];
-  for (const [index, ancestor] of chain.entries()) {
-    const ancestorAccess = index === 0 ? currentAccess : getBoardAccess(userId, ancestor.id);
-    if (!ancestorAccess || ancestorAccess.ownerId !== current.owner_user_id || ancestorAccess.trashed) break;
-    readable.push(ancestor);
-  }
-
+  const chain = readSharedBreadcrumbChain(current);
+  if (!chain) return { breadcrumbs: [currentCrumb], breadcrumbDetached: true };
+  const readable = getReadableBreadcrumbChain(chain, current, currentAccess, userId);
   const readableById = new Set<any>(readable.map(ancestor => ancestor.id));
   const breadcrumbs = readable.reverse()
     .filter((ancestor, index, list) => index === list.length - 1 || !isColumnContainer(ancestor))

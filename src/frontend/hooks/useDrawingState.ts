@@ -19,44 +19,48 @@ const resetState = (mode: any, scopeKey: any) => ({
   targetKey: targetKey(mode)
 });
 
+function setDrawingState(state: any, action: any) {
+  const scopeKey = action.scopeKey;
+  const current = state.scopeKey === scopeKey ? state : resetState(null, scopeKey);
+  const nextMode = typeof action.value === 'function' ? action.value(current.mode) : action.value;
+  if (!nextMode) return resetState(null, scopeKey);
+
+  const nextTargetKey = targetKey(nextMode);
+  if (!current.mode || current.targetKey !== nextTargetKey) {
+    return resetState({ ...nextMode, strokes: nextMode.strokes.map((stroke: any) => stroke.id ? stroke : { ...stroke, id: createId() }) }, scopeKey);
+  }
+
+  if (sameStrokes(current.mode.strokes, nextMode.strokes)) {
+    return { ...current, mode: nextMode };
+  }
+
+  return {
+    ...current,
+    mode: nextMode,
+    past: [...current.past, current.mode.strokes].slice(-HISTORY_LIMIT),
+    future: []
+  };
+}
+
+function stepDrawingHistory(state: any, action: any) {
+  if (state.scopeKey !== action.scopeKey || !state.mode) return state;
+  const from = action.type === 'undo' ? state.past : state.future;
+  if (from.length === 0) return state;
+  const to = action.type === 'undo' ? state.future : state.past;
+  const strokes = from[from.length - 1];
+  return {
+    ...state,
+    mode: { ...state.mode, strokes },
+    past: action.type === 'undo' ? from.slice(0, -1) : [...to, state.mode.strokes].slice(-HISTORY_LIMIT),
+    future: action.type === 'undo' ? [...to, state.mode.strokes].slice(-HISTORY_LIMIT) : from.slice(0, -1)
+  };
+}
+
 export function drawingStateReducer(state: any, action: any) {
   if (action.type === 'reset') return resetState(null, action.scopeKey);
-  if (action.type === 'set') {
-    const scopeKey = action.scopeKey;
-    const current = state.scopeKey === scopeKey ? state : resetState(null, scopeKey);
-    const nextMode = typeof action.value === 'function' ? action.value(current.mode) : action.value;
-    if (!nextMode) return resetState(null, scopeKey);
+  if (action.type === 'set') return setDrawingState(state, action);
 
-    const nextTargetKey = targetKey(nextMode);
-    if (!current.mode || current.targetKey !== nextTargetKey) {
-      return resetState({ ...nextMode, strokes: nextMode.strokes.map((stroke: any) => stroke.id ? stroke : { ...stroke, id: createId() }) }, scopeKey);
-    }
-
-    if (sameStrokes(current.mode.strokes, nextMode.strokes)) {
-      return { ...current, mode: nextMode };
-    }
-
-    return {
-      ...current,
-      mode: nextMode,
-      past: [...current.past, current.mode.strokes].slice(-HISTORY_LIMIT),
-      future: []
-    };
-  }
-
-  if (action.type === 'undo' || action.type === 'redo') {
-    if (state.scopeKey !== action.scopeKey || !state.mode) return state;
-    const from = action.type === 'undo' ? state.past : state.future;
-    if (from.length === 0) return state;
-    const to = action.type === 'undo' ? state.future : state.past;
-    const strokes = from[from.length - 1];
-    return {
-      ...state,
-      mode: { ...state.mode, strokes },
-      past: action.type === 'undo' ? from.slice(0, -1) : [...to, state.mode.strokes].slice(-HISTORY_LIMIT),
-      future: action.type === 'undo' ? [...to, state.mode.strokes].slice(-HISTORY_LIMIT) : from.slice(0, -1)
-    };
-  }
+  if (action.type === 'undo' || action.type === 'redo') return stepDrawingHistory(state, action);
 
   if (action.type === 'erase') {
     if (state.scopeKey !== action.scopeKey || !state.mode || action.strokes.length === 0) return state;

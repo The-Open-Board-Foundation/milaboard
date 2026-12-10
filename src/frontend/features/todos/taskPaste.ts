@@ -1,6 +1,12 @@
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { MAX_NOTE_DEPTH, MAX_NOTE_NODES } from '../../../shared/domain/noteContent';
 
+function pushChildren(stack: any[], parent: any, depth: number) {
+  for (let index = parent.childCount - 1; index >= 0; index -= 1) {
+    stack.push({ node: parent.child(index), depth });
+  }
+}
+
 /** Flatten parsed block content to one inline task paragraph, keeping ProseMirror marks. */
 export function flattenTaskPasteSlice(slice: any, schema: any) {
   if (!slice?.content || !schema?.nodes?.hardBreak) return null;
@@ -17,9 +23,7 @@ export function flattenTaskPasteSlice(slice: any, schema: any) {
   };
 
   const stack: any[] = [];
-  for (let index = slice.content.childCount - 1; index >= 0; index -= 1) {
-    stack.push({ node: slice.content.child(index), depth: 1 });
-  }
+  pushChildren(stack, slice.content, 1);
   while (stack.length) {
     const { node, depth } = stack.pop()!;
     visited += 1;
@@ -36,9 +40,7 @@ export function flattenTaskPasteSlice(slice: any, schema: any) {
       inlineSegment.push(node);
       continue;
     }
-    for (let index = node.childCount - 1; index >= 0; index -= 1) {
-      stack.push({ node: node.child(index), depth: depth + 1 });
-    }
+    pushChildren(stack, node, depth + 1);
   }
   flushInline();
 

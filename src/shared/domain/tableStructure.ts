@@ -139,7 +139,7 @@ const inheritColumnStyles = (data: ValidTableData, addedColumns: TableColumn[]) 
   if (!rowsWithStyle.size) return cells;
   cells = { ...data.cells };
   for (const [rowId, style] of rowsWithStyle) {
-    const rowCells = { ...(data.cells[rowId] || {}) };
+    const rowCells = { ...data.cells[rowId] };
     for (const column of addedColumns) rowCells[column.id] = { ...style };
     cells[rowId] = rowCells;
   }

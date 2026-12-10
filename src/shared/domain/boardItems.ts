@@ -29,6 +29,18 @@ export const removeItems = (items: Entity[], ids: Iterable<string>) => {
   return keepRenderableArrows(items.filter((item: Entity) => !removedIds.has(item.id)));
 };
 
+const cloneTaskData = (entity: Entity, copy: Entity, boardIdMap: Map<string, string>, itemIdMap: Map<string, string>) => {
+  if (Array.isArray(entity.data?.tasks)) {
+    copy.data.tasks = entity.data.tasks.map((task: Entity) => cloneNestedEntity(task, boardIdMap, itemIdMap));
+    for (const task of copy.data.tasks) if (task && typeof task === 'object') delete task.assigneeIds;
+    if (Array.isArray(copy.data.attachedComments)) {
+      const taskIds = new Map<string, string>(entity.data.tasks.map((task: Entity, index: number) => [task.id, copy.data.tasks![index]?.id]));
+      copy.data.attachedComments = copy.data.attachedComments.map((thread: Entity) => thread.taskId
+        ? { ...thread, taskId: taskIds.get(thread.taskId) || thread.taskId } : thread);
+    }
+  }
+};
+
 const cloneNestedEntity = (entity: Entity, boardIdMap: Map<string, string>, itemIdMap = new Map<string, string>()) => {
   if (!entity || typeof entity !== 'object') return entity;
   const id = entity.id ? createId() : entity.id;
@@ -43,15 +55,7 @@ const cloneNestedEntity = (entity: Entity, boardIdMap: Map<string, string>, item
   if (Array.isArray(entity.data?.attachedComments)) {
     copy.data.attachedComments = entity.data.attachedComments.map((thread: Entity) => cloneNestedEntity(thread, boardIdMap, itemIdMap));
   }
-  if (Array.isArray(entity.data?.tasks)) {
-    copy.data.tasks = entity.data.tasks.map((task: Entity) => cloneNestedEntity(task, boardIdMap, itemIdMap));
-    for (const task of copy.data.tasks) if (task && typeof task === 'object') delete task.assigneeIds;
-    if (Array.isArray(copy.data.attachedComments)) {
-      const taskIds = new Map<string, string>(entity.data.tasks.map((task: Entity, index: number) => [task.id, copy.data.tasks![index]?.id]));
-      copy.data.attachedComments = copy.data.attachedComments.map((thread: Entity) => thread.taskId
-        ? { ...thread, taskId: taskIds.get(thread.taskId) || thread.taskId } : thread);
-    }
-  }
+  cloneTaskData(entity, copy, boardIdMap, itemIdMap);
   if (Array.isArray(entity.cards)) {
     copy.cards = entity.cards.map((card: Entity) => cloneNestedEntity(card, boardIdMap, itemIdMap));
   }

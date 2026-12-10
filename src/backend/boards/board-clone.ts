@@ -110,6 +110,16 @@ export const inspectBoardSubtrees = ({ rootBoardIds, boards, itemsByBoard, readA
     addBoardRevision(sourceRevisions, board);
   };
 
+  const countSubtreeItem = (item: any) => {
+    if (!isObject(item) || typeof item.id !== 'string' || !isObject(item.data)) fail('A source board contains an invalid item.', 400);
+    const itemError = validateItemData(item);
+    if (itemError) fail(`A source board contains invalid item data: ${itemError}`, 400);
+    counts.items += countEntities(item, entitySeen);
+    counts.dataBytes += bytes(item.data)!;
+    if (counts.items > MAX_CLONE_SUBTREE_ITEMS) fail(`A copied subtree may contain at most ${MAX_CLONE_SUBTREE_ITEMS} items.`, 413);
+    if (counts.dataBytes > MAX_CLONE_SUBTREE_DATA_BYTES) fail(`A copied subtree may contain at most ${MAX_CLONE_SUBTREE_DATA_BYTES} bytes of item data.`, 413);
+  };
+
   const visit = (boardId: any, depth: any) => {
     if (depth > MAX_CLONE_SUBTREE_DEPTH) fail(`A copied subtree may be at most ${MAX_CLONE_SUBTREE_DEPTH} boards deep.`, 413);
     if (active.has(boardId)) fail('The source subtree contains a board cycle.');
@@ -127,13 +137,7 @@ export const inspectBoardSubtrees = ({ rootBoardIds, boards, itemsByBoard, readA
     counts.maxDepth = Math.max(counts.maxDepth, depth);
     if (counts.boards > MAX_CLONE_SUBTREE_BOARDS) fail(`A copied subtree may contain at most ${MAX_CLONE_SUBTREE_BOARDS} boards.`, 413);
     for (const item of rows) {
-      if (!isObject(item) || typeof item.id !== 'string' || !isObject(item.data)) fail('A source board contains an invalid item.', 400);
-      const itemError = validateItemData(item);
-      if (itemError) fail(`A source board contains invalid item data: ${itemError}`, 400);
-      counts.items += countEntities(item, entitySeen);
-      counts.dataBytes += bytes(item.data)!;
-      if (counts.items > MAX_CLONE_SUBTREE_ITEMS) fail(`A copied subtree may contain at most ${MAX_CLONE_SUBTREE_ITEMS} items.`, 413);
-      if (counts.dataBytes > MAX_CLONE_SUBTREE_DATA_BYTES) fail(`A copied subtree may contain at most ${MAX_CLONE_SUBTREE_DATA_BYTES} bytes of item data.`, 413);
+      countSubtreeItem(item);
       const children = [item, ...cardsOf(item)].filter(candidate => candidate?.type === 'board');
       for (const child of children) {
         const childBoard = boards.get(child.id);
@@ -185,37 +189,42 @@ const collectExistingIds = (boards: any, itemsByBoard: any) => {
   return ids;
 };
 
-const cloneEntity = (entity: any, entityIds: any, itemIds: any, boardIds: any, now: any, sourceBoardId: any, filterTaskAssignees: any, seen = new WeakMap()) => {
-  if (Array.isArray(entity)) {
-    if (seen.has(entity)) return seen.get(entity);
-    const result: any[] = [];
-    seen.set(entity, result);
-    for (const value of entity) result.push(cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen));
-    return result;
+function remapClonedDataReferences(type: any, source: any, data: any, itemIds: any, boardIds: any) {
+  if (type === 'comment' && Array.isArray(data?.messages)) {
+    data.messages = stripCommentMessageReactions(data.messages);
   }
-  if (!isObject(entity)) return entity;
-  if (seen.has(entity)) return seen.get(entity);
-  const result: any = Array.isArray(entity) ? [] : {};
-  seen.set(entity, result);
-  for (const [key, value] of Object.entries<any>(entity)) {
-    if (key === 'id' && entityIds.has(entity)) result[key] = entityIds.get(entity);
-    else if (key === 'cardId' && entity.type && typeof value === 'string') result[key] = itemIds.get(value) || value;
-    else if (key === 'data' && isObject(value)) {
-      result[key] = cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen);
-      if (entity.type === 'comment' && Array.isArray(result[key]?.messages)) {
-        result[key].messages = stripCommentMessageReactions(result[key].messages);
-      }
-      if (entity.type === 'shortcut' && typeof value.targetBoardId === 'string') {
-        result[key].targetBoardId = boardIds.get(value.targetBoardId) || value.targetBoardId;
-      }
-      if (entity.type === 'arrow') {
-        for (const field of ['startId', 'endId']) {
-          if (typeof value[field] === 'string') result[key][field] = itemIds.get(value[field]) || value[field];
-        }
-      }
+  if (type === 'shortcut' && typeof source.targetBoardId === 'string') {
+    data.targetBoardId = boardIds.get(source.targetBoardId) || source.targetBoardId;
+  }
+  if (type === 'arrow') {
+    for (const field of ['startId', 'endId']) {
+      if (typeof source[field] === 'string') data[field] = itemIds.get(source[field]) || source[field];
     }
-    else result[key] = cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen);
   }
+}
+
+function copyClonedTaskAssignees(entity: any, result: any, sourceBoardId: any, filterTaskAssignees: any) {
+  for (let index = 0; index < result.data.tasks.length; index += 1) {
+    const task = result.data.tasks[index];
+    if (!task || typeof task !== 'object') continue;
+    delete task.assigneeIds;
+    const sourceAssignees = entity.data.tasks[index]?.assigneeIds;
+    const retainedAssignees = filterTaskAssignees?.(sourceAssignees, sourceBoardId);
+    if (Array.isArray(retainedAssignees) && retainedAssignees.length) task.assigneeIds = retainedAssignees;
+  }
+}
+
+function copyClonedTodoFields(entity: any, result: any, sourceBoardId: any, filterTaskAssignees: any) {
+  if (entity.type !== 'todo' || !Array.isArray(entity.data?.tasks) || !Array.isArray(result.data?.tasks)) return;
+  copyClonedTaskAssignees(entity, result, sourceBoardId, filterTaskAssignees);
+  if (Array.isArray(result.data?.attachedComments)) {
+    const taskIds = new Map<any, any>(entity.data.tasks.map((task: any, index: any) => [task.id, result.data.tasks[index]?.id]));
+    result.data.attachedComments = result.data.attachedComments.map((thread: any) => thread.taskId
+      ? { ...thread, taskId: taskIds.get(thread.taskId) || thread.taskId } : thread);
+  }
+}
+
+function cleanClonedEntityData(entity: any, result: any, entityIds: WeakMap<object, any>, now: number) {
   if (entityIds.has(entity) && ['note', 'document'].includes(entity.type) && isObject(result.data)) {
     delete result.data.syncDuplicatePrompt;
   }
@@ -223,44 +232,67 @@ const cloneEntity = (entity: any, entityIds: any, itemIds: any, boardIds: any, n
   if (entityIds.has(entity) && isObject(result.data) && Object.prototype.hasOwnProperty.call(result.data, 'createdAt')) {
     result.data.createdAt = now;
   }
-  if (entity.type === 'todo' && Array.isArray(entity.data?.tasks) && Array.isArray(result.data?.tasks)) {
-    for (let index = 0; index < result.data.tasks.length; index += 1) {
-      const task = result.data.tasks[index];
-      if (!task || typeof task !== 'object') continue;
-      delete task.assigneeIds;
-      const sourceAssignees = entity.data.tasks[index]?.assigneeIds;
-      const retainedAssignees = filterTaskAssignees?.(sourceAssignees, sourceBoardId);
-      if (Array.isArray(retainedAssignees) && retainedAssignees.length) task.assigneeIds = retainedAssignees;
-    }
-    if (Array.isArray(result.data?.attachedComments)) {
-      const taskIds = new Map<any, any>(entity.data.tasks.map((task: any, index: any) => [task.id, result.data.tasks[index]?.id]));
-      result.data.attachedComments = result.data.attachedComments.map((thread: any) => thread.taskId
-        ? { ...thread, taskId: taskIds.get(thread.taskId) || thread.taskId } : thread);
+}
+
+function cloneEntityArray(entity: any[], entityIds: any, itemIds: any, boardIds: any, now: any, sourceBoardId: any, filterTaskAssignees: any, seen: WeakMap<object, any>) {
+  if (seen.has(entity)) return seen.get(entity);
+  const result: any[] = [];
+  seen.set(entity, result);
+  for (const value of entity) result.push(cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen));
+  return result;
+}
+
+function isClonedCardReference(key: string, entity: any, value: any) {
+  return key === 'cardId' && entity.type && typeof value === 'string';
+}
+
+const cloneEntity = (entity: any, entityIds: any, itemIds: any, boardIds: any, now: any, sourceBoardId: any, filterTaskAssignees: any, seen = new WeakMap()) => {
+  if (Array.isArray(entity)) return cloneEntityArray(entity, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen);
+  if (!isObject(entity)) return entity;
+  if (seen.has(entity)) return seen.get(entity);
+  const result: any = {};
+  seen.set(entity, result);
+  for (const [key, value] of Object.entries<any>(entity)) {
+    if (key === 'id' && entityIds.has(entity)) result[key] = entityIds.get(entity);
+    else if (isClonedCardReference(key, entity, value)) result[key] = itemIds.get(value) || value;
+    else {
+      const isItemData = key === 'data' && isObject(value);
+      result[key] = cloneEntity(value, entityIds, itemIds, boardIds, now, sourceBoardId, filterTaskAssignees, seen);
+      if (isItemData) remapClonedDataReferences(entity.type, value, result[key], itemIds, boardIds);
     }
   }
+  cleanClonedEntityData(entity, result, entityIds, now);
+  copyClonedTodoFields(entity, result, sourceBoardId, filterTaskAssignees);
   if (entityIds.has(entity) && Object.prototype.hasOwnProperty.call(result, 'createdAt')) result.createdAt = now;
   return result;
 };
 
-/**
- * Clone a previously inspected subtree. Pass the pre-mutation owner graph so
- * generated IDs are checked before root placements are inserted. Root board
- * IDs are supplied by the caller; all other IDs come from `freshId`.
- * Returned item arrays are independent copies. The caller supplies and places
- * each root board card from its selected-item snapshot.
- * `filterTaskAssignees` can retain only source assignees authorized for the
- * destination board that will contain each cloned subtree. It receives the
- * source task assignee IDs and source board ID, and returns retained IDs.
- * `trustedItemSnapshots` contains exact clone content for unchanged shortcut
- * access checks; callers must compare it with final content before using it.
- */
-export const cloneBoardSubtrees = ({ traversal, rootMapping, boards, itemsByBoard, freshId, filterTaskAssignees,
-  fallbackBoardMapping = new Map<any, any>(), allowExistingRootIds = new Set<any>(), now = Date.now() }: any) => {
-  if (!traversal || !Array.isArray(traversal.roots) || !(rootMapping instanceof Map)
-      || !(boards instanceof Map) || !(itemsByBoard instanceof Map) || !(fallbackBoardMapping instanceof Map)
-      || !(allowExistingRootIds instanceof Set) || typeof freshId !== 'function') {
-    fail('The clone request is invalid.', 400);
+function allocateClonedItemIds(boardIds: any, itemsByBoard: Map<any, any>, sourceToNewBoards: Map<any, any>, allocateId: () => string) {
+  const sourceToNewItems = new Map<any, any>();
+  const entityIds = new WeakMap();
+  for (const sourceBoardId of boardIds) {
+    for (const item of itemsByBoard.get(sourceBoardId) || []) {
+      visitEntities(item, (entity: any) => {
+        if (typeof entity.id !== 'string') return;
+        if (entity.type === 'board') {
+          if (!sourceToNewBoards.has(entity.id)) fail('A source board reference is outside the inspected subtree.');
+          sourceToNewItems.set(entity.id, sourceToNewBoards.get(entity.id));
+          entityIds.set(entity, sourceToNewBoards.get(entity.id));
+          return;
+        }
+        const id = allocateId();
+        entityIds.set(entity, id);
+        if (entity.type) {
+          if (sourceToNewItems.has(entity.id)) fail('The source subtree contains a duplicate item ID.');
+          sourceToNewItems.set(entity.id, id);
+        }
+      });
+    }
   }
+  return { sourceToNewItems, entityIds };
+}
+
+function allocateClonedBoardIds(traversal: any, rootMapping: Map<any, any>, boards: Map<any, any>, itemsByBoard: Map<any, any>, allowExistingRootIds: Set<any>, freshId: () => string) {
   const existingIds = collectExistingIds(boards, itemsByBoard);
   const usedIds = new Set<any>(existingIds);
   const sourceToNewBoards = new Map<any, any>();
@@ -282,30 +314,37 @@ export const cloneBoardSubtrees = ({ traversal, rootMapping, boards, itemsByBoar
   for (const sourceBoardId of traversal.boardIds) if (!sourceToNewBoards.has(sourceBoardId)) {
     sourceToNewBoards.set(sourceBoardId, allocateId());
   }
+  return { sourceToNewBoards, allocateId };
+}
+
+function validateCloneSubtreeRequest(traversal: any, rootMapping: any, boards: any, itemsByBoard: any, fallbackBoardMapping: any, allowExistingRootIds: any, freshId: any) {
+  if (!traversal || !Array.isArray(traversal.roots) || !(rootMapping instanceof Map)
+      || !(boards instanceof Map) || !(itemsByBoard instanceof Map) || !(fallbackBoardMapping instanceof Map)
+      || !(allowExistingRootIds instanceof Set) || typeof freshId !== 'function') {
+    fail('The clone request is invalid.', 400);
+  }
+}
+
+/**
+ * Clone a previously inspected subtree. Pass the pre-mutation owner graph so
+ * generated IDs are checked before root placements are inserted. Root board
+ * IDs are supplied by the caller; all other IDs come from `freshId`.
+ * Returned item arrays are independent copies. The caller supplies and places
+ * each root board card from its selected-item snapshot.
+ * `filterTaskAssignees` can retain only source assignees authorized for the
+ * destination board that will contain each cloned subtree. It receives the
+ * source task assignee IDs and source board ID, and returns retained IDs.
+ * `trustedItemSnapshots` contains exact clone content for unchanged shortcut
+ * access checks; callers must compare it with final content before using it.
+ */
+export const cloneBoardSubtrees = ({ traversal, rootMapping, boards, itemsByBoard, freshId, filterTaskAssignees,
+  fallbackBoardMapping = new Map<any, any>(), allowExistingRootIds = new Set<any>(), now = Date.now() }: any) => {
+  validateCloneSubtreeRequest(traversal, rootMapping, boards, itemsByBoard, fallbackBoardMapping, allowExistingRootIds, freshId);
+  const { sourceToNewBoards, allocateId } = allocateClonedBoardIds(traversal, rootMapping, boards, itemsByBoard, allowExistingRootIds, freshId);
   const shortcutBoardMapping = new Map<any, any>(fallbackBoardMapping);
   for (const [sourceBoardId, newBoardId] of sourceToNewBoards) shortcutBoardMapping.set(sourceBoardId, newBoardId);
 
-  const sourceToNewItems = new Map<any, any>();
-  const entityIds = new WeakMap();
-  for (const sourceBoardId of traversal.boardIds) {
-    for (const item of itemsByBoard.get(sourceBoardId) || []) {
-      visitEntities(item, (entity: any) => {
-        if (typeof entity.id !== 'string') return;
-        if (entity.type === 'board') {
-          if (!sourceToNewBoards.has(entity.id)) fail('A source board reference is outside the inspected subtree.');
-          sourceToNewItems.set(entity.id, sourceToNewBoards.get(entity.id));
-          entityIds.set(entity, sourceToNewBoards.get(entity.id));
-          return;
-        }
-        const id = allocateId();
-        entityIds.set(entity, id);
-        if (entity.type) {
-          if (sourceToNewItems.has(entity.id)) fail('The source subtree contains a duplicate item ID.');
-          sourceToNewItems.set(entity.id, id);
-        }
-      });
-    }
-  }
+  const { sourceToNewItems, entityIds } = allocateClonedItemIds(traversal.boardIds, itemsByBoard, sourceToNewBoards, allocateId);
   const clonedBoards = new Map<any, any>();
   const clonedItems = new Map<any, any>();
   const createdBoardIds = new Set<any>();

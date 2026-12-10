@@ -13,15 +13,7 @@ const fail = (message: any, status = 409) => { throw Object.assign(new Error(mes
 // The caller has already checked write access and the parent board revision.
 // Only server content determines the destination ID and cards. No client snapshot
 // participates in this move. Persistence and identity promotion share a transaction.
-export const applyColumnConversion = (db: any, ctx: any, operation: any, boardId: any, rows: any, { originalItem, getAccess }: any) => {
-  const error = validateColumnConversion(operation);
-  if (error) fail(error, 400);
-  const column = originalItem(ctx, boardId, operation.itemId, operation.expectedItemRevision);
-  if (column.type !== 'column') fail('Only a column can be converted.', 400);
-  const index = rows.findIndex((item: any) => item.id === column.id);
-  if (index < 0) fail('The column is no longer available.');
-
-  const previousContainer = ctx.boards.get(column.id);
+function prepareColumnIdentity(db: any, ctx: any, previousContainer: any, column: any, boardId: any, getAccess: any) {
   if (previousContainer) {
     const access = getAccess(ctx.actor, column.id);
     if (!isColumnContainer(previousContainer) || previousContainer.parentBoardId !== boardId
@@ -33,9 +25,9 @@ export const applyColumnConversion = (db: any, ctx: any, operation: any, boardId
     promoteColumnIdentity(db, ctx.owner, column.id);
     ctx.promotedContainerIds.add(column.id);
   }
+}
 
-  const label = storedContainerTitle(column.data.title);
-  const data = { ...createBoardData(), label };
+function selectConvertedBoardColor(db: any, ctx: any, operation: any, boardId: any, rows: any, column: any, label: any) {
   const user = db.query('SELECT settings_json FROM users WHERE id = ?').get(ctx.actor);
   let settings;
   try { settings = JSON.parse(user?.settings_json || '{}'); } catch {
@@ -48,6 +40,22 @@ export const applyColumnConversion = (db: any, ctx: any, operation: any, boardId
     palette: getEffectiveBoardColorPalette(ctx.boards.get(boardId)?.default_color_palette_json, ctx.boards.get(boardId)?.created_at),
     items: visibleItems
   });
+  return selection;
+}
+
+export const applyColumnConversion = (db: any, ctx: any, operation: any, boardId: any, rows: any, { originalItem, getAccess }: any) => {
+  const error = validateColumnConversion(operation);
+  if (error) fail(error, 400);
+  const column = originalItem(ctx, boardId, operation.itemId, operation.expectedItemRevision);
+  if (column.type !== 'column') fail('Only a column can be converted.', 400);
+  const index = rows.findIndex((item: any) => item.id === column.id);
+  if (index < 0) fail('The column is no longer available.');
+
+  const previousContainer = ctx.boards.get(column.id);
+  prepareColumnIdentity(db, ctx, previousContainer, column, boardId, getAccess);
+  const label = storedContainerTitle(column.data.title);
+  const data = { ...createBoardData(), label };
+  const selection = selectConvertedBoardColor(db, ctx, operation, boardId, rows, column, label);
   data.color = selection.color;
   data.autoColorIndex = selection.autoColorIndex;
   if (selection.secondaryColor) data.secondaryColor = selection.secondaryColor;

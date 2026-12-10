@@ -30,7 +30,7 @@ const getPreviewKey = (entry: any, scopeKey: any) => JSON.stringify([
 const withoutExternalLinkImages = (item: any) => {
   if (!item || typeof item !== 'object') return item;
   if (item.type === 'link') {
-    return { ...item, data: { ...(item.data || {}), image: '', icon: '' } };
+    return { ...item, data: { ...item.data, image: '', icon: '' } };
   }
   if (item.type === 'column' && Array.isArray(item.data?.cards)) {
     return {
@@ -53,32 +53,102 @@ const getSummary = (entry: any) => {
 const hasTableCard = (item: any) => item?.type === 'table'
   || (item?.type === 'column' && Array.isArray(item.data?.cards) && item.data.cards.some(hasTableCard));
 
+function hasPreviewOrigin(entry: any) {
+  return typeof entry?.boardId === 'string' && entry.boardId
+    && (entry?.namespace === 'owner' || entry?.namespace === 'shared')
+    && typeof entry?.id === 'string' && entry.id;
+}
+
+function hasUnsupportedPreview(renderItem: any, itemType: any, dimensions: ReturnType<typeof getItemDimensions> | null) {
+  return Boolean(renderItem) && (!itemType || renderItem.type !== itemType
+    || !dimensions || !Number.isFinite(dimensions.width) || !Number.isFinite(dimensions.height)
+    || dimensions.width <= 0 || dimensions.height <= 0
+    || dimensions.width > MAX_ITEM_DIMENSION || dimensions.height > MAX_ITEM_DIMENSION);
+}
+
+function invalidPreviewAttachment(allowedIds: ReturnType<typeof collectFileAttachmentIds>, id: string, value: any) {
+  return !allowedIds.has(id) || !value || typeof value !== 'object' || value.id !== id
+        || typeof value.name !== 'string' || value.name.length > MAX_FILE_CARD_TITLE_LENGTH
+        || !Number.isSafeInteger(value.size) || value.size < 0
+        || typeof value.mimeType !== 'string' || value.mimeType.length > 127
+        || (value.createdAt !== null && typeof value.createdAt !== 'string');
+}
+
+function getPreviewAttachments(item: any, source: any) {
+  const allowedIds = collectFileAttachmentIds([item]);
+  const attachments = Object.create(null);
+  if (source && typeof source === 'object' && !Array.isArray(source)) {
+    for (const [id, value] of Object.entries<any>(source)) {
+      if (invalidPreviewAttachment(allowedIds, id, value)) continue;
+      attachments[id] = {
+        id,
+        name: value.name,
+        size: value.size,
+        mimeType: value.mimeType,
+        createdAt: value.createdAt,
+      };
+    }
+  }
+  return attachments;
+}
+
+function getPreviewDimensions(layoutState: any, sameLayout: boolean, dimensions: ReturnType<typeof getItemDimensions> | null) {
+  const baseWidth = dimensions?.width || (sameLayout ? layoutState.itemWidth : 0) || 1;
+  const naturalHeight = sameLayout && layoutState.height > 0
+    ? layoutState.height
+    : dimensions?.height || 72;
+  const availableWidth = sameLayout && layoutState.width > 0
+    ? layoutState.width
+    : baseWidth;
+  return { baseWidth, naturalHeight, availableWidth };
+}
+
+function getPreviewLayout(layoutState: any, requestKey: string, dimensions: ReturnType<typeof getItemDimensions> | null,
+  interfaceScale: number, renderItem: any, itemType: any) {
+  const { baseWidth, naturalHeight, availableWidth } = getPreviewDimensions(layoutState, layoutState.key === requestKey, dimensions);
+  const scale = Math.min(1, availableWidth / (baseWidth * interfaceScale));
+  const preserveTableSize = renderItem
+    ? hasTableCard(renderItem)
+    : itemType === 'table' || layoutState.key === requestKey && layoutState.preserveTableSize;
+  const previewScale = preserveTableSize ? 1 : scale;
+  const displayScale = previewScale * interfaceScale;
+  const shownHeight = Math.min(MAX_PREVIEW_HEIGHT, naturalHeight * displayScale);
+  const horizontalClipped = preserveTableSize && baseWidth * displayScale > availableWidth;
+  const clipped = horizontalClipped || naturalHeight * displayScale > MAX_PREVIEW_HEIGHT;
+  return { baseWidth, naturalHeight, availableWidth, displayScale, shownHeight, horizontalClipped, clipped };
+}
+
+const EMPTY_PREVIEW = { key: '', item: null, attachments: EMPTY_ATTACHMENTS, failed: false };
+
+function getCurrentPreview(state: typeof EMPTY_PREVIEW, requestKey: string) {
+  return state.key === requestKey ? state : EMPTY_PREVIEW;
+}
+
+function getPlaceholderHeight(layoutState: any, requestKey: string, displayScale: number) {
+  return layoutState.key === requestKey && layoutState.height > 0
+    ? Math.min(MAX_PREVIEW_HEIGHT, layoutState.height * displayScale)
+    : 64;
+}
+
 export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale = 'en-US' }: any) {
   const viewportRef = useRef<any>(null);
   const contentRef = useRef<any>(null);
   const requestKeyRef = useRef('');
   const visibleKeyRef = useRef('');
   const [visibleKey, setVisibleKey] = useState('');
-  const [previewState, setPreviewState] = useState({ key: '', item: null, attachments: EMPTY_ATTACHMENTS, failed: false });
+  const [previewState, setPreviewState] = useState(EMPTY_PREVIEW);
   const [layoutState, setLayoutState] = useState({ key: '', width: 0, height: 0, itemWidth: 0, preserveTableSize: false });
 
   const requestKey = getPreviewKey(entry, scopeKey);
   const summary = getSummary(entry);
   const itemType = entry?.item?.type;
   const isShared = entry?.namespace === 'shared';
-  const validOrigin = typeof entry?.boardId === 'string' && entry.boardId
-    && (entry?.namespace === 'owner' || entry?.namespace === 'shared')
-    && typeof entry?.id === 'string' && entry.id;
+  const validOrigin = hasPreviewOrigin(entry);
   const unsupportedType = !BOARD_ITEM_TYPE_SET.has(itemType) || itemType === 'arrow';
-  const previewItem = previewState.key === requestKey ? previewState.item : null;
-  const previewAttachments = previewState.key === requestKey ? previewState.attachments : EMPTY_ATTACHMENTS;
-  const failed = previewState.key === requestKey && previewState.failed;
+  const { item: previewItem, attachments: previewAttachments, failed } = getCurrentPreview(previewState, requestKey);
   const renderItem = useMemo(() => withoutExternalLinkImages(previewItem), [previewItem]);
   const dimensions = useMemo(() => renderItem ? getItemDimensions(renderItem) : null, [renderItem]);
-  const unsupported = Boolean(renderItem) && (!itemType || renderItem.type !== itemType
-    || !dimensions || !Number.isFinite(dimensions.width) || !Number.isFinite(dimensions.height)
-    || dimensions.width <= 0 || dimensions.height <= 0
-    || dimensions.width > MAX_ITEM_DIMENSION || dimensions.height > MAX_ITEM_DIMENSION);
+  const unsupported = hasUnsupportedPreview(renderItem, itemType, dimensions);
   const interfaceScale = useInterfaceScale();
 
   useLayoutEffect(() => {
@@ -127,24 +197,7 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
         setPreviewState({ key: requestKey, item: null, attachments: EMPTY_ATTACHMENTS, failed: true });
         return;
       }
-      const allowedIds = collectFileAttachmentIds([item]);
-      const attachments = Object.create(null);
-      if (payload.attachments && typeof payload.attachments === 'object' && !Array.isArray(payload.attachments)) {
-        for (const [id, value] of Object.entries<any>(payload.attachments)) {
-          if (!allowedIds.has(id) || !value || typeof value !== 'object' || value.id !== id
-              || typeof value.name !== 'string' || value.name.length > MAX_FILE_CARD_TITLE_LENGTH
-              || !Number.isSafeInteger(value.size) || value.size < 0
-              || typeof value.mimeType !== 'string' || value.mimeType.length > 127
-              || (value.createdAt !== null && typeof value.createdAt !== 'string')) continue;
-          attachments[id] = {
-            id,
-            name: value.name,
-            size: value.size,
-            mimeType: value.mimeType,
-            createdAt: value.createdAt,
-          };
-        }
-      }
+      const attachments = getPreviewAttachments(item, payload.attachments);
       setPreviewState({ key: requestKey, item, attachments, failed: false });
     }).catch(cause => {
       if (!isCurrent() || controller.signal.aborted || cause?.name === 'AbortError') return;
@@ -199,26 +252,66 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
     return () => cancelAnimationFrame(frame);
   }, [dimensions, previewItem, renderItem, requestKey, unsupported]);
 
-  const baseWidth = dimensions?.width || (layoutState.key === requestKey ? layoutState.itemWidth : 0) || 1;
-  const naturalHeight = layoutState.key === requestKey && layoutState.height > 0
-    ? layoutState.height
-    : dimensions?.height || 72;
-  const availableWidth = layoutState.key === requestKey && layoutState.width > 0
-    ? layoutState.width
-    : baseWidth;
-  const scale = Math.min(1, availableWidth / (baseWidth * interfaceScale));
-  const preserveTableSize = renderItem
-    ? hasTableCard(renderItem)
-    : entry?.item?.type === 'table' || layoutState.key === requestKey && layoutState.preserveTableSize;
-  const previewScale = preserveTableSize ? 1 : scale;
-  const displayScale = previewScale * interfaceScale;
-  const shownHeight = Math.min(MAX_PREVIEW_HEIGHT, naturalHeight * displayScale);
-  const horizontalClipped = preserveTableSize && baseWidth * displayScale > availableWidth;
-  const clipped = horizontalClipped || naturalHeight * displayScale > MAX_PREVIEW_HEIGHT;
+  const { baseWidth, naturalHeight, availableWidth, displayScale, shownHeight, horizontalClipped, clipped } =
+    getPreviewLayout(layoutState, requestKey, dimensions, interfaceScale, renderItem, itemType);
   const showPreview = visibleKey === requestKey && Boolean(previewItem) && !unsupported && !failed;
-  const keepHeight = layoutState.key === requestKey && layoutState.height > 0
-    ? Math.min(MAX_PREVIEW_HEIGHT, layoutState.height * displayScale)
-    : 64;
+  const keepHeight = getPlaceholderHeight(layoutState, requestKey, displayScale);
+
+  const renderPreview = () => (
+    unsupportedType || failed || unsupported ? (
+      <div className="flex min-h-16 items-center px-3 py-2 text-sm" style={{ color: 'var(--mila-card-text)' }}>{summary}</div>
+    ) : showPreview ? (
+      <div className="relative w-full overflow-hidden" style={{ height: shownHeight }}>
+        <div
+          ref={contentRef}
+          aria-hidden="true"
+          className="mila-world-content absolute left-0 top-0 origin-top-left"
+          style={{ width: baseWidth, minHeight: naturalHeight, transform: `scale(${displayScale})` }}
+        >
+          <BoardItem
+            item={{ ...renderItem, x: 0, y: 0 }}
+            itemPresentationScope={`trash-preview:${scopeKey}:${entry.id}`}
+            tableLocale={tableLocale}
+            theme={theme}
+            isPreview
+            isTrashPreview
+            previewAvailableWidth={availableWidth}
+            readOnly
+            isSelected={false}
+            isEditing={false}
+            isDropTarget={false}
+            isBeingDragged={false}
+            isOverValidDropTarget={false}
+            isDrawingActive={false}
+            nestedSelection={null}
+            drawingMode={null}
+            childCount={null}
+            childCounts={EMPTY_COUNTS}
+            boardRef={viewportRef}
+            transform={{ x: 0, y: 0, scale: 1 }}
+            getItemDimensions={getItemDimensions}
+            itemById={EMPTY_ITEM_MAP}
+            attachments={previewAttachments}
+            attachmentBasePath=""
+            setNestedSelection={() => {}}
+            setEditingItem={() => {}}
+            setDrawingMode={() => {}}
+            updateItemData={() => {}}
+            openBoard={() => {}}
+          />
+        </div>
+        {clipped && <span className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-ui-2xs text-white">
+          {horizontalClipped ? 'Table content clipped to preview width' : 'Preview shortened'}
+        </span>}
+      </div>
+    ) : visibleKey === requestKey ? (
+      <div className="flex min-h-16 items-center justify-center gap-2 px-3 py-2 text-xs" style={{ color: 'var(--mila-text-secondary)' }} role="status">
+        <LoaderCircle size={ICON_SIZE.sm} className="animate-spin" aria-hidden="true" />Loading preview…
+      </div>
+    ) : (
+      <div aria-hidden="true" style={{ height: keepHeight }} />
+    )
+  );
 
   return (
     <div
@@ -228,59 +321,7 @@ export default function TrashItemPreview({ entry, scopeKey, theme, tableLocale =
       role="img"
       aria-label={`${summary} preview`}
     >
-      {unsupportedType || failed || unsupported ? (
-        <div className="flex min-h-16 items-center px-3 py-2 text-sm" style={{ color: 'var(--mila-card-text)' }}>{summary}</div>
-      ) : showPreview ? (
-        <div className="relative w-full overflow-hidden" style={{ height: shownHeight }}>
-          <div
-            ref={contentRef}
-            aria-hidden="true"
-            className="mila-world-content absolute left-0 top-0 origin-top-left"
-            style={{ width: baseWidth, minHeight: naturalHeight, transform: `scale(${displayScale})` }}
-          >
-            <BoardItem
-              item={{ ...renderItem, x: 0, y: 0 }}
-              itemPresentationScope={`trash-preview:${scopeKey}:${entry.id}`}
-              tableLocale={tableLocale}
-              theme={theme}
-              isPreview
-              isTrashPreview
-              previewAvailableWidth={availableWidth}
-              readOnly
-              isSelected={false}
-              isEditing={false}
-              isDropTarget={false}
-              isBeingDragged={false}
-              isOverValidDropTarget={false}
-              isDrawingActive={false}
-              nestedSelection={null}
-              drawingMode={null}
-              childCount={null}
-              childCounts={EMPTY_COUNTS}
-              boardRef={viewportRef}
-              transform={{ x: 0, y: 0, scale: 1 }}
-              getItemDimensions={getItemDimensions}
-              itemById={EMPTY_ITEM_MAP}
-              attachments={previewAttachments}
-              attachmentBasePath=""
-              setNestedSelection={() => {}}
-              setEditingItem={() => {}}
-              setDrawingMode={() => {}}
-              updateItemData={() => {}}
-              openBoard={() => {}}
-            />
-          </div>
-          {clipped && <span className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-center text-ui-2xs text-white">
-            {horizontalClipped ? 'Table content clipped to preview width' : 'Preview shortened'}
-          </span>}
-        </div>
-      ) : visibleKey === requestKey ? (
-        <div className="flex min-h-16 items-center justify-center gap-2 px-3 py-2 text-xs" style={{ color: 'var(--mila-text-secondary)' }} role="status">
-          <LoaderCircle size={ICON_SIZE.sm} className="animate-spin" aria-hidden="true" />Loading preview…
-        </div>
-      ) : (
-        <div aria-hidden="true" style={{ height: keepHeight }} />
-      )}
+      {renderPreview()}
     </div>
   );
 }

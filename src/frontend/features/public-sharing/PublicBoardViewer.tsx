@@ -100,6 +100,21 @@ const requestPublicUnlock = async (token: any, password: any, signal: any) => {
   return data;
 };
 
+const boardFilesPath = (route: any) => route.mode === 'preview'
+  ? publishPreviewFilesPath(route.rootId) : publicFilesPath(route.token);
+
+const renderFileText = (preview: any, showDownloadLinks: boolean) => preview?.error ? <p role="alert" className="text-danger-text">{preview.error}</p>
+            : !preview ? <p role="status">Loading file…</p>
+              : preview.supported ? <><pre className="whitespace-pre-wrap break-words font-mono text-sm">{preview.text}</pre>{preview.truncated && <p className="mt-3 text-xs text-muted">{showDownloadLinks ? 'Preview is shortened. Download the file to see the full content.' : 'Preview is shortened.'}</p>}</>
+                : <p>{showDownloadLinks ? 'This file cannot be previewed here. Download it to open it.' : 'This file cannot be previewed here.'}</p>;
+
+const previewDialogStyle = (isRaster: boolean, isPdf: boolean) => ({
+  backdropClass: isRaster ? 'bg-black/70' : 'bg-black/60 p-4',
+  sectionClass: isRaster ? 'mila-image-modal' : `flex ${isPdf ? 'h-[90vh] max-h-[90vh]' : 'max-h-[90vh]'} w-full max-w-4xl flex-col overflow-hidden rounded border shadow-xl`,
+  sectionStyle: isRaster ? undefined : { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-note-text)' },
+  contentClass: isRaster ? 'mila-image-modal-content' : `${isPdf ? 'min-h-0' : 'min-h-40'} flex-1 overflow-auto p-5`
+});
+
 function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired, returnFocusRef, canNavigateImage = false, onNavigateImage = undefined, showDownloadLinks = true }: any) {
   const [preview, setPreview] = useState<any>(null);
   const closeRef = useRef<any>(null);
@@ -111,7 +126,7 @@ function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired,
     closeRef.current?.focus({ preventScroll: true });
     if (item?.type !== 'file' || isRaster || isPdf) return undefined;
     const controller = new AbortController();
-    const path = `${route.mode === 'preview' ? publishPreviewFilesPath(route.rootId) : publicFilesPath(route.token)}/${encodeURIComponent(item.id)}/preview`;
+    const path = `${boardFilesPath(route)}/${encodeURIComponent(item.id)}/preview`;
     fetch(path, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal, headers: { Accept: 'application/json' } })
       .then(async response => {
         const data = await response.json().catch((): any => null);
@@ -145,18 +160,11 @@ function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired,
   };
   if (!item) return null;
   const isDocument = item.type === 'document';
-  const downloadUrl = item.type === 'file' ? `${route.mode === 'preview' ? publishPreviewFilesPath(route.rootId) : publicFilesPath(route.token)}/${encodeURIComponent(item.id)}` : '';
+  const downloadUrl = item.type === 'file' ? `${boardFilesPath(route)}/${encodeURIComponent(item.id)}` : '';
   const title = item.data?.title || (isDocument ? 'Document' : attachment?.name || 'File');
-  return <div className={`fixed inset-0 z-popover flex items-center justify-center ${isRaster ? 'bg-black/70' : 'bg-black/60 p-4'}`} role="presentation" onClick={onClose} onKeyDown={onKeyDown}>
-    <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Preview ${title}`} className={isRaster ? 'mila-image-modal' : `flex ${isPdf ? 'h-[90vh] max-h-[90vh]' : 'max-h-[90vh]'} w-full max-w-4xl flex-col overflow-hidden rounded border shadow-xl`} style={isRaster ? undefined : { backgroundColor: 'var(--mila-surface)', color: 'var(--mila-note-text)' }} {...imageBackgroundClose}>
-      <header ref={toolbarRef} inert={isRaster && zoomed} aria-hidden={isRaster && zoomed} className={isRaster ? 'mila-image-modal-toolbar' : 'flex items-center gap-3 border-b px-4 py-3'} style={isRaster ? { visibility: zoomed ? 'hidden' : 'visible' } : undefined}><h2 className={isRaster ? 'sr-only' : 'min-w-0 flex-1 truncate text-sm font-semibold'}>{title}</h2>
-        {isRaster && <ImageNavigationControls canNavigate={canNavigateImage} onNavigate={onNavigateImage} />}
-        {downloadUrl && showDownloadLinks && <a href={downloadUrl} download={title} referrerPolicy="no-referrer" aria-label="Download" className="flex items-center gap-1 rounded px-2 py-1 text-xs"><Download size={isRaster ? 18 : 14} />{!isRaster && 'Download'}</a>}
-        <Button ref={closeRef} type="button" variant="ghost" size="small" aria-label="Close preview" onClick={onClose} className="rounded p-1"><X size={ICON_SIZE.lg} /></Button></header>
-      <div className={isRaster ? 'mila-image-modal-content' : `${isPdf ? 'min-h-0' : 'min-h-40'} flex-1 overflow-auto p-5`}>
-        {isDocument ? <NoteContentView data={item.data} />
+  const renderContent = () => isDocument ? <NoteContentView data={item.data} />
           : isPdf ? <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfCanvasPreview key={`${route.mode}:${route.path}:${item.id}:${attachment?.id || ''}`}
-            url={attachmentPdfPreviewUrl(`${route.mode === 'preview' ? publishPreviewFilesPath(route.rootId) : publicFilesPath(route.token)}`, item.id)}
+            url={attachmentPdfPreviewUrl(boardFilesPath(route), item.id)}
             scopeKey={`${route.mode}:${route.path}:${item.id}:${attachment?.id || ''}`}
             onPasswordRequired={route.mode === 'public' ? onPasswordRequired : undefined}
           /></Suspense>
@@ -169,14 +177,77 @@ function DocumentPreview({ item, attachment, route, onClose, onPasswordRequired,
             onPasswordRequired={onPasswordRequired}
             onZoomChange={onZoomChange}
           />
-          : preview?.error ? <p role="alert" className="text-danger-text">{preview.error}</p>
-            : !preview ? <p role="status">Loading file…</p>
-              : preview.supported ? <><pre className="whitespace-pre-wrap break-words font-mono text-sm">{preview.text}</pre>{preview.truncated && <p className="mt-3 text-xs text-muted">{showDownloadLinks ? 'Preview is shortened. Download the file to see the full content.' : 'Preview is shortened.'}</p>}</>
-                : <p>{showDownloadLinks ? 'This file cannot be previewed here. Download it to open it.' : 'This file cannot be previewed here.'}</p>}
+          : renderFileText(preview, showDownloadLinks);
+  const hideToolbar = isRaster && zoomed;
+  const renderToolbar = () => <header ref={toolbarRef} inert={hideToolbar} aria-hidden={hideToolbar} className={isRaster ? 'mila-image-modal-toolbar' : 'flex items-center gap-3 border-b px-4 py-3'} style={isRaster ? { visibility: zoomed ? 'hidden' : 'visible' } : undefined}><h2 className={isRaster ? 'sr-only' : 'min-w-0 flex-1 truncate text-sm font-semibold'}>{title}</h2>
+        {isRaster && <ImageNavigationControls canNavigate={canNavigateImage} onNavigate={onNavigateImage} />}
+        {downloadUrl && showDownloadLinks && <a href={downloadUrl} download={title} referrerPolicy="no-referrer" aria-label="Download" className="flex items-center gap-1 rounded px-2 py-1 text-xs"><Download size={isRaster ? 18 : 14} />{!isRaster && 'Download'}</a>}
+        <Button ref={closeRef} type="button" variant="ghost" size="small" aria-label="Close preview" onClick={onClose} className="rounded p-1"><X size={ICON_SIZE.lg} /></Button></header>;
+  const { backdropClass, sectionClass, sectionStyle, contentClass } = previewDialogStyle(isRaster, isPdf);
+  return <div className={`fixed inset-0 z-popover flex items-center justify-center ${backdropClass}`} role="presentation" onClick={onClose} onKeyDown={onKeyDown}>
+    <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Preview ${title}`} className={sectionClass} style={sectionStyle} {...imageBackgroundClose}>
+      {renderToolbar()}
+      <div className={contentClass}>
+        {renderContent()}
       </div>
     </section>
   </div>;
 }
+
+const getPreviewActorId = (route: any, authState: any) =>
+  route?.mode === 'preview' && authState && typeof authState.userId === 'string' ? authState.userId : null;
+
+function UnavailableBoard({ mode, loadedPath, recoveryToolbar }: any) {
+  return <main className="relative flex min-h-screen items-center justify-center bg-[var(--mila-page-bg)] px-6 text-center text-heading"><div className="space-y-3"><h1 className="text-xl font-semibold">{mode === 'preview' ? 'Preview unavailable' : 'Public board unavailable'}</h1><p className="max-w-md text-sm text-body">{mode === 'preview' ? 'This board preview is unavailable.' : errorText}</p>{mode === 'preview' && loadedPath?.status === 401 && <a href="/login" className="inline-block underline">Sign in</a>}</div>{mode === 'preview' && recoveryToolbar}</main>;
+}
+
+const currentFileDetailMarker = (route: any) => {
+  const marker = window.history.state?.milaboardPublicFileDetail;
+  const source: any = typeof marker?.sourcePath === 'string' ? routeInfo(marker.sourcePath, 'public') : null;
+  return marker?.detailPath === route.path && source?.token === route.token && !source.detailItemId ? marker : null;
+};
+
+const isLoadedRoute = (resultPath: any, resultMode: any, routePath: any, routeMode: any) =>
+  resultPath === routePath && resultMode === routeMode;
+
+const isUnavailable = (route: any, loadedPath: any) => !route || loadedPath?.error;
+const isLockedPublicBoard = (route: any, loadedPath: any) => loadedPath?.locked && route.mode === 'public';
+const hasMissingDetail = (route: any, detailItem: any) => route.detailItemId && !detailItem;
+
+const presentationRootId = (mode: any, previewRootId: any, publicRoot: any) =>
+  mode === 'preview' ? previewRootId : publicRoot?.boardId;
+
+const downloadLinksVisible = (root: any) => root?.showDownloadLinks !== false;
+
+function useBoardPresentation(result: any, route: any, unsortedOpenPath: any) {
+  const { path, mode, rootId: previewRootId, boardId, detailItemId } = route ?? {};
+  const loadedPath: any = isLoadedRoute(result?.path, result?.mode, path, mode) ? result : null;
+  const payload = loadedPath?.payload || null;
+  const detailItem = detailItemId && payload?.boardId === boardId
+    ? findFileItem(payload.items, detailItemId) : null;
+  const allItems = payload?.items;
+  const previewImages = useMemo(() => payload ? getOrderedBoardImages(payload.items, payload.attachments || {}) : [], [payload]);
+  const items = useMemo(() => selectSectionItems(allItems || [], SECTION_CANVAS), [allItems]);
+  const unsortedItems = useMemo(() => selectSectionItems(allItems || [], SECTION_UNSORTED), [allItems]);
+  const isUnsortedOpen = path === unsortedOpenPath;
+  const rootId = presentationRootId(mode, previewRootId, loadedPath?.root);
+  const showDownloadLinks = downloadLinksVisible(loadedPath?.root);
+  const basePath = route ? boardPath(route) : null;
+  const publicPresentation = useMemo(() => payload ? ({
+    mode: route.mode,
+    token: route?.token,
+    rootId,
+    basePath,
+    boardIds: new Set<any>([rootId, payload.boardId, ...(payload.breadcrumbs || []).map((board: any) => board.id), ...(payload.publicBoardIds || []), ...Object.keys(payload.childRevisions || {}), ...Object.keys(payload.childCounts || {})])
+  }) : null, [payload, rootId, route, basePath]);
+  return { loadedPath, payload, detailItem, previewImages, items, unsortedItems, isUnsortedOpen, rootId, showDownloadLinks, publicPresentation };
+}
+
+const hasBoardReference = (payload: any, boardId: string) =>
+  payload?.breadcrumbs?.some((board: any) => board.id === boardId)
+  || payload?.publicBoardIds?.includes(boardId)
+  || Object.hasOwn(payload?.childRevisions || {}, boardId)
+  || Object.hasOwn(payload?.childCounts || {}, boardId);
 
 function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const [pathname, setPathname] = useState(() => window.location.pathname);
@@ -197,29 +268,10 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const [dragging, setDragging] = useState<any>(null);
   const { boardRef, transform, setTransform, fitContent } = useCanvasViewport();
   const { theme } = useTheme('system');
-  const loadedPath: any = result?.path === route?.path && result?.mode === route?.mode ? result : null;
-  const payload = loadedPath?.payload || null;
-  const detailItem = route?.detailItemId && payload?.boardId === route.boardId
-    ? findFileItem(payload.items, route.detailItemId)
-    : null;
-  const allItems = payload?.items;
-  const previewImages = useMemo(() => payload ? getOrderedBoardImages(payload.items, payload.attachments || {}) : [], [payload]);
-  const items = useMemo(() => selectSectionItems(allItems || [], SECTION_CANVAS), [allItems]);
-  const unsortedItems = useMemo(() => selectSectionItems(allItems || [], SECTION_UNSORTED), [allItems]);
-  const isUnsortedOpen = route?.path === unsortedOpenPath;
-  const rootId = route?.mode === 'preview' ? route.rootId : loadedPath?.root?.boardId;
-  const showDownloadLinks = loadedPath?.root?.showDownloadLinks !== false;
-  const basePath = route ? boardPath(route) : null;
-  const publicPresentation = useMemo(() => payload ? ({
-    mode: route.mode,
-    token: route?.token,
-    rootId,
-    basePath,
-    boardIds: new Set<any>([rootId, payload.boardId, ...(payload.breadcrumbs || []).map((board: any) => board.id), ...(payload.publicBoardIds || []), ...Object.keys(payload.childRevisions || {}), ...Object.keys(payload.childCounts || {})])
-  }) : null, [payload, rootId, route, basePath]);
+  const { loadedPath, payload, detailItem, previewImages, items, unsortedItems,
+    isUnsortedOpen, rootId, showDownloadLinks, publicPresentation } = useBoardPresentation(result, route, unsortedOpenPath);
   const gridSize = 24;
-  const previewActorId = route?.mode === 'preview' && authState && authState !== false
-    && typeof authState.userId === 'string' ? authState.userId : null;
+  const previewActorId = getPreviewActorId(route, authState);
   const refreshPreviewPayload = useCallback(async () => {
     if (route?.mode !== 'preview') return false;
     const currentPath = route.path;
@@ -326,40 +378,37 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     unlockControllerRef.current = controller;
     setUnlockBusy(true);
     setUnlockMessage('');
-    try {
-      await requestPublicUnlock(attemptRoute.token, password, controller.signal);
-      if (controller.signal.aborted || currentRouteRef.current?.path !== attemptRoute.path) return;
-      const { root, payload } = await fetchRoutePayload(attemptRoute, controller.signal);
-      if (controller.signal.aborted || currentRouteRef.current?.path !== attemptRoute.path) return;
-      setResult({ path: attemptRoute.path, mode: attemptRoute.mode, root, payload });
-    } catch (error: any) {
-      if (controller.signal.aborted || currentRouteRef.current?.path !== attemptRoute.path) return;
-      if (error.status === 404) {
-        setResult({ path: attemptRoute.path, mode: attemptRoute.mode, status: 404, error: true });
-        return;
-      }
-      if (error.status === 409) {
-        try {
-          const { root, payload } = await fetchRoutePayload(attemptRoute, controller.signal);
-          if (controller.signal.aborted || currentRouteRef.current?.path !== attemptRoute.path) return;
-          setResult({ path: attemptRoute.path, mode: attemptRoute.mode, root, payload });
-          return;
-        } catch (retryError: any) {
-          if (controller.signal.aborted || currentRouteRef.current?.path !== attemptRoute.path) return;
-          if (retryError.status === 404) {
-            setResult({ path: attemptRoute.path, mode: attemptRoute.mode, status: 404, error: true });
-            return;
-          }
-          setUnlockMessage(retryError.code === PASSWORD_REQUIRED
-            ? 'The board is still locked. Try again.'
-            : 'Could not open this board. Try again.');
-          return;
-        }
-      }
+    const isCurrent = () => !controller.signal.aborted && currentRouteRef.current?.path === attemptRoute.path;
+    const showUnavailable = () => setResult({ path: attemptRoute.path, mode: attemptRoute.mode, status: 404, error: true });
+    const showUnlocked = ({ root, payload }: any) => {
+      if (isCurrent()) setResult({ path: attemptRoute.path, mode: attemptRoute.mode, root, payload });
+    };
+    const showUnlockError = (error: any) => {
       if (error.code === PASSWORD_INCORRECT) setUnlockMessage('That password did not work. Try again.');
       else if (error.status === 429) setUnlockMessage('Too many attempts. Wait before trying again.');
       else if (error.code === PASSWORD_REQUIRED) setUnlockMessage('The board is still locked. Try again.');
       else setUnlockMessage('Could not unlock this board. Try again.');
+    };
+    const showRetryError = (error: any) => {
+      if (!isCurrent()) return;
+      if (error.status === 404) showUnavailable();
+      else setUnlockMessage(error.code === PASSWORD_REQUIRED
+        ? 'The board is still locked. Try again.'
+        : 'Could not open this board. Try again.');
+    };
+    try {
+      await requestPublicUnlock(attemptRoute.token, password, controller.signal);
+      if (isCurrent()) showUnlocked(await fetchRoutePayload(attemptRoute, controller.signal));
+    } catch (error: any) {
+      if (!isCurrent()) return;
+      if (error.status === 404) showUnavailable();
+      else if (error.status === 409) {
+        try {
+          showUnlocked(await fetchRoutePayload(attemptRoute, controller.signal));
+        } catch (retryError: any) {
+          showRetryError(retryError);
+        }
+      } else showUnlockError(error);
     } finally {
       if (currentRouteRef.current?.path === attemptRoute.path && unlockControllerRef.current === controller) {
         unlockControllerRef.current = null;
@@ -393,10 +442,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const navigate = useCallback((boardId: any) => {
     if (!route || !payload) return;
     const inScope = boardId === loadedPath.root?.boardId || boardId === route.rootId
-      || payload.breadcrumbs?.some((board: any) => board.id === boardId)
-      || payload.publicBoardIds?.includes(boardId)
-      || Object.hasOwn(payload.childRevisions || {}, boardId)
-      || Object.hasOwn(payload.childCounts || {}, boardId);
+      || hasBoardReference(payload, boardId);
     if (!inScope || !BOARD_ID.test(boardId)) return;
     if (payload.boardId === boardId) return;
     flushPreviewDrawing();
@@ -436,9 +482,8 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const closeFileDetail = () => {
     if (!route?.detailItemId) return;
     pendingDetailFocusId.current = route.detailItemId;
-    const marker = window.history.state?.milaboardPublicFileDetail;
-    const source: any = typeof marker?.sourcePath === 'string' ? routeInfo(marker.sourcePath, 'public') : null;
-    if (marker?.detailPath === route.path && source?.token === route.token && !source.detailItemId) {
+    const marker = currentFileDetailMarker(route);
+    if (marker) {
       if (marker.openedFromBoard === true && Number.isSafeInteger(marker.detailDepth) && marker.detailDepth >= 0) {
         window.history.go(-(marker.detailDepth + 1));
         return;
@@ -449,8 +494,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
         return;
       }
     }
-    if (marker?.detailPath === route.path && source?.token === route.token && !source.detailItemId
-        && marker.openedFromBoard === true) {
+    if (marker?.openedFromBoard === true) {
       window.history.back();
       return;
     }
@@ -462,7 +506,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   const onReferenceGesture = useCallback((item: any, event: any, gesture: any) => {
     if (gesture !== 'doubleClick') return true;
     const childId = item.type === 'board' ? item.id : item.data?.targetBoardId;
-    if (!childId || (!payload?.publicBoardIds?.includes(childId) && !Object.hasOwn(payload?.childRevisions || {}, childId) && !Object.hasOwn(payload?.childCounts || {}, childId) && !payload?.breadcrumbs?.some((board: any) => board.id === childId))) return true;
+    if (!childId || !hasBoardReference(payload, childId)) return true;
     event?.stopPropagation?.();
     navigate(childId);
     return true;
@@ -497,8 +541,8 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   };
   const onPointerUp = (event: any) => { if (dragging?.id === event.pointerId) setDragging(null); };
 
-  if (!route || loadedPath?.error) return <main className="relative flex min-h-screen items-center justify-center bg-[var(--mila-page-bg)] px-6 text-center text-heading"><div className="space-y-3"><h1 className="text-xl font-semibold">{mode === 'preview' ? 'Preview unavailable' : 'Public board unavailable'}</h1><p className="max-w-md text-sm text-body">{mode === 'preview' ? 'This board preview is unavailable.' : errorText}</p>{mode === 'preview' && loadedPath?.status === 401 && <a href="/login" className="inline-block underline">Sign in</a>}</div>{mode === 'preview' && ownerPreviewFeedback.recoveryToolbar}</main>;
-  if (loadedPath?.locked && route.mode === 'public') return <PublicPasswordPrompt
+  if (isUnavailable(route, loadedPath)) return <UnavailableBoard mode={mode} loadedPath={loadedPath} recoveryToolbar={ownerPreviewFeedback.recoveryToolbar} />;
+  if (isLockedPublicBoard(route, loadedPath)) return <PublicPasswordPrompt
     key={`${route.token}:${route.path}`}
     busy={unlockBusy}
     message={unlockMessage}
@@ -506,11 +550,76 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   />;
   if (!payload) return <main className="min-h-screen bg-[var(--mila-page-bg)]" aria-busy="true" aria-label={mode === 'preview' ? 'Loading owner preview' : 'Loading public board'} />;
 
-  if (route.detailItemId && !detailItem) return <main className="flex min-h-screen items-center justify-center bg-[var(--mila-page-bg)] px-6 text-center text-heading"><div className="space-y-3"><h1 className="text-xl font-semibold">Public file unavailable</h1><p className="max-w-md text-sm text-body">This file is not available in this board.</p><Button type="button" variant="link" onClick={closeFileDetail}>Return to board</Button></div></main>;
+  if (hasMissingDetail(route, detailItem)) return <main className="flex min-h-screen items-center justify-center bg-[var(--mila-page-bg)] px-6 text-center text-heading"><div className="space-y-3"><h1 className="text-xl font-semibold">Public file unavailable</h1><p className="max-w-md text-sm text-body">This file is not available in this board.</p><Button type="button" variant="link" onClick={closeFileDetail}>Return to board</Button></div></main>;
 
+  const rememberPreviewFocus = (event: any) => {
+    previewReturnFocus.current = event?.currentTarget || document.activeElement;
+  };
+  return <LoadedBoard
+    publicPresentation={publicPresentation} rememberPreviewFocus={rememberPreviewFocus} route={route}
+    payload={payload} detailItem={detailItem} previewItem={previewItem}
+    previewImages={previewImages} rootId={rootId} selectedFileId={selectedFileId}
+    selectedIdSet={selectedIdSet} setSelectedFileId={setSelectedFileId} nestedSelection={nestedSelection}
+    setNestedSelection={setNestedSelection} isUnsortedOpen={isUnsortedOpen} setUnsortedOpenPath={setUnsortedOpenPath}
+    previewReturnFocus={previewReturnFocus} setPreviewItem={setPreviewItem} setPathname={setPathname}
+    openFileDetail={openFileDetail} closeFileDetail={closeFileDetail} navigate={navigate}
+    navigateParent={navigateParent} boardRef={boardRef} transform={transform}
+    items={items} unsortedItems={unsortedItems} gridSize={gridSize}
+    theme={theme} ownerPreviewFeedback={ownerPreviewFeedback} showDownloadLinks={showDownloadLinks}
+    onPasswordRequired={onPasswordRequired} onReferenceGesture={onReferenceGesture} onWheel={onWheel}
+    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+  />;
+}
+
+function BoardFilePreview({ route, detailItem, attachments, openItem, onCloseDetail, onClosePreview, ...props }: any) {
+  const isDetail = Boolean(route.detailItemId && detailItem);
+  const item = isDetail ? detailItem : openItem?.item;
+  if (!item) return null;
+  const attachment = isDetail ? attachments[item.data?.attachmentId] || null : openItem.attachment;
+  return <DocumentPreview key={`${isDetail}:${route.mode}:${route.path}:${item.id}`} item={item}
+    attachment={attachment} route={route} onClose={isDetail ? onCloseDetail : onClosePreview} {...props} />;
+}
+
+function BoardReadOnlyStatus({ isPreview, recoveryToolbar, canWrite }: any) {
+  return <>
+    {isPreview && <div className="pointer-events-none absolute bottom-16 left-1/2 z-sticky w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-ui-sm text-center shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-primary)', fontSize: '9.6px', lineHeight: '13.6px', minWidth: 'min(330.23px, calc(100vw - 24px))', padding: '6.4px 9.6px 5.6px' }}>This is a preview of what the board will look like when it&apos;s shared</div>}
+    {isPreview && recoveryToolbar}
+    {!canWrite && <footer className="pointer-events-none absolute bottom-8 left-1/2 z-sticky -translate-x-1/2 rounded-ui-sm shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-secondary)', fontSize: '9.6px', lineHeight: '13.6px', padding: '6.4px 9.6px 5.6px 28px' }}><Lock aria-hidden="true" className="absolute left-2 top-1/2 -translate-y-1/2" size={ICON_SIZE.md} />Read only</footer>}
+  </>;
+}
+
+function BoardHeader({ parentBoard, currentTitle, navigateParent, toolbar, canWrite }: any) {
+  return <header className="relative z-raised flex h-12 shrink-0 items-center justify-between border-b px-3" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-heading)', borderColor: 'var(--mila-card-border)' }}>
+      {parentBoard ? <Button type="button" variant="ghost" size="small" aria-label={`Open ${parentBoard.title}`} onClick={navigateParent} className="flex h-7 w-10 items-center justify-center rounded hover:bg-black/10"><Grid2X2 size={ICON_SIZE.md} /></Button> : <span className="h-7 w-10" />}
+      <h1 className="absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-center font-semibold" style={{ fontFamily: 'var(--mila-heading-font, Georgia, "Times New Roman", serif)', fontSize: '17.6px', lineHeight: '24px' }}>{currentTitle}</h1>
+      {toolbar}
+      <span className={`${canWrite ? 'shrink-0' : 'ml-auto shrink-0'} text-xs`} style={{ color: 'var(--mila-text-secondary)' }}>Made with Milaboard</span>
+    </header>;
+}
+
+const loadedBoardMode = (route: any, boardId: string) => ({
+  isPreview: route.mode === 'preview',
+  isPublic: route.mode === 'public',
+  itemPresentationScope: `${route.mode}:${route.token || route.rootId}:${boardId}`
+});
+
+const loadedFilePreview = (route: any, detailItem: any, previewItem: any) => {
+  const openItem = previewItem?.path === route.path ? previewItem : null;
+  const activePreviewItem = route.detailItemId ? detailItem : openItem?.item;
+  return { openItem, activePreviewItem };
+};
+
+function LoadedBoard({ publicPresentation, rememberPreviewFocus,
+  route, payload, detailItem, previewItem, previewImages, rootId, selectedFileId, selectedIdSet,
+  setSelectedFileId, nestedSelection, setNestedSelection, isUnsortedOpen, setUnsortedOpenPath,
+  previewReturnFocus, setPreviewItem, setPathname, openFileDetail, closeFileDetail, navigate, navigateParent,
+  boardRef, transform, items, unsortedItems, gridSize, theme, ownerPreviewFeedback, showDownloadLinks,
+  onPasswordRequired, onReferenceGesture, onWheel, onPointerDown, onPointerMove, onPointerUp
+}: { previewImages: ReturnType<typeof getOrderedBoardImages>; [key: string]: any }) {
   const attachments = payload.attachments || {};
   const childCounts = payload.childCounts || {};
-  const activePreviewItem = route?.detailItemId ? detailItem : previewItem?.path === route?.path ? previewItem.item : null;
+  const { openItem, activePreviewItem } = loadedFilePreview(route, detailItem, previewItem);
+  const { isPreview, isPublic, itemPresentationScope } = loadedBoardMode(route, payload.boardId);
   const canNavigateImage = Boolean(activePreviewItem && getAdjacentImage(previewImages, activePreviewItem.id, 1));
   const navigateImage = (direction: any) => {
     if (!activePreviewItem) return;
@@ -519,11 +628,9 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     if (route?.mode === 'public' && route.detailItemId) {
       const detailPath = fileDetailPath(route, payload.boardId, target.id);
       const sourcePath = boardPath(route, payload.boardId === rootId ? null : payload.boardId);
-      const marker = window.history.state?.milaboardPublicFileDetail;
-      const markerSource: any = typeof marker?.sourcePath === 'string' ? routeInfo(marker.sourcePath, 'public') : null;
-      const markerIsCurrent = marker?.detailPath === route.path && markerSource?.token === route.token && !markerSource.detailItemId;
-      const detailDepth = markerIsCurrent && Number.isSafeInteger(marker.detailDepth) ? marker.detailDepth + 1 : 0;
-      const openedFromBoard = markerIsCurrent ? marker.openedFromBoard === true : false;
+      const marker = currentFileDetailMarker(route);
+      const detailDepth = marker && Number.isSafeInteger(marker.detailDepth) ? marker.detailDepth + 1 : 0;
+      const openedFromBoard = marker?.openedFromBoard === true;
       window.history.pushState({ milaboardPublicFileDetail: { sourcePath, detailPath, detailDepth, openedFromBoard } }, '', detailPath);
       setPathname(detailPath);
       setPreviewItem(null);
@@ -533,7 +640,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
   };
   const openPreview = (item: any, event: any) => {
     if (item?.type !== 'file' && item?.type !== 'document') return;
-    if (route.mode === 'public' && item.type === 'file') {
+    if (isPublic && item.type === 'file') {
       if (event?.type === 'click') {
         setSelectedFileId(item.id);
         return;
@@ -543,7 +650,7 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
         return;
       }
     }
-    previewReturnFocus.current = event?.currentTarget || document.activeElement;
+    rememberPreviewFocus(event);
     setPreviewItem({ item, attachment: attachments[item.data?.attachmentId] || null, path: route.path });
   };
   const selectFileItem = (_event: any, item: any) => {
@@ -555,16 +662,14 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     setSelectedFileId(null);
     setNestedSelection(null);
   };
-  const filePath = route.mode === 'preview'
-    ? publishPreviewFilesPath(route.rootId)
-    : publicFilesPath(route.token);
+  const filePath = boardFilesPath(route);
   const getFileDownloadUrl = (item: any) => `${filePath}/${encodeURIComponent(item.id)}`;
 
   // The board remains read-only. Owner Preview receives separate Comment and
   // Draw creation controls plus a reply control for existing Comment threads.
   const boardBackground = resolveBoardBackground(payload.background, { gridStyle: 'dots', color: 'var(--mila-board-bg)' });
   const boardCanvasProps = ({
-    boardRef, transform, items, itemPresentationScope: `${route.mode}:${route.token || route.rootId}:${payload.boardId}`,
+    boardRef, transform, items, itemPresentationScope,
     gridSize, gridStyle: boardBackground.gridStyle, boardBackgroundColor: boardBackground.color, cursorMode: 'pointer', selectedIdSet,
     ownerPreviewReply: ownerPreviewFeedback.replyActions,
     ownerPreviewEdit: ownerPreviewFeedback.editActions,
@@ -577,41 +682,36 @@ function PublicBoardViewerContent({ mode = 'public', authState = false }: any) {
     onPreviewDrawPointerMove: ownerPreviewFeedback.onDrawPointerMove,
     onPreviewDrawPointerUp: ownerPreviewFeedback.onDrawPointerUp,
     onPreviewDrawPointerCancel: ownerPreviewFeedback.onDrawPointerCancel,
-    onDragOver: route.mode === 'preview' ? ownerPreviewFeedback.onCommentDragOver : undefined,
-    onDrop: route.mode === 'preview' ? ownerPreviewFeedback.onCommentDrop : undefined,
+    onDragOver: isPreview ? ownerPreviewFeedback.onCommentDragOver : undefined,
+    onDrop: isPreview ? ownerPreviewFeedback.onCommentDrop : undefined,
     childCounts, attachments, attachmentBasePath: filePath, getFileDownloadUrl, showDownloadLinks,
-    publicFileDetailNavigation: route.mode === 'public', onItemPointerDown: selectFileItem, nestedSelection, setNestedSelection,
+    publicFileDetailNavigation: isPublic, onItemPointerDown: selectFileItem, nestedSelection, setNestedSelection,
     onOpenFilePreview: openPreview, onBoardReferenceGesture: onReferenceGesture, readOnly: true,
     onWheel, onPointerDown, onPointerMove, onPointerUp, onPointerLeave: onPointerUp
   } as any);
   const unsortedPanelProps = ({
     interfaceScale: 1, isOpen: isUnsortedOpen, onOpen: () => setUnsortedOpenPath(route.path), onClose: () => setUnsortedOpenPath(null),
-    items: unsortedItems, selectedItemIds: selectedFileId ? [selectedFileId] : [], canSelectItems: route.mode === 'public', onItemPointerDown: selectFileItem, readOnly: true, childCounts,
+    items: unsortedItems, selectedItemIds: selectedFileId ? [selectedFileId] : [], canSelectItems: isPublic, onItemPointerDown: selectFileItem, readOnly: true, childCounts,
     openBoard: (boardId: any) => navigate(boardId), onBoardReferenceGesture: onReferenceGesture, theme,
-    attachments, attachmentBasePath: filePath, getFileDownloadUrl, showDownloadLinks, publicFileDetailNavigation: route.mode === 'public', onOpenFilePreview: openPreview,
-    itemPresentationScope: `${route.mode}:${route.token || route.rootId}:${payload.boardId}`, boardRef, transform
+    attachments, attachmentBasePath: filePath, getFileDownloadUrl, showDownloadLinks, publicFileDetailNavigation: isPublic, onOpenFilePreview: openPreview,
+    itemPresentationScope, boardRef, transform
   } as any);
   const currentTitle = payload.breadcrumbs?.at(-1)?.title || 'Shared board';
   const parentBoard = payload.breadcrumbs?.at(-2);
   return <NoteEditingProvider><BoardLinkPresentationContext.Provider value={publicPresentation}><FileCardActionsContext.Provider value={{ onPasswordRequired }}><main className="relative flex h-screen min-h-[480px] flex-col" style={{ backgroundColor: 'var(--mila-board-bg)', color: 'var(--mila-note-text)' }} data-public-board-viewer="true">
-    <header className="relative z-raised flex h-12 shrink-0 items-center justify-between border-b px-3" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-heading)', borderColor: 'var(--mila-card-border)' }}>
-      {parentBoard ? <Button type="button" variant="ghost" size="small" aria-label={`Open ${parentBoard.title}`} onClick={navigateParent} className="flex h-7 w-10 items-center justify-center rounded hover:bg-black/10"><Grid2X2 size={ICON_SIZE.md} /></Button> : <span className="h-7 w-10" />}
-      <h1 className="absolute left-1/2 max-w-[60%] -translate-x-1/2 truncate text-center font-semibold" style={{ fontFamily: 'var(--mila-heading-font, Georgia, "Times New Roman", serif)', fontSize: '17.6px', lineHeight: '24px' }}>{currentTitle}</h1>
-      {ownerPreviewFeedback.toolbar}
-      <span className={`${ownerPreviewFeedback.canWrite ? 'shrink-0' : 'ml-auto shrink-0'} text-xs`} style={{ color: 'var(--mila-text-secondary)' }}>Made with Milaboard</span>
-    </header>
+    <BoardHeader parentBoard={parentBoard} currentTitle={currentTitle} navigateParent={navigateParent}
+      toolbar={ownerPreviewFeedback.toolbar} canWrite={ownerPreviewFeedback.canWrite} />
     <LinkLabelProvider value={{ labels: Array.isArray(payload?.labels) ? payload.labels : [], canEdit: false }}>
     <div className="relative flex min-h-0 min-w-0 flex-1">
       <BoardCanvas {...boardCanvasProps} />
       <UnsortedPanel {...unsortedPanelProps} />
     </div>
     </LinkLabelProvider>
-    {route.detailItemId && detailItem
-      ? <DocumentPreview key={`${route.mode}:${route.path}:${detailItem.id}`} item={detailItem} attachment={attachments[detailItem.data?.attachmentId] || null} route={route} returnFocusRef={previewReturnFocus} onPasswordRequired={onPasswordRequired} canNavigateImage={canNavigateImage} onNavigateImage={navigateImage} showDownloadLinks={showDownloadLinks} onClose={closeFileDetail} />
-      : previewItem?.path === route.path && <DocumentPreview key={`${route.mode}:${route.path}:${previewItem.item.id}`} item={previewItem.item} attachment={previewItem.attachment} route={route} returnFocusRef={previewReturnFocus} onPasswordRequired={onPasswordRequired} canNavigateImage={canNavigateImage} onNavigateImage={navigateImage} showDownloadLinks={showDownloadLinks} onClose={() => setPreviewItem(null)} />}
-    {route.mode === 'preview' && <div className="pointer-events-none absolute bottom-16 left-1/2 z-sticky w-max max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-ui-sm text-center shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-primary)', fontSize: '9.6px', lineHeight: '13.6px', minWidth: 'min(330.23px, calc(100vw - 24px))', padding: '6.4px 9.6px 5.6px' }}>This is a preview of what the board will look like when it&apos;s shared</div>}
-    {route.mode === 'preview' && ownerPreviewFeedback.recoveryToolbar}
-    {!ownerPreviewFeedback.canWrite && <footer className="pointer-events-none absolute bottom-8 left-1/2 z-sticky -translate-x-1/2 rounded-ui-sm shadow" style={{ backgroundColor: 'var(--mila-surface)', color: 'var(--mila-text-secondary)', fontSize: '9.6px', lineHeight: '13.6px', padding: '6.4px 9.6px 5.6px 28px' }}><Lock aria-hidden="true" className="absolute left-2 top-1/2 -translate-y-1/2" size={ICON_SIZE.md} />Read only</footer>}
+    <BoardFilePreview route={route} detailItem={detailItem} attachments={attachments} openItem={openItem}
+      returnFocusRef={previewReturnFocus} onPasswordRequired={onPasswordRequired}
+      canNavigateImage={canNavigateImage} onNavigateImage={navigateImage} showDownloadLinks={showDownloadLinks}
+      onCloseDetail={closeFileDetail} onClosePreview={() => setPreviewItem(null)} />
+    <BoardReadOnlyStatus isPreview={isPreview} recoveryToolbar={ownerPreviewFeedback.recoveryToolbar} canWrite={ownerPreviewFeedback.canWrite} />
   </main></FileCardActionsContext.Provider></BoardLinkPresentationContext.Provider></NoteEditingProvider>;
 }
 

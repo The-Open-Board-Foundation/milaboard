@@ -265,6 +265,14 @@ const findPageMatches = (pageEntry: any, query: any, remaining: any) => {
   return matches;
 };
 
+function findHighlightTextNode(container: HTMLElement, textDiv: HTMLElement, range: any) {
+  if (!textDiv || !container.contains(textDiv) || range.start < 0 || range.end <= range.start) return null;
+  const text = textDiv.firstChild;
+  if (textDiv.childNodes.length !== 1 || text?.nodeType !== Node.TEXT_NODE) return null;
+  const textNode = text as Text;
+  return range.end > textNode.length ? null : textNode;
+}
+
 const applyFindHighlight = (container: any, textLayer: any, match: any, pageNumber: any) => {
   if (!container || !textLayer) return;
   container.querySelectorAll('[data-pdf-find-match]').forEach((node: any) => {
@@ -282,20 +290,28 @@ const applyFindHighlight = (container: any, textLayer: any, match: any, pageNumb
   if (!match || match.pageNumber !== pageNumber) return;
   for (const range of match.textRanges) {
     const textDiv = textLayer.textDivs[range.itemIndex];
-    if (!textDiv || !container.contains(textDiv) || range.start < 0 || range.end <= range.start) continue;
-    if (textDiv.childNodes.length !== 1 || textDiv.firstChild?.nodeType !== Node.TEXT_NODE) continue;
-    const textNode = textDiv.firstChild;
-    if (range.end > textNode.length) continue;
+    const textNode = findHighlightTextNode(container, textDiv, range);
+    if (!textNode) continue;
     let matchNode = textNode;
     if (range.end < textNode.length) textNode.splitText(range.end);
     if (range.start > 0) matchNode = textNode.splitText(range.start);
     const mark = document.createElement('mark');
     mark.setAttribute('data-pdf-find-match', 'true');
     mark.setAttribute('data-pdf-find-active', 'true');
-    matchNode.parentNode.replaceChild(mark, matchNode);
+    textDiv.replaceChild(mark, matchNode);
     mark.appendChild(matchNode);
   }
 };
+
+function visibleFindState(current: boolean, visibleFindOpen: boolean, matches: any[], limited: boolean, status: string, index: number) {
+  const visibleFindMatches = current ? matches : [];
+  return {
+    visibleFindMatches,
+    visibleFindLimited: current && limited,
+    visibleFindStatus: current ? status : '',
+    activeFindMatch: visibleFindOpen ? visibleFindMatches[index] || null : null
+  };
+}
 
 export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequired = undefined }: any) {
   const [documentState, setDocumentState] = useState<any>(null);
@@ -332,10 +348,8 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
   const currentFindScope = `${scopeKey}\u0000${url}`;
   const findStateIsCurrent = findStateScope === currentFindScope;
   const visibleFindOpen = findOpen && findStateIsCurrent;
-  const visibleFindMatches: any = findStateIsCurrent ? findMatches : [];
-  const visibleFindLimited = findStateIsCurrent && findLimited;
-  const visibleFindStatus = findStateIsCurrent ? findStatus : '';
-  const activeFindMatch = visibleFindOpen ? visibleFindMatches[findMatchIndex] || null : null;
+  const { visibleFindMatches, visibleFindLimited, visibleFindStatus, activeFindMatch } =
+    visibleFindState(findStateIsCurrent, visibleFindOpen, findMatches, findLimited, findStatus, findMatchIndex);
 
   useLayoutEffect(() => {
     findScopeRef.current = currentFindScope;
@@ -447,19 +461,24 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
     findIndexRef.current = null;
   }, [findOpen]);
 
+  const resetFindResults = (status: string) => {
+    setFindMatches([]);
+    setFindMatchIndex(-1);
+    setFindStatus(status);
+    setFindLimited(false);
+  };
+  const advanceFindMatch = (query: string, advance: boolean) => {
+    if (!advance || !visibleFindMatches.length || query !== findQuery.trim()) return false;
+    const nextIndex = (findMatchIndex + 1) % visibleFindMatches.length;
+    setFindMatchIndex(nextIndex);
+    setPageNumber(visibleFindMatches[nextIndex].pageNumber);
+    return true;
+  };
+
   const runFind = async (requestedQuery: any, advance = false) => {
     const query = requestedQuery.trim().slice(0, MAX_FIND_QUERY_CHARS);
-    if (!query) {
-      setFindMatches([]);
-      setFindMatchIndex(-1);
-      setFindStatus('Enter text to find.');
-      setFindLimited(false);
-      return;
-    }
-    if (advance && visibleFindMatches.length && query === findQuery.trim()) {
-      const nextIndex = (findMatchIndex + 1) % visibleFindMatches.length;
-      setFindMatchIndex(nextIndex);
-      setPageNumber(visibleFindMatches[nextIndex].pageNumber);
+    if (!query || advanceFindMatch(query, advance)) {
+      if (!query) resetFindResults('Enter text to find.');
       return;
     }
     const pdfDocument: any = documentRef.current;
@@ -468,63 +487,21 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
     const controller = new AbortController();
     findAbortRef.current = controller;
     const generation = ++findGenerationRef.current;
-    setFindMatches([]);
-    setFindMatchIndex(-1);
-    setFindStatus('Searching pages…');
-    setFindLimited(false);
-    try {
-      let pageEntries = findIndexRef.current?.pdfDocument === pdfDocument ? findIndexRef.current.pages : null;
-      let limited = false;
-      if (!pageEntries) {
-        pageEntries = [];
-        let totalChars = 0;
-        let totalItems = 0;
-        const scanPageLimit = Math.min(pdfDocument.numPages, MAX_FIND_PAGES);
-        const progressStep = scanPageLimit <= 20 ? 1 : 5;
-        for (let number = 1; number <= pdfDocument.numPages; number += 1) {
-          if (generation !== findGenerationRef.current) return;
-          if (number > MAX_FIND_PAGES || totalChars >= MAX_FIND_DOCUMENT_CHARS || totalItems >= MAX_FIND_DOCUMENT_ITEMS) {
-            limited = true;
-            break;
-          }
-          if (number === 1 || number % progressStep === 0 || number === scanPageLimit) {
-            setFindStatus(`Searching page ${number} of ${scanPageLimit}…`);
-          }
-          const page = await pdfDocument.getPage(number);
-          if (generation !== findGenerationRef.current || controller.signal.aborted) {
-            page.cleanup();
-            return;
-          }
-          try {
-            const remainingChars = Math.min(MAX_TEXT_LAYER_CHARS, MAX_FIND_DOCUMENT_CHARS - totalChars);
-            const remainingItems = Math.min(MAX_TEXT_LAYER_ITEMS, MAX_FIND_DOCUMENT_ITEMS - totalItems);
-            const entry: any = await readPageText(page, remainingChars, remainingItems, controller.signal);
-            limited = entry.truncated;
-            entry.pageNumber = number;
-            pageEntries.push(entry);
-            totalChars += entry.characterCount;
-            totalItems += entry.itemCount;
-            if (limited) break;
-          } finally {
-            page.cleanup();
-          }
-          if (number % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));
-        }
-        if (generation !== findGenerationRef.current) return;
-        findIndexRef.current = { pdfDocument, pages: pageEntries, limited };
-      } else {
-        limited = Boolean(findIndexRef.current?.limited);
-        setFindStatus('Searching indexed pages…');
-      }
+    resetFindResults('Searching pages…');
+    const isCurrent = () => generation === findGenerationRef.current;
+    const searchIndex = (pages: any[], wasLimited: boolean) => {
       const matches: any[] = [];
-      for (const entry of pageEntries) {
+      let limited = wasLimited;
+      for (const entry of pages) {
         matches.push(...findPageMatches(entry, query, MAX_FIND_RESULTS - matches.length));
         if (matches.length >= MAX_FIND_RESULTS) {
           limited = true;
           break;
         }
       }
-      if (generation !== findGenerationRef.current) return;
+      return { matches, limited };
+    };
+    const showResults = (matches: any[], limited: boolean) => {
       setFindMatches(matches);
       setFindMatchIndex(matches.length ? 0 : -1);
       setFindLimited(limited);
@@ -532,8 +509,64 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
         ? `${matches.length}${limited ? '+' : ''} ${matches.length === 1 ? 'match' : 'matches'}`
         : `No matches${limited ? ' in the scanned part of this PDF' : ''}.`);
       if (matches.length) setPageNumber(matches[0].pageNumber);
+    };
+    const scanPages = async () => {
+      const pageEntries: any[] = [];
+      let limited = false;
+      let totalChars = 0;
+      let totalItems = 0;
+      const scanPageLimit = Math.min(pdfDocument.numPages, MAX_FIND_PAGES);
+      const progressStep = scanPageLimit <= 20 ? 1 : 5;
+      for (let number = 1; number <= pdfDocument.numPages; number += 1) {
+        if (!isCurrent()) return;
+        if (number > MAX_FIND_PAGES || totalChars >= MAX_FIND_DOCUMENT_CHARS || totalItems >= MAX_FIND_DOCUMENT_ITEMS) {
+          limited = true;
+          break;
+        }
+        if (number === 1 || number % progressStep === 0 || number === scanPageLimit) {
+          setFindStatus(`Searching page ${number} of ${scanPageLimit}…`);
+        }
+        const page = await pdfDocument.getPage(number);
+        if (!isCurrent() || controller.signal.aborted) {
+          page.cleanup();
+          return;
+        }
+        try {
+          const remainingChars = Math.min(MAX_TEXT_LAYER_CHARS, MAX_FIND_DOCUMENT_CHARS - totalChars);
+          const remainingItems = Math.min(MAX_TEXT_LAYER_ITEMS, MAX_FIND_DOCUMENT_ITEMS - totalItems);
+          const entry: any = await readPageText(page, remainingChars, remainingItems, controller.signal);
+          limited = entry.truncated;
+          entry.pageNumber = number;
+          pageEntries.push(entry);
+          totalChars += entry.characterCount;
+          totalItems += entry.itemCount;
+          if (limited) break;
+        } finally {
+          page.cleanup();
+        }
+        if (number % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      if (!isCurrent()) return;
+      findIndexRef.current = { pdfDocument, pages: pageEntries, limited };
+      return findIndexRef.current;
+    };
+    const getCachedIndex = () => {
+      const index = findIndexRef.current;
+      return index?.pdfDocument === pdfDocument && index.pages ? index : null;
+    };
+    const reportFindError = () => {
+      if (isCurrent() && !controller.signal.aborted) setFindStatus('Search could not read this PDF.');
+    };
+    try {
+      const cached = getCachedIndex();
+      if (cached) setFindStatus('Searching indexed pages…');
+      const index = cached || await scanPages();
+      if (!index || !isCurrent()) return;
+      const results = searchIndex(index.pages, Boolean(index.limited));
+      if (!isCurrent()) return;
+      showResults(results.matches, results.limited);
     } catch {
-      if (generation === findGenerationRef.current && !controller.signal.aborted) setFindStatus('Search could not read this PDF.');
+      reportFindError();
     } finally {
       if (findAbortRef.current === controller) findAbortRef.current = null;
     }
@@ -545,6 +578,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
     let loadingTask: any = null;
     documentRef.current = null;
 
+    const isCurrent = () => !controller.signal.aborted && generationRef.current === generation;
     const load = async () => {
       const response = await fetch(url, {
         credentials: 'same-origin',
@@ -568,7 +602,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
       if (bytes.length < 5 || new TextDecoder().decode(bytes.subarray(0, 5)) !== '%PDF-') {
         throw new Error('This file is not a verified PDF. Download it to open it.');
       }
-      if (controller.signal.aborted || generationRef.current !== generation) return;
+      if (!isCurrent()) return;
       loadingTask = getDocument({
         data: bytes,
         isEvalSupported: false,
@@ -578,7 +612,7 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
         stopAtErrors: true
       });
       const pdfDocument = await loadingTask.promise;
-      if (controller.signal.aborted || generationRef.current !== generation) {
+      if (!isCurrent()) {
         await pdfDocument.destroy();
         return;
       }
@@ -720,33 +754,8 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
     };
   }, [documentState, hostSize, pageNumber, rotation, zoom]);
 
-  if (loading) return <p role="status">Loading PDF…</p>;
-  if (error) return <p role="alert" className="text-danger-text">{error}</p>;
-  if (!documentState) return <p>This PDF cannot be previewed here. Download it to open it.</p>;
-
-  return <div tabIndex={-1} className={`flex h-full min-h-0 w-full flex-col gap-3 overflow-auto ${zoom > 1 ? 'items-start' : 'items-center'}`} ref={viewportRef}>
-    <div className="flex shrink-0 items-center gap-3 text-sm">
-      <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" disabled={pageNumber <= 1}
-        aria-label="Previous PDF page"
-        onClick={() => setPageNumber(value => Math.max(1, value - 1))}>Previous</button>
-      <span aria-live="polite">Page {pageNumber} of {documentState.numPages}</span>
-      <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" disabled={pageNumber >= documentState.numPages}
-        aria-label="Next PDF page"
-        onClick={() => setPageNumber(value => Math.min(documentState.numPages, value + 1))}>Next</button>
-    </div>
-    <div role="toolbar" aria-label="PDF page controls" className="flex shrink-0 items-center gap-2 text-sm">
-      <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" aria-label="Zoom out"
-        disabled={zoom <= MIN_ZOOM} onClick={() => setZoom(value => Math.max(MIN_ZOOM, Number((value / ZOOM_STEP).toFixed(3))))}>−</button>
-      <span aria-live="polite" className="min-w-12 text-center">{Math.round(zoom * 100)}%</span>
-      <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" aria-label="Zoom in"
-        disabled={zoom >= MAX_ZOOM} onClick={() => setZoom(value => Math.min(MAX_ZOOM, Number((value * ZOOM_STEP).toFixed(3))))}>+</button>
-      <button type="button" className="rounded border px-2 py-1" aria-label="Fit PDF page" onClick={() => setZoom(1)}>Fit</button>
-      <button type="button" className="rounded border px-2 py-1" aria-label="Rotate PDF page clockwise"
-        onClick={() => setRotation(value => (value + 90) % 360)}>Rotate</button>
-      <button type="button" className="rounded border px-2 py-1" aria-label="Find text in PDF"
-        onClick={openFind}>Find</button>
-    </div>
-    {visibleFindOpen && <form className="flex w-full max-w-xl shrink-0 items-center gap-2 rounded border bg-white p-2 text-sm text-heading"
+  const renderFindForm = () => (
+    visibleFindOpen && <form className="flex w-full max-w-xl shrink-0 items-center gap-2 rounded border bg-white p-2 text-sm text-heading"
       role="search" aria-label="Find in PDF" onSubmit={event => { event.preventDefault(); void runFind(findQuery, true); }}>
       <label className="sr-only" htmlFor="pdf-preview-find">Find in PDF</label>
       <input id="pdf-preview-find" ref={findInputRef} type="search" maxLength={MAX_FIND_QUERY_CHARS}
@@ -773,16 +782,49 @@ export default function PdfCanvasPreview({ url, scopeKey = '', onPasswordRequire
         {visibleFindStatus}{visibleFindLimited ? ' Search stopped at a safety limit and may not include all matches.' : ''}
       </span>
       {visibleFindMatches.length > 0 && <span className="shrink-0 text-xs" aria-live="polite">Match {findMatchIndex + 1} of {visibleFindMatches.length}</span>}
-    </form>}
-    {(pageTextTruncated || visibleFindLimited) && <p role="status" className="text-xs text-body" aria-live="polite">
+    </form>
+  );
+  const renderTextLimitNotice = () => (
+    (pageTextTruncated || visibleFindLimited) && <p role="status" className="text-xs text-body" aria-live="polite">
       {pageTextTruncated ? 'Only part of this PDF page is available as selectable text.' : ''}
       {visibleFindLimited ? ' PDF search was limited by a safety bound.' : ''}
-    </p>}
+    </p>
+  );
+  const useSelectableText = pageTextAvailable && !pageTextTruncated;
+
+  if (loading) return <p role="status">Loading PDF…</p>;
+  if (error) return <p role="alert" className="text-danger-text">{error}</p>;
+  if (!documentState) return <p>This PDF cannot be previewed here. Download it to open it.</p>;
+
+  return <div tabIndex={-1} className={`flex h-full min-h-0 w-full flex-col gap-3 overflow-auto ${zoom > 1 ? 'items-start' : 'items-center'}`} ref={viewportRef}>
+    <div className="flex shrink-0 items-center gap-3 text-sm">
+      <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" disabled={pageNumber <= 1}
+        aria-label="Previous PDF page"
+        onClick={() => setPageNumber(value => Math.max(1, value - 1))}>Previous</button>
+      <span aria-live="polite">Page {pageNumber} of {documentState.numPages}</span>
+      <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" disabled={pageNumber >= documentState.numPages}
+        aria-label="Next PDF page"
+        onClick={() => setPageNumber(value => Math.min(documentState.numPages, value + 1))}>Next</button>
+    </div>
+    <div role="toolbar" aria-label="PDF page controls" className="flex shrink-0 items-center gap-2 text-sm">
+      <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" aria-label="Zoom out"
+        disabled={zoom <= MIN_ZOOM} onClick={() => setZoom(value => Math.max(MIN_ZOOM, Number((value / ZOOM_STEP).toFixed(3))))}>−</button>
+      <span aria-live="polite" className="min-w-12 text-center">{Math.round(zoom * 100)}%</span>
+      <button type="button" className="rounded border px-2 py-1 disabled:opacity-50" aria-label="Zoom in"
+        disabled={zoom >= MAX_ZOOM} onClick={() => setZoom(value => Math.min(MAX_ZOOM, Number((value * ZOOM_STEP).toFixed(3))))}>+</button>
+      <button type="button" className="rounded border px-2 py-1" aria-label="Fit PDF page" onClick={() => setZoom(1)}>Fit</button>
+      <button type="button" className="rounded border px-2 py-1" aria-label="Rotate PDF page clockwise"
+        onClick={() => setRotation(value => (value + 90) % 360)}>Rotate</button>
+      <button type="button" className="rounded border px-2 py-1" aria-label="Find text in PDF"
+        onClick={openFind}>Find</button>
+    </div>
+    {renderFindForm()}
+    {renderTextLimitNotice()}
     <div className="pdf-preview-page" role="group" aria-label={`PDF page ${pageNumber} of ${documentState.numPages}`}>
       <canvas ref={canvasRef} className={`${zoom > 1 ? 'max-w-none' : 'max-w-full'} bg-white shadow`}
-        aria-hidden={pageTextAvailable && !pageTextTruncated || undefined}
-        role={pageTextAvailable && !pageTextTruncated ? undefined : 'img'}
-        aria-label={pageTextAvailable && !pageTextTruncated ? undefined : `PDF page ${pageNumber} of ${documentState.numPages}`} />
+        aria-hidden={useSelectableText || undefined}
+        role={useSelectableText ? undefined : 'img'}
+        aria-label={useSelectableText ? undefined : `PDF page ${pageNumber} of ${documentState.numPages}`} />
       <div ref={textLayerContainerRef} className="pdf-preview-text-layer" aria-label={`Text on PDF page ${pageNumber}`} />
     </div>
   </div>;

@@ -62,13 +62,19 @@ const boundedLabel = (value: unknown) => {
   return label.length <= 200 ? label : `${label.slice(0, 197).trimEnd()}…`;
 };
 
+const linkDocumentLabel = (data: Record<string, unknown>) =>
+  boundedLabel(data.title) || boundedLabel(data.siteName) || boundedLabel(getLinkCaptionText(data)) || boundedLabel(data.url) || 'Untitled link';
+
+const fileDocumentLabel = (data: Record<string, unknown>, attachments: Attachments | undefined) =>
+  boundedLabel(data.title) || boundedLabel(attachments instanceof Map ? attachments.get(data.attachmentId as string)?.name : typeof data.attachmentId === 'string' ? attachments?.[data.attachmentId]?.name : undefined) || 'Untitled file';
+
 const documentLabel = (item: Record<string, unknown>, attachments: Attachments | undefined) => {
   const data = itemData(item);
   if (item.type === 'column') return boundedLabel(getColumnTitle(data.title));
   if (item.type === 'board' || item.type === 'shortcut') return boundedLabel(getBoardTitle(data.label));
   if (item.type === 'todo') return boundedLabel(data.title) || boundedLabel(getItemDisplayText(item)) || 'To-do list';
-  if (item.type === 'link') return boundedLabel(data.title) || boundedLabel(data.siteName) || boundedLabel(getLinkCaptionText(data)) || boundedLabel(data.url) || 'Untitled link';
-  if (item.type === 'file') return boundedLabel(data.title) || boundedLabel(attachments instanceof Map ? attachments.get(data.attachmentId as string)?.name : typeof data.attachmentId === 'string' ? attachments?.[data.attachmentId]?.name : undefined) || 'Untitled file';
+  if (item.type === 'link') return linkDocumentLabel(data);
+  if (item.type === 'file') return fileDocumentLabel(data, attachments);
   if (item.type === 'note') return boundedLabel(getNoteText(data)) || 'Empty note';
   if (item.type === 'comment') return boundedLabel(getCommentText(data)) || 'Comment';
   if (item.type === 'table') return boundedLabel(data.title) || boundedLabel(getTableText(data)) || 'Table';

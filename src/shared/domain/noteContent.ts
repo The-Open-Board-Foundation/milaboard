@@ -116,6 +116,30 @@ export const isSafeNoteLink = (href: unknown): href is string => {
   }
 };
 
+const validTextAlignment = (attrs: Record<string, unknown>) =>
+  !own(attrs, 'textAlign') || new Set<unknown>(['left', 'center']).has(attrs.textAlign);
+
+const validateTextBlockAttrs = (attrs: Record<string, unknown>, type: string) => {
+  if (type === 'paragraph') {
+    if (!keysOnly(attrs, ['size', 'textAlign'])) return 'Paragraph attributes are invalid.';
+    if (own(attrs, 'size') && !new Set<unknown>(['normal', 'small']).has(attrs.size)) return 'Paragraph size is invalid.';
+    if (!validTextAlignment(attrs)) return 'Paragraph alignment is invalid.';
+    return null;
+  }
+  if (type === 'heading') {
+    if (!keysOnly(attrs, ['level', 'textAlign'])
+        || !own(attrs, 'level') || !new Set<unknown>([1, 2]).has(attrs.level)
+        || !validTextAlignment(attrs)) return 'Heading attributes are invalid.';
+    return null;
+  }
+  if (type === 'orderedList') {
+    if (!keysOnly(attrs, ['start']) || (own(attrs, 'start')
+        && (typeof attrs.start !== 'number' || !Number.isSafeInteger(attrs.start) || attrs.start < 1 || attrs.start > MAX_LIST_START))) return 'Ordered-list attributes are invalid.';
+    return null;
+  }
+  return null;
+};
+
 const validateAttrs = (node: Record<string, unknown>, type: string) => {
   if (type === 'heading' && !own(node, 'attrs')) return 'Heading attributes are invalid.';
   if (type === 'taskItem' && !own(node, 'attrs')) return 'Task-item attributes are invalid.';
@@ -126,23 +150,7 @@ const validateAttrs = (node: Record<string, unknown>, type: string) => {
     if (!keysOnly(attrs, ['icon']) || (own(attrs, 'icon') && !isValidCalloutIcon(attrs.icon))) return 'Callout attributes are invalid.';
     return null;
   }
-  if (type === 'paragraph') {
-    if (!keysOnly(attrs, ['size', 'textAlign'])) return 'Paragraph attributes are invalid.';
-    if (own(attrs, 'size') && !new Set<unknown>(['normal', 'small']).has(attrs.size)) return 'Paragraph size is invalid.';
-    if (own(attrs, 'textAlign') && !new Set<unknown>(['left', 'center']).has(attrs.textAlign)) return 'Paragraph alignment is invalid.';
-    return null;
-  }
-  if (type === 'heading') {
-    if (!keysOnly(attrs, ['level', 'textAlign'])
-        || !own(attrs, 'level') || !new Set<unknown>([1, 2]).has(attrs.level)
-        || (own(attrs, 'textAlign') && !new Set<unknown>(['left', 'center']).has(attrs.textAlign))) return 'Heading attributes are invalid.';
-    return null;
-  }
-  if (type === 'orderedList') {
-    if (!keysOnly(attrs, ['start']) || (own(attrs, 'start')
-        && (typeof attrs.start !== 'number' || !Number.isSafeInteger(attrs.start) || attrs.start < 1 || attrs.start > MAX_LIST_START))) return 'Ordered-list attributes are invalid.';
-    return null;
-  }
+  if (['paragraph', 'heading', 'orderedList'].includes(type)) return validateTextBlockAttrs(attrs, type);
   if (type === 'taskItem') {
     if (!keysOnly(attrs, ['checked']) || typeof attrs.checked !== 'boolean') return 'Task-item attributes are invalid.';
     return null;
@@ -157,6 +165,17 @@ const validateAttrs = (node: Record<string, unknown>, type: string) => {
   return 'This note node does not allow attributes.';
 };
 
+const validateMarkAttrs = (type: string, attrs: Record<string, unknown>) => {
+  if (type === 'link') {
+    if (!keysOnly(attrs, ['href']) || !isSafeNoteLink(attrs.href)) return 'A note link is invalid.';
+  } else if (type === 'textColor') {
+    if (!keysOnly(attrs, ['color']) || (typeof attrs.color !== 'string' || !Object.hasOwn(NOTE_TEXT_COLORS, attrs.color))) return 'A note text color is invalid.';
+  } else if (type === 'highlight') {
+    if (!keysOnly(attrs, ['color']) || (typeof attrs.color !== 'string' || !Object.hasOwn(NOTE_HIGHLIGHT_COLORS, attrs.color))) return 'A note highlight is invalid.';
+  } else return 'This note mark does not allow attributes.';
+  return null;
+};
+
 const validateMarks = (marks: unknown) => {
   if (!Array.isArray(marks) || marks.length > MARK_TYPES.size) return 'Note text marks are invalid.';
   const used = new Set<string>();
@@ -169,18 +188,73 @@ const validateMarks = (marks: unknown) => {
       continue;
     }
     if (!isObject(mark.attrs)) return 'Note mark attributes are invalid.';
-    if (mark.type === 'link') {
-      if (!keysOnly(mark.attrs, ['href']) || !isSafeNoteLink(mark.attrs.href)) return 'A note link is invalid.';
-    } else if (mark.type === 'textColor') {
-      if (!keysOnly(mark.attrs, ['color']) || (typeof mark.attrs.color !== 'string' || !Object.hasOwn(NOTE_TEXT_COLORS, mark.attrs.color))) return 'A note text color is invalid.';
-    } else if (mark.type === 'highlight') {
-      if (!keysOnly(mark.attrs, ['color']) || (typeof mark.attrs.color !== 'string' || !Object.hasOwn(NOTE_HIGHLIGHT_COLORS, mark.attrs.color))) return 'A note highlight is invalid.';
-    } else return 'This note mark does not allow attributes.';
+    const error = validateMarkAttrs(mark.type, mark.attrs);
+    if (error) return error;
   }
   return null;
 };
 
-const validateNode = (node: unknown, depth: number, state: { nodes: number; textBytes: number }, role = 'block'): string | null => {
+type NoteValidationState = { nodes: number; textBytes: number };
+
+const childRoles = new Map([
+  ['paragraph', 'inline'], ['heading', 'inline'], ['bulletList', 'list'],
+  ['orderedList', 'list'], ['taskList', 'taskList'], ['codeBlock', 'textOnly'],
+]);
+
+const validateNodeRole = (type: string, role: string) => {
+  if (role === 'block' && !BLOCK_TYPES.has(type)) return 'A note block type is invalid.';
+  if (role === 'inline' && !INLINE_TYPES.has(type)) return 'A note inline type is invalid.';
+  if (role === 'list' && type !== 'listItem') return 'A bullet-list child is invalid.';
+  if (role === 'taskList' && type !== 'taskItem') return 'A task-list child is invalid.';
+  if (role === 'textOnly' && type !== 'text') return 'A code block can contain text only.';
+  return null;
+};
+
+const validateTextNode = (node: Record<string, unknown>, state: NoteValidationState, role: string) => {
+  if (typeof node.text !== 'string' || !node.text || own(node, 'content') || own(node, 'attrs')) return 'A note text node is invalid.';
+  state.textBytes += utf8Length(node.text);
+  if (state.textBytes > MAX_ITEM_DATA_BYTES) return 'Note text is too large.';
+  if (role === 'textOnly' && Array.isArray(node.marks) && node.marks.some((mark: { type?: string } | null) => mark?.type === 'code')) {
+    return 'Code-block text cannot have an inline-code mark.';
+  }
+  return own(node, 'marks') ? validateMarks(node.marks) : null;
+};
+
+const requiredChildTypes = new Set(['blockquote', 'callout', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem']);
+
+const validateChildContent = (node: Record<string, unknown>, type: string, role: string) => {
+  const hasContent = own(node, 'content');
+  const hasChildren = hasContent && Array.isArray(node.content) && node.content.length > 0;
+  if (type === 'doc') {
+    return role === 'root' && hasChildren
+      ? null : 'A note document must contain block nodes.';
+  }
+  if (type === 'hardBreak') return hasContent || own(node, 'attrs') ? 'A hard break is invalid.' : null;
+  if (type === 'horizontalRule') return hasContent ? 'A horizontal rule is invalid.' : null;
+  if (requiredChildTypes.has(type)) {
+    return hasChildren
+      ? null : 'This note block must contain child nodes.';
+  }
+  if (type === 'paragraph' || type === 'heading' || type === 'codeBlock') {
+    if (!hasContent || Array.isArray(node.content)) return null;
+    return type === 'codeBlock' ? 'Code-block content is invalid.' : 'Paragraph content is invalid.';
+  }
+  return 'A note node type is invalid.';
+};
+
+const validateListChildren = (children: { type?: string }[], type: string) => {
+  if (type !== 'listItem' && type !== 'taskItem') return null;
+  if (children[0]?.type !== 'paragraph') return 'A list item must start with a paragraph.';
+  if (type === 'listItem' && children.some(child => child?.type === 'taskItem')) return 'A list item cannot contain a task item.';
+  return null;
+};
+
+const noteReferenceValidators = new Map<string, { valid: (attrs: unknown) => boolean; error: string }>([
+  ['mention', { valid: isValidNoteMentionAttrs, error: 'A note mention is invalid.' }],
+  ['boardLink', { valid: isValidNoteBoardLinkAttrs, error: 'A note board link is invalid.' }],
+]);
+
+const validateNode = (node: unknown, depth: number, state: NoteValidationState, role = 'block'): string | null => {
   if (depth > MAX_NOTE_DEPTH) return 'Note content is too deeply nested.';
   state.nodes += 1;
   if (state.nodes > MAX_NOTE_NODES) return 'Note content has too many nodes.';
@@ -188,60 +262,22 @@ const validateNode = (node: unknown, depth: number, state: { nodes: number; text
     return 'A note node is invalid.';
   }
   const type = node.type;
-  if (role === 'block' && !BLOCK_TYPES.has(type)) return 'A note block type is invalid.';
-  if (role === 'inline' && !INLINE_TYPES.has(type)) return 'A note inline type is invalid.';
-  if (role === 'list' && type !== 'listItem') return 'A bullet-list child is invalid.';
-  if (role === 'taskList' && type !== 'taskItem') return 'A task-list child is invalid.';
-  if (role === 'textOnly' && type !== 'text') return 'A code block can contain text only.';
-  if (type === 'mention') {
-    if (!keysOnly(node, ['type', 'attrs'])
-        || !isValidNoteMentionAttrs(node.attrs)) return 'A note mention is invalid.';
-    return null;
+  const roleError = validateNodeRole(type, role);
+  if (roleError) return roleError;
+  const reference = noteReferenceValidators.get(type);
+  if (reference) {
+    return keysOnly(node, ['type', 'attrs']) && reference.valid(node.attrs) ? null : reference.error;
   }
-  if (type === 'boardLink') {
-    if (!keysOnly(node, ['type', 'attrs']) || !isValidNoteBoardLinkAttrs(node.attrs)) return 'A note board link is invalid.';
-    return null;
-  }
-  if (type === 'text') {
-    if (typeof node.text !== 'string' || !node.text || own(node, 'content') || own(node, 'attrs')) return 'A note text node is invalid.';
-    state.textBytes += utf8Length(node.text);
-    if (state.textBytes > MAX_ITEM_DATA_BYTES) return 'Note text is too large.';
-    if (role === 'textOnly' && Array.isArray(node.marks) && node.marks.some((mark: { type?: string } | null) => mark?.type === 'code')) {
-      return 'Code-block text cannot have an inline-code mark.';
-    }
-    return own(node, 'marks') ? validateMarks(node.marks) : null;
-  }
+  if (type === 'text') return validateTextNode(node, state, role);
   if (own(node, 'text') || own(node, 'marks')) return 'This note node has invalid inline fields.';
   const attrsError = validateAttrs(node, type);
   if (attrsError) return attrsError;
-  const hasContent = own(node, 'content');
-  if (type === 'doc') {
-    if (role !== 'root' || !hasContent || !Array.isArray(node.content) || node.content.length === 0) return 'A note document must contain block nodes.';
-  } else if (['paragraph', 'heading'].includes(type)) {
-    if (hasContent && !Array.isArray(node.content)) return 'Paragraph content is invalid.';
-  } else if (type === 'hardBreak') {
-    if (hasContent || own(node, 'attrs')) return 'A hard break is invalid.';
-    return null;
-  } else if (type === 'horizontalRule') {
-    if (hasContent) return 'A horizontal rule is invalid.';
-    return null;
-  } else if (type === 'codeBlock') {
-    if (hasContent && !Array.isArray(node.content)) return 'Code-block content is invalid.';
-  } else if (['blockquote', 'callout', 'bulletList', 'orderedList', 'listItem', 'taskList', 'taskItem'].includes(type)) {
-    if (!hasContent || !Array.isArray(node.content) || node.content.length === 0) return 'This note block must contain child nodes.';
-  } else return 'A note node type is invalid.';
-
-  if (!hasContent) return null;
-  if (!Array.isArray(node.content)) return null;
-  let childRole = 'block';
-  if (['paragraph', 'heading'].includes(type)) childRole = 'inline';
-  else if (type === 'bulletList' || type === 'orderedList') childRole = 'list';
-  else if (type === 'taskList') childRole = 'taskList';
-  else if (type === 'codeBlock') childRole = 'textOnly';
-  else if (type === 'listItem' || type === 'taskItem') {
-    if (node.content[0]?.type !== 'paragraph') return 'A list item must start with a paragraph.';
-    if (type === 'listItem' && node.content.some((child: { type?: string } | null) => child?.type === 'taskItem')) return 'A list item cannot contain a task item.';
-  }
+  const contentError = validateChildContent(node, type, role);
+  if (contentError) return contentError;
+  if (!own(node, 'content') || !Array.isArray(node.content)) return null;
+  const listError = validateListChildren(node.content, type);
+  if (listError) return listError;
+  const childRole = childRoles.get(type) ?? 'block';
   for (const child of node.content) {
     const error: string | null = validateNode(child, depth + 1, state, childRole);
     if (error) return error;

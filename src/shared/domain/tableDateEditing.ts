@@ -49,6 +49,20 @@ const parseTime = (value: unknown) => {
 };
 
 /** Apply an explicit calendar-date/time edit without changing other cell fields. */
+const editedDateFormat = (cell: DateCell, patch: { date?: unknown; time?: unknown }, time: string) => {
+  const hasTimePatch = Object.hasOwn(patch, 'time');
+  const format = { ...cell.format };
+  if (hasTimePatch && patch.time === '') {
+    format.timeFormat = 'none';
+    if (getTableCellFormat('datetime', format).dateFormat === 'none') format.dateFormat = 'wordsShort';
+  } else if (hasTimePatch && time && getTableCellFormat('datetime', format).timeFormat === 'none') {
+    format.timeFormat = 'twelveHour';
+  }
+  const formatError = validateTableCellFormat(format, 'datetime');
+  if (formatError) throw new TypeError(formatError);
+  return format;
+};
+
 export const changeTableDateCell = (cell: DateCell | null | undefined, patch: { date?: unknown; time?: unknown }) => {
   if (!cell || typeof cell !== 'object' || Array.isArray(cell) || cell.type !== 'datetime') {
     throw new TypeError('A Date & Time cell is required.');
@@ -66,24 +80,16 @@ export const changeTableDateCell = (cell: DateCell | null | undefined, patch: { 
   }
 
   const hasTimePatch = Object.hasOwn(patch, 'time');
-  let time = hasTimePatch ? patch.time : currentParts?.time || '';
-  if (typeof time !== 'string') throw new TypeError('Time must be text.');
+  const requestedTime = hasTimePatch ? patch.time : currentParts?.time || '';
+  if (typeof requestedTime !== 'string') throw new TypeError('Time must be text.');
+  let time = requestedTime;
   if (time !== '') {
     const parsedTime = parseTime(time);
     if (!parsedTime) throw new TypeError('Time is invalid.');
     time = parsedTime;
   }
 
-  const format = { ...(cell.format || {}) };
-  if (hasTimePatch && patch.time === '') {
-    format.timeFormat = 'none';
-    if (getTableCellFormat('datetime', format).dateFormat === 'none') format.dateFormat = 'wordsShort';
-  } else if (hasTimePatch && time && getTableCellFormat('datetime', format).timeFormat === 'none') {
-    format.timeFormat = 'twelveHour';
-  }
-  const formatError = validateTableCellFormat(format, 'datetime');
-  if (formatError) throw new TypeError(formatError);
-
+  const format = editedDateFormat(cell, patch, time);
   const nextText = time ? `${date}T${time}` : date;
   const result = { ...replaceTableCellText(cell, nextText), format };
   const parsedResult = parseTableDateValue(nextText);

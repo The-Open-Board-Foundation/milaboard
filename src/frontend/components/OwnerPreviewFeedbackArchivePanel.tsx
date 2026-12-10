@@ -58,6 +58,21 @@ const copyArchive = async (raw: any) => {
   await navigator.clipboard.writeText(raw);
 };
 
+const getRawInspection = (raw: any) => {
+  if (typeof raw !== 'string') return { bytes: 0, preview: '', truncated: false };
+  const preview = raw.slice(0, MAX_INSPECTION_CHARS);
+  return { bytes: new TextEncoder().encode(raw).byteLength, preview, truncated: preview.length < raw.length };
+};
+
+const isDeletableRecord = (record: any) => Boolean(record.id && record.runtimeId
+  && Number.isSafeInteger(record.generation) && typeof record.raw === 'string');
+
+const getDeletePrompt = (outcomeUnknown: boolean, hasUnresolvedRequest: boolean) => {
+  if (outcomeUnknown) return 'Delete this archived Preview record? The server result is unknown. Deleting removes this recovery copy, but does not verify or change the server result.';
+  if (hasUnresolvedRequest) return 'Delete this archived Preview record? It contains an exact request that may need retry. Deleting removes this browser recovery copy and does not cancel a request that already reached the server.';
+  return 'Delete this exact archived Preview record? This removes the browser recovery copy permanently.';
+};
+
 export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', revision = 0 }: any) {
   const actorId = previewActorId;
   const actorRef = useRef(actorId);
@@ -114,11 +129,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
         || !reviewedRows.has(key) || busyRow) return;
     const parsed = parseArchive(record, actorId);
     const hasUnresolvedRequest = Boolean(parsed?.request && parsed.rejected !== true);
-    const prompt = parsed?.outcomeUnknown === true
-      ? 'Delete this archived Preview record? The server result is unknown. Deleting removes this recovery copy, but does not verify or change the server result.'
-      : hasUnresolvedRequest
-        ? 'Delete this archived Preview record? It contains an exact request that may need retry. Deleting removes this browser recovery copy and does not cancel a request that already reached the server.'
-      : 'Delete this exact archived Preview record? This removes the browser recovery copy permanently.';
+    const prompt = getDeletePrompt(parsed?.outcomeUnknown === true, hasUnresolvedRequest);
     if (!window.confirm(prompt)) return;
     setBusyRow(key);
     setMessage('');
@@ -164,13 +175,31 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
       {matchingRecords.length > 0 && (
         <ul className="mt-3 space-y-3">
           {matchingRecords.map((record: any) => {
+            const renderArchiveDetails = () => (
+              <details className="mt-2" onToggle={event => { if (!event.currentTarget.open) setReviewed(key, false); }}>
+                <summary className="cursor-pointer text-xs font-semibold underline underline-offset-2">Inspect stored record ({bytes.toLocaleString()} bytes)</summary>
+                {valid && <p className="mt-2 text-xs">Parsed content is shown as stored. The exact request is never replayed here.</p>}
+                {record.invalid && <p role="alert" className="mt-2 text-xs">{record.error || 'This archive record failed validation.'}</p>}
+                {parsed.invalid && !record.invalid && <p role="alert" className="mt-2 text-xs">{parsed.error || 'This archive does not match the expected format.'}</p>}
+                {truncated && <p role="status" className="mt-2 text-xs">Only the first {MAX_INSPECTION_CHARS.toLocaleString()} characters are shown. Copy or download the full record before confirming deletion.</p>}
+                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-ui-xs">{preview || '(No readable raw content is available.)'}</pre>
+                <label className="mt-2 flex items-start gap-2 text-xs">
+                  <Checkbox checked={reviewed} onChange={event => setReviewed(key, event.target.checked)} aria-label="Review archive before deletion" />
+                  <span>{truncated ? 'I reviewed or saved the full archive content and understand deletion removes this browser copy.' : 'I reviewed this record and understand deletion removes this browser copy.'}</span>
+                </label>
+                <Button variant="link" size="small" type="button" disabled={!reviewed || Boolean(busyRow) || !isDeletableRecord(record)}
+                  onClick={() => { void handleDelete(record); }}
+                  className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2">
+                  {busyRow === key ? 'Deleting…' : 'Delete this exact archive record'}
+                </Button>
+              </details>
+            );
+
             const key = exactRowKey(record);
             const parsed = typeof record.raw === 'string' ? parseArchive(record, actorId) : { invalid: true, error: 'Archive data is missing.' };
             const valid = !record.invalid && !parsed.invalid;
             const reviewed = reviewedRows.has(key);
-            const bytes = typeof record.raw === 'string' ? new TextEncoder().encode(record.raw).byteLength : 0;
-            const preview = typeof record.raw === 'string' ? record.raw.slice(0, MAX_INSPECTION_CHARS) : '';
-            const truncated = typeof record.raw === 'string' && preview.length < record.raw.length;
+            const { bytes, preview, truncated } = getRawInspection(record.raw);
             const label = SUPPORTED_KINDS.has(record.kind) ? record.kind : 'unrecognized';
             return (
               <li key={key} className="rounded border border-white/15 p-2">
@@ -183,24 +212,7 @@ export default function OwnerPreviewFeedbackArchivePanel({ previewActorId = '', 
                   {typeof record.raw === 'string' && <Button variant="link" size="small" type="button" onClick={() => downloadArchive(record)}
                     className="font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2">Download</Button>}
                 </div>
-                <details className="mt-2" onToggle={event => { if (!event.currentTarget.open) setReviewed(key, false); }}>
-                  <summary className="cursor-pointer text-xs font-semibold underline underline-offset-2">Inspect stored record ({bytes.toLocaleString()} bytes)</summary>
-                  {valid && <p className="mt-2 text-xs">Parsed content is shown as stored. The exact request is never replayed here.</p>}
-                  {record.invalid && <p role="alert" className="mt-2 text-xs">{record.error || 'This archive record failed validation.'}</p>}
-                  {parsed.invalid && !record.invalid && <p role="alert" className="mt-2 text-xs">{parsed.error || 'This archive does not match the expected format.'}</p>}
-                  {truncated && <p role="status" className="mt-2 text-xs">Only the first {MAX_INSPECTION_CHARS.toLocaleString()} characters are shown. Copy or download the full record before confirming deletion.</p>}
-                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-ui-xs">{preview || '(No readable raw content is available.)'}</pre>
-                  <label className="mt-2 flex items-start gap-2 text-xs">
-                    <Checkbox checked={reviewed} onChange={event => setReviewed(key, event.target.checked)} aria-label="Review archive before deletion" />
-                    <span>{truncated ? 'I reviewed or saved the full archive content and understand deletion removes this browser copy.' : 'I reviewed this record and understand deletion removes this browser copy.'}</span>
-                  </label>
-                  <Button variant="link" size="small" type="button" disabled={!reviewed || Boolean(busyRow) || !record.id || !record.runtimeId
-                      || !Number.isSafeInteger(record.generation) || typeof record.raw !== 'string'}
-                    onClick={() => { void handleDelete(record); }}
-                    className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-50 focus-visible:outline focus-visible:outline-2">
-                    {busyRow === key ? 'Deleting…' : 'Delete this exact archive record'}
-                  </Button>
-                </details>
+                {renderArchiveDetails()}
               </li>
             );
           })}

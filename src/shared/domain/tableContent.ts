@@ -57,22 +57,7 @@ const cellTextWithinLimit = (content: unknown) => {
   return utf8Length(getNoteText({ content })) <= MAX_TABLE_CELL_TEXT_BYTES;
 };
 
-const validateCell = (cell: unknown) => {
-  if (!isObject(cell) || Object.keys(cell).some(key => !CELL_KEYS.includes(key))) return 'A table cell is invalid.';
-  if (hasOwn(cell, 'content') && !cellTextWithinLimit(cell.content)) return 'Table cell content is invalid or too large.';
-  const type = cell.type === undefined ? 'auto' : cell.type;
-  if (!CELL_TYPES.has(type)) return 'Table cell type is invalid.';
-  if (hasOwn(cell, 'autoValueType') && (type !== 'auto' || cell.autoValueType !== 'text'
-      || !isCanonicalTableNumber(getNoteText({ content: cell.content })))) {
-    return 'Table cell Auto value type is invalid.';
-  }
-  if (type === 'checkbox' && cell.content !== undefined && !['TRUE', 'FALSE'].includes(getNoteText({ content: cell.content }))) {
-    return 'Checkbox cells must contain TRUE or FALSE.';
-  }
-  if (hasOwn(cell, 'format')) {
-    const formatError = validateTableCellFormat(cell.format, type);
-    if (formatError) return formatError;
-  }
+const validateCellStyle = (cell: Record<string, unknown>) => {
   if (hasOwn(cell, 'backgroundColor') && cell.backgroundColor !== null && !isItemAccentColor(cell.backgroundColor)) {
     return 'Table cell background color is invalid.';
   }
@@ -90,6 +75,25 @@ const validateCell = (cell: unknown) => {
   return null;
 };
 
+const validateCell = (cell: unknown) => {
+  if (!isObject(cell) || Object.keys(cell).some(key => !CELL_KEYS.includes(key))) return 'A table cell is invalid.';
+  if (hasOwn(cell, 'content') && !cellTextWithinLimit(cell.content)) return 'Table cell content is invalid or too large.';
+  const type = cell.type === undefined ? 'auto' : cell.type;
+  if (!CELL_TYPES.has(type)) return 'Table cell type is invalid.';
+  if (hasOwn(cell, 'autoValueType') && (type !== 'auto' || cell.autoValueType !== 'text'
+      || !isCanonicalTableNumber(getNoteText({ content: cell.content })))) {
+    return 'Table cell Auto value type is invalid.';
+  }
+  if (type === 'checkbox' && cell.content !== undefined && !['TRUE', 'FALSE'].includes(getNoteText({ content: cell.content }))) {
+    return 'Checkbox cells must contain TRUE or FALSE.';
+  }
+  if (hasOwn(cell, 'format')) {
+    const formatError = validateTableCellFormat(cell.format, type);
+    if (formatError) return formatError;
+  }
+  return validateCellStyle(cell);
+};
+
 const validateIdList = (values: unknown, limit: number, label: string, checkEntry: (entry: Record<string, unknown>) => string | null) => {
   if (!Array.isArray(values) || values.length === 0 || values.length > limit) return `Table ${label} are invalid.`;
   const ids = new Set<unknown>();
@@ -98,6 +102,30 @@ const validateIdList = (values: unknown, limit: number, label: string, checkEntr
     ids.add(value.id);
     const error = checkEntry(value);
     if (error) return error;
+  }
+  return null;
+};
+
+const validateSparseCells = (rows: { id: unknown }[], columns: { id: unknown }[], cellData: Record<string, unknown>) => {
+  const rowIds = new Set<unknown>(rows.map((row) => row.id));
+  const columnIds = new Set<unknown>(columns.map((column) => column.id));
+  const cellRows = Object.keys(cellData);
+  if (cellRows.length > rows.length || cellRows.some(rowId => !isValidTableLocalId(rowId) || !rowIds.has(rowId))) {
+    return 'Table contains an unknown row of cells.';
+  }
+  let sparseCellCount = 0;
+  for (const rowId of cellRows) {
+    const cells = cellData[rowId];
+    if (!isObject(cells)) return 'A table cell row is invalid.';
+    const cellIds = Object.keys(cells);
+    sparseCellCount += cellIds.length;
+    if (sparseCellCount > MAX_TABLE_CELLS || cellIds.some(columnId => !isValidTableLocalId(columnId) || !columnIds.has(columnId))) {
+      return 'Table contains an unknown or excessive cell.';
+    }
+    for (const columnId of cellIds) {
+      const cellError = validateCell(cells[columnId]);
+      if (cellError) return cellError;
+    }
   }
   return null;
 };
@@ -131,26 +159,8 @@ export const validateTableContent = (data: unknown) => {
   if (data.rows.length * data.columns.length > MAX_TABLE_CELLS) return 'Table has too many cells.';
   if (!isObject(data.cells)) return 'Table cells must be an object.';
 
-  const rowIds = new Set<unknown>((data.rows || []).map((row) => row.id));
-  const columnIds = new Set<unknown>((data.columns || []).map((column) => column.id));
-  const cellRows = Object.keys(data.cells);
-  if (cellRows.length > data.rows.length || cellRows.some(rowId => !isValidTableLocalId(rowId) || !rowIds.has(rowId))) {
-    return 'Table contains an unknown row of cells.';
-  }
-  let sparseCellCount = 0;
-  for (const rowId of cellRows) {
-    const cells = data.cells[rowId];
-    if (!isObject(cells)) return 'A table cell row is invalid.';
-    const cellIds = Object.keys(cells);
-    sparseCellCount += cellIds.length;
-    if (sparseCellCount > MAX_TABLE_CELLS || cellIds.some(columnId => !isValidTableLocalId(columnId) || !columnIds.has(columnId))) {
-      return 'Table contains an unknown or excessive cell.';
-    }
-    for (const columnId of cellIds) {
-      const cellError = validateCell(cells[columnId]);
-      if (cellError) return cellError;
-    }
-  }
+  const cellsError = validateSparseCells(data.rows, data.columns, data.cells);
+  if (cellsError) return cellsError;
 
   if (hasOwn(data, 'title') && (typeof data.title !== 'string' || utf8Length(data.title) > MAX_TABLE_METADATA_TEXT_BYTES)) return 'Table title is invalid.';
   if (hasOwn(data, 'caption') && (validateNoteContent(data.caption)
@@ -283,11 +293,7 @@ export const toggleTableCheckbox = (data: TableData, rowId: string, columnId: st
 };
 
 /** Apply a bounded patch batch. `replace:true` replaces a cell and can clear sparse storage. */
-export const patchTableCells = (data: TableData, patches: unknown) => {
-  if (!Array.isArray(patches) || patches.length > MAX_TABLE_CELLS) throw new RangeError('Table cell patch batch is invalid.');
-  if (patches.length === 0) return data;
-  const tableError = validateTableContent(data);
-  if (tableError) throw new TypeError(tableError);
+const validateCellPatchBatch = (data: TableData, patches: unknown[]) => {
   const rowIds = new Set<unknown>((data.rows || []).map((row) => row.id));
   const columnIds = new Set<unknown>((data.columns || []).map((column) => column.id));
   let patchBytes = 0;
@@ -309,6 +315,14 @@ export const patchTableCells = (data: TableData, patches: unknown) => {
     // This rejects large selections before cloning their rich-text documents.
     if (patchBytes > MAX_ITEM_DATA_BYTES) throw new RangeError('Table cell patch batch is too large.');
   }
+};
+
+export const patchTableCells = (data: TableData, patches: unknown) => {
+  if (!Array.isArray(patches) || patches.length > MAX_TABLE_CELLS) throw new RangeError('Table cell patch batch is invalid.');
+  if (patches.length === 0) return data;
+  const tableError = validateTableContent(data);
+  if (tableError) throw new TypeError(tableError);
+  validateCellPatchBatch(data, patches);
   const nextCells = { ...data.cells };
   const copiedRows = new Set<unknown>();
   let changed = false;

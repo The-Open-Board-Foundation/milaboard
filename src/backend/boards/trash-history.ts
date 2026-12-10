@@ -39,6 +39,21 @@ const collectSavedBoardIds = (value: any, knownBoards: any, output: any, depth =
   }
 };
 
+function inspectSavedMutation(row: any, retired: Set<any>, targetBoards: Set<any>) {
+  let result;
+  let inverse = null;
+  let malformed = false;
+  try { result = JSON.parse(row.result_json); } catch { malformed = true; }
+  if (row.inverse_json !== null) {
+    try { inverse = JSON.parse(row.inverse_json); } catch { malformed = true; }
+  }
+  if (!malformed && (!isObject(result) || (inverse !== null && !isObject(inverse)))) malformed = true;
+  const parsed = [result, inverse];
+  const checks = malformed ? [] : parsed.map(value => inspectJsonIds(value, retired, targetBoards));
+  malformed ||= checks.some(result => result.malformed);
+  return { parsed, checks, malformed };
+}
+
 export const invalidateTrashHistory = (db: any, ownerId: any, retiredIds: any, affectedBoardIds: any, removedBoardIds: any) => {
   const rows = db.query(`SELECT m.actor_user_id, m.board_id, m.mutation_id, m.result_json, m.inverse_json
     FROM mutation_dedup m JOIN boards_v2 root ON root.id = m.board_id
@@ -51,17 +66,7 @@ export const invalidateTrashHistory = (db: any, ownerId: any, retiredIds: any, a
   const expire: any[] = [];
 
   for (const row of rows) {
-    let result;
-    let inverse = null;
-    let malformed = false;
-    try { result = JSON.parse(row.result_json); } catch { malformed = true; }
-    if (row.inverse_json !== null) {
-      try { inverse = JSON.parse(row.inverse_json); } catch { malformed = true; }
-    }
-    if (!malformed && (!isObject(result) || (inverse !== null && !isObject(inverse)))) malformed = true;
-    const parsed = [result, inverse];
-    const checks = malformed ? [] : parsed.map(value => inspectJsonIds(value, retired, targetBoards));
-    malformed ||= checks.some(result => result.malformed);
+    const { parsed, checks, malformed } = inspectSavedMutation(row, retired, targetBoards);
     const matches = malformed || targetBoards.has(row.board_id) || checks.some(result => result.matched);
     if (!matches) continue;
 

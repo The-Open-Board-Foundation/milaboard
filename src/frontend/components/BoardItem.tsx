@@ -105,10 +105,11 @@ const BoardItem = React.memo(
     presentationUnsorted = false
   }: Record<string, any>) {
     const isMeasuredType = !isPreview && !isPresentationFocus && isMeasuredItemType(item.type);
-    const isThreeDimensionalDrag = dragEffects3d && draggedItemCount === 1 && dragMotionMode === '3d';
-    const dragVisualClass = isBeingDragged
-      ? `mila-drag-visual ${isThreeDimensionalDrag ? 'mila-drag-visual-3d' : ''}`
-      : '';
+    const getDragVisualClass = () => {
+      if (!isBeingDragged) return '';
+      const isThreeDimensionalDrag = dragEffects3d && draggedItemCount === 1 && dragMotionMode === '3d';
+      return isThreeDimensionalDrag ? 'mila-drag-visual mila-drag-visual-3d' : 'mila-drag-visual ';
+    };
     const dragShadowClass = isBeingDragged && DRAG_SHADOW_CARD_TYPES.has(item.type)
       ? 'mila-drag-preview-shadow'
       : '';
@@ -169,8 +170,36 @@ const BoardItem = React.memo(
     // The focused copy is read-only only when the workspace says so. The
     // background copy is unmounted while focus is open, so this copy can own
     // the live editor and its single presentation-registry entry.
-    const presentationReadOnly = readOnly;
-    const setEditing = (state: any) => { if (!presentationReadOnly && !isPreview) setEditingItem(state ? item.id : null); };
+    const locked = readOnly || isPreview;
+    const setEditing = (state: any) => {
+      if (!locked) setEditingItem(state ? item.id : null);
+    };
+    const getEditingProps = () => ({
+      beginContentInteraction: isPreview ? undefined : beginContentInteraction,
+      endContentInteraction: isPreview ? undefined : endContentInteraction,
+      onShowCardContextMenu: isPreview || presentationActive || isPresentationFocus ? undefined : onShowCardContextMenu,
+      onDelete: !locked && onDeleteItem ? () => onDeleteItem(item.id) : undefined,
+      onBoardReferenceGesture: isPreview ? undefined : onBoardReferenceGesture,
+      setEditing,
+      editingCardId,
+      setEditingItem: locked ? undefined : setEditingItem,
+      setDrawingMode: locked ? previewNoop || (() => { }) : setDrawingMode,
+      openBoard: isPreview ? previewNoop : openBoard,
+      updateItemData: locked ? previewNoop || (() => { }) : updateItemData,
+    });
+    const getGestureProps = () => ({
+      onResizeStart: locked ? undefined : onResizeStart,
+      onLinkStart: locked ? undefined : onLinkStart,
+      onCardDragStart: locked ? undefined : onCardDragStart,
+      onArrowCurveStart: locked ? undefined : onArrowCurveStart,
+      onArrowAnchorStart: locked ? undefined : onArrowAnchorStart,
+      onArrowMoveStart: locked ? undefined : onArrowMoveStart,
+    });
+    const getFilePreviewProps = () => ({
+      onOpenFilePreview: isPreview || isPresentationFocus ? undefined : presentationFocusEnabled
+        ? (_item: any, event: any) => { event?.stopPropagation?.(); onFocusPresentationItem?.(item, presentationContainerId, event); }
+        : onOpenFilePreview
+    });
     const renderedTool = (
       <ItemRenderBoundary resetType={item.type} resetKey={item.data}>
         <ItemToolRender tool={tool} item={item} renderProps={{
@@ -193,29 +222,14 @@ const BoardItem = React.memo(
           transform,
           interfaceScale,
           resizeContext,
-          beginContentInteraction: isPreview ? undefined : beginContentInteraction,
-          endContentInteraction: isPreview ? undefined : endContentInteraction,
-          onShowCardContextMenu: isPreview || presentationActive || isPresentationFocus ? undefined : onShowCardContextMenu,
-          onDelete: presentationReadOnly || isPreview ? undefined : (onDeleteItem ? () => onDeleteItem(item.id) : undefined),
+          ...getEditingProps(),
           setNestedSelection: isPreview ? previewNoop : setNestedSelection,
           nestedSelection: isPreview ? null : nestedSelection,
           columnDisplay: isPreview ? null : columnDisplay,
           childCount,
           childCounts,
-          onBoardReferenceGesture: isPreview ? undefined : onBoardReferenceGesture,
-          setEditing,
-          editingCardId,
-          setEditingItem: presentationReadOnly || isPreview ? undefined : setEditingItem,
-          setDrawingMode: isPreview || presentationReadOnly ? previewNoop || (() => { }) : setDrawingMode,
-          openBoard: isPreview ? previewNoop : openBoard,
-          updateItemData: isPreview || presentationReadOnly ? previewNoop || (() => { }) : updateItemData,
-          onResizeStart: isPreview || presentationReadOnly ? undefined : onResizeStart,
-          onLinkStart: isPreview || presentationReadOnly ? undefined : onLinkStart,
-          onCardDragStart: isPreview || presentationReadOnly ? undefined : onCardDragStart,
-          onArrowCurveStart: isPreview || presentationReadOnly ? undefined : onArrowCurveStart,
-          onArrowAnchorStart: isPreview || presentationReadOnly ? undefined : onArrowAnchorStart,
-          onArrowMoveStart: isPreview || presentationReadOnly ? undefined : onArrowMoveStart,
-          readOnly: presentationReadOnly || isPreview,
+          ...getGestureProps(),
+          readOnly: locked,
           isPreview,
           isTrashPreview,
           previewAvailableWidth,
@@ -243,24 +257,27 @@ const BoardItem = React.memo(
           getFileDownloadUrl,
           showDownloadLinks,
           publicFileDetailNavigation,
-          onOpenFilePreview: isPreview || isPresentationFocus ? undefined : presentationFocusEnabled
-            ? (_item: any, event: any) => { event?.stopPropagation?.(); onFocusPresentationItem?.(item, presentationContainerId, event); }
-            : onOpenFilePreview
+          ...getFilePreviewProps(),
         }} />
       </ItemRenderBoundary>
     );
 
+    const getPositionedItemStyle = (): React.CSSProperties => isPresentationFocus
+      ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
+      : { transform: `translate3d(${item.x}px, ${item.y}px, 0)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined };
+    const getPositionedItemProps = () => ({
+      inert: isPreview || undefined,
+      className: `${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`,
+      style: getPositionedItemStyle(),
+      'data-board-item-id': isTrashPreview ? undefined : item.id,
+      'data-trash-preview-item-id': isTrashPreview ? item.id : undefined,
+      tabIndex: isPresentationFocus ? -1 : undefined,
+      'data-geometry-version': isLineType(item.type) ? geometryVersion : undefined,
+    });
+
     return (
       <div
-        inert={isPreview || undefined}
-        className={`${isPresentationFocus ? 'relative block' : 'absolute group'} transition-opacity duration-normal ${isBeingDragged && isOverValidDropTarget ? 'opacity-60' : 'opacity-100'} ${isPreview || isDrawingActive || item.type === 'draw' || item.type === 'arrow' ? 'pointer-events-none' : ''}`}
-        style={isPresentationFocus
-          ? { width: getItemDimensions?.(item)?.width ?? item.data?.width, height: 'auto', minHeight: item.type === 'note' && typeof item.data?.autoHeight === 'boolean' ? undefined : (getItemDimensions?.(item)?.height ?? item.data?.height), transform: 'none' }
-          : { transform: `translate3d(${item.x}px, ${item.y}px, 0)`, zIndex: isBeingDragged ? 30 : undefined, willChange: isBeingDragged ? 'transform' : undefined }}
-        data-board-item-id={isTrashPreview ? undefined : item.id}
-        data-trash-preview-item-id={isTrashPreview ? item.id : undefined}
-        tabIndex={isPresentationFocus ? -1 : undefined}
-        data-geometry-version={isLineType(item.type) ? geometryVersion : undefined}
+        {...getPositionedItemProps()}
         onPointerDown={(e) => {
           if (isPreview || isPresentationFocus) return;
           if (isBoardReferenceType(item.type) && (e.ctrlKey || e.metaKey) && e.altKey) {
@@ -301,7 +318,7 @@ const BoardItem = React.memo(
         }}
         onContextMenu={(e) => { if (!isPreview && !isPresentationFocus) onShowContextMenu?.(e, item, isSelected); }}
       >
-        <div ref={isMeasuredType ? contentRef : undefined} className={`inline-block align-top ${dragVisualClass}`}>
+        <div ref={isMeasuredType ? contentRef : undefined} className={`inline-block align-top ${getDragVisualClass()}`}>
           {isBeingDragged ? (
             <div className={`mila-drag-visual-inner ${dragShadowClass} ${isOverBoardDropTarget ? 'mila-drag-visual-over-board' : ''}`}>{renderedTool}</div>
           ) : renderedTool}

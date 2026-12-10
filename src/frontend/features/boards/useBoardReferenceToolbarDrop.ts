@@ -12,6 +12,10 @@ import { isBoardReferenceType } from '../../tools/cardCapabilities';
 
 const cloneItems = (items: any) => structuredClone(items || []);
 
+const canPrepareTarget = (source: any, itemId: string, boardId: string, rawType: string, containerId: string | null) =>
+  sourceCanSave(source) && isSupportedUnsortedToolbarDrop(rawType)
+  && source.stableBoardId !== boardId && currentReference(source, itemId, boardId, containerId);
+
 export function canEditPayload(payload: any, boardId: any) {
   return Boolean(payload
     && payload.boardId === boardId
@@ -56,6 +60,52 @@ export function prependUnsorted(items: any, item: any) {
   return [...items.slice(0, index), item, ...items.slice(index)];
 }
 
+function assertCoordinatorSaved(operationCoordinator: any, message: string) {
+  if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
+    throw new Error(operationCoordinator.error || message);
+  }
+}
+
+function toolbarDropBlocker(source: any, { itemId, boardId, rawType, containerId }: any, tool: any) {
+  if (!sourceCanSave(source) || source.stableBoardId === boardId
+      || !currentReference(source, itemId, boardId, containerId)) return 'This board can no longer receive the item.';
+  if (!isSupportedUnsortedToolbarDrop(rawType) || !tool) return 'This item cannot be placed in another board.';
+  return null;
+}
+
+function isSameSource(current: any, source: any) {
+  return Boolean(sourceCanSave(current)) && current.actorIdentity === source.actorIdentity
+    && current.boardKey === source.boardKey && current.stableBoardId === source.stableBoardId;
+}
+
+const targetKeyFor = (payload: any, boardId: any) => (payload.accessRole === 'owner' ? boardId : `shared:${boardId}`);
+
+function isTargetBoardReady(target: any, boardId: any) {
+  return Boolean(target) && !target.hasLocalChanges && target.payload?.boardId === boardId
+    && target.payload?.sharedBoardId === boardId && canEditPayload(target.payload, boardId);
+}
+
+function createToolbarItem(spec: any, tool: any, creationData: any, target: any, locale: any) {
+  const item = {
+    id: createId(),
+    type: spec.type,
+    section: SECTION_UNSORTED,
+    x: 0,
+    y: 0,
+    data: {
+      ...tool.getInitialData(),
+      ...spec.dataOverrides,
+      ...(spec.type === 'color' && isValidColorSwatchData(creationData) ? creationData : {}),
+      createdAt: Date.now()
+    }
+  };
+  if (spec.type === 'board' && item.data.label?.trim()) Object.assign(item.data, selectBoardAutoColor({
+    title: item.data.label, locale,
+    createdAt: target.payload?.createdAt, palette: target.payload?.defaultColorPalette, items: target.items
+  }));
+  return item;
+}
+
 export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, onNotice }: any) {
   const permissionCacheRef = useRef(new Map<any, any>());
 
@@ -82,8 +132,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
 
   const canDrop = useCallback(async ({ itemId, boardId, rawType, containerId = null }: any) => {
     const source = stateRef.current;
-    if (!sourceCanSave(source) || !isSupportedUnsortedToolbarDrop(rawType)
-        || source.stableBoardId === boardId || !currentReference(source, itemId, boardId, containerId)) return false;
+    if (!canPrepareTarget(source, itemId, boardId, rawType, containerId)) return false;
     try {
       const payload = await loadTarget(boardId, { cached: true });
       const current = stateRef.current;
@@ -97,29 +146,29 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
 
   const prepareDropTarget = useCallback(async ({ itemId, boardId, rawType, containerId = null }: any) => {
     const source = stateRef.current;
-    if (!sourceCanSave(source) || !isSupportedUnsortedToolbarDrop(rawType)
-        || source.stableBoardId === boardId || !currentReference(source, itemId, boardId, containerId)) {
+    if (!canPrepareTarget(source, itemId, boardId, rawType, containerId)) {
       return { status: 'ineligible' };
     }
+    const handlePrepareFailure = (error: any) => {
+      if (error?.status === 403 || error?.status === 404) return { status: 'ineligible' };
+      if (!isSameSource(stateRef.current, source)) return { status: 'stale' };
+      onNotice?.(error?.message || 'The target board could not be checked.');
+      return { status: 'error' };
+    };
     try {
       await operationCoordinator.flush();
-      if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
-        throw new Error(operationCoordinator.error || 'Finish saving this board before creating an item in another board.');
-      }
+      assertCoordinatorSaved(operationCoordinator, 'Finish saving this board before creating an item in another board.');
       const current = stateRef.current;
-      if (!sourceCanSave(current) || current.actorIdentity !== source.actorIdentity
-          || current.boardKey !== source.boardKey || current.stableBoardId !== source.stableBoardId) return { status: 'stale' };
+      if (!isSameSource(current, source)) return { status: 'stale' };
       if (!currentReference(current, itemId, boardId, containerId)) return { status: 'ineligible' };
 
       const payload = await loadTarget(boardId);
       const latest = stateRef.current;
-      if (!sourceCanSave(latest) || latest.actorIdentity !== source.actorIdentity
-          || latest.boardKey !== source.boardKey || latest.stableBoardId !== source.stableBoardId) return { status: 'stale' };
-      if (!currentReference(latest, itemId, boardId, containerId)) return { status: 'ineligible' };
-      if (!canEditPayload(payload, boardId)) return { status: 'ineligible' };
+      if (!isSameSource(latest, source)) return { status: 'stale' };
+      if (!currentReference(latest, itemId, boardId, containerId) || !canEditPayload(payload, boardId)) return { status: 'ineligible' };
       return {
         status: 'eligible',
-        targetBoardKey: payload.accessRole === 'owner' ? boardId : `shared:${boardId}`,
+        targetBoardKey: targetKeyFor(payload, boardId),
         targetAccessRole: payload.accessRole,
         actorIdentity: source.actorIdentity,
         sourceBoardKey: source.boardKey,
@@ -129,12 +178,7 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
         boardId
       };
     } catch (error: any) {
-      if (error?.status === 403 || error?.status === 404) return { status: 'ineligible' };
-      const latest = stateRef.current;
-      if (!sourceCanSave(latest) || latest.actorIdentity !== source.actorIdentity
-          || latest.boardKey !== source.boardKey || latest.stableBoardId !== source.stableBoardId) return { status: 'stale' };
-      onNotice?.(error?.message || 'The target board could not be checked.');
-      return { status: 'error' };
+      return handlePrepareFailure(error);
     }
   }, [loadTarget, onNotice, operationCoordinator, stateRef]);
 
@@ -145,32 +189,63 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
 
   const createOnBoard = useCallback(async ({ itemId, boardId, rawType, containerId = null, creationData = null }: any) => {
     const source = stateRef.current;
-    if (!sourceCanSave(source) || source.stableBoardId === boardId
-        || !currentReference(source, itemId, boardId, containerId)) {
-      onNotice?.('This board can no longer receive the item.');
-      return false;
-    }
     const spec = resolveDropSpec(rawType);
     const tool = toolRegistry[spec.type];
-    if (!isSupportedUnsortedToolbarDrop(rawType) || !tool) {
-      onNotice?.('This item cannot be placed in another board.');
+    const blocker = toolbarDropBlocker(source, { itemId, boardId, rawType, containerId }, tool);
+    if (blocker) {
+      onNotice?.(blocker);
       return false;
     }
 
     const isSourceCurrent = () => {
       const current = stateRef.current;
-      return Boolean(sourceCanSave(current) && current.actorIdentity === source.actorIdentity
-        && current.boardKey === source.boardKey && current.stableBoardId === source.stableBoardId
+      return isSameSource(current, source)
         && current.loadedBoardKey === source.loadedBoardKey
-        && currentReference(current, itemId, boardId, containerId));
+        && Boolean(currentReference(current, itemId, boardId, containerId));
+    };
+
+    const syncTargetBoard = async (targetKey: string, initialPayload: any) => {
+      let payload = initialPayload;
+      const target = operationCoordinator.getBoard(targetKey);
+      if (!target) {
+        operationCoordinator.registerBoard(targetKey, payload);
+        return payload;
+      }
+      if (target.hasLocalChanges) {
+        await operationCoordinator.flush();
+        assertCoordinatorSaved(operationCoordinator, 'Finish saving the target board before adding an item.');
+        payload = await loadTarget(boardId);
+        if (!isSourceCurrent() || !canEditPayload(payload, boardId) || targetKeyFor(payload, boardId) !== targetKey) {
+          throw new Error('The target board changed before the item could be added.');
+        }
+      }
+      if (typeof operationCoordinator.applyRemotePayload !== 'function') {
+        throw new Error('The target board cannot be refreshed safely.');
+      }
+      await operationCoordinator.applyRemotePayload(targetKey, payload);
+      return payload;
+    };
+
+    const assertItemSaved = (targetKey: string, itemId: string) => {
+      const saved = operationCoordinator.getBoard(targetKey);
+      const created = saved?.payload?.items?.find((candidate: any) => candidate?.id === itemId);
+      assertCoordinatorSaved(operationCoordinator, 'The item was not saved to the target board.');
+      if (created?.type !== spec.type) throw new Error(operationCoordinator.error || 'The item was not saved to the target board.');
+    };
+
+    const assertTargetReady = (target: any) => {
+      if (!isTargetBoardReady(target, boardId)) {
+        throw new Error('The target board changed before the item could be added.');
+      }
+    };
+    const reportCreateFailure = (error: any) => {
+      if (isSourceCurrent()) onNotice?.(error?.message || 'The item could not be added to the target board.');
     };
 
     try {
       await operationCoordinator.flush();
       if (!isSourceCurrent()) return false;
-      if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
-        throw new Error(operationCoordinator.error || 'Finish saving this board before creating an item in another board.');
-      }
+      assertCoordinatorSaved(operationCoordinator, 'Finish saving this board before creating an item in another board.');
 
       let payload = await loadTarget(boardId);
       if (!isSourceCurrent()) return false;
@@ -178,65 +253,22 @@ export function useBoardReferenceToolbarDrop({ stateRef, operationCoordinator, o
         throw new Error('This board is read-only, unavailable, or cannot receive items.');
       }
 
-      const targetKey = payload.accessRole === 'owner' ? boardId : `shared:${boardId}`;
-      let target = operationCoordinator.getBoard(targetKey);
-      if (!target) {
-        operationCoordinator.registerBoard(targetKey, payload);
-      } else {
-        if (target.hasLocalChanges) {
-          await operationCoordinator.flush();
-          if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending) {
-            throw new Error(operationCoordinator.error || 'Finish saving the target board before adding an item.');
-          }
-          payload = await loadTarget(boardId);
-          if (!isSourceCurrent() || !canEditPayload(payload, boardId)
-              || (payload.accessRole === 'owner' ? boardId : `shared:${boardId}`) !== targetKey) {
-            throw new Error('The target board changed before the item could be added.');
-          }
-          target = operationCoordinator.getBoard(targetKey);
-        }
-        if (typeof operationCoordinator.applyRemotePayload !== 'function') {
-          throw new Error('The target board cannot be refreshed safely.');
-        }
-        await operationCoordinator.applyRemotePayload(targetKey, payload);
-      }
+      const targetKey = targetKeyFor(payload, boardId);
+      payload = await syncTargetBoard(targetKey, payload);
       operationCoordinator.setBoardAccess?.(targetKey, payload.accessRole, payload);
       if (!isSourceCurrent()) return false;
 
-      target = operationCoordinator.getBoard(targetKey);
-      if (!target || target.hasLocalChanges || target.payload?.boardId !== boardId
-          || target.payload?.sharedBoardId !== boardId || !canEditPayload(target.payload, boardId)) {
-        throw new Error('The target board changed before the item could be added.');
-      }
+      const target = operationCoordinator.getBoard(targetKey);
+      assertTargetReady(target);
 
-      const item = {
-        id: createId(),
-        type: spec.type,
-        section: SECTION_UNSORTED,
-        x: 0,
-        y: 0,
-        data: {
-          ...tool.getInitialData(),
-          ...spec.dataOverrides,
-          ...(spec.type === 'color' && isValidColorSwatchData(creationData) ? creationData : {}),
-          createdAt: Date.now()
-        }
-      };
-      if (spec.type === 'board' && item.data.label?.trim()) Object.assign(item.data, selectBoardAutoColor({
-        title: item.data.label, locale: stateRef.current?.locale,
-        createdAt: target.payload?.createdAt, palette: target.payload?.defaultColorPalette, items: target.items
-      }));
+      const item = createToolbarItem(spec, tool, creationData, target, stateRef.current?.locale);
       operationCoordinator.observeBoard(targetKey, prependUnsorted(cloneItems(target.items), item));
       await operationCoordinator.flush();
       if (!isSourceCurrent()) return false;
-      const saved = operationCoordinator.getBoard(targetKey);
-      const created = saved?.payload?.items?.find((candidate: any) => candidate?.id === item.id);
-      if (operationCoordinator.status !== 'saved' || operationCoordinator.hasPending || created?.type !== spec.type) {
-        throw new Error(operationCoordinator.error || 'The item was not saved to the target board.');
-      }
+      assertItemSaved(targetKey, item.id);
       return true;
     } catch (error: any) {
-      if (isSourceCurrent()) onNotice?.(error?.message || 'The item could not be added to the target board.');
+      reportCreateFailure(error);
       return false;
     }
   }, [loadTarget, onNotice, operationCoordinator, stateRef]);

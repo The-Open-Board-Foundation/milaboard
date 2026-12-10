@@ -35,6 +35,26 @@ const validatePreviewItemCreate = (operation: any, type: any) => {
       || (Number.isSafeInteger(operation.item.data.createdAt) && operation.item.data.createdAt >= 0));
 };
 
+function validateNewPreviewComment(operations: any[]) {
+  if (operations.length !== 2 || !validatePreviewItemCreate(operations[0], 'comment')) {
+    fail('Preview supports only new Comments and Drawings.', 400);
+  }
+  const threadId = operations[0].item.id;
+  const message = operations[1];
+  if (!hasOnlyKeys(message, ['type', 'itemId', 'messageId', 'content'])
+      || message.type !== 'comment.post' || message.itemId !== threadId
+      || validateCommentOperation(message)) {
+    fail('Preview supports only a new Comment with its first message.', 400);
+  }
+}
+
+function validatePreviewReaction(reaction: any, targetBoardId: any) {
+  if (validateItemReactionOperation(reaction)
+      || (reaction.boardId !== undefined && reaction.boardId !== targetBoardId)) {
+    fail('Preview item reaction request is invalid.', 400);
+  }
+}
+
 export const validatePreviewFeedbackRequest = (body: any, targetBoardId: any) => {
   if (!hasOnlyKeys(body, ['mutationId', 'baseRevision', 'operations'])
       || !Array.isArray(body.operations) || !body.operations.length || body.operations.length > MAX_OPERATIONS) {
@@ -44,11 +64,7 @@ export const validatePreviewFeedbackRequest = (body: any, targetBoardId: any) =>
   const drawingBatch = operations.every((operation: any) => validatePreviewItemCreate(operation, 'draw'));
   if (drawingBatch) return;
   if (operations.length === 1 && operations[0]?.type === 'item.react') {
-    const reaction = operations[0];
-    if (validateItemReactionOperation(reaction)
-        || (reaction.boardId !== undefined && reaction.boardId !== targetBoardId)) {
-      fail('Preview item reaction request is invalid.', 400);
-    }
+    validatePreviewReaction(operations[0], targetBoardId);
     return;
   }
   if (operations.length === 1 && ['comment.post', 'comment.edit'].includes(operations[0]?.type)) {
@@ -59,16 +75,8 @@ export const validatePreviewFeedbackRequest = (body: any, targetBoardId: any) =>
     }
     return;
   }
-  if (operations.length !== 2 || !validatePreviewItemCreate(operations[0], 'comment')) {
-    fail('Preview supports only new Comments and Drawings.', 400);
-  }
-    const threadId = operations[0].item.id;
-  const message = operations[1];
-  if (!hasOnlyKeys(message, ['type', 'itemId', 'messageId', 'content'])
-      || message.type !== 'comment.post' || message.itemId !== threadId
-      || validateCommentOperation(message)) {
-    fail('Preview supports only a new Comment with its first message.', 400);
-  }
+  validateNewPreviewComment(operations);
+
 };
 
 export const validateOwnerPreviewFeedbackContext = (actor: any, requested: any, preview: any, requireEnabled: any) => {

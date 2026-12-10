@@ -1,6 +1,7 @@
+import { readBoardReferenceData } from '../search/board-reference-data';
 import { randomUUID } from 'node:crypto';
-import type { Database } from 'bun:sqlite';
-import { activeDatabase, db } from '../database/connection';
+import { db } from '../database/connection';
+import { queryCandidateBoards } from '../boards/candidate-boards';
 import { getBoardAccess, resolveBoardForUser } from '../boards/access.service';
 import { applyBoardOperations, ensureOperationEpoch } from '../boards/operation.service';
 import { createQuickNote } from '../quick-notes/quick-notes.service';
@@ -93,31 +94,15 @@ function metadataForBoard(board: any, userId: string) {
   let color: string | null = null;
   let secondaryColor: string | null = null;
   if (board.kind === 'board' && board.parent_board_id) {
-    const parent = db.query('SELECT id FROM boards_v2 WHERE id = ? AND owner_user_id = ?')
-      .get(board.parent_board_id, board.owner_user_id) as { id: string } | null;
-    const parentAccess = parent && getBoardAccess(userId, parent.id);
-    if (parentAccess && !parentAccess.trashed) {
-      const direct = db.query("SELECT data FROM board_items_v2 WHERE board_id = ? AND id = ? AND type = 'board'")
-        .get(parent.id, board.id) as { data: string } | null;
-      let data = direct ? parseObject(direct.data) : null;
-      if (!data) {
-        const nested = db.query(`SELECT card.value AS card_json FROM board_items_v2 i,
-            json_each(CASE WHEN json_valid(i.data) THEN i.data ELSE '{"cards":[]}' END, '$.cards') card
-          WHERE i.board_id = ? AND i.type = 'column'
-            AND json_extract(card.value, '$.id') = ? AND json_extract(card.value, '$.type') = 'board' LIMIT 1`)
-          .get(parent.id, board.id) as { card_json: string } | null;
-        const card = nested && parseObject(nested.card_json);
-        data = card && isPlainObject(card.data) ? card.data : null;
-      }
-      if (data) {
-        icon = typeof data.icon === 'string' && BOARD_ICONS.has(data.icon) ? data.icon : icon;
-        color = (typeof data.color === 'string' && (BOARD_COLORS.has(data.color) || /^#[0-9a-f]{6}$/i.test(data.color)))
-          ? data.color
-          : null;
-        secondaryColor = typeof data.secondaryColor === 'string' && /^#[0-9a-f]{6}$/i.test(data.secondaryColor)
-          ? data.secondaryColor
-          : null;
-      }
+    const data = readBoardReferenceData(board, userId, parseObject, card => card && isPlainObject(card.data) ? card.data : null);
+    if (data) {
+      icon = typeof data.icon === 'string' && BOARD_ICONS.has(data.icon) ? data.icon : icon;
+      color = (typeof data.color === 'string' && (BOARD_COLORS.has(data.color) || /^#[0-9a-f]{6}$/i.test(data.color)))
+        ? data.color
+        : null;
+      secondaryColor = typeof data.secondaryColor === 'string' && /^#[0-9a-f]{6}$/i.test(data.secondaryColor)
+        ? data.secondaryColor
+        : null;
     }
   }
   return { icon, color, secondaryColor };
@@ -148,43 +133,6 @@ function getBoardPathLabel(userId: string, board: any) {
   return `${truncated ? '... / ' : ''}${parts.join(' / ')}`;
 }
 
-const writableBoardStatements = new WeakMap<Database, ReturnType<Database['query']>>();
-
-function queryWritableBoards(userId: string) {
-  const database = activeDatabase();
-  let statement = writableBoardStatements.get(database);
-  if (!statement) {
-    statement = database.query(`WITH RECURSIVE candidates(id) AS (
-      SELECT id FROM boards_v2 WHERE owner_user_id = ?1
-      UNION SELECT b.id FROM boards_v2 b JOIN board_members m ON m.board_id = b.id
-        WHERE m.user_id = ?1 AND m.revoked_at IS NULL AND b.kind = 'board'
-      UNION SELECT child.id FROM boards_v2 child JOIN candidates parent ON child.parent_board_id = parent.id
-        WHERE child.kind = 'board'
-    ), lineage(board_id, id, owner_id, parent_id, kind, trashed_at, depth, path, cycle) AS (
-      SELECT b.id, b.id, b.owner_user_id, b.parent_board_id, b.kind, b.trashed_at, 0, json_array(b.id), 0
-      FROM candidates c JOIN boards_v2 b ON b.id = c.id WHERE b.container_mode = 'board'
-      UNION ALL
-      SELECT l.board_id, p.id, p.owner_user_id, p.parent_board_id, p.kind, p.trashed_at,
-        l.depth + 1, json_insert(l.path, '$[#]', p.id), EXISTS(SELECT 1 FROM json_each(l.path) WHERE value = p.id)
-      FROM lineage l JOIN boards_v2 p ON p.id = l.parent_id WHERE l.cycle = 0 AND l.depth < ?2
-    )
-    SELECT b.id, b.owner_user_id, b.parent_board_id, b.kind, b.title, b.revision, b.updated_at,
-      v.last_viewed_at AS lastViewedAt,
-      MAX(CASE WHEN m.role = 'editor' THEN 2 WHEN m.role = 'viewer' THEN 1 ELSE 0 END) AS grant_rank
-    FROM candidates c JOIN boards_v2 b ON b.id = c.id JOIN lineage l ON l.board_id = b.id
-    LEFT JOIN board_members m ON m.board_id = l.id AND m.user_id = ?1 AND m.revoked_at IS NULL AND l.kind = 'board'
-    LEFT JOIN user_board_views v ON v.board_id = b.id AND v.user_id = ?1
-    WHERE b.container_mode = 'board' AND (b.kind = 'board' OR b.owner_user_id = ?1)
-    GROUP BY b.id
-    HAVING MAX(l.cycle OR l.owner_id != b.owner_user_id OR l.trashed_at IS NOT NULL
-      OR (l.depth = ?2 AND l.parent_id IS NOT NULL)) = 0
-      AND (b.owner_user_id = ?1 OR grant_rank = 2)
-    ORDER BY b.id`);
-    writableBoardStatements.set(database, statement);
-  }
-  return statement.all(userId, MAX_CLONE_SUBTREE_DEPTH) as any[];
-}
-
 const listClipperBoardsTx = db.transaction((userId: string, options: { q?: string; limit?: number } = {}) => {
   const query = normalizeSearchQuery(options.q ?? '');
   if (query.error) fail(query.error, 400);
@@ -193,7 +141,7 @@ const listClipperBoardsTx = db.transaction((userId: string, options: { q?: strin
     fail(`Board limit must be between 1 and ${MAX_BOARD_LIST_LIMIT}.`, 400);
   }
 
-  const rows = queryWritableBoards(userId);
+  const rows = queryCandidateBoards(userId, 'editor');
   let boards = rows.map(row => {
     const shared = row.owner_user_id !== userId;
     const isHome = row.kind === 'home';
@@ -500,11 +448,13 @@ export async function clipLinkItem(userId: string, input: Record<string, unknown
   const boardId = typeof input.boardId === 'string' ? input.boardId : 'home';
   const userCaption = typeof input.caption === 'string' ? input.caption.trim() : '';
 
-  const fallbackTitle = sanitizeSingleLineText(input.title, 300);
-  const fallbackDescription = sanitizeSingleLineText(input.description, 1000);
-  const fallbackImage = sanitizeHttpUrl(input.image, MAX_CLIENT_LINK_URL_LENGTH);
-  const fallbackIcon = sanitizeHttpUrl(input.icon, MAX_CLIENT_LINK_URL_LENGTH);
-  const fallbackSiteName = sanitizeSingleLineText(input.siteName, 200);
+  const fallback = {
+    title: sanitizeSingleLineText(input.title, 300),
+    description: sanitizeSingleLineText(input.description, 1000),
+    image: sanitizeHttpUrl(input.image, MAX_CLIENT_LINK_URL_LENGTH),
+    icon: sanitizeHttpUrl(input.icon, MAX_CLIENT_LINK_URL_LENGTH),
+    siteName: sanitizeSingleLineText(input.siteName, 200)
+  };
 
   let preview: Record<string, any> | null = null;
   if (reserveLinkPreviewRequest(userId)) {
@@ -517,53 +467,8 @@ export async function clipLinkItem(userId: string, input: Record<string, unknown
     }
   }
 
-  const hostname = new URL(rawUrl).hostname.replace(/^www\./i, '');
-  const title = sanitizeSingleLineText(preview?.title, 300) || fallbackTitle || hostname;
-  const description = sanitizeSingleLineText(preview?.description, 1000) || fallbackDescription;
-  const siteName = sanitizeSingleLineText(preview?.siteName, 200) || fallbackSiteName || hostname;
-  const isRich = preview?.mediaType === 'RICH' && isValidLinkMedia(preview?.media);
-  const image = sanitizeHttpUrl(preview?.image, MAX_URL_LENGTH) || fallbackImage;
-  const icon = sanitizeHttpUrl(preview?.icon, MAX_URL_LENGTH) || fallbackIcon;
-
-  const linkData: Record<string, unknown> = {
-    ...getDefaultItemDimensions('link'),
-    url: rawUrl,
-    title,
-    description,
-    siteName,
-    image,
-    icon
-  };
-
-  if (isRich) {
-    linkData.mediaType = 'RICH';
-    linkData.media = preview!.media;
-  } else {
-    linkData.mediaType = image ? 'IMAGE' : 'NO_MEDIA';
-    linkData.media = null;
-    linkData.imageFrameSize = null;
-    if (image && isValidLinkImageSize(preview?.imageSize)) {
-      linkData.imageSize = preview!.imageSize;
-    }
-  }
-
-  if (userCaption) {
-    const captionDoc = createNoteContent(userCaption.slice(0, MAX_CLIP_CAPTION_CHARS));
-    if (validateNoteContent(captionDoc)) fail('Link caption is invalid.', 400);
-    linkData.caption = captionDoc;
-    linkData.showCaption = true;
-  } else if (description && !isRich) {
-    const captionDoc = createNoteContent(description);
-    if (!validateNoteContent(captionDoc)) {
-      linkData.caption = captionDoc;
-      linkData.showCaption = true;
-    } else {
-      linkData.showCaption = false;
-    }
-  } else {
-    linkData.showCaption = false;
-  }
-
+  const { linkData, description, isRich } = buildClippedLinkData(rawUrl, preview, fallback);
+  applyClippedLinkCaption(linkData, userCaption, description, isRich);
   return createClippedBoardItem(userId, boardId, section, 'link', linkData);
 }
 
@@ -640,4 +545,72 @@ export function clipImageItem(
 
   const created = createClippedBoardItem(userId, boardId, section, 'file', fileData);
   return { ...created, attachment };
+}
+
+function buildClippedLinkData(
+  rawUrl: string,
+  preview: Record<string, any> | null,
+  fallback: { title: string; description: string; image: string; icon: string; siteName: string }
+) {
+  const hostname = new URL(rawUrl).hostname.replace(/^www\./i, '');
+  const title = sanitizeSingleLineText(preview?.title, 300) || fallback.title || hostname;
+  const description = sanitizeSingleLineText(preview?.description, 1000) || fallback.description;
+  const siteName = sanitizeSingleLineText(preview?.siteName, 200) || fallback.siteName || hostname;
+  const isRich = hasRichClipPreview(preview);
+  const image = sanitizeHttpUrl(preview?.image, MAX_URL_LENGTH) || fallback.image;
+  const icon = sanitizeHttpUrl(preview?.icon, MAX_URL_LENGTH) || fallback.icon;
+
+  const linkData: Record<string, unknown> = {
+    ...getDefaultItemDimensions('link'),
+    url: rawUrl,
+    title,
+    description,
+    siteName,
+    image,
+    icon
+  };
+
+  applyClippedLinkMedia(linkData, image, isRich, preview);
+  return { linkData, description, isRich };
+}
+
+function applyClippedLinkMedia(
+  linkData: Record<string, unknown>, image: string, isRich: boolean, preview: Record<string, any> | null
+) {
+  if (isRich) {
+    linkData.mediaType = 'RICH';
+    linkData.media = preview!.media;
+  } else {
+    linkData.mediaType = image ? 'IMAGE' : 'NO_MEDIA';
+    linkData.media = null;
+    linkData.imageFrameSize = null;
+    if (image && isValidLinkImageSize(preview?.imageSize)) {
+      linkData.imageSize = preview!.imageSize;
+    }
+  }
+}
+
+function applyClippedLinkCaption(
+  linkData: Record<string, unknown>, userCaption: string, description: string, isRich: boolean
+) {
+  if (userCaption) {
+    const captionDoc = createNoteContent(userCaption.slice(0, MAX_CLIP_CAPTION_CHARS));
+    if (validateNoteContent(captionDoc)) fail('Link caption is invalid.', 400);
+    linkData.caption = captionDoc;
+    linkData.showCaption = true;
+  } else if (description && !isRich) {
+    const captionDoc = createNoteContent(description);
+    if (!validateNoteContent(captionDoc)) {
+      linkData.caption = captionDoc;
+      linkData.showCaption = true;
+    } else {
+      linkData.showCaption = false;
+    }
+  } else {
+    linkData.showCaption = false;
+  }
+}
+
+function hasRichClipPreview(preview: Record<string, any> | null) {
+  return preview?.mediaType === 'RICH' && isValidLinkMedia(preview?.media);
 }
