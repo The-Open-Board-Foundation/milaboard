@@ -31,7 +31,7 @@ export function GitResourceBadges({ git, showState = true }: { git: GitCardData;
 export default function GitAttachmentBadges({ item }: { item: { data?: { gitAttachments?: unknown } } }) {
   const attachments = item.data?.gitAttachments;
   if (!isValidGitAttachments(attachments) || attachments.length === 0) return null;
-  return <div className="mx-4 mb-3 flex flex-wrap gap-1">
+  return <div className="flex flex-wrap gap-1 px-4 pb-3">
     {attachments.slice(0, 3).map(({ id, url, git }) => {
       const Icon = icons[git.kind];
       const CiIcon = git.ciStatus && checkIcons[git.ciStatus];

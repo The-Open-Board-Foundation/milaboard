@@ -71,14 +71,14 @@ export function DrawCard({ item, ctx }: CardProps) {
     }
 
     const scalesStrokes = item.data.scaleStrokes === true;
-    const borderClass = scalesStrokes ? 'border' : 'border-2';
+    const borderClass = isColumnCard || scalesStrokes ? 'border' : 'border-2';
     const scaleX = dimensions.width / originalWidth;
     const scaleY = dimensions.height / originalHeight;
 
     return (
       <div
-        className={`relative transition-all pointer-events-none ${borderClass} ${isSelected ? 'border-white shadow-lg bg-accent/10' : 'border-transparent'}`}
-        style={{ width: dimensions.width, height: dimensions.height }}
+        className={`relative transition-all pointer-events-none ${borderClass} ${isSelected ? 'border-white shadow-lg bg-accent/10' : 'border-transparent'} ${isColumnCard && isSelected ? 'mila-card-selected' : ''}`}
+        style={{ width: dimensions.width, height: dimensions.height, ...(isColumnCard ? { borderColor: 'var(--mila-card-border)' } : {}) }}
       >
         <svg className="w-full h-full overflow-visible pointer-events-none" viewBox={`0 0 ${originalWidth} ${originalHeight}`} preserveAspectRatio="none">
           {item.data.strokes.map((s: DrawStroke, index: number) => (

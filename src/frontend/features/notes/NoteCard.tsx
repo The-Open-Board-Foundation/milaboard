@@ -175,7 +175,7 @@ export default function NoteCard({ item, ctx }: CardProps) {
       ? undefined
       : heightConstraints.maxHeight,
     backgroundColor: transparent ? 'transparent' : background || 'var(--mila-note-bg)',
-    borderColor: transparent ? 'transparent' : 'var(--mila-card-border)',
+    borderColor: transparent && !isColumnCard ? 'transparent' : 'var(--mila-card-border)',
     ...(transparent && !isSelected ? { boxShadow: 'none' } : {}),
     '--mila-card-text': 'var(--mila-note-text)',
     ...(foreground ? {

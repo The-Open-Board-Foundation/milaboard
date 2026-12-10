@@ -292,7 +292,7 @@ export const ColumnCard = ({ item, ctx }: { item: ToolItem; ctx: ToolContext }) 
 
     return (
       <div
-        className={`w-full ${type === 'table' ? `table-viewport-shell overflow-x-auto ${cardContext.isUnsorted ? 'table-viewport-shell-unsorted' : ''} ${cardContext.isSelected || cardContext.isEditing ? 'table-viewport-shell-active' : ''}` : ''}`}
+        className={`mila-column-card-content w-full ${type === 'table' ? `table-viewport-shell overflow-x-auto ${cardContext.isUnsorted ? 'table-viewport-shell-unsorted' : ''} ${cardContext.isSelected || cardContext.isEditing ? 'table-viewport-shell-active' : ''}` : ''}`}
         onDoubleClick={(event) => {
           if (isBoardReferenceType(type) && isReferenceControlTarget(event.target)) {
             event.stopPropagation();

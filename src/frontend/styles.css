@@ -1956,6 +1956,16 @@ body {
   min-height: calc(11px / var(--mila-interface-scale));
 }
 
+/* Frame the card surface at its own size and leave existing borders in place. */
+.mila-column-card-content > :first-child:not(.border, .table-card, .mila-board-node-column-card)::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--mila-card-border);
+  border-radius: inherit;
+  pointer-events: none;
+  content: '';
+}
+
 .mila-board-node-column-card {
   padding: 16px 24px;
   background-color: var(--mila-column-card-bg);
